@@ -144,6 +144,10 @@ impl Modules {
         for id in stopped {
             self.halt(&id).await;
         }
+        if self.0.still {
+            // Nothing runs, so nothing hears that it's on either. The server settles it when it starts.
+            return Ok(failed);
+        }
         for row in all.iter().filter(|r| !held.contains_key(&r.id) && !later.contains(&r.id)) {
             let runs = self.0.running.read().unwrap_or_else(PoisonError::into_inner).contains_key(&row.id);
             if runs {

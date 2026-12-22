@@ -47,8 +47,8 @@ const ALL: [Part; 10] = [
     Part {
         id: LIBRARY,
         label: "Libraries and metadata",
-        desc: "Your libraries, and everything known about what's in them: titles, matches, edits, locks and history. \
-               The media files themselves are never in a backup.",
+        desc: "Your libraries, and everything known about what's in them: titles, matches, edits, locks and history, \
+               and the karaoke stems you uploaded. The media files themselves are never in a backup.",
         default: true,
         needs: &[],
         has_tables: true,
@@ -116,10 +116,11 @@ const ALL: [Part; 10] = [
     Part {
         id: LYRICS,
         label: "Lyrics corrections",
-        desc: "Lyrics someone corrected on this server. Left out unless you ask, because they're the words of songs.",
+        desc: "Lyrics an admin typed or chose on this server. Left out unless you ask, because they're the words of \
+               songs.",
         default: false,
-        needs: &[],
-        has_tables: false,
+        needs: &[LIBRARY, USERS],
+        has_tables: true,
     },
     Part {
         id: RECORDINGS,
@@ -257,6 +258,10 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("module_person_settings", USERS),
     ("module_person_store", USERS),
     ("log_settings", SETTINGS),
+    // Lyrics an admin typed or chose, the timing set for everyone, and each person's own.
+    ("lyrics_overrides", LYRICS),
+    ("lyrics_shared_offsets", LIBRARY),
+    ("lyrics_offsets", HISTORY),
     // What each account turned off being told.
     ("notify_muted", USERS),
     // How each profile (and everyone) arranged pages and the menu: goes with the accounts.
@@ -305,6 +310,9 @@ pub const NEVER_TABLES: &[&str] = &[
     "p2p_joins",
     "module_last_run",
     "module_data_format",
+    // Answers from online lyrics sources and what listening to a song found: both are asked or worked out again.
+    "lyrics_cache",
+    "lyrics_timing",
 ];
 
 pub(crate) fn table_part(table: &str) -> Option<&'static str> {
@@ -365,10 +373,10 @@ pub(crate) fn sources() -> [Source; 8] {
     let data = |sub: &'static str| -> fn(&Folders) -> PathBuf {
         match sub {
             "branding" => |f| f.data.join("branding"),
+            "media-extras" => |f| f.data.join("media-extras"),
             "channel-logos" => |f| f.data.join("channel-logos"),
             "bumpers" => |f| f.data.join("bumpers"),
             "metadata" => |f| f.data.join("metadata"),
-            "lyrics-corrections" => |f| f.data.join("lyrics-corrections"),
             "recordings" => |f| f.data.join("recordings"),
             _ => |f| f.data.join("themes"),
         }
@@ -390,15 +398,16 @@ pub(crate) fn sources() -> [Source; 8] {
             check: must_be_picture,
             skip: None,
         },
+        // Uploaded stems are the owner's only copy. What the server made beside them can be made again.
+        Source {
+            part: LIBRARY,
+            prefix: "media-extras/",
+            root: data("media-extras"),
+            check: uploaded_stem,
+            skip: Some(|rel| !is_uploaded_stem(rel)),
+        },
         Source { part: CHANNELS, prefix: "bumpers/", root: data("bumpers"), check: not_a_program, skip: None },
         Source { part: META_FILES, prefix: "metadata/", root: data("metadata"), check: metadata_file, skip: None },
-        Source {
-            part: LYRICS,
-            prefix: "lyrics-corrections/",
-            root: data("lyrics-corrections"),
-            check: must_be_json_file,
-            skip: None,
-        },
         Source { part: RECORDINGS, prefix: "recordings/", root: data("recordings"), check: not_a_program, skip: None },
         Source {
             part: SETTINGS,
@@ -408,6 +417,22 @@ pub(crate) fn sources() -> [Source; 8] {
             skip: Some(|rel| rel.contains('/')),
         },
     ]
+}
+
+/// Whether a file under `media-extras` is one an administrator uploaded for a song, or the note of which file it was
+/// for: `<song>/stems/<file>`.
+fn is_uploaded_stem(rel: &str) -> bool {
+    let mut parts = rel.split('/');
+    matches!((parts.next(), parts.next(), parts.next(), parts.next()),
+        (Some(_), Some("stems"), Some(file), None) if !file.starts_with('.'))
+}
+
+fn uploaded_stem(rel: &str, head: &[u8]) -> Result<(), &'static str> {
+    let sound = matches!(ext(rel).as_str(), "flac" | "wav" | "m4a" | "mp3" | "ogg" | "opus" | "aac" | "webm" | "mp4");
+    if !sound && !rel.ends_with("/for.txt") {
+        return Err("only sound files belong with a song's stems");
+    }
+    not_a_program(rel, head)
 }
 
 /// Finds which rules a name in an archive falls under, and the rest of the name.
@@ -464,10 +489,6 @@ fn metadata_file(rel: &str, head: &[u8]) -> Result<(), &'static str> {
         }
         _ => Err("only text files and pictures belong in the metadata folder"),
     }
-}
-
-fn must_be_json_file(rel: &str, _: &[u8]) -> Result<(), &'static str> {
-    if ext(rel) == "json" { Ok(()) } else { Err("only JSON files belong here") }
 }
 
 fn must_be_zip_name(rel: &str, head: &[u8]) -> Result<(), &'static str> {

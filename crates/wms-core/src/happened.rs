@@ -67,10 +67,7 @@ impl Core {
     /// Sign-ins ended: their open streams close, and everyone who listens hears it. Told once it's written.
     pub(crate) fn sessions_ended(&self, sessions: &[i64]) {
         for &session in sessions {
-            self.inner.pairings.forget_session(session);
-            self.inner.activity.forget(session);
-            self.inner.hub.check_session(session);
-            self.happened(Happened::SessionEnded(session));
+            self.session_ended(session);
         }
     }
 

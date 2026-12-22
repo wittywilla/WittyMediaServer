@@ -17,7 +17,7 @@ use wms_play::plan::presets_for_source;
 use super::*;
 use crate::{
     App, Caller,
-    offline::{Job, LICENCE, Where, read_part},
+    offline::{Job, LICENCE, Sound, Where, read_part},
 };
 
 /// How much of a file is read at a time when it is sent.
@@ -31,6 +31,40 @@ fn facts(file: &ItemFile) -> (u32, u32, u32) {
     let from_size = (file.runtime_sec > 1.0).then(|| (file.size as f64 * 8.0 / 1000.0 / file.runtime_sec) as i64);
     let kbps = from_probe.or(from_size).map_or(0, |k| u32::try_from(k).unwrap_or(u32::MAX));
     (width, height, kbps)
+}
+
+/// The rates sound is kept at, in kbit/s.
+const SOUND_KBPS: [u32; 3] = [96, 160, 256];
+
+/// Whether a title is only heard: a song, a chapter or an episode, or anything else with sound and no moving picture.
+fn heard(file: &ItemFile) -> bool {
+    file.kind == wms_library::ItemKind::Track
+        || file.info.as_ref().is_some_and(|i| i.video().is_none() && i.audio().next().is_some())
+}
+
+/// The rates to offer for sound: those below the file's own, all of them when that isn't known.
+fn sound_rates(file: &ItemFile) -> impl Iterator<Item = u32> {
+    let stream = file.info.as_ref().and_then(|i| i.audio().next()).and_then(|s| s.bitrate).filter(|b| *b > 0);
+    let own = stream.map_or_else(|| facts(file).2, |b| u32::try_from(b / 1000).unwrap_or(u32::MAX));
+    SOUND_KBPS.into_iter().filter(move |kbps| own == 0 || *kbps < own)
+}
+
+/// What a copy of sound keeps of the file.
+fn sound_of(file: &ItemFile) -> Sound {
+    let Some(info) = &file.info else { return Sound::default() };
+    Sound {
+        cover: info.cover().map(|s| (s.index, matches!(s.codec.as_str(), "mjpeg" | "png"))),
+        tags_on_stream: info.container.split(',').any(|c| c == "ogg"),
+        down_mix: info.audio().next().and_then(|s| s.audio.as_ref()).is_some_and(|a| a.channels > 2),
+    }
+}
+
+/// How long a title is, from the library or else from its file.
+fn seconds_of(file: &ItemFile) -> f64 {
+    if file.runtime_sec > 0.0 {
+        return file.runtime_sec;
+    }
+    file.info.as_ref().and_then(|i| i.duration_ms).map_or(0.0, |ms| ms as f64 / 1000.0)
 }
 
 /// The quality name copies of a size go by, which is also the name of the file.
@@ -91,18 +125,36 @@ impl OfflineApi for App {
         {
             file.info = Some(info);
         }
+        let midi = wms_midi::is_midi_name(std::path::Path::new(&file.path));
         let (width, height, kbps) = facts(&file);
         let mut sizes = vec![OfflineSize {
             quality: "original".into(),
             label: "Original".into(),
-            bytes: i64::try_from(file.size).unwrap_or(i64::MAX),
+            // A MIDI song is kept as sound: 16-bit stereo at 44.1 kHz.
+            bytes: if midi { bytes_of(1411, file.runtime_sec) } else { i64::try_from(file.size).unwrap_or(i64::MAX) },
             max_bitrate_kbps: None,
             ready: true,
         }];
         let offline = self.scan()?.offline();
         let id = number(&item_id)?;
         // Nothing to make copies with: only the file as it is.
-        if offline.can_make() && file.kind != wms_library::ItemKind::Photo {
+        if offline.can_make() && !midi && heard(&file) {
+            for kbps in sound_rates(&file) {
+                let quality = format!("{kbps}k");
+                let ready = match offline.status(id, &quality) {
+                    Where::Ready(bytes) => Some(bytes),
+                    _ => None,
+                };
+                sizes.push(OfflineSize {
+                    bytes: ready
+                        .map_or_else(|| bytes_of(kbps, seconds_of(&file)), |b| i64::try_from(b).unwrap_or(i64::MAX)),
+                    max_bitrate_kbps: i32::try_from(kbps).ok(),
+                    ready: ready.is_some(),
+                    label: format!("{kbps} kbps"),
+                    quality,
+                });
+            }
+        } else if offline.can_make() && !midi && file.kind != wms_library::ItemKind::Photo {
             for preset in presets_for_source(width, height, kbps) {
                 let quality = quality_of(preset.name);
                 let ready = match offline.status(id, &quality) {
@@ -127,15 +179,25 @@ impl OfflineApi for App {
     async fn keep_offline(&self, caller: Caller, item_id: String, body: KeepOffline) -> Outcome<OfflineCopy> {
         let (id, mut file) = self.offline_file(&caller, &item_id).await?;
         let viewer = caller.viewer()?;
+        let midi = wms_midi::is_midi_name(std::path::Path::new(&file.path));
         if body.quality == "original" {
             let url = url_of(id, "original");
-            return Ok(copy(Where::Ready(file.size), url).into());
+            let size = if midi {
+                let wav = self.midi_wav(std::path::Path::new(&file.path)).await?;
+                std::fs::metadata(wav).map_err(|_| Problem::not_found())?.len()
+            } else {
+                file.size
+            };
+            return Ok(copy(Where::Ready(size), url).into());
         }
         let invalid = || {
             Problem::new(StatusCode::BAD_REQUEST, "invalid", "That isn't a size this title can be kept in")
                 .detail("Ask for one of the sizes getOfflineSizes gives.")
                 .field("/quality")
         };
+        if midi {
+            return Err(invalid());
+        }
         let offline = self.scan()?.offline();
         if !offline.can_make() {
             return Err(Problem::new(StatusCode::CONFLICT, "no_ffmpeg", "FFmpeg isn't installed")
@@ -147,10 +209,16 @@ impl OfflineApi for App {
             file.info = Some(info);
         }
         let (width, height, kbps) = facts(&file);
-        let preset = presets_for_source(width, height, kbps)
-            .into_iter()
-            .find(|p| quality_of(p.name) == body.quality)
-            .ok_or_else(invalid)?;
+        let (height, kbps, sound) = if heard(&file) {
+            let rate = sound_rates(&file).find(|k| format!("{k}k") == body.quality).ok_or_else(invalid)?;
+            (0, rate, Some(sound_of(&file)))
+        } else {
+            let preset = presets_for_source(width, height, kbps)
+                .into_iter()
+                .find(|p| quality_of(p.name) == body.quality)
+                .ok_or_else(invalid)?;
+            (preset.height, preset.kbps, None)
+        };
         let job = Job {
             accounts: vec![viewer.account.id],
             item: id,
@@ -163,9 +231,10 @@ impl OfflineApi for App {
                 .map(|s| s.index)
                 .collect(),
             source: PathBuf::from(&file.path),
-            runtime: file.runtime_sec,
-            height: preset.height,
-            kbps: preset.kbps,
+            runtime: seconds_of(&file),
+            height,
+            kbps,
+            sound,
         };
         let here = offline.ask(job);
         Ok(copy(here, url_of(id, &body.quality)).into())
@@ -173,7 +242,15 @@ impl OfflineApi for App {
 
     async fn get_offline_file(&self, caller: Caller, item_id: String, quality: String) -> Outcome<Response> {
         let (id, file) = self.offline_file(&caller, &item_id).await?;
-        let path = if quality == "original" {
+        let mut mime = match (heard(&file), quality == "original") {
+            (false, _) => "video/mp4",
+            (true, false) => "audio/mp4",
+            (true, true) => super::stream::sound_type(std::path::Path::new(&file.path)),
+        };
+        let path = if quality == "original" && wms_midi::is_midi_name(std::path::Path::new(&file.path)) {
+            mime = "audio/wav";
+            self.midi_wav(std::path::Path::new(&file.path)).await?
+        } else if quality == "original" {
             PathBuf::from(&file.path)
         } else {
             let offline = self.scan()?.offline();
@@ -185,7 +262,7 @@ impl OfflineApi for App {
             offline.path(id, &quality)
         };
         let size = std::fs::metadata(&path).map_err(|_| Problem::not_found())?.len();
-        send_range(path, size, caller.range.as_deref(), "video/mp4")
+        send_range(path, size, caller.range.as_deref(), mime)
     }
 
     async fn renew_offline(&self, caller: Caller, body: RenewOffline) -> Outcome<OfflineRenewals> {

@@ -16,8 +16,8 @@ import { ROUTES } from '../../sdui/routes'
 import { useDevice } from '../../sdui/useDevice'
 import { toast, type ToastOptions } from '../../ui/Toast'
 import {
-  getModuleSettings, getModuleStorage, listModuleStorage, putModuleStorage, removeModuleStorage, saveModuleSettings, signViewAddress,
-  type ModuleViews, type View,
+  getModuleSettings, getModuleStorage, listModuleStorage, putModuleStorage, removeModuleStorage, saveModuleSettings, saveProgress,
+  signViewAddress, type ModuleViews, type View,
 } from '../api/client.generated'
 import { BASE, Failed } from '../api/http'
 import { playPath, streamPath } from '../player/media'
@@ -32,7 +32,8 @@ import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import {
   badResult, BridgeError, buildHello, createBridge, fillRoute, findOperation, isBinaryType, isBytes, misfit, pagePath, platformOf,
-  themeFrom, viewPath, wholeAddress, isBackKeyName, type Bridge, type ControlParams, type Handlers, type Problem, type Theme,
+  themeFrom, viewPath, wholeAddress, isBackKeyName, readerInfo, readerOf, sizeFromRange, type Bridge, type ControlParams, type Handlers,
+  type Problem, type Reading, type Theme,
 } from './bridge'
 
 /**
@@ -152,7 +153,33 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
       const signed = await signViewAddress(http, id(), name(), { kind, path: fillRoute(op.path, p.path, p.query) })
       return { url: wholeAddress(signed.url, window.location.href, kind === 'socket') }
     }
+    // A reader's addresses: one page, chapter or file of the one book the view was opened for.
+    const address = async (kind: 'page' | 'chapter' | 'file', item: string, path?: string) => {
+      const signed = await signViewAddress(http, id(), name(), { kind, item, ...(path === undefined ? {} : { path }) })
+      return wholeAddress(signed.url, window.location.href, false)
+    }
     return {
+      reader: () => {
+        const book = readerOf(live.current.module, name(), live.current.params)
+        if (!book) return null
+        const at = `/items/${seg(book.item)}/reader`
+        return {
+          info: async () => readerInfo(await http.json<Reading>('GET', at)),
+          page: async (n) => ({ url: await address('page', book.item, String(n)) }),
+          chapter: async (path) => ({ url: await address('chapter', book.item, path) }),
+          file: async () => {
+            const url = await address('file', book.item)
+            const part = await fetch(url, { headers: { Range: 'bytes=0-0' }, credentials: 'same-origin' })
+            const size = sizeFromRange(part.headers.get('Content-Range'))
+            if (!part.ok || size === null) throw new BridgeError({ status: part.status, code: String(part.status), title: t('The book can’t be read.') })
+            return { url, size }
+          },
+          search: (q) => http.json<{ hits: unknown[] }>('GET', `${at}/search?q=${seg(q)}`),
+          // A place in a book is kept in thousandths of a chapter or page, where playback keeps milliseconds.
+          progress: (position) => saveProgress(http, book.item, { positionMs: Math.round(position * 1000) }),
+          report: (p) => console[p.level](`${id()} reader: ${p.message}`, p.detail ?? ''),
+        }
+      },
       hello: () => {
         const { me: who, device: d, params: opened } = live.current
         if (!who) throw new BridgeError({ status: 401, code: 'signed_out', title: t('Nobody is signed in') })

@@ -8743,6 +8743,121 @@ impl Validate for FolderPlace {
     }
 }
 
+/// `Reading`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Reading {
+    /// The file's ending, such as epub, pdf or cbz.
+    pub format: String,
+    /// `title`
+    pub title: String,
+    /// The id of the module that reads it.
+    pub module: String,
+    /// A comic's or a PDF's pages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pages: Option<i32>,
+    /// The chapters in reading order, as getReaderChapter takes them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spine: Option<Vec<String>>,
+    /// The table of contents.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub toc: Option<Vec<ReaderEntry>>,
+    /// The words of each chapter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<Vec<i64>>,
+    /// `author`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    /// `language`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// Which way it is read, when the book says: rtl, ltr or webtoon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<String>,
+}
+
+impl Validate for Reading {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.pages {
+            check::range(i64::from(*v), Some(0), None, &format!("{at}/pages"))?;
+        }
+        if let Some(v) = &self.toc {
+            {
+                let at = &format!("{at}/toc");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.words {
+            {
+                let at = &format!("{at}/words");
+                for (i, v) in v.iter().enumerate() {
+                    check::range(*v, Some(0), None, &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `ReaderEntry`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReaderEntry {
+    /// Indented by two spaces for each level.
+    pub title: String,
+    /// A chapter's path, with # and a place in it when the book names one.
+    pub href: String,
+}
+
+impl Validate for ReaderEntry {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ReaderHits`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReaderHits {
+    /// `hits`
+    pub hits: Vec<ReaderHit>,
+}
+
+impl Validate for ReaderHits {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.hits;
+        {
+            let at = &format!("{at}/hits");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ReaderHit`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReaderHit {
+    /// Which of the spine.
+    pub chapter: i32,
+    /// `snippet`
+    pub snippet: String,
+    /// The words as the book has them.
+    pub quote: String,
+    /// What comes just before them.
+    pub prefix: String,
+}
+
+impl Validate for ReaderHit {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.chapter;
+        check::range(i64::from(*v), Some(0), None, &format!("{at}/chapter"))?;
+
+        Ok(())
+    }
+}
+
 /// `ItemKind`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ItemKind {
@@ -9222,52 +9337,6 @@ impl Validate for LinkInput {
     }
 }
 
-/// `Lyrics`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Lyrics {
-    /// Each line with the time it starts at. Left out when the words have no times.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub synced: Option<Vec<LyricLine>>,
-    /// The words without times. Left out when there are timed lines.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub plain: Option<String>,
-    /// Where the words came from: sidecar (a file beside the song), embedded (the song's tags), or online (a lyrics service).
-    pub source: String,
-}
-
-impl Validate for Lyrics {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        if let Some(v) = &self.synced {
-            {
-                let at = &format!("{at}/synced");
-                for (i, v) in v.iter().enumerate() {
-                    v.validate(&format!("{at}/{i}"))?;
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
-/// `LyricLine`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct LyricLine {
-    /// `startMs`
-    #[serde(rename = "startMs")]
-    pub start_ms: i64,
-    /// `text`
-    pub text: String,
-}
-
-impl Validate for LyricLine {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.start_ms;
-        check::range(*v, Some(0), None, &format!("{at}/startMs"))?;
-
-        Ok(())
-    }
-}
-
 /// Ids for getPicture. One that is left out doesn't exist.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Pictures {
@@ -9315,6 +9384,361 @@ impl Validate for ItemPage {
         }
 
         Ok(())
+    }
+}
+
+/// One thing to play.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KaraokePart {
+    /// vocals, instrumental, drums, bass, other or full.
+    pub name: String,
+    /// vocals, music, or full (the whole song, in a blend).
+    pub role: String,
+    /// `mime`
+    pub mime: String,
+    /// Changes when the file does.
+    pub version: String,
+}
+
+impl Validate for KaraokePart {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// How far a song's karaoke is, and what there is to play.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KaraokeState {
+    /// ready, preparing or unavailable.
+    pub state: String,
+    /// stems or approximate; empty when nothing can be played.
+    pub quality: String,
+    /// parts (each at its own loudness) or blend (the whole song against an instrumental).
+    pub mix: String,
+    /// `stems`
+    pub stems: Vec<KaraokePart>,
+    /// `version`
+    pub version: String,
+    /// A really separated version is being made while this one plays.
+    pub improving: bool,
+    /// Of what is being made, 0 to 100, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<i32>,
+    /// Asking to prepare would start a better version.
+    #[serde(rename = "canImprove")]
+    pub can_improve: bool,
+    /// installable, unsupported or empty.
+    pub separator: String,
+    /// `separatorNote`
+    #[serde(rename = "separatorNote")]
+    pub separator_note: String,
+    /// Why nothing can be played: not-a-file, off, admin-only, mono, no-voice (a MIDI song), no-ffmpeg, busy, rate-limited, failed or not-made.
+    pub reason: String,
+    /// `message`
+    pub message: String,
+    /// Ask again after this many seconds; 0 when nothing will change by itself.
+    #[serde(rename = "pollSeconds")]
+    pub poll_seconds: i32,
+}
+
+impl Validate for KaraokeState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.stems;
+        {
+            let at = &format!("{at}/stems");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// What to make.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct KaraokePrepare {
+    /// Whether the quick version is wanted too; false for an app that makes its own while the song plays. True when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quick: Option<bool>,
+}
+
+impl Validate for KaraokePrepare {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// A separated part of a song.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Stem {
+    /// `name`
+    pub name: String,
+    /// upload, beside, separated or approximate.
+    pub source: String,
+    /// `mime`
+    pub mime: String,
+    /// `size`
+    pub size: i64,
+}
+
+impl Validate for Stem {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// A song's parts.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StemList {
+    /// `stems`
+    pub stems: Vec<Stem>,
+    /// The names a part can have.
+    pub names: Vec<String>,
+}
+
+impl Validate for StemList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.stems;
+        {
+            let at = &format!("{at}/stems");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// What to install for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct KaraokeInstall {
+    /// `accel`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accel: Option<KaraokeAccel>,
+}
+
+impl Validate for KaraokeInstall {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.accel {
+            v.validate(&format!("{at}/accel"))?;
+        }
+        Ok(())
+    }
+}
+
+/// An install running, or how the last one ended.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KaraokeInstallProgress {
+    /// `running`
+    pub running: bool,
+    /// `phase`
+    pub phase: String,
+    /// `percent`
+    pub percent: i32,
+    /// `failed`
+    pub failed: String,
+}
+
+impl Validate for KaraokeInstallProgress {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What an install could be made for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KaraokeChoice {
+    /// cpu, cuda, rocm, mps or dml.
+    pub accel: String,
+    /// `name`
+    pub name: String,
+    /// `downloadMb`
+    #[serde(rename = "downloadMb")]
+    pub download_mb: i32,
+}
+
+impl Validate for KaraokeChoice {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// The installed Demucs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KaraokeInstalled {
+    /// `version`
+    pub version: String,
+    /// `model`
+    pub model: String,
+    /// Seconds since 1970.
+    #[serde(rename = "installedAt")]
+    pub installed_at: i64,
+    /// `sizeBytes`
+    #[serde(rename = "sizeBytes")]
+    pub size_bytes: i64,
+    /// What songs run on now.
+    pub accel: String,
+    /// What the install chose.
+    pub auto: String,
+    /// `choices`
+    pub choices: Vec<String>,
+}
+
+impl Validate for KaraokeInstalled {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// The separator the server can install.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KaraokeSeparator {
+    /// `supported`
+    pub supported: bool,
+    /// `why`
+    pub why: String,
+    /// tiny, small or roomy.
+    pub machine: String,
+    /// `install`
+    pub install: KaraokeInstallProgress,
+    /// `demucs`
+    pub demucs: String,
+    /// `model`
+    pub model: String,
+    /// `uv`
+    pub uv: String,
+    /// `python`
+    pub python: String,
+    /// What an install would be made for unless told otherwise.
+    pub accel: String,
+    /// `whyProcessor`
+    #[serde(rename = "whyProcessor")]
+    pub why_processor: String,
+    /// `choices`
+    pub choices: Vec<KaraokeChoice>,
+    /// `installed`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed: Option<KaraokeInstalled>,
+}
+
+impl Validate for KaraokeSeparator {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.install;
+        v.validate(&format!("{at}/install"))?;
+
+        let v = &self.choices;
+        {
+            let at = &format!("{at}/choices");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.installed {
+            v.validate(&format!("{at}/installed"))?;
+        }
+        Ok(())
+    }
+}
+
+/// The separator there is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KaraokeFound {
+    /// `available`
+    pub available: bool,
+    /// `name`
+    pub name: String,
+    /// `version`
+    pub version: String,
+    /// config, installed, found, or empty.
+    pub source: String,
+    /// This machine is big enough to use it.
+    pub usable: bool,
+}
+
+impl Validate for KaraokeFound {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What karaoke can be made, and what it takes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KaraokeStatus {
+    /// `separator`
+    pub separator: KaraokeFound,
+    /// The quick version can be made.
+    pub approximate: bool,
+    /// `machine`
+    pub machine: String,
+    /// `auto`
+    pub auto: String,
+    /// `cacheMb`
+    #[serde(rename = "cacheMb")]
+    pub cache_mb: i64,
+    /// `usedBytes`
+    #[serde(rename = "usedBytes")]
+    pub used_bytes: i64,
+    /// `songs`
+    pub songs: i32,
+}
+
+impl Validate for KaraokeStatus {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.separator;
+        v.validate(&format!("{at}/separator"))?;
+
+        Ok(())
+    }
+}
+
+/// The graphics card to use, or cpu; the best there is when left out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum KaraokeAccel {
+    /// `cpu`
+    #[serde(rename = "cpu")]
+    Cpu,
+    /// `cuda`
+    #[serde(rename = "cuda")]
+    Cuda,
+    /// `rocm`
+    #[serde(rename = "rocm")]
+    Rocm,
+    /// `mps`
+    #[serde(rename = "mps")]
+    Mps,
+    /// `dml`
+    #[serde(rename = "dml")]
+    Dml,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl KaraokeAccel {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cpu => "cpu",
+            Self::Cuda => "cuda",
+            Self::Rocm => "rocm",
+            Self::Mps => "mps",
+            Self::Dml => "dml",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for KaraokeAccel {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of cpu, cuda, rocm, mps, dml")),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -14436,6 +14860,286 @@ impl Validate for PlacementsChange {
     }
 }
 
+/// `LyricsWord`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LyricsWord {
+    /// Milliseconds from the start of the song.
+    #[serde(rename = "atMs")]
+    pub at_ms: i64,
+    /// The word, with the space after it if it has one, so words join up as sung.
+    pub text: String,
+}
+
+impl Validate for LyricsWord {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `LyricsLine`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LyricsLine {
+    /// Milliseconds from the start of the song.
+    #[serde(rename = "atMs")]
+    pub at_ms: i64,
+    /// When the next line starts. Left out for the last.
+    #[serde(rename = "endMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_ms: Option<i64>,
+    /// `text`
+    pub text: String,
+    /// Word times, where the lyrics have them.
+    pub words: Vec<LyricsWord>,
+}
+
+impl Validate for LyricsLine {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.words;
+        {
+            let at = &format!("{at}/words");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// What listening to the song says about its timing. none: not for these lyrics. working: being listened to now. kept: listened, and the lines stay where they are. set: moved by timingMs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LyricsTiming {
+    /// `none`
+    #[serde(rename = "none")]
+    None,
+    /// `working`
+    #[serde(rename = "working")]
+    Working,
+    /// `kept`
+    #[serde(rename = "kept")]
+    Kept,
+    /// `set`
+    #[serde(rename = "set")]
+    Set,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl LyricsTiming {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Working => "working",
+            Self::Kept => "kept",
+            Self::Set => "set",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for LyricsTiming {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of none, working, kept, set")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `Lyrics`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Lyrics {
+    /// `itemId`
+    #[serde(rename = "itemId")]
+    pub item_id: String,
+    /// For a music video: the song whose lyrics these are.
+    #[serde(rename = "songId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub song_id: Option<String>,
+    /// The timing before anyone moves it: for a video, where its song starts.
+    #[serde(rename = "startMs")]
+    pub start_ms: i64,
+    /// override, sidecar, embedded, lrclib, mirror or musixmatch; empty when there are none.
+    pub source: String,
+    /// The online service to credit.
+    #[serde(rename = "creditName")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credit_name: Option<String>,
+    /// `creditUrl`
+    #[serde(rename = "creditUrl")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credit_url: Option<String>,
+    /// Whether there are lines with times.
+    pub synced: bool,
+    /// `lines`
+    pub lines: Vec<LyricsLine>,
+    /// The words alone.
+    pub plain: String,
+    /// There are no words to sing.
+    pub instrumental: bool,
+    /// How much later to show each line, for this person.
+    #[serde(rename = "offsetMs")]
+    pub offset_ms: i64,
+    /// `timing`
+    pub timing: LyricsTiming,
+    /// When timing is set: where listening put the lines.
+    #[serde(rename = "timingMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timing_ms: Option<i64>,
+    /// This server may look this song up.
+    pub online: bool,
+    /// This person may correct them for everyone.
+    #[serde(rename = "canEdit")]
+    pub can_edit: bool,
+    /// Online was asked and had nothing.
+    pub tried: bool,
+    /// Why online couldn't answer just now, in words fit to show.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<String>,
+    /// Another song was being looked up: ask again in a moment.
+    pub retry: bool,
+}
+
+impl Validate for Lyrics {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.lines;
+        {
+            let at = &format!("{at}/lines");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.timing;
+        v.validate(&format!("{at}/timing"))?;
+
+        Ok(())
+    }
+}
+
+/// `LyricsChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct LyricsChoice {
+    /// LRC or plain words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// `instrumental`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instrumental: Option<bool>,
+    /// From a search result, with id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    /// `id`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+}
+
+impl Validate for LyricsChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.text {
+            check::length(v, None, Some(262144), &format!("{at}/text"))?;
+        }
+        if let Some(v) = &self.provider {
+            check::length(v, None, Some(20), &format!("{at}/provider"))?;
+        }
+        if let Some(v) = &self.id {
+            check::length(v, None, Some(4096), &format!("{at}/id"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `LyricsOffset`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct LyricsOffset {
+    /// Within two minutes of startMs. Left out, the saved offset is taken away.
+    #[serde(rename = "offsetMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset_ms: Option<i64>,
+    /// For everyone who hasn't set their own. Administrators only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared: Option<bool>,
+}
+
+impl Validate for LyricsOffset {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `LyricsSearch`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct LyricsSearch {
+    /// Words to search for. Left out, the song's title and artist.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub q: Option<String>,
+}
+
+impl Validate for LyricsSearch {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.q {
+            check::length(v, None, Some(300), &format!("{at}/q"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `LyricsResult`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LyricsResult {
+    /// `provider`
+    pub provider: String,
+    /// `id`
+    pub id: String,
+    /// `title`
+    pub title: String,
+    /// `artist`
+    pub artist: String,
+    /// `album`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album: Option<String>,
+    /// `durationMs`
+    #[serde(rename = "durationMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<i64>,
+    /// Whether it has line times.
+    pub synced: bool,
+    /// `instrumental`
+    pub instrumental: bool,
+}
+
+impl Validate for LyricsResult {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `LyricsResults`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LyricsResults {
+    /// `results`
+    pub results: Vec<LyricsResult>,
+}
+
+impl Validate for LyricsResults {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.results;
+        {
+            let at = &format!("{at}/results");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// `MyLimits`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MyLimits {
@@ -16927,7 +17631,7 @@ impl Validate for ViewList {
     }
 }
 
-/// files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture.
+/// files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. page, chapter and file, for a reader view: a page of a comic, a chapter of a book (or what it names), and the book's file, which answers Range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ViewSignKind {
     /// `files`
@@ -16942,6 +17646,15 @@ pub enum ViewSignKind {
     /// `image`
     #[serde(rename = "image")]
     Image,
+    /// `page`
+    #[serde(rename = "page")]
+    Page,
+    /// `chapter`
+    #[serde(rename = "chapter")]
+    Chapter,
+    /// `file`
+    #[serde(rename = "file")]
+    File,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -16955,6 +17668,9 @@ impl ViewSignKind {
             Self::Socket => "socket",
             Self::Media => "media",
             Self::Image => "image",
+            Self::Page => "page",
+            Self::Chapter => "chapter",
+            Self::File => "file",
             Self::Unknown => "unknown",
         }
     }
@@ -16963,7 +17679,7 @@ impl ViewSignKind {
 impl Validate for ViewSignKind {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of files, socket, media, image")),
+            Self::Unknown => Err(Invalid::new(at, "must be one of files, socket, media, image, page, chapter, file")),
             _ => Ok(()),
         }
     }
@@ -17021,10 +17737,10 @@ impl Validate for ViewPicture {
 pub struct ViewSignRequest {
     /// `kind`
     pub kind: ViewSignKind,
-    /// socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x.
+    /// socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. page: the page, from 0. chapter: the chapter's path.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    /// image: the item.
+    /// image, page, chapter and file: the item.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<String>,
     /// `picture`
@@ -17586,7 +18302,7 @@ impl Validate for NotificationChannelsSave {
 /// `OfflineSize`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OfflineSize {
-    /// original, or a step of the playback ladder, as playback names it.
+    /// original, a step of the playback ladder as playback names it, or for sound a rate such as 96k.
     pub quality: String,
     /// What to show, such as 1080p.
     pub label: String,
@@ -24261,7 +24977,7 @@ pub struct Settings {
     /// How to reach whoever runs this server. Empty for none.
     #[serde(rename = "ownerContact")]
     pub owner_contact: String,
-    /// The other settings, by name, each with its default when nobody has saved one: a switch is true or false, a count is a number, and a choice is a word. Keys and PINs are left out: secretsSet names the ones that are set. The settings page lists the names: metadata services, languages, playback and converting, discs, sharing, lyrics, and how long activity is kept.
+    /// The other settings, by name, each with its default when nobody has saved one: a switch is true or false, a count is a number, and a choice is a word. Keys and PINs are left out: secretsSet names the ones that are set. The settings page lists the names: metadata services, languages, playback and converting, discs, sharing, lyrics, karaoke, and how long activity is kept.
     pub values: serde_json::Map<String, serde_json::Value>,
     /// The names of the keys and PINs that are saved, such as tmdbKey. Their values are never shown.
     #[serde(rename = "secretsSet")]
@@ -29873,6 +30589,40 @@ impl Validate for GetItemMotionQuery {
     }
 }
 
+/// What `getReaderChapter` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GetReaderChapterQuery {
+    /// `path`
+    pub path: String,
+}
+
+impl Validate for GetReaderChapterQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.path;
+        check::length(v, Some(1), Some(1000), &format!("{at}/path"))?;
+
+        Ok(())
+    }
+}
+
+/// What `searchReader` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SearchReaderQuery {
+    /// `q`
+    pub q: String,
+}
+
+impl Validate for SearchReaderQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.q;
+        check::length(v, Some(1), Some(200), &format!("{at}/q"))?;
+
+        Ok(())
+    }
+}
+
 /// What `searchItems` can be asked.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -29907,6 +30657,21 @@ impl Validate for SearchItemsQuery {
         if let Some(v) = &self.cursor {
             check::length(v, None, Some(500), &format!("{at}/cursor"))?;
         }
+        Ok(())
+    }
+}
+
+/// What `getKaraokeStatus` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetKaraokeStatusQuery {
+    /// Look for a separator again first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<bool>,
+}
+
+impl Validate for GetKaraokeStatusQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -30780,6 +31545,24 @@ impl Validate for PreviewLookQuery {
         if let Some(v) = &self.height {
             check::range(i64::from(*v), Some(200), Some(8000), &format!("{at}/height"))?;
         }
+        Ok(())
+    }
+}
+
+/// What `getLyrics` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetLyricsQuery {
+    /// Look them up online if nothing is here yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fetch: Option<bool>,
+    /// With fetch: ask online again, even if it was asked before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again: Option<bool>,
+}
+
+impl Validate for GetLyricsQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }

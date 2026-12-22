@@ -47,11 +47,15 @@ wms-backup.workspace = true
 wms-config.workspace = true
 wms-core.workspace = true
 wms-settings.workspace = true
+wms-db.workspace = true
 wms-guard.workspace = true
+wms-karaoke.workspace = true
 wms-library.workspace = true
 wms-library-screens.workspace = true
+wms-lyrics.workspace = true
 wms-media.workspace = true
 wms-metadata.workspace = true
+wms-midi.workspace = true
 wms-update.workspace = true
 wms-diag.workspace = true
 wms-instance.workspace = true
@@ -87,7 +91,6 @@ witty-screens = { workspace = true, features = ["tools"] }
 jsonschema.workspace = true
 tokio = { workspace = true, features = ["io-util", "test-util"] }
 rcgen.workspace = true
-wms-db.workspace = true
 ed25519-dalek.workspace = true
 wms-update = { workspace = true, features = ["dev-feed"] }
 tracing-subscriber.workspace = true

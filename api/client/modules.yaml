@@ -314,8 +314,8 @@ components:
         modules: { type: array, items: { $ref: '#/components/schemas/ModuleViews' } }
     ViewSignKind:
       type: string
-      description: 'files: the view''s own files, for the frame''s src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item''s picture.'
-      enum: [files, socket, media, image]
+      description: 'files: the view''s own files, for the frame''s src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item''s picture. page, chapter and file, for a reader view: a page of a comic, a chapter of a book (or what it names), and the book''s file, which answers Range.'
+      enum: [files, socket, media, image, page, chapter, file]
     ViewPicture:
       type: string
       description: 'The poster or cover, the wide backdrop, the logo, a small thumbnail, or motion: a live photo''s clip, for a muted video.'
@@ -326,8 +326,8 @@ components:
       required: [kind]
       properties:
         kind: { $ref: '#/components/schemas/ViewSignKind' }
-        path: { type: string, minLength: 1, maxLength: 2048, description: 'socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x.' }
-        item: { type: string, minLength: 1, maxLength: 200, description: 'image: the item.' }
+        path: { type: string, minLength: 1, maxLength: 2048, description: 'socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. page: the page, from 0. chapter: the chapter''s path.' }
+        item: { type: string, minLength: 1, maxLength: 200, description: 'image, page, chapter and file: the item.' }
         picture: { $ref: '#/components/schemas/ViewPicture' }
         width: { type: integer, format: int32, minimum: 1, maximum: 4096, description: 'image: the width wanted, in pixels; never wider than the picture kept. Ignored for motion.' }
     SignedAddress:

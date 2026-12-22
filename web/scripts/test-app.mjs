@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 // The web app as people use it: the real server program (which carries the app inside it), with an empty data folder on
-// a free port of this computer, and a headless, muted browser that presses and types. No media, no outside network.
+// a free port of this computer, and a headless, muted browser that presses and types. No media but silence made here, no outside network.
 // The tests share one server and go in order, as setting a server up does; a parity row names the test that proves it.
 //
 //   npm run build:app && cargo build -p wms-server && node scripts/test-app.mjs [--server <program>] [--app <folder>] [--only <words>] [--shots <folder>]
@@ -246,6 +246,27 @@ test('setup goes on to the people, the network and what was made, and back, also
   await a.press('Add')
   await a.see('first Adult')
   await a.press('Continue')
+  // Lyrics from online are a question, answered with no until someone says otherwise, and the answer is kept.
+  await a.see('Find lyrics online')
+  const shown = (on) => a.page.until(`document.querySelector('.su-tick')?.getAttribute('aria-checked') === '${on}'`, 40000, `the tick for lyrics online to be ${on}`)
+  const kept = async (on) => {
+    for (let i = 0; i < 100; i++) {
+      if (await a.page.eval(`fetch('/api/v2/settings').then((r) => r.json()).then((s) => s.lyricsOnline)`) === on) return
+      await new Promise((d) => setTimeout(d, 100))
+    }
+    throw new Error(`lyrics online wasn’t saved as ${on}`)
+  }
+  await shown(false)
+  await kept(false)
+  await a.press('Find lyrics online')
+  await kept(true)
+  await a.go('/')
+  await a.see('Karaoke voices')
+  await shown(true)
+  if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, 'setup-music.png'), await a.page.shot()) }
+  await a.press('Find lyrics online')
+  await kept(false)
+  await a.press('Continue')
   await a.see('Your home network')
   await a.see('Right now it answers only on this computer.')
   await a.see('The port browsers and apps')
@@ -257,12 +278,15 @@ test('setup goes on to the people, the network and what was made, and back, also
   await a.see('No libraries yet')
   await a.see('2 people')
   // A step that is done is a way back; the account's is not.
-  same(await a.page.eval(`[...document.querySelectorAll('.oobe-steps button')].map((b) => b.querySelector('.oobe-step-label').textContent)`), ['Libraries', 'People', 'Network'], 'the steps to go back to')
+  same(await a.page.eval(`[...document.querySelectorAll('.oobe-steps button')].map((b) => b.querySelector('.oobe-step-label').textContent)`), ['Libraries', 'People', 'Music', 'Network'], 'the steps to go back to')
   if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, 'setup-ready.png'), await a.page.shot()) }
   await a.page.eval(`document.querySelectorAll('.oobe-steps button')[1].click()`)
   await a.see('Who will use it?')
   if (shots) writeFileSync(join(shots, 'setup-people.png'), await a.page.shot())
   await a.press('Continue')
+  await a.see('Karaoke voices')
+  await a.press('Continue')
+  await a.see('Your home network')
   if (shots) writeFileSync(join(shots, 'setup-network.png'), await a.page.shot())
   await a.press('Continue')
 })
@@ -978,6 +1002,108 @@ test('an address with nothing at it says so', async () => {
   ok(await a.offers('Go to Home'), 'no way home')
 })
 
+test('lyrics from online and karaoke are set up, and nothing is asked for until it is turned on', async () => {
+  await a.go('/settings/lyrics')
+  await a.see('Find lyrics online')
+  const off = (label) => a.page.eval(`!!(window.see.field(${JSON.stringify(label)}) || window.see.button(${JSON.stringify(label)}))?.disabled`)
+  for (const label of ['Use LRCLIB’s public service', 'Address of your LRCLIB server', 'Musixmatch key']) ok(await off(label), `“${label}” waits for lyrics online`)
+  await a.press('Find lyrics online')
+  ok(!await off('Address of your LRCLIB server'), 'the address opens')
+  await a.type('Address of your LRCLIB server', 'ftp://nowhere')
+  await a.press('Save changes')
+  await a.page.until(`window.see.wrong().length === 1`, 40000, 'the wrong address to be marked')
+  await a.type('Address of your LRCLIB server', 'http://127.0.0.1:9/')
+  await a.type('Musixmatch key', 'made-up-key')
+  await a.choose('Make karaoke versions automatically', 'admin')
+  await a.choose('Space for karaoke versions', '10240')
+  await a.press('Save changes')
+  await a.told('Settings saved')
+  await a.go('/settings/lyrics')
+  await a.see('Key saved')
+  same([await a.field('Address of your LRCLIB server', 'value'), await a.field('Make karaoke versions automatically', 'value'), await a.field('Space for karaoke versions', 'value')], ['http://127.0.0.1:9/', 'admin', '10240'], 'what was saved')
+  ok(!(await a.page.eval('document.documentElement.outerHTML')).includes('made-up-key'), 'the key is never sent back')
+  // Another key is asked for only when Change is pressed, and the saved one can stay or go.
+  await a.press('Change the Musixmatch key')
+  await a.press('Keep the saved key')
+  await a.see('Key saved')
+  await a.press('Remove Musixmatch key')
+  await a.gone('Key saved')
+  await a.press('Forget them')
+  await a.told('Lyrics from online forgotten')
+  await a.choose('Make karaoke versions automatically', 'never')
+  ok(await off('Separate the whole library ahead of time'), 'nothing is separated ahead of time when karaoke is never made')
+  await a.press('Discard')
+  same(await a.field('Make karaoke versions automatically', 'value'), 'admin', 'the choice after Discard')
+})
+
+test('installing the separator says first what is downloaded and from where, and starts nothing by itself', async () => {
+  await a.go('/settings/lyrics')
+  await a.see('Demucs for karaoke')
+  await a.press('Look again')
+  // A machine that can't run it is told so in place of the button.
+  if (await a.has('Not available here')) return
+  await a.press('Install Demucs…')
+  await a.see('Your server will download about')
+  await a.see('Nothing about you or your music is sent.')
+  await a.press('Cancel')
+  await a.gone('Your server will download about')
+  ok(await a.offers('Install Demucs…'), 'nothing was installed')
+})
+
+// Half a minute of nothing, as a player hears it: made here, so no test ever makes a sound.
+function silence(seconds) {
+  const rate = 8000, size = rate * 2 * seconds, wav = Buffer.alloc(44 + size)
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + size, 4); wav.write('WAVEfmt ', 8)
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34)
+  wav.write('data', 36); wav.writeUInt32LE(size, 40)
+  return wav
+}
+
+test('a song’s words are beside it as it plays: a line goes to its place, and their timing is moved and kept', async () => {
+  const songs = mkdtempSync(join(tmpdir(), 'witty-songs-'))
+  try {
+    writeFileSync(join(songs, 'Made Up Song.wav'), silence(30))
+    writeFileSync(join(songs, 'Made Up Song.lrc'), '[00:02.00]the first made-up line\n[00:12.00]the second made-up line\n[00:24.00]the third made-up line\n')
+    const call = (path, method = 'GET', body) => a.page.eval(`fetch('/api/v2${path}', { method: '${method}'${body ? `, headers: { 'Content-Type': 'application/json' }, body: ${JSON.stringify(JSON.stringify(body))}` : ''} }).then((r) => r.json().catch(() => ({ ok: r.ok })))`)
+    const library = await call('/libraries', 'POST', { name: 'Made up songs', kind: 'music', folders: [songs] })
+    ok(library.id, 'the library wasn’t added: ' + JSON.stringify(library))
+    let song
+    for (let i = 0; i < 150 && !song; i++) {
+      song = (await call(`/items?library=${library.id}&kind=track`)).items?.[0]
+      if (!song) await new Promise((d) => setTimeout(d, 200))
+    }
+    ok(song, 'the song wasn’t found')
+    const now = () => a.page.eval(`document.querySelector('.ap-video').currentTime`)
+    await a.go(`/play/${song.id}?from=start`)
+    await a.press('Lyrics')
+    await a.see('the first made-up line')
+    await a.page.eval(`document.querySelector('.ap-video').pause()`)
+    await a.press('0:12: the second made-up line')
+    await a.page.until(`document.querySelector('.ap-lines .now')?.textContent === 'the second made-up line'`, 40000, 'the line being sung to be marked')
+    const at = await now()
+    ok(at >= 11.9 && at < 14, `the line went to ${at}`)
+    if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, 'lyrics.png'), await a.page.shot()) }
+    // Two presses at once are kept as one change.
+    await a.press('Later'); await a.press('Later')
+    await a.see('+0.50 s')
+    for (let i = 0; (await call(`/music/lyrics/${song.id}`)).offsetMs !== 500; i++) {
+      if (i > 50) throw new Error('the timing wasn’t kept')
+      await new Promise((d) => setTimeout(d, 100))
+    }
+    await a.press('Hide the lyrics')
+    await a.press('Lyrics')
+    await a.see('+0.50 s')
+    await a.press('Reset')
+    await a.see('On time')
+    for (let i = 0; (await call(`/music/lyrics/${song.id}`)).offsetMs !== 0; i++) {
+      if (i > 50) throw new Error('the timing wasn’t put back')
+      await new Promise((d) => setTimeout(d, 100))
+    }
+    await a.go('/')
+    ok((await call(`/libraries/${library.id}`, 'DELETE')).ok, 'the library wasn’t removed again')
+  } finally { rmSync(songs, { recursive: true, force: true }) }
+})
+
 test('in Arabic and Hebrew, names and numbers written left to right keep their order and show their start', async () => {
   const call = (path, body) => a.page.eval(`fetch('/api/v2${path}', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${JSON.stringify(JSON.stringify(body))} }).then(async (r) => r.ok ? '' : r.status + ' ' + await r.text())`)
   // As files are named: digits, dashes and brackets, which are what the bidi rules move; and too long for a phone.
@@ -989,7 +1115,7 @@ test('in Arabic and Hebrew, names and numbers written left to right keep their o
     await a.page.eval(`localStorage.setItem('wms.uiLanguage', '${lang}')`)
     for (const [width, height] of [[1280, 900], [390, 844]]) {
       await a.page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
-      for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/modules', '/settings/modules/atlas', '/settings/modules/stores', '/settings/modules/history', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
+      for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/lyrics', '/settings/modules', '/settings/modules/atlas', '/settings/modules/stores', '/settings/modules/history', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
         await a.go(path)
         await a.page.until(`document.readyState === 'complete' && document.querySelector('.app-framed') && !document.querySelector('.spinner, [aria-busy="true"]')`, 40000, `${path} in ${lang}`)
         same(await a.page.eval('document.documentElement.dir'), lang === 'en' ? 'ltr' : 'rtl', `the direction of ${path} in ${lang}`)
@@ -1011,7 +1137,7 @@ test('in Arabic and Hebrew, names and numbers written left to right keep their o
   await a.page.eval(`localStorage.setItem('wms.uiLanguage', 'en')`)
   await a.go('/')
   ok(!wrong.length, wrong.length + ' wrong: ' + [...new Set(wrong)].slice(0, 12).join(' | '))
-  same(texts, shots ? 102 : 68, 'the pages looked at')
+  same(texts, shots ? 108 : 72, 'the pages looked at')
 })
 
 test('a server that can’t be reached is tried again every five seconds', async () => {

@@ -5,9 +5,6 @@
 
 #![allow(clippy::unwrap_used)]
 
-#[path = "support/package.rs"]
-mod support;
-
 use axum::{
     body::{Body, to_bytes},
     http::Request,
@@ -16,6 +13,8 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::Path, time::Duration};
 #[path = "support/run.rs"]
 mod run;
+#[path = "support/package.rs"]
+mod support;
 
 use run::{House, code, count, open, until};
 use support::{manifest, package};

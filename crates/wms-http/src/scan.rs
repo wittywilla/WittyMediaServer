@@ -4,9 +4,10 @@
 //! What looks after the libraries' files: the scan job, what a scan hands to describing, and the check of sidecar
 //! files that runs on its own.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use wms_core::Core;
 use wms_library::{
@@ -153,6 +154,8 @@ pub(crate) struct Shared {
     library: Library,
     fetch: Arc<dyn Fetch>,
     pub(crate) images: ImageCache,
+    /// Turns at asking modules to describe what they took.
+    describing: tokio::sync::Semaphore,
     base: Config,
     ffmpeg: Option<Ffmpeg>,
     pub(crate) tools: Option<Tools>,
@@ -483,6 +486,39 @@ fn switch(config: &mut wms_metadata::Config, kept: &std::collections::BTreeMap<S
     }
 }
 
+/// The longest a module may take to say what one item is.
+const DESCRIBE_TIME: Duration = Duration::from_secs(60);
+
+/// Asks the modules that took these items what they are, in the background: one item at a time for each scan's batch
+/// and two batches at once, so that the scan never waits for it. One item's failure is noted and the rest go on.
+fn describe_by_modules(shared: &Arc<Shared>, library: i64, items: Vec<i64>) {
+    let shared = Arc::clone(shared);
+    tokio::spawn(async move {
+        let Some(modules) = shared.modules.get() else { return };
+        let Ok(_turn) = shared.describing.acquire().await else { return };
+        let taken = shared.library.module_items(library, items).await;
+        let Ok(taken) = taken.inspect_err(|error| tracing::warn!(library, %error, "can't see what modules took"))
+        else {
+            return;
+        };
+        for t in taken {
+            let (item, lib) = (t.item.to_string(), library.to_string());
+            match modules.describe(&t.module, &item, &lib, &t.kind, &t.path, DESCRIBE_TIME).await {
+                Ok(Some(said)) => {
+                    let said = wms_library::Description { title: said.title, year: said.year, fields: said.fields };
+                    if let Err(error) = shared.library.apply_description(t.item, said).await {
+                        tracing::warn!(item = t.item, %error, "what a module said of a title couldn't be kept");
+                    }
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    tracing::warn!(item = t.item, module = %t.module, ?error, "a title couldn't be described")
+                }
+            }
+        }
+    });
+}
+
 /// What a scan hands on: new titles to be identified and described, posters to be made, and the end of a scan.
 /// Whatever is written beside the media follows the settings and the library being read-only, inside the library.
 #[derive(Clone)]
@@ -490,6 +526,7 @@ struct Describing(Arc<Shared>);
 
 impl ScanHooks for Describing {
     async fn describe(&self, library: i64, items: Vec<i64>, full: bool) {
+        describe_by_modules(&self.0, library, items.clone());
         let Ok(sources) =
             self.0.sources().await.inspect_err(|e| tracing::warn!(error = %e, "describing has no sources"))
         else {
@@ -593,8 +630,6 @@ pub struct Scan {
     /// Watches the libraries' folders, and scans what changes (LIB-008).
     pub watch: wms_library::Watch,
     pub(crate) shared: Arc<Shared>,
-    /// What the lyrics service answered, kept here and never shared.
-    lyrics_dir: PathBuf,
     /// The pictures served, and the small copies and video stills made for them.
     pictures: Arc<PictureStore>,
     pub(crate) check: Mutex<Option<tokio::task::JoinHandle<()>>>,
@@ -633,6 +668,7 @@ impl Scan {
         let modules = Arc::new(OnceLock::new());
         let scanners = crate::scan_modules::ModuleScans::new(core.clone(), Arc::clone(&modules));
         let shared = Arc::new(Shared {
+            describing: tokio::sync::Semaphore::new(2),
             core,
             library: library.clone(),
             fetch,
@@ -693,7 +729,6 @@ impl Scan {
             scanner,
             watch,
             shared,
-            lyrics_dir: metadata_dir.join("lyrics"),
             pictures,
             check: Mutex::new(None),
             check_gate: Mutex::new(None),
@@ -736,22 +771,6 @@ impl Scan {
     pub(crate) async fn probe(&self, path: &Path) -> Option<Result<wms_media::MediaInfo, String>> {
         let tools = self.shared.tools.as_ref()?;
         Some(tools.probe(path).await.map_err(|e| e.to_string()))
-    }
-
-    /// Where a song's online lyrics are kept.
-    pub(crate) fn lyrics_dir(&self) -> &Path {
-        &self.lyrics_dir
-    }
-
-    /// One look-up on a web service for its JSON, through the guarded transport. The status, and the body when it was 200.
-    pub(crate) async fn fetch_json(&self, url: &str, max: usize) -> Option<(u16, Vec<u8>)> {
-        let req = wms_metadata::Request::get(url)
-            .timeout(std::time::Duration::from_secs(12))
-            .max_bytes(max)
-            .header("User-Agent", "WittyMediaServer (https://github.com/wittywilla/WittyMediaServer)")
-            .header("Accept", "application/json");
-        let res = self.shared.fetch.fetch(req).await.ok()?;
-        Some((res.status, res.body))
     }
 
     /// A picture at a web address, fetched through the guarded transport and kept in the image cache (`cache:NAME`).

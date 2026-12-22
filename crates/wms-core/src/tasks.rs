@@ -127,8 +127,8 @@ pub struct Again {
 /// How a task is to be run.
 #[derive(Debug, Clone)]
 pub struct TaskSpec {
-    /// What sort of work, for programs. It may be made as the server runs, such as `module.<id>.<job>` for a module's
-    /// job.
+    /// What sort of work, for programs. A kind may be made as the server runs, such as `module.<id>.<job>` for a
+    /// module's job.
     pub kind: Arc<str>,
     /// Tells apart tasks of one kind that may run side by side, such as a scan of each library (its number). One of a
     /// kind and key runs at a time.
@@ -735,6 +735,7 @@ impl Core {
         if shown { Ok(task.seen_by(viewer)) } else { Err(Error::NotFound) }
     }
 
+    /// One task, whoever it is for: for the server's own work, never for an answer to someone.
     async fn find_task(&self, id: i64) -> Result<Task, Error> {
         if id < 0 {
             let shown = self.inner.tasks.shown();

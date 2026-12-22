@@ -1,128 +1,337 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! A song's words: from a file beside it first, then (only when the owner turned it on) from the lyrics service, whose
-//! answer is kept. Every lookup here goes to a fixture: nothing asks the internet.
+//! Lyrics through the typed client, over a real database and real files. The online sources are fixtures.
 
 #![allow(clippy::unwrap_used)]
 
 mod support;
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::path::PathBuf;
 
-use http::StatusCode;
-use serde_json::{Value, json};
-use support::Server;
-use witty_client_api::types::SettingsChange;
-use wms_metadata::{FixtureFetch, Response};
+use serde_json::json;
+use support::{IntoSecret, PASSWORD, Server, Wire};
+use witty_client_api::{Client, Error, types::*};
+use wms_metadata::FixtureFetch;
 
-/// A music library in a folder with three songs: one with a timed file beside it, one with a plain text file, and one
-/// with nothing.
-async fn seed(server: &Server, folder: &std::path::Path) -> [i64; 3] {
-    let songs = folder.to_str().unwrap().to_owned();
-    std::fs::write(folder.join("Lantern Song.flac"), b"not really audio").unwrap();
-    std::fs::write(folder.join("Lantern Song.LRC"), "[00:01.00]First line\n[00:05.50]Second line\n").unwrap();
-    std::fs::write(folder.join("Quiet Song.flac"), b"not really audio").unwrap();
-    std::fs::write(folder.join("Quiet Song.txt"), "Just words\nand more").unwrap();
-    std::fs::write(folder.join("Bare Song.flac"), b"not really audio").unwrap();
-    server
+#[track_caller]
+fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
+    match result {
+        Err(Error::Problem(problem)) => problem.code,
+        other => panic!("expected a problem, not {other:?}"),
+    }
+}
+
+/// A music library with a song (for adults only when `age` says so), and a music video tied to it.
+struct Music {
+    folder: tempfile::TempDir,
+    song: String,
+    video: String,
+}
+
+impl Music {
+    fn song_file(&self) -> PathBuf {
+        self.folder.path().join("Paper Lantern.mp3")
+    }
+}
+
+struct NoDownloads;
+
+impl wms_karaoke::download::Downloader for NoDownloads {
+    fn download<'a>(
+        &'a self,
+        _url: &'a str,
+        _to: &'a std::path::Path,
+        _max: u64,
+        _progress: &'a wms_karaoke::download::OnBytes<'a>,
+    ) -> std::pin::Pin<Box<dyn Future<Output = wms_karaoke::Result<()>> + Send + 'a>> {
+        Box::pin(async { Err(wms_karaoke::Error::Install("no downloads in this test".into())) })
+    }
+}
+
+async fn seed(server: &Server) -> Music {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::write(folder.path().join("Paper Lantern.mp3"), b"not really sound").unwrap();
+    let path = folder.path().join("Paper Lantern.mp3").to_string_lossy().into_owned();
+    let (song, video) = server
         .db
         .write(move |tx| {
-            tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Music', 'music', 0)", [])?;
-            tx.execute("INSERT INTO library_folders (library_id, position, path) VALUES (1, 0, ?1)", [&songs])?;
-            let mut ids = [0; 3];
-            for (n, name) in ["Lantern Song", "Quiet Song", "Bare Song"].into_iter().enumerate() {
+            tx.execute_batch(
+                "INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Tunes', 'music', 0);
+                 INSERT INTO libraries (id, name, kind, created_at) VALUES (2, 'Clips', 'musicvideos', 0);",
+            )?;
+            let add = |library: i64, kind: &str, title: &str| -> i64 {
                 tx.execute(
-                    "INSERT INTO items (library_id, kind, key, title, sort_title, artist, album, runtime_ms, added_at, updated_at)
-                     VALUES (1, 'track', ?1, ?1, lower(?1), 'Paper Birds', 'Quiet Rooms', 200000, ?2, 0)",
-                    wms_db::rusqlite::params![name, n as i64],
-                )?;
-                ids[n] = tx.last_insert_rowid();
-                tx.execute(
-                    "INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?1, 0, ?2, 16, 0)",
-                    wms_db::rusqlite::params![ids[n], format!("{songs}/{name}.flac")],
-                )?;
-            }
-            Ok::<_, wms_db::Error>(ids)
+                    "INSERT INTO items (library_id, kind, key, title, sort_title, artist, runtime_ms, min_age,
+                       added_at, updated_at) VALUES (?1, ?2, ?3, ?3, lower(?3), 'The Invented', 40000, 12, 0, 0)",
+                    wms_db::rusqlite::params![library, kind, title],
+                )
+                .unwrap();
+                tx.last_insert_rowid()
+            };
+            let song = add(1, "track", "Paper Lantern");
+            let video = add(2, "video", "Paper Lantern (video)");
+            tx.execute(
+                "INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?1, 0, ?2, 16, 0)",
+                wms_db::rusqlite::params![song, path],
+            )?;
+            Ok::<_, wms_library::Error>((song, video))
         })
         .await
-        .unwrap()
+        .unwrap();
+    Music { folder, song: song.to_string(), video: video.to_string() }
 }
 
-async fn words(server: &Server, id: i64) -> (StatusCode, Value) {
-    let token = server.token("owner").await;
-    let (status, _, body) = server.fetch_bytes("GET", &format!("/api/v2/items/{id}/lyrics"), token.expose()).await;
-    (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
+async fn account(server: &Server, owner: &Client<Wire>, name: &str, role: Role) -> Client<Wire> {
+    let new = NewAccount { name: name.into(), password: Some(PASSWORD.into_secret()), role, picture: None };
+    owner.create_account(&new).await.unwrap();
+    server.sign_in(name).await
+}
+
+fn get(fetch: bool) -> GetLyricsQuery {
+    GetLyricsQuery { fetch: fetch.then_some(true), again: None }
+}
+
+fn choice(text: &str) -> LyricsChoice {
+    LyricsChoice { text: Some(text.into()), ..Default::default() }
+}
+
+fn record() -> serde_json::Value {
+    json!({"id": 5, "trackName": "Paper Lantern", "artistName": "The Invented", "duration": 40.0,
+           "syncedLyrics": "[00:01.00]from online", "plainLyrics": "from online"})
+}
+
+fn sources() -> FixtureFetch {
+    FixtureFetch::new().json("/api/get?", record()).json("/api/search?", json!([record()])).json("/api/get/5", record())
+}
+
+async fn settings(owner: &Client<Wire>, change: serde_json::Value) -> Result<Settings, Error> {
+    owner.change_settings(&serde_json::from_value(change).unwrap()).await
 }
 
 #[tokio::test]
-async fn a_song_has_the_words_of_the_file_beside_it() {
-    let folder = tempfile::tempdir().unwrap();
-    let server = Server::start_scanning().await;
-    let [timed, plain, bare] = seed(&server, folder.path()).await;
-    let (status, got) = words(&server, timed).await;
-    assert_eq!(status, StatusCode::OK, "{got}");
-    assert_eq!(got["source"], "sidecar");
-    assert_eq!(
-        got["synced"],
-        json!([{"startMs": 1000, "text": "First line"}, {"startMs": 5500, "text": "Second line"}])
-    );
-    let (status, got) = words(&server, plain).await;
-    assert_eq!(status, StatusCode::OK, "{got}");
-    assert_eq!((got["plain"].as_str(), got.get("synced")), (Some("Just words\nand more"), None));
-    // Nothing anywhere, and the owner has not turned the service on: nothing is asked.
-    let (status, _) = words(&server, bare).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    let (status, _) = words(&server, 9999).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-}
-
-#[tokio::test]
-async fn the_service_is_asked_only_when_turned_on_and_its_answer_is_kept() {
-    let asked = Arc::new(AtomicUsize::new(0));
-    let counted = Arc::clone(&asked);
-    let fetch = FixtureFetch::new().reply(None, "/api/get", move |_| {
-        counted.fetch_add(1, Ordering::SeqCst);
-        Ok(Response::ok(
-            json!({"id": 7, "trackName": "Bare Song", "duration": 200.0, "syncedLyrics": "[00:02.00]From afar", "plainLyrics": "From afar"})
-                .to_string(),
-        ))
-    });
-    let folder = tempfile::tempdir().unwrap();
-    let server = Server::start_describing(fetch).await;
-    let [_, _, bare] = seed(&server, folder.path()).await;
-    let (status, _) = words(&server, bare).await;
-    assert_eq!((status, asked.load(Ordering::SeqCst)), (StatusCode::NOT_FOUND, 0), "off until the owner says");
+async fn online_lyrics_are_off_until_the_owner_turns_them_on() {
+    let server = Server::start_lyrics(sources(), None).await;
     let owner = server.sign_in("owner").await;
-    owner.change_settings(&SettingsChange { lyrics_online: Some(true), ..Default::default() }).await.unwrap();
-    let (status, got) = words(&server, bare).await;
-    assert_eq!(status, StatusCode::OK, "{got}");
-    assert_eq!(got["source"], "online");
-    assert_eq!(got["synced"], json!([{"startMs": 2000, "text": "From afar"}]));
-    // Kept: asked again, the service isn't.
-    let (status, again) = words(&server, bare).await;
-    assert_eq!((status, again, asked.load(Ordering::SeqCst)), (StatusCode::OK, got, 1));
+    let music = seed(&server).await;
+    let s = owner.get_settings().await.unwrap();
+    assert!(!s.lyrics_online && s.values["lyricsLrclib"] == json!(true) && s.values["lyricsMirror"] == json!(""));
+    assert!(!s.secrets_set.iter().any(|k| k == "lyricsMusixmatchKey"));
+    let a = owner.get_lyrics(&music.song, &get(true)).await.unwrap();
+    assert!(a.source.is_empty() && !a.online && a.lines.is_empty() && a.can_edit);
+    assert_eq!(code(owner.search_lyrics(&music.song, &LyricsSearch::default()).await), "conflict");
+
+    settings(&owner, json!({"lyricsOnline": true})).await.unwrap();
+    let a = owner.get_lyrics(&music.song, &get(false)).await.unwrap();
+    assert!(a.online && a.source.is_empty(), "nothing is asked without fetch");
+    let a = owner.get_lyrics(&music.song, &get(true)).await.unwrap();
+    assert_eq!((a.source.as_str(), a.plain.as_str()), ("lrclib", "from online"));
+    assert_eq!((a.credit_name.as_deref(), a.lines[0].at_ms, a.synced), (Some("LRCLIB"), 1000, true));
 }
 
 #[tokio::test]
-async fn a_song_the_service_has_nothing_for_is_not_asked_about_again_at_once() {
-    let asked = Arc::new(AtomicUsize::new(0));
-    let counted = Arc::clone(&asked);
-    let fetch = FixtureFetch::new()
-        .reply(None, "/api/get", move |_| {
-            counted.fetch_add(1, Ordering::SeqCst);
-            Ok(Response { status: 404, headers: vec![], body: b"{}".to_vec() })
-        })
-        .json("/api/search", json!([]));
-    let folder = tempfile::tempdir().unwrap();
-    let server = Server::start_describing(fetch).await;
-    let [_, _, bare] = seed(&server, folder.path()).await;
+async fn the_settings_are_checked_and_the_key_is_never_shown() {
+    let server = Server::start_lyrics(FixtureFetch::new(), None).await;
     let owner = server.sign_in("owner").await;
-    owner.change_settings(&SettingsChange { lyrics_online: Some(true), ..Default::default() }).await.unwrap();
-    for _ in 0..2 {
-        let (status, _) = words(&server, bare).await;
-        assert_eq!(status, StatusCode::NOT_FOUND);
+    for bad in ["ftp://x.example", "http://me:pw@x.example", "http://169.254.169.254", "http://[64:ff9b::a9fe:a9fe]"] {
+        let refused = settings(&owner, json!({"lyricsOnline": true, "values": {"lyricsMirror": bad}})).await;
+        assert_eq!(code(refused), "invalid", "{bad}");
     }
-    assert_eq!(asked.load(Ordering::SeqCst), 1);
+    assert!(!owner.get_settings().await.unwrap().lyrics_online, "all or none");
+    let change = json!({"values": {"lyricsMirror": " http://192.168.1.20:3300 ",
+                                   "lyricsMusixmatchKey": "sekrit-key", "lyricsLrclib": false}});
+    let s = settings(&owner, change).await.unwrap();
+    assert_eq!(s.values["lyricsMirror"], json!("http://192.168.1.20:3300"));
+    assert_eq!(s.values["lyricsLrclib"], json!(false));
+    assert!(s.secrets_set.iter().any(|k| k == "lyricsMusixmatchKey"));
+    assert!(!serde_json::to_string(&owner.get_settings().await.unwrap()).unwrap().contains("sekrit"));
+    let s = settings(&owner, json!({"values": {"lyricsMusixmatchKey": "", "lyricsMirror": ""}})).await.unwrap();
+    assert!(s.values["lyricsMirror"] == json!("") && !s.secrets_set.iter().any(|k| k == "lyricsMusixmatchKey"));
+}
+
+#[tokio::test]
+async fn an_admin_corrects_searches_and_forgets() {
+    let server = Server::start_lyrics(sources(), None).await;
+    let owner = server.sign_in("owner").await;
+    let music = seed(&server).await;
+    settings(&owner, json!({"lyricsOnline": true})).await.unwrap();
+    std::fs::write(music.folder.path().join("Paper Lantern.lrc"), "[00:02.00]beside the song").unwrap();
+    assert_eq!(owner.get_lyrics(&music.song, &get(true)).await.unwrap().source, "sidecar");
+
+    let found = owner.search_lyrics(&music.song, &LyricsSearch::default()).await.unwrap().results;
+    assert_eq!((found[0].provider.as_str(), found[0].synced), ("lrclib", true));
+    let pick =
+        LyricsChoice { provider: Some(found[0].provider.clone()), id: Some(found[0].id.clone()), ..Default::default() };
+    owner.save_lyrics(&music.song, &pick).await.unwrap();
+    let a = owner.get_lyrics(&music.song, &get(false)).await.unwrap();
+    assert_eq!((a.source.as_str(), a.plain.as_str()), ("override", "from online"));
+
+    owner.save_lyrics(&music.song, &choice("[00:03.00]typed")).await.unwrap();
+    assert_eq!(owner.get_lyrics(&music.song, &get(false)).await.unwrap().lines[0].at_ms, 3000);
+    let none = LyricsChoice { instrumental: Some(true), ..Default::default() };
+    owner.save_lyrics(&music.song, &none).await.unwrap();
+    assert!(owner.get_lyrics(&music.song, &get(false)).await.unwrap().instrumental);
+    for bad in [choice("[ar:nothing]"), LyricsChoice::default()] {
+        assert_eq!(code(owner.save_lyrics(&music.song, &bad).await), "invalid");
+    }
+    let unknown = LyricsChoice { provider: Some("mirror".into()), id: Some("1".into()), ..Default::default() };
+    assert_eq!(code(owner.save_lyrics(&music.song, &unknown).await), "conflict");
+
+    owner.forget_lyrics(&music.song).await.unwrap();
+    assert_eq!(owner.get_lyrics(&music.song, &get(false)).await.unwrap().source, "sidecar");
+    // Clearing the cache forgets what was found online.
+    std::fs::remove_file(music.folder.path().join("Paper Lantern.lrc")).unwrap();
+    assert_eq!(owner.get_lyrics(&music.song, &get(true)).await.unwrap().source, "lrclib");
+    owner.clear_lyrics_cache().await.unwrap();
+    assert_eq!(owner.get_lyrics(&music.song, &get(false)).await.unwrap().source, "");
+}
+
+#[tokio::test]
+async fn who_may_do_what() {
+    let server = Server::start_lyrics(sources(), None).await;
+    let owner = server.sign_in("owner").await;
+    let music = seed(&server).await;
+    let adult = account(&server, &owner, "Ada", Role::Adult).await;
+    let child = account(&server, &owner, "Little", Role::Kids).await;
+    let made = owner.list_accounts().await.unwrap();
+    let little = made.accounts.iter().find(|a| a.name == "Little").unwrap();
+    let limits = Limits { ages: Some(AgeLimit { age: 7, unrated: false }), ..Limits::default() };
+    owner.set_limits(&little.id, &limits).await.unwrap();
+    owner.save_lyrics(&music.song, &choice("words")).await.unwrap();
+
+    let a = adult.get_lyrics(&music.song, &get(false)).await.unwrap();
+    assert!(a.plain == "words" && !a.can_edit);
+    // What a profile may not hear, it can't read the words of.
+    assert_eq!(code(child.get_lyrics(&music.song, &get(false)).await), "not_found");
+    assert_eq!(
+        code(child.set_lyrics_offset(&music.song, &LyricsOffset { offset_ms: Some(1), shared: None }).await),
+        "not_found"
+    );
+    assert_eq!(code(server.client().get_lyrics(&music.song, &get(false)).await), "signed_out");
+    for refused in [
+        adult.save_lyrics(&music.song, &choice("mine")).await,
+        adult.forget_lyrics(&music.song).await,
+        adult.clear_lyrics_cache().await,
+        adult.search_lyrics(&music.song, &LyricsSearch::default()).await.map(|_| ()),
+        adult.set_lyrics_offset(&music.song, &LyricsOffset { offset_ms: Some(5), shared: Some(true) }).await,
+    ] {
+        assert!(["not_allowed", "admins_only", "forbidden"].contains(&code(refused).as_str()));
+    }
+    assert_eq!(code(owner.get_lyrics("999999", &get(false)).await), "not_found");
+}
+
+#[tokio::test]
+async fn own_and_shared_offsets_and_a_videos_share() {
+    let server = Server::start_lyrics(FixtureFetch::new(), None).await;
+    let owner = server.sign_in("owner").await;
+    let music = seed(&server).await;
+    let adult = account(&server, &owner, "Ada", Role::Adult).await;
+    owner.save_lyrics(&music.song, &choice("[00:01.00]line")).await.unwrap();
+    let move_to = |ms: Option<i64>, shared: bool| LyricsOffset { offset_ms: ms, shared: shared.then_some(true) };
+    let at = async |who: &Client<Wire>, item: &str| who.get_lyrics(item, &get(false)).await.unwrap().offset_ms;
+
+    adult.set_lyrics_offset(&music.song, &move_to(Some(800), false)).await.unwrap();
+    owner.set_lyrics_offset(&music.song, &move_to(Some(-300), true)).await.unwrap();
+    assert_eq!((at(&adult, &music.song).await, at(&owner, &music.song).await), (800, -300));
+    adult.set_lyrics_offset(&music.song, &move_to(None, false)).await.unwrap();
+    assert_eq!(at(&adult, &music.song).await, -300);
+    assert_eq!(code(adult.set_lyrics_offset(&music.song, &move_to(Some(120_001), false)).await), "invalid");
+
+    // The video tied to the song has its words, timed from where the song starts in it.
+    let tie =
+        MusicTie { song_id: music.song.clone(), video_id: music.video.clone(), sync_ms: Some(5000), no_sync: None };
+    owner.tie_music(&tie).await.unwrap();
+    let a = adult.get_lyrics(&music.video, &get(false)).await.unwrap();
+    assert_eq!((a.plain.as_str(), a.song_id.as_deref()), ("line", Some(music.song.as_str())));
+    assert_eq!((a.offset_ms, a.start_ms), (5000, 5000));
+    adult.set_lyrics_offset(&music.video, &move_to(Some(5500), false)).await.unwrap();
+    assert_eq!((at(&adult, &music.video).await, at(&adult, &music.song).await), (5500, -300));
+}
+
+#[tokio::test]
+async fn a_song_is_timed_by_listening_to_it() {
+    let Ok(tools) = wms_media::Tools::locate(wms_media::Locate::default()).await else {
+        eprintln!("no FFmpeg here: skipped");
+        return;
+    };
+    let ffmpeg = tools.ffmpeg.clone();
+    let server = Server::start_lyrics(FixtureFetch::new(), Some(tools)).await;
+    let owner = server.sign_in("owner").await;
+    let music = seed(&server).await;
+    // A voice in the middle of the mix, one second after each line of the file beside the song.
+    let lines = [3.0, 7.3, 12.0, 18.5, 23.1, 29.9];
+    let on: Vec<String> = lines.iter().map(|s| format!("between(t,{},{})", s + 1.0, s + 1.9)).collect();
+    let voice = format!("0.5*sin(2*PI*600*t)*({})", on.join("+"));
+    let expr = format!("aevalsrc=exprs='{voice}|{voice}':s=8000:d=36");
+    let made = std::process::Command::new(&ffmpeg)
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i", &expr])
+        .arg(music.song_file())
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let lrc: String = lines.iter().map(|s| format!("[00:{s:05.2}]a line\n")).collect();
+    std::fs::write(music.folder.path().join("Paper Lantern.lrc"), lrc).unwrap();
+    let mut a = owner.get_lyrics(&music.song, &get(false)).await.unwrap();
+    assert_eq!(a.timing, LyricsTiming::Working);
+    for _ in 0..600 {
+        if a.timing != LyricsTiming::Working {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        a = owner.get_lyrics(&music.song, &get(false)).await.unwrap();
+    }
+    assert_eq!(a.timing, LyricsTiming::Set);
+    assert!((a.offset_ms - 1000).abs() <= 150 && a.timing_ms == Some(a.offset_ms), "{a:?}");
+}
+
+/// A song whose vocals are already on their own is timed from those, not from the mix. Nothing is separated for it.
+#[tokio::test]
+async fn a_separated_voice_is_what_is_listened_to() {
+    let Ok(tools) = wms_media::Tools::locate(wms_media::Locate::default()).await else {
+        eprintln!("no FFmpeg here: skipped");
+        return;
+    };
+    let ffmpeg = tools.ffmpeg.clone();
+    let server = Server::start_lyrics(FixtureFetch::new(), Some(tools.clone())).await;
+    let data = server.data.clone();
+    server.app.enable_karaoke(wms_http::KaraokeSetup {
+        data_dir: data.clone(),
+        extras_dir: data.join("media-extras"),
+        work_dir: data.join("karaoke-work"),
+        command: None,
+        tools: Some(tools),
+        machine: wms_config::MachineClass::Roomy,
+        memory_mb: 16_000,
+        busy: std::sync::Arc::new(|| false),
+        search: wms_karaoke::Search::in_dirs(Vec::new()),
+        downloader: std::sync::Arc::new(NoDownloads),
+    });
+    let owner = server.sign_in("owner").await;
+    let music = seed(&server).await;
+    let lines = [3.0, 7.3, 12.0, 18.5, 23.1, 29.9];
+    let make = |expr: String, to: &std::path::Path| {
+        let source = format!("aevalsrc=exprs='{expr}|{expr}':s=8000:d=36");
+        let made = std::process::Command::new(&ffmpeg)
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", &source])
+            .arg(to)
+            .status()
+            .unwrap();
+        assert!(made.success());
+    };
+    // The mix is one unchanging tone, which says nothing about where the lines belong.
+    make("0.5*sin(2*PI*600*t)".into(), &music.song_file());
+    let on: Vec<String> = lines.iter().map(|s| format!("between(t,{},{})", s + 1.0, s + 1.9)).collect();
+    make(format!("0.5*sin(2*PI*600*t)*({})", on.join("+")), &music.folder.path().join("Paper Lantern.vocals.flac"));
+    let lrc: String = lines.iter().map(|s| format!("[00:{s:05.2}]a line\n")).collect();
+    std::fs::write(music.folder.path().join("Paper Lantern.lrc"), lrc).unwrap();
+    let mut a = owner.get_lyrics(&music.song, &get(false)).await.unwrap();
+    for _ in 0..600 {
+        if a.timing != LyricsTiming::Working {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        a = owner.get_lyrics(&music.song, &get(false)).await.unwrap();
+    }
+    assert_eq!(a.timing, LyricsTiming::Set, "{a:?}");
+    assert!((a.offset_ms - 1000).abs() <= 150, "{a:?}");
 }

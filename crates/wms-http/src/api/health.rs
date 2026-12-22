@@ -125,10 +125,12 @@ impl HealthApi for App {
                     return Err(invalid("/target", "Choose a title or a show."));
                 }
                 let title = number(body.id.as_deref().ok_or_else(|| invalid("/id", "Which title?"))?)?;
+                let songs = self.library.song_paths(vec![title]).await.map_err(library_problem)?;
                 if !self.library.forget_title(title).await.map_err(library_problem)? {
                     return Err(Problem::new(StatusCode::CONFLICT, "file_present", "Its file is still there")
                         .detail("A title is forgotten only when its file has gone."));
                 }
+                self.karaoke_forget(songs).await;
             }
             HealthFixAction::Versions => {
                 let ids = body.ids.as_deref().unwrap_or_default();

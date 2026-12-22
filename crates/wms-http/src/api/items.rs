@@ -127,10 +127,6 @@ fn sort(s: Option<ItemSort>) -> lib::Sort {
 }
 
 impl ItemsApi for App {
-    async fn get_item_lyrics(&self, caller: Caller, item_id: String) -> Outcome<Lyrics> {
-        Ok(self.lyrics_of(&caller, &item_id).await?.into())
-    }
-
     async fn list_items(&self, caller: Caller, query: ListItemsQuery) -> Outcome<ItemPage> {
         let wanted_kind = wanted(query.kind);
         let query = lib::Query {
@@ -259,6 +255,27 @@ impl ItemsApi for App {
             ..lib::Query::default()
         };
         Ok(self.item_page(&caller, query).await?.into())
+    }
+
+    async fn get_reader(&self, caller: Caller, item_id: String) -> Outcome<Reading> {
+        Ok(self.reading(&caller, &item_id).await?.into())
+    }
+
+    async fn get_reader_page(&self, caller: Caller, item_id: String, n: String) -> Outcome<Response> {
+        Ok(self.reader_page(&caller, &item_id, &n).await?.into())
+    }
+
+    async fn get_reader_chapter(
+        &self,
+        caller: Caller,
+        item_id: String,
+        query: GetReaderChapterQuery,
+    ) -> Outcome<Response> {
+        Ok(self.reader_chapter(&caller, &item_id, &query.path).await?.into())
+    }
+
+    async fn search_reader(&self, caller: Caller, item_id: String, query: SearchReaderQuery) -> Outcome<ReaderHits> {
+        Ok(self.reader_search(&caller, &item_id, &query.q).await?.into())
     }
 
     async fn get_item_file(&self, caller: Caller, item_id: String) -> Outcome<Response> {

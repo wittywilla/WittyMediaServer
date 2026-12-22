@@ -7,7 +7,7 @@
 import { getItem, listViews, type ViewList } from '../api/client.generated'
 import type { Http } from '../api/http'
 import { playPath } from '../player/media'
-import { anyPlayers, playTarget, viewPath } from './bridge'
+import { anyPlayers, playTarget, readerParams, readerTarget, viewPath, type Reading } from './bridge'
 
 const kept = new WeakMap<Http, Promise<ViewList>>()
 
@@ -30,15 +30,33 @@ export function forgetViews(http: Http): void { kept.delete(http) }
  * plays something, so a server with no players costs no more than before. Anything that fails (a server without
  * listViews yet, an item that can't be read) leaves Play to the app's own player.
  */
-export async function playFor(http: Http, item: string, resume: boolean, kind?: string): Promise<string> {
+export async function playFor(http: Http, item: string, resume: boolean, kind?: string): Promise<string | null> {
   const own = playPath(item, { resume })
+  let known = kind
   try {
     const list = await loadViews(http)
-    if (!anyPlayers(list)) return own
-    const known = kind || (await getItem(http, item)).kind
+    if (!anyPlayers(list) && !list.modules.some((m) => m.readers.length > 0)) return own
+    known ||= (await getItem(http, item)).kind
+    if (isRead(known)) return await openBook(http, item, resume)
     const target = playTarget(list, known)
     return target ? viewPath(target.module, target.view, { item }) : own
-  } catch {
+  } catch (e) {
+    // A book has no player to fall back to: the person is told why it didn't open.
+    if (isRead(known)) throw e
     return own
   }
+}
+
+const isRead = (kind: string | undefined) => kind === 'book' || kind === 'comic'
+
+/**
+ * Where Read of a book or comic goes: the reader view of the module that reads its format, at the saved place unless it
+ * is opened from the start. Null when no installed module has a view for it.
+ */
+export async function openBook(http: Http, id: string, resume: boolean): Promise<string | null> {
+  const item = await getItem(http, id)
+  const reading = await http.json<Reading>('GET', `/items/${encodeURIComponent(id)}/reader`)
+  const target = readerTarget(await loadViews(http), reading.module, reading.format)
+  if (!target) return null
+  return viewPath(target.module, target.view, readerParams(resume ? item : { ...item, progress: undefined }, reading))
 }

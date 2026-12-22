@@ -68,7 +68,6 @@ When it's finished, it lists what it removed and what it couldn't. On Windows an
 | `branding` | Your server's logo |
 | `channel-logos`, `clone-guides`, `bumpers` | TV channel logos, guides and bumpers |
 | `separator` | The karaoke voice separator |
-| `lyrics-corrections` | Lyrics you corrected |
 | `modules`, `module-data` | Downloaded modules, and what they keep |
 | `themes` | Themes |
 | `metadata` | Text files for fixing titles by hand |

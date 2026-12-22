@@ -40,7 +40,7 @@ pub struct Format {
     pub plays: String,
     /// What has to be there, in words.
     pub needs: String,
-    /// What has to be there: `nothing`, `ffmpeg`, `ffmpeg:<its first version>`, `demuxer:<name>`, `djvu` or `midi`.
+    /// What has to be there: `nothing`, `ffmpeg`, `ffmpeg:<its first version>`, `demuxer:<name>` or `djvu`.
     requires: String,
     /// Anything more to say.
     pub notes: Option<String>,
@@ -85,8 +85,7 @@ impl Format {
     }
 
     /// Whether this computer has what it needs. `ffmpeg` is what FFmpeg says it is and its list of demuxers, `None` when
-    /// there is no FFmpeg; `djvu` says whether the DjVu tools are there. MIDI needs a synthesiser, which the server
-    /// doesn't have.
+    /// there is no FFmpeg; `djvu` says whether the DjVu tools are there.
     pub fn available(&self, ffmpeg: Option<(&str, &NameList)>, djvu: bool) -> bool {
         match self.requires.as_str() {
             "nothing" => true,
@@ -137,7 +136,7 @@ mod tests {
             assert!(!f.name.is_empty() && !f.plays_text().is_empty() && !f.needs.is_empty(), "{}", f.id);
             assert!(f.folder == f.extensions.is_empty(), "{}", f.id);
             assert!(f.extensions.iter().all(|e| e.starts_with('.') && *e == e.to_lowercase()), "{}", f.id);
-            let known = ["nothing", "ffmpeg", "djvu", "midi"].contains(&f.requires.as_str());
+            let known = ["nothing", "ffmpeg", "djvu"].contains(&f.requires.as_str());
             let first = f.requires.strip_prefix("ffmpeg:").is_some_and(|v| v.parse::<u32>().is_ok());
             assert!(known || first || f.requires.starts_with("demuxer:"), "{}", f.id);
         }
@@ -155,6 +154,6 @@ mod tests {
         let heic = |version| of("heic").available(Some((version, &plain)), false);
         assert!(heic(V7) && heic("ffmpeg version n8.0") && heic("ffmpeg version N-118000-g1234567"), "7 or later");
         assert!(!heic("ffmpeg version 6.1.1-3ubuntu5 Copyright") && !heic("") && !of("heic").available(None, false));
-        assert!(of("djvu").available(None, true) && !of("midi").available(Some((V7, &plain)), true));
+        assert!(of("djvu").available(None, true) && of("midi").available(None, false));
     }
 }

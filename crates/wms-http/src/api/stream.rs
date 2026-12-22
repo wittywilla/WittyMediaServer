@@ -42,9 +42,12 @@ impl App {
         if new {
             stream.show(self.stream_facts(&caller, viewer, item.id, item.runtime_ms).await);
         }
+        // A MIDI song is played into a WAV file first.
+        let path =
+            if wms_midi::is_midi_name(&file.path) { self.midi_wav(&file.path).await? } else { file.path.clone() };
         ranged::serve(
-            &file.path,
-            sound_type(&file.path),
+            &path,
+            sound_type(&path),
             caller.range(),
             Some(playing),
             Some(ranged::Hold {
@@ -55,6 +58,21 @@ impl App {
             }),
         )
         .await
+    }
+
+    pub(super) async fn midi_wav(&self, song: &std::path::Path) -> Result<std::path::PathBuf, Problem> {
+        let midi = self.midi.get().ok_or_else(|| {
+            Problem::new(StatusCode::SERVICE_UNAVAILABLE, "midi_not_ready", "MIDI songs can't be played yet")
+        })?;
+        midi.wav(song).await.map_err(|e| match e {
+            wms_midi::Error::Io(e) if e.kind() == std::io::ErrorKind::NotFound => Problem::not_found(),
+            wms_midi::Error::Io(e) => {
+                tracing::warn!(cat = "play", error = %e, "a MIDI song couldn't be played into a file");
+                Problem::new(StatusCode::INTERNAL_SERVER_ERROR, "midi_failed", "The song couldn't be made ready")
+            }
+            other => Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "bad_midi", "This song can't be played")
+                .detail(format!("{other}.")),
+        })
     }
 
     /// The file of a film, an episode, a video, a book or a comic.

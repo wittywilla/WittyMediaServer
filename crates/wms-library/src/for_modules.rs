@@ -188,7 +188,7 @@ fn told(r: &Row<'_>) -> rusqlite::Result<Told> {
 fn list(c: &Connection, asked: &Asked) -> Result<Vec<Told>, Error> {
     let (mut filters, mut args) = (vec!["1".to_owned()], Vec::new());
     if let Some(limits) = &asked.limits {
-        let (sql, values) = items::limited(limits);
+        let (sql, values) = items::limits_of(limits);
         filters.push(format!("({sql}) AND i.missing = 0 AND i.hidden = 0"));
         args.extend(values);
     }

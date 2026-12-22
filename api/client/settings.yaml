@@ -106,7 +106,7 @@ components:
             The other settings, by name, each with its default when nobody has saved one: a switch is true or false, a
             count is a number, and a choice is a word. Keys and PINs are left out: secretsSet names the ones that are
             set. The settings page lists the names: metadata services, languages, playback and converting, discs,
-            sharing, lyrics, and how long activity is kept.
+            sharing, lyrics, karaoke, and how long activity is kept.
         secretsSet:
           type: array
           items: { type: string }

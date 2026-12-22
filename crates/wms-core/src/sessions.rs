@@ -749,6 +749,14 @@ impl Core {
         self.inner.hub.check_account(account);
         self.happened(Happened::AccountChanged(account));
     }
+
+    /// A sign-in ended: what was kept for it goes, its open streams close, and everyone who listens hears it.
+    pub(crate) fn session_ended(&self, session: i64) {
+        self.inner.pairings.forget_session(session);
+        self.inner.activity.forget(session);
+        self.inner.hub.check_session(session);
+        self.happened(Happened::SessionEnded(session));
+    }
 }
 
 #[cfg(test)]

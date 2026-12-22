@@ -400,8 +400,8 @@ fn read_small(archive: &mut ZipArchive<fs::File>, i: usize, limit: u64) -> Resul
     if out.len() as u64 > limit { Err("it's too large") } else { Ok(out) }
 }
 
-/// Looks inside what can be looked inside, in a form that's safe to use: themes as ZIP files, metadata files as JSON,
-/// and module settings by what they say.
+/// Looks inside what can be looked inside, in a form that's safe to use: themes as ZIP files, and metadata files as
+/// JSON.
 fn check_special_files(
     inn: &mut Inspection,
     archive: &mut ZipArchive<fs::File>,
@@ -428,11 +428,6 @@ fn check_special_files(
                 EntryLimits { max_entries: 10_000, max_file: 64 << 20, max_total: 256 << 20, ..EntryLimits::BACKUP },
             )
             .map_err(|e| refused(name, &format!("this theme isn't valid: {e}")))?;
-        } else if name.starts_with("lyrics-corrections/") {
-            let b = read_small(archive, *i, 8 << 20).map_err(|why| refused(name, why))?;
-            if serde_json::from_slice::<serde_json::Value>(&b).is_err() {
-                return Err(refused(name, "it isn't valid JSON"));
-            }
         }
     }
     Ok(())

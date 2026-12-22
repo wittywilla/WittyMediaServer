@@ -48,8 +48,10 @@ export const CODES = {
   misfit: 'WM3002',
   /** A file to save is more than 64 MB. */
   tooBig: 'WM5011',
-  /** A reader call, from a view the app didn't open as a reader (the app opens none yet). */
+  /** A reader call, from a view the app didn't open as a reader. */
   notReader: 'WM4015',
+  /** A book whose format the view's reader entry doesn't list. */
+  wrongFormat: 'WM4019',
   /** The view's storage is full (the server says it). */
   storageFull: 'WM4021',
   /** No motion clip (the server says it). */
@@ -63,9 +65,7 @@ export const CODES = {
 export const METHODS = [
   'hello', 'call', 'navigate', 'play', 'cast', 'notify', 'theme', 'resize', 'image', 'pickImage', 'close', 'save', 'socket', 'media',
   'storage.get', 'storage.set', 'storage.remove', 'storage.keys', 'settings.get', 'settings.save', 'key', 'images',
-  'reader.info', 'reader.page', 'reader.file', 'reader.chapter', 'reader.search', 'reader.annotations.list', 'reader.annotations.add',
-  'reader.annotations.update', 'reader.annotations.remove', 'reader.progress', 'reader.define', 'reader.settings.get', 'reader.settings.save',
-  'reader.report',
+  'reader.info', 'reader.page', 'reader.file', 'reader.chapter', 'reader.search', 'reader.progress', 'reader.report',
 ] as const
 export type Method = (typeof METHODS)[number]
 export const NOTIFICATIONS = ['theme.changed', 'visibility', 'settings', 'message'] as const
@@ -198,7 +198,35 @@ const empty = (p: Record<string, unknown>, method: string) => { if (Object.keys(
 export function checkParams(method: string, params: Record<string, unknown> | undefined): void {
   const p = params ?? {}
   switch (method) {
-    case 'hello': case 'theme': case 'storage.keys': case 'settings.get': return empty(p, method)
+    case 'hello': case 'theme': case 'storage.keys': case 'settings.get': case 'reader.info': case 'reader.file': return empty(p, method)
+    case 'reader.page':
+      only(p, ['n'], method)
+      if (!isInt(p.n) || p.n < 0 || p.n > 100000) throw misfit('n is a page, counted from 0')
+      return
+    case 'reader.chapter':
+      only(p, ['path'], method)
+      return text(p.path, 'path', 1, 1000)
+    case 'reader.search':
+      only(p, ['q'], method)
+      return text(p.q, 'q', 1, 200)
+    case 'reader.progress':
+      only(p, ['position', 'total'], method)
+      for (const k of ['position', 'total']) {
+        const v = p[k]
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) throw misfit(`${k} is a number, 0 or more`)
+      }
+      return
+    case 'reader.report': {
+      only(p, ['level', 'message', 'detail'], method)
+      if (p.level !== 'error' && p.level !== 'warn' && p.level !== 'info') throw misfit('level is error, warn or info')
+      text(p.message, 'message', 1, 200)
+      if (p.detail === undefined) return
+      if (!isObject(p.detail)) throw misfit('detail is an object')
+      only(p.detail, ['stack', 'page'], 'detail')
+      if (p.detail.stack !== undefined) text(p.detail.stack, 'stack', 0, 2000)
+      if (p.detail.page !== undefined) text(p.detail.page, 'page', 0, 64)
+      return
+    }
     case 'call':
       if (!params) throw misfit('call takes params')
       only(p, ['operation', 'path', 'query', 'body'], 'call')
@@ -346,6 +374,19 @@ export async function imagesOf(p: ImagesParams, h: Pick<Handlers, 'image'>, atOn
 }
 export type SaveParams = { name: string; type: string; data: string | ArrayBuffer | Blob }
 
+export type ReportParams = { level: 'error' | 'warn' | 'info'; message: string; detail?: { stack?: string; page?: string } }
+
+/** The reader calls, all about the one book the view was opened for. */
+export interface ReaderCalls {
+  info(): Promise<Record<string, unknown>>
+  page(n: number): Promise<{ url: string }>
+  chapter(path: string): Promise<{ url: string }>
+  file(): Promise<{ url: string; size: number }>
+  search(q: string): Promise<{ hits: unknown[] }>
+  progress(position: number, total: number): Promise<void>
+  report(p: ReportParams): void
+}
+
 /** What the host does for each method. ViewFrame gives the real ones; tests give their own. */
 export interface Handlers {
   hello(): Hello | Promise<Hello>
@@ -368,6 +409,22 @@ export interface Handlers {
   storageKeys(): Promise<string[]>
   settingsGet(): Promise<Record<string, unknown>>
   settingsSave(values: Record<string, unknown>): Promise<Record<string, unknown>>
+  /** Only for a view opened as a reader; throws when its book isn't one the view reads (readerOf). */
+  reader?(): ReaderCalls | null
+}
+
+/**
+ * The book a view was opened to read: null when it is no reader or was opened for no item (WM4015). Throws WM4019 for a
+ * format its entry in extends.readers doesn't list.
+ */
+export function readerOf(m: Pick<ModuleViews, 'readers'>, view: string, params: Record<string, unknown>): { item: string; format: string } | null {
+  const entries = m.readers.filter((r) => r.view === view)
+  const { item, format } = params
+  if (!entries.length || typeof item !== 'string' || !item || typeof format !== 'string') return null
+  if (!entries.some((r) => r.formats.includes(format))) {
+    throw new BridgeError({ status: 400, code: CODES.wrongFormat, title: 'Not a book this view reads', detail: `The view doesn’t read ${format}` })
+  }
+  return { item, format }
 }
 
 /** Checks a request and runs it with the handlers. Resolves with the result; rejects with a BridgeError. */
@@ -376,9 +433,10 @@ export async function route(req: Request, h: Handlers): Promise<unknown> {
   if (!(METHODS as readonly string[]).includes(method)) {
     throw new BridgeError({ status: 404, code: CODES.misfit, title: 'No such method', detail: `The bridge has no ${method}` }, RPC.unknownMethod)
   }
-  // Core hasn't decided where a reader's calls go, so the app opens no view as a reader yet (VIEW-HOST.md).
+  let reader: ReaderCalls | null = null
   if (method.startsWith('reader.')) {
-    throw new BridgeError({ status: 400, code: CODES.notReader, title: 'Not a reader view', detail: 'This app doesn’t open views as readers yet' })
+    reader = h.reader?.() ?? null
+    if (!reader) throw new BridgeError({ status: 400, code: CODES.notReader, title: 'Not a reader view', detail: 'This view wasn’t opened to read a book' })
   }
   checkParams(method, req.params)
   const p = (req.params ?? {}) as never
@@ -410,6 +468,17 @@ export async function route(req: Request, h: Handlers): Promise<unknown> {
     case 'storage.keys': return { keys: await h.storageKeys() }
     case 'settings.get': return { values: await h.settingsGet() }
     case 'settings.save': return { values: await h.settingsSave((p as { values: Record<string, unknown> }).values) }
+    case 'reader.info': return reader!.info()
+    case 'reader.page': return reader!.page((p as { n: number }).n)
+    case 'reader.chapter': return reader!.chapter((p as { path: string }).path)
+    case 'reader.file': return reader!.file()
+    case 'reader.search': return reader!.search((p as { q: string }).q)
+    case 'reader.progress': {
+      const at = p as { position: number; total: number }
+      await reader!.progress(at.position, at.total)
+      return {}
+    }
+    case 'reader.report': reader!.report(p as ReportParams); return {}
   }
   throw notYet(`The app doesn’t answer ${method} yet`)
 }
@@ -659,6 +728,41 @@ export function playTarget(list: ViewList | null | undefined, kind: string | und
 
 /** Whether any module plays anything: when none does, Play needn't learn the item's kind. */
 export const anyPlayers = (list: ViewList | null | undefined): boolean => !!list?.modules.some((m) => m.players.length > 0)
+
+// ---------------------------------------------------------------- readers
+
+/** The module's reader view for a book of this format; null when the module has none. */
+export function readerTarget(list: ViewList | null | undefined, module: string, format: string): { module: string; view: string } | null {
+  const m = list?.modules.find((x) => x.module === module)
+  const entry = m?.readers.find((r) => r.formats.includes(format) && m.views.some((v) => v.name === r.view))
+  return entry ? { module, view: entry.view } : null
+}
+
+/** What GET /items/{id}/reader says of a book. */
+export type Reading = {
+  format: string; title: string; module: string; pages?: number; spine?: string[]
+  toc?: { title: string; href: string }[]; words?: number[]; author?: string; language?: string
+}
+
+/** A reader view's params (hello's): the book, and where this person stopped (kept in thousandths as progress). */
+export function readerParams(item: { id: string; year?: number; progress?: { positionMs: number } }, reading: Reading): Record<string, unknown> {
+  return {
+    item: item.id, format: reading.format, key: item.id, start: (item.progress?.positionMs ?? 0) / 1000,
+    book: { title: reading.title, ...(reading.author ? { author: reading.author } : {}), ...(item.year ? { year: item.year } : {}) },
+  }
+}
+
+/** ReaderInfo, as reader.info answers it: what the book has and nothing else. */
+export function readerInfo(r: Reading): Record<string, unknown> {
+  const { pages, spine, toc, words } = r
+  return Object.fromEntries(Object.entries({ pages, spine, toc, words }).filter(([, v]) => v !== undefined))
+}
+
+/** The size of a whole file from the Content-Range of a part of it, such as bytes 0-0/5120. */
+export function sizeFromRange(contentRange: string | null): number | null {
+  const m = /^bytes \d+-\d+\/(\d+)$/.exec(contentRange ?? '')
+  return m ? Number(m[1]) : null
+}
 
 // ---------------------------------------------------------------- the player's keys
 

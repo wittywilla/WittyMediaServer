@@ -191,7 +191,11 @@ impl SettingsApi for App {
                 let message = "There is no setting by that name.".to_owned();
                 return Err(problem(core::Error::Invalid { field, message }));
             };
-            let text = def.check(value).map_err(|message| problem(core::Error::Invalid { field, message }))?;
+            let wrong = |message| problem(core::Error::Invalid { field: field.clone(), message });
+            let text = def.check(value).map_err(wrong)?;
+            if def.key == "lyricsMirror" {
+                wms_lyrics::settings::check_mirror(&text).map_err(|words| wrong(words.to_owned()))?;
+            }
             stored.push((def.key.to_owned(), text));
         }
         let change = core::SettingsChange {
@@ -237,6 +241,7 @@ impl SettingsApi for App {
         };
         let zoned = body.values.iter().flatten().any(|(key, _)| key == "timeZone");
         self.core.change_settings(change).await.map_err(problem)?;
+        self.karaoke_settings_changed();
         if let Some(backups) = self.backup.as_ref().filter(|_| zoned) {
             backups.clock_changed();
         }

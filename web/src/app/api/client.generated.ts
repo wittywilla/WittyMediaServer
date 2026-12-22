@@ -2499,6 +2499,47 @@ export interface FolderPlace {
   path: string
 }
 
+export interface Reading {
+  /** The file's ending, such as epub, pdf or cbz. */
+  format: string
+  title: string
+  /** The id of the module that reads it. */
+  module: string
+  /** A comic's or a PDF's pages. */
+  pages?: number
+  /** The chapters in reading order, as getReaderChapter takes them. */
+  spine?: string[]
+  /** The table of contents. */
+  toc?: ReaderEntry[]
+  /** The words of each chapter. */
+  words?: number[]
+  author?: string
+  language?: string
+  /** Which way it is read, when the book says: rtl, ltr or webtoon. */
+  direction?: string
+}
+
+export interface ReaderEntry {
+  /** Indented by two spaces for each level. */
+  title: string
+  /** A chapter's path, with # and a place in it when the book names one. */
+  href: string
+}
+
+export interface ReaderHits {
+  hits: ReaderHit[]
+}
+
+export interface ReaderHit {
+  /** Which of the spine. */
+  chapter: number
+  snippet: string
+  /** The words as the book has them. */
+  quote: string
+  /** What comes just before them. */
+  prefix: string
+}
+
 export type ItemKind = 'movie' | 'show' | 'season' | 'episode' | 'artist' | 'album' | 'track' | 'video' | 'extra' | 'photo' | 'book' | 'comic' | (string & {})
 
 export type ItemSort = 'title' | 'added' | 'released' | 'rating' | 'runtime' | (string & {})
@@ -2585,20 +2626,6 @@ export interface LinkInput {
   label?: string
 }
 
-export interface Lyrics {
-  /** Each line with the time it starts at. Left out when the words have no times. */
-  synced?: LyricLine[]
-  /** The words without times. Left out when there are timed lines. */
-  plain?: string
-  /** Where the words came from: sidecar (a file beside the song), embedded (the song's tags), or online (a lyrics service). */
-  source: string
-}
-
-export interface LyricLine {
-  startMs: number
-  text: string
-}
-
 /** Ids for getPicture. One that is left out doesn't exist. */
 export interface Pictures {
   poster?: string
@@ -2613,6 +2640,144 @@ export interface ItemPage {
   /** Left out on the last page. */
   nextCursor?: string
 }
+
+/** One thing to play. */
+export interface KaraokePart {
+  /** vocals, instrumental, drums, bass, other or full. */
+  name: string
+  /** vocals, music, or full (the whole song, in a blend). */
+  role: string
+  mime: string
+  /** Changes when the file does. */
+  version: string
+}
+
+/** How far a song's karaoke is, and what there is to play. */
+export interface KaraokeState {
+  /** ready, preparing or unavailable. */
+  state: string
+  /** stems or approximate; empty when nothing can be played. */
+  quality: string
+  /** parts (each at its own loudness) or blend (the whole song against an instrumental). */
+  mix: string
+  stems: KaraokePart[]
+  version: string
+  /** A really separated version is being made while this one plays. */
+  improving: boolean
+  /** Of what is being made, 0 to 100, when known. */
+  progress?: number
+  /** Asking to prepare would start a better version. */
+  canImprove: boolean
+  /** installable, unsupported or empty. */
+  separator: string
+  separatorNote: string
+  /** Why nothing can be played: not-a-file, off, admin-only, mono, no-voice (a MIDI song), no-ffmpeg, busy, rate-limited, failed or not-made. */
+  reason: string
+  message: string
+  /** Ask again after this many seconds; 0 when nothing will change by itself. */
+  pollSeconds: number
+}
+
+/** What to make. */
+export interface KaraokePrepare {
+  /** Whether the quick version is wanted too; false for an app that makes its own while the song plays. True when left out. */
+  quick?: boolean
+}
+
+/** A separated part of a song. */
+export interface Stem {
+  name: string
+  /** upload, beside, separated or approximate. */
+  source: string
+  mime: string
+  size: number
+}
+
+/** A song's parts. */
+export interface StemList {
+  stems: Stem[]
+  /** The names a part can have. */
+  names: string[]
+}
+
+/** What to install for. */
+export interface KaraokeInstall {
+  accel?: KaraokeAccel
+}
+
+/** An install running, or how the last one ended. */
+export interface KaraokeInstallProgress {
+  running: boolean
+  phase: string
+  percent: number
+  failed: string
+}
+
+/** What an install could be made for. */
+export interface KaraokeChoice {
+  /** cpu, cuda, rocm, mps or dml. */
+  accel: string
+  name: string
+  downloadMb: number
+}
+
+/** The installed Demucs. */
+export interface KaraokeInstalled {
+  version: string
+  model: string
+  /** Seconds since 1970. */
+  installedAt: number
+  sizeBytes: number
+  /** What songs run on now. */
+  accel: string
+  /** What the install chose. */
+  auto: string
+  choices: string[]
+}
+
+/** The separator the server can install. */
+export interface KaraokeSeparator {
+  supported: boolean
+  why: string
+  /** tiny, small or roomy. */
+  machine: string
+  install: KaraokeInstallProgress
+  demucs: string
+  model: string
+  uv: string
+  python: string
+  /** What an install would be made for unless told otherwise. */
+  accel: string
+  whyProcessor: string
+  choices: KaraokeChoice[]
+  installed?: KaraokeInstalled
+}
+
+/** The separator there is. */
+export interface KaraokeFound {
+  available: boolean
+  name: string
+  version: string
+  /** config, installed, found, or empty. */
+  source: string
+  /** This machine is big enough to use it. */
+  usable: boolean
+}
+
+/** What karaoke can be made, and what it takes. */
+export interface KaraokeStatus {
+  separator: KaraokeFound
+  /** The quick version can be made. */
+  approximate: boolean
+  machine: string
+  auto: string
+  cacheMb: number
+  usedBytes: number
+  songs: number
+}
+
+/** The graphics card to use, or cpu; the best there is when left out. */
+export type KaraokeAccel = 'cpu' | 'cuda' | 'rocm' | 'mps' | 'dml' | (string & {})
 
 /** What a library holds. Books, photos and games are looked after by modules; radio and games aren't walked on disk, and podcasts, anime and radio may have no folder of their own. */
 export type LibraryKind = 'movies' | 'discs' | 'shows' | 'anime' | 'videos' | 'commercials' | 'music' | 'audiobooks' | 'podcasts' | 'books' | 'photos' | 'shorts' | 'channels' | 'musicvideos' | 'radio' | 'games' | (string & {})
@@ -3824,6 +3989,98 @@ export interface PlacementsChange {
   placements: Record<string, unknown>
 }
 
+export interface LyricsWord {
+  /** Milliseconds from the start of the song. */
+  atMs: number
+  /** The word, with the space after it if it has one, so words join up as sung. */
+  text: string
+}
+
+export interface LyricsLine {
+  /** Milliseconds from the start of the song. */
+  atMs: number
+  /** When the next line starts. Left out for the last. */
+  endMs?: number
+  text: string
+  /** Word times, where the lyrics have them. */
+  words: LyricsWord[]
+}
+
+/** What listening to the song says about its timing. none: not for these lyrics. working: being listened to now. kept: listened, and the lines stay where they are. set: moved by timingMs. */
+export type LyricsTiming = 'none' | 'working' | 'kept' | 'set' | (string & {})
+
+export interface Lyrics {
+  itemId: string
+  /** For a music video: the song whose lyrics these are. */
+  songId?: string
+  /** The timing before anyone moves it: for a video, where its song starts. */
+  startMs: number
+  /** override, sidecar, embedded, lrclib, mirror or musixmatch; empty when there are none. */
+  source: string
+  /** The online service to credit. */
+  creditName?: string
+  creditUrl?: string
+  /** Whether there are lines with times. */
+  synced: boolean
+  lines: LyricsLine[]
+  /** The words alone. */
+  plain: string
+  /** There are no words to sing. */
+  instrumental: boolean
+  /** How much later to show each line, for this person. */
+  offsetMs: number
+  timing: LyricsTiming
+  /** When timing is set: where listening put the lines. */
+  timingMs?: number
+  /** This server may look this song up. */
+  online: boolean
+  /** This person may correct them for everyone. */
+  canEdit: boolean
+  /** Online was asked and had nothing. */
+  tried: boolean
+  /** Why online couldn't answer just now, in words fit to show. */
+  failed?: string
+  /** Another song was being looked up: ask again in a moment. */
+  retry: boolean
+}
+
+export interface LyricsChoice {
+  /** LRC or plain words. */
+  text?: string
+  instrumental?: boolean
+  /** From a search result, with id. */
+  provider?: string
+  id?: string
+}
+
+export interface LyricsOffset {
+  /** Within two minutes of startMs. Left out, the saved offset is taken away. */
+  offsetMs?: number
+  /** For everyone who hasn't set their own. Administrators only. */
+  shared?: boolean
+}
+
+export interface LyricsSearch {
+  /** Words to search for. Left out, the song's title and artist. */
+  q?: string
+}
+
+export interface LyricsResult {
+  provider: string
+  id: string
+  title: string
+  artist: string
+  album?: string
+  durationMs?: number
+  /** Whether it has line times. */
+  synced: boolean
+  instrumental: boolean
+}
+
+export interface LyricsResults {
+  results: LyricsResult[]
+}
+
 export interface MyLimits {
   /** Whether there is any limit at all. */
   limited: boolean
@@ -4483,17 +4740,17 @@ export interface ViewList {
   modules: ModuleViews[]
 }
 
-/** files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. */
-export type ViewSignKind = 'files' | 'socket' | 'media' | 'image' | (string & {})
+/** files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. page, chapter and file, for a reader view: a page of a comic, a chapter of a book (or what it names), and the book's file, which answers Range. */
+export type ViewSignKind = 'files' | 'socket' | 'media' | 'image' | 'page' | 'chapter' | 'file' | (string & {})
 
 /** The poster or cover, the wide backdrop, the logo, a small thumbnail, or motion: a live photo's clip, for a muted video. */
 export type ViewPicture = 'poster' | 'backdrop' | 'logo' | 'thumbnail' | 'motion' | (string & {})
 
 export interface ViewSignRequest {
   kind: ViewSignKind
-  /** socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. */
+  /** socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. page: the page, from 0. chapter: the chapter's path. */
   path?: string
-  /** image: the item. */
+  /** image, page, chapter and file: the item. */
   item?: string
   picture?: ViewPicture
   /** image: the width wanted, in pixels; never wider than the picture kept. Ignored for motion. */
@@ -4639,7 +4896,7 @@ export interface NotificationChannelsSave {
 }
 
 export interface OfflineSize {
-  /** original, or a step of the playback ladder, as playback names it. */
+  /** original, a step of the playback ladder as playback names it, or for sound a rate such as 96k. */
   quality: string
   /** What to show, such as 1080p. */
   label: string
@@ -6435,7 +6692,7 @@ export interface Settings {
   ownerNotice: string
   /** How to reach whoever runs this server. Empty for none. */
   ownerContact: string
-  /** The other settings, by name, each with its default when nobody has saved one: a switch is true or false, a count is a number, and a choice is a word. Keys and PINs are left out: secretsSet names the ones that are set. The settings page lists the names: metadata services, languages, playback and converting, discs, sharing, lyrics, and how long activity is kept. */
+  /** The other settings, by name, each with its default when nobody has saved one: a switch is true or false, a count is a number, and a choice is a word. Keys and PINs are left out: secretsSet names the ones that are set. The settings page lists the names: metadata services, languages, playback and converting, discs, sharing, lyrics, karaoke, and how long activity is kept. */
   values: Record<string, unknown>
   /** The names of the keys and PINs that are saved, such as tmdbKey. Their values are never shown. */
   secretsSet: string[]
@@ -7874,6 +8131,12 @@ export const LIMITS = {
   PresetApply: {
     page: { minLength: 1, maxLength: 64 },
   },
+  Reading: {
+    pages: { minimum: 0 },
+  },
+  ReaderHit: {
+    chapter: { minimum: 0 },
+  },
   Progress: {
     positionMs: { minimum: 0 },
   },
@@ -7882,9 +8145,6 @@ export const LIMITS = {
   },
   LinkInput: {
     label: { maxLength: 80 },
-  },
-  LyricLine: {
-    startMs: { minimum: 0 },
   },
   Library: {
     titles: { minimum: 0 },
@@ -7988,6 +8248,14 @@ export const LIMITS = {
   },
   LookPolicy: {
     allowed: { maxItems: 64 },
+  },
+  LyricsChoice: {
+    text: { maxLength: 262144 },
+    provider: { maxLength: 20 },
+    id: { maxLength: 4096 },
+  },
+  LyricsSearch: {
+    q: { maxLength: 300 },
   },
   MyLimitsChange: {
     maxAge: { minimum: -1, maximum: 21 },
@@ -8829,6 +9097,16 @@ export interface GetItemMotionQuery {
   sig: string
 }
 
+/** What `getReaderChapter` can be asked. */
+export interface GetReaderChapterQuery {
+  path: string
+}
+
+/** What `searchReader` can be asked. */
+export interface SearchReaderQuery {
+  q: string
+}
+
 /** What `searchItems` can be asked. */
 export interface SearchItemsQuery {
   q: string
@@ -8840,6 +9118,12 @@ export interface SearchItemsQuery {
   limit?: number
   /** The last page's nextCursor. */
   cursor?: string
+}
+
+/** What `getKaraokeStatus` can be asked. */
+export interface GetKaraokeStatusQuery {
+  /** Look for a separator again first. */
+  look?: boolean
 }
 
 /** What `listConversionItems` can be asked. */
@@ -9115,6 +9399,14 @@ export interface PreviewLookQuery {
   formFactor?: FormFactor
   width?: number
   height?: number
+}
+
+/** What `getLyrics` can be asked. */
+export interface GetLyricsQuery {
+  /** Look them up online if nothing is here yet. */
+  fetch?: boolean
+  /** With fetch: ask online again, even if it was asked before. */
+  again?: boolean
 }
 
 /** What `listTitleArtwork` can be asked. */
@@ -10048,9 +10340,6 @@ export const getItemMotion = (http: Http, itemId: string, query: GetItemMotionQu
 /** One title. */
 export const getItem = (http: Http, itemId: string, options?: Options): Promise<Item> => http.json('GET', `/items/${segment(itemId)}`, undefined, options)
 
-/** A song's words, timed when they can be. */
-export const getItemLyrics = (http: Http, itemId: string, options?: Options): Promise<Lyrics> => http.json('GET', `/items/${segment(itemId)}/lyrics`, undefined, options)
-
 /** Where this account got to in a title. Nothing kept yet reads as the start. */
 export const getProgress = (http: Http, itemId: string, options?: Options): Promise<Progress> => http.json('GET', `/items/${segment(itemId)}/progress`, undefined, options)
 
@@ -10079,6 +10368,32 @@ export const setWatched = (http: Http, itemId: string, options?: Options): Promi
 /** Mark a title not watched. For a show, a season, an artist or an album, every title in it. */
 export const clearWatched = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/watched`, undefined, options)
 
+/** What a reader needs to open a book or a comic. */
+export const getReader = (http: Http, itemId: string, options?: Options): Promise<Reading> => http.json('GET', `/items/${segment(itemId)}/reader`, undefined, options)
+
+/**
+ * One page of a comic, as a picture.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getReaderPagePath = (itemId: string, n: string): string => `/items/${segment(itemId)}/reader/pages/${segment(n)}`
+
+/** One page of a comic, as a picture. */
+export const getReaderPage = (http: Http, itemId: string, n: string, options?: Options): Promise<Response> => http.raw('GET', getReaderPagePath(itemId, n), undefined, options)
+
+/**
+ * A chapter of a book, or a picture or font the chapter names.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getReaderChapterPath = (itemId: string, query: GetReaderChapterQuery): string => `/items/${segment(itemId)}/reader/chapter${search(query)}`
+
+/** A chapter of a book, or a picture or font the chapter names. */
+export const getReaderChapter = (http: Http, itemId: string, query: GetReaderChapterQuery, options?: Options): Promise<Response> => http.raw('GET', getReaderChapterPath(itemId, query), undefined, options)
+
+/** Find words in a book. */
+export const searchReader = (http: Http, itemId: string, query: SearchReaderQuery, options?: Options): Promise<ReaderHits> => http.json('GET', `/items/${segment(itemId)}/reader/search${search(query)}`, undefined, options)
+
 /** Find titles by words from their name or their people, while typing. The last word may be a start. */
 export const searchItems = (http: Http, query: SearchItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/search${search(query)}`, undefined, options)
 
@@ -10091,6 +10406,43 @@ export const getItemFilePath = (itemId: string): string => `/items/${segment(ite
 
 /** The file of a film, an episode, a video, a book or a comic itself. Range requests are answered. */
 export const getItemFile = (http: Http, itemId: string, options?: Options): Promise<Response> => http.raw('GET', getItemFilePath(itemId), undefined, options)
+
+/** A song's karaoke: what there is to play, or why there is nothing. */
+export const getKaraoke = (http: Http, itemId: string, options?: Options): Promise<KaraokeState> => http.json('GET', `/items/${segment(itemId)}/karaoke`, undefined, options)
+
+/** Start making what a song is missing, and say how it is now. */
+export const prepareKaraoke = (http: Http, itemId: string, body: KaraokePrepare, options?: Options): Promise<KaraokeState> => http.json('POST', `/items/${segment(itemId)}/karaoke`, body, options)
+
+/** The separated parts a song has. */
+export const listStems = (http: Http, itemId: string, options?: Options): Promise<StemList> => http.json('GET', `/items/${segment(itemId)}/stems`, undefined, options)
+
+/**
+ * One part of a song, whole or the piece asked for.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const playStemPath = (itemId: string, stem: string): string => `/items/${segment(itemId)}/stems/${segment(stem)}`
+
+/** One part of a song, whole or the piece asked for. */
+export const playStem = (http: Http, itemId: string, stem: string, options?: Options): Promise<Response> => http.raw('GET', playStemPath(itemId, stem), undefined, options)
+
+/** Upload a part of a song. */
+export const uploadStem = (http: Http, itemId: string, stem: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', options?: Options): Promise<Stem> => http.upload('PUT', `/items/${segment(itemId)}/stems/${segment(stem)}`, body, contentType, options).then(async (r) => (await r.json()) as Stem)
+
+/** Remove an uploaded part of a song. */
+export const deleteStem = (http: Http, itemId: string, stem: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/stems/${segment(stem)}`, undefined, options)
+
+/** The separator the server can install, and the one it has. */
+export const getKaraokeSeparator = (http: Http, options?: Options): Promise<KaraokeSeparator> => http.json('GET', '/karaoke/separator', undefined, options)
+
+/** Remove the installed separator, or stop installing it. */
+export const removeKaraokeSeparator = (http: Http, options?: Options): Promise<KaraokeSeparator> => http.json('DELETE', '/karaoke/separator', undefined, options)
+
+/** Install Demucs into the server's own folder. */
+export const installKaraokeSeparator = (http: Http, body: KaraokeInstall, options?: Options): Promise<KaraokeSeparator> => http.json('POST', '/karaoke/separator/install', body, options)
+
+/** Which separator there is, and what the karaoke made takes. */
+export const getKaraokeStatus = (http: Http, query?: GetKaraokeStatusQuery, options?: Options): Promise<KaraokeStatus> => http.json('GET', `/karaoke/status${search(query)}`, undefined, options)
 
 /** The libraries this account may open. */
 export const listLibraries = (http: Http, options?: Options): Promise<LibraryList> => http.json('GET', '/libraries', undefined, options)
@@ -10517,6 +10869,24 @@ export const previewLookPath = (query: PreviewLookQuery): string => `/setup/look
 
 /** A look drawn on a sample Home and menu with made-up titles, for the setup screen's chooser. */
 export const previewLook = (http: Http, query: PreviewLookQuery, options?: Options): Promise<Response> => http.raw('GET', previewLookPath(query), undefined, options)
+
+/** A song's lyrics, with the caller's timing. */
+export const getLyrics = (http: Http, itemId: string, query?: GetLyricsQuery, options?: Options): Promise<Lyrics> => http.json('GET', `/music/lyrics/${segment(itemId)}${search(query)}`, undefined, options)
+
+/** Correct a song's lyrics for everyone. */
+export const saveLyrics = (http: Http, itemId: string, body: LyricsChoice, options?: Options): Promise<void> => http.none('PUT', `/music/lyrics/${segment(itemId)}`, body, options)
+
+/** Forget a song's correction, the answer found online and the timing learned for it. */
+export const forgetLyrics = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/music/lyrics/${segment(itemId)}`, undefined, options)
+
+/** Move a song's lyrics earlier or later, for yourself or, as an administrator, for everyone. */
+export const setLyricsOffset = (http: Http, itemId: string, body: LyricsOffset, options?: Options): Promise<void> => http.none('PUT', `/music/lyrics/${segment(itemId)}/offset`, body, options)
+
+/** Search the online lyrics sources, for choosing by hand. */
+export const searchLyrics = (http: Http, itemId: string, body: LyricsSearch, options?: Options): Promise<LyricsResults> => http.json('POST', `/music/lyrics/${segment(itemId)}/search`, body, options)
+
+/** Forget every answer found online. Corrections stay. */
+export const clearLyricsCache = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/music/lyrics-cache', undefined, options)
 
 /** Your own limits, so that an app can hide what is off. No title is named. */
 export const getMyLimits = (http: Http, options?: Options): Promise<MyLimits> => http.json('GET', '/me/limits', undefined, options)

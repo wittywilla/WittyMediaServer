@@ -1,13 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
+//! MIDI songs, which no probe reads, say their own title and length.
+//!
 //! The sound formats of titles scanned before they were kept (LIB-015). A scan fills a bounded number of them, from
 //! what the file's probe says already or by reading the file again; the rest wait for the next scan.
 
 use wms_media::MediaInfo;
 
 use super::job::{R, Runner};
+use super::store::Draft;
 use super::types::Phase;
+
+/// Reads a MIDI file for the scan. The error is what is said about a file left out.
+pub(crate) fn read_midi(path: &std::path::Path) -> Result<wms_midi::Info, String> {
+    wms_midi::Song::read(path).map(|song| song.info().clone()).map_err(|e| format!("This file was left out: {e}."))
+}
+
+/// Puts what a MIDI song says of itself into its draft.
+pub(crate) fn apply_midi(d: &mut Draft, info: &wms_midi::Info) {
+    d.runtime_ms = i64::try_from(info.duration.as_millis()).ok().filter(|ms| *ms > 0);
+    d.extra.insert("container".into(), "midi".into());
+    d.extra.insert("audioFormat".into(), "MIDI".into());
+}
 
 /// How many titles one scan looks at: more than this wait for a later scan.
 pub const MAX_FILLS: usize = 200;

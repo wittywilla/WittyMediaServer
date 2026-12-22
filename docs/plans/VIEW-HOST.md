@@ -59,7 +59,7 @@ name its prefix.
 | `notify`, `resize`, `close`, `theme` | app | `close(result)` of a dialog goes to whoever opened it; for `folders` the app checks the shape, and the library form checks the paths again when it saves |
 | `on('back')`, `on('control')` | app | Asked, with up to a second for the answer |
 | `pickImage` | app, later | `null` (cancelled) until there are logos to search and upload (LAY-046) |
-| `reader.*` | later | Core hasn't decided. Until then a reader view answers WM4015 to every reader call |
+| `reader.*` | app | `info`, `search` and `progress` use the person's session; `page`, `chapter` and `file` are signed addresses. Any other view answers WM4015 |
 
 ## Where this differs from the SDK
 
@@ -80,12 +80,23 @@ For the SDK session, so VIEWS.md and the bridge schema can follow:
 
 ## Later questions
 
-- **Readers**: the whole `reader.*` group (pages, file, chapters, search, annotations, progress, settings, define,
-  report). Core hasn't decided where they go.
+- **Readers, what is left.** The server's half is built: `GET /items/{id}/reader` with pages, chapter and search;
+  `signViewAddress` kinds `page`, `chapter` and `file` (`/modules/{id}/views/~book/{signed}`, ten minutes, access
+  looked at again on use); that folder in `connect-src` for reader views. Left:
+  1. `getItem`, `getProgress` and `saveProgress` are not on this line of the server (they come with `lib/routes`), and
+     the app uses them to open a book and to keep the place.
+  2. Check that the server's page for a book or comic offers Read as a `play` action: that is what opens the reader.
+  3. A browser check with the real reader modules.
+- **Joining `lib/routes`.** The reader calls came from `reader-calls` without it. This line has no library routes, so:
+  - access is `Library::item` (the person's limits), then `Library::file_paths`, added here for the book's files;
+    use lib/routes' `media_files` in its place;
+  - `Book` and `Comic` kinds, `ItemKind::readable`, and progress kept for them (from `reader-open`) were added to
+    `wms-library`; the scan that makes such items is lib/routes';
+  - `api/items.rs` holds only the four reader handlers, and `App::library` exists only for them: keep lib/routes'.
 - **A player's stream**: an address the app's own player can play an item from after the view closes, lasting while
   it is used, as a playback's does.
-- **Opening a view with server-made params**: a reader needs its book's format, start and key, which only the server
-  knows. Without an opening, the app has to read them from the item.
+- **Opening a reader**: the app makes the params from the item and `GET /items/{id}/reader`: `key` is the item's id,
+  `start` its saved `positionMs` / 1000. The server doesn't say a comic's reading direction, so `reading` is left out.
 - **pickImage** and **cast**, with logos and remote control.
 
 ## Decided with core and the module SDK

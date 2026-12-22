@@ -6683,42 +6683,6 @@
         }
       }
     },
-    "/items/{itemId}/lyrics": {
-      "get": {
-        "operationId": "getItemLyrics",
-        "tags": [
-          "items"
-        ],
-        "summary": "A song's words, timed when they can be.",
-        "description": "Looked for in this order: a .lrc or .txt file beside the song, then the words in the song's own tags, then, only when the owner has turned online lyrics on, a free lyrics service. What the service answers is kept on this server and never shared. 404 is a title the person may not see, one that isn't a song, or a song with no words anywhere.",
-        "x-witty-auth": "user",
-        "parameters": [
-          {
-            "name": "itemId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The words.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Lyrics"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      }
-    },
     "/items/{itemId}/progress": {
       "get": {
         "operationId": "getProgress",
@@ -6797,7 +6761,7 @@
           "items"
         ],
         "summary": "The sound of a song, as the file holds it, for a player that asks for pieces.",
-        "description": "For audio titles only; a video is played through startPlayback. Answers a Range request with the piece asked for (206), so a player can seek and a download can go on. It counts as playing for the account's screen time, and ends when that time is up. A browser sends its sign-in cookie, so an audio element needs no headers.",
+        "description": "For audio titles only; a video is played through startPlayback. Answers a Range request with the piece asked for (206), so a player can seek and a download can go on. It counts as playing for the account's screen time, and ends when that time is up. A browser sends its sign-in cookie, so an audio element needs no headers. A MIDI song is played into a WAV file by the server first and comes as that.",
         "x-witty-auth": "user",
         "x-witty-raw": true,
         "parameters": [
@@ -6948,6 +6912,178 @@
         }
       }
     },
+    "/items/{itemId}/reader": {
+      "get": {
+        "operationId": "getReader",
+        "tags": [
+          "items"
+        ],
+        "summary": "What a reader needs to open a book or a comic.",
+        "description": "Books and comics only. The module that reads the file's format answers for what the book has. 404 when the title isn't a book, or no installed module reads it, or the module is off; 422 when the book can't be read.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The book.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reading"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/reader/pages/{n}": {
+      "get": {
+        "operationId": "getReaderPage",
+        "tags": [
+          "items"
+        ],
+        "summary": "One page of a comic, as a picture.",
+        "description": "Pages count from 0. The answer has an ETag, and If-None-Match is answered 304. 404 for a page the book hasn't got; 409 for a book that has no page pictures.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "n",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page.",
+            "content": {
+              "image/jpeg": {},
+              "image/png": {},
+              "image/webp": {},
+              "image/gif": {},
+              "image/avif": {},
+              "image/bmp": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/reader/chapter": {
+      "get": {
+        "operationId": "getReaderChapter",
+        "tags": [
+          "items"
+        ],
+        "summary": "A chapter of a book, or a picture or font the chapter names.",
+        "description": "The path is one of Reading.spine, or what a chapter names. It is sent with a policy that sandboxes it and lets it load nothing from anywhere: a reader puts its text into its own page, and runs none of it. 409 for a book that has no chapters.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The chapter, or the file.",
+            "content": {
+              "text/html": {},
+              "application/octet-stream": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/reader/search": {
+      "get": {
+        "operationId": "searchReader",
+        "tags": [
+          "items"
+        ],
+        "summary": "Find words in a book.",
+        "description": "At most 200 places. A book whose words can't be searched has none.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where the words are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderHits"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/search": {
       "get": {
         "operationId": "searchItems",
@@ -7046,6 +7182,362 @@
             "description": "The file, or the part asked for (206) when the request has a Range.",
             "content": {
               "application/octet-stream": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/karaoke": {
+      "get": {
+        "operationId": "getKaraoke",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "A song's karaoke: what there is to play, or why there is nothing.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeState"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "prepareKaraoke",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Start making what a song is missing, and say how it is now.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaraokePrepare"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeState"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/stems": {
+      "get": {
+        "operationId": "listStems",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "The separated parts a song has.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StemList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/stems/{stem}": {
+      "get": {
+        "operationId": "playStem",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "One part of a song, whole or the piece asked for.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stem",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "vocals, instrumental, drums, bass, other or multitrack; playing also takes full, the whole song."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sound.",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "uploadStem",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Upload a part of a song.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 209715200,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stem",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "vocals, instrumental, drums, bass, other or multitrack; playing also takes full, the whole song."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The part as kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteStem",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Remove an uploaded part of a song.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stem",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "vocals, instrumental, drums, bass, other or multitrack; playing also takes full, the whole song."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/karaoke/separator": {
+      "get": {
+        "operationId": "getKaraokeSeparator",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "The separator the server can install, and the one it has.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeSeparator"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeKaraokeSeparator",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Remove the installed separator, or stop installing it.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeSeparator"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/karaoke/separator/install": {
+      "post": {
+        "operationId": "installKaraokeSeparator",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Install Demucs into the server's own folder.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaraokeInstall"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Installing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeSeparator"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/karaoke/status": {
+      "get": {
+        "operationId": "getKaraokeStatus",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Which separator there is, and what the karaoke made takes.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "look",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Look for a separator again first."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeStatus"
+                }
+              }
             }
           },
           "default": {
@@ -11634,6 +12126,222 @@
         }
       }
     },
+    "/music/lyrics/{itemId}": {
+      "get": {
+        "operationId": "getLyrics",
+        "tags": [
+          "lyrics"
+        ],
+        "summary": "A song's lyrics, with the caller's timing.",
+        "description": "From the most trusted place first: a correction made on this server, the file beside the song, the song's own tags, then online when the owner has turned that on. A music video tied to a song shares its lyrics. Online is only asked with fetch, which an app sends when someone opens the lyrics. While timing is working, ask again in a few seconds.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fetch",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Look them up online if nothing is here yet."
+          },
+          {
+            "name": "again",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "With fetch: ask online again, even if it was asked before."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The lyrics. source is empty when there are none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lyrics"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveLyrics",
+        "tags": [
+          "lyrics"
+        ],
+        "summary": "Correct a song's lyrics for everyone.",
+        "description": "Send one of: text (LRC or plain words), instrumental, or provider and id to take a search result. Nothing is written beside the music.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LyricsChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Saved."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "forgetLyrics",
+        "tags": [
+          "lyrics"
+        ],
+        "summary": "Forget a song's correction, the answer found online and the timing learned for it.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Forgotten."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/lyrics/{itemId}/offset": {
+      "put": {
+        "operationId": "setLyricsOffset",
+        "tags": [
+          "lyrics"
+        ],
+        "summary": "Move a song's lyrics earlier or later, for yourself or, as an administrator, for everyone.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LyricsOffset"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Kept."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/lyrics/{itemId}/search": {
+      "post": {
+        "operationId": "searchLyrics",
+        "tags": [
+          "lyrics"
+        ],
+        "summary": "Search the online lyrics sources, for choosing by hand.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LyricsSearch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What might match, from every source that is on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsResults"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/lyrics-cache": {
+      "delete": {
+        "operationId": "clearLyricsCache",
+        "tags": [
+          "lyrics"
+        ],
+        "summary": "Forget every answer found online. Corrections stay.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "204": {
+            "description": "Forgotten."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/me/limits": {
       "get": {
         "operationId": "getMyLimits",
@@ -14057,7 +14765,7 @@
           "offline"
         ],
         "summary": "The sizes a title can be kept offline in, and how big each would be.",
-        "description": "original is always offered and always ready: it is the file as it is. The others come from the same ladder playback uses. A size that has not been made yet has bytes estimated from its bitrate and the title's length, and ready false. 403 when the profile may not download (features.downloads), 404 for a title the profile may not see.",
+        "description": "original is always offered and always ready: it is the file as it is, except that a MIDI song is kept as the WAV file made of it and in no other size. The others of a film or a video come from the same ladder playback uses; those of a song, a chapter or an episode are sound only (AAC in MP4, with the file's tags and cover) at 96, 160 and 256 kbit/s, those below the file's own rate. A size that has not been made yet has bytes estimated from its bitrate and the title's length, and ready false. 403 when the profile may not download (features.downloads), 404 for a title the profile may not see.",
         "x-witty-auth": "user",
         "parameters": [
           {
@@ -14164,6 +14872,60 @@
             "description": "The file, or the part asked for (206) when the request has a Range.",
             "content": {
               "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/flac": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/aac": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/ogg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/wav": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/aiff": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/x-ms-wma": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/octet-stream": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -28968,6 +29730,125 @@
           }
         }
       },
+      "Reading": {
+        "type": "object",
+        "required": [
+          "format",
+          "title",
+          "module"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "description": "The file's ending, such as epub, pdf or cbz."
+          },
+          "title": {
+            "type": "string"
+          },
+          "module": {
+            "type": "string",
+            "description": "The id of the module that reads it."
+          },
+          "pages": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "A comic's or a PDF's pages."
+          },
+          "spine": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The chapters in reading order, as getReaderChapter takes them."
+          },
+          "toc": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReaderEntry"
+            },
+            "description": "The table of contents."
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "The words of each chapter."
+          },
+          "author": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string",
+            "description": "Which way it is read, when the book says: rtl, ltr or webtoon."
+          }
+        }
+      },
+      "ReaderEntry": {
+        "type": "object",
+        "required": [
+          "title",
+          "href"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Indented by two spaces for each level."
+          },
+          "href": {
+            "type": "string",
+            "description": "A chapter's path, with # and a place in it when the book names one."
+          }
+        }
+      },
+      "ReaderHits": {
+        "type": "object",
+        "required": [
+          "hits"
+        ],
+        "properties": {
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReaderHit"
+            }
+          }
+        }
+      },
+      "ReaderHit": {
+        "type": "object",
+        "required": [
+          "chapter",
+          "snippet",
+          "quote",
+          "prefix"
+        ],
+        "properties": {
+          "chapter": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Which of the spine."
+          },
+          "snippet": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string",
+            "description": "The words as the book has them."
+          },
+          "prefix": {
+            "type": "string",
+            "description": "What comes just before them."
+          }
+        }
+      },
       "ItemKind": {
         "type": "string",
         "enum": [
@@ -29241,46 +30122,6 @@
           }
         }
       },
-      "Lyrics": {
-        "type": "object",
-        "required": [
-          "source"
-        ],
-        "properties": {
-          "synced": {
-            "type": "array",
-            "description": "Each line with the time it starts at. Left out when the words have no times.",
-            "items": {
-              "$ref": "#/components/schemas/LyricLine"
-            }
-          },
-          "plain": {
-            "type": "string",
-            "description": "The words without times. Left out when there are timed lines."
-          },
-          "source": {
-            "type": "string",
-            "description": "Where the words came from: sidecar (a file beside the song), embedded (the song's tags), or online (a lyrics service)."
-          }
-        }
-      },
-      "LyricLine": {
-        "type": "object",
-        "required": [
-          "startMs",
-          "text"
-        ],
-        "properties": {
-          "startMs": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 0
-          },
-          "text": {
-            "type": "string"
-          }
-        }
-      },
       "Pictures": {
         "type": "object",
         "description": "Ids for getPicture. One that is left out doesn't exist.",
@@ -29321,6 +30162,408 @@
             "description": "Left out on the last page."
           }
         }
+      },
+      "KaraokePart": {
+        "type": "object",
+        "description": "One thing to play.",
+        "required": [
+          "name",
+          "role",
+          "mime",
+          "version"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "vocals, instrumental, drums, bass, other or full."
+          },
+          "role": {
+            "type": "string",
+            "description": "vocals, music, or full (the whole song, in a blend)."
+          },
+          "mime": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string",
+            "description": "Changes when the file does."
+          }
+        }
+      },
+      "KaraokeState": {
+        "type": "object",
+        "description": "How far a song's karaoke is, and what there is to play.",
+        "required": [
+          "state",
+          "quality",
+          "mix",
+          "stems",
+          "version",
+          "improving",
+          "canImprove",
+          "separator",
+          "separatorNote",
+          "reason",
+          "message",
+          "pollSeconds"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "description": "ready, preparing or unavailable."
+          },
+          "quality": {
+            "type": "string",
+            "description": "stems or approximate; empty when nothing can be played."
+          },
+          "mix": {
+            "type": "string",
+            "description": "parts (each at its own loudness) or blend (the whole song against an instrumental)."
+          },
+          "stems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokePart"
+            }
+          },
+          "version": {
+            "type": "string"
+          },
+          "improving": {
+            "type": "boolean",
+            "description": "A really separated version is being made while this one plays."
+          },
+          "progress": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of what is being made, 0 to 100, when known."
+          },
+          "canImprove": {
+            "type": "boolean",
+            "description": "Asking to prepare would start a better version."
+          },
+          "separator": {
+            "type": "string",
+            "description": "installable, unsupported or empty."
+          },
+          "separatorNote": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why nothing can be played: not-a-file, off, admin-only, mono, no-voice (a MIDI song), no-ffmpeg, busy, rate-limited, failed or not-made."
+          },
+          "message": {
+            "type": "string"
+          },
+          "pollSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Ask again after this many seconds; 0 when nothing will change by itself."
+          }
+        }
+      },
+      "KaraokePrepare": {
+        "type": "object",
+        "description": "What to make.",
+        "additionalProperties": false,
+        "properties": {
+          "quick": {
+            "type": "boolean",
+            "description": "Whether the quick version is wanted too; false for an app that makes its own while the song plays. True when left out."
+          }
+        }
+      },
+      "Stem": {
+        "type": "object",
+        "description": "A separated part of a song.",
+        "required": [
+          "name",
+          "source",
+          "mime",
+          "size"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "upload, beside, separated or approximate."
+          },
+          "mime": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "StemList": {
+        "type": "object",
+        "description": "A song's parts.",
+        "required": [
+          "stems",
+          "names"
+        ],
+        "properties": {
+          "stems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Stem"
+            }
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names a part can have."
+          }
+        }
+      },
+      "KaraokeInstall": {
+        "type": "object",
+        "description": "What to install for.",
+        "additionalProperties": false,
+        "properties": {
+          "accel": {
+            "$ref": "#/components/schemas/KaraokeAccel"
+          }
+        }
+      },
+      "KaraokeInstallProgress": {
+        "type": "object",
+        "description": "An install running, or how the last one ended.",
+        "required": [
+          "running",
+          "phase",
+          "percent",
+          "failed"
+        ],
+        "properties": {
+          "running": {
+            "type": "boolean"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "percent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "string"
+          }
+        }
+      },
+      "KaraokeChoice": {
+        "type": "object",
+        "description": "What an install could be made for.",
+        "required": [
+          "accel",
+          "name",
+          "downloadMb"
+        ],
+        "properties": {
+          "accel": {
+            "type": "string",
+            "description": "cpu, cuda, rocm, mps or dml."
+          },
+          "name": {
+            "type": "string"
+          },
+          "downloadMb": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "KaraokeInstalled": {
+        "type": "object",
+        "description": "The installed Demucs.",
+        "required": [
+          "version",
+          "model",
+          "installedAt",
+          "sizeBytes",
+          "accel",
+          "auto",
+          "choices"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "installedAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds since 1970."
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "accel": {
+            "type": "string",
+            "description": "What songs run on now."
+          },
+          "auto": {
+            "type": "string",
+            "description": "What the install chose."
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "KaraokeSeparator": {
+        "type": "object",
+        "description": "The separator the server can install.",
+        "required": [
+          "supported",
+          "why",
+          "machine",
+          "install",
+          "demucs",
+          "model",
+          "uv",
+          "python",
+          "accel",
+          "whyProcessor",
+          "choices"
+        ],
+        "properties": {
+          "supported": {
+            "type": "boolean"
+          },
+          "why": {
+            "type": "string"
+          },
+          "machine": {
+            "type": "string",
+            "description": "tiny, small or roomy."
+          },
+          "install": {
+            "$ref": "#/components/schemas/KaraokeInstallProgress"
+          },
+          "demucs": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "uv": {
+            "type": "string"
+          },
+          "python": {
+            "type": "string"
+          },
+          "accel": {
+            "type": "string",
+            "description": "What an install would be made for unless told otherwise."
+          },
+          "whyProcessor": {
+            "type": "string"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeChoice"
+            }
+          },
+          "installed": {
+            "$ref": "#/components/schemas/KaraokeInstalled"
+          }
+        }
+      },
+      "KaraokeFound": {
+        "type": "object",
+        "description": "The separator there is.",
+        "required": [
+          "available",
+          "name",
+          "version",
+          "source",
+          "usable"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "config, installed, found, or empty."
+          },
+          "usable": {
+            "type": "boolean",
+            "description": "This machine is big enough to use it."
+          }
+        }
+      },
+      "KaraokeStatus": {
+        "type": "object",
+        "description": "What karaoke can be made, and what it takes.",
+        "required": [
+          "separator",
+          "approximate",
+          "machine",
+          "auto",
+          "cacheMb",
+          "usedBytes",
+          "songs"
+        ],
+        "properties": {
+          "separator": {
+            "$ref": "#/components/schemas/KaraokeFound"
+          },
+          "approximate": {
+            "type": "boolean",
+            "description": "The quick version can be made."
+          },
+          "machine": {
+            "type": "string"
+          },
+          "auto": {
+            "type": "string"
+          },
+          "cacheMb": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "usedBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "KaraokeAccel": {
+        "type": "string",
+        "description": "The graphics card to use, or cpu; the best there is when left out.",
+        "enum": [
+          "cpu",
+          "cuda",
+          "rocm",
+          "mps",
+          "dml"
+        ]
       },
       "LibraryKind": {
         "type": "string",
@@ -33278,6 +34521,260 @@
           }
         }
       },
+      "LyricsWord": {
+        "type": "object",
+        "required": [
+          "atMs",
+          "text"
+        ],
+        "properties": {
+          "atMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Milliseconds from the start of the song."
+          },
+          "text": {
+            "type": "string",
+            "description": "The word, with the space after it if it has one, so words join up as sung."
+          }
+        }
+      },
+      "LyricsLine": {
+        "type": "object",
+        "required": [
+          "atMs",
+          "text",
+          "words"
+        ],
+        "properties": {
+          "atMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Milliseconds from the start of the song."
+          },
+          "endMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the next line starts. Left out for the last."
+          },
+          "text": {
+            "type": "string"
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LyricsWord"
+            },
+            "description": "Word times, where the lyrics have them."
+          }
+        }
+      },
+      "LyricsTiming": {
+        "type": "string",
+        "description": "What listening to the song says about its timing. none: not for these lyrics. working: being listened to now. kept: listened, and the lines stay where they are. set: moved by timingMs.",
+        "enum": [
+          "none",
+          "working",
+          "kept",
+          "set"
+        ]
+      },
+      "Lyrics": {
+        "type": "object",
+        "required": [
+          "itemId",
+          "source",
+          "synced",
+          "lines",
+          "plain",
+          "instrumental",
+          "offsetMs",
+          "startMs",
+          "timing",
+          "online",
+          "canEdit",
+          "tried",
+          "retry"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "songId": {
+            "type": "string",
+            "description": "For a music video: the song whose lyrics these are."
+          },
+          "startMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The timing before anyone moves it: for a video, where its song starts."
+          },
+          "source": {
+            "type": "string",
+            "description": "override, sidecar, embedded, lrclib, mirror or musixmatch; empty when there are none."
+          },
+          "creditName": {
+            "type": "string",
+            "description": "The online service to credit."
+          },
+          "creditUrl": {
+            "type": "string"
+          },
+          "synced": {
+            "type": "boolean",
+            "description": "Whether there are lines with times."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LyricsLine"
+            }
+          },
+          "plain": {
+            "type": "string",
+            "description": "The words alone."
+          },
+          "instrumental": {
+            "type": "boolean",
+            "description": "There are no words to sing."
+          },
+          "offsetMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How much later to show each line, for this person."
+          },
+          "timing": {
+            "$ref": "#/components/schemas/LyricsTiming"
+          },
+          "timingMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When timing is set: where listening put the lines."
+          },
+          "online": {
+            "type": "boolean",
+            "description": "This server may look this song up."
+          },
+          "canEdit": {
+            "type": "boolean",
+            "description": "This person may correct them for everyone."
+          },
+          "tried": {
+            "type": "boolean",
+            "description": "Online was asked and had nothing."
+          },
+          "failed": {
+            "type": "string",
+            "description": "Why online couldn't answer just now, in words fit to show."
+          },
+          "retry": {
+            "type": "boolean",
+            "description": "Another song was being looked up: ask again in a moment."
+          }
+        }
+      },
+      "LyricsChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 262144,
+            "description": "LRC or plain words."
+          },
+          "instrumental": {
+            "type": "boolean"
+          },
+          "provider": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "From a search result, with id."
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 4096
+          }
+        }
+      },
+      "LyricsOffset": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "offsetMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Within two minutes of startMs. Left out, the saved offset is taken away."
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "For everyone who hasn't set their own. Administrators only."
+          }
+        }
+      },
+      "LyricsSearch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "q": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Words to search for. Left out, the song's title and artist."
+          }
+        }
+      },
+      "LyricsResult": {
+        "type": "object",
+        "required": [
+          "provider",
+          "id",
+          "title",
+          "artist",
+          "synced",
+          "instrumental"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "album": {
+            "type": "string"
+          },
+          "durationMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "synced": {
+            "type": "boolean",
+            "description": "Whether it has line times."
+          },
+          "instrumental": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LyricsResults": {
+        "type": "object",
+        "required": [
+          "results"
+        ],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LyricsResult"
+            }
+          }
+        }
+      },
       "MyLimits": {
         "type": "object",
         "required": [
@@ -35443,12 +36940,15 @@
       },
       "ViewSignKind": {
         "type": "string",
-        "description": "files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture.",
+        "description": "files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. page, chapter and file, for a reader view: a page of a comic, a chapter of a book (or what it names), and the book's file, which answers Range.",
         "enum": [
           "files",
           "socket",
           "media",
-          "image"
+          "image",
+          "page",
+          "chapter",
+          "file"
         ]
       },
       "ViewPicture": {
@@ -35476,13 +36976,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 2048,
-            "description": "socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x."
+            "description": "socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. page: the page, from 0. chapter: the chapter's path."
           },
           "item": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "image: the item."
+            "description": "image, page, chapter and file: the item."
           },
           "picture": {
             "$ref": "#/components/schemas/ViewPicture"
@@ -35918,7 +37418,7 @@
         "properties": {
           "quality": {
             "type": "string",
-            "description": "original, or a step of the playback ladder, as playback names it."
+            "description": "original, a step of the playback ladder as playback names it, or for sound a rate such as 96k."
           },
           "label": {
             "type": "string",
@@ -41417,7 +42917,7 @@
           },
           "values": {
             "type": "object",
-            "description": "The other settings, by name, each with its default when nobody has saved one: a switch is true or false, a count is a number, and a choice is a word. Keys and PINs are left out: secretsSet names the ones that are set. The settings page lists the names: metadata services, languages, playback and converting, discs, sharing, lyrics, and how long activity is kept."
+            "description": "The other settings, by name, each with its default when nobody has saved one: a switch is true or false, a count is a number, and a choice is a word. Keys and PINs are left out: secretsSet names the ones that are set. The settings page lists the names: metadata services, languages, playback and converting, discs, sharing, lyrics, karaoke, and how long activity is kept."
           },
           "secretsSet": {
             "type": "array",

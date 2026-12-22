@@ -963,11 +963,6 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["items", item_id])?, None::<&()>).await
     }
 
-    /// A song's words, timed when they can be.
-    pub async fn get_item_lyrics(&self, item_id: &str) -> Result<Lyrics, Error> {
-        self.send(Method::GET, path(&["items", item_id, "lyrics"])?, None::<&()>).await
-    }
-
     /// Where this account got to in a title. Nothing kept yet reads as the start.
     pub async fn get_progress(&self, item_id: &str) -> Result<Progress, Error> {
         self.send(Method::GET, path(&["items", item_id, "progress"])?, None::<&()>).await
@@ -1005,6 +1000,30 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["items", item_id, "watched"])?, None::<&()>).await
     }
 
+    /// What a reader needs to open a book or a comic.
+    pub async fn get_reader(&self, item_id: &str) -> Result<Reading, Error> {
+        self.send(Method::GET, path(&["items", item_id, "reader"])?, None::<&()>).await
+    }
+
+    /// One page of a comic, as a picture.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_reader_page_path(&self, item_id: &str, n: &str) -> Result<String, Error> {
+        path(&["items", item_id, "reader", "pages", n])
+    }
+
+    /// A chapter of a book, or a picture or font the chapter names.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_reader_chapter_path(&self, item_id: &str, query: &GetReaderChapterQuery) -> Result<String, Error> {
+        with_query(path(&["items", item_id, "reader", "chapter"])?, query)
+    }
+
+    /// Find words in a book.
+    pub async fn search_reader(&self, item_id: &str, query: &SearchReaderQuery) -> Result<ReaderHits, Error> {
+        self.send(Method::GET, with_query(path(&["items", item_id, "reader", "search"])?, query)?, None::<&()>).await
+    }
+
     /// Find titles by words from their name or their people, while typing. The last word may be a start.
     pub async fn search_items(&self, query: &SearchItemsQuery) -> Result<ItemPage, Error> {
         self.send(Method::GET, with_query(path(&["search"])?, query)?, None::<&()>).await
@@ -1015,6 +1034,64 @@ impl<T: Transport> Client<T> {
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_item_file_path(&self, item_id: &str) -> Result<String, Error> {
         path(&["items", item_id, "file"])
+    }
+
+    /// A song's karaoke: what there is to play, or why there is nothing.
+    pub async fn get_karaoke(&self, item_id: &str) -> Result<KaraokeState, Error> {
+        self.send(Method::GET, path(&["items", item_id, "karaoke"])?, None::<&()>).await
+    }
+
+    /// Start making what a song is missing, and say how it is now.
+    pub async fn prepare_karaoke(&self, item_id: &str, body: &KaraokePrepare) -> Result<KaraokeState, Error> {
+        self.send(Method::POST, path(&["items", item_id, "karaoke"])?, Some(body)).await
+    }
+
+    /// The separated parts a song has.
+    pub async fn list_stems(&self, item_id: &str) -> Result<StemList, Error> {
+        self.send(Method::GET, path(&["items", item_id, "stems"])?, None::<&()>).await
+    }
+
+    /// One part of a song, whole or the piece asked for.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn play_stem_path(&self, item_id: &str, stem: &str) -> Result<String, Error> {
+        path(&["items", item_id, "stems", stem])
+    }
+
+    /// Upload a part of a song.
+    pub async fn upload_stem(
+        &self,
+        item_id: &str,
+        stem: &str,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<Stem, Error> {
+        self.upload(Method::PUT, path(&["items", item_id, "stems", stem])?, content_type, body).await
+    }
+
+    /// Remove an uploaded part of a song.
+    pub async fn delete_stem(&self, item_id: &str, stem: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["items", item_id, "stems", stem])?, None::<&()>).await
+    }
+
+    /// The separator the server can install, and the one it has.
+    pub async fn get_karaoke_separator(&self) -> Result<KaraokeSeparator, Error> {
+        self.send(Method::GET, path(&["karaoke", "separator"])?, None::<&()>).await
+    }
+
+    /// Remove the installed separator, or stop installing it.
+    pub async fn remove_karaoke_separator(&self) -> Result<KaraokeSeparator, Error> {
+        self.send(Method::DELETE, path(&["karaoke", "separator"])?, None::<&()>).await
+    }
+
+    /// Install Demucs into the server's own folder.
+    pub async fn install_karaoke_separator(&self, body: &KaraokeInstall) -> Result<KaraokeSeparator, Error> {
+        self.send(Method::POST, path(&["karaoke", "separator", "install"])?, Some(body)).await
+    }
+
+    /// Which separator there is, and what the karaoke made takes.
+    pub async fn get_karaoke_status(&self, query: &GetKaraokeStatusQuery) -> Result<KaraokeStatus, Error> {
+        self.send(Method::GET, with_query(path(&["karaoke", "status"])?, query)?, None::<&()>).await
     }
 
     /// The libraries this account may open.
@@ -1738,6 +1815,36 @@ impl<T: Transport> Client<T> {
     /// This only makes the address, for the app to open with its own reader.
     pub fn preview_look_path(&self, query: &PreviewLookQuery) -> Result<String, Error> {
         with_query(path(&["setup", "look-preview"])?, query)
+    }
+
+    /// A song's lyrics, with the caller's timing.
+    pub async fn get_lyrics(&self, item_id: &str, query: &GetLyricsQuery) -> Result<Lyrics, Error> {
+        self.send(Method::GET, with_query(path(&["music", "lyrics", item_id])?, query)?, None::<&()>).await
+    }
+
+    /// Correct a song's lyrics for everyone.
+    pub async fn save_lyrics(&self, item_id: &str, body: &LyricsChoice) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["music", "lyrics", item_id])?, Some(body)).await
+    }
+
+    /// Forget a song's correction, the answer found online and the timing learned for it.
+    pub async fn forget_lyrics(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["music", "lyrics", item_id])?, None::<&()>).await
+    }
+
+    /// Move a song's lyrics earlier or later, for yourself or, as an administrator, for everyone.
+    pub async fn set_lyrics_offset(&self, item_id: &str, body: &LyricsOffset) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["music", "lyrics", item_id, "offset"])?, Some(body)).await
+    }
+
+    /// Search the online lyrics sources, for choosing by hand.
+    pub async fn search_lyrics(&self, item_id: &str, body: &LyricsSearch) -> Result<LyricsResults, Error> {
+        self.send(Method::POST, path(&["music", "lyrics", item_id, "search"])?, Some(body)).await
+    }
+
+    /// Forget every answer found online. Corrections stay.
+    pub async fn clear_lyrics_cache(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["music", "lyrics-cache"])?, None::<&()>).await
     }
 
     /// Your own limits, so that an app can hide what is off. No title is named.

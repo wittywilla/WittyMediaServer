@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! Copies of titles for keeping on a device. They are made one at a time, at low priority, by FFmpeg, as MP4 files in a
-//! folder of their own. The folder is kept under a size the settings give: when it is over, the copies not used for the
+//! folder of their own: picture and sound for what is watched, sound only for what is heard. The folder is kept under a size the settings give: when it is over, the copies not used for the
 //! longest go first. With nothing asked for nothing runs at all: the worker ends when the queue is empty.
 
 use std::{
@@ -51,6 +51,19 @@ pub struct Job {
     pub height: u32,
     /// Picture and sound together, in kbit/s.
     pub kbps: u32,
+    /// Set for a song, a chapter or an episode that is only heard: the copy is sound, at `kbps`.
+    pub sound: Option<Sound>,
+}
+
+/// What a copy of something that is only heard keeps.
+#[derive(Debug, Clone, Default)]
+pub struct Sound {
+    /// The stream that is the cover, and whether an MP4 takes it as it is.
+    pub cover: Option<(u32, bool)>,
+    /// The file keeps its tags on the sound itself (Ogg), not on the file.
+    pub tags_on_stream: bool,
+    /// The sound has more than two channels.
+    pub down_mix: bool,
 }
 
 /// Where a copy is.
@@ -328,6 +341,9 @@ fn touch(file: &Path) {
 /// FFmpeg's arguments for a copy: H.264 and AAC in an MP4 that starts playing before it is all there, no taller than
 /// asked, at the rate asked, with the first picture and the first sound.
 fn args(job: &Job, out: &Path) -> Vec<OsString> {
+    if let Some(sound) = &job.sound {
+        return sound_args(job, sound, out);
+    }
     let video = job.kbps.saturating_sub(AUDIO_KBPS).max(100);
     let mut a: Vec<OsString> = Vec::new();
     let mut push = |items: &[&str]| a.extend(items.iter().map(OsString::from));
@@ -350,6 +366,28 @@ fn args(job: &Job, out: &Path) -> Vec<OsString> {
     push(&["-pix_fmt", "yuv420p", "-b:v", &rate, "-maxrate", &rate, "-bufsize", &double]);
     push(&["-c:a", "aac", "-b:a", &sound, "-ac", "2", "-movflags", "+faststart", "-progress", "pipe:1", "-nostats"]);
     push(&["-f", "mp4"]);
+    a.push(out.into());
+    a
+}
+
+/// FFmpeg's arguments for a copy of sound: AAC in an MP4, with the file's tags, chapters and cover.
+fn sound_args(job: &Job, sound: &Sound, out: &Path) -> Vec<OsString> {
+    let mut a: Vec<OsString> = Vec::new();
+    let mut push = |items: &[&str]| a.extend(items.iter().map(OsString::from));
+    push(&["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i"]);
+    a.push(job.source.clone().into());
+    let mut push = |items: &[&str]| a.extend(items.iter().map(OsString::from));
+    push(&["-map", "0:a:0"]);
+    if let Some((stream, as_it_is)) = sound.cover {
+        let codec = if as_it_is { "copy" } else { "mjpeg" };
+        push(&["-map", &format!("0:{stream}"), "-c:v", codec, "-disposition:v:0", "attached_pic"]);
+    }
+    push(&["-dn", "-sn", "-map_metadata", if sound.tags_on_stream { "0:s:a:0" } else { "0" }]);
+    push(&["-c:a", "aac", "-b:a", &format!("{}k", job.kbps)]);
+    if sound.down_mix {
+        push(&["-ac", "2"]);
+    }
+    push(&["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4"]);
     a.push(out.into());
     a
 }

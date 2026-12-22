@@ -83,3 +83,23 @@
 .ap-skip-right { inset-inline-end: 12%; }
 @keyframes ap-skip { from { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ap-skip { animation: none; } }
+
+/* The words, beside the picture and between the controls: it goes on playing behind them. */
+.ap-lyrics {
+  position: absolute; inset-block: calc(6.5em + env(safe-area-inset-top)) calc(11em + env(safe-area-inset-bottom)); inset-inline-end: calc(2em + env(safe-area-inset-right));
+  inline-size: min(26em, calc(100% - 4em)); display: flex; flex-direction: column; gap: var(--sp-2); padding: 1em;
+  border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); color: var(--fg);
+}
+.ap-lyrics:focus { outline: none; } /* only so the keys start here: what is in it shows its own focus */
+.ap-lyrics-head { display: flex; align-items: center; justify-content: space-between; }
+.ap-lyrics-head h2 { margin: 0; font-size: var(--text-md); }
+.ap-lines { position: relative; flex: 1; min-block-size: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.ap-lines button { inline-size: 100%; min-block-size: 2.4em; padding: 0.3em 0.6em; border: 0; border-radius: var(--r-md); background: none; color: var(--fg-2); font: inherit; font-size: var(--text-lg); font-weight: 600; text-align: start; cursor: pointer; }
+.ap-lines button:hover { background: var(--hover); }
+.ap-lines .now button { background: var(--accent-soft); color: var(--fg); }
+.ap-lines button:focus-visible, .ap-plain:focus-visible { outline: var(--focus-width-keys, 3px) solid var(--focus); outline-offset: -3px; }
+.ap-plain { font: inherit; white-space: pre-wrap; }
+.ap-timing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.ap-timing span { min-inline-size: 5em; text-align: center; font-variant-numeric: tabular-nums; }
+.ap-lyrics a { color: var(--accent-text); }
+@media (forced-colors: active) { .ap-lines .now button { border: 1px solid Highlight; } }

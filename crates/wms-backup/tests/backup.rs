@@ -916,3 +916,34 @@ mod repair {
         repair::ask(&f.data, &RepairRequest { stage, keep_in: "backups/before-repair".into(), at: 1 }).expect("asked");
     }
 }
+
+/// Uploaded stems are the owner's only copy; what the server made beside them stays out.
+#[test]
+fn uploaded_stems_come_back_and_made_ones_stay_out() {
+    let dir = tempfile::tempdir().expect("dir");
+    let f = server(dir.path(), "one", "owner");
+    let song = f.data.join("media-extras/7-abc123");
+    for (name, bytes) in [
+        ("stems/bass.flac", &b"fLaC an upload"[..]),
+        ("stems/for.txt", b"14\nSong.flac"),
+        ("stems/.upload-1.tmp", b"half"),
+        ("separated/vocals.m4a", b"made"),
+        ("approx/full.m4a", b"made"),
+    ] {
+        fs::create_dir_all(song.join(name).parent().expect("parent")).expect("folder");
+        fs::write(song.join(name), bytes).expect("file");
+    }
+    let archive = make(&f, None);
+    let mut kept: Vec<_> = names_in(&archive).into_iter().filter(|n| n.starts_with("media-extras/")).collect();
+    kept.sort();
+    assert_eq!(kept, ["media-extras/7-abc123/stems/bass.flac", "media-extras/7-abc123/stems/for.txt"]);
+
+    let target = server(dir.path(), "two", "other");
+    let mine = target.data.join("media-extras/9-def/stems/drums.flac");
+    fs::create_dir_all(mine.parent().expect("parent")).expect("folder");
+    fs::write(&mine, b"fLaC already here").expect("file");
+    restore(&archive, None, &target, &wms_backup::default_parts());
+    let back = target.data.join("media-extras/7-abc123/stems/bass.flac");
+    assert_eq!(fs::read(back).expect("restored"), b"fLaC an upload");
+    assert!(mine.is_file(), "an upload the backup doesn't know of stays");
+}

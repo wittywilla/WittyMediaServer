@@ -40,6 +40,7 @@ mod live;
 mod manage;
 mod native;
 mod plays;
+mod reader;
 mod registry;
 mod routes;
 mod said;
@@ -62,9 +63,10 @@ pub use manage::{
     Actor, Kind, Line, Managed, Offer, Offered, Pending, Plan, Refusal, Renewed, Report, Risk, Run as UpdateRun, Step,
     StepState, Upload, Wanted, Warning,
 };
+pub use reader::{BookAnswer, BookReader};
 pub use said::{Talks, Topic};
 pub use stores::{NewStore, OFFICIAL, Preview, Store, fingerprint};
-pub use views::{Address, Changed, Pass, Sheet, Use, Views};
+pub use views::{Address, BOOKS, BookPart, Changed, Pass, Sheet, Use, Views};
 
 use axum::{
     body::Body,
@@ -115,7 +117,9 @@ pub use wakes::MOST_WAKES;
 pub use witty_api::Problem as ModuleProblem;
 pub use witty_api::host as host_api;
 pub use witty_api::module::CommandRequest as ModuleCommand;
-pub use witty_api::module::{CheckResult, Identified, Identify, JobResult, JobRunWhy, Person, PersonKindsOff};
+pub use witty_api::module::{
+    CheckResult, Described, Identified, Identify, JobResult, JobRunWhy, Person, PersonKindsOff,
+};
 pub use witty_hostkit::process::{State, platform};
 pub use wms_sandbox::{Launcher, run_if_asked};
 pub use wms_update::version::{Channel, shown};
@@ -384,7 +388,7 @@ pub(crate) struct Inner {
     /// When every store was last looked at.
     looked: tokio::sync::Mutex<Option<Instant>>,
     /// Packages sent, waiting for their sender to decide.
-    packages: Mutex<Vec<manage::Held>>,
+    sent: Mutex<Vec<manage::Held>>,
     /// When browsers said each module's page failed, administrators' apart.
     reports: Mutex<HashMap<(String, bool), Vec<Instant>>>,
     /// Told when a module was turned on or off.
@@ -395,6 +399,8 @@ pub(crate) struct Inner {
     views: Signer,
     /// The socket addresses that were used.
     used: views::Used,
+    /// A test's shorter life for addresses of books.
+    book_lasts: OnceLock<Duration>,
     /// Who hears what changes about the modules.
     heard: OnceLock<Box<dyn Fn(Changed) + Send + Sync>>,
     /// Whether modules only change on disk, as the server isn't running.
@@ -583,7 +589,7 @@ impl Modules {
             fetcher,
             changing: tokio::sync::Mutex::default(),
             looked: tokio::sync::Mutex::default(),
-            packages: Mutex::default(),
+            sent: Mutex::default(),
             reports: Mutex::default(),
             turned: tokio::sync::watch::Sender::new(()),
             transcoding: OnceLock::new(),
@@ -598,6 +604,7 @@ impl Modules {
             discs: Mutex::default(),
             views: Signer::default(),
             used: views::Used::default(),
+            book_lasts: OnceLock::new(),
             heard: OnceLock::new(),
             uploads: RwLock::default(),
         }));

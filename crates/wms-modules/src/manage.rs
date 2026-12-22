@@ -1563,7 +1563,7 @@ impl Modules {
             summary: m.summary,
             warnings,
         };
-        let mut held = self.0.packages.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = self.0.sent.lock().unwrap_or_else(PoisonError::into_inner);
         held.retain(|h| h.at.elapsed() < UPLOAD_WAIT);
         if held.len() >= MOST_UPLOADS {
             held.remove(0);
@@ -1573,7 +1573,7 @@ impl Modules {
     }
 
     fn take(&self, token: &str) -> Result<Held, Error> {
-        let mut held = self.0.packages.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = self.0.sent.lock().unwrap_or_else(PoisonError::into_inner);
         held.retain(|h| h.at.elapsed() < UPLOAD_WAIT);
         let at = held.iter().position(|h| h.upload.token == token);
         at.map(|i| held.remove(i)).ok_or_else(|| Error::NotFound("an upload with that token".into()))
@@ -1590,7 +1590,7 @@ impl Modules {
         let left: Vec<_> = held.upload.warnings.iter().filter(|w| !accept.contains(&w.risk)).cloned().collect();
         if !left.is_empty() {
             // Still there for the next try.
-            self.0.packages.lock().unwrap_or_else(PoisonError::into_inner).push(held);
+            self.0.sent.lock().unwrap_or_else(PoisonError::into_inner).push(held);
             return Err(Error::Risky(left));
         }
         let accepted: BTreeSet<Risk> = held.upload.warnings.iter().map(|w| w.risk).collect();

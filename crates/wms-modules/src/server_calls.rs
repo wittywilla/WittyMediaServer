@@ -42,6 +42,9 @@ pub trait Server: Send + Sync + 'static {
     /// Whether a person's limits allow this kind of channel.
     fn channel_allowed(&self, person: i64, channel: ChannelKind) -> Answer<'_, bool>;
 
+    /// Refused (WM4012) when a person's screen time is up, or that can't be told. Nothing is counted.
+    fn time_left(&self, person: i64) -> Answer<'_, ()>;
+
     /// The folders of every library.
     fn library_folders(&self) -> Answer<'_, Vec<String>>;
 

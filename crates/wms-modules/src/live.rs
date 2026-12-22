@@ -127,6 +127,10 @@ impl Inner {
                 "these channels are off for this person",
             ));
         }
+        // Nor for one whose screen time is up: the same answer as for a film. A recording is nobody's watching.
+        if !recording && let Some(person) = &c.person {
+            self.server().await?.time_left(account(&person.id)?).await?;
+        }
         let to = if recording { Some(self.recording_file(c, &b).await?) } else { None };
         let origin = self.origin(c, &b).await?;
         self.forget_ended();

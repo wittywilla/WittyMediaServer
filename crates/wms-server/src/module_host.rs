@@ -196,6 +196,17 @@ impl Server for ForModules {
         })
     }
 
+    fn time_left(&self, person: i64) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let (account, limits) = self.core.account_for_server(person).await.map_err(problem)?;
+            match self.core.may_play_for(account.id, &limits).await {
+                Ok(()) => Ok(()),
+                Err(wms_core::Error::ScreenTime(v)) => Err(refused("WM4012", "Screen time is used up", v.message())),
+                Err(e) => Err(problem(e)),
+            }
+        })
+    }
+
     fn library_folders(&self) -> Answer<'_, Vec<String>> {
         Box::pin(async move {
             let all = self.core.libraries_for_server().await.map_err(problem)?;

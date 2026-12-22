@@ -826,6 +826,11 @@ const BROADCAST: &str = "-f lavfi -i testsrc=size=320x180:rate=25:duration=12 -f
 
 /// Modules with `tv`, which plays live things, and `tuner`, which provides `example.tuner` with one channel, 7.
 async fn live(dir: &Path, tools: &wms_media::Tools) -> (Modules, HostClient) {
+    live_in(dir, tools, std::sync::Arc::default()).await
+}
+
+/// The same, with a server the test can change.
+async fn live_in(dir: &Path, tools: &wms_media::Tools, house: std::sync::Arc<House>) -> (Modules, HostClient) {
     let (_, m) = open(dir).await;
     let contract = json!({"$schema": "https://schemas.wittymediaserver.com/module/7/feature.json",
         "name": "example.tuner", "title": "Tuner", "version": "1.0.0", "calls": [
@@ -865,7 +870,7 @@ async fn live(dir: &Path, tools: &wms_media::Tools) -> (Modules, HostClient) {
     let mut cfg = wms_play::hls::Config::new(tools.ffmpeg.clone(), dir.join("transcode"));
     cfg.max_transcodes = 2;
     m.set_transcoding(Transcoding { tools: tools.clone(), sessions: wms_play::hls::Sessions::new(cfg) }).unwrap();
-    m.set_server(std::sync::Arc::new(House::default())).unwrap();
+    m.set_server(house).unwrap();
     let tv = m.host_client("tv", None).unwrap();
     (m, tv)
 }
@@ -910,6 +915,34 @@ fn tuned(route: &str) -> TranscodeRequest {
         live: Some(LiveWindow { window: 600.0, ..Default::default() }),
         ..Default::default()
     }
+}
+
+/// Nothing is opened for someone whose screen time is up; a recording is nobody's watching.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_live_stream_is_refused_at_the_start_when_screen_time_is_up() {
+    let Some(tools) = tools().await else {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let house = std::sync::Arc::new(House::default());
+    let (m, tv) = live_in(dir.path(), &tools, house.clone()).await;
+    *house.no_play.lock().unwrap() = Some("WM4012");
+    let person = Person { id: "1".into(), name: "Ada".into(), ..Default::default() };
+    let ada = m.host_client_in("tv", person, 7).unwrap();
+    let own = TranscodeRequest {
+        live: Some(LiveWindow { window: 600.0, ..Default::default() }),
+        ..entry("film-1", None, Some(1.0), Some(3.0))
+    };
+    for ask in [tuned("/tune/7"), own] {
+        assert_eq!(code(ada.transcode(&ask).await), "WM4012");
+    }
+    // The module's own, with nobody behind it, is not anyone's time.
+    let made = tv.transcode(&tuned("/tune/7")).await.unwrap().session.unwrap();
+    tv.end_transcode(&made).await.unwrap();
+    *house.no_play.lock().unwrap() = None;
+    assert!(ada.transcode(&tuned("/tune/7")).await.is_ok());
+    m.stop().await;
 }
 
 /// The playlist of a live stream, once it holds `text`.

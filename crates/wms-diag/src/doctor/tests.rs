@@ -462,13 +462,15 @@ fn an_exclusive_fix_is_refused_while_a_server_runs() {
 
 // ------------------------------------------------------------ modules
 
-/// Installs a version as the module host does: its files, the list of digests its publisher signed, and its row. The
-/// first one installed is the version in use.
-fn install(fx: &Fx, id: &str, version: &str, server: &str) -> PathBuf {
-    use base64::{Engine, engine::general_purpose::STANDARD};
-    use ed25519_dalek::{Signer, SigningKey};
-    use sha2::{Digest, Sha256};
-    let db = wms_db::Db::open(&fx.env.data).expect("a database");
+/// The module host's tables, made once.
+fn module_tables(fx: &Fx) {
+    if fx.conn().prepare("SELECT 1 FROM modules").is_ok() {
+        return;
+    }
+    // A program another test starts holds this one's lock too, for the moment before it runs.
+    let db = (0..100)
+        .find_map(|_| wms_db::Db::open(&fx.env.data).map_err(|_| std::thread::sleep(Duration::from_millis(20))).ok())
+        .expect("a database");
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -480,6 +482,15 @@ fn install(fx: &Fx, id: &str, version: &str, server: &str) -> PathBuf {
     for column in ["previous TEXT", "pending TEXT", "removed INTEGER NOT NULL DEFAULT 0"] {
         let _ = fx.conn().execute_batch(&format!("ALTER TABLE modules ADD COLUMN {column}"));
     }
+}
+
+/// Installs a version as the module host does: its files, the list of digests its publisher signed, and its row. The
+/// first one installed is the version in use.
+fn install(fx: &Fx, id: &str, version: &str, server: &str) -> PathBuf {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use ed25519_dalek::{Signer, SigningKey};
+    use sha2::{Digest, Sha256};
+    module_tables(fx);
     let folder = fx.env.modules_dir().join(id).join(version);
     let manifest = serde_json::json!({
         "id": id, "name": "Test", "version": version, "publisher": "someone", "license": "MIT", "status": "stable",

@@ -1275,6 +1275,32 @@ pub static OPERATIONS: &[Operation] = &[
         planned: false,
         max_body: None,
     },
+    Operation { id: "getFirstRun", method: "GET", path: "/setup", auth: Auth::Public, planned: false, max_body: None },
+    Operation { id: "saveFirstRun", method: "PUT", path: "/setup", auth: Auth::Public, planned: false, max_body: None },
+    Operation {
+        id: "finishFirstRun",
+        method: "POST",
+        path: "/setup/finish",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "listModuleSteps",
+        method: "GET",
+        path: "/setup/module-steps",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "setModuleStep",
+        method: "PUT",
+        path: "/setup/module-steps/{moduleId}/{stepId}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
     Operation {
         id: "getShowEpisodeLayout",
         method: "GET",
@@ -2115,6 +2141,26 @@ pub trait SettingsApi: Host {
     fn change_settings(&self, ctx: Self::Ctx, body: SettingsChange) -> impl Future<Output = Outcome<Settings>> + Send;
 }
 
+/// The `setup` operations.
+pub trait SetupApi: Host {
+    /// Where first-run setup is.
+    fn get_first_run(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<FirstRun>> + Send;
+    /// Save the step first-run setup is on, and the steps done.
+    fn save_first_run(&self, ctx: Self::Ctx, body: FirstRunSave) -> impl Future<Output = Outcome<FirstRun>> + Send;
+    /// Finish first-run setup. Once finished, asking again changes nothing.
+    fn finish_first_run(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<FirstRun>> + Send;
+    /// The setup steps the installed modules declare, and what became of each.
+    fn list_module_steps(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<ModuleStepList>> + Send;
+    /// Put a module's setup step off, or record it as done. 404 for a step no installed module declares.
+    fn set_module_step(
+        &self,
+        ctx: Self::Ctx,
+        module_id: String,
+        step_id: String,
+        body: ModuleStepChange,
+    ) -> impl Future<Output = Outcome<()>> + Send;
+}
+
 /// The `shows` operations.
 pub trait ShowsApi: Host {
     /// How one show's episodes are listed, and the server's usual way.
@@ -2181,6 +2227,7 @@ pub fn router<
         + ScreensApi
         + ServerApi
         + SettingsApi
+        + SetupApi
         + ShowsApi
         + TasksApi
         + UpdateApi,
@@ -3512,6 +3559,43 @@ pub fn router<
             }))
         }),
         rt::on(&OPERATIONS[174], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_first_run(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[175], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.save_first_run(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[176], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.finish_first_run(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[177], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.list_module_steps(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[178], &host, |host, ctx, call| {
+            let module_id = call.path("moduleId")?;
+            let step_id = call.path("stepId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.set_module_step(ctx, module_id, step_id, body).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[179], &host, |host, ctx, call| {
             let show_id = call.path("showId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -3519,7 +3603,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[175], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[180], &host, |host, ctx, call| {
             let show_id = call.path("showId")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -3527,7 +3611,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[176], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[181], &host, |host, ctx, call| {
             let show_id = call.path("showId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -3535,21 +3619,21 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[177], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[182], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.list_tasks(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[178], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[183], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.start_task(ctx, body).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[179], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[184], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -3557,7 +3641,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[180], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[185], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -3565,35 +3649,35 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[181], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[186], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[182], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[187], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.check_for_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[183], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[188], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.apply_update(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[184], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[189], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.fetch_update_installer(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[185], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[190], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update_installer(ctx).await?;

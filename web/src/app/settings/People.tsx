@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useState, type FormEvent, type ReactNode } from 'react'
 import { t, tk, tn, tx } from '../../i18n'
 import { IconPlus } from '../../icons'
 import { Button } from '../../ui/Button'
@@ -8,8 +8,8 @@ import { Field, Input, Select, Switch, Textarea } from '../../ui/Field'
 import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import {
-  createAccount, deleteAccount, getLimits, getRatings, getScreenTime, giveExtraTime, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, resetTwoFactor, setLimits, updateAccount,
-  type Account, type LimitFeature, type Limits, type Picture, type RatingGuide, type Role,
+  createAccount, deleteAccount, getLimits, getModuleSwitches, getRatings, getScreenTime, giveExtraTime, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, resetTwoFactor, setLimits, setModuleSwitches, updateAccount,
+  type Account, type LimitFeature, type Limits, type ModuleSwitches, type Picture, type RatingGuide, type Role,
 } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useFormState, useReload } from '../forms'
@@ -337,21 +337,24 @@ function LimitsDialog({ account, close }: Close & { account: Account }) {
   const { http } = useSession()
   const loaded = useReload(() => getLimits(http, account.id))
   const libraries = useReload(() => listLibraries(http))
+  const switches = useReload(() => getModuleSwitches(http, account.id))
   // Only explains the ages, so the page does without when it can't be read.
   const ratings = useReload(() => getRatings(http))
   const name = account.displayName || account.name
-  const ready = loaded.value && libraries.value
+  // The modules' switches are saved apart, so the other limits can be changed when those can't be read.
+  const ready = loaded.value && libraries.value && (switches.value || switches.failed)
   return (
     <Dialog title={t('Limits for {name}', { name })} size="wide" className="set-modal" onClose={close} description={t('What {name} can see. Anything outside these limits doesn’t exist for them: not in lists, searches or counts.', { name })}>
       {loaded.failed ? <LoadFailed what={t('Limits')} why={why(loaded.failed)} retry={loaded.reload} />
         : libraries.failed && !libraries.value ? <LoadFailed what={t('Your libraries')} why={why(libraries.failed)} retry={libraries.reload} />
         : !ready ? <Spinner />
-        : <LimitsForm account={account} guide={ratings.value ?? undefined} base={loaded.value!} libraries={libraries.value!.libraries.map((l) => ({ id: l.id, name: l.name }))} close={close} />}
+        : <LimitsForm account={account} guide={ratings.value ?? undefined} base={loaded.value!} switches={switches.value ?? undefined} noSwitches={switches.value ? undefined : <LoadFailed what={t('The modules’ switches')} why={why(switches.failed)} retry={switches.reload} />} libraries={libraries.value!.libraries.map((l) => ({ id: l.id, name: l.name }))} close={close} />}
     </Dialog>
   )
 }
 
-function LimitsForm({ account, guide, base, libraries, close }: Close & { account: Account; guide?: RatingGuide; base: Limits; libraries: { id: string; name: string }[] }) {
+// `noSwitches` says why the modules' switches aren't here, when they couldn't be read: nothing is said of them to the server then.
+function LimitsForm({ account, guide, base, switches, noSwitches, libraries, close }: Close & { account: Account; guide?: RatingGuide; base: Limits; switches?: ModuleSwitches; noSwitches?: ReactNode; libraries: { id: string; name: string }[] }) {
   const { http } = useSession()
   const [ages, setAges] = useState(ageOf(base.ages, false))
   // Songs have almost no rating, so a limit for music lets them through unless told not to.
@@ -367,6 +370,8 @@ function LimitsForm({ account, guide, base, libraries, close }: Close & { accoun
   const [kept, setKept] = useState(!!base.keptOnDevice)
   const [time, setTime] = useState(timeOf(base.time))
   const [off, setOff] = useState(new Set<LimitFeature>(base.off ?? []))
+  // Only what was changed here: the switches themselves may be read again while the form is open.
+  const [switched, setSwitched] = useState<Record<string, boolean>>({})
   const [channelsLimited, setChannelsLimited] = useState(!!base.channels)
   const [channels, setChannels] = useState(base.channels ?? { library: true, tuner: true })
   const [exceptions, setExceptions] = useState<Exceptions>({ allowed: base.allowed ?? {}, blocked: base.blocked ?? {} })
@@ -403,6 +408,9 @@ function LimitsForm({ account, guide, base, libraries, close }: Close & { accoun
     if (namesAny(exceptions.allowed)) next.allowed = exceptions.allowed; else delete next.allowed
     if (namesAny(exceptions.blocked)) next.blocked = exceptions.blocked; else delete next.blocked
     void f.send(['onlyGenres', 'blockedGenres', 'blockedTags', 'libraryIds', 'time'], async () => {
+      // Every switch that was shown is named, so none of them is new the next time. First, so that a refusal leaves them as they were.
+      const chosen = (switches?.modules ?? []).flatMap((m) => m.switches).map((s) => ({ id: s.id, off: switched[s.id] ?? s.off }))
+      if (chosen.length) await setModuleSwitches(http, account.id, { switches: chosen })
       await setLimits(http, account.id, next)
       close(); toast(t('Limits saved'))
     })
@@ -447,6 +455,16 @@ function LimitsForm({ account, guide, base, libraries, close }: Close & { accoun
           <Tick checked={channels.tuner} onChange={(tuner) => setChannels({ ...channels, tuner })} title={t('Tuner and internet channels')} text={t('Broadcast and streamed TV.')} />
         </div>}
       </>)}
+      {switches?.modules.map((m) => <Fragment key={m.module}>{group(m.name, <>
+        {!m.enabled && <p className="muted">{t('This module is turned off now. What you choose holds once it is on.')}</p>}
+        <div className="app-ticks" role="group" aria-label={t('What this account can do in {module}', { module: m.name })}>
+          {m.switches.map((s) => <Tick key={s.id} checked={!(switched[s.id] ?? s.off)} title={s.label} text={s.new ? t('New. It is on until you turn it off.') : undefined}
+            onChange={(on) => setSwitched((was) => ({ ...was, [s.id]: !on }))} />)}
+        </div>
+      </>)}</Fragment>)}
+      {!!switches?.gone.length && group(t('Modules that aren’t installed'),
+        <p className="muted">{tn('{count} switch stays off for when its module is installed again.', '{count} switches stay off for when their modules are installed again.', switches.gone.length)}</p>)}
+      {noSwitches}
       {young(account.role) && group(t('Devices'), <>
         <Row label={t('Kept on its devices')} desc={t('Signing out, or switching to another account, takes the parents’ PIN. Set the PIN in General.')}>
           <Switch label={t('Kept on its devices')} checked={kept} onChange={setKept} />

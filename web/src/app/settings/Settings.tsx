@@ -5,7 +5,7 @@ import { Link, Navigate, NavLink, useLocation } from 'react-router-dom'
 import '../../pages/settings/settings.css'
 import '../../pages/settings/menu/menu.css'
 import { t } from '../../i18n'
-import { IconActivity, IconFilm, IconInfo, IconGlobe, IconLeft, IconLibrary, IconPerson, IconPlug, IconRefresh, IconRight, IconTune, IconUsers, IconWrench } from '../../icons'
+import { IconActivity, IconAudio, IconFilm, IconGlobe, IconInfo, IconLeft, IconLibrary, IconPerson, IconPlug, IconRefresh, IconRight, IconTune, IconUsers, IconWrench } from '../../icons'
 import type { Account } from '../api/client.generated'
 import { useMe } from '../session'
 import { useTitle } from '../ui/a11y'
@@ -17,6 +17,7 @@ import { Language } from './Language'
 import { Licenses } from './Licenses'
 import { Libraries } from './Libraries'
 import { Modules } from './modules/Modules'
+import { LyricsAndKaraoke } from './Lyrics'
 import { People } from './People'
 import { Quality } from './Quality'
 import { Repair } from './Repair'
@@ -34,6 +35,7 @@ const PAGES: Page[] = [
   { slug: 'general', group: 'server', title: () => t('General'), icon: <IconTune />, shown: admin, page: General },
   { slug: 'libraries', group: 'server', title: () => t('Libraries'), icon: <IconLibrary />, shown: admin, page: Libraries },
   { slug: 'modules', group: 'server', title: () => t('Modules'), icon: <IconPlug />, shown: admin, page: Modules, below: true },
+  { slug: 'lyrics', group: 'server', title: () => t('Lyrics and karaoke'), icon: <IconAudio />, shown: admin, page: LyricsAndKaraoke },
   { slug: 'tasks', group: 'server', title: () => t('Tasks'), icon: <IconActivity />, shown: admin, page: Tasks },
   { slug: 'repair', group: 'server', title: () => t('Repair'), icon: <IconWrench />, shown: admin, page: Repair },
   { slug: 'reset', group: 'server', title: () => t('Reset'), icon: <IconRefresh />, shown: admin, page: Reset },

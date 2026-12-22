@@ -119,7 +119,8 @@ paths:
       description: >-
         For audio titles only; a video is played through startPlayback. Answers a Range request with the piece asked
         for (206), so a player can seek and a download can go on. It counts as playing for the account's screen time,
-        and ends when that time is up. A browser sends its sign-in cookie, so an audio element needs no headers.
+        and ends when that time is up. A browser sends its sign-in cookie, so an audio element needs no headers. A MIDI
+        song is played into a WAV file by the server first and comes as that.
       x-witty-auth: user
       x-witty-raw: true
       parameters:
@@ -315,24 +316,6 @@ components:
         mainId: { type: string, description: The title this is attached to. }
         extraType: { type: string, description: 'For an extra: its kind of bonus feature. Anything unknown is other.' }
         label: { type: string, maxLength: 80, description: 'What tells a version from the main title, such as 4K.' }
-    Lyrics:
-      type: object
-      required: [source]
-      properties:
-        synced:
-          type: array
-          description: Each line with the time it starts at. Left out when the words have no times.
-          items: { $ref: '#/components/schemas/LyricLine' }
-        plain: { type: string, description: 'The words without times. Left out when there are timed lines.' }
-        source:
-          type: string
-          description: 'Where the words came from: sidecar (a file beside the song), embedded (the song''s tags), or online (a lyrics service).'
-    LyricLine:
-      type: object
-      required: [startMs, text]
-      properties:
-        startMs: { type: integer, format: int64, minimum: 0 }
-        text: { type: string }
     Pictures:
       type: object
       description: Ids for getPicture. One that is left out doesn't exist.

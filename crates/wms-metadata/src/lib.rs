@@ -13,6 +13,7 @@
 
 pub mod agents;
 pub mod anilist;
+pub mod artists;
 pub mod certificate;
 pub mod clean;
 pub mod config;

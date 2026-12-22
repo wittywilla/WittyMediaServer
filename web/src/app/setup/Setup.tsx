@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { t, tk, tn, tx } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Field, Input } from '../../ui/Field'
@@ -14,6 +14,8 @@ import { LanguageSelect } from '../settings/Language'
 import { Folders, LibraryForm, NotScanned } from '../libraries'
 import { kindName } from '../roles'
 import { useSession } from '../session'
+import { Restarting } from '../settings/Restarting'
+import { RESTORE_PATIENCE_MS, RestoreFlow, restoreLate } from '../settings/Restore'
 import { useHeadingFocus, useTitle } from '../ui/a11y'
 import { Bar, Brand, BrandMark, LoadFailed, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
@@ -49,13 +51,28 @@ function StepActions({ back, children }: { back?: () => void; children: ReactNod
   )
 }
 
-function Welcome({ next }: { next: () => void }) {
+function Welcome({ next, restore }: { next: () => void; restore: () => void }) {
   return (
     <section className="oobe-welcome">
       <img className="oobe-welcome-logo" src="/icon.svg" alt="" />
       <StepHead title={t('Let’s set up your server')} lead={t('It takes a few minutes, and you can change everything later.')} />
       <div className="app-start-lang"><LanguageSelect /></div>
       <div className="app-start"><Button variant="primary" size="big" onClick={next}>{t('Get started')}</Button></div>
+      <div className="app-start"><Button variant="ghost" onClick={restore}>{t('Restore a backup')}</Button></div>
+    </section>
+  )
+}
+
+// Instead of an account of its own, the server gets back what a backup holds: its accounts, libraries and settings.
+function Restore({ back }: { back: () => void }) {
+  const [waiting, setWaiting] = useState(false)
+  const started = useCallback(() => setWaiting(true), [])
+  if (waiting) return <Restarting title={t('Restore a backup')} words={t('The server is restarting to bring your data in. This can take a minute.')} late={restoreLate()} patience={RESTORE_PATIENCE_MS} />
+  return (
+    <section className="su-narrow">
+      <StepHead title={t('Restore a backup')} lead={t('Every file is checked before anything changes. Afterwards you sign in with an account from the backup.')} />
+      <RestoreFlow firstRun started={started} />
+      <StepActions back={back}>{null}</StepActions>
     </section>
   )
 }
@@ -203,7 +220,8 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
   const setStep = (to: Step) => { if (to !== 'welcome' && to !== 'account') keepStep(to); show(to); window.scrollTo({ top: 0 }) }
   const finish = (to?: string) => { keepStep(null); onFinish(to) }
   const at = STEPS.findIndex((s) => s.id === step)
-  useHeadingFocus(step)
+  const [restoring, setRestoring] = useState(false)
+  useHeadingFocus(restoring ? 'restore' : step)
   return (
     <div className="oobe">
       <div className="oobe-glow" aria-hidden="true" />
@@ -236,8 +254,8 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
             </ol>
           </nav>
           <div className="oobe-col">
-            <main id="main" tabIndex={-1} className="oobe-card su-card-main" key={step} aria-describedby="su-where">
-              {step === 'welcome' && <Welcome next={() => setStep('account')} />}
+            <main id="main" tabIndex={-1} className="oobe-card su-card-main" key={restoring ? 'restore' : step} aria-describedby="su-where">
+              {step === 'welcome' && (restoring ? <Restore back={() => setRestoring(false)} /> : <Welcome next={() => setStep('account')} restore={() => setRestoring(true)} />)}
               {step === 'account' && <Account back={() => setStep('welcome')} next={() => setStep('libraries')} />}
               {step === 'libraries' && <Libraries next={() => setStep('people')} />}
               {step === 'people' && (

@@ -5,26 +5,24 @@ import { Link, Navigate, NavLink, useLocation } from 'react-router-dom'
 import '../../pages/settings/settings.css'
 import '../../pages/settings/menu/menu.css'
 import { t } from '../../i18n'
-import { IconActivity, IconFilm, IconInfo, IconGlobe, IconLeft, IconLibrary, IconPerson, IconPlug, IconRefresh, IconRight, IconTune, IconUsers, IconWrench } from '../../icons'
+import { IconActivity, IconDownload, IconFile, IconInfo, IconLeft, IconLibrary, IconPerson, IconRefresh, IconRight, IconTune, IconUsers, IconWrench } from '../../icons'
 import type { Account } from '../api/client.generated'
 import { useMe } from '../session'
 import { useTitle } from '../ui/a11y'
 import { NotFound } from '../ui/parts'
+import { Backup } from './Backup'
 import { About, General } from './General'
-import { LegalSettings } from '../Legal'
-import { Formats } from './Formats'
-import { Language } from './Language'
-import { Licenses } from './Licenses'
 import { Libraries } from './Libraries'
-import { Modules } from './modules/Modules'
+import { Logs } from './logs/Logs'
+import { CrashNotice } from './logs/Notice'
 import { People } from './People'
-import { Quality } from './Quality'
 import { Repair } from './Repair'
 import { Reset } from './Reset'
 import { Tasks } from './Tasks'
+import { Updates } from './Updates'
 import { YourAccount } from './YourAccount'
 
-type Page = { slug: string; group: 'server' | 'people' | 'about'; title: () => string; icon: ReactNode; shown: (me: Account) => boolean; page: ComponentType; /** Has addresses below its own, which it answers itself. */ below?: true }
+type Page = { slug: string; group: 'server' | 'people' | 'about'; title: () => string; icon: ReactNode; shown: (me: Account) => boolean; page: ComponentType }
 
 const admin = (me: Account) => me.role === 'admin'
 // Adults look after kids' accounts, so they have a page of people too; kids and guests are looked after.
@@ -33,18 +31,15 @@ const looksAfter = (me: Account) => me.role === 'admin' || me.role === 'adult'
 const PAGES: Page[] = [
   { slug: 'general', group: 'server', title: () => t('General'), icon: <IconTune />, shown: admin, page: General },
   { slug: 'libraries', group: 'server', title: () => t('Libraries'), icon: <IconLibrary />, shown: admin, page: Libraries },
-  { slug: 'modules', group: 'server', title: () => t('Modules'), icon: <IconPlug />, shown: admin, page: Modules, below: true },
   { slug: 'tasks', group: 'server', title: () => t('Tasks'), icon: <IconActivity />, shown: admin, page: Tasks },
+  { slug: 'backup', group: 'server', title: () => t('Backup'), icon: <IconDownload />, shown: admin, page: Backup },
+  { slug: 'logs', group: 'server', title: () => t('Logs'), icon: <IconFile />, shown: admin, page: Logs },
   { slug: 'repair', group: 'server', title: () => t('Repair'), icon: <IconWrench />, shown: admin, page: Repair },
   { slug: 'reset', group: 'server', title: () => t('Reset'), icon: <IconRefresh />, shown: admin, page: Reset },
   { slug: 'people', group: 'people', title: () => t('People'), icon: <IconUsers />, shown: looksAfter, page: People },
   { slug: 'account', group: 'people', title: () => t('Your account'), icon: <IconPerson />, shown: () => true, page: YourAccount },
-  { slug: 'language', group: 'people', title: () => t('Language'), icon: <IconGlobe />, shown: () => true, page: Language },
-  { slug: 'quality', group: 'people', title: () => t('Video quality'), icon: <IconFilm />, shown: () => true, page: Quality },
+  { slug: 'updates', group: 'about', title: () => t('Updates'), icon: <IconDownload />, shown: admin, page: Updates },
   { slug: 'about', group: 'about', title: () => t('About'), icon: <IconInfo />, shown: () => true, page: About },
-  { slug: 'legal', group: 'about', title: () => t('Legal'), icon: <IconInfo />, shown: () => true, page: LegalSettings },
-  { slug: 'formats', group: 'about', title: () => t('Supported formats'), icon: <IconInfo />, shown: () => true, page: Formats },
-  { slug: 'licenses', group: 'about', title: () => t('Open-source licenses'), icon: <IconInfo />, shown: () => true, page: Licenses },
 ]
 
 const groupName = (group: Page['group']) => group === 'server' ? t('Server') : group === 'people' ? t('People') : t('About')
@@ -101,7 +96,7 @@ export default function Settings() {
     if (!narrow) return <Navigate to={'/settings/' + pages[0].slug} replace />
     return <MenuPage pages={pages} />
   }
-  if (!open || (rest.length && !open.below)) return <NotFound />
+  if (!open || rest.length) return <NotFound />
   // A page this person can't open goes back to what they can.
   if (!pages.includes(open)) return <Navigate to="/settings" replace />
   const Page = open.page
@@ -115,6 +110,7 @@ export default function Settings() {
       )}
       <div className="set-main">
         {narrow && <Link to="/settings" className="back-link"><IconLeft size={18} /><span>{t('Settings')}</span></Link>}
+        {admin(me) && <CrashNotice onLogs={slug === 'logs'} />}
         <Page />
       </div>
     </div>

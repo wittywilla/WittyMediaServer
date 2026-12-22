@@ -144,3 +144,4 @@
   .lg-mod-top .select { width: 100%; min-width: 0; }
   .set-card-actions .lg-live { justify-content: space-between; }
 }
+.lg-go .btn { max-width: 100%; white-space: normal; }

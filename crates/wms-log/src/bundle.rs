@@ -133,6 +133,7 @@ pub struct ChangedLine {
 /// How many of the newest lines a preview reads, how many changed ones it shows, and the most of one it shows.
 const PREVIEW_LINES: usize = 5000;
 const PREVIEW_CHANGED: usize = 6;
+const PREVIEW_SAMPLE: usize = 40;
 const PREVIEW_WIDTH: usize = 400;
 
 /// What a bundle holds.
@@ -150,6 +151,10 @@ pub struct BundleSummary {
     pub left_out: usize,
     /// In a preview: a few lines before and after.
     pub changed: Vec<ChangedLine>,
+    /// In a preview: a few lines as they will read.
+    pub sample: Vec<String>,
+    /// In a preview: how many lines were looked at, and so what `replaced` counts.
+    pub scanned: usize,
 }
 
 struct Source {
@@ -306,13 +311,20 @@ fn short(line: &str) -> String {
 
 /// Counts what sanitizing changes in the newest lines, and keeps a few of them as they were and as they'd be.
 fn try_out(opts: &BundleOptions, files: &[PathBuf], sum: &mut BundleSummary) {
-    let Some(mut s) = sanitizer(opts, &[]) else { return };
     let lines = newest_lines(files.iter().map(PathBuf::as_path));
+    sum.scanned = lines.len();
+    let Some(mut s) = sanitizer(opts, &[]) else {
+        sum.sample = lines.iter().take(PREVIEW_SAMPLE).map(|l| short(&redact(l))).collect();
+        return;
+    };
     for r in lines.iter().filter_map(|l| crate::record::Record::parse(l)) {
         s.learn(&r);
     }
     for line in &lines {
         let (before, after) = (redact(line), s.line(line));
+        if sum.sample.len() < PREVIEW_SAMPLE {
+            sum.sample.push(short(&after));
+        }
         if sum.changed.len() < PREVIEW_CHANGED && before != after {
             let pair = ChangedLine { before: short(&before), after: short(&after) };
             if !sum.changed.contains(&pair) {
@@ -492,6 +504,8 @@ mod tests {
         assert!(p.replaced["ip"] >= 2);
         let raw = preview(&logs, &crashes, &BundleOptions { sanitize: false, ..BundleOptions::default() });
         assert!(raw.changed.is_empty() && raw.replaced.is_empty());
+        assert!(p.scanned > 0 && p.scanned == raw.scanned);
+        assert!(p.sample.iter().any(|l| l.contains("[ip-1]")) && raw.sample.iter().any(|l| l.contains("zed")));
     }
 
     #[test]

@@ -48,6 +48,12 @@ pub struct Health {
     pub dropped: u64,
     /// Lines waiting in memory for the folder.
     pub waiting: usize,
+    /// Lines that couldn't be written and aren't waiting any more.
+    pub lost: u64,
+    /// Whether the drive is nearly full, so only warnings and errors are written.
+    pub low_disk: bool,
+    /// Lines left out because the drive is nearly full.
+    pub quieted: u64,
 }
 
 pub(crate) enum Msg {
@@ -191,6 +197,7 @@ impl State {
         let low = free.is_some_and(|free| free < LOW_DISK);
         if low != self.low {
             self.low = low;
+            self.health.lock().unwrap_or_else(PoisonError::into_inner).low_disk = low;
             if low {
                 let (free_mb, dir) = (free.unwrap_or(0) >> 20, self.dir.display());
                 tracing::error!(target: "server", free_mb, %dir, "the drive the logs are on is nearly full: only warnings and errors are written");
@@ -204,6 +211,7 @@ impl State {
     fn put(&mut self, day: Date, line: String, important: bool) {
         self.look();
         if self.low && !important {
+            self.health.lock().unwrap_or_else(PoisonError::into_inner).quieted += 1;
             return self.set_problem(None);
         }
         if self.waiting.is_empty() {
@@ -217,6 +225,7 @@ impl State {
         }
         if self.waiting.len() >= WAITING {
             self.waiting.pop_front();
+            self.health.lock().unwrap_or_else(PoisonError::into_inner).lost += 1;
         }
         self.waiting.push_back((day, line));
         self.health.lock().unwrap_or_else(PoisonError::into_inner).waiting = self.waiting.len();

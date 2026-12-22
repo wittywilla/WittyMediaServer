@@ -7,7 +7,7 @@ import { Button } from '../../ui/Button'
 import { Field, Input, Select } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
 import {
-  answerPairing, cancelDeviceInvite, changeMyPassword, deleteSession, findPairing, getDeviceInvite, inviteDevice, LIMITS, listAccounts, listSessions, setMyPicture, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type DeviceInvite, type PairingRequest, type Picture,
+  answerPairing, changeMyPassword, deleteOtherSessions, deleteSession, findPairing, inviteDevice, LIMITS, listAccounts, listSessions, setMyPicture, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type DeviceInvite, type PairingRequest, type Picture,
   type Session,
 } from '../api/client.generated'
 import { QrCode } from '../../components/QrCode'
@@ -20,7 +20,6 @@ import { roleName } from '../roles'
 import { useMe, useSession } from '../session'
 import { LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
-import { OwnLimits } from './OwnLimits'
 
 type Problems = { current?: string; password?: string; again?: string }
 
@@ -94,14 +93,14 @@ function Devices({ sessions, failed, reload }: { sessions: Session[] | undefined
       if (s.current) await signOut(); else { await deleteSession(http, s.id); reload(); toast(t('{device} is signed out', { device: s.device })) }
     } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy('') }
   }
-  const others = sessions?.filter((s) => !s.current) ?? []
-  const outOthers = async () => {
-    if (!await ask({ title: t('Sign out everywhere else?'), body: t('Every device but this one is signed out, and has to sign in again.'), confirm: t('Sign them out') })) return
+  const others = async () => {
+    if (!await ask({ title: t('Sign out everywhere except on this device?'), confirm: t('Sign out the others'), danger: true })) return
     setBusy('others')
-    try { for (const s of others) await deleteSession(http, s.id); toast(t('Your other devices are signed out')) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(''); reload() }
+    try { await deleteOtherSessions(http); reload(); toast(t('Signed out on your other devices')) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy('') }
   }
   return (
-    <Section title={t('Your devices')} desc={t('Where you are signed in. Sign out any you don’t use or don’t know.')}>
+    <Section title={t('Your devices')} desc={t('Where you are signed in. Sign out any you don’t use or don’t know.')}
+      actions={sessions && sessions.some((s) => !s.current) && <Button size="sm" busy={busy === 'others'} disabled={!!busy} onClick={() => void others()}>{t('Sign out the others')}</Button>}>
       {failed && !sessions ? <LoadFailed what={t('Your devices')} why={why(failed)} retry={reload} />
         : !sessions ? <Spinner />
         : sessions.map((s) => (
@@ -110,19 +109,18 @@ function Devices({ sessions, failed, reload }: { sessions: Session[] | undefined
             <Button size="sm" busy={busy === s.id} onClick={() => void out(s)} aria-label={t('Sign out {device}', { device: s.device })}>{t('Sign out')}</Button>
           </Row>
         ))}
-      {others.length > 0 && <div className="app-pad"><Button size="sm" busy={busy === 'others'} onClick={() => void outOthers()}>{t('Sign out the others')}</Button></div>}
     </Section>
   )
 }
 
 // A TV or another browser shows a code; an adult types it here to sign that device in, as themselves or as a kids' or guest
 // account they look after, or to refuse it.
-export function Approve({ code: first = '' }: { code?: string }) {
+function Approve() {
   const { http } = useSession()
   const me = useMe()
   const accounts = useReload(() => listAccounts(http))
   useChanges(['accounts'], accounts.reload)
-  const [code, setCode] = useState(first)
+  const [code, setCode] = useState('')
   const [problem, setProblem] = useState('')
   const [found, setFound] = useState<PairingRequest | null>(null)
   const [as, setAs] = useState('')
@@ -219,39 +217,17 @@ function Invite() {
   useChanges(['accounts'], accounts.reload)
   const [as, setAs] = useState('')
   const [made, setMade] = useState<DeviceInvite | null>(null)
-  const [ended, setEnded] = useState('')
   const [busy, setBusy] = useState(false)
   const others = (accounts.value?.accounts ?? []).filter((a) => a.role === 'kids' || a.role === 'guest')
-  // Asks whether it was used while it is shown. One that ran out, was replaced or ended with a restart isn't there.
+  // A code that has run out isn't shown any longer.
   useEffect(() => {
     if (!made) return
-    let timer = 0
-    let left = false
-    const look = async () => {
-      let end = ''
-      try {
-        const { usedBy } = await getDeviceInvite(http, made.id)
-        if (usedBy) end = t('{device} is signed in.', { device: usedBy })
-      } catch (e) {
-        // Out of reach for a moment is no news of the code.
-        if (e instanceof Failed && e.status === 404) end = t('That code doesn’t work any longer.')
-      }
-      if (left) return
-      if (end) { setMade(null); setEnded(end) } else timer = window.setTimeout(() => void look(), 3000)
-    }
-    timer = window.setTimeout(() => void look(), 3000)
-    return () => { left = true; window.clearTimeout(timer) }
-  }, [made, http])
-  const cancel = async () => {
-    if (!made) return
-    try { await cancelDeviceInvite(http, made.id) } catch (e) { if (!(e instanceof Failed && e.status === 404)) { toast(why(e), { tone: 'danger' }); return } }
-    setMade(null)
-    setEnded(t('The code was cancelled.'))
-  }
+    const timer = window.setTimeout(() => setMade(null), Math.max(0, new Date(made.expiresAt).getTime() - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [made])
   const make = async () => {
     if (busy) return
     setBusy(true)
-    setEnded('')
     // Asks for an administrator's password again first, by itself.
     try { setMade(await inviteDevice(http, as ? { accountId: as } : {})) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
   }
@@ -261,7 +237,7 @@ function Invite() {
       <div className="app-pad ui-dialog-form">
         {others.length > 0 && (
           <Field label={t('Sign it in as')}>
-            <Select value={as} onChange={(e) => { setAs(e.target.value); setMade(null); setEnded('') }} options={[{ value: '', label: t('Me, {name}', { name: me.displayName || me.name }) }, ...others.map((a) => ({ value: a.id, label: `${a.displayName || a.name} (${roleName(a.role)})` }))]} />
+            <Select value={as} onChange={(e) => { setAs(e.target.value); setMade(null) }} options={[{ value: '', label: t('Me, {name}', { name: me.displayName || me.name }) }, ...others.map((a) => ({ value: a.id, label: `${a.displayName || a.name} (${roleName(a.role)})` }))]} />
           </Field>
         )}
         <div role="status">
@@ -273,12 +249,8 @@ function Invite() {
               <p className="muted">{t('It works once, until {time}.', { time: date(made.expiresAt, { timeStyle: 'short' }) })}</p>
             </>
           )}
-          {!made && ended && <p>{ended}</p>}
         </div>
-        <div className="app-actions">
-          <Button busy={busy} onClick={() => void make()}>{made ? t('Make a new code') : t('Make a code')}</Button>
-          {made && <Button onClick={() => void cancel()}>{t('Cancel the code')}</Button>}
-        </div>
+        <div><Button busy={busy} onClick={() => void make()}>{made ? t('Make a new code') : t('Make a code')}</Button></div>
       </div>
     </Section>
   )
@@ -404,7 +376,6 @@ export function YourAccount() {
       {adult
         ? <><Password onChanged={sessions.reload} /><TwoStep /></>
         : <Section title={t('Your password')}><p className="set-prose">{t('Ask whoever looks after your account to change your password.')}</p></Section>}
-      {!adult && <OwnLimits />}
       <Devices sessions={sessions.value?.sessions} failed={sessions.failed} reload={sessions.reload} />
       {adult && <Approve />}
       {adult && <Invite />}

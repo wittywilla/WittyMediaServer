@@ -19,6 +19,8 @@ const NAME_SPANS: &str = "name-spans";
 const NAME_MARK: &str = "name-mark";
 const ADULTS_MANAGE_KIDS: &str = "adults-manage-kids";
 const RATING_COUNTRY: &str = "rating-country";
+/// Whether artists are looked up online. Off until the owner turns it on.
+const MUSIC_INFO_ONLINE: &str = "musicInfoOnline";
 const SIGN_IN_SCREEN: &str = "sign-in-screen";
 const PROFILES_AWAY: &str = "profiles-away";
 const PAGE_PERSONALISATION: &str = "page-personalisation";
@@ -161,6 +163,8 @@ pub struct Settings {
     pub guide_key_set: bool,
     /// Whether the server looks for new releases by itself, twice a day.
     pub update_check: bool,
+    /// Whether what is known online about artists is looked up. It tells that service their names.
+    pub music_info_online: bool,
     /// Which hardware encoders may be used: `auto` for every working one, a comma-separated list of encoder names, or
     /// empty for none. The encoder code decides which names exist.
     pub hw_encoders: String,
@@ -258,6 +262,8 @@ pub struct SettingsChange {
     pub guide_key: Option<String>,
     /// See [`Settings::update_check`].
     pub update_check: Option<bool>,
+    /// See [`Settings::music_info_online`].
+    pub music_info_online: Option<bool>,
     /// See [`Settings::hw_encoders`].
     pub hw_encoders: Option<String>,
     /// See [`Settings::remote_control`].
@@ -348,6 +354,7 @@ impl Settings {
             tvdb_pin_set: has(c, TVDB_PIN)?,
             guide_key_set: has(c, GUIDE_KEY)?,
             update_check: get(c, UPDATE_CHECK)?.is_none_or(|v| v != "0"),
+            music_info_online: get(c, MUSIC_INFO_ONLINE)?.is_some_and(|v| v == "1"),
             hw_encoders: get(c, HW_ENCODERS)?.unwrap_or_else(|| "auto".into()),
             remote_control: get(c, REMOTE_CONTROL)?.is_none_or(|v| v != "0"),
             remote_streaming: match get(c, REMOTE_STREAMING)?.as_deref() {
@@ -611,6 +618,9 @@ impl Core {
             }
             if let Some(on) = change.update_check {
                 set(tx, UPDATE_CHECK, one(on))?;
+            }
+            if let Some(on) = change.music_info_online {
+                set(tx, MUSIC_INFO_ONLINE, one(on))?;
             }
             if let Some(list) = change.hw_encoders {
                 if !valid_encoders(&list) {

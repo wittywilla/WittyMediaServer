@@ -310,8 +310,9 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for HubLayer {
         let level = if c.crash { Level::Crash } else { Level::from_tracing(meta.level()) };
         let mut take = |name: &str| c.attrs.iter().position(|(k, _)| k == name).map(|i| c.attrs.remove(i).1);
         let cat = take("cat").or_else(|| is_category(meta.target()).then(|| meta.target().to_string()));
-        let session = take("session");
-        let module = take("module");
+        // An app report with no session or module still writes the field, empty.
+        let session = take("session").filter(|v| !v.is_empty());
+        let module = take("module").filter(|v| !v.is_empty());
         let rec = Record {
             time: Timestamp::now(),
             level,

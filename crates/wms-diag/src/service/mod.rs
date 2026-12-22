@@ -22,7 +22,7 @@ use wms_log::{Logger, client_errors::ClientErrors};
 
 pub use logs::{
     Attr, BundleAsked, BundlePreview, ClientEvent, ClientReport, CrashPart, EntriesAsked, EntriesPage, Entry, FileInfo,
-    FolderSpace, HealthView, KindCount, LevelView, LogChange, LogView, ModuleChange, ModuleView, PartView, Replaced,
+    FolderSpace, HealthView, InstalledModule, KindCount, LevelView, LogChange, LogView, ModuleChange, ModuleView, PartView, Replaced,
     Summary,
 };
 pub use sent::{Peak, SENT_DAYS, Sent};

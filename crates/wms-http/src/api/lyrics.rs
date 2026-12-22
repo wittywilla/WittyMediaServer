@@ -9,7 +9,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 use witty_client_api::types::{LyricLine, Lyrics};
 use wms_api::Problem;
-use wms_library::{self as lib, LyricsFound, Song, Words};
+use wms_library::{self as lib, LyricsFound, LyricsSong, Words};
 
 use super::*;
 use crate::{App, Caller, Scan};
@@ -81,7 +81,7 @@ fn now() -> u64 {
 }
 
 /// What the service has for a song: the exact look-up first, then a search keeping only what is about as long.
-async fn ask_service(scan: &Scan, song: &Song) -> Option<LyricsFound> {
+async fn ask_service(scan: &Scan, song: &LyricsSong) -> Option<LyricsFound> {
     let max = 2 * lib::MAX_LYRICS_BYTES + (1 << 16);
     let mut q = format!("artist_name={}&track_name={}", encode(&song.artist), encode(&song.title));
     if !song.album.is_empty() {

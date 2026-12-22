@@ -154,6 +154,19 @@ async fn a_new_password_signs_out_the_other_devices() {
 }
 
 #[tokio::test]
+async fn one_press_signs_out_every_other_device() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let ada = add(&owner, "Ada", Role::Adult).await;
+    let (here, there) = (server.sign_in("Ada").await, server.sign_in("Ada").await);
+    here.delete_other_sessions().await.unwrap();
+    assert_eq!(code(there.get_me().await), "signed_out");
+    assert_eq!(here.get_me().await.unwrap().id, ada.id);
+    assert_eq!(here.list_sessions().await.unwrap().sessions.len(), 1);
+    owner.get_me().await.unwrap();
+}
+
+#[tokio::test]
 async fn accounts_come_and_go() {
     let server = Server::start().await;
     let owner = server.owner().await;
@@ -1165,6 +1178,7 @@ async fn switching_profile() {
     let device = tapped(&server, "kid").await;
     assert_eq!(code(device.switch_profile(&to("sis", None, None)).await), "parents_pin");
     assert_eq!(code(device.delete_session("current").await), "parents_pin", "nor by signing out");
+    assert_eq!(code(device.delete_other_sessions().await), "parents_pin");
     assert_eq!(code(device.switch_profile(&to("sis", None, Some("1357"))).await), "wrong_pin");
     device.get_me().await.expect("still the child's");
     device.switch_profile(&to("sis", None, Some("2468"))).await.unwrap();

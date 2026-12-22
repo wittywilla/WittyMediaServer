@@ -10,7 +10,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use bytes::Bytes;
-use futures_util::stream;
+use futures_util::{StreamExt as _, stream};
 use http::{HeaderName, HeaderValue, StatusCode, header};
 use serde::{Serialize, de::DeserializeOwned};
 use witty_client_api::types::*;
@@ -97,6 +97,12 @@ impl App {
 
     fn system(&self) -> Result<&Diag, Problem> {
         self.service("The system screen and statistics aren't available on this server.")
+    }
+
+    /// The installed modules, for the log settings; `None` when modules aren't running or can't be listed.
+    async fn installed_for_logs(&self) -> Option<Vec<diag::InstalledModule>> {
+        let list = self.modules.as_ref()?.list().await.ok()?;
+        Some(list.into_iter().map(|m| diag::InstalledModule { id: m.id, name: m.name, version: m.version }).collect())
     }
 
     /// What this account may see of the statistics: whether any, and whether the whole machine.
@@ -433,37 +439,35 @@ impl App {
 
     /// How things are logged now, with every module that is on and what it can log in more detail.
     pub(super) async fn log_settings(&self, caller: &Caller) -> Result<LogSettings, Problem> {
-        let view = self.logs()?.logs(caller.origin.here).await.map_err(failed)?;
+        let installed = self.installed_for_logs().await;
+        let view = self.logs()?.logs(caller.origin.here, installed.as_deref()).await.map_err(failed)?;
         let mut settings: LogSettings = same(&view)?;
+        // What each module says it can log in more detail comes after what the server offers for all of them.
         for m in self.modules.iter().flat_map(wms_modules::Modules::log_topics) {
-            let offers = m
-                .topics
-                .into_iter()
-                .map(|t| LogTopic {
-                    id: t.id,
-                    label: t.label,
-                    description: Some(t.description).filter(|d| !d.is_empty()),
-                })
-                .collect();
             let known = settings.modules.iter().position(|l| l.id.eq_ignore_ascii_case(&m.module));
             let at = known.unwrap_or_else(|| {
-                let (level, topics) = (None, Vec::new());
-                let new = LogModule {
+                settings.modules.push(LogModule {
                     id: m.module,
-                    name: None,
-                    level,
-                    topics,
-                    offers: None,
+                    name: m.name.clone(),
+                    version: String::new(),
+                    new: false,
+                    missing: false,
+                    level: None,
+                    topics: Vec::new(),
+                    offers: Vec::new(),
                     lines: 0,
                     warnings: 0,
                     errors: 0,
-                };
-                settings.modules.push(new);
+                });
                 settings.modules.len() - 1
             });
             if let Some(l) = settings.modules.get_mut(at) {
-                l.name = Some(m.name);
-                l.offers = Some(offers);
+                l.name = m.name;
+                for t in m.topics {
+                    if l.offers.iter().all(|o| o.id != t.id) {
+                        l.offers.push(LogTopic { id: t.id, label: t.label, description: t.description });
+                    }
+                }
             }
         }
         settings.modules.sort_by(|a, b| a.id.cmp(&b.id));
@@ -617,9 +621,10 @@ impl LogsApi for App {
 
     async fn download_log_file(&self, _: Caller, name: String) -> Outcome<Response> {
         let rx = self.logs()?.log_file(&name).await.map_err(failed)?;
-        let body = Body::from_stream(stream::unfold(rx, |mut rx| async move {
-            rx.recv().await.map(|chunk| (chunk.map(Bytes::from), rx))
-        }));
+        // Fused: compressing asks once more after the end, which `unfold` alone answers by panicking.
+        let pieces =
+            stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|chunk| (chunk.map(Bytes::from), rx)) });
+        let body = Body::from_stream(pieces.fuse());
         let headers = [
             (header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8")),
             (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),

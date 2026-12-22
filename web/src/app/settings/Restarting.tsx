@@ -6,10 +6,11 @@ import { getServer } from '../api/client.generated'
 import { useSession } from '../session'
 import { PageHead, Section } from '../ui/parts'
 
+/** How long a restart may take before the page says it hasn't come back. */
 const PATIENCE_MS = 120_000
 
 /** Shown while the server restarts. It waits for the server to go away and come back, then starts the app again. */
-export function Restarting({ title, words, late }: { title: string; words: string; late: string }) {
+export function Restarting({ title, words, late, patience = PATIENCE_MS }: { title: string; words: string; late: string; patience?: number }) {
   const { http } = useSession()
   const [gaveUp, setGaveUp] = useState(false)
   useEffect(() => {
@@ -23,12 +24,12 @@ export function Restarting({ title, words, late }: { title: string; words: strin
       if (!up) wentAway = true
       // It may be away for less than the time between two looks.
       else if (wentAway || Date.now() - started > 8000) { location.assign('/'); return }
-      if (Date.now() - started > PATIENCE_MS) { setGaveUp(true); return }
+      if (Date.now() - started > patience) { setGaveUp(true); return }
       timer = window.setTimeout(() => void look(), 1000)
     }
     timer = window.setTimeout(() => void look(), 1000)
     return () => { live = false; window.clearTimeout(timer) }
-  }, [http])
+  }, [http, patience])
   return (
     <>
       <PageHead title={title} />

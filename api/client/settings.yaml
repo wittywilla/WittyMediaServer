@@ -65,7 +65,7 @@ components:
       enum: [frame, title, none]
     Settings:
       type: object
-      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, pairingPin, parentsPinSet, ratingCountry, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, lanDiscovery, uiLanguage, ownerNotice, ownerContact, values, secretsSet, timeZoneNow, timeZoneComputer, timeZoneRestart, saveMetadata, saveWittyinfo, lyricsOnline, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, playback, pagePersonalisation, episodeLayout]
+      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, pairingPin, parentsPinSet, ratingCountry, musicInfoOnline, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, lanDiscovery, uiLanguage, ownerNotice, ownerContact, values, secretsSet, timeZoneNow, timeZoneComputer, timeZoneRestart, saveMetadata, saveWittyinfo, lyricsOnline, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, playback, pagePersonalisation, episodeLayout]
       properties:
         serverName: { type: string, description: The name everyone sees. }
         nameColouring:
@@ -91,6 +91,7 @@ components:
         tvdbKeySet: { type: boolean, description: 'Whether there is a TheTVDB key. The key itself is never shown.' }
         tvdbPinSet: { type: boolean, description: 'Whether there is a TheTVDB PIN. The PIN itself is never shown.' }
         guideKeySet: { type: boolean, description: 'Whether there is a programme guide key. The key itself is never shown.' }
+        musicInfoOnline: { type: boolean, description: 'Whether what is known online about artists is looked up, which tells that service their names. Off unless turned on.' }
         updateCheck: { type: boolean, description: 'Whether the server looks for new releases by itself, twice a day. Checking by hand always works.' }
         hwEncoders: { type: string, description: 'Which hardware encoders may be used: auto for every working one, encoder names with commas between them such as h264_nvenc,h264_qsv, or empty for none.' }
         remoteControl: { type: boolean, description: 'Whether this server may play on and steer other devices.' }
@@ -198,6 +199,7 @@ components:
         tvdbKey: { type: string, format: password, maxLength: 512, description: 'A TheTVDB key. Empty takes it away.' }
         tvdbPin: { type: string, format: password, maxLength: 512, description: 'A TheTVDB PIN, for a key a person was given. Empty takes it away.' }
         guideKey: { type: string, format: password, maxLength: 512, description: 'A programme guide key. Empty takes it away.' }
+        musicInfoOnline: { type: boolean }
         updateCheck: { type: boolean }
         hwEncoders: { type: string, maxLength: 700, description: 'auto, empty, or up to 16 encoder names with commas between them.' }
         remoteControl: { type: boolean }

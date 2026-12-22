@@ -143,7 +143,12 @@ fn inspection(i: &backup::Inspection) -> BackupInspection {
         libraries: i
             .libraries
             .iter()
-            .map(|l| BackupLibrary { name: l.name.clone(), kind: l.kind.clone(), folders: l.folders.clone() })
+            .map(|l| BackupLibrary {
+                name: l.name.clone(),
+                kind: l.kind.clone(),
+                folders: l.folders.clone(),
+                titles: size(l.titles),
+            })
             .collect(),
         addresses: i.addresses.clone(),
         dropped: i.dropped.clone(),
@@ -462,7 +467,6 @@ impl BackupApi for App {
         let task = self
             .run_job("Restoring a backup", slot, move |slot, observer| async move {
                 service.restore(slot, body.parts, Some(observer)).await?;
-                service.restarting();
                 app.restart_soon(wms_instance::StopReason::RestartSetting, "restoring a backup");
                 Ok("Ready. The server restarts to bring it in.".into())
             })

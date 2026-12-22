@@ -272,7 +272,7 @@ paths:
     get:
       operationId: listPlaybackProfiles
       tags: [playback]
-      summary: The devices this server knows how to play for, to start from when an app says nothing more about itself.
+      summary: The devices this server knows how to play for, to start from when an app says nothing more about itself, and the picture sizes to choose from.
       x-witty-auth: user
       responses:
         '200':

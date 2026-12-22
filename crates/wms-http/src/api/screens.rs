@@ -100,7 +100,11 @@ impl ScreensApi for App {
     }
 
     async fn get_menu_personal(&self, caller: Caller, query: GetMenuPersonalQuery) -> Outcome<Response> {
-        self.arrangement(&caller, MENU_PAGE, query.r#for, query.form_factor).await
+        let viewer = caller.viewer()?;
+        let (of, on) = (whose(query.r#for), device(query.form_factor));
+        let kept = self.core.arrangement(viewer, MENU_PAGE, of, on).await.map_err(problem)?;
+        let json = self.with_menu_extras(viewer, of, on, kept.unwrap_or_else(|| "{}".into())).await?;
+        Ok(([(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))], json).into_response().into())
     }
 
     async fn save_menu_personal(
@@ -111,16 +115,21 @@ impl ScreensApi for App {
     ) -> Outcome<()> {
         let viewer = caller.viewer()?;
         let device = device(query.form_factor);
+        let mut personal = body.personal;
+        let extras = super::menu_extras::take(&mut personal)?;
         self.screens
-            .arrange(viewer, MENU_PAGE, whose(query.r#for), device, body.personal)
+            .arrange(viewer, MENU_PAGE, whose(query.r#for), device, personal)
             .await
             .map_err(screen_problem)?;
+        self.keep_menu_extras(viewer, whose(query.r#for), device, extras).await?;
         Ok(().into())
     }
 
     async fn reset_menu_personal(&self, caller: Caller, query: ResetMenuPersonalQuery) -> Outcome<()> {
         let device = device(query.form_factor);
-        self.core.put_back(caller.viewer()?, MENU_PAGE, whose(query.r#for), device).await.map_err(problem)?;
+        let viewer = caller.viewer()?;
+        self.core.put_back(viewer, MENU_PAGE, whose(query.r#for), device).await.map_err(problem)?;
+        self.keep_menu_extras(viewer, whose(query.r#for), device, Default::default()).await?;
         Ok(().into())
     }
 

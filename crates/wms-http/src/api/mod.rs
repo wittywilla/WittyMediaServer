@@ -50,6 +50,7 @@ mod lyrics;
 mod markers;
 mod me;
 mod me_extra;
+mod menu_extras;
 mod meta;
 mod metafolder;
 pub(crate) mod module_pages;

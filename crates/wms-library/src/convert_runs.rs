@@ -685,6 +685,9 @@ impl Library {
         while let Ok((i, o)) = came.try_recv() {
             self.convert_came(hooks, run, &mut files, &mut finished, i, &o).await;
         }
+        // What the last look didn't see yet: the count is kept with the run's task.
+        let done = finished.iter().filter(|f| **f).count();
+        told(RunNews { done, total, detail: String::new() });
         run.summary = report.summary;
         // The files that were left alone before the engine saw them count too.
         for size in refused {

@@ -106,7 +106,7 @@ the parity pages.
 
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
-| core | 395 | 21 | 60 | 0 | 44 | 270 |
+| core | 395 | 21 | 61 | 0 | 44 | 269 |
 | library | 291 | 119 | 92 | 73 | 2 | 5 |
 | system | 530 | 14 | 176 | 1 | 0 | 339 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
@@ -114,9 +114,9 @@ the parity pages.
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **345** | **328** | **74** | **81** | **671** |
+| **All** | **1499** | **345** | **329** | **74** | **81** | **670** |
 
-By kind: route 304 unmatched of 749, setting 137 unmatched of 245, flag 109 unmatched of 233, env 51 unmatched of 68, hostcall 15 unmatched of 134, job 9 unmatched of 16, event 46 unmatched of 48, capability 0 unmatched of 6.
+By kind: route 304 unmatched of 749, setting 136 unmatched of 245, flag 109 unmatched of 233, env 51 unmatched of 68, hostcall 15 unmatched of 134, job 9 unmatched of 16, event 46 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 
@@ -124,7 +124,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 392 | 54 | 195 | 0 | 186 |  |
+| `internal/server` | 164 | core | 391 | 53 | 197 | 0 | 185 |  |
 | `internal/library` | 152 | library | 15 | 5 | 112 | 0 | 0 |  |
 | `internal/modules` | 85 | core | 44 | 4 | 2 | 0 | 20 |  |
 | `internal/server` | 56 | library | 140 | 11 | 87 | 0 | 2 |  |

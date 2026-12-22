@@ -481,11 +481,11 @@ async fn every_choice_of_a_recipe_is_kept_and_a_bad_one_is_refused() {
 }
 
 /// A longer clip than `clip` makes, so that a run over it can be stopped before it ends.
-fn long_clip(ffmpeg: &Path, to: &Path) {
+fn long_clip(ffmpeg: &Path, to: &Path, seconds: u32) {
     let made = std::process::Command::new(ffmpeg)
         .args(["-hide_banner", "-loglevel", "error", "-y"])
-        .args(["-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25:duration=90"])
-        .args(["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "90"])
+        .args(["-f", "lavfi", "-i", &format!("testsrc2=size=1280x720:rate=25:duration={seconds}")])
+        .args(["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", &seconds.to_string()])
         .args(["-c:v", "mpeg4", "-q:v", "3", "-c:a", "mp3"])
         .arg(to)
         .status()
@@ -516,7 +516,7 @@ async fn a_stopped_conversion_is_started_again_from_its_task() {
     std::fs::create_dir_all(&folder).unwrap();
     let names = ["A Short One (2011).avi", "Long Weather (2012).avi"];
     clip(&ffmpeg, &folder.join(names[0]));
-    long_clip(&ffmpeg, &folder.join(names[1]));
+    long_clip(&ffmpeg, &folder.join(names[1]), 90);
     let server = Server::start_describing_with(wms_metadata::FixtureFetch::default(), Some(tools)).await;
     let owner = server.sign_in("owner").await;
     stock(&server, &folder, &names).await;
@@ -814,7 +814,7 @@ async fn a_conversion_of_a_library_is_paused_and_goes_on() {
     let folder = dir.path().join("films");
     std::fs::create_dir_all(&folder).unwrap();
     let names = ["Long Weather (2012).avi", "Short Weather (2013).avi"];
-    long_clip(&ffmpeg, &folder.join(names[0]));
+    long_clip(&ffmpeg, &folder.join(names[0]), 30);
     clip(&ffmpeg, &folder.join(names[1]));
     let was = std::fs::read(folder.join(names[0])).unwrap();
     let server = Server::start_describing_with(wms_metadata::FixtureFetch::default(), Some(tools)).await;
@@ -856,7 +856,7 @@ async fn a_conversion_of_a_library_is_paused_and_goes_on() {
 
     // One that is paused can be stopped, and leaves the film alone.
     let long = folder.join("Longer Weather (2014).avi");
-    long_clip(&ffmpeg, &long);
+    long_clip(&ffmpeg, &long, 30);
     let (path, was) = (long.to_string_lossy().into_owned(), std::fs::read(&long).unwrap());
     let write = server.db.write(move |tx| {
         tx.execute(

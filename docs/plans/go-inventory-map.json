@@ -27,7 +27,19 @@
     "covered-by": "wittyplay-hostsandbox linux::confine restart marker + linux/tests.rs: limits_hold_on_other_threads",
     "differs": "none"
   },
+  "env WMS_GAMING_TESTCORE": {
+    "planned": "module WittyPlay: showing the test game console",
+    "by": "SET-066"
+  },
   "env WMS_JAVA": "dropped SET-036",
+  "event library.removed": {
+    "covered-by": "module event library.removed, from Happened::LibraryRemoved (crates/wms-server/src/main.rs) + crates/wms-core/src/happened.rs: a_removed_library_and_playing_are_told",
+    "differs": "the test proves the server is told; main.rs passes it on"
+  },
+  "event scan.finished": {
+    "covered-by": "module event library.scan.finished (crates/wms-library/src/events.rs for_modules) + crates/wms-library/tests/scan.rs: a_scan_says_how_far_it_is_and_the_events_carry_the_same_scan",
+    "differs": "renamed; every library, not only a module's"
+  },
   "hostcall cell": {
     "covered-by": "WittyDVD: cell extents placed in the image or folder (crates/witty-dvd/src/player/media.rs) + WittyDVD: image_extents_name_the_image, crates/witty-dvd/src/player/tests.rs",
     "differs": "the player takes the disc from the same process and keeps no wire call for it"
@@ -136,6 +148,18 @@
     "covered-by": "WittyDVD: title runs (crates/witty-dvd/src/runs.rs) + WittyDVD: title_runs_join_cells_of_one_recording, crates/witty-dvd/src/runs.rs",
     "differs": "the player takes the disc from the same process and keeps no wire call for it"
   },
+  "hostcall scan.choices": {
+    "planned": "library: the values a module's library can be held to, such as a console",
+    "by": "RT2-007"
+  },
+  "hostcall scan.describe": {
+    "planned": "library: the module describing the items its scan found",
+    "by": "PLAY-566"
+  },
+  "hostcall scan.identify": {
+    "planned": "library: the server asking the module what files are (wms-library ScanModules has no server side yet)",
+    "by": "PLAY-566"
+  },
   "hostcall select": {
     "covered-by": "WittyDVD: Nav::select_button (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
@@ -184,12 +208,31 @@
     "covered-by": "WittyDVD: CheckOutcome::where_fn words a place in a file (crates/witty-dvd/src/diagnose.rs) and WittyBluray's (crates/witty-bluray/src/diagnose.rs) + WittyDVD: a_place_in_a_file_is_worded, crates/witty-dvd/src/diagnose/tests.rs + WittyBluray: a_clean_disc_is_described, crates/witty-bluray/src/tests/diagnose.rs",
     "differs": "the damage scan asks the engine in the same process, so there is no call to make"
   },
+  "job task-type:convert": {
+    "planned": "library conversion: runs, including new files converted by themselves",
+    "by": "RT2-025"
+  },
   "job task-type:guide": {
     "covered-by": "WittyTV tv.guide.ingest feature (ids, put, forget), fed by the guide-source modules + crates/wittytv-guide/src/tests/ingest_test.rs::xmltv_guide",
     "differs": "refreshing a guide is the guide-source module's own task; WittyTV keeps what it puts, and gives up on a stalled one (ingest_test.rs::stalled_guide_is_given_up_on)"
   },
+  "job task-type:intros": {
+    "covered-by": "the intros task started by detectIntros POST /api/v2/shows/{showId}/detect-intros (crates/wms-http/src/api/scan.rs) + crates/wms-http/tests/scan.rs: listings_networks_and_listening_answer_as_the_old_server_did"
+  },
+  "job task-type:metadata": {
+    "covered-by": "the metadata task of exportMetadataFolder POST /api/v2/metadata-folder/export (crates/wms-http/src/api/metafolder.rs) + crates/wms-http/tests/scan.rs: the_metadata_folder_is_written_in_the_background_and_read_back_as_no_change",
+    "differs": "streaming listings are refreshed by refreshListings, outside the task list"
+  },
   "job task-type:recording": {
     "covered-by": "WittyTV the DVR's recorder (wittytv-dvr scheduler and the module's record.rs task) + crates/wittytv-dvr/src/tests/run_test.rs::the_scheduler_starts_a_recording_when_its_time_comes"
+  },
+  "job task-type:scan": {
+    "planned": "library: scans in the list of running tasks",
+    "by": "RT4-078"
+  },
+  "job task-type:transcode": {
+    "planned": "library: conversions for playback in the list of running tasks",
+    "by": "RT4-078"
   },
   "job task:Recording {}": {
     "covered-by": "WittyTV the DVR's recorder, one run per recording + crates/wittytv/tests/recorder.rs::a_recording_runs_drops_carries_on_and_ends"
@@ -1222,6 +1265,7 @@
     "planned": "library: changing a saved view",
     "by": "RT4-160"
   },
+  "setting agesFilled": "compat",
   "setting bdjEnabled": {
     "covered-by": "WittyBluray: the bdjEnabled preference turns on a disc's Java menus, GET /bdj/status (crates/wittybluray/src/prefs.rs, routes.rs) + WittyBluray: the_java_status_is_asked_of_the_bdj_process, crates/wittybluray/tests/bdj_process.rs + WittyBluray: a_java_title_starts_follows_requests_and_gives_up, crates/witty-bluray/src/tests/session.rs",
     "differs": "it is WittyBluray's module preference, and the module needs the programs permission from the host to start Java The module's key is `bdj`."
@@ -1276,6 +1320,26 @@
   "setting insertSound": {
     "covered-by": "WittyCD: the insertSound preference decides whether the disc view plays the insert sound (crates/wittycd/src/routes.rs) + WittyCD: insert_sound_follows_the_setting, crates/wittycd/src/tests/api.rs",
     "differs": "A module preference read for each disc view instead of a server setting; in WittyCD #45 (f3f869f)."
+  },
+  "setting karaokeAuto": {
+    "planned": "karaoke: when karaoke is made by itself",
+    "by": "BIM-294"
+  },
+  "setting karaokeCacheMB": {
+    "planned": "karaoke: the size of its cache",
+    "by": "SET-157"
+  },
+  "setting karaokeDevice": {
+    "planned": "karaoke: what separation runs on",
+    "by": "SET-158"
+  },
+  "setting karaokeLibrary": {
+    "planned": "karaoke: making it for the whole library when idle",
+    "by": "SET-155"
+  },
+  "setting libraryEndsEarly": {
+    "covered-by": "the scan keeps a file's early end with its title, shown in the library health check + crates/wms-library/tests/scan.rs: a_file_that_ends_before_its_header_says_is_given_where_it_really_ends + crates/wms-scan/src/sidecars/health.rs: finds_each_kind",
+    "differs": "kept on the title, not as one setting"
   },
   "setting libtranscode.settings": {
     "planned": "library conversion: the engine's settings",
@@ -1353,9 +1417,52 @@
     "covered-by": "TranscodeManager settings (getTranscodeManager and setTranscodeManager /api/v2/libtranscode/manager), field (the key, kept apart and never sent back) + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address",
     "differs": "typed settings of the transcode manager"
   },
+  "setting listingsConsent": {
+    "covered-by": "setListings PUT /api/v2/listings/settings (the accepted statements, kept by wms-library describe/listings.rs) + crates/wms-library/tests/describe.rs: listings_are_off_until_accepted",
+    "differs": "the accepted version is kept with the listings"
+  },
+  "setting listingsConsentAt": {
+    "planned": "library: when the listings consent was given",
+    "by": "SET-174"
+  },
+  "setting listingsRegion": {
+    "covered-by": "setListings PUT /api/v2/listings/settings, region + crates/wms-library/tests/describe.rs: listings_are_off_until_accepted",
+    "differs": "kept with the listings"
+  },
+  "setting logoConsent": {
+    "covered-by": "setLogoConsent PUT /api/v2/logos/consent + crates/wms-http/tests/library.rs: consent_gates_downloads_and_counts_are_for_administrators + crates/wms-pictures/src/logos/tests.rs: downloads_after_consent_and_credits"
+  },
+  "setting logoConsentAt": {
+    "covered-by": "set_consent keeps when the answer was given (crates/wms-pictures/src/logos/service.rs) + crates/wms-pictures/src/logos/tests.rs: downloads_after_consent_and_credits",
+    "differs": "the test proves the consent; no test reads the time back"
+  },
+  "setting logoMatteVersion": {
+    "covered-by": "remake_variants redraws kept logos when the matte version moves (crates/wms-pictures/src/logos/service.rs) + crates/wms-pictures/src/logos/tests.rs: remake_variants_redraws_kept_logos"
+  },
+  "setting lyricsLrclib": {
+    "covered-by": "Settings lyricsOnline (changeSettings PATCH /api/v2/settings) + crates/wms-http/tests/lyrics.rs: the_service_is_asked_only_when_turned_on_and_its_answer_is_kept",
+    "differs": "one switch for online lyrics"
+  },
+  "setting lyricsMirror": {
+    "planned": "library: another address for the lyrics service",
+    "by": "SET-163"
+  },
+  "setting lyricsMusixmatchKey": {
+    "planned": "library: a second lyrics service's key",
+    "by": "SET-164"
+  },
   "setting menuLanguage": {
     "covered-by": "WittyDVD: the menuLanguage preference, seeded into the player's menu language register (crates/wittydvd/src/prefs.rs, crates/witty-dvd/src/player/session.rs) + WittyDVD: menu_language_fallback, crates/witty-dvd/src/nav_tests.rs + WittyDVD: settings_are_read_in_range, crates/wittydvd/src/tests.rs",
     "differs": "each disc module keeps its own menu language, so the server no longer shares one across discs; the server's own language is uiLanguage"
+  },
+  "setting music.linksMatched": "compat",
+  "setting musicInfoOnline": {
+    "planned": "library: looking up artist information online",
+    "by": "SET-165"
+  },
+  "setting navDefault": {
+    "covered-by": "saveMenuPersonal PUT /api/v2/menu/personal?for=everyone + crates/wms-http/tests/screens.rs: a_page_is_arranged_for_me_and_for_everyone_and_put_back",
+    "differs": "everyone's arrangement of the menu"
   },
   "setting radioChecks": {
     "covered-by": "WittyRadio module setting radioChecks (default off) + settings::the_directory_is_on_and_checks_are_off_until_said_otherwise",
@@ -1364,6 +1471,18 @@
   "setting radioDirectory": {
     "covered-by": "WittyRadio module setting radioDirectory (default on) + settings::the_directory_is_on_and_checks_are_off_until_said_otherwise",
     "differs": "a WittyRadio setting, not the server's"
+  },
+  "setting searchRecent.{}": {
+    "covered-by": "listRecentSearches, rememberSearch and forgetRecentSearches /api/v2/search/recent + crates/wms-http/tests/collections.rs: history_statistics_and_recent_searches",
+    "differs": "kept for each account"
+  },
+  "setting streamLimits.{}": {
+    "planned": "library: the most quality an account may stream",
+    "by": "SET-226"
+  },
+  "setting streamPrefs.{}": {
+    "planned": "library: a person's default quality at home and away",
+    "by": "SET-225"
   },
   "setting tvBackgroundPlay": {
     "covered-by": "WittyTV setting tvBackgroundPlay (same key), sent to apps in the guide display answer + crates/wittytv/src/tests.rs::settings_read_and_change"
@@ -1416,6 +1535,10 @@
   },
   "setting tvUpNext": {
     "covered-by": "WittyTV setting tvUpNext (same key), a channel follows it or has its own + crates/wittytv/src/tests/pages_chan_look.rs::coming_up_next_follows_the_server_or_is_the_channels_own"
+  },
+  "setting uiLanguage": {
+    "planned": "library: the language of the app and of the details kept",
+    "by": "SET-087"
   },
   "setting wittytvLookAsk": {
     "covered-by": "WittyTV setting tvLookAsked (renamed): the guide look is asked of an administrator once + crates/wittytv/src/tests/pages_notice.rs::the_guide_look_is_asked_once",

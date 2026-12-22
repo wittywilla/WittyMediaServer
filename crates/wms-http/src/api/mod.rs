@@ -258,7 +258,12 @@ pub(crate) fn task(t: core::Task) -> Task {
         core::TaskState::Cancelled => TaskState::Cancelled,
         core::TaskState::Interrupted => TaskState::Interrupted,
     };
+    let can_resume = t.can_resume();
+    let can_cancel = t.can_cancel && matches!(t.state, core::TaskState::Running | core::TaskState::Paused);
     Task {
+        can_resume,
+        can_cancel,
+        fix: t.fix,
         id: t.id.to_string(),
         kind: t.kind,
         title: t.title,

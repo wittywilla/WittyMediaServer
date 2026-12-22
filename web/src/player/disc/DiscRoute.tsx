@@ -69,7 +69,7 @@ export default function DiscRoute() {
     return (
       <div className="dp-msg" role="alert">
         <div className="box">{t('This isn’t a disc that can be played.')}<br />
-          <button type="button" className="dp-btn" onClick={back}>{t('Back')}</button>
+          <button type="button" className="dp-btn" autoFocus onClick={back}>{t('Back')}</button>
         </div>
       </div>
     )

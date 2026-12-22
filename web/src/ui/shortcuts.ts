@@ -15,7 +15,7 @@ const typingIn = (el: Element | null) => {
 }
 const shown = (el: HTMLElement) => el.getClientRects().length > 0 && !el.closest('[inert], [aria-hidden="true"]')
 // Whatever is open as a dialog, menu or the full-screen player has the keys; the app-wide ones wait.
-const BUSY = '[role=dialog], [role=alertdialog], [role=menu], .modal, .picker-backdrop, .player:not(.mini):not(.inline), .reader, .wp-playing, .wp-capture'
+const BUSY = '[role=dialog], [role=alertdialog], [role=menu], .modal, .picker-backdrop, .player:not(.mini):not(.inline), .dp:not(.mini), .reader, .wp-playing, .wp-capture'
 
 // The search field: marked data-app-search, as its aria-label is in the app's language (English "Search" still found).
 function search(): boolean {

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useId, useRef } from 'react'
 import { t } from '../../i18n'
+import { isBack } from './hooks'
 
 export type Tile = { id: number; title: string; sub?: string; detail?: string; active?: boolean }
 
@@ -9,15 +10,19 @@ export type Tile = { id: number; title: string; sub?: string; detail?: string; a
 export function Picker({ heading, hint, tiles, onPick, onClose }: { heading: string; hint?: string; tiles: Tile[]; onPick: (id: number) => void; onClose: () => void }) {
   const head = useId()
   const grid = useRef<HTMLDivElement | null>(null)
+  const box = useRef<HTMLDivElement | null>(null)
+  // The player draws again often and hands over a new function each time: focus is placed once, not on every draw.
+  const close = useRef(onClose)
+  close.current = onClose
   useEffect(() => {
     const first = grid.current?.querySelector<HTMLButtonElement>('.active') ?? grid.current?.querySelector<HTMLButtonElement>('button')
     first?.focus({ preventScroll: true })
     // Escape and Back close it before anything else hears them; the arrows move between the tiles.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'GoBack' || e.key === 'BrowserBack' || e.key === 'XF86Back') { e.stopImmediatePropagation(); e.preventDefault(); onClose(); return }
+      if (isBack(e)) { e.stopImmediatePropagation(); e.preventDefault(); close.current(); return }
       const keys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
       if (!keys.includes(e.key)) return
-      const all = [...(grid.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
+      const all = [...(box.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
       const at = all.indexOf(document.activeElement as HTMLButtonElement)
       if (at < 0) return
       e.preventDefault(); e.stopPropagation()
@@ -26,10 +31,10 @@ export function Picker({ heading, hint, tiles, onPick, onClose }: { heading: str
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+  }, [])
   return (
     <div className="dp-picker" role="dialog" aria-modal="true" aria-labelledby={head} onClick={(e) => { e.stopPropagation(); onClose() }} onDoubleClick={(e) => e.stopPropagation()}>
-      <div className="dp-picker-box" onClick={(e) => e.stopPropagation()}>
+      <div className="dp-picker-box" ref={box} onClick={(e) => e.stopPropagation()}>
         <h2 id={head}>{heading}</h2>
         {hint && <p className="dp-picker-hint">{hint}</p>}
         <div className="dp-picker-grid" ref={grid}>

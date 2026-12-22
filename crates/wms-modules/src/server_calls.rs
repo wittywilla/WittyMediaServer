@@ -4,7 +4,7 @@
 //! What modules ask about the server itself: its libraries, its people, and what and where it is. The server gives the
 //! answers with [`crate::Modules::set_server`]; this crate checks who may have them.
 
-use crate::{Inner, host::Call, plays::Play};
+use crate::{Inner, host::Call, plays::Play, transcode::Channel};
 use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 use witty_api::{
     Problem,
@@ -38,6 +38,9 @@ pub trait Server: Send + Sync + 'static {
 
     /// Whether a person's limits allow each of some ratings.
     fn ratings_allowed(&self, person: i64, ratings: Vec<RatingValue>) -> Answer<'_, Vec<bool>>;
+
+    /// Whether a person's limits allow this kind of channel.
+    fn channel_allowed(&self, person: i64, channel: Channel) -> Answer<'_, bool>;
 
     /// The folders of every library.
     fn library_folders(&self) -> Answer<'_, Vec<String>>;

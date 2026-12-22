@@ -110,7 +110,7 @@ pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
 pub use scan_files::Folders;
 pub use server_calls::{Answer, Server, account};
 pub use setup_steps::DeclaredStep;
-pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, WORK, Watcher};
+pub use transcode::{Channel, DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, WORK, Watcher};
 pub use ui::{Asker, Brought, Found as SourceFound, ItemOffer, Unanswered};
 pub use uploads::{UploadMeta, UploadReader};
 pub use wakes::MOST_WAKES;
@@ -1262,6 +1262,11 @@ impl Modules {
     /// Whether a module's stream is there for `who`. To anyone else it answers as [`Modules::transcode_file`] does: 404.
     pub fn transcode_for(&self, session: &str, who: Watcher) -> Result<(), Problem> {
         if self.0.there_for(session, who) { Ok(()) } else { Err(transcode::none("the stream")) }
+    }
+
+    /// The kind of channel a module's stream is, for the limits of whoever watches it. Nothing for a film.
+    pub fn channel_of(&self, session: &str) -> Option<Channel> {
+        self.0.transcodes.lock().unwrap_or_else(PoisonError::into_inner).get(session).and_then(|o| o.channel)
     }
 
     /// An app session ended (its person signed out, or it was revoked): the streams modules started for it end, and

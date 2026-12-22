@@ -148,6 +148,17 @@ pub(crate) struct Owned {
     /// The folder of its disc lists, which goes with it.
     pub(crate) lists: Option<PathBuf>,
     pub(crate) kind: Kind,
+    /// The kind of channel it is, for a parental limit on channels.
+    pub(crate) channel: Option<Channel>,
+}
+
+/// A channel, as the limits of an account tell them apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Channel {
+    /// One of the server's own, made from its libraries.
+    Library,
+    /// One from a tuner or internet TV.
+    Tuner,
 }
 
 /// What makes a session.
@@ -704,7 +715,8 @@ impl Inner {
             Some(p) => Bound::Person { account: account(&p.id)?, session: c.session },
             None => Bound::Module,
         };
-        let owned = Owned { module: c.module.clone(), bound: vec![bound], lists: s.lists, kind: Kind::Film };
+        let owned =
+            Owned { module: c.module.clone(), bound: vec![bound], lists: s.lists, kind: Kind::Film, channel: None };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         tracing::info!(module = c.module, session = id, "a module's transcode started");
         Ok(TranscodeStream { url: format!("{SERVED_AT}/{id}/{PLAYLIST}"), session: Some(id) })

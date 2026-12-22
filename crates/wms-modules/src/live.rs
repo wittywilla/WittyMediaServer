@@ -14,7 +14,8 @@ use crate::{
     host::Call,
     server_calls::account,
     transcode::{
-        Bound, Kind, Owned, PLAYLIST, SERVED_AT, WORK, failed, inside, later, mismatch, none, relative, session_id,
+        Bound, Channel, Kind, Owned, PLAYLIST, SERVED_AT, WORK, failed, inside, later, mismatch, none, relative,
+        session_id,
     },
 };
 use axum::{body::Body, http::Request};
@@ -55,6 +56,16 @@ pub(crate) fn is_live(b: &TranscodeRequest) -> bool {
         || b.route.is_some()
         || b.playout.len() > 1
         || b.playout.first().is_some_and(|e| e.slate.is_some())
+}
+
+/// The kind of channel a request plays, if it's one. Whatever comes in live from outside the libraries counts as one from
+/// a tuner: a limit holds for a stream that can't be told from television.
+fn channel_of(b: &TranscodeRequest) -> Option<Channel> {
+    if b.stream.is_some() || b.feature.is_some() || b.route.is_some() {
+        Some(Channel::Tuner)
+    } else {
+        (!b.playout.is_empty()).then_some(Channel::Library)
+    }
 }
 
 fn denied(why: String, fix: &str) -> Problem {
@@ -103,6 +114,18 @@ impl Inner {
         }
         let shape =
             Shape { max_height: height(b.max_height)?, convert: b.copy_video == Some(false), ..Shape::default() };
+        // Before a tuner is opened for them: a channel their limits leave out, to watch or to record.
+        let channel = channel_of(&b);
+        if let (Some(channel), Some(person)) = (channel, &c.person)
+            && !self.server().await?.channel_allowed(account(&person.id)?, channel).await?
+        {
+            return Err(Problem::new(
+                403,
+                "WM4013",
+                "That kind of play is off",
+                "these channels are off for this person",
+            ));
+        }
         let to = if recording { Some(self.recording_file(c, &b).await?) } else { None };
         let origin = self.origin(c, &b).await?;
         self.forget_ended();
@@ -110,7 +133,7 @@ impl Inner {
             Some(to) => self.record(c, origin, to),
             None => {
                 let window = b.live.as_ref().map_or(MOST_WINDOW, |l| l.window);
-                self.show(c, origin, window, shape, b.low_power == Some(true))
+                self.show(c, origin, window, shape, b.low_power == Some(true), channel)
             }
         }
     }
@@ -294,10 +317,19 @@ impl Inner {
     }
 
     /// Starts a stream apps can play.
-    fn show(&self, c: &Call, origin: Origin, window: f64, shape: Shape, low: bool) -> Result<TranscodeStream, Problem> {
+    fn show(
+        &self,
+        c: &Call,
+        origin: Origin,
+        window: f64,
+        shape: Shape,
+        low: bool,
+        channel: Option<Channel>,
+    ) -> Result<TranscodeStream, Problem> {
         let engine = self.engine()?;
         let id = session_id();
-        let owned = Owned { module: c.module.clone(), bound: vec![Self::bound(c)?], lists: None, kind: Kind::Live };
+        let owned =
+            Owned { module: c.module.clone(), bound: vec![Self::bound(c)?], lists: None, kind: Kind::Live, channel };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         let (inner, ended) = (self.me.clone(), id.clone());
         let on_end = Box::new(move |why: End| {
@@ -397,7 +429,7 @@ impl Inner {
         let (stop, stopped) = watch::channel(false);
         let (over, done) = watch::channel(false);
         let kind = Kind::Recording { stop, done };
-        let owned = Owned { module: c.module.clone(), bound: Vec::new(), lists: None, kind };
+        let owned = Owned { module: c.module.clone(), bound: Vec::new(), lists: None, kind, channel: None };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         let (inner, ended) = (self.me.clone(), id.clone());
         tracing::info!(module = c.module, session = id, "a module's recording started");

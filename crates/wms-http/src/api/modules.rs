@@ -254,6 +254,10 @@ impl App {
             let who = modules::Watcher::Session { account: v.account.id, session: v.session };
             let modules = self.running_modules()?;
             modules.transcode_for(&stream, who).map_err(said)?;
+            // Asked for every file, so a limit set while they watch holds from the next one.
+            if modules.channel_of(&stream).is_some_and(|c| !v.limits.allows_channels(c == modules::Channel::Tuner)) {
+                return Err(super::problem(wms_core::Error::NotAllowed("These channels are turned off for you.")));
+            }
             let no_store = (http::header::CACHE_CONTROL, "no-store");
             // A player asks for the playlist while it is paused too, so only the pieces count.
             let watched = !matches!(file.as_str(), modules::PLAYLIST | modules::WORK);

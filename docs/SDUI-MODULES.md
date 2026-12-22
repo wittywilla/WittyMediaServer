@@ -117,8 +117,7 @@ The top level:
 | `navigation` | list | no | [Menu entries](#navigation). |
 | `settings` | list | no | [Settings pages](#settings), drawn by each app's own Settings. |
 
-The JSON Schema is [`sdui-module.schema.json`](sdui-module.schema.json), written from the
-Go types. The types themselves are `ModuleUI` and its parts in
+The types are `ModuleUI` and its parts in
 [`pkg/sdui/module.go`](https://github.com/wittywilla/WittyMediaServer/blob/88099dfc9f4c24c8a07ae85e9e01cc280c1ab7c7/pkg/sdui/module.go). Where this document and that code differ,
 the code is right.
 

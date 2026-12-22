@@ -12,8 +12,6 @@ This document is the contract: the model, every component and data source,
 what a client sends, what it is sent, and exactly how it must draw it. The
 same thing for tools:
 
-- [`sdui.schema.json`](sdui.schema.json): a JSON Schema of everything sent and
-  accepted, written from the code;
 - `GET /api/v1/sdui/catalog`: the catalogue as data, for editors;
 - [`pkg/sdui/conformance`](https://github.com/wittywilla/WittyMediaServer/blob/88099dfc9f4c24c8a07ae85e9e01cc280c1ab7c7/pkg/sdui/conformance/README.md): fixtures that
   pin the contract down case by case, for renderers' test suites.

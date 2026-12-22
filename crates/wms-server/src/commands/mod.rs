@@ -389,6 +389,9 @@ fn keep(config: &Config, log: wms_log::Log, serving: bool) -> Kept {
 /// folder this run uses, and with it every folder that was inside it.
 fn claim(config: &mut Config) -> Result<Box<wms_instance::start::Started>, Error> {
     let environment = wms_config::Environment::current();
+    if let Some(words) = environment.unwritable_data(&config.data_dir, wms_config::ids()) {
+        return Err(Error::Refused(words));
+    }
     let point_at = |dir: &std::path::Path| {
         let pointer = wms_config::Pointer { data_dir: dir.to_path_buf(), choice: None, at: 0 };
         wms_config::write_pointer(&environment, pointer).map_err(std::io::Error::other)

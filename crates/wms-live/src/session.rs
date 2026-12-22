@@ -39,7 +39,7 @@ const SHORT: f64 = 0.5;
 /// The shortest credits worth squeezing, seconds: in less, the picture has hardly come to rest.
 const LEAST_SQUEEZED: f64 = 5.0;
 /// How often a source that drops is opened again before it is given up, unless it played in between.
-const TRIES: u32 = 5;
+pub(crate) const TRIES: u32 = 5;
 /// How long a source that dropped may be away before players get a dark frame in its place.
 const AWAY: Duration = Duration::from_millis(1500);
 /// The longest such a dark frame is, seconds: longer than any source is waited for.
@@ -711,7 +711,7 @@ impl Maker {
 }
 
 /// How long a source that dropped is left before it is opened again: longer each time.
-fn pause(tries: u32) -> Duration {
+pub(crate) fn pause(tries: u32) -> Duration {
     Duration::from_millis(500 << tries.min(4))
 }
 

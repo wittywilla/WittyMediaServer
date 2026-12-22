@@ -8,25 +8,39 @@
 //! `witty-hostkit`, as WittyHost does for one module, and calls the Host API on a local socket with a token this
 //! server signed. A person's request to `/api/v2/modules/<id>/…` is checked against the module's own routes and
 //! passed on, acting for them.
+//!
+//! What a module keeps through the Host API (its settings, each person's own and its store) is in the database, and
+//! goes when the module is removed. Events wait for each subscribing process in an outbox in
+//! `<data>/module-events/<id>`, and are delivered at least once and in order.
+//!
+//! Modules transcode through the library's HLS engine once the server gives it ([`Modules::set_transcoding`]), and
+//! read the library through what the server gives with [`Modules::set_library`].
 
+mod data;
+mod events;
 mod host;
+mod transcode;
 mod uploads;
 
 use axum::{
     body::Body,
-    http::{Request, Response, request::Parts},
+    http::{Method, Request, Response, request::Parts},
+    middleware::Next,
+    response::IntoResponse,
 };
 use jiff::Timestamp;
+use serde_json::Value;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
-    sync::{Arc, PoisonError, RwLock},
+    sync::{Arc, Mutex, OnceLock, PoisonError, RwLock},
     time::Duration,
 };
 use tokio::task::JoinHandle;
 use witty_api::{Operation, Problem, host as api, module::RequestContext, socket};
 use witty_hostkit::{
     egress::{Allowed, Egress},
+    outbox::{Limits, Outbox},
     package,
     process::{Asked, Config, Policy, Process},
     routes::{self, Routes},
@@ -35,14 +49,17 @@ use witty_hostkit::{
 use witty_manifest::Manifest;
 use wms_db::Db;
 
+pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
+pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
 pub use uploads::{UploadMeta, UploadReader};
 pub use witty_api::Problem as ModuleProblem;
-pub use witty_api::module::Person;
+pub use witty_api::module::{JobResult, JobRunWhy, Person};
 pub use witty_hostkit::process::State;
 
 /// The area of the database this crate keeps its tables in.
 pub const AREA: &str = "modules";
-const STEPS: &[&str] = &[include_str!("../migrations/0001_modules.sql")];
+const STEPS: &[&str] =
+    &[include_str!("../migrations/0001_modules.sql"), include_str!("../migrations/0002_module_data.sql")];
 
 /// The modules' area of the database.
 pub fn area() -> wms_db::Area {
@@ -51,6 +68,9 @@ pub fn area() -> wms_db::Area {
 
 /// The longest a route of a module may take to answer.
 const ROUTE_TIME: Duration = Duration::from_secs(30);
+
+/// The longest a job may run when its manifest says nothing.
+const JOB_TIME: Duration = Duration::from_secs(3600);
 
 /// What can go wrong with the modules.
 #[derive(Debug, thiserror::Error)]
@@ -120,6 +140,12 @@ pub(crate) struct Inner {
     root: PathBuf,
     /// Where each module keeps its own data: `<id>`.
     data: PathBuf,
+    /// Where the events waiting for each module's processes are kept: `<id>/<process>.jsonl`.
+    events: PathBuf,
+    /// Where what modules tell people goes.
+    notes: wms_notify::Notifications,
+    /// The job runs going on, by their id.
+    runs: Mutex<HashMap<String, Run>>,
     /// The server's version, which packages say they run on.
     version: String,
     signer: Arc<Signer>,
@@ -131,6 +157,17 @@ pub(crate) struct Inner {
     run: tempfile::TempDir,
     /// The program every process runs, in place of its package's, for tests.
     command: Option<Vec<String>>,
+    /// FFmpeg and the HLS engine, once the server gives them.
+    transcoding: OnceLock<Transcoding>,
+    /// The library, once the server gives it.
+    library: OnceLock<Arc<dyn Library>>,
+    /// The modules' transcode sessions, by id.
+    transcodes: Mutex<HashMap<String, transcode::Owned>>,
+    /// The app session each token made for a person's request was made in, and when, so what a module starts for
+    /// them is bound to that session.
+    tokens: Mutex<HashMap<String, (i64, std::time::Instant)>>,
+    /// The disc detail of items disc modules hold, by item, until the item changes.
+    discs: Mutex<HashMap<String, witty_api::host::ItemDisc>>,
     /// Where the files sent for modules' commands are read from, once the server has given it.
     uploads: RwLock<Option<Arc<dyn UploadReader>>>,
 }
@@ -138,10 +175,23 @@ pub(crate) struct Inner {
 /// A module that is on.
 struct Running {
     manifest: Manifest,
+    /// The folder of the installed version.
+    dir: PathBuf,
     routes: Option<Routes>,
+    /// Its settings schema, when it has one.
+    settings: Option<Arc<data::Schema>>,
     processes: BTreeMap<String, Process>,
     grants: Vec<String>,
+    /// The events waiting for each process that subscribes to some, and what delivers them.
+    outboxes: BTreeMap<String, Outbox>,
+    delivering: Vec<JoinHandle<()>>,
     _egress: Option<Egress>,
+}
+
+/// A job run going on: whose it is, and who hears how far it got.
+struct Run {
+    module: String,
+    report: Arc<dyn Fn(Option<f64>, Option<String>) + Send + Sync>,
 }
 
 impl std::fmt::Debug for Modules {
@@ -207,6 +257,7 @@ impl Modules {
         version: &str,
         command: Option<Vec<String>>,
     ) -> Result<Modules, Error> {
+        db.area(wms_notify::area()).await?;
         db.area(area()).await?;
         let (root, data) = (folder.join("modules"), folder.join("module-data"));
         std::fs::create_dir_all(&root)?;
@@ -217,9 +268,12 @@ impl Modules {
         let host = socket::address(run.path(), "host");
         let signer = Arc::new(Signer::default());
         let m = Modules(Arc::new(Inner {
+            notes: wms_notify::Notifications::new(db.clone()),
             db,
             root,
             data,
+            events: folder.join("module-events"),
+            runs: Mutex::default(),
             version: version.into(),
             signer: signer.clone(),
             host: host.clone(),
@@ -227,11 +281,24 @@ impl Modules {
             serving: std::sync::Mutex::default(),
             run,
             command,
+            transcoding: OnceLock::new(),
+            library: OnceLock::new(),
+            transcodes: Mutex::default(),
+            tokens: Mutex::default(),
+            discs: Mutex::default(),
             uploads: RwLock::default(),
         }));
         let l = socket::Listener::bind(&host)?;
-        let guard = move |op: &'static Operation, p: &Parts| signer.guard(op, p);
-        let router = api::router(Arc::new(host::Api(Arc::downgrade(&m.0))), guard);
+        let weak = Arc::downgrade(&m.0);
+        let guard = move |op: &'static Operation, p: &Parts| {
+            let claims = signer.guard(op, p)?;
+            let token = p.headers.get(axum::http::header::AUTHORIZATION).and_then(|v| v.to_str().ok());
+            let token = token.and_then(|v| v.strip_prefix("Bearer "));
+            let session = token.zip(weak.upgrade()).and_then(|(t, i)| i.session_of(t));
+            Ok(host::Call { claims, session, length: p.extensions.get::<Length>().map(|l| l.0) })
+        };
+        let router = api::router(Arc::new(host::Api(Arc::downgrade(&m.0))), guard)
+            .layer(axum::middleware::from_fn(transcode_length));
         let serving = tokio::spawn(async move {
             if let Err(error) = axum::serve(l, router).await {
                 tracing::error!(%error, "the Host API stopped");
@@ -251,8 +318,8 @@ impl Modules {
     /// Stops every module and the Host API.
     pub async fn stop(&self) {
         let all = std::mem::take(&mut *self.0.running.write().unwrap_or_else(PoisonError::into_inner));
-        for r in all.into_values() {
-            r.stop().await;
+        for (id, r) in all {
+            self.0.halt(&id, &r).await;
         }
         let serving = self.0.serving.lock().unwrap_or_else(PoisonError::into_inner).take();
         if let Some(s) = serving {
@@ -337,7 +404,7 @@ impl Modules {
             .await?;
         let before = self.0.running.write().unwrap_or_else(PoisonError::into_inner).remove(&id);
         if let Some(r) = before {
-            r.stop().await;
+            self.0.halt(&id, &r).await;
         }
         self.get(&id).await
     }
@@ -364,7 +431,7 @@ impl Modules {
             .await?;
         let before = self.0.running.write().unwrap_or_else(PoisonError::into_inner).remove(id);
         if let Some(r) = before {
-            r.stop().await;
+            self.0.halt(id, &r).await;
         }
         // Tokens it had are no good now: what it may do changed.
         self.0.signer.revoke(id);
@@ -387,6 +454,7 @@ impl Modules {
                 Some(Routes::new(doc))
             }
         };
+        let settings = schema(&dir, &manifest)?.map(Arc::new);
         let data = self.0.data.join(&row.id);
         let egress = match manifest.permission("network").filter(|_| row.grants.iter().any(|g| g == "network")) {
             Some(p) => {
@@ -407,6 +475,16 @@ impl Modules {
             }
             None => None,
         };
+        let mut outboxes = BTreeMap::new();
+        for s in &manifest.events.subscribe {
+            let name = events::subscriber(&manifest, s);
+            if !outboxes.contains_key(name) {
+                let folder = self.0.events.join(&row.id);
+                std::fs::create_dir_all(&folder)?;
+                let o = Outbox::open(Some(&folder.join(format!("{name}.jsonl"))), Limits::default())?;
+                outboxes.insert(name.to_owned(), o);
+            }
+        }
         let platform = platform();
         let mut processes = BTreeMap::new();
         for (name, p) in &manifest.processes {
@@ -427,6 +505,7 @@ impl Modules {
             let signer = self.0.signer.clone();
             let (module, process) = (row.id.clone(), name.clone());
             let (module2, process2) = (module.clone(), process.clone());
+            let waiting = outboxes.get(name).cloned();
             let c = Config {
                 module: row.id.clone(),
                 name: name.clone(),
@@ -443,19 +522,155 @@ impl Modules {
                 log: Arc::new(move |line: String| tracing::info!(module, process, "{line}")),
                 changed: Arc::new(move |(state, why): (State, String)| {
                     tracing::info!(module = module2, process = process2, ?state, why, "a module's process changed");
+                    // What waited for it to run can go now.
+                    if let Some(o) = waiting.as_ref().filter(|_| state == State::Running) {
+                        o.nudge();
+                    }
                 }),
             };
             processes.insert(name.clone(), Process::new(c));
         }
         processes.values().for_each(Process::start);
-        let running = Running { manifest, routes, processes, grants: row.grants.clone(), _egress: egress };
+        let delivering = outboxes
+            .iter()
+            .map(|(name, o)| {
+                tokio::spawn(events::deliver(Arc::downgrade(&self.0), row.id.clone(), name.clone(), o.clone()))
+            })
+            .collect();
+        let running = Running {
+            manifest,
+            dir,
+            routes,
+            settings,
+            processes,
+            grants: row.grants.clone(),
+            outboxes,
+            delivering,
+            _egress: egress,
+        };
         self.0.running.write().unwrap_or_else(PoisonError::into_inner).insert(row.id.clone(), Arc::new(running));
         Ok(())
     }
 
-    /// Answers a request to one of a module's own routes, acting for `person` (nobody when `None`). The path is the
-    /// route's own, as `/discs/7`, without `/api/v2/modules/<id>`.
-    pub async fn request(&self, id: &str, person: Option<Person>, r: Request<Body>) -> Result<Response<Body>, Problem> {
+    /// Removes a module: it stops, and its package, its settings, everyone's own settings of it, its store and the
+    /// events waiting for it go. Its data folder goes too, unless `keep_data`.
+    pub async fn remove(&self, id: &str, keep_data: bool) -> Result<(), Error> {
+        self.get(id).await?;
+        let before = self.0.running.write().unwrap_or_else(PoisonError::into_inner).remove(id);
+        if let Some(r) = before {
+            self.0.halt(id, &r).await;
+        }
+        self.0.signer.revoke(id);
+        let row = id.to_owned();
+        // The module's other rows go with it (ON DELETE CASCADE).
+        self.0
+            .db
+            .write(move |tx| {
+                tx.execute("DELETE FROM modules WHERE id = ?1", [row])?;
+                Ok::<_, Error>(())
+            })
+            .await?;
+        let mut gone = vec![self.0.root.join(id), self.0.events.join(id)];
+        if !keep_data {
+            gone.push(self.0.data.join(id));
+        }
+        for folder in gone {
+            match std::fs::remove_dir_all(&folder) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Changes a module's settings for the server, as an administrator does, secrets among them. A null takes a value
+    /// away, so its default applies again. The module hears which changed (`settings.changed`).
+    pub async fn set_settings(&self, id: &str, values: BTreeMap<String, Value>) -> Result<(), Error> {
+        let row = self.get(id).await?;
+        let s = schema(&self.0.root.join(id).join(&row.version), &self.manifest(id, &row.version)?)?;
+        self.0.set_settings(id, s.map(Arc::new), values).await.map_err(|f| match f {
+            data::Failed::Db(e) => e,
+            data::Failed::Said(p) => Error::Invalid(p.detail),
+        })
+    }
+
+    /// Runs one of a module's jobs and waits for it. `report` hears how far the run has got, from 0 to 1, and what it
+    /// is doing, as the module says (`jobProgress`).
+    pub async fn run_job(
+        &self,
+        id: &str,
+        job: &str,
+        why: JobRunWhy,
+        report: impl Fn(Option<f64>, Option<String>) + Send + Sync + 'static,
+    ) -> Result<JobResult, Problem> {
+        let off =
+            || Problem::new(404, "WM5004", "The module is off", format!("{id} isn't installed, or is turned off"));
+        let m = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned().ok_or_else(off)?;
+        let none = || Problem::new(404, "WM3007", "There is no such operation", format!("the job {job}"));
+        let j = m.manifest.extends.jobs.iter().find(|j| j.id == job).ok_or_else(none)?;
+        let process = if j.process.is_empty() { m.manifest.main().unwrap_or("main") } else { &j.process };
+        let p = m.processes.get(process).ok_or_else(off)?;
+        let within = witty_manifest::duration(&j.timeout).unwrap_or(JOB_TIME);
+        let run = witty_api::module::JobRun {
+            run: format!("{job}-{}", &witty_hostkit::secret()[..8]),
+            why,
+            deadline: Some(Timestamp::now() + within),
+        };
+        let held = Held(&self.0, run.run.clone());
+        let r = Run { module: id.into(), report: Arc::new(report) };
+        self.0.runs.lock().unwrap_or_else(PoisonError::into_inner).insert(run.run.clone(), r);
+        let l = p.acquire().await?;
+        let asked = asked(&self.0, id, &m, None, None, process, within);
+        let c = witty_api::module::ModuleClient(l.client(&asked)?.0.within(within));
+        let answer = c.run_job(job, &run).await;
+        drop(held);
+        answer
+    }
+
+    /// A client of the Host API as one of a module's processes, acting for `person` when there is one: for tests,
+    /// which call the Host API as the module would.
+    #[doc(hidden)]
+    pub fn host_client(&self, id: &str, person: Option<Person>) -> Result<api::HostClient, Error> {
+        let m = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned();
+        let m = m.ok_or_else(|| Error::NotFound(id.into()))?;
+        let process = m.manifest.main().unwrap_or("main").to_owned();
+        let mut capabilities = granted(&m.manifest, &process, &m.grants);
+        let kind = match &person {
+            Some(p) => {
+                capabilities.retain(|c| p.admin || !["library.write", "users.read"].contains(&c.as_str()));
+                token::DELEGATED
+            }
+            None => token::PROCESS,
+        };
+        let claims = Claims { module: id.into(), process, person, capabilities };
+        let headers =
+            witty_api::rt::bearer(&self.0.signer.mint(claims, kind).0).map_err(|p| Error::Invalid(p.detail))?;
+        Ok(api::HostClient(witty_api::Caller::new(witty_api::rt::Http::new(&self.0.host), headers)))
+    }
+
+    /// The same, with the person's token made for a request in their app session `session`, as a module's route
+    /// gets: for tests.
+    #[doc(hidden)]
+    pub fn host_client_in(&self, id: &str, person: Person, session: i64) -> Result<api::HostClient, Error> {
+        let m = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned();
+        let m = m.ok_or_else(|| Error::NotFound(id.into()))?;
+        let process = m.manifest.main().unwrap_or("main").to_owned();
+        let asked = asked(&self.0, id, &m, Some(person), Some(session), &process, ROUTE_TIME);
+        let token = asked.token.unwrap_or_default();
+        let headers = witty_api::rt::bearer(&token).map_err(|p| Error::Invalid(p.detail))?;
+        Ok(api::HostClient(witty_api::Caller::new(witty_api::rt::Http::new(&self.0.host), headers)))
+    }
+
+    /// Answers a request to one of a module's own routes, acting for `person` (nobody when `None`) in their app session
+    /// `session`, which streams the module starts for them are bound to. The path is the route's own, as `/discs/7`,
+    /// without `/api/v2/modules/<id>`.
+    pub async fn request(
+        &self,
+        id: &str,
+        person: Option<Person>,
+        session: Option<i64>,
+        r: Request<Body>,
+    ) -> Result<Response<Body>, Problem> {
         let off =
             || Problem::new(404, "WM5004", "The module is off", format!("{id} isn't installed, or is turned off"));
         let m = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned().ok_or_else(off)?;
@@ -469,28 +684,139 @@ impl Modules {
         routes.allow(r.method().as_str(), r.uri().path(), person.as_ref(), good)?;
         let main = m.manifest.main().unwrap_or("main").to_owned();
         let p = m.processes.get(&main).ok_or_else(off)?;
-        let asked = self.asked(id, &m, person, &main);
+        let asked = asked(&self.0, id, &m, person, session, &main, ROUTE_TIME);
         routes::forward(p.acquire().await?, &asked, r).await
     }
+}
 
-    /// What a call for someone says to the module, with a token to act for them.
-    fn asked(&self, id: &str, m: &Running, person: Option<Person>, process: &str) -> Asked {
-        let context = RequestContext {
-            request: witty_hostkit::secret()[..12].to_owned(),
-            person: person.clone(),
-            deadline: Some(Timestamp::now() + ROUTE_TIME),
-            locale: Some("en".into()),
-            // The app's device comes with the app session's client info (RS5b).
-            device: None,
-        };
-        let token = person.map(|p| {
-            let mut capabilities = granted(&m.manifest, process, &m.grants);
-            // What both the module and the person may do.
-            capabilities.retain(|c| p.admin || !["library.write", "users.read"].contains(&c.as_str()));
-            let claims = Claims { module: id.into(), process: process.into(), person: Some(p), capabilities };
-            self.0.signer.mint(claims, token::DELEGATED).0
-        });
-        Asked { context, token }
+/// The length a `transcode` request asks for. The SDK's `TranscodeRequest` this server is built with has no `length`
+/// yet, so it is read from the body on the way in and handed to the call with its token.
+#[derive(Debug, Clone, Copy)]
+struct Length(f64);
+
+/// Reads `length` from the body of a `transcode` request.
+async fn transcode_length(r: Request<Body>, next: Next) -> axum::response::Response {
+    if r.method() != Method::POST || r.uri().path() != "/v1/transcode" {
+        return next.run(r).await;
+    }
+    let (mut parts, body) = r.into_parts();
+    let Ok(bytes) = axum::body::to_bytes(body, witty_api::rt::MAX_BODY).await else {
+        return Problem::new(413, "WM3003", "The body is too large", "a JSON body is at most 8 MB").into_response();
+    };
+    let length = serde_json::from_slice::<Value>(&bytes).ok().and_then(|v| v.get("length").and_then(Value::as_f64));
+    if let Some(l) = length {
+        parts.extensions.insert(Length(l));
+    }
+    next.run(Request::from_parts(parts, Body::from(bytes))).await
+}
+
+/// How long the host remembers which app session a person's token was made in: longer than such a token lasts.
+const TOKEN_SESSION: Duration = Duration::from_secs(2 * 3600);
+
+impl Inner {
+    /// Remembers the app session a person's token was made in.
+    fn issued(&self, token: &str, session: Option<i64>) {
+        let Some(session) = session else { return };
+        let mut all = self.tokens.lock().unwrap_or_else(PoisonError::into_inner);
+        all.retain(|_, (_, at)| at.elapsed() < TOKEN_SESSION);
+        all.insert(token.to_owned(), (session, std::time::Instant::now()));
+    }
+
+    /// The app session a token was made in.
+    fn session_of(&self, token: &str) -> Option<i64> {
+        let all = self.tokens.lock().unwrap_or_else(PoisonError::into_inner);
+        all.get(token).filter(|(_, at)| at.elapsed() < TOKEN_SESSION).map(|(s, _)| *s)
+    }
+
+    /// Stops a module that is going: its processes, and its transcode sessions.
+    async fn halt(&self, id: &str, r: &Running) {
+        r.stop().await;
+        self.end_transcodes(id).await;
+        self.forget_discs();
+    }
+}
+
+impl Modules {
+    /// Lets modules transcode, with FFmpeg and the HLS engine the library plays with. Given once.
+    pub fn set_transcoding(&self, t: Transcoding) -> Result<(), Error> {
+        self.0.transcoding.set(t).map_err(|_| Error::Invalid("transcoding was given already".into()))
+    }
+
+    /// Lets modules read the library, for `getItem` and for transcoding its items. Given once.
+    pub fn set_library(&self, l: Arc<dyn Library>) -> Result<(), Error> {
+        self.0.library.set(l).map_err(|_| Error::Invalid("the library was given already".into()))
+    }
+
+    /// A file of a module's transcode session, `name` being the last part of the address `transcode` answered with
+    /// ([`PLAYLIST`]) or what the playlist names, for `who`. A stream is served only to the app session of the person
+    /// whose request made the module start it, or, when nobody's did, only to the host itself: anyone else is told it
+    /// isn't there (404), so its id alone gives nothing away and lets nobody in.
+    pub async fn transcode_file(&self, session: &str, name: &str, who: Watcher) -> Result<Served, Problem> {
+        self.0.served(session, name, who).await
+    }
+
+    /// An app session ended (its person signed out, or it was revoked): the streams modules started for it end, and
+    /// their addresses stop working.
+    pub async fn session_ended(&self, session: i64) {
+        self.0.tokens.lock().unwrap_or_else(PoisonError::into_inner).retain(|_, (s, _)| *s != session);
+        self.0.end_bound(session).await;
+    }
+
+    /// What a module's transcode session plays: for tests.
+    #[doc(hidden)]
+    pub fn transcode_spec(&self, session: &str) -> Option<wms_play::hls::Spec> {
+        self.0.spec(session)
+    }
+}
+
+/// What a call for someone, or for nobody, says to the module, with a token to act for them.
+fn asked(
+    inner: &Inner,
+    id: &str,
+    m: &Running,
+    person: Option<Person>,
+    session: Option<i64>,
+    process: &str,
+    within: Duration,
+) -> Asked {
+    let context = RequestContext {
+        request: witty_hostkit::secret()[..12].to_owned(),
+        person: person.clone(),
+        deadline: Some(Timestamp::now() + within),
+        locale: Some("en".into()),
+        // The app's device comes with the app session's client info (RS5b).
+        device: None,
+    };
+    let token = person.map(|p| {
+        let mut capabilities = granted(&m.manifest, process, &m.grants);
+        // What both the module and the person may do.
+        capabilities.retain(|c| p.admin || !["library.write", "users.read"].contains(&c.as_str()));
+        let claims = Claims { module: id.into(), process: process.into(), person: Some(p), capabilities };
+        let token = inner.signer.mint(claims, token::DELEGATED).0;
+        inner.issued(&token, session);
+        token
+    });
+    Asked { context, token }
+}
+
+/// Takes a job run off the list when it ends, however it ends.
+struct Held<'a>(&'a Inner, String);
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        self.0.runs.lock().unwrap_or_else(PoisonError::into_inner).remove(&self.1);
+    }
+}
+
+/// Reads a module's settings schema, when it has one.
+fn schema(dir: &Path, m: &Manifest) -> Result<Option<data::Schema>, Error> {
+    match m.settings.as_str() {
+        "" => Ok(None),
+        file => {
+            let text = std::fs::read_to_string(dir.join(file))?;
+            let v = serde_json::from_str(&text).map_err(|e| Error::Invalid(format!("{}'s settings: {e}", m.id)))?;
+            Ok(Some(data::Schema(v)))
+        }
     }
 }
 
@@ -500,6 +826,7 @@ impl Running {
     }
 
     async fn stop(&self) {
+        self.delivering.iter().for_each(JoinHandle::abort);
         for p in self.processes.values() {
             p.stop().await;
         }

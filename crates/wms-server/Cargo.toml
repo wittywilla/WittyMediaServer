@@ -33,6 +33,7 @@ wms-log.workspace = true
 wms-remote.workspace = true
 wms-together.workspace = true
 wms-update.workspace = true
+serde_json.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true, features = ["fs"] }
@@ -48,5 +49,4 @@ name = "wittymediaserver"
 path = "src/main.rs"
 
 [dev-dependencies]
-serde_json.workspace = true
 tempfile.workspace = true

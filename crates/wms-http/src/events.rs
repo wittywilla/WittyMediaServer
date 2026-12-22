@@ -96,7 +96,7 @@ async fn next(events: &mut Events) -> Option<Bytes> {
 }
 
 fn event(change: Change) -> ServerEvent {
-    let only = |kind| ServerEvent { kind, id: None, task: None };
+    let only = |kind| ServerEvent { kind, id: None, task: None, scope: None };
     match change {
         Change::Resync => only(EventKind::Resync),
         Change::Me(_) => only(EventKind::Me),

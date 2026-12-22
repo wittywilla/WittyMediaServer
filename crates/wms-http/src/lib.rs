@@ -212,15 +212,16 @@ impl App {
     /// Everything the server answers.
     pub fn router(self) -> Router {
         // Routes the contract can't describe: a package as the body, a module's own routes (api/client/modules.yaml), the
-        // reach check, and the uploads (a backup's, and a page's upload action's).
+        // streams modules start, the reach check, and the uploads (a backup's, and a page's upload action's).
         let (install, route) = (self.clone(), self.clone());
-        let (upload, sent) = (self.clone(), self.clone());
+        let (upload, sent, stream) = (self.clone(), self.clone(), self.clone());
         let remote = self.remote.clone();
         let p2p = self.p2p.clone();
         let reaching = self.clone();
         let api = wms_api::router(self)
             .route("/modules/install", routing::post(move |r| install.clone().install_module(r)))
             .route("/modules/{moduleId}/{*path}", routing::any(move |p, r| route.clone().module_route(p, r)))
+            .route("/module-transcodes/{stream}/{file}", routing::get(move |p, r| stream.clone().module_stream(p, r)))
             .route(
                 "/reach/{nonce}",
                 axum::routing::get(move |axum::extract::Path(nonce): axum::extract::Path<String>, request: Request| {

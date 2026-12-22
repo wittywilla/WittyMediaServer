@@ -32,9 +32,9 @@ fn draft(l: LibraryInput) -> Result<core::LibraryDraft, Problem> {
 }
 
 impl App {
-    /// Refuses folders on another machine, unless the library has them already.
+    /// Refuses folders on another machine, unless the library has them already: those were chosen where it was allowed.
     fn new_folders(&self, caller: &Caller, folders: &[String], already: &[String]) -> Result<(), Problem> {
-        let mut new = folders.iter().enumerate().filter(|(_, f)| !already.contains(f));
+        let mut new = folders.iter().enumerate().filter(|(_, f)| !already.iter().any(|a| a.trim() == f.trim()));
         new.try_for_each(|(i, f)| self.admin_path(caller, f, &format!("/folders/{i}")))
     }
 

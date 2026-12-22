@@ -90,11 +90,12 @@ def call(connection, method, path, body=None, token=None):
 
 
 # The budgets that fail a build: an idle server uses next to no memory and no processor.
-FAILING = {"idleMB", "idleCpuPercent", "listeningMB", "listeningCpuPercent", "connectIdleMB", "connectIdleCpuPercent"}
 FAILING = {
     "idleMB", "idleCpuPercent", "listeningMB", "listeningCpuPercent", "idleAfterFloodMB", "connectIdleMB",
     "connectIdleCpuPercent",
 }
+
+
 def measure_connect(binary):
     """The helper's memory and processor time once it is up and nothing is connected."""
     import socket

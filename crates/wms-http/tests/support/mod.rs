@@ -236,6 +236,11 @@ impl Server {
         Server::start_opts(Opts { sources, titles: Some(titles), ..Opts::default() }).await
     }
 
+    /// Whose owner said folders on other machines may be chosen from anywhere.
+    pub async fn start_network_paths() -> Server {
+        Server::start_opts(Opts { network_paths: true, ..Opts::default() }).await
+    }
+
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
         Server::start_opts(Opts { updater: Some(updater), ..Opts::default() }).await
@@ -332,6 +337,7 @@ impl Server {
     async fn start_with_app(opts: Opts, build: impl FnOnce(App) -> App) -> Server {
         let Opts {
             setup_from_home,
+            network_paths,
             fake,
             scanning,
             fetch,
@@ -412,6 +418,7 @@ impl Server {
                 .reset(reset)
                 .after_update(after)
                 .setup_from_home(setup_from_home)
+                .allow_network_paths(network_paths)
                 .backup(backups)
                 .modules(modules.clone())
                 .shares(shares)
@@ -846,6 +853,7 @@ async fn diag(folder: &TempDir, db: wms_db::Db) -> wms_diag::service::Diag {
 #[derive(Default)]
 struct Opts {
     setup_from_home: bool,
+    network_paths: bool,
     fake: Option<wms_http::Fake>,
     scanning: bool,
     fetch: Option<wms_metadata::FixtureFetch>,

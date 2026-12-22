@@ -1262,7 +1262,7 @@ impl App {
                 StreamingMode::Robust => Some(StreamMode::Robust),
                 _ => None,
             }),
-            choice: body.quality.as_deref().map(plan::Choice::parse).unwrap_or_default(),
+            choice: self.streaming_choice(&caller, body.quality.as_deref()).await?,
             limits: rules.limits,
             remote_limits: rules.remote_limits,
             allow_direct: rules.allow_direct,

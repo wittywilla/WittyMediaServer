@@ -739,11 +739,12 @@ async fn the_artwork_choices_ask_every_source_that_has_the_title() {
         .json("/search/movie", serde_json::json!({"results": []}))
         .json("/tv/21", show)
         .json("/search/shows", maze_search)
-        .json("/shows/5", maze_show);
+        .json("/shows/5", maze_show)
+        .bytes("/m2.jpg", png());
     let server = Server::start_describing_with_maze(fetch).await;
     let owner = server.sign_in("owner").await;
     let root = tempfile::tempdir().unwrap();
-    let (_, show) = show_library(&owner, root.path()).await;
+    let (library, show) = show_library(&owner, root.path()).await;
     keyed(&owner).await;
     owner
         .match_title(
@@ -759,6 +760,20 @@ async fn the_artwork_choices_ask_every_source_that_has_the_title() {
     assert!(from("tmdb-tv") >= 2, "{choices:?}");
     assert_eq!(from("tvmaze"), 1, "{choices:?}");
     assert!(choices.candidates.iter().any(|c| c.url == "https://images.invalid/maze-poster.jpg"));
+
+    // The one that is chosen is kept here, and neither a refresh nor a full scan puts another in its place.
+    let offered = choices.candidates.iter().find(|c| c.url.ends_with("/m2.jpg")).unwrap().url.clone();
+    let chosen = owner.edit_title("show", &show, &set("poster", &offered)).await.unwrap().editor;
+    let poster = field(&chosen, "poster").value.clone();
+    assert!(poster.starts_with("cache:") && field(&chosen, "poster").locked, "{poster}");
+    let refreshed = owner.refresh_title("show", &show, &RefreshInput { fields: None }).await.unwrap().editor;
+    assert_eq!(field(&refreshed, "poster").value, poster);
+    scan(&owner, &library).await;
+    let after = owner.get_title_editor("show", &show).await.unwrap();
+    assert_eq!(field(&after, "poster").value, poster);
+    let choices =
+        owner.list_title_artwork("show", &show, &ListTitleArtworkQuery { kind: ArtKind::Poster }).await.unwrap();
+    assert!(choices.candidates.iter().any(|c| c.url == poster && c.selected), "{choices:?}");
 }
 
 fn count(queue: &MatchQueue, state: &str) -> i32 {
@@ -832,4 +847,264 @@ async fn the_match_queue_lists_what_needs_a_look_and_a_search_fills_in_suggestio
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert!(!owner.get_suggesting().await.unwrap().running);
+}
+
+fn metadata(change: MetadataSettingsChange) -> SettingsChange {
+    SettingsChange { metadata: Some(change), ..Default::default() }
+}
+
+fn agent(id: &str, kinds: &[AgentKind]) -> MetadataAgentInput {
+    MetadataAgentInput {
+        id: id.into(),
+        name: format!("The {id}"),
+        url: format!("http://{id}.invalid/find?t={{title}}&y={{year}}&k={{type}}"),
+        header: None,
+        kinds: kinds.to_vec(),
+        enabled: true,
+    }
+}
+
+/// LIB-032, LIB-033, LIB-034, SET-125, SET-126, SET-129: a source that is switched off isn't asked, not by a scan and
+/// not by a search, and is asked again once it is on.
+#[tokio::test]
+async fn a_source_that_is_switched_off_is_not_asked() {
+    let star = serde_json::json!({"id": 5, "title": {"romaji": "Tsuki no Niwa", "english": "Moon Garden", "native": "\u{6708}"},
+        "startDate": {"year": 2020}});
+    let fetch = std::sync::Arc::new(
+        wms_metadata::FixtureFetch::new()
+            .json("graphql", serde_json::json!({"data": {"Media": star, "Page": {"media": [star]}}})),
+    );
+    let server = Server::start_asking(fetch.clone()).await;
+    let owner = server.sign_in("owner").await;
+    let first = owner.get_settings().await.unwrap().metadata;
+    assert!(first.tvmaze && first.wikidata && first.agents.is_empty(), "both are on until someone turns them off");
+    assert_eq!(first.anime_titles, AnimeTitles::English);
+
+    let off = MetadataSettingsChange { tvmaze: Some(false), wikidata: Some(false), ..Default::default() };
+    let now = owner.change_settings(&metadata(off)).await.unwrap().metadata;
+    assert!(!now.tvmaze && !now.wikidata);
+    let root = tempfile::tempdir().unwrap();
+    let (library, lantern, _) = films(&server, &owner, root.path(), "Films").await;
+    let (shows, show) = show_library(&owner, root.path()).await;
+    let query = MatchSearch { query: "lantern".into(), year: None };
+    let asked = |part: &str| fetch.count(part);
+    let _ = owner.search_title_matches("item", &lantern, &query).await;
+    let _ = owner.search_title_matches("show", &show, &query).await;
+    assert_eq!((asked("wikidata.org"), asked("tvmaze.com")), (0, 0), "{:?}", fetch.requests());
+
+    // One at a time: the other stays as it is.
+    let on = MetadataSettingsChange { wikidata: Some(true), ..Default::default() };
+    assert!(!owner.change_settings(&metadata(on)).await.unwrap().metadata.tvmaze);
+    scan(&owner, &library).await;
+    scan(&owner, &shows).await;
+    assert!(asked("wikidata.org") > 0);
+    assert_eq!(asked("tvmaze.com"), 0);
+    let on = MetadataSettingsChange { tvmaze: Some(true), ..Default::default() };
+    assert!(owner.change_settings(&metadata(on)).await.unwrap().metadata.wikidata);
+    scan(&owner, &shows).await;
+    assert!(asked("tvmaze.com") > 0);
+
+    // An anime is named as the owner chose.
+    let folder = root.path().join("anime");
+    std::fs::create_dir_all(folder.join("Moon Garden")).unwrap();
+    add_file(&folder.join("Moon Garden").join("Moon Garden S01E01.mkv"));
+    let input = LibraryInput {
+        name: "Anime".into(),
+        kind: LibraryKind::Anime,
+        folders: vec![folder.to_string_lossy().into_owned()],
+    };
+    let anime = owner.create_library(&input).await.unwrap().id;
+    scan(&owner, &anime).await;
+    let shows = ListItemsQuery { library: Some(anime), kind: Some(ItemKind::Show), ..Default::default() };
+    let id = owner.list_items(&shows).await.unwrap().items[0].id.clone();
+    for (titles, name) in [
+        (AnimeTitles::Romaji, "Tsuki no Niwa"),
+        (AnimeTitles::Native, "\u{6708}"),
+        (AnimeTitles::English, "Moon Garden"),
+    ] {
+        let choose = MetadataSettingsChange { anime_titles: Some(titles), ..Default::default() };
+        assert_eq!(owner.change_settings(&metadata(choose)).await.unwrap().metadata.anime_titles, titles);
+        let query = MatchSearch { query: "Moon Garden".into(), year: None };
+        let found = owner.search_title_matches("show", &id, &query).await.unwrap().results;
+        assert!(found.iter().any(|c| c.source == "anilist" && c.title == name), "{name}: {found:?}");
+    }
+}
+
+fn add_file(path: &std::path::Path) {
+    std::fs::File::create(path).unwrap().set_len(6 * 1024 * 1024).unwrap();
+}
+
+/// LIB-032, SET-186: the owner's own agents are asked before the built-in sources, in order, for the kinds of library
+/// they are set for, and only fill what is missing.
+#[tokio::test]
+async fn custom_agents_are_asked_first_and_fill_only_what_is_missing() {
+    let club = serde_json::json!([{"id": "c7", "title": "Paper Lantern", "year": 2011, "overview": "From the club.",
+        "runtimeMinutes": 93, "poster": "http://club.invalid/p.png"}]);
+    let second = serde_json::json!({"results": [{"id": "s1", "title": "Paper Lantern", "overview": "From the second.",
+        "genres": ["Drama"], "studio": "Lantern Works"}]});
+    let fetch = std::sync::Arc::new(
+        wms_metadata::FixtureFetch::new()
+            .json("club.invalid/find?t=Paper", club)
+            .bytes("club.invalid/p.png", png())
+            .json("second.invalid/find?t=Paper", second)
+            .json("clips.invalid/find", serde_json::json!({"title": "Beach", "overview": "A day out."})),
+    );
+    let server = Server::start_asking(fetch.clone()).await;
+    let owner = server.sign_in("owner").await;
+    let off = MetadataAgentInput { enabled: false, ..agent("asleep", &[AgentKind::Movies]) };
+    let key = Some("X-Key: abc".into_secret());
+    let list = vec![
+        MetadataAgentInput { header: key, ..agent("club", &[AgentKind::Movies, AgentKind::Discs]) },
+        off,
+        agent("second", &[AgentKind::Movies]),
+        agent("clips", &[AgentKind::Videos]),
+    ];
+    let agents = MetadataSettingsChange { agents: Some(list), ..Default::default() };
+    owner.change_settings(&metadata(agents)).await.unwrap();
+
+    let root = tempfile::tempdir().unwrap();
+    let (library, lantern, kite) = films(&server, &owner, root.path(), "Films").await;
+    let editor = owner.get_title_editor("item", &lantern).await.unwrap();
+    let said =
+        |name: &str| (field(&editor, name).value.clone(), field(&editor, name).source.clone().unwrap_or_default());
+    assert_eq!(said("overview"), ("From the club.".into(), "agent:club".into()), "the first one's words stand");
+    assert_eq!(said("genres").0, "Drama", "the next one fills what is left");
+    assert_eq!(said("studios"), ("Lantern Works".into(), "agent:second".into()));
+    assert!(said("poster").0.starts_with("cache:"), "{:?}", said("poster"));
+
+    let asked: Vec<_> = fetch.requests().into_iter().filter(|r| r.url.contains("Paper+Lantern")).collect();
+    let addresses: Vec<_> = asked.iter().map(|r| r.url.as_str()).collect();
+    assert_eq!(
+        addresses,
+        [
+            "http://club.invalid/find?t=Paper+Lantern&y=2011&k=movie",
+            "http://second.invalid/find?t=Paper+Lantern&y=2011&k=movie"
+        ],
+        "nobody else is asked about a title that has its plot and poster"
+    );
+    let keyed = |part: &str| {
+        let all = fetch.requests();
+        let one = all.iter().find(|r| r.url.contains(part)).unwrap();
+        (one.trusted_host, one.headers.iter().any(|(k, v)| k == "X-Key" && v == "abc"))
+    };
+    assert_eq!((keyed("club.invalid/find"), keyed("club.invalid/p.png")), ((true, true), (true, true)));
+    assert_eq!(keyed("second.invalid/find"), (true, false));
+    assert_eq!((fetch.count("asleep.invalid"), fetch.count("clips.invalid")), (0, 0));
+    // What the agents don't know is asked of the built-in source.
+    let page = owner.get_title_editor("item", &kite).await.unwrap();
+    assert_eq!(field(&page, "overview").value, "");
+    assert!(fetch.count("wikidata.org") > 0);
+
+    // A full scan finds nothing missing, and changes nothing.
+    let before = fetch.requests().iter().filter(|r| r.url.contains("Paper")).count();
+    scan(&owner, &library).await;
+    assert_eq!(fetch.requests().iter().filter(|r| r.url.contains("Paper")).count(), before);
+    assert_eq!(field(&owner.get_title_editor("item", &lantern).await.unwrap(), "overview").value, "From the club.");
+
+    // A search shows what an agent found, and it can be chosen in the next request.
+    let query = MatchSearch { query: "Paper Lantern".into(), year: None };
+    let found = owner.search_title_matches("item", &kite, &query).await.unwrap().results;
+    let hit = found.iter().find(|c| c.source == "agent:second").unwrap_or_else(|| panic!("{found:?}"));
+    let choice = MatchChoice { source: hit.source.clone(), id: hit.id.clone(), fields: None };
+    let done = owner.match_title("item", &kite, &choice).await.unwrap().editor;
+    assert_eq!(field(&done, "overview").value, "From the second.");
+
+    // Home videos have only the agents.
+    let folder = root.path().join("clips");
+    std::fs::create_dir_all(&folder).unwrap();
+    add_file(&folder.join("Beach.mkv"));
+    let input = LibraryInput {
+        name: "Clips".into(),
+        kind: LibraryKind::Videos,
+        folders: vec![folder.to_string_lossy().into_owned()],
+    };
+    let clips = owner.create_library(&input).await.unwrap().id;
+    scan(&owner, &clips).await;
+    let list = ListItemsQuery { library: Some(clips), ..Default::default() };
+    let beach = owner.list_items(&list).await.unwrap().items[0].id.clone();
+    let page = owner.get_title_editor("item", &beach).await.unwrap();
+    assert_eq!(field(&page, "overview").value, "A day out.");
+    assert!(fetch.requests().iter().any(|r| r.url.contains("clips.invalid") && r.url.ends_with("&k=video")));
+}
+
+/// SET-186: agents are checked before they are kept, their keys are never shown, and one can be tried first.
+#[tokio::test]
+async fn custom_agents_are_checked_kept_and_tried() {
+    let answer =
+        serde_json::json!({"id": "x1", "title": "Paper Lantern", "year": 2011, "genres": ["Drama"], "rating": 7.4});
+    let fetch =
+        std::sync::Arc::new(wms_metadata::FixtureFetch::new().json("club.invalid/find?t=Paper", answer).status(
+            "club.invalid/find?t=Broken",
+            500,
+            "no",
+        ));
+    let server = Server::start_asking(fetch.clone()).await;
+    let owner = server.sign_in("owner").await;
+    let club = agent("club", &[AgentKind::Movies]);
+    let keep = async |list: Vec<MetadataAgentInput>| {
+        owner.change_settings(&metadata(MetadataSettingsChange { agents: Some(list), ..Default::default() })).await
+    };
+
+    // Trying one keeps nothing.
+    let secret = || Some("X-Key: abc".into_secret());
+    let with_key = MetadataAgentInput { header: secret(), ..club.clone() };
+    let attempt = |agent: &MetadataAgentInput, title: &str| MetadataAgentTry {
+        agent: agent.clone(),
+        title: title.into(),
+        year: Some(2011),
+    };
+    let told = owner.try_metadata_agent(&attempt(&with_key, "Paper Lantern")).await.unwrap();
+    assert_eq!((told.title.as_str(), told.year, told.rating), ("Paper Lantern", Some(2011), Some(7.4)));
+    assert_eq!((told.genres, told.poster.as_str(), told.runtime_minutes), (vec!["Drama".to_owned()], "", None));
+    assert_eq!(code(owner.try_metadata_agent(&attempt(&with_key, "Nobody")).await), "source");
+    assert_eq!(code(owner.try_metadata_agent(&attempt(&with_key, "Broken")).await), "source");
+    assert_eq!(code(owner.try_metadata_agent(&attempt(&with_key, "  ")).await), "invalid");
+    assert!(owner.get_settings().await.unwrap().metadata.agents.is_empty());
+
+    // The key is kept and never shown, and stays when a change leaves it out.
+    let kept = keep(vec![with_key]).await.unwrap().metadata.agents;
+    assert_eq!((kept[0].id.as_str(), kept[0].header_name.as_deref()), ("club", Some("X-Key")));
+    let token = server.token("owner").await;
+    let (_, _, text) = server.raw("GET", "/api/v2/settings", Some(token.expose()), None).await;
+    assert!(text.contains("club.invalid") && !text.contains("abc"), "{text}");
+    let renamed = MetadataAgentInput { name: "Film club".into(), enabled: false, ..club.clone() };
+    let kept = keep(vec![renamed]).await.unwrap().metadata.agents;
+    assert_eq!((kept[0].name.as_str(), kept[0].enabled), ("Film club", false));
+    assert_eq!(kept[0].header_name.as_deref(), Some("X-Key"));
+    // An agent that is off can be tried, with the key that is kept.
+    owner.try_metadata_agent(&attempt(&club, "Paper Lantern")).await.unwrap();
+    assert!(fetch.requests().last().unwrap().headers.iter().any(|(k, v)| k == "X-Key" && v == "abc"));
+
+    // What can't be used is refused, and nothing of it is kept.
+    let with = |change: &dyn Fn(&mut MetadataAgentInput)| {
+        let mut one = club.clone();
+        change(&mut one);
+        vec![one]
+    };
+    for (what, list) in [
+        ("a bad id", with(&|a| a.id = "Film Club".into())),
+        ("no title in the address", with(&|a| a.url = "http://club.invalid/find".into())),
+        ("not a web address", with(&|a| a.url = "ftp://club.invalid/{title}".into())),
+        ("not a header", with(&|a| a.header = Some("abc".into_secret()))),
+        ("no kind", with(&|a| a.kinds.clear())),
+        ("the kept key on another server", with(&|a| a.url = "http://other.invalid/{title}".into())),
+        ("one id twice", vec![club.clone(), club.clone()]),
+        ("too many", (0..21).map(|n| agent(&format!("a{n}"), &[AgentKind::Movies])).collect()),
+    ] {
+        assert_eq!(code(keep(list).await), "invalid", "{what}");
+    }
+    assert_eq!(owner.get_settings().await.unwrap().metadata.agents, kept);
+    // No key any more, and then no agents.
+    let bare = MetadataAgentInput { header: Some("".into_secret()), ..club.clone() };
+    assert_eq!(keep(vec![bare]).await.unwrap().metadata.agents[0].header_name, None);
+    assert!(keep(Vec::new()).await.unwrap().metadata.agents.is_empty());
+
+    // Only an administrator.
+    let adult =
+        NewAccount { name: "Grown".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
+    owner.create_account(&adult).await.unwrap();
+    let other = server.sign_in("Grown").await;
+    assert_eq!(code(other.try_metadata_agent(&attempt(&club, "Paper Lantern")).await), "forbidden");
+    let off = metadata(MetadataSettingsChange { tvmaze: Some(false), ..Default::default() });
+    assert_eq!(code(other.change_settings(&off).await), "forbidden");
 }

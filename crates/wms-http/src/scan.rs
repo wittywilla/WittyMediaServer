@@ -10,12 +10,12 @@ use std::sync::{Arc, Mutex, OnceLock};
 use wms_core::{Order, TaskSpec, Unfinished};
 use wms_library::{Begun, Ending, ScanMode};
 
-use wms_core::Core;
+use wms_core::{AnimeTitles, Core};
 use wms_library::{
     DescribeSettings, Ffmpeg, Library, PictureStore, ScanConfig, ScanHooks, Scanner, Sources, SuggestStatus,
 };
 use wms_media::{Locate, Tools};
-use wms_metadata::{Config, Fetch, HttpFetch, Secret};
+use wms_metadata::{Config, Fetch, HttpFetch, Secret, TitleLang, agents::parse_agents};
 use wms_pictures::ImageCache;
 
 use crate::internet::LogoService;
@@ -94,6 +94,8 @@ pub(crate) struct Shared {
     fetch: Arc<dyn Fetch>,
     images: ImageCache,
     base: Config,
+    /// What the metadata sources remember from one use to the next.
+    kept: Arc<wms_metadata::Kept>,
     ffmpeg: Option<Ffmpeg>,
     pub(crate) tools: Option<Tools>,
     /// The logo service, once the app has made it: a scan ending tells it to look for the logos it now knows names of.
@@ -317,10 +319,19 @@ impl Shared {
             config.anime_titles = wms_metadata::config::TitleLang::parse(titles);
         }
         config.rating_country = settings.rating_country.to_owned();
+        config.tvmaze_on &= settings.metadata.tvmaze;
+        config.wikidata_on &= settings.metadata.wikidata;
+        config.anime_titles = match settings.metadata.anime_titles {
+            AnimeTitles::English => TitleLang::English,
+            AnimeTitles::Romaji => TitleLang::Romaji,
+            AnimeTitles::Native => TitleLang::Native,
+        };
+        config.agents = keys.agents.as_deref().map(parse_agents).unwrap_or_default();
         config.tmdb_key = keys.tmdb.map(Secret::new);
         config.tvdb = keys.tvdb.map(|key| (Secret::new(key), Secret::new(keys.tvdb_pin.unwrap_or_default())));
-        let meta =
-            wms_metadata::Sources::new(config, Arc::clone(&self.fetch)).with_watch_store(self.library.watch_store());
+        let meta = wms_metadata::Sources::new(config, Arc::clone(&self.fetch))
+            .with_kept(Arc::clone(&self.kept))
+            .with_watch_store(self.library.watch_store());
         let meta = Arc::new(meta);
         let switches = DescribeSettings {
             save_metadata: settings.save_metadata,
@@ -548,6 +559,7 @@ impl Scan {
             fetch,
             images,
             base,
+            kept: Arc::default(),
             ffmpeg,
             tools: tools.clone(),
             logos: OnceLock::new(),

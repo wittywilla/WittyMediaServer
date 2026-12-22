@@ -29,7 +29,7 @@ impl Sources {
         let (key, pin) = self.cfg.tvdb_key().ok_or_else(|| Error::NotAvailable("TheTVDB".into()))?;
         let ck = format!("{}|{}|{}", self.cfg.urls.tvdb, key.expose(), pin.expose());
         if !fresh
-            && let Ok(m) = self.tvdb_token.lock()
+            && let Ok(m) = self.kept.tvdb_token.lock()
             && let Some((t, until)) = m.get(&ck)
             && Instant::now() < *until
         {
@@ -50,7 +50,7 @@ impl Sources {
         if token.is_empty() {
             return Err(Error::Parse { source_name: "TheTVDB login" });
         }
-        if let Ok(mut m) = self.tvdb_token.lock() {
+        if let Ok(mut m) = self.kept.tvdb_token.lock() {
             m.insert(ck, (token.clone(), Instant::now() + TOKEN_FOR));
         }
         Ok(token)

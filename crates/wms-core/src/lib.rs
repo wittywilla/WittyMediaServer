@@ -7,16 +7,19 @@ mod accounts;
 mod activity;
 mod address;
 mod arrangements;
+mod consent;
 mod events;
 mod guessing;
 mod happened;
 mod libraries;
 mod limits;
 mod link_access;
+mod metadata_settings;
 mod name;
 mod pairing;
 mod password;
 mod play_settings;
+mod prefs;
 pub mod ratings;
 mod screen_time;
 mod sessions;
@@ -35,15 +38,20 @@ pub use activity::{
     ACTIVITY_DAYS, Activity, DayTime, Refused, RefusedThen, StreamLimits, Watched, Watching, activity_area,
 };
 pub use arrangements::{ArrangedFor, may_arrange};
+pub use consent::{Consent, MAX_ASKED_MINUTES, OwnLimitsChange};
 pub use events::{Change, Events};
 pub use happened::Happened;
-pub use libraries::{Library, LibraryDraft, LibraryKind};
+pub use libraries::{FoldersDraft, Library, LibraryDraft, LibraryGrouping, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
+pub use metadata_settings::{
+    AnimeTitles, MAX_AGENTS, MetadataAgent, MetadataAgentChange, MetadataSettings, MetadataSettingsChange,
+};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
 pub use pairing::{Asking, Pairing};
 pub use play_settings::{
     EncoderPreset, PlaybackSettings, PlaybackSettingsChange, QualityMode, QualityProfile, SoundCodec,
 };
+pub use prefs::{Acknowledged, STREAMING, WHATS_NEW_HIDDEN};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Session, SignedIn, Switch, Viewer};
 pub use settings::{

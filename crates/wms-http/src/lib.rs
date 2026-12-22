@@ -10,6 +10,7 @@ mod host_media;
 mod internet;
 mod live;
 pub use live::{Audio, LiveOptions, SmallMachine, ToneMapPolicy};
+mod media;
 mod network;
 mod offline;
 mod pages;
@@ -50,6 +51,19 @@ pub use play::{Playback, PlaybackEvent};
 pub use scan::{Busy, Scan};
 pub use serve::{MAX_CONNECTIONS, bind, open_port, serve};
 
+/// Where metadata providers are asked.
+#[derive(Clone)]
+pub(crate) struct Providers {
+    pub(crate) fetch: Arc<dyn wms_metadata::Fetch>,
+    pub(crate) urls: wms_metadata::Urls,
+}
+
+impl std::fmt::Debug for Providers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Providers")
+    }
+}
+
 /// The server, as its handlers see it.
 #[derive(Debug, Clone)]
 pub struct App {
@@ -87,6 +101,10 @@ pub struct App {
     modules: Option<wms_modules::Modules>,
     /// How the server reaches a transcode manager.
     manager_net: ManagerNet,
+    /// What FFmpeg can do.
+    media: media::Media,
+    /// Where metadata providers are asked, when that isn't the internet as usual.
+    metadata: Option<Providers>,
     /// The pages and the menu.
     screens: wms_screens::Screens,
     /// Share links, once the server has started them.
@@ -179,6 +197,8 @@ impl App {
             shares: None,
             shared_streams: Arc::default(),
             manager_net: ManagerNet(Arc::new(internet::ManagerNet::new())),
+            media: media::Media::new(wms_media::Locate::from_env()),
+            metadata: None,
         }
     }
 
@@ -248,6 +268,16 @@ impl App {
     pub fn modules(self, modules: wms_modules::Modules) -> App {
         self.scan.give_modules(modules.clone());
         App { modules: Some(modules), ..self }
+    }
+
+    /// Looks for FFmpeg there, instead of beside the server and on the `PATH`.
+    pub fn ffmpeg(self, locate: wms_media::Locate) -> App {
+        App { media: media::Media::new(locate), ..self }
+    }
+
+    /// Asks metadata providers through `fetch`, at these addresses.
+    pub fn metadata(self, fetch: Arc<dyn wms_metadata::Fetch>, urls: wms_metadata::Urls) -> App {
+        App { metadata: Some(Providers { fetch, urls }), ..self }
     }
 
     /// Lets the first account be made from the home network without the setup code, as the config file can say.

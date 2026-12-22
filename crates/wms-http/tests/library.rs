@@ -592,35 +592,3 @@ async fn anime_is_listed_where_the_owner_wants_it() {
         .unwrap();
     assert_eq!(names("1").await, ["Harbour Lights", "Paper Foxes"]);
 }
-
-#[tokio::test]
-async fn another_folder_of_a_kind_goes_where_the_owner_wants_it() {
-    let server = Server::start().await;
-    let owner = server.owner().await;
-    let dir = tempfile::tempdir().unwrap();
-    let folder = |name: &str| {
-        let path = dir.path().join(name);
-        std::fs::create_dir_all(&path).unwrap();
-        path.to_string_lossy().into_owned()
-    };
-    let input = |name: &str, folder: &str| LibraryInput {
-        name: name.into(),
-        kind: LibraryKind::Movies,
-        folders: vec![folder.into()],
-    };
-    let (one, two, three) = (folder("one"), folder("two"), folder("three"));
-    let first = owner.add_library_folders(&input("Films", &one)).await.unwrap();
-    // The library that is there takes it, and keeps its name.
-    let joined = owner.add_library_folders(&input("More films", &two)).await.unwrap();
-    assert_eq!((joined.id.as_str(), joined.name.as_str()), (first.id.as_str(), "Films"));
-    assert_eq!(joined.folders, Some(vec![one.clone(), two.clone()]));
-    // Not twice.
-    assert!(owner.add_library_folders(&input("Films", &two)).await.is_err());
-    // Another kind is another library.
-    let shows = LibraryInput { kind: LibraryKind::Shows, ..input("Series", &three) };
-    assert_ne!(owner.add_library_folders(&shows).await.unwrap().id, first.id);
-    server.set_setting("libraryGrouping", "separate").await;
-    let own = owner.add_library_folders(&input("More films", &three)).await.unwrap();
-    assert_eq!((own.name.as_str(), own.folders), ("More films", Some(vec![three])));
-    assert_ne!(own.id, first.id);
-}

@@ -31,7 +31,7 @@ fn feature(f: core::Feature) -> LimitFeature {
     }
 }
 
-fn shown_limits(l: core::Limits) -> Limits {
+pub(super) fn shown_limits(l: core::Limits) -> Limits {
     let ages = |a: core::AgeLimit| AgeLimit { age: a.age.into(), unrated: a.unrated };
     let ids = |set: &std::collections::BTreeSet<i64>| set.iter().map(i64::to_string).collect::<Vec<_>>();
     let titles = |t: core::Titles| {
@@ -80,6 +80,17 @@ fn asked_ids(list: Option<Vec<String>>, field: &str) -> Result<std::collections:
     ids.collect()
 }
 
+pub(super) fn time_rules(t: TimeRules) -> Result<core::TimeRules, Problem> {
+    let minutes = |m: Option<i32>| u16::try_from(m.unwrap_or(0)).map_err(|e| Problem::internal(&e));
+    Ok(core::TimeRules {
+        school_day_minutes: minutes(t.school_day_minutes)?,
+        weekend_minutes: minutes(t.weekend_minutes)?,
+        from: t.from,
+        school_night_until: t.school_night_until,
+        weekend_until: t.weekend_until,
+    })
+}
+
 fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
     let ages = |a: Option<AgeLimit>| -> Result<Option<core::AgeLimit>, Problem> {
         // The contract's checks have made sure it fits.
@@ -96,7 +107,6 @@ fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
         })
     };
     let k = l.kinds.unwrap_or_default();
-    let minutes = |m: Option<i32>| u16::try_from(m.unwrap_or(0)).map_err(|e| Problem::internal(&e));
     let mut off = std::collections::BTreeSet::new();
     for (i, f) in l.off.unwrap_or_default().into_iter().enumerate() {
         off.insert(match f {
@@ -115,16 +125,7 @@ fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
             }
         });
     }
-    let time = match l.time {
-        None => None,
-        Some(t) => Some(core::TimeRules {
-            school_day_minutes: minutes(t.school_day_minutes)?,
-            weekend_minutes: minutes(t.weekend_minutes)?,
-            from: t.from,
-            school_night_until: t.school_night_until,
-            weekend_until: t.weekend_until,
-        }),
-    };
+    let time = l.time.map(time_rules).transpose()?;
     Ok(core::Limits {
         ages: ages(l.ages)?,
         kinds: core::KindAges {

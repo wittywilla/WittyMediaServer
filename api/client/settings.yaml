@@ -31,15 +31,106 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Settings' }
         default: { $ref: '#/components/responses/Problem' }
+  /settings/metadata/agents/try:
+    post:
+      operationId: tryMetadataAgent
+      tags: [settings]
+      summary: Ask one custom metadata agent about a title, as it is given here, and change nothing.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MetadataAgentTry' }
+      responses:
+        '200':
+          description: What it answered. When it knows no such title or fails, the problem is source.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MetadataAgentAnswer' }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
+    MetadataSettings:
+      type: object
+      description: 'Which sources titles are looked up in. A change counts from the next lookup. Nothing is asked in between.'
+      required: [tvmaze, wikidata, animeTitles, agents]
+      properties:
+        tvmaze: { type: boolean, description: 'Whether shows are looked up at TVmaze, which needs no key. On until it is turned off.' }
+        wikidata: { type: boolean, description: 'Whether films are looked up at Wikidata and Wikipedia when there is no TMDB key. On until it is turned off.' }
+        animeTitles: { $ref: '#/components/schemas/AnimeTitles' }
+        agents: { type: array, items: { $ref: '#/components/schemas/MetadataAgent' }, description: 'The owner''s own agents, in the order they are asked: before the built-in sources, and only for what a title is missing.' }
+    MetadataSettingsChange:
+      type: object
+      additionalProperties: false
+      description: 'The metadata settings to change. The others stay.'
+      properties:
+        tvmaze: { type: boolean }
+        wikidata: { type: boolean }
+        animeTitles: { $ref: '#/components/schemas/AnimeTitles' }
+        agents: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/MetadataAgentInput' }, description: 'The whole list, in the order they are asked.' }
+    AnimeTitles:
+      type: string
+      description: 'Which name an anime is shown by. english: the English one, where there is one. romaji: the Japanese one in Latin letters. native: the one in its own script.'
+      enum: [english, romaji, native]
+    AgentKind:
+      type: string
+      description: 'A kind of library an agent answers for.'
+      enum: [movies, discs, videos]
+    MetadataAgent:
+      type: object
+      description: 'A web service of the owner''s own that titles are looked up in.'
+      required: [id, name, url, kinds, enabled]
+      properties:
+        id: { type: string, description: 'Its short id.' }
+        name: { type: string, description: 'Its name, for people.' }
+        url: { type: string, description: 'Its address, with {title}, {year} and {type} where those go.' }
+        headerName: { type: string, description: 'The name of the header its key is sent in, when it has one. The key itself is never shown.' }
+        kinds: { type: array, items: { $ref: '#/components/schemas/AgentKind' } }
+        enabled: { type: boolean }
+    MetadataAgentInput:
+      type: object
+      additionalProperties: false
+      required: [id, name, url, kinds, enabled]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 40, description: 'Lower case letters, digits and dashes.' }
+        name: { type: string, minLength: 1, maxLength: 60 }
+        url: { type: string, minLength: 1, maxLength: 2000, description: 'http:// or https://, with {title} where the title goes. {year} and {type} may be there too. It may be on the home network.' }
+        header: { type: string, format: password, maxLength: 1000, description: 'A header such as "X-Key: value", or empty for none. Left out, the one that is kept for this id stays, as long as the address is on the same server.' }
+        kinds: { type: array, minItems: 1, maxItems: 3, items: { $ref: '#/components/schemas/AgentKind' } }
+        enabled: { type: boolean }
+    MetadataAgentTry:
+      type: object
+      additionalProperties: false
+      required: [agent, title]
+      properties:
+        agent: { $ref: '#/components/schemas/MetadataAgentInput' }
+        title: { type: string, minLength: 1, maxLength: 300 }
+        year: { type: integer, format: int32, minimum: 1800, maximum: 3000 }
+    MetadataAgentAnswer:
+      type: object
+      description: 'What an agent says about a title. What it left out is empty.'
+      required: [id, title, overview, tagline, genres, contentRating, studio, poster, backdrop]
+      properties:
+        id: { type: string, description: 'Its own id for the title.' }
+        title: { type: string }
+        year: { type: integer, format: int32 }
+        overview: { type: string }
+        tagline: { type: string }
+        genres: { type: array, items: { type: string } }
+        rating: { type: number, description: '0 to 10.' }
+        contentRating: { type: string }
+        studio: { type: string }
+        runtimeMinutes: { type: integer, format: int32 }
+        poster: { type: string, description: 'Its address, or empty.' }
+        backdrop: { type: string, description: 'Its address, or empty.' }
     NoPosterChoice:
       type: string
       description: 'What a title with no poster gets: a frame of its video, its name made into a poster, or nothing (apps draw their own).'
       enum: [frame, title, none]
     Settings:
       type: object
-      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, saveMetadata, saveWittyinfo, lyricsOnline, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, playback, shareLinks]
+      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, saveMetadata, saveWittyinfo, lyricsOnline, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, libraryGrouping, playback, metadata, shareLinks]
       properties:
         serverName: { type: string, description: The name everyone sees. }
         nameColouring:
@@ -70,7 +161,9 @@ components:
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
         shareLinks: { type: boolean, description: 'Whether adults may make links that share pictures and videos with someone without an account.' }
+        libraryGrouping: { $ref: '#/components/schemas/LibraryGrouping' }
         playback: { $ref: '#/components/schemas/PlaybackSettings' }
+        metadata: { $ref: '#/components/schemas/MetadataSettings' }
     SignInScreen:
       type: string
       description: 'profiles: pictures to pick from ("Who''s watching?"). names: a form for a name and password.'
@@ -111,7 +204,9 @@ components:
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
         shareLinks: { type: boolean, description: 'Off stops new links being made, and links already made rest until it is on again.' }
+        libraryGrouping: { $ref: '#/components/schemas/LibraryGrouping' }
         playback: { $ref: '#/components/schemas/PlaybackSettingsChange' }
+        metadata: { $ref: '#/components/schemas/MetadataSettingsChange' }
     PlaybackSettings:
       type: object
       description: 'What the owner decided about playing. A change counts from the next playback.'

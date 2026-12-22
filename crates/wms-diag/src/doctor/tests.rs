@@ -565,7 +565,7 @@ fn what_can_be_wrong_with_a_module_is_said() {
     install(&fx, "stranger", "1.0.0", ours);
     fx.sql("UPDATE modules SET signed_by = 'ed25519:someone' WHERE id = 'stranger'");
     fs::remove_dir_all(install(&fx, "missing", "1.0.0", ours)).expect("removed");
-    install(&fx, "later", "1.0.0", ">=9.0.0");
+    install(&fx, "later", "1.0.0", ">=0.10.5");
     let r = fx.run(&["module-versions"]);
     for (id, severity, said) in [
         ("added", Severity::Problem, "bin/more isn't one of its files"),
@@ -573,7 +573,7 @@ fn what_can_be_wrong_with_a_module_is_said() {
         ("resigned", Severity::Problem, "the signature doesn't match"),
         ("stranger", Severity::Problem, "signed with another key"),
         ("missing", Severity::Problem, "its folder has gone"),
-        ("later", Severity::Warn, "It runs on servers >=9.0.0"),
+        ("later", Severity::Warn, "It runs on servers >=0.10.5"),
     ] {
         let i = fx.issue(&r, &format!("module-versions:{id}:1.0.0"));
         assert!(i.severity == severity && i.what.contains(said), "{id}: {} {}", i.title, i.what);

@@ -225,6 +225,20 @@ pub(crate) fn remove_orphans(c: &Connection) -> Result<(), Error> {
     if has("library_folders") && has("libraries") {
         c.execute("DELETE FROM library_folders WHERE library_id NOT IN (SELECT id FROM libraries)", [])?;
     }
+    // What was kept for a module that isn't in the list: the module's own row belongs to another part, which wasn't
+    // chosen, or was left out.
+    if has("modules") {
+        let mut q = c.prepare(
+            "SELECT t.name, k.\"from\" FROM sqlite_master t JOIN pragma_foreign_key_list(t.name) k
+             WHERE t.type = 'table' AND k.\"table\" = 'modules'",
+        )?;
+        let children: Vec<(String, String)> =
+            q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+        for (table, column) in children {
+            let (table, column) = (quote(&table), quote(&column));
+            c.execute(&format!("DELETE FROM {table} WHERE {column} NOT IN (SELECT id FROM modules)"), [])?;
+        }
+    }
     let left: i64 = c.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0))?;
     if left > 0 {
         return Err(refused(crate::DB_ENTRY, "some of its rows point at rows that aren't there"));

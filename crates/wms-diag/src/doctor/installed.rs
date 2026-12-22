@@ -148,7 +148,8 @@ pub(super) fn manifest(folder: &Path) -> Result<Manifest, Wrong> {
     let text = fs::read_to_string(folder.join(witty_manifest::FILE))
         .map_err(|e| Wrong::Missing(format!("its manifest can't be read: {e}")))?;
     witty_manifest::parse(&text).map_err(|e| {
-        let why: Vec<String> = e.iter().map(ToString::to_string).collect();
+        // The first line says what is wrong. The rest is for whoever writes the module.
+        let why: Vec<String> = e.iter().filter_map(|e| e.to_string().lines().next().map(str::to_owned)).collect();
         Wrong::Missing(format!("its manifest can't be used: {}", why.join("; ")))
     })
 }

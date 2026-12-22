@@ -225,6 +225,25 @@ fn a_backup_turns_no_module_on_and_says_nothing_about_what_one_may_do() {
 }
 
 #[test]
+fn settings_of_a_module_that_isnt_here_dont_stop_a_restore() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (a, b) = (server(dir.path(), "a", "root"), server(dir.path(), "b", "boss"));
+    module(&a, "theirs-only", "1.0.0", "theirs");
+    module(&b, "both", "1.0.0", "ours");
+    let c = Connection::open(a.data.join(wms_db::FILE)).expect("open");
+    c.execute("INSERT INTO module_settings (module, key, value) VALUES ('theirs-only', 'k', '1')", []).expect("row");
+    drop(c);
+    let archive = make(&a, None);
+    let areas = [wms_db::core_area(), wms_modules::area()];
+    let inn = wms_backup::inspect(&archive, None, &b, &areas, &Hooks::default()).expect("inspected");
+    inn.stage(&b, &StageOptions { parts: vec!["settings".into()], hooks: Hooks::default() }).expect("staged");
+    drop(inn);
+    assert!(wms_backup::apply(&b).expect("something was waiting").ok);
+    assert_eq!(rows(&b, "SELECT id FROM modules"), ["both"]);
+    assert_eq!(rows(&b, "SELECT count(*) FROM module_settings"), ["0"]);
+}
+
+#[test]
 fn a_plain_backup_holds_no_secrets_and_a_protected_one_keeps_them() {
     let dir = tempfile::tempdir().expect("dir");
     let a = server(dir.path(), "a", "root");

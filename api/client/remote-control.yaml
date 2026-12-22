@@ -306,6 +306,13 @@ components:
         queue: { type: array, items: { type: string } }
         queueIndex: { type: integer, format: int32 }
         screen: { type: string, description: 'Where in its interface it is, when it isn''t playing.' }
+        actions:
+          type: array
+          items: { type: string }
+          description: >-
+            The ids of the controls of what it has open (a module's view): a controller shows exactly these. At most 32,
+            of at most 64 characters each; more are dropped and longer ones cut, and empty ones are left out. Kept when
+            the device is idle; left out when the caller may not see what it plays.
     RemoteDevice:
       type: object
       required: [id, name, kind, userId, userName, v, capabilities, online, state, stateAt, mine, thisSession]

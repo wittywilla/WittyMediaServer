@@ -2319,7 +2319,7 @@ async fn a_3d_film_is_flattened_to_one_eye_when_asked() {
     let id = seed_film(&server, 1000, &[&film]).await;
     let base = converted(&server, id, token.expose(), json!({ "flatten3d": true })).await;
     let mut made = Vec::new();
-    for part in ["init.mp4", "segments/0.m4s"] {
+    for part in ["segments/init.mp4", "segments/0.m4s"] {
         let url = format!("{base}{part}");
         let mut got = server.send_bytes("GET", &url, &[]).await;
         for _ in 0..200 {

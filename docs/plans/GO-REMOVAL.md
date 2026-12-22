@@ -131,7 +131,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/server` | 56 | system | 50 | 26 | 103 | 0 | 64 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
 | `internal/server` | 43 | sdui | 112 | 7 | 3 | 0 | 56 |  |
-| `cmd/wittymediaserver` | 40 | system | 10 | 21 | 81 | 3 | 57 |  |
+| `cmd/wittymediaserver` | 40 | system | 10 | 18 | 84 | 3 | 57 |  |
 | `internal/p2p` | 32 | system | 0 | 1 | 14 | 0 | 0 |  |
 | `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 0 |  |
 | `internal/logging` | 31 | core | 0 | 0 | 24 | 0 | 1 |  |
@@ -146,7 +146,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/db` | 17 | core | 4 | 0 | 9 | 0 | 6 |  |
 | `internal/backup` | 16 | system | 0 | 0 | 20 | 0 | 0 | **yes** |
 | `internal/brandart` | 16 | sdui | 5 | 0 | 0 | 0 | 0 |  |
-| `internal/uninstall` | 16 | system | 0 | 2 | 12 | 0 | 0 |  |
+| `internal/uninstall` | 16 | system | 0 | 1 | 13 | 0 | 0 |  |
 | `internal/themes` | 15 | sdui | 20 | 0 | 0 | 0 | 0 |  |
 | `internal/config` | 14 | core | 2 | 0 | 56 | 2 | 46 |  |
 | `internal/hostsandbox` | 14 | core | 1 | 0 | 0 | 0 | 0 |  |

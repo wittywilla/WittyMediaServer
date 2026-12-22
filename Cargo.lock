@@ -5534,6 +5534,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "wms-live"
+version = "0.10.0-alpha"
+dependencies = [
+ "bytes",
+ "futures-util",
+ "http",
+ "http-body-util",
+ "jiff",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+ "wms-guard",
+ "wms-hlsgate",
+ "wms-media",
+ "wms-mpegts",
+ "wms-play",
+]
+
+[[package]]
 name = "wms-log"
 version = "0.10.0-alpha"
 dependencies = [
@@ -5583,8 +5604,10 @@ name = "wms-modules"
 version = "0.10.0-alpha"
 dependencies = [
  "axum",
+ "futures-util",
  "jiff",
  "rusqlite",
+ "serde",
  "serde_json",
  "sha2 0.11.3",
  "tempfile",
@@ -5601,7 +5624,12 @@ dependencies = [
  "witty-schemas",
  "wms-core",
  "wms-db",
+ "wms-guard",
+ "wms-live",
+ "wms-media",
  "wms-notify",
+ "wms-pictures",
+ "wms-play",
  "zip",
 ]
 

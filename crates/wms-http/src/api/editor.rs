@@ -70,7 +70,7 @@ impl EditorApi for App {
     }
 
     async fn get_screen_catalogue(&self, _: Caller) -> Outcome<Response> {
-        Ok(json_answer(witty_screens::catalogue::catalogue())?.into())
+        Ok(json_answer(&self.screens.catalogue().await.map_err(screen_problem)?)?.into())
     }
 
     async fn save_stored_screen(&self, caller: Caller, page_id: String, body: ScreenSave) -> Outcome<SavedVersion> {
@@ -194,7 +194,8 @@ impl EditorApi for App {
     }
 
     async fn list_screen_presets(&self, _: Caller) -> Outcome<Response> {
-        Ok(json_answer(&serde_json::json!({"presets": self.screens.presets()}))?.into())
+        let presets = self.screens.presets().await.map_err(screen_problem)?;
+        Ok(json_answer(&serde_json::json!({"presets": presets}))?.into())
     }
 
     async fn apply_screen_preset(&self, caller: Caller, preset_id: String, body: PresetApply) -> Outcome<SavedVersion> {

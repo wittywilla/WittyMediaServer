@@ -503,20 +503,17 @@
     "covered-by": "GET /admin/screen-bundle + crates/wms-http/tests/screens_admin.rs lay_225_an_export_is_imported_into_a_fresh_server"
   },
   "route GET /api/sdui/modules": {
-    "planned": "SDUI: the page editor's list of modules with what each brings, from the declared module set",
-    "by": "RT3-179"
+    "covered-by": "getScreenCatalogue (modules); wms-http tests/module_pages.rs the_page_editor_offers_what_modules_bring"
   },
   "route GET /api/sdui/modules/settings": {
-    "planned": "SDUI: the modules whose settings page a profile may open",
-    "by": "RT3-180"
+    "covered-by": "page module-settings; wms-http tests/module_pages.rs a_modules_settings_have_a_page_the_server_draws"
   },
   "route GET /api/sdui/modules/{}/images/{}": {
     "planned": "core: pictures of a module, through getPicture",
     "by": "RT3-184"
   },
   "route GET /api/sdui/modules/{}/settings": {
-    "planned": "core: getModuleSettings GET /modules/{moduleId}/settings",
-    "by": "RT3-181"
+    "covered-by": "page module-settings/<module>; wms-http tests/module_pages.rs a_modules_settings_have_a_page_the_server_draws"
   },
   "route GET /api/sdui/navigation": {
     "covered-by": "renderMenu POST /api/v2/menu (wms-screens menu(), witty_screens::render_navigation) + crates/wms-http/tests/screens.rs the_menu_always_has_settings_and_fits_the_device"
@@ -549,8 +546,7 @@
     "covered-by": "previewLook GET /setup/look-preview + crates/wms-http/tests/looks.rs the_setup_screen_previews_a_look_before_anyone_signs_in"
   },
   "route GET /api/sdui/slots/{}": {
-    "planned": "SDUI: a module's settings pages in the places of the Settings screen",
-    "by": "RT4-015"
+    "covered-by": "data source server.settingsPlace; wms-http tests/module_pages.rs a_modules_pages_go_in_the_places_of_the_settings"
   },
   "route GET /api/sdui/topshelf": {
     "covered-by": "getTopShelf + crates/wms-http/tests/screens.rs the_top_shelf_has_what_the_person_is_in_the_middle_of"

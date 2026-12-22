@@ -91,7 +91,9 @@ fn whose(v: &Viewer, scope: ModuleSettingsScope) -> Result<Option<i64>, Problem>
 
 impl App {
     pub(super) async fn views(&self, caller: &Caller) -> Outcome<ViewList> {
-        let all = self.running_modules()?.views(&person(caller.viewer()?)).await.map_err(trouble)?;
+        let viewer = caller.viewer()?;
+        let mut all = self.running_modules()?.views(&person(viewer)).await.map_err(trouble)?;
+        all.retain(|m| !wms_screens::kept_from_module(viewer, &m.manifest.categories));
         Ok(ViewList { modules: all.into_iter().map(module_views).collect() }.into())
     }
 
@@ -114,14 +116,15 @@ impl App {
                 return Err(Problem::new(StatusCode::SERVICE_UNAVAILABLE, "no_pictures", title).detail(words));
             }
         };
-        let made = self.running_modules()?.sign_view(module, view, v.session, &person(v), &what).map_err(said)?;
+        let made = self.modules_for(v, module)?.sign_view(module, view, v.session, &person(v), &what).map_err(said)?;
         let url = Secret::new(format!("{BASE_PATH}/modules/{module}{}", made.path));
         Ok(SignedAddress { url, expires_at: made.expires.to_string() }.into())
     }
 
     pub(super) async fn module_sheet(&self, c: &Caller, id: &str, of: ModuleSettingsScope) -> Outcome<ModuleSettings> {
-        let account = whose(c.viewer()?, of)?;
-        Ok(sheet(self.running_modules()?.sheet(id, account).await.map_err(said)?)?.into())
+        let viewer = c.viewer()?;
+        let account = whose(viewer, of)?;
+        Ok(sheet(self.modules_for(viewer, id)?.sheet(id, account).await.map_err(said)?)?.into())
     }
 
     pub(super) async fn change_module_sheet(
@@ -131,13 +134,14 @@ impl App {
         of: ModuleSettingsScope,
         change: ModuleSettingsChange,
     ) -> Outcome<ModuleSettings> {
-        let account = whose(caller.viewer()?, of)?;
+        let viewer = caller.viewer()?;
+        let account = whose(viewer, of)?;
         if serde_json::to_vec(&change.values).map_err(|e| Problem::internal(&e))?.len() > MOST_SETTINGS {
             let title = "The settings are too large";
             return Err(Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", title));
         }
         let values = change.values.into_iter().collect();
-        Ok(sheet(self.running_modules()?.change_sheet(id, account, values).await.map_err(said)?)?.into())
+        Ok(sheet(self.modules_for(viewer, id)?.change_sheet(id, account, values).await.map_err(said)?)?.into())
     }
 
     /// Who an address was made for, as they are now.
@@ -159,7 +163,7 @@ impl App {
         if pass.what != Use::Files || pass.view != view {
             return Err(Problem::forbidden());
         }
-        self.holder(&pass).await?;
+        self.modules_for(&self.holder(&pass).await?, module)?;
         let (folder, images) = modules.view_folder(module, view).map_err(said)?;
         let file = if file.is_empty() { "index.html" } else { file };
         let name = plain(file).ok_or_else(Problem::not_found)?;
@@ -195,6 +199,7 @@ impl App {
             return Err(Problem::forbidden());
         }
         let viewer = self.holder(&pass).await?;
+        self.modules_for(&viewer, module)?;
         if matches!(pass.what, Use::Media(_)) {
             if parts.method != http::Method::GET {
                 return Err(Problem::not_found());

@@ -39,7 +39,7 @@ use wms_core::{Core, Viewer};
 pub use ask::Ask;
 pub use looks::{InForce, LookChoice};
 pub use module_settings::{Settings, Sheet, SheetPage, read_back};
-pub use modules::{Brought, Modules, SetupStep};
+pub use modules::{Brought, Modules, SetupStep, kept_from_module};
 pub use store::{Listed, Listing, PageFrom, Stored, storable};
 pub use themes::{MOST_OWN_THEMES, NameWarning, ThemeFile, ThemeInfo, name_warnings};
 pub use ws::{Facet, Item, SourceError, SourceRequest, SourceResult};
@@ -573,7 +573,7 @@ impl Screens {
     /// The menu, the stored one or the built-in one, rendered for this person: its JSON and its entity tag.
     async fn render_menu(&self, ask: Ask, nav: Option<ws::Navigation>) -> Result<(Value, String), Error> {
         let nav = nav.unwrap_or_else(|| ws::Navigation::clone(&ws::catalogue::catalogue().stock_navigation));
-        let ui = self.ui().await?;
+        let ui = self.ui_for(&ask.viewer).await?;
         let nav = modules::with_entries(nav, &ui);
         let named: Vec<String> = nav.items.iter().filter(|i| !i.page.is_empty()).map(|i| i.page.clone()).collect();
         let own: Vec<ws::Page> = read_pages(self.0.core.published_named(named).await?);
@@ -620,7 +620,7 @@ impl Screens {
     ) -> Result<Setup, Error> {
         let personal = self.arranged(ask, id).await?;
         let looks = self.in_force(&ask.viewer, &ask.form_factor).await?;
-        let ui = self.ui().await?;
+        let ui = self.ui_for(&ask.viewer).await?;
         let mut scopes = self.scopes(&ask.viewer, &looks).await?;
         // A module's own colours, where nobody chose others.
         for (module, colours) in ui.scopes() {
@@ -650,6 +650,7 @@ impl Screens {
                 sources: &inner.sources,
                 modules: inner.modules.get().map(AsRef::as_ref),
                 settings: inner.settings.get().map(AsRef::as_ref),
+                ui: &setup.ui.set,
                 titles: inner.titles.as_deref(),
                 libraries: &libraries,
             };
@@ -718,7 +719,7 @@ impl Screens {
             return Ok((page, vars, "builtin"));
         }
         let stock = &ws::catalogue::catalogue().stock_pages;
-        let ui = self.ui().await?;
+        let ui = self.ui_for(&ask.viewer).await?;
         // Modules bring pages of their own, and pages for the kinds of library and title they are about.
         let brought: Vec<ws::Page> = ui.pages().filter(|p| !stock.iter().any(|s| s.id == p.id)).cloned().collect();
         let theirs = &brought;

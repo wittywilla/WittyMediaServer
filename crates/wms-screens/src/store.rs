@@ -264,15 +264,32 @@ impl Screens {
         Ok(count)
     }
 
-    /// The presets the page editor offers, as the catalogue has them.
-    pub fn presets(&self) -> Value {
-        serde_json::to_value(&ws::catalogue::catalogue().presets).unwrap_or(Value::Null)
+    /// The catalogue for editors: WittyScreens' own with what the modules that are on add to it, and under `modules`
+    /// what each of them brings, so an editor can say where a page, a row or a menu entry comes from.
+    pub async fn catalogue(&self) -> Result<Value, Error> {
+        let ui = self.ui().await?;
+        let inner = self.0.clone();
+        let make = move || -> Result<Value, serde_json::Error> {
+            let mut all = serde_json::to_value(ui.catalogue())?;
+            let brought = inner.modules.get().map(|m| m.brought()).unwrap_or_default();
+            let modules: Vec<ws::ModuleUi> = brought.into_iter().flat_map(|b| b.screens).collect();
+            all["modules"] = serde_json::to_value(modules)?;
+            Ok(all)
+        };
+        tokio::task::spawn_blocking(make).await.map_err(failed)?.map_err(failed)
+    }
+
+    /// The presets the page editor offers: the catalogue's, then the modules'.
+    pub async fn presets(&self) -> Result<Vec<ws::catalogue::Preset>, Error> {
+        let mut all = ws::catalogue::catalogue().presets.to_vec();
+        all.extend(self.ui().await?.presets());
+        Ok(all)
     }
 
     /// Applies a preset to a page: a page preset replaces it, a section preset is added at its end. Kept as the draft,
     /// or with `publish` for everyone. Gives the version's number.
     pub async fn apply_preset(&self, viewer: &Viewer, preset: &str, page: &str, publish: bool) -> Result<i64, Error> {
-        let preset = ws::catalogue::catalogue().presets.iter().find(|p| p.id == preset).ok_or(Error::NotFound)?;
+        let preset = self.presets().await?.into_iter().find(|p| p.id == preset).ok_or(Error::NotFound)?;
         let made = match (&preset.page, &preset.section) {
             (Some(p), _) => ws::Page { id: page.to_owned(), ..p.clone() },
             (None, Some(section)) => {

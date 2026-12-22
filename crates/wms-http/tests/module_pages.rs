@@ -14,7 +14,7 @@ use std::{collections::BTreeMap, io::Write, path::Path};
 use support::{IntoSecret, PASSWORD, Server};
 use witty::{Answer, Cx, Module, Problem};
 use witty_api::module::{CommandRequest, SourceAnswer, SourceRequest};
-use witty_client_api::types::{NewAccount, Role};
+use witty_client_api::types::{LimitFeature, Limits, NewAccount, Role};
 
 const WEB: &str =
     r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
@@ -63,7 +63,7 @@ async fn child() {
 /// The module's package at a version, signed with the same key each time.
 fn package(dir: &Path, version: &str, step: u32) -> std::path::PathBuf {
     let manifest = json!({"id": "echo", "name": "Echo", "version": version, "publisher": "someone", "license": "MIT",
-        "status": "stable", "summary": "Says hello.", "api": "7", "server": ">=0.10.0-alpha", "routes": "api.json",
+        "status": "stable", "categories": ["games"], "summary": "Says hello.", "api": "7", "server": ">=0.10.0-alpha", "routes": "api.json",
         "processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}}}, "permissions": [],
         "settings": "settings.json", "ui": {"documents": ["screens.json"]},
         "extends": {"setup": [{"id": "first", "label": "Echoes", "run": {"page": "echo-setup"}, "version": step,
@@ -82,14 +82,19 @@ fn package(dir: &Path, version: &str, step: u32) -> std::path::PathBuf {
         "sources": [{"type": "echo.rows", "label": "Rows", "yields": ["view"], "cardStyle": "tile", "paged": true},
             {"type": "echo.kept", "label": "Kept", "yields": ["view"], "cardStyle": "tile"}],
         "commands": [{"op": "echo:add", "label": "Add"}],
+        "presets": [{"id": "echo-new", "label": "New echoes", "section": list("fresh", json!({"type": "echo.rows"}))}],
         "navigation": [{"id": "echo", "label": "Echoes", "icon": "tv", "type": "page", "page": "echo",
             "placement": {"web": "primary"}}],
         "pages": [
             {"id": "echo", "kind": "custom", "title": "Echoes", "sections": [
                 list("rows", json!({"type": "echo.rows", "word": "hi"})), list("kept", json!({"type": "echo.kept"})),
+                list("places", json!({"type": "server.settingsPlace", "place": "you.games"})),
+                list("profiles", json!({"type": "server.settingsPlace", "place": "people.profile", "item": "7"})),
                 button("add", "echo:add", json!({"n": 4})),
                 save("server", "echo", "server", json!({"port": 81})),
                 save("mine", "echo", "profile", json!({"theme": "dark"}))]},
+            {"id": "echo-own", "kind": "custom", "title": "Your echoes", "slot": "you.games", "sections": []},
+            {"id": "echo-limits", "kind": "custom", "title": "Echo limits", "slot": "people.profile", "sections": []},
             {"id": "echo-setup", "kind": "custom", "title": "Set up", "sections": [
                 button("finish", "setup.done", json!({"module": "echo", "step": "first"}))]}]});
     let api = json!({"openapi": "3.1.0", "info": {"title": "T", "version": "1"}, "paths": {}});
@@ -117,6 +122,11 @@ fn package(dir: &Path, version: &str, step: u32) -> std::path::PathBuf {
     }
     witty_engine::pack::sign(&file, &key).unwrap();
     file
+}
+
+/// Who installs it.
+fn by() -> wms_modules::Actor {
+    wms_modules::Actor::default()
 }
 
 /// One person's app.
@@ -155,8 +165,8 @@ async fn started() -> (Server, tempfile::TempDir) {
         NewAccount { name: "sam".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
     owner.create_account(&sam).await.unwrap();
     let dir = tempfile::tempdir().unwrap();
-    server.modules.install(&package(dir.path(), "1.0.0", 1)).await.unwrap();
-    server.modules.set("echo", true, vec![]).await.unwrap();
+    server.modules.install(&package(dir.path(), "1.0.0", 1), &by()).await.unwrap();
+    server.modules.set("echo", true, vec![], &by()).await.unwrap();
     (server, dir)
 }
 
@@ -203,7 +213,7 @@ async fn a_module_draws_its_page_and_answers_its_command_while_it_is_on() {
     assert!(shown.contains("Row 0 for sam") && !shown.contains("port 80"), "{page}");
 
     // Turned off, everything it brought is gone at once.
-    server.modules.set("echo", false, vec![]).await.unwrap();
+    server.modules.set("echo", false, vec![], &by()).await.unwrap();
     assert_eq!(sam.page("echo").await.0, 404);
     let (_, menu) = sam.ask("/api/v2/menu", WEB).await;
     assert!(!menu.to_string().contains("Echoes"), "{menu}");
@@ -260,8 +270,8 @@ async fn a_modules_setup_step_is_on_home_until_it_is_done_or_put_off() {
     assert!(!owner.page("home").await.1.to_string().contains(notice));
 
     // A version that raises the step has it shown again, until its own page says it is done.
-    server.modules.install(&package(dir.path(), "1.1.0", 2)).await.unwrap();
-    server.modules.set("echo", true, vec![]).await.unwrap();
+    server.modules.install(&package(dir.path(), "1.1.0", 2), &by()).await.unwrap();
+    server.modules.set("echo", true, vec![], &by()).await.unwrap();
     assert!(owner.page("home").await.1.to_string().contains(notice));
     // Someone else gets the page, but the step isn't theirs to finish.
     assert_eq!(sam.page("echo-setup").await.0, 200);
@@ -303,6 +313,72 @@ async fn a_modules_settings_have_a_page_the_server_draws() {
     assert_eq!(sam.press(screen, "settings.save", save("echo", "server", json!({"port": "82"}))).await.0, 403);
     assert_eq!(owner.press(screen, "settings.save", save("other", "server", json!({"port": "82"}))).await.0, 403);
 
-    server.modules.set("echo", false, vec![]).await.unwrap();
+    server.modules.set("echo", false, vec![], &by()).await.unwrap();
     assert_eq!(owner.page("module-settings%2Fecho").await.0, 404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_profile_kept_from_games_is_kept_from_the_modules_for_them() {
+    let (server, _dir) = started().await;
+    let sam = App::of(&server, "sam").await;
+    let menu = async || sam.ask("/api/v2/menu", WEB).await.1.to_string();
+    let token = sam.auth.trim_start_matches("Bearer ").to_owned();
+    let get = async |path: &str| server.raw("GET", path, Some(&token), None).await.0.as_u16();
+    let storage = "/api/v2/modules/echo/storage";
+    assert!(menu().await.contains("Echoes"));
+    assert_eq!((sam.page("echo").await.0, get(storage).await), (200, 200));
+
+    let id = server.sign_in("sam").await.get_me().await.unwrap().id;
+    let limits = Limits { off: Some(vec![LimitFeature::Games]), ..Limits::default() };
+    server.sign_in("owner").await.set_limits(&id, &limits).await.unwrap();
+    assert!(!menu().await.contains("Echoes"));
+    for page in ["echo", "module-settings%2Fecho"] {
+        assert_eq!(sam.page(page).await.0, 404, "{page}");
+    }
+    assert!(!sam.page("module-settings").await.1.to_string().contains("echo"));
+    for path in [storage, "/api/v2/modules/echo/settings?scope=person", "/api/v2/modules/echo/anything"] {
+        assert_eq!(get(path).await, 404, "{path}");
+    }
+    // The others still have it.
+    assert_eq!(App::of(&server, "owner").await.page("echo").await.0, 200);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_modules_pages_go_in_the_places_of_the_settings() {
+    let (server, _dir) = started().await;
+    let (_, page) = App::of(&server, "owner").await.page("echo").await;
+    let text = page.to_string();
+    assert!(text.contains("/page/echo-own") && text.contains("/page/echo-limits?item=7"), "{text}");
+    // Only administrators have what is about other profiles.
+    let text = App::of(&server, "sam").await.page("echo").await.1.to_string();
+    assert!(text.contains("/page/echo-own") && !text.contains("echo-limits"), "{text}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_page_editor_offers_what_modules_bring() {
+    let (server, _dir) = started().await;
+    let owner = server.token("owner").await;
+    let get = async |path: &str| {
+        let (status, _, text) = server.raw("GET", path, Some(owner.expose()), None).await;
+        assert_eq!(status, 200, "{path}: {text}");
+        serde_json::from_str::<Value>(&text).unwrap()
+    };
+    let has = |list: &Value, key: &str, wanted: &str| list.as_array().unwrap().iter().any(|v| v[key] == wanted);
+    let all = get("/api/v2/admin/screen-catalogue").await;
+    assert!(has(&all["sources"], "type", "echo.rows") && has(&all["commands"], "op", "echo:add"));
+    let echo = all["modules"].as_array().unwrap().iter().find(|m| m["module"] == "echo").unwrap();
+    assert!(has(&echo["pages"], "id", "echo") && has(&echo["navigation"], "id", "echo"), "{echo}");
+    assert!(has(&get("/api/v2/admin/screen-presets").await["presets"], "id", "echo-new"));
+
+    // The module's preset goes on a page as the catalogue's do.
+    let body = json!({"page": "home", "publish": true}).to_string();
+    let path = "/api/v2/admin/screen-presets/echo-new/apply";
+    let (status, _, text) = server.raw("POST", path, Some(owner.expose()), Some(("application/json", &body))).await;
+    assert_eq!(status, 200, "{text}");
+    let home = App::of(&server, "owner").await.page("home").await.1.to_string();
+    assert!(home.contains("fresh"), "{home}");
+
+    server.modules.set("echo", false, vec![], &by()).await.unwrap();
+    let all = get("/api/v2/admin/screen-catalogue").await;
+    assert_eq!((&all["modules"], has(&all["sources"], "type", "echo.rows")), (&json!([]), false));
 }

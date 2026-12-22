@@ -43,14 +43,19 @@ impl ModulesApi for App {
     }
 
     async fn list_module_storage(&self, caller: Caller, module_id: String) -> Outcome<StorageKeys> {
-        let account = caller.viewer()?.account.id;
-        let (keys, bytes) = self.running_modules()?.kept_keys(&module_id, account).await.map_err(said)?;
+        let viewer = caller.viewer()?;
+        let (keys, bytes) =
+            self.modules_for(viewer, &module_id)?.kept_keys(&module_id, viewer.account.id).await.map_err(said)?;
         Ok(StorageKeys { keys, bytes }.into())
     }
 
     async fn get_module_storage(&self, caller: Caller, module_id: String, key: String) -> Outcome<StorageValue> {
-        let account = caller.viewer()?.account.id;
-        let json = self.running_modules()?.kept_value(&module_id, account, &key).await.map_err(said)?;
+        let viewer = caller.viewer()?;
+        let json = self
+            .modules_for(viewer, &module_id)?
+            .kept_value(&module_id, viewer.account.id, &key)
+            .await
+            .map_err(said)?;
         Ok(StorageValue { json }.into())
     }
 
@@ -61,14 +66,17 @@ impl ModulesApi for App {
         key: String,
         body: StorageValue,
     ) -> Outcome<()> {
-        let account = caller.viewer()?.account.id;
-        self.running_modules()?.keep_value(&module_id, account, &key, &body.json).await.map_err(said)?;
+        let viewer = caller.viewer()?;
+        self.modules_for(viewer, &module_id)?
+            .keep_value(&module_id, viewer.account.id, &key, &body.json)
+            .await
+            .map_err(said)?;
         Ok(().into())
     }
 
     async fn remove_module_storage(&self, caller: Caller, module_id: String, key: String) -> Outcome<()> {
-        let account = caller.viewer()?.account.id;
-        self.running_modules()?.drop_value(&module_id, account, &key).await.map_err(said)?;
+        let viewer = caller.viewer()?;
+        self.modules_for(viewer, &module_id)?.drop_value(&module_id, viewer.account.id, &key).await.map_err(said)?;
         Ok(().into())
     }
 
@@ -168,7 +176,11 @@ impl App {
             let mut request = Request::from_parts(parts, body);
             *request.uri_mut() = uri;
             let session = caller.viewer.as_ref().map(|v| v.session);
-            self.running_modules()?.request(&id, person, session, request).await.map_err(said)
+            let modules = match &caller.viewer {
+                Some(v) => self.modules_for(v, &id)?,
+                None => self.running_modules()?,
+            };
+            modules.request(&id, person, session, request).await.map_err(said)
         };
         answer.await.unwrap_or_else(IntoResponse::into_response)
     }

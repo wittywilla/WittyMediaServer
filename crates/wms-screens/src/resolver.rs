@@ -19,6 +19,7 @@ pub(crate) struct Bridge<'a> {
     pub sources: &'a HashMap<&'static str, Arc<dyn Source>>,
     pub modules: Option<&'a dyn Modules>,
     pub settings: Option<&'a dyn Settings>,
+    pub ui: &'a ws::ModuleSet,
     pub titles: Option<&'a dyn Titles>,
     pub libraries: &'a [Library],
 }
@@ -33,6 +34,9 @@ impl ws::Resolver for Bridge<'_> {
         let kind = req.source.get("type").and_then(serde_json::Value::as_str).unwrap_or_default();
         if let Some(settings) = self.settings.filter(|_| kind == module_settings::SOURCE) {
             return self.handle.block_on(module_settings::items(settings, self.ask, &req.source));
+        }
+        if kind == module_settings::PLACE {
+            return module_settings::placed(self.ui, self.ask, &req.source);
         }
         let Some(source) = self.sources.get(kind) else {
             // `<module>.<name>` is a module's; the server's own areas registered theirs.

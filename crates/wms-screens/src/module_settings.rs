@@ -18,6 +18,9 @@ use crate::{Ask, BoxFuture, Error, SERVER, Screens};
 pub(crate) const PREFIX: &str = "module-settings";
 /// The data source of the rows.
 pub(crate) const SOURCE: &str = "server.moduleSettings";
+/// The data source of the pages modules put in one place of the settings: `place` is `you.games` or `people.profile`,
+/// and `item` the profile the second is about.
+pub(crate) const PLACE: &str = "server.settingsPlace";
 /// The longest text a setting's field takes, when its schema doesn't say.
 const LONGEST: i64 = 2000;
 
@@ -47,8 +50,8 @@ pub struct SheetPage {
 
 /// What the pages need to know of the installed modules' settings.
 pub trait Settings: Send + Sync {
-    /// The modules that are on: each one's id and name.
-    fn named(&self) -> Vec<(String, String)>;
+    /// The modules that are on and that the asker isn't kept from: each one's id and name.
+    fn named(&self, ask: &Ask) -> Vec<(String, String)>;
     /// A module's settings, the asker's `own` or the server's.
     fn sheet<'a>(&'a self, ask: &'a Ask, module: &'a str, own: bool) -> BoxFuture<'a, Result<Sheet, String>>;
 }
@@ -56,7 +59,8 @@ pub trait Settings: Send + Sync {
 /// The data source, declared as the server's areas declare theirs.
 pub(crate) fn declaration() -> ws::ModuleUi {
     let ui = json!({"sdui": ws::VERSION, "module": SERVER, "sources": [
-        {"type": SOURCE, "label": "A module's settings", "yields": ["view"], "cardStyle": "tile"}]});
+        {"type": SOURCE, "label": "A module's settings", "yields": ["view"], "cardStyle": "tile"},
+        {"type": PLACE, "label": "Pages of modules in the settings", "yields": ["view"], "cardStyle": "tile"}]});
     serde_json::from_value(ui).unwrap_or_default()
 }
 
@@ -304,7 +308,7 @@ impl Screens {
 
     /// A page of a module's settings, or the list of them.
     pub(crate) async fn settings_page(&self, ask: &Ask, id: &str) -> Result<Option<ws::Page>, Error> {
-        let named = self.0.settings.get().map(|s| s.named()).unwrap_or_default();
+        let named = self.0.settings.get().map(|s| s.named(ask)).unwrap_or_default();
         if id == PREFIX {
             let mut links = Vec::new();
             for (module, name) in named {
@@ -394,7 +398,7 @@ pub(crate) async fn items(
         return Err(ws::SourceError::NotFound);
     }
     let module = source.text("module");
-    if !settings.named().iter().any(|(id, _)| id == module) {
+    if !settings.named(ask).iter().any(|(id, _)| id == module) {
         return Err(ws::SourceError::NotFound);
     }
     let sheet = settings.sheet(ask, module, own).await.map_err(ws::SourceError::Failed)?;
@@ -402,7 +406,30 @@ pub(crate) async fn items(
     Ok(ws::SourceResult { total: items.len(), items, ..ws::SourceResult::default() })
 }
 
+/// Answers [`PLACE`]: a place only administrators see is empty for anyone else.
+pub(crate) fn placed(
+    ui: &ws::ModuleSet,
+    ask: &Ask,
+    source: &Map<String, Value>,
+) -> Result<ws::SourceResult, ws::SourceError> {
+    let place = source.text("place");
+    let (_, admin) = ws::SETTINGS_SLOTS.iter().find(|(name, _)| *name == place).ok_or(ws::SourceError::NotFound)?;
+    let about = Some(source.text("item")).filter(|i| !i.is_empty()).map_or(String::new(), |i| format!("?item={i}"));
+    let row = |p: &ws::Page| ws::Item {
+        id: p.id.clone(),
+        kind: "view".into(),
+        title: p.title.clone(),
+        icon: p.icon.clone(),
+        action: Some(ws::Action::navigate(format!("/page/{}{about}", p.id))),
+        ..ws::Item::default()
+    };
+    let may = !admin || ask.viewer.is_admin();
+    let items: Vec<ws::Item> = ui.pages().filter(|p| may && p.slot == place).map(row).collect();
+    Ok(ws::SourceResult { total: items.len(), items, ..ws::SourceResult::default() })
+}
+
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

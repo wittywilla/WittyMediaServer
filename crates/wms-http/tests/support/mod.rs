@@ -33,8 +33,6 @@ pub struct Server {
     pub data: std::path::PathBuf,
     /// The server's database.
     pub db: Db,
-    /// The installed modules.
-    pub modules: wms_modules::Modules,
     _folder: TempDir,
 }
 

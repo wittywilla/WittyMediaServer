@@ -11,7 +11,7 @@
 // path's own, and is checked against the sound-first clip's in the summary).
 //
 //   WMS_URL=… WMS_TOKEN=… node scripts/test-avstart.mjs <item id>...
-import { launch } from './cdp.mjs'
+import { keepSignIn, launch } from './cdp.mjs'
 
 const url = process.env.WMS_URL
 const token = process.env.WMS_TOKEN
@@ -110,7 +110,7 @@ async function measure(id) {
       const seekTo = start.startsWith('seek:') ? Number(start.slice(5)) : null
       // One tab, navigated from film to film: leaving a page stops its film, and its stream on the server.
       await p.go(url + '/')
-      await p.eval(`localStorage.setItem('wms.token', ${JSON.stringify(token)}), true`)
+      await keepSignIn(p, token)
       await p.go(`${url}/play/${id}${seekTo == null && Number(start) > 0 ? `?start=${start}` : ''}`)
       await p.until(`document.querySelector('video') && document.querySelector('video').readyState >= 1`, 60000, 'the video to open').catch(async (e) => { throw new Error(e.message + '; the page says: ' + (await p.eval('document.body.innerText.slice(0, 160)'))) })
       await p.eval(METER)

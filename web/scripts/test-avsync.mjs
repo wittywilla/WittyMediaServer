@@ -11,7 +11,7 @@
 // (avmeter.mjs fastOffset). A player that let the sound drift or jump at a speed change shows at once.
 //
 //   WMS_URL=http://127.0.0.1:19811 WMS_TOKEN=… node scripts/test-avsync.mjs <item id>...
-import { launch } from './cdp.mjs'
+import { keepSignIn, launch } from './cdp.mjs'
 import { fastOffset, median, METER } from './avmeter.mjs'
 
 const url = process.env.WMS_URL
@@ -34,7 +34,7 @@ const BACK_SECONDS = Number(process.env.AVSYNC_BACK_SECONDS || 20)
 try {
   for (const id of items) {
     const p = await browser.open(url + '/')
-    await p.eval(`localStorage.setItem('wms.token', ${JSON.stringify(token)}), true`)
+    await keepSignIn(p, token)
     await p.go(`${url}/play/${id}`)
     await p.until(`document.querySelector('video') && document.querySelector('video').readyState >= 2`, 60000, 'the video to start')
     await p.eval(METER)

@@ -8,8 +8,8 @@ import { Field, Input, Select, Switch, Textarea } from '../../ui/Field'
 import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import {
-  createAccount, deleteAccount, getLimits, getScreenTime, giveExtraTime, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, resetTwoFactor, setLimits, updateAccount,
-  type Account, type LimitFeature, type Limits, type Picture, type Role,
+  createAccount, deleteAccount, getLimits, getRatings, getScreenTime, giveExtraTime, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, resetTwoFactor, setLimits, updateAccount,
+  type Account, type LimitFeature, type Limits, type Picture, type RatingGuide, type Role,
 } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useFormState, useReload } from '../forms'
@@ -320,6 +320,8 @@ function LimitsDialog({ account, close }: Close & { account: Account }) {
   const { http } = useSession()
   const loaded = useReload(() => getLimits(http, account.id))
   const libraries = useReload(() => listLibraries(http))
+  // Only explains the ages, so the page does without when it can't be read.
+  const ratings = useReload(() => getRatings(http))
   const name = account.displayName || account.name
   const ready = loaded.value && libraries.value
   return (
@@ -327,12 +329,12 @@ function LimitsDialog({ account, close }: Close & { account: Account }) {
       {loaded.failed ? <LoadFailed what={t('Limits')} why={why(loaded.failed)} retry={loaded.reload} />
         : libraries.failed && !libraries.value ? <LoadFailed what={t('Your libraries')} why={why(libraries.failed)} retry={libraries.reload} />
         : !ready ? <Spinner />
-        : <LimitsForm account={account} base={loaded.value!} libraries={libraries.value!.libraries.map((l) => ({ id: l.id, name: l.name }))} close={close} />}
+        : <LimitsForm account={account} guide={ratings.value ?? undefined} base={loaded.value!} libraries={libraries.value!.libraries.map((l) => ({ id: l.id, name: l.name }))} close={close} />}
     </Dialog>
   )
 }
 
-function LimitsForm({ account, base, libraries, close }: Close & { account: Account; base: Limits; libraries: { id: string; name: string }[] }) {
+function LimitsForm({ account, guide, base, libraries, close }: Close & { account: Account; guide?: RatingGuide; base: Limits; libraries: { id: string; name: string }[] }) {
   const { http } = useSession()
   const [ages, setAges] = useState(ageOf(base.ages, false))
   // Songs have almost no rating, so a limit for music lets them through unless told not to.
@@ -391,8 +393,8 @@ function LimitsForm({ account, base, libraries, close }: Close & { account: Acco
   return (
     <form ref={f.form} className="ui-dialog-form" noValidate onSubmit={submit}>
       {group(t('Age rating'), <>
-        <AgeRows title={t('Limit by age rating')} desc={t('Hides titles rated for an older age.')} value={ages} set={setAges} />
-        {KINDS.map((k) => <AgeRows key={k.kind} title={tx(k.title)} desc={tx(k.text)} value={apart[k.kind]} set={(a) => setApart((was) => ({ ...was, [k.kind]: a }))} />)}
+        <AgeRows title={t('Limit by age rating')} desc={t('Hides titles rated for an older age.')} value={ages} set={setAges} guide={guide} kinds={['film', 'tv', 'game', 'book']} />
+        {KINDS.map((k) => <AgeRows key={k.kind} title={tx(k.title)} desc={tx(k.text)} value={apart[k.kind]} set={(a) => setApart((was) => ({ ...was, [k.kind]: a }))} guide={guide} kinds={[k.kind]} />)}
       </>)}
       {group(t('Libraries'), <>
         <Row label={t('Only some libraries')} desc={t('Off, every library can be opened. On, only the ones ticked, and none if none is.')}>

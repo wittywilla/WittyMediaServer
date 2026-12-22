@@ -2,6 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { Children, cloneElement, isValidElement, useId, type InputHTMLAttributes, type ReactElement, type ReactNode, type Ref, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { t } from '../i18n'
+import './switch.css'
 
 // Form fields. Field joins a label, a hint and an error to its control, so the
 // control is named and described for a screen reader without any ids by hand.

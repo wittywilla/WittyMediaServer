@@ -1154,13 +1154,18 @@ function TabsView({ view, depth }: { view: ViewOf<'Tabs' | 'CrossBar'>; depth: n
   // row (an echo for the eye; the row itself is what a screen reader reaches).
   const cross = view.type === 'CrossBar'
   const [peek, setPeek] = useState<{ title: string; sub: string; art: string } | null>(null)
-  const aim = (e: React.SyntheticEvent) => {
-    const row = (e.target as HTMLElement).closest?.('.sdui-row')
-    if (!row) return
-    const text = row.querySelector('.sdui-row-text')
-    setPeek({ title: text?.children[0]?.textContent || '', sub: text?.children[1]?.textContent || '', art: row.querySelector<HTMLImageElement>('.sdui-row-art img')?.currentSrc || '' })
+  const show = (row: Element) => {
+    const text = row.querySelector('.sdui-row-text'), art = row.querySelector<HTMLImageElement>('.sdui-row-art img')
+    setPeek({ title: text?.children[0]?.textContent || '', sub: text?.children[1]?.textContent || '', art: art?.currentSrc || art?.src || '' })
   }
+  const aim = (e: React.SyntheticEvent) => { const row = (e.target as HTMLElement).closest?.('.sdui-row'); if (row) show(row) }
   useEffect(() => { setPeek(null) }, [selected?.id])
+  // Until a row is pointed at or focused, the preview shows the first one: the column is never empty beside a full list.
+  useEffect(() => {
+    if (!cross || peek) return
+    const row = document.getElementById('sdui-panel-' + view.id)?.querySelector('.sdui-row')
+    if (row) show(row)
+  })
   if (!selected) return null
   const choose = (id: string) => { const t = tabs.find((x) => x.id === id); if (t && !page.inert) page.act(t.node.action, t) }
   const panel = 'sdui-panel-' + view.id

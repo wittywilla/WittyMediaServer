@@ -175,7 +175,8 @@ export function PageView({ doc, device, handlers, width, headTools, children }: 
     ...scopeStyle(doc.theme), ...scopeStyle(doc.root),
   } as CSSProperties
   // Opened inside Settings (pages/settings/open.ts), the page has Settings' head, as every Settings page does.
-  const head = title && (inSettings && !tv && PageHead ? <PageHead title={title} /> : <h1 className={tv || ownHeading ? 'sr-only' : 'sdui-page-title'}>{title}</h1>)
+  // A television's menu names the page, so its title is only read out; a library's page keeps its title in sight (its tools sit beside it).
+  const head = title && (inSettings && !tv && PageHead ? <PageHead title={title} /> : <h1 className={(tv && doc.page.kind !== 'library') || ownHeading ? 'sr-only' : 'sdui-page-title'}>{title}</h1>)
   return (
     <Ctx.Provider value={ctx}>
       <PressContext.Provider value={press}>

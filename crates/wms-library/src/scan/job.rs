@@ -1014,8 +1014,10 @@ impl Runner {
             // Part of a library isn't the library: the periodic scan still goes by the last whole one.
             self.write(move |tx| store::touch_last_scan(tx, library, at)).await?;
         }
+        // Posters chosen by older rules are looked at once more; what that leaves without one gets one below.
+        let rechosen = Box::pin(self.recheck_pictures()).await?;
         let ids_with_no_pictures = Box::pin(self.items_wanting_pictures()).await?;
-        if !ids_with_no_pictures.is_empty() {
+        if !ids_with_no_pictures.is_empty() || rechosen > 0 {
             self.inner.hooks.pictures(library, ids_with_no_pictures).await;
         }
         self.core().tell(Change::Items { library });
@@ -1274,6 +1276,20 @@ impl Runner {
             self.progress(|p| p.done = done);
         }
         Ok(())
+    }
+
+    /// The one re-check of local artwork after the rules for it changed. A failure is logged and left for the next
+    /// scan: it is no reason for this one to fail.
+    async fn recheck_pictures(&mut self) -> R<usize> {
+        self.point().await?;
+        let (library, id) = (self.inner.library.clone(), self.library);
+        let handle = Arc::clone(&self.handle);
+        let go_on = move || handle.ctl.stopped().is_none();
+        let done = self.raced(async move { library.recheck_art_for_new_rules(id, go_on).await }).await?;
+        Ok(done.unwrap_or_else(|error| {
+            tracing::warn!(library = id, %error, "local artwork couldn't be checked again");
+            0
+        }))
     }
 
     async fn items_wanting_pictures(&mut self) -> R<Vec<i64>> {

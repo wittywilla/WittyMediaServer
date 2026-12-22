@@ -1604,3 +1604,86 @@ async fn checking_local_artwork_again_makes_the_scans_choice_and_keeps_a_persons
     assert_eq!(posters[1], at("Kite (2012)/Kite (2012)-poster.png"));
     assert_eq!(w.library.recheck_local_art(1, |_, _| true).await.unwrap(), 0);
 }
+
+/// Makes what the "no poster" setting says after a scan, as the server does.
+struct Posters(Library, Sources);
+
+impl wms_library::ScanHooks for Posters {
+    async fn pictures(&self, library: i64, _items: Vec<i64>) {
+        self.0.make_posters(library, &self.1, None).await.unwrap();
+    }
+}
+
+fn picture(path: &Path, width: u32, height: u32) {
+    image::RgbaImage::from_pixel(width, height, image::Rgba([30, 30, 200, 255])).save(path).unwrap();
+}
+
+#[tokio::test]
+async fn the_next_scan_looks_again_at_posters_chosen_by_older_rules_once() {
+    let w = world().await;
+    let mut films = Vec::new();
+    // A sheet of stills saved as a poster, one the owner chose by hand, and a proper poster.
+    for (name, width, height) in [("Lamp (2011)", 48, 27), ("Kite (2012)", 48, 27), ("Moth (2013)", 8, 12)] {
+        let dir = w.media.join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::File::create(dir.join(format!("{name}.mkv"))).unwrap().set_len(6 << 20).unwrap();
+        picture(&dir.join("poster.png"), width, height);
+        films.push(dir.join("poster.png").to_string_lossy().into_owned());
+    }
+    let folders = vec![w.media.to_string_lossy().into_owned()];
+    let draft = wms_core::LibraryDraft { name: "Films".into(), kind: wms_core::LibraryKind::Movies, folders };
+    let library = w.core.create_library(draft).await.unwrap().id;
+    let (mut s, _) = sources(&w, FixtureFetch::new(), config());
+    s.settings.no_poster = wms_pictures::NoPoster::Title;
+    let hooks = Posters(w.library.clone(), s);
+    let scanner = wms_library::Scanner::new(w.library.clone(), hooks, wms_library::ScanConfig::default());
+    let scan = async || {
+        scanner.start(library, wms_library::ScanMode::Changes).await.unwrap();
+        for _ in 0..1500 {
+            if !scanner.running(library) {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!("the scan never ended");
+    };
+    let posters = async || {
+        w.db.read(|c| {
+            let sql = "SELECT p.source, p.location FROM item_pictures p JOIN items i ON i.id = p.item_id
+                       WHERE p.role = 'poster' ORDER BY i.title";
+            let mut q = c.prepare(sql)?;
+            let rows = q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+            Ok::<_, wms_library::Error>(rows.collect::<Result<Vec<_>, _>>()?)
+        })
+        .await
+        .unwrap()
+    };
+    scan().await;
+    // As an older build left it: the sheet kept as a poster, and nothing noted about the rules.
+    let older = async |sheet: String, chosen: String| {
+        w.db.write(move |tx| {
+            for (title, source, location) in [("Lamp", "beside", sheet), ("Kite", "you", chosen)] {
+                tx.execute(
+                    "INSERT OR REPLACE INTO item_pictures (item_id, role, source, location)
+                     SELECT id, 'poster', ?2, ?3 FROM items WHERE title = ?1",
+                    wms_db::rusqlite::params![title, source, location],
+                )?;
+            }
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap()
+    };
+    older(films[0].clone(), films[1].clone()).await;
+    w.db.write(|tx| Ok::<_, wms_library::Error>(tx.execute("DELETE FROM library_artwork_rules", [])?)).await.unwrap();
+    scan().await;
+    let now = posters().await;
+    // By title: Kite, Lamp, Moth.
+    assert_eq!(now[0], ("you".to_owned(), films[1].clone()), "a person's choice stays");
+    assert_eq!(now[1].0, "made", "the sheet gave way to what a title without a poster gets");
+    assert_eq!(now[2], ("beside".to_owned(), films[2].clone()), "a proper poster stays");
+    // Done once: what is stored after that is left alone.
+    older(films[0].clone(), films[1].clone()).await;
+    scan().await;
+    assert_eq!(posters().await[1], ("beside".to_owned(), films[0].clone()));
+}

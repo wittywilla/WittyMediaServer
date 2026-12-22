@@ -9,7 +9,7 @@ import { EmptyState } from '../ui/EmptyState'
 import { slot } from './host'
 import { IconInfo } from '../icons'
 import { type Device } from './device'
-import { focusMap, next as nextFocus, type Dir } from './focus'
+import { focusMap, next as nextFocus, timeAt, type Dir } from './focus'
 import { buildPage, cardGap, moreOf, sectionGap } from './model'
 import { Ctx, PressContext, px, type PageCtx, type PressCtx } from './render/context'
 import { scopeStyle, Sections } from './render/components'
@@ -280,6 +280,17 @@ function movePage(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTM
   const id = cur.closest('[data-sdui-focus]')?.getAttribute('data-sdui-focus')
   if (!id || map.stopOf[id] === undefined) return undefined
   const to = nextFocus(map, id, dir, left)
+  const here = map.stops[map.stopOf[id]]
+  if (here.kind === 'time') {
+    if (dir === 'up' || dir === 'down') left[here.id + '@'] = String(timeAt(here, id, left))
+    // Past the edge of a schedule its window of time moves on (render/TimeGrid.tsx), where the page lets it.
+    else if (to === null) {
+      const rtl = getComputedStyle(page).direction === 'rtl'
+      const row = here.times![here.members.indexOf(id)].row
+      byId(id)?.closest('.sdui-guide[data-shifts]')?.dispatchEvent(new CustomEvent('sdui-shift', { detail: { dir: (dir === 'right') !== rtl ? 'later' : 'earlier', row } }))
+      return true
+    }
+  }
   if (to === null) {
     if (dir === 'left') return menuBeside(page) ? undefined : true
     if (dir === 'right') return true

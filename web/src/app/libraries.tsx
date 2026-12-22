@@ -5,6 +5,7 @@ import { t, tn } from '../i18n'
 import { Button } from '../ui/Button'
 import { Field, Input, Select, Textarea } from '../ui/Field'
 import { LIMITS, type Library, type LibraryInput, type LibraryKind } from './api/client.generated'
+import { FolderPicker } from './FolderPicker'
 import { focusInvalid, wrongField } from './forms'
 import { kindName, LIBRARY_KINDS } from './roles'
 import { why } from './words'
@@ -28,6 +29,7 @@ export function LibraryForm({ library, onSave, onCancel }: { library?: Library; 
   const [problems, setProblems] = useState<Problems>({})
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
+  const [picking, setPicking] = useState(false)
   const form = useRef<HTMLFormElement>(null)
 
   const submit = async (e: FormEvent) => {
@@ -54,7 +56,7 @@ export function LibraryForm({ library, onSave, onCancel }: { library?: Library; 
     }
   }
 
-  return (
+  return (<>
     <form ref={form} className="ui-dialog-form" noValidate onSubmit={submit}>
       <Field label={t('Name')} required error={problems.name}>
         <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.LibraryInput.name.maxLength} autoComplete="off" />
@@ -65,13 +67,15 @@ export function LibraryForm({ library, onSave, onCancel }: { library?: Library; 
       <Field label={t('Folders')} required hint={t('The full path of each folder on the server’s computer, one on each line.')} error={problems.folders}>
         <Textarea value={folders} onChange={(e) => setFolders(e.target.value)} rows={4} spellCheck={false} autoCapitalize="off" autoComplete="off" />
       </Field>
+      <div><Button size="sm" onClick={() => setPicking(true)}>{t('Browse')}</Button></div>
       {failure && <div className="error" role="alert">{failure}</div>}
       <div className="actions app-actions">
         {onCancel && <Button variant="ghost" onClick={onCancel}>{t('Cancel')}</Button>}
         <Button type="submit" variant="primary" busy={busy}>{library ? t('Save') : t('Add a library')}</Button>
       </div>
     </form>
-  )
+    {picking && <FolderPicker onClose={() => setPicking(false)} onPick={(path) => { setFolders((was) => foldersOf(was + '\n' + path).join('\n')); setPicking(false) }} />}
+  </>)
 }
 
 /** The folders of a library, as the old app lists them. */

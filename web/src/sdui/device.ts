@@ -3,6 +3,14 @@
 // What this app says about the device with every SDUI request (docs/SDUI.md, "What a
 // client sends"), worked out from plain facts so it can be tested.
 
+/** The locale pages are asked for in: the app's language, in the way this device writes it where they agree (English as
+ * in en-GB, with its clock), so that a page's words and the app's own are in one language. */
+export function localeFor(app: string, device: readonly string[]): string {
+  if (!app) return device[0] || ''
+  if (app.includes('-')) return app
+  return device.find((l) => l.toLowerCase().split('-')[0] === app.toLowerCase()) || app
+}
+
 export type DeviceFacts = { width: number; height: number; tvMode: boolean; desktopShell: boolean; touch: boolean; pointer: boolean; reducedMotion: boolean; hdr: boolean; locale: string; uhd: boolean }
 
 export type Device = { platform: string; formFactor: string; deviceClass?: string; viewport?: string; capabilities: string[]; locale: string; views: string[]
@@ -31,7 +39,7 @@ export function describe(f: DeviceFacts, name = ''): Device {
 }
 
 // The part of the device a rendered page depends on: when it changes, ask again.
-export const deviceKey = (d: Device, width: number) => [d.platform, d.formFactor, d.deviceClass || '', d.formFactor === 'tv' ? '' : breakpoint(width), d.capabilities.includes('reducedMotion') ? 'rm' : '', d.views.join(',')].join('|')
+export const deviceKey = (d: Device, width: number) => [d.platform, d.formFactor, d.deviceClass || '', d.formFactor === 'tv' ? '' : breakpoint(width), d.capabilities.includes('reducedMotion') ? 'rm' : '', d.views.join(','), d.locale].join('|')
 
 export function query(d: Device, extra: Record<string, string | undefined> = {}): string {
   const q = new URLSearchParams()

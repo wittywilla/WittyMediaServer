@@ -16530,6 +16530,9 @@ pub struct ScreenParams {
     /// What is searched for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub q: Option<String>,
+    /// The rest of the page's address, by name: tab, sort, desc (1 or 0), search, at, season, a filter such as genre, and whatever a module's own page reads, each a text of at most 300 characters. One a page doesn't know is left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
 impl Validate for ScreenParams {

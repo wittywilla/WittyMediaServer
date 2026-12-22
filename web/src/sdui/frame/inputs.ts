@@ -59,10 +59,12 @@ export function themeJson(at: Element = document.documentElement): string {
 // How wide one line is, in the letters the page draws with: the frame asks nothing else (Frame's TextMeasure).
 // Inter is the app's own (styles.css); the frame waits for it, so that what fits on a bar is what the eye sees fit.
 let canvas: CanvasRenderingContext2D | null = null
-export function measure(text: string, size: number, weight: number): number {
+// A guide's own typefaces are asked for by family; the frame itself uses only Inter.
+export const FAMILIES: Record<string, string> = { narrow: '"Witty Narrow"', mono: '"Witty Mono"', serif: '"Witty Serif"' }
+export function measure(text: string, size: number, weight: number, family = 'body'): number {
   canvas ||= document.createElement('canvas').getContext('2d')
   if (!canvas) return text.length * size * 0.55
-  canvas.font = `${weight} ${size}px Inter`
+  canvas.font = `${weight} ${size}px ${FAMILIES[family] || 'Inter'}`
   return canvas.measureText(text).width
 }
 

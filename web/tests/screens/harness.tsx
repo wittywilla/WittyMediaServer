@@ -29,7 +29,6 @@ import { buildPage, moreOf, sideMargin } from '../../src/sdui/model'
 import type { Action, Document, Menu } from '../../src/sdui/screens'
 import { AudioProvider } from '../../src/audio/player'
 import { SduiHostProvider, setAddresses, type SduiHost } from '../../src/sdui/host'
-import { setCommandSpecs } from '../../src/sdui/routes'
 import { readPage } from './read'
 import { setWire, type Wire } from '../../src/sdui/client'
 import { currentDevice } from '../../src/sdui/useDevice'
@@ -44,6 +43,7 @@ import { currentPlace, setCorner } from '../../src/sdui/frame/corner'
 import type { Scene } from '../../src/sdui/frame/scene'
 import { readFrame } from './frame'
 import { lettersReady, measure } from '../../src/sdui/frame/inputs'
+import { frameCode } from '../../src/sdui/frame/code'
 import { useFrame } from '../../src/sdui/frame/useFrame'
 import { Route, Routes } from 'react-router-dom'
 import { PlayerHost } from '../../src/app/player/PlayerHost'
@@ -104,12 +104,6 @@ const deviceOf = (doc: Document): Device => {
   return { platform: 'web', formFactor: ff, locale: 'en', views: [], capabilities: ff === 'phone' || ff === 'tablet' ? ['touch'] : ['pointer', 'keyboard'] }
 }
 
-// A server lists the commands of the modules it has, and the golden cases use some. Each is known here, so that it can be pressed.
-const commandsIn = (v: unknown, out = new Set<string>()): Set<string> => {
-  if (v && typeof v === 'object') { const o = v as Record<string, unknown>; if (typeof o.op === 'string') out.add(o.op); Object.values(o).forEach((x) => commandsIn(x, out)) }
-  return out
-}
-
 const app = { libraries: [], user: null, brandName: '', brandColouring: 'auto', refreshLibraries: async () => {}, setUser: () => {} } as unknown as React.ContextType<typeof AppContext>
 // Nobody signed in, no libraries, nothing playing: a golden case draws the document alone.
 const host: SduiHost = { user: null, libraries: [], who: '', audio: { current: null, playing: false } }
@@ -118,12 +112,12 @@ const root = createRoot(document.getElementById('root')!)
 let n = 0
 
 async function sduiCase(doc: Document) {
+  await frameCode.load()
   const layout = buildPage(doc).layout
   const tv = layout.formFactor === 'tv'
   localStorage.clear()
   setWire(testWire)
   setTvMode(tv)
-  setCommandSpecs([...commandsIn(doc.root)].map((op) => ({ op, method: 'POST', path: '/api/v1/x' })))
   const handlers = {
     act: (a: Action | undefined) => { if (a) done.push(a) },
     more: () => {}, busy: () => false, failed: () => false, menu: () => {},
@@ -234,11 +228,24 @@ function DirectPage({ doc, device }: { doc: Document; device: Device }) {
   return <PageView doc={doc} device={device} handlers={handlers} />
 }
 
+// The markup of a page drawn twice is compared, not how it came to be: React's own ids (useId) count up over a session,
+// so they are named by the order they first appear in, and an attribute set in a later update stands after the others.
+function plain(html: string): string {
+  const box = document.createElement('template')
+  box.innerHTML = html
+  for (const el of box.content.querySelectorAll('*')) {
+    const all = [...el.attributes].sort((a, b) => (a.name < b.name ? -1 : 1))
+    for (const a of all) el.removeAttribute(a.name)
+    for (const a of all) el.setAttribute(a.name, a.value)
+  }
+  const seen = new Map<string, string>()
+  return box.innerHTML.replace(/_r_[0-9a-z]+_/g, (id) => { if (!seen.has(id)) seen.set(id, `_r${seen.size}_`); return seen.get(id)! })
+}
+
 async function sduiAppCase(doc: Document) {
   const layout = buildPage(doc).layout
   localStorage.clear()
   setTvMode(layout.formFactor === 'tv')
-  setCommandSpecs([...commandsIn(doc.root)].map((op) => ({ op, method: 'POST', path: '/api/v1/x' })))
   setWire(testWire)
   const device = currentDevice()
   const style = { padding: `0 ${sideMargin(layout)}px`, margin: 0, maxWidth: 'none' }
@@ -261,7 +268,7 @@ async function sduiAppCase(doc: Document) {
   await settle(() => !!document.querySelector('main') && !document.querySelector('main .spinner, main #fallback') && asked.length > 0 && markup().length > 0)
   const app = markup()
   appDoc = null
-  return { same: direct === app, direct, app, asked: asked.map((a) => ({ path: a.path, width: a.body.width, height: a.body.height })) }
+  return { same: plain(direct) === plain(app), direct: plain(direct), app: plain(app), asked: asked.map((a) => ({ path: a.path, width: a.body.width, height: a.body.height })) }
 }
 
 // sduiAppMenu: a menu with this shell drawn twice. Once straight, by useFrame and FrameView, and once by the app's
@@ -307,7 +314,7 @@ async function sduiAppMenu(shell: Shell, formFactor: string) {
   const app = frameMarkup()
   appMenu = null
   console.warn = warn
-  return { same: !!direct && direct === app, direct, app, asked: asked.map((a) => a.path), said }
+  return { same: !!direct && plain(direct) === plain(app), direct: plain(direct), app: plain(app), asked: asked.map((a) => a.path), said }
 }
 
 // A second of silence as a WAV file, made here: the player is tried with no real media, and never makes a sound
@@ -362,10 +369,17 @@ async function sduiPlay() {
   const first = posts()[0]?.body as { device?: { hls?: unknown; video?: unknown[] }; positionMs?: number } | undefined
   if (first && (typeof first.device?.hls !== 'boolean' || !Array.isArray(first.device?.video))) wrong.push(`the request to play had no device: ${JSON.stringify(first)}`)
   if (first && 'positionMs' in first) wrong.push('the request to play gave a place, where resume leaves it to the server')
-  if (!document.querySelector('.ap-full h1')?.textContent?.includes('Test film')) wrong.push('the title is not shown')
+  await until('the title is not shown', () => !!document.querySelector('.ap-full h1')?.textContent?.includes('Test film'))
   const media = document.querySelector<HTMLMediaElement>('.ap-video')
   if (media && !media.muted && !media.paused) wrong.push('the player made a sound')
   if (!document.querySelector('.ap-seek[aria-valuetext]')) wrong.push('the seek bar says nothing to a screen reader')
+  // A finger's double tap on the right third skips on, and says so; a single tap shows the controls (player/gestures.ts).
+  if (media) {
+    const box = media.getBoundingClientRect()
+    const tap = () => media.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', clientX: box.left + box.width * 0.9, clientY: box.top + box.height / 2 }))
+    tap(); tap()
+    await until('a double tap on the right of the picture did not say it skipped on', () => /Forward 10 seconds/.test(document.querySelector('.ap-skip')?.textContent || ''))
+  }
   // The sound track: from the settings panel, asked for again where it got to; the first playback stopped.
   press('.ap-top .ap-pill', 'Audio, subtitles and speed')
   await until('the settings panel did not open', () => !!document.querySelector('.ap-sheet[role="dialog"] [role="menuitemradio"]'))

@@ -106,3 +106,9 @@
 
 /* The player host's layer holds the one player: the player draws itself (full screen, or its own small bar in the corner), so the layer takes no room. */
 .player-host { display: contents; }
+
+/* Choosing a folder, and more time for today. */
+.app-picker-at { overflow-wrap: anywhere; }
+.app-picker { list-style: none; margin: var(--sp-3) 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+.app-picker .sm-row { width: 100%; }
+.app-times { display: flex; flex-wrap: wrap; gap: var(--sp-2); }

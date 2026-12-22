@@ -97,7 +97,7 @@ export function DockView({ view }: { view: ViewOf<'Dock'> }) {
       ) : <Dock label={view.label} actions={actions} data={drawn(view)} className="sdui-dock" sticky legend={legend ? <ServerKeyLegend {...drawn(legend)} entries={legend.node.props?.entries || []} /> : false} />}
       {open === 'sort' && sortField && (
         <Dialog title={t('Sort')} size="sm" onClose={() => setOpen('')}>
-          <Select aria-label={t('Sort')} value={sortField.value} options={said(sortField.options)} onChange={(e) => { page.setQuery({ sort: e.target.value === first ? '' : e.target.value }); setOpen('') }} />
+          <Select aria-label={t('Sort')} value={sortField.value} options={said(sortField.options)} onChange={(e) => { page.setQuery({ sort: e.target.value === first ? '' : e.target.value, desc: '' }); setOpen('') }} />
         </Dialog>
       )}
       {open === 'filter' && (

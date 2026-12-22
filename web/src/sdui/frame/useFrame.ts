@@ -9,17 +9,14 @@ import { brandParts, DEFAULT_NAME } from '../../brandName'
 import type { StyledPart } from '../../brandStyle'
 import type { Document, Menu } from '../screens'
 import { clockAt, followAddress, untilNextMinute, type FrameState } from './act'
-import { currentEntry, lettersReady, measure, themeJson, windowJson } from './inputs'
-import { makeLoader } from './load'
+import { frameCode, type Pkg } from './code'
+import { currentEntry, measure, windowJson } from './inputs'
+import { useThemeJson } from './useThemeJson'
 import { cornerClosed, cornerState, currentCorner, setCornerPlace, useCorner } from './corner'
 import { usePageDock } from '../regions'
 import type { Scene } from './scene'
 
-type Pkg = typeof import('./pkg/witty_screens.js')
 type Frame = InstanceType<Pkg['Frame']>
-
-// The frame's code, once: after the page has painted, so the page never waits for it.
-const frameCode = makeLoader<Pkg>(() => Promise.all([import('./pkg/witty_screens.js'), lettersReady()]).then(async ([pkg]) => { await pkg.default(); return pkg }))
 
 // Where the page sat last time, for this look and width. Frame::page answers it only once the frame's code is here,
 // so until then the first paint keeps the page where it was, and nothing jumps when the frame arrives.
@@ -68,23 +65,7 @@ export function useFrame(menu: Menu | null, doc: Document | undefined, at: { pat
     dir.observe(document.documentElement, { attributes: true, attributeFilter: ['dir'] })
     return () => { clearTimeout(t); window.removeEventListener('resize', again); queries.forEach((q) => q.removeEventListener('change', again)); dir.disconnect() }
   }, [])
-  // The theme: read again only when it can have changed: a theme's sheet is added, removed or has loaded (theme.ts
-  // applyTheme), the root's own colours or theme change (a custom theme, a module's tint), or light and dark swap.
-  const [theme, setTheme] = useState('')
-  useEffect(() => {
-    let t = 0
-    const again = () => { clearTimeout(t); t = window.setTimeout(() => setTheme(themeJson()), 50) }
-    again()
-    const sheets = new MutationObserver(again)
-    sheets.observe(document.head, { childList: true })
-    const root = new MutationObserver(again)
-    root.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-theme', 'data-module'] })
-    const loaded = (e: Event) => { if ((e.target as Element | null)?.matches?.('link[data-wms-theme]')) again() }
-    document.head.addEventListener('load', loaded, true)
-    const dark = matchMedia('(prefers-color-scheme: dark)')
-    dark.addEventListener('change', again)
-    return () => { clearTimeout(t); sheets.disconnect(); root.disconnect(); document.head.removeEventListener('load', loaded, true); dark.removeEventListener('change', again) }
-  }, [])
+  const theme = useThemeJson()
   const server = serverName(brand.name, brand.colouring, brand.parts, brand.mark || '')
 
   const menuJson = useMemo(() => (menu?.shell ? JSON.stringify(menu) : ''), [menu])

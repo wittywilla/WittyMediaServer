@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { lazy, Suspense, useEffect, useRef } from 'react'
-import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useRef, useSyncExternalStore } from 'react'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from '../ui/Toast'
 import { Failed } from './api/http'
 import { useChanges } from './events'
+import { onDialogs, openDialogs } from './views/open'
 import { useSession } from './session'
+import { forgetViews } from './views/catalog'
 import { ScreenRoute } from './screens/ScreenRoute'
 import { useHeadingFocus } from './ui/a11y'
 import { PlayerHost } from './player/PlayerHost'
@@ -15,9 +17,19 @@ import { why } from './words'
 const Settings = lazy(() => import('./settings/Settings'))
 const Switch = lazy(() => import('./Switch'))
 const DiscRoute = lazy(() => import('../player/disc/DiscRoute'))
+// The guides.
+const Help = lazy(() => import('./help/Help'))
+const UpdateBanner = lazy(() => import('./UpdateBanner').then((m) => ({ default: m.UpdateBanner })))
 const PlayRoute = lazy(() => import('./player/PlayRoute'))
 // The server's menu around every page; loaded after the app's first paint, so the renderer and the frame stay out of it.
 const ServerFrame = lazy(() => import('./screens/ServerFrame'))
+// Making a link to a title for someone without an account.
+const ShareRoute = lazy(() => import('./share/ShareRoute'))
+// A module's view (API 7): a game's player, a dialog that gives folders, a module's own page.
+const ViewRoute = lazy(() => import('./views/ViewRoute'))
+// A module's dialog views, over the page: loaded only once one opens.
+const ViewDialogs = lazy(() => import('./views/ViewDialogs').then((m) => ({ default: m.ViewDialogs })))
+const StreamRoute = lazy(() => import('./player/PlayRoute').then((m) => ({ default: m.StreamRoute })))
 
 /** The native screen signOut (/sign-out, the menu's stock Sign out): signs out once, then the sign-in page shows. */
 function SignOut({ out }: { out: () => Promise<void> }) {
@@ -28,15 +40,19 @@ function SignOut({ out }: { out: () => Promise<void> }) {
 
 /** The signed-in app: the server's menu (ServerFrame) around the page. */
 export default function Frame({ arrived }: { arrived: boolean }) {
-  const { me, signOut, refresh } = useSession()
+  const { http, me, signOut, refresh } = useSession()
   // A new name, or new colours for it, from this device or another.
   useChanges(['server'], () => void refresh())
+  // The modules' views are read again once a module changes.
+  useChanges(['module'], () => forgetViews(http))
   const here = useLocation().pathname
   const go = useNavigate()
+  const dialogs = useSyncExternalStore(onDialogs, openDialogs, openDialogs)
   // A page change moves focus to the new page's heading, as a full page load would start there.
   useHeadingFocus(here, arrived)
   if (!me) return null
-  const out = () => signOut().catch((e) => {
+  // Signed out, the address goes back to the start: at /sign-out, whoever signs in next would be signed out again.
+  const out = () => signOut().then(() => { if (here === '/sign-out') void go('/', { replace: true }) }).catch((e) => {
     // A child's account kept on this device: a parent switches it with the PIN.
     if (e instanceof Failed && e.code === 'parents_pin') go('/switch')
     else toast(why(e), { tone: 'danger' })
@@ -45,16 +61,24 @@ export default function Frame({ arrived }: { arrived: boolean }) {
     <Suspense fallback={<Spinner />}>
       <ServerFrame>
         <PlayerHost>
+          {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><UpdateBanner /></Suspense>}
           <Suspense fallback={<Spinner />}>
             <Routes>
               <Route path="settings/*" element={<Settings />} />
+              <Route path="legal" element={<Navigate to="/settings/legal" replace />} />
+              <Route path="help" element={<Help />} />
+              <Route path="help/:guide" element={<Help />} />
               <Route path="switch" element={<Switch />} />
               <Route path="sign-out" element={<SignOut out={out} />} />
               <Route path="play/disc/:module/:item" element={<DiscRoute />} />
               <Route path="play/:item" element={<PlayRoute />} />
+              <Route path="stream/:url" element={<StreamRoute />} />
+              <Route path="share/:items" element={<ShareRoute />} />
+              <Route path="views/:module/:view" element={<ViewRoute />} />
               <Route path="*" element={<ScreenRoute fallback={<NotFound />} />} />
             </Routes>
           </Suspense>
+          {dialogs.length > 0 && <Suspense fallback={null}><ViewDialogs /></Suspense>}
         </PlayerHost>
       </ServerFrame>
     </Suspense>

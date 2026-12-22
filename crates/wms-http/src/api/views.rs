@@ -18,7 +18,22 @@ fn words(filter: ViewFilter) -> Result<BTreeMap<String, String>, Problem> {
     let Value::Object(fields) = serde_json::to_value(filter).map_err(|e| Problem::internal(&e))? else {
         return Err(Problem::internal(&"a view's filter"));
     };
-    Ok(fields.into_iter().filter_map(|(k, v)| v.as_str().map(|v| (k, v.to_owned()))).collect())
+    let words: BTreeMap<String, String> =
+        fields.into_iter().filter_map(|(k, v)| v.as_str().map(|v| (k, v.to_owned()))).collect();
+    if let Some(sort) = words.get("sort").filter(|s| !s.is_empty())
+        && !offered_sort(sort)
+    {
+        return Err(Problem::new(http::StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+            .detail("That isn't an order titles can be sorted in.")
+            .field("/filter/sort"));
+    }
+    Ok(words)
+}
+
+/// Whether WittyScreens' FilterBar offers this order.
+fn offered_sort(sort: &str) -> bool {
+    let bar = witty_screens::catalogue::component("FilterBar");
+    bar.and_then(|c| c.prop("sorts")).is_some_and(|p| p.options.iter().any(|o| o.value == sort))
 }
 
 fn view(v: core::SavedView) -> Result<SavedView, Problem> {

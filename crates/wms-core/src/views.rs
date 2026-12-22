@@ -36,9 +36,6 @@ pub const VIEW_KEYS: [&str; 15] = [
     "desc",
 ];
 
-/// The orders a view can be sorted in.
-pub const VIEW_SORTS: [&str; 7] = ["title", "added", "released", "creator", "year", "rating", "shuffle"];
-
 /// A saved view.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SavedView {
@@ -97,7 +94,8 @@ fn checked(filter: BTreeMap<String, String>) -> Result<BTreeMap<String, String>,
         }
         let four_digits = || value.len() == 4 && value.bytes().all(|b| b.is_ascii_digit());
         let fine = match key.as_str() {
-            "sort" => VIEW_SORTS.contains(&value.as_str()),
+            // Which orders there are is the FilterBar's to say: the caller checks it against the SDK's list.
+            "sort" => value.len() <= 20 && value.bytes().all(|b| b.is_ascii_alphabetic()),
             "desc" => matches!(value.as_str(), "0" | "1"),
             "watched" => matches!(value.as_str(), "yes" | "no"),
             "reading" => matches!(value.as_str(), "reading" | "finished" | "unread"),

@@ -42,7 +42,9 @@ async fn account(server: &Server, admin: &str, name: &str, role: &str) -> (Strin
 }
 
 async fn library(server: &Server, admin: &str, name: &str) -> String {
-    let body = json!({"name": name, "kind": "movies", "folders": []});
+    let folder = server.data.join(name);
+    std::fs::create_dir_all(&folder).unwrap();
+    let body = json!({"name": name, "kind": "movies", "folders": [folder]});
     let (status, made) = call(server, "POST", "/libraries", admin, Some(body)).await;
     assert_eq!(status, StatusCode::CREATED, "{made}");
     made["id"].as_str().unwrap().to_owned()
@@ -181,8 +183,6 @@ fn a_view_filters_by_what_the_filter_bar_sends() {
     let mut sent: Vec<&str> = bar.prop("fields").unwrap().options.iter().map(|o| o.value.as_str()).collect();
     sent.extend(["sort", "desc"]);
     assert_eq!(wms_core::VIEW_KEYS.to_vec(), sent);
-    let sorts: Vec<&str> = bar.prop("sorts").unwrap().options.iter().map(|o| o.value.as_str()).collect();
-    assert_eq!(wms_core::VIEW_SORTS.to_vec(), sorts);
 }
 
 #[tokio::test]

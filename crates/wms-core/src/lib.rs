@@ -45,7 +45,7 @@ pub use sessions::{Origin, Session, SignedIn, Switch, Viewer};
 pub use settings::{RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate};
 pub use tasks::{Job, Progress, Task, TaskState, Unfinished};
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
-pub use views::{MOST_VIEWS, SavedView, VIEW_KEYS, VIEW_SORTS, ViewChange, ViewDraft};
+pub use views::{MOST_VIEWS, SavedView, VIEW_KEYS, ViewChange, ViewDraft};
 pub use wms_db::Db;
 
 use guessing::Guessing;

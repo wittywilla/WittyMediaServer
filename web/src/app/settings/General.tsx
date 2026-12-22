@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { t } from '../../i18n'
 import { UI_LANGUAGES } from '../../languages'
 import { Button } from '../../ui/Button'
@@ -12,10 +13,8 @@ import { useChanges } from '../events'
 import { focusInvalid, useReload } from '../forms'
 import { useSession } from '../session'
 import { Brand, BrandMark, LoadFailed, PageHead, Row, SaveBar, Section, Spinner } from '../ui/parts'
-import { Addresses } from './Addresses'
 import { useTvPart } from '../tv/OnAComputer'
 import { NameDialog } from './NameDialog'
-import { Port } from './Port'
 import { why } from '../words'
 
 // The settings the save bar keeps. The parents' PIN is set on its own.
@@ -96,17 +95,7 @@ export function General() {
             <Switch label={t('Adults look after the kids’ accounts')} checked={draft.adultsManageKids} onChange={(v) => setDraft({ ...draft, adultsManageKids: v })} />
           </Row>
         </Section>
-        <Section title={t('Signing in')}>
-          <Row label={t('Sign-in screen')} desc={t('Pictures to pick from, “Who’s watching?”, or a form for a name and password.')}>
-            <Select aria-label={t('Sign-in screen')} value={draft.signInScreen} onChange={(e) => setDraft({ ...draft, signInScreen: e.target.value })}
-              options={[{ value: 'profiles', label: t('Pictures to pick from') }, { value: 'names', label: t('Name and password') }]} />
-          </Row>
-          <Row label={t('Show the pictures away from home')} desc={t('Away from home everyone still needs their password, and kids’ accounts without one can’t sign in.')}>
-            <Switch label={t('Show the pictures away from home')} checked={draft.profilesAway} disabled={draft.signInScreen !== 'profiles'} onChange={(v) => setDraft({ ...draft, profilesAway: v })} />
-          </Row>
-          <Row label={t('Devices show a PIN')} desc={t('A device that asks to be approved shows a PIN that changes every 30 seconds. Approving it takes the PIN, so nobody can trick you into approving a device you can’t see.')}>
-            <Switch label={t('Devices show a PIN')} checked={draft.pairingPin} onChange={(v) => setDraft({ ...draft, pairingPin: v })} />
-          </Row>
+        <Section title={t('Parents’ PIN')} desc={<>{t('How people sign in is under')} <Link to="/settings/security">{t('Sign-in and security')}</Link>.</>}>
           <ParentsPin set={saved.parentsPinSet} changed={reload} />
         </Section>
         <Section title={t('Age ratings')}>
@@ -118,8 +107,6 @@ export function General() {
         {failure && <div className="error" role="alert">{failure}</div>}
         <SaveBar dirty={dirty} busy={busy} save={() => void save()} discard={() => { setDraft(saved); setFailure('') }} />
       </form>
-      <Port />
-      <Section title={t('Addresses at home')}><div className="app-pad"><Addresses /></div></Section>
     </>
   )
 }

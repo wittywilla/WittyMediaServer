@@ -41,6 +41,9 @@ export const PAGES: Page[] = [
   { slug: 'tv-mode', title: () => t('TV mode'), shown: all, page: TvModePage, group: 'device', icon: 'Tv', words: () => t('remote control big screen across the room') },
   { slug: 'quality', title: () => t('Video quality'), shown: all, page: Quality, words: () => t('streaming data bitrate resolution') },
   { slug: 'sharing', title: () => t('Share links'), shown: adult, page: named(() => import('./Sharing'), 'Sharing') },
+  { slug: 'security', title: () => t('Sign-in and security'), shown: all, page: named(() => import('./network/Security'), 'SecuritySettings'), group: 'account', icon: 'Shield', words: () => t('sign-in screen PIN devices sessions locked out') },
+  { slug: 'activity', title: () => t('Activity'), shown: all, page: named(() => import('./network/Activity'), 'ActivitySettings'), words: () => t('history watched statistics') },
+  { slug: 'notifications', title: () => t('Notifications'), shown: all, page: named(() => import('./network/Notifications'), 'NotificationSettings') },
   // Household
   { slug: 'people', title: () => t('People'), shown: adult, page: named(() => import('./People'), 'People'), words: () => t('profiles accounts kids guests parental limits screen time age ratings') },
   // Server
@@ -50,6 +53,10 @@ export const PAGES: Page[] = [
   { slug: 'lyrics', title: () => t('Lyrics and karaoke'), shown: admin, page: named(() => import('./Lyrics'), 'LyricsAndKaraoke'), group: 'server', icon: 'Audio' },
   { slug: 'modules', title: () => t('Modules'), shown: admin, page: named(() => import('./modules/Modules'), 'Modules'), below: true, words: () => t('store install update channel nightly testing alpha beta stable') },
   { slug: 'data-folder', title: () => t('Data folder'), shown: admin, page: named(() => import('./DataFolder'), 'DataFolder') },
+  { slug: 'network', title: () => t('Network'), shown: admin, page: named(() => import('./network/Network'), 'NetworkSettings'), words: () => t('port address home network discovery') },
+  { slug: 'remote', title: () => t('Remote access'), shown: admin, page: named(() => import('./network/Remote'), 'RemoteSettingsPage'), words: () => t('away from home domain certificate port forwarding VPN') },
+  { slug: 'p2p', title: () => t('Private connections'), shown: all, page: named(() => import('./network/P2p'), 'PrivateConnections'), group: 'household', icon: 'Link', words: () => t('away from home peer to peer code') },
+  { slug: 'remote-control', title: () => t('Remote control and watch parties'), shown: admin, page: named(() => import('./network/RemoteControl'), 'RemoteControlSettings'), group: 'server', icon: 'Devices' },
   // Maintenance
   { slug: 'tasks', title: () => t('Tasks'), shown: admin, page: named(() => import('./Tasks'), 'Tasks'), group: 'maintenance', icon: 'Activity', words: () => t('scan running schedule') },
   { slug: 'updates', title: () => t('Updates'), shown: admin, page: named(() => import('./Updates'), 'Updates'), group: 'maintenance', icon: 'Download', words: () => t('version new release') },

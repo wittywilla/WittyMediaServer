@@ -34,6 +34,11 @@ const LegalBanner = lazy(() => import('./OwnerNotice').then((m) => ({ default: m
 const ConnectDevice = lazy(() => import('./Away').then((m) => ({ default: m.ConnectDevice })))
 const RemotePage = lazy(() => import('./remote/RemotePage'))
 const PlayRoute = lazy(() => import('./player/PlayRoute'))
+// Reading, listening and looking: each comes when something of its kind is opened.
+const ReadRoute = lazy(() => import('./read/ReadRoute').then((m) => ({ default: m.ReadRoute })))
+const ListenRoute = lazy(() => import('./read/ListenRoute').then((m) => ({ default: m.ListenRoute })))
+const PhotoRoute = lazy(() => import('./read/PhotoRoute').then((m) => ({ default: m.PhotoRoute })))
+const BrandPage = lazy(() => import('./edit/BrandPage').then((m) => ({ default: m.BrandPage })))
 // The server's menu around every page; loaded after the app's first paint, so the renderer and the frame stay out of it.
 const ServerFrame = lazy(() => import('./screens/ServerFrame'))
 // Making a link to a title for someone without an account.
@@ -110,6 +115,10 @@ export default function Frame({ arrived }: { arrived: boolean }) {
               <Route path="play/disc/:module/:item" element={<DiscRoute />} />
               <Route path="play/:item" element={<PlayRoute />} />
               <Route path="stream/:url" element={<StreamRoute />} />
+              <Route path="read/:item" element={<ReadRoute />} />
+              <Route path="listen/:item" element={<ListenRoute />} />
+              <Route path="photo/:item" element={<PhotoRoute />} />
+              <Route path="brand/:kind/:name" element={<BrandPage />} />
               <Route path="share/:items" element={<ShareRoute />} />
               <Route path="views/:module/:view" element={<ViewRoute />} />
               <Route path="*" element={<ScreenRoute fallback={<NotFound />} />} />

@@ -51,12 +51,13 @@ const isRead = (kind: string | undefined) => kind === 'book' || kind === 'comic'
 
 /**
  * Where Read of a book or comic goes: the reader view of the module that reads its format, at the saved place unless it
- * is opened from the start. Null when no installed module has a view for it.
+ * is opened from the start. The app's own reader when no installed module has a view for it.
  */
 export async function openBook(http: Http, id: string, resume: boolean): Promise<string | null> {
   const item = await getItem(http, id)
   const reading = await http.json<Reading>('GET', `/items/${encodeURIComponent(id)}/reader`)
   const target = readerTarget(await loadViews(http), reading.module, reading.format)
-  if (!target) return null
+  // No module draws it: the app's own reader does, or says which module would.
+  if (!target) return '/read/' + encodeURIComponent(id)
   return viewPath(target.module, target.view, readerParams(resume ? item : { ...item, progress: undefined }, reading))
 }

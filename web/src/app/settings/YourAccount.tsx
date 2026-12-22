@@ -9,9 +9,10 @@ import { Button } from '../../ui/Button'
 import { Field, Input, Select } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
 import {
-  answerPairing, cancelDeviceInvite, changeMyPassword, deleteSession, findPairing, getDeviceInvite, inviteDevice, LIMITS, listAccounts, listSessions, setMyPicture, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type DeviceInvite, type PairingRequest, type Picture, getMyLimits, updateAccount,
+  answerPairing, cancelDeviceInvite, changeMyPassword, deleteOtherSessions, deleteSession, findPairing, getDeviceInvite, inviteDevice, LIMITS, listAccounts, listSessions, setMyPicture, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type DeviceInvite, type PairingRequest, type Picture, getMyLimits, updateAccount,
   type Session,
 } from '../api/client.generated'
+import { ownSessions } from './sessions'
 import { QrCode } from '../../components/QrCode'
 import { Failed } from '../api/http'
 import { CodeField, codeProblem } from '../code'
@@ -100,7 +101,7 @@ function Devices({ sessions, failed, reload }: { sessions: Session[] | undefined
   const outOthers = async () => {
     if (!await ask({ title: t('Sign out everywhere else?'), body: t('Every device but this one is signed out, and has to sign in again.'), confirm: t('Sign them out') })) return
     setBusy('others')
-    try { for (const s of others) await deleteSession(http, s.id); toast(t('Your other devices are signed out')) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(''); reload() }
+    try { await deleteOtherSessions(http); toast(t('Your other devices are signed out')) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(''); reload() }
   }
   return (
     <Section title={t('Your devices')} desc={t('Where you are signed in. Sign out any you don’t use or don’t know.')}>
@@ -435,7 +436,8 @@ function YourPicture() {
 export function YourAccount() {
   const { http } = useSession()
   const me = useMe()
-  const sessions = useReload(() => listSessions(http))
+  // An administrator is told everyone's devices; this page is about one's own, so that nobody else's is signed out from it.
+  const sessions = useReload(() => listSessions(http).then((all) => ({ sessions: ownSessions(all.sessions, me.id) })))
   useChanges(['me'], sessions.reload)
   // Adults, and administrators, who are adults too.
   const adult = me.role === 'admin' || me.role === 'adult'

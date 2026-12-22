@@ -399,7 +399,7 @@ func schemaTypes() map[string]reflect.Type {
 		"NoteSmtp": ty(notify.SMTP{}), "NoteChannel": ty(notify.Channel{}), "NoteChannels": ty(NoteChannels{}), "NoteChannelsUpdate": ty(NoteChannelsUpdate{}),
 		"Library": ty(library.Library{}), "Item": ty(library.Item{}), "Progress": ty(library.Progress{}), "Show": ty(library.Show{}), "Season": ty(library.Season{}),
 		"Album": ty(library.Album{}), "Artist": ty(library.Artist{}), "MusicLinks": ty(MusicLinks{}), "MusicLinkView": ty(MusicLinkView{}), "MusicLinkSide": ty(MusicLinkSide{}), "MusicVideoCard": ty(MusicVideoCard{}), "MusicLink": ty(music.Link{}), "MusicMatchResult": ty(music.Result{}), "Network": ty(library.Network{}),
-		"Podcast": ty(library.Podcast{}), "Annotation": ty(library.Annotation{}), "SearchHit": ty(library.SearchHit{}), "Agent": ty(library.Agent{}), "AgentResult": ty(library.AgentResult{}),
+		"Podcast": ty(library.Podcast{}), "Agent": ty(library.Agent{}), "AgentResult": ty(library.AgentResult{}),
 		"ArtCandidate": ty(artCandidate{}),
 		"PlayInfo":     ty(playInfo{}), "Track": ty(trackInfo{}), "RemoteStanding": ty(remoteStanding{}),
 		"PlaybackProfile": ty(playback.Profile{}), "PlaybackCapabilities": ty(playback.Capabilities{}), "PlaybackRequest": ty(playbackRequest{}), "PlaybackResponse": ty(playbackResponse{}),

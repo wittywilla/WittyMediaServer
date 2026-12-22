@@ -41,7 +41,6 @@ var weights = map[string]float64{
 	"internal/auth":         105,
 	"internal/p2p":          77,
 	"internal/legal":        74,
-	"internal/archive":      64,
 	"internal/db":           63,
 	"internal/channels":     47,
 	"internal/hls":          45,

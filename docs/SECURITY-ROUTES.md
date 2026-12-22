@@ -203,15 +203,6 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `GET /api/items/{id}/play` | Signed-in | limits. Item is a video inside a library |
 | `GET /api/items/{id}/file` | Signed-in; ticket; address token | limits. Video or book. Plain file inside a library once links are followed. Type from a fixed list. Limit for viewers away from home |
 | `GET /api/items/{id}/stream` | Signed-in; ticket; address token | limits. Audio item. Plain file inside a library, or a feed address through the internet-only client. Limit for viewers away from home |
-| `GET /api/items/{id}/book` | Signed-in | limits. Book, plain file inside a library |
-| `GET /api/items/{id}/page/{n}` | Signed-in; address token | limits. Book inside a library. Page exists. Restrictive content policy |
-| `GET /api/items/{id}/epub/{file...}` | Signed-in; address token | limits. EPUB inside a library. Name cleaned and looked up in the archive. Restrictive content policy |
-| `GET /api/items/{id}/annotations` | Signed-in | limits. Book inside a library. own |
-| `POST /api/items/{id}/annotations` | Signed-in | limits. Book inside a library. Kind, colour, sizes, per-book count |
-| `PUT /api/annotations/{aid}` | Signed-in | own. Colour and note only |
-| `DELETE /api/annotations/{aid}` | Signed-in | own |
-| `GET /api/items/{id}/search` | Signed-in | limits. Book inside a library |
-| `GET /api/dictionary` | Signed-in | One word of up to 40 characters. Internet-only client |
 | `GET /api/music/albums` | Signed-in | limits, in the query |
 | `GET /api/music/artists` | Signed-in | limits, in the query |
 | `GET /api/music/tracks` | Signed-in | limits, in the query. Paths for admins only |

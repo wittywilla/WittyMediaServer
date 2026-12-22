@@ -32,8 +32,6 @@ file internal/uninstall/
 file internal/tuner/
 file internal/zipsafe/
 file internal/hostsandbox/
-file internal/archive/
-file internal/ebook/
 file internal/midi/
 file internal/lyrics/
 # A User-Agent header other servers read.

@@ -18,7 +18,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wittywilla/wittymediaserver/internal/ebook"
+	"golang.org/x/net/html/charset"
+	"golang.org/x/text/encoding/charmap"
 )
 
 // MaxInput is the most of a subtitle file that is read. A film's subtitles are a few
@@ -42,7 +43,7 @@ func ReadsItself(format string) bool {
 // Normalize returns text as UTF-8, whatever it was written in, without a byte order
 // mark and with plain line ends.
 func Normalize(b []byte) []byte {
-	s := ebook.DecodeText(b)
+	s := DecodeText(b)
 	s = strings.TrimPrefix(s, string(rune(0xFEFF)))
 	return []byte(strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n"))
 }
@@ -391,4 +392,83 @@ func parseClock(s string) (float64, bool) {
 		v = v*60 + f
 	}
 	return v, true
+}
+
+// DecodeText reads text in whatever encoding it's in, as UTF-8: a byte order mark or
+// a charset named in the page, else UTF-8 if it's valid, else Windows-1252, which is
+// what old text files from Europe and America nearly always are.
+func DecodeText(data []byte) string {
+	switch {
+	case bytes.HasPrefix(data, []byte("\xEF\xBB\xBF")):
+		return strings.ToValidUTF8(string(data[3:]), "�")
+	case bytes.HasPrefix(data, []byte("\xFF\xFE")), bytes.HasPrefix(data, []byte("\xFE\xFF")):
+		return decodeUTF16(data)
+	}
+	head := data[:min(len(data), 1024)]
+	if m := xmlEncodingRe.FindSubmatch(head); m != nil {
+		if s, ok := decodeNamed(data, string(m[1])); ok {
+			return s
+		}
+	}
+	if m := metaCharsetRe.FindSubmatch(head); m != nil {
+		if s, ok := decodeNamed(data, string(m[1])); ok {
+			return s
+		}
+	}
+	if isValidUTF8(data) {
+		return string(data)
+	}
+	out, err := charmap.Windows1252.NewDecoder().Bytes(data)
+	if err != nil {
+		return strings.ToValidUTF8(string(data), "�")
+	}
+	return string(out)
+}
+
+var (
+	xmlEncodingRe = regexp.MustCompile(`(?i)<\?xml[^>]*encoding=["']([a-zA-Z0-9_-]{1,40})["']`)
+	metaCharsetRe = regexp.MustCompile(`(?i)<meta[^>]*charset=["']?([a-zA-Z0-9_-]{1,40})`)
+)
+
+func decodeNamed(data []byte, label string) (string, bool) {
+	enc, name := charset.Lookup(label)
+	if enc == nil {
+		return "", false
+	}
+	if name == "utf-8" {
+		return strings.ToValidUTF8(string(data), "�"), true
+	}
+	out, err := enc.NewDecoder().Bytes(data)
+	if err != nil {
+		return "", false
+	}
+	return string(out), true
+}
+
+func isValidUTF8(b []byte) bool { return strings.ToValidUTF8(string(b), "") == string(b) }
+
+func decodeUTF16(b []byte) string {
+	le := b[0] == 0xFF
+	b = b[2:]
+	var out strings.Builder
+	out.Grow(len(b) / 2)
+	var hi rune
+	for i := 0; i+1 < len(b); i += 2 {
+		var u rune
+		if le {
+			u = rune(b[i]) | rune(b[i+1])<<8
+		} else {
+			u = rune(b[i])<<8 | rune(b[i+1])
+		}
+		switch {
+		case u >= 0xD800 && u < 0xDC00:
+			hi = u
+			continue
+		case u >= 0xDC00 && u < 0xE000 && hi != 0:
+			u = (hi-0xD800)<<10 + (u - 0xDC00) + 0x10000
+		}
+		hi = 0
+		out.WriteRune(u)
+	}
+	return out.String()
 }

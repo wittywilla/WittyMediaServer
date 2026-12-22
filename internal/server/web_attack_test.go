@@ -42,35 +42,6 @@ func TestThemeFileIsSandboxed(t *testing.T) {
 	}
 }
 
-// script-src 'self' means anything this site serves with a script's type can be run by a
-// page here. What comes out of a book or off a station never has that type.
-func TestBookFileIsNeverAScript(t *testing.T) {
-	ts := newTestServer(t)
-	var b bytes.Buffer
-	zw := zip.NewWriter(&b)
-	for _, name := range []string{"evil.js", "evil.mjs", "chapter.xhtml", "style.css"} {
-		w, _ := zw.Create(name)
-		_, _ = w.Write([]byte("x"))
-	}
-	zw.Close()
-	zr, err := zip.NewReader(bytes.NewReader(b.Bytes()), int64(b.Len()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"evil.js", "evil.mjs"} {
-		w := httptest.NewRecorder()
-		ts.serveArchiveFile(w, zr, name)
-		if ct := w.Header().Get("Content-Type"); scriptType(ct) || ct != "application/octet-stream" {
-			t.Errorf("%s went out as %q", name, ct)
-		}
-	}
-	w := httptest.NewRecorder()
-	ts.serveArchiveFile(w, zr, "chapter.xhtml")
-	if ct := w.Header().Get("Content-Type"); ct != "application/xhtml+xml" {
-		t.Errorf("a chapter went out as %q", ct)
-	}
-}
-
 func TestStationCantServeAScript(t *testing.T) {
 	ts := newTestServer(t)
 	_, tok := ts.user(t, "owner", "adult", true, "")

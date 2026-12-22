@@ -67,7 +67,6 @@ var walkSkips = map[string]string{
 	"GET /api/system/metrics/stream": "a stream of numbers, for as long as it is listened to",
 	"GET /api/system/tasks/stream":   "a stream of tasks, for as long as it is listened to",
 	"GET /api/playback/speedtest":    "megabytes of noise",
-	"GET /api/dictionary":            "asks the internet",
 	"GET /api/remote-control/events": "a stream of devices, for as long as it is listened to; the same views as the list of devices, which is walked",
 }
 

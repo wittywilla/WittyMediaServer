@@ -798,5 +798,42 @@
   "setting wittytvLookAsk": {
     "covered-by": "WittyTV setting tvLookAsked (renamed): the guide look is asked of an administrator once + crates/wittytv/src/tests/pages_notice.rs::the_guide_look_is_asked_once",
     "differs": "renamed to tvLookAsked"
+  },
+  "route GET /api/items/{}/book": {
+    "covered-by": "WittyEbook and WittyComics: GET /reader/{item}/info (crates/wittyebook/src/routes.rs, crates/wittycomics/src/routes.rs) + WittyEbook: info_says_what_a_book_has, crates/wittyebook/src/tests.rs::info_says_what_a_book_has + WittyComics: info_and_pages_answer_what_the_host_asks_with_the_right_content_type, crates/wittycomics/tests/routes.rs::info_and_pages_answer_what_the_host_asks_with_the_right_content_type",
+    "differs": "each reader module answers for its own formats"
+  },
+  "route GET /api/items/{}/page/{}": {
+    "covered-by": "WittyEbook and WittyComics: GET /reader/{item}/pages/{n} (crates/wittyebook/src/routes.rs, crates/wittycomics/src/routes.rs) + WittyComics: info_and_pages_answer_what_the_host_asks_with_the_right_content_type, crates/wittycomics/tests/routes.rs::info_and_pages_answer_what_the_host_asks_with_the_right_content_type"
+  },
+  "route GET /api/items/{}/epub/{}": {
+    "covered-by": "WittyEbook: GET /reader/{item}/chapter answers a chapter's sanitised markup and its pictures by path (crates/wittyebook/src/routes.rs) + WittyEbook: chapters_are_safe_and_search_finds_words, crates/wittyebook/src/tests.rs::chapters_are_safe_and_search_finds_words + WittyEbook: a_chapters_pictures_are_asked_for_by_path, crates/wittyebook/src/tests.rs::a_chapters_pictures_are_asked_for_by_path",
+    "differs": "no raw file of the book is served to the page"
+  },
+  "route GET /api/items/{}/search": {
+    "covered-by": "WittyEbook: GET /reader/{item}/search (crates/wittyebook/src/routes.rs) + WittyEbook: chapters_are_safe_and_search_finds_words, crates/wittyebook/src/tests.rs::chapters_are_safe_and_search_finds_words + WittyEbook: a_search_gives_at_most_200_hits, crates/wittyebook/src/tests.rs::a_search_gives_at_most_200_hits"
+  },
+  "route GET /api/dictionary": {
+    "covered-by": "WittyEbook: GET /reader/define (crates/wittyebook/src/define.rs) + WittyEbook: definitions_are_looked_up_once_and_kept_short, crates/wittyebook/src/tests.rs::definitions_are_looked_up_once_and_kept_short"
+  },
+  "route GET /api/items/{}/annotations": {
+    "covered-by": "WittyEbook: GET /reader/{item}/annotations (crates/wittyebook/src/notes.rs; WittyComics and WittyPDF keep their own) + WittyEbook: notes_are_added_listed_changed_and_removed, crates/wittyebook/src/tests.rs::notes_are_added_listed_changed_and_removed + WittyEbook: notes_are_checked, crates/wittyebook/src/tests.rs::notes_are_checked",
+    "differs": "notes are under the book they belong to, kept by the reader module"
+  },
+  "route POST /api/items/{}/annotations": {
+    "covered-by": "WittyEbook: POST /reader/{item}/annotations (crates/wittyebook/src/notes.rs; WittyComics and WittyPDF keep their own) + WittyEbook: notes_are_added_listed_changed_and_removed, crates/wittyebook/src/tests.rs::notes_are_added_listed_changed_and_removed + WittyEbook: notes_are_checked, crates/wittyebook/src/tests.rs::notes_are_checked",
+    "differs": "notes are under the book they belong to, kept by the reader module"
+  },
+  "route PUT /api/annotations/{}": {
+    "covered-by": "WittyEbook: PUT /reader/{item}/annotations/{id} (crates/wittyebook/src/notes.rs; WittyComics and WittyPDF keep their own) + WittyEbook: notes_are_added_listed_changed_and_removed, crates/wittyebook/src/tests.rs::notes_are_added_listed_changed_and_removed + WittyEbook: notes_are_checked, crates/wittyebook/src/tests.rs::notes_are_checked",
+    "differs": "notes are under the book they belong to, kept by the reader module"
+  },
+  "route DELETE /api/annotations/{}": {
+    "covered-by": "WittyEbook: DELETE /reader/{item}/annotations/{id} (crates/wittyebook/src/notes.rs; WittyComics and WittyPDF keep their own) + WittyEbook: notes_are_added_listed_changed_and_removed, crates/wittyebook/src/tests.rs::notes_are_added_listed_changed_and_removed + WittyEbook: notes_are_checked, crates/wittyebook/src/tests.rs::notes_are_checked",
+    "differs": "notes are under the book they belong to, kept by the reader module"
+  },
+  "env SystemRoot": {
+    "covered-by": "WittyComics: the archive worker is the module's own program, started by the module (crates/witty-comic/src/worker.rs, proc.rs) + WittyComics: the_child_lists_what_this_process_would, crates/witty-comic/tests/child.rs::the_child_lists_what_this_process_would",
+    "differs": "the Windows system folder is the operating system's own variable, not a setting of the server"
   }
 }

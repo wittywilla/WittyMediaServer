@@ -16,8 +16,8 @@ import (
 func TestSearchStampSeesTitlesGoAndComeBack(t *testing.T) {
 	s, lib, root := scanFixture(t)
 	ctx := context.Background()
-	for _, n := range []string{"one.pdf", "two.pdf"} {
-		if err := os.WriteFile(filepath.Join(root, n), []byte("%PDF-"), 0o644); err != nil {
+	for _, n := range []string{"one.mp3", "two.mp3"} {
+		if err := os.WriteFile(filepath.Join(root, n), []byte("\xFF\xD8\xFF"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -33,8 +33,8 @@ func TestSearchStampSeesTitlesGoAndComeBack(t *testing.T) {
 		return all[lib.ID]
 	}
 	both := stamp()
-	one := visible(t, s, lib.ID)["one.pdf"]
-	if err := s.Store.markMissing(ctx, lib.ID, map[string]bool{filepath.Join(root, "two.pdf"): true}, nil); err != nil {
+	one := visible(t, s, lib.ID)["one.mp3"]
+	if err := s.Store.markMissing(ctx, lib.ID, map[string]bool{filepath.Join(root, "two.mp3"): true}, nil); err != nil {
 		t.Fatal(err)
 	}
 	gone := stamp()

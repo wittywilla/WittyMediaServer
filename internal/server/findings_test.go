@@ -4,71 +4,16 @@
 package server
 
 import (
-	"archive/zip"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/wittywilla/wittymediaserver/internal/library"
 )
-
-// epubFile writes an EPUB with these extra files, and adds it to a books library.
-func epubFile(t *testing.T, ts *testServer, name string, extra map[string]string) *library.Item {
-	t.Helper()
-	dir := t.TempDir()
-	p := filepath.Join(dir, name)
-	f, err := os.Create(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	zw := zip.NewWriter(f)
-	files := map[string]string{
-		"META-INF/container.xml": `<container><rootfiles><rootfile full-path="OEBPS/book.opf"/></rootfiles></container>`,
-		"OEBPS/book.opf":         `<package><manifest><item id="c" href="c.xhtml"/></manifest><spine><itemref idref="c"/></spine></package>`,
-		"OEBPS/c.xhtml":          `<html><body>some words</body></html>`,
-	}
-	for k, v := range extra {
-		files[k] = v
-	}
-	for k, v := range files {
-		w, err := zw.Create(k)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, _ = w.Write([]byte(v))
-	}
-	zw.Close()
-	f.Close()
-	lib := ts.library(t, "books", dir)
-	return ts.item(t, &library.Item{LibraryID: lib, Kind: "book", Path: p, Title: "A Made-up Book", Container: "epub"})
-}
-
-// A locked book is refused in plain words at every way in, and none of its files go out. A book
-// whose fonts are merely scrambled reads as usual.
-func TestProtectedBooksAreRefusedOverTheAPI(t *testing.T) {
-	ts := newTestServer(t)
-	_, session := ts.user(t, "reader", "adult", false, "")
-	const list = `<encryption xmlns:enc="http://www.w3.org/2001/04/xmlenc#"><enc:EncryptedData><enc:EncryptionMethod Algorithm="%s"/><enc:CipherData><enc:CipherReference URI="%s"/></enc:CipherData></enc:EncryptedData></encryption>`
-	locked := epubFile(t, ts, "locked.epub", map[string]string{"META-INF/encryption.xml": fmt.Sprintf(list, "http://www.w3.org/2001/04/xmlenc#aes128-cbc", "OEBPS/c.xhtml")})
-	for _, path := range []string{"book", "epub/OEBPS/c.xhtml", "search?q=words"} {
-		w := ts.do(t, "GET", fmt.Sprintf("/api/items/%d/%s", locked.ID, path), session, nil)
-		if w.Code != 422 || !strings.Contains(w.Body.String(), "copy protection") || strings.Contains(w.Body.String(), "words") {
-			t.Errorf("%s: %d %s", path, w.Code, w.Body)
-		}
-	}
-	fonts := epubFile(t, ts, "fonts.epub", map[string]string{"META-INF/encryption.xml": fmt.Sprintf(list, "http://www.idpf.org/2008/embedding", "OEBPS/a.otf")})
-	for _, path := range []string{"book", "epub/OEBPS/c.xhtml"} {
-		if w := ts.do(t, "GET", fmt.Sprintf("/api/items/%d/%s", fonts.ID, path), session, nil); w.Code != 200 {
-			t.Errorf("%s: %d %s", path, w.Code, w.Body)
-		}
-	}
-}
 
 // A library set to read-only takes nothing into its folders, from anyone.
 func TestReadOnlyLibraryRefusesUploads(t *testing.T) {

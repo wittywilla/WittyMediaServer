@@ -6,7 +6,7 @@ import { IconPlus } from '../../icons'
 import { Button } from '../../ui/Button'
 import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
-import { createLibrary, deleteLibrary, listLibraries, updateLibrary, type Library } from '../api/client.generated'
+import { addLibraryFolders, deleteLibrary, listLibraries, updateLibrary, type Library } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { Folders, LibraryForm, NotScanned } from '../libraries'
@@ -52,7 +52,11 @@ export function Libraries() {
         <Dialog title={editing ? t('Edit {name}', { name: editing.name }) : t('Add a library')} size="wide" className="set-modal" onClose={() => setEditing(undefined)}>
           <LibraryForm library={editing ?? undefined} onCancel={() => setEditing(undefined)}
             onSave={async (input) => {
-              if (editing) await updateLibrary(http, editing.id, input); else await createLibrary(http, input)
+              if (editing) await updateLibrary(http, editing.id, input)
+              else {
+                const made = await addLibraryFolders(http, input)
+                if (libraries?.some((l) => l.id === made.id)) toast(t('Added to {name}', { name: made.name }))
+              }
               setEditing(undefined)
               reload()
             }} />

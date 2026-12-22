@@ -220,6 +220,37 @@ impl Core {
         Ok(library)
     }
 
+    /// Adds folders of a kind the way the owner chose: into the library of that kind that is there (the first one made,
+    /// which keeps its name), or as a library of their own. Without a library of that kind, one is made.
+    pub async fn add_library_folders(&self, draft: LibraryDraft) -> Result<Library, Error> {
+        let kind = draft.kind;
+        let there = self.inner.db.read(move |c| {
+            let sql = "SELECT id, name, kind, created_at FROM libraries WHERE kind = ?1
+                         AND NOT EXISTS (SELECT 1 FROM settings WHERE key = 'libraryGrouping' AND value = 'separate')
+                       ORDER BY id LIMIT 1";
+            Ok::<_, Error>(c.query_row(sql, [kind.word()], read).optional()?)
+        });
+        let Some(there) = there.await? else { return self.create_library(draft).await };
+        let write = self.inner.db.write(move |tx| {
+            let draft = draft.check()?;
+            let sql = "SELECT path FROM library_folders WHERE library_id = ?1 ORDER BY position";
+            let mut folders: Vec<String> =
+                tx.prepare_cached(sql)?.query_map([there.id], |r| r.get(0))?.collect::<Result<_, _>>()?;
+            for (i, folder) in draft.folders.into_iter().enumerate() {
+                if folders.iter().any(|f| Path::new(f) == Path::new(&folder)) {
+                    let words = format!("{} has this folder already.", there.name);
+                    return Err(Error::invalid(format!("/folders/{i}"), words));
+                }
+                folders.push(folder);
+            }
+            set_folders(tx, there.id, &folders)?;
+            Ok(Library { folders, ..there })
+        });
+        let library = write.await?;
+        self.tell(Change::Libraries(library.id));
+        Ok(library)
+    }
+
     /// Changes a library's name and folders.
     pub async fn update_library(&self, id: i64, draft: LibraryDraft) -> Result<Library, Error> {
         let write = self.inner.db.write(move |tx| {

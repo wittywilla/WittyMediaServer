@@ -6344,6 +6344,9 @@ export const listLibraries = (http: Http, options?: Options): Promise<LibraryLis
 /** Add a library. */
 export const createLibrary = (http: Http, body: LibraryInput, options?: Options): Promise<Library> => http.json('POST', '/libraries', body, options)
 
+/** Add folders of a kind the way the owner chose: into the library of that kind that is there, which keeps its name, or as a library of their own. */
+export const addLibraryFolders = (http: Http, body: LibraryInput, options?: Options): Promise<Library> => http.json('POST', '/libraries/folders', body, options)
+
 /** One library. */
 export const getLibrary = (http: Http, libraryId: string, options?: Options): Promise<Library> => http.json('GET', `/libraries/${segment(libraryId)}`, undefined, options)
 

@@ -709,6 +709,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["libraries"])?, Some(body)).await
     }
 
+    /// Add folders of a kind the way the owner chose: into the library of that kind that is there, which keeps its name, or as a library of their own.
+    pub async fn add_library_folders(&self, body: &LibraryInput) -> Result<Library, Error> {
+        self.send(Method::POST, path(&["libraries", "folders"])?, Some(body)).await
+    }
+
     /// One library.
     pub async fn get_library(&self, library_id: &str) -> Result<Library, Error> {
         self.send(Method::GET, path(&["libraries", library_id])?, None::<&()>).await

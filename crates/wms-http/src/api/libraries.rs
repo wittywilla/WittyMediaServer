@@ -41,6 +41,12 @@ impl LibrariesApi for App {
         Ok(library(made).into())
     }
 
+    async fn add_library_folders(&self, _: Caller, body: LibraryInput) -> Outcome<Library> {
+        let library_now = self.core.add_library_folders(draft(body)?).await.map_err(problem)?;
+        self.scan_after_change(library_now.id).await;
+        Ok(library(library_now).into())
+    }
+
     async fn get_library(&self, caller: Caller, library_id: String) -> Outcome<Library> {
         let found = self.core.library(caller.viewer()?, number(&library_id)?).await;
         Ok(library(found.map_err(problem)?).into())

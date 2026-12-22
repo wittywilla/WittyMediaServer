@@ -6,7 +6,7 @@ import { Button } from '../../ui/Button'
 import { Field, Input } from '../../ui/Field'
 import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
-import { changeSettings, createFirstAccount, createLibrary, deleteLibrary, LIMITS, listLibraries, type Library } from '../api/client.generated'
+import { changeSettings, addLibraryFolders, createFirstAccount, deleteLibrary, LIMITS, listLibraries, type Library } from '../api/client.generated'
 import { Failed } from '../api/http'
 import { deviceName } from '../device'
 import { focusInvalid, useReload, wrongField } from '../forms'
@@ -178,7 +178,7 @@ function Libraries({ finish }: { finish: () => void }) {
               </ul>
             )}
             {adding || libraries.length === 0
-              ? <LibraryForm onCancel={libraries.length ? () => setAdding(false) : undefined} onSave={async (input) => { await createLibrary(http, input); setAdding(false); reload() }} />
+              ? <LibraryForm onCancel={libraries.length ? () => setAdding(false) : undefined} onSave={async (input) => { await addLibraryFolders(http, input); setAdding(false); reload() }} />
               : <Button onClick={() => setAdding(true)}>{t('Add a library')}</Button>}
           </>
         )}

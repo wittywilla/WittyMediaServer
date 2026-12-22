@@ -31,6 +31,26 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Library' }
         default: { $ref: '#/components/responses/Problem' }
+  /libraries/folders:
+    post:
+      operationId: addLibraryFolders
+      tags: [libraries]
+      summary: >-
+        Add folders of a kind the way the owner chose: into the library of that kind that is there, which keeps its name,
+        or as a library of their own.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LibraryInput' }
+      responses:
+        '200':
+          description: The library the folders are in now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Library' }
+        default: { $ref: '#/components/responses/Problem' }
   /libraries/{libraryId}:
     get:
       operationId: getLibrary

@@ -388,6 +388,7 @@ impl Modules {
             uploads: RwLock::default(),
         }));
         m.keep_official_store().await?;
+        m.end_cut_off_run().await?;
         if still {
             return Ok(m);
         }

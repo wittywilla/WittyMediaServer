@@ -9,7 +9,7 @@
 //! keeps failing makes way for the one before it, and isn't chosen again by itself.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     sync::{PoisonError, Weak},
     time::{Duration, Instant},
@@ -27,7 +27,9 @@ use witty_hostkit::{
 use witty_manifest::{Manifest, Permission, fits};
 
 use crate::{
-    Error, Inner, Installed, Modules, Row, platform, rows, said,
+    Error, Inner, Installed, Modules, Row,
+    fetch::Reach,
+    platform, rows, said,
     stores::{Store, fingerprint, gone, label},
 };
 
@@ -935,8 +937,8 @@ impl Modules {
         let file = NamedTempFile::new_in(&self.0.root)?;
         let size = plan.package.size.max(1);
         let told = |done: u64| report(u8::try_from(done * 90 / size).ok(), format!("Downloading {title}"));
-        let (url, private) = (&plan.package.url, plan.store.private);
-        self.0.fetcher.file(url, private, (plan.package.size, &plan.package.sha256), file.path(), &told).await?;
+        let (url, reach) = (&plan.package.url, Reach::of(&plan.store.url, plan.store.private));
+        self.0.fetcher.file(url, reach, (plan.package.size, &plan.package.sha256), file.path(), &told).await?;
         report(Some(90), format!("Checking {title}"));
         let withdrawals = self.withdrawn(&plan.store.id, &plan.module);
         let (path, key) = (file.path().to_owned(), Some(plan.module.publisher.clone()));
@@ -1826,6 +1828,30 @@ impl Modules {
             Ok::<_, Error>(text.and_then(|t| serde_json::from_str(&t).ok()))
         };
         self.0.db.read(read).await
+    }
+
+    /// Ends a run the server stopped in the middle of, so it can be read, taken back and dismissed: a module that has
+    /// its new version was done, and one that hasn't wasn't.
+    pub(crate) async fn end_cut_off_run(&self) -> Result<(), Error> {
+        let Some(mut run) = self.last_run().await?.filter(|r| r.ended_at.is_none()) else { return Ok(()) };
+        let read = self.0.db.read(|c| {
+            let mut q = c.prepare("SELECT id, version, pending FROM modules WHERE removed = 0")?;
+            let all = q.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?;
+            Ok::<BTreeMap<String, (String, Option<String>)>, Error>(all.collect::<Result<_, _>>()?)
+        });
+        let now = read.await?;
+        for step in &mut run.steps {
+            if !matches!(step.state, StepState::Queued | StepState::Working) {
+                continue;
+            }
+            (step.state, step.detail) = match now.get(&step.module) {
+                Some((version, _)) if *version == step.to => (StepState::Done, None),
+                Some((_, Some(pending))) if *pending == step.to => (StepState::Waiting, None),
+                _ => (StepState::Failed, Some("The server stopped before this was done.".into())),
+            };
+        }
+        run.ended_at = Some(Timestamp::now().as_second());
+        self.keep_run(&run).await
     }
 
     /// Forgets the last time every module was updated. What it did stays.

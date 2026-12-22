@@ -519,6 +519,39 @@ async fn every_module_is_updated_and_taken_back() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_run_the_server_stopped_in_ends_and_can_be_taken_back() {
+    let s = Server::with(&[made("one", "1.0.0"), made("two", "1.0.0")]).await;
+    for id in ["one", "two"] {
+        s.install_on(id).await;
+    }
+    s.shop.offer(&[made("one", "1.1.0"), made("two", "1.1.0")]);
+    s.m.check().await.unwrap();
+    s.m.set_updates("two", Some(true), None, &by()).await.unwrap();
+    let mut run = s.m.update_all(false, &by(), &|_, _| {}).await.unwrap();
+    assert_eq!((run.steps.len(), run.steps[0].state), (1, StepState::Done));
+    // As it is kept when the server stops after the first module got its version, before that was noted.
+    let mut two = run.steps[0].clone();
+    (two.module, two.state) = ("two".into(), StepState::Queued);
+    run.steps[0].state = StepState::Working;
+    run.steps.push(two);
+    run.ended_at = None;
+    let text = serde_json::to_string(&run).unwrap();
+    let write =
+        s.db.write(move |tx| Ok::<_, wms_db::Error>(tx.execute("UPDATE module_last_run SET run = ?1", [text])?));
+    write.await.unwrap();
+    s.m.stop().await;
+
+    let m = open(&s.db, s.data.path(), SERVER).await;
+    let ended = m.last_run().await.unwrap().unwrap();
+    assert!(ended.ended_at.is_some());
+    assert_eq!((ended.steps[0].state, ended.steps[1].state), (StepState::Done, StepState::Failed));
+    let undone = m.undo_run(&by()).await.unwrap();
+    assert_eq!(undone.steps[0].state, StepState::Undone);
+    assert_eq!(m.get("one").await.unwrap().version, "1.0.0");
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_file_is_held_until_its_sender_decides() {
     let s = Server::with(&[made("one", "1.0.0")]).await;
     s.install_on("one").await;

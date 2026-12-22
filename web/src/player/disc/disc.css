@@ -290,10 +290,6 @@ html.tv-mode .dp-remote .sheet-transport { grid-template-columns: repeat(4, minm
 @media (prefers-reduced-motion: reduce) { .dp-settings .switch, .dp-settings .switch i { transition: none; } }
 @media (pointer: coarse) { .dp-settings .seg button { min-block-size: 44px; } .dp-settings .ibtn { inline-size: 44px; block-size: 44px; } }
 
-/* A double tap's skip, said over the side it was on. */
-.dp-skip { position: absolute; z-index: 7; inset-block-start: 50%; translate: 0 -50%; padding: var(--sp-2) var(--sp-4); border-radius: var(--r-full); background: var(--dp-c7); color: var(--on); font-weight: 600; pointer-events: none; }
-.dp-skip-left { inset-inline-start: 12%; }
-.dp-skip-right { inset-inline-end: 12%; }
 .dp { touch-action: manipulation; }
 .dp-msg .box h2 { margin: 0 0 var(--sp-2); font-size: var(--text-lg); }
 .dp-msg .box p { margin: 0 0 var(--sp-3); color: var(--fg-2); }

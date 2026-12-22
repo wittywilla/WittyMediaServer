@@ -39,7 +39,8 @@ import { useViewPrefs, type Scope, type ViewPrefs } from '../../player/viewPrefs
 import { StereoLayer } from '../../player/disc/Layers'
 import { pictureRect, useViewKey, type Rect } from './stereo'
 import { useMedia } from '../../ui/useMedia'
-import { isFinger, pictureTap, sideOf, SKIP_SECONDS, tapRun, type TapRun } from '../../player/gestures'
+import { DOUBLE_TAP_MS, isFinger, pictureTap, sideOf, SKIP_SECONDS, tapRun, type TapRun } from '../../player/gestures'
+import { SkipMark, useSkipMark } from '../../player/SkipMark'
 import { useTvMode } from '../../tvmode/mode'
 import { keepMuted, keepVolume, mutedKept, volumeKept } from '../music/prefs'
 import { barKey, stepSpeed, type BarKey } from './bar/keys'
@@ -481,10 +482,11 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
 
   // A press on the picture, by the one rule every player keeps (player/gestures.ts): a finger's tap shows or hides the
   // controls, a double tap on the left or right third skips back or on (and each more tap again), a mouse's click plays
-  // and pauses. The controls are put back as they were when a run turns out to be a skip.
+  // and pauses. The controls go when a run turns out to be a skip.
   const run = useRef<TapRun | null>(null)
-  const [skipped, setSkipped] = useState<{ side: 'left' | 'right'; total: number; n: number } | null>(null)
-  useEffect(() => { if (!skipped) return; const id = window.setTimeout(() => setSkipped(null), 700); return () => window.clearTimeout(id) }, [skipped])
+  const skips = useSkipMark()
+  const guard = useRef(0)
+  useEffect(() => () => window.clearTimeout(guard.current), [])
   const press = (e: PointerEvent<HTMLVideoElement>) => {
     if (view.docked || e.button > 0) return
     lastPointer.current = e.pointerType
@@ -492,17 +494,22 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     const hidden = !shown
     if (isFinger(e.pointerType)) {
       const x = (e.clientX - box.left) / Math.max(1, box.width)
-      const step = tapRun(run.current, { at: e.timeStamp, side: sideOf(document.dir === 'rtl' ? 1 - x : x), hidden })
+      const step = tapRun(run.current, { at: e.timeStamp, side: sideOf(document.dir === 'rtl' ? 1 - x : x) })
       run.current = step.run
       if (step.skip) {
         seekBy(step.skip * SKIP_SECONDS)
-        if (step.restoreHidden !== null) { if (step.restoreHidden) setShown(false); else wake() }
-        setSkipped((was) => ({ side: step.skip < 0 ? 'left' : 'right', total: step.total, n: (was?.n ?? 0) + 1 }))
+        if (step.begins && !time.paused) setShown(false)
+        skips.show({ side: step.skip < 0 ? 'left' : 'right', total: step.total, x, y: (e.clientY - box.top) / Math.max(1, box.height) })
         return
       }
     }
     const did = pictureTap({ pointerType: e.pointerType, hidden, paused: time.paused, menuOpen: !!sheet, onBar: e.clientY > box.bottom - box.height / 5 })
-    if (did === 'show') wake()
+    if (did === 'show') {
+      wake()
+      // The second tap of a double tap is meant for the picture, not for a button that has just come up under the finger.
+      const el = root.current
+      if (el && isFinger(e.pointerType)) { el.dataset.guard = ''; window.clearTimeout(guard.current); guard.current = window.setTimeout(() => delete el.dataset.guard, DOUBLE_TAP_MS + 50) }
+    }
     else if (did === 'hide') setShown(false)
     else if (did === 'toggle-play') { toggle(); wake() }
   }
@@ -604,8 +611,7 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
       {stereo && <StereoLayer video={video} rect={stereo} mode={view_.stereo as 'sbs' | 'ou'} out={view_.stereoOut} />}
       {party && !view.docked && <p className="ap-note" role="status">{party.waiting}</p>}
       {party?.needsPress && !view.docked && <div className="ap-over"><button type="button" className="ap-pill ap-accent" onClick={join}>{t('Press to watch along')}</button></div>}
-      {skipped && !view.docked && <div key={skipped.n} className={'ap-skip ap-skip-' + skipped.side} role="status">
-        {skipped.side === 'left' ? t('Back {n} seconds', { n: skipped.total }) : t('Forward {n} seconds', { n: skipped.total })}</div>}
+      {!view.docked && <SkipMark mark={skips.mark} />}
       {sound && !view.docked && <div className="ap-sound-title" aria-hidden="true">{title}</div>}
       {failed ? <div className="ap-failed"><LoadFailed what={title} why={why(failed)} retry={() => void start(here() || undefined)} /></div> : null}
       {!failed && time.waiting && !view.docked && !party?.needsPress && <div className="ap-wait"><Spinner /></div>}

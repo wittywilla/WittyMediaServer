@@ -332,6 +332,24 @@ impl Core {
         }
     }
 
+    /// Ends work that is shown, which broke off: unlike what ended well, it's kept, with why, so that someone can find
+    /// out. Only the last time is, for each kind.
+    pub async fn shown_task_failed(&self, kind: &str, why: String) -> Result<(), Error> {
+        let Some((task, _)) = self.inner.tasks.shown().all.remove(kind) else { return Ok(()) };
+        let ended = Task { state: TaskState::Failed, detail: Some(why), ended_at: Some(now()), ..task };
+        self.tell(Change::Task(ended.clone()));
+        let write = self.inner.db.write(move |tx| {
+            tx.execute("DELETE FROM tasks WHERE kind = ?1 AND state = 'failed'", [&ended.kind])?;
+            let sql = "INSERT INTO tasks (kind, title, state, detail, started_at, ended_at)
+                       VALUES (?1, ?2, 'failed', ?3, ?4, ?5)";
+            tx.execute(sql, params![ended.kind, ended.title, ended.detail, ended.started_at, ended.ended_at])?;
+            let old = "DELETE FROM tasks WHERE state <> 'running' AND id <= (SELECT max(id) FROM tasks) - ?1";
+            tx.execute(old, [KEPT])?;
+            Ok::<_, Error>(())
+        });
+        write.await
+    }
+
     /// What's running, and what was lately, the newest first; before them what others show.
     pub async fn tasks(&self) -> Result<Vec<Task>, Error> {
         let read = self.inner.db.read(|c| {
@@ -519,5 +537,23 @@ mod tests {
         db.write(move |tx| Ok::<_, Error>(tx.execute(sql, [])?)).await.expect("row");
         let core = Core::new(db).await.expect("core");
         assert_eq!(core.tasks().await.expect("tasks")[0].state, TaskState::Interrupted);
+    }
+
+    #[tokio::test]
+    async fn shown_work_that_broke_off_is_kept_once_with_why() {
+        let (_folder, core) = core().await;
+        let kind = "module.tv.recording";
+        core.shown_task_failed(kind, "nothing was shown".into()).await.expect("fine");
+        assert!(core.tasks().await.expect("tasks").is_empty());
+        for why in ["it crashed", "it crashed again"] {
+            core.show_task(kind, Some(Showing { title: "Recording".into(), percent: Some(40), detail: None }));
+            core.shown_task_failed(kind, why.into()).await.expect("kept");
+        }
+        let all = core.tasks().await.expect("tasks");
+        assert_eq!(all.len(), 1, "only the last time, and it isn't shown as running");
+        let t = &all[0];
+        assert_eq!((t.kind.as_str(), t.title.as_str(), t.state), (kind, "Recording", TaskState::Failed));
+        assert_eq!(t.detail.as_deref(), Some("it crashed again"));
+        assert!(t.id > 0 && t.ended_at.is_some());
     }
 }

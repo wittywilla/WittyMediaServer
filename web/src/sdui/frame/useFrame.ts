@@ -93,6 +93,14 @@ export function useFrame(menu: Menu | null, doc: Document | undefined, at: { pat
     return () => { clearTimeout(t); document.removeEventListener('visibilitychange', tick) }
   }, [])
 
+  // Whether the page has scrolled under the bar, for a look whose bar lies over the page. Set only when it changes.
+  useEffect(() => {
+    const look = () => { const scrolled = window.scrollY > 8; setState((s) => (s.scrolled === scrolled ? s : { ...s, scrolled })) }
+    look()
+    window.addEventListener('scroll', look, { passive: true })
+    return () => window.removeEventListener('scroll', look)
+  }, [])
+
   // A module's view playing in the corner (corner.ts), and the page's dock it stands above.
   const corner = useCorner()
   const dock = usePageDock()

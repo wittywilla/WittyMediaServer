@@ -33,7 +33,8 @@ export function walk(start) {
     if (!/\.(tsx?|m?js)$/.test(file)) continue
     for (const spec of specifiers(readFileSync(file, 'utf8'))) {
       if (!spec.startsWith('.')) continue // a package
-      const to = resolveFile(file, spec)
+      // A query (?url, ?raw) says how to import the file, not which one.
+      const to = resolveFile(file, spec.split('?')[0])
       if (!to) throw new Error(`${file} imports ${spec}, which is not there`)
       if (reached.has(to)) continue
       reached.set(to, file)

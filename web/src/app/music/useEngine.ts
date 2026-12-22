@@ -8,7 +8,7 @@ import { useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
 import { toast } from '../../ui/Toast'
 import {
-  advanceQueue, changeQueue, getAppChoices, getItem, listItems, recordView, saveProgress, setPlaybackRate, setQueueCurrent, startPlayback, startQueue,
+  advanceQueue, changeQueue, getAppChoices, getItem, getSongLoudness, listItems, recordView, saveProgress, setPlaybackRate, setQueueCurrent, startPlayback, startQueue,
   stopPlayback, type Playback, type PlaybackRequest, type QueueDirection, type QueueEntry, type RepeatMode,
 } from '../api/client.generated'
 import type { Http } from '../api/http'
@@ -25,7 +25,8 @@ import { keepMuted, keepSpeed, keepVolume, mutedKept, speedKept, volumeKept } fr
 import { onRequest, takeRequest, waitingRequest, type Asked } from './request'
 import { useQueue } from './useQueue'
 import { openGraph, type Graph } from './graph'
-import { fadeLevels, isAppleMobile, loadSound, saveSound, trimOf, type Sound } from './sound'
+import { sourceOf } from './coming'
+import { fadeLevels, gainShare, isAppleMobile, loadSound, saveSound, trimOf, type Sound } from './sound'
 
 const PRELOAD_S = 20
 export const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
@@ -35,7 +36,7 @@ type Hls = { loadSource: (url: string) => void; attachMedia: (m: HTMLMediaElemen
 type Slot = { entry: QueueEntry; playback: Playback; drop: () => void }
 
 export type Time = { now: number; duration: number; paused: boolean; waiting: boolean }
-export type Sleep = { kind: 'off' } | { kind: 'track' } | { kind: 'time'; minutes: number; until: number }
+export type Sleep = { kind: 'off' } | { kind: 'track' } | { kind: 'time'; minutes: number; until: number } | { kind: 'chapter'; until: number }
 
 /** Whether this page has been pressed at all. Without a press nothing sounds by itself. */
 export const pressed = () => (navigator as { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive ?? ((window.history.state?.idx ?? 0) > 0)
@@ -75,6 +76,7 @@ export function useEngine(http: Http, silenced: boolean) {
   const [muted, setMuted] = useState(mutedKept)
   const [, setPaced] = useState(0)
   const [maxSpeed, setMaxSpeed] = useState(1)
+  const [chapters, setChapters] = useState<Playback['chapters']>([])
   const maxRef = useRef(1)
   maxRef.current = maxSpeed
   const paceOf = useCallback((e: QueueEntry) => (isSong(e) ? 1 : Math.min(speedKept(e.kind), maxRef.current)), [])
@@ -93,6 +95,9 @@ export function useEngine(http: Http, silenced: boolean) {
   const [sleep, setSleepState] = useState<Sleep>({ kind: 'off' })
   const sleepRef = useRef(sleep)
   sleepRef.current = sleep
+  // What the player's info panel says about the sound: how it is sent, and the file it is from.
+  const [info, setInfo] = useState<{ method: Playback['method']; source: ReturnType<typeof sourceOf> } | null>(null)
+  const tellInfo = useCallback((p: Playback) => setInfo({ method: p.method, source: sourceOf(p) }), [])
   const loading = useRef(0)
   const busy = useRef(0)
   const preparing = useRef('')
@@ -134,11 +139,28 @@ export function useEngine(http: Http, silenced: boolean) {
     release(f.old)
   }, [level, release])
 
-  /** Puts the equaliser in the way, once it is wanted and a press has allowed it. */
-  const wire = useCallback(() => {
+  /** A song's own correction, and its measured loudness where that is wanted. */
+  const trimFor = useCallback((n: 0 | 1) => {
+    const slot = slots.current[n]
+    if (!slot) return
+    const own = trimOf(slot.playback.volumeMilliDb)
+    trim.current[n] = own
+    level()
+    const mode = soundRef.current.replayGain
+    if (mode === 'off' || !isSong(slot.entry)) return
+    void getSongLoudness(http, slot.entry.itemId).then((l) => {
+      if (slots.current[n] !== slot || soundRef.current.replayGain !== mode) return
+      trim.current[n] = own * gainShare(mode, l)
+      level()
+    }, () => {})
+  }, [http, level])
+  useEffect(() => { trimFor(0); trimFor(1) }, [sound.replayGain, trimFor])
+
+  /** Puts the sound graph in the way, once it is wanted and a press has allowed it. */
+  const wire = useCallback((force = false) => {
     const all = () => elements().forEach((el) => { if (el) graph.current?.route(el) })
     if (graph.current) { all(); graph.current.set(soundRef.current); return }
-    if (!soundRef.current.eqOn || opening.current) return
+    if ((!force && !soundRef.current.eqOn) || opening.current) return
     opening.current = openGraph().then((g) => {
       opening.current = null
       if (!g) return
@@ -148,6 +170,12 @@ export function useEngine(http: Http, silenced: boolean) {
       g.set(soundRef.current)
     })
   }, [])
+  /** The graph for karaoke and the cover's pulse, asked for after a press. Null where it can't be had. */
+  const ensureGraph = useCallback(async () => {
+    wire(true)
+    await opening.current
+    return graph.current
+  }, [wire])
   const setSound = useCallback((change: Partial<Sound>) => {
     const to = { ...soundRef.current, ...change }
     soundRef.current = to
@@ -180,12 +208,13 @@ export function useEngine(http: Http, silenced: boolean) {
     const drop = await attach(el, p, atSec)
     if (token !== loading.current) { drop(); if (p.id) void stopPlayback(http, p.id).catch(() => {}); return }
     slots.current[n] = { entry: e, playback: p, drop }
-    trim.current[n] = trimOf(p.volumeMilliDb)
-    level()
+    trimFor(n)
     applySound(el, e)
+    setChapters(p.chapters)
+    tellInfo(p)
     setTime({ now: atSec, duration: (p.runtimeMs ?? e.runtimeMs) / 1000, paused: true, waiting: play })
     if (play) void el.play().catch(() => setTime((was) => ({ ...was, paused: true, waiting: false })))
-  }, [http, release, applySound, level])
+  }, [http, release, applySound, trimFor, tellInfo])
 
   /** Loads an entry: from the place asked, else a song from its start and anything spoken from where it was left. */
   const load = useCallback(async (e: QueueEntry, o: { play: boolean; atMs?: number }) => {
@@ -295,6 +324,12 @@ export function useEngine(http: Http, silenced: boolean) {
   useEffect(() => { const m = element(), e = slots.current[active.current]?.entry; if (m && e) applySound(m, e) }, [maxSpeed, applySound])
   const setSleep = useCallback((choice: string) => {
     const minutes = Number(choice)
+    if (choice === 'chapter') {
+      const at = (element()?.currentTime ?? 0) * 1000
+      const here = slots.current[active.current]?.playback.chapters.find((c) => c.startMs <= at && at < c.endMs)
+      setSleepState(here ? { kind: 'chapter', until: here.endMs / 1000 } : { kind: 'off' })
+      return
+    }
     setSleepState(choice === 'track' ? { kind: 'track' } : minutes > 0 ? { kind: 'time', minutes, until: Date.now() + minutes * 60_000 } : { kind: 'off' })
   }, [])
   useEffect(() => {
@@ -327,12 +362,11 @@ export function useEngine(http: Http, silenced: boolean) {
       const drop = await attach(el, p, p.positionMs / 1000)
       if (!still()) { drop(); if (p.id) void stopPlayback(http, p.id).catch(() => {}); return }
       slots.current[n] = { entry: to, playback: p, drop }
-      trim.current[n] = trimOf(p.volumeMilliDb)
-      level()
+      trimFor(n)
       // Which album each is of, so that an album's songs aren't crossed into each other unasked.
       if (s.crossfade && !s.crossfadeAlbums) for (const id of [here.itemId, to.itemId]) if (!parents.current.has(id)) void getItem(http, id).then((i) => parents.current.set(id, i.parentId ?? ''), () => {})
     } catch { /* it is asked for again the ordinary way when it is its turn */ }
-  }, [http, store, request, level])
+  }, [http, store, request, trimFor])
 
   /** The entry made ready, when it is the one that follows by itself. */
   const readied = useCallback(() => {
@@ -367,6 +401,8 @@ export function useEngine(http: Http, silenced: boolean) {
     level()
     applySound(incoming, to)
     setEntry(to); setFailed(null)
+    setChapters(ready.playback.chapters)
+    tellInfo(ready.playback)
     setTime({ now: 0, duration: (ready.playback.runtimeMs ?? to.runtimeMs) / 1000, paused: false, waiting: false })
     void incoming.play().catch(() => setTime((was) => ({ ...was, paused: true })))
     if (seconds > 0) {
@@ -384,13 +420,13 @@ export function useEngine(http: Http, silenced: boolean) {
     } else release(n)
     busy.current++
     try { await store.change(async (version) => store.take(await setQueueCurrent(http, { entryId: to.entryId }, { version }))) } catch (x) { trouble(x) } finally { busy.current-- }
-  }, [http, store, release, applySound, level, endFade, trouble])
+  }, [http, store, release, applySound, level, endFade, trouble, tellInfo])
 
   const ended = useCallback(async () => {
     const n = active.current, el = element(), here = slots.current[n]?.entry
     if (!el || !here) return
     save(true)
-    if (sleepRef.current.kind === 'track') { setSleepState({ kind: 'off' }); return }
+    if (sleepRef.current.kind === 'track' || sleepRef.current.kind === 'chapter') { setSleepState({ kind: 'off' }); return }
     const q = store.now()
     if (q?.repeat === 'one') { counted.current = ''; el.currentTime = 0; void el.play().catch(() => {}); return }
     const sent = device?.queueOf(here.itemId)
@@ -416,6 +452,8 @@ export function useEngine(http: Http, silenced: boolean) {
     setTime({ now: el.currentTime, duration, paused: el.paused, waiting: el.readyState < 3 && !el.paused })
     if (what === 'timeupdate') {
       save(false)
+      const s = sleepRef.current
+      if (s.kind === 'chapter' && el.currentTime >= s.until) { sleepRef.current = { kind: 'off' }; setSleepState({ kind: 'off' }); el.pause() }
       // A song is one play once five seconds of it have been heard.
       if (!el.paused && el.currentTime >= 5 && isSong(slot.entry) && counted.current !== slot.entry.entryId) {
         counted.current = slot.entry.entryId
@@ -500,12 +538,21 @@ export function useEngine(http: Http, silenced: boolean) {
     }
   }, [http, release])
 
+  // A tab closed or put away keeps the place it was at.
+  useEffect(() => {
+    const away = () => { if (document.hidden) save(true) }
+    const leave = () => save(true)
+    document.addEventListener('visibilitychange', away)
+    window.addEventListener('pagehide', leave)
+    return () => { document.removeEventListener('visibilitychange', away); window.removeEventListener('pagehide', leave) }
+  }, [save])
+
   const retry = useCallback(() => { const e = currentEntry(store.now()); if (e) void load(e, { play: true }) }, [store, load])
 
   return useMemo(() => ({
-    store, entry, time, failed, volume, muted, speed: entry ? paceOf(entry) : 1, maxSpeed, sleep, sound, setSound, graph,
+    store, info, entry, time, failed, volume, muted, speed: entry ? paceOf(entry) : 1, maxSpeed, sleep, sound, setSound, graph, ensureGraph, chapters,
     first, second, media: media as RefObject<HTMLAudioElement | null>, heard,
     toggle, play, pause, seek, seekBy, previous, next, jump, settle, retry,
     setVolume, toggleMute, setSpeed, setSleep, changeSettings,
-  }), [store, entry, time, failed, volume, muted, maxSpeed, paceOf, sleep, sound, setSound, heard, toggle, play, pause, seek, seekBy, previous, next, jump, settle, retry, setVolume, toggleMute, setSpeed, setSleep, changeSettings])
+  }), [store, info, entry, time, failed, volume, muted, maxSpeed, paceOf, sleep, sound, setSound, ensureGraph, chapters, heard, toggle, play, pause, seek, seekBy, previous, next, jump, settle, retry, setVolume, toggleMute, setSpeed, setSleep, changeSettings])
 }

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { t } from '../../i18n'
 import { Select } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
-import { getMyStreaming, setMyStreaming, type StreamingChoice } from '../api/client.generated'
+import { getMyStreaming, getStreamLimits, setMyStreaming, type StreamingChoice } from '../api/client.generated'
 import { useReload } from '../forms'
 import { choiceOf, deviceChoice, entryOf, setDeviceChoice, type Where } from '../player/quality'
 import { forgetStreaming, limitWords, qualityOptions } from '../player/streaming'
-import { useSession } from '../session'
+import { useMe, useSession } from '../session'
 import { LoadFailed, PageHead, Row, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
 
@@ -20,7 +21,20 @@ function Choice({ label, value, auto, custom, onChange }: { label: string; value
   return <Select aria-label={label} value={value} options={options} onChange={(e) => onChange(e.target.value)} />
 }
 
+// The most this account's own streams are made to. Only an administrator may ask.
+function OwnCap({ id }: { id: string }) {
+  const { http } = useSession()
+  const { value } = useReload(() => getStreamLimits(http, id))
+  if (!value) return null
+  return (
+    <Row label={t('Your profile')} desc={<>{t('Each account’s own limit is set under')} <Link to="/settings/people">{t('People')}</Link>.</>}>
+      {value.maxHeight || value.maxKbps ? limitWords(value) : t('No limit')}
+    </Row>
+  )
+}
+
 export function Quality() {
+  const me = useMe()
   const { http } = useSession()
   const mine = useReload(() => getMyStreaming(http))
   const [device, setDevice] = useState({ home: deviceChoice('home'), away: deviceChoice('away') })
@@ -57,6 +71,7 @@ export function Quality() {
         </Row>
       </Section>
       <Section title={t('Limits')} desc={t('What the server allows. Your choices never go above these.')}>
+        {me.role === 'admin' && <OwnCap id={me.id} />}
         <Row label={t('Away from home, for everyone')}>{limitWords(now.awayLimits)}</Row>
       </Section>
     </>

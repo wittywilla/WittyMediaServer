@@ -7,6 +7,7 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
+import { setPlayerLayer } from '../audio/handle'
 import { heldKey, hostReducer, idle, type Held } from './state'
 
 /** What a player is told when it is drawn: whether it is the small bar, and how to change that. */
@@ -61,7 +62,6 @@ export function PlayerHost({ children }: { children: ReactNode }) {
   const live = useRef({ navigate, state, here })
   live.current = { navigate, state, here }
   const render = useRef<PlayerSpec['render'] | null>(null)
-  const layer = useRef<HTMLDivElement | null>(null)
 
   // The player that gave its title over is let go once the page has changed: before that, its own page would only hand
   // it over again.
@@ -123,7 +123,7 @@ export function PlayerHost({ children }: { children: ReactNode }) {
       <StateContext.Provider value={playing}>
         {children}
         {state.held && render.current && (
-          <div ref={layer} className="player-host" role={state.docked ? 'region' : undefined} aria-label={state.docked ? t('Mini player') : undefined} onKeyDown={escape}>
+          <div ref={setPlayerLayer} className="player-host" role={state.docked ? 'region' : undefined} aria-label={state.docked ? t('Mini player') : undefined} onKeyDown={escape}>
             <Slot key={heldKey(state.held)}>{render.current(view)}</Slot>
           </div>
         )}

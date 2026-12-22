@@ -12,15 +12,32 @@ import { LoadFailed, PageHead, Row, Section, Spinner } from '../../ui/parts'
 import { why } from '../../words'
 import { Addresses } from '../Addresses'
 import { Port } from '../Port'
+import { readSettingsFile } from './settingsFile'
 
 export function NetworkSettings() {
   return (
     <>
       <PageHead title={t('Network')} desc={t('The port this server answers on, the addresses devices at home use, and how apps find it.')} />
       <Port />
+      {readSettingsFile && <SettingsFileNote read={readSettingsFile} />}
       <Section title={t('Addresses at home')}><div className="app-pad"><Addresses /></div></Section>
       <Discovery />
     </>
+  )
+}
+
+function SettingsFileNote({ read }: { read: NonNullable<typeof readSettingsFile> }) {
+  const { http } = useSession()
+  const { value, failed, reload } = useReload(() => read(http))
+  if (!value) return failed ? <LoadFailed what={t('The settings file')} why={why(failed)} retry={reload} /> : null
+  return (
+    <Section title={t('The settings file')}>
+      <Row label={t('Where it is')} desc={<bdi>{value.path}</bdi>} />
+      {value.skipped.length > 0 && <div className="app-pad" role="status">
+        <p>{t('Some lines of the settings file were skipped')}</p>
+        <ul>{value.skipped.map((line, i) => <li key={i}><bdi>{line}</bdi></li>)}</ul>
+      </div>}
+    </Section>
   )
 }
 

@@ -225,6 +225,7 @@ async fn start(
     };
     if let Some(m) = &modules {
         module_host::listen(&core, m);
+        m.set_low_power(core.settings().await?.playback.low_power);
     }
     // Private connections away from home stay idle, with no helper and no network, until the owner turns them on.
     let (helper_events, mut from_helper) = tokio::sync::mpsc::unbounded_channel();

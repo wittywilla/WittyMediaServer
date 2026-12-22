@@ -10,7 +10,7 @@ import {
   type RemoteCommand, type RemoteDeviceState,
 } from '../api/client.generated.ts'
 import type { Http } from '../api/http'
-import { CAPABILITIES, eventReader, KEYS, stepIn, takes, type PlayerKind } from './rules.ts'
+import { CAPABILITIES, eventReader, KEYS, MAX_QUEUE, stepIn, takes, type PlayerKind } from './rules.ts'
 
 /** A command as it comes down the channel: with the id it is answered by. */
 export type Command = RemoteCommand & { id?: string }
@@ -37,7 +37,8 @@ export type Surroundings = {
   /** The device's id from before, kept for as long as the tab. */
   keep: { get: () => string; set: (id: string) => void }
   hidden: () => boolean
-  now?: () => number
+  /** Where in the app this is, said when nothing plays. */
+  screen?: () => string
 }
 
 /** What a remote is told when something can't be done here. */
@@ -68,9 +69,8 @@ export class Device {
   private wanted: Wanted | null = null
   private waiting = new Set<() => void>()
   private run: AbortController | null = null
-  private beat: ReturnType<typeof setInterval> | undefined
+  private beat: ReturnType<typeof setTimeout> | undefined
   private soon: ReturnType<typeof setTimeout> | undefined
-  private lastReport = 0
   private allowed = false
 
   constructor(around: Surroundings) { this.around = around }
@@ -90,16 +90,17 @@ export class Device {
     if (want && !this.run) {
       const run = this.run = new AbortController()
       void this.connect(run.signal).finally(() => { if (this.run === run) this.stop(false) })
-      this.beat = setInterval(() => {
-        if (this.now() - this.lastReport >= (this.active() ? PLAYING_MS : HEARTBEAT_MS)) this.report()
-      }, 2_500)
     } else if (!want && this.run) this.stop(false)
   }
 
   /** A player opened. Gives back what to call when it closes. */
   register(player: Player): () => void {
     this.players.push(player)
-    if (this.queue && this.queue.items[this.queue.index] !== player.item) this.queue = null
+    // Another entry of the queue opened here is where the queue now is; anything else ends it.
+    if (this.queue && this.queue.items[this.queue.index] !== player.item) {
+      const at = this.queue.items.indexOf(player.item)
+      if (at < 0) this.queue = null; else this.queue.index = at
+    }
     if (this.wanted && this.wanted.item !== player.item) this.wanted = null
     for (const heard of [...this.waiting]) heard()
     this.changed()
@@ -130,14 +131,13 @@ export class Device {
     return q && q.items.length > 1 && q.items[q.index] === item ? { queue: q.items, queueIndex: q.index } : undefined
   }
 
-  private now() { return (this.around.now ?? Date.now)() }
   private active(): Player | undefined { return this.players[this.players.length - 1] }
 
   private stop(forget: boolean) {
     const id = this.id
     this.run?.abort()
     this.run = null
-    clearInterval(this.beat)
+    clearTimeout(this.beat)
     clearTimeout(this.soon)
     this.soon = undefined
     this.id = ''
@@ -175,15 +175,20 @@ export class Device {
 
   private state(): RemoteDeviceState {
     const player = this.active()
-    if (!player) return { v: 1, status: 'idle' }
+    if (!player) {
+      const screen = this.around.screen?.()
+      return { v: 1, status: 'idle', ...(screen ? { screen } : {}) }
+    }
     const q = this.queue
     return { v: 1, itemId: player.item, ...player.state(), ...(q && q.items.length > 1 ? { queue: q.items, queueIndex: q.index } : {}) }
   }
 
   private report() {
     if (!this.id) return
-    this.lastReport = this.now()
     void reportRemoteState(this.around.http, this.id, this.state()).catch(() => { /* the next one says it */ })
+    // The heartbeat is one timer, set again by every report: often while something plays, seldom when nothing does.
+    clearTimeout(this.beat)
+    this.beat = setTimeout(() => this.report(), this.active() ? PLAYING_MS : HEARTBEAT_MS)
   }
 
   private async obey(command: Command) {
@@ -206,6 +211,8 @@ export class Device {
     }
     if (!player) { if (command.type === 'stop') return; throw new Error(words.nothing) }
     if (!takes(player.kind, command.type)) throw new Error(words.cant)
+    // A live channel has no places of its own to go to: only back and forward by some seconds.
+    if (player.kind === 'tv' && command.type === 'seek' && command.bySec === undefined) throw new Error(words.cant)
     if (command.type === 'stop') this.queue = null
     // A queue steps before a disc's chapters do. A step back first goes to the start of what plays.
     if (this.queue && (command.type === 'next' || command.type === 'previous')) {
@@ -227,8 +234,13 @@ export class Device {
   }
 
   private async play(command: Command) {
-    const items = command.queue?.length ? command.queue : command.itemId ? [command.itemId] : []
-    const index = command.queue?.length ? command.queueIndex ?? 0 : 0
+    let items = command.queue?.length ? command.queue : command.itemId ? [command.itemId] : []
+    let index = command.queue?.length ? command.queueIndex ?? 0 : 0
+    if (items.length > MAX_QUEUE) {
+      const from = Math.max(0, Math.min(index, items.length - MAX_QUEUE))
+      items = items.slice(from, from + MAX_QUEUE)
+      index -= from
+    }
     const item = items[index]
     if (!item) throw new Error(this.around.words.cant)
     // One title is no queue: next and previous are then the player's own, such as a disc's chapters.

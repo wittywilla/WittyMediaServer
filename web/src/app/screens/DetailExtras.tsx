@@ -1,23 +1,62 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// Under a title's header: the way up (its library, its show and season) and its genres, each a link.
+// A title's page, what the app adds: beside the header's buttons Play on and Watch party where the server offers
+// neither; under it the way up (its library, its show and season) and its genres; at the end TitleFacts.
 
-import { useContext, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useContext, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
+import { IconDevices, IconUsers } from '../../icons'
 import type { NodeOf } from '../../sdui/screens'
-import { getItem, type Item } from '../api/client.generated'
+import { toast } from '../../ui/Toast'
+import { getItem, getMyLimits, getSyncplay, type Item } from '../api/client.generated'
+import { useReload } from '../forms'
+import { mediaKind } from '../remote/rules'
+import { useRemote } from '../remote/RemoteProvider'
 import { useSession } from '../session'
+import { allowed } from '../together/party'
+import { why } from '../words'
 import { AppLibraries } from './libraries'
+import { addedButtons, plainId } from './title'
+import TitleFacts from './TitleFacts'
 import './screens.css'
 
 type Way = { item: Item; above: Item[] }
+type Props = { place: 'tools' | 'below'; header: NodeOf<'DetailHeader'> }
 
-export default function DetailExtras({ place, header }: { place: 'tools' | 'below'; header: NodeOf<'DetailHeader'> }) {
+export default function DetailExtras({ place, header }: Props) {
+  return place === 'tools' ? <Actions header={header} /> : <Below header={header} />
+}
+
+function Actions({ header }: { header: Props['header'] }) {
+  const { http } = useSession()
+  const remote = useRemote()
+  const navigate = useNavigate()
+  const { kind, actions } = header.props ?? {}
+  // Both must say so: watch parties are on here and for this account, and the profile's limits keep it from nothing.
+  const party = useReload(async () => {
+    const [info, limits] = await Promise.all([getSyncplay(http), getMyLimits(http)])
+    return allowed(info).start && limits.features.watchParties === true
+  })
+  const add = addedButtons(kind, actions, { playOn: remote.allowed, party: party.value === true })
+  const send = () => { void getItem(http, add.plays).then((i) => remote.open({ item: i.id, title: i.title, kind: mediaKind(i.kind) }), (e) => toast(why(e), { tone: 'danger' })) }
+  return (<>
+    {add.playOn && <button type="button" className="sdui-action" aria-haspopup="dialog" onClick={send}><span className="sdui-action-icon"><IconDevices /></span><span className="sdui-action-label">{t('Play on…')}</span></button>}
+    {add.party && <button type="button" className="sdui-action" onClick={() => void navigate('/party?item=' + encodeURIComponent(add.plays))}><span className="sdui-action-icon"><IconUsers /></span><span className="sdui-action-label">{t('Watch party')}</span></button>}
+  </>)
+}
+
+function Below({ header }: { header: Props['header'] }) {
   const { http } = useSession()
   const { list } = useContext(AppLibraries)
-  const id = place === 'below' && /^\d+$/.test(header.props?.itemId ?? '') ? header.props!.itemId! : ''
+  const kind = header.props?.kind ?? ''
+  // A person's or a collection's number is not a title's.
+  const id = ['person', 'collection', 'artist'].includes(kind) ? '' : plainId(header.props?.itemId)
   const [way, setWay] = useState<Way | null>(null)
+  const here = useRef<HTMLDivElement | null>(null)
+  const [end, setEnd] = useState<Element | null>(null)
+  useEffect(() => { setEnd(here.current?.closest('.sdui')?.querySelector('[data-sdui-end]') ?? null) }, [id])
   useEffect(() => {
     setWay(null)
     if (!id) return
@@ -31,27 +70,29 @@ export default function DetailExtras({ place, header }: { place: 'tools' | 'belo
     })().catch(() => {})
     return () => { on = false }
   }, [http, id])
-  if (!way || way.item.id !== id) return null
-  const { item, above } = way
-  const library = list?.find((l) => l.id === item.libraryId)
+  const found = way && way.item.id === id ? way : null
+  const item = found?.item
+  const above = found?.above ?? []
+  const library = list?.find((l) => l.id === item?.libraryId)
   const show = above.find((a) => a.kind === 'show')
   const season = above.find((a) => a.kind === 'season')
   const up = (i: Item) => (i.kind === 'show' ? '/show/' + encodeURIComponent(i.id) : '/item/' + encodeURIComponent(i.id))
   return (
-    <div className="screen-way">
-      {(library || above.length > 0) && (
+    <div ref={here} className="screen-way">
+      {item && (library || above.length > 0) && (
         <nav aria-label={t('Where this is')}>
-          {library && <Link to={'/library/' + encodeURIComponent(library.id)}><bdi>{library.name}</bdi></Link>}
+          {library && <><span className="screen-way-label">{t('Library')}</span><Link to={'/library/' + encodeURIComponent(library.id)}><bdi>{library.name}</bdi></Link></>}
           {show && <Link to={up(show)}><bdi>{show.title}</bdi></Link>}
           {season && <Link to={show ? up(show) + '?season=' + (season.index ?? 0) : up(season)}>{season.index === 0 ? t('Specials') : t('Season {number}', { number: season.index ?? 0 })}</Link>}
           {item.kind === 'episode' && item.index !== undefined && <span>{t('Episode {number}', { number: item.index })}</span>}
         </nav>
       )}
-      {!!item.genres?.length && library && (
+      {!!item?.genres?.length && library && (
         <nav aria-label={t('Genres')}>
           {item.genres.slice(0, 4).map((g) => <Link key={g} to={'/library/' + encodeURIComponent(library.id) + '?genre=' + encodeURIComponent(g)}><bdi>{g}</bdi></Link>)}
         </nav>
       )}
+      {end && id && createPortal(<TitleFacts key={id} kind={kind} id={id} item={item ?? null} libraryId={item?.libraryId ?? ''} />, end)}
     </div>
   )
 }

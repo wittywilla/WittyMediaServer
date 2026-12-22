@@ -5,6 +5,7 @@ import { BrowserRouter, useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../i18n'
 import { Button } from '../ui/Button'
 import { AskHost } from '../ui/Overlay'
+import { getFirstRun } from './api/client.generated'
 import { ConfirmHost } from './Confirm'
 import { ErrorBoundary } from './report/ErrorBoundary'
 import { Reporting } from './report/Reporting'
@@ -55,12 +56,17 @@ function Waiting({ failed, retry }: { failed: unknown; retry: () => void }) {
 
 // Where the person is, once the server is known.
 function Root() {
-  const { server, me } = useSession()
+  const { server, me, http } = useSession()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   // Setup carries on after the account exists, until the person finishes, also when the page is loaded again: the server stops asking for it
   // the moment the account is made, and the page would otherwise change under them.
   const [setup, setSetup] = useState(server.setupRequired || (me?.role === 'admin' && !!setupLeft()))
+  // Setup that was left unfinished opens again for an administrator in any browser, not only the one that began it.
+  useEffect(() => {
+    if (me?.role !== 'admin') return
+    getFirstRun(http).then((r) => { if (!r.complete) setSetup(true) }, () => {})
+  }, [http, me?.id, me?.role])
   // Whether the page came from signing in or setup: then it is the first of a new visit to the app, and takes the focus.
   const arrived = useRef(false)
   if (setup || !me) arrived.current = true

@@ -1,0 +1,27 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+.cv-loop { overflow: hidden; pointer-events: none; }
+.cv-loop video { inline-size: 100%; block-size: 100%; object-fit: cover; opacity: 0; }
+.cv-loop.on video { opacity: 1; }
+.cv-behind { position: absolute; inset: 0; }
+.cv-studio { display: grid; gap: var(--sp-3); text-align: start; }
+.cv-pick, .cv-check { display: flex; align-items: center; gap: var(--sp-2); }
+.cv-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2); }
+.cv-task { display: grid; gap: var(--sp-2); justify-items: start; }
+.cv-now { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.cv-now video { inline-size: min(100%, 20rem); border-radius: var(--r-md); background: var(--picture-bg); }
+.cv-drop { padding: var(--sp-3); border: 1px dashed var(--border); border-radius: var(--r-md); }
+.cv-drop input { display: block; margin-block-start: var(--sp-2); }
+.cv-list { margin: 0; padding: 0; list-style: none; max-block-size: 30vh; overflow: auto; }
+.cv-editor { display: grid; gap: var(--sp-2); }
+.cv-preview { inline-size: 100%; max-block-size: 40vh; background: var(--picture-bg); border-radius: var(--r-md); }
+.cv-strip { display: flex; overflow: hidden; border-radius: var(--r-sm); }
+.cv-strip img { flex: 1; min-inline-size: 0; block-size: 3rem; object-fit: cover; }
+.cv-over { display: grid; gap: var(--sp-1); }
+.cv-track { position: relative; block-size: 2.5rem; margin-inline: var(--sp-2); border-radius: var(--r-sm); background: var(--bg-2); touch-action: none; }
+.cv-part { position: absolute; inset-block: 0; background: var(--accent-soft); border: 2px solid var(--accent); cursor: grab; touch-action: none; }
+.cv-handle { position: absolute; inset-block: 0; inline-size: 1rem; margin-inline-start: -0.5rem; border-radius: var(--r-sm); background: var(--accent); cursor: ew-resize; touch-action: none; }
+.cv-part:focus-visible, .cv-handle:focus-visible { outline: var(--focus-width-keys, 3px) solid var(--focus); outline-offset: 2px; }
+.cv-seam { display: flex; gap: var(--sp-2); }
+.cv-seam figure { margin: 0; flex: 1; max-inline-size: 12rem; }
+.cv-seam img { inline-size: 100%; border-radius: var(--r-sm); }

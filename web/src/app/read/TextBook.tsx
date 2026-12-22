@@ -2,6 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // A book with chapters: pages or one long scroll, its contents, search inside it, and the text as this person likes it.
 
+import { usePageTarget } from '../remote/RemoteProvider'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from 'react'
 import { t, tn } from '../../i18n'
 import { Button } from '../../ui/Button'
@@ -143,6 +144,7 @@ export function TextBook({ item, reading, start }: { item: string; reading: Read
     else if (el.scrollTop <= 0) goChapter(chapter - 1, { fraction: 0.9999 })
     else el.scrollBy({ top: -el.clientHeight * 0.9 })
   }
+  usePageTarget('book', item, { next, previous, stop: leave })
   useReadingKeys({ next, previous, first: () => goChapter(0), last: () => goChapter(spine.length - 1, { fraction: 0.9999 }), leave: () => (panel ? setPanel(null) : leave()) }, rtl, !paged)
   const swipe = useSwipe(next, previous, rtl)
 

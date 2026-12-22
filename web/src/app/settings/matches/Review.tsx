@@ -3,7 +3,7 @@
 // One list of titles to decide on. A title opens to its suggestions; one is accepted, searched for, or the title is
 // left as it is. Several can be ticked and decided together. Whatever was done last can be undone from the bar.
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { num, t, tn } from '../../../i18n'
 import { IconCheck } from '../../../icons'
 import { Button } from '../../../ui/Button'
@@ -21,6 +21,8 @@ import { Bar } from '../../ui/parts'
 import { why } from '../../words'
 import { firstChoices, keeps, keyOf, PAGE, sureOnes, tagsOf, type Queue } from './logic'
 import { Renumber } from './Renumber'
+
+const EditDetails = lazy(() => import('../../edit/EditDetails').then((m) => ({ default: m.EditDetails })))
 
 export const stateName = (state: string): string => {
   switch (state) {
@@ -51,6 +53,7 @@ export function Review({ queue, tab, library, search, page, toPage, reload }: { 
   const [done, setDone] = useState<Done | null>(null)
   const [renumber, setRenumber] = useState<QueueRow | null>(null)
   const [together, setTogether] = useState(false)
+  const [editing, setEditing] = useState<QueueRow | null>(null)
   const list = useRef<HTMLUListElement>(null)
 
   const act = useCallback(async (what: string, run: () => Promise<Done | null>) => {
@@ -153,7 +156,7 @@ export function Review({ queue, tab, library, search, page, toPage, reload }: { 
                       {first && <span className="mx-hint">{t('Suggested: {match}, {percent}% sure', { match: named(first), percent: num(Math.round(first.score)) })}</span>}
                     </button>
                   </div>
-                  {on && <Detail row={row} busy={busy === keyOf(row)} accept={(c, fields) => void accept(row, c, fields)} leave={() => void leave(row)} wrong={() => void wrong(row)} renumber={() => setRenumber(row)} reload={reload} />}
+                  {on && <Detail row={row} busy={busy === keyOf(row)} accept={(c, fields) => void accept(row, c, fields)} leave={() => void leave(row)} wrong={() => void wrong(row)} renumber={() => setRenumber(row)} edit={() => setEditing(row)} reload={reload} />}
                 </li>
               )
             })}
@@ -183,13 +186,14 @@ export function Review({ queue, tab, library, search, page, toPage, reload }: { 
         </div>
       )}
       {renumber && <Renumber show={renumber} close={() => setRenumber(null)} saved={reload} />}
+      {editing && <Suspense fallback={null}><EditDetails itemId={editing.target === 'show' ? 'show-' + editing.id : editing.id} close={() => setEditing(null)} onChanged={reload} /></Suspense>}
       {together && <Together titles={chosen} close={() => setTogether(false)} done={(d) => { setDone(d); setTicked(new Set()); reload() }} />}
     </>
   )
 }
 
 // A title, opened: why it is here, its suggestions, a search of its own, and the ways to leave it.
-function Detail({ row, busy, accept, leave, wrong, renumber, reload }: { row: QueueRow; busy: boolean; accept: (c: MatchCandidate, fields?: string[]) => void; leave: () => void; wrong: () => void; renumber: () => void; reload: () => void }) {
+function Detail({ row, busy, accept, leave, wrong, renumber, edit, reload }: { row: QueueRow; busy: boolean; accept: (c: MatchCandidate, fields?: string[]) => void; leave: () => void; wrong: () => void; renumber: () => void; edit: () => void; reload: () => void }) {
   const { http } = useSession()
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<MatchCandidate[] | null>(null)
@@ -264,6 +268,7 @@ function Detail({ row, busy, accept, leave, wrong, renumber, reload }: { row: Qu
         <Button busy={looking === 'suggest'} onClick={() => void suggest()}>{t('Look for suggestions')}</Button>
         <Button disabled={busy} onClick={leave}>{keeps(row) ? t('Keep as it is') : t('Leave with no match')}</Button>
         {row.source && <Button disabled={busy} onClick={wrong}>{t('Wrong match')}</Button>}
+        <Button onClick={edit}>{t('Edit details')}</Button>
         {row.target === 'show' && <Button onClick={renumber}>{t('Renumber episodes')}</Button>}
       </div>
     </div>

@@ -6,13 +6,16 @@ import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { num, t, tn } from '../../i18n'
 import { Button } from '../../ui/Button'
-import { Field, Input, Textarea } from '../../ui/Field'
+import { Field, Input, Select, Textarea } from '../../ui/Field'
 import { Dialog } from '../../ui/Overlay'
-import { editVideo, getVideo, listRelatedVideos, type Video } from '../api/client.generated'
+import { editVideo, getVideo, listRelatedVideos, type Playback, type Video } from '../api/client.generated'
 import { useMe, useSession } from '../session'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { useTitle } from '../ui/a11y'
 import { why } from '../words'
+import { trackName } from '../player/media'
+import { deviceChoice, setDeviceChoice, type Where } from '../player/quality'
+import { qualityOptions, streamingSoon } from '../player/streaming'
 import { Avatar, VideoCard } from './cards'
 import { Clip } from './Clip'
 import { Comments } from './Comments'
@@ -34,7 +37,17 @@ export function Watch({ id }: { id: string }) {
   const [wide, setWide] = useState(false)
   const [open, setOpen] = useState(false)
   const [dialog, setDialog] = useState<'share' | 'edit' | 'video' | null>(null)
-  useEffect(() => { setVideo(null); setNext([]); setOpen(false) }, [id])
+  const [playback, setPlayback] = useState<Playback | null>(null)
+  const [subtitle, setSubtitle] = useState<number | null | undefined>(undefined)
+  const [quality, setQuality] = useState<{ where: Where; chosen: string } | null>(null)
+  // Counts the choices made here: only a choice starts the stream again.
+  const [asks, setAsks] = useState(0)
+  useEffect(() => { setVideo(null); setNext([]); setOpen(false); setPlayback(null); setSubtitle(undefined) }, [id])
+  useEffect(() => {
+    let on = true
+    void streamingSoon(http).then((mine) => { if (on && mine) { const where: Where = mine.away ? 'away' : 'home'; setQuality({ where, chosen: deviceChoice(where) }) } })
+    return () => { on = false }
+  }, [http])
   useEffect(() => {
     let on = true
     setFailed(null)
@@ -51,7 +64,16 @@ export function Watch({ id }: { id: string }) {
   return (
     <div className={'br-watch' + (wide ? ' theatre' : '')}>
       <div className="br-stage">
-        <Clip key={id} id={id} label={video.item.title} controls onEnded={() => { if (next[0]) go('/video/' + encodeURIComponent(next[0].item.id)) }} />
+        <Clip key={id} id={id} label={video.item.title} controls subtitle={subtitle} quality={asks} onPlayback={setPlayback} onEnded={() => { if (next[0]) go('/video/' + encodeURIComponent(next[0].item.id)) }} />
+        <div className="br-tools">
+          {!!playback?.subtitleTracks.length && (
+            <Field label={t('Subtitles')}><Select value={String(subtitle === undefined ? playback.subtitleTrack ?? playback.subtitleTracks.find((s) => s.default && s.url)?.index ?? '' : subtitle ?? '')}
+              onChange={(e) => setSubtitle(e.target.value === '' ? null : Number(e.target.value))}
+              options={[{ value: '', label: t('Off') }, ...playback.subtitleTracks.map((s, n) => ({ value: String(s.index), label: trackName(s, n, { track: (k: number) => t('Track {n}', { n: k }), forced: t('forced') }) }))]} /></Field>
+          )}
+          {quality && <Field label={t('Quality')}><Select value={quality.chosen} options={qualityOptions(t('Follow my account'))}
+            onChange={(e) => { setDeviceChoice(quality.where, e.target.value); setQuality({ ...quality, chosen: e.target.value }); setAsks((x) => x + 1) }} /></Field>}
+        </div>
       </div>
       <div className="br-about">
         <h1><bdi>{video.item.title}</bdi></h1>

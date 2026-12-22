@@ -31,3 +31,4 @@
 .mod-channel-about { display: grid; }
 .mod-channel b + .set-pill { margin-inline-start: var(--sp-2); }
 .mod-secret { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.mod-name .muted { font-size: var(--text-xs); }

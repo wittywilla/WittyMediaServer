@@ -11,6 +11,7 @@
 .ap-video { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; background: #000; } /* design-ok: letterbox */
 .ap-sound .ap-video { opacity: 0; }
 .ap-sound-title { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--sp-6); font-size: var(--text-lg); font-weight: 600; text-align: center; }
+.ap-video::cue { background: rgb(0 0 0 / .72); color: #fff; font-size: clamp(16px, 3.2vh, 36px); } /* design-ok: captions over any picture, in any theme */
 .ap-wait, .ap-failed { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .ap-failed { pointer-events: auto; background: var(--scrim); }
 
@@ -99,6 +100,7 @@
 .ap-lyrics-head h2 { margin: 0; font-size: var(--text-md); }
 .ap-lines { position: relative; flex: 1; min-block-size: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .ap-lines button { inline-size: 100%; min-block-size: 2.4em; padding: 0.3em 0.6em; border: 0; border-radius: var(--r-md); background: none; color: var(--fg-2); font: inherit; font-size: var(--text-lg); font-weight: 600; text-align: start; cursor: pointer; }
+.ap-lines .past button { opacity: .6; } /* lines already sung */
 .ap-lines button:hover { background: var(--hover); }
 .ap-lines .now button { background: var(--accent-soft); color: var(--fg); }
 .ap-lines button:focus-visible, .ap-plain:focus-visible { outline: var(--focus-width-keys, 3px) solid var(--focus); outline-offset: -3px; }

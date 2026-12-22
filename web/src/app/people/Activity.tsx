@@ -15,6 +15,7 @@ import { WatchHistoryList } from '../settings/WatchHistory'
 import { mayReadTheirs } from '../settings/historyModel.ts'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
+import '../settings/lists.css'
 
 const minutes = (seconds: number) => t('{m} min', { m: Math.round(seconds / 60) })
 // A day of the server's calendar, shown as that day wherever this device is.

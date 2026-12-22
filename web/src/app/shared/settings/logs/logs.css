@@ -136,7 +136,6 @@
   .lg-msg { grid-column: 1 / -1; }
   .lg-banner-actions .btn, .lg-go .btn { flex: 1 1 auto; min-height: 44px; }
   .lg-go-toggle { flex: 1 1 100%; }
-  .set-row .seg button { min-height: 44px; }
   .lg-files li { flex-wrap: wrap; }
   .lg-attrs div { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .lg-dir-edit .btn { flex: 1 1 auto; }

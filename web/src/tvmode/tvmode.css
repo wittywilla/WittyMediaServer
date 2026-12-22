@@ -297,3 +297,12 @@ html.tv-mode .app-framed:has(.sdui-dock) .sdui-frame-paint [data-node="frame.leg
 html.tv-mode .dock.sdui-dock { margin-inline: calc(-1 * var(--tvm-gutter)); }
 html.tv-mode .dock.sdui-dock:not(:has(.dock-btn, .sdui-legend)) { display: none; }
 html.tv-mode:has(.sdui-dock) { scroll-padding-bottom: calc(var(--tvm-dock-h) + var(--tvu) * 24); }
+
+/* The segmented filter (search's Everything / Films, a music library's Albums / Artists / Songs; ui.css .seg) at the
+   size of its TV neighbours: the quiet control's height, body text, and the ring whole inside the strip (the strip
+   scrolls sideways, so a ring outside it would be cut): its padding and gap leave the ring and its offset their room.
+   After the floor above, which it must outrank at equal weight. */
+html.tv-mode .seg { gap: calc(var(--tvm-ring) * 2 + var(--tvu) * 2); padding: calc(var(--tvm-ring) * 2 + var(--tvu) * 2); border-radius: var(--r-full); }
+html.tv-mode .seg :is(button, a):not(.sr-only, [hidden]) { min-height: var(--tvm-quiet-h); padding: 0 calc(var(--tvu) * 24); border-radius: var(--r-full); font-size: var(--tvm-body); gap: calc(var(--tvu) * 12); }
+html.tv-mode .seg :is(button, a):not(.sr-only, [hidden]):is(:focus, :focus-visible) { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
+html.tv-mode .seg svg { inline-size: 1.1em; block-size: 1.1em; }

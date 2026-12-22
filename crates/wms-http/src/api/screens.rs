@@ -375,8 +375,8 @@ pub(crate) fn tagged(caller: &Caller, kind: &str, json: Vec<u8>) -> Response {
 
 /// The ids of the summaries the catalogue's tvLevels name.
 fn summaries() -> impl Iterator<Item = &'static str> {
-    let screens = witty_screens::catalogue::catalogue().tv_levels["screens"].as_array();
-    screens.into_iter().flatten().filter_map(|s| s["summary"].as_str())
+    let screens = &witty_screens::catalogue::catalogue().tv_levels.screens;
+    screens.iter().map(|s| s.summary.as_str()).filter(|s| !s.is_empty())
 }
 
 fn plural(n: usize, one: &str, many: &str) -> String {

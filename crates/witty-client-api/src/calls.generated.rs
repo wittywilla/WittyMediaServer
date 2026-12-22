@@ -515,6 +515,18 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, with_query(path(&["looks", "current"])?, query)?, None::<&()>).await
     }
 
+    /// The looks each kind of device starts with, which may be chosen, what is required of whom, and profiles' own themes.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_look_policy_path(&self) -> Result<String, Error> {
+        path(&["admin", "look-policy"])
+    }
+
+    /// Replace the look policy.
+    pub async fn set_look_policy(&self, body: &LookPolicy) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["admin", "look-policy"])?, Some(body)).await
+    }
+
     /// One look as WittyScreens' Experience.
     ///
     /// This only makes the address, for the app to open with its own reader.

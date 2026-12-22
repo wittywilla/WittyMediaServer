@@ -186,9 +186,9 @@ async fn a_profile_brings_its_own_themes_where_it_may() {
     let server = Server::start().await;
     let (owner, robin) = people(&server).await;
     assert_eq!(robin.add("me", package("dusk")).await.0, 403, "not unless the administrator lets profiles");
-    let (_, mut policy) = owner.get("/looks/policy").await;
+    let (_, mut policy) = owner.get("/admin/look-policy").await;
     policy["profileThemes"] = json!(true);
-    let (status, said) = owner.json("PUT", "/looks/policy", policy).await;
+    let (status, said) = owner.json("PUT", "/admin/look-policy", policy).await;
     assert!(status < 300, "{said}");
 
     let (status, added) = robin.add("me", package("dusk")).await;

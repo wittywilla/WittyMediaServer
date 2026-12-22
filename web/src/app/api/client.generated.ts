@@ -1219,18 +1219,41 @@ export interface LookChoice {
 }
 
 export interface LookList {
+  requiredLook?: RequiredChoice
+  requiredTheme?: RequiredChoice
   looks: LookInfo[]
   /** The choices kept, the person's and the server's. */
   chosen: LookChosen[]
 }
 
 export interface LookInfo {
+  /** Whether this person may choose it: allowed here, and the required one when one is. */
+  allowed: boolean
   id: string
   name: string
   tagline: string
   icon: string
   /** Its own theme. */
   theme?: string
+}
+
+/** What an administrator requires of this person. */
+export interface RequiredChoice {
+  value: string
+  /** Of whom: profile, kids or everyone. */
+  scope: string
+  by?: string
+  at?: string
+}
+
+export interface LookPolicy {
+  /** The look each form factor starts with. */
+  default?: Record<string, unknown>
+  allowed?: string[]
+  /** everyone, kids and profiles, each {experience, theme}. */
+  required?: Record<string, unknown>
+  /** Profiles may bring themes of their own. */
+  profileThemes?: boolean
 }
 
 export interface LookChosen {
@@ -1937,6 +1960,9 @@ export const LIMITS = {
   LookChoice: {
     look: { minLength: 1, maxLength: 60 },
     theme: { minLength: 1, maxLength: 60 },
+  },
+  LookPolicy: {
+    allowed: { maxItems: 64 },
   },
   ModuleChange: {
     grants: { maxItems: 64 },
@@ -2658,6 +2684,19 @@ export const chooseLook = (http: Http, body: LookChoice, options?: Options): Pro
 
 /** Put the look back, for me or (an administrator) for everyone, on one kind of device or (without formFactor) any. */
 export const resetLook = (http: Http, query: ResetLookQuery, options?: Options): Promise<void> => http.none('DELETE', `/looks/current${search(query)}`, undefined, options)
+
+/**
+ * The looks each kind of device starts with, which may be chosen, what is required of whom, and profiles' own themes.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getLookPolicyPath = (): string => '/admin/look-policy'
+
+/** The looks each kind of device starts with, which may be chosen, what is required of whom, and profiles' own themes. */
+export const getLookPolicy = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getLookPolicyPath(), undefined, options)
+
+/** Replace the look policy. */
+export const setLookPolicy = (http: Http, body: LookPolicy, options?: Options): Promise<void> => http.none('PUT', '/admin/look-policy', body, options)
 
 /**
  * One look as WittyScreens' Experience.

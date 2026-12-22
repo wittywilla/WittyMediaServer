@@ -83,9 +83,9 @@ export function ServerKeyLegend({ entries, ...data }: { entries: { action: Serve
       <ul ref={list} className="key-legend" aria-hidden="true">
         {entries.map((e) => {
           // A key named for what it does (a remote's Back, for "Back") is said once, not "Back Back".
-          const colour = colourOf(String(e.action)), label = tx(e.label)
+          const colour = colourOf(e.action), label = tx(e.label)
           if (colour) return <li key={e.action}><kbd data-colour={colour}>{tx(COLOURS[colour])}</kbd><span data-key>{label}</span></li>
-          const key = tx(keyGlyph(e.action, input, family) || NAMED[String(e.action)] || '')
+          const key = tx(keyGlyph(e.action, input, family) || NAMED[e.action] || '')
           // A key this app has no name for is not drawn as an empty cap: what it does is still said.
           return <li key={e.action}>{key && <kbd>{key}</kbd>}{key.trim().toLowerCase() !== label.trim().toLowerCase() && <span data-key>{label}</span>}</li>
         })}

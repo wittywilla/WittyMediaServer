@@ -174,8 +174,19 @@ async fn a_corrected_match_survives_refresh_and_rescan() {
     let id = add_film(&w, "The Paper Lantern (2011).mkv").await;
     let (s, _) = sources(&w, with_second(lantern_fetch()), config());
     w.library.describe_items(1, &[id], false, &s).await.unwrap();
-    w.library.match_apply(id, Source::Tmdb, "12", None, None, &s).await.unwrap();
+    w.library.match_apply(id, Source::Tmdb, "12", None, Some(1), &s).await.unwrap();
     assert_eq!(provider(&w, id).await, (Some("12".into()), "manual".into()));
+    let who: Option<i64> =
+        w.db.read(move |c| {
+            Ok::<_, wms_library::Error>(c.query_row(
+                "SELECT account_id FROM item_history WHERE item_id = ?1 AND action = 'match'",
+                [id],
+                |r| r.get(0),
+            )?)
+        })
+        .await
+        .unwrap();
+    assert_eq!(who, Some(1));
     w.library.refresh_item(id, None, &s).await.unwrap();
     assert_eq!(provider(&w, id).await.0.as_deref(), Some("12"));
     // A rescan rewrites the item row from the file name.
@@ -235,13 +246,18 @@ async fn undo_puts_a_change_back() {
 async fn removing_a_match_leaves_the_title_alone() {
     let w = world().await;
     let id = add_film(&w, "The Paper Lantern (2011).mkv").await;
-    let (s, _) = sources(&w, lantern_fetch(), config());
+    let (s, f) = sources(&w, lantern_fetch(), config());
     w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    let typed = BTreeMap::from([("tagline".to_string(), "Mine.".to_string())]);
+    w.library.edit_item(id, typed, true, None).await.unwrap();
     w.library.match_remove(id, None).await.unwrap();
     assert_eq!(provider(&w, id).await, (None, "none".into()));
-    assert_eq!(fields(&w, id).await["overview"], "");
+    let left = fields(&w, id).await;
+    assert_eq!((left["overview"].as_str(), left["tagline"].as_str()), ("", "Mine."));
+    assert_eq!((left["title"].as_str(), left["year"].as_str()), ("The Paper Lantern", "2011"));
+    let asked = f.requests().len();
     let rep = w.library.describe_items(1, &[id], false, &s).await.unwrap();
-    assert_eq!(rep.matched, 0);
+    assert_eq!((rep.matched, f.requests().len()), (0, asked));
 }
 
 // Go: TestPreviewChangesNothing
@@ -1308,4 +1324,16 @@ async fn a_film_that_has_its_plot_and_poster_is_not_looked_up_again() {
     let asked = f.count("/movie/11") + f.count("/search/");
     w.library.describe_items(1, &[id], false, &s).await.unwrap();
     assert_eq!(f.count("/movie/11") + f.count("/search/"), asked);
+}
+
+// LIB-058: a JSON file beside a film is read when the film is described.
+#[tokio::test]
+async fn a_json_file_beside_a_film_gives_its_details() {
+    let w = world().await;
+    let id = add_film(&w, "raw clip.mkv").await;
+    std::fs::write(w.media.join("raw clip.mkv.metadata.json"), r#"{"title":"Harbour Lights","year":2004}"#).unwrap();
+    let (s, _) = sources(&w, FixtureFetch::new(), Config { tmdb_key: None, ..config() });
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    let got = fields(&w, id).await;
+    assert_eq!((got["title"].as_str(), got["year"].as_str()), ("Harbour Lights", "2004"));
 }

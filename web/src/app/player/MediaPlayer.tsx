@@ -18,7 +18,7 @@ import { tellTimeOver } from '../timeover'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { thisDevice } from './device'
-import { clock, isHls, outsideTicket, playedElsewhere, progressOf, SAVE_EVERY_MS, plainAudio, plainSubtitle, soundOnly, streamPlayback, titleLength, trackName } from './media'
+import { clock, isHls, outsideTicket, playedElsewhere, playPath, progressOf, SAVE_EVERY_MS, plainAudio, plainSubtitle, soundOnly, streamPlayback, titleLength, trackName } from './media'
 import type { PlayerView } from './PlayerHost'
 import { asked, deviceChoice, deviceStreaming, holds, qualityAsked, setDeviceChoice, setDeviceStreaming, streamingAsked, type DeviceStreaming, type Where } from './quality'
 import type { PartyLink } from './party'
@@ -42,6 +42,11 @@ import { useMedia } from '../../ui/useMedia'
 import { isFinger, pictureTap, sideOf, SKIP_SECONDS, tapRun, type TapRun } from '../../player/gestures'
 import { useTvMode } from '../../tvmode/mode'
 import { keepMuted, keepVolume, mutedKept, volumeKept } from '../music/prefs'
+import { barKey, stepSpeed, type BarKey } from './bar/keys'
+import { TilePicker } from './bar/TilePicker'
+import { useBuffered } from './bar/useBuffered'
+import { VideoChrome, type ChromeHandle } from './bar/VideoChrome'
+import { methodWords, qualityChip, qualityRows } from './bar/words'
 import './player.css'
 
 // Only for who opens the words.
@@ -119,6 +124,9 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
   const wide = useMedia('(min-width: 901px) and (pointer: fine)')
   const simple = view_.controls === 'simple' || (view_.controls === 'auto' && !wide)
   const [sheet, setSheet] = useState<Tab | null>(null)
+  // The bar of a computer (bar/VideoChrome.tsx): its menus, and the big picker for sound tracks and subtitles.
+  const chrome = useRef<ChromeHandle | null>(null)
+  const [picker, setPicker] = useState<'audio' | 'subtitle' | null>(null)
   // This device's own choice of picture size and data rate, for where it is now. Null for a stream, which plays as it is.
   const [quality, setQuality] = useState<{ where: Where; chosen: string } | null>(null)
   // The panel gives the focus back to what opened it when it closes, so a remote and a screen reader stay in place.
@@ -423,7 +431,7 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     setShown(true)
     if (hide.current) clearTimeout(hide.current)
     const after = view_.hideAfter
-    if (after > 0) hide.current = setTimeout(() => { if (!v()?.paused) setShown(false) }, after * 1000)
+    if (after > 0) hide.current = setTimeout(() => { if (!v()?.paused && !chrome.current?.menuOpen()) setShown(false) }, after * 1000)
   }
   useEffect(() => () => { if (hide.current) clearTimeout(hide.current) }, [])
   useEffect(() => { if (time.paused) setShown(true) }, [time.paused])
@@ -447,9 +455,10 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     return () => window.removeEventListener('keydown', on)
   }, [])
   const keys = (e: KeyboardEvent) => {
-    if (view.docked || sheet || e.defaultPrevented) return
-    // The party's panel has its own keys: typing there steers nothing.
-    if ((e.target as Element).closest?.('.pt-panel')) return
+    if (view.docked || sheet || picker || e.defaultPrevented) return
+    // The party's panel has its own keys: typing there steers nothing. Nor does a key pressed in a dialog (the list of
+    // keys, a module's question), which is drawn elsewhere but whose keys still come up through here.
+    if ((e.target as Element).closest?.('.pt-panel, .modal-backdrop')) return
     wake()
     const onPicture = e.target === root.current
     // Escape leaves full screen first.
@@ -457,6 +466,9 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     if (isBackKey(e) || e.key === 'Escape') { e.preventDefault(); view.dock(); return }
     if (onPicture && e.key === 'Enter') { e.preventDefault(); requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.ap-play')?.focus({ preventScroll: true })); return }
     if (!onPicture && (e.key === ' ' || e.key === 'Enter')) return
+    // The bar's own keys (bar/keys.ts), where the bar of a computer is drawn.
+    const asks = detailed && !typing(e.target) ? barKey(e, onPicture) : null
+    if (asks && barDoes(asks)) { e.preventDefault(); return }
     if (e.key === ' ' || e.key === 'k') { e.preventDefault(); toggle() }
     else if (onPicture && e.key === 'ArrowLeft') { e.preventDefault(); seekBy(-BACK_S) }
     else if (onPicture && e.key === 'ArrowRight') { e.preventDefault(); seekBy(FORWARD_S) }
@@ -504,6 +516,26 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     ...playback.subtitleTracks.map((s, n) => ({ id: s.index, label: trackName(s, n, words), on: s.index === (shownSub ?? playback.subtitleTrack) }))] : []
   const speedNow = party?.rate ?? speed
   const speeds = [...new Set([...SPEEDS, speedNow])].sort((a, b) => a - b).map((x) => ({ id: x, label: x === 1 ? t('Normal') : `${x}×`, on: x === speedNow }))
+  // ---- the bar of a computer: what it shows and what its keys do
+  const detailed = !simple && !tv && !sound
+  const buffered = useBuffered(video, playback) + base.current
+  const marks = (playback?.chapters ?? []).map((c, n) => ({ start: c.startMs / 1000, name: c.title || t('Scene {n}', { n: n + 1 }) }))
+  const nextEpisode = itemId && !party && playback?.next && playback.next.kind === 'episode' ? () => view.handOver(playPath(playback.next!.itemId)) : undefined
+  const prevChapter = () => { const before = marks.filter((m) => m.start < time.now - 3).pop(); seekPlace(before ? before.start : 0) }
+  const nextChapter = () => { const after = marks.find((m) => m.start > time.now + 0.5); if (after) seekPlace(after.start); else nextEpisode?.() }
+  const canPip = !tv && typeof document !== 'undefined' && !!document.pictureInPictureEnabled
+  const togglePip = () => { const m = v(); if (!m) return; if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => {}); else void m.requestPictureInPicture().catch(() => {}) }
+  const barDoes = (k: BarKey): boolean => {
+    if (k.do === 'seek') seekBy(k.by)
+    else if (k.do === 'volume') { if (!showVolume) return false; changeVolume((v()?.volume ?? volume) + k.by) }
+    else if (k.do === 'mute') toggleMute()
+    else if (k.do === 'speed') { if (!itemId) return false; chooseSpeed(stepSpeed(SPEEDS, speedNow, k.step)) }
+    else if (k.do === 'fullscreen') { if (!fullSupported) return false; toggleFull() }
+    else if (k.do === 'quality') { if (!quality) return false; chrome.current?.open('quality') }
+    else if (k.do === 'help') chrome.current?.open('help')
+    else return false // the remote and "How this is playing" are not here yet
+    return true
+  }
   // Steered from another device, and handed over to one.
   const length = () => { const m = v(); return m && m.readyState > 0 ? lengthOf(m) : 0 }
   const tracksNow = () => ({
@@ -585,6 +617,29 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
           <button type="button" className="ap-pill" onClick={view.close} aria-label={t('Stop')}><IconClose /></button>
         </div>
       ) : (
+        detailed ? (
+        <VideoChrome ref={chrome} shown={shown} title={title} sub={[item?.year ? String(item.year) : '', methodWords(playback?.method)].filter(Boolean)}
+          onBack={view.dock} onMini={view.dock} party={party?.buttons} onNextEpisode={nextEpisode}
+          topExtra={canSing ? <button ref={lyricsButton} type="button" className="pb-chip" aria-expanded={lyrics} onClick={() => (lyrics ? closeLyrics() : setLyrics(true))}>{lyrics ? t('Hide the lyrics') : t('Lyrics')}</button> : undefined}
+          onPlayOn={itemId && remote.allowed ? () => remote.open({ item: itemId, title, kind: mediaKind(item?.kind), stop: view.close, now: () => ({ positionSec: here() / 1000, ...tracksNow() }) }) : undefined}
+          now={time.now} duration={time.duration} buffered={buffered} marks={marks} seekBar={view_.seekBar} chapterMarks={view_.chapterMarks}
+          locked={!!party && !party.canControl} lockedNote={t('Only the host controls this watch party.')}
+          framePicture={peekFrame.url} onAim={setPeek} onSeek={seekPlace}
+          paused={time.paused} onToggle={toggle} onSeekBy={seekBy} muted={muted} volume={volume} onMute={toggleMute} onVolume={changeVolume}
+          onPrev={marks.length > 1 ? prevChapter : undefined} onNext={marks.length > 1 || nextEpisode ? nextChapter : undefined}
+          onAudio={audio.length > 1 ? () => setPicker('audio') : undefined} onSubtitles={subtitles.length > 1 ? () => setPicker('subtitle') : undefined}
+          quality={quality ? { chip: qualityChip(playback, quality.chosen), rows: qualityRows(playback, quality.chosen), where: quality.where, pick: chooseQuality, advanced: () => openSheet('quality') } : undefined}
+          speed={itemId ? { now: speedNow, all: speeds.map((x) => x.id), pick: chooseSpeed } : undefined}
+          fullscreen={full} onFullscreen={toggleFull}
+          onViewSettings={() => openSheet('view')} onPip={canPip ? togglePip : undefined}
+          onBookmarks={itemId && item && item.libraryKind !== 'audiobooks' && (item.kind === 'movie' || item.kind === 'episode' || item.kind === 'video') ? () => openSheet('marks') : undefined}
+          switches={[{ key: 'marks', label: t('Chapter marks'), on: view_.chapterMarks, set: (chapterMarks) => changeView({ chapterMarks }) }]}
+          picks={itemId ? [
+            { key: 'streaming', label: t('Streaming on this device'), value: streaming, options: [['auto', t('Follow the server')], ['standard', t('Standard')], ['robust', t('Robust')]], set: (x) => chooseStreaming(x as DeviceStreaming) },
+            { key: '3d', label: t('3D video'), value: view_.stereo, options: [['off', t('Off')], ['sbs', t('Side by side')], ['ou', t('Over-under')]], set: (x) => changeView({ stereo: x as ViewPrefs['stereo'] }) },
+          ] : []}
+          modules={extras.map((c) => ({ key: c.module + '.' + c.id, label: c.label, disabled: modules.busy, run: () => runControl(c) }))} />
+        ) : (
         <div className="ap-controls" hidden={!shown}>
           <div className="ap-top">
             <button type="button" className="ap-pill" onClick={view.dock}>{t('Back')}</button>
@@ -646,7 +701,11 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
             {party && !party.canControl && <p className="ap-none">{t('Only the host controls this watch party.')}</p>}
           </div>
         </div>
+        )
       )}
+      {picker && detailed && !view.docked && (picker === 'audio'
+        ? <TilePicker heading={t('Audio & language')} tiles={audio.map((a) => ({ id: a.id, title: a.label, active: a.on }))} onPick={chooseAudio} onClose={() => { setPicker(null); root.current?.focus({ preventScroll: true }) }} />
+        : <TilePicker heading={t('Subtitles')} tiles={subtitles.map((x) => ({ id: x.id, title: x.label, active: x.on }))} onPick={(id) => chooseSubtitle(id < 0 ? null : id)} onClose={() => { setPicker(null); root.current?.focus({ preventScroll: true }) }} />)}
       {party?.aside}
       {lyrics && itemId && !view.docked && <Suspense fallback={null}><LyricsPanel http={http} itemId={itemId} video={video} isVideo={!sound} close={closeLyrics} /></Suspense>}
       {sheet && !view.docked && (

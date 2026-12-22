@@ -27,7 +27,8 @@ pub use describe::{
 };
 pub use error::{MediaError, Result};
 pub use formats::{
-    DISC_FORMATS, LIBRARY_FORMATS, concat_input, file_input, library_formats_for, parts_input, short_formats,
+    DISC_FORMATS, LIBRARY_FORMATS, concat_input, file_input, library_formats_for, parts_input, served_input,
+    short_formats,
 };
 pub use headers::{H264Picture, h264_picture, read_headers, read_headers_sync};
 pub use info::{AudioFacts, Chapter, Hdr, MediaInfo, Stereo3d, StreamInfo, StreamKind, VideoFacts};

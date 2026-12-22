@@ -643,6 +643,15 @@ pub struct Scan {
 }
 
 impl Scan {
+    /// Looks one title up again, as what it now is: for a title whose kind changed.
+    pub fn looking_again(&self) -> impl Fn(i64, i64) + Send + Sync + 'static {
+        let shared = self.shared.clone();
+        move |library, item| {
+            let describing = Describing(shared.clone());
+            tokio::spawn(async move { describing.describe(library, vec![item], true).await });
+        }
+    }
+
     /// A scan job that describes what it finds, asking the metadata services through `fetch`, with pictures kept
     /// under `metadata_dir`, and the files to edit by hand in the data folder. `base` is what the services' settings
     /// start from, before the keys in the settings.

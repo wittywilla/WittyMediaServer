@@ -1444,7 +1444,7 @@ pub static OPERATIONS: &[Operation] = &[
         path: "/items/{itemId}/disc-titles/{title}",
         auth: Auth::User,
         planned: false,
-        max_body: None,
+        max_body: Some(4096),
     },
     Operation {
         id: "streamItemAudio",

@@ -37,7 +37,7 @@
 .oobe .su-card .layout-thumb { min-inline-size: 0; }
 
 /* A yes or no as a whole row. */
-.su-tick { display: flex; align-items: flex-start; gap: var(--sp-3); width: 100%; min-height: 3rem; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-3); color: var(--fg); font: inherit; text-align: left; cursor: pointer; transition: border-color var(--dur-2), background var(--dur-2); }
+.su-tick { display: flex; align-items: flex-start; gap: var(--sp-3); width: 100%; min-height: 3rem; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-3); color: var(--fg); font: inherit; text-align: start; cursor: pointer; transition: border-color var(--dur-2), background var(--dur-2); }
 .su-tick:hover { border-color: var(--border-strong); }
 .su-tick.on { border-color: var(--accent-line); background: var(--accent-soft); }
 .su-tick.off { cursor: default; }

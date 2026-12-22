@@ -8,7 +8,56 @@ use std::sync::{Arc, PoisonError};
 use serde_json::json;
 use witty_screens as ws;
 
-use crate::{Ask, BoxFuture, Screens, SourceError, SourceRequest, SourceResult, looks};
+use crate::{Ask, BoxFuture, Screens, SourceError, SourceRequest, SourceResult, Subject, looks};
+
+/// A button a module adds to the page of every title it is for (`extends.actions` with `on: item`).
+#[derive(Debug, Clone, Default)]
+pub struct ItemOffer {
+    /// Its id, the module's and its own: `discs:settings`.
+    pub id: String,
+    /// What it says.
+    pub label: String,
+    /// Only an administrator gets it.
+    pub admin: bool,
+    /// The kinds of title it is for; empty for any.
+    pub media_kinds: Vec<String>,
+    /// The kinds of library it is for; empty for any.
+    pub library_kinds: Vec<String>,
+    /// What it does, before it is told which title.
+    pub action: ws::Action,
+}
+
+impl ItemOffer {
+    /// The button for this title, when it is for it and for who asks.
+    fn button(&self, about: &Subject, admin: bool) -> Option<ws::ItemAction> {
+        let any = |wanted: &[String], is: &[&str]| wanted.is_empty() || wanted.iter().any(|w| is.contains(&w.as_str()));
+        let mut kinds = vec![about.media_kind.as_str(), about.item.kind.as_str()];
+        kinds.extend(about.kinds.iter().map(String::as_str));
+        if self.admin && !admin || !any(&self.media_kinds, &kinds) || !any(&self.library_kinds, &[&about.library_kind])
+        {
+            return None;
+        }
+        let mut action = self.action.clone();
+        if action.kind == "navigate" {
+            action.to = format!("{}?item={}", action.to, about.item.id);
+        } else {
+            action.item.clone_from(&about.item.id);
+        }
+        Some(ws::ItemAction {
+            id: self.id.clone(),
+            label: self.label.clone(),
+            action: Some(action),
+            ..ws::ItemAction::default()
+        })
+    }
+}
+
+/// The title with the buttons modules add to its page after its own.
+pub(crate) fn with_buttons(mut about: Subject, offers: &[ItemOffer], admin: bool) -> ws::Item {
+    let buttons: Vec<_> = offers.iter().filter_map(|o| o.button(&about, admin)).collect();
+    about.item.actions.extend(buttons);
+    about.item
+}
 
 /// What a module that is on brings.
 #[derive(Debug, Clone, Default)]
@@ -19,6 +68,8 @@ pub struct Brought {
     pub screens: Vec<ws::ModuleUi>,
     /// Its views: each one's name and title.
     pub views: Vec<(String, String)>,
+    /// What it adds to titles' pages.
+    pub actions: Vec<ItemOffer>,
 }
 
 /// A module's step in setting the server up that is still to do.
@@ -59,6 +110,8 @@ pub(crate) struct InUse {
     pub set: ws::ModuleSet,
     /// The modules that are on, whatever they bring.
     pub on: Vec<String>,
+    /// What modules add to titles' pages, by module.
+    pub actions: Vec<ItemOffer>,
 }
 
 impl std::ops::Deref for InUse {
@@ -90,7 +143,8 @@ impl Screens {
         }
         let inner = self.0.clone();
         let make = move || {
-            let brought = inner.modules.get().map(|m| m.brought()).unwrap_or_default();
+            let mut brought = inner.modules.get().map(|m| m.brought()).unwrap_or_default();
+            brought.sort_by(|a, b| a.module.cmp(&b.module));
             let mut uis = inner.declared.clone();
             for b in &brought {
                 uis.extend(b.screens.iter().filter(|ui| ui.module == b.module && b.module != crate::SERVER).cloned());
@@ -99,7 +153,8 @@ impl Screens {
             for b in &brought {
                 set = set.with_views(&b.module, b.views.iter().map(|(n, t)| (n, t)));
             }
-            let set = Arc::new(InUse { set, on: brought.into_iter().map(|b| b.module).collect() });
+            let actions = brought.iter().flat_map(|b| b.actions.clone()).collect();
+            let set = Arc::new(InUse { set, on: brought.into_iter().map(|b| b.module).collect(), actions });
             *inner.made.lock().unwrap_or_else(PoisonError::into_inner) = Made(Some((generation, set.clone())));
             set
         };
@@ -167,4 +222,47 @@ pub(crate) fn with_entries(mut nav: ws::Navigation, ui: &ws::ModuleSet) -> ws::N
         nav.items.insert(at.unwrap_or(nav.items.len()), item.clone());
     }
     nav
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn offer(id: &str, action: ws::Action) -> ItemOffer {
+        ItemOffer { id: id.into(), label: id.into(), action, ..ItemOffer::default() }
+    }
+
+    #[test]
+    fn a_title_gets_the_buttons_that_are_for_it_and_for_who_asks() {
+        let offers = [
+            ItemOffer {
+                media_kinds: vec!["dvd-iso".into()],
+                ..offer("discs:view", ws::Action::navigate("/views/discs/names"))
+            },
+            ItemOffer { admin: true, ..offer("discs:forget", ws::Action::command("discs:forget", "")) },
+            ItemOffer {
+                library_kinds: vec!["music".into()],
+                ..offer("songs:about", ws::Action::navigate("/page/songs"))
+            },
+        ];
+        let film = |kinds: &[&str]| Subject {
+            item: ws::Item {
+                id: "7".into(),
+                actions: vec![ws::ItemAction { id: "own".into(), ..ws::ItemAction::default() }],
+                ..ws::Item::default()
+            },
+            library_kind: "movies".into(),
+            media_kind: "film".into(),
+            kinds: kinds.iter().map(|k| (*k).to_owned()).collect(),
+            ..Subject::default()
+        };
+        let ids = |item: &ws::Item| item.actions.iter().map(|a| a.id.clone()).collect::<Vec<_>>();
+        let all = with_buttons(film(&["dvd-iso"]), &offers, true);
+        assert_eq!(ids(&all), ["own", "discs:view", "discs:forget"]);
+        let does = |at: usize| all.actions[at].action.clone().unwrap_or_default();
+        assert_eq!(does(1).to, "/views/discs/names?item=7");
+        assert_eq!((does(2).op.as_str(), does(2).item.as_str()), ("discs:forget", "7"));
+        assert_eq!(ids(&with_buttons(film(&["dvd-iso"]), &offers, false)), ["own", "discs:view"]);
+        assert_eq!(ids(&with_buttons(film(&[]), &offers, false)), ["own"]);
+    }
 }

@@ -10,7 +10,7 @@ use tokio::runtime::Handle;
 use witty_screens as ws;
 use wms_core::Library;
 
-use crate::{Ask, Modules, Source, Titles, ask::library_kind};
+use crate::{Ask, ItemOffer, Modules, Source, Titles, ask::library_kind, modules::with_buttons};
 
 /// What a page asks while it renders, passed to the sources the areas registered.
 pub(crate) struct Bridge<'a> {
@@ -19,6 +19,8 @@ pub(crate) struct Bridge<'a> {
     pub sources: &'a HashMap<&'static str, Arc<dyn Source>>,
     pub modules: Option<&'a dyn Modules>,
     pub titles: Option<&'a dyn Titles>,
+    /// What modules add to titles' pages.
+    pub offers: &'a [ItemOffer],
     pub libraries: &'a [Library],
 }
 
@@ -59,7 +61,8 @@ impl ws::Resolver for Bridge<'_> {
 
     fn subject(&self) -> Result<ws::Item, ws::SourceError> {
         let titles = self.titles.ok_or_else(|| not_served("titles"))?;
-        self.handle.block_on(titles.subject(self.ask)).map(|s| s.item)
+        let about = self.handle.block_on(titles.subject(self.ask))?;
+        Ok(with_buttons(about, self.offers, self.ask.viewer.is_admin()))
     }
 
     fn seasons(&self, show: &str) -> Result<Vec<ws::Item>, ws::SourceError> {

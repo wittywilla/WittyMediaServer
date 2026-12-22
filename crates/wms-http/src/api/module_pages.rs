@@ -12,7 +12,7 @@ use witty_client_api::types::CommandRequest;
 use wms_api::Problem;
 use wms_core::{Core, StepOutcome, Viewer};
 use wms_modules::{Asker, ModuleCommand, Modules};
-use wms_screens::{Ask, BoxFuture, Brought, Item, SetupStep, SourceError, SourceRequest, SourceResult};
+use wms_screens::{Ask, BoxFuture, Brought, Item, ItemOffer, SetupStep, SourceError, SourceRequest, SourceResult};
 
 use crate::{
     App, Caller,
@@ -35,7 +35,20 @@ impl wms_screens::Modules for ModulePages {
     }
 
     fn brought(&self) -> Vec<Brought> {
-        let one = |b: wms_modules::Brought| Brought { module: b.module, screens: b.screens, views: b.views };
+        let offer = |o: wms_modules::ItemOffer| ItemOffer {
+            id: o.id,
+            label: o.label,
+            admin: o.admin,
+            media_kinds: o.media_kinds,
+            library_kinds: o.library_kinds,
+            action: o.action,
+        };
+        let one = |b: wms_modules::Brought| Brought {
+            module: b.module,
+            screens: b.screens,
+            views: b.views,
+            actions: b.actions.into_iter().map(offer).collect(),
+        };
         self.0.brought().into_iter().map(one).collect()
     }
 

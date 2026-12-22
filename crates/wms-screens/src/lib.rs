@@ -37,7 +37,7 @@ use wms_core::{Core, Viewer};
 
 pub use ask::Ask;
 pub use looks::{InForce, LookChoice};
-pub use modules::{Brought, Modules, SetupStep};
+pub use modules::{Brought, ItemOffer, Modules, SetupStep};
 pub use store::{Listed, Listing, PageFrom, Stored, storable};
 pub use themes::{MOST_OWN_THEMES, NameWarning, ThemeFile, ThemeInfo, name_warnings};
 pub use ws::{Facet, Item, SourceError, SourceRequest, SourceResult};
@@ -97,6 +97,8 @@ pub struct Subject {
     pub library_kind: String,
     /// Its own kind (film, episode, album…).
     pub media_kind: String,
+    /// The other words a module may know its kind by, such as `dvd-iso`.
+    pub kinds: Vec<String>,
 }
 
 /// Makes the pages of one area of the server whose ids start with its prefix, such as `admin/`.
@@ -644,6 +646,7 @@ impl Screens {
                 sources: &inner.sources,
                 modules: inner.modules.get().map(AsRef::as_ref),
                 titles: inner.titles.as_deref(),
+                offers: &setup.ui.actions,
                 libraries: &libraries,
             };
             let mut ctx = ask::context(&ask, &settings, &libraries);

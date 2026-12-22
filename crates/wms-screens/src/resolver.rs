@@ -12,9 +12,10 @@ use wms_core::Library;
 use wms_words::{Words, isolate};
 
 use crate::{
-    Ask, Modules, Settings, Source, Titles,
+    Ask, ItemOffer, Modules, Settings, Source, Titles,
     ask::library_kind,
     module_settings,
+    modules::with_buttons,
     words::{facet_texts, item_texts},
 };
 
@@ -28,6 +29,8 @@ pub(crate) struct Bridge<'a> {
     pub settings: Option<&'a dyn Settings>,
     pub ui: &'a ws::ModuleSet,
     pub titles: Option<&'a dyn Titles>,
+    /// What modules add to titles' pages.
+    pub offers: &'a [ItemOffer],
     pub libraries: &'a [Library],
 }
 
@@ -82,9 +85,10 @@ impl ws::Resolver for Bridge<'_> {
 
     fn subject(&self) -> Result<ws::Item, ws::SourceError> {
         let titles = self.titles.ok_or_else(|| not_served("titles"))?;
-        let mut item = self.handle.block_on(titles.subject(self.ask))?.item;
-        item_texts(&mut item, false, &mut |s| self.words.put(s));
-        Ok(item)
+        let mut about = self.handle.block_on(titles.subject(self.ask))?;
+        item_texts(&mut about.item, false, &mut |s| self.words.put(s));
+        // A module's own words stay as it wrote them.
+        Ok(with_buttons(about, self.offers, self.ask.viewer.is_admin()))
     }
 
     fn seasons(&self, show: &str) -> Result<Vec<ws::Item>, ws::SourceError> {

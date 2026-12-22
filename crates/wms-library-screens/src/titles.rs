@@ -23,6 +23,7 @@ impl LibrarySources {
             media_kind: item.kind.clone(),
             item,
             library,
+            ..Subject::default()
         };
         if !param("person").is_empty() {
             let id = number("person").ok_or(SourceError::NotFound)?;
@@ -138,7 +139,19 @@ impl LibrarySources {
                 }
             }
         }
-        Ok(subject(item, library))
+        let mut about = subject(item, library);
+        // Modules may be for discs alone, by how they are kept: `dvd-iso`, `bluray-folder`.
+        if let Ok(from) = self.library.item_source(id).await
+            && let Some(disc) = from.disc_kind
+        {
+            about.kinds = match from.source {
+                "disc-image" if disc == "cd" => vec!["cd-image".into()],
+                "disc-image" => vec![format!("{disc}-iso")],
+                "disc-folder" => vec![format!("{disc}-folder")],
+                _ => Vec::new(),
+            };
+        }
+        Ok(about)
     }
 
     async fn seasons_of(&self, ask: &Ask, show: String) -> Result<Vec<Item>, SourceError> {

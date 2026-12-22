@@ -14,6 +14,7 @@ use witty_api::{
     module::{CommandRequest, ModuleClient, Person, SourceRequest},
 };
 use witty_hostkit::routes::Routes;
+use witty_manifest::{Contribution, Manifest};
 use witty_screens as ws;
 
 use crate::{Modules, ROUTE_TIME, Running, asked};
@@ -62,6 +63,23 @@ impl Unanswered {
     }
 }
 
+/// A button a module adds to the page of every title it is for (`extends.actions` with `on: item`).
+#[derive(Debug, Clone, Default)]
+pub struct ItemOffer {
+    /// Its id, the module's and its own: `discs.settings`.
+    pub id: String,
+    /// What it says.
+    pub label: String,
+    /// Only an administrator gets it.
+    pub admin: bool,
+    /// The kinds of title it is for; empty for any.
+    pub media_kinds: Vec<String>,
+    /// The kinds of library it is for; empty for any.
+    pub library_kinds: Vec<String>,
+    /// What it does, before it is told which title.
+    pub action: ws::Action,
+}
+
 /// What a module that is on brings to the pages.
 #[derive(Debug, Clone, Default)]
 pub struct Brought {
@@ -73,6 +91,8 @@ pub struct Brought {
     pub views: Vec<(String, String)>,
     /// What it is about, by its manifest: games, discs, music and so on.
     pub categories: Vec<String>,
+    /// What it adds to titles' pages.
+    pub actions: Vec<ItemOffer>,
 }
 
 /// A page of what a module's data source answered.
@@ -99,8 +119,41 @@ pub struct Asker {
     pub locale: String,
 }
 
-/// A module's screens files, with each command that names one of its operations given that operation's address.
-fn screens(id: &str, m: &Running) -> Vec<ws::ModuleUi> {
+/// What a module's manifest adds to titles' pages. `commands` gives the command that calls an operation.
+fn item_offers(id: &str, m: &Manifest, commands: &BTreeMap<String, String>) -> Vec<ItemOffer> {
+    let action = |a: &Contribution| {
+        let run = &a.run;
+        let view = run.view.as_ref().filter(|v| m.views.contains_key(*v));
+        let mut action = if let Some(view) = view {
+            ws::Action::navigate(format!("/views/{id}/{view}"))
+        } else if let Some(page) = &run.page {
+            ws::Action::navigate(format!("/page/{page}"))
+        } else {
+            ws::Action::command(commands.get(run.call.as_ref()?)?, "")
+        };
+        action.confirm.clone_from(&a.confirm);
+        Some(action)
+    };
+    let offer = |a: &Contribution| {
+        let Some(action) = action(a) else {
+            tracing::warn!(module = id, action = a.id, "an item action runs a view or a command that isn't there");
+            return None;
+        };
+        Some(ItemOffer {
+            id: format!("{id}.{}", a.id),
+            label: a.label.clone(),
+            admin: a.admin,
+            media_kinds: a.media_kinds.clone(),
+            library_kinds: a.library_kinds.clone(),
+            action,
+        })
+    };
+    m.extends.actions.iter().filter(|a| a.on == "item").filter_map(offer).collect()
+}
+
+/// A module's screens files, with each command that names one of its operations given that operation's address, and the
+/// commands by the operation they call.
+fn screens(id: &str, m: &Running) -> (Vec<ws::ModuleUi>, BTreeMap<String, String>) {
     let mut files = m.manifest.ui.documents.clone();
     if files.is_empty() && m.dir.join(ws::MODULE_FILE).is_file() {
         files.push(ws::MODULE_FILE.into());
@@ -109,7 +162,8 @@ fn screens(id: &str, m: &Running) -> Vec<ws::ModuleUi> {
         let op = m.routes.as_ref().map(Routes::all)?.iter().find(|o| o.id == name)?;
         Some((op.method.clone(), op.path.clone()))
     };
-    let read = |file: &String| -> Result<ws::ModuleUi, String> {
+    let mut commands = BTreeMap::new();
+    let mut read = |file: &String| -> Result<ws::ModuleUi, String> {
         let text = std::fs::read_to_string(m.dir.join(file)).map_err(|e| e.to_string())?;
         let mut ui: ws::ModuleUi = serde_json::from_str(&text).map_err(|e| e.to_string())?;
         if ui.module != id {
@@ -118,19 +172,23 @@ fn screens(id: &str, m: &Running) -> Vec<ws::ModuleUi> {
         if ui.sdui != ws::VERSION {
             return Err(format!("it is written for SDUI {}, and this server has {}", ui.sdui, ws::VERSION));
         }
+        for c in ui.commands.iter().filter(|c| !c.call.is_empty()) {
+            commands.entry(c.call.clone()).or_insert_with(|| c.op.clone());
+        }
         for at in ui.resolve(operation) {
             tracing::warn!(module = id, file, command = ui.commands[at].op, "a command names an operation that isn't");
         }
         Ok(ui)
     };
-    files
+    let uis = files
         .iter()
         .filter_map(|file| {
             read(file)
                 .inspect_err(|error| tracing::warn!(module = id, file, error, "a module's screens can't be used"))
                 .ok()
         })
-        .collect()
+        .collect();
+    (uis, commands)
 }
 
 fn off(id: &str) -> Problem {
@@ -155,11 +213,15 @@ impl Modules {
             running.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
         };
         on.into_iter()
-            .map(|(id, m)| Brought {
-                screens: screens(&id, &m),
-                views: m.manifest.views.iter().map(|(name, v)| (name.clone(), v.title.clone())).collect(),
-                categories: m.manifest.categories.clone(),
-                module: id,
+            .map(|(id, m)| {
+                let (screens, commands) = screens(&id, &m);
+                Brought {
+                    screens,
+                    views: m.manifest.views.iter().map(|(name, v)| (name.clone(), v.title.clone())).collect(),
+                    categories: m.manifest.categories.clone(),
+                    actions: item_offers(&id, &m.manifest, &commands),
+                    module: id,
+                }
             })
             .collect()
     }
@@ -273,8 +335,10 @@ impl Modules {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
-    use super::{Problem, Unanswered};
+    use super::*;
+    use serde_json::json;
 
     #[test]
     fn a_failure_is_said_in_words_for_the_person() {
@@ -285,5 +349,35 @@ mod tests {
         assert_eq!(of(500, "ECHO1"), Unanswered::Failed("Echo".into()), "a fault of the module's isn't for people");
         assert_eq!(of(409, "ECHO2").to_string(), "secret detail", "what the module says to the person");
         assert!(of(502, "WM3006").to_string().starts_with("Echo couldn't show this."));
+    }
+
+    #[test]
+    fn a_module_adds_what_its_manifest_says_to_titles_pages() {
+        let m: Manifest = serde_json::from_value(json!({
+            "id": "discs",
+            "views": {"names": {"root": "views/names", "title": "Names", "display": "dialog"}},
+            "extends": {"actions": [
+                {"id": "names", "on": "item", "label": "Name the scenes", "admin": true, "mediaKinds": ["dvd-iso"],
+                    "run": {"view": "names"}},
+                {"id": "gone", "on": "item", "label": "Gone", "run": {"view": "not-there"}},
+                {"id": "forget", "on": "item", "label": "Forget", "confirm": "Forget it?", "run": {"call": "forgetDisc"}},
+                {"id": "nothing", "on": "item", "label": "Nothing", "run": {"call": "noCommandCallsIt"}},
+                {"id": "about", "on": "item", "label": "About", "libraryKinds": ["discs"], "run": {"page": "discs-about"}},
+                {"id": "all", "on": "library", "label": "All of them", "run": {"page": "discs-all"}}]}
+        }))
+        .unwrap();
+        let commands = BTreeMap::from([("forgetDisc".to_owned(), "discs:forget".to_owned())]);
+        let offers = item_offers("discs", &m, &commands);
+        let said: Vec<_> = offers.iter().map(|o| (o.id.as_str(), o.action.to.as_str(), o.action.op.as_str())).collect();
+        assert_eq!(
+            said,
+            [
+                ("discs.names", "/views/discs/names", ""),
+                ("discs.forget", "", "discs:forget"),
+                ("discs.about", "/page/discs-about", "")
+            ]
+        );
+        assert!(offers[0].admin && offers[0].media_kinds == ["dvd-iso"] && offers[2].library_kinds == ["discs"]);
+        assert_eq!(offers[1].action.confirm, "Forget it?");
     }
 }

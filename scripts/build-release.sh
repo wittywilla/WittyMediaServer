@@ -69,6 +69,332 @@ if [ "$VERSION" != "$CARGO_VERSION" ]; then
   echo "   !! the programs say $CARGO_VERSION; the files are named $VERSION" >&2
 fi
 
+# Windows wants four numbers.
+NUMERIC_VERSION="$(printf '%s' "$VERSION" | sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
+case "$NUMERIC_VERSION" in [0-9]*.[0-9]*.[0-9]*) ;; *) NUMERIC_VERSION=0.0.0 ;; esac
+ICON_ICO="$CACHE/icon.ico"
+
+# icons <genicon arguments>: the icon drawer, which is still Go.
+icons() {
+  if [ "${SKIP_ICONS:-}" = "1" ]; then return 1; fi
+  command -v go >/dev/null || { echo "error: Go is needed to draw the icons (SKIP_ICONS=1 to try a build without)" >&2; exit 1; }
+  if ! [ -x "$TOOLS/genicon$HOSTEXE" ]; then
+    env -u GOOS -u GOARCH go build -o "$TOOLS/genicon$HOSTEXE" ./scripts/genicon
+  fi
+  "$TOOLS/genicon$HOSTEXE" "$@"
+}
+
+# The web app is part of the server program, so it's built before anything is compiled.
+build_web() {
+  [ "${SKIP_WEB:-}" != "1" ] || return 0
+  echo "==> building web client"
+  # Exactly what the lock file says, and no install scripts from packages.
+  (cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build:app)
+}
+
+# triple <os> <arch>: Rust's name for the target.
+triple() {
+  case "$1/$2" in
+    windows/amd64) echo x86_64-pc-windows-msvc ;;
+    windows/arm64) echo aarch64-pc-windows-msvc ;;
+    darwin/amd64)  echo x86_64-apple-darwin ;;
+    darwin/arm64)  echo aarch64-apple-darwin ;;
+    linux/amd64)   echo x86_64-unknown-linux-musl ;;
+    linux/arm64)   echo aarch64-unknown-linux-musl ;;
+    linux/arm)     echo armv7-unknown-linux-musleabihf ;;
+    linux/386)     echo i686-unknown-linux-musl ;;
+    freebsd/amd64) echo x86_64-unknown-freebsd ;;
+    *) return 1 ;;
+  esac
+}
+
+# win_resource <name> <description> <file name>: the icon, description and version Task Manager and a
+# file's Properties show, compiled by the Windows SDK. Prints the file to give the linker.
+win_resource() {
+  local name="$1" desc="$2" file="$3" dir="$CACHE/rc" rc commas="${NUMERIC_VERSION//./,},0"
+  rc="$(ls "/c/Program Files (x86)/Windows Kits/10/bin"/*/x64/rc.exe 2>/dev/null | sort -V | tail -n 1)"
+  [ -n "$rc" ] || { echo "error: rc.exe (the Windows SDK) wasn't found" >&2; return 1; }
+  mkdir -p "$dir"
+  {
+    if [ -f "$ICON_ICO" ]; then cp "$ICON_ICO" "$dir/icon.ico"; echo '1 ICON "icon.ico"'; fi
+    cat <<EOF
+1 VERSIONINFO
+FILEVERSION $commas
+PRODUCTVERSION $commas
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904b0"
+    BEGIN
+      VALUE "CompanyName", "WittyWilla"
+      VALUE "ProductName", "WittyMediaServer"
+      VALUE "ProductVersion", "$VERSION"
+      VALUE "FileVersion", "$NUMERIC_VERSION.0"
+      VALUE "FileDescription", "$desc"
+      VALUE "OriginalFilename", "$file"
+      VALUE "LegalCopyright", "Copyright (C) 2026 WittyWilla and contributors"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
+EOF
+  } > "$dir/$name.rc"
+  (cd "$dir" && MSYS2_ARG_CONV_EXCL='*' "$rc" -nologo -fo "$name.res" "$name.rc" >&2) || return 1
+  cygpath -w "$(cd "$dir" && pwd)/$name.res"
+}
+
+# build_programs <os> <arch>: compiles one system's programs into $BIN_OUT/<os>-<arch>/.
+build_programs() {
+  local os="$1" arch="$2" t ext="" host build=build p
+  t="$(triple "$os" "$arch")" || { echo "error: $os/$arch can't be built" >&2; return 1; }
+  [ "$os" = windows ] && ext=.exe
+  host="$(rustc -vV | sed -n 's/^host: //p')"
+  case "$os" in
+    windows) case "$host" in *-windows-msvc) ;; *) echo "error: $os/$arch is built on Windows (or give BIN_DIR)" >&2; return 1 ;; esac ;;
+    darwin) case "$host" in *-apple-darwin) ;; *) echo "error: $os/$arch is built on a Mac (or give BIN_DIR)" >&2; return 1 ;; esac ;;
+    freebsd) case "$host" in *-freebsd) ;; *) echo "error: $os/$arch is built on FreeBSD (or give BIN_DIR)" >&2; return 1 ;; esac ;;
+    linux)
+      case "$host" in *-linux-*) ;; *) echo "error: $os/$arch is built on Linux (or give BIN_DIR)" >&2; return 1 ;; esac
+      if [ "${host%%-*}" != "${t%%-*}" ]; then
+        command -v cargo-zigbuild >/dev/null || { echo "error: $os/$arch on this machine needs cargo-zigbuild and zig" >&2; return 1; }
+        build=zigbuild
+      fi ;;
+  esac
+  if command -v rustup >/dev/null; then rustup target add "$t" >/dev/null; fi
+
+  # "<package> <program>" for each. The uninstaller with windows and the peer to peer helper are built
+  # once their crates are here.
+  local programs=("wms-server wittymediaserver" "wittymediaserver-tray wittymediaserver-tray")
+  if [ "$os" = windows ] || [ "$os" = darwin ]; then
+    if [ -d crates/wittymediaserver-uninstall ]; then
+      programs+=("wittymediaserver-uninstall wittymediaserver-uninstall")
+    else
+      programs+=("wms-update wittymediaserver-uninstall")
+    fi
+  fi
+  if [ -d crates/wittymediaserver-connect ]; then
+    programs+=("wittymediaserver-connect wittymediaserver-connect")
+  else
+    echo "   !! no wittymediaserver-connect in this tree: the package has no private connections" >&2
+  fi
+
+  echo "==> compiling for $t"
+  local out="$BIN_OUT/$os-$arch" args=() res desc file features
+  mkdir -p "$out"
+  if [ "$os" = windows ]; then
+    # Nothing to install first: the C runtime is inside each program.
+    export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static"
+    icons "$ICON_ICO" || true
+    for p in "${programs[@]}"; do
+      read -r pkg bin <<<"$p"
+      features=()
+      case "$bin" in
+        wittymediaserver) desc="WittyMediaServer: the server and its command line" file=wittymediaserver.exe ;;
+        wittymediaserver-tray) desc="WittyMediaServer: the app with the tray icon" file=WittyMediaServer.exe
+          features=(--features gui) ;;
+        wittymediaserver-uninstall) desc="Uninstall WittyMediaServer" file="Uninstall WittyMediaServer.exe" ;;
+        *) desc="WittyMediaServer: private connections" file="$bin.exe" ;;
+      esac
+      res="$(win_resource "$bin" "$desc" "$file")"
+      local link=(-C "link-arg=$res")
+      # The app and the uninstaller open no console window behind them.
+      case "$bin" in *-tray|*-uninstall) link+=(-C link-arg=/SUBSYSTEM:WINDOWS -C link-arg=/ENTRY:mainCRTStartup) ;; esac
+      cargo rustc --release --locked --target "$t" -p "$pkg" --bin "$bin" ${features[@]+"${features[@]}"} -- "${link[@]}"
+    done
+  else
+    [ "$os" = darwin ] && export MACOSX_DEPLOYMENT_TARGET=11.0
+    for p in "${programs[@]}"; do
+      read -r pkg bin <<<"$p"
+      args+=(-p "$pkg" --bin "$bin")
+    done
+    cargo "$build" --release --locked --target "$t" "${args[@]}" --features wittymediaserver-tray/gui
+  fi
+  for p in "${programs[@]}"; do
+    read -r pkg bin <<<"$p"
+    cp "$TARGET_DIR/$t/release/$bin$ext" "$out/"
+  done
+}
+
+if [ "${BUILD_ONLY:-}" = "1" ]; then
+  build_web
+  for t in "${TARGETS[@]}"; do build_programs "${t%/*}" "${t#*/}"; done
+  exit 0
+fi
+
+# Where each target's programs are: given, or built now.
+NEED_BUILD=()
+for t in "${TARGETS[@]}"; do
+  [ -n "${BIN_DIR:-}" ] && [ -d "$BIN_DIR/${t%/*}-${t#*/}" ] || NEED_BUILD+=("$t")
+done
+if [ ${#NEED_BUILD[@]} -gt 0 ]; then
+  build_web
+  for t in "${NEED_BUILD[@]}"; do build_programs "${t%/*}" "${t#*/}"; done
+fi
+
+# The tool that packs the archives, and signs.
+echo "==> building the release tool"
+cargo build --locked -p witty-release
+RELEASE_TOOL="$TARGET_DIR/debug/witty-release$HOSTEXE"
+
+# fetch <out> <url> [url...]: downloads the first URL that works (cached).
+fetch() {
+  local out="$1"; shift
+  [ -s "$out" ] && return 0
+  local url i
+  for url in "$@"; do
+    for i in 1 2 3; do
+      if curl -fsSL --retry 2 -A wms-build -o "$out.part" "$url"; then mv "$out.part" "$out"; return 0; fi
+      sleep $((i * 2))
+    done
+    echo "   (download failed: $url)" >&2
+  done
+  rm -f "$out.part"
+  return 1
+}
+
+# fetch_locked <out> <name>: exactly the file scripts/ffmpeg.lock names, whatever is cached or wherever
+# it came from. What goes in a release is what the release signature vouches for.
+fetch_locked() {
+  local out="$1" name="$2" want url got
+  read -r want url < <(awk -v n="$name" '$1 == n { print $2, $3 }' "$(dirname "${BASH_SOURCE[0]}")/ffmpeg.lock")
+  if [ -z "$want" ] || [ -z "$url" ]; then
+    echo "   !! scripts/ffmpeg.lock names no file for $name" >&2
+    return 1
+  fi
+  got=$( [ -s "$out" ] && { sha256sum "$out" 2>/dev/null || shasum -a 256 "$out"; } | cut -d' ' -f1)
+  [ "$got" = "$want" ] && return 0
+  rm -rf "$out" "${out%.zip}" "${out%.tar.xz}"
+  fetch "$out" "$url" || return 1
+  got=$( (sha256sum "$out" 2>/dev/null || shasum -a 256 "$out") | cut -d' ' -f1)
+  if [ "$want" != "$got" ]; then
+    echo "   !! $url does not match scripts/ffmpeg.lock" >&2
+    rm -f "$out"
+    return 1
+  fi
+}
+
+# untar <archive> <dir>: extracts once.
+untar() { [ -d "$2" ] || { mkdir -p "$2" && tar -xf "$1" -C "$2"; }; }
+unzipd() { [ -d "$2" ] || { mkdir -p "$2" && unzip -qo "$1" -d "$2"; }; }
+
+# Puts ffmpeg + ffprobe into $1/bin for $2/$3. Returns 1 if it could not.
+bundle_ffmpeg() {
+  local dir="$1" os="$2" arch="$3" bin="$1/bin"
+  mkdir -p "$bin"
+  case "$os/$arch" in
+    windows/amd64|windows/arm64)
+      local n=win64; [ "$arch" = arm64 ] && n=winarm64
+      fetch_locked "$CACHE/$n.zip" "$n" || return 1
+      unzipd "$CACHE/$n.zip" "$CACHE/$n"
+      cp "$CACHE"/$n/*/bin/ffmpeg.exe "$CACHE"/$n/*/bin/ffprobe.exe "$bin/" ;;
+    linux/amd64|linux/arm64)
+      local n=linux64; [ "$arch" = arm64 ] && n=linuxarm64
+      fetch_locked "$CACHE/$n.tar.xz" "$n" || return 1
+      untar "$CACHE/$n.tar.xz" "$CACHE/$n"
+      cp "$CACHE"/$n/*/bin/ffmpeg "$CACHE"/$n/*/bin/ffprobe "$bin/" ;;
+    linux/arm|linux/386)
+      # BtbN has no 32-bit Linux builds; John Van Sickle's static builds do.
+      local n=armhf; [ "$arch" = 386 ] && n=i686
+      fetch_locked "$CACHE/linux-$n.tar.xz" "linux-$n" || return 1
+      untar "$CACHE/linux-$n.tar.xz" "$CACHE/linux-$n"
+      cp "$CACHE"/linux-$n/*/ffmpeg "$CACHE"/linux-$n/*/ffprobe "$bin/" ;;
+    darwin/*)
+      local f
+      for f in ffmpeg ffprobe; do
+        fetch_locked "$CACHE/mac-$arch-$f.zip" "mac-$arch-$f" || return 1
+        # Only the program, wherever the archive keeps it.
+        unzip -qoj "$CACHE/mac-$arch-$f.zip" "$f" -d "$bin"
+      done ;;
+    freebsd/*)
+      local d src=""
+      for d in "${FFMPEG_FREEBSD_DIR:-}/$arch" "${FFMPEG_FREEBSD_DIR:-}/ffmpeg-freebsd-$arch"; do
+        [ -n "${FFMPEG_FREEBSD_DIR:-}" ] && [ -f "$d/ffmpeg" ] && src="$d" && break
+      done
+      if [ -z "$src" ] && [ "$arch" = amd64 ] && [ -n "${FFMPEG_FREEBSD_DIR:-}" ] && [ -f "$FFMPEG_FREEBSD_DIR/ffmpeg" ]; then src="$FFMPEG_FREEBSD_DIR"; fi
+      [ -n "$src" ] || return 1
+      cp "$src/ffmpeg" "$src/ffprobe" "$bin/" ;;
+    *) return 1 ;;
+  esac
+}
+
+# marker <file> <kind>: what says a folder is an installed package, and how it got there.
+marker() {
+  printf '{"product":"WittyMediaServer","kind":"%s"}\n' "$2" > "$1"
+}
+
+# Puts the macOS files where Apple wants them: the app in MacOS, everything else in Helpers.
+make_app_bundle() {
+  local out="$1" programs_dir="$2" app="$1/WittyMediaServer.app/Contents"
+  [ -f "$out/WittyMediaServer" ] || return 0
+  mkdir -p "$app/MacOS" "$app/Helpers" "$app/Resources"
+  mv "$out/WittyMediaServer" "$app/MacOS/"
+  mv "$out/bin"/* "$app/Helpers/" && rmdir "$out/bin"
+  mv "$out/package-info.json" "$app/Resources/"
+  # A starter set goes with the app, so whatever copies the app has it too (layout.Modules).
+  if [ -d "$out/modules" ]; then mv "$out/modules" "$app/Resources/modules"; fi
+  # The icon, from the brand drawings (docs/BRAND.md): every size macOS asks for, on its grid.
+  if icons -target server-package -o "$CACHE/brand" >/dev/null; then
+    cp "$CACHE/brand/icon.icns" "$app/Resources/WittyMediaServer.icns"
+    cp "$CACHE/brand/icon.png" "$app/Resources/icon.png"
+  fi
+  # A Mac's uninstaller is an app of its own, so it's found the way an app is.
+  local un="$out/Uninstall WittyMediaServer.app/Contents"
+  mkdir -p "$un/MacOS"
+  cp "$programs_dir/wittymediaserver-uninstall" "$un/MacOS/Uninstall WittyMediaServer"
+  chmod +x "$un/MacOS/Uninstall WittyMediaServer"
+  cat > "$un/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>Uninstall WittyMediaServer</string>
+  <key>CFBundleDisplayName</key><string>Uninstall WittyMediaServer</string>
+  <key>CFBundleIdentifier</key><string>com.wittywilla.wittymediaserver.uninstall</string>
+  <key>CFBundleVersion</key><string>${NUMERIC_VERSION}</string>
+  <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+  <key>CFBundleExecutable</key><string>Uninstall WittyMediaServer</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+EOF
+  cat > "$app/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>WittyMediaServer</string>
+  <key>CFBundleDisplayName</key><string>WittyMediaServer</string>
+  <key>CFBundleIdentifier</key><string>com.wittywilla.wittymediaserver</string>
+  <key>CFBundleVersion</key><string>${NUMERIC_VERSION}</string>
+  <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+  <key>CFBundleExecutable</key><string>WittyMediaServer</string>
+  <key>CFBundleIconFile</key><string>WittyMediaServer</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>LSUIElement</key><true/>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSLocalNetworkUsageDescription</key><string>So the WittyMediaServer apps on your phone, TV and other computers can find this server and play your media.</string>
+  <key>NSBonjourServices</key><array><string>_wittymedia._tcp</string></array>
+  <key>NSDesktopFolderUsageDescription</key><string>So WittyMediaServer can play the media in a library you keep on your Desktop.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>So WittyMediaServer can play the media in a library you keep in Documents.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>So WittyMediaServer can play the media in a library you keep in Downloads.</string>
+  <key>NSRemovableVolumesUsageDescription</key><string>So WittyMediaServer can play the media in a library on a drive you plug in.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>So WittyMediaServer can play the media in a library on a network drive.</string>
+  <key>NSCameraUsageDescription</key><string>So WittyMediaServer can record from a capture device you add as a tuner.</string>
+  <key>NSMicrophoneUsageDescription</key><string>So WittyMediaServer can record the sound from a capture device you add as a tuner.</string>
+</dict></plist>
+EOF
+  # Unsigned, macOS's Local Network privacy can't tell the server apart from any other
+  # program, and it never gets through. Without a Mac, build-pkg.sh signs it.
+  if [ "$(uname -s)" = Darwin ]; then
+    packaging/macos/sign-app.sh "$out"
+  else
+    echo "   (the macOS app isn't signed: that needs a Mac, and packaging/macos/build-pkg.sh does it)" >&2
+  fi
+}
+
 icons "$ICON_ICO" || true
 
 ARCHIVES=()

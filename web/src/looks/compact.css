@@ -11,7 +11,9 @@
 .app[data-experience="compact"] { --section-gap: var(--sp-6); --head-gap: var(--sp-2); --page-title: var(--text-2xl); }
 
 /* The greeting is a quiet line above the first list, not a heading over a heading. */
-.app[data-experience="compact"] .sdui-greet { margin: 0 0 var(--sp-2); font-size: var(--text-md); font-weight: 500; letter-spacing: 0; color: var(--fg-2); }
+.app[data-experience="compact"] :is(.sdui-greet, .sdui.kind-home > h1.sdui-text.role-pageTitle) { margin: 0 0 var(--sp-2); font-size: var(--text-md); font-weight: 500; letter-spacing: 0; color: var(--fg-2); }
+/* The server's own greeting is a child of the page, whose sections stand a section gap apart: the first list follows it at a heading's step instead. */
+.app[data-experience="compact"] .sdui.kind-home > h1.sdui-text.role-pageTitle + * { margin-block-start: calc(var(--sp-2) - var(--sdui-sec)); }
 
 /* ---- lists: a line took the whole width for a name and a year. The lines now stand in columns of at least 20rem, read
    down each column (one on a phone, two on a tablet, three on a desk, four on a wide screen); a television has two. ---- */
@@ -54,7 +56,7 @@ html.tv-mode .app[data-experience="compact"] .br-page .row > .card > .poster { i
 html.tv-mode .app[data-experience="compact"] .br-page .row > .card > .title { font-size: var(--tvm-body); }
 html.tv-mode .app[data-experience="compact"] .br-page .row > .card > .sub { font-size: var(--tvm-caption); }
 html.tv-mode .app[data-experience="compact"] :is(.br-page, .sdui) .hub-head :is(h2, h3) { font-size: var(--tvm-section); }
-html.tv-mode .app[data-experience="compact"] .sdui-greet { font-size: var(--tvm-caption); }
+html.tv-mode .app[data-experience="compact"] :is(.sdui-greet, .sdui.kind-home > h1.sdui-text.role-pageTitle) { font-size: var(--tvm-caption); }
 .app[data-experience="compact"] .sdui .row .card > .title { -webkit-line-clamp: 1; font-size: var(--text-sm); margin-block-start: var(--sp-1); }
 
 /* ---- songs and episodes: lines as tight as a list's (44, was 52), lit as a list's line is ---- */

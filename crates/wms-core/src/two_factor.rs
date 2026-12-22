@@ -165,7 +165,26 @@ impl Core {
         code: Option<String>,
         address: IpAddr,
     ) -> Result<(), Error> {
-        let (account, session) = (viewer.account.id, viewer.session);
+        self.check_password(viewer, password, code, address).await?;
+        let session = viewer.session;
+        let write = self.inner.db.write(move |tx| {
+            let sql = "UPDATE sessions SET confirmed_until = ?1 WHERE id = ?2";
+            tx.execute(sql, params![now() + CONFIRMED_FOR, session])?;
+            Ok::<_, Error>(())
+        });
+        write.await
+    }
+
+    /// Checks the password of whoever is signed in, and their code when two-factor sign-in is on, for one request that
+    /// came with them. The session isn't confirmed by it. Wrong tries count like wrong sign-ins.
+    pub async fn check_password(
+        &self,
+        viewer: &Viewer,
+        password: String,
+        code: Option<String>,
+        address: IpAddr,
+    ) -> Result<(), Error> {
+        let account = viewer.account.id;
         let key = name_key(&viewer.account.name);
         let read = self.inner.db.read(move |c| {
             let sql = "SELECT password_hash FROM accounts WHERE id = ?1";
@@ -182,17 +201,12 @@ impl Core {
             tracing::warn!(account, %address, "a confirmation was refused");
             return Err(Error::WrongPassword);
         }
-        let write = self.inner.db.write(move |tx| {
-            if let (true, Some(code)) = (two_factor, code)
-                && !use_code(tx, account, &code)?
-            {
+        if let (true, Some(code)) = (two_factor, code) {
+            let used = self.inner.db.write(move |tx| use_code(tx, account, &code));
+            if !used.await? {
                 return Err(Error::CodeWrong);
             }
-            let sql = "UPDATE sessions SET confirmed_until = ?1 WHERE id = ?2";
-            tx.execute(sql, params![now() + CONFIRMED_FOR, session])?;
-            Ok(())
-        });
-        write.await?;
+        }
         self.inner.guessing.right(address, Some(&key));
         Ok(())
     }

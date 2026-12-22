@@ -251,11 +251,18 @@ async fn start(
     let address = listener.local_addr()?;
     if let Some(m) = &modules {
         let pictures = config.data_dir.join("module-pictures");
-        let shelves = std::sync::Arc::new(library_host::Shelves::new(core.clone(), library.clone(), pictures));
+        let shelves =
+            std::sync::Arc::new(library_host::Shelves::new(core.clone(), db.clone(), library.clone(), pictures));
         let taken = m.set_library(shelves.clone()).and_then(|()| m.set_catalogue(shelves));
         taken.map_err(|e| std::io::Error::other(e.to_string()))?;
-        let server =
-            module_host::server(core.clone(), library.clone(), address, config.public_url.clone(), diag.clone());
+        let server = module_host::server(
+            core.clone(),
+            db.clone(),
+            library.clone(),
+            address,
+            config.public_url.clone(),
+            diag.clone(),
+        );
         m.set_server(server).map_err(|e| std::io::Error::other(e.to_string()))?;
     }
     tracing::info!(%address, data = %config.data_dir.display(), version = env!("CARGO_PKG_VERSION"), "the server is up");

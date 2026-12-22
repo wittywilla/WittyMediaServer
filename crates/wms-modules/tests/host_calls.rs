@@ -32,7 +32,7 @@ use witty_api::{
     },
     module::{Event, Person},
 };
-use wms_modules::Modules;
+use wms_modules::{Came, Modules};
 
 /// Not a test: the module. Every module and every process of these tests runs it.
 #[tokio::test]
@@ -59,10 +59,22 @@ async fn child() {
             return Ok(json!({ "sum": "thirteen" }));
         }
         let sum = q["a"].as_i64().unwrap_or(0) + q["b"].as_i64().unwrap_or(0);
-        Ok(json!({ "sum": sum, "for": cx.person().map_or(0, |p| p.id) }))
+        Ok(json!({ "sum": sum, "for": cx.person().map_or("nobody", |p| p.id.as_str()) }))
+    }
+    /// Says what it was told of the request, and whether a password came with it.
+    async fn told(cx: Cx, headers: axum::http::HeaderMap) -> Json<Value> {
+        let leaked = headers.keys().any(|k| k.as_str().starts_with("x-wms-confirm-"));
+        Json(json!({ "kind": cx.kind(), "confirmed": cx.confirmed(), "away": cx.away(), "signIn": cx.sign_in(),
+            "leaked": leaked }))
     }
     let m = Module::new()
-        .routes(Router::new().route("/hello", get(hello)).route("/hls/{*file}", get(hello)))
+        .routes(
+            Router::new()
+                .route("/told", get(told))
+                .route("/told/confirm", get(told))
+                .route("/hello", get(hello))
+                .route("/hls/{*file}", get(hello)),
+        )
         .event("wake.due", record)
         .event("session.stopped", record)
         .feature("maths.add", "add", add)
@@ -96,11 +108,11 @@ fn ask(capability: &str, more: Value) -> Value {
 }
 
 fn ada() -> Person {
-    Person { id: 1, name: "ada".into(), admin: true, ..Default::default() }
+    Person { id: "1".into(), name: "ada".into(), admin: true, ..Default::default() }
 }
 
 fn sam() -> Person {
-    Person { id: 2, name: "sam".into(), ..Default::default() }
+    Person { id: "2".into(), name: "sam".into(), ..Default::default() }
 }
 
 fn people(dir: &Path) {
@@ -238,7 +250,7 @@ async fn a_shared_feature_is_called_within_its_contract() {
     let contract = json!({"$schema": "https://schemas.wittymediaserver.com/module/7/feature.json",
         "name": "maths.add", "title": "Adding", "version": "1.2.0", "calls": [{"name": "add",
         "request": {"type": "object", "required": ["a", "b"], "properties": {"a": number, "b": number}},
-        "response": {"type": "object", "required": ["sum"], "properties": {"sum": number, "for": number}},
+        "response": {"type": "object", "required": ["sum"], "properties": {"sum": number, "for": {"type": "string"}}},
         "examples": [{"request": {"a": 1, "b": 2}, "response": {"sum": 3}}]}]});
     let user = |id: &str, range: &str| {
         let permissions = [ask("features.use", json!({"features": ["maths.add"]}))];
@@ -258,10 +270,10 @@ async fn a_shared_feature_is_called_within_its_contract() {
     assert_eq!((f.name.as_str(), f.version.as_str(), f.provider.as_str()), ("maths.add", "1.2.0", "maths"));
     let sum = |a: Value, b: Value| json!({"a": a, "b": b});
     let got = tv.call_feature("maths.add", "add", &sum(json!(2), json!(3))).await.unwrap();
-    assert_eq!(got, json!({"sum": 5, "for": 0}));
+    assert_eq!(got, json!({"sum": 5, "for": "nobody"}));
     let as_sam = m.host_client("tv", Some(sam())).unwrap();
     let got = as_sam.call_feature("maths.add", "add", &sum(json!(2), json!(3))).await.unwrap();
-    assert_eq!(got["for"], 2, "the provider acts for whoever the caller does");
+    assert_eq!(got["for"], "2", "the provider acts for whoever the caller does");
     assert_eq!(code(tv.call_feature("maths.add", "add", &sum(json!("2"), json!(3))).await), "WM3002", "the request");
     assert_eq!(code(tv.call_feature("maths.add", "add", &sum(json!(13), json!(0))).await), "WM3006", "the answer");
     assert_eq!(code(tv.call_feature("maths.add", "minus", &sum(json!(1), json!(0))).await), "WM4001");
@@ -332,7 +344,7 @@ async fn only_listed_native_files_are_made_runnable_and_only_named_tools_are_tol
     let list = json!([entry("core", here, b"good"), entry("other", here, b"good"), entry("alien", "plan9", b"good")]);
     // The one tool every computer that runs these tests has on its path.
     let tool = if cfg!(windows) { "cmd" } else { "sh" };
-    let programs = [format!("tool:{tool}"), "tool:no-such-tool-anywhere".into(), "bin/own".into()];
+    let programs = [format!("tool:{tool}"), "tool:no-such-tool-anywhere".into(), "main".into(), "not-packed".into()];
     let more = json!({"native": "native.json", "permissions": [ask("native.run", json!({})), ask("data", json!({})),
         ask("programs", json!({"programs": programs}))]});
     let games = manifest("games", &[], more);
@@ -372,8 +384,12 @@ async fn only_listed_native_files_are_made_runnable_and_only_named_tools_are_tol
     assert_eq!(Path::new(seen["native"].as_str().unwrap()), dir.path().join("data/module-native/games"));
 
     let tools = h.list_tools().await.unwrap().tools;
-    assert_eq!(tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), [tool]);
-    assert!(Path::new(&tools[0].path).is_file());
+    let mut names: Vec<_> = tools.iter().map(|t| t.name.as_str()).collect();
+    names.sort_unstable();
+    let mut both = [tool, "main"];
+    both.sort_unstable();
+    assert_eq!(names, both, "what this computer has, and what the package brought");
+    assert!(tools.iter().all(|t| Path::new(&t.path).is_file()));
 
     assert_eq!(code(h.remove_native("..").await), "WM3002");
     h.remove_native("core").await.unwrap();
@@ -416,6 +432,8 @@ fn routes() -> Value {
         "/hls/{file}": op("hls", "ticket", json!({"parameters": named("file")})),
         "/peer/{id}": op("peer", "user", json!({"x-witty-socket": true, "x-witty-process": "helper", "parameters": named("id")})),
         "/self": op("self", "user", json!({"x-witty-socket": true})),
+        "/told": op("told", "user", json!({})),
+        "/told/confirm": op("confirm", "user", json!({"x-witty-confirm": true})),
     }})
 }
 
@@ -432,7 +450,11 @@ async fn a_ticket_opens_the_routes_it_was_made_for_and_a_socket_joins_two_proces
         async move { read(m.request("tv", None, None, Request::get(path).body(Body::empty()).unwrap()).await).await }
     };
 
-    let want = |path: &str, ttl, person| TicketRequest { path: path.into(), ttl, person };
+    let want = |path: &str, ttl, person: Option<&str>| TicketRequest {
+        path: path.into(),
+        ttl,
+        person: person.map(Into::into),
+    };
     for bad in [
         want("hls", 60, None),
         want("/hls/../x", 60, None),
@@ -450,11 +472,13 @@ async fn a_ticket_opens_the_routes_it_was_made_for_and_a_socket_joins_two_proces
     assert_eq!(get("/hls/news".into()).await.0, 401, "without it");
     assert_eq!(get(format!("/hello?{}", t.query)).await.0, 401, "a route for people");
     // For a person: as they are now, and only for who the call may name.
-    let t = h.create_ticket(&want("/hls/", 60, Some(2))).await.unwrap();
+    let t = h.create_ticket(&want("/hls/", 60, Some("2"))).await.unwrap();
     assert_eq!(get(format!("/hls/x?{}", t.query)).await.1["person"], "sam");
-    assert_eq!(code(h.create_ticket(&want("/hls", 60, Some(9))).await), "WM4001");
+    for nobody in ["9", "ada", "02", ""] {
+        assert_eq!(code(h.create_ticket(&want("/hls", 60, Some(nobody))).await), "WM4001", "{nobody:?}");
+    }
     let as_sam = m.host_client("tv", Some(sam())).unwrap();
-    assert_eq!(code(as_sam.create_ticket(&want("/hls", 60, Some(1))).await), "WM2003", "someone else");
+    assert_eq!(code(as_sam.create_ticket(&want("/hls", 60, Some("1"))).await), "WM2003", "someone else");
     let t = as_sam.create_ticket(&want("/hls", 60, None)).await.unwrap();
     assert_eq!(get(format!("/hls/x?{}", t.query)).await.1["person"], "sam");
     let ear = on(&m, dir.path(), &manifest("ear", &[], json!({})), &[]).await;
@@ -478,6 +502,32 @@ async fn a_ticket_opens_the_routes_it_was_made_for_and_a_socket_joins_two_proces
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_route_hears_how_a_request_came() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    m.set_server(Arc::new(House::default())).unwrap();
+    let limits = json!({"memory": "100MB", "cpu": 1});
+    let more = json!({"processes": {"main": {"limits": limits}, "helper": {"entry": "main", "limits": limits}}});
+    on(&m, dir.path(), &manifest("tv", &[], more), &[("api.json", routes())]).await;
+    assert!(m.asks_password("tv", "GET", "/told/confirm"));
+    assert!(!m.asks_password("tv", "GET", "/told") && !m.asks_password("nope", "GET", "/told/confirm"));
+    let ask = async |path: &str, person: Person, came: Came| {
+        let r = Request::get(path).header("x-wms-confirm-password", "x").body(Body::empty()).unwrap();
+        let (status, told) = read(m.request("tv", Some(person), came, r).await).await;
+        assert_eq!(status, 200, "{told}");
+        told
+    };
+    let came = Came { session: Some(7), away: Some(true), confirmed: true };
+    let kid = Person { profile: Some("kids".into()), ..sam() };
+    let all = json!({"kind": "kids", "confirmed": true, "away": true, "signIn": "signin-7", "leaked": false});
+    assert_eq!(ask("/told/confirm", kid.clone(), came).await, all);
+    assert_eq!(ask("/told", kid, came).await["confirmed"], false, "the route doesn't ask for a password");
+    let nothing = json!({"kind": "adult", "confirmed": false, "away": false, "signIn": null, "leaked": false});
+    assert_eq!(ask("/told/confirm", ada(), Came::default()).await, nothing, "a header alone says nothing");
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_module_notes_who_did_what_and_reads_only_its_own() {
     let dir = tempfile::tempdir().unwrap();
     let (_, m) = open(dir.path()).await;
@@ -495,18 +545,23 @@ async fn a_module_notes_who_did_what_and_reads_only_its_own() {
     }
     let as_sam = m.host_client("tv", Some(sam())).unwrap();
     as_sam.add_audit(&AuditEntry { target: Some("news".into()), ..note("channel.record") }).await.unwrap();
-    assert_eq!(code(as_sam.add_audit(&AuditEntry { person: Some(1), ..note("a") }).await), "WM2003", "someone else");
-    h.add_audit(&AuditEntry { person: Some(1), ..note("channel.stop") }).await.unwrap();
-    assert_eq!(code(h.add_audit(&AuditEntry { person: Some(9), ..note("a") }).await), "WM4001");
+    assert_eq!(
+        code(as_sam.add_audit(&AuditEntry { person: Some("1".into()), ..note("a") }).await),
+        "WM2003",
+        "someone else"
+    );
+    h.add_audit(&AuditEntry { person: Some("1".into()), ..note("channel.stop") }).await.unwrap();
+    assert_eq!(code(h.add_audit(&AuditEntry { person: Some("9".into()), ..note("a") }).await), "WM4001");
     h.add_audit(&note("tidy")).await.unwrap();
 
     let page = |limit, cursor| ListAuditParams { limit: Some(limit), cursor };
     let first = h.list_audit(&page(2, None)).await.unwrap();
-    let seen =
-        |rows: &[witty_api::host::AuditRow]| rows.iter().map(|r| (r.action.clone(), r.person)).collect::<Vec<_>>();
-    assert_eq!(seen(&first.rows), [("tidy".to_owned(), None), ("channel.stop".to_owned(), Some(1))]);
+    let seen = |rows: &[witty_api::host::AuditRow]| {
+        rows.iter().map(|r| (r.action.clone(), r.person.clone())).collect::<Vec<_>>()
+    };
+    assert_eq!(seen(&first.rows), [("tidy".to_owned(), None), ("channel.stop".to_owned(), Some("1".to_owned()))]);
     let rest = h.list_audit(&page(2, first.next)).await.unwrap();
-    assert_eq!(seen(&rest.rows), [("channel.record".to_owned(), Some(2))]);
+    assert_eq!(seen(&rest.rows), [("channel.record".to_owned(), Some("2".to_owned()))]);
     assert_eq!((rest.rows[0].target.as_deref(), rest.next), (Some("news"), None));
     assert_eq!(code(h.list_audit(&page(1, Some("x".into()))).await), "WM3002");
     assert!(ear.list_audit(&page(50, None)).await.unwrap().rows.is_empty(), "each its own");
@@ -516,7 +571,7 @@ async fn a_module_notes_who_did_what_and_reads_only_its_own() {
     c.pragma_update(None, "foreign_keys", true).unwrap();
     c.execute("DELETE FROM accounts WHERE id = 2", []).unwrap();
     let last = h.list_audit(&page(50, None)).await.unwrap().rows.pop().unwrap();
-    assert_eq!((last.action.as_str(), last.person), ("channel.record", None));
+    assert_eq!((last.action.as_str(), &last.person), ("channel.record", &None));
     c.execute(
         "INSERT INTO module_notes (module, time, action) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n
          WHERE i < 10050) SELECT 'tv', i, 'many' FROM n",
@@ -551,7 +606,12 @@ async fn a_play_goes_on_only_while_its_person_may() {
     let house = Arc::new(House::default());
     m.set_server(house.clone()).unwrap();
     let h = m.host_client("games", None).unwrap();
-    let play = |title: &str, person| PlayStart { kind: PlayStartKind::Game, item: None, title: title.into(), person };
+    let play = |title: &str, person: i64| PlayStart {
+        kind: PlayStartKind::Game,
+        item: None,
+        title: title.into(),
+        person: person.to_string(),
+    };
     assert_eq!(code(h.start_session(&play("Blocks", 2)).await), "WM5004", "its process doesn't run");
     let hello = Request::get("/hello").body(Body::empty()).unwrap();
     m.request("games", Some(sam()), None, hello).await.unwrap();
@@ -686,7 +746,7 @@ async fn statistics_and_limits_are_told_only_to_who_may_know() {
     as_ada.get_stats_drives().await.unwrap();
 
     let rating = |value: &str| RatingValue { system: "mpaa".into(), value: value.into() };
-    let ask = |person, ratings| RatingsAllowedRequest { person, ratings };
+    let ask = |person: i64, ratings| RatingsAllowedRequest { person: person.to_string(), ratings };
     let both = || vec![rating("PG"), rating("R")];
     assert_eq!(h.ratings_allowed(&ask(2, both())).await.unwrap().allowed, [true, false]);
     assert_eq!(as_ada.ratings_allowed(&ask(1, both())).await.unwrap().allowed, [true, true]);
@@ -695,7 +755,7 @@ async fn statistics_and_limits_are_told_only_to_who_may_know() {
     for bad in [vec![], vec![rating("PG"); 201], vec![rating(&"P".repeat(33))]] {
         assert_eq!(code(h.ratings_allowed(&ask(2, bad)).await), "WM3002");
     }
-    let items = |person, items: Vec<String>| AllowedRequest { person, items };
+    let items = |person: i64, items: Vec<String>| AllowedRequest { person: person.to_string(), items };
     let two = || vec!["1".to_owned(), "2".to_owned()];
     assert_eq!(h.items_allowed(&items(2, two())).await.unwrap().allowed, [true, false]);
     assert_eq!(code(as_sam.items_allowed(&items(1, two())).await), "WM2003");

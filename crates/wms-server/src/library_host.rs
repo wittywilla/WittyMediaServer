@@ -31,6 +31,7 @@ const MOST_FILES: usize = 5000;
 /// The library for modules.
 pub struct Shelves {
     core: Core,
+    db: wms_core::Db,
     library: wms_library::Library,
     /// Where the pictures modules give are kept.
     pictures: PathBuf,
@@ -92,7 +93,7 @@ fn mime(name: &str) -> Option<String> {
 }
 
 /// The files in a disc's folder, by their path in it, in order. Links aren't followed: one could lead out of it.
-fn inside(folder: &Path) -> Vec<(String, PathBuf, i64)> {
+fn inside(folder: &Path) -> Vec<(String, PathBuf, i64, Option<Timestamp>)> {
     let (mut found, mut left) = (Vec::new(), vec![(String::new(), folder.to_owned())]);
     while let Some((at, dir)) = left.pop() {
         let Ok(files) = std::fs::read_dir(&dir) else { continue };
@@ -102,8 +103,10 @@ fn inside(folder: &Path) -> Vec<(String, PathBuf, i64)> {
             if kind.is_dir() && path.matches('/').count() < 8 {
                 left.push((path, f.path()));
             } else if kind.is_file() && found.len() < MOST_FILES {
-                let size = f.metadata().map_or(0, |m| i64::try_from(m.len()).unwrap_or(i64::MAX));
-                found.push((path, f.path(), size));
+                let known = f.metadata().ok();
+                let size = known.as_ref().map_or(0, |m| i64::try_from(m.len()).unwrap_or(i64::MAX));
+                let modified = known.and_then(|m| Timestamp::try_from(m.modified().ok()?).ok());
+                found.push((path, f.path(), size, modified));
             }
         }
     }
@@ -124,23 +127,24 @@ fn may_be_folder(path: &Path) -> bool {
 /// runs where waiting is allowed.
 fn files(of: Vec<(String, i64)>) -> (Vec<ItemFile>, Vec<Place>, Option<ItemDetailSource>) {
     let (mut told, mut places, mut source) = (Vec::new(), Vec::new(), None);
-    let mut add = |path: String, at: PathBuf, size: i64| {
+    let mut add = |path: String, at: PathBuf, size: i64, modified: Option<Timestamp>| {
         let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
         let index = i64::try_from(told.len()).unwrap_or(i64::MAX);
-        told.push(ItemFile { index, mime: mime(&name), name, path, size });
+        told.push(ItemFile { index, mime: mime(&name), name, path, size, modified });
         places.push(Place { path: at, offset: 0 });
     };
     for (path, size) in of {
         let at = PathBuf::from(&path);
         if may_be_folder(&at) && at.is_dir() {
             source = Some(ItemDetailSource::DiscFolder);
-            inside(&at).into_iter().for_each(|(path, at, size)| add(path, at, size));
+            inside(&at).into_iter().for_each(|(path, at, size, modified)| add(path, at, size, modified));
             continue;
         }
         let name = at.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let image = at.extension().is_some_and(|e| ["iso", "img"].iter().any(|i| e.eq_ignore_ascii_case(i)));
         source = Some(if image { ItemDetailSource::DiscImage } else { ItemDetailSource::File });
-        add(name, at, size);
+        // What the library knows of a plain file has no time in it, and the disk isn't asked: it may sleep.
+        add(name, at, size, None);
     }
     (told, places, source)
 }
@@ -176,8 +180,8 @@ fn item(t: &Told) -> Item {
 
 impl Shelves {
     /// The library over the server's own. The pictures modules give are kept in `pictures`.
-    pub fn new(core: Core, library: wms_library::Library, pictures: PathBuf) -> Shelves {
-        Shelves { core, library, pictures, made: AtomicU64::new(0) }
+    pub fn new(core: Core, db: wms_core::Db, library: wms_library::Library, pictures: PathBuf) -> Shelves {
+        Shelves { core, db, library, pictures, made: AtomicU64::new(0) }
     }
 
     async fn limits(&self, person: Option<i64>) -> Result<Option<Limits>, ModuleProblem> {
@@ -269,9 +273,29 @@ impl Shelves {
             }
         }
     }
+}
 
-    fn told_library(l: &wms_core::Library) -> Library {
-        Library { id: l.id.to_string(), name: l.name.clone(), kind: l.kind.word().into() }
+/// How many items each library has, by its number. One with none isn't there.
+pub(crate) async fn item_counts(db: &wms_core::Db) -> Result<BTreeMap<i64, i64>, ModuleProblem> {
+    let read = |c: &wms_db::rusqlite::Connection| -> Result<BTreeMap<i64, i64>, wms_library::Error> {
+        let mut q = c.prepare_cached("SELECT library_id, count(*) FROM items GROUP BY library_id")?;
+        Ok(q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?)
+    };
+    db.read(read).await.map_err(unread)
+}
+
+/// A library as modules are told of it. The server reads no `.nfo` files and says nothing of its scans yet.
+pub(crate) fn told_library(l: wms_core::Library, items: &BTreeMap<i64, i64>) -> Library {
+    Library {
+        id: l.id.to_string(),
+        name: l.name,
+        kind: l.kind.word().into(),
+        read_nfo: false,
+        paths: l.folders,
+        created_at: time(l.created_at).unwrap_or(Timestamp::UNIX_EPOCH),
+        last_scan_at: None,
+        item_count: items.get(&l.id).copied().unwrap_or(0),
+        scanning: false,
     }
 }
 
@@ -283,7 +307,8 @@ impl wms_modules::Library for Shelves {
     ) -> Pin<Box<dyn Future<Output = Result<Option<Found>, ModuleProblem>> + Send + 'a>> {
         Box::pin(async move {
             let Some(number) = number(id) else { return Ok(None) };
-            let limits = self.limits(person.map(|p| p.id)).await?;
+            let person = person.map(|p| wms_modules::account(&p.id)).transpose()?;
+            let limits = self.limits(person).await?;
             let asked = Asked { limits, ids: Some(vec![number]), limit: 1, ..Asked::default() };
             let all = self.library.told(asked).await.map_err(unread)?;
             let identified_by = all.first().and_then(|t| t.identified_by.clone());
@@ -320,7 +345,7 @@ impl Catalogue for Shelves {
             let ids = items.iter().map(|i| number(i).unwrap_or(-1)).collect();
             let all = self.library.watched(ids, people.clone()).await.map_err(unread)?;
             let one = |(person, w): (&i64, Watched)| ItemWatched {
-                person: *person,
+                person: person.to_string(),
                 done: w.done,
                 position: (w.position_ms > 0).then(|| seconds(w.position_ms)),
                 at: w.at.and_then(time),
@@ -413,7 +438,7 @@ impl Catalogue for Shelves {
             let kind = LibraryKind::from_word(&kind)
                 .ok_or_else(|| ModuleProblem::mismatch(format!("this server has no libraries of the kind {kind}")))?;
             let draft = LibraryDraft { name, kind, folders: vec![] };
-            Ok(Shelves::told_library(&self.core.create_library(draft).await.map_err(problem)?))
+            Ok(told_library(self.core.create_library(draft).await.map_err(problem)?, &BTreeMap::new()))
         })
     }
 
@@ -422,7 +447,8 @@ impl Catalogue for Shelves {
             let n = number(&id).ok_or_else(|| missing("library", &id))?;
             let now = self.core.library_for_server(n).await.map_err(problem)?;
             let draft = LibraryDraft { name, kind: now.kind, folders: now.folders };
-            Ok(Shelves::told_library(&self.core.update_library(n, draft).await.map_err(problem)?))
+            let now = self.core.update_library(n, draft).await.map_err(problem)?;
+            Ok(told_library(now, &item_counts(&self.db).await?))
         })
     }
 

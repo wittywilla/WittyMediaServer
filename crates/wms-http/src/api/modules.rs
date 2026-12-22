@@ -13,8 +13,9 @@ use http_body_util::BodyExt;
 use std::io::Write;
 use tempfile::NamedTempFile;
 use witty_client_api::types::*;
+use witty_hostkit::routes::{CONFIRM_CODE, CONFIRM_PASSWORD};
 use wms_api::{Auth, Operation, Outcome, Problem, server::ModulesApi};
-use wms_core::{Account, KindAges, Limits, Role, Viewer};
+use wms_core::{Account, Feature, KindAges, Limits, Role, Viewer};
 use wms_modules as modules;
 
 use crate::{App, Caller};
@@ -166,14 +167,49 @@ impl App {
             }
             let caller = self.caller(&parts, Auth::Public).await?;
             let person = caller.viewer.as_ref().map(acting);
+            let confirmed = self.confirmed_with(&caller, &id, &format!("/{path}"), &parts).await?;
             let query = parts.uri.query().map(|q| format!("?{q}")).unwrap_or_default();
             let uri: Uri = format!("/{path}{query}").parse().map_err(|_| Problem::not_found())?;
             let mut request = Request::from_parts(parts, body);
             *request.uri_mut() = uri;
             let session = caller.viewer.as_ref().map(|v| v.session);
-            self.running_modules()?.request(&id, person, session, request).await.map_err(said)
+            let came = modules::Came { session, away: Some(!caller.origin.home), confirmed };
+            self.running_modules()?.request(&id, person, came, request).await.map_err(said)
         };
         answer.await.unwrap_or_else(IntoResponse::into_response)
+    }
+
+    /// Whether the person's password came with a request to a route that asks for it (`x-witty-confirm`), and is right.
+    /// A wrong one is refused here. The module never sees it: it hears only that it was right.
+    async fn confirmed_with(
+        &self,
+        caller: &Caller,
+        module: &str,
+        path: &str,
+        parts: &http::request::Parts,
+    ) -> Result<bool, Problem> {
+        let given = |name: &str| parts.headers.get(name);
+        let (Some(viewer), Some(password)) = (&caller.viewer, given(CONFIRM_PASSWORD)) else { return Ok(false) };
+        if !self.running_modules()?.asks_password(module, parts.method.as_str(), path) {
+            return Ok(false);
+        }
+        // Header values are bytes: one that isn't text is no password either.
+        let text = |v: &http::HeaderValue| String::from_utf8_lossy(v.as_bytes()).into_owned();
+        let code = given(CONFIRM_CODE).map(text);
+        let checked = self.core.check_password(viewer, text(password), code, caller.origin.address);
+        checked.await.map_err(|e| match e {
+            wms_core::Error::WrongPassword => {
+                Problem::new(StatusCode::FORBIDDEN, "WM2011", "That password isn't right")
+                    .detail("give the password of the account that is signed in")
+            }
+            other => super::problem(other),
+        })?;
+        Ok(true)
+    }
+
+    /// Whether a request that no app session is asked of came from outside the home network.
+    pub(super) async fn came_from_away(&self, parts: &http::request::Parts) -> Result<bool, Problem> {
+        Ok(!self.caller(parts, Auth::Public).await?.origin.home)
     }
 
     /// `GET /module-transcodes/{session}/{file}`: a stream a module started, only for the app session it was started
@@ -232,8 +268,12 @@ pub(super) fn acting(v: &Viewer) -> modules::Person {
 /// Who a module is told it acts for.
 pub fn person(account: &Account, limits: &Limits) -> modules::Person {
     let limited = !account.role.is_adult();
+    let mut kinds_off = Vec::new();
+    if !limits.can(Feature::Games) {
+        kinds_off.push(modules::PersonKindsOff::Game);
+    }
     modules::Person {
-        id: account.id,
+        id: account.id.to_string(),
         name: account.shown_name().to_owned(),
         admin: account.role == Role::Admin,
         profile: limited.then(|| account.role.word().to_owned()),
@@ -241,6 +281,8 @@ pub fn person(account: &Account, limits: &Limits) -> modules::Person {
         // features aren't the module's to see.
         limits: Vec::new(),
         limited: limits.ages.is_some() || limits.kinds != KindAges::default() || !limits.off.is_empty(),
+        max_age: limits.ages.map(|a| i64::from(a.age)),
+        kinds_off,
     }
 }
 

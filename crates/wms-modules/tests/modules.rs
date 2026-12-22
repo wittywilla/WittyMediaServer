@@ -30,7 +30,7 @@ use witty_api::{
     module::{Event, JobRun, Person},
 };
 use wms_modules::{
-    Actor, CheckResult, Error, Folders, Found, Identified, Identify, JobRunWhy, Library, Modules, Place, ScanClaims,
+    Actor, CheckResult, Error, Folders, Found, Identified, Identify, ItemChange, JobRunWhy, Library, Modules, Place, ScanClaims,
     ScannedBy, Served, Transcoding, Unidentified, Watcher,
 };
 
@@ -66,6 +66,7 @@ async fn child() {
         .event("echo.said", record)
         .event("user.deleted", record)
         .event("library.item.added", record)
+        .event("library.items.changed", record)
         .event("transcode.ended", record)
         .job("sync", sync)
         .check("up", |_| async { Ok(CheckResult { ok: true, ..Default::default() }) })
@@ -148,8 +149,8 @@ async fn call(m: &Modules, person: Option<&Person>, method: &str, path: &str) ->
 async fn a_module_is_installed_turned_on_and_called() {
     let dir = tempfile::tempdir().unwrap();
     let (_, m) = open(dir.path()).await;
-    let admin = Person { id: 1, name: "Ada".into(), admin: true, ..Default::default() };
-    let sam = Person { id: 2, name: "Sam".into(), ..Default::default() };
+    let admin = Person { id: "1".into(), name: "Ada".into(), admin: true, ..Default::default() };
+    let sam = Person { id: "2".into(), name: "Sam".into(), ..Default::default() };
 
     let echo = manifest("echo", &[("library.read", false), ("notify", true)], json!({}));
     let installed = m.install(&package(dir.path(), &echo, &[]), &Actor::default()).await.unwrap();
@@ -231,8 +232,8 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
             c.execute(sql, [name, role]).unwrap();
         }
     }
-    let ada = Person { id: 1, name: "ada".into(), admin: true, ..Default::default() };
-    let sam = Person { id: 2, name: "sam".into(), ..Default::default() };
+    let ada = Person { id: "1".into(), name: "ada".into(), admin: true, ..Default::default() };
+    let sam = Person { id: "2".into(), name: "sam".into(), ..Default::default() };
 
     let settings = json!({"type":"object","additionalProperties":false,"properties":{
         "greeting":{"type":"string","default":"hello"},
@@ -277,7 +278,8 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
     // The server's settings, checked against the schema.
     let s = module.get_settings().await.unwrap();
     assert_eq!(json!(s.values), json!({"greeting": "hello", "theme": "light"}), "the defaults");
-    assert!(s.person.is_empty(), "nobody");
+    assert!(s.person.is_empty() && s.person_set.is_empty(), "nobody");
+    assert!(s.set.is_empty(), "nothing but defaults");
     assert_eq!(code(as_sam.put_settings(&put(json!({"count": 3}))).await), "WM2007", "only an administrator");
     for wrong in [json!({"count": -1}), json!({"theme": "dark"}), json!({"nope": 1})] {
         assert_eq!(code(module.put_settings(&put(wrong.clone())).await), "WM3002", "{wrong}");
@@ -287,10 +289,13 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
     m.set_settings("echo", values(json!({"apiKey": "s3cret"})), &Actor::default()).await.unwrap();
     let s = module.get_settings().await.unwrap();
     assert_eq!(json!(s.values), json!({"count": 4, "greeting": "hi", "theme": "light"}), "never a secret");
+    assert_eq!(s.set, ["apiKey", "count", "greeting"], "that a secret is set may be known");
     assert_eq!(module.get_secret("apiKey").await.unwrap().value, "s3cret");
     assert_eq!(code(module.get_secret("greeting").await), "WM4001", "not a secret");
     module.put_settings(&put(json!({"greeting": null}))).await.unwrap();
-    assert_eq!(module.get_settings().await.unwrap().values["greeting"], "hello", "null is the default again");
+    let s = module.get_settings().await.unwrap();
+    assert_eq!(s.values["greeting"], "hello", "null is the default again");
+    assert_eq!(s.set, ["apiKey", "count"]);
 
     // Each person's own.
     assert_eq!(code(module.put_my_settings(&mine(json!({"theme": "dark"}))).await), "WM4003");
@@ -299,7 +304,9 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
     }
     as_sam.put_my_settings(&mine(json!({"theme": "dark"}))).await.unwrap();
     assert_eq!(json!(as_sam.get_settings().await.unwrap().person), json!({"theme": "dark"}));
-    assert_eq!(json!(as_ada.get_settings().await.unwrap().person), json!({"theme": "light"}));
+    assert_eq!(as_sam.get_settings().await.unwrap().person_set, ["theme"]);
+    let adas = as_ada.get_settings().await.unwrap();
+    assert_eq!((json!(adas.person), adas.person_set.len()), (json!({"theme": "light"}), 0));
     assert_eq!(module.get_settings().await.unwrap().values["theme"], "light", "the server's has the default");
     as_sam.put_my_settings(&mine(json!({"theme": null}))).await.unwrap();
     assert_eq!(json!(as_sam.get_settings().await.unwrap().person), json!({"theme": "light"}));
@@ -356,8 +363,8 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
 
     // The host's events, to each module that subscribes and may hear them.
     m.publish("settings.changed", json!({"keys": ["greeting"]}));
-    m.publish("playback.started", json!({"item": "7", "user": 2}));
-    m.publish("user.deleted", json!({"user": 9}));
+    m.publish("playback.started", json!({"item": "7", "user": "2"}));
+    m.publish("user.deleted", json!({"user": "9"}));
     m.publish("library.item.added", json!({"item": "7", "library": "1"}));
     for (n, kind) in [(1, "user.deleted"), (2, "library.item.added")] {
         let got = until(kind, || async { Some(heard(&module, kind).await).filter(|h| !h.is_empty()) }).await;
@@ -462,7 +469,7 @@ fn found(id: &str, holder: Option<&str>, file: &Path, path: &str) -> Found {
             library: "1".into(),
             kind: "movie".into(),
             title: "A test pattern".into(),
-            files: vec![ItemFile { index: 0, name, path: path.into(), size, mime: None }],
+            files: vec![ItemFile { index: 0, name, path: path.into(), size, mime: None, modified: None }],
             detail: Some(ItemDetail { runtime: Some(12.0), ..ItemDetail::default() }),
             ..Item::default()
         },
@@ -551,7 +558,7 @@ async fn an_items_disc_detail_comes_from_its_module_and_is_kept() {
     let item = tv.get_item(DISC, &detail).await.unwrap();
     let d = item.detail.unwrap().disc.unwrap();
     assert_eq!((d.main_title, d.chapters, d.encrypted), (Some(3), Some(4), false));
-    assert_eq!(d.titles.iter().map(|t| (t.index, t.duration)).collect::<Vec<_>>(), [(1, 4.0), (3, 12.0)], "by id");
+    assert_eq!(d.titles.iter().map(|t| (t.id, t.duration)).collect::<Vec<_>>(), [(1, 4.0), (3, 12.0)], "by id");
     assert_eq!(item.files[0].path, VOB);
     tv.get_item(DISC, &detail).await.unwrap();
     assert_eq!(times(&disc, "titles").await, 1, "kept");
@@ -641,9 +648,14 @@ async fn a_disc_title_plays_its_range_in_one_session() {
     assert_eq!(times(&disc, "media").await, 1, "asked once, and the module's stream never opened");
 
     // A start and a length straight from the request, on the disc's main title.
-    let raw = json!({"item": DISC, "title": 0, "start": 1.0, "length": 3.0, "profile": "auto"});
-    let other: witty_api::host::TranscodeStream =
-        tv.0.call(&witty_api::host::TRANSCODE, &[]).json(Some(&raw)).await.unwrap();
+    let part = TranscodeRequest {
+        item: Some(DISC.into()),
+        title: Some(0),
+        start: Some(1.0),
+        length: Some(3.0),
+        ..Default::default()
+    };
+    let other = tv.transcode(&part).await.unwrap();
     let spec = m.transcode_spec(other.session.as_deref().unwrap()).unwrap();
     assert_eq!((spec.stretch, spec.duration), (Some(1.0), 3.0));
 
@@ -720,7 +732,7 @@ async fn a_stream_plays_only_for_the_session_it_was_made_for() {
     picture(&tools, &dir.path().join("data/module-data/tv/clips/test.mkv"), 6, &[]);
     let sessions = wms_play::hls::Sessions::new(wms_play::hls::Config::new(tools.ffmpeg.clone(), dir.path().join("t")));
     m.set_transcoding(Transcoding { tools: tools.clone(), sessions: sessions.clone() }).unwrap();
-    let ada = Person { id: 1, name: "Ada".into(), ..Default::default() };
+    let ada = Person { id: "1".into(), name: "Ada".into(), ..Default::default() };
     let clip = TranscodeRequest { input: Some("clips/test.mkv".into()), ..Default::default() };
 
     // Ada's request, from her app session 7, made the module start it.
@@ -779,8 +791,8 @@ async fn a_module_asks_about_the_server_only_what_it_and_its_person_may() {
     .unwrap();
     m.set("echo", true, vec!["store".into()], &wms_modules::Actor::default()).await.unwrap();
 
-    let ada = Person { id: 1, name: "ada".into(), admin: true, ..Default::default() };
-    let sam = Person { id: 2, name: "sam".into(), ..Default::default() };
+    let ada = Person { id: "1".into(), name: "ada".into(), admin: true, ..Default::default() };
+    let sam = Person { id: "2".into(), name: "sam".into(), ..Default::default() };
     let ear = m.host_client("ear", None).unwrap();
     // A module that asks while the server is still starting waits for it.
     let early = tokio::spawn({
@@ -791,7 +803,8 @@ async fn a_module_asks_about_the_server_only_what_it_and_its_person_may() {
     m.set_server(std::sync::Arc::new(House::default())).unwrap();
     assert_eq!(early.await.unwrap().unwrap().name, "Home");
 
-    assert_eq!(ear.list_libraries().await.unwrap().libraries.len(), 2);
+    let all = ear.list_libraries().await.unwrap().libraries;
+    assert!(all.len() == 2 && all.iter().all(|l| l.paths.is_empty()), "where they are is for library.write");
     assert_eq!(ear.list_users().await.unwrap().users.len(), 2);
     let as_ada = m.host_client("ear", Some(ada)).unwrap();
     assert_eq!(as_ada.list_users().await.unwrap().users.len(), 2);
@@ -961,5 +974,54 @@ async fn a_module_takes_files_in_a_kind_of_library_only_by_the_endings_it_lists(
     let only = ScanClaims { by, endings: vec!["iso".into(), "img".into()] };
     assert_eq!(m.claims("movies").await.unwrap(), [only]);
     assert_eq!(m.claims("shows").await.unwrap(), []);
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_hears_of_the_kinds_it_names_and_of_many_changes_together() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let asks = [("library.read", false), ("store", false)];
+    let hears = |id: &str, kinds: Value| {
+        let one = |kind: &str| {
+            let mut s = json!({"type": kind, "wake": true});
+            if !kinds.is_null() {
+                s["kinds"] = kinds.clone();
+            }
+            s
+        };
+        let both = [one("library.item.added"), one("library.items.changed")];
+        manifest(id, &asks, json!({"events": {"subscribe": both}}))
+    };
+    for (id, kinds) in [("films", json!(["movie"])), ("all", Value::Null)] {
+        m.install(&package(dir.path(), &hears(id, kinds), &[]), &Actor::default()).await.unwrap();
+        m.set(id, true, asks.iter().map(|(c, _)| (*c).into()).collect(), &Actor::default()).await.unwrap();
+    }
+    // One that may not read the library hears nothing, gathered or not.
+    let mut deaf = hears("deaf", Value::Null);
+    deaf["permissions"] = manifest("deaf", &[("store", false)], json!({}))["permissions"].clone();
+    m.install(&package(dir.path(), &deaf, &[]), &Actor::default()).await.unwrap();
+    m.set("deaf", true, vec!["store".into()], &Actor::default()).await.unwrap();
+
+    m.item_changed("1", "movie", "7", ItemChange::Added);
+    m.item_changed("1", "movie", "7", ItemChange::Changed);
+    m.item_changed("1", "movie", "8", ItemChange::Removed);
+    m.item_changed("1", "song", "9", ItemChange::Added);
+    let [films, all, deaf] = ["films", "all", "deaf"].map(|id| m.host_client(id, None).unwrap());
+    let movies = json!({"library": "1", "kind": "movie", "added": ["7"], "changed": [], "removed": ["8"]});
+    let songs = json!({"library": "1", "kind": "song", "added": ["9"], "changed": [], "removed": []});
+    let got =
+        until("what changed", || async { Some(heard(&all, "library.items.changed").await).filter(|h| h.len() == 2) })
+            .await;
+    assert!(got.contains(&movies) && got.contains(&songs), "{got:?}");
+    let got =
+        until("the films", || async { Some(heard(&films, "library.items.changed").await).filter(|h| !h.is_empty()) })
+            .await;
+    assert_eq!(got, [movies]);
+    assert_eq!(heard(&all, "library.item.added").await.len(), 2);
+    assert_eq!(heard(&films, "library.item.added").await, [json!({"item": "7", "library": "1", "kind": "movie"})]);
+    for kind in ["library.item.added", "library.items.changed"] {
+        assert!(heard(&deaf, kind).await.is_empty(), "{kind} without library.read");
+    }
     m.stop().await;
 }

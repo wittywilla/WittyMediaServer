@@ -11,7 +11,7 @@
 //!
 //! A session is the module's: only it may end it, and it ends when the module stops.
 
-use crate::{Inner, Running, host::Call};
+use crate::{Inner, Running, host::Call, server_calls::account};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -357,7 +357,7 @@ impl Inner {
                         main_title: main.map(|r| r.n),
                         chapters: main.map(|r| r.chapters),
                         encrypted: false,
-                        titles: t.titles.iter().map(|r| DiscTitle { index: r.n, duration: r.duration }).collect(),
+                        titles: t.titles.iter().map(|r| DiscTitle { id: r.n, duration: r.duration }).collect(),
                     }
                 }
                 Err(error) => {
@@ -536,7 +536,7 @@ impl Inner {
 
     /// `transcode`: one FFmpeg session for what the module asks, and where apps play it.
     pub(crate) async fn transcode(&self, c: &Call, b: TranscodeRequest) -> Result<TranscodeStream, Problem> {
-        let length = c.length;
+        let length = b.length;
         let sources = [
             b.item.is_some(),
             b.input.is_some(),
@@ -647,7 +647,7 @@ impl Inner {
             return Err(failed("the transcode couldn't start", e));
         }
         let bound = match &c.person {
-            Some(p) => Bound::Person { account: p.id, session: c.session },
+            Some(p) => Bound::Person { account: account(&p.id)?, session: c.session },
             None => Bound::Module,
         };
         let owned = Owned { module: c.module.clone(), bound, lists: s.lists };

@@ -4,7 +4,11 @@
 //! The server's statistics, for modules that draw them (`stats.read`). They are answered for a person, and only one
 //! the server's owner lets see them; the whole machine is for administrators.
 
-use crate::{Inner, host::Call, server_calls::Server};
+use crate::{
+    Inner,
+    host::Call,
+    server_calls::{Server, account},
+};
 use std::sync::Arc;
 use witty_api::{
     Problem,
@@ -33,7 +37,7 @@ impl Inner {
         let person =
             c.person.clone().ok_or_else(|| not_for("this call acts for nobody, and statistics are for a person"))?;
         let server = self.server().await?;
-        let access = server.stats_access(person.id).await?;
+        let access = server.stats_access(account(&person.id)?).await?;
         Ok(Viewer { server, person, access })
     }
 
@@ -87,6 +91,6 @@ impl Inner {
     /// `getStatsReport`: the libraries are those the person may open.
     pub(crate) async fn stats_report(&self, c: &Call) -> Result<StatsReport, Problem> {
         let v = self.stats_for(c).await?;
-        v.server.stats_report(v.person.id, v.access.full).await
+        v.server.stats_report(account(&v.person.id)?, v.access.full).await
     }
 }

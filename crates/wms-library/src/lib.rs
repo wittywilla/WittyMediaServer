@@ -49,6 +49,7 @@ mod rules;
 mod scan;
 mod search;
 mod songs;
+mod stock;
 mod told;
 mod upload;
 mod videos;

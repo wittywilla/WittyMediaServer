@@ -7,6 +7,7 @@
 
 mod shown;
 mod sources;
+mod stock;
 mod titles;
 pub mod transcode;
 

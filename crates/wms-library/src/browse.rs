@@ -19,6 +19,10 @@ use crate::{Error, Library};
 /// The most a list gives at once.
 pub const MAX_BROWSE: usize = 500;
 
+/// The console or system a module says a title is for, over `items i`; NULL when it says none.
+pub(crate) const PLATFORM_OF: &str = "coalesce(nullif(json_extract(i.extra, '$.facets.platform'), ''), \
+    nullif(json_extract(i.extra, '$.facets.console'), ''))";
+
 /// How a browse is ordered.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum BrowseSort {
@@ -129,6 +133,8 @@ pub struct Browse {
     pub artist: Option<String>,
     /// Only this series (a comic's, a book's).
     pub series: Option<String>,
+    /// Only the games of this console or system.
+    pub platform: Option<String>,
     /// Words to search for.
     pub search: Option<String>,
     /// Only titles with a backdrop.
@@ -494,6 +500,10 @@ fn clauses(viewer: &Viewer, b: &Browse, c: &Connection) -> Result<(String, Vec<V
         let n = a.push(series.clone());
         filters.push(format!("i.album = {n} COLLATE NOCASE"));
     }
+    if let Some(platform) = &b.platform {
+        let n = a.push(platform.clone());
+        filters.push(format!("{PLATFORM_OF} = {n} COLLATE NOCASE"));
+    }
     if let Some(words) = &b.search {
         let Some(fts) = crate::search::fts_query(words) else {
             filters.push("0".into());
@@ -541,17 +551,20 @@ fn order_of(b: &Browse, a: &mut Vec<Value>, account: i64) -> String {
             );
         }
         BrowseSort::Length => ("coalesce(i.runtime_ms, 0)", false),
-        BrowseSort::Platform => (
-            "lower(coalesce(nullif(json_extract(i.extra, '$.facets.platform'), ''), \
-             nullif(json_extract(i.extra, '$.facets.console'), ''), char(1114111)))",
-            false,
-        ),
+        BrowseSort::Platform => {
+            let dir = turned(false);
+            return format!("lower(coalesce({PLATFORM_OF}, char(1114111))) {dir}, i.sort_title {dir}, i.id {dir}");
+        }
         BrowseSort::Played | BrowseSort::Plays => {
             a.push(Value::Integer(account));
             let what = listened(&format!("?{}", a.len()));
             let of = |sum: &str| format!("coalesce((SELECT {sum} FROM {LISTENED} WHERE {what}), 0) {}", turned(true));
             if b.sort == BrowseSort::Played {
-                return format!("{}, i.sort_title, i.id", of("max(q.updated_at)"));
+                // What was never played is last, whichever way round.
+                return format!(
+                    "EXISTS (SELECT 1 FROM {LISTENED} WHERE {what}) DESC, {}, i.sort_title, i.id",
+                    of("max(q.updated_at)")
+                );
             }
             // As often played: the one listened to for longer.
             let long =

@@ -138,9 +138,21 @@ impl Modules {
         }
         for row in all.iter().filter(|r| !held.contains_key(&r.id)) {
             let runs = self.0.running.read().unwrap_or_else(PoisonError::into_inner).contains_key(&row.id);
-            if !runs && let Err(error) = self.start(row) {
+            if runs {
+                continue;
+            }
+            let started = async {
+                self.start(row)?;
+                self.welcome(&row.id, &row.version).await
+            };
+            if let Err(error) = started.await {
                 tracing::warn!(module = row.id, %error, "a module that is on couldn't start");
                 failed.insert(row.id.clone(), error);
+                let r = self.0.running.write().unwrap_or_else(PoisonError::into_inner).remove(&row.id);
+                if let Some(r) = r {
+                    self.0.halt(&row.id, &r).await;
+                    self.0.signer.revoke(&row.id);
+                }
             }
         }
         Ok(failed)

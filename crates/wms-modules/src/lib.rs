@@ -25,6 +25,7 @@ mod features;
 mod folders;
 mod host;
 mod library_calls;
+mod lifecycle;
 mod native;
 mod plays;
 mod registry;
@@ -83,6 +84,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0003_module_wakes.sql"),
     include_str!("../migrations/0004_module_audit.sql"),
     include_str!("../migrations/0005_module_libraries.sql"),
+    include_str!("../migrations/0006_module_told.sql"),
 ];
 
 /// The modules' area of the database.
@@ -430,6 +432,8 @@ impl Modules {
         });
         let done = done.await.map_err(|e| Error::Invalid(format!("installing stopped: {e}")))?.map_err(said)?;
         let (id, version, by) = (done.manifest.id.clone(), done.manifest.version.clone(), done.by);
+        self.turning_off(&id).await?;
+        self.quiesce(&id).await;
         let now = Timestamp::now().as_second();
         let row = id.clone();
         self.0
@@ -462,6 +466,8 @@ impl Modules {
         }
         if enabled {
             self.check_offers(&self.manifest(id, &was.version)?, &grants)?;
+        } else {
+            self.turning_off(id).await?;
         }
         let (row, saved) = (id.to_owned(), serde_json::to_string(&grants).unwrap_or_else(|_| "[]".into()));
         self.0
@@ -482,6 +488,14 @@ impl Modules {
         self.0.signer.revoke(id);
         // This one, and those that were waiting for what it offers or can't do without it.
         if let Some(e) = self.settle().await?.remove(id) {
+            // One that can't start or set itself up stays off.
+            let row = id.to_owned();
+            let off = |tx: &rusqlite::Transaction<'_>| {
+                tx.execute("UPDATE modules SET enabled = 0 WHERE id = ?1", [row])?;
+                Ok::<_, Error>(())
+            };
+            self.0.db.write(off).await?;
+            self.settle().await?;
             return Err(e);
         }
         self.get(id).await
@@ -624,6 +638,7 @@ impl Modules {
     /// events waiting for it go. Its data folder and the libraries it holds go too, unless `keep_data`.
     pub async fn remove(&self, id: &str, keep_data: bool) -> Result<(), Error> {
         self.get(id).await?;
+        self.being_removed(id, !keep_data).await?;
         let before = self.0.running.write().unwrap_or_else(PoisonError::into_inner).remove(id);
         if let Some(r) = before {
             self.0.halt(id, &r).await;

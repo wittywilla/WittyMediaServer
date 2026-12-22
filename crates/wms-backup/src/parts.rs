@@ -219,6 +219,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("module_libraries", LIBRARY),
     // When each module asked to be woken, and what it noted down about who did what.
     ("module_wakes", MODULES),
+    // What each module was told of its own life: with the version it's about.
+    ("module_told", MODULES),
     ("module_audit", MODULES),
     ("module_settings", SETTINGS),
     ("module_person_settings", USERS),

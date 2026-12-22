@@ -183,9 +183,14 @@ async fn a_wake_starts_its_module_on_time_and_a_missed_one_at_the_next_start() {
 async fn an_activity_is_shown_while_the_process_that_set_it_runs() {
     let dir = tempfile::tempdir().unwrap();
     let (_, m) = open(dir.path()).await;
+    on(&m, dir.path(), &manifest("tv", &[("jobs", false)], json!({})), &[]).await;
+    m.stop().await;
+    drop(m);
+    // Started again: it was turned on before, so nothing has started its process.
+    let (_, m) = open(dir.path()).await;
     let house = Arc::new(House::default());
     m.set_server(house.clone()).unwrap();
-    let h = on(&m, dir.path(), &manifest("tv", &[("jobs", false)], json!({})), &[]).await;
+    let h = m.host_client("tv", None).unwrap();
     let doing = |title: &str| ActivityPut { title: title.into(), ..Default::default() };
     assert_eq!(h.get_activity().await.unwrap().playing, 3, "which needs no capability");
 

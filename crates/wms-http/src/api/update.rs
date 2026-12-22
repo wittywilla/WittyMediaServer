@@ -25,6 +25,21 @@ impl App {
     fn updating(&self) -> Result<&up::Updater, Problem> {
         self.updater.as_ref().ok_or_else(|| unavailable("Updates aren't available on this server."))
     }
+
+    /// The status, with the modules the new version would turn off.
+    async fn update_status(&self, s: up::Status) -> UpdateStatus {
+        let before = match (&self.modules, &s.latest) {
+            (Some(m), Some(latest)) => match m.turned_off_by(&latest.version).await {
+                Ok(off) => up::before_update::before_update(off, &latest.version),
+                Err(error) => {
+                    tracing::warn!(%error, "it isn't known which modules an update would turn off");
+                    None
+                }
+            },
+            _ => None,
+        };
+        status(s, before)
+    }
 }
 
 /// Milliseconds since 1970, as a time.
@@ -88,7 +103,7 @@ fn before_update(b: up::before_update::BeforeUpdate) -> BeforeUpdate {
     }
 }
 
-fn status(s: up::Status) -> UpdateStatus {
+fn status(s: up::Status, before: Option<up::before_update::BeforeUpdate>) -> UpdateStatus {
     let release = |i: up::Info| UpdateRelease {
         version: i.version,
         title: i.title,
@@ -119,7 +134,7 @@ fn status(s: up::Status) -> UpdateStatus {
         }),
         installer: s.installer.map(installer),
         image: s.image,
-        before_update: s.before_update.map(before_update),
+        before_update: before.map(before_update),
     }
 }
 
@@ -130,12 +145,12 @@ fn refused(error: up::Error) -> Problem {
 
 impl UpdateApi for App {
     async fn get_update(&self, _: Caller) -> Outcome<UpdateStatus> {
-        Ok(status(self.updating()?.status()).into())
+        Ok(self.update_status(self.updating()?.status()).await.into())
     }
 
     async fn check_for_update(&self, _: Caller) -> Outcome<UpdateStatus> {
         // A check that failed says why in the status, and is in the log.
-        Ok(status(self.updating()?.check(REUSE_CHECK).await).into())
+        Ok(self.update_status(self.updating()?.check(REUSE_CHECK).await).await.into())
     }
 
     async fn apply_update(&self, caller: Caller) -> Outcome<UpdateStatus> {
@@ -145,7 +160,7 @@ impl UpdateApi for App {
             return Err(refused(error));
         }
         tracing::info!(cat = "update", by = caller.viewer()?.account.id, "an update was asked for");
-        Ok(status(updater.status()).into())
+        Ok(self.update_status(updater.status()).await.into())
     }
 
     async fn fetch_update_installer(&self, caller: Caller) -> Outcome<UpdateStatus> {
@@ -155,7 +170,7 @@ impl UpdateApi for App {
             return Err(refused(error));
         }
         tracing::info!(cat = "update", by = caller.viewer()?.account.id, "an installer download was asked for");
-        Ok(status(updater.status()).into())
+        Ok(self.update_status(updater.status()).await.into())
     }
 
     async fn get_update_installer(&self, _: Caller) -> Outcome<Response> {

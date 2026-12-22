@@ -360,104 +360,6 @@ impl<T: Transport> Client<T> {
         with_query(path(&["system", "metrics", "stream"])?, query)
     }
 
-    /// Every page there is, built-in ones included, and the menu, with where each comes from and which versions are in use.
-    pub async fn list_stored_screens(&self) -> Result<StoredScreenList, Error> {
-        self.send(Method::GET, path(&["admin", "screens"])?, None::<&()>).await
-    }
-
-    /// A page (or, as menu, the main menu) as an editor opens it - the version in use, the draft and the built-in one.
-    pub async fn get_stored_screen(&self, page_id: &str) -> Result<StoredScreen, Error> {
-        self.send(Method::GET, path(&["admin", "screens", page_id])?, None::<&()>).await
-    }
-
-    /// Save a whole page (WittyScreens' Page) or, as menu, the main menu (its Navigation), as the draft or for everyone.
-    pub async fn save_stored_screen(&self, page_id: &str, body: &ScreenSave) -> Result<SavedVersion, Error> {
-        self.send(Method::PUT, path(&["admin", "screens", page_id])?, Some(body)).await
-    }
-
-    /// Show everyone the built-in page (or menu) again. Its history and draft stay.
-    pub async fn reset_stored_screen(&self, page_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, path(&["admin", "screens", page_id])?, None::<&()>).await
-    }
-
-    /// Show everyone the draft. 404 when there is none.
-    pub async fn publish_screen_draft(
-        &self,
-        page_id: &str,
-        query: &PublishScreenDraftQuery,
-    ) -> Result<SavedVersion, Error> {
-        self.send(Method::POST, with_query(path(&["admin", "screens", page_id, "publish"])?, query)?, None::<&()>).await
-    }
-
-    /// Throw the draft away. It stays in the history.
-    pub async fn drop_screen_draft(&self, page_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, path(&["admin", "screens", page_id, "draft"])?, None::<&()>).await
-    }
-
-    /// The draft (else the version in use) rendered for this administrator on this device, as a page or the menu would be.
-    pub async fn preview_screen_draft(&self, page_id: &str, body: &ScreenRequest) -> Result<bytes::Bytes, Error> {
-        self.exchange(Method::POST, path(&["admin", "screens", page_id, "preview"])?, Some(body)).await
-    }
-
-    /// What changes between two versions of a page, as each renders for this administrator on this device.
-    pub async fn diff_screen(&self, page_id: &str, body: &ScreenDiff) -> Result<bytes::Bytes, Error> {
-        self.exchange(Method::POST, path(&["admin", "screens", page_id, "diff"])?, Some(body)).await
-    }
-
-    /// The history of a page, newest first. The newest 50 are kept, and always the ones in use.
-    pub async fn list_screen_versions(&self, page_id: &str) -> Result<ScreenVersionList, Error> {
-        self.send(Method::GET, path(&["admin", "screens", page_id, "versions"])?, None::<&()>).await
-    }
-
-    /// One version of a page, as it was saved.
-    ///
-    /// This only makes the address, for the app to open with its own reader.
-    pub fn get_screen_version_path(&self, page_id: &str, version: &str) -> Result<String, Error> {
-        path(&["admin", "screens", page_id, "versions", version])
-    }
-
-    /// Show everyone an earlier version again, saved as a new version that copies it.
-    pub async fn roll_back_screen(&self, page_id: &str, version: &str) -> Result<SavedVersion, Error> {
-        self.send(Method::POST, path(&["admin", "screens", page_id, "versions", version, "rollback"])?, None::<&()>)
-            .await
-    }
-
-    /// Every page and the menu in use that administrators saved, as one document, {sdui, pages, menu}.
-    ///
-    /// This only makes the address, for the app to open with its own reader.
-    pub fn export_screens_path(&self) -> Result<String, Error> {
-        path(&["admin", "screen-bundle"])
-    }
-
-    /// Import an export. Every page and the menu is checked before any is kept; all are kept as drafts, or published.
-    pub async fn import_screens(&self, body: &ScreenBundle) -> Result<ImportedScreens, Error> {
-        self.send(Method::POST, path(&["admin", "screen-bundle"])?, Some(body)).await
-    }
-
-    /// Check pages and a menu without keeping anything. The menu may name the pages sent with it.
-    pub async fn check_screens(&self, body: &ScreenCheck) -> Result<ScreenFindings, Error> {
-        self.send(Method::POST, path(&["admin", "screen-check"])?, Some(body)).await
-    }
-
-    /// WittyScreens' catalogue - components, sources, their properties and allowed values, page kinds and lists - for editors.
-    ///
-    /// This only makes the address, for the app to open with its own reader.
-    pub fn get_screen_catalogue_path(&self) -> Result<String, Error> {
-        path(&["admin", "screen-catalogue"])
-    }
-
-    /// The ready-made pages and sections the editor offers, as the catalogue's presets.
-    ///
-    /// This only makes the address, for the app to open with its own reader.
-    pub fn list_screen_presets_path(&self) -> Result<String, Error> {
-        path(&["admin", "screen-presets"])
-    }
-
-    /// Apply a preset to a page - a page preset replaces it, a section preset is added at its end - as the draft or published.
-    pub async fn apply_screen_preset(&self, preset_id: &str, body: &PresetApply) -> Result<SavedVersion, Error> {
-        self.send(Method::POST, path(&["admin", "screen-presets", preset_id, "apply"])?, Some(body)).await
-    }
-
     /// The folders and files in a folder of the server's computer, to pick a library's folders from.
     pub async fn list_folder(&self, query: &ListFolderQuery) -> Result<FolderListing, Error> {
         self.send(Method::GET, with_query(path(&["fs"])?, query)?, None::<&()>).await
@@ -516,149 +418,6 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["libraries", library_id, "scan"])?, None::<&()>).await
     }
 
-    /// The looks there are, and which this person and the server chose for each kind of device.
-    pub async fn list_looks(&self) -> Result<LookList, Error> {
-        self.send(Method::GET, path(&["looks"])?, None::<&()>).await
-    }
-
-    /// Choose a look (one of the menu's experiences) and its theme, for me or (an administrator) for everyone.
-    pub async fn choose_look(&self, body: &LookChoice) -> Result<(), Error> {
-        self.send_empty(Method::PUT, path(&["looks", "current"])?, Some(body)).await
-    }
-
-    /// Put the look back, for me or (an administrator) for everyone, on one kind of device or (without formFactor) any.
-    pub async fn reset_look(&self, query: &ResetLookQuery) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, with_query(path(&["looks", "current"])?, query)?, None::<&()>).await
-    }
-
-    /// The looks each kind of device starts with, which may be chosen, what is required of whom, and profiles' own themes.
-    ///
-    /// This only makes the address, for the app to open with its own reader.
-    pub fn get_look_policy_path(&self) -> Result<String, Error> {
-        path(&["admin", "look-policy"])
-    }
-
-    /// Replace the look policy.
-    pub async fn set_look_policy(&self, body: &LookPolicy) -> Result<(), Error> {
-        self.send_empty(Method::PUT, path(&["admin", "look-policy"])?, Some(body)).await
-    }
-
-    /// One look as WittyScreens' Experience.
-    ///
-    /// This only makes the address, for the app to open with its own reader.
-    pub fn get_look_path(&self, look_id: &str) -> Result<String, Error> {
-        path(&["looks", look_id])
-    }
-
-    /// The themes this person can choose - built in, for everyone, and their own.
-    pub async fn list_themes(&self) -> Result<ThemeList, Error> {
-        self.send(Method::GET, path(&["themes"])?, None::<&()>).await
-    }
-
-    /// Add a theme package, for me or (an administrator) for everyone, in place of the one with its ID.
-    pub async fn add_theme(
-        &self,
-        query: &AddThemeQuery,
-        content_type: &str,
-        body: bytes::Bytes,
-    ) -> Result<ThemeSummary, Error> {
-        self.upload(Method::POST, with_query(path(&["themes"])?, query)?, content_type, body).await
-    }
-
-    /// Keep a theme made in the theme maker, for me or (an administrator) for everyone.
-    pub async fn make_theme(&self, body: &ThemeMade) -> Result<ThemeSummary, Error> {
-        self.send(Method::POST, path(&["themes", "made"])?, Some(body)).await
-    }
-
-    /// One theme's colours, shape and type, for an app that isn't a browser.
-    ///
-    /// This only makes the address, for the app to open with its own reader.
-    pub fn get_theme_tokens_path(&self, theme_id: &str) -> Result<String, Error> {
-        path(&["themes", theme_id])
-    }
-
-    /// Delete a theme of my own or (an administrator) one for everyone. A built-in one can't be (409).
-    pub async fn delete_theme(&self, theme_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, path(&["themes", theme_id])?, None::<&()>).await
-    }
-
-    /// One theme's package, as addTheme takes it. A built-in one is a starting point for another.
-    ///
-    /// This only makes the address, for the app to open with its own reader.
-    pub fn download_theme_path(&self, theme_id: &str) -> Result<String, Error> {
-        path(&["themes", theme_id, "package"])
-    }
-
-    /// One file of a theme's package, such as a typeface or its background picture.
-    ///
-    /// This only makes the address, for the app to open with its own reader.
-    pub fn get_theme_file_path(&self, theme_id: &str, query: &GetThemeFileQuery) -> Result<String, Error> {
-        with_query(path(&["themes", theme_id, "file"])?, query)
-    }
-
-    /// The theme this person's pages are drawn in, every colour worked out. ETag and 304.
-    ///
-    /// This only makes the address, for the app to open with its own reader.
-    pub fn get_theme_path(&self, query: &GetThemeQuery) -> Result<String, Error> {
-        with_query(path(&["theme"])?, query)
-    }
-
-    /// The colours set over the theme, for me or (an administrator) for everyone, for the whole theme or a module's pages.
-    pub async fn get_colours(&self, query: &GetColoursQuery) -> Result<Colours, Error> {
-        self.send(Method::GET, with_query(path(&["theme", "colours"])?, query)?, None::<&()>).await
-    }
-
-    /// Set colours over the theme, in place of those set. For everyone takes an administrator.
-    pub async fn set_colours(&self, query: &SetColoursQuery, body: &Colours) -> Result<ColoursSet, Error> {
-        self.send(Method::PUT, with_query(path(&["theme", "colours"])?, query)?, Some(body)).await
-    }
-
-    /// Take the colours set over the theme away.
-    pub async fn reset_colours(&self, query: &ResetColoursQuery) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, with_query(path(&["theme", "colours"])?, query)?, None::<&()>).await
-    }
-
-    /// Where the frame's regions are on a kind of device, the person's own, and whether they may change them.
-    ///
-    /// This only makes the address, for the app to open with its own reader.
-    pub fn get_placements_path(&self, query: &GetPlacementsQuery) -> Result<String, Error> {
-        with_query(path(&["placements"])?, query)
-    }
-
-    /// Place the frame's regions, in place of what was kept.
-    pub async fn save_placements(&self, query: &SavePlacementsQuery, body: &PlacementsChange) -> Result<(), Error> {
-        self.send_empty(Method::PUT, with_query(path(&["placements"])?, query)?, Some(body)).await
-    }
-
-    /// Put the frame's regions back where the look (and the administrator) have them.
-    pub async fn reset_placements(&self, query: &ResetPlacementsQuery) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, with_query(path(&["placements"])?, query)?, None::<&()>).await
-    }
-
-    /// The server's own logo, for the sign-in page and the menu. 404 when it has none.
-    ///
-    /// This only makes the address, for the app to open with its own reader.
-    pub fn get_server_logo_path(&self) -> Result<String, Error> {
-        path(&["server", "logo"])
-    }
-
-    /// Set the server's logo, sent as it is. PNG, JPEG, WebP or SVG, at most 2 MiB.
-    pub async fn set_server_logo(&self, content_type: &str, body: bytes::Bytes) -> Result<(), Error> {
-        self.upload_empty(Method::PUT, path(&["server", "logo"])?, content_type, body).await
-    }
-
-    /// Take the server's logo away.
-    pub async fn remove_server_logo(&self) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, path(&["server", "logo"])?, None::<&()>).await
-    }
-
-    /// A look drawn on a sample Home and menu with made-up titles, for the setup screen's chooser.
-    ///
-    /// This only makes the address, for the app to open with its own reader.
-    pub fn preview_look_path(&self, query: &PreviewLookQuery) -> Result<String, Error> {
-        with_query(path(&["setup", "look-preview"])?, query)
-    }
-
     /// Every installed module, with what it asks for and what was agreed to.
     pub async fn list_modules(&self) -> Result<ModuleList, Error> {
         self.send(Method::GET, path(&["modules"])?, None::<&()>).await
@@ -670,15 +429,11 @@ impl<T: Transport> Client<T> {
     }
 
     /// The views of every module that is on, which of them open items and books, and the routes a view may call.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn list_views(&self) -> Result<ViewList, Error> {
         self.send(Method::GET, path(&["views"])?, None::<&()>).await
     }
 
     /// A short-lived signed address a view's frame can use without a session: its socket, media and image.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn sign_view_address(
         &self,
         module_id: &str,
@@ -689,36 +444,26 @@ impl<T: Transport> Client<T> {
     }
 
     /// The keys this person keeps for a module (a view's witty.storage.keys), and how much they take.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn list_module_storage(&self, module_id: &str) -> Result<StorageKeys, Error> {
         self.send(Method::GET, path(&["modules", module_id, "storage"])?, None::<&()>).await
     }
 
     /// One value this person keeps for a module. 404 when there is none.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn get_module_storage(&self, module_id: &str, key: &str) -> Result<StorageValue, Error> {
         self.send(Method::GET, path(&["modules", module_id, "storage", key])?, None::<&()>).await
     }
 
     /// Keep a value for a module, in place of what was there.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn put_module_storage(&self, module_id: &str, key: &str, body: &StorageValue) -> Result<(), Error> {
         self.send_empty(Method::PUT, path(&["modules", module_id, "storage", key])?, Some(body)).await
     }
 
     /// Remove a value. Removing one that isn't there is fine.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn remove_module_storage(&self, module_id: &str, key: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["modules", module_id, "storage", key])?, None::<&()>).await
     }
 
     /// A module's settings: the person's own (x-witty-scope person) or the server's, with the page to draw them on.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn get_module_settings(
         &self,
         module_id: &str,
@@ -728,8 +473,6 @@ impl<T: Transport> Client<T> {
     }
 
     /// Change the settings given, all or none of them. null puts a default back.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn save_module_settings(
         &self,
         module_id: &str,
@@ -751,43 +494,6 @@ impl<T: Transport> Client<T> {
     /// Planned: the server answers 501 for now.
     pub async fn stop_playback(&self, playback_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["playbacks", playback_id])?, None::<&()>).await
-    }
-
-    /// This account's player and music settings, as WittyScreens' Settings, with the default for what is not changed.
-    ///
-    /// This only makes the address, for the app to open with its own reader.
-    pub fn get_player_settings_path(&self) -> Result<String, Error> {
-        path(&["me", "player-settings"])
-    }
-
-    /// Replace this account's player and music settings, checked with the witty-screens crate. A guest keeps none.
-    pub async fn set_player_settings(&self, body: &PlayerSettingsInput) -> Result<(), Error> {
-        self.send_empty(Method::PUT, path(&["me", "player-settings"])?, Some(body)).await
-    }
-
-    /// Put this account's player and music settings back to the defaults. Sends the event me.
-    pub async fn reset_player_settings(&self) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, path(&["me", "player-settings"])?, None::<&()>).await
-    }
-
-    /// This account's saved views, in its order. Only views of libraries it may open.
-    pub async fn list_saved_views(&self) -> Result<SavedViewList, Error> {
-        self.send(Method::GET, path(&["saved-views"])?, None::<&()>).await
-    }
-
-    /// Keep a library filter as a view, after the others. An account keeps at most 100; a guest none. Sends the event me.
-    pub async fn save_view(&self, body: &SavedViewInput) -> Result<SavedView, Error> {
-        self.send(Method::POST, path(&["saved-views"])?, Some(body)).await
-    }
-
-    /// Rename, re-filter, pin or move one of this account's views. What is left out stays. Sends the event me.
-    pub async fn change_saved_view(&self, view_id: &str, body: &SavedViewChange) -> Result<SavedView, Error> {
-        self.send(Method::PATCH, path(&["saved-views", view_id])?, Some(body)).await
-    }
-
-    /// Delete one of this account's views. Sends the event me.
-    pub async fn delete_saved_view(&self, view_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, path(&["saved-views", view_id])?, None::<&()>).await
     }
 
     /// A page built for this person and this device, as an SDUI document. The first page is called home.
@@ -840,28 +546,11 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, with_query(path(&["menu", "personal"])?, query)?, None::<&()>).await
     }
 
-    /// The next items of one section of a page, as WittyScreens' SectionItems. A section's more.url points here.
+    /// Choose a look (one of the menu's experiences), for me or (an administrator) for everyone.
     ///
-    /// This only makes the address, for the app to open with its own reader.
-    pub fn get_section_items_path(
-        &self,
-        screen_id: &str,
-        section_id: &str,
-        query: &GetSectionItemsQuery,
-    ) -> Result<String, Error> {
-        with_query(path(&["screens", screen_id, "sections", section_id, "items"])?, query)
-    }
-
-    /// What the tvOS Top Shelf shows this person, as WittyScreens' TopShelf. ETag and 304 like a page.
-    ///
-    /// This only makes the address, for the app to open with its own reader.
-    pub fn get_top_shelf_path(&self, query: &GetTopShelfQuery) -> Result<String, Error> {
-        with_query(path(&["topshelf"])?, query)
-    }
-
-    /// A few lines about what is set now, which a television shows in place of an editor it doesn't offer.
-    pub async fn get_tv_summary(&self, summary_id: &str) -> Result<TvSummary, Error> {
-        self.send(Method::GET, path(&["tv-summaries", summary_id])?, None::<&()>).await
+    /// Planned: the server answers 501 for now.
+    pub async fn choose_look(&self, body: &LookChoice) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["looks", "current"])?, Some(body)).await
     }
 
     /// A picture, no bigger than asked for.
@@ -927,19 +616,153 @@ impl<T: Transport> Client<T> {
         self.send(Method::PATCH, path(&["settings"])?, Some(body)).await
     }
 
-    /// How one show's episodes are listed, and the server's usual way.
-    pub async fn get_show_episode_layout(&self, show_id: &str) -> Result<ShowEpisodeLayout, Error> {
-        self.send(Method::GET, path(&["shows", show_id, "episode-layout"])?, None::<&()>).await
+    /// What every store in use offers, as they said last, and how the installed modules are looked after. Nothing is asked of a store.
+    pub async fn get_store(&self) -> Result<StoreOverview, Error> {
+        self.send(Method::GET, path(&["store"])?, None::<&()>).await
     }
 
-    /// Choose how one show's episodes are listed. A profile's own view of the page still comes first. Sends the event server.
-    pub async fn set_show_episode_layout(&self, show_id: &str, body: &EpisodeLayoutChoice) -> Result<(), Error> {
-        self.send_empty(Method::PUT, path(&["shows", show_id, "episode-layout"])?, Some(body)).await
+    /// Look at every store in use now. A look less than a minute old is used again. A version taken back as unsafe is turned off.
+    pub async fn check_stores(&self) -> Result<ModuleStoreList, Error> {
+        self.send(Method::POST, path(&["store", "check"])?, None::<&()>).await
     }
 
-    /// Leave one show's layout to the server's setting again. Sends the event server.
-    pub async fn reset_show_episode_layout(&self, show_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, path(&["shows", show_id, "episode-layout"])?, None::<&()>).await
+    /// Install a module from a store, or another version of it, in the background. 409 risky or needs_modules when there is something to agree to first.
+    pub async fn install_from_store(&self, module_id: &str, body: &StoreInstall) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["store", "modules", module_id, "install"])?, Some(body)).await
+    }
+
+    /// Update every module that has a newer version and isn't pinned, in the background.
+    pub async fn update_all_modules(&self) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["store", "update-all"])?, None::<&()>).await
+    }
+
+    /// How each module did the last time every module was updated, or does now.
+    pub async fn get_update_run(&self) -> Result<UpdateRunAnswer, Error> {
+        self.send(Method::GET, path(&["store", "run"])?, None::<&()>).await
+    }
+
+    /// Forget the last run. What it did stays.
+    pub async fn forget_update_run(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["store", "run"])?, None::<&()>).await
+    }
+
+    /// Take the last run back, in the background: each module it updated goes back to the version it had. Takes a confirmed session.
+    pub async fn undo_update_run(&self) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["store", "run", "undo"])?, None::<&()>).await
+    }
+
+    /// Where modules come from.
+    pub async fn list_module_stores(&self) -> Result<ModuleStoreList, Error> {
+        self.send(Method::GET, path(&["store", "stores"])?, None::<&()>).await
+    }
+
+    /// Add a store, after previewModuleStore. The key has to be the one its catalogue is signed with. Takes a confirmed session.
+    pub async fn add_module_store(&self, body: &NewModuleStore) -> Result<ModuleStore, Error> {
+        self.send(Method::POST, path(&["store", "stores"])?, Some(body)).await
+    }
+
+    /// Look at a store without adding it: what it offers, and the key it's signed with. One on the home network takes a confirmed session.
+    pub async fn preview_module_store(&self, body: &ModuleStoreAddress) -> Result<ModuleStorePreview, Error> {
+        self.send(Method::POST, path(&["store", "stores", "preview"])?, Some(body)).await
+    }
+
+    /// Use a store, or not.
+    pub async fn set_module_store(&self, store_id: &str, body: &ModuleStoreChange) -> Result<ModuleStore, Error> {
+        self.send(Method::PUT, path(&["store", "stores", store_id])?, Some(body)).await
+    }
+
+    /// Remove a store. Modules that came from it stay. This project's own can only be turned off.
+    pub async fn remove_module_store(&self, store_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["store", "stores", store_id])?, None::<&()>).await
+    }
+
+    /// Look at one store now.
+    pub async fn check_module_store(&self, store_id: &str) -> Result<ModuleStore, Error> {
+        self.send(Method::POST, path(&["store", "stores", store_id, "check"])?, None::<&()>).await
+    }
+
+    /// Remove a module. 409 needed when libraries or modules that are on can't do without it.
+    pub async fn remove_module(&self, module_id: &str, query: &RemoveModuleQuery) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, with_query(path(&["store", "installed", module_id])?, query)?, None::<&()>)
+            .await
+    }
+
+    /// Keep a module at its version, or let it update itself.
+    pub async fn set_module_updates(
+        &self,
+        module_id: &str,
+        body: &ModuleUpdatesChange,
+    ) -> Result<ManagedModule, Error> {
+        self.send(Method::PUT, path(&["store", "installed", module_id, "updates"])?, Some(body)).await
+    }
+
+    /// Go back to the version before. It stays there until it is unpinned.
+    pub async fn roll_back_module(&self, module_id: &str) -> Result<Module, Error> {
+        self.send(Method::POST, path(&["store", "installed", module_id, "rollback"])?, None::<&()>).await
+    }
+
+    /// Agree to what a waiting update asks for, and run it.
+    pub async fn agree_to_update(&self, module_id: &str, body: &UpdateAgreement) -> Result<Module, Error> {
+        self.send(Method::POST, path(&["store", "installed", module_id, "pending"])?, Some(body)).await
+    }
+
+    /// Let a waiting update go. The next update offers it again.
+    pub async fn decline_update(&self, module_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["store", "installed", module_id, "pending"])?, None::<&()>).await
+    }
+
+    /// Take back what was accepted to have this version: the version before runs again, or the module is turned off. Takes a confirmed session.
+    pub async fn take_back_acceptance(&self, module_id: &str) -> Result<Module, Error> {
+        self.send(Method::DELETE, path(&["store", "installed", module_id, "accepted"])?, None::<&()>).await
+    }
+
+    /// Say that a module's page failed in this browser. Three from administrators in a day, and the version makes way for the one before.
+    pub async fn report_module_page(&self, module_id: &str, body: &PageFailure) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["store", "installed", module_id, "reports"])?, Some(body)).await
+    }
+
+    /// A module's icon.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_module_icon_path(&self, module_id: &str) -> Result<String, Error> {
+        path(&["store", "installed", module_id, "icon"])
+    }
+
+    /// The licences of a module, and of what it is made of.
+    pub async fn get_module_notices(&self, module_id: &str) -> Result<ModuleNotices, Error> {
+        self.send(Method::GET, path(&["store", "installed", module_id, "notices"])?, None::<&()>).await
+    }
+
+    /// What happened to modules and stores, and who did it, the latest first.
+    pub async fn list_module_events(&self, query: &ListModuleEventsQuery) -> Result<ModuleEventList, Error> {
+        self.send(Method::GET, with_query(path(&["store", "audit"])?, query)?, None::<&()>).await
+    }
+
+    /// The kinds of library that installed modules add.
+    pub async fn list_module_kinds(&self) -> Result<ModuleKindList, Error> {
+        self.send(Method::GET, path(&["store", "kinds"])?, None::<&()>).await
+    }
+
+    /// Call a kind of library something else.
+    pub async fn name_module_kind(&self, kind: &str, body: &KindName) -> Result<ModuleKindList, Error> {
+        self.send(Method::PUT, path(&["store", "kinds", kind, "label"])?, Some(body)).await
+    }
+
+    /// Send a package (.wmod), to be looked at before it's installed.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn upload_module_path(&self) -> Result<String, Error> {
+        path(&["store", "uploads"])
+    }
+
+    /// Let a package that was sent go.
+    pub async fn discard_upload(&self, token: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["store", "uploads", token])?, None::<&()>).await
+    }
+
+    /// Install a package that was sent. 409 risky when there is something to accept first.
+    pub async fn install_upload(&self, token: &str, body: &UploadInstall) -> Result<Module, Error> {
+        self.send(Method::POST, path(&["store", "uploads", token, "install"])?, Some(body)).await
     }
 
     /// The work the server is doing and has done lately, the newest first.

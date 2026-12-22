@@ -79,6 +79,11 @@ impl Screens {
         let _ = self.0.modules.set(modules);
     }
 
+    /// Lets the installed modules' settings be drawn. Given once, as the modules are.
+    pub fn set_settings(&self, settings: Arc<dyn crate::Settings>) {
+        let _ = self.0.settings.set(settings);
+    }
+
     /// What the server's areas and the modules that are on bring. It is made when a page first needs it, and again once
     /// a module was turned on or off.
     pub(crate) async fn ui(&self) -> Result<Arc<InUse>, crate::Error> {
@@ -114,6 +119,9 @@ impl Screens {
 
     /// The module whose page this is, if it is one's.
     pub async fn page_module(&self, id: &str) -> Result<Option<String>, crate::Error> {
+        if let Some(module) = crate::module_settings::module_of(id) {
+            return Ok(Some(module.to_owned()));
+        }
         Ok(self.ui().await?.page_module(id).map(str::to_owned))
     }
 

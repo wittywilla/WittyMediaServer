@@ -1,8 +1,8 @@
 # Hosting a module's view
 
 How an app (the web app first) runs a module's API 7 view, and which routes of the server it uses. The routes are in
-[`api/client/modules.yaml`](../../api/client/modules.yaml); the new ones are `x-witty-status: planned` until core
-builds them. The view side is WittyModule's `docs/VIEWS.md` and `schemas/7/view-bridge.json` (SDK 3c0665c96). This is
+[`api/client/modules.yaml`](../../api/client/modules.yaml), and are built (`crates/wms-modules/src/views.rs`,
+`crates/wms-http/src/api/views.rs`), but for the address of an item's picture, which waits for the item pictures. The view side is WittyModule's `docs/VIEWS.md` and `schemas/7/view-bridge.json` (SDK 3c0665c96). This is
 RS5f in [RUST-SERVER.md](RUST-SERVER.md), in the shape core chose.
 
 ## The shape
@@ -13,7 +13,8 @@ RS5f in [RUST-SERVER.md](RUST-SERVER.md), in the shape core chose.
    `readers` (`extends.readers`: formats), the bridge version for hello, and the routes this account may call. Play of
    an item whose kind a player claims opens that view with `{item}`; the library form's Browse folders opens the
    dialog that gives `folders`. Nothing in `modules.yaml` said any of this before.
-2. **Load it.** `<iframe sandbox="allow-scripts" allow="…" src="/api/v2/modules/{id}/views/{view}/">`. The files
+2. **Load it.** `<iframe sandbox="allow-scripts" allow="…" src="…">`, with the address `signViewAddress` gives for `files`:
+   `/api/v2/modules/{id}/views/{view}/{signature}/`. The files
    come from the module's package, same origin, under a signed `files` address (decided 5, below); they're package content, not
    secrets. Each answer carries the view's content rules and `Content-Security-Policy: sandbox allow-scripts`, so a
    file opened directly gets an opaque origin too. The route is a path of any depth, so like the module proxy it is
@@ -25,17 +26,17 @@ RS5f in [RUST-SERVER.md](RUST-SERVER.md), in the shape core chose.
 | Directive | Allows |
 | --- | --- |
 | `default-src` | `'none'` |
-| `script-src` | `/api/v2/modules/{id}/views/{view}/`, `/api/kit/` |
+| `script-src` | the view's files, `/api/kit/` (`hls.js`), `'wasm-unsafe-eval'` |
 | `style-src` | the view's files, `'unsafe-inline'` |
 | `font-src` | the view's files, `data:` |
 | `img-src` | the view's files, `/api/v2/modules/{id}/` (signed media), the signed image prefix, `blob:`, `data:`, and `views.<name>.images` origins |
 | `media-src` | the view's files, `/api/v2/modules/{id}/`, the signed image prefix (motion clips), `blob:` |
-| `connect-src` | `ws(s)://<host>/api/v2/modules/{id}/` (signed sockets) |
+| `connect-src` | the view's files (a WebAssembly file, a list), `ws(s)://<host>/api/v2/modules/{id}/` (signed sockets) |
 | `worker-src` | the view's files, `blob:` |
 | `frame-src`, `object-src`, `form-action`, `base-uri` | `'none'` |
 | `frame-ancestors` | `'self'` |
 
-A prefix is the finest a rule can be; the signature in each address is what makes it one route or one picture. The
+The view's files are the ones under its signed address. A prefix is the finest a rule can be; the signature in each address is what makes it one route or one picture. The
 signed image address is the server's to choose (not yet in the contract: items have no picture route), and the rules
 name its prefix.
 

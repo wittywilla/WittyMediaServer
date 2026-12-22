@@ -271,3 +271,38 @@ async fn a_modules_setup_step_is_on_home_until_it_is_done_or_put_off() {
     assert_eq!((status, &answer["go"]), (200, &json!("/")), "{answer}");
     assert!(!owner.page("home").await.1.to_string().contains(notice));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_modules_settings_have_a_page_the_server_draws() {
+    let (server, _dir) = started().await;
+    let (owner, sam) = (App::of(&server, "owner").await, App::of(&server, "sam").await);
+    let (status, page) = owner.page("module-settings%2Fecho").await;
+    assert_eq!(status, 200, "{page}");
+    let text = page.to_string();
+    assert!(text.contains(r#""name":"port""#) && text.contains(r#""name":"theme""#), "{text}");
+    // Someone else changes their own, and never sees the server's.
+    let (status, page) = sam.page("module-settings%2Fecho").await;
+    let text = page.to_string();
+    assert_eq!(status, 200, "{text}");
+    assert!(text.contains(r#""name":"theme""#) && !text.contains(r#""name":"port""#), "{text}");
+    assert!(sam.page("module-settings").await.1.to_string().contains("module-settings%2Fecho"));
+    assert_eq!(sam.page("module-settings%2Fother").await.0, 404);
+    assert_eq!(sam.page("module-settings%2Fecho%2Fnone").await.0, 404);
+
+    // A number typed in a field is sent as a text.
+    let screen = "module-settings/echo";
+    let save = |module: &str, scope: &str, values: Value| json!({"module": module, "page": "", "scope": scope, "values": values});
+    let (status, answer) = owner.press(screen, "settings.save", save("echo", "server", json!({"port": "82"}))).await;
+    assert_eq!((status, &answer["refresh"]), (200, &json!(true)), "{answer}");
+    assert!(owner.page("echo").await.1.to_string().contains("port 82 "));
+    // Emptied, it has its default again.
+    owner.press(screen, "settings.save", save("echo", "server", json!({"port": ""}))).await;
+    assert!(owner.page("echo").await.1.to_string().contains("port 80 "));
+    let (_, answer) = owner.press(screen, "settings.save", save("echo", "server", json!({"port": "many"}))).await;
+    assert!(answer["errors"]["port"].is_string(), "{answer}");
+    assert_eq!(sam.press(screen, "settings.save", save("echo", "server", json!({"port": "82"}))).await.0, 403);
+    assert_eq!(owner.press(screen, "settings.save", save("other", "server", json!({"port": "82"}))).await.0, 403);
+
+    server.modules.set("echo", false, vec![]).await.unwrap();
+    assert_eq!(owner.page("module-settings%2Fecho").await.0, 404);
+}

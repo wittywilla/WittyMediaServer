@@ -28,6 +28,7 @@ pub struct Server {
     pub address: SocketAddr,
     pub core: Core,
     pub network: wms_http::Network,
+    pub modules: wms_modules::Modules,
     /// The server's data folder.
     pub data: std::path::PathBuf,
     /// The server's database.

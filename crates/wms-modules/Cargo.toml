@@ -13,14 +13,18 @@ workspace = true
 
 [dependencies]
 axum.workspace = true
+base64.workspace = true
 jiff.workspace = true
 rusqlite.workspace = true
+semver = "1"
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+url.workspace = true
 witty-api.workspace = true
 witty-diag.workspace = true
 witty-doc.workspace = true
@@ -29,6 +33,7 @@ witty-manifest.workspace = true
 witty-schemas.workspace = true
 witty-screens.workspace = true
 wms-db.workspace = true
+wms-net.workspace = true
 wms-guard.workspace = true
 wms-media.workspace = true
 wms-notify.workspace = true
@@ -37,6 +42,5 @@ wms-play.workspace = true
 [dev-dependencies]
 wms-core.workspace = true
 witty.workspace = true
-sha2.workspace = true
 witty-engine.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate"] }

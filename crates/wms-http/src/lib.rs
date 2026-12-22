@@ -110,6 +110,15 @@ impl App {
 
     /// Serves the installed modules: their routes, and installing and turning them on.
     pub fn modules(self, modules: wms_modules::Modules) -> App {
+        let core = self.core.clone();
+        modules.on_change(move |c| {
+            core.tell(match c {
+                wms_modules::Changed::Module(id) => wms_core::Change::Module(id),
+                wms_modules::Changed::Settings { module, account } => {
+                    wms_core::Change::ModuleSettings { module, account }
+                }
+            });
+        });
         let app = App { modules: Some(modules), ..self };
         app.bring_module_pages();
         app
@@ -118,7 +127,9 @@ impl App {
     /// Lets the installed modules bring their pages, once there are both.
     fn bring_module_pages(&self) {
         if let Some(m) = &self.modules {
-            self.screens.set_modules(std::sync::Arc::new(api::module_pages::ModulePages(m.clone(), self.core.clone())));
+            let pages = std::sync::Arc::new(api::module_pages::ModulePages(m.clone(), self.core.clone()));
+            self.screens.set_modules(pages.clone());
+            self.screens.set_settings(pages);
         }
     }
 
@@ -158,12 +169,17 @@ impl App {
             .method_not_allowed_fallback(async || {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
             });
-        Router::new().nest(BASE_PATH, api).fallback(pages::answer).layer(middleware::from_fn(every_answer)).layer(
-            CompressionLayer::new().compress_when(
-                tower_http::compression::DefaultPredicate::new()
-                    .and(tower_http::compression::predicate::NotForContentType::const_new("application/zip")),
-            ),
-        )
+        Router::new()
+            .nest(BASE_PATH, api)
+            .route("/api/kit/{file}", routing::get(pages::kit))
+            .fallback(pages::answer)
+            .layer(middleware::from_fn(every_answer))
+            .layer(
+                CompressionLayer::new().compress_when(
+                    tower_http::compression::DefaultPredicate::new()
+                        .and(tower_http::compression::predicate::NotForContentType::const_new("application/zip")),
+                ),
+            )
     }
 }
 

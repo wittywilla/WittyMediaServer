@@ -10,7 +10,7 @@ use tokio::runtime::Handle;
 use witty_screens as ws;
 use wms_core::Library;
 
-use crate::{Ask, Modules, Source, Titles, ask::library_kind};
+use crate::{Ask, Modules, Settings, Source, Titles, ask::library_kind, module_settings};
 
 /// What a page asks while it renders, passed to the sources the areas registered.
 pub(crate) struct Bridge<'a> {
@@ -18,6 +18,7 @@ pub(crate) struct Bridge<'a> {
     pub ask: &'a Ask,
     pub sources: &'a HashMap<&'static str, Arc<dyn Source>>,
     pub modules: Option<&'a dyn Modules>,
+    pub settings: Option<&'a dyn Settings>,
     pub titles: Option<&'a dyn Titles>,
     pub libraries: &'a [Library],
 }
@@ -30,6 +31,9 @@ fn not_served(what: &str) -> ws::SourceError {
 impl ws::Resolver for Bridge<'_> {
     fn items(&self, req: &ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         let kind = req.source.get("type").and_then(serde_json::Value::as_str).unwrap_or_default();
+        if let Some(settings) = self.settings.filter(|_| kind == module_settings::SOURCE) {
+            return self.handle.block_on(module_settings::items(settings, self.ask, &req.source));
+        }
         let Some(source) = self.sources.get(kind) else {
             // `<module>.<name>` is a module's; the server's own areas registered theirs.
             let (module, name) = kind.split_once('.').ok_or_else(|| not_served(kind))?;

@@ -15,6 +15,7 @@
 mod ask;
 mod episodes;
 mod looks;
+mod module_settings;
 mod modules;
 mod offered;
 mod player_settings;
@@ -37,6 +38,7 @@ use wms_core::{Core, Viewer};
 
 pub use ask::Ask;
 pub use looks::{InForce, LookChoice};
+pub use module_settings::{Settings, Sheet, SheetPage, read_back};
 pub use modules::{Brought, Modules, SetupStep};
 pub use store::{Listed, Listing, PageFrom, Stored, storable};
 pub use themes::{MOST_OWN_THEMES, NameWarning, ThemeFile, ThemeInfo, name_warnings};
@@ -151,6 +153,8 @@ struct Inner {
     declared: Vec<ws::ModuleUi>,
     /// The installed modules, once the server gives them.
     modules: OnceLock<Arc<dyn Modules>>,
+    /// What the modules' settings pages are drawn from, once the modules are there.
+    settings: OnceLock<Arc<dyn Settings>>,
     /// What the areas and the modules that are on bring, once a page needed it.
     made: Mutex<modules::Made>,
     /// The server's own commands areas declared, besides the catalogue's.
@@ -203,7 +207,8 @@ impl Builder {
     }
 
     /// The screens.
-    pub fn build(self) -> Screens {
+    pub fn build(mut self) -> Screens {
+        self.declared.push(module_settings::declaration());
         // The catalogue is read on first use, not here: a server nobody asks for a page keeps its memory.
         let commands = server_commands(&self.declared);
         Screens(Arc::new(Inner {
@@ -214,6 +219,7 @@ impl Builder {
             memo: ws::themes::ThemeMemo::new(),
             declared: self.declared,
             modules: OnceLock::new(),
+            settings: OnceLock::new(),
             made: Mutex::default(),
             commands,
             offered: Offered::default(),
@@ -643,6 +649,7 @@ impl Screens {
                 ask: &ask,
                 sources: &inner.sources,
                 modules: inner.modules.get().map(AsRef::as_ref),
+                settings: inner.settings.get().map(AsRef::as_ref),
                 titles: inner.titles.as_deref(),
                 libraries: &libraries,
             };
@@ -704,6 +711,10 @@ impl Screens {
         let mut vars = ask.params.clone();
         if let Some(maker) = self.0.pages.iter().find(|p| id.starts_with(p.prefix())) {
             let page = maker.page(ask, id).await?.ok_or(Error::NotFound)?;
+            return Ok((page, vars, "builtin"));
+        }
+        if id == module_settings::PREFIX || module_settings::module_of(id).is_some() {
+            let page = self.settings_page(ask, id).await?.ok_or(Error::NotFound)?;
             return Ok((page, vars, "builtin"));
         }
         let stock = &ws::catalogue::catalogue().stock_pages;

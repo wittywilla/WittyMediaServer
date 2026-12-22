@@ -12,7 +12,9 @@ use witty_client_api::types::CommandRequest;
 use wms_api::Problem;
 use wms_core::{Core, StepOutcome, Viewer};
 use wms_modules::{Asker, ModuleCommand, Modules};
-use wms_screens::{Ask, BoxFuture, Brought, Item, SetupStep, SourceError, SourceRequest, SourceResult};
+use wms_screens::{
+    Ask, BoxFuture, Brought, Item, SetupStep, Sheet, SheetPage, SourceError, SourceRequest, SourceResult,
+};
 
 use crate::{
     App, Caller,
@@ -89,6 +91,26 @@ impl wms_screens::Modules for ModulePages {
                 page: s.page,
             };
             steps.into_iter().filter(waiting).map(one).collect()
+        })
+    }
+}
+
+impl wms_screens::Settings for ModulePages {
+    fn named(&self) -> Vec<(String, String)> {
+        self.0.named()
+    }
+
+    fn sheet<'a>(&'a self, ask: &'a Ask, module: &'a str, own: bool) -> BoxFuture<'a, Result<Sheet, String>> {
+        Box::pin(async move {
+            let account = own.then_some(ask.viewer.account.id);
+            let s = self.0.sheet(module, account).await.map_err(|p| p.to_string())?;
+            let page = |p: witty_manifest::SettingsPage| SheetPage {
+                id: p.id,
+                title: p.title,
+                notes: p.notes.into_iter().map(|n| (n.label, n.text)).collect(),
+            };
+            let pages = s.pages.into_iter().map(page).collect();
+            Ok(Sheet { schema: s.schema, pages, values: s.values, set: s.set })
         })
     }
 }
@@ -179,23 +201,24 @@ impl App {
         if !modules.get(module).await.map_err(trouble)?.enabled {
             return Err(Problem::not_found());
         }
-        let saved = match scope {
+        let account = match scope {
             "server" if !viewer.is_admin() => return Err(Problem::forbidden()),
-            "server" => modules.set_settings(module, values).await,
-            "profile" => modules.set_person_settings(module, viewer.account.id, values).await,
+            "server" => None,
+            "profile" => Some(viewer.account.id),
             _ => {
                 return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "That command isn't right")
                     .detail("params.scope is server or profile."));
             }
         };
-        match saved {
-            Ok(()) => Ok(json!({"refresh": true})),
+        let schema = modules.sheet(module, account).await.map_err(said)?.schema;
+        let values = wms_screens::read_back(&schema, values);
+        match modules.change_sheet(module, account, values).await {
+            Ok(_) => Ok(json!({"refresh": true})),
             // A value the module's schema refuses is told at its field, and the form stays open.
-            Err(wms_modules::Error::Invalid(why)) => match field(&why, &names) {
+            Err(p) => match field(&p.detail, &names) {
                 Some((name, said)) => Ok(json!({"errors": {name: said}})),
-                None => Err(trouble(wms_modules::Error::Invalid(why))),
+                None => Err(said(p)),
             },
-            Err(e) => Err(trouble(e)),
         }
     }
 }

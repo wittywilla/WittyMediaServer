@@ -214,28 +214,10 @@ impl Modules {
             .map_err(|e| wrong(&format!("the command {command:?}"), &e))
     }
 
-    /// Changes what a person set for themselves in a module. A null takes a value away, so its default applies again.
-    /// The module hears which changed.
-    pub async fn set_person_settings(
-        &self,
-        id: &str,
-        account: i64,
-        values: BTreeMap<String, Value>,
-    ) -> Result<(), Error> {
-        let m = self.on(id).map_err(|_| Error::NotFound(id.into()))?;
-        let keys: Vec<String> = values.keys().cloned().collect();
-        let (module, schema) = (id.to_owned(), m.settings.clone());
-        let write = move |tx: &rusqlite::Transaction<'_>| {
-            data::set_person_settings(tx, &module, schema.as_deref(), account, &values)
-        };
-        self.0.db.write(write).await.map_err(|f| match f {
-            data::Failed::Db(e) => e,
-            data::Failed::Said(p) => Error::Invalid(p.detail),
-        })?;
-        if !keys.is_empty() {
-            self.0.tell(id, SETTINGS_CHANGED, json!({ "keys": keys }));
-        }
-        Ok(())
+    /// The modules that are on: each one's id and name.
+    pub fn named(&self) -> Vec<(String, String)> {
+        let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
+        running.iter().map(|(id, m)| (id.clone(), m.manifest.name.clone())).collect()
     }
 
     /// The setup steps the modules that are on declare and open on a page of theirs. A step comes after the one it says

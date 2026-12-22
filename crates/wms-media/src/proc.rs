@@ -421,7 +421,9 @@ mod tests {
         let pid = rustix::process::Pid::from_raw(c.id().unwrap() as i32).unwrap();
         // Give the setpriority request a moment to have been made (it is made before spawn returns).
         let nice = rustix::process::getpriority_process(Some(pid)).unwrap();
-        assert_eq!(nice, LOW_NICE);
+        // A test run that is itself at a lower priority stays there: only root may raise one.
+        let own = rustix::process::getpriority_process(None).unwrap();
+        assert_eq!(nice, LOW_NICE.max(own));
         assert!(c.suspend());
         assert!(c.resume());
         c.kill().await.unwrap();

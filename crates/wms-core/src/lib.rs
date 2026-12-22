@@ -4,8 +4,10 @@
 //! The server's rules, with no HTTP: accounts and their limits, signing in, libraries, settings, tasks and live events.
 
 mod accounts;
+mod arrangements;
 mod events;
 mod guessing;
+mod happened;
 mod libraries;
 mod limits;
 mod name;
@@ -25,7 +27,9 @@ use std::{
 };
 
 pub use accounts::{Account, COLOURS, Role, SHAPES};
+pub use arrangements::{ArrangedFor, may_arrange};
 pub use events::{Change, Events};
+pub use happened::Happened;
 pub use libraries::{Library, LibraryDraft, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
@@ -137,6 +141,7 @@ struct Inner {
     update_check: AtomicBool,
     /// Whether a device that asks to be approved shows a PIN too; kept by the settings.
     pairing_pin: AtomicBool,
+    listeners: happened::Listeners,
 }
 
 impl Core {
@@ -165,6 +170,7 @@ impl Core {
                 server_id,
                 update_check: AtomicBool::new(settings.update_check),
                 pairing_pin: AtomicBool::new(settings.pairing_pin),
+                listeners: happened::Listeners::default(),
             }),
         })
     }

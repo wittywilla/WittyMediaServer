@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
+import { AudioKeeper } from './audio/AudioKeeper'
 import { RestoreMusic } from './music/RestoreMusic'
 import { useAppliedTheme } from './appearance/apply'
 import { lazy, Suspense, useEffect, useRef, useSyncExternalStore } from 'react'
@@ -108,6 +109,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
         <RemoteProvider key={me.id}>
         <PlayerHost>
           <RestoreMusic key={me.id} />
+          <AudioKeeper key={me.id} />
           {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><LegalBanner />{here !== '/settings/updates' && <UpdateBanner />}</Suspense>}
           <Suspense fallback={<Spinner />}>
             <Routes>

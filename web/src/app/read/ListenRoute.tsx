@@ -3,13 +3,15 @@
 // /listen/:item: an audiobook. Its chapters (the tracks of a book, or the chapters inside one file), where to carry on,
 // speed, a sleep timer and skipping. The sound is the app's own player in the corner; nothing plays until asked.
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { useParams } from 'react-router-dom'
 import { t } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Field, Select } from '../../ui/Field'
 import { getAppChoices, getItem, listItems, startPlayback, stopPlayback, type Item, type PlaybackChapter } from '../api/client.generated'
 import type { Http } from '../api/http'
+import { chooseSpeed, listening, onListening, setBook, setSleep, speedNow } from '../audio/book'
+import { playerMedia } from '../audio/handle'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { thisDevice } from '../player/device'
@@ -19,12 +21,9 @@ import { usePlayerHost } from '../player/PlayerHost'
 import { useSession } from '../session'
 import { LoadFailed, PageHead, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
-import { setSleep, sleepState, onSleep } from './sleep'
 import './read.css'
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
-const sound = () => document.querySelector<HTMLMediaElement>('.player-host video')
-let speed = 1
 
 type Book = { title: string; tracks: Item[]; chapters: PlaybackChapter[] }
 
@@ -67,40 +66,40 @@ function Listen({ id }: { id: string }) {
   const choices = useReload(() => getAppChoices(http))
   // Places kept elsewhere. A one-file book is left alone: reading it again would ask to play it again.
   useChanges(['progress'], () => { if (!host.playing && (book?.tracks.length ?? 0) > 1) reload() })
-  const sleep = useSyncExternalStore(onSleep, sleepState, sleepState)
+  const { sleep, speed } = useSyncExternalStore(onListening, listening, listening)
   const [now, setNow] = useState<{ id: string; at: number; duration: number; paused: boolean } | null>(null)
-  const [pace, setPace] = useState(speed)
-  const element = useRef<HTMLMediaElement | null>(null)
   const playingId = host.playing?.id
   const track = book?.tracks.find((x) => x.id === playingId)
+  const fastest = (choices.value?.maxSpeedPercent ?? 100) / 100
+
+  // What the keeper needs to go on by itself, after this page is left too.
+  const hand = useCallback(() => {
+    if (book) setBook({ files: book.tracks.map((x) => x.id), chapters: book.tracks.length === 1 ? book.chapters : [], maxSpeed: fastest })
+  }, [book, fastest])
+  useEffect(() => {
+    if (!track) return
+    hand()
+    const m = playerMedia()
+    if (m) m.defaultPlaybackRate = m.playbackRate = speedNow()
+  }, [track, hand])
 
   const start = useCallback((trackId: string, atMs: number | undefined) => {
-    const m = sound()
+    hand()
+    const m = playerMedia()
     if (m && playingId === trackId) {
       if (atMs !== undefined) m.currentTime = atMs / 1000
       void m.play().catch(() => {})
       return
     }
     host.register(mediaSpec(http, trackId, atMs))
-  }, [host, http, playingId])
+  }, [hand, host, http, playingId])
 
-  const latest = useRef({ book, start })
-  latest.current = { book, start }
-  // The player's element is its own; it is read twice a second while this book plays, with no request to the server.
+  // The player's element is read twice a second while this book plays, with no request to the server.
   useEffect(() => {
-    if (!track) { setNow(null); element.current = null; return }
-    let ended = false
+    if (!track) { setNow(null); return }
     const read = () => {
-      const m = sound()
-      if (!m) return
-      if (m !== element.current) { element.current = m; m.defaultPlaybackRate = speed; m.playbackRate = speed }
-      setNow({ id: track.id, at: m.currentTime, duration: m.duration || 0, paused: m.paused })
-      if (m.ended && !ended) {
-        ended = true
-        const list = latest.current.book?.tracks ?? []
-        const next = list[list.findIndex((x) => x.id === track.id) + 1]
-        if (next && sleepState().kind !== 'chapter') latest.current.start(next.id, 0)
-      } else if (!m.ended) ended = false
+      const m = playerMedia()
+      if (m) setNow({ id: track.id, at: m.currentTime, duration: m.duration || 0, paused: m.paused })
     }
     read()
     const timer = window.setInterval(read, 500)
@@ -118,24 +117,8 @@ function Listen({ id }: { id: string }) {
   const inside = book.tracks.length === 1 ? book.chapters : []
   const here = now ? now.at * 1000 : resumeAt
   const chapter = inside.findIndex((c) => here >= c.startMs && here < c.endMs)
-  const skip = (by: number) => { const m = sound(); if (m) m.currentTime = Math.max(0, Math.min(m.duration || Infinity, m.currentTime + by)) }
-  const toggle = () => { const m = sound(); if (!track || !m) return start(resume.id, resumeAt || 0); if (m.paused) void m.play().catch(() => {}); else m.pause() }
-  const fastest = (choices.value?.maxSpeedPercent ?? 100) / 100
-
-  // How many seconds are left of the chapter being heard, at this speed.
-  const chapterLeft = () => {
-    const m = sound()
-    if (!m) return 0
-    const c = inside.find((x) => m.currentTime * 1000 >= x.startMs && m.currentTime * 1000 < x.endMs)
-    return Math.max(0, ((c ? c.endMs / 1000 : m.duration) - m.currentTime) / (m.playbackRate || 1))
-  }
-  const chooseSpeed = (x: number) => {
-    speed = x
-    setPace(x)
-    const m = sound()
-    if (track && m) { m.defaultPlaybackRate = x; m.playbackRate = x }
-    if (sleepState().kind === 'chapter') setSleep('chapter', chapterLeft())
-  }
+  const skip = (by: number) => { const m = playerMedia(); if (m) m.currentTime = Math.max(0, Math.min(m.duration || Infinity, m.currentTime + by)) }
+  const toggle = () => { const m = playerMedia(); if (!track || !m) return start(resume.id, resumeAt || 0); if (m.paused) void m.play().catch(() => {}); else m.pause() }
 
   return (
     <>
@@ -145,6 +128,7 @@ function Listen({ id }: { id: string }) {
           {track ? <>{inside[chapter]?.title ?? track.title} · {clock(now?.at ?? 0)} / {clock(now?.duration ?? 0)}</>
             : resumeAt ? t('Stopped at {time} in {chapter}', { time: clock(resumeAt / 1000), chapter: resume.title }) : resume.title}
         </p>
+        {sleep.until && <p className="muted" role="status">{t('Playback stops at {time}', { time: new Date(sleep.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) })}</p>}
         <div className="rd-controls">
           {track && <Button onClick={() => skip(-30)}>{t('Back {n} seconds', { n: 30 })}</Button>}
           {track && <Button onClick={() => skip(-15)}>{t('Back {n} seconds', { n: 15 })}</Button>}
@@ -154,11 +138,11 @@ function Listen({ id }: { id: string }) {
         </div>
         <div className="rd-controls">
           <Field label={t('Speed')}>
-            <Select value={String(pace)} onChange={(e) => chooseSpeed(Number(e.target.value))}
-              options={SPEEDS.filter((x) => x === 1 || x <= fastest).map((x) => ({ value: String(x), label: x === 1 ? t('Normal') : `${x}×` }))} />
+            <Select value={String(Math.min(speed, fastest))} onChange={(e) => chooseSpeed(Number(e.target.value))}
+              options={SPEEDS.filter((x) => x <= 1 || x <= fastest).map((x) => ({ value: String(x), label: x === 1 ? t('Normal') : `${x}×` }))} />
           </Field>
           <Field label={t('Sleep timer')}>
-            <Select value={sleep.kind} disabled={!track} onChange={(e) => setSleep(e.target.value, e.target.value === 'chapter' ? chapterLeft() : Number(e.target.value) * 60)}
+            <Select value={sleep.kind} disabled={!track} onChange={(e) => setSleep(e.target.value)}
               options={[{ value: 'off', label: t('Off') }, ...[15, 30, 45, 60].map((n) => ({ value: String(n), label: t('{n} minutes', { n }) })), { value: 'chapter', label: t('End of chapter') }]} />
           </Field>
         </div>

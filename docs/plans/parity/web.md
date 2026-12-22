@@ -148,78 +148,78 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-138 | Setup wizard | creates the first account | web/src/pages/SetupWizard.tsx:144-156 | none | web | done | WMS#1251 web `npm run test:app`: setup makes the first account |
 | WEB-139 | Setup wizard | basic goes to Account; advanced goes to Language first and shows the extra steps (Locale, Logos, Details, Music, Karaoke, Listings, Look, TV guide, Network, Remote) | web/src/pages/SetupWizard.tsx:142,143 | none | web | written, untested |  |
 | WEB-140 | Setup wizard | opens the Getting started guide in a new tab | web/src/pages/SetupWizard.tsx:117 | none | web | written, untested |  |
-| WEB-141 | Audiobook, podcast and (fallback) music library page | tab set depends on kind: podcasts = Home and Podcasts; audiobooks = Home, Books, Authors; music = Home, Albums, Artists, Songs, Playlists (plus Music videos); the tab sets the address `?tab=` | web/src/pages/AudioLibrary.tsx:29-79 | none | web | todo |  |
-| WEB-142 | Audio library | shown in the library header | web/src/pages/AudioLibrary.tsx:65; web/src/components/common.tsx:50 | none | web | todo |  |
-| WEB-143 | Audio library (podcasts, admin) | administrators only | web/src/pages/AudioLibrary.tsx:66,69 | none | web | todo |  |
-| WEB-144 | Audio library | albums (not podcasts): Title; Artist (Author for books); Year (newest first); Recently added (newest first); Most played (newest first); artists: Name; Most albums (Most books) newest-first; songs (all songs or liked): Title; Artist; Album; Year (newest first); Date added (newest first); Length (longest first); other songs views keep the server order; direction: ascending or descending (`?desc=1`) | web/src/pages/AudioLibrary.tsx:40-62 | none | web | todo |  |
+| WEB-141 | Audiobook, podcast and (fallback) music library page | tab set depends on kind: podcasts = Home and Podcasts; audiobooks = Home, Books, Authors; music = Home, Albums, Artists, Songs, Playlists (plus Music videos); the tab sets the address `?tab=` | web/src/pages/AudioLibrary.tsx:29-79 | none | web | server draws it |  |
+| WEB-142 | Audio library | shown in the library header | web/src/pages/AudioLibrary.tsx:65; web/src/components/common.tsx:50 | none | web | written, untested |  |
+| WEB-143 | Audio library (podcasts, admin) | administrators only | web/src/pages/AudioLibrary.tsx:66,69 | none | web | module |  |
+| WEB-144 | Audio library | albums (not podcasts): Title; Artist (Author for books); Year (newest first); Recently added (newest first); Most played (newest first); artists: Name; Most albums (Most books) newest-first; songs (all songs or liked): Title; Artist; Album; Year (newest first); Date added (newest first); Length (longest first); other songs views keep the server order; direction: ascending or descending (`?desc=1`) | web/src/pages/AudioLibrary.tsx:40-62 | none | web | server draws it |  |
 | WEB-145 | Audio library | click the hero title opens its album page; Play my music (random 500 songs, music only); Play this album / Play this book / Play this show (starts the album; a book starts at its first unfinished chapter) | web/src/pages/AudioLibrary.tsx:81-143 | none | web | todo |  |
-| WEB-146 | Audio library Home | each entry shows art, album, artist, percent listened and a Resume button (plays the album from that song) | web/src/pages/AudioLibrary.tsx:146-165 | none | web | todo |  |
-| WEB-147 | Audio library Home | artist tiles open the artist page; round See-all tile to the Artists tab | web/src/pages/AudioLibrary.tsx:168-175 | none | web | todo |  |
-| WEB-148 | Audio library Home | album or book tiles; See all to the Albums tab | web/src/pages/AudioLibrary.tsx:176-181 | none | web | todo |  |
+| WEB-146 | Audio library Home | each entry shows art, album, artist, percent listened and a Resume button (plays the album from that song) | web/src/pages/AudioLibrary.tsx:146-165 | none | web | server draws it |  |
+| WEB-147 | Audio library Home | artist tiles open the artist page; round See-all tile to the Artists tab | web/src/pages/AudioLibrary.tsx:168-175 | none | web | server draws it |  |
+| WEB-148 | Audio library Home | album or book tiles; See all to the Albums tab | web/src/pages/AudioLibrary.tsx:176-181 | none | web | server draws it |  |
 | WEB-149 | Audio library Home | each row plays from that song; See all to Songs tab | web/src/pages/AudioLibrary.tsx:182-188 | none | web | todo |  |
 | WEB-150 | Audio library Home | Music videos shelf (music library with a music video library) | web/src/pages/AudioLibrary.tsx:189 | none | web | todo |  |
-| WEB-151 | Audio library Home | Played lately shelf (music only) with See all | web/src/pages/AudioLibrary.tsx:190-196 | none | web | todo |  |
-| WEB-152 | Audio library Home | podcasts: “Your podcasts will live here” with podcast ways and, for admins, the podcast finder; other kinds: LibraryEmpty with a scan prompt for administrators | web/src/pages/AudioLibrary.tsx:98-108 | none | web | todo |  |
-| WEB-153 | Audio library | genre select only when genres exist; artist chip clears the artist filter; empty states for genre (Nothing in this genre) and podcasts (finder) | web/src/pages/AudioLibrary.tsx:201-245 | none | web | todo |  |
-| WEB-154 | Audio library Artists tab | free text; Find an author for books; sort by albums ascending by count; reverse with direction | web/src/pages/AudioLibrary.tsx:248-269 | none | web | todo |  |
-| WEB-155 | Audio library Songs tab | the view sets the list (`?view=`); sort and direction apply only to All songs and Liked | web/src/pages/AudioLibrary.tsx:272,301-303 | none | web | todo |  |
+| WEB-151 | Audio library Home | Played lately shelf (music only) with See all | web/src/pages/AudioLibrary.tsx:190-196 | none | web | server draws it |  |
+| WEB-152 | Audio library Home | podcasts: “Your podcasts will live here” with podcast ways and, for admins, the podcast finder; other kinds: LibraryEmpty with a scan prompt for administrators | web/src/pages/AudioLibrary.tsx:98-108 | none | web | server draws it |  |
+| WEB-153 | Audio library | genre select only when genres exist; artist chip clears the artist filter; empty states for genre (Nothing in this genre) and podcasts (finder) | web/src/pages/AudioLibrary.tsx:201-245 | none | web | server draws it |  |
+| WEB-154 | Audio library Artists tab | free text; Find an author for books; sort by albums ascending by count; reverse with direction | web/src/pages/AudioLibrary.tsx:248-269 | none | web | server draws it |  |
+| WEB-155 | Audio library Songs tab | the view sets the list (`?view=`); sort and direction apply only to All songs and Liked | web/src/pages/AudioLibrary.tsx:272,301-303 | none | web | server draws it |  |
 | WEB-156 | Audio library Songs tab | Play starts at the first; Shuffle plays a shuffled copy; both disabled when empty | web/src/pages/AudioLibrary.tsx:306-307 | none | web | todo |  |
-| WEB-157 | Audio library Songs tab | free text on title; Genre select | web/src/pages/AudioLibrary.tsx:279-285,309-315 | none | web | todo |  |
+| WEB-157 | Audio library Songs tab | free text on title; Genre select | web/src/pages/AudioLibrary.tsx:279-285,309-315 | none | web | server draws it |  |
 | WEB-158 | Audio library Songs tab | hearts on music, not on podcast episodes; empty states “Nothing matches that”, “No liked songs yet”, “Nothing played yet”, “No songs here” | web/src/pages/AudioLibrary.tsx:317-319,366-392 | none | web | todo |  |
 | WEB-159 | Audio library track rows | see music row menu entries (pages/music/parts.tsx) | web/src/pages/AudioLibrary.tsx:388 | none | web | todo |  |
-| WEB-160 | Audio library Playlists tab | four built-in lists; Shuffle not offered here | web/src/pages/AudioLibrary.tsx:324-349 | none | web | todo |  |
-| WEB-161 | Audio library Playlists tab | user lists only (system lists hidden); empty state explains the Add to playlist menu and smart playlists | web/src/pages/AudioLibrary.tsx:351-361 | none | web | todo |  |
-| WEB-162 | Album or book page (AlbumPage, `/album/:lib?artist=&album=`) | Play or Continue (books resume at the first unfinished chapter; podcasts show Play newest) | web/src/pages/AudioLibrary.tsx:404-471 | none | web | partial | WMS#1100 web `npm run test:screens`: detail-album, detail-album-two-discs-tv |
+| WEB-160 | Audio library Playlists tab | four built-in lists; Shuffle not offered here | web/src/pages/AudioLibrary.tsx:324-349 | none | web | server draws it |  |
+| WEB-161 | Audio library Playlists tab | user lists only (system lists hidden); empty state explains the Add to playlist menu and smart playlists | web/src/pages/AudioLibrary.tsx:351-361 | none | web | server draws it |  |
+| WEB-162 | Album or book page (AlbumPage, `/album/:lib?artist=&album=`) | Play or Continue (books resume at the first unfinished chapter; podcasts show Play newest) | web/src/pages/AudioLibrary.tsx:404-471 | none | web | server draws it | WMS#1100 web `npm run test:screens`: detail-album, detail-album-two-discs-tv |
 | WEB-163 | Album page | one link per disc still present | web/src/pages/AudioLibrary.tsx:437,472 | none | module WittyCD | done | replaced: a CD is one item of kind cd (its sheet and files, LIB-022) that opens in WittyCD's player, so there are no CD tracks on an album page to link from and no link to a disc whose image is gone (the scan no longer finds it); wittycd scan_host::a_sheet_and_its_image_are_one_disc_that_plays; wittycd tests::api::the_disc_for_a_player (404 for an item that isn't a disc) |
 | WEB-164 | Album page | Shuffle (music) | web/src/pages/AudioLibrary.tsx:473 | none | web | written in part, untested |  |
 | WEB-165 | Album page | Station (start a radio from the first track) (music) | web/src/pages/AudioLibrary.tsx:474 | none | web | todo |  |
-| WEB-166 | Album page | queues all tracks; toast confirms | web/src/pages/AudioLibrary.tsx:475-476 | none | web | todo |  |
+| WEB-166 | Album page | queues all tracks; toast confirms | web/src/pages/AudioLibrary.tsx:475-476 | none | web | written in part, untested |  |
 | WEB-167 | Album page | Play on… (send the album to another device) | web/src/pages/AudioLibrary.tsx:477 | none | web | written in part, untested |  |
 | WEB-168 | Album page | Like all / Unlike all (heart toggles every track) (music) | web/src/pages/AudioLibrary.tsx:478 | none | web | todo |  |
 | WEB-169 | Album page (admin) | administrators only | web/src/pages/AudioLibrary.tsx:479,490 | none | web | todo |  |
-| WEB-170 | Album page | podcasts show episodes with download | web/src/pages/AudioLibrary.tsx:448-451,485-486 | none | web | todo |  |
-| WEB-171 | Album page | administrators on podcast shows | web/src/pages/AudioLibrary.tsx:482 | none | web | todo |  |
-| WEB-172 | Album page | versions share the base title; other albums of the same artist | web/src/pages/AudioLibrary.tsx:452-456,487-488 | none | web | todo |  |
-| WEB-173 | Album page | Back link to the library | web/src/pages/AudioLibrary.tsx:462 | none | web | todo |  |
-| WEB-174 | Podcasts | results show artwork, title, author and genre; Follow per result (“Following” once added) | web/src/pages/Podcasts.tsx:20-42,65-79 | none | web | todo |  |
-| WEB-175 | Podcasts | pasting a web address into the search box switches to this tab and fills it in | web/src/pages/Podcasts.tsx:21-62 | none | web | todo |  |
-| WEB-176 | Podcasts | shows “Following”; the dialog stays open for more | web/src/pages/Podcasts.tsx:35-41 | none | web | todo |  |
-| WEB-177 | Podcasts | Done closes it | web/src/pages/Podcasts.tsx:96-102 | none | web | todo |  |
-| WEB-178 | Podcasts | toast “Checked for new episodes” | web/src/pages/Podcasts.tsx:113,121 | none | web | todo |  |
-| WEB-179 | Podcasts | Off (0); keep 1; 3; 5; 10; 25 newest episodes; the current choice marked (administrators) | web/src/pages/Podcasts.tsx:114,123; web/src/spec/specs/podcastAdmin.ts:9-15 | none | web | todo |  |
-| WEB-180 | Podcasts | asks first (“Stop following …?”, downloaded episodes stay); returns to the previous page (administrators) | web/src/pages/Podcasts.tsx:115-122 | none | web | todo |  |
-| WEB-181 | Podcasts | administrators only; shown on episodes that stream from the web; shows “saved” when already on the server; Saving… while working | web/src/pages/Podcasts.tsx:128-140 | none | web | todo |  |
-| WEB-182 | Podcasts | shown on an empty podcasts library and when adding one | web/src/pages/Podcasts.tsx:86-94 | none | web | todo |  |
-| WEB-183 | Radio library page (`/library/:id` for a radio library) | favourites row; recently played row (12); all stations grid; off-air stations sorted to the end; a note when stations are off the air | web/src/pages/RadioLibrary.tsx:83-168 | none | web | todo |  |
-| WEB-184 | Radio library | free text | web/src/pages/RadioLibrary.tsx:139,113-114 | none | web | todo |  |
-| WEB-185 | Radio library | choose a genre or country; choosing again clears it; the filter bar is a spec page | web/src/pages/RadioLibrary.tsx:89-90,100-112,156-157 | none | web | todo |  |
+| WEB-170 | Album page | podcasts show episodes with download | web/src/pages/AudioLibrary.tsx:448-451,485-486 | none | web | module |  |
+| WEB-171 | Album page | administrators on podcast shows | web/src/pages/AudioLibrary.tsx:482 | none | web | module |  |
+| WEB-172 | Album page | versions share the base title; other albums of the same artist | web/src/pages/AudioLibrary.tsx:452-456,487-488 | none | web | server draws it |  |
+| WEB-173 | Album page | Back link to the library | web/src/pages/AudioLibrary.tsx:462 | none | web | server draws it |  |
+| WEB-174 | Podcasts | results show artwork, title, author and genre; Follow per result (“Following” once added) | web/src/pages/Podcasts.tsx:20-42,65-79 | none | web | module |  |
+| WEB-175 | Podcasts | pasting a web address into the search box switches to this tab and fills it in | web/src/pages/Podcasts.tsx:21-62 | none | web | module |  |
+| WEB-176 | Podcasts | shows “Following”; the dialog stays open for more | web/src/pages/Podcasts.tsx:35-41 | none | web | module |  |
+| WEB-177 | Podcasts | Done closes it | web/src/pages/Podcasts.tsx:96-102 | none | web | module |  |
+| WEB-178 | Podcasts | toast “Checked for new episodes” | web/src/pages/Podcasts.tsx:113,121 | none | web | module |  |
+| WEB-179 | Podcasts | Off (0); keep 1; 3; 5; 10; 25 newest episodes; the current choice marked (administrators) | web/src/pages/Podcasts.tsx:114,123; web/src/spec/specs/podcastAdmin.ts:9-15 | none | web | module |  |
+| WEB-180 | Podcasts | asks first (“Stop following …?”, downloaded episodes stay); returns to the previous page (administrators) | web/src/pages/Podcasts.tsx:115-122 | none | web | module |  |
+| WEB-181 | Podcasts | administrators only; shown on episodes that stream from the web; shows “saved” when already on the server; Saving… while working | web/src/pages/Podcasts.tsx:128-140 | none | web | module |  |
+| WEB-182 | Podcasts | shown on an empty podcasts library and when adding one | web/src/pages/Podcasts.tsx:86-94 | none | web | module |  |
+| WEB-183 | Radio library page (`/library/:id` for a radio library) | favourites row; recently played row (12); all stations grid; off-air stations sorted to the end; a note when stations are off the air | web/src/pages/RadioLibrary.tsx:83-168 | none | web | module |  |
+| WEB-184 | Radio library | free text | web/src/pages/RadioLibrary.tsx:139,113-114 | none | web | module |  |
+| WEB-185 | Radio library | choose a genre or country; choosing again clears it; the filter bar is a spec page | web/src/pages/RadioLibrary.tsx:89-90,100-112,156-157 | none | web | module |  |
 | WEB-186 | Radio library | plays the list the card is in | web/src/pages/RadioLibrary.tsx:47-58,75-77 | none | web | todo |  |
-| WEB-187 | Radio library | card title and art link to `/radio/:id` | web/src/pages/RadioLibrary.tsx:65 | none | web | todo |  |
-| WEB-188 | Radio library (admin) | shown when the library has stations; administrators only | web/src/pages/RadioLibrary.tsx:127-141 | none | web | todo |  |
-| WEB-189 | Radio library (admin) | administrators only; also on the empty state | web/src/pages/RadioLibrary.tsx:142,150,166 | none | web | todo |  |
-| WEB-190 | Radio library | empty state “No stations yet” (guidance differs for administrators and others); failed load with Try again | web/src/pages/RadioLibrary.tsx:145-151 | none | web | todo |  |
-| WEB-191 | Radio library | “No stations match” with a clear-filters button | web/src/pages/RadioLibrary.tsx:162 | none | web | todo |  |
-| WEB-192 | Add stations dialog | Search (the free community directory); Stream address; Playlist | web/src/pages/RadioLibrary.tsx:175-188 | none | web | todo |  |
-| WEB-193 | Add stations > Search | filters: Genre, Country, Language (each “Any” or a value from the directory’s lists); results show logo, tags, country and quality (codec and bitrate); empty result text; Show more pages 30 at a time | web/src/pages/RadioLibrary.tsx:191-239,242-262,286 | none | web | todo |  |
-| WEB-194 | Add stations > Search | Add a station (`POST /api/radio/directory/add`), per result; shows Added | web/src/pages/RadioLibrary.tsx:232-238,279-281 | none | web | todo |  |
-| WEB-195 | Add stations > Search | Try again after a failed search | web/src/pages/RadioLibrary.tsx:263 | none | web | todo |  |
-| WEB-196 | Add stations > Stream address | name up to 200 characters, genre up to 80 | web/src/pages/RadioLibrary.tsx:295-311 | none | web | todo |  |
-| WEB-197 | Add stations > Playlist | choose a playlist file or paste the text; “No stations were found in that playlist.” when none; “N stations added” | web/src/pages/RadioLibrary.tsx:314-334 | none | web | todo |  |
-| WEB-198 | Add stations dialog | closes and refreshes the list | web/src/pages/RadioLibrary.tsx:178 | none | web | todo |  |
-| WEB-199 | Station page (`GET /radio/:id`) | one button; the station keeps playing in the player | web/src/pages/RadioLibrary.tsx:343-400 | none | web | todo |  |
-| WEB-200 | Station page | on or off | web/src/pages/RadioLibrary.tsx:368-371,394 | none | web | todo |  |
+| WEB-187 | Radio library | card title and art link to `/radio/:id` | web/src/pages/RadioLibrary.tsx:65 | none | web | module |  |
+| WEB-188 | Radio library (admin) | shown when the library has stations; administrators only | web/src/pages/RadioLibrary.tsx:127-141 | none | web | module |  |
+| WEB-189 | Radio library (admin) | administrators only; also on the empty state | web/src/pages/RadioLibrary.tsx:142,150,166 | none | web | module |  |
+| WEB-190 | Radio library | empty state “No stations yet” (guidance differs for administrators and others); failed load with Try again | web/src/pages/RadioLibrary.tsx:145-151 | none | web | module |  |
+| WEB-191 | Radio library | “No stations match” with a clear-filters button | web/src/pages/RadioLibrary.tsx:162 | none | web | module |  |
+| WEB-192 | Add stations dialog | Search (the free community directory); Stream address; Playlist | web/src/pages/RadioLibrary.tsx:175-188 | none | web | module |  |
+| WEB-193 | Add stations > Search | filters: Genre, Country, Language (each “Any” or a value from the directory’s lists); results show logo, tags, country and quality (codec and bitrate); empty result text; Show more pages 30 at a time | web/src/pages/RadioLibrary.tsx:191-239,242-262,286 | none | web | module |  |
+| WEB-194 | Add stations > Search | Add a station (`POST /api/radio/directory/add`), per result; shows Added | web/src/pages/RadioLibrary.tsx:232-238,279-281 | none | web | module |  |
+| WEB-195 | Add stations > Search | Try again after a failed search | web/src/pages/RadioLibrary.tsx:263 | none | web | module |  |
+| WEB-196 | Add stations > Stream address | name up to 200 characters, genre up to 80 | web/src/pages/RadioLibrary.tsx:295-311 | none | web | module |  |
+| WEB-197 | Add stations > Playlist | choose a playlist file or paste the text; “No stations were found in that playlist.” when none; “N stations added” | web/src/pages/RadioLibrary.tsx:314-334 | none | web | module |  |
+| WEB-198 | Add stations dialog | closes and refreshes the list | web/src/pages/RadioLibrary.tsx:178 | none | web | module |  |
+| WEB-199 | Station page (`GET /radio/:id`) | one button; the station keeps playing in the player | web/src/pages/RadioLibrary.tsx:343-400 | none | web | written, untested |  |
+| WEB-200 | Station page | on or off | web/src/pages/RadioLibrary.tsx:368-371,394 | none | web | module |  |
 | WEB-201 | Station page | Play on… (send the station to another device) | web/src/pages/RadioLibrary.tsx:395 | none | web | todo |  |
-| WEB-202 | Station page | Website link (only for a safe address) | web/src/pages/RadioLibrary.tsx:396 | none | web | todo |  |
-| WEB-203 | Station page | now-playing line while this station plays | web/src/pages/RadioLibrary.tsx:398,423-427 | none | web | todo |  |
-| WEB-204 | Station page | off-air and trouble notices (with the last time it answered) | web/src/pages/RadioLibrary.tsx:401-404 | none | web | todo |  |
-| WEB-205 | Station page | genre chips linking to the library filtered by genre | web/src/pages/RadioLibrary.tsx:406-410 | none | web | todo |  |
-| WEB-206 | Station page (admin) | reports “The station answered” or the reason it did not | web/src/pages/RadioLibrary.tsx:372-375,413 | none | web | todo |  |
-| WEB-207 | Station page (admin) | shown when the station came from the directory; “Details filled in from the directory” | web/src/pages/RadioLibrary.tsx:376,381,413 | none | web | todo |  |
-| WEB-208 | Station page (admin) | asks first (“Remove …?”); returns to the library | web/src/pages/RadioLibrary.tsx:377-380,413 | none | web | todo |  |
-| WEB-209 | Station page | up to 12 stations sharing a genre | web/src/pages/RadioLibrary.tsx:359,416 | none | web | todo |  |
-| WEB-210 | Station page | Back link to the library | web/src/pages/RadioLibrary.tsx:386 | none | web | todo |  |
-| WEB-211 | Station page | “This station can’t be found” with Go home | web/src/pages/RadioLibrary.tsx:362 | none | web | todo |  |
-| WEB-212 | `GET /fix-matches` (Fix matches, administrators only) | non-administrators see “This page is for administrators” | web/src/pages/FixMatches.tsx:32-54,38 | none | web | todo |  |
+| WEB-202 | Station page | Website link (only for a safe address) | web/src/pages/RadioLibrary.tsx:396 | none | web | module |  |
+| WEB-203 | Station page | now-playing line while this station plays | web/src/pages/RadioLibrary.tsx:398,423-427 | none | web | written, untested |  |
+| WEB-204 | Station page | off-air and trouble notices (with the last time it answered) | web/src/pages/RadioLibrary.tsx:401-404 | none | web | module |  |
+| WEB-205 | Station page | genre chips linking to the library filtered by genre | web/src/pages/RadioLibrary.tsx:406-410 | none | web | module |  |
+| WEB-206 | Station page (admin) | reports “The station answered” or the reason it did not | web/src/pages/RadioLibrary.tsx:372-375,413 | none | web | module |  |
+| WEB-207 | Station page (admin) | shown when the station came from the directory; “Details filled in from the directory” | web/src/pages/RadioLibrary.tsx:376,381,413 | none | web | module |  |
+| WEB-208 | Station page (admin) | asks first (“Remove …?”); returns to the library | web/src/pages/RadioLibrary.tsx:377-380,413 | none | web | module |  |
+| WEB-209 | Station page | up to 12 stations sharing a genre | web/src/pages/RadioLibrary.tsx:359,416 | none | web | module |  |
+| WEB-210 | Station page | Back link to the library | web/src/pages/RadioLibrary.tsx:386 | none | web | module |  |
+| WEB-211 | Station page | “This station can’t be found” with Go home | web/src/pages/RadioLibrary.tsx:362 | none | web | module |  |
+| WEB-212 | `GET /fix-matches` (Fix matches, administrators only) | non-administrators see “This page is for administrators” | web/src/pages/FixMatches.tsx:32-54,38 | none | web | written, untested |  |
 | WEB-213 | Fix matches | address `?page=` | web/src/pages/FixMatches.tsx:43,35 | none | web | written, untested |  |
 | WEB-214 | Fix matches | address `?library=` | web/src/pages/FixMatches.tsx:37,46-47 | none | web | written, untested |  |
 | WEB-215 | Fix matches review | Needs a look (default); No match; Not sure; Looks right; You chose; Left alone; Everything; Removed (titles taken out of a library); address `?tab=`; counts per tab | web/src/pages/FixMatches.tsx:28,56-74,163 | none | web | written, untested |  |
@@ -311,14 +311,14 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-301 | WittyLog | Download logs tab: preview of what sanitizing replaces (counts per kind: file paths, folders, titles, library names, account names, IP addresses, computer and web names, network card addresses, email addresses, logins, device names, encoded text) | web/src/pages/settings/logs/Bundle.tsx:16-30,46 | none | web | written, untested |  |
 | WEB-302 | `GET /m/:module/:page` (a page a module adds to the app, drawn by the module’s own bundle) | admin flag given to the module page; an address with a bad name or a page the module does not name shows nothing | web/src/pages/ModulePage.tsx:12-72 | none | web | written, untested | WMS#1100 web `npm run test:screens`: module-page-web, module-page-tv, module-not-installed, custom-page-desktop, custom-page-tv. A module's own web view in a sandboxed frame is not built: the web sends no moduleViews |
 | WEB-303 | Module page host | per module per key | web/src/pages/ModulePage.tsx:55-58 | none | web | written, untested |  |
-| WEB-304 | `GET /read/:id` (book reader, full screen) | kind decides the reader: EPUB reader (epub), PDF reader (pdf), comic reader (cbz); “No reader for … books is in use here” when no module reads that kind (administrators: Open the module store) | web/src/pages/Reader.tsx:88-187; web/src/App.tsx:175 | none | module WittyInk | written, untested |  |
-| WEB-305 | Book reader | starts at the saved place | web/src/pages/Reader.tsx:124,135 | none | module WittyInk | written, untested |  |
-| WEB-306 | Book reader | per book, per account | web/src/pages/Reader.tsx:136-141 | none | module WittyInk | written, untested |  |
-| WEB-307 | Book reader | EPUB search; word definitions | web/src/pages/Reader.tsx:147-149 | none | module WittyInk | written in part, untested |  |
-| WEB-308 | Book reader | settings of the reader and the reading kit; choices made while reading are saved | web/src/pages/Reader.tsx:103-121,150-156 | none | module WittyInk | written in part, untested |  |
-| WEB-309 | Book reader | close (back to the previous page, or the book’s page) | web/src/pages/Reader.tsx:122,158 | none | module WittyInk | written, untested |  |
-| WEB-310 | Book reader | problems reported to the server log (reader errors, grouped and limited) | web/src/pages/Reader.tsx:159-163 | none | module WittyInk | written in part, untested |  |
-| WEB-311 | Book reader | load error with Back | web/src/pages/Reader.tsx:169 | none | module WittyInk | written, untested |  |
+| WEB-304 | `GET /read/:id` (book reader, full screen) | kind decides the reader: EPUB reader (epub), PDF reader (pdf), comic reader (cbz); “No reader for … books is in use here” when no module reads that kind (administrators: Open the module store) | web/src/pages/Reader.tsx:88-187; web/src/App.tsx:175 | none | module WittyInk | module |  |
+| WEB-305 | Book reader | starts at the saved place | web/src/pages/Reader.tsx:124,135 | none | module WittyInk | module |  |
+| WEB-306 | Book reader | per book, per account | web/src/pages/Reader.tsx:136-141 | none | module WittyInk | module |  |
+| WEB-307 | Book reader | EPUB search; word definitions | web/src/pages/Reader.tsx:147-149 | none | module WittyInk | module |  |
+| WEB-308 | Book reader | settings of the reader and the reading kit; choices made while reading are saved | web/src/pages/Reader.tsx:103-121,150-156 | none | module WittyInk | module |  |
+| WEB-309 | Book reader | close (back to the previous page, or the book’s page) | web/src/pages/Reader.tsx:122,158 | none | module WittyInk | module |  |
+| WEB-310 | Book reader | problems reported to the server log (reader errors, grouped and limited) | web/src/pages/Reader.tsx:159-163 | none | module WittyInk | module |  |
+| WEB-311 | Book reader | load error with Back | web/src/pages/Reader.tsx:169 | none | module WittyInk | module |  |
 | WEB-312 | `GET /help` (Help index | the guide list is grouped in the side menu; the index page shows the guides by group; with no account or during setup, it is a public page with Back to the sign-in page | web/src/pages/HelpPage.tsx:22-60,78-81 | none | web | written, untested | WMS#1251 web `npm run test:app`: the guides are found, read and searched. Not checked in the middle of setup |
 | WEB-313 | `GET /help/:guide` (one guide, from the server’s own guides, built into the app) | intro, “On this page” contents (when three or more sections), section links, Next guide link, All guides back link; “This guide couldn’t be loaded” when the text is missing; “There’s no guide here” for an unknown guide | web/src/pages/HelpPage.tsx:114-176; web/src/help/guides.ts | none | web | written, untested | WMS#1251 web `npm run test:app`: the guides are found, read and searched. A guide whose text is missing isn’t checked |
 | WEB-314 | Help | shows the number of places found (“Nothing found for …”, “40 or more places”); each hit links to the guide part with the match marked; a failure says the guides can still be picked from the list | web/src/pages/HelpPage.tsx:26-28,62-75,83-112 | none | web | written, untested | WMS#1251 web `npm run test:app`: the guides are found, read and searched. “40 or more places” and a failure aren’t checked |
@@ -594,22 +594,22 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-584 | Filters sheet (Library and brand pages) | filter names: Category, Studio, TV network, Type, On disc, Decade, Year, Age rating, Score, Picture, Audio language, Subtitles, Sound, Tag, Edition, Collection, Watched, Listed on, Words | web/src/pages/library/Filters.tsx:25-63; web/src/spec/specs/filters.ts | none | web | partial | WMS#1100 web `npm run test:screens`: library-films-filtered |
 | WEB-585 | Brand page (`/brand/:kind/:name`; pages/library/BrandPage.tsx) | titles by a studio or network or other brand; sort (Title A to Z, default; Newest; Oldest; Recently added; Highest rated; Best quality); Back to library link | web/src/pages/library/BrandPage.tsx:24-88 | none | web | written, untested |  |
 | WEB-586 | Library page, empty states | Check its folders (administrators, link to Libraries settings); Nothing matches (Try taking away a filter) | web/src/pages/library/VideoLibrary.tsx:270-273 | none | web | partial | WMS#1100 web `npm run test:screens`: library-empty |
-| WEB-587 | Music library shell (`/library/:id` for a music library, pages/music/MusicShell.tsx) | tabs and side list by kind (Albums, Artists, Songs, Playlists, Music videos, Audiobooks/books where present); Show only chips (Show everything clears); Find in your library (search box) | web/src/pages/music/MusicShell.tsx:83-130 | none | web | partial | WMS#1100 web `npm run test:screens`: library-music, library-music-default-tab, library-music-artists-tab |
+| WEB-587 | Music library shell (`/library/:id` for a music library, pages/music/MusicShell.tsx) | tabs and side list by kind (Albums, Artists, Songs, Playlists, Music videos, Audiobooks/books where present); Show only chips (Show everything clears); Find in your library (search box) | web/src/pages/music/MusicShell.tsx:83-130 | none | web | server draws it | WMS#1100 web `npm run test:screens`: library-music, library-music-default-tab, library-music-artists-tab |
 | WEB-588 | Music home (pages/music/MusicHome.tsx) | Jump back in (quick tiles: Liked songs; Most played; Played lately; Newest), Shuffle-all pill (Play newest first), Recently played, Made for you shelves; each shelf has its own see-all link | web/src/pages/music/MusicHome.tsx:39-94 | none | web | todo |  |
-| WEB-589 | Music albums list | sort (Title; Artist; Newest; Recently added; Played lately and more per kind) with direction; artists sort (Name; Most albums); playlists sort (Name) | web/src/pages/music/MusicLibraryView.tsx:25-27,85-93 | none | web | todo |  |
-| WEB-590 | Music song list (`MusicList` | All songs; Liked songs; Most played; Played lately; Newest): Shuffle (per list); sort (Title, Artist, Album, Year and more) | web/src/pages/music/MusicList.tsx:22-79 | none | web | todo |  |
-| WEB-591 | Music album page (`/album/:lib`; pages/music/MusicAlbum.tsx) | Play, Shuffle {title}, Like all (heart toggle for every song), Play next, Add to queue (menu), per-song row menu and heart | web/src/pages/music/MusicAlbum.tsx:73-89 | none | web | partial | WMS#1100 web `npm run test:screens`: detail-album, detail-album-two-discs-tv |
-| WEB-592 | Music artist page (`/artist/:lib`; pages/music/MusicArtist.tsx and ArtistPage.tsx) | Shuffle, Start a station from {title}, Show more / Show less (top songs), Albums and Singles and EPs shelves, Play, Shuffle (ArtistPage) | web/src/pages/music/MusicArtist.tsx:51-68; web/src/pages/music/ArtistPage.tsx:44-66 | none | web | partial | WMS#1100 web `npm run test:screens`: detail-artist, detail-artist-tv |
+| WEB-589 | Music albums list | sort (Title; Artist; Newest; Recently added; Played lately and more per kind) with direction; artists sort (Name; Most albums); playlists sort (Name) | web/src/pages/music/MusicLibraryView.tsx:25-27,85-93 | none | web | server draws it |  |
+| WEB-590 | Music song list (`MusicList` | All songs; Liked songs; Most played; Played lately; Newest): Shuffle (per list); sort (Title, Artist, Album, Year and more) | web/src/pages/music/MusicList.tsx:22-79 | none | web | server draws it |  |
+| WEB-591 | Music album page (`/album/:lib`; pages/music/MusicAlbum.tsx) | Play, Shuffle {title}, Like all (heart toggle for every song), Play next, Add to queue (menu), per-song row menu and heart | web/src/pages/music/MusicAlbum.tsx:73-89 | none | web | written in part, untested | WMS#1100 web `npm run test:screens`: detail-album, detail-album-two-discs-tv |
+| WEB-592 | Music artist page (`/artist/:lib`; pages/music/MusicArtist.tsx and ArtistPage.tsx) | Shuffle, Start a station from {title}, Show more / Show less (top songs), Albums and Singles and EPs shelves, Play, Shuffle (ArtistPage) | web/src/pages/music/MusicArtist.tsx:51-68; web/src/pages/music/ArtistPage.tsx:44-66 | none | web | server draws it | WMS#1100 web `npm run test:screens`: detail-artist, detail-artist-tv |
 | WEB-593 | Music artist page | Sort albums (year and other orders) | web/src/pages/music/ArtistPage.tsx:76 | none | web | todo |  |
 | WEB-594 | Song row menu (pages/music/parts.tsx TrackMenu) | Play next; Add to the queue; Like or unlike; Start a station; Add to a playlist | web/src/pages/music/parts.tsx:99-103 | none | web | todo |  |
-| WEB-595 | Song row | Play this song (Play {title}); heart toggle (liked state); keyboard navigation between rows | web/src/pages/music/parts.tsx:77; web/src/pages/music/ui.tsx:176-192 | none | web | todo |  |
-| WEB-596 | Music library libraries switch (library nav in the music shell; Libraries) | - | web/src/pages/music/parts.tsx:122 | none | web | todo |  |
-| WEB-597 | Music search (`/search` with a music library in scope; pages/music/MusicSearch.tsx) | read-only results | web/src/pages/music/MusicSearch.tsx:66-67 | none | web | todo |  |
+| WEB-595 | Song row | Play this song (Play {title}); heart toggle (liked state); keyboard navigation between rows | web/src/pages/music/parts.tsx:77; web/src/pages/music/ui.tsx:176-192 | none | web | server draws it |  |
+| WEB-596 | Music library libraries switch (library nav in the music shell; Libraries) | - | web/src/pages/music/parts.tsx:122 | none | web | server draws it |  |
+| WEB-597 | Music search (`/search` with a music library in scope; pages/music/MusicSearch.tsx) | read-only results | web/src/pages/music/MusicSearch.tsx:66-67 | none | web | server draws it |  |
 | WEB-598 | Music videos (pages/music/MusicVideos.tsx) | Find a music video (search); Music videos shelf (see all, `?tab=videos`) | web/src/pages/music/MusicVideos.tsx:58-88 | none | web | todo |  |
 | WEB-599 | Music video links (pages/music/SongVideo.tsx | edit rights only for administrators or those allowed (links.canEdit) | web/src/pages/music/SongVideo.tsx:41-132 | none | web | todo |  |
 | WEB-600 | Lyrics in a music video (pages/music/VideoLyrics.tsx) | Show or hide lyrics; each line jumps to its time; Timing: Sooner and Later (250 ms steps) and Reset | web/src/pages/music/VideoLyrics.tsx:50-78 | none | web | written, untested |  |
 | WEB-601 | Cover flow (pages/music/CoverFlow.tsx; the covers carousel) | Left and right step buttons; click or drag a cover to open it; keyboard steps | web/src/pages/music/CoverFlow.tsx:29-57 | none | web | todo |  |
-| WEB-602 | Music header and actions (pages/music/Header.tsx, ui.tsx) | Play or Pause (per album, artist and tile); scroll back and scroll on for shelves | web/src/pages/music/ui.tsx:66-81; web/src/pages/music/Header.tsx:18-21 | none | web | todo |  |
+| WEB-602 | Music header and actions (pages/music/Header.tsx, ui.tsx) | Play or Pause (per album, artist and tile); scroll back and scroll on for shelves | web/src/pages/music/ui.tsx:66-81; web/src/pages/music/Header.tsx:18-21 | none | web | server draws it |  |
 | WEB-603 | Creator videos library (`/library/:id` for a creator-videos library; pages/creators/ChannelsLibrary.tsx) | tab names listed; View tabs | web/src/pages/creators/ChannelsLibrary.tsx:27-68 | none | web | todo |  |
 | WEB-604 | Creator videos library | Search this library (box and Search button) | web/src/pages/creators/ChannelsLibrary.tsx:64-65 | none | web | todo |  |
 | WEB-605 | Creator videos library | Show more (paged video grid) and channel tiles (open a channel) | web/src/pages/creators/parts.tsx:83 | none | web | todo |  |

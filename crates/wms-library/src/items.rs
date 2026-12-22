@@ -91,6 +91,11 @@ impl ItemKind {
         matches!(self, ItemKind::Artist | ItemKind::Album | ItemKind::Track)
     }
 
+    /// Whether it is read, a page or a chapter at a time, and so keeps a place as what is played does.
+    pub fn readable(self) -> bool {
+        matches!(self, ItemKind::Book | ItemKind::Comic)
+    }
+
     /// Whether it has a file of its own to play.
     pub fn playable(self) -> bool {
         matches!(
@@ -300,13 +305,13 @@ const LIMIT_COLUMNS: Columns<'static> = Columns {
                      AND l.item_id IN (i.id, p.id, g.id))",
 };
 
-/// The viewer's limits as SQL over [`FROM`], with its values.
+/// [`limits_of`] the limits of the account looking.
 pub(crate) fn limits(viewer: &Viewer) -> (String, Vec<Value>) {
-    limited(&viewer.limits)
+    limits_of(&viewer.limits)
 }
 
-/// The same for limits known without their viewer.
-fn limited(limits: &Limits) -> (String, Vec<Value>) {
+/// Someone's limits as SQL over [`FROM`], with its values.
+pub(crate) fn limits_of(limits: &Limits) -> (String, Vec<Value>) {
     let clause = limits.clause(&LIMIT_COLUMNS);
     (clause.sql, clause.args.into_iter().map(Value::Text).collect())
 }
@@ -369,7 +374,7 @@ pub(crate) fn listed_in(c: &Connection, library: i64) -> Result<&'static str, Er
 /// A list, limited to what the viewer may see, in SQL, so a child with limits still gets full pages and a true total.
 pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Page, Error> {
     let limit = query.limit.unwrap_or(50).clamp(1, 200) as usize;
-    let (limits_sql, limits_args) = limited(&viewer.limits);
+    let (limits_sql, limits_args) = limits_of(&viewer.limits);
     let mut filters: Vec<String> = vec!["i.missing = 0".into(), "i.hidden = 0".into(), format!("({limits_sql})")];
     let mut args: Vec<Value> = limits_args;
     if let Some(library) = query.library {
@@ -437,7 +442,7 @@ pub(crate) fn get(c: &Connection, viewer: &Viewer, id: i64) -> Result<Item, Erro
 
 /// One title, if these limits let it be seen.
 fn within(c: &Connection, may_see: &Limits, id: i64) -> Result<Item, Error> {
-    let (limits_sql, mut args) = limited(may_see);
+    let (limits_sql, mut args) = limits_of(may_see);
     args.push(Value::Integer(id));
     let sql = format!("SELECT {COLUMNS} FROM {FROM} WHERE ({limits_sql}) AND i.id = ? AND i.missing = 0");
     c.prepare_cached(&sql)?.query_row(params_from_iter(&args), item).optional()?.ok_or(Error::NotFound)
@@ -602,6 +607,50 @@ impl Library {
             })
             .await
     }
+}
+
+impl Library {
+    /// Which of these titles someone with these limits may see, in the order asked: for the server's own work on that
+    /// person's behalf. One that isn't there isn't allowed.
+    pub async fn allowed(&self, may: &Limits, ids: Vec<i64>) -> Result<Vec<bool>, Error> {
+        let (sql, mut args) = limits_of(may);
+        args.push(Value::Text(serde_json::json!(ids).to_string()));
+        let read = move |c: &Connection| -> Result<Vec<bool>, Error> {
+            let sql = format!(
+                "SELECT i.id FROM {FROM} WHERE ({sql}) AND i.missing = 0 AND i.id IN (SELECT value FROM json_each(?))"
+            );
+            let mut q = c.prepare_cached(&sql)?;
+            let seen: std::collections::HashSet<i64> =
+                q.query_map(params_from_iter(&args), |r| r.get(0))?.collect::<Result<_, _>>()?;
+            Ok(ids.iter().map(|id| seen.contains(id)).collect())
+        };
+        self.db.read(read).await
+    }
+
+    /// How much each library holds, by its number. One with nothing in it isn't there.
+    pub async fn sizes(&self) -> Result<std::collections::HashMap<i64, Size>, Error> {
+        let read = |c: &Connection| -> Result<_, Error> {
+            let sql = "SELECT i.library_id, count(DISTINCT i.id) FILTER (WHERE i.missing = 0),
+                       coalesce(sum(f.size) FILTER (WHERE i.missing = 0 AND f.missing = 0), 0),
+                       count(DISTINCT i.id) FILTER (WHERE i.missing = 1)
+                       FROM items i JOIN media_files f ON f.item_id = i.id GROUP BY i.library_id";
+            let mut q = c.prepare_cached(sql)?;
+            let one = |r: &Row<'_>| Ok((r.get(0)?, Size { titles: r.get(1)?, bytes: r.get(2)?, missing: r.get(3)? }));
+            Ok(q.query_map([], one)?.collect::<Result<_, _>>()?)
+        };
+        self.db.read(read).await
+    }
+}
+
+/// How much a library holds.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Size {
+    /// Titles that play from a file.
+    pub titles: i64,
+    /// The bytes of their files.
+    pub bytes: i64,
+    /// Titles whose files are gone.
+    pub missing: i64,
 }
 
 /// Where a title's file comes from: a plain file, a disc image, or a disc's folder.

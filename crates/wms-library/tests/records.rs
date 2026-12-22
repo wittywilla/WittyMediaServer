@@ -9,7 +9,7 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use wms_core::{Core, Role, Viewer};
 use wms_db::Db;
-use wms_library::{ItemKind, ItemModules, Library, ProgressInput, Query, Sort};
+use wms_library::{Asked, Edit, Entry, ItemKind, ItemModules, Library, ProgressInput, Query, Sort};
 
 const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 const ORIGIN: wms_core::Origin =
@@ -230,4 +230,47 @@ async fn what_a_child_watches_and_is_refused_is_kept_for_whoever_looks_after_the
         .await
         .unwrap();
     assert_eq!(kept, 0);
+}
+
+#[tokio::test]
+async fn what_a_module_sets_is_kept_and_what_is_the_same_is_not_written() {
+    let w = world().await;
+    let film = add(&w.db, &[("movie", "Paper Lanterns", None, None)]).await[0];
+    let set = |name: &str, v| [(name.to_owned(), v)].into();
+    let first = Edit { title: Some("The Lanterns".into()), year: Some(1999), fields: set("tv.seen", true.into()) };
+    w.library.edit_for_module(film, first).await.unwrap();
+    let second = Edit { fields: set("tv.seen", serde_json::Value::Null), ..Edit::default() };
+    let one = Asked { ids: Some(vec![film]), limit: 1, ..Asked::default() };
+    assert_eq!(w.library.told(one.clone()).await.unwrap()[0].fields["tv.seen"], true);
+    w.library.edit_for_module(film, second).await.unwrap();
+    let told = w.library.told(one).await.unwrap().remove(0);
+    assert_eq!((told.title.as_str(), told.sort_title.as_str(), told.year), ("The Lanterns", "lanterns", Some(1999)));
+    assert!(told.fields.is_empty(), "a null takes a field away");
+    let locks: String =
+        w.db.read(move |c| Ok::<_, wms_library::Error>(c.query_row("SELECT locks FROM items", [], |r| r.get(0))?))
+            .await
+            .unwrap();
+    assert_eq!(locks, r#"["title","year"]"#, "so no scan writes over them");
+
+    let entry = |path: &str, title: &str| Entry {
+        path: path.into(),
+        kind: "commercial".into(),
+        title: title.into(),
+        ..Entry::default()
+    };
+    let ids = w.library.put_entries(1, vec![entry("a://1", "One"), entry("a://2", "Two")]).await.unwrap();
+    // As if they had been put long ago.
+    let old = |tx: &wms_db::rusqlite::Transaction<'_>| {
+        tx.execute("UPDATE items SET updated_at = 5", [])?;
+        Ok::<_, wms_library::Error>(())
+    };
+    w.db.write(old).await.unwrap();
+    let again = w.library.put_entries(1, vec![entry("a://1", "One"), entry("a://2", "Second")]).await.unwrap();
+    assert_eq!(again, ids);
+    let all = w.library.told(Asked { library: Some(1), limit: 10, ..Asked::default() }).await.unwrap();
+    let (same, changed) = (&all[0], &all[1]);
+    assert_eq!((all.len(), same.updated_at), (2, 5), "the film went, and what was the same wasn't written");
+    assert!(changed.updated_at > 5 && changed.title == "Second");
+    let search = Query { search: Some("sec".into()), ..Query::default() };
+    assert_eq!(w.library.items(&w.admin, search).await.unwrap().items[0].id, changed.id);
 }

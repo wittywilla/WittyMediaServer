@@ -215,10 +215,14 @@ export default function ScreenPage({ page, params, place }: { page: string; para
     }
     if (step.do === 'refresh') { setN((x) => x + 1); return }
     // A module's player view when one claims the item's kind (a game), else the app's own player. The action may say
-    // the kind (params.kind); else playFor asks the item, and only when some module plays anything.
+    // the kind (params.kind); else playFor asks the item, and only when some module plays or reads anything. A book or
+    // comic opens in the reader view of the module that reads it.
     if (step.do === 'play') {
       const kind = typeof a?.params?.kind === 'string' ? a.params.kind : undefined
-      void playFor(http, step.item, step.resume, kind).then((to) => nav(to))
+      void playFor(http, step.item, step.resume, kind).then(
+        (to) => { if (to) nav(to); else toast(t('No installed module can open this book.'), { tone: 'warn' }) },
+        (e) => toast(why(e), { tone: 'danger' }),
+      )
       return
     }
     // A stream the server gives by address (plan checked it is this server's), in the app's own player.

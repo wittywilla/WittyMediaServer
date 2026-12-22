@@ -6,7 +6,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-#[path = "../../wms-modules/tests/support/package.rs"]
+#[path = "../../wms-modules/tests/support/mod.rs"]
 mod package;
 mod support;
 

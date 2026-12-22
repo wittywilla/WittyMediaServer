@@ -18,11 +18,11 @@ use tower_http::services::ServeFile;
 use witty_client_api::{BASE_PATH, Secret, types::*};
 use wms_api::{Outcome, Problem};
 use wms_core::Viewer;
-use wms_modules::{self as modules, Pass, Use};
+use wms_modules::{self as modules, BookPart, Pass, Use};
 
 use super::{
-    modules::{person, said, trouble},
-    problem,
+    modules::{acting, said, trouble},
+    problem, reader,
 };
 use crate::{App, Caller};
 
@@ -91,11 +91,11 @@ fn whose(v: &Viewer, scope: ModuleSettingsScope) -> Result<Option<i64>, Problem>
 
 impl App {
     pub(super) async fn views(&self, caller: &Caller) -> Outcome<ViewList> {
-        let all = self.running_modules()?.views(&person(caller.viewer()?)).await.map_err(trouble)?;
+        let all = self.running_modules()?.views(&acting(caller.viewer()?)).await.map_err(trouble)?;
         Ok(ViewList { modules: all.into_iter().map(module_views).collect() }.into())
     }
 
-    pub(super) fn sign_view(
+    pub(super) async fn sign_view(
         &self,
         caller: &Caller,
         module: &str,
@@ -108,15 +108,85 @@ impl App {
             ViewSignKind::Files => Use::Files,
             ViewSignKind::Socket => Use::Socket(path()?),
             ViewSignKind::Media => Use::Media(path()?),
+            ViewSignKind::Page | ViewSignKind::Chapter | ViewSignKind::File => {
+                self.book_use(v, module, view, &body).await?
+            }
             _ => {
                 let words = "This version of the server has no pictures of items to give to a view yet.";
                 let title = "There's no picture to show";
                 return Err(Problem::new(StatusCode::SERVICE_UNAVAILABLE, "no_pictures", title).detail(words));
             }
         };
-        let made = self.running_modules()?.sign_view(module, view, v.session, &person(v), &what).map_err(said)?;
+        let made = self.running_modules()?.sign_view(module, view, v.session, &acting(v), &what).map_err(said)?;
         let url = Secret::new(format!("{BASE_PATH}/modules/{module}{}", made.path));
         Ok(SignedAddress { url, expires_at: made.expires.to_string() }.into())
+    }
+
+    /// The part of a book an address is asked for, when this person may open the book and the view reads it.
+    async fn book_use(&self, v: &Viewer, module: &str, view: &str, body: &ViewSignRequest) -> Result<Use, Problem> {
+        let item = body.item.as_deref().ok_or_else(|| bad("item says which book."))?;
+        let book = self.book(v, item).await?;
+        self.reads_it(&book, module, view)?;
+        let path = || body.path.as_deref().ok_or_else(|| bad("path says which page or chapter."));
+        let part = match body.kind {
+            ViewSignKind::Page => {
+                book.takes_apart()?;
+                BookPart::Page(path()?.parse().map_err(|_| bad("A page is a number, from 0."))?)
+            }
+            ViewSignKind::Chapter => {
+                book.takes_apart()?;
+                let path = path()?;
+                if !reader::inside(path) {
+                    return Err(bad("A chapter's path stays inside its book."));
+                }
+                BookPart::Chapter(path.to_owned())
+            }
+            _ => BookPart::File,
+        };
+        let item = item.parse().map_err(|_| Problem::not_found())?;
+        Ok(Use::Book { item, part })
+    }
+
+    /// Only the module that reads a book is given it, and only its view that lists the format.
+    fn reads_it(&self, book: &reader::Book<'_>, module: &str, view: &str) -> Result<(), Problem> {
+        if book.reader.module == module && self.running_modules()?.reads_format(module, view, &book.format) {
+            return Ok(());
+        }
+        let why = format!("This view doesn't read .{} books", book.format);
+        Err(Problem::new(StatusCode::BAD_REQUEST, "WM4019", "Not a book this view reads").detail(why))
+    }
+
+    /// `views/~book/{signed}` of a module: a page, a chapter or the file of one book, for the person it was made for,
+    /// whose right to the book is looked at again.
+    pub(super) async fn book_address(&self, module: &str, ticket: &str, request: Request) -> Result<Response, Problem> {
+        let preflight = request.method() == http::Method::OPTIONS;
+        if !preflight && !matches!(*request.method(), http::Method::GET | http::Method::HEAD) {
+            return Err(Problem::not_found());
+        }
+        let pass = self.running_modules()?.view_pass(module, ticket).map_err(said)?;
+        let Use::Book { item, part } = &pass.what else { return Err(Problem::forbidden()) };
+        let viewer = self.holder(&pass).await?;
+        let book = self.book(&viewer, &item.to_string()).await?;
+        self.reads_it(&book, module, &pass.view)?;
+        let tag = request.headers().get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).map(str::to_owned);
+        let mut answer = if preflight {
+            let allow = [
+                (header::ACCESS_CONTROL_ALLOW_METHODS, "GET, HEAD"),
+                (header::ACCESS_CONTROL_ALLOW_HEADERS, "range, if-none-match"),
+            ];
+            (StatusCode::NO_CONTENT, allow).into_response()
+        } else {
+            match part {
+                BookPart::Page(n) => book.page(*n, tag.as_deref()).await?,
+                BookPart::Chapter(path) => book.chapter(path, tag.as_deref()).await?,
+                BookPart::File => file_of(&book, request).await?,
+            }
+        };
+        let headers = answer.headers_mut();
+        open_to_frames(headers);
+        let read = HeaderValue::from_static("content-range, accept-ranges, content-length, etag");
+        headers.insert(header::ACCESS_CONTROL_EXPOSE_HEADERS, read);
+        Ok(answer)
     }
 
     pub(super) async fn module_sheet(&self, c: &Caller, id: &str, of: ModuleSettingsScope) -> Outcome<ModuleSettings> {
@@ -163,7 +233,8 @@ impl App {
         let (folder, images) = modules.view_folder(module, view).map_err(said)?;
         let file = if file.is_empty() { "index.html" } else { file };
         let name = plain(file).ok_or_else(Problem::not_found)?;
-        let rules = rules(&authority(request.uri(), request.headers())?, module, view, ticket, &images)?;
+        let reader = modules.is_reader(module, view);
+        let rules = rules(&authority(request.uri(), request.headers())?, module, view, ticket, &images, reader)?;
         // A package holds no links, but what's opened is still looked at: it has to be in the view's folder.
         let inside = tokio::task::spawn_blocking(move || {
             let (root, path) = (folder.canonicalize().ok()?, folder.join(name).canonicalize().ok()?);
@@ -202,7 +273,7 @@ impl App {
             parts.uri = target.parse::<Uri>().map_err(|_| Problem::not_found())?;
             let request = Request::from_parts(parts, body);
             let mut answer =
-                modules.signed_request(module, person(&viewer), pass.session, request).await.map_err(said)?;
+                modules.signed_request(module, acting(&viewer), pass.session, request).await.map_err(said)?;
             open_to_frames(answer.headers_mut());
             return Ok(answer);
         }
@@ -210,7 +281,7 @@ impl App {
             Ok(upgrade) => upgrade,
             Err(why) => return Ok(why.into_response()),
         };
-        let opened = modules.open_socket(module, person(&viewer), &pass, ticket).await.map_err(said)?;
+        let opened = modules.open_socket(module, acting(&viewer), &pass, ticket).await.map_err(said)?;
         let (core, session) = (self.core.clone(), pass.session);
         let upgrade = witty_hostkit::socket::hold(upgrade, &witty_hostkit::socket::Limits::default());
         Ok(upgrade.on_upgrade(move |socket| async move {
@@ -221,6 +292,19 @@ impl App {
             }
         }))
     }
+}
+
+/// A book's file, or the ranges of it asked for. Never as a page: it comes from the server's own origin.
+async fn file_of(book: &reader::Book<'_>, request: Request) -> Result<Response, Problem> {
+    let path = book.files.first().ok_or_else(Problem::not_found)?;
+    let mut answer = ServeFile::new(path).try_call(request).await.map_err(|e| Problem::internal(&e))?.map(Body::new);
+    let kind = if book.format == "pdf" { "application/pdf" } else { "application/octet-stream" };
+    let headers = answer.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
+    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+    Ok(answer)
 }
 
 /// Lets a view's frame read an answer. The frame has an origin of its own, and module scripts and fonts are asked for
@@ -248,15 +332,24 @@ fn authority(uri: &Uri, headers: &HeaderMap) -> Result<String, Problem> {
 }
 
 /// What a view's page may do: load its own files, the shared scripts, and what this server signed for it.
-fn rules(host: &str, module: &str, view: &str, ticket: &str, images: &[String]) -> Result<HeaderValue, Problem> {
+fn rules(
+    host: &str,
+    module: &str,
+    view: &str,
+    ticket: &str,
+    images: &[String],
+    reader: bool,
+) -> Result<HeaderValue, Problem> {
     // `http` in a rule covers https too, and `ws` covers wss: the server may be behind a proxy that adds TLS.
     let routes = format!("{host}{BASE_PATH}/modules/{module}/");
     let own = format!("http://{routes}views/{view}/{ticket}/");
     let outside: String = images.iter().map(|o| format!(" {o}")).collect();
+    // A reader fetches chapters and the file; what each address opens is in its signature.
+    let books = if reader { format!(" http://{routes}views/{}/", modules::BOOKS) } else { String::new() };
     let text = format!(
         "sandbox allow-scripts; default-src 'none'; script-src {own} http://{host}/api/kit/ 'wasm-unsafe-eval'; \
          style-src {own} 'unsafe-inline'; font-src {own} data:; img-src http://{routes} blob: data:{outside}; \
-         media-src http://{routes} blob:; connect-src {own} ws://{routes}; worker-src {own} blob:; \
+         media-src http://{routes} blob:; connect-src {own} ws://{routes}{books}; worker-src {own} blob:; \
          frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
     );
     HeaderValue::from_str(&text).map_err(|e| Problem::internal(&e))

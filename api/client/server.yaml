@@ -235,9 +235,10 @@ components:
         others name a list that changed, and id the one in it, when it was one. items has the library as its id, and
         progress is where this account got to in something it plays. queue is one of this account's play queues
         changing, with its new version as the id; ask for it again when that is newer than yours. offline is a copy
-        for keeping on a device that became ready, with the title's id. module is a module installed, removed, turned
-        on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a
-        view hears its person's own as on('settings')).
+        for keeping on a device that became ready, with the title's id.
+        module is a module installed, removed, turned on
+        or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view
+        hears its person's own as on('settings')).
       enum: [resync, me, server, accounts, libraries, tasks, items, progress, queue, offline, module, moduleSettings]
     ServerEvent:
       type: object

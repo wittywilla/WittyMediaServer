@@ -57,6 +57,7 @@ mod playback;
 mod player_settings;
 mod providers;
 mod queue;
+mod reader;
 mod ranged;
 pub(crate) mod remote;
 mod remote_control;
@@ -81,6 +82,8 @@ mod uploads;
 mod views;
 mod wittyinfo;
 mod you;
+
+pub use modules::person as module_person;
 
 /// An error from the rules, as the contract says it.
 pub(crate) fn problem(error: core::Error) -> Problem {

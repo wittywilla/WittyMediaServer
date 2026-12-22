@@ -2,14 +2,14 @@
 /* Copyright (C) 2026 WittyWilla and contributors */
 /* A double tap's mark over the picture (SkipMark.tsx). It lies on the film, so it takes the on-image colour in every look.
    Left and right here are the picture's own: the component says which one a language read from the right means. */
-.skm { position: absolute; inset-block: 0; z-index: 7; overflow: hidden; display: grid; align-content: center; justify-items: center; gap: var(--sp-2); color: var(--on-image); background: linear-gradient(color-mix(in srgb, var(--on-image) 14%, transparent) 0 0), rgb(0 0 0 / .38); text-shadow: 0 1px 3px rgb(0 0 0 / .8); pointer-events: none; user-select: none; animation: skm-in .12s ease-out; transition: opacity .2s ease-in; }
+.skm { position: absolute; inset-block: 0; z-index: 7; overflow: hidden; display: grid; align-content: center; justify-items: center; gap: var(--sp-2); color: var(--on-image); background: linear-gradient(color-mix(in srgb, var(--on-image) 14%, transparent) 0 0), color-mix(in srgb, var(--scrim) 56%, transparent); text-shadow: 0 1px 3px var(--scrim); pointer-events: none; user-select: none; animation: skm-in .12s ease-out; transition: opacity .2s ease-in; }
 .skm-left { left: 0; clip-path: ellipse(100% 85% at 0 50%); }
 .skm-right { right: 0; clip-path: ellipse(100% 85% at 100% 50%); }
 .skm-going { opacity: 0; }
 .skm-ring { position: absolute; inline-size: 220%; aspect-ratio: 1; border-radius: var(--r-full); background: color-mix(in srgb, var(--on-image) 18%, transparent); translate: -50% -50%; animation: skm-ring .6s ease-out forwards; }
 .skm-arrows { display: flex; gap: 2px; }
 .skm-left .skm-arrows { transform: scaleX(-1); }
-.skm-arrows svg { inline-size: 1.05rem; block-size: 1.25rem; fill: currentColor; opacity: .3; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .6)); animation: skm-run .75s linear infinite; }
+.skm-arrows svg { inline-size: 1.05rem; block-size: 1.25rem; fill: currentColor; opacity: .3; filter: drop-shadow(0 1px 2px var(--scrim)); animation: skm-run .75s linear infinite; }
 .skm-arrows svg:nth-child(2) { animation-delay: .15s; }
 .skm-arrows svg:nth-child(3) { animation-delay: .3s; }
 .skm-words { font-size: var(--text-sm); font-weight: 600; font-variant-numeric: tabular-nums; }

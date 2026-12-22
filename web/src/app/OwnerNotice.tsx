@@ -101,7 +101,7 @@ export function LegalBanner() {
     <div className="upd-banner legal-banner" role="region" aria-label={t('Legal notice')}>
       <Notice tone="info" title={t('Before you share this server')} action={
         <div className="upd-banner-actions">
-          <Button variant="primary" size="sm" aria-haspopup="dialog" onClick={() => setOpen(true)}>{t('Read')}</Button>
+          <Button variant="primary" size="sm" aria-haspopup="dialog" onClick={() => setOpen(true)}>{t('Read the legal notice')}</Button>
           <Button variant="ghost" size="sm" onClick={putOffNow}>{t('Later')}</Button>
         </div>
       }><span className="legal-banner-kind">{t('Legal notice')}</span></Notice>

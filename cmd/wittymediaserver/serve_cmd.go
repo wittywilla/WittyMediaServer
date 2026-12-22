@@ -35,7 +35,6 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/instance"
 	"github.com/wittywilla/wittymediaserver/internal/layout"
 	"github.com/wittywilla/wittymediaserver/internal/library"
-	"github.com/wittywilla/wittymediaserver/internal/livetv"
 	"github.com/wittywilla/wittymediaserver/internal/logging"
 	"github.com/wittywilla/wittymediaserver/internal/modules"
 	"github.com/wittywilla/wittymediaserver/internal/modules/photoengine"
@@ -337,7 +336,6 @@ func cmdServe(args []string) int {
 	defer modMgr.Close()
 	modStores := modules.NewStores(modules.StoresConfig{Manager: modMgr, Dir: filepath.Join(cfg.DataDir, "modules"), Transport: logging.Calls(library.SafeClient.Transport, "modules", "module store"), Log: log, CheckEnabled: modMgr.CheckEnabled})
 	library.SetPhotoEngine(photoengine.PhotoEngine{M: modMgr})
-	livetv.SetDirectory(livetv.RemoteDirectory{R: modules.Tuners{M: modMgr}, CheckInput: modules.CheckInput})
 	modMgr.UseServices()
 
 	webFS := web.Dist()
@@ -549,9 +547,6 @@ func cmdServe(args []string) int {
 		scanner.Stopping()     // a scan cut short now carries on at the next start
 		hlsMgr.StopAllLive()
 		hlsMgr.StopAll()
-		if srv.TV != nil {
-			srv.TV.Close()
-		}
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		srv.StopRemote(sctx)

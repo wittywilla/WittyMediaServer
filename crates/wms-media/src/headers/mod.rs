@@ -22,6 +22,8 @@ mod mkv;
 mod mp3;
 mod mp4;
 
+pub use h264::{H264Picture, h264_picture};
+
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;

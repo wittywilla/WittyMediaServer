@@ -18,6 +18,7 @@ mod flight;
 mod frames;
 pub mod logos;
 mod shared;
+mod slate;
 mod sniff;
 mod stale;
 mod svg;
@@ -40,6 +41,7 @@ pub use frames::{
 pub use shared::{
     MAX_SHARED_SOURCE_PIXELS, SHARED_MAX_WIDTH, foreign_input, shared_copy, shared_copy_from, shared_width,
 };
+pub use slate::{SLATE_SIZE, Slate, render_slate};
 pub use sniff::{PictureKind, is_picture, picture_ext, sniff};
 pub use stale::{ARTWORK_EXTS, FileState, StaleArt, decide_stale_art, find_art, is_local_art, local_artwork};
 pub use svg::{SVG_CSP, SvgError, sanitize_svg, svg_size};

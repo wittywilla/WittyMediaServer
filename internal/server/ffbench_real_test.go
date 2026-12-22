@@ -26,9 +26,7 @@ import (
 	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/auth"
-	"github.com/wittywilla/wittymediaserver/internal/channels"
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
-	"github.com/wittywilla/wittymediaserver/internal/hls"
 	"github.com/wittywilla/wittymediaserver/internal/library"
 	"github.com/wittywilla/wittymediaserver/internal/modules/modtest"
 )
@@ -230,9 +228,6 @@ func benchCases(cfg benchConfig) []benchCase {
 		{name: "audio-transcode", find: probeFind("audio", func(p *ffmpeg.Probe) bool {
 			return p.Video() == nil && len(p.Audio()) > 0 && p.Duration() > 120
 		}), run: playAudio},
-		// A channel copies H.264 as it is (the default), and converts anything else.
-		{name: "live-channel-1080p", find: h264, run: playLive(true)},
-		{name: "live-channel-1080p-converted", find: h264, run: playLive(false)},
 	}
 }
 
@@ -663,56 +658,6 @@ func playAudio(b *bench, src string) benchResult {
 		r.SeekMs = ms(time.Since(t2))
 		resp2.Body.Close()
 	}
-	return r
-}
-
-// playLive runs a channel's live session on a file, as a library channel does, for a while
-// at viewing speed. Its speed is 1 by design, so CPU is what it costs to keep up.
-func playLive(copyOK bool) func(b *bench, src string) benchResult {
-	return func(b *bench, src string) benchResult { return b.live(src, copyOK) }
-}
-
-func (b *bench) live(src string, copyOK bool) benchResult {
-	it := b.fileItem(src, "video")
-	ts := b.ts
-	req := httptest.NewRequest("GET", "/", nil)
-	req = req.WithContext(context.Background())
-	q, h, preset := ts.liveQuality(req)
-	id := fmt.Sprintf("bench-live-%d", time.Now().UnixNano())
-	s := startSampler()
-	defer s.close()
-	t0 := time.Now()
-	ls, err := ts.HLS.EnsureLive(hls.LiveSpec{
-		ID: id, Quality: q, MaxHeight: h, Preset: preset,
-		Feed: func(ctx context.Context, _ time.Time) (*hls.LiveInput, error) {
-			// Every run plays the programme from its start.
-			return ts.itemLiveInput(ctx, &channels.Programme{ItemID: it.ID}, 0, it.RuntimeSec, q, h, copyOK)
-		},
-	})
-	if err != nil {
-		return benchResult{Err: err.Error()}
-	}
-	defer ts.HLS.StopLive(id)
-	r := benchResult{Decision: "live, converted", StartMs: ms(time.Since(t0))}
-	if copyOK {
-		r.Decision = "live, copied"
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	if err := ls.WaitReady(ctx); err != nil {
-		r.Err = err.Error()
-		return r
-	}
-	r.FirstMs = ms(time.Since(t0))
-	t1 := time.Now()
-	for time.Since(t1) < 30*time.Second {
-		ls.Touch()
-		time.Sleep(time.Second)
-	}
-	cpu, peak, n := s.snapshot()
-	wall := time.Since(t0).Seconds()
-	r.Speed = 1
-	r.CPUPerM, r.PeakMB, r.Procs = cpu/wall*60, float64(peak)/(1<<20), n
 	return r
 }
 

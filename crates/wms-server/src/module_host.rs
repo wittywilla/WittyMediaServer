@@ -489,11 +489,12 @@ mod tests {
         limits.time = None;
         core.set_limits(&ada, kim.id, limits).await.unwrap();
         let rating = |system: &str, value: &str| RatingValue { system: system.into(), value: value.into() };
-        let ratings = vec![rating("mpaa", "PG"), rating("mpaa", "R"), rating("us-tv", "unheard of")];
+        let ratings = vec![rating("mpaa", "PG"), rating("mpaa", "R"), rating("us-tv", "unheard of"),
+            rating("us-tv", "TV-14"), rating("age", "10"), rating("age", "14")];
         let asked = RatingsAllowedRequest { person: kim.id.to_string(), ratings: ratings.clone() };
-        assert_eq!(h.ratings_allowed(&asked).await.unwrap().allowed, [true, false, false]);
+        assert_eq!(h.ratings_allowed(&asked).await.unwrap().allowed, [true, false, false, false, true, false]);
         let asked = RatingsAllowedRequest { person: ada.account.id.to_string(), ratings };
-        assert_eq!(h.ratings_allowed(&asked).await.unwrap().allowed, [true, true, true]);
+        assert_eq!(h.ratings_allowed(&asked).await.unwrap().allowed, [true; 6], "no limits");
         let play = |kind| PlayStart { kind, item: None, title: "Blocks".into(), person: kim.id.to_string() };
         let refused = async |kind| h.start_session(&play(kind)).await.unwrap_err().code;
         assert_eq!(refused(PlayStartKind::Video).await, "WM4014", "Kim isn't signed in anywhere");
@@ -648,6 +649,8 @@ mod tests {
         assert_eq!(item.pictures.unwrap().poster.as_deref(), Some(poster.as_str()));
         let got = h.get_picture(&poster, Default::default()).await.unwrap();
         assert_eq!(got.headers()["content-type"], "image/png");
+        let had = [(axum::http::header::IF_NONE_MATCH, got.headers()["etag"].clone())].into_iter().collect();
+        assert_eq!(h.get_picture(&poster, had).await.unwrap_err().status, 304, "the module has it already");
         assert_eq!(axum::body::to_bytes(got.into_body(), 1 << 20).await.unwrap(), png);
         h.delete_item_picture(&tea, "poster").await.unwrap();
         assert_eq!(h.delete_item_picture(&tea, "poster").await.map_err(code).unwrap_err(), "WM4001");

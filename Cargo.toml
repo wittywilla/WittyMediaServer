@@ -42,11 +42,14 @@ wms-config = { path = "crates/wms-config" }
 wms-core = { path = "crates/wms-core" }
 wms-db = { path = "crates/wms-db" }
 wms-diag = { path = "crates/wms-diag" }
+wms-hlsgate = { path = "crates/wms-hlsgate" }
 wms-http = { path = "crates/wms-http" }
 wms-instance = { path = "crates/wms-instance" }
 wms-modules = { path = "crates/wms-modules" }
 wms-settings = { path = "crates/wms-settings" }
+wms-live = { path = "crates/wms-live" }
 wms-log = { path = "crates/wms-log" }
+wms-mpegts = { path = "crates/wms-mpegts" }
 wms-net = { path = "crates/wms-net" }
 wms-notify = { path = "crates/wms-notify" }
 wms-update = { path = "crates/wms-update" }
@@ -104,6 +107,7 @@ hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["http1", "http2", "server", "server-auto", "server-graceful", "service", "tokio"] }
 jsonschema = { version = "0.66", default-features = false }
 pin-project-lite = "0.2"
+percent-encoding = "2"
 mimalloc = { version = "0.1", default-features = false }
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 rustls-platform-verifier = "0.7"
@@ -136,6 +140,7 @@ sysinfo = { version = "0.37", default-features = false, features = ["system", "d
 tempfile = "3"
 thiserror = "2"
 unicode-general-category = "1"
+webpki-roots = "1"
 zeroize = "1"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 jiff = { version = "0.2", default-features = false, features = ["std", "serde", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }

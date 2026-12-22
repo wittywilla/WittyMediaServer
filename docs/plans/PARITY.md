@@ -67,6 +67,7 @@ This page is the index. The rows are on one page per area, listed under "The are
 - [WittyTuner, WittyCouch, WittyCouchHost and WittyRelay](parity/tuner-couch-relay.md)
 - [WittyBluray, WittyDVD, WittyCD, WittyDisc and WittyMediaPlayer](parity/discs-player.md)
 - [TypeScript modules and the module SDK](parity/modules-sdk.md)
+- [Live TV in the apps](parity/client-wittytv.md)
 
 `python3 scripts/rust/parity-counts.py` prints how many rows of each area are done, and every pull request that changes
 a row shows the same table in its `parity-counts` run. The numbers aren't kept on this page: two branches that each

@@ -619,8 +619,8 @@ impl Core {
         self.tell(Change::Task(Box::new(ended.clone())));
         let write = self.inner.db.write(move |tx| {
             tx.execute("DELETE FROM tasks WHERE kind = ?1 AND state = 'failed'", [&ended.kind])?;
-            let sql = "INSERT INTO tasks (kind, title, state, detail, started_at, ended_at)
-                       VALUES (?1, ?2, 'failed', ?3, ?4, ?5)";
+            let sql = "INSERT INTO tasks (kind, title, state, detail, started_at, ended_at, admin_only)
+                       VALUES (?1, ?2, 'failed', ?3, ?4, ?5, 1)";
             tx.execute(sql, params![ended.kind, ended.title, ended.detail, ended.started_at, ended.ended_at])?;
             trim(tx)
         });
@@ -943,22 +943,25 @@ mod tests {
     #[tokio::test]
     async fn work_that_is_only_shown_is_there_while_it_lasts() {
         let (_folder, core) = core().await;
-        let ada = owner(&core).await;
-        let kept = core.start_task(TaskSpec::new("test", "Test"), |_| async { Ok("Done.".into()) }).await.expect("started");
+        let (admin, kid) = people(&core).await;
+        let kept =
+            core.start_task(TaskSpec::new("test", "Test"), |_| async { Ok("Done.".into()) }).await.expect("started");
         ended(&core, kept.id).await;
         let show = |title: &str, percent| Showing { title: title.into(), percent, detail: None };
         core.show_task("module.tv.one", Some(show("Recording", None)));
         core.show_task("module.tv.two", Some(show("Tuning", None)));
         core.show_task("module.tv.one", Some(show("Recording", Some(250))));
-        let all = core.tasks(&ada).await.expect("tasks");
+        let all = core.tasks(&admin).await.expect("tasks");
         assert_eq!(all.iter().map(|t| t.kind.as_str()).collect::<Vec<_>>(), ["module.tv.two", "module.tv.one", "test"]);
         assert_eq!((all[1].percent, all[1].state), (Some(100), TaskState::Running));
-        assert_eq!(core.task(&ada, all[1].id).await.expect("task"), all[1]);
-        assert!(matches!(core.cancel_task(&ada, all[1].id).await, Err(Error::Conflict(_))), "it isn't the core's to stop");
+        assert_eq!(core.task(&admin, all[1].id).await.expect("task"), all[1]);
+        assert!(matches!(core.cancel_task(&admin, all[1].id).await, Err(Error::Conflict(_))), "it isn't the core's to stop");
+        assert!(core.tasks(&kid).await.unwrap_or_default().is_empty(), "what a module does is for administrators");
+        assert!(matches!(core.task(&kid, all[1].id).await, Err(Error::NotFound)));
         core.show_task("module.tv.one", None);
         core.show_task("module.tv.one", None);
-        assert!(matches!(core.task(&ada, all[1].id).await, Err(Error::NotFound)));
-        assert_eq!(core.tasks(&ada).await.expect("tasks").len(), 2);
+        assert!(matches!(core.task(&admin, all[1].id).await, Err(Error::NotFound)));
+        assert_eq!(core.tasks(&admin).await.expect("tasks").len(), 2);
     }
 
     #[tokio::test]
@@ -1266,16 +1269,17 @@ mod tests {
     #[tokio::test]
     async fn shown_work_that_broke_off_is_kept_once_with_why() {
         let (_folder, core) = core().await;
-        let ada = owner(&core).await;
+        let (admin, kid) = people(&core).await;
         let kind = "module.tv.recording";
         core.shown_task_failed(kind, "nothing was shown".into()).await.expect("fine");
-        assert!(core.tasks(&ada).await.expect("tasks").is_empty());
+        assert!(core.tasks(&admin).await.expect("tasks").is_empty());
         for why in ["it crashed", "it crashed again"] {
             core.show_task(kind, Some(Showing { title: "Recording".into(), percent: Some(40), detail: None }));
             core.shown_task_failed(kind, why.into()).await.expect("kept");
         }
-        let all = core.tasks(&ada).await.expect("tasks");
+        let all = core.tasks(&admin).await.expect("tasks");
         assert_eq!(all.len(), 1, "only the last time, and it isn't shown as running");
+        assert!(core.tasks(&kid).await.unwrap_or_default().is_empty(), "it is for administrators");
         let t = &all[0];
         assert_eq!((t.kind.as_str(), t.title.as_str(), t.state), (kind, "Recording", TaskState::Failed));
         assert_eq!(t.detail.as_deref(), Some("it crashed again"));

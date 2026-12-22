@@ -14,6 +14,8 @@ pub(crate) struct Sps {
     pub chroma_format_idc: u32,
     pub bit_depth: u8,
     pub frame_mbs_only: bool,
+    /// Lines of the coded picture, before cropping.
+    pub height: u32,
     pub sar: Option<(u32, u32)>,
     pub primaries: Option<u8>,
     pub transfer: Option<u8>,
@@ -116,9 +118,10 @@ pub(crate) fn parse_sps(nal: &[u8]) -> Option<Sps> {
     }
     r.ue()?; // max_num_ref_frames
     r.u1()?; // gaps
-    r.ue()?;
-    r.ue()?;
+    r.ue()?; // width in macroblocks
+    let map_units = r.ue()?.min(1 << 16) + 1;
     let frame_mbs_only = r.u1()? == 1;
+    let height = map_units * 16 * if frame_mbs_only { 1 } else { 2 };
     if !frame_mbs_only {
         r.u1()?; // mb adaptive
     }
@@ -135,6 +138,7 @@ pub(crate) fn parse_sps(nal: &[u8]) -> Option<Sps> {
         chroma_format_idc: chroma,
         bit_depth: depth as u8,
         frame_mbs_only,
+        height,
         sar: None,
         primaries: None,
         transfer: None,
@@ -189,6 +193,39 @@ pub(crate) fn parse_sps(nal: &[u8]) -> Option<Sps> {
     Some(sps)
 }
 
+/// What a live H.264 picture is, as far as deciding whether it can go to a player unchanged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct H264Picture {
+    /// Every picture is a whole frame.
+    pub progressive: bool,
+    /// Eight bits a sample, 4:2:0: what every player decodes.
+    pub plain: bool,
+    /// Lines of the coded picture (1088 for a picture of 1080).
+    pub height: u32,
+    /// The level, times ten.
+    pub level: u8,
+}
+
+/// Finds the sequence parameter set in the start of an H.264 stream with start codes (as a transport stream carries
+/// it) and says what the picture is. None when there is none that can be read.
+pub fn h264_picture(es: &[u8]) -> Option<H264Picture> {
+    let mut at = 0;
+    while let Some(i) = es.get(at..)?.windows(4).position(|w| w[..3] == [0, 0, 1] && w[3] & 0x1F == 7) {
+        let nal = &es[at + i + 3..];
+        let end = nal.windows(3).position(|w| w == [0, 0, 1] || w == [0, 0, 0]).unwrap_or(nal.len());
+        if let Some(s) = parse_sps(&nal[..end]) {
+            return Some(H264Picture {
+                progressive: s.frame_mbs_only,
+                plain: s.bit_depth == 8 && s.chroma_format_idc == 1,
+                height: s.height,
+                level: s.level_idc,
+            });
+        }
+        at += i + 4;
+    }
+    None
+}
+
 impl Sps {
     /// FFmpeg's name for the profile.
     pub fn profile_name(&self) -> Option<&'static str> {
@@ -237,6 +274,16 @@ mod tests {
         assert_eq!((s.profile_idc, s.level_idc, s.bit_depth, s.chroma_format_idc), (66, 30, 8, 1));
         assert!(s.frame_mbs_only);
         assert_eq!(s.profile_name(), Some("Constrained Baseline"));
+    }
+
+    #[test]
+    fn a_live_picture_is_told_from_its_start() {
+        let mut es = vec![0, 0, 0, 1, 0x09, 0xF0, 0, 0, 0, 1];
+        es.extend([0x67, 0x42, 0xC0, 0x1E, 0xDA, 0x02, 0x80, 0xF6, 0x80]);
+        es.extend([0, 0, 0, 1, 0x68, 0xCE, 0x3C, 0x80]);
+        let p = h264_picture(&es).unwrap();
+        assert_eq!(p, H264Picture { progressive: true, plain: true, height: 480, level: 30 });
+        assert!(h264_picture(&es[..9]).is_none() && h264_picture(&[]).is_none());
     }
 
     #[test]

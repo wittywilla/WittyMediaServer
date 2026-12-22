@@ -30,7 +30,7 @@ use witty_api::{
         PlayStart, PlayingNow, Progress, PutStoreParams, RatingsAllowed, RatingsAllowedRequest, ReadItemFileParams,
         ReadScanFileParams, RouteTicket, Secret, ServerInfo, Settings, SettingsPut, StatsCatalog, StatsDrives,
         StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TicketRequest, Token, Tools,
-        TranscodeRequest, TranscodeStream, Users, WakePut,
+        TranscodeLimits, TranscodeRequest, TranscodeStream, Users, WakePut,
     },
 };
 use witty_hostkit::token::{self, Claims};
@@ -372,6 +372,10 @@ impl HostApi for Api {
 
     async fn end_transcode(&self, c: Call, session: String) -> Result<(), Problem> {
         self.inner()?.end_transcode(&c, &session).await
+    }
+
+    async fn change_transcode(&self, c: Call, session: String, b: TranscodeLimits) -> Result<(), Problem> {
+        self.inner()?.change_transcode(&c, &session, &b)
     }
 
     async fn get_feature(&self, c: Call, name: String) -> Result<Feature, Problem> {

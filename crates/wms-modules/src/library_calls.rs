@@ -225,6 +225,15 @@ fn picture_type(b: &[u8]) -> Option<(&'static str, &'static str)> {
     }
 }
 
+/// The types of picture the library may hold itself, which a module can't give.
+fn other_picture(b: &[u8]) -> Option<&'static str> {
+    match b {
+        [b'G', b'I', b'F', b'8', ..] => Some("image/gif"),
+        [_, _, _, _, b'f', b't', b'y', b'p', b'a', b'v', b'i', b'f' | b's', ..] => Some("image/avif"),
+        _ => None,
+    }
+}
+
 fn check_picture_kind(kind: &str) -> Result<(), Problem> {
     if PICTURES.contains(&kind) {
         Ok(())
@@ -622,18 +631,32 @@ impl Inner {
         Ok(())
     }
 
-    /// `getPicture`: of an item the person may see.
-    pub(crate) async fn get_picture(&self, c: &Call, headers: &HeaderMap, id: &str) -> Result<Response, Problem> {
+    /// The file of a picture, by its id: of an item the person may see.
+    pub(crate) async fn picture_file(&self, c: &Call, id: &str) -> Result<PathBuf, Problem> {
         let none = || missing("picture", id);
         let (item, kind) = id.rsplit_once('-').filter(|(_, k)| PICTURES.contains(k)).ok_or_else(none)?;
         self.found(c, item).await.map_err(|e| if e.status == 404 { none() } else { e })?;
-        let path = self.catalogue()?.picture(item.to_owned(), kind.to_owned()).await?.ok_or_else(none)?;
+        self.catalogue()?.picture(item.to_owned(), kind.to_owned()).await?.ok_or_else(none)
+    }
+
+    /// `getPicture`: of an item the person may see. A module that names the one it has isn't sent it again.
+    pub(crate) async fn get_picture(&self, c: &Call, headers: &HeaderMap, id: &str) -> Result<Response, Problem> {
+        let none = || missing("picture", id);
+        let path = self.picture_file(c, id).await?;
         let mut head = Vec::with_capacity(16);
-        if let Ok(f) = tokio::fs::File::open(&path).await {
-            f.take(16).read_to_end(&mut head).await.map_err(|_| none())?;
+        let file = tokio::fs::File::open(&path).await.map_err(|_| none())?;
+        let about = file.metadata().await.map_err(|_| none())?;
+        file.take(16).read_to_end(&mut head).await.map_err(|_| none())?;
+        let media_type = picture_type(&head).map(|p| p.0).or_else(|| other_picture(&head)).ok_or_else(none)?;
+        let changed = about.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+        let tag = format!("\"{:x}-{:x}\"", about.len(), changed.map_or(0, |d| d.as_millis()));
+        if headers.get(header::IF_NONE_MATCH).is_some_and(|v| v.as_bytes() == tag.as_bytes()) {
+            return Ok((StatusCode::NOT_MODIFIED, [(header::ETAG, tag)]).into_response());
         }
-        let (media_type, _) = picture_type(&head).ok_or_else(none)?;
         let mut answer = send_file(&path, 0, None, headers).await?;
+        if let Ok(tag) = tag.parse() {
+            answer.headers_mut().insert(header::ETAG, tag);
+        }
         answer.headers_mut().insert(header::CONTENT_TYPE, header::HeaderValue::from_static(media_type));
         Ok(answer)
     }

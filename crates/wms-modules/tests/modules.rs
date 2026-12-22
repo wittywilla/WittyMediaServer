@@ -25,15 +25,15 @@ use witty::{
 };
 use witty_api::{
     host::{
-        EmitEvent, GetItemParams, HostClient, Item, ItemDetail, ItemFile, ListStoreParams, Notification,
-        PersonSettings, PlayoutEntry, Progress, PutStoreParams, ReadScanFileParams, SettingsPut, StorePut,
-        TranscodeRequest,
+        EmitEvent, FeatureSource, GetItemParams, HostClient, Item, ItemDetail, ItemFile, ListStoreParams, LiveWindow,
+        Notification, PersonSettings, PlayoutEntry, Progress, PutStoreParams, ReadScanFileParams, SettingsPut, Slate, SlateNext, StorePut, StreamSource,
+        TranscodeLimits, TranscodeOutput, TranscodeOutputFormat, TranscodeRequest,
     },
     module::{Event, JobRun, Person},
 };
 use wms_modules::{
-    Actor, CheckResult, Error, Folders, Found, Identified, Identify, ItemChange, JobRunWhy, Library, Modules, Place,
-    ScanClaims, ScannedBy, Served, Transcoding, Unidentified, Watcher,
+    Actor, Answer, CheckResult, Error, Folders, Found, Identified, Identify, ItemChange, JobRunWhy, Library, Modules,
+    Place, ScanClaims, ScannedBy, Served, Transcoding, Unidentified, Watcher,
 };
 
 /// Not a test: the module. Without the variable it does nothing. Every module of these tests runs it.
@@ -67,7 +67,13 @@ async fn child() {
         Err(Problem::mismatch("never told to go"))
     }
     let m = Module::new()
-        .routes(Router::new().route("/hello", get(hello)).route("/who", get(who)).route("/admin", post(|| async {})))
+        .routes(
+            Router::new()
+                .route("/hello", get(hello))
+                .route("/who", get(who))
+                .route("/admin", post(|| async {}))
+                .route("/tune/{channel}", get(tune)),
+        )
         .event("settings.changed", record)
         .event("echo.said", record)
         .event("user.deleted", record)
@@ -84,6 +90,20 @@ async fn child() {
         .feature("disc.playback", "titles", disc_titles)
         .feature("disc.playback", "media", disc_media);
     let _ = m.run().await;
+}
+
+/// A tuner module's stream of a channel: `<channel>.ts` of its data folder, after which it says nothing more. One it has
+/// no file of is encrypted.
+async fn tune(axum::extract::Path(channel): axum::extract::Path<String>) -> axum::response::Response {
+    let file = Path::new(&std::env::var(witty_api::wire::env::DATA).unwrap()).join(format!("{channel}.ts"));
+    let Ok(bytes) = std::fs::read(file) else {
+        return axum::response::IntoResponse::into_response(axum::http::StatusCode::FORBIDDEN);
+    };
+    let rest = futures_util::StreamExt::chain(
+        futures_util::stream::iter([Ok::<_, std::io::Error>(axum::body::Bytes::from(bytes))]),
+        futures_util::stream::pending(),
+    );
+    axum::response::Response::new(Body::from_stream(rest))
 }
 
 /// Takes roms, never answers about one, stops on another, and has a problem with a third.
@@ -469,11 +489,7 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
 struct Shelf(BTreeMap<String, Found>);
 
 impl Library for Shelf {
-    fn item<'a>(
-        &'a self,
-        id: &'a str,
-        _: Option<&'a Person>,
-    ) -> std::pin::Pin<Box<dyn Future<Output = Result<Option<Found>, witty_api::Problem>> + Send + 'a>> {
+    fn item<'a>(&'a self, id: &'a str, _: Option<&'a Person>) -> Answer<'a, Option<Found>> {
         Box::pin(async move { Ok(self.0.get(id).cloned()) })
     }
 }
@@ -611,7 +627,7 @@ async fn a_disc_modules_refusals_reach_the_module_that_asked() {
         playout: [entry(DISC, Some(3), None, None).playout, entry(DISC, Some(3), None, None).playout].concat(),
         ..Default::default()
     };
-    assert_eq!(code(tv.transcode(&two).await), "WM3001");
+    assert_eq!(code(tv.transcode(&two).await), "WM3001", "no FFmpeg was given");
     assert_eq!(times(&disc, "media").await, 3);
     m.stop().await;
 }
@@ -784,6 +800,252 @@ async fn a_stream_plays_only_for_the_session_it_was_made_for() {
     let s = tv.transcode(&clip).await.unwrap().session.unwrap();
     assert!(matches!(m.transcode_file(&s, "index.m3u8", Watcher::Host).await, Ok(Served::Playlist(_))));
     assert_eq!(m.transcode_file(&s, "index.m3u8", ada_here).await.unwrap_err().status, 404);
+    m.stop().await;
+}
+
+/// FFmpeg run with these arguments, writing `file`.
+fn make(tools: &wms_media::Tools, args: &str, file: &Path) {
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let out = std::process::Command::new(&tools.ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
+        .args(args.split(' '))
+        .arg(file)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+}
+
+const BROADCAST: &str = "-f lavfi -i testsrc=size=320x180:rate=25:duration=12 -f lavfi -i anullsrc=r=48000 -shortest \
+                         -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 25 -bf 0 -c:a aac -f mpegts";
+
+/// Modules with `tv`, which plays live things, and `tuner`, which provides `example.tuner` with one channel, 7.
+async fn live(dir: &Path, tools: &wms_media::Tools) -> (Modules, HostClient) {
+    let (_, m) = open(dir).await;
+    let contract = json!({"$schema": "https://schemas.wittymediaserver.com/module/7/feature.json",
+        "name": "example.tuner", "title": "Tuner", "version": "1.0.0", "calls": [
+        {"name": "titles", "request": {"type": "object"}, "response": {"type": "object"},
+            "examples": [{"request": {}, "problem": {"status": 404}}]}]});
+    let routes = json!({"openapi": "3.1.0", "info": {"title": "T", "version": "1"}, "paths": {"/tune/{channel}": {"get": {
+        "operationId": "tune", "x-witty-auth": "host", "responses": {"200": {"description": "The stream."}},
+        "parameters": [{"name": "channel", "in": "path", "required": true, "schema": {"type": "string"}}]}}}});
+    let provides = json!({"provides": [{"name": "example.tuner", "version": "1.0.0", "contract": "tuner.json"}]});
+    let tuner = manifest("tuner", &[("features.provide", false), ("data", false)], provides);
+    m.install(&package(dir, &tuner, &[("tuner.json", contract), ("api.json", routes)]), &Actor::default()).await.unwrap();
+    m.set("tuner", true, vec!["features.provide".into(), "data".into()], &Actor::default()).await.unwrap();
+
+    let caps =
+        ["transcode", "library.read", "data", "store", "features.use", "files.write", "network", "network.listen.lan"];
+    let mut tv = manifest(
+        "tv",
+        &caps.map(|c| (c, false)),
+        json!({"events": {"subscribe": [{"type": "transcode.ended", "wake": true}]}, "settings": "settings.json",
+            "uses": [{"name": "example.tuner", "range": "^1.0.0"}]}),
+    );
+    for p in tv["permissions"].as_array_mut().unwrap().iter_mut().filter(|p| p["capability"] == "network") {
+        p["hosts"] = json!(["tv.example.com", "*.cdn.example.net"]);
+    }
+    let settings = json!({"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "properties": {
+        "dvr": {"type": "string", "title": "Recordings", "format": "folder", "x-witty-access": "write"}}});
+    m.install(&package(dir, &tv, &[("settings.json", settings)]), &Actor::default()).await.unwrap();
+    m.set("tv", true, caps.iter().map(|c| (*c).into()).collect(), &Actor::default()).await.unwrap();
+
+    make(tools, BROADCAST, &dir.join("data/module-data/tuner/7.ts"));
+    let film = dir.join("media/film.mkv");
+    picture(tools, &film, 6, &[]);
+    let shelf = [found("film-1", None, &film, "film.mkv")];
+    m.set_library(std::sync::Arc::new(Shelf(shelf.into_iter().map(|f| (f.item.id.clone(), f)).collect()))).unwrap();
+    let mut cfg = wms_play::hls::Config::new(tools.ffmpeg.clone(), dir.join("transcode"));
+    cfg.max_transcodes = 2;
+    m.set_transcoding(Transcoding { tools: tools.clone(), sessions: wms_play::hls::Sessions::new(cfg) }).unwrap();
+    let tv = m.host_client("tv", None).unwrap();
+    (m, tv)
+}
+
+fn tuned(route: &str) -> TranscodeRequest {
+    TranscodeRequest {
+        feature: Some(FeatureSource { name: "example.tuner".into(), route: route.into() }),
+        live: Some(LiveWindow { window: 600.0, ..Default::default() }),
+        ..Default::default()
+    }
+}
+
+/// The playlist of a live stream, once it holds `text`.
+async fn listed(m: &Modules, id: &str, who: Watcher, text: &str) -> String {
+    until(text, || async {
+        match m.transcode_file(id, "index.m3u8", who).await {
+            Ok(Served::Playlist(p)) if p.contains(text) => Some(p),
+            _ => None,
+        }
+    })
+    .await
+}
+
+/// The reason each session ended, as `tv` heard it.
+async fn why(tv: &HostClient, id: &str) -> String {
+    until("transcode.ended", || async {
+        let all = heard(tv, "transcode.ended").await;
+        all.iter().find(|e| e["session"] == id).map(|e| e["reason"].as_str().unwrap().to_owned())
+    })
+    .await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_channel_plays_slates_and_films_by_the_clock() {
+    let Some(tools) = tools().await else {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (m, tv) = live(dir.path(), &tools).await;
+    let slate = |text: &str| PlayoutEntry {
+        slate: Some(Slate {
+            text: Some(text.into()),
+            next: Some(SlateNext {
+                title: "A test pattern".into(),
+                at: Some(jiff::Timestamp::now()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        seconds: Some(2.0),
+        ..Default::default()
+    };
+    let film = |item: &str| entry(item, None, Some(1.0), Some(3.0)).playout.remove(0);
+    let ask = TranscodeRequest {
+        // The third isn't there: it stays dark, and the channel goes on.
+        playout: vec![slate("Up next"), film("film-1"), film("nope"), slate("Bye")],
+        live: Some(LiveWindow { window: 600.0, ..Default::default() }),
+        ..Default::default()
+    };
+    let id = tv.transcode(&ask).await.unwrap().session.unwrap();
+    let list = listed(&m, &id, Watcher::Host, "#EXT-X-ENDLIST").await;
+    let long: f64 =
+        list.lines().filter_map(|l| l.strip_prefix("#EXTINF:")?.trim_end_matches(',').parse::<f64>().ok()).sum();
+    assert!((7.0..9.5).contains(&long), "{long}\n{list}");
+    let first = list.lines().find(|l| l.ends_with(".m4s")).unwrap();
+    assert!(matches!(m.transcode_file(&id, first, Watcher::Host).await, Ok(Served::File(f)) if f.is_file()));
+    assert_eq!(m.transcode_file(&id, "../x.m4s", Watcher::Host).await.unwrap_err().status, 404);
+    let work = m.transcode_file(&id, "work.json", Watcher::Host).await.unwrap();
+    assert!(matches!(&work, Served::Work(w) if w.encoder.contains("264") && !w.running), "{work:?}");
+    assert_eq!(why(&tv, &id).await, "done");
+
+    for (wrong, want) in [
+        (PlayoutEntry::default(), "WM3002"),
+        (PlayoutEntry { seconds: None, ..slate("x") }, "WM3002"),
+        (
+            PlayoutEntry { slate: Some(Slate { image: Some("../x.png".into()), ..Default::default() }), ..slate("x") },
+            "WM4010",
+        ),
+    ] {
+        let ask = TranscodeRequest { playout: vec![film("film-1"), wrong], ..Default::default() };
+        assert_eq!(code(tv.transcode(&ask).await), want, "{ask:?}");
+    }
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tuners_channel_is_shared_changed_and_ended() {
+    let Some(tools) = tools().await else {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (m, tv) = live(dir.path(), &tools).await;
+    let person = |id: &str, name: &str| Person { id: id.into(), name: name.into(), ..Default::default() };
+    let ada = m.host_client_in("tv", person("1", "Ada"), 7).unwrap();
+    let ben = m.host_client_in("tv", person("2", "Ben"), 8).unwrap();
+    let (ada_here, ben_here) =
+        (Watcher::Session { account: 1, session: 7 }, Watcher::Session { account: 2, session: 8 });
+
+    let id = ada.transcode(&tuned("/tune/7")).await.unwrap().session.unwrap();
+    listed(&m, &id, ada_here, ".m4s").await;
+    assert_eq!(m.transcode_file(&id, "index.m3u8", ben_here).await.unwrap_err().status, 404, "Ben didn't tune in yet");
+    let limits = TranscodeLimits { max_height: Some(144), max_kbps: None };
+    ben.change_transcode(&id, &limits).await.unwrap();
+    listed(&m, &id, ben_here, ".m4s").await;
+    m.session_ended(7).await;
+    assert_eq!(m.transcode_file(&id, "index.m3u8", ada_here).await.unwrap_err().status, 404, "Ada signed out");
+    listed(&m, &id, ben_here, ".m4s").await;
+    tv.end_transcode(&id).await.unwrap();
+    assert_eq!(why(&tv, &id).await, "stopped");
+    assert_eq!(code(ben.change_transcode(&id, &limits).await), "WM4001");
+    assert_eq!(code(ben.change_transcode(&id, &TranscodeLimits::default()).await), "WM3002");
+
+    let shut = tv.transcode(&tuned("/tune/9")).await.unwrap().session.unwrap();
+    assert_eq!(why(&tv, &shut).await, "encrypted");
+
+    let mut other = tuned("/tune/7");
+    other.feature.as_mut().unwrap().name = "example.other".into();
+    assert_eq!(code(tv.transcode(&other).await), "WM2003", "not in uses");
+    assert_eq!(code(tv.transcode(&tuned("/nope")).await), "WM4001");
+    for bad in ["tune/7", "/tune/../7", "/tune/%2e%2E/7", "/tune/7?x=1"] {
+        assert_eq!(code(tv.transcode(&tuned(bad)).await), "WM3002", "{bad}");
+    }
+    let net = |url: &str| TranscodeRequest { stream: Some(StreamSource { url: url.into() }), ..Default::default() };
+    for bad in ["https://other.example.org/a", "https://cdn.example.net/a", "https://a:b@tv.example.com/a"] {
+        assert_eq!(code(tv.transcode(&net(bad)).await), "WM4011", "{bad}");
+    }
+    assert_eq!(code(tv.transcode(&net("ftp://tv.example.com/a")).await), "WM3002");
+    assert_eq!(code(tv.transcode(&net("http://127.0.0.1:1/a.ts")).await), "WM3005", "allowed, but nobody is there");
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_recording_goes_to_the_picked_folder_and_goes_on() {
+    let Some(tools) = tools().await else {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (m, tv) = live(dir.path(), &tools).await;
+    let ask = |to: &str, append: bool| TranscodeRequest {
+        live: None,
+        output: Some(TranscodeOutput {
+            format: TranscodeOutputFormat::Mpegts,
+            to: Some(to.into()),
+            append: Some(append),
+            ..Default::default()
+        }),
+        ..tuned("/tune/7")
+    };
+    let size = |f: &Path| std::fs::metadata(f).map_or(0, |f| f.len());
+    let sent = size(&dir.path().join("data/module-data/tuner/7.ts"));
+    let grown = |f: std::path::PathBuf, to: u64| async move {
+        until("the recording", || async { (size(&f) >= to).then_some(()) }).await;
+    };
+
+    // With no folder picked it goes to the module's own.
+    let own = dir.path().join("data/module-data/tv/news.ts");
+    let id = tv.transcode(&ask("folder:dvr/news.ts", false)).await.unwrap().session.unwrap();
+    grown(own.clone(), sent / 2).await;
+    tv.end_transcode(&id).await.unwrap();
+    assert_eq!(why(&tv, &id).await, "stopped");
+    let first = size(&own);
+
+    let picked = dir.path().join("recordings");
+    let values = BTreeMap::from([("dvr".to_owned(), json!(picked.to_string_lossy()))]);
+    tv.put_settings(&SettingsPut { values }).await.unwrap();
+    assert_eq!(code(tv.transcode(&ask("folder:dvr/a/news.ts", true)).await), "WM4001", "nothing to go on with");
+    let id = tv.transcode(&ask("folder:dvr/a/news.ts", false)).await.unwrap().session.unwrap();
+    let file = picked.join("a/news.ts");
+    grown(file.clone(), sent / 2).await;
+    tv.end_transcode(&id).await.unwrap();
+    let before = size(&file);
+    assert_eq!(code(tv.transcode(&ask("folder:dvr/a/news.ts", false)).await), "WM4002", "never written over");
+    let id = tv.transcode(&ask("folder:dvr/a/news.ts", true)).await.unwrap().session.unwrap();
+    grown(file.clone(), before + sent / 2).await;
+    tv.end_transcode(&id).await.unwrap();
+    assert_eq!(size(&own), first, "the other is left alone");
+
+    for (to, append, want) in [
+        ("folder:dvr/../x.ts", false, "WM4010"),
+        ("folder:other/x.ts", false, "WM3002"),
+        ("data:/etc/x.ts", false, "WM4010"),
+        ("stream", false, "WM3002"),
+        ("data:x.ts", true, "WM3002"),
+    ] {
+        assert_eq!(code(tv.transcode(&ask(to, append)).await), want, "{to}");
+    }
     m.stop().await;
 }
 

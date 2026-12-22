@@ -7,9 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/url"
 	"strconv"
-	"strings"
 
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
 	"github.com/wittywilla/wittymediaserver/internal/hls"
@@ -99,17 +97,6 @@ func (s *Server) viewerChoice(r *http.Request) playback.Choice {
 // streamChoice is the choice held to the limits: what streams are made to.
 func (s *Server) streamChoice(r *http.Request) playback.Choice {
 	return s.viewerChoice(r).Within(s.viewerLimits(r)...)
-}
-
-// streamTag names a choice in the IDs of shared streams (a channel, a disc), so viewers who
-// chose differently get streams of their own and viewers who chose alike share one. "" for
-// none, the stream everyone else gets.
-func (s *Server) streamTag(r *http.Request) string {
-	c := s.streamChoice(r)
-	if !c.Set || (c.MaxHeight == 0 && c.MaxKbps == 0 && c.AudioKbps == 0) {
-		return ""
-	}
-	return "-q" + c.String() // letters, digits and dashes, as stream IDs allow
 }
 
 // qualityView is what a player's quality menu needs: the sizes it may offer, what is
@@ -244,46 +231,6 @@ func (s *Server) handlePutStreamLimits(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, in)
 }
 
-// liveURL is the address of a live stream for its tune answer: with the viewer's choice in
-// it when the stream was made to that choice, as a player fetches the playlist and its
-// segments without the header.
-func (s *Server) liveURL(r *http.Request, ls *hls.LiveSession, path string) string {
-	tag := s.streamTag(r)
-	if tag == "" || ls == nil || !strings.HasSuffix(ls.Spec.ID, tag) {
-		return path
-	}
-	return path + "?quality=" + url.QueryEscape(s.viewerChoice(r).String())
-}
-
-// liveLookup finds the live stream a request is for: the one made to the viewer's choice,
-// or, for a tuner that couldn't open the channel twice, the one everyone shares.
-func (s *Server) liveLookup(r *http.Request, kind, key string) *hls.LiveSession {
-	tag := s.streamTag(r)
-	if ls := s.HLS.GetLive(key + tag); ls != nil || tag == "" || kind != "tun" {
-		return ls
-	}
-	return s.HLS.GetLive(key)
-}
-
-// liveSuffix is what a live playlist's segment addresses keep of its own: the token of a
-// player that can't set headers (a TV's own player), and the viewer's choice.
-func liveSuffix(r *http.Request) string {
-	v := url.Values{}
-	for _, k := range []string{"st", "token"} {
-		if t := r.URL.Query().Get(k); t != "" {
-			v.Set(k, t)
-			break
-		}
-	}
-	if c := playback.ParseChoice(r.URL.Query().Get("quality")); c.Set {
-		v.Set("quality", c.String())
-	}
-	if len(v) == 0 {
-		return ""
-	}
-	return "?" + v.Encode()
-}
-
 // GET /api/hls/{id}/work: what is converting the stream now (hls.Work), for the player's stream
 // information: the graphics chip or the processor, and which encoder.
 func (s *Server) handleHLSWork(w http.ResponseWriter, r *http.Request) {
@@ -331,21 +278,4 @@ func (s *Server) handleHLSRate(w http.ResponseWriter, r *http.Request) {
 	}
 	sess.SetRate(b.Rate)
 	writeJSON(w, 200, sess.Pace())
-}
-
-// GET /api/tv/{key}/live/work?quality=: the same for the live stream this viewer watches.
-func (s *Server) handleLiveWork(w http.ResponseWriter, r *http.Request) {
-	key := r.PathValue("key")
-	kind, id, ok := parseKey(key)
-	if !ok || !s.canWatchLive(r, kind, id) {
-		writeErr(w, 404, "channel not found")
-		return
-	}
-	ls := s.liveLookup(r, kind, key)
-	if ls == nil {
-		writeErr(w, 404, "no such stream")
-		return
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, ls.Work())
 }

@@ -107,15 +107,6 @@ func (s *Server) handleModuleStepSkip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if in.Module == tunerModule && in.Step == wittyTVLookStep {
-		// The server's own question about WittyTuner, not a step the module declares.
-		if err := s.wittyTVLookAnswered(ctx); err != nil {
-			writeErr(w, 500, err.Error())
-			return
-		}
-		w.WriteHeader(204)
-		return
-	}
 	version, found := s.moduleStepVersion(in.Module, in.Step)
 	if !found {
 		writeErr(w, 404, "no module in use has that setup step")

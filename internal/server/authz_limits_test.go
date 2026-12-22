@@ -6,7 +6,6 @@ package server
 import (
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,33 +85,5 @@ func TestSmallThingsFollowTheLimits(t *testing.T) {
 	}
 	if w := ts.do(t, "GET", "/api/me/review?year=2026", kid, nil); w.Code != 200 || strings.Contains(w.Body.String(), "Hidden") {
 		t.Errorf("%d %s", w.Code, w.Body)
-	}
-}
-
-// A channel's logo is for whoever may see the channel.
-func TestChannelLogoFollowsWhoMaySeeIt(t *testing.T) {
-	h, admin, kid, s := tvServer(t)
-	w := tvCall(h, "POST", "/api/channels", admin, `{"name":"Grown-ups","number":"5","visibility":{"mode":"adults"}}`)
-	var c struct {
-		ID int64 `json:"id"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &c); err != nil || c.ID == 0 {
-		t.Fatalf("%d %s", w.Code, w.Body)
-	}
-	dir := s.channelLogoDir()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for format := range logoTypes {
-		if err := os.WriteFile(channelLogoPath(dir, c.ID, format), logoPicture(t), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		break
-	}
-	if got := tvCall(h, "GET", fmt.Sprintf("/api/channels/%d/logo", c.ID), admin, ""); got.Code != http.StatusOK {
-		t.Fatalf("an administrator: %d %s", got.Code, got.Body)
-	}
-	if got := tvCall(h, "GET", fmt.Sprintf("/api/channels/%d/logo", c.ID), kid, ""); got.Code != 404 {
-		t.Errorf("someone who can't see the channel: %d", got.Code)
 	}
 }

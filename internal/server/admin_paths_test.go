@@ -7,11 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/wittywilla/wittymediaserver/internal/livetv"
 )
 
 var fromTheHomeNetwork = []string{"RemoteAddr", "192.168.1.20:1", "Host", "192.168.1.5:9797"}
@@ -30,7 +27,6 @@ func TestAdminPathsRefuseOtherMachines(t *testing.T) {
 			{"certificate", "PUT", "/api/remote", map[string]any{"httpsMode": "cert", "certFile": share, "keyFile": "/a/key.pem"}},
 			{"key", "PUT", "/api/remote", map[string]any{"httpsMode": "cert", "certFile": "/a/cert.pem", "keyFile": share}},
 			{"log folder", "PUT", "/api/logs", map[string]any{"dir": share}},
-			{"recordings", "PUT", "/api/tv/settings", map[string]any{"dvrFolder": share}},
 			{"browser", "GET", "/api/fs?path=" + strings.ReplaceAll(strings.ReplaceAll(share, `\`, "%5C"), "?", "%3F"), nil},
 		} {
 			w := ts.do(t, c.method, c.path, tok, c.body, fromTheHomeNetwork...)
@@ -101,19 +97,5 @@ func TestNetworkPathsWhenTheOwnerSaysSo(t *testing.T) {
 	}
 	if err := ts.checkAdminPaths(r, []string{share}, nil); err == nil {
 		t.Error("a new share")
-	}
-}
-
-// A stream's address can hold a login, and what a connection answered says what's on the network.
-// Neither is for the page.
-func TestTunerErrorsHoldNoAddress(t *testing.T) {
-	ts := newTestServer(t)
-	_, adult := ts.user(t, "viewer", "adult", false, "")
-	const secret = "USERNAME/PASSWORD"
-	c := tunerChannel(t, livetv.Channel{Number: "1", Name: "One", Enabled: true}, "http://127.0.0.1:1/live/"+secret+"/1.ts")
-	key := "tun-" + strconv.FormatInt(c.ID, 10)
-	w := ts.do(t, "GET", "/api/tv/"+key+"/tune", adult, nil)
-	if w.Code < 400 || strings.Contains(w.Body.String(), "PASSWORD") || strings.Contains(w.Body.String(), "127.0.0.1") || strings.Contains(w.Body.String(), "refused") {
-		t.Errorf("%d %s", w.Code, w.Body)
 	}
 }

@@ -99,12 +99,14 @@ pub enum Origin {
     Playout(Arc<dyn Pieces>),
     /// An MPEG transport stream.
     Transport(Arc<dyn Open>),
-    /// An HLS playlist, read through the gate.
+    /// An HLS playlist, read through the gate; or a DASH manifest at home, which FFmpeg reads by itself.
     Playlist {
         /// Its address.
         url: Url,
         /// Whether it may lead to the home network.
         home: bool,
+        /// It is a DASH manifest.
+        dash: bool,
     },
 }
 
@@ -149,11 +151,21 @@ impl Open for NetStream {
     }
 }
 
-/// Looks at what an address answers with and says how to play it: an HLS playlist through the gate, or a transport
-/// stream. `home` lets it lead to the home network; otherwise it stays on the internet.
+/// The largest DASH manifest that is read, bytes.
+const MOST_MANIFEST: usize = 4 << 20;
+
+/// Whether an answer begins as a DASH manifest does.
+fn looks_like_dash(head: &[u8]) -> bool {
+    String::from_utf8_lossy(head).contains("<MPD")
+}
+
+/// Looks at what an address answers with and says how to play it: an HLS playlist through the gate, a transport stream,
+/// or a DASH manifest. `home` lets it lead to the home network; otherwise it stays on the internet, where a DASH
+/// manifest isn't taken: it names addresses of its own, and FFmpeg goes to them past the gate (BIM-143).
 ///
 /// # Errors
-/// [`End::Unreachable`] when it doesn't answer, [`End::Refused`] when it is neither.
+/// [`End::Unreachable`] when it doesn't answer, [`End::Encrypted`] when it is a protected manifest, [`End::Refused`]
+/// when it is none of these.
 pub async fn open_address(url: Url, home: bool) -> Result<Origin, End> {
     if !matches!(url.scheme(), "http" | "https") {
         return Err(End::Refused);
@@ -169,23 +181,42 @@ pub async fn open_address(url: Url, home: bool) -> Result<Origin, End> {
                 Some(Err(_)) | None => break,
             }
         }
+        // All of a manifest, which says further on whether it is protected.
+        while home && looks_like_dash(&head) && head.len() < MOST_MANIFEST {
+            match body.frame().await {
+                Some(Ok(f)) => head.extend(f.into_data().unwrap_or_default()),
+                Some(Err(_)) | None => break,
+            }
+        }
         Ok::<_, End>(head)
     };
     let head = tokio::time::timeout(FIRST_BYTES, read).await.map_err(|_| End::Unreachable)??;
     if looks_like_hls(&head) {
-        return Ok(Origin::Playlist { url: net.url, home });
+        return Ok(Origin::Playlist { url: net.url, home, dash: false });
+    }
+    if looks_like_dash(&head) {
+        return match (home, String::from_utf8_lossy(&head).contains("ContentProtection")) {
+            (false, _) => Err(End::Refused),
+            (true, true) => Err(End::Encrypted),
+            (true, false) => Ok(Origin::Playlist { url: net.url, home, dash: true }),
+        };
     }
     let packets = (0..188).any(|o| [0, 188, 376].iter().all(|n| head.get(o + n) == Some(&0x47)));
     if packets { Ok(Origin::Transport(Arc::new(net))) } else { Err(End::Refused) }
 }
 
 /// Puts a gate in front of an HLS playlist: the gate, FFmpeg's options to read through it, and what tells when it
-/// refuses the stream.
+/// refuses the stream. A DASH manifest goes without a gate, over the web only.
 pub(crate) async fn gated(
     address: &str,
     home: bool,
-) -> Result<(HlsGate, Vec<String>, watch::Sender<Option<End>>), End> {
+    dash: bool,
+) -> Result<(Option<HlsGate>, Vec<String>, watch::Sender<Option<End>>), End> {
     let refused = watch::Sender::new(None);
+    if dash {
+        let input = ["-protocol_whitelist", "http,https,tcp,tls,crypto", "-f", "dash", "-i", address];
+        return Ok((None, input.map(String::from).to_vec(), refused));
+    }
     let tell = refused.clone();
     let options = GateOptions::new(home, move |why| {
         let encrypted = why == SCRAMBLED_REASON || why.contains("encrypted") || why.contains("DRM");
@@ -194,5 +225,16 @@ pub(crate) async fn gated(
     let input = ["-protocol_whitelist", "http,tcp", "-allowed_extensions", "ALL", "-i", address].map(String::from);
     let gate = HlsGate::start(address, &input, options).await.map_err(|_| End::Unreachable)?;
     let input = gate.args(&input);
-    Ok((gate, input, refused))
+    Ok((Some(gate), input, refused))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_manifest_is_told_by_how_it_begins() {
+        assert!(looks_like_dash(b"<?xml version=\"1.0\"?>\n<MPD type=\"dynamic\">"));
+        assert!(!looks_like_dash(b"#EXTM3U\n") && !looks_like_dash(b"<html>"));
+    }
 }

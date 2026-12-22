@@ -415,3 +415,36 @@ async fn an_address_is_played_by_what_it_answers() {
     let to = RecordTo { path: dir.path().join("locked.ts"), append: false };
     assert_eq!(record(&t, open("/locked.m3u8").await.unwrap(), &to, stop).await, End::Encrypted);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dash_manifest_is_played_at_home_alone() {
+    let Some(t) = tools().await else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let made = dir.path().join("dash");
+    std::fs::create_dir(&made).unwrap();
+    let src = "-f lavfi -i testsrc=s=320x180:r=25:d=8 -f lavfi -i sine=d=8";
+    make(&t, &format!("{src} {H264} -c:a aac -f dash"), &made.join("m.mpd")).await;
+    let mut files: Vec<(String, Vec<u8>)> = std::fs::read_dir(&made)
+        .unwrap()
+        .map(|f| f.unwrap())
+        .map(|f| (format!("/{}", f.file_name().to_string_lossy()), std::fs::read(f.path()).unwrap()))
+        .collect();
+    let plain = files.iter().find(|(p, _)| p == "/m.mpd").map(|(_, b)| String::from_utf8(b.clone()).unwrap()).unwrap();
+    let held = plain.replacen("<Representation", "<ContentProtection schemeIdUri=\"x\"/><Representation", 1);
+    files.push(("/held.mpd".into(), held.into_bytes()));
+    let at = site(Arc::new(Mutex::new(files))).await;
+    let open = async |path: &str| open_address(format!("{at}{path}").parse().unwrap(), true).await;
+    assert!(matches!(open("/held.mpd").await, Err(End::Encrypted)));
+
+    let e = engine(&t, dir.path(), 4, Duration::from_secs(60));
+    let _end = start(&e, "clip-m", open("/m.mpd").await.unwrap());
+    let live = e.get("clip-m").unwrap();
+    let l = within("the first segment", live.playlist()).await.unwrap();
+    assert!(l.contains("r0-0.m4s"), "{l}");
+    e.stop("clip-m").await;
+
+    let (_go, stop) = watch::channel(false);
+    let to = RecordTo { path: dir.path().join("dash.ts"), append: false };
+    assert_eq!(record(&t, open("/m.mpd").await.unwrap(), &to, stop).await, End::Done);
+    assert!(std::fs::metadata(&to.path).unwrap().len() > 50_000);
+}

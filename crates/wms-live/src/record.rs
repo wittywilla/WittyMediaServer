@@ -47,7 +47,7 @@ pub async fn record(tools: &Tools, origin: Origin, to: &RecordTo, mut stop: watc
     let work = async {
         match origin {
             Origin::Transport(o) => transport(Feed::new(o), &mut out).await,
-            Origin::Playlist { url, home } => playlist(tools, url.as_str(), home, &mut out).await,
+            Origin::Playlist { url, home, dash } => playlist(tools, url.as_str(), (home, dash), &mut out).await,
             Origin::Playout(_) => End::Refused,
         }
     };
@@ -78,8 +78,8 @@ async fn transport(mut feed: Feed, out: &mut Out) -> End {
     }
 }
 
-async fn playlist(tools: &Tools, address: &str, home: bool, out: &mut Out) -> End {
-    let Ok((_gate, input, refused)) = gated(address, home).await else { return End::Unreachable };
+async fn playlist(tools: &Tools, address: &str, (home, dash): (bool, bool), out: &mut Out) -> End {
+    let Ok((_gate, input, refused)) = gated(address, home, dash).await else { return End::Unreachable };
     let mut args = wms_media::proc::args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
     args.extend(input.iter().map(Into::into));
     args.extend(wms_media::proc::args(["-map", "0:v?", "-map", "0:a?", "-c", "copy", "-f", "mpegts", "pipe:1"]));

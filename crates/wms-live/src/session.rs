@@ -280,7 +280,7 @@ impl Maker {
         let r = match origin {
             Origin::Playout(p) => self.playout(&*p).await,
             Origin::Transport(o) => self.transport(Feed::new(o)).await,
-            Origin::Playlist { url, home } => self.playlist(url.as_str(), home).await,
+            Origin::Playlist { url, home, dash } => self.playlist(url.as_str(), home, dash).await,
         };
         match r {
             Ok(()) => End::Done,
@@ -425,19 +425,19 @@ impl Maker {
         info.as_ref().map(Facts::of_head).unwrap_or_default()
     }
 
-    async fn playlist(&mut self, address: &str, home: bool) -> Result<(), End> {
-        let (_gate, input, refused) = gated(address, home).await?;
+    async fn playlist(&mut self, address: &str, home: bool, dash: bool) -> Result<(), End> {
+        let (_gate, input, refused) = gated(address, home, dash).await?;
         let mut tries = 0;
         loop {
             let mut said_no = refused.subscribe();
             let mut stop = self.stop.clone();
             let options: Vec<std::ffi::OsString> = input.iter().map(Into::into).collect();
             let probed = tokio::select! {
-                            biased;
-                            () = told(&mut stop) => return Err(End::Stopped),
-                            why = no(&mut said_no) => return Err(why),
-            p = tokio::time::timeout(FIRST_SEGMENT, self.cfg.tools.probe_input(&options)) => p,
-                        };
+                biased;
+                () = told(&mut stop) => return Err(End::Stopped),
+                why = no(&mut said_no) => return Err(why),
+                p = tokio::time::timeout(FIRST_SEGMENT, self.cfg.tools.probe_input(&options)) => p,
+            };
             let Ok(Ok(info)) = probed else {
                 self.again(&mut tries, End::Unreachable).await?;
                 continue;

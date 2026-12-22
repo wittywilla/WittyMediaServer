@@ -67,6 +67,8 @@ pub fn secure_service_data(dir: &Path) -> Result<(), String> {
     // Owner: administrators. Rules: the system, administrators and the local service get everything, inherited by what
     // is made inside; nothing else, and nothing inherited from ProgramData.
     run(&[&folder, "/setowner", "*S-1-5-32-544", "/C", "/Q"], &format!("taking over {folder}"))?;
+    // What someone was granted on the folder itself goes first: taking the inherited rules away leaves those.
+    run(&[&folder, "/reset", "/C", "/Q"], &format!("clearing the old rules of {folder}"))?;
     run(
         &[
             &folder,

@@ -2,7 +2,7 @@
 
 How a game's picture, sound and controls travel between the server and every client: browsers on computers and phones, the
 Apple app on Apple TV, iPhone, iPad and Vision Pro, and the Android app on phones, tablets and Android TV, at home and away.
-This is the decision, the numbers behind it, and the exact wire protocol, version 2. For everything else about playing a
+This is the decision and the exact wire protocol, version 2. For everything else about playing a
 game (starting it, saves, controller layouts, settings), see [the games API](GAMING-API.md).
 
 ## The decision
@@ -18,77 +18,6 @@ has it. JPEG stays for a server with no H.264 encoder at all.
 
 This is the only stream: `/modules/wittyplay/play/{sid}/stream`, version 2. The routes of version 1 (`/play/{sid}/webrtc` and
 `/play/{sid}/ws`) are gone.
-
-### Why
-
-Measured on this Mac (M3 Pro, 12 cores, macOS 27.0.1) with `wittyplay-probe`, which plays a game through the real runner,
-encoder and transport into a real browser (Chrome 156, headless) and reads frame numbers back off the picture it shows.
-Every server part was a private copy on 127.0.0.1; nothing reached another machine. Each line is 20 to 30 seconds of play.
-The Mac was busy with other work during these runs (load average 7 to 80 on 12 cores), so 95th percentiles are noisier than
-an idle server's; the medians agree run to run. The test share has no Nintendo DS game, so the DS wasn't measured: its
-picture, 256x384, is about the SNES's doubled, which the SNES lines cover.
-
-**At home, on a clean network, the transports are equal.** Press to picture, in milliseconds, median and 95th percentile:
-
-| Game | WebRTC | WebSocket + H.264 | Bitrate | Server CPU, % of one core |
-|---|---|---|---|---|
-| NES (FCEUmm, Thwaite), 512x448 sent | 4.5 / 14.5 | 2.5 / 3.6 | 5.9 Mbit/s | 18 (encoder 9, runner 4, rest 5) |
-| SNES (Mesen-S, SNES_00), 512x478 sent | 9.3 / 17.9 | 6.5 / 10.0 | 4.1 Mbit/s | 43 (runner 30, encoder 9) |
-| NES, JPEG | | not measured by the probe | | 13 (no FFmpeg) |
-
-WebRTC's figure includes the wait for the browser's compositor, which the WebSocket's canvas path skips; the browser's own
-jitter buffer held frames for 0.5 ms (the `playout-delay` extension at work). Both are well under a frame.
-
-**Away, the transports part.** The same NES game through the probe's simulated networks, which add delay, jitter, loss and
-a speed limit to everything between the server and the browser (UDP for WebRTC; TCP for the WebSocket, where loss is
-modelled as TCP recovers from it: the lost segment comes a round trip late, or three after a burst's tail, and everything
-behind it waits):
-
-Press to picture, in milliseconds, median and 95th percentile. It includes the round trip itself.
-
-| Network: round trip, jitter, loss, speed | WebRTC | WebSocket that only queues (version 1, removed) | WebSocket, version 2 |
-|---|---|---|---|
-| Home Wi-Fi: 6 ms, 4 ms, 0.5% | 16 / 42 | 14 / 38 | 17 / 56 |
-| Away: 40 ms, 8 ms, 1% | 58 / 106 | 53 / 171 | 51 / 170 |
-| A bad connection away: 60 ms, 15 ms, 3% | 92 / 173 | 235 / 419 | 236 / 396 |
-| A slow upload at home: 40 ms, 3 Mbit/s | 63 / 147 | 2,356 / 4,650 | 58 / 231 |
-
-Version 1's WebSocket on a slow link is a queue that only grows: it sends 6 Mbit/s into a 3 Mbit/s link with nothing to
-slow it down, and at over 2 seconds behind (2.0 to 2.8 s in three runs) the game can't be played. WebRTC comes down to
-fit within seconds. Version 2's WebSocket now does too, from the client's reports of how late frames arrive: its median
-matches WebRTC's, and its 95th percentile (231 and 567 ms in two runs) is mostly the first seconds, before the rate has
-found the link. What it can't fix is loss: its third line is TCP waiting for every lost packet, as version 1's is, and
-there WebRTC is two and a half times quicker. A frame's gap at the 95th percentile, which is what a stutter looks like,
-was 30 to 90 ms over WebRTC on these networks.
-
-Over a WebSocket, a lost packet's wait looks to the server like a queue, so on a lossy link the bitrate comes down too
-(four steps on the 1% and 3% lines). The picture is softer there; it isn't later.
-
-**What decided it:**
-
-- **Loss.** TCP hands data over only in order, so one lost packet holds up every frame behind it until it's resent. WebRTC
-  resends just that packet (NACK), and a frame that can't be finished is skipped while the next keyframe is fetched. At 1%
-  loss that's the 95th percentile above; at 3%, the median too. Mobile networks and busy Wi-Fi lose that much in bursts.
-- **Rate.** WebRTC tells the server what's arriving, every second, and the server matches the video to it (`rateControl`).
-  Over a WebSocket the system's buffers hide a full link from the server for a second or more, so version 2 has the client
-  report how late frames arrive. That works (the last line above), but settles a few seconds later than WebRTC.
-- **Sound.** WebRTC carries Opus at about 100 kbit/s. The WebSocket carried raw PCM, 1 to 1.5 Mbit/s, which is a large
-  share of an upload away from home. Version 2 sends Opus over the WebSocket as well.
-- **Getting through.** Over Tailscale or NetBird, the recommended remote access, WebRTC reaches the server directly, as at
-  home. Through a reverse proxy or a forwarded HTTPS port only, it can't, and the WebSocket can. So both stay, in that order.
-- **Native apps.** tvOS, iOS and Android have no WebRTC of their own, so the apps add libwebrtc: about 10 to 20 MB. That's
-  the whole cost, and it's paid once; in return the apps get loss recovery, congestion control, Opus, NAT traversal and the
-  same jitter-buffer behaviour as the browser, none of which they'd otherwise have to write.
-
-### What was weighed and set aside
-
-| Option | Verdict |
-|---|---|
-| **A tuned WebSocket for everyone** | Simplest for the apps, and as fast as WebRTC at home. Away, TCP's in-order delivery turns every loss into a stall for every frame behind it, as measured above. Kept as the fallback, tuned |
-| **WebTransport (QUIC) for browsers, raw QUIC in the apps** | Every browser has WebTransport since Safari 26.4 (March 2026), and QUIC's datagrams don't stall on loss. But it brings none of what WebRTC gives for free: no jitter buffer, no resends, no congestion control tuned for video, no NAT traversal, and it needs a trusted certificate or a pinned one renewed every 14 days. Android has no QUIC of its own and Apple's has no WebTransport, so the apps would each write a client from scratch. It doesn't pass a reverse proxy either, so the WebSocket would still be needed. Worth a second look only if WebRTC's jitter buffer ever becomes the problem |
-| **A UDP protocol of our own for the apps** | The apps can open UDP sockets, but browsers can't, so browsers would still need WebRTC: two protocols to keep in step, not one |
-| **HEVC or AV1** | Not for these games. A retro console's picture, doubled, is 512 pixels wide, and H.264 carries it at 4 to 6 Mbit/s with every device decoding it in hardware. HEVC is arriving in browsers' WebRTC (Chrome's from about version 136) and most devices decode it in hardware; AV1 only recent ones. The `video` list in the hello lets a client say what it decodes, so HEVC can be offered later for the large pictures (Nintendo 64, PlayStation 2 and PSP, upscaled) on servers with a hardware HEVC encoder. Nothing here encodes it yet |
-| **Hardware encoding on this Mac** | FFmpeg's `h264_videotoolbox` holds frames back before it gives one out, so with WittyPlay's one-frame-at-a-time feeding it stalls, is restarted, and falls back to libx264 (seen in every run). libx264 at 512x448 costs 8 to 10% of one core here, so a Mac server encodes these consoles in software. Larger pictures need the graphics card work in progress elsewhere |
 
 ## The protocol, version 2
 
@@ -428,63 +357,9 @@ round trips), and over a WebSocket from the client's `delayMs` reports, how long
 dropped. It comes down quickly and goes back up slowly. One encoder serves every device watching, so the device with the
 worst network sets the rate for all; a game is usually watched on one screen, and a controller-only device costs nothing.
 
-## What each platform builds
-
-**Browsers** (WittyPlay's player): done. It sends a hello through `/stream` on both transports, holds seats for the players
-its controllers are on, decodes Opus over the WebSocket with WebCodecs, reports the screen's refresh rate, and keeps rumble
-to its `ms`. Not yet: several fingers, motion and lights, which browsers give pages little of.
-
-**Apple** (Apple TV, iPhone, iPad, Vision Pro):
-
-1. Add LiveKit's `webrtc-xcframework` (Swift Package, tvOS 17 or later). Take decoded frames as `CVPixelBuffer`s through an
-   `RTCVideoRenderer` and draw them with the existing Metal path, so `display.*` effects still apply.
-2. Connect as above: data channels `input` and `events`, the hello with `video: ["h264"]`, the seats of the controllers
-   connected, and `display.hz` from the screen.
-3. Keep the current `ws-h264` code as the fallback, moved to `/stream` with a hello, and decode Opus with `AVAudioConverter`
-   (`kAudioFormatOpus`), falling back to PCM by leaving `opus` out. Send `delayMs` reports twice a second from the `0x11`
-   timestamps, or a slow network fills with video.
-4. Rumble from the `rumble` event through Core Haptics: `motor` `strong` on the controller's `.leftHandle` locality and
-   `weak` on `.rightHandle` (or both on `.default` for one motor), each for `ms` unless renewed.
-5. Motion from `GCController.motion` (gravity plus user acceleration in g, rotation rate in radians a second), or Core Motion
-   on an iPhone or iPad held as a pad, while `motionOn` lists a player this device holds.
-6. Several fingers with `0xFE` on iPhone and iPad touch play; the Siri Remote stays one pointer.
-7. `led` events and `seats` on the controller's lights: `GCController.playerIndex`, and `GCDeviceLight` for a DualSense's
-   light bar.
-8. On tvOS, switch the display to the game's `fps` with `AVDisplayCriteria` where the TV has it, and send a `report` with the
-   new `hz`.
-
-**Android** (phones, tablets, Android TV):
-
-1. Add `io.github.webrtc-sdk:android`. Render frames through a `VideoSink` into the player's own surface, so effects still
-   apply; libwebrtc decodes H.264 with MediaCodec.
-2. Connect as above, with the same hello. Phones with `"watch": false` can be controllers for a game on a TV.
-3. The WebSocket fallback through `/stream`, with Opus decoded by `MediaCodec` (`audio/opus`), or PCM, and `delayMs`
-   reports twice a second from the `0x11` timestamps.
-4. Rumble through the controller's `VibratorManager`: with two vibrators, `strong` on the first and `weak` on the second,
-   each for `ms` unless renewed; the phone's own for touch play.
-5. Motion from the controller's own sensors (`InputDevice.getSensorManager()`, Android 12 and later) or the phone's
-   `SensorManager` when it's the pad, converting m/s² and rad/s to the wire's units, while `motionOn` lists a player this
-   device holds.
-6. Several fingers with `0xFE` for touch play.
-7. `led` events and `seats` on the controller's lights (`InputDevice.getLightsManager()`, Android 12 and later).
-8. On Android TV, call `Surface.setFrameRate(fps, FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)` and report the new `hz`.
-
-**Every app:** `/modules/wittyplay/play/{sid}/stream` is the only way to connect to a game.
-
 ## Games in a standalone emulator
 
 A game started with `POST /modules/wittyplay/games/{id}/play/emulator` is not a session of this protocol, though it borrows its WebRTC half. WittyPlay relays RTP that an FFmpeg beside the emulator made, so there is no WebSocket mode, no `timing` channel, no seats, no rewind and no stats message; the hello is checked the same way, the answer is the same `Connected`, and the first `events` message is the same stream description. Its bitrate follows what the browser reports losing, in a few large steps. See [the API](GAMING-API.md#playing-with-a-standalone-emulator).
-
-## Where it lives
-
-- WittyPlay: `stream/connect.go` (the hello, the stream and seats), `stream/viewer.go` (both transports), `stream/wsv2.go` (the
-  WebSocket), `stream/feedback.go` (rate), `stream/haptics.go` (rumble, lights, motion), `libretro/libretro.go` and
-  `libretro/sensor_*.go` (the sensor and LED interfaces, several fingers), `host/` (pacing, and carrying them to the core), `web/transport.ts`, `web/arrival.ts` and `web/refresh.ts` (the
-  browser's side), `cmd/wittyplay-probe` (measuring, with `-v2`, and `-impair` on TCP as well as UDP).
-- WittyMediaServer: `internal/server/module_routes.go` passes the stream's routes on to WittyPlay (sign-in, the session's
-  owner, a WebSocket from this site only) and tells it which devices count as away (`X-Witty-Away`) and the address
-  each device reached the server by (`X-Witty-Reached`). WittyPlay refuses a browser's stream that didn't come through
-  the server with that address, and offers it to WebRTC behind a container's bridge (`stream/wsv2.go`, `stream/bridge.go`).
 
 ---
 

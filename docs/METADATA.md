@@ -190,14 +190,11 @@ Turning it off forgets everything it fetched.
 
 ### Where to watch
 
-Apps can also ask where one title can be watched: `GET /api/v1/media/{id}/where-to-watch` for a title on the server, and `GET /api/v1/discover/where-to-watch?tmdb=603&type=movie` for any title on TMDB. The answer puts what's here (in which quality, and every version) next to the services that offer it in your region, grouped as included with a subscription, free, free with adverts, to rent and to buy, each with its logo and a link to TMDB's page of offers.
-
 | | |
 |---|---|
-| **Source** | The same TMDB watch providers as the listings, credited to JustWatch on every answer (`attribution`) |
-| **Needs** | Your own free TMDB key. Without one, the answer still says whether the title is here, with no services and `reason: "no-api-key"` |
+| **Source** | The same TMDB watch providers as the listings, credited to JustWatch on every answer |
 | **Sent** | Only the TMDB id of the title asked about, and the region. Nothing about you |
-| **Region** | The listings region, or `US`. An app can ask for another with `region` |
+| **Region** | The listings region, or `US`. |
 | **Kept** | As long as listings (two weeks). **Check now** under listings, or turning listings off, forgets them |
 | **Who sees what** | Someone who can't see a title isn't told it's on the server |
 
@@ -209,18 +206,18 @@ Apps can also ask where one title can be watched: `GET /api/v1/media/{id}/where-
 
 The services' logos are the ones TMDB sends, so the browser fetches those small pictures from TMDB's image server, without saying which page they are for.
 
-Other sources can be added beside TMDB later without changing what apps get. See [the client API](CLIENT-API.md#media-extras).
+Other sources can be added beside TMDB later without changing what apps get.
 
 ## The logo service
 
-This gives you logos for studios, networks, consoles, game studios and streaming services, in every part of the app. **Nothing is bundled, and nothing is downloaded until an administrator agrees.** Until then, and for anything with no logo, the app shows the name in plain text, and that's a finished look rather than a gap.
+This gives you logos for studios, networks and streaming services, in every part of the app. **Nothing is bundled, and nothing is downloaded until an administrator agrees.** Until then, and for anything with no logo, the app shows the name in plain text, and that's a finished look rather than a gap.
 
 ### Agreeing to logos
 
 Open **Settings → Metadata agents**, and find **Logos**. Everywhere a logo can be set, it explains this and links here until you've answered. Press **I understand: download logos**, or **No thanks: use plain names**. Here's what you're agreeing to:
 
 - Logos aren't part of this software. They're downloaded to your server, one at a time, from [Wikimedia Commons](https://commons.wikimedia.org/wiki/Commons:Licensing).
-- Your server tells Wikidata and Wikimedia Commons the name of each studio, network, TV channel or console it finds, and nothing else.
+- Your server tells Wikidata and Wikimedia Commons the name of each studio, network or TV channel it finds, and nothing else.
 - Only files whose own page says they're free to reuse are taken.
 - Logos are still trademarks of their owners. They're shown only to name who made something, for your own use on your own server. If you share your server, that's for you to judge.
 
@@ -246,11 +243,11 @@ Pictures are kept in the image cache and served only by this server, so no brows
 
 ## Video games
 
-A game's details are WittyPlay's, not the server's. A games library is scanned through WittyPlay's [scan hooks](MODULES-API5.md#scan-hooks): the server walks the folders, WittyPlay says what each file is, and its `scan.describe` answer fills in the game's title, summary, genres, makers, ratings, age rating and pictures. What it finds online later (libretro, Wikidata, IGDB, ScreenScraper, RAWG, TheGamesDB, RetroAchievements) it sets on the item through the host API, in the background, so a scan never waits on the internet. Which sources it uses, what each is sent and how a game is matched are in [WittyPlay's own docs](https://github.com/wittywilla/WittyPlay).
+A game's details are WittyPlay's, not the server's. A games library is scanned through WittyPlay: the server walks the folders, WittyPlay says what each file is, and its answer fills in the game's title, summary, genres, makers, ratings, age rating and pictures. What it finds online later (libretro, Wikidata, IGDB, ScreenScraper, RAWG, TheGamesDB, RetroAchievements) it sets on the item through the host API, in the background, so a scan never waits on the internet. Which sources it uses, what each is sent and how a game is matched are in [WittyPlay's own docs](https://github.com/wittywilla/WittyPlay).
 
-The sources' keys (IGDB, ScreenScraper, RAWG, TheGamesDB, RetroAchievements) are WittyPlay's secrets: an administrator sets them in WittyPlay's settings, which keeps them with `PUT /api/modules/wittyplay/secrets/{name}`. The server never shows a secret again, and only WittyPlay reads it.
+The sources' keys (IGDB, ScreenScraper, RAWG, TheGamesDB, RetroAchievements) are WittyPlay's secrets: an administrator sets them in WittyPlay's settings. The server never shows a secret again, and only WittyPlay reads it.
 
-**What you typed stays.** A field changed with **Edit** on a game's page is kept by the server (`item_edits`) and passed to WittyPlay as edited, so no scan or lookup changes it. A picture or NFO beside a game still comes first.
+**What you typed stays.** A field changed with **Edit** on a game's page is kept by the server and passed to WittyPlay as edited, so no scan or lookup changes it. A picture or NFO beside a game still comes first.
 
 ### Age ratings and Kids profiles
 
@@ -309,7 +306,7 @@ forgotten at the end of a scan.
 `.png`, `.webp`: in a film's folder, and in a show's folder for the show and
 its episodes), the NFO's `<thumb>` when it is a web address, or the one
 TheTVDB, TVmaze or TMDB has. It is fetched once into the image cache and made smaller for each
-size asked for, as posters are (`GET /api/v1/people/{id}/photo?w=`). A
+size asked for, as posters are. A
 picture of the owner's own beside the media is kept over one from the web.
 
 **Biographies** come from TMDB, for people TMDB knows, when their page is
@@ -334,7 +331,7 @@ regulars (`<type>Actor</type>`) and its own guest stars
 names the same people, so nobody is doubled. It is never written while the
 setting is off.
 
-For apps: [People](CLIENT-API.md#people) and the `Credits` component
+For apps: the `Credits` component
 ([SDUI.md](SDUI.md#cast-and-crew)).
 
 ## Lyrics and artist information
@@ -347,32 +344,6 @@ Music can also find lyrics, and artists' biographies and photos, online. Both ar
 - **Servers that keep metadata in their own database:** local artwork (`poster.jpg`, `fanart.jpg`) is still read, and titles match by the usual naming (`Movie (Year)`, `Show/Season 01/Show S01E01`). After a scan with saving on, your folders gain NFOs that other NFO-based tools can read too.
 
 ## For developers
-
-### Using logos in the web app
-
-```tsx
-import BrandLogo from '../components/BrandLogo'
-
-<BrandLogo kind="network" name={show.network} />            // follows the theme
-<BrandLogo kind="studio" name={it.studio} on="dark" />       // on a plate that's always dark, such as over artwork
-```
-
-It renders the logo, or the name in text, on its own. Lookups in the same moment go as one request. On a screen showing logos, also show `<LegalNote kind="logos" />` once. `useLogo(kind, name)` and `lookupLogo(kind, name)` give the details, and `forgetLogos()` drops what's been remembered after a change.
-
-Kinds: `studio`, `network`, `console`, `gamestudio`, `platform`.
-
-`GET /api/modules/wittyplay/games/consoles` gives each console a `logoName`, the name it goes by on Wikidata. On a games screen, use the marks made for this, which are the same size whichever way a console appears. With no logo they're a short typed label:
-
-```tsx
-import { ConsoleMark, StudioMark } from '../components/ConsoleMark'
-
-<ConsoleMark console={c} />                     // sizes: sm, md, lg
-<StudioMark name={it.studio} on="dark" />
-```
-
-### Using logos from the server
-
-When you find a new console or game studio, call `Store.EnsureLogo(ctx, kind, name)`. It only adds a row. `Logos.Kick()` starts looking, and does nothing without the owner's agreement. The studios of films and networks of shows are added by scans already. Consoles and game studios are WittyPlay's: it keeps their logos itself (`/api/modules/wittyplay/games/brand-logos`).
 
 ### Logo routes
 
@@ -387,7 +358,6 @@ When you find a new console or game studio, call `Store.EnsureLogo(ctx, kind, na
 | `GET /api/logos/preview?src=` | Admin | A candidate's picture, through this server. Only Wikimedia addresses, and 409 until downloads are agreed to |
 | `PUT /api/logos/{id}` `{sourceId, q}` or `{status}` | Admin | Use a candidate, or with `status` `text` the name alone, or with `pending` look again |
 | `PUT /api/logos/{id}/upload` (the picture as the body) | Admin | Use your own. PNG, JPEG, WebP or GIF, up to 8 MB |
-| `GET /api/brands?library=&kind=studio` | Signed in | The studios or networks (`kind=network`) of a library, most titles first, counting only what this viewer may see |
 
 `status` is `pending` (not looked for yet), `found`, `none` (no source has one) or `text` (someone chose the name alone).
 

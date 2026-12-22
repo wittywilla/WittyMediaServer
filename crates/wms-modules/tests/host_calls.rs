@@ -92,6 +92,12 @@ async fn child() {
                 .route("/hello", get(hello))
                 .route("/hls/{*file}", get(hello)),
         )
+        .backup(|_| async { Ok(witty_api::module::BackupPrepared { extra: vec!["named".into()] }) })
+        .restore(|cx| async move {
+            cx.host().put_store("restored", &PutStoreParams::default(), &StorePut { value: json!(true) }).await?;
+            Ok(())
+        })
+        .export(|_| async { Ok(Body::from("all it keeps")) })
         .event("wake.due", record)
         .event("session.stopped", record)
         .feature("maths.add", "add", add)
@@ -246,7 +252,8 @@ async fn an_activity_is_shown_while_the_process_that_set_it_runs() {
 
     // What it was doing when it crashed is kept as failed; what ends with a process that was stopped isn't.
     let crash = Person { name: "crash".into(), ..sam() };
-    m.request("tv", Some(crash.clone()), None, hello(crash)).await.unwrap_err();
+    let p = m.request("tv", Some(crash.clone()), None, hello(crash)).await.unwrap_err();
+    assert_eq!(wms_modules::Failure::of(&p), wms_modules::Failure::Crashed, "not that it was slow: {p}");
     until("the crash", || async { house.shown.lock().unwrap().is_empty().then_some(()) }).await;
     let failed = std::mem::take(&mut *house.failed.lock().unwrap());
     assert_eq!(failed.len(), 15);
@@ -568,6 +575,94 @@ async fn a_route_hears_how_a_request_came() {
     assert_eq!(ask("/told", kid, came).await["confirmed"], false, "the route doesn't ask for a password");
     let nothing = json!({"kind": "adult", "confirmed": false, "away": false, "signIn": null, "leaked": false});
     assert_eq!(ask("/told/confirm", ada(), Came::default()).await, nothing, "a header alone says nothing");
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_is_told_of_backups_and_restores_and_gives_what_it_keeps() {
+    let dir = tempfile::tempdir().unwrap();
+    let (db, m) = open(dir.path()).await;
+    let with = |backup: &str, export: bool| json!({"data": {"backup": backup, "export": export}});
+    let h = on(&m, dir.path(), &manifest("tv", &[("store", false)], with("settings", true)), &[]).await;
+    on(&m, dir.path(), &manifest("ear", &[("store", false)], with("none", false)), &[]).await;
+    let told = m.before_backup().await;
+    let told: Vec<_> = told.iter().map(|p| (p.module.as_str(), p.also.clone())).collect();
+    assert_eq!(told, [("tv", vec!["named".to_owned()])], "the other's data is not for backups");
+
+    let zip = to_bytes(m.export("tv").await.unwrap().into_body(), 1 << 20).await.unwrap();
+    assert_eq!(&zip[..], b"all it keeps");
+    assert_eq!(code(m.export("ear").await.map(drop)), "WM3007", "its manifest doesn't say that it can");
+    assert_eq!(code(m.export("nope").await.map(drop)), "WM5004");
+    assert_eq!(code(h.get_store("restored").await), "WM4001", "nothing was restored yet");
+
+    // A restore marks the module; it hears of it once, when it next starts.
+    db.write(|tx| Ok::<_, wms_db::Error>(tx.execute("UPDATE module_told SET restored = 1 WHERE module = 'tv'", [])?))
+        .await
+        .unwrap();
+    m.stop().await;
+    drop((h, m, db));
+    let (_db, m) = open(dir.path()).await;
+    let h = m.host_client("tv", None).unwrap();
+    until("the module to hear of it", || async { h.get_store("restored").await.ok() }).await;
+    until("it to be noted", || async {
+        (count(dir.path(), "SELECT count(*) FROM module_told WHERE restored = 1") == 0).then_some(())
+    })
+    .await;
+    m.stop().await;
+}
+
+/// Scans that only remember who asked for them.
+#[derive(Default)]
+struct Notebook(std::sync::Mutex<Vec<(i64, wms_modules::ScanAsker)>>);
+
+impl wms_modules::Scans for Notebook {
+    fn start(&self, library: i64, asker: wms_modules::ScanAsker) -> wms_modules::Answer<'_, i64> {
+        let mut all = self.0.lock().unwrap();
+        all.push((library, asker));
+        let task = 40 + all.len() as i64;
+        Box::pin(async move { Ok(task) })
+    }
+
+    fn now(&self, library: i64) -> witty_api::host::LibraryScan {
+        let running = self.0.lock().unwrap().iter().any(|(l, _)| *l == library);
+        witty_api::host::LibraryScan { running, ..Default::default() }
+    }
+
+    fn cancel(&self, library: i64) -> bool {
+        let mut all = self.0.lock().unwrap();
+        let before = all.len();
+        all.retain(|(l, _)| *l != library);
+        all.len() < before
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_scans_only_what_it_and_whoever_it_acts_for_may() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    people(dir.path());
+    m.set_server(Arc::new(House::default())).unwrap();
+    let asks = [("library.read", false), ("library.write", false)];
+    let h = on(&m, dir.path(), &manifest("tv", &asks, json!({})), &[]).await;
+    let reads = on(&m, dir.path(), &manifest("ear", &[("library.read", false)], json!({})), &[]).await;
+    assert_eq!(code(h.rescan_library("1").await), "WM5004", "the server isn't ready for it");
+    let scans = Arc::new(Notebook::default());
+    m.set_scans(scans.clone()).unwrap();
+
+    assert_eq!(code(reads.rescan_library("1").await), "WM2003", "it may only read");
+    let as_sam = m.host_client("tv", Some(sam())).unwrap();
+    assert_eq!(code(as_sam.rescan_library("1").await), "WM2003", "sam isn't an administrator");
+    assert_eq!(code(as_sam.get_library_scan("2").await), "WM4001", "sam may not open that library");
+    assert_eq!(code(h.rescan_library("9").await), "WM4001");
+    assert_eq!(code(h.rescan_library("x").await), "WM4001");
+    assert!(scans.0.lock().unwrap().is_empty(), "nothing started for any of them");
+
+    assert_eq!(h.rescan_library("1").await.unwrap().task, "41");
+    let as_ada = m.host_client("tv", Some(ada())).unwrap();
+    assert_eq!(as_ada.rescan_library("2").await.unwrap().task, "42");
+    let asked: Vec<_> = scans.0.lock().unwrap().iter().map(|(l, a)| (*l, a.module.clone(), a.person)).collect();
+    assert_eq!(asked, [(1, "tv".into(), None), (2, "tv".into(), Some(1))]);
+    assert!(as_sam.get_library_scan("1").await.unwrap().running);
     m.stop().await;
 }
 

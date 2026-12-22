@@ -265,7 +265,7 @@ fn write(all: &mut BTreeMap<String, Value>, changed: &BTreeMap<String, Value>) {
 /// Keeps the secrets among these out of the log from now on.
 pub(crate) fn hide_secrets(schema: Option<&Schema>, changed: &BTreeMap<String, Value>) {
     let secrets = changed.iter().filter(|(k, _)| schema.is_some_and(|s| s.is_secret(k)));
-    secrets.filter_map(|(_, v)| v.as_str()).for_each(wms_log::redact::add_secret);
+    secrets.filter_map(|(_, v)| v.as_str()).for_each(wms_log::redact::hold_secret);
 }
 
 /// Keeps the secrets that modules were given before out of the log, as the server starts.
@@ -273,7 +273,17 @@ pub(crate) fn hide_kept(c: &Connection) -> Result<(), Error> {
     let mut q = c.prepare("SELECT value FROM module_settings WHERE secret")?;
     for value in q.query_map([], |r| r.get::<_, String>(0))? {
         if let Ok(Value::String(secret)) = serde_json::from_str(&value?) {
-            wms_log::redact::add_secret(&secret);
+            wms_log::redact::hold_secret(&secret);
+        }
+    }
+    // A person's own are marked only by their names here.
+    let mut q = c.prepare("SELECT key, value FROM module_person_settings")?;
+    for row in q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
+        let (key, value) = row?;
+        if wms_log::redact::secret_key(&key)
+            && let Ok(Value::String(secret)) = serde_json::from_str(&value)
+        {
+            wms_log::redact::hold_secret(&secret);
         }
     }
     Ok(())

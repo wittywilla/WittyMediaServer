@@ -11,7 +11,6 @@ For always-on TV channels and the guide, and WittyTV's own themes, see [Channels
 - [Fixing a wrong match](#fixing-a-wrong-match)
 - [Networks and genres](#networks-and-genres)
 - [Anime](#anime)
-- [For developers](#for-developers)
 
 ## Setting up
 
@@ -129,17 +128,6 @@ Star Harbor/Star Harbor - 1071 - The Long Road.mkv  episode 1071, "The Long Road
 ## Skipping recaps, intros and credits
 
 Episodes get **Skip intro** from their chapters or the show's intro, and also a recap and the credits, from chapter names, an `.edl` or a `.skip.json` beside the file, or found by comparing the season's episodes by ear. See [Recaps, credits and adverts](PLAYING.md#recaps-credits-and-adverts).
-
-## For developers
-
-These all need a token.
-
-| Request | Returns |
-|---|---|
-| `GET /api/shows/networks?library=N` | Every network, with its shows and the genres found on them |
-| `GET /api/shows?library=N&network=Northshore%20Television` | The shows of one network |
-| `GET /api/shows?library=N&genre=Comedy` | The shows of one genre. Combine both to narrow it |
-| `GET /api/shows/{id}` | The show, its seasons and its episodes in order |
 
 ---
 

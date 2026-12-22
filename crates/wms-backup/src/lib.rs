@@ -21,6 +21,7 @@ mod create;
 mod crypt;
 mod folder;
 mod inspect;
+mod module_data;
 mod parts;
 mod restore;
 mod stage_db;
@@ -45,6 +46,7 @@ pub use create::{Options, PartSize, create, estimate};
 pub use crypt::{Key, MIN_PASSWORD};
 pub use folder::{FolderRules, MARKER_NAME, check_folder};
 pub use inspect::{AccountInfo, Inspection, LibraryInfo, PartContent, inspect};
+pub use module_data::{ModuleFiles, ModulesTold};
 pub use parts::{
     DEFAULT_PARTS, FileEntry, Info, Manifest, NEVER_TABLES, Part, PartSummary, TABLE_PARTS, clean_parts, default_parts,
     delete, list, parts, prune, valid_name,

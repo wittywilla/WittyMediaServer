@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /items/{itemId}/image:
+    get:
+      operationId: getItemImage
+      tags: [titlemedia]
+      summary: A photo, or a frame of a video, no wider than asked.
+      description: >-
+        Photos and videos only (404 otherwise). Without w a photo is at most 2560 wide. A picture narrower than
+        that, and a drawing (cleaned of scripts), is sent as it is.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: w, in: query, required: false, description: 'The widest it may be, in real pixels. Clamped to 16..3840.', schema: { type: integer, format: int32 } }
+      responses:
+        '200':
+          description: The picture.
+          content:
+            image/jpeg: {}
+            image/png: {}
+            image/webp: {}
+            image/gif: {}
+            image/svg+xml: {}
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/original:
+    get:
+      operationId: getItemOriginal
+      tags: [titlemedia]
+      summary: The untouched file of a photo or a video, to keep. Range requests are answered.
+      description: >-
+        Takes the downloads feature (403 without it). Away from home, a file above the limits set for watching there
+        is refused (403). A video counts against the account's screen time.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The file, or the part asked for (206) when the request has a Range.
+          content:
+            application/octet-stream: {}
+        default: { $ref: '#/components/responses/Problem' }

@@ -182,6 +182,14 @@ pub(crate) fn marked_missing(c: &Connection, paths: &[String]) -> Result<std::co
     Ok(out)
 }
 
+/// The module that made most of a library's items, by its id.
+pub(crate) fn made_by(c: &Connection, library: i64) -> Result<Option<String>, Error> {
+    let sql = "SELECT identified_by FROM items
+               WHERE library_id = ?1 AND identified_by IS NOT NULL AND json_extract(extra, '$.moduleKind') IS NOT NULL
+               GROUP BY identified_by ORDER BY count(*) DESC, identified_by LIMIT 1";
+    Ok(c.query_row(sql, [library], |r| r.get(0)).optional()?)
+}
+
 /// Looks up a folder's files in one go.
 pub(crate) fn known(c: &Connection, paths: &[String]) -> Result<HashMap<String, Known>, Error> {
     let mut out = HashMap::with_capacity(paths.len());

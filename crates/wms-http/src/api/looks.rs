@@ -216,7 +216,7 @@ impl LooksApi for App {
             regions: &witty_screens::catalogue::catalogue().lists.regions,
             placements: &in_force.placements,
             own: &own,
-            editable: wms_core::may_arrange(viewer),
+            editable: wms_core::may_rearrange(viewer),
         };
         Ok(json_answer(&answer)?.into())
     }

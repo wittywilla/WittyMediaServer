@@ -136,7 +136,6 @@ The page is called **Sharing & photos**. **Your links** is for everyone who has 
 - **Uploads:** **Allow uploads** lets adults add pictures and videos to Photos and Vertical videos libraries. It's on by default. **Largest upload** and **Room for each person** set the limits. Uploads also stop when under 2 GB is left on the disk.
 - **Links for people without an account:** **Allow links** is on by default. Turning it off stops every existing link too.
 - The photo map's **Use an online map** isn't on this page. It's in WittyPhotos' own settings: see [The map and the internet](PHOTOS.md#the-map-and-the-internet).
-- **Local AI** is planned and doesn't exist yet. The switch does nothing.
 - **Play on other devices:** **Allow playing on other devices** is on by default: any signed-in device can be played on, and steered, from another signed in as the same account. Under it is every account with a switch, **Can control other people's devices**, off for everyone to begin with. Turn it on for the accounts that should be able to steer devices signed in as someone else, such as a parent's for the TV on a Kids profile. It never lets anyone play what they, or that device's account, aren't allowed to see.
 - **Watch parties:** **Allow watch parties** is on by default. **Who can start one** is **Everyone**, **Adults** or **Only administrators**; anyone signed in can join one they have the code for. Both, and playing on other devices, can also be turned off for one profile, under **Profiles → Limits → What they can do**.
 - **Your links** lists your links, with **End link**. Administrators can tick **Everyone's**.
@@ -276,7 +275,7 @@ The page is called **DVDs and Blu-rays**, and it's WittyDisc's: it's there with 
 - **Disc insert animation** and **Drive sounds** are the tray effect.
 - **Preferred languages** take two-letter codes such as `en` or `fr`, for menus, audio and subtitles on discs that offer them.
 - **Low-power mode for discs** helps small computers such as a Raspberry Pi, at a small cost in quality.
-- **Run Blu-ray Java menus (BD-J)** shows menus written in Java. It needs Java 8 or newer installed on the server, and runs code from the disc in a boxed-in process, so it starts off. With it off, these discs play their main feature directly.
+- **Run Blu-ray Java menus (BD-J)** shows menus written in Java. It runs code from the disc in a boxed-in process, so it starts off. With it off, these discs play their main feature directly.
 - **Ask libbluray for a second opinion** lets an administrator have a libbluray installed on the server compare its reading of a Blu-ray with WittyBluray's. It isn't included, and it starts off.
 - **DVD region** and **Blu-ray region** are for discs that check where they're being played. A Blu-ray from another region shows its own message instead of the movie, so pick the region your discs are from.
 - **Parental limits** are the disc's own checks, used to choose a version of the film. They aren't a lock on the server: use [Profiles](#profiles) for that.
@@ -363,8 +362,7 @@ More: [Library transcoding](LIBRARY-TRANSCODING.md), [Tdarr](TDARR.md).
 The port this server answers on at home, the number at the end of its address, such as `9797` in `http://192.168.1.20:9797`. For administrators.
 
 - **Port** is checked as you type: free on this computer, in range, and not one browsers refuse. **Save** keeps it for the next start, and **Restart now** moves the server there and opens this page again at the new address.
-- **Saved in** is the [settings.ini](CONFIG.md#the-port) it's kept in, which you can also change in any text editor.
-- When the port is set somewhere stronger, such as `-listen` or Docker's published port, the page says where to change it instead.
+- When the port is set somewhere stronger, such as `--listen` or Docker's published port, the page says where to change it instead.
 - **What follows the port** lists what catches up by itself, such as apps on the home network and the Windows firewall rule, and what needs the new port by hand, such as bookmarks.
 
 The last page of the setup wizard has the same, under **Change the port**. More: [The port](CONFIG.md#the-port).

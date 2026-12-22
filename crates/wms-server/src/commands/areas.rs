@@ -19,7 +19,7 @@ pub async fn notifications(db: &Db) -> Result<wms_notify::Service, Error> {
 /// Tells the administrators, once, when devices that connect from away know this server only by a key it no longer has.
 pub async fn left_behind(db: &Db, p2p: &wms_p2p::Service, notify: &wms_notify::Service) {
     let Some((made, waiting)) = p2p.to_invite_again() else { return };
-    let mut note = wms_notify::Note::new(wms_notify::Kind::Server, "This server has a new connection ID".into());
+    let mut note = wms_notify::Note::new(wms_notify::Kind::Server, "This server has a new connection ID");
     note.body = format!(
         "It changes when a backup made without a password is restored, as such a backup can't keep it. Devices that \
          connect from away and must be invited again: {waiting}."

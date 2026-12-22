@@ -1432,6 +1432,8 @@ impl Modules {
         {
             return Err(Error::Invalid(Refusal::Fork.words().into()));
         }
+        // Known before anything of it can be asked, so that a child's profile has none of them on by itself.
+        self.know_switches(row.id.clone(), &self.manifest(&row.id, &row.version)?).await?;
         let folders = self.picked(row).await?;
         let now = self.build(row, &folders)?;
         if let Err(e) = self.move_data(row, &now).await {

@@ -332,6 +332,12 @@ impl Core {
         read.await
     }
 
+    /// Whether this person may add accounts of a kind.
+    pub async fn may_add(&self, viewer: &Viewer, role: Role) -> Result<bool, Error> {
+        let asking = viewer.clone();
+        self.inner.db.read(move |c| looks_after(c, &asking, role)).await
+    }
+
     /// Adds an account, of a kind this person looks after. Kids and guests may have no password: they sign in with a
     /// tap at home.
     pub async fn create_account(
@@ -342,9 +348,7 @@ impl Core {
         password: Option<String>,
         picture: Option<String>,
     ) -> Result<Account, Error> {
-        let asking = viewer.clone();
-        let allowed = self.inner.db.read(move |c| looks_after(c, &asking, role));
-        if !allowed.await? {
+        if !self.may_add(viewer, role).await? {
             return Err(Error::NotAllowed("You can't add an account of this kind."));
         }
         if role == Role::Admin {

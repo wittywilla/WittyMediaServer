@@ -384,9 +384,33 @@ pub struct Setup {
     pub tuner_commands: bool,
     /// The folders whoever started the server named for WittyTuner to read. Those that won't do are left out.
     pub tuner_files: Vec<PathBuf>,
+    /// Hears which parental switches a module has, before the module starts.
+    pub knows: Option<Knows>,
     /// Every process runs this in place of its package's program: for tests, which run themselves as the module.
     #[doc(hidden)]
     pub command: Option<Vec<String>>,
+}
+
+type Noted = std::pin::Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
+
+/// Notes the parental switches of a module, `<module id>.<id>`. A module whose switches can't be noted doesn't start.
+#[derive(Clone)]
+pub struct Knows(Arc<dyn Fn(Vec<String>) -> Noted + Send + Sync>);
+
+impl Knows {
+    /// Notes them with `f`, which says why when it can't.
+    pub fn new<F>(f: impl Fn(Vec<String>) -> F + Send + Sync + 'static) -> Knows
+    where
+        F: Future<Output = Result<(), String>> + Send + 'static,
+    {
+        Knows(Arc::new(move |switches| Box::pin(f(switches))))
+    }
+}
+
+impl std::fmt::Debug for Knows {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Knows")
+    }
 }
 
 /// The modules. Clones are the same ones.
@@ -468,6 +492,8 @@ pub(crate) struct Inner {
     scans: OnceLock<Arc<dyn Scans>>,
     /// The libraries being removed by the module that holds them, which isn't told of it.
     removing: Mutex<HashMap<String, String>>,
+    /// Hears which parental switches a module has, before it starts.
+    knows: Option<Knows>,
     /// The server, once it gives itself.
     server: tokio::sync::SetOnce<Arc<dyn Server>>,
     /// The modules' transcode sessions, by id.
@@ -657,7 +683,8 @@ impl Modules {
 
     /// The same, set up as the server is.
     pub async fn open_with(db: Db, folder: &Path, version: &str, setup: Setup) -> Result<Modules, Error> {
-        let Setup { launcher, only_official, no_forks, still, command, tools, tuner_commands, tuner_files } = setup;
+        let Setup { launcher, only_official, no_forks, still, command, tools, tuner_commands, tuner_files, knows } =
+            setup;
         std::fs::create_dir_all(folder)?;
         let tuner_files = tuner_folders(&tuner_files, folder);
         db.area(wms_notify::area()).await?;
@@ -734,6 +761,7 @@ impl Modules {
             scans: OnceLock::new(),
             removing: Mutex::default(),
             server: tokio::sync::SetOnce::new(),
+            knows,
             transcodes: Mutex::default(),
             tokens: Mutex::default(),
             streams: Mutex::default(),
@@ -815,18 +843,33 @@ impl Modules {
     /// The parental switches of every installed module that has some, by the modules' ids. A module whose manifest can't
     /// be read is left out: what is off of it stays off.
     pub async fn parental_switches(&self) -> Result<Vec<Switches>, Error> {
-        let rows = self.0.db.read(|c| rows(c, None)).await?;
-        let one = |r: Row| {
-            let read = self.manifest(&r.id, &r.version);
-            let m = read
-                .inspect_err(
-                    |error| tracing::warn!(module = r.id, %error, "an installed module's manifest can't be read"),
-                )
-                .ok()?;
-            let named = m.declares.parental.iter().map(|s| (format!("{}.{}", r.id, s.id), s.label.clone())).collect();
-            Some(Switches { name: m.name, enabled: r.enabled, switches: named, module: r.id })
+        let mut all = Vec::new();
+        for r in self.0.db.read(|c| rows(c, None)).await? {
+            let m = match self.manifest(&r.id, &r.version) {
+                Ok(m) => m,
+                Err(error) => {
+                    tracing::warn!(module = r.id, %error, "an installed module's manifest can't be read");
+                    continue;
+                }
+            };
+            // One that is off may never have started.
+            self.know_switches(r.id.clone(), &m).await?;
+            let named: Vec<_> =
+                m.declares.parental.iter().map(|s| (format!("{}.{}", r.id, s.id), s.label.clone())).collect();
+            if !named.is_empty() {
+                all.push(Switches { name: m.name, enabled: r.enabled, switches: named, module: r.id });
+            }
+        }
+        Ok(all)
+    }
+
+    /// Lets the server note a module's parental switches.
+    pub(crate) async fn know_switches(&self, id: String, m: &Manifest) -> Result<(), Error> {
+        let Some(Knows(note)) = self.0.knows.as_ref().filter(|_| !m.declares.parental.is_empty()) else {
+            return Ok(());
         };
-        Ok(rows.into_iter().filter_map(one).filter(|m| !m.switches.is_empty()).collect())
+        let named = m.declares.parental.iter().map(|s| format!("{id}.{}", s.id)).collect();
+        note(named).await.map_err(|why| Error::Invalid(format!("the parental switches of {id} can't be noted: {why}")))
     }
 
     /// One installed module.

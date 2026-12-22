@@ -14,7 +14,9 @@ use std::{collections::BTreeMap, io::Write, path::Path};
 use support::{IntoSecret, PASSWORD, Server};
 use witty::{Answer, Cx, Module, Problem};
 use witty_api::module::{CommandRequest, SourceAnswer, SourceRequest};
-use witty_client_api::types::{AgeLimit, LimitFeature, Limits, NewAccount, Role};
+use witty_client_api::types::{
+    AgeLimit, LimitFeature, Limits, ModuleSwitchChoice, ModuleSwitches, ModuleSwitchesChange, NewAccount, Role,
+};
 
 const WEB: &str =
     r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
@@ -57,6 +59,11 @@ async fn child() {
     async fn add(cx: Cx, q: CommandRequest) -> Result<Answer, Problem> {
         let who = cx.person().map(|p| p.name.clone()).unwrap_or_default();
         let (item, n) = (q.item.unwrap_or_default(), q.params.get("n").cloned().unwrap_or_default());
+        if n == "station" {
+            // A name that leads nowhere, so nothing is reached.
+            let play = json!({"go": {"type": "play", "url": "https://media.invalid/live"}});
+            return serde_json::from_value(play).map_err(|e| Problem::mismatch(e.to_string()));
+        }
         Ok(Answer::message(format!("{who} on {} pressed {item} {n}", q.screen), "success"))
     }
     /// Titles of every sort, one of them not an item at all. The module doesn't ask what the person may see.
@@ -567,6 +574,71 @@ async fn limits_that_cannot_be_read_refuse_everything_until_they_are_started_ane
     let switches = owner.get_module_switches(&id).await.unwrap();
     assert!(switches.modules.iter().flat_map(|m| &m.switches).all(|s| s.off && !s.new), "{switches:?}");
     assert!(sam.page("echo").await.1.to_string().contains("off [echo.far echo.loud]"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_outside_stream_is_only_for_the_limits_its_page_was_made_under() {
+    let (server, _dir) = started().await;
+    let owner = server.sign_in("owner").await;
+    let id = server.sign_in("sam").await.get_me().await.unwrap().id;
+    let sam = App::of(&server, "sam").await;
+    let station = async || {
+        sam.page("echo").await;
+        let (_, answer) = sam.press("echo", "echo:add", json!({"n": "station"})).await;
+        answer["go"]["url"].as_str().unwrap_or_else(|| panic!("{answer}")).to_owned()
+    };
+    let play = async |url: &str| server.raw("GET", url, None, None).await.0.as_u16();
+    let first = station().await;
+    assert!(first.starts_with("/api/v2/streams/outside/"), "{first}");
+    assert_eq!(station().await, first, "the same one while nothing changed");
+    assert_eq!(play(&first).await, 502, "it is tried, and nobody is there");
+
+    // Any change of the limits, a module's switch with them, ends it. Asked for again, it is another.
+    let off = vec![ModuleSwitchChoice { id: "echo.loud".into(), off: true }];
+    owner.set_module_switches(&id, &ModuleSwitchesChange { switches: off }).await.unwrap();
+    assert_eq!(play(&first).await, 404);
+    let second = station().await;
+    assert_ne!(second, first);
+    assert_eq!(play(&second).await, 502);
+    let limits = Limits { off: Some(vec![LimitFeature::Games]), ..Limits::default() };
+    owner.set_limits(&id, &limits).await.unwrap();
+    assert_eq!(play(&second).await, 404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_childs_module_switches_start_off() {
+    let (server, _dir) = started().await;
+    let owner = server.sign_in("owner").await;
+    let off = |s: &ModuleSwitches| {
+        let all = s.modules.iter().flat_map(|m| &m.switches);
+        all.map(|s| (s.off, s.new)).collect::<Vec<_>>()
+    };
+    // What a parent chooses from before the profile is there. Nobody else is told.
+    assert_eq!(off(&owner.list_new_module_switches().await.unwrap()), [(true, true), (true, true)]);
+    let new = |name: &str, role| NewAccount {
+        name: name.into(),
+        password: Some(PASSWORD.into_secret()),
+        role,
+        picture: None,
+    };
+    let kim = owner.create_account(&new("kim", Role::Kids)).await.unwrap().id;
+    assert!(server.sign_in("kim").await.list_new_module_switches().await.is_err());
+    assert_eq!(off(&owner.get_module_switches(&kim).await.unwrap()), [(true, true), (true, true)]);
+    let app = App::of(&server, "kim").await;
+    assert!(app.page("echo").await.1.to_string().contains("off [echo.far echo.loud]"), "the module is told so");
+
+    // Saving the other limits decides nothing. Turning one on does, for that one.
+    let limits = owner.get_limits(&kim).await.unwrap();
+    owner.set_limits(&kim, &limits).await.unwrap();
+    assert_eq!(off(&owner.get_module_switches(&kim).await.unwrap()), [(true, true), (true, true)]);
+    let on = vec![ModuleSwitchChoice { id: "echo.loud".into(), off: false }];
+    let now = owner.set_module_switches(&kim, &ModuleSwitchesChange { switches: on }).await.unwrap();
+    assert_eq!(off(&now), [(false, false), (true, true)]);
+    assert!(app.page("echo").await.1.to_string().contains("off [echo.far]"));
+
+    // A grown-up without limits has them on.
+    let max = owner.create_account(&new("max", Role::Adult)).await.unwrap().id;
+    assert_eq!(off(&owner.get_module_switches(&max).await.unwrap()), [(false, true), (false, true)]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

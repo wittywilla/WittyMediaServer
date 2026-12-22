@@ -547,11 +547,47 @@ impl Limits {
     }
 }
 
+/// The limits kept for an account, as they hold now. In a child's profile every switch of a module's that nobody has
+/// decided on yet is off, whenever it came.
+pub(crate) fn now(c: &Connection, account: i64, role: Role, kept: Option<&str>) -> Result<Limits, Error> {
+    let mut limits = Limits::kept(role, kept).map_err(|e| Error::Kept(e.to_string()))?;
+    if role == Role::Kids {
+        let sql = "SELECT switch FROM module_switches_known
+                   WHERE switch NOT IN (SELECT switch FROM module_switches_seen WHERE account_id = ?1)";
+        let mut undecided = c.prepare_cached(sql)?;
+        for switch in undecided.query_map([account], |r| r.get(0))? {
+            limits.modules_off.insert(switch?);
+        }
+    }
+    Ok(limits)
+}
+
+/// Notes the parental switches a module declares, `<module id>.<id>`: before the module starts, so that none of them is
+/// on in a child's profile for a moment.
+pub async fn know_module_switches(db: &wms_db::Db, switches: Vec<String>) -> Result<(), Error> {
+    if switches.is_empty() {
+        return Ok(());
+    }
+    db.area(crate::activity_area()).await?;
+    db.write(move |tx| {
+        let mut note =
+            tx.prepare_cached("INSERT INTO module_switches_known (switch) VALUES (?1) ON CONFLICT DO NOTHING")?;
+        for name in switches.iter().filter(|s| is_module_switch(s)) {
+            note.execute([name])?;
+        }
+        Ok(())
+    })
+    .await
+}
+
 /// An account's limits, without libraries that are gone.
 pub(crate) fn read(c: &Connection, account: &Account) -> Result<Limits, Error> {
     let sql = "SELECT limits FROM accounts WHERE id = ?1";
     let kept: Option<String> = c.query_row(sql, [account.id], |r| r.get(0)).optional()?.ok_or(Error::NotFound)?;
-    let mut limits = Limits::kept(account.role, kept.as_deref()).map_err(|e| Error::LimitsUnread(e.to_string()))?;
+    let mut limits = now(c, account.id, account.role, kept.as_deref()).map_err(|e| match e {
+        Error::Kept(why) => Error::LimitsUnread(why),
+        other => other,
+    })?;
     if let Some(libraries) = &mut limits.libraries {
         let there: BTreeSet<i64> =
             c.prepare_cached("SELECT id FROM libraries")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
@@ -688,7 +724,7 @@ impl Core {
 pub struct ModuleSwitches {
     /// The ones that are off, also of modules that aren't installed.
     pub off: BTreeSet<String>,
-    /// The ones someone who looks after the account has decided on. Any other is new to them.
+    /// The ones someone who looks after the account has decided on. Any other is new to them: on, or off for a child.
     pub seen: BTreeSet<String>,
 }
 
@@ -962,6 +998,49 @@ mod tests {
         let adult = anew(&ada, sam).await.expect("anew");
         assert_eq!(adult, Limits { modules_off: [dvr].into(), ..Limits::of_role(Role::Guest) }, "never without limits");
         core.set_limits(&ada, kim, Limits::default()).await.expect("and they can be changed again");
+    }
+
+    #[tokio::test]
+    async fn a_childs_switches_are_off_until_someone_decides() {
+        let (_folder, core, ada, sam, kim) = family().await;
+        let (live, dvr, shop) = ("tv.live".to_owned(), "tv.dvr".to_owned(), "tv.shop".to_owned());
+        let know = async |names: &[&String]| {
+            let names = names.iter().map(|n| (*n).clone()).collect();
+            know_module_switches(&core.inner.db, names).await.expect("noted");
+        };
+        know(&[&live, &dvr]).await;
+        // The child was there before the module was, and one that is made after it is the same.
+        let lea = core.create_account(&ada, "Lea", Role::Kids, None, None).await.expect("added").id;
+        let guest = core.create_account(&ada, "Gus", Role::Guest, None, None).await.expect("added").id;
+        for child in [kim, lea] {
+            let now = core.module_switches(&ada, child).await.expect("read");
+            assert_eq!(now, ModuleSwitches { off: [live.clone(), dvr.clone()].into(), seen: BTreeSet::new() });
+            let (_, limits) = core.account_for_server(child).await.expect("read");
+            assert_eq!(limits.modules_off, now.off, "what is asked for them goes by it");
+            let find = core.inner.db.read(move |c| crate::limits_of(c, child));
+            assert_eq!(find.await.expect("read").expect("there").modules_off, now.off);
+        }
+        for grown in [sam, guest] {
+            assert!(core.limits(&ada, grown).await.expect("read").modules_off.is_empty());
+        }
+        // Decided on, it holds. The one nobody decided on stays off and new, whatever else is saved.
+        core.set_module_switches(&ada, kim, vec![(live.clone(), false)]).await.expect("set");
+        core.set_limits(&ada, kim, Limits::default()).await.expect("set");
+        let now = core.module_switches(&ada, kim).await.expect("read");
+        assert_eq!(now, ModuleSwitches { off: [dvr.clone()].into(), seen: [live.clone()].into() });
+        // One that comes later is off too.
+        know(&[&live, &shop]).await;
+        assert_eq!(core.limits(&ada, kim).await.expect("read").modules_off, [dvr.clone(), shop.clone()].into());
+
+        // What was decided on for a grown-up doesn't count once the profile is a child's.
+        core.set_module_switches(&ada, sam, vec![(live.clone(), false)]).await.expect("set");
+        let turn = core
+            .inner
+            .db
+            .write(move |tx| tx.execute("UPDATE accounts SET role = 'kids' WHERE id = ?1", [sam]).map_err(Error::from));
+        turn.await.expect("turned");
+        let now = core.module_switches(&ada, sam).await.expect("read");
+        assert_eq!(now, ModuleSwitches { off: [live, dvr, shop].into(), seen: BTreeSet::new() });
     }
 
     const FILM: Facts<'_> = Facts {

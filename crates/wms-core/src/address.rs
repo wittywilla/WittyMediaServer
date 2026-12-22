@@ -107,12 +107,18 @@ impl Core {
                         Ok((Account::read(r)?, limits))
                     })
                     .optional()?;
+                let row = match row {
+                    Some((account, kept)) => {
+                        let limits = crate::limits::now(c, account.id, account.role, kept.as_deref())?;
+                        Some((account, limits))
+                    }
+                    None => None,
+                };
                 Ok::<_, Error>((row, crate::TwoFactorRules::read(c)?))
             })
             .await?;
         let (found, rules) = found;
         let Some((account, limits)) = found else { return Ok(None) };
-        let limits = Limits::kept(account.role, limits.as_deref()).map_err(|e| Error::Kept(e.to_string()))?;
         Ok(Some(Viewer {
             account,
             session: 0,

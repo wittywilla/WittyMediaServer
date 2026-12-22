@@ -225,13 +225,8 @@ fn shown_switches(kept: core::ModuleSwitches, all: Vec<wms_modules::Switches>) -
     let declared: std::collections::BTreeSet<&String> =
         all.iter().flat_map(|m| m.switches.iter().map(|(id, _)| id)).collect();
     let gone = off.iter().filter(|id| !declared.contains(id)).cloned().collect();
-    let one = |(id, label): (String, String)| ModuleSwitch {
-        off: off.contains(&id),
-        // One that is off was decided on, however that came to be.
-        new: !seen.contains(&id) && !off.contains(&id),
-        id,
-        label,
-    };
+    let one =
+        |(id, label): (String, String)| ModuleSwitch { off: off.contains(&id), new: !seen.contains(&id), id, label };
     let group = |m: wms_modules::Switches| ModuleSwitchGroup {
         module: m.module,
         name: m.name,
@@ -242,9 +237,10 @@ fn shown_switches(kept: core::ModuleSwitches, all: Vec<wms_modules::Switches>) -
 }
 
 impl App {
-    async fn module_switches(&self, kept: core::ModuleSwitches) -> Result<ModuleSwitches, Problem> {
-        let all = self.running_modules()?.parental_switches().await.map_err(modules::trouble)?;
-        Ok(shown_switches(kept, all))
+    /// Every installed module's switches. Asked for before what an account has of them: from then on a child's profile
+    /// has the ones nobody decided on off, also those of a module that never started.
+    async fn all_switches(&self) -> Result<Vec<wms_modules::Switches>, Problem> {
+        self.running_modules()?.parental_switches().await.map_err(modules::trouble)
     }
 
     /// Whether the first account can be made without the setup code: at the server's own computer, and on the home
@@ -531,8 +527,18 @@ impl AccountsApi for App {
     }
 
     async fn get_module_switches(&self, caller: Caller, account_id: String) -> Outcome<ModuleSwitches> {
+        let all = self.all_switches().await?;
         let kept = self.core.module_switches(caller.viewer()?, number(&account_id)?).await.map_err(problem)?;
-        Ok(self.module_switches(kept).await?.into())
+        Ok(shown_switches(kept, all).into())
+    }
+
+    async fn list_new_module_switches(&self, caller: Caller) -> Outcome<ModuleSwitches> {
+        if !self.core.may_add(caller.viewer()?, core::Role::Kids).await.map_err(problem)? {
+            return Err(Problem::forbidden());
+        }
+        let all = self.all_switches().await?;
+        let off = all.iter().flat_map(|m| m.switches.iter().map(|(id, _)| id.clone())).collect();
+        Ok(shown_switches(core::ModuleSwitches { off, ..Default::default() }, all).into())
     }
 
     async fn set_module_switches(
@@ -542,8 +548,9 @@ impl AccountsApi for App {
         body: ModuleSwitchesChange,
     ) -> Outcome<ModuleSwitches> {
         let change = body.switches.into_iter().map(|s| (s.id, s.off)).collect();
+        let all = self.all_switches().await?;
         let kept = self.core.set_module_switches(caller.viewer()?, number(&account_id)?, change).await;
-        Ok(self.module_switches(kept.map_err(problem)?).await?.into())
+        Ok(shown_switches(kept.map_err(problem)?, all).into())
     }
 
     async fn get_screen_time(&self, caller: Caller, account_id: String) -> Outcome<ScreenTime> {

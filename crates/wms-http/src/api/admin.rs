@@ -257,6 +257,7 @@ impl App {
             Read::TwoFactor => value(self.get_two_factor(c).await),
             Read::Limits(id) => value(self.get_limits(c, id).await),
             Read::ModuleSwitches(id) => value(self.get_module_switches(c, id).await),
+            Read::NewModuleSwitches => value(self.list_new_module_switches(c).await),
             Read::ScreenTime(id) => value(self.get_screen_time(c, id).await),
             Read::Activity(id) => value(self.get_activity(c, id, GetActivityQuery::default()).await),
             Read::Genres => {

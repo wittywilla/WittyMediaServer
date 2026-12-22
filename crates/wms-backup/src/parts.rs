@@ -316,6 +316,8 @@ pub const NEVER_TABLES: &[&str] = &[
     "p2p_invites",
     "p2p_joins",
     "module_last_run",
+    // Said again by every module that starts. Restoring an older list would forget switches a child's profile has off.
+    "module_switches_known",
     // Answers from online lyrics sources and what listening to a song found: both are asked or worked out again.
     "lyrics_cache",
     "lyrics_timing",

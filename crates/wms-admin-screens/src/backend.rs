@@ -89,6 +89,8 @@ pub enum Read {
     Limits(String),
     /// The modules' own parental switches of an account, by its id.
     ModuleSwitches(String),
+    /// The same as a new Kids profile starts with them, for whoever may add one.
+    NewModuleSwitches,
     /// An account's screen time today, by its id.
     ScreenTime(String),
     /// What a profile watched and was refused in the last two weeks, by its id.

@@ -414,7 +414,12 @@ impl App {
                     let mut limits = self.get_limits(c.clone(), made.id.clone()).await?.into_value();
                     limits.ages = age.parse().ok().map(|age| AgeLimit { age, unrated: false });
                     limits.validate("")?;
-                    self.set_limits(c, made.id.clone(), limits).await?;
+                    self.set_limits(c.clone(), made.id.clone(), limits).await?;
+                }
+                // Until this is saved, and if it can't be, everything modules add stays off.
+                let switches = module_switches(form);
+                if role == "kids" && !switches.is_empty() {
+                    self.set_module_switches(c, made.id.clone(), ModuleSwitchesChange { switches }).await?;
                 }
                 Ok(Answer::go(Action::navigate(format!("/page/profiles%2F{}", made.id)))
                     .with_message(format!("Profile \"{}\" added.", isolate(&made.name)), "success"))

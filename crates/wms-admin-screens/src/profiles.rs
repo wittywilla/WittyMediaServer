@@ -487,7 +487,9 @@ fn module_rows(all: &ModuleSwitches) -> Vec<Item> {
                 about.push("This module is turned off now. What you choose holds once it is on.".into());
             }
             if s.new {
-                about.push("New. It is on until you turn it off.".into());
+                let how =
+                    if s.off { "New. It is off until you turn it on." } else { "New. It is on until you turn it off." };
+                about.push(how.into());
             }
             // An id is short, so it is the row's number: two switches never share one.
             let row = item(&format!("switch-{}", rows.len()), &isolate(&s.label), &about.join(" · "));
@@ -593,6 +595,18 @@ pub(crate) async fn items(
                 ),
                 age,
             ));
+            // What modules add is off until it is turned on, here or later under the profile's limits.
+            match get(backend, v, Read::NewModuleSwitches).await {
+                Ok(switches) => rows.extend(module_rows(&switches).into_iter().map(|mut row| {
+                    if let Some(c) = &mut row.control {
+                        c.show_if =
+                            Some(ControlCondition { name: "role".into(), equals: Some("kids".into()), not: false });
+                    }
+                    row
+                })),
+                Err(Fault::Unavailable(_)) => {}
+                Err(e) => rows.push(item("switches", "The modules' switches can't be shown", e.words())),
+            }
             return Ok(rows.into());
         }
         "server.profileHouse" if admin => {

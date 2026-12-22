@@ -72,7 +72,7 @@ Each release also has `SHA256SUMS.txt`, a list of every file's checksum, and `SH
    - **Let other devices on my home network connect** (for everyone only): adds a Windows Firewall rule for networks you've marked private. It opens nothing to the internet, and as it's for the server program, it goes on working when you change the port. Installed just for you, Windows asks when the server first starts: choose **Allow**.
 4. Leave **Open WittyMediaServer now** ticked to finish setting up in your browser.
 
-Running a newer installer over an installed copy updates it in place and keeps your choices. It also takes over from a copy that 0.5.2-alpha or older installed: the old program, boot task and firewall rule go, and your library stays where it is.
+Running a newer installer over an installed copy updates it in place and keeps your choices.
 
 **If you chose the service.** Give `LOCAL SERVICE` permission to read your media folders: open a folder's **Properties**, then **Security**, **Edit**, **Add**, and type `LOCAL SERVICE`. It can't reach a network share by a mapped drive letter, so use `\\server\share`, on a share that lets it in.
 
@@ -89,9 +89,9 @@ msiexec /i wittymediaserver-<version>-windows-amd64.msi /qn MSIINSTALLPERUSER=""
 | `AUTOSTART` | `1` starts the tray app at sign-in, `""` doesn't | `1` |
 | `DESKTOPSHORTCUT`, `ADDTOPATH` | `1` adds it | Off |
 | `INSTALLSERVICE`, `ADDFIREWALL` | `1` adds it, for everyone only | Off |
-| `PORT` | The port, saved in [settings.ini](CONFIG.md#the-port) in the data folder: the service's, or the installing account's | What it was: 9797 on a new install, and on an upgrade, the port the service had |
+| `PORT` | The port, saved in [config.toml](CONFIG.md#the-port) in the data folder: the service's, or the installing account's | What it was: 9797 on a new install, and on an upgrade, the port the service had |
 
-**Without installing.** Unzip the `.zip` anywhere and open `WittyMediaServer.exe`. Add a [`wms.json`](CONFIG.md#portable-mode) beside it to keep everything in that folder, on a USB drive for instance.
+**Without installing.** Unzip the `.zip` anywhere and open `WittyMediaServer.exe`. Add a [`config.toml`](CONFIG.md#portable-mode) in `bin`, beside `wittymediaserver.exe`, to keep everything with the program, on a USB drive for instance.
 
 ## macOS
 
@@ -99,9 +99,9 @@ msiexec /i wittymediaserver-<version>-windows-amd64.msi /qn MSIINSTALLPERUSER=""
 2. Go through the installer. It puts **WittyMediaServer** and **Uninstall WittyMediaServer** in Applications, and the `wittymediaserver` command in `/usr/local/bin`. They always go to Applications, even when another copy of the app is somewhere else on the Mac, such as in Downloads.
 3. **Customize** lets you leave out **Run in the background**, which otherwise starts the server when the Mac starts, as the person who installed it, even when nobody is signed in. Without it, the server runs while the app is open.
 
-Your library, accounts and settings are where first-time setup asks: `~/Documents/WittyMediaServer` by default, or `~/Library/Application Support/WittyMediaServer` for an install from before 0.8.1-alpha. See [The data folder](DATA-FOLDER.md).
+Your library, accounts and settings are where first-time setup asks: `~/Documents/WittyMediaServer` by default. Before setup asks, they're in `~/Library/Application Support/WittyMediaServer`. See [The data folder](DATA-FOLDER.md).
 
-Running a newer `.pkg` updates it in place, and takes over from what the `install.sh` of 0.5.2-alpha or older put in `/opt`, keeping its library.
+Running a newer `.pkg` updates it in place.
 
 **A limit on a Mac.** A module's helper program runs in Apple's own sandbox. **Settings → Module store** says if it couldn't be used, and a module from another publisher never starts without it. See [What limits a module](MODULE-STORE.md#the-sandbox-on-each-system).
 
@@ -116,7 +116,7 @@ sudo dnf install ./wittymediaserver-<version>-linux-amd64.rpm    # Fedora, RHEL 
 
 That's all: the service is running. Open `http://<this computer>:9797/` to finish setting up.
 
-There's no package repository to add yet, so `apt upgrade` and `dnf upgrade` won't find new versions. Download each new package and install it the same way: it updates in place. It also takes over from what the `install.sh` of 0.5.2-alpha or older installed, keeping its data folder, port and account.
+There's no package repository to add yet, so `apt upgrade` and `dnf upgrade` won't find new versions. Download each new package and install it the same way: it updates in place.
 
 | To see or change | Where |
 |---|---|
@@ -124,14 +124,14 @@ There's no package repository to add yet, so `apt upgrade` and `dnf upgrade` won
 | Program | `/usr/lib/wittymediaserver`, with the command at `/usr/bin/wittymediaserver` |
 | Library, accounts and settings | `/var/lib/wittymediaserver` |
 | The account it runs as | `wms`, which needs read permission on your media folders |
-| The port | **Settings → Network**, or `/var/lib/wittymediaserver/settings.ini`: see [The port](CONFIG.md#the-port) |
+| The port | **Settings → Network**, or `listen` in `/var/lib/wittymediaserver/config.toml`: see [The port](CONFIG.md#the-port) |
 | The data folder or anything else | `sudo systemctl edit wittymediaserver` |
 
-A port set with `systemctl edit` before 0.7.0, as `WMS_LISTEN`, moves into `settings.ini` when you install this version. For a different data folder, set both of these, as the service can only write where it's told:
+For a different data folder, set both of these, as the service can only write where it's told:
 
 ```ini
 [Service]
-Environment=WMS_DATA_DIR=/tank/witty
+Environment=WITTY_DATA_DIR=/tank/witty
 ReadWritePaths=/tank/witty
 ```
 
@@ -200,13 +200,13 @@ Then open `http://<this computer>:9797/` to finish setting up. As with FreeBSD's
 | To see or change | Where |
 |---|---|
 | Program | `/usr/local/lib/wittymediaserver`, with the command at `/usr/local/bin/wittymediaserver` |
-| Library, accounts and settings | `/var/db/wittymediaserver`, and the log is `wms.log` in there |
+| Library, accounts and settings | `/var/db/wittymediaserver`. The logs are in `logs` in there, and what the service prints is in `service.log` |
 | The account it runs as | `wms`, which needs read permission on your media folders |
 | The account or data folder | `sysrc wittymediaserver_user=media`, `sysrc wittymediaserver_data=/tank/witty` |
-| The port | **Settings → Network**, or `/var/db/wittymediaserver/settings.ini`: see [The port](CONFIG.md#the-port). `wittymediaserver_listen` from before 0.7.0 moves there when you update |
-| A settings file | `/usr/local/etc/wittymediaserver/wms.json` |
+| The port | **Settings → Network**, or `listen` in `/var/db/wittymediaserver/config.toml`: see [The port](CONFIG.md#the-port). `wittymediaserver_listen` in `rc.conf` wins over both |
+| A settings file | `/usr/local/etc/wittymediaserver/config.toml` |
 
-**To update,** run `pkg add -f` with the newer package, then `service wittymediaserver start`, as `pkg` stops it. It also takes over from what `install.sh` installed, keeping its data folder, port and account. A package made for FreeBSD 14 needs `env IGNORE_OSVERSION=yes pkg add <file>` on 15, which hasn't been tried.
+**To update,** run `pkg add -f` with the newer package, then `service wittymediaserver start`, as `pkg` stops it. A package made for FreeBSD 14 needs `env IGNORE_OSVERSION=yes pkg add <file>` on 15, which hasn't been tried.
 
 **A limit on FreeBSD.** A module's helper program runs with limits here, not a sandbox: it can't start programs, open a network connection or write into a file, but it can still read what the account can read, delete its files and signal its programs. So run the server as its own account, as the package does, and a module from another publisher can't be chosen, and WittyCouch isn't available, as its host has no FreeBSD build. See [Modules](MODULE-STORE.md#using-someones-fork).
 
@@ -278,7 +278,7 @@ Admins see a banner at the top of Home and Settings when a newer version is out,
 
 1. **Downloading:** the release's checksum list and its signature come from GitHub, over HTTPS, and only from GitHub.
 2. **Checking:** the checksum list must be signed with the release key built into the server, and the downloaded package must match its checksum. Anything else is refused and nothing changes.
-3. **Installing:** the new files are unpacked next to the program and swapped in. The `data` folder, `wms.json` and any other folder the server keeps data in are never written.
+3. **Installing:** the new files are unpacked next to the program and swapped in. The `data` folder, `config.toml` and any other folder the server keeps data in are never written.
 4. **Restarting:** the tray app, systemd or the server itself starts the new version, and the page reloads by itself.
 
 The server looks for new versions twice a day while **Check for updates automatically** is on, which it is to begin with. **Check now** asks at once. It only fetches GitHub's list of releases: nothing about you or your library is sent, and nothing is installed until an admin presses **Update now**.
@@ -297,7 +297,7 @@ The server looks for new versions twice a day while **Check for updates automati
 | macOS | **Download the installer**, then open the `.pkg` |
 | Docker | `docker compose pull`, then `docker compose up -d`. With `docker run`: `docker pull`, then remove and recreate the container. Your `/config` volume stays |
 
-**From 0.8 to 0.9.** Any 0.8 version updates straight to 0.9.0, in whichever way the table gives for your install. The first time the server starts on 0.9, an administrator finishes a short [post-update setup](POST-UPDATE-SETUP.md): each module made for the older server is updated or removed, then the page shows what's new. Until that's done, everyone else sees a page saying the server was just updated, which carries on by itself afterwards. If you can't open the web page, `wittymediaserver setup --post-update` does the same on the server's computer, with the server stopped. An update within 0.9, such as 0.9.0 to 0.9.1, doesn't ask.
+**A new series.** The first time the server starts on a new series, such as after 0.9, an administrator finishes a short [post-update setup](POST-UPDATE-SETUP.md): each module made for the older server is updated or removed, then the page shows what's new. Until that's done, everyone else sees a page saying the server was just updated, which carries on by itself afterwards. If you can't open the web page, `wittymediaserver setup --post-update` does the same on the server's computer, with the server stopped. An update within a series doesn't ask.
 
 ## At home and away
 
@@ -305,12 +305,12 @@ WittyMediaServer runs on your own computer, in your home. **Out of the box it's 
 
 **Setting up from another device.** Until the first account exists, whoever makes it owns the server. On the computer running it, setup just works. From any other device, your phone included, setup asks for a **setup code**, because someone else on your network could otherwise get there first. Find it in either place:
 
-- on the server's console when it starts (`This server has no accounts yet...`, in `docker logs` or `journalctl -u wittymediaserver`);
+- on the server's console when it starts (`This server isn't set up yet...`, in `docker logs` or `journalctl -u wittymediaserver`);
 - in `setup-code.txt` in the server's data folder, which goes away once setup is done.
 
-It's never kept in the log files or shown in the log viewer. If you trust everyone on your network and would rather not use it, set [`setupFromHome`](CONFIG.md#security-switches).
+It's never kept in the log files or shown in the log viewer. If you trust everyone on your network and would rather not use it, set [`setup-from-home`](CONFIG.md#security-switches).
 
-A server nobody can reach from a home network first, such as a rented one, also needs [`remoteAccess`](CONFIG.md#security-switches) turned on, and HTTPS.
+A server nobody can reach from a home network first, such as a rented one, also needs [`WITTY_REMOTE_ACCESS`](CONFIG.md#security-switches) turned on, and HTTPS.
 
 **If other devices can't connect on Windows.** The installer's firewall rule covers networks you've marked private, not public ones. Set your network to **Private** in Windows' network settings.
 
@@ -320,7 +320,7 @@ A server nobody can reach from a home network first, such as a rented one, also 
 
 ## Behind a reverse proxy
 
-WittyMediaServer serves plain HTTP, so put Caddy, nginx or Traefik in front for HTTPS. Video segments are a few MB each and long requests are normal, so turn off body-size limits and raise read timeouts. Set `WMS_PUBLIC_URL` or [`publicUrl`](CONFIG.md#what-you-can-set) to the outside address, and list the proxy in `WMS_TRUSTED_PROXIES` or in **Settings → Remote access**: forwarded headers are believed from nobody else. See [A reverse proxy you already run](REMOTE.md#a-reverse-proxy-you-already-run).
+WittyMediaServer serves plain HTTP, so put Caddy, nginx or Traefik in front for HTTPS. Video segments are a few MB each and long requests are normal, so turn off body-size limits and raise read timeouts. Give the outside address in **Settings → Remote access**, and list the proxy in [`WITTY_TRUSTED_PROXIES`](CONFIG.md#security-switches) or in **Settings → Remote access**: forwarded headers are believed from nobody else. See [A reverse proxy you already run](REMOTE.md#a-reverse-proxy-you-already-run).
 
 ```text
 media.example.com {
@@ -342,7 +342,7 @@ The programs in this alpha aren't code-signed yet, so systems warn about them. E
 
 ## For developers
 
-**Kubernetes.** `deploy/k8s` in the source has a setup: `kubectl apply -k deploy/k8s`. Edit `deployment.yaml` for your media volume (NFS, hostPath or CSI) and `ingress.yaml` for your hostname and TLS. The deployment uses `Recreate`, as SQLite has one writer, and an in-memory `emptyDir` for transcoding. The config volume holds the database and artwork. It uses the `latest` image, which exists once there's a full release, so set `newTag` in `kustomization.yaml` to `alpha` until then.
+**Kubernetes.** `deploy/k8s` in the source has a setup: `kubectl apply -k deploy/k8s`. Edit `deployment.yaml` for your media volume (NFS, hostPath or CSI) and `ingress.yaml` for your hostname and TLS. The deployment uses `Recreate`, as SQLite has one writer, and an in-memory `emptyDir` for transcoding. The config volume holds the database and artwork. It uses the `alpha` image: set `newTag` in `kustomization.yaml` for another.
 
 **Making the installers,** and everything about signing: `docs/PUBLISHING.md` and `scripts/test/README.md` in the source.
 

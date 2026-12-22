@@ -103,7 +103,7 @@ To show those menus:
 
 1. Install any Java 8 or newer on the server, with its graphics libraries. [Eclipse Temurin](https://adoptium.net) is a free build of OpenJDK. A stripped-down Java without graphics can't run them. On Linux, install `fontconfig` too. In Docker, add both to the image.
 2. Go to **Settings → DVDs and Blu-rays** and turn on **Run Blu-ray Java menus (BD-J)**. The page shows which Java it found.
-3. If it found none, or you want another, name it in the server's [config file](CONFIG.md) as `javaPath`, or with `-java` or `WMS_JAVA`, and start the server again. **It can't be set from the web page**, so that a web account can't choose what the server runs. A location saved in Settings by an older version is ignored.
+3. If it found none, or you want another, name it in the server's [config file](CONFIG.md) as `java-path`, or with `--java` or `WITTY_JAVA`, and start the server again (the server [doesn't use this setting yet](CONFIG.md#security-switches)). **It can't be set from the web page**, so that a web account can't choose what the server runs. A location saved in Settings by an older version is ignored.
 4. Insert the disc.
 
 Each viewer's disc starts its own small Java process, with a 192 MB heap, which ends with the session. The disc's graphics reach the player as pictures at up to 12 a second, so fast animation looks less smooth than on a hardware player.

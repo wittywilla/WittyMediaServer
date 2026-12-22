@@ -19,5 +19,5 @@
   <Config Name="Config" Target="/config" Default="/mnt/user/appdata/wittymediaserver" Mode="rw" Description="The database, settings, artwork and logs. Keep it on the cache pool." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/wittymediaserver</Config>
   <Config Name="Media" Target="/media" Default="/mnt/user/Media" Mode="ro" Description="Your media, read-only. Add its folders as libraries in the app." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/Media</Config>
   <Config Name="Intel or AMD graphics" Target="" Default="/dev/dri" Mode="" Description="For hardware transcoding. Remove it on a machine with neither." Type="Device" Display="always" Required="false" Mask="false">/dev/dri</Config>
-  <Config Name="Log level" Target="WMS_LOG" Default="info" Mode="" Description="error, warn, info or debug." Type="Variable" Display="advanced" Required="false" Mask="false">info</Config>
+  <Config Name="Log level" Target="WITTY_LOG" Default="info" Mode="" Description="error, warn, info or debug." Type="Variable" Display="advanced" Required="false" Mask="false">info</Config>
 </Container>

@@ -408,3 +408,68 @@ fn folders_inside_the_data_folder_follow_a_move() {
     assert_eq!(config.log_dir, new.join("logs"));
     assert_eq!(config.transcode_dir, elsewhere);
 }
+
+/// docs/CONFIG.md lists every variable, flag and key of the file, and names none that don't exist.
+#[test]
+fn the_guide_lists_what_the_server_reads() {
+    use std::collections::BTreeSet;
+
+    let guide = include_str!("../../../docs/CONFIG.md");
+
+    // Every WITTY_ name this crate's code holds in quotes.
+    let sources = [
+        include_str!("lib.rs"),
+        include_str!("env.rs"),
+        include_str!("location.rs"),
+        include_str!("started.rs"),
+        include_str!("port.rs"),
+        include_str!("proxies.rs"),
+        include_str!("init.rs"),
+        include_str!("prompt.rs"),
+    ];
+    let known: BTreeSet<&str> =
+        sources.iter().flat_map(|s| s.split('"').filter(|p| p.strip_prefix("WITTY_").is_some_and(is_name))).collect();
+    let named: BTreeSet<&str> = guide
+        .split(|c: char| !(c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'))
+        .filter(|w| w.starts_with("WITTY_"))
+        .collect();
+    assert!(known.contains("WITTY_LISTEN") && known.contains("WITTY_MACHINE"), "{known:?}");
+    let missing: Vec<_> = known.difference(&named).collect();
+    let unknown: Vec<_> = named.difference(&known).collect();
+    assert!(missing.is_empty() && unknown.is_empty(), "docs/CONFIG.md misses {missing:?} and invents {unknown:?}");
+
+    // The file's keys, as its reader names them when it meets one it doesn't know.
+    let refusal = toml::from_str::<File>("no-such-key = 1").expect_err("refused").to_string();
+    let (_, expected) = refusal.split_once("expected one of").expect("the list of keys");
+    let keys: BTreeSet<&str> = expected.split('`').skip(1).step_by(2).collect();
+    assert!(keys.contains("listen") && keys.contains("memory-limit"), "{keys:?}");
+    // A table row that starts with a lower-case word in code marks is a key.
+    let rows: BTreeSet<&str> = guide
+        .lines()
+        .filter_map(|l| l.strip_prefix("| `")?.split_once("` |").map(|(cell, _)| cell))
+        .filter(|cell| cell.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'))
+        .collect();
+    let missing: Vec<_> = keys.difference(&rows).collect();
+    let unknown: Vec<_> = rows.difference(&keys).collect();
+    assert!(missing.is_empty() && unknown.is_empty(), "docs/CONFIG.md misses {missing:?} and invents {unknown:?}");
+
+    // Every flag.
+    let command = <Options as clap::Args>::augment_args(clap::Command::new("x"));
+    for flag in command.get_arguments().filter_map(clap::Arg::get_long) {
+        let written = [format!("`--{flag}`"), format!("`--{flag}=false`")];
+        assert!(written.iter().any(|w| guide.contains(w)), "docs/CONFIG.md misses --{flag}");
+    }
+
+    // The examples are files the server takes.
+    for example in guide.split("```toml\n").skip(1) {
+        let text = example.split("```").next().unwrap_or_default();
+        toml::from_str::<File>(text).unwrap_or_else(|e| panic!("an example in docs/CONFIG.md: {e}\n{text}"));
+    }
+}
+
+/// Capitals, digits and underscores, ending in one of the first two.
+fn is_name(text: &str) -> bool {
+    !text.is_empty()
+        && !text.ends_with('_')
+        && text.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+}

@@ -374,7 +374,7 @@ What the server holds a fork to:
 
 ### Keeping forks off a server
 
-If you run the machine and someone else administers the server, start the server with `WMS_NO_MODULE_FORKS=1`. **Advanced** then refuses forks, whatever an administrator asks, and at each start the server forgets any fork already chosen, including one from a store. See [Configuration](CONFIG.md).
+If you run the machine and someone else administers the server, start the server with `WITTY_NO_MODULE_FORKS=1`. **Advanced** then refuses forks, whatever an administrator asks, and at each start the server forgets any fork already chosen, including one from a store. See [Configuration](CONFIG.md).
 
 ### Custom modules
 
@@ -395,7 +395,7 @@ The dialog names each rule being bypassed, with the server's reason, and you tic
 
 A module that's unsigned, signed by an untrusted key, new to this server or less boxed in gets **no permissions** and the strictest sandbox, except the permissions you tick in the dialog. None are ticked to start with: give only what you're sure it needs.
 
-Some things can never be overridden, such as a module API this server doesn't speak, a module made for an older server, a version withdrawn for security reasons, a system with no sandbox for other publishers' modules, or a server started with `WMS_NO_MODULE_FORKS=1`. Those are refused with the reason.
+Some things can never be overridden, such as a module API this server doesn't speak, a module made for an older server, a version withdrawn for security reasons, a system with no sandbox for other publishers' modules, or a server started with `WITTY_NO_MODULE_FORKS=1`. Those are refused with the reason.
 
 After an override, the module is labelled **Overridden**. Its page, and its row in **Settings → Module store**, list each rule, who accepted it and when, the version, the key's fingerprint and the permissions given. It stays on that version: **Update this module by itself** is off and can't be turned on until the override goes. Choosing a version that needs no override clears it; one that needs an override asks again.
 

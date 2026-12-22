@@ -172,7 +172,7 @@ What is not read for ranking: the commands of menu buttons (they are in the stre
 
 Many commercial discs write their menus in Java. See [BD-J menus](BLURAY.md#bd-j-java-menus) for setup, and [Java and licensing](BLURAY.md#java-and-licensing).
 
-Java is the owner's to install, and BD-J is off until an administrator turns it on. Which Java is used is set only in the server's config file (`javaPath`, `-java` or `WMS_JAVA`), never from the web page. The code below is in WittyBluray, in `bdj`, and the server starts it through the helper.
+Java is the owner's to install, and BD-J is off until an administrator turns it on. Which Java is used is set only in the server's config file (`java-path`, `--java` or `WITTY_JAVA`), never from the web page. The code below is in WittyBluray, in `bdj`, and the server starts it through the helper.
 
 | Feature | What WittyBluray does | Tested |
 |---|---|---|

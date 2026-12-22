@@ -92,8 +92,8 @@ function Viewer({ items, at, go, secret }: { items: SharedItem[]; at: number; go
       }}>
       <div className="gal-stage">
         {item.kind === 'video' ? <SharedVideo key={item.id} secret={secret} item={item} /> : <img key={item.id} className="gal-img" src={`${item.picture}?w=1920`} alt={item.title} />}
-        {at > 0 && <button type="button" className="gal-nav prev" onClick={() => go(at - 1)} aria-label={t('Previous')}><IconLeft size={32} /></button>}
-        {more && <button type="button" className="gal-nav next" onClick={() => go(at + 1)} aria-label={t('Next')}><IconRight size={32} /></button>}
+        {at > 0 && <button type="button" className="gal-nav share-nav prev" onClick={() => go(at - 1)} aria-label={t('Previous')}><IconLeft size={32} /></button>}
+        {more && <button type="button" className="gal-nav share-nav next" onClick={() => go(at + 1)} aria-label={t('Next')}><IconRight size={32} /></button>}
       </div>
       <div className="gal-v-bar">
         <IconButton label={t('Close')} hideTip onClick={() => go(null)}><IconClose /></IconButton>

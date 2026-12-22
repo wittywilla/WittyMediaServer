@@ -12,3 +12,5 @@
 .share-trouble { display: grid; gap: 14px; justify-items: center; padding: 24px; text-align: center; }
 .share-link input { width: 100%; }
 @media (max-width: 700px) { .share-grid li { flex-basis: calc(var(--shape) * 130px); min-width: 70px; } }
+/* A phone has no pointer to hover with: the way to the next picture stays there. */
+@media (hover: none) { .gal-nav.share-nav { display: grid; } }

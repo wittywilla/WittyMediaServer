@@ -7,7 +7,7 @@
 //   npm run build:app && cargo build -p wms-server && node scripts/test-app.mjs [--server <program>] [--app <folder>] [--only <words>] [--shots <folder>]
 import { spawn } from 'node:child_process'
 import { createHmac } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer as createHttp, request } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -39,7 +39,7 @@ server.stdout.on('data', (d) => { said += d }); server.stderr.on('data', (d) => 
 const stop = () => { try { server.kill() } catch { /* gone */ } }
 process.once('exit', () => { stop(); try { rmSync(data, { recursive: true, force: true }) } catch { /* held */ } })
 for (let i = 0; ; i++) {
-  if (await fetch(base + '/').then((r) => r.ok, () => false)) break
+  if (await fetch(base + "/").then(() => true, () => false)) break
   if (i > 150 || server.exitCode !== null) { console.error('The server did not start:\n' + said.slice(-3000)); process.exit(1) }
   await new Promise((d) => setTimeout(d, 200))
 }
@@ -576,13 +576,15 @@ test('a newer version is said at the top of Home and Settings, until later', asy
 test('a picture is shared with someone who has no account, until the link is ended', async () => {
   // Two pictures as a scan would have found them.
   const file = join(data, 'harbour.png')
-  writeFileSync(file, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAIAAAACUFjqAAAAFUlEQVR4nGO4o6GBBzGMSmNBQ1UaALh+dAG6KuukAAAAAElFTkSuQmCC', 'base64'))
+  writeFileSync(file, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAIAAAACUFjqAAAAEklEQVR42mPQiFqABzGMSmNDAGzqcUmrjbvRAAAAAElFTkSuQmCC', 'base64'))
   const db = new DatabaseSync(join(data, 'server.db'))
   db.exec('PRAGMA busy_timeout = 5000')
   db.exec("INSERT INTO libraries (id, name, kind, created_at) VALUES (900, 'Pictures', 'photos', 0)")
   const add = (id, title) => {
     db.prepare("INSERT INTO items (id, library_id, kind, key, title, sort_title, added_at, updated_at) VALUES (?, 900, 'photo', ?, ?, ?, 0, 0)").run(id, title, title, title)
-    db.prepare('INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?, 0, ?, ?, 0)').run(id, file, statSync(file).size)
+    const own = join(data, title + '.png')
+    copyFileSync(file, own)
+    db.prepare('INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?, 0, ?, ?, 0)').run(id, own, statSync(file).size)
   }
   add(901, 'Harbour'); add(902, 'Beach')
   db.close()

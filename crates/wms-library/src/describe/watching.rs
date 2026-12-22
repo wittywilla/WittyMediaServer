@@ -5,7 +5,7 @@
 
 use wms_core::Viewer;
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
-use wms_metadata::listings::{OfferKind, WatchOffer};
+use wms_metadata::listings::{OfferKind, WatchOffer, WatchOffers};
 use wms_metadata::model::Source;
 
 use super::Sources;
@@ -66,6 +66,33 @@ pub enum NoOffers {
     NotMatched,
     /// The service couldn't be asked. Another time it may answer.
     Unavailable,
+}
+
+/// Another source of where titles can be watched, asked after TMDB: see [`Sources::with_offers`].
+pub trait OfferProvider: Send + Sync {
+    /// A short id for logs.
+    fn name(&self) -> &str;
+
+    /// Where the title can be watched in a region of two capital letters. It keeps its own answers for as long as they
+    /// are good.
+    ///
+    /// # Errors
+    /// [`wms_metadata::Error`] when it can't say. The page goes on with what the others said.
+    fn offers<'a>(
+        &'a self,
+        at: &'a TmdbTitle,
+        region: &'a str,
+    ) -> wms_metadata::fetch::BoxFuture<'a, wms_metadata::Result<WatchOffers>>;
+}
+
+fn order(kind: OfferKind) -> u8 {
+    match kind {
+        OfferKind::Stream => 0,
+        OfferKind::Free => 1,
+        OfferKind::Ads => 2,
+        OfferKind::Rent => 3,
+        OfferKind::Buy => 4,
+    }
 }
 
 /// Where a title can be watched.
@@ -224,7 +251,7 @@ impl Library {
         if region.len() != 2 || !region.bytes().all(|b| b.is_ascii_uppercase()) {
             return Err(Error::invalid("region", "A region is two letters."));
         }
-        let mut out = Watching { here, region, link: String::new(), offers: Vec::new(), reason: None };
+        let mut out = Watching { here, region: region.clone(), link: String::new(), offers: Vec::new(), reason: None };
         if !settings.on {
             out.reason = Some(NoOffers::Off);
             return Ok(out);
@@ -233,24 +260,35 @@ impl Library {
             out.reason = Some(NoOffers::NotMatched);
             return Ok(out);
         };
-        match s.meta.watch_offers(at.show, &at.id, &out.region).await {
+        let (mut answered, mut reason) = (false, None);
+        let mut take = |name: &str, found: wms_metadata::Result<WatchOffers>| match found {
             Ok(found) => {
-                (out.link, out.offers) = (found.link, found.offers);
-                let order = |k: OfferKind| match k {
-                    OfferKind::Stream => 0,
-                    OfferKind::Free => 1,
-                    OfferKind::Ads => 2,
-                    OfferKind::Rent => 3,
-                    OfferKind::Buy => 4,
-                };
-                out.offers.sort_by_key(|o| (order(o.kind), o.priority));
+                // The page linked to is that of the first that knows.
+                if !std::mem::replace(&mut answered, true) {
+                    out.link = found.link;
+                }
+                for o in found.offers {
+                    if !o.key.is_empty() && !out.offers.iter().any(|had| had.kind == o.kind && had.key == o.key) {
+                        out.offers.push(o);
+                    }
+                }
             }
-            Err(wms_metadata::Error::NotAvailable(_)) => out.reason = Some(NoOffers::NoKey),
-            Err(wms_metadata::Error::NotFound) => out.reason = Some(NoOffers::NotMatched),
+            Err(wms_metadata::Error::NotAvailable(_)) => {
+                reason.get_or_insert(NoOffers::NoKey);
+            }
+            Err(wms_metadata::Error::NotFound) => reason = Some(NoOffers::NotMatched),
             Err(error) => {
-                tracing::debug!(%error, "where a title can be watched couldn't be asked");
-                out.reason = Some(NoOffers::Unavailable);
+                tracing::debug!(%error, provider = name, "where a title can be watched couldn't be asked");
+                reason = Some(NoOffers::Unavailable);
             }
+        };
+        take("tmdb", s.meta.watch_offers(at.show, &at.id, &region).await);
+        for p in &s.offers {
+            take(p.name(), p.offers(&at, &region).await);
+        }
+        out.offers.sort_by_key(|o| (order(o.kind), o.priority));
+        if !answered {
+            out.reason = reason;
         }
         Ok(out)
     }

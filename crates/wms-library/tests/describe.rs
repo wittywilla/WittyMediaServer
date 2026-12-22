@@ -1342,6 +1342,64 @@ async fn a_json_file_beside_a_film_gives_its_details() {
     assert_eq!((got["title"].as_str(), got["year"].as_str()), ("Harbour Lights", "2004"));
 }
 
+/// Another source of offers: what it says about any title, or that it can't be asked.
+struct Second(Option<Vec<(&'static str, OfferKind, i64)>>);
+
+impl wms_library::OfferProvider for Second {
+    fn name(&self) -> &str {
+        "second"
+    }
+    fn offers<'a>(
+        &'a self,
+        _: &'a TmdbTitle,
+        _: &'a str,
+    ) -> wms_metadata::fetch::BoxFuture<'a, wms_metadata::Result<wms_metadata::listings::WatchOffers>> {
+        let offers = self.0.iter().flatten().map(|(name, kind, priority)| wms_metadata::listings::WatchOffer {
+            provider_id: 0,
+            key: wms_metadata::logos::brand_key(name),
+            name: (*name).into(),
+            kind: *kind,
+            logo: String::new(),
+            priority: *priority,
+        });
+        let found = wms_metadata::listings::WatchOffers { link: "https://second.example/".into(), offers: offers.collect() };
+        let answer = if self.0.is_some() { Ok(found) } else { Err(wms_metadata::Error::NotFound) };
+        Box::pin(async move { answer })
+    }
+}
+
+#[tokio::test]
+async fn another_source_of_offers_adds_to_the_first() {
+    let w = world().await;
+    let providers = json!({"results": {"US": {"link": "https://www.themoviedb.org/movie/11/watch?locale=US",
+        "flatrate": [{"provider_id": 1, "provider_name": "Lantern Plus", "display_priority": 4}]}}});
+    let (first, _) = sources(&w, FixtureFetch::new().json("/movie/11/watch/providers", providers), config());
+    let all: Vec<String> = wms_metadata::listings::ACKNOWLEDGEMENTS.iter().map(|x| (*x).to_string()).collect();
+    w.library.set_listings(true, "US", &all, &first).await.unwrap();
+    let film = || TmdbTitle { show: false, id: "11".into() };
+    let ask = async |s: &Sources| {
+        let got = w.library.watching_elsewhere(&w.owner, film(), "", s).await.unwrap();
+        (got.offers.into_iter().map(|o| (o.name, o.kind)).collect::<Vec<_>>(), got.link, got.reason)
+    };
+
+    // What both name is said once. The page linked to is the first one's.
+    let more = [("Lantern Plus", OfferKind::Stream, 1), ("Shop", OfferKind::Buy, 1), ("Third Light", OfferKind::Stream, 9)];
+    let (offers, link, reason) = ask(&first.clone().with_offers(Arc::new(Second(Some(more.into()))))).await;
+    let want = [("Lantern Plus", OfferKind::Stream), ("Third Light", OfferKind::Stream), ("Shop", OfferKind::Buy)];
+    assert_eq!(offers, want.map(|(n, k)| (n.to_owned(), k)));
+    assert!(link.starts_with("https://www.themoviedb.org/") && reason.is_none());
+
+    // One that can't say changes nothing.
+    let (offers, _, reason) = ask(&first.clone().with_offers(Arc::new(Second(None)))).await;
+    assert_eq!((offers.len(), reason), (1, None));
+
+    // Without a key for the first, the other still answers, in a region nobody asked about before.
+    let (bare, _) = sources(&w, FixtureFetch::new(), Config { tmdb_key: None, ..config() });
+    let bare = bare.with_offers(Arc::new(Second(Some(vec![("Shop", OfferKind::Rent, 1)]))));
+    let got = w.library.watching_elsewhere(&w.owner, film(), "FR", &bare).await.unwrap();
+    assert_eq!((got.offers.len(), got.link.as_str(), got.reason), (1, "https://second.example/", None));
+}
+
 #[tokio::test]
 async fn a_title_says_which_copies_are_here_and_who_else_has_it() {
     let w = world().await;

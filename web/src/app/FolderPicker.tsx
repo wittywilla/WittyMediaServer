@@ -10,6 +10,7 @@ import { listFolder, type FolderListing } from './api/client.generated'
 import { useSession } from './session'
 import { LoadFailed, Spinner } from './ui/parts'
 import { why } from './words'
+import './shared/settings/menu/menu.css'
 
 export function FolderPicker({ onPick, onClose }: { onPick: (path: string) => void; onClose: () => void }) {
   const { http } = useSession()

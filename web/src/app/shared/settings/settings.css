@@ -183,3 +183,6 @@ html:has(.set-shell) { scrollbar-gutter: stable; }
 .set-key { display: flex; gap: 8px; flex-wrap: wrap; }
 .set-key .input { flex: 1 1 260px; min-width: 0; font-family: var(--font-mono); font-size: var(--text-sm); }
 .set-key .input.pin { flex: 0 1 200px; font-family: inherit; }
+
+/* A choice of a few in a settings row, on a phone: every one is a full touch target. */
+@media (max-width: 600px) { .set-row .seg button { min-height: 44px; } }

@@ -2684,7 +2684,7 @@ async fn conversions_when(server: &Server, token: &str, right: impl Fn(&[Value])
     panic!("the tasks never were right: {last:?} {}", logged());
 }
 
-async fn see_tasks(owner: &Client<Wire>, who: ActivityViewers) {
+async fn see_tasks(owner: &witty_client_api::Client<support::Wire>, who: ActivityViewers) {
     let change = SettingsChange { activity_viewers: Some(who), ..Default::default() };
     assert_eq!(owner.change_settings(&change).await.unwrap().activity_viewers, who);
 }

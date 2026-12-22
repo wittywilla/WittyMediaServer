@@ -6406,6 +6406,27 @@ impl Validate for LibraryFoldersInput {
     }
 }
 
+/// What it was done to: every part of a title is dealt with together.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConversionParts {
+    /// One, or the parts of a split film in order, as they are now.
+    pub files: Vec<ConversionFile>,
+}
+
+impl Validate for ConversionParts {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.files;
+        {
+            let at = &format!("{at}/files");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// `ConversionCodec`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ConversionCodec {
@@ -16040,6 +16061,9 @@ pub struct Settings {
     /// `syncplayCreate`
     #[serde(rename = "syncplayCreate")]
     pub syncplay_create: SyncplayCreate,
+    /// `activityViewers`
+    #[serde(rename = "activityViewers")]
+    pub activity_viewers: ActivityViewers,
     /// `libraryGrouping`
     #[serde(rename = "libraryGrouping")]
     pub library_grouping: LibraryGrouping,
@@ -16079,6 +16103,9 @@ impl Validate for Settings {
 
         let v = &self.syncplay_create;
         v.validate(&format!("{at}/syncplayCreate"))?;
+
+        let v = &self.activity_viewers;
+        v.validate(&format!("{at}/activityViewers"))?;
 
         let v = &self.library_grouping;
         v.validate(&format!("{at}/libraryGrouping"))?;
@@ -16199,6 +16226,44 @@ impl Validate for SyncplayCreate {
     }
 }
 
+/// Who may see what the server is doing: admins, adults (and administrators), or everyone. Only administrators pause, stop or start anything, and see what is for them alone. Anyone else sees the work on libraries they may open, and their own playbacks being converted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ActivityViewers {
+    /// `admins`
+    #[serde(rename = "admins")]
+    Admins,
+    /// `adults`
+    #[serde(rename = "adults")]
+    Adults,
+    /// `everyone`
+    #[serde(rename = "everyone")]
+    Everyone,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ActivityViewers {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Admins => "admins",
+            Self::Adults => "adults",
+            Self::Everyone => "everyone",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ActivityViewers {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of admins, adults, everyone")),
+            _ => Ok(()),
+        }
+    }
+}
+
 /// `SettingsChange`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -16295,6 +16360,10 @@ pub struct SettingsChange {
     #[serde(rename = "syncplayCreate")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub syncplay_create: Option<SyncplayCreate>,
+    /// `activityViewers`
+    #[serde(rename = "activityViewers")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity_viewers: Option<ActivityViewers>,
     /// `libraryGrouping`
     #[serde(rename = "libraryGrouping")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16362,6 +16431,9 @@ impl Validate for SettingsChange {
         }
         if let Some(v) = &self.syncplay_create {
             v.validate(&format!("{at}/syncplayCreate"))?;
+        }
+        if let Some(v) = &self.activity_viewers {
+            v.validate(&format!("{at}/activityViewers"))?;
         }
         if let Some(v) = &self.library_grouping {
             v.validate(&format!("{at}/libraryGrouping"))?;

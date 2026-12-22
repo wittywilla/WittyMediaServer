@@ -331,7 +331,7 @@ impl Scanner {
         let mut runner = Runner::new(Arc::clone(inner), handle, lib, kind, run);
         runner.scope = scope.filter(|_| module.is_none());
         runner.module = module;
-        let work = move |task| {
+        let work = move |task: wms_core::Progress| {
             let _ = runner.handle.task.set(task.clone());
             runner.task = Some(task);
             Box::pin(runner.go())

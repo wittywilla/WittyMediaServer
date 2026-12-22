@@ -1671,6 +1671,12 @@ export interface LibraryFoldersInput {
   grouping?: LibraryGrouping
 }
 
+/** What it was done to: every part of a title is dealt with together. */
+export interface ConversionParts {
+  /** One, or the parts of a split film in order, as they are now. */
+  files: ConversionFile[]
+}
+
 export type ConversionCodec = 'keep' | 'h264' | 'hevc' | 'av1' | (string & {})
 
 export type ConversionSpeed = 'faster' | 'balanced' | 'slower' | (string & {})
@@ -4010,6 +4016,7 @@ export interface Settings {
   remoteControl: boolean
   remoteStreaming: RemoteStreaming
   syncplayCreate: SyncplayCreate
+  activityViewers: ActivityViewers
   libraryGrouping: LibraryGrouping
   playback: PlaybackSettings
   metadata: MetadataSettings
@@ -4023,6 +4030,9 @@ export type RemoteStreaming = 'standard' | 'robust' | (string & {})
 
 /** Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code. */
 export type SyncplayCreate = 'everyone' | 'adults' | 'admins' | (string & {})
+
+/** Who may see what the server is doing: admins, adults (and administrators), or everyone. Only administrators pause, stop or start anything, and see what is for them alone. Anyone else sees the work on libraries they may open, and their own playbacks being converted. */
+export type ActivityViewers = 'admins' | 'adults' | 'everyone' | (string & {})
 
 export interface SettingsChange {
   /** A new name needs its colours chosen again, in the same change, when they were picked by hand. */
@@ -4060,6 +4070,7 @@ export interface SettingsChange {
   remoteControl?: boolean
   remoteStreaming?: RemoteStreaming
   syncplayCreate?: SyncplayCreate
+  activityViewers?: ActivityViewers
   libraryGrouping?: LibraryGrouping
   playback?: PlaybackSettingsChange
   metadata?: MetadataSettingsChange
@@ -6183,13 +6194,13 @@ export const listConversionFiles = (http: Http, runId: string, query?: ListConve
 export const listConversionLeftovers = (http: Http, query?: ListConversionLeftoversQuery, options?: Options): Promise<ConversionLeftovers> => http.json('GET', `/libtranscode/leftovers${search(query)}`, undefined, options)
 
 /** Put the original of a converted file back. */
-export const undoConversion = (http: Http, fileId: string, options?: Options): Promise<void> => http.none('POST', `/libtranscode/files/${segment(fileId)}/undo`, undefined, options)
+export const undoConversion = (http: Http, fileId: string, options?: Options): Promise<ConversionParts> => http.json('POST', `/libtranscode/files/${segment(fileId)}/undo`, undefined, options)
 
 /** Use the converted copy in place of the original it lies beside. */
-export const useConvertedCopy = (http: Http, fileId: string, options?: Options): Promise<void> => http.none('POST', `/libtranscode/files/${segment(fileId)}/use-copy`, undefined, options)
+export const useConvertedCopy = (http: Http, fileId: string, options?: Options): Promise<ConversionParts> => http.json('POST', `/libtranscode/files/${segment(fileId)}/use-copy`, undefined, options)
 
 /** Delete the original a conversion kept, or the copy that waits beside its original. */
-export const deleteConversionLeftover = (http: Http, fileId: string, options?: Options): Promise<void> => http.none('DELETE', `/libtranscode/files/${segment(fileId)}/leftover`, undefined, options)
+export const deleteConversionLeftover = (http: Http, fileId: string, options?: Options): Promise<ConversionParts> => http.json('DELETE', `/libtranscode/files/${segment(fileId)}/leftover`, undefined, options)
 
 /** Whether streaming listings are on, for which region, and which services list titles here. */
 export const getListings = (http: Http, options?: Options): Promise<ListingStatus> => http.json('GET', '/listings/status', undefined, options)
@@ -6852,7 +6863,7 @@ export const getTask = (http: Http, taskId: string, options?: Options): Promise<
 /** Ask a running task to stop. It stops at the next safe place. 409 when it isn't running. */
 export const cancelTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('POST', `/tasks/${segment(taskId)}/cancel`, undefined, options)
 
-/** Pause a task, where it next waits for something. 409 when it can't be paused. */
+/** Pause a task, where it next can. A scan stops at its next file, and a conversion where it is, with every file as it was. 409 when it can't be paused. */
 export const pauseTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('POST', `/tasks/${segment(taskId)}/pause`, undefined, options)
 
 /** Let a paused task go on. 409 when it isn't paused. */

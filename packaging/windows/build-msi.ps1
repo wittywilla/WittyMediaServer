@@ -35,6 +35,13 @@ $res = Join-Path $work "resources"
 New-Item -ItemType Directory -Force $pkg, $res | Out-Null
 try {
   Copy-Item -Recurse -Force (Join-Path $PackageDir "*") $pkg
+  # The app and the uninstaller are built under their program names, and ship under the names people look for.
+  $names = @{ "wittymediaserver-tray.exe" = "WittyMediaServer.exe"; "wittymediaserver-uninstall.exe" = "Uninstall WittyMediaServer.exe" }
+  foreach ($built in $names.Keys) {
+    foreach ($from in @((Join-Path $pkg $built), (Join-Path $pkg "bin\$built"))) {
+      if (Test-Path $from) { Move-Item -Force $from (Join-Path $pkg $names[$built]) }
+    }
+  }
   # So the server knows who installed it.
   [IO.File]::WriteAllText((Join-Path $pkg "package-info.json"), '{"product":"WittyMediaServer","kind":"msi"}' + "`n")
 

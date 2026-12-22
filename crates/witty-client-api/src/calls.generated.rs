@@ -365,6 +365,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["fs"])?, query)?, None::<&()>).await
     }
 
+    /// Open the system's own folder chooser on the server's screen.
+    pub async fn pick_folder(&self) -> Result<PickedFolder, Error> {
+        self.send(Method::POST, path(&["fs", "pick"])?, None::<&()>).await
+    }
+
     /// Titles, filtered and sorted by the server.
     ///
     /// Planned: the server answers 501 for now.
@@ -591,6 +596,11 @@ impl<T: Transport> Client<T> {
     /// What this server is. The first thing an app asks.
     pub async fn get_server(&self) -> Result<ServerInfo, Error> {
         self.send(Method::GET, path(&["server"])?, None::<&()>).await
+    }
+
+    /// The server's version and the modules in use.
+    pub async fn get_about(&self) -> Result<About, Error> {
+        self.send(Method::GET, path(&["about"])?, None::<&()>).await
     }
 
     /// This contract, as one OpenAPI 3.1 document.

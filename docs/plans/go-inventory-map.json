@@ -134,10 +134,15 @@
     "covered-by": "GET /events kind tasks (what a person may see of the tasks, as they change) + crates/wms-http/tests/flows.rs live_events_reach_only_those_they_are_for",
     "differs": "every kind of change comes on the one stream"
   },
+  "event user.deleted": {
+    "covered-by": "Module API event user.deleted, published when an account is deleted (crates/wms-server/src/main.rs) + crates/wms-modules/tests/modules.rs a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_jobs"
+  },
+  "flag wittymediaserver --java": "dropped SET-036",
   "flag wittymediaserver bluray": "compat",
   "flag wittymediaserver cd": "compat",
   "flag wittymediaserver disc": "compat",
   "flag wittymediaserver dvd": "compat",
+  "flag wittymediaserver-tray --java": "dropped SET-036",
   "hostcall cell": {
     "covered-by": "WittyDVD: cell extents placed in the image or folder (crates/witty-dvd/src/player/media.rs) + WittyDVD: image_extents_name_the_image, crates/witty-dvd/src/player/tests.rs",
     "differs": "the player takes the disc from the same process and keeps no wire call for it"
@@ -193,6 +198,9 @@
   "hostcall graphics": {
     "covered-by": "WittyCD: GET /cds/{id}/graphics (crates/wittycd/src/routes.rs) over WittyDisc Disc::read_graphics (crates/witty-disc-image/src/graphics.rs) + WittyDisc: cdg_sidecar, crates/witty-disc-image/src/tests/wittycd.rs",
     "differs": "CD+G packets are read by the module from the image or its .cdg sidecar; the server no longer asks for them."
+  },
+  "hostcall job.run": {
+    "covered-by": "Modules::run_job + crates/wms-modules/tests/modules.rs a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_jobs"
   },
   "hostcall menu": {
     "covered-by": "WittyDVD: menu pictures built by Session::art (crates/witty-dvd/src/player/session.rs) + WittyDVD: overlays_and_highlight_pictures, crates/witty-dvd/src/player/tests.rs",
@@ -261,6 +269,9 @@
   "hostcall setSubs": {
     "covered-by": "WittyDVD: Nav::set_subpicture, reached by the subtitle action (crates/witty-dvd/src/nav.rs) + WittyDVD: player::tests::audio_and_subtitle_choice_switches_streams, crates/witty-dvd/src/player/tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make; DVD's tests land with WittyDVD#46."
+  },
+  "hostcall settings.changed": {
+    "covered-by": "the settings.changed module event, sent when a module's settings change + crates/wms-modules/tests/modules.rs a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_jobs"
   },
   "hostcall spu": {
     "covered-by": "WittyDVD: sub-picture frame decoding (crates/witty-dvd/src/spu.rs) + WittyDVD: spu_frames, crates/witty-dvd/src/spu.rs",

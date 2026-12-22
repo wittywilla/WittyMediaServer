@@ -27,6 +27,19 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ServerInfo' }
         default: { $ref: '#/components/responses/Problem' }
+  /about:
+    get:
+      operationId: getAbout
+      tags: [server]
+      summary: The server's version and the modules in use.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The version and the modules that are on.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/About' }
+        default: { $ref: '#/components/responses/Problem' }
   /openapi.json:
     get:
       operationId: getContract
@@ -109,6 +122,7 @@ components:
       properties:
         ok: { type: boolean }
         instance: { type: string, description: 'Made fresh at every start. It says nothing about the server.' }
+        update: { type: string, description: 'The newer version waiting to be installed. Only told to the server''s own computer.' }
     ServerInfo:
       type: object
       required: [product, name, nameParts, mark, id, api, setupRequired]
@@ -121,6 +135,20 @@ components:
         api: { type: string, description: The version of this contract. }
         version: { type: string, description: The server's version. Only for someone signed in. }
         setupRequired: { type: boolean, description: True until the first account exists. }
+    About:
+      type: object
+      required: [version, modules]
+      properties:
+        version: { type: string, description: The server's version. }
+        modules: { type: array, items: { $ref: '#/components/schemas/AboutModule' }, description: 'The modules that are on.' }
+    AboutModule:
+      type: object
+      required: [id, name, version, summary]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        version: { type: string }
+        summary: { type: string, description: 'What it does, in a line.' }
     EventKind:
       type: string
       description: >-

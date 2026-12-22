@@ -1049,6 +1049,12 @@ export interface FolderListing {
   places: FolderPlace[]
 }
 
+export interface PickedFolder {
+  /** The folder chosen. Left out when the chooser was closed. */
+  path?: string
+  cancelled: boolean
+}
+
 export interface FolderEntry {
   name: string
   /** Its whole path. For a link, the link's own path. */
@@ -1485,6 +1491,8 @@ export interface Health {
   ok: boolean
   /** Made fresh at every start. It says nothing about the server. */
   instance: string
+  /** The newer version waiting to be installed. Only told to the server's own computer. */
+  update?: string
 }
 
 export interface ServerInfo {
@@ -1503,6 +1511,21 @@ export interface ServerInfo {
   version?: string
   /** True until the first account exists. */
   setupRequired: boolean
+}
+
+export interface About {
+  /** The server's version. */
+  version: string
+  /** The modules that are on. */
+  modules: AboutModule[]
+}
+
+export interface AboutModule {
+  id: string
+  name: string
+  version: string
+  /** What it does, in a line. */
+  summary: string
 }
 
 /** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. module is a module installed, removed, turned on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view hears its person's own as on('settings')). */
@@ -2083,6 +2106,8 @@ export interface StreamMetricsQuery {
 export interface ListFolderQuery {
   /** An absolute path on the server's computer. Left out, it lists only the places to start from. */
   path?: string
+  /** Also list names that start with a dot. */
+  hidden?: boolean
 }
 
 /** What `listItems` can be asked. */
@@ -2406,6 +2431,9 @@ export const streamMetrics = (http: Http, query?: StreamMetricsQuery, options?: 
 /** The folders and files in a folder of the server's computer, to pick a library's folders from. */
 export const listFolder = (http: Http, query?: ListFolderQuery, options?: Options): Promise<FolderListing> => http.json('GET', `/fs${search(query)}`, undefined, options)
 
+/** Open the system's own folder chooser on the server's screen. */
+export const pickFolder = (http: Http, options?: Options): Promise<PickedFolder> => http.json('POST', '/fs/pick', undefined, options)
+
 /**
  * Titles, filtered and sorted by the server.
  *
@@ -2594,6 +2622,9 @@ export const getHealth = (http: Http, options?: Options): Promise<Health> => htt
 
 /** What this server is. The first thing an app asks. */
 export const getServer = (http: Http, options?: Options): Promise<ServerInfo> => http.json('GET', '/server', undefined, options)
+
+/** The server's version and the modules in use. */
+export const getAbout = (http: Http, options?: Options): Promise<About> => http.json('GET', '/about', undefined, options)
 
 /**
  * This contract, as one OpenAPI 3.1 document.

@@ -7,17 +7,34 @@ paths:
       tags: [fs]
       summary: The folders and files in a folder of the server's computer, to pick a library's folders from.
       description: >-
-        Without a path, only the places to start from are answered. Names that start with a dot are left out, and
-        no file is ever read.
+        Without a path, only the places to start from are answered. Names that start with a dot are left out unless
+        hidden is asked for, and no file is ever read.
       x-witty-auth: admin
       parameters:
         - { name: path, in: query, schema: { type: string, maxLength: 4096 }, description: 'An absolute path on the server''s computer. Left out, it lists only the places to start from.' }
+        - { name: hidden, in: query, schema: { type: boolean }, description: Also list names that start with a dot. }
       responses:
         '200':
           description: The folder, and the places to start from.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/FolderListing' }
+        default: { $ref: '#/components/responses/Problem' }
+  /fs/pick:
+    post:
+      operationId: pickFolder
+      tags: [fs]
+      summary: Open the system's own folder chooser on the server's screen.
+      description: >-
+        Only from the server's own computer. 501 from anywhere else, or when it has no screen. The answer comes once
+        the chooser is closed. 409 while one is already open.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: What was chosen.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PickedFolder' }
         default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
@@ -31,6 +48,12 @@ components:
         entries: { type: array, items: { $ref: '#/components/schemas/FolderEntry' }, description: 'Folders first, then files, each by name.' }
         more: { type: boolean, description: True when the folder has more than the list holds (5000). }
         places: { type: array, items: { $ref: '#/components/schemas/FolderPlace' }, description: 'Where to start: the libraries'' folders, the home folder and what is mounted.' }
+    PickedFolder:
+      type: object
+      required: [cancelled]
+      properties:
+        path: { type: string, description: 'The folder chosen. Left out when the chooser was closed.' }
+        cancelled: { type: boolean }
     FolderEntry:
       type: object
       required: [name, path, dir]

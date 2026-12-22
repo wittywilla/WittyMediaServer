@@ -3613,6 +3613,22 @@ impl Validate for FolderListing {
     }
 }
 
+/// `PickedFolder`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PickedFolder {
+    /// The folder chosen. Left out when the chooser was closed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// `cancelled`
+    pub cancelled: bool,
+}
+
+impl Validate for PickedFolder {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `FolderEntry`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FolderEntry {
@@ -5671,6 +5687,9 @@ pub struct Health {
     pub ok: bool,
     /// Made fresh at every start. It says nothing about the server.
     pub instance: String,
+    /// The newer version waiting to be installed. Only told to the server's own computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<String>,
 }
 
 impl Validate for Health {
@@ -5716,6 +5735,48 @@ impl Validate for ServerInfo {
         let v = &self.mark;
         v.validate(&format!("{at}/mark"))?;
 
+        Ok(())
+    }
+}
+
+/// `About`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct About {
+    /// The server's version.
+    pub version: String,
+    /// The modules that are on.
+    pub modules: Vec<AboutModule>,
+}
+
+impl Validate for About {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.modules;
+        {
+            let at = &format!("{at}/modules");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `AboutModule`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AboutModule {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `version`
+    pub version: String,
+    /// What it does, in a line.
+    pub summary: String,
+}
+
+impl Validate for AboutModule {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -7077,6 +7138,9 @@ pub struct ListFolderQuery {
     /// An absolute path on the server's computer. Left out, it lists only the places to start from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// Also list names that start with a dot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<bool>,
 }
 
 impl Validate for ListFolderQuery {

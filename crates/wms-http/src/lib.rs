@@ -8,9 +8,13 @@ mod events;
 mod folders;
 mod network;
 mod pages;
+pub mod picker;
 mod serve;
 
-use std::net::{IpAddr, SocketAddr};
+use std::{
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+};
 
 use axum::{
     Router,
@@ -47,6 +51,10 @@ pub struct App {
     modules: Option<wms_modules::Modules>,
     /// The pages and the menu.
     screens: wms_screens::Screens,
+    /// Shows a folder chooser on this computer's screen, when it has one.
+    picker: Option<picker::Picker>,
+    /// Held while a chooser is open: there is one screen.
+    picking: Arc<tokio::sync::Semaphore>,
 }
 
 /// What a handler is told about the caller.
@@ -96,7 +104,14 @@ impl App {
             backup: None,
             diag: None,
             screens,
+            picker: None,
+            picking: Arc::new(tokio::sync::Semaphore::new(1)),
         }
+    }
+
+    /// Lets the server's own computer open a folder chooser.
+    pub fn folder_picker(self, picker: picker::Picker) -> App {
+        App { picker: Some(picker), ..self }
     }
 
     /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.

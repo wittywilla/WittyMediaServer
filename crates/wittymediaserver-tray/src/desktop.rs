@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! Talking to the desktop the app runs on: opening a web address or a folder, telling whether there is a desktop at
-//! all, and the system's own question and folder dialogs. The system's own tools do the drawing (`open`, `xdg-open`,
+//! all, and the system's own question dialog. The system's own tools do the drawing (`open`, `xdg-open`,
 //! `explorer`, `osascript`, `zenity`, `kdialog`, PowerShell), so no toolkit is built in. What each tool is given, and
 //! how its answer is read, are plain functions and are tested everywhere; only running them is the system's.
 
@@ -19,9 +19,6 @@ pub enum Error {
     /// There is no desktop to show it on: a service, a container, a login over SSH, or no dialog tool installed.
     #[error("There's no desktop to show a dialog on.")]
     Unavailable,
-    /// The person closed the folder picker without choosing.
-    #[error("Nothing was chosen.")]
-    Cancelled,
 }
 
 /// Keeps a helper program from opening a console window on Windows.
@@ -269,14 +266,6 @@ for ($i = 0; $i -lt $b.Count; $i++) {
 Write-Output $script:r
 "#;
 
-/// The PowerShell that shows the folder picker, with the title in `WITTY_DIALOG_TEXT`, and prints the folder.
-pub const POWERSHELL_PICK: &str = r#"
-Add-Type -AssemblyName System.Windows.Forms
-$d = New-Object System.Windows.Forms.FolderBrowserDialog
-$d.Description = $env:WITTY_DIALOG_TEXT; $d.ShowNewFolderButton = $true
-if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.SelectedPath } else { exit 1 }
-"#;
-
 fn has(tool: &str) -> bool {
     let Some(path) = std::env::var_os("PATH") else { return false };
     std::env::split_paths(&path).any(|d| {
@@ -330,63 +319,6 @@ pub fn ask(title: &str, text: &str, buttons: &[&str]) -> Result<Option<usize>, E
             let (code, ..) = run(&mut cmd)?;
             Ok(kdialog_answer(code, buttons))
         }
-        _ => Err(Error::Unavailable),
-    }
-}
-
-/// Reads what a folder tool printed: one path, with no closing slash unless it's the root.
-pub fn picked_folder(out: &str) -> Option<PathBuf> {
-    let p = out.trim();
-    if p.is_empty() {
-        return None;
-    }
-    let trimmed = if p.len() > 1 { p.trim_end_matches('/') } else { p };
-    Some(PathBuf::from(if trimmed.is_empty() { "/" } else { trimmed }))
-}
-
-/// Shows the system's own folder chooser: Finder (macOS), zenity or kdialog (Linux), a folder picker in PowerShell
-/// (Windows). `Cancelled` when the person closes it. Tests never call this.
-pub fn pick_folder(title: &str) -> Result<PathBuf, Error> {
-    if headless() {
-        return Err(Error::Unavailable);
-    }
-    let (code, out) = match std::env::consts::OS {
-        "macos" => {
-            let prompt = title.replace(['\\'], "").replace('"', "'");
-            let mut cmd = Command::new("osascript");
-            cmd.args(["-e", "activate", "-e", &format!("POSIX path of (choose folder with prompt \"{prompt}\")")]);
-            let (code, out, err) = run(&mut cmd)?;
-            if code != 0 {
-                return Err(if err.contains("-128") { Error::Cancelled } else { Error::Unavailable });
-            }
-            (code, out)
-        }
-        "windows" => {
-            let mut cmd = Command::new("powershell");
-            cmd.args(["-NoProfile", "-NonInteractive", "-STA", "-Command", POWERSHELL_PICK])
-                .env("WITTY_DIALOG_TEXT", title);
-            let (code, out, _) = run(&mut cmd)?;
-            (code, out)
-        }
-        _ if has("zenity") => {
-            let mut cmd = Command::new("zenity");
-            cmd.args(["--file-selection", "--directory", &format!("--title={title}")]);
-            let (code, out, _) = run(&mut cmd)?;
-            (code, out)
-        }
-        _ if has("kdialog") => {
-            let home = std::env::var("HOME").unwrap_or_default();
-            let mut cmd = Command::new("kdialog");
-            cmd.args(["--title", title, "--getexistingdirectory", &home]);
-            let (code, out, _) = run(&mut cmd)?;
-            (code, out)
-        }
-        _ => return Err(Error::Unavailable),
-    };
-    // Every tool but the Mac's: 1 means cancelled.
-    match (code, picked_folder(&out)) {
-        (0, Some(p)) => Ok(p),
-        (1, _) | (0, None) => Err(Error::Cancelled),
         _ => Err(Error::Unavailable),
     }
 }
@@ -474,17 +406,8 @@ mod tests {
     }
 
     #[test]
-    fn a_picked_folder_loses_its_closing_slash_but_the_root_stays() {
-        assert_eq!(picked_folder("/Users/me/Media/\n"), Some(PathBuf::from("/Users/me/Media")));
-        assert_eq!(picked_folder("/"), Some(PathBuf::from("/")));
-        assert_eq!(picked_folder("  \n"), None);
-    }
-
-    #[test]
-    fn the_powershell_scripts_take_words_from_the_environment() {
-        for script in [POWERSHELL_ASK, POWERSHELL_PICK] {
-            assert!(script.contains("$env:WITTY_DIALOG_TEXT"));
-        }
+    fn the_powershell_script_takes_words_from_the_environment() {
+        assert!(POWERSHELL_ASK.contains("$env:WITTY_DIALOG_TEXT"));
         assert!(POWERSHELL_ASK.contains("$env:WITTY_DIALOG_BUTTONS"));
     }
 

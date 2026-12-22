@@ -272,6 +272,9 @@ async fn start(
     if let Some(m) = modules.clone() {
         app = app.modules(m);
     }
+    if config.started.desktop && !config.started.no_dialog && !config.started.docker {
+        app = app.folder_picker(wms_http::picker::system());
+    }
     if let Some(updater) = updater {
         app = app.updater(updater);
     }

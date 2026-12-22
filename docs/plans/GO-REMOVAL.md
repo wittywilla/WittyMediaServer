@@ -106,7 +106,7 @@ the parity pages.
 
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
-| core | 395 | 113 | 54 | 0 | 52 | 176 |
+| core | 395 | 116 | 54 | 0 | 54 | 171 |
 | library | 291 | 3 | 6 | 5 | 0 | 277 |
 | system | 530 | 10 | 150 | 1 | 5 | 364 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
@@ -114,9 +114,9 @@ the parity pages.
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **317** | **210** | **6** | **92** | **874** |
+| **All** | **1499** | **320** | **210** | **6** | **94** | **869** |
 
-By kind: route 514 unmatched of 749, setting 149 unmatched of 245, flag 111 unmatched of 233, env 24 unmatched of 68, hostcall 17 unmatched of 134, job 12 unmatched of 16, event 47 unmatched of 48, capability 0 unmatched of 6.
+By kind: route 514 unmatched of 749, setting 149 unmatched of 245, flag 109 unmatched of 233, env 24 unmatched of 68, hostcall 15 unmatched of 134, job 12 unmatched of 16, event 46 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 
@@ -124,11 +124,11 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 530 | 48 | 63 | 0 | 148 |  |
+| `internal/server` | 164 | core | 526 | 49 | 66 | 0 | 146 |  |
 | `internal/library` | 152 | library | 119 | 6 | 7 | 0 | 13 |  |
-| `internal/modules` | 85 | core | 45 | 3 | 2 | 0 | 17 |  |
+| `internal/modules` | 85 | core | 45 | 3 | 2 | 0 | 16 |  |
 | `internal/server` | 56 | library | 231 | 3 | 4 | 0 | 241 |  |
-| `internal/server` | 56 | system | 125 | 24 | 30 | 0 | 175 |  |
+| `internal/server` | 56 | system | 123 | 23 | 33 | 0 | 175 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
 | `internal/server` | 43 | sdui | 114 | 5 | 3 | 0 | 56 |  |
 | `cmd/wittymediaserver` | 40 | system | 33 | 17 | 64 | 1 | 94 |  |
@@ -148,7 +148,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/brandart` | 16 | sdui | 5 | 0 | 0 | 0 | 0 |  |
 | `internal/uninstall` | 16 | system | 2 | 2 | 10 | 0 | 22 |  |
 | `internal/themes` | 15 | sdui | 20 | 0 | 0 | 0 | 0 |  |
-| `internal/config` | 14 | core | 6 | 0 | 52 | 2 | 2 |  |
+| `internal/config` | 14 | core | 6 | 0 | 52 | 2 | 0 |  |
 | `internal/hostsandbox` | 14 | core | 1 | 0 | 0 | 0 | 0 |  |
 | `internal/mediaextras` | 14 | library | 18 | 0 | 0 | 0 | 0 |  |
 | `pkg/wittyinfo` | 14 | system | 0 | 0 | 0 | 0 | 0 | **yes** |

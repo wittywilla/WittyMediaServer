@@ -55,9 +55,9 @@ impl Refused {
     }
 }
 
-/// The folder at `path`, with its folders first and then its files, each by name. Names that start with a dot and names
-/// that aren't text are left out.
-pub(crate) fn list(path: &str) -> Result<Listing, Refused> {
+/// The folder at `path`, with its folders first and then its files, each by name. Names that aren't text
+/// are left out, and so are names that start with a dot unless `hidden` asks for them.
+pub(crate) fn list(path: &str, hidden: bool) -> Result<Listing, Refused> {
     if !Path::new(path).is_absolute() {
         return Err(Refused::NotAbsolute);
     }
@@ -76,7 +76,7 @@ pub(crate) fn list(path: &str) -> Result<Listing, Refused> {
     let mut entries = Vec::new();
     for entry in read.flatten() {
         let Ok(name) = entry.file_name().into_string() else { continue };
-        if name.starts_with('.') {
+        if !hidden && name.starts_with('.') {
             continue;
         }
         let Ok(kind) = entry.file_type() else { continue };
@@ -247,11 +247,13 @@ mod tests {
         for file in ["zed.txt", "Apple.txt", ".secret"] {
             fs::write(root.path().join(file), "x").unwrap();
         }
-        let listing = list(root.path().to_str().unwrap()).unwrap();
+        let listing = list(root.path().to_str().unwrap(), false).unwrap();
         let names: Vec<_> = listing.entries.iter().map(|e| (e.name.as_str(), e.dir)).collect();
         assert_eq!(names, [("Alpha", true), ("beta", true), ("Apple.txt", false), ("zed.txt", false)]);
         assert!(!listing.more);
         assert!(listing.parent.is_some());
+        let all = list(root.path().to_str().unwrap(), true).unwrap();
+        assert_eq!(all.entries.len(), 6, "the two that start with a dot are there too");
     }
 
     #[test]
@@ -259,10 +261,10 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let file = root.path().join("a.txt");
         fs::write(&file, "x").unwrap();
-        assert_eq!(list("relative/folder").unwrap_err(), Refused::NotAbsolute);
-        assert_eq!(list("").unwrap_err(), Refused::NotAbsolute);
-        assert_eq!(list(root.path().join("nope").to_str().unwrap()).unwrap_err(), Refused::Missing);
-        assert_eq!(list(file.to_str().unwrap()).unwrap_err(), Refused::NotFolder);
+        assert_eq!(list("relative/folder", false).unwrap_err(), Refused::NotAbsolute);
+        assert_eq!(list("", false).unwrap_err(), Refused::NotAbsolute);
+        assert_eq!(list(root.path().join("nope").to_str().unwrap(), false).unwrap_err(), Refused::Missing);
+        assert_eq!(list(file.to_str().unwrap(), false).unwrap_err(), Refused::NotFolder);
     }
 
     #[test]
@@ -271,7 +273,7 @@ mod tests {
         for i in 0..LIMIT + 3 {
             fs::write(root.path().join(format!("f{i:05}")), "").unwrap();
         }
-        let listing = list(root.path().to_str().unwrap()).unwrap();
+        let listing = list(root.path().to_str().unwrap(), false).unwrap();
         assert_eq!(listing.entries.len(), LIMIT);
         assert!(listing.more);
     }
@@ -292,7 +294,7 @@ mod tests {
         // A name that isn't text is left out, not a failure. (macOS refuses to make one.)
         #[cfg(target_os = "linux")]
         fs::write(canonical.join(std::ffi::OsStr::from_bytes(b"bad-\xff")), "x").unwrap();
-        let listing = list(canonical.to_str().unwrap()).unwrap();
+        let listing = list(canonical.to_str().unwrap(), false).unwrap();
         let find = |name: &str| listing.entries.iter().find(|e| e.name == name).unwrap();
         assert!(find("to-folder").dir);
         assert_eq!(find("to-folder").path, canonical.join("to-folder").to_str().unwrap());

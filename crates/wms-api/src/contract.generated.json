@@ -2275,7 +2275,7 @@
           "fs"
         ],
         "summary": "The folders and files in a folder of the server's computer, to pick a library's folders from.",
-        "description": "Without a path, only the places to start from are answered. Names that start with a dot are left out, and no file is ever read.",
+        "description": "Without a path, only the places to start from are answered. Names that start with a dot are left out unless hidden is asked for, and no file is ever read.",
         "x-witty-auth": "admin",
         "parameters": [
           {
@@ -2286,6 +2286,14 @@
               "maxLength": 4096
             },
             "description": "An absolute path on the server's computer. Left out, it lists only the places to start from."
+          },
+          {
+            "name": "hidden",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Also list names that start with a dot."
           }
         ],
         "responses": {
@@ -2295,6 +2303,32 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FolderListing"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/fs/pick": {
+      "post": {
+        "operationId": "pickFolder",
+        "tags": [
+          "fs"
+        ],
+        "summary": "Open the system's own folder chooser on the server's screen.",
+        "description": "Only from the server's own computer. 501 from anywhere else, or when it has no screen. The answer comes once the chooser is closed. 409 while one is already open.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "What was chosen.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickedFolder"
                 }
               }
             }
@@ -3662,6 +3696,31 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ServerInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/about": {
+      "get": {
+        "operationId": "getAbout",
+        "tags": [
+          "server"
+        ],
+        "summary": "The server's version and the modules in use.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The version and the modules that are on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/About"
                 }
               }
             }
@@ -7556,6 +7615,21 @@
           }
         }
       },
+      "PickedFolder": {
+        "type": "object",
+        "required": [
+          "cancelled"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The folder chosen. Left out when the chooser was closed."
+          },
+          "cancelled": {
+            "type": "boolean"
+          }
+        }
+      },
       "FolderEntry": {
         "type": "object",
         "required": [
@@ -8995,6 +9069,10 @@
           "instance": {
             "type": "string",
             "description": "Made fresh at every start. It says nothing about the server."
+          },
+          "update": {
+            "type": "string",
+            "description": "The newer version waiting to be installed. Only told to the server's own computer."
           }
         }
       },
@@ -9043,6 +9121,50 @@
           "setupRequired": {
             "type": "boolean",
             "description": "True until the first account exists."
+          }
+        }
+      },
+      "About": {
+        "type": "object",
+        "required": [
+          "version",
+          "modules"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "The server's version."
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AboutModule"
+            },
+            "description": "The modules that are on."
+          }
+        }
+      },
+      "AboutModule": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "summary"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string",
+            "description": "What it does, in a line."
           }
         }
       },

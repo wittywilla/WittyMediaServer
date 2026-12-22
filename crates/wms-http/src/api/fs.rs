@@ -24,13 +24,46 @@ fn refused(why: Refused) -> Problem {
     Problem::new(status, code, title).detail(why.words()).field("/path")
 }
 
+/// Why no chooser can be shown to this caller.
+fn not_here(detail: &str) -> Problem {
+    Problem::new(StatusCode::NOT_IMPLEMENTED, "not_here", "A folder can't be chosen on screen").detail(detail)
+}
+
 impl FsApi for App {
+    async fn pick_folder(&self, caller: Caller) -> Outcome<PickedFolder> {
+        if !caller.origin.here {
+            return Err(not_here(
+                "The chooser opens on the server's own computer. From here, browse the folders instead.",
+            ));
+        }
+        let none = || not_here("This server has no screen to show it on. Browse the folders instead.");
+        let picker = self.picker.clone().ok_or_else(none)?;
+        let open = self.picking.clone().try_acquire_owned().map_err(|_| {
+            Problem::new(StatusCode::CONFLICT, "busy", "A folder chooser is already open on the server's screen")
+        })?;
+        // The permit goes with the chooser, so it stays held if this request is given up.
+        let chosen = tokio::task::spawn_blocking(move || {
+            let chosen = picker.show();
+            drop(open);
+            chosen
+        })
+        .await
+        .map_err(|e| Problem::internal(&e))?
+        .map_err(|_| none())?;
+        let path = match chosen {
+            Some(path) => Some(path.into_os_string().into_string().map_err(|_| refused(Refused::NotText))?),
+            None => None,
+        };
+        Ok(PickedFolder { cancelled: path.is_none(), path }.into())
+    }
+
     async fn list_folder(&self, caller: Caller, query: ListFolderQuery) -> Outcome<FolderListing> {
         // Where libraries already are come first. An administrator is told where their files are.
         let libraries = self.core.libraries(caller.viewer()?).await.map_err(problem)?;
         let path = query.path.filter(|p| !p.is_empty());
+        let hidden = query.hidden.unwrap_or(false);
         let (listing, mut places) = tokio::task::spawn_blocking(move || {
-            let listing = path.as_deref().map(folders::list).transpose();
+            let listing = path.as_deref().map(|p| folders::list(p, hidden)).transpose();
             (listing, folders::places())
         })
         .await

@@ -117,21 +117,31 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_app(setup_from_home, None, false).await
+        Server::start_app(setup_from_home, None, false, None).await
     }
 
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
-        Server::start_app(false, Some(updater), false).await
+        Server::start_app(false, Some(updater), false, None).await
     }
 
     /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
     /// program has only one place for it.
     pub async fn start_diag() -> Server {
-        Server::start_app(false, None, true).await
+        Server::start_app(false, None, true, None).await
     }
 
-    async fn start_app(setup_from_home: bool, updater: Option<wms_update::Updater>, with_diag: bool) -> Server {
+    /// With a pretend folder chooser, as a server with a screen has the real one.
+    pub async fn start_picking(picker: wms_http::picker::Picker) -> Server {
+        Server::start_app(false, None, false, Some(picker)).await
+    }
+
+    async fn start_app(
+        setup_from_home: bool,
+        updater: Option<wms_update::Updater>,
+        with_diag: bool,
+        picker: Option<wms_http::picker::Picker>,
+    ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();
@@ -149,6 +159,9 @@ impl Server {
             .modules(modules);
         if let Some(updater) = updater {
             app = app.updater(updater);
+        }
+        if let Some(picker) = picker {
+            app = app.folder_picker(picker);
         }
         if with_diag {
             app = app.diag(diag(&folder, db.clone()).await);

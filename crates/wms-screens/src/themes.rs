@@ -369,7 +369,7 @@ impl Screens {
     /// The theme the server chose for this kind of device, and the look it's for: what someone who chose nothing gets.
     async fn server_theme(&self, form_factor: &str) -> Result<(&'static witty_screens::Experience, String), Error> {
         let rows = self.0.core.server_choices(Choice::Look).await?;
-        let (look, chosen) = choose_look(&rows, form_factor);
+        let (look, chosen) = choose_look(&rows, form_factor, &self.kept_policy().await?.allowed, "");
         Ok((look, if chosen.theme.is_empty() { look.theme.clone() } else { chosen.theme }))
     }
 }

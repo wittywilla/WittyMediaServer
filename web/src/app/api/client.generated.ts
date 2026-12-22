@@ -11728,6 +11728,16 @@ export const previewArtwork = (http: Http, query: PreviewArtworkQuery, options?:
 /** The titles that need a match decision, the least sure first, with the counts for each tab. */
 export const getMatchQueue = (http: Http, query?: GetMatchQueueQuery, options?: Options): Promise<MatchQueue> => http.json('GET', `/match/queue${search(query)}`, undefined, options)
 
+/**
+ * Everything a module keeps, as the ZIP the module makes of it.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const exportModuleDataPath = (moduleId: string): string => `/module-exports/${segment(moduleId)}`
+
+/** Everything a module keeps, as the ZIP the module makes of it. */
+export const exportModuleData = (http: Http, moduleId: string, options?: Options): Promise<Response> => http.raw('GET', exportModuleDataPath(moduleId), undefined, options)
+
 /** Every installed module, with what it asks for and what was agreed to. */
 export const listModules = (http: Http, options?: Options): Promise<ModuleList> => http.json('GET', '/modules', undefined, options)
 

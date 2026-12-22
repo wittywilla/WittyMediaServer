@@ -1082,6 +1082,7 @@ async fn games_stay_hidden_and_age_limited_while_their_module_is_on_off_and_remo
     module.set(None);
     scan(&s, id, ScanMode::Full).await;
     assert!(s.status(id).problems[0].message.starts_with("No installed module scans games libraries"));
+    assert!(s.status(id).problems[0].message.contains("scanned this one before"), "it names the module that is missing");
     assert_eq!(w.rows("SELECT count(*) FROM items WHERE missing = 0").await, vec![vec!["4"]], "kept as they are");
     people.check(&w, "the module is removed").await;
 

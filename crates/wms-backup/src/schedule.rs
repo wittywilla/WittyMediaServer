@@ -5,12 +5,12 @@
 //! and the loop a server runs. Nothing here polls: [`serve`] sleeps until something is due or the schedule changes, so a
 //! server with no schedule does nothing at all.
 
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{path::PathBuf, pin::Pin, sync::Arc, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 
-use crate::{Error, Folders, Hooks, Key, Manifest, Options, create, create::now, parts};
+use crate::{Error, Folders, Hooks, Key, Manifest, ModuleFiles, Options, create, create::now, parts};
 
 /// The setting that holds the schedule, as JSON.
 pub const SCHEDULE_SETTING: &str = "backup-schedule";
@@ -165,12 +165,14 @@ pub struct Ran {
 }
 
 /// Makes one scheduled backup, and then removes all but the newest few. Pruning follows only a backup that was made
-/// whole: one that failed never takes the whole ones before it.
+/// whole: one that failed never takes the whole ones before it. `module_files` is what the modules said when they were
+/// told of it.
 pub fn run_once(
     folders: &Folders,
     schedule: &Schedule,
     key: Option<Key>,
     server_version: &str,
+    module_files: Vec<ModuleFiles>,
     hooks: Hooks,
 ) -> Result<Ran, Error> {
     let (path, manifest) = create(Options {
@@ -179,6 +181,7 @@ pub fn run_once(
         key,
         server_version: server_version.into(),
         auto: true,
+        module_files,
         hooks,
         ..Options::default()
     })?;
@@ -191,6 +194,10 @@ pub trait Jobs: Send + Sync {
     /// Takes the slot for a scheduled backup, with what reports its progress and lets it be stopped. `None` while
     /// something else holds it: the schedule looks again in ten minutes.
     fn begin(&self) -> Option<Hooks>;
+    /// Tells the modules that a backup of these parts is about to be made, and gives what they said.
+    fn prepare<'a>(&'a self, _parts: &'a [String]) -> Pin<Box<dyn Future<Output = Vec<ModuleFiles>> + Send + 'a>> {
+        Box::pin(async { Vec::new() })
+    }
     /// Gives the slot back, with how it went.
     fn end(&self, outcome: Result<&Ran, &Error>);
 }
@@ -249,7 +256,8 @@ pub async fn serve(
             continue;
         };
         let (f, version, plan) = (folders(), server_version.clone(), schedule.clone());
-        let made = tokio::task::spawn_blocking(move || run_once(&f, &plan, key, &version, hooks)).await;
+        let told = jobs.prepare(&schedule.parts).await;
+        let made = tokio::task::spawn_blocking(move || run_once(&f, &plan, key, &version, told, hooks)).await;
         let made = made.unwrap_or_else(|error| {
             tracing::error!(%error, "a scheduled backup broke off");
             Err(Error::Failed("The scheduled backup broke off. The server's log has the details.".into()))

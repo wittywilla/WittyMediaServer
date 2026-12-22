@@ -2136,6 +2136,13 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["match", "queue"])?, query)?, None::<&()>).await
     }
 
+    /// Everything a module keeps, as the ZIP the module makes of it.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn export_module_data_path(&self, module_id: &str) -> Result<String, Error> {
+        path(&["module-exports", module_id])
+    }
+
     /// Every installed module, with what it asks for and what was agreed to.
     pub async fn list_modules(&self) -> Result<ModuleList, Error> {
         self.send(Method::GET, path(&["modules"])?, None::<&()>).await

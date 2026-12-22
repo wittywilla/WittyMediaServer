@@ -94,7 +94,7 @@ pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, Stored
 pub use events::{ChangedItem, ItemChange, LibraryEvent};
 pub use facets::{Facet, Facets, ShelfCard, Shelves};
 pub use figures::{Amount, Duplicate, Duplicates, Figures, LibraryFigures};
-pub use for_modules::{Asked, Edit, Entry, Told, Watched};
+pub use for_modules::{Asked, Edit, Entry, ListsOf, Marks, Told, ToldSort, Watched};
 pub use genres::Genre;
 pub use history::{History, HistoryQuery, WatchedEntry};
 pub use items::{Item, ItemKind, Page, Query, Size, Sort};

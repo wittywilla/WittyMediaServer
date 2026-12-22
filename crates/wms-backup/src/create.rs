@@ -20,6 +20,7 @@ use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 use crate::{
     DB_ENTRY, Error, FORMAT_VERSION, Folders, Hooks, MANIFEST_NAME, PAYLOAD_NAME, README_NAME,
     crypt::{Key, SealWriter},
+    module_data::{self, ModuleFiles},
     parts::{
         self, AUTO_PREFIX, FileEntry, Manifest, NAME_PREFIX, NAME_SUFFIX, Part, PartSummary, part_by_id, sources,
         table_part, walk_regular,
@@ -46,6 +47,8 @@ pub struct Options {
     pub server_version: String,
     /// Made by the schedule.
     pub auto: bool,
+    /// What the modules of a running server said when they were told of this backup.
+    pub module_files: Vec<ModuleFiles>,
     /// The archive's path. `None`: a new name in the backups folder.
     pub output: Option<PathBuf>,
     /// Progress, problems and stopping.
@@ -72,6 +75,14 @@ pub fn estimate(f: &Folders) -> Vec<PartSize> {
     let mut out: Vec<PartSize> =
         parts::parts().iter().map(|p| PartSize { part: p.clone(), files: 0, bytes: 0 }).collect();
     for src in sources() {
+        if src.name() == module_data::NAME {
+            let files = module_data::files(f, &[]);
+            if let Some(p) = out.iter_mut().find(|p| p.part.id == src.part) {
+                p.files += files.len() as u64;
+                p.bytes += files.iter().map(|(_, size)| size).sum::<u64>();
+            }
+            continue;
+        }
         let root = src.root(f);
         let _ = walk_regular(&root, |rel, size| {
             if !src.skips(rel)
@@ -423,18 +434,35 @@ fn write_all(
             continue;
         }
         let root = src.root(f);
+        let of_modules = src.name() == module_data::NAME;
         let mut found: Vec<String> = Vec::new();
-        walk_regular(&root, |rel, _| {
-            found.push(rel.to_owned());
-            Ok(())
-        })?;
+        if of_modules {
+            found = module_data::files(f, &o.module_files).into_iter().map(|(rel, _)| rel).collect();
+            if !man.protected && !found.is_empty() {
+                // They may be keys, sign-ins to other services or what people wrote: this can't know, so none is left
+                // where anyone can read it.
+                o.hooks.problem(
+                    src.name(),
+                    "what modules keep in their folders is only in a backup with a password, so it was left out",
+                );
+                continue;
+            }
+        } else {
+            walk_regular(&root, |rel, _| {
+                found.push(rel.to_owned());
+                Ok(())
+            })?;
+        }
         for rel in found {
             if src.skips(&rel) || !seen.insert(root.join(&rel)) {
                 continue;
             }
             let abs = root.join(&rel);
             // What a restore would refuse can't go in, or the whole backup would be refused.
-            if src.check(&rel, &parts::read_head(&abs)).is_err() {
+            if let Err(why) = src.check(&rel, &parts::read_head(&abs)) {
+                if of_modules {
+                    o.hooks.problem(&format!("{}{rel}", src.prefix), &format!("{why}, so it was left out"));
+                }
                 continue;
             }
             let name = format!("{}{rel}", src.prefix);
@@ -443,7 +471,24 @@ fn write_all(
                 continue;
             }
             let before = w.files.len();
-            w.add_file(src.part, &name, &abs)?;
+            // A module may be writing to its database this moment, so a whole copy of it is made first.
+            let copy =
+                db.filter(|_| of_modules && module_data::is_database(&abs)).map(|db| db.with_extension("module"));
+            let taken = match &copy {
+                None => abs.clone(),
+                Some(copy) => {
+                    if let Err(e) = snapshot_to(&abs, copy) {
+                        let _ = fs::remove_file(copy);
+                        o.hooks.problem(&name, &format!("this database couldn't be copied, so it was left out: {e}"));
+                        continue;
+                    }
+                    copy.clone()
+                }
+            };
+            w.add_file(src.part, &name, &taken)?;
+            if let Some(copy) = copy {
+                let _ = fs::remove_file(copy);
+            }
             if w.files.len() > before
                 && let Some(s) = summary.iter_mut().find(|s| s.id == src.part)
             {
@@ -646,8 +691,8 @@ const PLAIN_README: &str = "WittyMediaServer backup
 This holds your server's data and metadata, as of the date in manifest.json. To bring it
 back, use Settings, Backup, or first-time setup, or: wittymediaserver backup restore <this file>
 
-What isn't here, on purpose: your media files, modules and their programs, game cores,
-BIOS files, logs, sign-ins, API keys, two-factor secrets and share links. Passwords are
+What isn't here, on purpose: your media files, modules' programs and the files they keep
+(those are only in a backup with a password), game cores, BIOS files, logs, sign-ins, API keys, two-factor secrets and share links. Passwords are
 only ever kept as a hash, and it's still best to keep this file somewhere private.
 
 metadata/ holds one plain text file for each title, if you made them. You can fix them by

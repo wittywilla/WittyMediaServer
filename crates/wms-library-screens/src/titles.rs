@@ -122,6 +122,8 @@ impl LibrarySources {
         let id = if param("item").is_empty() { number("show") } else { number("item") }.ok_or(SourceError::NotFound)?;
         let found = self.library.item(viewer, id).await.map_err(failed)?;
         let library = found.library_id;
+        // The word of the module that claimed it, which its own buttons and pages are for.
+        let claimed = found.module_kind.clone();
         let is_show = found.kind == ItemKind::Show;
         let mut item = self.shown(ask).item(found).await.map_err(failed)?;
         if is_show {
@@ -145,7 +147,8 @@ impl LibrarySources {
         }
         item.actions.extend(self.title_buttons(ask, id, &item, library).await?);
         let mut about = subject(item, library);
-        // Modules may be for discs alone, by how they are kept: `dvd-iso`, `bluray-folder`.
+        // Modules may be for discs alone, by how they are kept: `dvd-iso`, `bluray-folder`. What a module claimed is
+        // known by its word for it too.
         if let Ok(from) = self.library.item_source(id).await
             && let Some(disc) = from.disc_kind
         {
@@ -155,6 +158,9 @@ impl LibrarySources {
                 "disc-folder" => vec![format!("{disc}-folder")],
                 _ => Vec::new(),
             };
+        }
+        if let Some(word) = claimed.filter(|w| !w.is_empty() && *w != about.media_kind && !about.kinds.contains(w)) {
+            about.kinds.push(word);
         }
         Ok(about)
     }

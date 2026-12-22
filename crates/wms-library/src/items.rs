@@ -265,7 +265,7 @@ pub(crate) fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
         genres: json(r.get(10)?),
         rating: r.get(11)?,
         content_rating: r.get(12)?,
-        min_age: r.get(13)?,
+        min_age: r.get::<_, Option<i64>>(13)?.filter(|a| *a < wms_core::UNKNOWN_AGE),
         runtime_ms: r.get(14)?,
         ids: json(r.get(15)?),
         added_at: r.get(16)?,
@@ -296,9 +296,11 @@ pub(crate) const LIMIT_COLUMNS: Columns<'static> = Columns {
     show: "CASE WHEN i.kind = 'show' THEN i.id WHEN p.kind = 'show' THEN p.id WHEN g.kind = 'show' THEN g.id END",
     library: "i.library_id",
     // As MediaKind::of has it; an extra is of the kind of what holds it. A game is what a module calls one, and
-    // everything in a games library, so that what is left there when its module is off or gone stays a game.
+    // everything in a games library, so that what is left there when its module is off or gone stays a game. What a
+    // module put in its library with a rating is of the kind the rating is for.
     kind: "CASE WHEN json_extract(i.extra, '$.moduleKind') = 'game' \
              OR i.library_id IN (SELECT id FROM libraries WHERE kind = 'games') THEN 'game' \
+           WHEN json_extract(i.extra, '$.ratedAs') IN ('film', 'tv', 'game') THEN json_extract(i.extra, '$.ratedAs') \
            WHEN i.kind IN ('show', 'season', 'episode') \
              OR (i.kind = 'extra' AND p.kind IN ('show', 'season', 'episode')) THEN 'tv' \
            WHEN i.kind IN ('artist', 'album', 'track') \

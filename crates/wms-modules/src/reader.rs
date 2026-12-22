@@ -11,7 +11,7 @@ use axum::{
     http::{Request, Response, header},
 };
 use serde_json::Value;
-use std::sync::PoisonError;
+use std::{sync::PoisonError, time::Instant};
 use witty_api::{Problem, module::Person};
 use witty_hostkit::routes::{self, Auth};
 use witty_manifest::Manifest;
@@ -96,7 +96,7 @@ impl Modules {
         let asked = self.ask_host_route(module, person, operation, fill, query, most);
         tokio::time::timeout(ROUTE_TIME, asked).await.map_err(|_| {
             let why = format!("{module} didn't answer in {} seconds", ROUTE_TIME.as_secs());
-            Problem::new(504, "WM3004", "The module took too long", why)
+            Problem::unreachable(why)
         })?
     }
 
@@ -120,7 +120,7 @@ impl Modules {
             .filter(|op| op.method.eq_ignore_ascii_case("GET") && routes::auth(op) == Auth::Host)
             .ok_or_else(|| {
                 let why = format!("{id} has no {operation} route for the server");
-                Problem::new(502, "WM3004", "The module can't answer this", why)
+                Problem::new(502, "WM3007", "The module can't answer this", why)
             })?;
         let mut uri = op.path.clone();
         for (name, value) in fill {
@@ -141,7 +141,11 @@ impl Modules {
         };
         let p = m.processes.get(name).ok_or_else(off)?;
         let asked = crate::asked(&self.0, id, &m, Some(person), None, name, ROUTE_TIME);
-        let answer = routes::forward(p.acquire().await?, &asked, request).await?;
+        let (lease, began) = (p.acquire().await?, Instant::now());
+        let answer = match routes::forward(lease, &asked, request).await {
+            Ok(answer) => answer,
+            Err(e) => return Err(crate::failure::explain(p, began, ROUTE_TIME, e).await),
+        };
         read(id, answer, most).await
     }
 }
@@ -158,12 +162,12 @@ async fn read(id: &str, answer: Response<Body>, most: usize) -> Result<BookAnswe
         if matches!(status, 404 | 409 | 413 | 422 | 503) {
             return Err(Problem::new(
                 status,
-                word("code").as_deref().unwrap_or("WM3004"),
+                word("code").as_deref().unwrap_or("WM3000"),
                 word("title").as_deref().unwrap_or("The module couldn't do that"),
                 word("detail").unwrap_or_default(),
             ));
         }
-        return Err(Problem::new(502, "WM3004", "The module failed", format!("{id} answered {status}")));
+        return Err(Problem::new(502, "WM3000", "The module failed", format!("{id} answered {status}")));
     }
     let content_type = parts
         .headers
@@ -175,7 +179,7 @@ async fn read(id: &str, answer: Response<Body>, most: usize) -> Result<BookAnswe
         .to_ascii_lowercase();
     let body = to_bytes(body, most).await.map_err(|_| {
         let why = format!("{id}'s answer is over {most} bytes, or stopped part way");
-        Problem::new(502, "WM3004", "The module's answer can't be used", why)
+        Problem::new(502, "WM3006", "The module's answer can't be used", why)
     })?;
     Ok(BookAnswer { content_type, body: body.into() })
 }

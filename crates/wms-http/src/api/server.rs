@@ -26,6 +26,24 @@ impl ServerApi for App {
         Ok(About { version: env!("CARGO_PKG_VERSION").into(), modules: in_use(installed) }.into())
     }
 
+    async fn get_server(&self, caller: Caller) -> Outcome<ServerInfo> {
+        let settings = self.core.settings().await.map_err(problem)?;
+        let info = ServerInfo {
+            product: "WittyMediaServer".into(),
+            name_parts: settings.name_parts().into_iter().map(name_part).collect(),
+            mark: NameBadge {
+                kind: mark_kind(settings.name_mark.kind),
+                shown: settings.name_mark.shown(&settings.server_name),
+            },
+            name: settings.server_name,
+            id: self.core.server_id().into(),
+            api: CONTRACT_VERSION.into(),
+            version: caller.viewer.map(|_| env!("CARGO_PKG_VERSION").into()),
+            setup_required: self.core.setup_required().await.map_err(problem)?,
+        };
+        Ok(info.into())
+    }
+
     async fn get_contract(&self, _: Caller) -> Outcome<Response> {
         let json = [(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))];
         Ok((json, wms_api::CONTRACT).into_response().into())

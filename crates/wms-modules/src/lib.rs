@@ -163,6 +163,61 @@ fn own_programs(module: &str, allowed: bool) -> Option<(String, String)> {
     (allowed && module == TUNER).then(|| (TUNER_COMMANDS.to_owned(), "1".to_owned()))
 }
 
+const TUNER_FILES: &str = "WMS_TUNER_FILES";
+
+/// Which of the folders named at the server WittyTuner may read, as they really are once links are followed. Nothing
+/// that isn't an absolute path to a folder that is there, no file system's root, and nothing in, at or above the
+/// server's own data folder.
+fn tuner_folders(named: &[PathBuf], server: &Path) -> Vec<PathBuf> {
+    if named.is_empty() {
+        return Vec::new();
+    }
+    let Ok(server) = std::fs::canonicalize(server) else {
+        tracing::warn!("WMS_TUNER_FILES is left out: where the server's own data is can't be told");
+        return Vec::new();
+    };
+    let kept = |folder: &PathBuf| -> Result<PathBuf, &'static str> {
+        if !folder.is_absolute() {
+            return Err("it isn't an absolute path");
+        }
+        let real = std::fs::canonicalize(folder).map_err(|_| "there is no such folder")?;
+        if !real.is_dir() {
+            return Err("it isn't a folder");
+        }
+        if real.parent().is_none() {
+            return Err("it is the root of a file system");
+        }
+        if real.starts_with(&server) || server.starts_with(&real) {
+            return Err("it holds, or is in, the server's own data");
+        }
+        // It has to go into one variable with the others.
+        std::env::join_paths([&real]).map_err(|_| "its name can't be passed on")?;
+        Ok(real)
+    };
+    named
+        .iter()
+        .filter_map(|folder| {
+            kept(folder)
+                .inspect_err(|why| {
+                    tracing::warn!(folder = %folder.display(), why, "a folder of WMS_TUNER_FILES is left out");
+                })
+                .ok()
+        })
+        .collect()
+}
+
+/// The folders of `WMS_TUNER_FILES` that are a module's to read: WittyTuner's, and no other's.
+fn own_folders<'a>(module: &str, folders: &'a [PathBuf]) -> &'a [PathBuf] {
+    if module == TUNER { folders } else { &[] }
+}
+
+/// What tells WittyTuner which they are.
+fn own_files(module: &str, folders: &[PathBuf]) -> Option<(String, String)> {
+    let folders = own_folders(module, folders);
+    let all = std::env::join_paths(folders).ok()?.into_string().ok()?;
+    (!all.is_empty()).then(|| (TUNER_FILES.to_owned(), all))
+}
+
 /// The longest a job may run when its manifest says nothing.
 const JOB_TIME: Duration = Duration::from_secs(3600);
 /// How long one of a module's own checks may take, how much longer when the module has to be started for it, and how
@@ -316,6 +371,8 @@ pub struct Setup {
     pub tools: BTreeMap<String, PathBuf>,
     /// WittyTuner may run a program of the owner's as a tuner. Only the server's own environment says so.
     pub tuner_commands: bool,
+    /// The folders whoever started the server named for WittyTuner to read. Those that won't do are left out.
+    pub tuner_files: Vec<PathBuf>,
     /// Every process runs this in place of its package's program: for tests, which run themselves as the module.
     #[doc(hidden)]
     pub command: Option<Vec<String>>,
@@ -375,6 +432,7 @@ pub(crate) struct Inner {
     launcher: Option<Launcher>,
     /// Whether WittyTuner may run the owner's own programs.
     tuner_commands: bool,
+    tuner_files: Vec<PathBuf>,
     /// The server's own tools a module may ask to start, by name.
     tools: BTreeMap<String, PathBuf>,
     /// Only this project's own modules are used.
@@ -558,7 +616,9 @@ impl Modules {
 
     /// The same, set up as the server is.
     pub async fn open_with(db: Db, folder: &Path, version: &str, setup: Setup) -> Result<Modules, Error> {
-        let Setup { launcher, only_official, no_forks, still, command, tools, tuner_commands } = setup;
+        let Setup { launcher, only_official, no_forks, still, command, tools, tuner_commands, tuner_files } = setup;
+        std::fs::create_dir_all(folder)?;
+        let tuner_files = tuner_folders(&tuner_files, folder);
         db.area(wms_notify::area()).await?;
         db.area(area()).await?;
         let (root, data) = (folder.join("modules"), folder.join("module-data"));
@@ -611,6 +671,7 @@ impl Modules {
             no_forks,
             launcher,
             tuner_commands,
+            tuner_files,
             tools,
             only_official,
             layers: tokio::sync::OnceCell::new(),
@@ -903,6 +964,7 @@ impl Modules {
                 env.push((witty_api::wire::env::NATIVE.to_owned(), n.dir().to_string_lossy().into_owned()));
             }
             env.extend(own_programs(&row.id, self.0.tuner_commands));
+            env.extend(own_files(&row.id, &self.0.tuner_files));
             // No administrator can give a module a library of their own here yet, so a helper gets none.
             let helper = p.helper.then(|| Helper { dir: process::bundled_dir(&dir), user_library: None });
             let folder = helper.as_ref().map_or_else(|| dir.join("bin").join(&platform), |h| h.dir.clone());
@@ -947,6 +1009,7 @@ impl Modules {
                     native: native.as_ref().map(|n| n.dir()),
                     tools: &self.0.tools,
                     others: row.id != TUNER || self.0.tuner_commands,
+                    own_read: own_folders(&row.id, &self.0.tuner_files),
                 };
                 command = l.wrap(&boxed::policy(&manifest, &capabilities, &platform, &given), command);
             }

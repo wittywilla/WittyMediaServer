@@ -14414,7 +14414,7 @@ impl Validate for ModuleSettingsChange {
 /// `OfflineSize`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OfflineSize {
-    /// original, or a step of the playback ladder, as playback names it.
+    /// original, a step of the playback ladder as playback names it, or for sound a rate such as 96k.
     pub quality: String,
     /// What to show, such as 1080p.
     pub label: String,

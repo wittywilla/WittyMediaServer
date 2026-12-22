@@ -11415,7 +11415,7 @@
           "offline"
         ],
         "summary": "The sizes a title can be kept offline in, and how big each would be.",
-        "description": "original is always offered and always ready: it is the file as it is, except that a MIDI song is kept as the WAV file made of it and in no other size. The others come from the same ladder playback uses. A size that has not been made yet has bytes estimated from its bitrate and the title's length, and ready false. 403 when the profile may not download (features.downloads), 404 for a title the profile may not see.",
+        "description": "original is always offered and always ready: it is the file as it is, except that a MIDI song is kept as the WAV file made of it and in no other size. The others of a film or a video come from the same ladder playback uses; those of a song, a chapter or an episode are sound only (AAC in MP4, with the file's tags and cover) at 96, 160 and 256 kbit/s, those below the file's own rate. A size that has not been made yet has bytes estimated from its bitrate and the title's length, and ready false. 403 when the profile may not download (features.downloads), 404 for a title the profile may not see.",
         "x-witty-auth": "user",
         "parameters": [
           {
@@ -11527,7 +11527,55 @@
                   "format": "binary"
                 }
               },
+              "audio/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/flac": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/aac": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/ogg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
               "audio/wav": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/aiff": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/x-ms-wma": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/octet-stream": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -25848,7 +25896,7 @@
         "properties": {
           "quality": {
             "type": "string",
-            "description": "original, or a step of the playback ladder, as playback names it."
+            "description": "original, a step of the playback ladder as playback names it, or for sound a rate such as 96k."
           },
           "label": {
             "type": "string",

@@ -3731,7 +3731,7 @@ export interface ModuleSettingsChange {
 }
 
 export interface OfflineSize {
-  /** original, or a step of the playback ladder, as playback names it. */
+  /** original, a step of the playback ladder as playback names it, or for sound a rate such as 96k. */
   quality: string
   /** What to show, such as 1080p. */
   label: string

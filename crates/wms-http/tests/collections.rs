@@ -191,7 +191,7 @@ async fn collections_manual_smart_shared_and_owned() {
     let secret = owner.create_collection(&CollectionInput { shared: Some(true), ..manual("Secrets") }).await.unwrap();
     let grown = opened.items[0].id.parse::<i64>().unwrap();
     owner.add_to_collection(&secret.id, &titles(&ids(&[grown]))).await.unwrap();
-    let told = async |who: &Client| {
+    let told = async |who: &Client<Wire>| {
         let all = who.list_collections().await.unwrap().collections;
         all.into_iter().any(|c| c.name == "Secrets")
     };

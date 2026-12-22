@@ -127,7 +127,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/library` | 152 | library | 119 | 6 | 7 | 0 | 13 |  |
 | `internal/server` | 148 | core | 526 | 50 | 65 | 0 | 194 |  |
 | `internal/modules` | 82 | core | 45 | 3 | 2 | 0 | 20 |  |
-| `internal/server` | 54 | library | 228 | 6 | 4 | 0 | 242 |  |
+| `internal/server` | 54 | library | 227 | 7 | 4 | 0 | 242 |  |
 | `internal/server` | 53 | system | 120 | 26 | 33 | 0 | 175 |  |
 | `pkg/sdui` | 52 | sdui | 85 | 15 | 1 | 0 | 0 |  |
 | `internal/server` | 41 | sdui | 113 | 5 | 4 | 0 | 56 |  |
@@ -175,7 +175,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/music` | 4 | library | 9 | 0 | 0 | 0 | 0 |  |
 | `internal/notify` | 4 | system | 0 | 3 | 9 | 0 | 0 |  |
 | `internal/parental` | 4 | core | 1 | 1 | 7 | 0 | 0 |  |
-| `internal/server` | 4 | wittytv | 7 | 9 | 90 | 0 | 0 |  |
+| `internal/server` | 4 | wittytv | 6 | 4 | 96 | 0 | 0 |  |
 | `internal/watchxref` | 4 | library | 5 | 0 | 0 | 0 | 0 |  |
 | `internal/brandname` | 3 | sdui | 0 | 1 | 5 | 0 | 0 |  |
 | `internal/discovery` | 3 | system | 0 | 0 | 5 | 0 | 0 | **yes** |

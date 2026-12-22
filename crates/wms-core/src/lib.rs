@@ -32,8 +32,10 @@ pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as
 pub use pairing::{Asking, Pairing};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Session, SignedIn, Switch, Viewer};
-pub use settings::{RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate};
-pub use tasks::{Job, Progress, Task, TaskState, Unfinished};
+pub use settings::{
+    MetadataKeys, OFFLINE_CACHE_DEFAULT_GB, RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate,
+};
+pub use tasks::{Job, Progress, Task, TaskSpec, TaskState, Unfinished};
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use wms_db::Db;
 

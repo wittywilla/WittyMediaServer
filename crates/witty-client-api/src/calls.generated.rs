@@ -366,24 +366,48 @@ impl<T: Transport> Client<T> {
     }
 
     /// Titles, filtered and sorted by the server.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn list_items(&self, query: &ListItemsQuery) -> Result<ItemPage, Error> {
         self.send(Method::GET, with_query(path(&["items"])?, query)?, None::<&()>).await
     }
 
     /// One title.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn get_item(&self, item_id: &str) -> Result<Item, Error> {
         self.send(Method::GET, path(&["items", item_id])?, None::<&()>).await
     }
 
+    /// Where this account got to in a title. Nothing kept yet reads as the start.
+    pub async fn get_progress(&self, item_id: &str) -> Result<Progress, Error> {
+        self.send(Method::GET, path(&["items", item_id, "progress"])?, None::<&()>).await
+    }
+
     /// Keep where this account got to. Send it every 10 seconds and when stopping.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn save_progress(&self, item_id: &str, body: &ProgressInput) -> Result<(), Error> {
         self.send_empty(Method::PUT, path(&["items", item_id, "progress"])?, Some(body)).await
+    }
+
+    /// Attach a title to another, as an extra of it or as another copy (a version), so lists show only the other one.
+    pub async fn attach_item(&self, item_id: &str, body: &LinkInput) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["items", item_id, "link"])?, Some(body)).await
+    }
+
+    /// Make an attached title a title of its own again.
+    pub async fn detach_item(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["items", item_id, "link"])?, None::<&()>).await
+    }
+
+    /// Mark a title watched by hand. For a show, a season, an artist or an album, every title in it.
+    pub async fn set_watched(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["items", item_id, "watched"])?, None::<&()>).await
+    }
+
+    /// Mark a title not watched. For a show, a season, an artist or an album, every title in it.
+    pub async fn clear_watched(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["items", item_id, "watched"])?, None::<&()>).await
+    }
+
+    /// Find titles by words from their name or their people, while typing. The last word may be a start.
+    pub async fn search_items(&self, query: &SearchItemsQuery) -> Result<ItemPage, Error> {
+        self.send(Method::GET, with_query(path(&["search"])?, query)?, None::<&()>).await
     }
 
     /// The libraries this account may open.
@@ -411,11 +435,409 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["libraries", library_id])?, None::<&()>).await
     }
 
-    /// Look for new, changed and missing files.
+    /// Whether streaming listings are on, for which region, and which services list titles here.
+    pub async fn get_listings(&self) -> Result<ListingStatus, Error> {
+        self.send(Method::GET, path(&["listings", "status"])?, None::<&()>).await
+    }
+
+    /// Turn streaming listings on or off, or change the region.
+    pub async fn set_listings(&self, body: &ListingChoice) -> Result<ListingStatus, Error> {
+        self.send(Method::PUT, path(&["listings", "settings"])?, Some(body)).await
+    }
+
+    /// Ask the services again which titles they list.
+    pub async fn refresh_listings(&self) -> Result<ListingStatus, Error> {
+        self.send(Method::POST, path(&["listings", "refresh"])?, None::<&()>).await
+    }
+
+    /// Fill in the network and air time of shows scanned before channels existed.
+    pub async fn refresh_networks(&self) -> Result<NetworkFacts, Error> {
+        self.send(Method::POST, path(&["channels", "networks", "refresh"])?, None::<&()>).await
+    }
+
+    /// How filling in the networks is going.
+    pub async fn get_networks_refresh(&self) -> Result<NetworkFacts, Error> {
+        self.send(Method::GET, path(&["channels", "networks", "refresh"])?, None::<&()>).await
+    }
+
+    /// Listen to the episodes of a show and keep the intros and credits they share.
+    pub async fn detect_intros(&self, show_id: &str, body: &IntroRequest) -> Result<IntroStarted, Error> {
+        self.send(Method::POST, path(&["shows", show_id, "detect-intros"])?, Some(body)).await
+    }
+
+    /// Where the metadata folder is, what is in it, and how an export is going.
+    pub async fn get_metadata_folder(&self) -> Result<MetaFolder, Error> {
+        self.send(Method::GET, path(&["metadata-folder"])?, None::<&()>).await
+    }
+
+    /// Write the folder of files for a library from the server's own records.
+    pub async fn export_metadata_folder(&self, body: &MetaExportRequest) -> Result<MetaJob, Error> {
+        self.send(Method::POST, path(&["metadata-folder", "export"])?, Some(body)).await
+    }
+
+    /// What applying the folder would change. Nothing is written.
+    pub async fn preview_metadata_folder(&self) -> Result<MetaPreview, Error> {
+        self.send(Method::GET, path(&["metadata-folder", "preview"])?, None::<&()>).await
+    }
+
+    /// Make the changes the files say, in one batch that can be undone.
+    pub async fn apply_metadata_folder(&self) -> Result<MetaApplied, Error> {
+        self.send(Method::POST, path(&["metadata-folder", "apply"])?, None::<&()>).await
+    }
+
+    /// The music videos of every music video library a person can see, with the song each is tied to.
+    pub async fn list_music_videos(&self, query: &ListMusicVideosQuery) -> Result<MusicVideoList, Error> {
+        self.send(Method::GET, with_query(path(&["music", "videos"])?, query)?, None::<&()>).await
+    }
+
+    /// Songs and music videos that might belong together, waiting for someone to look.
+    pub async fn get_music_suggestions(&self, query: &GetMusicSuggestionsQuery) -> Result<MusicLinkList, Error> {
+        self.send(Method::GET, with_query(path(&["music", "links"])?, query)?, None::<&()>).await
+    }
+
+    /// Tie a song to a music video for good.
+    pub async fn tie_music(&self, body: &MusicTie) -> Result<MusicLinkView, Error> {
+        self.send(Method::PUT, path(&["music", "links"])?, Some(body)).await
+    }
+
+    /// Part a song and a music video; no match ties them again.
+    pub async fn untie_music(&self, query: &UntieMusicQuery) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, with_query(path(&["music", "links"])?, query)?, None::<&()>).await
+    }
+
+    /// Match every song with every music video again now.
+    pub async fn match_music(&self) -> Result<MusicMatched, Error> {
+        self.send(Method::POST, path(&["music", "links", "match"])?, None::<&()>).await
+    }
+
+    /// What a song or a music video is tied to.
+    pub async fn get_music_links(&self, item_id: &str) -> Result<MusicLinks, Error> {
+        self.send(Method::GET, path(&["music", "links", item_id])?, None::<&()>).await
+    }
+
+    /// The other side to choose from by hand.
+    pub async fn get_music_candidates(
+        &self,
+        item_id: &str,
+        query: &GetMusicCandidatesQuery,
+    ) -> Result<MusicSideList, Error> {
+        self.send(Method::GET, with_query(path(&["music", "links", item_id, "candidates"])?, query)?, None::<&()>).await
+    }
+
+    /// How much there is to convert between NFO files and pictures and .wittyinfo files.
+    pub async fn get_convert_counts(&self, query: &GetConvertCountsQuery) -> Result<ConvertCountsAnswer, Error> {
+        self.send(Method::GET, with_query(path(&["wittyinfo", "convert", "counts"])?, query)?, None::<&()>).await
+    }
+
+    /// What a finished conversion did, counted by kind.
+    pub async fn get_convert_report(&self, query: &GetConvertReportQuery) -> Result<ConvertReport, Error> {
+        self.send(Method::GET, with_query(path(&["wittyinfo", "convert", "report"])?, query)?, None::<&()>).await
+    }
+
+    /// Gather NFO files, pictures, skips and lyrics into .wittyinfo and .wittyaudio files, or spread them back out.
+    pub async fn convert_wittyinfo(&self, body: &ConvertStart) -> Result<ConvertStarted, Error> {
+        self.send(Method::POST, path(&["wittyinfo", "convert"])?, Some(body)).await
+    }
+
+    /// What a title's .wittyinfo says, as used and as kept.
+    pub async fn get_wittyinfo(&self, target: &str, id: &str, query: &GetWittyinfoQuery) -> Result<WittyInfo, Error> {
+        self.send(Method::GET, with_query(path(&["wittyinfo", target, id])?, query)?, None::<&()>).await
+    }
+
+    /// Save edited details.
+    pub async fn put_wittyinfo(
+        &self,
+        target: &str,
+        id: &str,
+        query: &PutWittyinfoQuery,
+        body: &WittyInfoEdit,
+    ) -> Result<WittyInfo, Error> {
+        self.send(Method::PUT, with_query(path(&["wittyinfo", target, id])?, query)?, Some(body)).await
+    }
+
+    /// Forget the server's copy.
+    pub async fn delete_wittyinfo(
+        &self,
+        target: &str,
+        id: &str,
+        query: &DeleteWittyinfoQuery,
+    ) -> Result<WittyInfo, Error> {
+        self.send(Method::DELETE, with_query(path(&["wittyinfo", target, id])?, query)?, None::<&()>).await
+    }
+
+    /// The file in use, to save.
     ///
-    /// Planned: the server answers 501 for now.
-    pub async fn start_scan(&self, library_id: &str) -> Result<Task, Error> {
-        self.send(Method::POST, path(&["libraries", library_id, "scan"])?, None::<&()>).await
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn export_wittyinfo_path(&self, target: &str, id: &str, query: &ExportWittyinfoQuery) -> Result<String, Error> {
+        with_query(path(&["wittyinfo", target, id, "export"])?, query)
+    }
+
+    /// Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest).
+    pub async fn import_wittyinfo(
+        &self,
+        target: &str,
+        id: &str,
+        query: &ImportWittyinfoQuery,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<WittyInfo, Error> {
+        self.upload(Method::POST, with_query(path(&["wittyinfo", target, id, "import"])?, query)?, content_type, body)
+            .await
+    }
+
+    /// Use a .wittyinfo made for another cut.
+    pub async fn use_wittyinfo_anyway(
+        &self,
+        target: &str,
+        id: &str,
+        query: &UseWittyinfoAnywayQuery,
+        body: &WittyInfoForce,
+    ) -> Result<WittyInfo, Error> {
+        self.send(Method::POST, with_query(path(&["wittyinfo", target, id, "use-anyway"])?, query)?, Some(body)).await
+    }
+
+    /// Set a picture for a role (JPEG, PNG or WebP as the body).
+    pub async fn put_wittyinfo_image(
+        &self,
+        target: &str,
+        id: &str,
+        role: &str,
+        query: &PutWittyinfoImageQuery,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<WittyInfo, Error> {
+        self.upload(
+            Method::PUT,
+            with_query(path(&["wittyinfo", target, id, "images", role])?, query)?,
+            content_type,
+            body,
+        )
+        .await
+    }
+
+    /// Remove one picture of a role, or every one.
+    pub async fn delete_wittyinfo_image(
+        &self,
+        target: &str,
+        id: &str,
+        role: &str,
+        query: &DeleteWittyinfoImageQuery,
+    ) -> Result<WittyInfo, Error> {
+        self.send(Method::DELETE, with_query(path(&["wittyinfo", target, id, "images", role])?, query)?, None::<&()>)
+            .await
+    }
+
+    /// Show one of a role's pictures first.
+    pub async fn show_wittyinfo_image_first(
+        &self,
+        target: &str,
+        id: &str,
+        role: &str,
+        query: &ShowWittyinfoImageFirstQuery,
+    ) -> Result<WittyInfo, Error> {
+        self.send(
+            Method::POST,
+            with_query(path(&["wittyinfo", target, id, "images", role, "first"])?, query)?,
+            None::<&()>,
+        )
+        .await
+    }
+
+    /// Add or replace a subtitle file kept in a .wittyinfo.
+    pub async fn put_wittyinfo_subtitle(
+        &self,
+        target: &str,
+        id: &str,
+        name: &str,
+        query: &PutWittyinfoSubtitleQuery,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<WittyInfo, Error> {
+        self.upload(
+            Method::PUT,
+            with_query(path(&["wittyinfo", target, id, "subtitles", name])?, query)?,
+            content_type,
+            body,
+        )
+        .await
+    }
+
+    /// Remove a subtitle file kept in a .wittyinfo.
+    pub async fn delete_wittyinfo_subtitle(
+        &self,
+        target: &str,
+        id: &str,
+        name: &str,
+        query: &DeleteWittyinfoSubtitleQuery,
+    ) -> Result<WittyInfo, Error> {
+        self.send(Method::DELETE, with_query(path(&["wittyinfo", target, id, "subtitles", name])?, query)?, None::<&()>)
+            .await
+    }
+
+    /// A picture from a title's .wittyinfo, to show.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_wittyinfo_file_path(
+        &self,
+        target: &str,
+        id: &str,
+        query: &GetWittyinfoFileQuery,
+    ) -> Result<String, Error> {
+        with_query(path(&["wittyinfo", target, id, "file"])?, query)
+    }
+
+    /// Look for new, changed and missing files.
+    pub async fn start_scan(&self, library_id: &str, body: &ScanRequest) -> Result<ScanStarted, Error> {
+        self.send(Method::POST, path(&["libraries", library_id, "scan"])?, Some(body)).await
+    }
+
+    /// How a library's scan is, or what the last one said.
+    pub async fn get_scan(&self, library_id: &str) -> Result<ScanStatus, Error> {
+        self.send(Method::GET, path(&["libraries", library_id, "scan"])?, None::<&()>).await
+    }
+
+    /// Choose whether NFO files this server did not write are used.
+    pub async fn set_library_nfo(&self, library_id: &str, body: &NfoChoice) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["libraries", library_id, "nfo"])?, Some(body)).await
+    }
+
+    /// Mark a library read-only or writable.
+    pub async fn set_library_read_only(&self, library_id: &str, body: &ReadOnlyChoice) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["libraries", library_id, "read-only"])?, Some(body)).await
+    }
+
+    /// Delete the metadata files this server wrote beside the media.
+    pub async fn purge_library_metadata(&self, library_id: &str) -> Result<PurgeResult, Error> {
+        self.send(Method::POST, path(&["libraries", library_id, "purge-metadata"])?, None::<&()>).await
+    }
+
+    /// Forget what was downloaded about one library, to match it again from its file names.
+    pub async fn forget_library_metadata(&self, library_id: &str, body: &ForgetRequest) -> Result<ForgetResult, Error> {
+        self.send(Method::POST, path(&["libraries", library_id, "forget-metadata"])?, Some(body)).await
+    }
+
+    /// Forget what was downloaded about every library.
+    pub async fn forget_all_metadata(&self, body: &ForgetRequest) -> Result<ForgetResult, Error> {
+        self.send(Method::POST, path(&["libraries", "forget-metadata"])?, Some(body)).await
+    }
+
+    /// What in the libraries needs a look.
+    pub async fn get_library_health(&self, query: &GetLibraryHealthQuery) -> Result<LibraryHealth, Error> {
+        self.send(Method::GET, with_query(path(&["health", "library"])?, query)?, None::<&()>).await
+    }
+
+    /// Read the NFO and JSON files beside the titles, and list those that cannot be used.
+    pub async fn start_health_check(&self, query: &StartHealthCheckQuery) -> Result<HealthCheckState, Error> {
+        self.send(Method::POST, with_query(path(&["health", "library", "check"])?, query)?, None::<&()>).await
+    }
+
+    /// Stop the check that is running.
+    pub async fn stop_health_check(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["health", "library", "check"])?, None::<&()>).await
+    }
+
+    /// Apply one fix to one problem.
+    pub async fn fix_library_health(&self, body: &HealthFix) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["health", "library", "fix"])?, Some(body)).await
+    }
+
+    /// The naming rules of a library, in the order they run.
+    pub async fn get_match_rules(&self, query: &GetMatchRulesQuery) -> Result<MatchRules, Error> {
+        self.send(Method::GET, with_query(path(&["match", "rules"])?, query)?, None::<&()>).await
+    }
+
+    /// Replace the naming rules of a library.
+    pub async fn set_match_rules(&self, body: &MatchRulesInput) -> Result<MatchRules, Error> {
+        self.send(Method::PUT, path(&["match", "rules"])?, Some(body)).await
+    }
+
+    /// What some rules would do to the files of a library, changing nothing.
+    pub async fn try_match_rules(&self, body: &MatchRulesInput) -> Result<MatchRulesTried, Error> {
+        self.send(Method::POST, path(&["match", "rules", "try"])?, Some(body)).await
+    }
+
+    /// Whether logos are downloaded, from where, and how far the server has got.
+    pub async fn get_logo_service(&self) -> Result<LogoService, Error> {
+        self.send(Method::GET, path(&["logos", "status"])?, None::<&()>).await
+    }
+
+    /// Agree to downloading logos, or decline. Declining can also remove what was downloaded.
+    pub async fn set_logo_consent(&self, body: &LogoConsentInput) -> Result<LogoService, Error> {
+        self.send(Method::PUT, path(&["logos", "consent"])?, Some(body)).await
+    }
+
+    /// What to show for many names at once.
+    pub async fn lookup_logos(&self, body: &LogoLookup) -> Result<LogoList, Error> {
+        self.send(Method::POST, path(&["logos", "lookup"])?, Some(body)).await
+    }
+
+    /// Where every logo came from, as its licence asks.
+    pub async fn get_logo_credits(&self) -> Result<LogoCredits, Error> {
+        self.send(Method::GET, path(&["logos", "credits"])?, None::<&()>).await
+    }
+
+    /// Every name the service knows, for an administrator to find one and change it.
+    pub async fn list_logos(&self, query: &ListLogosQuery) -> Result<LogoPage, Error> {
+        self.send(Method::GET, with_query(path(&["logos"])?, query)?, None::<&()>).await
+    }
+
+    /// A picture a source offers, fetched by the server, so a browser never talks to the source.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_logo_preview_path(&self, query: &GetLogoPreviewQuery) -> Result<String, Error> {
+        with_query(path(&["logos", "preview"])?, query)
+    }
+
+    /// One logo, with which of its versions are an administrator's own.
+    pub async fn get_logo(&self, logo_id: &str) -> Result<Logo, Error> {
+        self.send(Method::GET, path(&["logos", logo_id])?, None::<&()>).await
+    }
+
+    /// Choose a picture a source offers, use another downloaded logo for this name, or set what is known about it.
+    pub async fn change_logo(&self, logo_id: &str, body: &LogoChange) -> Result<Logo, Error> {
+        self.send(Method::PUT, path(&["logos", logo_id])?, Some(body)).await
+    }
+
+    /// A logo's picture.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_logo_image_path(&self, logo_id: &str, query: &GetLogoImageQuery) -> Result<String, Error> {
+        with_query(path(&["logos", logo_id, "image"])?, query)
+    }
+
+    /// What a source has for this name, to choose from, and the logos already downloaded that could be used again.
+    pub async fn list_logo_candidates(
+        &self,
+        logo_id: &str,
+        query: &ListLogoCandidatesQuery,
+    ) -> Result<LogoCandidates, Error> {
+        self.send(Method::GET, with_query(path(&["logos", logo_id, "candidates"])?, query)?, None::<&()>).await
+    }
+
+    /// Use a picture of the administrator's own for this name. The body is the picture, up to 8 MB.
+    pub async fn upload_logo(&self, logo_id: &str, content_type: &str, body: bytes::Bytes) -> Result<Logo, Error> {
+        self.upload(Method::PUT, path(&["logos", logo_id, "upload"])?, content_type, body).await
+    }
+
+    /// How the white and dark versions are drawn. They are drawn again at once.
+    pub async fn set_logo_drawing(&self, logo_id: &str, body: &LogoDrawing) -> Result<Logo, Error> {
+        self.send(Method::PUT, path(&["logos", logo_id, "drawing"])?, Some(body)).await
+    }
+
+    /// An administrator's own white or dark version, in place of the drawn one.
+    pub async fn upload_own_logo_variant(
+        &self,
+        logo_id: &str,
+        variant: &str,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<Logo, Error> {
+        self.upload(Method::PUT, path(&["logos", logo_id, "own", variant])?, content_type, body).await
+    }
+
+    /// Back to the drawn version.
+    pub async fn remove_own_logo_variant(&self, logo_id: &str, variant: &str) -> Result<Logo, Error> {
+        self.send(Method::DELETE, path(&["logos", logo_id, "own", variant])?, None::<&()>).await
     }
 
     /// Every installed module, with what it asks for and what was agreed to.
@@ -426,6 +848,28 @@ impl<T: Transport> Client<T> {
     /// Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to.
     pub async fn set_module(&self, module_id: &str, body: &ModuleChange) -> Result<Module, Error> {
         self.send(Method::PUT, path(&["modules", module_id])?, Some(body)).await
+    }
+
+    /// The sizes a title can be kept offline in, and how big each would be.
+    pub async fn get_offline_sizes(&self, item_id: &str) -> Result<OfflineSizes, Error> {
+        self.send(Method::GET, path(&["offline", "items", item_id])?, None::<&()>).await
+    }
+
+    /// Ask for a copy to keep on the device, in one of the sizes.
+    pub async fn keep_offline(&self, item_id: &str, body: &KeepOffline) -> Result<OfflineCopy, Error> {
+        self.send(Method::POST, path(&["offline", "items", item_id])?, Some(body)).await
+    }
+
+    /// The file of a copy that is ready. Range requests are answered, so a download can carry on.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_offline_file_path(&self, item_id: &str, quality: &str) -> Result<String, Error> {
+        path(&["offline", "items", item_id, "copies", quality])
+    }
+
+    /// Extend the licence of the copies a device holds.
+    pub async fn renew_offline(&self, body: &RenewOffline) -> Result<OfflineRenewals, Error> {
+        self.send(Method::POST, path(&["offline", "renew"])?, Some(body)).await
     }
 
     /// Say what this device can play, and get the best way to play the title on it.
@@ -517,8 +961,6 @@ impl<T: Transport> Client<T> {
 
     /// A picture, no bigger than asked for.
     ///
-    /// Planned: the server answers 501 for now.
-    ///
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_picture_path(&self, picture_id: &str, query: &GetPictureQuery) -> Result<String, Error> {
         with_query(path(&["pictures", picture_id])?, query)
@@ -580,7 +1022,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::PATCH, path(&["settings"])?, Some(body)).await
     }
 
-    /// The work the server is doing and has done lately, the newest first.
+    /// The work the server is doing and has done lately, the newest first. Tasks for administrators only are left out for anyone else.
     pub async fn list_tasks(&self) -> Result<TaskList, Error> {
         self.send(Method::GET, path(&["tasks"])?, None::<&()>).await
     }
@@ -590,7 +1032,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["tasks"])?, Some(body)).await
     }
 
-    /// One task.
+    /// One task. 404 for a task for administrators only, to anyone else.
     pub async fn get_task(&self, task_id: &str) -> Result<Task, Error> {
         self.send(Method::GET, path(&["tasks", task_id])?, None::<&()>).await
     }

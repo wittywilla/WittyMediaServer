@@ -108,6 +108,27 @@ impl Library {
         self.db.write(move |tx| write(tx, &viewer, item, input, now)).await
     }
 
+    /// Where the viewer got to in each of these titles, for a list. Titles they have not started are left out. The
+    /// ids are not checked against the viewer's limits: they come from a list that was.
+    pub async fn progress_of(
+        &self,
+        viewer: &Viewer,
+        items: &[i64],
+    ) -> Result<std::collections::HashMap<i64, Progress>, Error> {
+        let (account, items) = (viewer.account.id, items.to_vec());
+        self.db
+            .read(move |c| {
+                let mut found = std::collections::HashMap::new();
+                for id in items {
+                    if let Some(p) = read(c, account, id)? {
+                        found.insert(id, p);
+                    }
+                }
+                Ok(found)
+            })
+            .await
+    }
+
     /// Where the viewer got to in a title.
     pub async fn progress(&self, viewer: &Viewer, item: i64) -> Result<Option<Progress>, Error> {
         let viewer = viewer.clone();

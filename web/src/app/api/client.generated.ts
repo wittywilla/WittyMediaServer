@@ -1064,7 +1064,7 @@ export interface FolderPlace {
   path: string
 }
 
-export type ItemKind = 'movie' | 'show' | 'season' | 'episode' | 'artist' | 'album' | 'track' | 'video' | (string & {})
+export type ItemKind = 'movie' | 'show' | 'season' | 'episode' | 'artist' | 'album' | 'track' | 'video' | 'extra' | 'photo' | 'book' | 'comic' | (string & {})
 
 export type ItemSort = 'title' | 'added' | 'released' | 'rating' | 'runtime' | (string & {})
 
@@ -1094,6 +1094,58 @@ export interface Item {
   addedAt: string
   progress?: Progress
   pictures?: Pictures
+  /** The extras and other copies attached to this title, each played from its own id. Only getItem tells them, and only when there are some. */
+  attached?: Attached[]
+  attachedTo?: AttachedTo
+  source?: ItemSourceKind
+  disc?: ItemDisc
+}
+
+/** Where its file comes from: a plain file, a disc image, or a disc's folder. */
+export type ItemSourceKind = 'file' | 'disc-image' | 'disc-folder' | (string & {})
+
+/** Set when the title comes off a disc, also when it is a file ripped from one. */
+export interface ItemDisc {
+  kind: DiscKind
+  /** The folder that holds the disc, for a disc folder. */
+  root?: string
+}
+
+export type DiscKind = 'dvd' | 'bluray' | (string & {})
+
+export type LinkKind = 'extra' | 'version' | (string & {})
+
+export interface Attached {
+  /** Its own title id: play it, and ask for its progress, by this. */
+  id: string
+  title: string
+  link: LinkKind
+  /** For an extra: trailer, featurette, behind-the-scenes, deleted-scene, interview, short or other. */
+  extraType?: string
+  /** What tells a version from the main title, such as 4K. */
+  label?: string
+  runtimeMs?: number
+  width?: number
+  height?: number
+  sizeBytes?: number
+}
+
+/** Set when this title is attached to a main one, which is what lists show. */
+export interface AttachedTo {
+  id: string
+  link: LinkKind
+  extraType?: string
+  label?: string
+}
+
+export interface LinkInput {
+  link: LinkKind
+  /** The title this is attached to. */
+  mainId: string
+  /** For an extra: its kind of bonus feature. Anything unknown is other. */
+  extraType?: string
+  /** What tells a version from the main title, such as 4K. */
+  label?: string
 }
 
 /** Ids for getPicture. One that is left out doesn't exist. */
@@ -1134,6 +1186,641 @@ export interface LibraryInput {
   folders: string[]
 }
 
+export interface MetaProblem {
+  file: string
+  line?: number
+  field?: string
+  message: string
+  /** error or warning. */
+  severity: string
+}
+
+export interface MetaExported {
+  total: number
+  written: number
+  kept: number
+  unchanged: number
+  problems: MetaProblem[]
+}
+
+export interface MetaJob {
+  running: boolean
+  /** export, preview or apply, while one runs. */
+  what?: string
+  done: number
+  total: number
+  error?: string
+  result?: MetaExported
+}
+
+export interface MetaFolder {
+  path: string
+  files: number
+  pictures: number
+  walkProblems: number
+  job: MetaJob
+  layout: string[]
+}
+
+export interface MetaExportRequest {
+  /** Only this library. Every library when left out. */
+  library?: string
+}
+
+export interface MetaFieldChange {
+  field: string
+  label: string
+  old: string
+  new: string
+  line: number
+}
+
+export interface MetaFileChange {
+  file: string
+  /** item or show. */
+  target?: string
+  id: number
+  name: string
+  fields: MetaFieldChange[]
+}
+
+export interface MetaPreview {
+  files: number
+  unchanged: number
+  changes: MetaFileChange[]
+  /** False when there are more changes than are listed. */
+  listed: boolean
+  total: number
+  problems: MetaProblem[]
+}
+
+export interface MetaApplied {
+  applied: number
+  fields: number
+  skipped: number
+  changes: MetaFileChange[]
+  problems: MetaProblem[]
+  /** Undo the whole apply with this; empty when nothing was saved. */
+  batch: string
+}
+
+export interface MusicLinkSide {
+  id: string
+  libraryId: string
+  title: string
+  artist: string
+  album?: string
+  runtimeSec: number
+  updatedAt: number
+}
+
+export interface MusicLinkView {
+  songId: string
+  videoId: string
+  /** tied or suggested. */
+  state: string
+  /** isrc, recording, name, close or hand. */
+  how: string
+  /** Where the song starts in the video; left out when they do not line up. */
+  syncMs?: number
+  /** Who tied it, when someone did. */
+  by?: string
+  song: MusicLinkSide
+  video: MusicLinkSide
+}
+
+export interface MusicVideoCard {
+  video: MusicLinkSide
+  song?: MusicLinkSide
+  syncMs?: number
+}
+
+export interface MusicVideoList {
+  videos: MusicVideoCard[]
+  more: boolean
+}
+
+export interface MusicLinkList {
+  links: MusicLinkView[]
+}
+
+export interface MusicSideList {
+  candidates: MusicLinkSide[]
+}
+
+export interface MusicLinks {
+  itemId: string
+  /** song or video; empty when the item can be neither. */
+  role: string
+  tied: MusicLinkView[]
+  suggested: MusicLinkView[]
+  canEdit: boolean
+}
+
+export interface MusicTie {
+  songId: string
+  videoId: string
+  syncMs?: number
+  noSync?: boolean
+}
+
+export interface MusicMatched {
+  tied: number
+  suggested: number
+}
+
+export interface WittyInfoFile {
+  name: string
+  size: number
+  /** Where a picture is shown from. */
+  url?: string
+}
+
+export interface WittyInfo {
+  /** item or show. */
+  kind: string
+  id: string
+  season?: number
+  /** The manifest in use; left out when there is none. */
+  info?: Record<string, unknown>
+  /** stored (kept by the server), file (beside the media) or empty. */
+  origin: string
+  path?: string
+  fileFound: boolean
+  fileError?: string
+  force: boolean
+  files: WittyInfoFile[]
+  /** The newest version of the format this server writes. */
+  version: number
+  /** The file in use follows a later version; what this server does not know of it is kept. */
+  newer: boolean
+  /** An edit is written beside the media; otherwise the server keeps it. */
+  canWrite: boolean
+  /** Which video a new file is for (items only). */
+  identity?: Record<string, unknown>
+  durationSec?: number
+  match?: WittyInfoMatch
+  /** What is wrong with a file beside the media that can not be used, each with where. */
+  problems?: WittyInfoProblem[]
+  /** For an episode: the season's and the show's files, each as {origin, segments, error?}. */
+  defaults?: Record<string, unknown>
+  /** The video file's own chapters, to copy into scenes. */
+  chapters?: WittyInfoChapter[]
+}
+
+export interface ConvertStart {
+  /** gather puts NFO files, pictures and skips in .wittyinfo files; spread writes them back out. */
+  direction: string
+  libraries?: number[]
+  subtitles?: boolean
+  /** Rename what was converted from to .bak. */
+  retire?: boolean
+  /** wittyinfo (films and shows) or wittyaudio (songs and albums); left out, both. */
+  format?: string
+}
+
+export interface ConvertStarted {
+  task: string
+  libraries: number[]
+  format: string
+}
+
+export interface ConvertCountsAnswer {
+  counts: ConvertCounts
+  canWrite: boolean
+  saveMetadata: boolean
+}
+
+export interface ConvertCounts {
+  titles: number
+  withNfo: number
+  withArt: number
+  withSkips: number
+  withInfo: number
+  shows: number
+  showsWithInfo: number
+  showsWithNfo: number
+  songs: number
+  songsWithLyrics: number
+  songsWithInfo: number
+  albums: number
+  albumsWithArt: number
+  albumsWithInfo: number
+  libraries: number
+  readOnlyLibraries: number
+}
+
+export interface ConvertReport {
+  titles: number
+  shows: number
+  converted: number
+  titlesConverted: number
+  showsConverted: number
+  songs: number
+  songsConverted: number
+  albums: number
+  albumsConverted: number
+  unchanged: number
+  failed: number
+  retired: number
+}
+
+export interface WittyInfoMatch {
+  /** exact, same-cut, unchecked, other-cut, forced or defaults. */
+  result: string
+  /** The file's times are used on this video. */
+  usable: boolean
+  message?: string
+  /** The video's length less the one the file was made for. */
+  deltaSec?: number
+}
+
+export interface WittyInfoProblem {
+  where: string
+  what: string
+}
+
+export interface WittyInfoChapter {
+  start: number
+  title: string
+}
+
+export interface WittyInfoEdit {
+  /** The manifest. The pictures and other members already in the file are kept; they change through the images routes. */
+  info: Record<string, unknown>
+}
+
+export interface WittyInfoForce {
+  use: boolean
+}
+
+export interface ListedService {
+  key: string
+  name: string
+  titles: number
+}
+
+export interface ListingStatus {
+  enabled: boolean
+  /** Two letters. */
+  region: string
+  /** The version of the statements the owner accepted, empty for none. */
+  accepted: string
+  statements: string[]
+  services: ListedService[]
+  /** Whether the services are being asked now. For administrators. */
+  checking?: boolean
+}
+
+export interface ListingChoice {
+  enabled: boolean
+  region: string
+  accepted?: string[]
+}
+
+export interface NetworkFacts {
+  running: boolean
+  total: number
+  done: number
+  found: number
+}
+
+export interface IntroRequest {
+  /** Only this season. */
+  season?: number
+}
+
+export interface IntroStarted {
+  episodes: number
+  seasons: number
+}
+
+/** How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again. */
+export type ScanMode = 'changes' | 'full' | (string & {})
+
+export interface ScanRequest {
+  mode?: ScanMode
+}
+
+/** nothingToScan is a kind of library with nothing in folders to scan, such as a radio. */
+export type ScanOutcome = 'started' | 'alreadyRunning' | 'nothingToScan' | (string & {})
+
+export interface ScanStarted {
+  outcome: ScanOutcome
+  mode: ScanMode
+}
+
+export type ScanState = 'idle' | 'queued' | 'running' | 'paused' | (string & {})
+
+export type ScanPhase = 'waiting' | 'looking' | 'tidying' | 'sound' | 'describing' | (string & {})
+
+export interface ScanProgress {
+  phase: ScanPhase
+  /** The phase in a person's words. */
+  phaseWords: string
+  /** The file or folder it is on. Only for administrators. */
+  current?: string
+  done: number
+  /** What the phase has to get through. 0 when not known. */
+  total: number
+  startedAt: string
+  mode: ScanMode
+  /** A restart cut it short and it carried on. */
+  resumed: boolean
+}
+
+export interface ScanProblem {
+  /** The file or folder. Only for administrators. */
+  path?: string
+  message: string
+  count: number
+}
+
+export interface ScanStatus {
+  scanning: boolean
+  state: ScanState
+  progress?: ScanProgress
+  problems: ScanProblem[]
+  /** How the last scan went, in a sentence. */
+  result?: string
+}
+
+export interface MatchRule {
+  id?: number
+  position?: number
+  /** Plain words with {title}, {year}, {edition}, {tmdb}, {imdb}, {tvdb}, {any}, and * for anything within a folder name. */
+  pattern: string
+  /** auto, none, tmdb, tvdb, tvmaze, wikidata or anilist. */
+  lookup?: string
+  tags?: string[]
+  /** Empty, or the kind of bonus feature everything it fits is: trailer, featurette, behind-the-scenes, deleted-scene, interview, short or other. */
+  extra?: string
+  enabled?: boolean
+}
+
+export interface MatchRules {
+  rules: MatchRule[]
+}
+
+export interface MatchRulesInput {
+  library: string
+  rules: MatchRule[]
+}
+
+export interface MatchRuleResult {
+  matched: boolean
+  rule?: number
+  title?: string
+  year?: number
+  edition?: string[]
+  source?: string
+  id?: string
+  lookup?: string
+  tags?: string[]
+  extra?: string
+}
+
+export interface MatchRuleTry {
+  file: string
+  result: MatchRuleResult
+}
+
+export interface MatchRulesTried {
+  matches: MatchRuleTry[]
+}
+
+export interface NfoChoice {
+  use: boolean
+}
+
+export interface ReadOnlyChoice {
+  readOnly: boolean
+}
+
+export interface PurgeResult {
+  deleted: number
+}
+
+export interface ForgetRequest {
+  /** Remove what the server saved beside the media. On when left out. */
+  files?: boolean
+  /** Put the details back to what the file names say. On when left out; both off is refused. */
+  details?: boolean
+  /** Scan again afterwards. Off when left out. */
+  rescan?: boolean
+}
+
+export interface ForgetResult {
+  libraries: number
+  /** Files of the server's that were removed. */
+  removed: number
+  /** NFO files of a person's put back. */
+  restored: number
+  /** Recorded files that changed since or could not be removed. */
+  skipped: number
+  titles: number
+  shows: number
+  /** Pictures removed from the cache. */
+  cached: number
+  /** Downloaded logos dropped. */
+  logos: number
+  /** Fields kept because a person locked or typed them. */
+  lockedKept: number
+  /** Libraries whose kind of details are not looked up this way. */
+  notReset: string[]
+}
+
+export type HealthSectionId = 'missing' | 'unmatched' | 'duplicates' | 'names' | 'nfo' | 'artwork' | 'unreadable' | 'endsearly' | (string & {})
+
+/** The fixes a row offers. */
+export type HealthFixKind = 'forget' | 'scan' | 'match' | 'leave' | 'versions' | 'open' | 'rules' | 'refresh' | 'probe' | 'setaside' | (string & {})
+
+export interface HealthMember {
+  id: string
+  title: string
+  path: string
+  height: number
+  size: number
+}
+
+export interface HealthRow {
+  /** Stable, to set it aside. */
+  key: string
+  /** item or show. */
+  target: string
+  id: string
+  libraryId: string
+  title: string
+  year?: number
+  path: string
+  /** What is wrong, in words. */
+  detail: string
+  members: HealthMember[]
+  fixes: HealthFixKind[]
+}
+
+export interface HealthSection {
+  id: HealthSectionId
+  count: number
+  rows: HealthRow[]
+  /** When the files were last read, for a section that reads them. */
+  checked?: string
+}
+
+export interface HealthCheckState {
+  running: boolean
+  /** A check was started by this ask. */
+  started?: boolean
+}
+
+export interface LibraryHealth {
+  sections: HealthSection[]
+  /** Rows hidden because someone said they are fine. */
+  setAside: number
+  /** Libraries being scanned, whose numbers are moving. */
+  scanning: string[]
+  check: HealthCheckState
+}
+
+/** versions makes the listed copies versions of the first; forget removes a title whose file is gone; probe reads a file's details again; setaside stops showing a problem; bringback shows one again. */
+export type HealthFixAction = 'versions' | 'forget' | 'probe' | 'setaside' | 'bringback' | (string & {})
+
+export interface HealthFix {
+  action: HealthFixAction
+  /** For forget: item or show. */
+  target?: string
+  /** For forget and probe. */
+  id?: string
+  /** For versions: the copies, the first being the main one. */
+  ids?: string[]
+  /** For setaside and bringback. Without one, bringback shows every problem again. */
+  key?: string
+}
+
+export type LogoKind = 'studio' | 'network' | 'platform' | (string & {})
+
+/** pending is not looked for yet, found has a picture, none was looked for in vain, and text is the name alone. */
+export type LogoStatus = 'pending' | 'found' | 'none' | 'text' | (string & {})
+
+export type LogoVariant = 'white' | 'dark' | 'original' | (string & {})
+
+export type LogoOwnVariant = 'white' | 'dark' | (string & {})
+
+/** auto lets the server choose. The others are for a picture it gets wrong. */
+export type LogoDraw = 'auto' | 'shape' | 'invert' | 'colour' | (string & {})
+
+/** unasked is not answered yet, or what was agreed to has changed and the question is to be asked again. */
+export type LogoConsent = 'yes' | 'no' | 'unasked' | (string & {})
+
+export interface LogoCounts {
+  pending: number
+  found: number
+  none: number
+  text: number
+}
+
+export interface LogoService {
+  consent: LogoConsent
+  /** Where logos are downloaded from, in words. */
+  source: string
+  /** The page that says what may be done with them. */
+  sourceUrl: string
+  counts?: LogoCounts
+}
+
+export interface LogoConsentInput {
+  accepted: boolean
+  /** With a no, also remove the logos that were downloaded. */
+  removeDownloaded?: boolean
+}
+
+export interface LogoRef {
+  kind: LogoKind
+  name: string
+}
+
+export interface LogoLookup {
+  logos: LogoRef[]
+}
+
+export interface Logo {
+  /** 0 for a name nobody has asked about. */
+  id: string
+  kind: LogoKind
+  name: string
+  status: LogoStatus
+  /** There is a picture to show. Without one, show the name. */
+  has: boolean
+  /** Goes up whenever its pictures change, so apps fetch them again. */
+  version: number
+  /** Its picture has a background of its own, so it is to be shown on a plate. */
+  opaque: boolean
+  draw?: LogoDraw
+  cut?: number
+  /** The versions an administrator uploaded. */
+  own?: LogoOwnVariant[]
+  /** Where it came from. */
+  source?: string
+  sourceUrl?: string
+  license?: string
+  licenseUrl?: string
+  credit?: string
+}
+
+export interface LogoList {
+  logos: Logo[]
+}
+
+export interface LogoPage {
+  logos: Logo[]
+  total: number
+}
+
+export interface ChannelCredit {
+  name: string
+  /** owner for a picture the owner chose, list for one from a channel list. */
+  source: string
+}
+
+export interface LogoCredits {
+  logos: Logo[]
+  channels: ChannelCredit[]
+}
+
+export interface LogoCandidate {
+  source: string
+  /** What a choice is made by. */
+  sourceId: string
+  name: string
+  note?: string
+  /** Only for getLogoPreview. */
+  imageUrl: string
+  pageUrl: string
+  license: string
+  licenseUrl?: string
+  credit?: string
+  /** Its name is the name asked about. */
+  exact: boolean
+}
+
+export interface LogoCandidates {
+  candidates: LogoCandidate[]
+  /** Logos of this kind already downloaded, to use again with copyFrom. */
+  downloaded: Logo[]
+}
+
+export interface LogoChange {
+  sourceId?: string
+  q?: string
+  copyFrom?: string
+  status?: LogoStatus
+}
+
+export interface LogoDrawing {
+  draw: LogoDraw
+  cut?: number
+}
+
 export interface ModuleAsk {
   /** Such as library.read. */
   capability: string
@@ -1167,6 +1854,61 @@ export interface ModuleList {
 export interface ModuleChange {
   enabled: boolean
   grants: string[]
+}
+
+export interface OfflineSize {
+  /** original, or a step of the playback ladder, as playback names it. */
+  quality: string
+  /** What to show, such as 1080p. */
+  label: string
+  /** The size of the file, or an estimate until it is made. */
+  bytes: number
+  /** The most the copy uses a second. Not given for original. */
+  maxBitrateKbps?: number
+  ready: boolean
+}
+
+export interface OfflineSizes {
+  sizes: OfflineSize[]
+}
+
+export interface KeepOffline {
+  /** One of the qualities getOfflineSizes gave. */
+  quality: string
+}
+
+/** ready: the file can be fetched. making: it is being made now. queued: it waits for its turn. */
+export type OfflineState = 'ready' | 'making' | 'queued' | (string & {})
+
+export interface OfflineCopy {
+  state: OfflineState
+  /** How much is made, from 0 to 1, while making. */
+  progress?: number
+  /** Its place in the queue, 1 for next, while queued. */
+  position?: number
+  /** Where to fetch the file, in this API; answers Range requests. Given when ready. */
+  url?: string
+  /** The size of the file. Given when ready. */
+  bytes?: number
+  /** When the copy stops being valid unless renewed. Given when ready. */
+  licenceEndsAt?: string
+}
+
+export interface RenewOffline {
+  /** The ids of titles held offline. */
+  items: string[]
+}
+
+export interface OfflineRenewal {
+  itemId: string
+  /** The new end. Not given when revoked. */
+  licenceEndsAt?: string
+  /** True when the copy must be deleted from the device. */
+  revoked: boolean
+}
+
+export interface OfflineRenewals {
+  items: OfflineRenewal[]
 }
 
 export interface PlaybackRequest {
@@ -1389,8 +2131,8 @@ export interface ServerInfo {
   setupRequired: boolean
 }
 
-/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. */
-export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | (string & {})
+/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. offline is a copy for keeping on a device that became ready, with the title's id. */
+export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | 'offline' | (string & {})
 
 export interface ServerEvent {
   kind: EventKind
@@ -1425,6 +2167,9 @@ export interface PortChange {
   port: number
 }
 
+/** What a title with no poster gets: a frame of its video, its name made into a poster, or nothing (apps draw their own). */
+export type NoPosterChoice = 'frame' | 'title' | 'none' | (string & {})
+
 export interface Settings {
   /** The name everyone sees. */
   serverName: string
@@ -1442,6 +2187,21 @@ export interface Settings {
   parentsPinSet: boolean
   /** Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB. */
   ratingCountry: string
+  /** Whether NFO files and pictures are written beside the media. */
+  saveMetadata: boolean
+  /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
+  saveWittyinfo: boolean
+  noPoster: NoPosterChoice
+  /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
+  offlineCacheGb: number
+  /** Whether there is a TMDB key. The key itself is never shown. */
+  tmdbKeySet: boolean
+  /** Whether there is a TheTVDB key. The key itself is never shown. */
+  tvdbKeySet: boolean
+  /** Whether there is a TheTVDB PIN. The PIN itself is never shown. */
+  tvdbPinSet: boolean
+  /** Whether there is a programme guide key. The key itself is never shown. */
+  guideKeySet: boolean
   /** Whether the server looks for new releases by itself, twice a day. Checking by hand always works. */
   updateCheck: boolean
   /** Which hardware encoders may be used: auto for every working one, encoder names with commas between them such as h264_nvenc,h264_qsv, or empty for none. */
@@ -1474,6 +2234,21 @@ export interface SettingsChange {
   parentsPin?: string
   /** One of the countries the server knows the certificates of, such as US or GB. */
   ratingCountry?: string
+  /** Whether NFO files and pictures are written beside the media. */
+  saveMetadata?: boolean
+  /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
+  saveWittyinfo?: boolean
+  noPoster?: NoPosterChoice
+  /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
+  offlineCacheGb?: number
+  /** A TMDB key, a short v3 key or a long v4 read token. Empty takes it away. */
+  tmdbKey?: string
+  /** A TheTVDB key. Empty takes it away. */
+  tvdbKey?: string
+  /** A TheTVDB PIN, for a key a person was given. Empty takes it away. */
+  tvdbPin?: string
+  /** A programme guide key. Empty takes it away. */
+  guideKey?: string
   updateCheck?: boolean
   /** auto, empty, or up to 16 encoder names with commas between them. */
   hwEncoders?: string
@@ -1538,6 +2313,22 @@ export interface Task {
   detail?: string
   startedAt: string
   endedAt?: string
+  /** How much it has done, in unit. */
+  done?: number
+  /** How much there is to do, in unit. */
+  total?: number
+  /** What done and total count: episodes, titles, files. */
+  unit?: string
+  /** The account that started it, when a person did. */
+  by?: string
+  library?: TaskLibrary
+  /** Only administrators see it. */
+  adminOnly: boolean
+}
+
+export interface TaskLibrary {
+  id: string
+  name: string
 }
 
 export interface TaskList {
@@ -1765,12 +2556,78 @@ export const LIMITS = {
   ProgressInput: {
     positionMs: { minimum: 0 },
   },
+  LinkInput: {
+    label: { maxLength: 80 },
+  },
   LibraryInput: {
     name: { minLength: 1, maxLength: 100 },
     folders: { minItems: 1, maxItems: 100 },
   },
+  IntroRequest: {
+    season: { minimum: 0, maximum: 10000 },
+  },
+  ScanProgress: {
+    done: { minimum: 0 },
+    total: { minimum: 0 },
+  },
+  ScanProblem: {
+    count: { minimum: 1 },
+  },
+  PurgeResult: {
+    deleted: { minimum: 0 },
+  },
+  ForgetResult: {
+    libraries: { minimum: 0 },
+    removed: { minimum: 0 },
+    restored: { minimum: 0 },
+    skipped: { minimum: 0 },
+    titles: { minimum: 0 },
+    shows: { minimum: 0 },
+    cached: { minimum: 0 },
+    logos: { minimum: 0 },
+    lockedKept: { minimum: 0 },
+  },
+  HealthSection: {
+    count: { minimum: 0 },
+  },
+  LibraryHealth: {
+    setAside: { minimum: 0 },
+  },
+  HealthFix: {
+    ids: { minItems: 2, maxItems: 20 },
+  },
+  LogoRef: {
+    name: { minLength: 1, maxLength: 200 },
+  },
+  LogoLookup: {
+    logos: { maxItems: 200 },
+  },
+  Logo: {
+    cut: { minimum: 0, maximum: 255 },
+  },
+  LogoChange: {
+    sourceId: { maxLength: 500 },
+    q: { maxLength: 200 },
+  },
+  LogoDrawing: {
+    cut: { minimum: 0, maximum: 255 },
+  },
   ModuleChange: {
     grants: { maxItems: 64 },
+  },
+  OfflineSize: {
+    bytes: { minimum: 0 },
+    maxBitrateKbps: { minimum: 0 },
+  },
+  KeepOffline: {
+    quality: { minLength: 1, maxLength: 40 },
+  },
+  OfflineCopy: {
+    position: { minimum: 1 },
+    bytes: { minimum: 0 },
+  },
+  RenewOffline: {
+    items: { maxItems: 500 },
   },
   PlaybackRequest: {
     positionMs: { minimum: 0 },
@@ -1851,6 +2708,7 @@ export const LIMITS = {
   },
   Settings: {
     ratingCountry: { minLength: 2, maxLength: 2 },
+    offlineCacheGb: { minimum: 1, maximum: 100000 },
   },
   SettingsChange: {
     serverName: { minLength: 1, maxLength: 80 },
@@ -1858,6 +2716,11 @@ export const LIMITS = {
     nameSpans: { maxItems: 40 },
     parentsPin: { maxLength: 12 },
     ratingCountry: { minLength: 2, maxLength: 2 },
+    offlineCacheGb: { minimum: 1, maximum: 100000 },
+    tmdbKey: { maxLength: 512 },
+    tvdbKey: { maxLength: 512 },
+    tvdbPin: { maxLength: 512 },
+    guideKey: { maxLength: 512 },
     hwEncoders: { maxLength: 700 },
   },
   NameColour: {
@@ -1964,8 +2827,11 @@ export interface ListFolderQuery {
 export interface ListItemsQuery {
   /** Only this library. */
   library?: string
+  /** Only this kind. */
+  kind?: ItemKind
   /** What is inside this item, such as a season's episodes. */
   parent?: string
+  /** Words from the title, the original title or the people in it. */
   search?: string
   sort?: ItemSort
   descending?: boolean
@@ -1973,6 +2839,190 @@ export interface ListItemsQuery {
   limit?: number
   /** The last page's nextCursor. */
   cursor?: string
+}
+
+/** What `searchItems` can be asked. */
+export interface SearchItemsQuery {
+  q: string
+  /** Only this library. */
+  library?: string
+  /** Only this kind. */
+  kind?: ItemKind
+  /** 50 when left out. */
+  limit?: number
+  /** The last page's nextCursor. */
+  cursor?: string
+}
+
+/** What `listMusicVideos` can be asked. */
+export interface ListMusicVideosQuery {
+  search?: string
+  /** artist (the default) or latest. */
+  sort?: string
+  /** 60 when left out. */
+  limit?: number
+  offset?: number
+}
+
+/** What `getMusicSuggestions` can be asked. */
+export interface GetMusicSuggestionsQuery {
+  /** At most this many. 100 when left out. */
+  limit?: number
+}
+
+/** What `untieMusic` can be asked. */
+export interface UntieMusicQuery {
+  song: string
+  video: string
+}
+
+/** What `getMusicCandidates` can be asked. */
+export interface GetMusicCandidatesQuery {
+  /** What to look for. The item's own title when left out. */
+  q?: string
+  /** At most this many. 30 when left out. */
+  limit?: number
+}
+
+/** What `getConvertCounts` can be asked. */
+export interface GetConvertCountsQuery {
+  /** Library ids separated by commas; left out, every library of films, shows or music. */
+  libraries?: string
+}
+
+/** What `getConvertReport` can be asked. */
+export interface GetConvertReportQuery {
+  task: string
+}
+
+/** What `getWittyinfo` can be asked. */
+export interface GetWittyinfoQuery {
+  /** With a show: this season of it. */
+  season?: number
+}
+
+/** What `putWittyinfo` can be asked. */
+export interface PutWittyinfoQuery {
+  /** With a show: this season of it. */
+  season?: number
+}
+
+/** What `deleteWittyinfo` can be asked. */
+export interface DeleteWittyinfoQuery {
+  /** With a show: this season of it. */
+  season?: number
+  file?: boolean
+}
+
+/** What `exportWittyinfo` can be asked. */
+export interface ExportWittyinfoQuery {
+  /** With a show: this season of it. */
+  season?: number
+}
+
+/** What `importWittyinfo` can be asked. */
+export interface ImportWittyinfoQuery {
+  /** With a show: this season of it. */
+  season?: number
+}
+
+/** What `useWittyinfoAnyway` can be asked. */
+export interface UseWittyinfoAnywayQuery {
+  /** With a show: this season of it. */
+  season?: number
+}
+
+/** What `putWittyinfoImage` can be asked. */
+export interface PutWittyinfoImageQuery {
+  /** With a show: this season of it. */
+  season?: number
+  add?: boolean
+}
+
+/** What `deleteWittyinfoImage` can be asked. */
+export interface DeleteWittyinfoImageQuery {
+  /** With a show: this season of it. */
+  season?: number
+  name?: string
+}
+
+/** What `showWittyinfoImageFirst` can be asked. */
+export interface ShowWittyinfoImageFirstQuery {
+  /** With a show: this season of it. */
+  season?: number
+  name: string
+}
+
+/** What `putWittyinfoSubtitle` can be asked. */
+export interface PutWittyinfoSubtitleQuery {
+  /** With a show: this season of it. */
+  season?: number
+  language?: string
+  forced?: boolean
+  sdh?: boolean
+  title?: string
+}
+
+/** What `deleteWittyinfoSubtitle` can be asked. */
+export interface DeleteWittyinfoSubtitleQuery {
+  /** With a show: this season of it. */
+  season?: number
+}
+
+/** What `getWittyinfoFile` can be asked. */
+export interface GetWittyinfoFileQuery {
+  /** With a show: this season of it. */
+  season?: number
+  name: string
+}
+
+/** What `getLibraryHealth` can be asked. */
+export interface GetLibraryHealthQuery {
+  /** Only this library. */
+  library?: string
+  /** Only this section. */
+  section?: HealthSectionId
+  /** Rows a section shows, at most. 25 when left out. */
+  limit?: number
+}
+
+/** What `startHealthCheck` can be asked. */
+export interface StartHealthCheckQuery {
+  /** Only this library. */
+  library?: string
+}
+
+/** What `getMatchRules` can be asked. */
+export interface GetMatchRulesQuery {
+  library: string
+}
+
+/** What `listLogos` can be asked. */
+export interface ListLogosQuery {
+  kind?: LogoKind
+  /** Words from the name. */
+  q?: string
+  /** 100 when left out. */
+  limit?: number
+  offset?: number
+}
+
+/** What `getLogoPreview` can be asked. */
+export interface GetLogoPreviewQuery {
+  /** A candidate's imageUrl. */
+  src: string
+}
+
+/** What `getLogoImage` can be asked. */
+export interface GetLogoImageQuery {
+  /** white when left out. */
+  variant?: LogoVariant
+}
+
+/** What `listLogoCandidates` can be asked. */
+export interface ListLogoCandidatesQuery {
+  /** Other words to search by than the name. */
+  q?: string
 }
 
 /** What `getPagePersonal` can be asked. */
@@ -2007,8 +3057,10 @@ export interface ResetMenuPersonalQuery {
 
 /** What `getPicture` can be asked. */
 export interface GetPictureQuery {
-  width: number
-  height: number
+  /** The widest it may be, in real pixels. Clamped to 16..3840. */
+  w?: number
+  /** The tallest it may be, in real pixels. Clamped to 16..3840. */
+  h?: number
 }
 
 const search = (query: object | undefined): string => {
@@ -2271,26 +3323,32 @@ export const streamMetrics = (http: Http, query?: StreamMetricsQuery, options?: 
 /** The folders and files in a folder of the server's computer, to pick a library's folders from. */
 export const listFolder = (http: Http, query?: ListFolderQuery, options?: Options): Promise<FolderListing> => http.json('GET', `/fs${search(query)}`, undefined, options)
 
-/**
- * Titles, filtered and sorted by the server.
- *
- * Not built yet.
- */
+/** Titles, filtered and sorted by the server. */
 export const listItems = (http: Http, query?: ListItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/items${search(query)}`, undefined, options)
 
-/**
- * One title.
- *
- * Not built yet.
- */
+/** One title. */
 export const getItem = (http: Http, itemId: string, options?: Options): Promise<Item> => http.json('GET', `/items/${segment(itemId)}`, undefined, options)
 
-/**
- * Keep where this account got to. Send it every 10 seconds and when stopping.
- *
- * Not built yet.
- */
+/** Where this account got to in a title. Nothing kept yet reads as the start. */
+export const getProgress = (http: Http, itemId: string, options?: Options): Promise<Progress> => http.json('GET', `/items/${segment(itemId)}/progress`, undefined, options)
+
+/** Keep where this account got to. Send it every 10 seconds and when stopping. */
 export const saveProgress = (http: Http, itemId: string, body: ProgressInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/progress`, body, options)
+
+/** Attach a title to another, as an extra of it or as another copy (a version), so lists show only the other one. */
+export const attachItem = (http: Http, itemId: string, body: LinkInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/link`, body, options)
+
+/** Make an attached title a title of its own again. */
+export const detachItem = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/link`, undefined, options)
+
+/** Mark a title watched by hand. For a show, a season, an artist or an album, every title in it. */
+export const setWatched = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('POST', `/items/${segment(itemId)}/watched`, undefined, options)
+
+/** Mark a title not watched. For a show, a season, an artist or an album, every title in it. */
+export const clearWatched = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/watched`, undefined, options)
+
+/** Find titles by words from their name or their people, while typing. The last word may be a start. */
+export const searchItems = (http: Http, query: SearchItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/search${search(query)}`, undefined, options)
 
 /** The libraries this account may open. */
 export const listLibraries = (http: Http, options?: Options): Promise<LibraryList> => http.json('GET', '/libraries', undefined, options)
@@ -2307,18 +3365,238 @@ export const updateLibrary = (http: Http, libraryId: string, body: LibraryInput,
 /** Remove a library from the server. Its files stay where they are. */
 export const deleteLibrary = (http: Http, libraryId: string, options?: Options): Promise<void> => http.none('DELETE', `/libraries/${segment(libraryId)}`, undefined, options)
 
+/** Whether streaming listings are on, for which region, and which services list titles here. */
+export const getListings = (http: Http, options?: Options): Promise<ListingStatus> => http.json('GET', '/listings/status', undefined, options)
+
+/** Turn streaming listings on or off, or change the region. */
+export const setListings = (http: Http, body: ListingChoice, options?: Options): Promise<ListingStatus> => http.json('PUT', '/listings/settings', body, options)
+
+/** Ask the services again which titles they list. */
+export const refreshListings = (http: Http, options?: Options): Promise<ListingStatus> => http.json('POST', '/listings/refresh', undefined, options)
+
+/** Fill in the network and air time of shows scanned before channels existed. */
+export const refreshNetworks = (http: Http, options?: Options): Promise<NetworkFacts> => http.json('POST', '/channels/networks/refresh', undefined, options)
+
+/** How filling in the networks is going. */
+export const getNetworksRefresh = (http: Http, options?: Options): Promise<NetworkFacts> => http.json('GET', '/channels/networks/refresh', undefined, options)
+
+/** Listen to the episodes of a show and keep the intros and credits they share. */
+export const detectIntros = (http: Http, showId: string, body: IntroRequest, options?: Options): Promise<IntroStarted> => http.json('POST', `/shows/${segment(showId)}/detect-intros`, body, options)
+
+/** Where the metadata folder is, what is in it, and how an export is going. */
+export const getMetadataFolder = (http: Http, options?: Options): Promise<MetaFolder> => http.json('GET', '/metadata-folder', undefined, options)
+
+/** Write the folder of files for a library from the server's own records. */
+export const exportMetadataFolder = (http: Http, body: MetaExportRequest, options?: Options): Promise<MetaJob> => http.json('POST', '/metadata-folder/export', body, options)
+
+/** What applying the folder would change. Nothing is written. */
+export const previewMetadataFolder = (http: Http, options?: Options): Promise<MetaPreview> => http.json('GET', '/metadata-folder/preview', undefined, options)
+
+/** Make the changes the files say, in one batch that can be undone. */
+export const applyMetadataFolder = (http: Http, options?: Options): Promise<MetaApplied> => http.json('POST', '/metadata-folder/apply', undefined, options)
+
+/** The music videos of every music video library a person can see, with the song each is tied to. */
+export const listMusicVideos = (http: Http, query?: ListMusicVideosQuery, options?: Options): Promise<MusicVideoList> => http.json('GET', `/music/videos${search(query)}`, undefined, options)
+
+/** Songs and music videos that might belong together, waiting for someone to look. */
+export const getMusicSuggestions = (http: Http, query?: GetMusicSuggestionsQuery, options?: Options): Promise<MusicLinkList> => http.json('GET', `/music/links${search(query)}`, undefined, options)
+
+/** Tie a song to a music video for good. */
+export const tieMusic = (http: Http, body: MusicTie, options?: Options): Promise<MusicLinkView> => http.json('PUT', '/music/links', body, options)
+
+/** Part a song and a music video; no match ties them again. */
+export const untieMusic = (http: Http, query: UntieMusicQuery, options?: Options): Promise<void> => http.none('DELETE', `/music/links${search(query)}`, undefined, options)
+
+/** Match every song with every music video again now. */
+export const matchMusic = (http: Http, options?: Options): Promise<MusicMatched> => http.json('POST', '/music/links/match', undefined, options)
+
+/** What a song or a music video is tied to. */
+export const getMusicLinks = (http: Http, itemId: string, options?: Options): Promise<MusicLinks> => http.json('GET', `/music/links/${segment(itemId)}`, undefined, options)
+
+/** The other side to choose from by hand. */
+export const getMusicCandidates = (http: Http, itemId: string, query?: GetMusicCandidatesQuery, options?: Options): Promise<MusicSideList> => http.json('GET', `/music/links/${segment(itemId)}/candidates${search(query)}`, undefined, options)
+
+/** How much there is to convert between NFO files and pictures and .wittyinfo files. */
+export const getConvertCounts = (http: Http, query?: GetConvertCountsQuery, options?: Options): Promise<ConvertCountsAnswer> => http.json('GET', `/wittyinfo/convert/counts${search(query)}`, undefined, options)
+
+/** What a finished conversion did, counted by kind. */
+export const getConvertReport = (http: Http, query: GetConvertReportQuery, options?: Options): Promise<ConvertReport> => http.json('GET', `/wittyinfo/convert/report${search(query)}`, undefined, options)
+
+/** Gather NFO files, pictures, skips and lyrics into .wittyinfo and .wittyaudio files, or spread them back out. */
+export const convertWittyinfo = (http: Http, body: ConvertStart, options?: Options): Promise<ConvertStarted> => http.json('POST', '/wittyinfo/convert', body, options)
+
+/** What a title's .wittyinfo says, as used and as kept. */
+export const getWittyinfo = (http: Http, target: string, id: string, query?: GetWittyinfoQuery, options?: Options): Promise<WittyInfo> => http.json('GET', `/wittyinfo/${segment(target)}/${segment(id)}${search(query)}`, undefined, options)
+
+/** Save edited details. */
+export const putWittyinfo = (http: Http, target: string, id: string, body: WittyInfoEdit, query?: PutWittyinfoQuery, options?: Options): Promise<WittyInfo> => http.json('PUT', `/wittyinfo/${segment(target)}/${segment(id)}${search(query)}`, body, options)
+
+/** Forget the server's copy. */
+export const deleteWittyinfo = (http: Http, target: string, id: string, query?: DeleteWittyinfoQuery, options?: Options): Promise<WittyInfo> => http.json('DELETE', `/wittyinfo/${segment(target)}/${segment(id)}${search(query)}`, undefined, options)
+
 /**
- * Look for new, changed and missing files.
+ * The file in use, to save.
  *
- * Not built yet.
+ * This only makes the address, without the base, for the app to open with its own reader.
  */
-export const startScan = (http: Http, libraryId: string, options?: Options): Promise<Task> => http.json('POST', `/libraries/${segment(libraryId)}/scan`, undefined, options)
+export const exportWittyinfoPath = (target: string, id: string, query?: ExportWittyinfoQuery): string => `/wittyinfo/${segment(target)}/${segment(id)}/export${search(query)}`
+
+/** The file in use, to save. */
+export const exportWittyinfo = (http: Http, target: string, id: string, query?: ExportWittyinfoQuery, options?: Options): Promise<Response> => http.raw('GET', exportWittyinfoPath(target, id, query), undefined, options)
+
+/** Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest). */
+export const importWittyinfo = (http: Http, target: string, id: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', query?: ImportWittyinfoQuery, options?: Options): Promise<WittyInfo> => http.upload('POST', `/wittyinfo/${segment(target)}/${segment(id)}/import${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as WittyInfo)
+
+/** Use a .wittyinfo made for another cut. */
+export const useWittyinfoAnyway = (http: Http, target: string, id: string, body: WittyInfoForce, query?: UseWittyinfoAnywayQuery, options?: Options): Promise<WittyInfo> => http.json('POST', `/wittyinfo/${segment(target)}/${segment(id)}/use-anyway${search(query)}`, body, options)
+
+/** Set a picture for a role (JPEG, PNG or WebP as the body). */
+export const putWittyinfoImage = (http: Http, target: string, id: string, role: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg' | 'image/webp', query?: PutWittyinfoImageQuery, options?: Options): Promise<WittyInfo> => http.upload('PUT', `/wittyinfo/${segment(target)}/${segment(id)}/images/${segment(role)}${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as WittyInfo)
+
+/** Remove one picture of a role, or every one. */
+export const deleteWittyinfoImage = (http: Http, target: string, id: string, role: string, query?: DeleteWittyinfoImageQuery, options?: Options): Promise<WittyInfo> => http.json('DELETE', `/wittyinfo/${segment(target)}/${segment(id)}/images/${segment(role)}${search(query)}`, undefined, options)
+
+/** Show one of a role's pictures first. */
+export const showWittyinfoImageFirst = (http: Http, target: string, id: string, role: string, query: ShowWittyinfoImageFirstQuery, options?: Options): Promise<WittyInfo> => http.json('POST', `/wittyinfo/${segment(target)}/${segment(id)}/images/${segment(role)}/first${search(query)}`, undefined, options)
+
+/** Add or replace a subtitle file kept in a .wittyinfo. */
+export const putWittyinfoSubtitle = (http: Http, target: string, id: string, name: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', query?: PutWittyinfoSubtitleQuery, options?: Options): Promise<WittyInfo> => http.upload('PUT', `/wittyinfo/${segment(target)}/${segment(id)}/subtitles/${segment(name)}${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as WittyInfo)
+
+/** Remove a subtitle file kept in a .wittyinfo. */
+export const deleteWittyinfoSubtitle = (http: Http, target: string, id: string, name: string, query?: DeleteWittyinfoSubtitleQuery, options?: Options): Promise<WittyInfo> => http.json('DELETE', `/wittyinfo/${segment(target)}/${segment(id)}/subtitles/${segment(name)}${search(query)}`, undefined, options)
+
+/**
+ * A picture from a title's .wittyinfo, to show.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getWittyinfoFilePath = (target: string, id: string, query: GetWittyinfoFileQuery): string => `/wittyinfo/${segment(target)}/${segment(id)}/file${search(query)}`
+
+/** A picture from a title's .wittyinfo, to show. */
+export const getWittyinfoFile = (http: Http, target: string, id: string, query: GetWittyinfoFileQuery, options?: Options): Promise<Response> => http.raw('GET', getWittyinfoFilePath(target, id, query), undefined, options)
+
+/** Look for new, changed and missing files. */
+export const startScan = (http: Http, libraryId: string, body: ScanRequest, options?: Options): Promise<ScanStarted> => http.json('POST', `/libraries/${segment(libraryId)}/scan`, body, options)
+
+/** How a library's scan is, or what the last one said. */
+export const getScan = (http: Http, libraryId: string, options?: Options): Promise<ScanStatus> => http.json('GET', `/libraries/${segment(libraryId)}/scan`, undefined, options)
+
+/** Choose whether NFO files this server did not write are used. */
+export const setLibraryNfo = (http: Http, libraryId: string, body: NfoChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/nfo`, body, options)
+
+/** Mark a library read-only or writable. */
+export const setLibraryReadOnly = (http: Http, libraryId: string, body: ReadOnlyChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/read-only`, body, options)
+
+/** Delete the metadata files this server wrote beside the media. */
+export const purgeLibraryMetadata = (http: Http, libraryId: string, options?: Options): Promise<PurgeResult> => http.json('POST', `/libraries/${segment(libraryId)}/purge-metadata`, undefined, options)
+
+/** Forget what was downloaded about one library, to match it again from its file names. */
+export const forgetLibraryMetadata = (http: Http, libraryId: string, body: ForgetRequest, options?: Options): Promise<ForgetResult> => http.json('POST', `/libraries/${segment(libraryId)}/forget-metadata`, body, options)
+
+/** Forget what was downloaded about every library. */
+export const forgetAllMetadata = (http: Http, body: ForgetRequest, options?: Options): Promise<ForgetResult> => http.json('POST', '/libraries/forget-metadata', body, options)
+
+/** What in the libraries needs a look. */
+export const getLibraryHealth = (http: Http, query?: GetLibraryHealthQuery, options?: Options): Promise<LibraryHealth> => http.json('GET', `/health/library${search(query)}`, undefined, options)
+
+/** Read the NFO and JSON files beside the titles, and list those that cannot be used. */
+export const startHealthCheck = (http: Http, query?: StartHealthCheckQuery, options?: Options): Promise<HealthCheckState> => http.json('POST', `/health/library/check${search(query)}`, undefined, options)
+
+/** Stop the check that is running. */
+export const stopHealthCheck = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/health/library/check', undefined, options)
+
+/** Apply one fix to one problem. */
+export const fixLibraryHealth = (http: Http, body: HealthFix, options?: Options): Promise<void> => http.none('POST', '/health/library/fix', body, options)
+
+/** The naming rules of a library, in the order they run. */
+export const getMatchRules = (http: Http, query: GetMatchRulesQuery, options?: Options): Promise<MatchRules> => http.json('GET', `/match/rules${search(query)}`, undefined, options)
+
+/** Replace the naming rules of a library. */
+export const setMatchRules = (http: Http, body: MatchRulesInput, options?: Options): Promise<MatchRules> => http.json('PUT', '/match/rules', body, options)
+
+/** What some rules would do to the files of a library, changing nothing. */
+export const tryMatchRules = (http: Http, body: MatchRulesInput, options?: Options): Promise<MatchRulesTried> => http.json('POST', '/match/rules/try', body, options)
+
+/** Whether logos are downloaded, from where, and how far the server has got. */
+export const getLogoService = (http: Http, options?: Options): Promise<LogoService> => http.json('GET', '/logos/status', undefined, options)
+
+/** Agree to downloading logos, or decline. Declining can also remove what was downloaded. */
+export const setLogoConsent = (http: Http, body: LogoConsentInput, options?: Options): Promise<LogoService> => http.json('PUT', '/logos/consent', body, options)
+
+/** What to show for many names at once. */
+export const lookupLogos = (http: Http, body: LogoLookup, options?: Options): Promise<LogoList> => http.json('POST', '/logos/lookup', body, options)
+
+/** Where every logo came from, as its licence asks. */
+export const getLogoCredits = (http: Http, options?: Options): Promise<LogoCredits> => http.json('GET', '/logos/credits', undefined, options)
+
+/** Every name the service knows, for an administrator to find one and change it. */
+export const listLogos = (http: Http, query?: ListLogosQuery, options?: Options): Promise<LogoPage> => http.json('GET', `/logos${search(query)}`, undefined, options)
+
+/**
+ * A picture a source offers, fetched by the server, so a browser never talks to the source.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getLogoPreviewPath = (query: GetLogoPreviewQuery): string => `/logos/preview${search(query)}`
+
+/** A picture a source offers, fetched by the server, so a browser never talks to the source. */
+export const getLogoPreview = (http: Http, query: GetLogoPreviewQuery, options?: Options): Promise<Response> => http.raw('GET', getLogoPreviewPath(query), undefined, options)
+
+/** One logo, with which of its versions are an administrator's own. */
+export const getLogo = (http: Http, logoId: string, options?: Options): Promise<Logo> => http.json('GET', `/logos/${segment(logoId)}`, undefined, options)
+
+/** Choose a picture a source offers, use another downloaded logo for this name, or set what is known about it. */
+export const changeLogo = (http: Http, logoId: string, body: LogoChange, options?: Options): Promise<Logo> => http.json('PUT', `/logos/${segment(logoId)}`, body, options)
+
+/**
+ * A logo's picture.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getLogoImagePath = (logoId: string, query?: GetLogoImageQuery): string => `/logos/${segment(logoId)}/image${search(query)}`
+
+/** A logo's picture. */
+export const getLogoImage = (http: Http, logoId: string, query?: GetLogoImageQuery, options?: Options): Promise<Response> => http.raw('GET', getLogoImagePath(logoId, query), undefined, options)
+
+/** What a source has for this name, to choose from, and the logos already downloaded that could be used again. */
+export const listLogoCandidates = (http: Http, logoId: string, query?: ListLogoCandidatesQuery, options?: Options): Promise<LogoCandidates> => http.json('GET', `/logos/${segment(logoId)}/candidates${search(query)}`, undefined, options)
+
+/** Use a picture of the administrator's own for this name. The body is the picture, up to 8 MB. */
+export const uploadLogo = (http: Http, logoId: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp' | 'image/svg+xml', options?: Options): Promise<Logo> => http.upload('PUT', `/logos/${segment(logoId)}/upload`, body, contentType, options).then(async (r) => (await r.json()) as Logo)
+
+/** How the white and dark versions are drawn. They are drawn again at once. */
+export const setLogoDrawing = (http: Http, logoId: string, body: LogoDrawing, options?: Options): Promise<Logo> => http.json('PUT', `/logos/${segment(logoId)}/drawing`, body, options)
+
+/** An administrator's own white or dark version, in place of the drawn one. */
+export const uploadOwnLogoVariant = (http: Http, logoId: string, variant: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp' | 'image/svg+xml', options?: Options): Promise<Logo> => http.upload('PUT', `/logos/${segment(logoId)}/own/${segment(variant)}`, body, contentType, options).then(async (r) => (await r.json()) as Logo)
+
+/** Back to the drawn version. */
+export const removeOwnLogoVariant = (http: Http, logoId: string, variant: string, options?: Options): Promise<Logo> => http.json('DELETE', `/logos/${segment(logoId)}/own/${segment(variant)}`, undefined, options)
 
 /** Every installed module, with what it asks for and what was agreed to. */
 export const listModules = (http: Http, options?: Options): Promise<ModuleList> => http.json('GET', '/modules', undefined, options)
 
 /** Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to. */
 export const setModule = (http: Http, moduleId: string, body: ModuleChange, options?: Options): Promise<Module> => http.json('PUT', `/modules/${segment(moduleId)}`, body, options)
+
+/** The sizes a title can be kept offline in, and how big each would be. */
+export const getOfflineSizes = (http: Http, itemId: string, options?: Options): Promise<OfflineSizes> => http.json('GET', `/offline/items/${segment(itemId)}`, undefined, options)
+
+/** Ask for a copy to keep on the device, in one of the sizes. */
+export const keepOffline = (http: Http, itemId: string, body: KeepOffline, options?: Options): Promise<OfflineCopy> => http.json('POST', `/offline/items/${segment(itemId)}`, body, options)
+
+/**
+ * The file of a copy that is ready. Range requests are answered, so a download can carry on.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getOfflineFilePath = (itemId: string, quality: string): string => `/offline/items/${segment(itemId)}/copies/${segment(quality)}`
+
+/** The file of a copy that is ready. Range requests are answered, so a download can carry on. */
+export const getOfflineFile = (http: Http, itemId: string, quality: string, options?: Options): Promise<Response> => http.raw('GET', getOfflineFilePath(itemId, quality), undefined, options)
+
+/** Extend the licence of the copies a device holds. */
+export const renewOffline = (http: Http, body: RenewOffline, options?: Options): Promise<OfflineRenewals> => http.json('POST', '/offline/renew', body, options)
 
 /**
  * Say what this device can play, and get the best way to play the title on it.
@@ -2419,17 +3697,11 @@ export const chooseLook = (http: Http, body: LookChoice, options?: Options): Pro
  * A picture, no bigger than asked for.
  *
  * This only makes the address, without the base, for the app to open with its own reader.
- *
- * Not built yet.
  */
-export const getPicturePath = (pictureId: string, query: GetPictureQuery): string => `/pictures/${segment(pictureId)}${search(query)}`
+export const getPicturePath = (pictureId: string, query?: GetPictureQuery): string => `/pictures/${segment(pictureId)}${search(query)}`
 
-/**
- * A picture, no bigger than asked for.
- *
- * Not built yet.
- */
-export const getPicture = (http: Http, pictureId: string, query: GetPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getPicturePath(pictureId, query), undefined, options)
+/** A picture, no bigger than asked for. */
+export const getPicture = (http: Http, pictureId: string, query?: GetPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getPicturePath(pictureId, query), undefined, options)
 
 /**
  * Run a button's command from a page, and answer with what the app should do next.
@@ -2479,13 +3751,13 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
 
-/** The work the server is doing and has done lately, the newest first. */
+/** The work the server is doing and has done lately, the newest first. Tasks for administrators only are left out for anyone else. */
 export const listTasks = (http: Http, options?: Options): Promise<TaskList> => http.json('GET', '/tasks', undefined, options)
 
 /** Do one of the server's regular jobs now. 409 when it's running already. */
 export const startTask = (http: Http, body: TaskStart, options?: Options): Promise<Task> => http.json('POST', '/tasks', body, options)
 
-/** One task. */
+/** One task. 404 for a task for administrators only, to anyone else. */
 export const getTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('GET', `/tasks/${segment(taskId)}`, undefined, options)
 
 /** Ask a running task to stop. It stops at the next safe place. 409 when it isn't running. */

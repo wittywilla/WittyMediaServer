@@ -53,12 +53,12 @@ This page is the index. The rows are on one page per area, listed under "The are
 <!-- parity-counts -->
 | Area | Rows | done | partial | todo | dropped | Beyond Go |
 |---|---:|---:|---:|---:|---:|---:|
-| [HTTP routes, part 1](parity/routes-1.md) | 186 | 33 | 7 | 146 | 0 | 0 |
-| [HTTP routes, part 2](parity/routes-2.md) | 184 | 18 | 9 | 157 | 0 | 0 |
-| [HTTP routes, part 3](parity/routes-3.md) | 204 | 3 | 2 | 199 | 0 | 0 |
-| [HTTP routes, part 4](parity/routes-4.md) | 278 | 19 | 23 | 236 | 0 | 0 |
+| [HTTP routes, part 1](parity/routes-1.md) | 186 | 35 | 7 | 144 | 0 | 0 |
+| [HTTP routes, part 2](parity/routes-2.md) | 184 | 22 | 9 | 153 | 0 | 0 |
+| [HTTP routes, part 3](parity/routes-3.md) | 204 | 10 | 2 | 192 | 0 | 0 |
+| [HTTP routes, part 4](parity/routes-4.md) | 278 | 31 | 23 | 224 | 0 | 0 |
 | [Settings, preferences, flags and environment](parity/settings.md) | 280 | 93 | 27 | 157 | 3 | 0 |
-| [Library, background jobs and playing](parity/library.md) | 152 | 13 | 6 | 133 | 0 | 1 (0 done) |
+| [Library, background jobs and playing](parity/library.md) | 152 | 43 | 6 | 103 | 0 | 1 (0 done) |
 | [Playing, transcoding, notifications and storage](parity/playing.md) | 154 | 26 | 0 | 128 | 0 | 0 |
 | [Web app pages](parity/web.md) | 668 | 7 | 31 | 630 | 0 | 0 |
 | [TV mode, remote, audio and canvas](parity/tv-mode.md) | 175 | 1 | 0 | 174 | 0 | 0 |
@@ -69,7 +69,7 @@ This page is the index. The rows are on one page per area, listed under "The are
 | [WittyTuner, WittyCouch, WittyCouchHost and WittyRelay](parity/tuner-couch-relay.md) | 240 | 212 | 25 | 3 | 0 | 0 |
 | [WittyBluray, WittyDVD, WittyCD, WittyDisc and WittyMediaPlayer](parity/discs-player.md) | 348 | 322 | 25 | 0 | 1 | 1 (0 done) |
 | [TypeScript modules and the module SDK](parity/modules-sdk.md) | 584 | 243 | 108 | 233 | 0 | 0 |
-| **All** | **5,044** | **1,492** | **461** | **3,086** | **5** | **3 (0 done)** |
+| **All** | **5,044** | **1,547** | **461** | **3,031** | **5** | **3 (0 done)** |
 <!-- /parity-counts -->
 
 The counts above are made by `scripts/rust/parity-counts.py` from the rows themselves, and checked on every pull request

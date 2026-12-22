@@ -40,6 +40,9 @@ pub struct WalkOptions {
     /// Also report files the kind doesn't want (NFOs, subtitles, pictures), as class `Other`
     /// and so on, for a caller that reads sidecars. Samples and ignored names stay out.
     pub include_unwanted: bool,
+    /// Also report playlist files (M3U, PLS, XSPF, ASX...) as class `Other`, whatever their size, in a library of
+    /// sound (LIB-080).
+    pub playlists: bool,
 }
 
 impl WalkOptions {
@@ -51,6 +54,7 @@ impl WalkOptions {
             roots: Vec::new(),
             max_depth: DEFAULT_MAX_DEPTH,
             include_unwanted: false,
+            playlists: false,
         }
     }
 }
@@ -256,6 +260,10 @@ impl Walker {
             };
             let stamp = FileStamp::of(&md);
             let class = classify(&name);
+            if self.opts.playlists && crate::music::playlist_format(&name).is_some() {
+                self.out.push_back(WalkItem::File(FileEntry { path, class: FileClass::Other, stamp }));
+                continue;
+            }
             if !self.wanted(&name, class, stamp.size) {
                 if self.opts.include_unwanted && !matches!(class, FileClass::Unnamed) {
                     self.out.push_back(WalkItem::File(FileEntry { path, class, stamp }));

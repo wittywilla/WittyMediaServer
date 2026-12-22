@@ -1,0 +1,636 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Scans, the switches of a library, forgetting what was downloaded, and the health page, through the typed client,
+//! over a real database and real folders.
+
+#![allow(clippy::unwrap_used)]
+
+mod support;
+
+use std::time::Duration;
+
+use bytes::Bytes;
+
+use support::{IntoSecret, PASSWORD, Server, Wire};
+use witty_client_api::{Client, Error, types::*};
+
+fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
+    match result {
+        Err(Error::Problem(problem)) => problem.code,
+        other => panic!("expected a problem, not {other:?}"),
+    }
+}
+
+/// A library of films with two files in it, in a folder of the test's own.
+async fn films(server: &Server, owner: &Client<Wire>, folder: &std::path::Path) -> String {
+    std::fs::create_dir_all(folder).unwrap();
+    // Big enough that a scan does not take them for samples; nothing is in them.
+    for name in ["Paper Lantern (2011).mkv", "Kite Flyers (2014).mkv"] {
+        std::fs::File::create(folder.join(name)).unwrap().set_len(6 * 1024 * 1024).unwrap();
+    }
+    let input = LibraryInput {
+        name: "Films".into(),
+        kind: LibraryKind::Movies,
+        folders: vec![folder.to_string_lossy().into_owned()],
+    };
+    let _ = server;
+    let id = owner.create_library(&input).await.unwrap().id;
+    // A library that is added is scanned straight away.
+    finished(owner, &id).await;
+    id
+}
+
+/// Waits until a library's scan has ended.
+async fn finished(client: &Client<Wire>, library: &str) -> ScanStatus {
+    for _ in 0..200 {
+        let status = client.get_scan(library).await.unwrap();
+        if !status.scanning && status.result.is_some() {
+            return status;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the scan did not end");
+}
+
+fn fix(action: HealthFixAction) -> HealthFix {
+    HealthFix { action, target: None, id: None, ids: None, key: None }
+}
+
+async fn child(server: &Server, owner: &Client<Wire>) -> Client<Wire> {
+    let made = owner
+        .create_account(&NewAccount {
+            name: "Little".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Kids,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let limits = Limits { ages: Some(AgeLimit { age: 7, unrated: false }), ..Limits::default() };
+    owner.set_limits(&made.id, &limits).await.unwrap();
+    server.sign_in("Little").await
+}
+
+#[tokio::test]
+async fn a_scan_finds_the_files_and_anyone_may_ask_how_it_went() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    let kid = child(&server, &owner).await;
+    // Adding the library has scanned it already.
+    let first = owner.get_scan(&library).await.unwrap();
+    assert!(!first.scanning && first.result.is_some());
+    assert_eq!(first.state, ScanState::Idle);
+    // Only an administrator asks for one.
+    assert_eq!(code(kid.start_scan(&library, &ScanRequest { mode: None }).await), "forbidden");
+    let started = owner.start_scan(&library, &ScanRequest { mode: Some(ScanMode::Full) }).await.unwrap();
+    assert_eq!((started.outcome, started.mode), (ScanOutcome::Started, ScanMode::Full));
+    let done = finished(&owner, &library).await;
+    assert!(done.progress.is_none());
+    // What a child is told has no file names in it.
+    let told = kid.get_scan(&library).await.unwrap();
+    assert!(told.problems.iter().all(|p| p.path.is_none()));
+    // The titles are in the library now.
+    let found = owner
+        .list_items(&ListItemsQuery { library: Some(library.clone()), ..ListItemsQuery::default() })
+        .await
+        .unwrap();
+    let mut names: Vec<&str> = found.items.iter().map(|i| i.title.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["Kite Flyers", "Paper Lantern"]);
+    // A library nobody has isn't scanned, and a word that isn't a mode is refused.
+    assert_eq!(code(owner.start_scan("999", &ScanRequest { mode: None }).await), "not_found");
+    assert_eq!(code(owner.get_scan("999").await), "not_found");
+}
+
+#[tokio::test]
+async fn the_switches_of_a_library_and_what_a_purge_may_touch() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    let kid = child(&server, &owner).await;
+    assert_eq!(code(kid.set_library_read_only(&library, &ReadOnlyChoice { read_only: true }).await), "forbidden");
+    assert_eq!(code(kid.set_library_nfo(&library, &NfoChoice { r#use: false }).await), "forbidden");
+    assert_eq!(code(kid.purge_library_metadata(&library).await), "forbidden");
+    assert_eq!(code(owner.set_library_read_only("999", &ReadOnlyChoice { read_only: true }).await), "not_found");
+    // Using other programs' NFO files reads every file again.
+    owner.set_library_nfo(&library, &NfoChoice { r#use: false }).await.unwrap();
+    finished(&owner, &library).await;
+    // A read-only library is never purged.
+    owner.set_library_read_only(&library, &ReadOnlyChoice { read_only: true }).await.unwrap();
+    assert_eq!(code(owner.purge_library_metadata(&library).await), "read_only");
+    owner.set_library_read_only(&library, &ReadOnlyChoice { read_only: false }).await.unwrap();
+    let purged = owner.purge_library_metadata(&library).await.unwrap();
+    assert_eq!(purged.deleted, 0, "nothing was written beside these files");
+}
+
+#[tokio::test]
+async fn forgetting_what_was_downloaded_asks_what_and_waits_for_a_scan() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    finished(&owner, &library).await;
+    let kid = child(&server, &owner).await;
+    let nothing = ForgetRequest { files: Some(false), details: Some(false), rescan: None };
+    assert_eq!(code(owner.forget_library_metadata(&library, &nothing).await), "invalid");
+    assert_eq!(code(owner.forget_all_metadata(&nothing).await), "invalid");
+    assert_eq!(code(kid.forget_all_metadata(&ForgetRequest::default()).await), "forbidden");
+    assert_eq!(code(owner.forget_library_metadata("999", &ForgetRequest::default()).await), "not_found");
+    let done = owner.forget_library_metadata(&library, &ForgetRequest::default()).await.unwrap();
+    assert_eq!(done.libraries, 1);
+    let all =
+        owner.forget_all_metadata(&ForgetRequest { rescan: Some(true), ..ForgetRequest::default() }).await.unwrap();
+    assert_eq!(all.libraries, 1);
+    finished(&owner, &library).await;
+}
+
+#[tokio::test]
+async fn the_health_page_lists_problems_and_fixes_them() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let films_folder = folder.path().join("films");
+    let library = films(&server, &owner, &films_folder).await;
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    finished(&owner, &library).await;
+    let kid = child(&server, &owner).await;
+    assert_eq!(code(kid.get_library_health(&GetLibraryHealthQuery::default()).await), "forbidden");
+    assert_eq!(code(kid.start_health_check(&StartHealthCheckQuery::default()).await), "forbidden");
+    assert_eq!(code(kid.stop_health_check().await), "forbidden");
+    let page = owner.get_library_health(&GetLibraryHealthQuery::default()).await.unwrap();
+    assert!(!page.check.running);
+    assert!(page.sections.iter().any(|s| s.id == HealthSectionId::Unmatched && s.count == 2), "{page:?}");
+    // One section, and one that isn't.
+    let only = GetLibraryHealthQuery { section: Some(HealthSectionId::Names), ..GetLibraryHealthQuery::default() };
+    assert_eq!(owner.get_library_health(&only).await.unwrap().sections.len(), 1);
+    // A row is set aside and brought back.
+    let unmatched = page.sections.iter().find(|s| s.id == HealthSectionId::Unmatched).unwrap();
+    let key = unmatched.rows[0].key.clone();
+    let aside = HealthFix { key: Some(key.clone()), ..fix(HealthFixAction::Setaside) };
+    owner.fix_library_health(&aside).await.unwrap();
+    let hidden = owner.get_library_health(&GetLibraryHealthQuery::default()).await.unwrap();
+    assert_eq!(hidden.set_aside, 1);
+    owner.fix_library_health(&fix(HealthFixAction::Bringback)).await.unwrap();
+    assert_eq!(owner.get_library_health(&GetLibraryHealthQuery::default()).await.unwrap().set_aside, 0);
+    assert_eq!(code(owner.fix_library_health(&fix(HealthFixAction::Setaside)).await), "invalid");
+    // A title whose file is still there is not forgotten; one whose file has gone is.
+    let title = unmatched.rows.iter().find(|r| r.title.starts_with("Paper")).unwrap().id.clone();
+    let forget = HealthFix { target: Some("item".into()), id: Some(title), ..fix(HealthFixAction::Forget) };
+    assert_eq!(code(owner.fix_library_health(&forget).await), "file_present");
+    std::fs::remove_file(films_folder.join("Paper Lantern (2011).mkv")).unwrap();
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    finished(&owner, &library).await;
+    owner.fix_library_health(&forget).await.unwrap();
+    assert_eq!(code(owner.fix_library_health(&forget).await), "not_found");
+    // A file is read again only with ffprobe, which these servers don't have.
+    let probe = HealthFix { id: Some("999".into()), ..fix(HealthFixAction::Probe) };
+    assert_eq!(code(owner.fix_library_health(&probe).await), "not_found");
+    let kite =
+        owner.list_items(&ListItemsQuery { library: Some(library.clone()), ..Default::default() }).await.unwrap().items
+            [0]
+        .id
+        .clone();
+    let probe = HealthFix { id: Some(kite), ..fix(HealthFixAction::Probe) };
+    assert_eq!(code(owner.fix_library_health(&probe).await), "no_ffprobe");
+    // The check of NFO files starts once, and can be stopped.
+    // Two askers at once: one check starts, and both are told it runs. The check is held open, so the second ask
+    // always finds the first still running, however slow the machine.
+    let _gate = server.app.hold_health_checks();
+    let query = StartHealthCheckQuery::default();
+    let (a, b) = tokio::join!(owner.start_health_check(&query), owner.start_health_check(&query));
+    let (a, b) = (a.unwrap(), b.unwrap());
+    assert!(a.running && b.running);
+    let mut started = [a.started, b.started];
+    started.sort();
+    assert_eq!(started, [Some(false), Some(true)]);
+    owner.stop_health_check().await.unwrap();
+}
+
+/// What the metadata services say about the invented film the next test scans.
+fn lantern_services() -> wms_metadata::FixtureFetch {
+    let search = serde_json::json!({"results": [
+        {"id": 11, "title": "The Paper Lantern", "release_date": "2011-05-01", "vote_average": 7.5, "overview": "A lamp.", "poster_path": "/p.jpg"}
+    ]});
+    let film = serde_json::json!({"id": 11, "title": "The Paper Lantern", "release_date": "2011-05-01",
+        "overview": "A lamp that was lit.", "tagline": "Lit.", "vote_average": 7.25, "runtime": 98,
+        "genres": [{"name": "Drama"}], "production_companies": [{"name": "Small Pictures"}]});
+    wms_metadata::FixtureFetch::new()
+        .json("/search/movie", search)
+        .json("/search/tv", serde_json::json!({"results": []}))
+        .json("/movie/11", film)
+}
+
+#[tokio::test]
+async fn what_a_scan_finds_is_described_with_the_keys_from_the_settings() {
+    let server = Server::start_describing(lantern_services()).await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    // Without a key there is no TMDB, and nothing is learned.
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    finished(&owner, &library).await;
+    let before =
+        owner.list_items(&ListItemsQuery { library: Some(library.clone()), ..Default::default() }).await.unwrap();
+    assert!(before.items.iter().all(|i| i.overview.is_none()), "{before:?}");
+    // A key is kept, and never shown again: only that there is one.
+    let set = SettingsChange { tmdb_key: Some("a-test-key".into_secret()), ..Default::default() };
+    let settings = owner.change_settings(&set).await.unwrap();
+    assert!(settings.tmdb_key_set && !settings.tvdb_key_set && !settings.tvdb_pin_set && !settings.guide_key_set);
+    let shown = serde_json::to_string(&owner.get_settings().await.unwrap()).unwrap();
+    assert!(!shown.contains("a-test-key"));
+    owner.start_scan(&library, &ScanRequest { mode: Some(ScanMode::Full) }).await.unwrap();
+    finished(&owner, &library).await;
+    let mut told = None;
+    for _ in 0..100 {
+        let page =
+            owner.list_items(&ListItemsQuery { library: Some(library.clone()), ..Default::default() }).await.unwrap();
+        told = page.items.iter().find(|i| i.title == "The Paper Lantern").and_then(|i| i.overview.clone());
+        if told.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(told.as_deref(), Some("A lamp that was lit."));
+    // A key is taken away with an empty one.
+    let none = SettingsChange { tmdb_key: Some("".into_secret()), ..Default::default() };
+    assert!(!owner.change_settings(&none).await.unwrap().tmdb_key_set);
+}
+
+#[tokio::test]
+async fn copies_of_a_film_are_told_under_the_main_one_and_leave_the_lists() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    finished(&owner, &library).await;
+    let kid = child(&server, &owner).await;
+    let list = || ListItemsQuery { library: Some(library.clone()), ..Default::default() };
+    let both = owner.list_items(&list()).await.unwrap();
+    let id_of = |page: &ItemPage, name: &str| page.items.iter().find(|i| i.title == name).unwrap().id.clone();
+    let (lantern, kite) = (id_of(&both, "Paper Lantern"), id_of(&both, "Kite Flyers"));
+    // Only an administrator makes copies.
+    let input =
+        LinkInput { link: LinkKind::Version, main_id: lantern.clone(), extra_type: None, label: Some("4K".into()) };
+    assert_eq!(code(kid.attach_item(&kite, &input).await), "forbidden");
+    assert_eq!(
+        code(
+            owner
+                .attach_item(
+                    &kite,
+                    &LinkInput { link: LinkKind::Version, main_id: kite.clone(), extra_type: None, label: None }
+                )
+                .await
+        ),
+        "invalid"
+    );
+    owner.attach_item(&kite, &input).await.unwrap();
+    let after = owner.list_items(&list()).await.unwrap();
+    assert_eq!((after.total, after.items.len()), (1, 1));
+    let main = owner.get_item(&lantern).await.unwrap();
+    let copies = main.attached.unwrap();
+    assert_eq!((copies.len(), copies[0].id.as_str(), copies[0].label.as_deref()), (1, kite.as_str(), Some("4K")));
+    assert!(main.attached_to.is_none());
+    assert_eq!(main.source, Some(ItemSourceKind::File));
+    assert!(main.disc.is_none());
+    // The copy still opens by its own id, and says what it is a copy of.
+    let copy = owner.get_item(&kite).await.unwrap();
+    assert_eq!(copy.attached_to.map(|v| v.id), Some(lantern.clone()));
+    assert!(copy.attached.is_none());
+    // Split, then make them copies again from the health page.
+    owner.detach_item(&kite).await.unwrap();
+    assert_eq!(owner.list_items(&list()).await.unwrap().total, 2);
+    let copies = HealthFix { ids: Some(vec![lantern.clone(), kite.clone()]), ..fix(HealthFixAction::Versions) };
+    owner.fix_library_health(&copies).await.unwrap();
+    assert_eq!(owner.list_items(&list()).await.unwrap().total, 1);
+    let one = HealthFix { ids: Some(vec![lantern]), ..fix(HealthFixAction::Versions) };
+    assert_eq!(code(owner.fix_library_health(&one).await), "invalid");
+}
+
+/// What the films of a scan got for a poster, with the "noPoster" setting at this.
+async fn posters_after_a_scan(choice: NoPosterChoice) -> Vec<bool> {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let set = SettingsChange { no_poster: Some(choice), ..Default::default() };
+    assert_eq!(owner.change_settings(&set).await.unwrap().no_poster, choice);
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    finished(&owner, &library).await;
+    let list = ListItemsQuery { library: Some(library.clone()), ..Default::default() };
+    let page = owner.list_items(&list).await.unwrap();
+    assert_eq!(page.items.len(), 2);
+    page.items.iter().map(|i| i.pictures.as_ref().is_some_and(|p| p.poster.is_some())).collect()
+}
+
+#[tokio::test]
+async fn a_title_with_no_poster_gets_what_the_setting_says() {
+    // Its name made into a poster; or nothing, so apps draw their own. A frame needs FFmpeg, which isn't here.
+    assert_eq!(posters_after_a_scan(NoPosterChoice::Title).await, [true, true]);
+    assert_eq!(posters_after_a_scan(NoPosterChoice::None).await, [false, false]);
+    assert_eq!(posters_after_a_scan(NoPosterChoice::Frame).await, [false, false]);
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    assert_eq!(owner.get_settings().await.unwrap().no_poster, NoPosterChoice::Frame);
+}
+
+fn rule(pattern: &str, tags: &[&str]) -> MatchRule {
+    MatchRule {
+        id: None,
+        position: None,
+        pattern: pattern.into(),
+        lookup: Some("none".into()),
+        tags: Some(tags.iter().map(|t| (*t).to_owned()).collect()),
+        extra: None,
+        enabled: Some(true),
+    }
+}
+
+#[tokio::test]
+async fn naming_rules_are_kept_checked_and_tried_on_the_files_of_a_library() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    let kid = child(&server, &owner).await;
+    let ask = GetMatchRulesQuery { library: library.clone() };
+    assert!(owner.get_match_rules(&ask).await.unwrap().rules.is_empty());
+    assert_eq!(code(kid.get_match_rules(&ask).await), "forbidden");
+
+    // A rule that can't be read is refused, and nothing is kept.
+    let bad = MatchRulesInput { library: library.clone(), rules: vec![rule("{nonsense}", &[])] };
+    assert_eq!(code(owner.set_match_rules(&bad).await), "invalid");
+    assert!(owner.get_match_rules(&ask).await.unwrap().rules.is_empty());
+    let odd = MatchRule { extra: Some("blooper".into()), ..rule("{title}", &[]) };
+    assert_eq!(
+        code(owner.set_match_rules(&MatchRulesInput { library: library.clone(), rules: vec![odd] }).await),
+        "invalid"
+    );
+
+    // Tried before it is saved: it changes nothing, and says what it would read from each file.
+    let rules = vec![rule("{title} ({year})", &["classic", "classic"])];
+    let tried =
+        owner.try_match_rules(&MatchRulesInput { library: library.clone(), rules: rules.clone() }).await.unwrap();
+    assert_eq!(tried.matches.len(), 2);
+    assert!(tried.matches.iter().any(|m| m.file == "Kite Flyers (2014).mkv" && m.result.year == Some(2014)));
+    assert!(owner.get_match_rules(&ask).await.unwrap().rules.is_empty());
+
+    let kept = owner.set_match_rules(&MatchRulesInput { library: library.clone(), rules }).await.unwrap().rules;
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].tags, Some(vec!["classic".to_owned()]), "a tag once");
+    assert!(kept[0].id.is_some());
+    assert_eq!(owner.get_match_rules(&ask).await.unwrap().rules, kept);
+    assert_eq!(code(owner.get_match_rules(&GetMatchRulesQuery { library: "999".into() }).await), "not_found");
+}
+
+#[tokio::test]
+async fn listings_networks_and_listening_answer_as_the_old_server_did() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let kid = {
+        let folder = tempfile::tempdir().unwrap();
+        films(&server, &owner, &folder.path().join("films")).await;
+        child(&server, &owner).await
+    };
+    // Anyone may ask whether listings are on; only an administrator changes them.
+    let seen = kid.get_listings().await.unwrap();
+    assert!(!seen.enabled && !seen.statements.is_empty() && seen.checking.is_none());
+    assert_eq!(owner.get_listings().await.unwrap().checking, Some(false));
+    let choice = ListingChoice { enabled: true, region: "NL".into(), accepted: None };
+    assert_eq!(code(kid.set_listings(&choice).await), "forbidden");
+    assert_eq!(code(owner.set_listings(&choice).await), "invalid", "turning them on asks for the statements first");
+    assert_eq!(code(kid.refresh_listings().await), "forbidden");
+
+    let facts = owner.get_networks_refresh().await.unwrap();
+    assert!(!facts.running);
+    assert_eq!(code(kid.refresh_networks().await), "forbidden");
+
+    // Listening needs a show that is here.
+    assert_eq!(code(owner.detect_intros("999", &IntroRequest { season: None }).await), "not_found");
+    assert_eq!(code(kid.detect_intros("1", &IntroRequest { season: None }).await), "forbidden");
+}
+
+#[tokio::test]
+async fn the_metadata_folder_is_written_in_the_background_and_read_back_as_no_change() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let kid = child(&server, &owner).await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    assert_eq!(code(kid.get_metadata_folder().await), "forbidden");
+    assert_eq!(owner.get_metadata_folder().await.unwrap().files, 0);
+
+    let started = owner.export_metadata_folder(&MetaExportRequest { library: Some(library) }).await.unwrap();
+    assert!(started.running || started.result.is_some());
+    let mut job = owner.get_metadata_folder().await.unwrap();
+    for _ in 0..200 {
+        if !job.job.running {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        job = owner.get_metadata_folder().await.unwrap();
+    }
+    assert!(!job.job.running, "the export ended");
+    assert_eq!(job.job.error, None);
+    assert_eq!(job.job.result.as_ref().map(|r| r.written), Some(2), "a file for each film");
+    assert_eq!(job.files, 2);
+    assert!(!job.layout.is_empty());
+
+    // What was just written reads back as nothing to change, and applying it saves nothing.
+    let preview = owner.preview_metadata_folder().await.unwrap();
+    assert_eq!((preview.changes.len(), preview.total, preview.unchanged), (0, 0, 2));
+    let applied = owner.apply_metadata_folder().await.unwrap();
+    assert_eq!((applied.applied, applied.batch.as_str()), (0, ""));
+    assert_eq!(code(kid.preview_metadata_folder().await), "forbidden");
+}
+
+#[tokio::test]
+async fn music_links_answer_for_any_title_and_only_the_owner_edits_them() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let kid = child(&server, &owner).await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    let query = ListItemsQuery { library: Some(library), ..Default::default() };
+    let film = owner.list_items(&query).await.unwrap().items[0].id.clone();
+
+    // A film is neither a song nor a video of a music library: it has no links, and nobody is told otherwise.
+    let links = owner.get_music_links(&film).await.unwrap();
+    assert_eq!((links.role.as_str(), links.can_edit, links.tied.len(), links.suggested.len()), ("", true, 0, 0));
+    assert_eq!(code(kid.get_music_links(&film).await), "not_found", "what a child may not see is not there");
+    assert_eq!(code(kid.get_music_suggestions(&GetMusicSuggestionsQuery::default()).await), "forbidden");
+    assert!(owner.get_music_suggestions(&GetMusicSuggestionsQuery::default()).await.unwrap().links.is_empty());
+    let videos = owner.list_music_videos(&ListMusicVideosQuery::default()).await.unwrap();
+    assert!(videos.videos.is_empty() && !videos.more, "a film is no music video");
+    let round = owner.match_music().await.unwrap();
+    assert_eq!((round.tied, round.suggested), (0, 0));
+
+    // Nothing but a song and a music video can be tied.
+    let tie = MusicTie { song_id: film.clone(), video_id: film.clone(), sync_ms: None, no_sync: None };
+    assert_eq!(code(owner.tie_music(&tie).await), "invalid");
+    assert_eq!(code(kid.tie_music(&tie).await), "forbidden");
+    assert_eq!(code(owner.get_music_candidates(&film, &GetMusicCandidatesQuery::default()).await), "invalid");
+}
+
+#[tokio::test]
+async fn a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let kid = child(&server, &owner).await;
+    let folder = tempfile::tempdir().unwrap();
+    let films_dir = folder.path().join("films");
+    let library = films(&server, &owner, &films_dir).await;
+    let query = ListItemsQuery { library: Some(library.clone()), ..Default::default() };
+    let film =
+        owner.list_items(&query).await.unwrap().items.iter().find(|i| i.title == "Paper Lantern").unwrap().id.clone();
+    let beside = films_dir.join("Paper Lantern (2011).wittyinfo");
+    let none = GetWittyinfoQuery::default();
+
+    // Nothing yet: where it would go, and that an edit is written there.
+    let empty = owner.get_wittyinfo("item", &film, &none).await.unwrap();
+    assert!(empty.info.is_none() && empty.origin.is_empty() && empty.can_write && !empty.file_found);
+    assert!(empty.path.as_deref().is_some_and(|p| p.ends_with("Paper Lantern (2011).wittyinfo")));
+    assert_eq!(code(kid.get_wittyinfo("item", &film, &none).await), "forbidden");
+    assert_eq!(code(owner.get_wittyinfo("album", &film, &none).await), "not_found");
+
+    // An edit is written beside the media, checked, with an id on each time and who saved it.
+    let manifest = serde_json::json!({
+        "format": "wittyinfo", "version": 1, "scope": "item",
+        "segments": [{"type": "credits", "start": "1:10:00"}, {"type": "intro", "start": 10, "end": "1:30"}],
+        "metadata": {"title": "The Paper Lantern"}
+    });
+    let edit = WittyInfoEdit { info: manifest.as_object().unwrap().clone() };
+    let saved = owner.put_wittyinfo("item", &film, &PutWittyinfoQuery::default(), &edit).await.unwrap();
+    assert_eq!(saved.origin, "file");
+    assert!(beside.is_file(), "written beside the media");
+    let info = saved.info.unwrap();
+    assert_eq!(info["segments"][0]["type"], "intro", "in order");
+    assert!(info["segments"][1]["id"].as_str().unwrap().starts_with("seg-"));
+    assert_eq!(info["authorship"]["tool"]["name"], "WittyMediaServer");
+    let bad = serde_json::json!({"format": "wittyinfo", "segments": [{"type": "intro", "start": 50, "end": 5}]});
+    let bad = WittyInfoEdit { info: bad.as_object().unwrap().clone() };
+    assert_eq!(code(owner.put_wittyinfo("item", &film, &PutWittyinfoQuery::default(), &bad).await), "invalid");
+
+    // Pictures and subtitles ride along in the file.
+    let with_poster = owner
+        .put_wittyinfo_image(
+            "item",
+            &film,
+            "poster",
+            &PutWittyinfoImageQuery::default(),
+            "image/png",
+            Bytes::from_static(b"\x89PNG\r\n"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(with_poster.info.unwrap()["artwork"]["poster"], "images/poster.png");
+    assert!(with_poster.files.iter().any(|f| f.name == "images/poster.png" && f.url.is_some()));
+    assert_eq!(
+        code(
+            owner
+                .put_wittyinfo_image(
+                    "item",
+                    &film,
+                    "wallpaper",
+                    &PutWittyinfoImageQuery::default(),
+                    "image/png",
+                    Bytes::from_static(b"x")
+                )
+                .await
+        ),
+        "invalid"
+    );
+    let with_sub = owner
+        .put_wittyinfo_subtitle(
+            "item",
+            &film,
+            "de.srt",
+            &PutWittyinfoSubtitleQuery { language: Some("de".into()), ..Default::default() },
+            "application/octet-stream",
+            Bytes::from_static(b"1\n"),
+        )
+        .await
+        .unwrap();
+    assert!(with_sub.files.iter().any(|f| f.name == "subtitles/de.srt"));
+    let gone =
+        owner.delete_wittyinfo_image("item", &film, "poster", &DeleteWittyinfoImageQuery::default()).await.unwrap();
+    assert!(!gone.files.iter().any(|f| f.name.starts_with("images/")));
+
+    // A library nothing may be written into keeps the edit with the server, and leaves the file as it was.
+    let before = std::fs::read(&beside).unwrap();
+    owner.set_library_read_only(&library, &ReadOnlyChoice { read_only: true }).await.unwrap();
+    let kept = owner.put_wittyinfo("item", &film, &PutWittyinfoQuery::default(), &edit).await.unwrap();
+    assert_eq!((kept.origin.as_str(), kept.can_write), ("stored", false));
+    assert_eq!(std::fs::read(&beside).unwrap(), before);
+    assert_eq!(
+        code(
+            owner
+                .delete_wittyinfo("item", &film, &DeleteWittyinfoQuery { file: Some(true), ..Default::default() })
+                .await
+        ),
+        "conflict"
+    );
+    let back = owner.delete_wittyinfo("item", &film, &DeleteWittyinfoQuery::default()).await.unwrap();
+    assert_eq!(back.origin, "file", "the server's copy forgotten, the file beside the media is in use again");
+    owner.set_library_read_only(&library, &ReadOnlyChoice { read_only: false }).await.unwrap();
+
+    // Forgetting with the file moves it out of the way.
+    owner
+        .delete_wittyinfo("item", &film, &DeleteWittyinfoQuery { file: Some(true), ..Default::default() })
+        .await
+        .unwrap();
+    assert!(!beside.exists() && films_dir.join("Paper Lantern (2011).wittyinfo.bak").is_file());
+
+    // A file made elsewhere is imported as it is, another cut can be used anyway, and a picture can be shown first.
+    let old = Bytes::from(std::fs::read(films_dir.join("Paper Lantern (2011).wittyinfo.bak")).unwrap());
+    let imported = owner
+        .import_wittyinfo("item", &film, &ImportWittyinfoQuery::default(), "application/octet-stream", old)
+        .await
+        .unwrap();
+    assert_eq!(imported.origin, "file");
+    assert!(beside.is_file());
+    assert_eq!(
+        code(
+            owner
+                .import_wittyinfo(
+                    "item",
+                    &film,
+                    &ImportWittyinfoQuery::default(),
+                    "application/octet-stream",
+                    Bytes::from_static(b"nonsense")
+                )
+                .await
+        ),
+        "invalid"
+    );
+    assert!(
+        owner
+            .use_wittyinfo_anyway("item", &film, &UseWittyinfoAnywayQuery::default(), &WittyInfoForce { r#use: true })
+            .await
+            .unwrap()
+            .force
+    );
+    let png = || Bytes::from_static(b"\x89PNG\r\n");
+    let add = PutWittyinfoImageQuery { add: Some(true), ..Default::default() };
+    owner
+        .put_wittyinfo_image("item", &film, "poster", &PutWittyinfoImageQuery::default(), "image/png", png())
+        .await
+        .unwrap();
+    let two = owner.put_wittyinfo_image("item", &film, "poster", &add, "image/png", png()).await.unwrap();
+    assert_eq!(two.info.unwrap()["artwork"]["poster"], serde_json::json!(["images/poster.png", "images/poster-2.png"]));
+    let first = owner
+        .show_wittyinfo_image_first(
+            "item",
+            &film,
+            "poster",
+            &ShowWittyinfoImageFirstQuery { season: None, name: "images/poster-2.png".into() },
+        )
+        .await
+        .unwrap();
+    assert_eq!(first.info.unwrap()["artwork"]["poster"][0], "images/poster-2.png");
+}

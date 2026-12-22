@@ -9,20 +9,31 @@ use witty_client_api::{Invalid, Secret, types::*};
 use wms_api::Problem;
 use wms_core as core;
 
+pub(crate) use metafolder::Meta;
+
 mod accounts;
 pub(crate) mod backup;
+mod convert;
 mod diag;
+pub(crate) use convert::Converts;
 mod fs;
+mod health;
 mod items;
 mod libraries;
+mod logos;
+mod metafolder;
 mod modules;
+mod music;
 mod name;
+mod offline;
 mod playback;
+mod scan;
 mod screens;
 mod server;
 mod settings;
 mod tasks;
 mod update;
+mod wittyinfo;
 
 /// An error from the rules, as the contract says it.
 pub(crate) fn problem(error: core::Error) -> Problem {
@@ -72,6 +83,27 @@ pub(crate) fn problem(error: core::Error) -> Problem {
         }
         core::Error::Database(_) | core::Error::Crypto(_) | core::Error::Kept(_) => Problem::internal(&words),
     }
+}
+
+/// An error from the library, as the contract says it.
+pub(crate) fn library_problem(error: wms_library::Error) -> Problem {
+    match error {
+        wms_library::Error::NotFound => Problem::not_found(),
+        wms_library::Error::Conflict(words) => {
+            Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(words)
+        }
+        wms_library::Error::Invalid { field, message } => {
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                .detail(message)
+                .field(format!("/{field}"))
+        }
+        e @ (wms_library::Error::Database(_) | wms_library::Error::Db(_)) => Problem::internal(&e),
+    }
+}
+
+/// One kind of word for another, where both sides spell it the same way (an enum of the contract and one of the rules).
+fn same<A: serde::Serialize, B: serde::de::DeserializeOwned>(a: &A) -> Option<B> {
+    serde_json::from_value(serde_json::to_value(a).ok()?).ok()
 }
 
 /// What a missing service answers: this server was started without that area. `what` names it in a sentence, such as
@@ -148,6 +180,12 @@ pub(crate) fn task(t: core::Task) -> Task {
         detail: t.detail,
         started_at: when(t.started_at),
         ended_at: t.ended_at.map(when),
+        done: t.done,
+        total: t.total,
+        unit: t.unit,
+        by: t.by.map(|a| a.to_string()),
+        library: t.library.map(|(id, name)| TaskLibrary { id: id.to_string(), name }),
+        admin_only: t.admin_only,
     }
 }
 

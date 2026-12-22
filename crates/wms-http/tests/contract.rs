@@ -105,8 +105,8 @@ async fn token(server: &Server, name: &str) -> String {
 
 #[tokio::test]
 async fn every_operation_keeps_the_contract() {
-    let (server, contract) = (Server::start().await, contract());
-    let owner = server.owner().await;
+    let (server, contract) = (Server::start_scanning().await, contract());
+    let owner = server.sign_in("owner").await;
     for (name, role) in [("adult", Role::Adult), ("kid", Role::Kids)] {
         let password = support::IntoSecret::into_secret(PASSWORD);
         owner

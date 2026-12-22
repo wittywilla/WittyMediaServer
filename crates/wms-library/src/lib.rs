@@ -5,19 +5,57 @@
 //!
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
+mod convert;
+mod credits;
+mod describe;
 mod items;
+mod links;
 mod logos;
+mod matching;
 mod modules;
+mod music_links;
+mod options;
 mod progress;
+mod rules;
+mod scan;
 mod search;
+mod wittyinfo;
+mod wittyinfo_play;
 
 use std::time::SystemTime;
 
+pub use convert::{ConvertCounts, ConvertOptions, ConvertReport};
+pub use credits::{Heard, Listening};
+pub use describe::backfill::BACKFILL_TITLES;
+pub use describe::forget::ForgetWhat;
+pub use describe::health::{HealthQuery, problem_kinds};
+pub use describe::listings::{ListedService, ListingSettings};
+pub use describe::metafolder::{Applied, StopFlag};
+pub use describe::nfo_out::SaveReport;
+pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
+pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
 pub use items::{Item, ItemKind, Page, Query, Sort};
+pub use items::{ItemFile, ItemPicture, ItemSource};
+pub use links::{Attached, Link};
 pub use logos::LogoRows;
+pub use matching::{
+    EpisodeListing, EpisodeMap, EpisodeRow, FieldRow, MatchApplied, MatchPage, MatchQueue, QueueQuery, QueueRow,
+    RefreshReport, SuggestReport, SuggestStatus, UndoneStep,
+};
 pub use modules::ItemModules;
+pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
+pub use options::LibrarySwitches;
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
+pub use rules::TRY_FILES;
+pub use scan::{
+    DiscKind, Ending, HealthGuard, ModuleFile, ModuleInfo, ModuleItem, NoHooks, OneAtATime, Phase, Problem,
+    Progress as ScanProgress, Protection, RESCAN_EVERY, STUCK_AFTER, ScanConfig, ScanHooks, ScanMode, ScanModules,
+    Scanner, Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection,
+    rescan_due,
+};
 pub use search::fts_query;
+pub use wittyinfo::{InfoOrigin, InfoSaved, InfoTarget, LoadedInfo};
+pub use wittyinfo_play::{FileChapter, InfoFilter, InfoPlayback, InfoScene, InfoSummary, ItemInfos};
 use wms_core::Core;
 use wms_db::Db;
 
@@ -27,6 +65,9 @@ pub enum Error {
     /// There's no such thing, or the viewer may not see it.
     #[error("there's nothing there")]
     NotFound,
+    /// What was asked can't be done to how things are now.
+    #[error("{0}")]
+    Conflict(String),
     /// What was asked isn't right.
     #[error("{message}")]
     Invalid {
@@ -52,16 +93,25 @@ impl Error {
 /// The library, over the server's database. Cloning it is cheap.
 #[derive(Debug, Clone)]
 pub struct Library {
-    db: Db,
-    #[allow(dead_code, reason = "used by scans to tell devices what changed")]
-    core: Core,
+    pub(crate) db: Db,
+    pub(crate) core: Core,
+    /// What describing keeps between calls: this instance's progress and kept answers.
+    pub(crate) state: std::sync::Arc<describe::State>,
 }
 
 impl Library {
     /// The library over an open database and the server's rules. Brings the library's tables up to date first.
     pub async fn start(db: Db, core: Core) -> Result<Library, Error> {
         db.area(area()).await?;
-        Ok(Library { db, core })
+        let state = std::sync::Arc::new(describe::State::new(db.clone()));
+        state.watch.load().await?;
+        Ok(Library { db, core, state })
+    }
+
+    /// The store for kept where-to-watch answers, in the database: give it to the metadata sources with
+    /// `with_watch_store` so a restart doesn't ask the service again.
+    pub fn watch_store(&self) -> std::sync::Arc<dyn wms_metadata::listings::WatchStore> {
+        self.state.watch.clone()
     }
 }
 
@@ -75,6 +125,12 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0001_library.sql"),
     include_str!("../migrations/0002_logos.sql"),
     include_str!("../migrations/0003_item_modules.sql"),
+    include_str!("../migrations/0004_scan.sql"),
+    include_str!("../migrations/0005_describe.sql"),
+    include_str!("../migrations/0006_watch.sql"),
+    include_str!("../migrations/0007_links.sql"),
+    include_str!("../migrations/0011_music_links.sql"),
+    include_str!("../migrations/0012_wittyinfo.sql"),
 ];
 
 /// Seconds since 1970.

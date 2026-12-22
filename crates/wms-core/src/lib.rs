@@ -45,7 +45,7 @@ pub use sessions::{Origin, Security, Session, SignedIn, Switch, Viewer, WeakAcco
 pub use settings::{RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate};
 pub use setup::temporary_password;
 pub use stream::{STREAM_LIFETIME, media_path};
-pub use tasks::{Job, Progress, Task, TaskState, Unfinished};
+pub use tasks::{FindTasks, Job, Progress, Task, TaskAction, TaskState, Unfinished};
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use wms_db::Db;
 
@@ -169,6 +169,7 @@ impl Core {
             })
             .await?;
         let update_check = db.read(settings::Settings::read).await?.update_check;
+        let who = db.read(tasks::viewers).await?;
         Ok(Core {
             inner: Arc::new(Inner {
                 db,
@@ -176,7 +177,7 @@ impl Core {
                 guessing: Guessing::default(),
                 hub: events::Hub::new(token(6)?),
                 pairings: pairing::Pairings::default(),
-                tasks: tasks::Tasks::default(),
+                tasks: tasks::Tasks::seen_by(who),
                 screen: screen_time::Tracker::default(),
                 setup_code: setup::code()?,
                 set_up: tokio::sync::Notify::new(),

@@ -1369,13 +1369,29 @@ pub static OPERATIONS: &[Operation] = &[
         planned: false,
         max_body: Some(1024),
     },
-    Operation { id: "listTasks", method: "GET", path: "/tasks", auth: Auth::Admin, planned: false, max_body: None },
+    Operation { id: "listTasks", method: "GET", path: "/tasks", auth: Auth::User, planned: false, max_body: None },
     Operation { id: "startTask", method: "POST", path: "/tasks", auth: Auth::Admin, planned: false, max_body: None },
+    Operation {
+        id: "clearTaskHistory",
+        method: "DELETE",
+        path: "/tasks/history",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "forgetTask",
+        method: "DELETE",
+        path: "/tasks/{taskId}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
     Operation {
         id: "getTask",
         method: "GET",
         path: "/tasks/{taskId}",
-        auth: Auth::Admin,
+        auth: Auth::User,
         planned: false,
         max_body: None,
     },
@@ -1383,6 +1399,30 @@ pub static OPERATIONS: &[Operation] = &[
         id: "cancelTask",
         method: "POST",
         path: "/tasks/{taskId}/cancel",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "pauseTask",
+        method: "POST",
+        path: "/tasks/{taskId}/pause",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "resumeTask",
+        method: "POST",
+        path: "/tasks/{taskId}/resume",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "retryTask",
+        method: "POST",
+        path: "/tasks/{taskId}/retry",
         auth: Auth::Admin,
         planned: false,
         max_body: None,
@@ -2275,13 +2315,23 @@ pub trait SyncplayApi: Host {
 /// The `tasks` operations.
 pub trait TasksApi: Host {
     /// The work the server is doing and has done lately, the newest first.
-    fn list_tasks(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<TaskList>> + Send;
+    fn list_tasks(&self, ctx: Self::Ctx, query: ListTasksQuery) -> impl Future<Output = Outcome<TaskList>> + Send;
     /// Do one of the server's regular jobs now. 409 when it's running already.
     fn start_task(&self, ctx: Self::Ctx, body: TaskStart) -> impl Future<Output = Outcome<Task>> + Send;
+    /// Forget every finished task. What is still running stays.
+    fn clear_task_history(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<()>> + Send;
+    /// Forget one finished task. 409 while it runs.
+    fn forget_task(&self, ctx: Self::Ctx, task_id: String) -> impl Future<Output = Outcome<()>> + Send;
     /// One task.
     fn get_task(&self, ctx: Self::Ctx, task_id: String) -> impl Future<Output = Outcome<Task>> + Send;
     /// Ask a running task to stop. It stops at the next safe place. 409 when it isn't running.
     fn cancel_task(&self, ctx: Self::Ctx, task_id: String) -> impl Future<Output = Outcome<()>> + Send;
+    /// Hold a running task at its next safe place. 409 when it can't be.
+    fn pause_task(&self, ctx: Self::Ctx, task_id: String) -> impl Future<Output = Outcome<()>> + Send;
+    /// Let a paused task go on. 409 when it isn't running.
+    fn resume_task(&self, ctx: Self::Ctx, task_id: String) -> impl Future<Output = Outcome<()>> + Send;
+    /// Do a task again that failed, was cancelled or was interrupted. 409 when it can't be done again from here.
+    fn retry_task(&self, ctx: Self::Ctx, task_id: String) -> impl Future<Output = Outcome<Task>> + Send;
 }
 
 /// The `update` operations.
@@ -3763,9 +3813,10 @@ pub fn router<
             }))
         }),
         rt::on(&OPERATIONS[191], &host, |host, ctx, call| {
+            let query = call.query()?;
             drop(call);
             Ok(Box::pin(async move {
-                let reply = host.list_tasks(ctx).await?;
+                let reply = host.list_tasks(ctx, query).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
@@ -3777,6 +3828,21 @@ pub fn router<
             }))
         }),
         rt::on(&OPERATIONS[193], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.clear_task_history(ctx).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[194], &host, |host, ctx, call| {
+            let task_id = call.path("taskId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.forget_task(ctx, task_id).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[195], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -3784,7 +3850,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[194], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[196], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -3792,35 +3858,59 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[195], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[197], &host, |host, ctx, call| {
+            let task_id = call.path("taskId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.pause_task(ctx, task_id).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[198], &host, |host, ctx, call| {
+            let task_id = call.path("taskId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.resume_task(ctx, task_id).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[199], &host, |host, ctx, call| {
+            let task_id = call.path("taskId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.retry_task(ctx, task_id).await?;
+                Ok(rt::json(202, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[200], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[196], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[201], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.check_for_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[197], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[202], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.apply_update(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[198], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[203], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.fetch_update_installer(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[199], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[204], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update_installer(ctx).await?;

@@ -152,7 +152,7 @@ pub struct SettingsChange {
     pub stored: Vec<(String, String)>,
 }
 
-fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
+pub(crate) fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
     let mut query = c.prepare_cached("SELECT value FROM settings WHERE key = ?1")?;
     Ok(query.query_row([key], |r| r.get(0)).optional()?)
 }
@@ -375,9 +375,10 @@ impl Core {
             for (key, text) in &change.stored {
                 set(tx, key, text)?;
             }
-            Settings::read(tx)
+            Ok((Settings::read(tx)?, crate::tasks::viewers(tx)?))
         });
-        let settings = write.await?;
+        let (settings, who) = write.await?;
+        self.inner.tasks.set_viewers(who);
         self.inner.update_check.store(settings.update_check, Ordering::Relaxed);
         self.tell(Change::Server);
         Ok(settings)

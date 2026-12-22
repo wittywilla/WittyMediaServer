@@ -141,9 +141,19 @@ fn account(a: core::Account) -> Account {
     }
 }
 
+fn task_action(a: core::TaskAction) -> TaskAction {
+    match a {
+        core::TaskAction::Cancel => TaskAction::Cancel,
+        core::TaskAction::Pause => TaskAction::Pause,
+        core::TaskAction::Resume => TaskAction::Resume,
+        core::TaskAction::Retry => TaskAction::Retry,
+    }
+}
+
 pub(crate) fn task(t: core::Task) -> Task {
     let state = match t.state {
         core::TaskState::Running => TaskState::Running,
+        core::TaskState::Paused => TaskState::Paused,
         core::TaskState::Done => TaskState::Done,
         core::TaskState::Failed => TaskState::Failed,
         core::TaskState::Cancelled => TaskState::Cancelled,
@@ -158,6 +168,7 @@ pub(crate) fn task(t: core::Task) -> Task {
         detail: t.detail,
         started_at: when(t.started_at),
         ended_at: t.ended_at.map(when),
+        actions: (!t.actions.is_empty()).then(|| t.actions.into_iter().map(task_action).collect()),
     }
 }
 

@@ -11166,6 +11166,9 @@ pub enum TaskState {
     /// `running`
     #[serde(rename = "running")]
     Running,
+    /// `paused`
+    #[serde(rename = "paused")]
+    Paused,
     /// `done`
     #[serde(rename = "done")]
     Done,
@@ -11188,6 +11191,7 @@ impl TaskState {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Running => "running",
+            Self::Paused => "paused",
             Self::Done => "done",
             Self::Failed => "failed",
             Self::Cancelled => "cancelled",
@@ -11200,7 +11204,51 @@ impl TaskState {
 impl Validate for TaskState {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of running, done, failed, cancelled, interrupted")),
+            Self::Unknown => {
+                Err(Invalid::new(at, "must be one of running, paused, done, failed, cancelled, interrupted"))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `TaskAction`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum TaskAction {
+    /// `cancel`
+    #[serde(rename = "cancel")]
+    Cancel,
+    /// `pause`
+    #[serde(rename = "pause")]
+    Pause,
+    /// `resume`
+    #[serde(rename = "resume")]
+    Resume,
+    /// `retry`
+    #[serde(rename = "retry")]
+    Retry,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl TaskAction {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cancel => "cancel",
+            Self::Pause => "pause",
+            Self::Resume => "resume",
+            Self::Retry => "retry",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for TaskAction {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of cancel, pause, resume, retry")),
             _ => Ok(()),
         }
     }
@@ -11230,6 +11278,9 @@ pub struct Task {
     #[serde(rename = "endedAt")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_at: Option<String>,
+    /// What can be done with it now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actions: Option<Vec<TaskAction>>,
 }
 
 impl Validate for Task {
@@ -11239,6 +11290,14 @@ impl Validate for Task {
 
         if let Some(v) = &self.percent {
             check::range(i64::from(*v), Some(0), Some(100), &format!("{at}/percent"))?;
+        }
+        if let Some(v) = &self.actions {
+            {
+                let at = &format!("{at}/actions");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
         }
         Ok(())
     }
@@ -12167,6 +12226,39 @@ impl Validate for StreamSyncRoomQuery {
         let v = &self.member;
         check::length(v, Some(1), Some(64), &format!("{at}/member"))?;
 
+        Ok(())
+    }
+}
+
+/// What `listTasks` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListTasksQuery {
+    /// At most this many. 200 when it isn't said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+    /// Only tasks older than this one, by its id: the last of the page before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
+    /// Only this kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// Only tasks that are so. Running includes paused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<TaskState>,
+}
+
+impl Validate for ListTasksQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.limit {
+            check::range(i64::from(*v), Some(1), Some(200), &format!("{at}/limit"))?;
+        }
+        if let Some(v) = &self.kind {
+            check::length(v, None, Some(200), &format!("{at}/kind"))?;
+        }
+        if let Some(v) = &self.state {
+            v.validate(&format!("{at}/state"))?;
+        }
         Ok(())
     }
 }

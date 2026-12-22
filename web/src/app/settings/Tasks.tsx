@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { date, t, tx } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { toast } from '../../ui/Toast'
-import { cancelTask, listTasks, startTask, type Task, type TaskState } from '../api/client.generated'
+import { cancelTask, clearTaskHistory, forgetTask, listTasks, pauseTask, resumeTask, retryTask, startTask, type Task, type TaskAction, type TaskState } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { useSession } from '../session'
@@ -15,6 +15,7 @@ import { why } from '../words'
 const stateName = (state: TaskState): string => {
   switch (state) {
     case 'running': return t('Running')
+    case 'paused': return t('Paused')
     case 'done': return t('Done')
     case 'failed': return t('Failed')
     case 'cancelled': return t('Cancelled')
@@ -23,10 +24,20 @@ const stateName = (state: TaskState): string => {
   }
 }
 
+const actionName = (action: TaskAction): string => {
+  switch (action) {
+    case 'cancel': return t('Cancel')
+    case 'pause': return t('Pause')
+    case 'resume': return t('Resume')
+    case 'retry': return t('Try again')
+    default: return action
+  }
+}
+
 // The work the server is doing and has done lately, kept up to date as it changes.
 export function Tasks() {
   const { http } = useSession()
-  const { value, failed, reload } = useReload(() => listTasks(http))
+  const { value, failed, reload } = useReload(() => listTasks(http, {}))
   useChanges(['tasks'], reload)
   const [busy, setBusy] = useState('')
   const tasks = value?.tasks
@@ -35,6 +46,15 @@ export function Tasks() {
     setBusy(what)
     try { await run(); reload() } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy('') }
   }
+  const run = (task: Task, action: TaskAction | 'forget') => void act(task.id, () => {
+    switch (action) {
+      case 'pause': return pauseTask(http, task.id)
+      case 'resume': return resumeTask(http, task.id)
+      case 'retry': return retryTask(http, task.id)
+      case 'forget': return forgetTask(http, task.id)
+      default: return cancelTask(http, task.id)
+    }
+  })
   const running = tasks?.some((x) => x.kind === 'housekeeping' && x.state === 'running')
   return (
     <>
@@ -49,15 +69,19 @@ export function Tasks() {
         : tasks.length === 0 ? <EmptyState title={t('Nothing has run yet')} />
         : (
           <Section title={t('Recent tasks')}>
-            {tasks.map((task) => <TaskRow key={task.id} task={task} busy={busy === task.id} cancel={() => void act(task.id, () => cancelTask(http, task.id))} />)}
+            {tasks.map((task) => <TaskRow key={task.id} task={task} busy={busy === task.id} run={(action) => run(task, action)} />)}
+            <Row label={t('Clear the history')} desc={t('Forgets every finished task. What is still running stays.')}>
+              <Button busy={busy === 'clear'} onClick={() => void act('clear', () => clearTaskHistory(http))}>{t('Clear')}</Button>
+            </Row>
           </Section>
         )}
     </>
   )
 }
 
-function TaskRow({ task, busy, cancel }: { task: Task; busy: boolean; cancel: () => void }) {
+function TaskRow({ task, busy, run }: { task: Task; busy: boolean; run: (action: TaskAction | 'forget') => void }) {
   const title = tx(task.title)
+  const going = task.state === 'running' || task.state === 'paused'
   return (
     <Row label={<>{title} <span className={'set-pill' + (task.state === 'running' ? ' live' : '')}>{stateName(task.state)}</span></>}
       desc={<>
@@ -65,12 +89,11 @@ function TaskRow({ task, busy, cancel }: { task: Task; busy: boolean; cancel: ()
         <span>{t('Started {time}', { time: date(task.startedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</span>
         {task.endedAt && <span> · {t('Ended {time}', { time: date(task.endedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</span>}
       </>}>
-      {task.state === 'running' && (
-        <>
-          <div className="app-task-bar"><Bar value={task.percent} label={t('Progress of {task}', { task: title })} /></div>
-          <Button size="sm" busy={busy} onClick={cancel} aria-label={t('Cancel {title}', { title })}>{t('Cancel')}</Button>
-        </>
-      )}
+      {going && <div className="app-task-bar"><Bar value={task.percent} label={t('Progress of {task}', { task: title })} /></div>}
+      {task.actions?.map((action) => (
+        <Button key={action} size="sm" busy={busy} onClick={() => run(action)} aria-label={`${actionName(action)}: ${title}`}>{actionName(action)}</Button>
+      ))}
+      {!going && <Button size="sm" busy={busy} onClick={() => run('forget')} aria-label={t('Forget {title}', { title })}>{t('Forget')}</Button>}
     </Row>
   )
 }

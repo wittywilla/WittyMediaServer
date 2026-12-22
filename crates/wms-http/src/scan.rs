@@ -192,7 +192,13 @@ impl Shared {
     async fn sources(&self) -> Result<Sources, wms_core::Error> {
         let settings = self.core.settings().await?;
         let keys = self.core.metadata_keys().await?;
+        let kept = self.core.stored(["tvmaze", "wikidata", "animeTitles"].map(str::to_owned).into()).await?;
         let mut config = self.base.clone();
+        let on = |key: &str, usual| kept.get(key).map_or(usual, |value| value == "1");
+        (config.tvmaze_on, config.wikidata_on) = (on("tvmaze", config.tvmaze_on), on("wikidata", config.wikidata_on));
+        if let Some(titles) = kept.get("animeTitles") {
+            config.anime_titles = wms_metadata::config::TitleLang::parse(titles);
+        }
         config.rating_country = settings.rating_country.to_owned();
         config.tmdb_key = keys.tmdb.map(Secret::new);
         config.tvdb = keys.tvdb.map(|key| (Secret::new(key), Secret::new(keys.tvdb_pin.unwrap_or_default())));

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-use std::sync::atomic::Ordering;
+use std::{collections::BTreeMap, sync::atomic::Ordering};
 
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
@@ -320,6 +320,22 @@ impl Core {
     /// costs nothing and nothing reads the database.
     pub fn update_check_enabled(&self) -> bool {
         self.inner.update_check.load(Ordering::Relaxed)
+    }
+
+    /// These settings as they are kept, for those that are one stored word each. One that was never saved isn't there.
+    pub async fn stored(&self, keys: Vec<String>) -> Result<BTreeMap<String, String>, Error> {
+        self.inner
+            .db
+            .read(move |c| {
+                let mut found = BTreeMap::new();
+                for key in keys {
+                    if let Some(value) = get(c, &key)? {
+                        found.insert(key, value);
+                    }
+                }
+                Ok::<_, Error>(found)
+            })
+            .await
     }
 
     /// Every setting.

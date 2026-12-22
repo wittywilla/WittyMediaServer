@@ -1285,37 +1285,37 @@
     "differs": "the old address did nothing for the one file being edited, which is used as it is"
   },
   "route GET /api/wittyinfo/{}/{}": {
-    "covered-by": "RT4-166: crates/wms-http/tests/scan.rs::a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed"
+    "covered-by": "RT4-166 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route PUT /api/wittyinfo/{}/{}": {
-    "covered-by": "RT4-167: crates/wms-http/tests/scan.rs::a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed"
+    "covered-by": "RT4-167 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route DELETE /api/wittyinfo/{}/{}": {
-    "covered-by": "RT4-165: crates/wms-http/tests/scan.rs::a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed"
+    "covered-by": "RT4-165 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route GET /api/wittyinfo/{}/{}/export": {
-    "covered-by": "RT4-168: crates/wms-http/tests/scan.rs::a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed"
+    "covered-by": "RT4-168 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route GET /api/wittyinfo/{}/{}/files/{}": {
-    "covered-by": "RT4-169: crates/wms-http/tests/scan.rs::a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed (the picture is at GET /wittyinfo/{target}/{id}/file?name=, not a path under /files/)"
+    "covered-by": "RT4-169 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route DELETE /api/wittyinfo/{}/{}/images/{}": {
-    "covered-by": "RT4-170: crates/wms-http/tests/scan.rs::a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed"
+    "covered-by": "RT4-170 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route PUT /api/wittyinfo/{}/{}/images/{}": {
-    "covered-by": "RT4-171: crates/wms-http/tests/scan.rs::a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed"
+    "covered-by": "RT4-171 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route POST /api/wittyinfo/{}/{}/import": {
-    "covered-by": "RT4-172: crates/wms-http/tests/scan.rs::a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed"
+    "covered-by": "RT4-172 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route DELETE /api/wittyinfo/{}/{}/subtitles/{}": {
-    "covered-by": "RT4-173: crates/wms-http/tests/scan.rs::a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed"
+    "covered-by": "RT4-173 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route PUT /api/wittyinfo/{}/{}/subtitles/{}": {
-    "covered-by": "RT4-174: crates/wms-http/tests/scan.rs::a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed"
+    "covered-by": "RT4-174 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route POST /api/wittyinfo/{}/{}/use-anyway": {
-    "covered-by": "RT4-175: crates/wms-http/tests/scan.rs::a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed"
+    "covered-by": "RT4-175 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route POST /api/wittyinfo/convert": {
     "planned": "system: convert libraries to and from .wittyinfo",
@@ -1330,26 +1330,26 @@
     "by": "RT4-164"
   },
   "route GET /api/health/library": {
-    "covered-by": "RT1-133: crates/wms-http/tests/scan.rs: the_health_page_lists_problems_and_fixes_them"
+    "covered-by": "RT1-133 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
   },
   "route DELETE /api/health/library/check": {
-    "covered-by": "RT1-134: crates/wms-http/tests/scan.rs: the_health_page_lists_problems_and_fixes_them"
+    "covered-by": "RT1-134 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
   },
   "route POST /api/health/library/check": {
-    "covered-by": "RT1-135: crates/wms-http/tests/scan.rs: the_health_page_lists_problems_and_fixes_them"
+    "covered-by": "RT1-135 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
   },
   "route POST /api/health/library/fix": {
-    "covered-by": "RT1-136: crates/wms-http/tests/scan.rs: the_health_page_lists_problems_and_fixes_them"
+    "covered-by": "RT1-136 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
   },
   "route GET /api/legal": {
     "planned": "system: the legal notices and terms",
     "by": "RT1-186"
   },
   "route POST /api/legal/acknowledge": {
-    "covered-by": "RT2-001: crates/wms-http/tests/about.rs:an_administrator_acknowledges_the_legal_notice"
+    "covered-by": "RT2-001 + an_administrator_acknowledges_the_legal_notice, crates/wms-http/tests/about.rs"
   },
   "route GET /api/legal/notices": {
-    "covered-by": "RT2-002: crates/wms-http/tests/about.rs:the_legal_notices_are_open_and_hold_the_owners_words"
+    "covered-by": "RT2-002 + the_legal_notices_are_open_and_hold_the_owners_words, crates/wms-http/tests/about.rs"
   },
   "route GET /api/licenses": {
     "planned": "system: list the licences",
@@ -1391,13 +1391,13 @@
     "covered-by": "POST /fs/pick (pickFolder) and Choose folder in the web app's library form + the_desktops_folder_window_opens_only_for_someone_at_the_server, crates/wms-http/tests/data_location.rs"
   },
   "setting libraryHealthSetAside": {
-    "covered-by": "RT1-136: crates/wms-http/tests/scan.rs: the_health_page_lists_problems_and_fixes_them"
+    "covered-by": "RT1-136 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
   },
   "setting legalAck": {
-    "covered-by": "SET-173: crates/wms-http/tests/about.rs: an_administrator_acknowledges_the_legal_notice"
+    "covered-by": "SET-173 + an_administrator_acknowledges_the_legal_notice, crates/wms-http/tests/about.rs"
   },
   "setting legalAckAt": {
-    "covered-by": "SET-173: crates/wms-http/tests/about.rs: an_administrator_acknowledges_the_legal_notice"
+    "covered-by": "SET-173 + an_administrator_acknowledges_the_legal_notice, crates/wms-http/tests/about.rs"
   },
   "job task-type:update": {
     "planned": "system: updates shown among the background jobs",
@@ -1484,7 +1484,7 @@
     "covered-by": "modules in PUT /logs, kept as logModules (crates/wms-diag/src/service/logs.rs) + log_settings_apply_at_once_and_are_kept, crates/wms-http/tests/diag.rs"
   },
   "setting gpuPathsOff": {
-    "covered-by": "SET-110: crates/wms-http/tests/playback.rs: the_owners_quality_settings_reach_ffmpeg; crates/wms-http/tests/flows.rs: playback_settings_are_checked_and_for_administrators (`playback.gpuPathsOff`); wms-play hw::tests::the_picture_stays_on_the_chip (a path that is off isn't used)"
+    "covered-by": "SET-110 + the_owners_quality_settings_reach_ffmpeg, crates/wms-http/tests/playback.rs + playback_settings_are_checked_and_for_administrators, crates/wms-http/tests/flows.rs"
   },
   "setting tmdbKey": {
     "planned": "system: the metadata area reads tmdbKey (kept and checked in crates/wms-settings)",
@@ -1610,52 +1610,52 @@
     "differs": "the port is given without a flag"
   },
   "flag wittymediaserver metadata": {
-    "covered-by": "SYS-294: crates/wms-server/src/commands/metadata.rs; crates/wms-server/tests/cli.rs: titles_are_put_right_by_hand_from_a_terminal. Applying and undoing are refused while a server runs on the folder. The folder is in the data folder, so backups and Repair have it."
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --apply": {
-    "covered-by": "SYS-294: crates/wms-server/src/commands/metadata.rs; crates/wms-server/tests/cli.rs: titles_are_put_right_by_hand_from_a_terminal. Applying and undoing are refused while a server runs on the folder. The folder is in the data folder, so backups and Repair have it."
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --config": {
-    "covered-by": "SYS-294: crates/wms-server/src/commands/metadata.rs; crates/wms-server/tests/cli.rs: titles_are_put_right_by_hand_from_a_terminal. Applying and undoing are refused while a server runs on the folder. The folder is in the data folder, so backups and Repair have it."
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --data": {
-    "covered-by": "SYS-294: crates/wms-server/src/commands/metadata.rs; crates/wms-server/tests/cli.rs: titles_are_put_right_by_hand_from_a_terminal. Applying and undoing are refused while a server runs on the folder. The folder is in the data folder, so backups and Repair have it."
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --dry-run": {
-    "covered-by": "SYS-294: crates/wms-server/src/commands/metadata.rs; crates/wms-server/tests/cli.rs: titles_are_put_right_by_hand_from_a_terminal. Applying and undoing are refused while a server runs on the folder. The folder is in the data folder, so backups and Repair have it."
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --ffmpeg": {
-    "covered-by": "SYS-294: crates/wms-server/src/commands/metadata.rs; crates/wms-server/tests/cli.rs: titles_are_put_right_by_hand_from_a_terminal. Applying and undoing are refused while a server runs on the folder. The folder is in the data folder, so backups and Repair have it."
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --ffprobe": {
-    "covered-by": "SYS-294: crates/wms-server/src/commands/metadata.rs; crates/wms-server/tests/cli.rs: titles_are_put_right_by_hand_from_a_terminal. Applying and undoing are refused while a server runs on the folder. The folder is in the data folder, so backups and Repair have it."
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --library": {
-    "covered-by": "SYS-294: crates/wms-server/src/commands/metadata.rs; crates/wms-server/tests/cli.rs: titles_are_put_right_by_hand_from_a_terminal. Applying and undoing are refused while a server runs on the folder. The folder is in the data folder, so backups and Repair have it."
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --listen": {
-    "covered-by": "SYS-294: crates/wms-server/src/commands/metadata.rs; crates/wms-server/tests/cli.rs: titles_are_put_right_by_hand_from_a_terminal. Applying and undoing are refused while a server runs on the folder. The folder is in the data folder, so backups and Repair have it."
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --log": {
-    "covered-by": "SYS-294: crates/wms-server/src/commands/metadata.rs; crates/wms-server/tests/cli.rs: titles_are_put_right_by_hand_from_a_terminal. Applying and undoing are refused while a server runs on the folder. The folder is in the data folder, so backups and Repair have it."
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --log-dir": {
-    "covered-by": "SYS-294: crates/wms-server/src/commands/metadata.rs; crates/wms-server/tests/cli.rs: titles_are_put_right_by_hand_from_a_terminal. Applying and undoing are refused while a server runs on the folder. The folder is in the data folder, so backups and Repair have it."
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --max-transcodes": {
-    "covered-by": "SYS-294: crates/wms-server/src/commands/metadata.rs; crates/wms-server/tests/cli.rs: titles_are_put_right_by_hand_from_a_terminal. Applying and undoing are refused while a server runs on the folder. The folder is in the data folder, so backups and Repair have it."
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --public-url": {
-    "covered-by": "SYS-294: crates/wms-server/src/commands/metadata.rs; crates/wms-server/tests/cli.rs: titles_are_put_right_by_hand_from_a_terminal. Applying and undoing are refused while a server runs on the folder. The folder is in the data folder, so backups and Repair have it."
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --trusted-proxies": {
-    "covered-by": "SYS-294: crates/wms-server/src/commands/metadata.rs; crates/wms-server/tests/cli.rs: titles_are_put_right_by_hand_from_a_terminal. Applying and undoing are refused while a server runs on the folder. The folder is in the data folder, so backups and Repair have it."
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata export": {
-    "covered-by": "SYS-294: crates/wms-server/src/commands/metadata.rs; crates/wms-server/tests/cli.rs: titles_are_put_right_by_hand_from_a_terminal. Applying and undoing are refused while a server runs on the folder. The folder is in the data folder, so backups and Repair have it."
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata undo": {
-    "covered-by": "SYS-294: crates/wms-server/src/commands/metadata.rs; crates/wms-server/tests/cli.rs: titles_are_put_right_by_hand_from_a_terminal. Applying and undoing are refused while a server runs on the folder. The folder is in the data folder, so backups and Repair have it."
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "env WMS_DOCKER": {
     "covered-by": "WITTY_DOCKER (crates/wms-config/src/env.rs) + machine_and_markers_are_read_from_the_variables, crates/wms-config/src/tests.rs",
@@ -2181,7 +2181,7 @@
     "differs": "on the item"
   },
   "route POST /api/metadata/test": {
-    "covered-by": "RT2-155: crates/wms-http/tests/providers.rs:a_provider_key_is_tried_before_it_is_saved"
+    "covered-by": "RT2-155 + a_provider_key_is_tried_before_it_is_saved, crates/wms-http/tests/providers.rs"
   },
   "route POST /api/music/lyrics/{}/search": {
     "planned": "library: searching the lyrics services",
@@ -2416,19 +2416,19 @@
     "differs": "kept for each account"
   },
   "setting streamLimits.{}": {
-    "covered-by": "SET-226: crates/wms-http/tests/activity.rs: an_administrator_sets_the_most_an_account_may_stream; crates/wms-http/tests/playback.rs: an_accounts_own_limits_hold_only_that_account"
+    "covered-by": "SET-226 + an_administrator_sets_the_most_an_account_may_stream, crates/wms-http/tests/activity.rs + an_accounts_own_limits_hold_only_that_account, crates/wms-http/tests/playback.rs"
   },
   "setting streamPrefs.{}": {
-    "covered-by": "SET-225: crates/wms-http/tests/me.rs: streaming_choices_for_home_and_away; crates/wms-http/tests/playback.rs: a_persons_own_streaming_choices_are_played"
+    "covered-by": "SET-225 + streaming_choices_for_home_and_away, crates/wms-http/tests/me.rs + a_persons_own_streaming_choices_are_played, crates/wms-http/tests/playback.rs"
   },
   "setting uiLanguage": {
-    "covered-by": "SET-087: crates/wms-http/tests/words.rs: the_language_the_server_is_set_to_wins; only_a_language_there_is_can_be_chosen"
+    "covered-by": "SET-087 + the_language_the_server_is_set_to_wins, crates/wms-http/tests/words.rs"
   },
   "setting notifySeen.{}": {
-    "covered-by": "what a scan added, told once per library by its scan's own record (crates/wms-http/src/scan.rs) + crates/wms-http/tests/scan.rs"
+    "covered-by": "Library::new_episodes (crates/wms-library/src/items.rs), told by the scan (crates/wms-http/src/scan.rs) + new_episodes_are_told_to_who_may_open_the_show_and_failed_scans_to_administrators, crates/wms-http/tests/scan.rs"
   },
   "job task-type:backup": {
-    "covered-by": "GET /backup says what is running and how far, and cancelBackup stops it + crates/wms-http/tests/backup.rs: a_backup_is_made_in_the_background_and_listed",
+    "covered-by": "getBackup says what is running and how far, cancelBackup stops it (api/client/backup.yaml) + a_backup_is_made_in_the_background_and_listed, crates/wms-http/tests/backup.rs",
     "differs": "a backup is shown on the Backup page, not among the background tasks"
   }
 }

@@ -4184,6 +4184,8 @@ impl Validate for Module {
 pub struct ModuleList {
     /// `modules`
     pub modules: Vec<Module>,
+    /// What a module could still do on this system that it was not allowed, in plain words, because the system lacks a part of the box modules run in. Empty when it has all of it.
+    pub unprotected: Vec<String>,
 }
 
 impl Validate for ModuleList {

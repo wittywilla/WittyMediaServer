@@ -161,6 +161,18 @@ pub struct Installed {
     pub state: Option<(State, String)>,
 }
 
+/// How the modules are run.
+#[derive(Debug, Clone, Default)]
+pub struct Setup {
+    /// Puts every module's programs in their box.
+    pub launcher: Option<Launcher>,
+    /// Only modules this project's own store vouches for may be added or run, whatever an administrator chooses.
+    pub only_official: bool,
+    /// Every process runs this in place of its package's program: for tests, which run themselves as the module.
+    #[doc(hidden)]
+    pub command: Option<Vec<String>>,
+}
+
 /// The modules. Clones are the same ones.
 #[derive(Clone)]
 pub struct Modules(Arc<Inner>);
@@ -190,6 +202,8 @@ pub(crate) struct Inner {
     command: Option<Vec<String>>,
     /// Puts every process in its box. `None` starts them as they are: on a system with no box, and in tests.
     launcher: Option<Launcher>,
+    /// Only this project's own modules are used.
+    only_official: bool,
     /// Which parts of the box this system has, once somebody asked.
     layers: tokio::sync::OnceCell<Layers>,
     /// Where each process keeps temporary files: `<id>-<process>`. Emptied when the server starts.
@@ -285,29 +299,12 @@ impl Modules {
     /// Opens the modules in the data folder, and starts those that are on. One that can't start is logged and left
     /// off, so the server still starts.
     pub async fn open(db: Db, folder: &Path, version: &str) -> Result<Modules, Error> {
-        Self::open_running(db, folder, version, None, None).await
+        Self::open_with(db, folder, version, Setup::default()).await
     }
 
-    /// The same, with every program of a module started in its box by `launcher`.
-    pub async fn open_boxed(
-        db: Db,
-        folder: &Path,
-        version: &str,
-        launcher: Option<Launcher>,
-    ) -> Result<Modules, Error> {
-        Self::open_running(db, folder, version, None, launcher).await
-    }
-
-    /// The same, with every process running `command` in place of its package's program: for tests, which run
-    /// themselves as the module.
-    #[doc(hidden)]
-    pub async fn open_running(
-        db: Db,
-        folder: &Path,
-        version: &str,
-        command: Option<Vec<String>>,
-        launcher: Option<Launcher>,
-    ) -> Result<Modules, Error> {
+    /// The same, set up as the server is.
+    pub async fn open_with(db: Db, folder: &Path, version: &str, setup: Setup) -> Result<Modules, Error> {
+        let Setup { launcher, only_official, command } = setup;
         db.area(wms_notify::area()).await?;
         db.area(area()).await?;
         let (root, data) = (folder.join("modules"), folder.join("module-data"));
@@ -344,6 +341,7 @@ impl Modules {
             eager: command.is_some(),
             command,
             launcher,
+            only_official,
             layers: tokio::sync::OnceCell::new(),
             temporary,
             stores: folder.join("module-stores"),
@@ -400,6 +398,7 @@ impl Modules {
             if !self.runs_here(&now, &self.accepted(&row.id).await?) {
                 return Err(Error::Invalid(format!("version {} isn't made for this server", row.version)));
             }
+            self.may_stay(&row.id).await?;
             self.launch(row).await
         };
         if let Err(error) = start.await {
@@ -483,6 +482,7 @@ impl Modules {
         let manifest = self.manifest(id, &was.version)?;
         if enabled {
             may_run(id, &was.asks, &grants)?;
+            self.may_stay(id).await?;
             if !self.runs_here(&manifest, &self.accepted(id).await?) {
                 let words = format!("{} {} isn't made for this server. Update it first.", was.name, was.version);
                 return Err(Error::Invalid(words));

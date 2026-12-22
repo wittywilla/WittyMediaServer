@@ -106,17 +106,17 @@ the parity pages.
 
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
-| core | 395 | 17 | 56 | 0 | 44 | 278 |
-| library | 291 | 3 | 6 | 4 | 0 | 278 |
+| core | 395 | 33 | 56 | 0 | 44 | 262 |
+| library | 291 | 3 | 6 | 5 | 0 | 277 |
 | system | 530 | 10 | 155 | 1 | 0 | 364 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
 | sdui | 84 | 28 | 0 | 0 | 0 | 56 |
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **221** | **217** | **5** | **79** | **977** |
+| **All** | **1499** | **237** | **217** | **6** | **79** | **960** |
 
-By kind: route 547 unmatched of 749, setting 190 unmatched of 245, flag 109 unmatched of 233, env 52 unmatched of 68, hostcall 18 unmatched of 134, job 13 unmatched of 16, event 48 unmatched of 48, capability 0 unmatched of 6.
+By kind: route 546 unmatched of 749, setting 190 unmatched of 245, flag 108 unmatched of 233, env 46 unmatched of 68, hostcall 10 unmatched of 134, job 12 unmatched of 16, event 48 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 
@@ -124,14 +124,14 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 530 | 48 | 63 | 0 | 194 |  |
+| `internal/server` | 164 | core | 491 | 50 | 100 | 0 | 194 |  |
 | `internal/library` | 152 | library | 119 | 6 | 7 | 0 | 13 |  |
-| `internal/modules` | 85 | core | 45 | 3 | 2 | 0 | 20 |  |
-| `internal/server` | 56 | library | 231 | 3 | 4 | 0 | 242 |  |
+| `internal/modules` | 85 | core | 5 | 10 | 35 | 0 | 4 |  |
+| `internal/server` | 56 | library | 231 | 3 | 4 | 0 | 241 |  |
 | `internal/server` | 56 | system | 125 | 24 | 30 | 0 | 175 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
 | `internal/server` | 43 | sdui | 114 | 5 | 3 | 0 | 56 |  |
-| `cmd/wittymediaserver` | 40 | system | 33 | 17 | 64 | 1 | 94 |  |
+| `cmd/wittymediaserver` | 40 | system | 32 | 17 | 65 | 1 | 94 |  |
 | `internal/p2p` | 32 | system | 15 | 0 | 0 | 0 | 0 |  |
 | `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 0 |  |
 | `internal/logging` | 31 | core | 2 | 2 | 20 | 0 | 1 |  |

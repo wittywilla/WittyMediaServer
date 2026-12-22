@@ -121,6 +121,10 @@ pub struct Options {
     /// Let custom game cores be turned on in Settings.
     #[arg(long, env = "WITTY_GAMING_CUSTOM_CORES", num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = BoolishValueParser::new(), global = true)]
     pub gaming_custom_cores: Option<bool>,
+    /// Only this project's own modules may be added or run, whatever an administrator chooses. For whoever runs the
+    /// computer when that is someone else.
+    #[arg(long, env = "WITTY_ONLY_OFFICIAL_MODULES", num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = BoolishValueParser::new(), global = true)]
+    pub only_official_modules: Option<bool>,
     /// Serve the web app from web/dist on disk, instead of the copy inside the program.
     #[arg(long, env = "WITTY_DEV", num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = BoolishValueParser::new(), global = true)]
     pub dev: Option<bool>,
@@ -159,6 +163,7 @@ struct File {
     setup_from_home: Option<bool>,
     allow_network_paths: Option<bool>,
     gaming_custom_cores: Option<bool>,
+    only_official_modules: Option<bool>,
     stem_separator: Option<String>,
     trusted_proxies: Option<String>,
     open_browser: Option<bool>,
@@ -216,6 +221,8 @@ pub struct Config {
     pub allow_network_paths: bool,
     /// Custom game cores may be turned on in Settings.
     pub gaming_custom_cores: bool,
+    /// Only this project's own modules may be added or run.
+    pub only_official_modules: bool,
     /// The command line of the program that splits songs into stems, when there is one.
     pub stem_separator: Option<String>,
     /// The reverse proxies whose forwarded address is believed.
@@ -494,6 +501,7 @@ impl Config {
             setup_from_home: on(options.setup_from_home, file.setup_from_home),
             allow_network_paths: on(options.allow_network_paths, file.allow_network_paths),
             gaming_custom_cores: on(options.gaming_custom_cores, file.gaming_custom_cores),
+            only_official_modules: on(options.only_official_modules, file.only_official_modules),
             stem_separator: text(options.stem_separator, file.stem_separator.take()),
             trusted_proxies,
             dev: on(options.dev, None),

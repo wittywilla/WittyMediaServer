@@ -134,11 +134,8 @@ mod tests {
         assert!(!none.contains("localhost") && !none.contains(r#"(subpath "/usr/bin")"#));
         let proxy = made(&Policy { network: Network::Proxy(4123), ..Policy::default() });
         assert!(proxy.contains(r#"(remote tcp "localhost:4123")"#));
-        let open = made(&Policy {
-            network: Network::Open { tcp: vec![], udp: vec![] },
-            tools: true,
-            ..Policy::default()
-        });
+        let open =
+            made(&Policy { network: Network::Open { tcp: vec![], udp: vec![] }, tools: true, ..Policy::default() });
         assert!(!open.contains("(deny network*)") && open.contains("(deny network-inbound"));
         assert!(!open.contains("(deny process-fork)") && open.contains(r#"(subpath "/usr/bin")"#));
     }

@@ -35,6 +35,10 @@ const OFFICIAL_URL: &str = "https://github.com/wittywilla/WittyModuleCatalog/rel
 /// The key that signs modules, and can't sign a server.
 const OFFICIAL_KEY: &str = "ed25519:oITeMfo/k0yM4l5saoL1ypTfXxdacZTfa0kg5PNmf6s=";
 
+/// Why another's module is refused.
+const ONLY_OFFICIAL: &str = "Whoever runs this computer allows only this project's own modules here. They can change that \
+                             with only-official-modules in the server's settings file.";
+
 /// The most stores.
 const MOST: usize = 20;
 /// The most of a signature that is read.
@@ -151,6 +155,20 @@ impl Modules {
         write.await
     }
 
+    /// Whether another store may be used here.
+    fn others_may(&self) -> Result<(), Error> {
+        if self.0.only_official { Err(Error::Invalid(ONLY_OFFICIAL.into())) } else { Ok(()) }
+    }
+
+    /// Refuses a module this project's own store doesn't vouch for, when whoever runs the computer wants only those.
+    pub(crate) async fn vouched(&self, id: &str, key: &str) -> Result<(), Error> {
+        if !self.0.only_official || key == OFFICIAL_KEY {
+            return Ok(());
+        }
+        let listed = |c: Catalog| c.modules.iter().any(|m| m.id == id && m.publisher == key);
+        if self.catalog(&self.store(OFFICIAL).await?).is_ok_and(listed) { Ok(()) } else { self.others_may() }
+    }
+
     /// Every store, this project's own first.
     pub async fn stores(&self) -> Result<Vec<Store>, Error> {
         self.0.db.read(|c| read(c, None)).await
@@ -165,6 +183,7 @@ impl Modules {
 
     /// Looks at a store without adding it: who signs it, and what it offers.
     pub async fn preview_store(&self, url: &str, private: bool) -> Result<Preview, Error> {
+        self.others_may()?;
         let (bytes, sig) = self.fetch_catalog(url, private).await?;
         let key = key_of(&sig).ok_or_else(|| Error::Package("the store's catalogue isn't signed".into()))?;
         let catalog = read_catalog(&bytes, &sig, &[&key]).map_err(said)?;
@@ -174,6 +193,7 @@ impl Modules {
 
     /// Adds a store, once its catalogue could be read and is signed with the key given.
     pub async fn add_store(&self, new: NewStore, by: Actor) -> Result<Store, Error> {
+        self.others_may()?;
         let url = address(&new.url, new.private)?.to_string();
         let (name, key) = (new.name.trim().to_owned(), new.key.trim().to_owned());
         if name.is_empty() || name.chars().count() > 100 {
@@ -208,6 +228,9 @@ impl Modules {
     /// Uses a store, or stops using it. What came from it stays.
     pub async fn set_store(&self, id: &str, enabled: bool, by: Actor) -> Result<Store, Error> {
         let store = self.store(id).await?;
+        if enabled && !store.official() {
+            self.others_may()?;
+        }
         let write = self.0.db.write(move |tx| {
             tx.execute("UPDATE module_stores SET enabled = ?2 WHERE id = ?1", params![store.id, enabled])?;
             note(tx, "", if enabled { "store-on" } else { "store-off" }, None, &by, Some(&store.url))
@@ -307,7 +330,7 @@ impl Modules {
                 None
             }
         };
-        Ok(stores.into_iter().filter(|s| s.enabled).filter_map(read).collect())
+        Ok(stores.into_iter().filter(|s| s.enabled && (s.official() || !self.0.only_official)).filter_map(read).collect())
     }
 
     async fn fetch_catalog(&self, url: &str, private: bool) -> Result<(Vec<u8>, Vec<u8>), Error> {

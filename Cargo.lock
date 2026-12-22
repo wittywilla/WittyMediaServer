@@ -5601,6 +5601,7 @@ dependencies = [
  "wms-net",
  "wms-notify",
  "wms-play",
+ "wms-sandbox",
  "zip",
 ]
 

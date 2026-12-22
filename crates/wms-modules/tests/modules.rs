@@ -23,7 +23,7 @@ use witty_api::{
     },
     module::{Event, JobRun, Person},
 };
-use wms_modules::{Actor, Error, Found, JobRunWhy, Library, Modules, Place, Served, Transcoding, Watcher};
+use wms_modules::{Actor, Error, Found, JobRunWhy, Library, Modules, Place, Served, Transcoding, Watcher, Setup};
 
 /// Not a test: the module. Without the variable it does nothing. Every module of these tests runs it.
 #[tokio::test]
@@ -33,6 +33,10 @@ async fn child() {
     }
     async fn hello(cx: Cx) -> Result<Json<Value>, Problem> {
         Ok(Json(json!(cx.host().hello().await?)))
+    }
+    /// Who the module is told is asking.
+    async fn who(cx: Cx) -> Result<Json<Value>, Problem> {
+        Ok(Json(json!(cx.person().map(|p| (p.id, p.admin)))))
     }
     /// Keeps each event it hears in its store, as `got/<type>/<id>`.
     async fn record(cx: Cx, e: Event) -> Result<(), Problem> {
@@ -52,7 +56,7 @@ async fn child() {
         Err(Problem::mismatch("never told to go"))
     }
     let m = Module::new()
-        .routes(Router::new().route("/hello", get(hello)).route("/admin", post(|| async {})))
+        .routes(Router::new().route("/hello", get(hello)).route("/who", get(who)).route("/admin", post(|| async {})))
         .event("settings.changed", record)
         .event("echo.said", record)
         .event("user.deleted", record)
@@ -113,8 +117,9 @@ fn package(dir: &Path, manifest: &Value, more: &[(&str, Value)]) -> std::path::P
         format!(r#"{{"operationId":"{id}","x-witty-auth":"{auth}","responses":{{"200":{{}}}}}}"#)
     };
     let routes = format!(
-        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/hello":{{"get":{}}},"/admin":{{"post":{}}}}}}}"#,
+        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/hello":{{"get":{}}},"/who":{{"get":{}}},"/admin":{{"post":{}}}}}}}"#,
         op("hello", "user"),
+        op("who", "user"),
         op("admin", "admin")
     );
     let program = format!("bin/{}/main{}", wms_modules::platform(), if cfg!(windows) { ".exe" } else { "" });
@@ -170,7 +175,7 @@ async fn open(dir: &Path) -> (wms_db::Db, Modules) {
     let db = wms_db::Db::open(&data).unwrap();
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
-    let m = Modules::open_running(db.clone(), &data, "0.10.0-alpha", Some(command), launcher()).await.unwrap();
+    let m = Modules::open_with(db.clone(), &data, "0.10.0-alpha", Setup { launcher: launcher(), command: Some(command), ..Setup::default() }).await.unwrap();
     (db, m)
 }
 
@@ -231,6 +236,18 @@ async fn a_module_is_installed_turned_on_and_called() {
     assert_eq!(hello["capabilities"], json!(["library.read"]), "only what was agreed to");
     assert_eq!(call(&m, None, "GET", "/hello").await.0, 401);
     assert_eq!(call(&m, Some(&sam), "POST", "/admin").await.0, 403);
+    // What a browser says about who it is doesn't reach the module.
+    let forged = json!({"person": {"id": 1, "name": "Ada", "admin": true}}).to_string();
+    let forged = base64::Engine::encode(&base64::prelude::BASE64_URL_SAFE_NO_PAD, forged);
+    let r = Request::builder()
+        .uri("/who")
+        .header(witty_api::wire::headers::CONTEXT, forged)
+        .header(witty_api::wire::headers::TOKEN, "a token")
+        .body(Body::empty())
+        .unwrap();
+    let a = m.request("echo", Some(sam.clone()), Some(1), r).await.unwrap();
+    let body = to_bytes(a.into_body(), 1 << 20).await.unwrap();
+    assert_eq!(serde_json::from_slice::<Value>(&body).unwrap(), json!([2, false]));
     assert_eq!(call(&m, Some(&admin), "POST", "/admin").await.0, 200);
     assert_eq!(call(&m, Some(&admin), "GET", "/not/there").await.0, 404);
 

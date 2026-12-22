@@ -183,9 +183,13 @@ async fn start(
     });
     let diag = commands::diag::start(&config, &db, kept).await;
     // Without them the server still runs: Settings says why modules aren't.
-    let launcher = wms_modules::Launcher::here()?;
+    let setup = wms_modules::Setup {
+        launcher: wms_modules::Launcher::here()?,
+        only_official: config.only_official_modules,
+        ..Default::default()
+    };
     let opened =
-        wms_modules::Modules::open_boxed(db.clone(), &config.data_dir, env!("CARGO_PKG_VERSION"), launcher).await;
+        wms_modules::Modules::open_with(db.clone(), &config.data_dir, env!("CARGO_PKG_VERSION"), setup).await;
     let modules = match opened {
         Ok(m) => Some(m),
         Err(error) => {

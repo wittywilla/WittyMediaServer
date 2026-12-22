@@ -27,7 +27,8 @@ const USE: BitFlags<AccessFs> = make_bitflags!(AccessFs::{ ReadFile | ReadDir | 
 const CONNECT: BitFlags<AccessFs> = make_bitflags!(AccessFs::{ ResolveUnix });
 
 /// What every program may read: the system's own files, which any account can.
-const SYSTEM: [&str; 9] = ["/usr", "/lib", "/lib64", "/bin", "/etc", "/proc", "/sys", "/nix/store", "/var/cache/fontconfig"];
+const SYSTEM: [&str; 9] =
+    ["/usr", "/lib", "/lib64", "/bin", "/etc", "/proc", "/sys", "/nix/store", "/var/cache/fontconfig"];
 /// Where the system's programs are.
 const PROGRAMS: [&str; 7] = ["/usr", "/bin", "/sbin", "/lib", "/lib64", "/opt", "/nix/store"];
 /// Devices that are no device.

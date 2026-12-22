@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tempfile::{NamedTempFile, TempDir};
 use witty_hostkit::catalog;
-use wms_modules::{Actor, Error, Modules, NewStore, OFFICIAL, Refusal, Risk, StepState, Store, Wanted};
+use wms_modules::{Actor, Error, Modules, NewStore, OFFICIAL, Refusal, Risk, StepState, Store, Wanted, Setup};
 
 /// The server the modules run on.
 const SERVER: &str = "0.10.0-alpha";
@@ -217,7 +217,7 @@ fn launcher() -> Option<wms_modules::Launcher> {
 async fn open(db: &wms_db::Db, data: &Path, version: &str) -> Modules {
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
-    Modules::open_running(db.clone(), data, version, Some(command), launcher()).await.unwrap()
+    Modules::open_with(db.clone(), data, version, Setup { launcher: launcher(), command: Some(command), ..Setup::default() }).await.unwrap()
 }
 
 impl Server {
@@ -788,4 +788,28 @@ async fn a_package_that_isnt_what_the_catalogue_says_is_refused() {
     let left: Vec<_> = std::fs::read_dir(s.data.path().join("modules")).unwrap().flatten().collect();
     assert!(left.is_empty(), "nothing is left behind: {left:?}");
     s.m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_runs_the_computer_can_keep_others_modules_out() {
+    let s = Server::with(&[made("one", "1.0.0")]).await;
+    s.install_on("one").await;
+    s.m.stop().await;
+
+    let setup = Setup { only_official: true, launcher: launcher(), command: Some(vec!["none".into()]) };
+    let m = Modules::open_with(s.db.clone(), s.data.path(), SERVER, setup).await.unwrap();
+    let refused = |e: Error| assert!(e.to_string().contains("only this project's own modules"), "{e}");
+    // It is still there, for when that changes, and doesn't run.
+    assert_eq!(m.get("one").await.unwrap().state, None);
+    refused(m.set("one", true, vec!["data".into()], &by()).await.unwrap_err());
+    refused(m.add_store(new_store(&s.shop), by()).await.unwrap_err());
+    refused(m.preview_store(&s.shop.url(), true).await.unwrap_err());
+    m.set_store(&s.store, false, by()).await.unwrap();
+    refused(m.set_store(&s.store, true, by()).await.unwrap_err());
+    assert!(m.offers().await.unwrap().is_empty());
+    let file = tempfile::NamedTempFile::new().unwrap();
+    made("two", "1.0.0").pack(file.path(), &s.shop.maker);
+    refused(m.install(file.path(), &by()).await.unwrap_err());
+    refused(m.hold(file).await.unwrap_err());
+    m.stop().await;
 }

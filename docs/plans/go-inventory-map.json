@@ -23,11 +23,36 @@
     "covered-by": "WittyDVD: title ranking on GET and POST /discs/{item}/analysis (crates/wittydvd/src/routes.rs, crates/witty-dvd/src/heuristics.rs) and ReadStats (crates/witty-dvd/src/open.rs) + WittyDVD: analysis_and_choice, crates/wittydvd/src/tests.rs + WittyDVD: bad_sectors_are_padded, crates/witty-dvd/src/open.rs",
     "differs": "the module ranks the disc itself and its page shows the ranking; no helper process is asked"
   },
+  "env JAVA_HOME": {
+    "covered-by": "config key java (WITTY_JAVA) + crates/wms-config/src/tests.rs",
+    "differs": "a module never sees the server's environment: it asks the host for the tools it listed"
+  },
+  "env ProgramFiles(x86)": {
+    "covered-by": "a module gets PATH and the system's own variables from its supervisor (witty-hostkit), and asks the host for the tools it listed + crates/wms-modules/tests/modules.rs::a_module_is_installed_turned_on_and_called",
+    "differs": "Windows' own variable, passed on so that a module could look for programs by itself"
+  },
+  "env WITTYMODULE_DATA": {
+    "covered-by": "WITTY_DATA + crates/wms-modules/tests/manager.rs::data_is_moved_to_a_new_version_and_comes_back_with_the_old_one"
+  },
+  "env WITTYMODULE_WRITE": {
+    "covered-by": "wms_sandbox::Policy::write, made from what was granted + crates/wms-modules/src/boxed.rs::nothing_granted_is_nothing_allowed",
+    "differs": "told to the launcher, never to the module"
+  },
   "env WITTYPLAY_WRITES_LIMITED": {
     "covered-by": "wittyplay-hostsandbox linux::confine restart marker + linux/tests.rs: limits_hold_on_other_threads",
     "differs": "none"
   },
   "env WMS_JAVA": "dropped SET-036",
+  "env WMS_NO_MODULE_FORKS": {
+    "covered-by": "config key only-official-modules (WITTY_ONLY_OFFICIAL_MODULES) + crates/wms-modules/tests/manager.rs::whoever_runs_the_computer_can_keep_others_modules_out"
+  },
+  "env WMS_TEST_CATALOG": {
+    "covered-by": "tests add a store of their own + crates/wms-modules/tests/manager.rs::a_store_is_looked_at_added_and_removed",
+    "differs": "a test's variable: nothing in the server reads one"
+  },
+  "flag wittymediaserver __module-sandbox": {
+    "covered-by": "the same argument (wms_sandbox::FLAG) + crates/wms-sandbox/tests/box.rs"
+  },
   "hostcall cell": {
     "covered-by": "WittyDVD: cell extents placed in the image or folder (crates/witty-dvd/src/player/media.rs) + WittyDVD: image_extents_name_the_image, crates/witty-dvd/src/player/tests.rs",
     "differs": "the player takes the disc from the same process and keeps no wire call for it"
@@ -84,6 +109,20 @@
     "covered-by": "WittyCD: GET /cds/{id}/graphics (crates/wittycd/src/routes.rs) over WittyDisc Disc::read_graphics (crates/witty-disc-image/src/graphics.rs) + WittyDisc: cdg_sidecar, crates/witty-disc-image/src/tests/wittycd.rs",
     "differs": "CD+G packets are read by the module from the image or its .cdg sidecar; the server no longer asks for them."
   },
+  "hostcall lifecycle.install": {
+    "covered-by": "a module sets itself up when its program first starts, with its data folder ready + crates/wms-modules/tests/modules.rs::a_module_is_installed_turned_on_and_called",
+    "differs": "no call of its own"
+  },
+  "hostcall lifecycle.uninstall": {
+    "covered-by": "DELETE /store/installed/{moduleId}: the server stops the module, then keeps or removes its data itself + crates/wms-modules/tests/manager.rs::data_that_was_kept_is_for_its_maker",
+    "differs": "a module isn't asked, so it can't hold it up"
+  },
+  "hostcall lifecycle.upgrade": {
+    "covered-by": "the Module API's data migration, with a copy kept + crates/wms-modules/tests/manager.rs::data_is_moved_to_a_new_version_and_comes_back_with_the_old_one"
+  },
+  "hostcall list": {
+    "covered-by": "route GET /api/v2/fs + crates/wms-http/tests/flows.rs::an_administrator_looks_into_folders"
+  },
   "hostcall menu": {
     "covered-by": "WittyDVD: menu pictures built by Session::art (crates/witty-dvd/src/player/session.rs) + WittyDVD: overlays_and_highlight_pictures, crates/witty-dvd/src/player/tests.rs",
     "differs": "the player takes the disc from the same process and keeps no wire call for it"
@@ -107,6 +146,9 @@
   "hostcall openMenu": {
     "covered-by": "WittyDVD: Nav::open_menu (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall places": {
+    "covered-by": "route GET /api/v2/fs with no path + crates/wms-http/tests/flows.rs::an_administrator_looks_into_folders"
   },
   "hostcall playTitle": {
     "covered-by": "WittyDVD: Nav::play_title, reached by the title and chapter actions (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
@@ -140,6 +182,9 @@
     "covered-by": "WittyDVD: Nav::select_button (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
   },
+  "hostcall service": {
+    "covered-by": "a module's routes over its own socket + crates/wms-modules/tests/modules.rs::a_module_is_installed_turned_on_and_called"
+  },
   "hostcall setAngle": {
     "covered-by": "WittyDVD: Nav::set_angle, reached by the angle action (crates/witty-dvd/src/nav.rs) + WittyDVD: angle_switching_during_playback, crates/witty-dvd/src/player/tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
@@ -151,6 +196,9 @@
   "hostcall setSubs": {
     "covered-by": "WittyDVD: Nav::set_subpicture, reached by the subtitle action (crates/witty-dvd/src/nav.rs) + WittyDVD: player::tests::audio_and_subtitle_choice_switches_streams, crates/witty-dvd/src/player/tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make; DVD's tests land with WittyDVD#46."
+  },
+  "hostcall settings.changed": {
+    "covered-by": "the event settings.changed + crates/wms-modules/tests/modules.rs::a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_jobs"
   },
   "hostcall spu": {
     "covered-by": "WittyDVD: sub-picture frame decoding (crates/witty-dvd/src/spu.rs) + WittyDVD: spu_frames, crates/witty-dvd/src/spu.rs",
@@ -167,6 +215,9 @@
   "hostcall stream": {
     "covered-by": "WittyCD: GET /cds/{id}/audio (crates/wittycd/src/routes.rs, stream.rs), WAV and PCM made from the disc image in-process + WittyCD: wav_answers_byte_ranges, crates/wittycd/src/tests/stream.rs",
     "differs": "The module streams its own audio from the image; the server no longer asks a module process to open a stream."
+  },
+  "hostcall stream.Manager.StopAll": {
+    "covered-by": "Modules::stop ends every stream a module made + crates/wms-modules/tests/modules.rs::a_module_transcodes_a_file_of_its_own_and_ends_it"
   },
   "hostcall subs": {
     "covered-by": "WittyDVD: a cell's sub-pictures (crates/witty-dvd/src/player/pictures.rs) + WittyDVD: real_disc_subtitles, crates/witty-dvd/src/player/tests.rs",
@@ -187,6 +238,9 @@
   "job task-type:guide": {
     "covered-by": "WittyTV tv.guide.ingest feature (ids, put, forget), fed by the guide-source modules + crates/wittytv-guide/src/tests/ingest_test.rs::xmltv_guide",
     "differs": "refreshing a guide is the guide-source module's own task; WittyTV keeps what it puts, and gives up on a stalled one (ingest_test.rs::stalled_guide_is_given_up_on)"
+  },
+  "job task-type:module": {
+    "covered-by": "installing and updating run as tasks (POST /store/modules/{moduleId}/install, /store/update-all) + crates/wms-http/tests/store.rs::a_module_comes_from_a_store_and_goes"
   },
   "job task-type:recording": {
     "covered-by": "WittyTV the DVR's recorder (wittytv-dvr scheduler and the module's record.rs task) + crates/wittytv-dvr/src/tests/run_test.rs::the_scheduler_starts_a_recording_when_its_time_comes"

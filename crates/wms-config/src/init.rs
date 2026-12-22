@@ -38,6 +38,7 @@ pub fn starter(portable: bool) -> String {
      # setup-from-home = false\n\
      # allow-network-paths = false\n\
      # gaming-custom-cores = false\n\
+     # only-official-modules = false\n\
      # stem-separator = \"\"\n\
      # trusted-proxies = \"\"\n\
      # open-browser = true\n"

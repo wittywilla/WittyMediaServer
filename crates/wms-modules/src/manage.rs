@@ -829,6 +829,14 @@ impl Modules {
         self.0.root.join(id).join(version)
     }
 
+    /// Refuses an installed module whose maker isn't allowed here any more.
+    pub(crate) async fn may_stay(&self, id: &str) -> Result<(), Error> {
+        match self.kept(id).await? {
+            Some(k) => self.vouched(id, &k.signed_by).await,
+            None => Ok(()),
+        }
+    }
+
     async fn kept(&self, id: &str) -> Result<Option<Kept>, Error> {
         let id = id.to_owned();
         self.0.db.read(move |c| kept(c, &id)).await
@@ -1270,6 +1278,7 @@ impl Modules {
             Ok((checked, platforms, file))
         };
         let ((m, by), platforms, file) = blocking(work).await?;
+        self.vouched(&m.id, &by).await?;
         if let Some(r) = api_refusal(&m.api)
             .or((!platforms.is_empty() && !platforms.contains(&platform())).then_some(Refusal::NoBuild))
         {
@@ -1363,6 +1372,7 @@ impl Modules {
         let _one = self.0.changing.lock().await;
         let staged = self.stage(file.to_owned(), None, &accepted, None).await?;
         let (id, version) = (&staged.0.manifest.id, &staged.0.manifest.version);
+        self.vouched(id, &staged.0.by).await?;
         if let Some(k) = self.kept(id).await? {
             if k.signed_by != staged.0.by && !accepted.contains(&Risk::Key) {
                 return Err(Error::Package("it's signed by someone else than the one this server has, or had".into()));

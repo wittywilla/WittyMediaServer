@@ -54,7 +54,8 @@ pub(crate) fn policy(m: &Manifest, capabilities: &[String], platform: &str, give
         _ => {
             let ranges = |protocol: &str| {
                 let all = network.into_iter().chain(lan).flat_map(|a| &a.ports);
-                all.filter(|r| r.protocol == protocol).map(|r| (r.from, r.to)).collect()
+                let port = |n: u32| u16::try_from(n).ok();
+                all.filter(|r| r.protocol == protocol).filter_map(|r| Some((port(r.from)?, port(r.to)?))).collect()
             };
             Network::Open { tcp: ranges("tcp"), udp: ranges("udp") }
         }

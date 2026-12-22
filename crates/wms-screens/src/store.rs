@@ -76,11 +76,11 @@ impl Screens {
         let mut heads = core.stored_pages(viewer).await?;
         let mut pages = Vec::new();
         let catalogue = ws::catalogue::catalogue();
-        let shipped = catalogue
-            .stock_pages
-            .iter()
-            .map(|p| (p.id.clone(), p.title.clone(), p.kind.clone()))
-            .chain([(MENU_PAGE.to_owned(), "Menu".to_owned(), String::new())]);
+        let shipped = catalogue.stock_pages.iter().map(|p| (p.id.clone(), p.title.clone(), p.kind.clone())).chain([(
+            MENU_PAGE.to_owned(),
+            "Menu".to_owned(),
+            String::new(),
+        )]);
         for (page, title, kind) in shipped {
             let head = heads.iter().position(|h| h.page == page).map(|i| heads.remove(i));
             let from = match head.as_ref().and_then(|h| h.published) {

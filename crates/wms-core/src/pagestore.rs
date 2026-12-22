@@ -367,7 +367,8 @@ fn revision(c: &Connection, page: &str) -> Result<String, Error> {
 }
 
 fn store_revision(c: &Connection) -> Result<String, Error> {
-    let mut q = c.prepare_cached("SELECT page, ifnull(published, 0), ifnull(draft, 0) FROM page_heads ORDER BY page")?;
+    let mut q =
+        c.prepare_cached("SELECT page, ifnull(published, 0), ifnull(draft, 0) FROM page_heads ORDER BY page")?;
     let rows = q.query_map([], |r| {
         Ok(format!("{}:{}:{};", r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))
     })?;

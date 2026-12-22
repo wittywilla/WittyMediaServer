@@ -2274,8 +2274,8 @@
         "tags": [
           "editor"
         ],
-        "summary": "The pages, and the menu, administrators saved, and which of their versions are in use.",
-        "description": "The menu is the screen called menu. A page that isn't here is drawn as it's built in.",
+        "summary": "Every page there is, built-in ones included, and the menu, with where each comes from and which versions are in use.",
+        "description": "The menu is the screen called menu.",
         "x-witty-auth": "admin",
         "responses": {
           "200": {
@@ -2334,7 +2334,7 @@
           "editor"
         ],
         "summary": "Save a whole page (WittyScreens' Page) or, as menu, the main menu (its Navigation), as the draft or for everyone.",
-        "description": "It is checked with the witty-screens crate first (422 lists what's wrong). Published, it is what every app is sent in place of the built-in page, with each person's arrangement over it, and the draft is dropped; a draft is seen only in a preview. Every save is a new version in the history. Sends the event server when published.",
+        "description": "It is checked with the witty-screens crate first (422 lists what's wrong); a page with a built-in page's ID replaces it and must be of its kind. revision is the one the page was opened at: 409 when it changed since. Published, it is what every app is sent in place of the built-in page, with each person's arrangement over it, and the draft is dropped; a draft is seen only in a preview. Every save is a new version in the history. Sends the event server when published.",
         "x-witty-auth": "admin",
         "x-witty-max-body": 524288,
         "parameters": [
@@ -2407,6 +2407,7 @@
           "editor"
         ],
         "summary": "Show everyone the draft. 404 when there is none.",
+        "description": "409 when the page was published again since the draft was begun, unless overwrite is true. Compare the two with diff first, or drop the draft to keep what's published.",
         "x-witty-auth": "admin",
         "parameters": [
           {
@@ -2415,6 +2416,14 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "overwrite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -2709,7 +2718,8 @@
         "tags": [
           "editor"
         ],
-        "summary": "Import an export. Every page and the menu is checked before any is kept; each is kept as a draft, or published.",
+        "summary": "Import an export. Every page and the menu is checked before any is kept; all are kept as drafts, or published.",
+        "description": "With replace, they take the place of everything stored: revision (the list's) is then needed, 409 when anything changed since, and a page that isn't in the export goes back to the built-in one (published) or loses its draft.",
         "x-witty-auth": "admin",
         "x-witty-max-body": 4194304,
         "requestBody": {
@@ -2729,6 +2739,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ImportedScreens"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/screen-check": {
+      "post": {
+        "operationId": "checkScreens",
+        "tags": [
+          "editor"
+        ],
+        "summary": "Check pages and a menu without keeping anything. The menu may name the pages sent with it.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 4194304,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenCheck"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the checker says. Errors stop a save; warnings don't.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenFindings"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/screen-catalogue": {
+      "get": {
+        "operationId": "getScreenCatalogue",
+        "tags": [
+          "editor"
+        ],
+        "summary": "WittyScreens' catalogue - components, sources, their properties and allowed values, page kinds and lists - for editors.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "responses": {
+          "200": {
+            "description": "The catalogue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
                 }
               }
             }
@@ -8743,7 +8815,8 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "screens"
+          "screens",
+          "revision"
         ],
         "properties": {
           "screens": {
@@ -8751,6 +8824,10 @@
             "items": {
               "$ref": "#/components/schemas/StoredScreenHead"
             }
+          },
+          "revision": {
+            "type": "string",
+            "description": "Changes when any page does; a whole replacement names it."
           }
         }
       },
@@ -8759,12 +8836,24 @@
         "additionalProperties": false,
         "required": [
           "page",
-          "savedAt"
+          "title",
+          "kind",
+          "source"
         ],
         "properties": {
           "page": {
             "type": "string",
             "description": "The page's ID, or menu."
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "The page's kind; empty for the menu."
+          },
+          "source": {
+            "$ref": "#/components/schemas/ScreenSource"
           },
           "published": {
             "type": "integer",
@@ -8782,15 +8871,44 @@
           }
         }
       },
+      "ScreenSource": {
+        "type": "string",
+        "description": "Where the one in use comes from. builtin: it ships with the server. replaced: an administrator's in place of a built-in one. custom: an administrator's own.",
+        "enum": [
+          "builtin",
+          "replaced",
+          "custom"
+        ]
+      },
       "StoredScreen": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "page"
+          "page",
+          "revision",
+          "issues",
+          "draftIssues"
         ],
         "properties": {
           "page": {
             "type": "string"
+          },
+          "revision": {
+            "type": "string",
+            "description": "What a save of it names as made from."
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScreenIssue"
+            },
+            "description": "What the checker says of inUse."
+          },
+          "draftIssues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScreenIssue"
+            }
           },
           "published": {
             "type": "integer",
@@ -8833,6 +8951,11 @@
             "type": "string",
             "maxLength": 200,
             "description": "A word about what changed, for the history."
+          },
+          "revision": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The revision the page was opened at. Left out only for a page never saved."
           }
         }
       },
@@ -8945,6 +9068,71 @@
           },
           "publish": {
             "type": "boolean"
+          },
+          "replace": {
+            "type": "boolean",
+            "description": "Take the place of everything stored."
+          },
+          "revision": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The list's revision; needed with replace."
+          }
+        }
+      },
+      "ScreenCheck": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "pages": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object"
+            }
+          },
+          "menu": {
+            "type": "object"
+          }
+        }
+      },
+      "ScreenIssue": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "severity",
+          "message"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "A JSON Pointer to what's wrong."
+          },
+          "severity": {
+            "type": "string",
+            "description": "error or warning."
+          },
+          "message": {
+            "type": "string"
+          },
+          "fix": {
+            "type": "string"
+          }
+        }
+      },
+      "ScreenFindings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "issues"
+        ],
+        "properties": {
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScreenIssue"
+            }
           }
         }
       },
@@ -10541,7 +10729,8 @@
           "hwEncoders",
           "remoteControl",
           "remoteStreaming",
-          "syncplayCreate"
+          "syncplayCreate",
+          "pagePersonalisation"
         ],
         "properties": {
           "serverName": {
@@ -10600,6 +10789,10 @@
           },
           "syncplayCreate": {
             "$ref": "#/components/schemas/SyncplayCreate"
+          },
+          "pagePersonalisation": {
+            "type": "boolean",
+            "description": "Whether profiles may arrange their pages and menu. Off, everyone sees them as authored."
           }
         }
       },
@@ -10689,6 +10882,9 @@
           },
           "syncplayCreate": {
             "$ref": "#/components/schemas/SyncplayCreate"
+          },
+          "pagePersonalisation": {
+            "type": "boolean"
           }
         }
       },

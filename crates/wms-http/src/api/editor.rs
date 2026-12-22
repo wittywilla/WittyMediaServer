@@ -65,8 +65,7 @@ impl EditorApi for App {
 
     async fn check_screens(&self, caller: Caller, body: ScreenCheck) -> Outcome<ScreenFindings> {
         let pages = body.pages.unwrap_or_default();
-        let found =
-            self.screens.check_pages(caller.viewer()?, pages, body.menu).await.map_err(screen_problem)?;
+        let found = self.screens.check_pages(caller.viewer()?, pages, body.menu).await.map_err(screen_problem)?;
         Ok(ScreenFindings { issues: found.into_iter().map(finding).collect() }.into())
     }
 

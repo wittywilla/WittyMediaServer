@@ -3580,6 +3580,8 @@ impl Validate for MetricsReport {
 pub struct StoredScreenList {
     /// `screens`
     pub screens: Vec<StoredScreenHead>,
+    /// Changes when any page does; a whole replacement names it.
+    pub revision: String,
 }
 
 impl Validate for StoredScreenList {
@@ -3602,6 +3604,12 @@ impl Validate for StoredScreenList {
 pub struct StoredScreenHead {
     /// The page's ID, or menu.
     pub page: String,
+    /// `title`
+    pub title: String,
+    /// The page's kind; empty for the menu.
+    pub kind: String,
+    /// `source`
+    pub source: ScreenSource,
     /// The version in use; left out, the built-in one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub published: Option<i64>,
@@ -3610,12 +3618,54 @@ pub struct StoredScreenHead {
     pub draft: Option<i64>,
     /// When the newest version was saved, in Unix seconds.
     #[serde(rename = "savedAt")]
-    pub saved_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_at: Option<i64>,
 }
 
 impl Validate for StoredScreenHead {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.source;
+        v.validate(&format!("{at}/source"))?;
+
         Ok(())
+    }
+}
+
+/// Where the one in use comes from. builtin: it ships with the server. replaced: an administrator's in place of a built-in one. custom: an administrator's own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ScreenSource {
+    /// `builtin`
+    #[serde(rename = "builtin")]
+    Builtin,
+    /// `replaced`
+    #[serde(rename = "replaced")]
+    Replaced,
+    /// `custom`
+    #[serde(rename = "custom")]
+    Custom,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ScreenSource {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Builtin => "builtin",
+            Self::Replaced => "replaced",
+            Self::Custom => "custom",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ScreenSource {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of builtin, replaced, custom")),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -3625,6 +3675,13 @@ impl Validate for StoredScreenHead {
 pub struct StoredScreen {
     /// `page`
     pub page: String,
+    /// What a save of it names as made from.
+    pub revision: String,
+    /// What the checker says of inUse.
+    pub issues: Vec<ScreenIssue>,
+    /// `draftIssues`
+    #[serde(rename = "draftIssues")]
+    pub draft_issues: Vec<ScreenIssue>,
     /// `published`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub published: Option<i64>,
@@ -3646,7 +3703,23 @@ pub struct StoredScreen {
 }
 
 impl Validate for StoredScreen {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.issues;
+        {
+            let at = &format!("{at}/issues");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.draft_issues;
+        {
+            let at = &format!("{at}/draftIssues");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
         Ok(())
     }
 }
@@ -3662,12 +3735,18 @@ pub struct ScreenSave {
     /// A word about what changed, for the history.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// The revision the page was opened at. Left out only for a page never saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
 }
 
 impl Validate for ScreenSave {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         if let Some(v) = &self.note {
             check::length(v, None, Some(200), &format!("{at}/note"))?;
+        }
+        if let Some(v) = &self.revision {
+            check::length(v, None, Some(64), &format!("{at}/revision"))?;
         }
         Ok(())
     }
@@ -3778,12 +3857,85 @@ pub struct ScreenBundle {
     pub menu: Option<serde_json::Map<String, serde_json::Value>>,
     /// `publish`
     pub publish: bool,
+    /// Take the place of everything stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replace: Option<bool>,
+    /// The list's revision; needed with replace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
 }
 
 impl Validate for ScreenBundle {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.pages;
         check::count(v.len(), None, Some(200), &format!("{at}/pages"))?;
+
+        if let Some(v) = &self.revision {
+            check::length(v, None, Some(64), &format!("{at}/revision"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `ScreenCheck`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenCheck {
+    /// `pages`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pages: Option<Vec<serde_json::Map<String, serde_json::Value>>>,
+    /// `menu`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub menu: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
+impl Validate for ScreenCheck {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.pages {
+            check::count(v.len(), None, Some(200), &format!("{at}/pages"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `ScreenIssue`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenIssue {
+    /// A JSON Pointer to what's wrong.
+    pub path: String,
+    /// error or warning.
+    pub severity: String,
+    /// `message`
+    pub message: String,
+    /// `fix`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<String>,
+}
+
+impl Validate for ScreenIssue {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ScreenFindings`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenFindings {
+    /// `issues`
+    pub issues: Vec<ScreenIssue>,
+}
+
+impl Validate for ScreenFindings {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.issues;
+        {
+            let at = &format!("{at}/issues");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
 
         Ok(())
     }
@@ -5959,6 +6111,9 @@ pub struct Settings {
     /// `syncplayCreate`
     #[serde(rename = "syncplayCreate")]
     pub syncplay_create: SyncplayCreate,
+    /// Whether profiles may arrange their pages and menu. Off, everyone sees them as authored.
+    #[serde(rename = "pagePersonalisation")]
+    pub page_personalisation: bool,
 }
 
 impl Validate for Settings {
@@ -6156,6 +6311,10 @@ pub struct SettingsChange {
     #[serde(rename = "syncplayCreate")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub syncplay_create: Option<SyncplayCreate>,
+    /// `pagePersonalisation`
+    #[serde(rename = "pagePersonalisation")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_personalisation: Option<bool>,
 }
 
 impl Validate for SettingsChange {
@@ -7043,6 +7202,21 @@ pub struct StreamMetricsQuery {
 }
 
 impl Validate for StreamMetricsQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `publishScreenDraft` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PublishScreenDraftQuery {
+    /// `overwrite`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overwrite: Option<bool>,
+}
+
+impl Validate for PublishScreenDraftQuery {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }

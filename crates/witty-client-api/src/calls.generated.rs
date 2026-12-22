@@ -360,7 +360,7 @@ impl<T: Transport> Client<T> {
         with_query(path(&["system", "metrics", "stream"])?, query)
     }
 
-    /// The pages, and the menu, administrators saved, and which of their versions are in use.
+    /// Every page there is, built-in ones included, and the menu, with where each comes from and which versions are in use.
     pub async fn list_stored_screens(&self) -> Result<StoredScreenList, Error> {
         self.send(Method::GET, path(&["admin", "screens"])?, None::<&()>).await
     }
@@ -381,8 +381,12 @@ impl<T: Transport> Client<T> {
     }
 
     /// Show everyone the draft. 404 when there is none.
-    pub async fn publish_screen_draft(&self, page_id: &str) -> Result<SavedVersion, Error> {
-        self.send(Method::POST, path(&["admin", "screens", page_id, "publish"])?, None::<&()>).await
+    pub async fn publish_screen_draft(
+        &self,
+        page_id: &str,
+        query: &PublishScreenDraftQuery,
+    ) -> Result<SavedVersion, Error> {
+        self.send(Method::POST, with_query(path(&["admin", "screens", page_id, "publish"])?, query)?, None::<&()>).await
     }
 
     /// Throw the draft away. It stays in the history.
@@ -425,9 +429,21 @@ impl<T: Transport> Client<T> {
         path(&["admin", "screen-bundle"])
     }
 
-    /// Import an export. Every page and the menu is checked before any is kept; each is kept as a draft, or published.
+    /// Import an export. Every page and the menu is checked before any is kept; all are kept as drafts, or published.
     pub async fn import_screens(&self, body: &ScreenBundle) -> Result<ImportedScreens, Error> {
         self.send(Method::POST, path(&["admin", "screen-bundle"])?, Some(body)).await
+    }
+
+    /// Check pages and a menu without keeping anything. The menu may name the pages sent with it.
+    pub async fn check_screens(&self, body: &ScreenCheck) -> Result<ScreenFindings, Error> {
+        self.send(Method::POST, path(&["admin", "screen-check"])?, Some(body)).await
+    }
+
+    /// WittyScreens' catalogue - components, sources, their properties and allowed values, page kinds and lists - for editors.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_screen_catalogue_path(&self) -> Result<String, Error> {
+        path(&["admin", "screen-catalogue"])
     }
 
     /// The ready-made pages and sections the editor offers, as the catalogue's presets.

@@ -11,7 +11,7 @@
 //! functions as the JSON routes.
 //!
 //! Page ids: `admin/settings` (an index of every screen), `admin/settings/<section>`, `admin/backup`, `admin/logs`,
-//! `admin/health`, `admin/update`, `admin/after-update`, `admin/data`, `admin/connect` and `admin/notifications`.
+//! `admin/health`, `admin/update`, `admin/after-update`, `admin/data`, `admin/tasks`, `admin/connect` and `admin/notifications`.
 //!
 //! The same crate makes the pages for everyone else, about themselves and the profiles they look after ([`PeoplePages`]
 //! and [`People`]): `you/account`, `you/devices`, `you/playing`, `you/notifications`, `profiles/all` and `profiles/<id>`.
@@ -29,6 +29,7 @@ mod parts;
 mod people;
 mod profiles;
 mod settings;
+mod tasks;
 mod update;
 mod values;
 mod you;
@@ -176,6 +177,7 @@ impl Pages for Admin {
                 "update" => Some(update::page(backend, ask).await),
                 "after-update" => Some(after_update::page(backend, ask).await),
                 "data" => Some(data::page(backend, ask).await),
+                "tasks" => Some(tasks::page(backend, ask).await),
                 "connect" => Some(connect::page(backend, ask).await),
                 "notifications" => Some(notifications::page(backend, ask).await),
                 other => settings::page(other),
@@ -208,6 +210,7 @@ impl Source for Admin {
                 k if k.starts_with("server.backup") => backup::items(backend, ask, k, source).await,
                 k if k.starts_with("server.log") => logs::items(backend, ask, k, source).await,
                 k if k.starts_with("server.health") => health::items(backend, ask, k, source).await,
+                k if k.starts_with("server.tasks") => tasks::items(backend, ask, k).await,
                 k if k.starts_with("server.data") => data::items(backend, ask, k).await,
                 k if k.starts_with("server.update") => update::items(backend, ask, k, source).await,
                 k if k.starts_with("server.remote") || k.starts_with("server.p2p") => {

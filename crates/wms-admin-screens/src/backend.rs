@@ -51,6 +51,10 @@ pub enum Read {
     AfterUpdate,
     /// Where the server keeps its data.
     DataLocation,
+    /// What the server is doing by itself, and did lately.
+    Tasks,
+    /// The regular jobs of the modules that are on.
+    ModuleJobs,
     /// Remote access.
     Remote,
     /// Private connections: the settings.

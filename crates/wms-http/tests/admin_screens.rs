@@ -25,7 +25,7 @@ const WEB: &str =
     r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
 
 /// Every page, by its id.
-const PAGES: [&str; 20] = [
+const PAGES: [&str; 21] = [
     "admin/settings",
     "admin/settings/general",
     "admin/settings/people",
@@ -44,6 +44,7 @@ const PAGES: [&str; 20] = [
     "admin/update",
     "admin/after-update",
     "admin/data",
+    "admin/tasks",
     "admin/connect",
     "admin/notifications",
 ];
@@ -575,4 +576,46 @@ async fn the_single_settings_are_saved_from_their_pages() {
     let (status, body) = command(&server, &token, "admin.settings.clearSecret", screen, None, gone).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(owner.get_settings().await.unwrap().secrets_set.is_empty());
+}
+
+#[tokio::test]
+async fn work_in_the_background_is_followed_and_stopped_from_its_page() {
+    let (server, _) = Server::start_admin(true, true).await;
+    let token = owner_token(&server).await;
+    let (_, body) = page(&server, &token, "admin/tasks").await;
+    assert!(body.contains("Nothing is running.") && body.contains("Housekeeping"), "{body}");
+
+    let work = |mut progress: wms_core::Progress| async move {
+        progress.report(Some(40), "Shelf 4 of 10");
+        progress.stopped().await;
+        Err::<String, _>(wms_core::Unfinished::Cancelled)
+    };
+    let task = server.core.start_task("sorting", "Sorting the shelves", work).await.unwrap();
+    let mut body = String::new();
+    for _ in 0..100 {
+        body = page(&server, &token, "admin/tasks").await.1;
+        if body.contains("Shelf 4 of 10") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(body.contains("Sorting the shelves") && body.contains("40%"), "{body}");
+
+    let id = json!({"id": task.id.to_string()});
+    let (status, said) = command(&server, &token, "admin.tasks.cancel", "admin/tasks", None, id.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{said}");
+    for _ in 0..100 {
+        body = page(&server, &token, "admin/tasks").await.1;
+        if body.contains("Cancelled") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(body.contains("Cancelled") && body.contains("Nothing is running."), "{body}");
+    // The button went with the work.
+    let (status, _) = command(&server, &token, "admin.tasks.cancel", "admin/tasks", None, id).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, said) = command(&server, &token, "admin.tasks.housekeeping", "admin/tasks", None, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{said}");
 }

@@ -487,9 +487,9 @@ function startPolling() {
 let installed = false
 
 export function installTVInput() {
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.getGamepads?.().some(Boolean)) startPolling() })
   if (installed) return
   installed = true
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.getGamepads?.().some(Boolean)) startPolling() })
   // A TV app around this page answers Back itself when the page has nothing to close, and asks here.
   document.documentElement.dataset.ownBack = OWN_BACK
   window.addEventListener('keydown', onKey)

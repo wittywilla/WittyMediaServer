@@ -10,7 +10,14 @@ use crate::Error;
 
 /// The core area's steps from an empty database to the newest. A step that has been released never changes: a later
 /// change is a new step. Other areas keep their steps in their own crates (`Db::steps`).
-pub(crate) const STEPS: &[&str] = &[include_str!("../migrations/0001_start.sql")];
+pub(crate) const STEPS: &[&str] = &[
+    include_str!("../migrations/0001_start.sql"),
+    include_str!("../migrations/0002_profiles_tasks.sql"),
+    include_str!("../migrations/0003_pictures.sql"),
+    include_str!("../migrations/0004_two_factor.sql"),
+    include_str!("../migrations/0005_screen_time.sql"),
+    include_str!("../migrations/0006_arrangements.sql"),
+];
 
 /// Runs the steps of one area that the database hasn't had, each in one transaction. With `copy_to`, a copy of the
 /// database is put in that folder's `backups` first, if there's anything to run.

@@ -669,7 +669,7 @@ export interface ModuleSwitch {
   label: string
   /** Whether it is turned off for this account. */
   off: boolean
-  /** Nobody who looks after this account has decided on it yet. It is on until they do. */
+  /** Nobody who looks after this account has decided on it yet. It is as 'off' says until they do. */
   new: boolean
 }
 
@@ -11060,6 +11060,9 @@ export const setLimits = (http: Http, accountId: string, body: Limits, options?:
 
 /** Give an account whose saved limits can't be read a new, strict set, to change from there. */
 export const startLimitsAnew = (http: Http, accountId: string, options?: Options): Promise<Limits> => http.json('POST', `/accounts/${segment(accountId)}/limits/anew`, undefined, options)
+
+/** The parental switches the installed modules bring, as a new Kids profile starts with them, all of them off. */
+export const listNewModuleSwitches = (http: Http, options?: Options): Promise<ModuleSwitches> => http.json('GET', '/module-switches', undefined, options)
 
 /** The parental switches the installed modules bring, as they are for an account you look after. */
 export const getModuleSwitches = (http: Http, accountId: string, options?: Options): Promise<ModuleSwitches> => http.json('GET', `/accounts/${segment(accountId)}/module-switches`, undefined, options)

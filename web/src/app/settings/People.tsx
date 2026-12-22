@@ -8,7 +8,7 @@ import { Field, Input, Select, Switch, Textarea } from '../../ui/Field'
 import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import {
-  createAccount, deleteAccount, getLimits, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, resetTwoFactor, setLimits, updateAccount,
+  createAccount, deleteAccount, getLimits, getScreenTime, giveExtraTime, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, resetTwoFactor, setLimits, updateAccount,
   type Account, type LimitFeature, type Limits, type Picture, type Role,
 } from '../api/client.generated'
 import { useChanges } from '../events'
@@ -19,7 +19,7 @@ import { useMe, useSession } from '../session'
 import { LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
 
-type Doing = { is: 'add' } | { is: 'edit' | 'password' | 'limits'; account: Account }
+type Doing = { is: 'add' } | { is: 'edit' | 'password' | 'limits' | 'time'; account: Account }
 
 // Kids and guests are limited; administrators can't be, and adults have none of their own.
 const limited = (a: Account) => a.role === 'kids' || a.role === 'guest'
@@ -70,6 +70,7 @@ export function People() {
                   {manage && !mine && limited(a) && a.hasPassword && <Button size="sm" onClick={() => void tapOnly(a)} aria-label={t('Take {name}’s password away', { name })}>{t('No password')}</Button>}
                   {admin && !mine && a.twoFactor && a.role !== 'admin' && <Button size="sm" onClick={() => void resetCode(a)} aria-label={t('Turn off {name}’s two-factor sign-in', { name })}>{t('Reset two-factor')}</Button>}
                   {manage && !mine && limited(a) && <Button size="sm" onClick={() => setDoing({ is: 'limits', account: a })} aria-label={t('Limits for {name}', { name })}>{t('Limits')}</Button>}
+                  {manage && !mine && limited(a) && <Button size="sm" onClick={() => setDoing({ is: 'time', account: a })} aria-label={t('Screen time for {name}', { name })}>{t('Screen time')}</Button>}
                   {manage && !mine && <Button size="sm" onClick={() => void remove(a)} aria-label={t('Remove {name}', { name })}>{t('Remove')}</Button>}
                 </Row>
               )
@@ -79,6 +80,7 @@ export function People() {
       {doing?.is === 'add' && <AddDialog close={() => setDoing(null)} done={reload} />}
       {doing?.is === 'edit' && <EditDialog account={doing.account} close={() => setDoing(null)} done={reload} />}
       {doing?.is === 'password' && <PasswordDialog account={doing.account} close={() => setDoing(null)} />}
+      {doing?.is === 'time' && <TimeDialog account={doing.account} close={() => setDoing(null)} />}
       {doing?.is === 'limits' && <LimitsDialog account={doing.account} close={() => setDoing(null)} />}
     </>
   )
@@ -218,6 +220,37 @@ function PasswordDialog({ account, close }: Close & { account: Account }) {
         {f.failure && <div className="error" role="alert">{f.failure}</div>}
         <Actions close={close} busy={f.busy} submit={t('Change password')} />
       </form>
+    </Dialog>
+  )
+}
+
+// ---------------------------------------------------------------- screen time
+
+const spent = (seconds: number) => { const m = Math.round(seconds / 60), h = Math.floor(m / 60); return h ? t('{h} h {m} min', { h, m: m % 60 }) : t('{m} min', { m }) }
+
+// What a kids' or guest account has used of today, and more time for today.
+function TimeDialog({ account, close }: Close & { account: Account }) {
+  const { http } = useSession()
+  const { value, failed, reload } = useReload(() => getScreenTime(http, account.id))
+  const [busy, setBusy] = useState(0)
+  const name = account.displayName || account.name
+  const more = async (minutes: number) => {
+    setBusy(minutes)
+    try { await giveExtraTime(http, account.id, { minutes }); reload(); toast(t('{name} has {n} more minutes today', { name, n: minutes })) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(0) }
+  }
+  return (
+    <Dialog title={t('Screen time for {name}', { name })} size="sm" onClose={close}>
+      {failed && !value ? <LoadFailed what={t('Screen time')} why={why(failed)} retry={reload} /> : !value ? <Spinner /> : <>
+        <dl className="app-facts">
+          <div><dt>{t('Used today')}</dt><dd>{spent(value.usedSeconds)}</dd></div>
+          <div><dt>{t('Allowed today')}</dt><dd>{value.allowanceSeconds === undefined ? t('No limit') : spent(value.allowanceSeconds)}</dd></div>
+          {value.extraSeconds > 0 && <div><dt>{t('Extra time given today')}</dt><dd>{spent(value.extraSeconds)}</dd></div>}
+        </dl>
+        {!value.allowed && value.message && <p role="status">{value.message}</p>}
+        <div className="app-times" role="group" aria-label={t('More time today')}>
+          {[15, 30, 60].map((n) => <Button key={n} busy={busy === n} disabled={!!busy} onClick={() => void more(n)}>{t('{n} more minutes', { n })}</Button>)}
+        </div>
+      </>}
     </Dialog>
   )
 }

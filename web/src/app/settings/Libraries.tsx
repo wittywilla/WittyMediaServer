@@ -37,7 +37,7 @@ export function Libraries() {
       <NotScanned />
       {failed && !libraries ? <LoadFailed what={t('Your libraries')} why={why(failed)} retry={reload} />
         : !libraries ? <Spinner />
-        : libraries.length === 0 ? <EmptyState title={t('No libraries yet')} text={t('Add one to tell the server where your media is.')} />
+        : libraries.length === 0 ? <EmptyState title={t('No libraries yet')} text={t('Add one to tell the server where your media is.')} action={<Button onClick={() => setEditing(null)}>{t('Add your first library')}</Button>} />
         : (
           <Section>
             {libraries.map((l) => (

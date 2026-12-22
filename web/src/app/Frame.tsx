@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { lazy, Suspense, useEffect, useRef, useSyncExternalStore } from 'react'
-import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from '../ui/Toast'
 import { Failed } from './api/http'
 import { useChanges } from './events'
@@ -17,6 +17,9 @@ import { why } from './words'
 const Settings = lazy(() => import('./settings/Settings'))
 const Switch = lazy(() => import('./Switch'))
 const DiscRoute = lazy(() => import('../player/disc/DiscRoute'))
+// The guides.
+const Help = lazy(() => import('./help/Help'))
+const UpdateBanner = lazy(() => import('./UpdateBanner').then((m) => ({ default: m.UpdateBanner })))
 const PlayRoute = lazy(() => import('./player/PlayRoute'))
 // The server's menu around every page; loaded after the app's first paint, so the renderer and the frame stay out of it.
 const ServerFrame = lazy(() => import('./screens/ServerFrame'))
@@ -55,9 +58,13 @@ export default function Frame({ arrived }: { arrived: boolean }) {
     <Suspense fallback={<Spinner />}>
       <ServerFrame>
         <PlayerHost>
+          {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><UpdateBanner /></Suspense>}
           <Suspense fallback={<Spinner />}>
             <Routes>
               <Route path="settings/*" element={<Settings />} />
+              <Route path="legal" element={<Navigate to="/settings/legal" replace />} />
+              <Route path="help" element={<Help />} />
+              <Route path="help/:guide" element={<Help />} />
               <Route path="switch" element={<Switch />} />
               <Route path="sign-out" element={<SignOut out={out} />} />
               <Route path="play/disc/:module/:item" element={<DiscRoute />} />

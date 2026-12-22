@@ -204,6 +204,7 @@ export default function Setup({ onFinish }: { onFinish: () => void }) {
             <div className="su-progress-line">
               <p className="su-progress-words" id="su-where">{t('Step {at} of {of}', { at: at + 1, of: STEPS.length })}<span className="su-where-name"> · {tx(STEPS[at].label)}</span></p>
             </div>
+            <a className="help-inline" href="/help/getting-started" target="_blank" rel="noopener">{t('Getting started guide')}<span className="sr-only"> {t('(opens in a new tab)')}</span></a>
             <Bar value={((at + 1) / STEPS.length) * 100} label={t('How far through setup')} />
           </div>
         </header>

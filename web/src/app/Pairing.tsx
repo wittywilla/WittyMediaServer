@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { date, t } from '../i18n'
 import { Button } from '../ui/Button'
 import { claimPairing, LIMITS, startPairing, type Pairing as Started } from './api/client.generated'
@@ -119,7 +120,7 @@ export default function Pairing({ back }: { back: () => void }) {
           <div className="sa-actions"><Button variant="primary" size="big" onClick={() => void start()}>{t('Get a new code')}</Button></div>
         </>
       )}
-      <div className="sa-links"><button type="button" className="sa-text-btn" onClick={back}>{t('Back to the sign-in page')}</button></div>
+      <div className="sa-links"><button type="button" className="sa-text-btn" onClick={back}>{t('Back to the sign-in page')}</button><Link to="/help" className="sa-text-btn">{t('Help')}</Link><Link to="/legal" className="sa-text-btn">{t('Legal')}</Link></div>
     </StandaloneCard>
   )
 }

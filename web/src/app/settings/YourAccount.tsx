@@ -93,6 +93,12 @@ function Devices({ sessions, failed, reload }: { sessions: Session[] | undefined
       if (s.current) await signOut(); else { await deleteSession(http, s.id); reload(); toast(t('{device} is signed out', { device: s.device })) }
     } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy('') }
   }
+  const others = sessions?.filter((s) => !s.current) ?? []
+  const outOthers = async () => {
+    if (!await ask({ title: t('Sign out everywhere else?'), body: t('Every device but this one is signed out, and has to sign in again.'), confirm: t('Sign them out') })) return
+    setBusy('others')
+    try { for (const s of others) await deleteSession(http, s.id); toast(t('Your other devices are signed out')) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(''); reload() }
+  }
   return (
     <Section title={t('Your devices')} desc={t('Where you are signed in. Sign out any you don’t use or don’t know.')}>
       {failed && !sessions ? <LoadFailed what={t('Your devices')} why={why(failed)} retry={reload} />
@@ -103,6 +109,7 @@ function Devices({ sessions, failed, reload }: { sessions: Session[] | undefined
             <Button size="sm" busy={busy === s.id} onClick={() => void out(s)} aria-label={t('Sign out {device}', { device: s.device })}>{t('Sign out')}</Button>
           </Row>
         ))}
+      {others.length > 0 && <div className="app-pad"><Button size="sm" busy={busy === 'others'} onClick={() => void outOthers()}>{t('Sign out the others')}</Button></div>}
     </Section>
   )
 }

@@ -10,7 +10,7 @@ import { AUTO_THEME, currentThemeId, deviceTheme, loadThemeOverrides, type Theme
 import { normalizedColours, overlay, type Colours } from '../../themeColours'
 import { Button } from '../../ui/Button'
 import { Field, Select } from '../../ui/Field'
-import { Notice } from '../../ui/Surface'
+import { Notice } from '../../ui/Notice'
 import ColourOverrides, { type Look, type Warning } from './ColourOverrides'
 import { Section } from './ui'
 

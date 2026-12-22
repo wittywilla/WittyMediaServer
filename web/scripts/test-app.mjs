@@ -1,0 +1,526 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// The web app as people use it: the real server program (which carries the app inside it), with an empty data folder on
+// a free port of this computer, and a headless, muted browser that presses and types. No media, no outside network.
+// The tests share one server and go in order, as setting a server up does; a parity row names the test that proves it.
+//
+//   npm run build:app && cargo build -p wms-server && node scripts/test-app.mjs [--server <program>] [--only <words>] [--shots <folder>]
+import { spawn } from 'node:child_process'
+import { createHmac } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { launch } from './cdp.mjs'
+
+const args = process.argv.slice(2)
+const option = (name) => { const i = args.indexOf(name); return i < 0 ? undefined : args[i + 1] }
+const exe = process.platform === 'win32' ? '.exe' : ''
+const target = process.env.CARGO_TARGET_DIR || join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'target')
+const program = option('--server') || [join(target, 'debug', 'wittymediaserver' + exe), join(target, 'release', 'wittymediaserver' + exe)].find(existsSync)
+if (!program) { console.error('No server program: cargo build -p wms-server, or --server <program>.'); process.exit(2) }
+
+// Made here for this run, for accounts of a server that is thrown away.
+const word = () => 'pw-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)
+const adminWord = word(), adultWord = word(), kidWord = word()
+let ownWord = adminWord
+
+const freePort = () => new Promise((ok) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)) }) })
+const data = mkdtempSync(join(tmpdir(), 'witty-app-'))
+const port = await freePort()
+if (port === 9797) throw new Error('never the port a real server uses')
+const base = `http://127.0.0.1:${port}`
+let said = ''
+const server = spawn(program, ['--data', data, '--listen', `127.0.0.1:${port}`, '--open-browser=false'], { stdio: ['ignore', 'pipe', 'pipe'] })
+server.stdout.on('data', (d) => { said += d }); server.stderr.on('data', (d) => { said += d })
+const stop = () => { try { server.kill() } catch { /* gone */ } }
+process.once('exit', () => { stop(); try { rmSync(data, { recursive: true, force: true }) } catch { /* held */ } })
+for (let i = 0; ; i++) {
+  if (await fetch(base + '/').then((r) => r.ok, () => false)) break
+  if (i > 150 || server.exitCode !== null) { console.error('The server did not start:\n' + said.slice(-3000)); process.exit(1) }
+  await new Promise((d) => setTimeout(d, 200))
+}
+
+// ---------------------------------------------------------------- a person at the page
+
+// Put in every page: finds things as a person or a screen reader would, by their words, in the dialog on top if there is one.
+const EYES = `window.see = (() => {
+  const shown = (e) => !!e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden'
+  const top = () => [...document.querySelectorAll('[role=dialog], [role=alertdialog]')].filter(shown).pop() || document.body
+  const said = (e) => (e.getAttribute('aria-label') || e.textContent || '').replace(/\\s+/g, ' ').trim()
+  const fits = (s, words) => s === words || s.startsWith(words + ' (required)')
+  return {
+    text: () => (top().innerText || '').replace(/\\s+/g, ' '),
+    has: (words) => (top().innerText || '').replace(/\\s+/g, ' ').includes(words),
+    toast: (words) => document.body.innerText.replace(/\\s+/g, ' ').includes(words),
+    button: (words) => [...top().querySelectorAll('button, a, [role=switch], [role=checkbox]')].filter(shown).find((e) => fits(said(e), words)),
+    buttons: () => [...top().querySelectorAll('button, a, [role=switch], [role=checkbox]')].filter(shown).map(said),
+    field: (words) => [...top().querySelectorAll('input, textarea, select')].filter(shown).find((e) => fits(e.getAttribute('aria-label') || '', words) || [...(e.labels || [])].some((l) => fits(l.textContent.replace(/\\s+/g, ' ').trim(), words))),
+    wrong: () => [...top().querySelectorAll('.ui-field-error, .error')].filter(shown).map((e) => e.textContent.trim()),
+  }
+})()`
+
+const browsers = []
+async function person() {
+  const browser = await launch({ width: 1280, height: 900, args: ['--lang=en'] })
+  browsers.push(browser)
+  const page = await browser.open()
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: EYES })
+  const q = JSON.stringify
+  const me = {
+    page,
+    go: async (path) => { await page.go(base + path) },
+    see: (words, ms) => page.until(`window.see?.has(${q(words)})`, ms, `“${words}”`),
+    gone: (words, ms) => page.until(`!window.see?.has(${q(words)})`, ms, `“${words}” to go`),
+    told: (words, ms) => page.until(`window.see?.toast(${q(words)})`, ms, `the note “${words}”`),
+    has: (words) => page.eval(`window.see.has(${q(words)})`),
+    buttons: () => page.eval('window.see.buttons()'),
+    offers: (words) => page.eval(`!!window.see.button(${q(words)})`),
+    wrong: () => page.eval('window.see.wrong()'),
+    async press(words) {
+      await page.until(`(() => { const b = window.see?.button(${q(words)}); return b && !b.disabled && b.getAttribute('aria-busy') !== 'true' })()`, 15000, `the button “${words}”`)
+      const at = await page.eval(`(() => { const b = window.see.button(${q(words)}); b.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`)
+      for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 })
+    },
+    async type(label, text) {
+      await page.until(`window.see?.field(${q(label)})`, 15000, `the field “${label}”`)
+      await page.eval(`(() => { const f = window.see.field(${q(label)}); f.focus(); f.select?.() })()`)
+      if (text) await page.send('Input.insertText', { text }); else await page.key('Backspace')
+    },
+    async choose(label, value) {
+      await page.until(`window.see?.field(${q(label)})`, 15000, `the choice “${label}”`)
+      await page.eval(`(() => { const f = window.see.field(${q(label)}); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(f, ${q(value)}); f.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+    },
+    field: (label, what) => page.eval(`window.see.field(${q(label)})?.${what}`),
+    enter: () => page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }).then(() => page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })),
+    // The app asks for the password again before anything only its owner should do.
+    async confirm(password) { await me.see('Confirm it’s you'); await me.type('Your password', password); await me.press('Confirm'); await me.gone('Confirm it’s you') },
+  }
+  return me
+}
+
+const same = (is, want, what) => { if (JSON.stringify(is) !== JSON.stringify(want)) throw new Error(`${what}: is ${JSON.stringify(is)}, should be ${JSON.stringify(want)}`) }
+const ok = (yes, what) => { if (!yes) throw new Error(what) }
+
+// The six digits an authenticator app shows (RFC 6238), `later` steps of thirty seconds from now.
+function digits(secret, later = 0) {
+  const bits = [...secret.replace(/\s/g, '')].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('')
+  const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)))
+  const at = Buffer.alloc(8); at.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + later))
+  const h = createHmac('sha1', key).update(at).digest(), o = h[19] & 15
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1000000).padStart(6, '0')
+}
+
+// ---------------------------------------------------------------- the tests, in order
+
+const tests = []
+const test = (name, run) => tests.push({ name, run })
+const a = await person()
+
+test('setup makes the first account, and says what is wrong beside each field', async () => {
+  await a.go('/')
+  await a.press('Get started')
+  await a.press('Create account')
+  await a.see('Type a name to sign in with.')
+  ok((await a.wrong()).some((w) => w.startsWith('Your password needs at least')), 'a short password is not said')
+  await a.type('Name to sign in with', 'alex')
+  await a.type('Password', adminWord)
+  await a.type('Type it again', adminWord + 'x')
+  await a.press('Create account')
+  await a.see('The two passwords are different. Type it again.')
+  await a.type('Type it again', adminWord)
+  await a.press('Create account')
+  await a.see('Add your libraries')
+})
+
+test('setup can be finished with no library, for later', async () => {
+  await a.press('Skip for now')
+  await a.gone('Add your libraries')
+  await a.go('/settings/libraries')
+  await a.see('No libraries yet')
+  await a.press('Add your first library')
+  await a.see('Folders')
+  await a.press('Cancel')
+})
+
+test('a library is added, changed and removed, and removing asks first', async () => {
+  await a.go('/settings/libraries')
+  await a.press('Add a library')
+  await a.press('Add a library')
+  same(await a.wrong(), ['Type a name for this library.', 'Type the full path of at least one folder.'], 'what is wrong')
+  const kinds = await a.field('Kind', 'options.length')
+  ok(kinds >= 16, `only ${kinds} kinds of library`)
+  await a.type('Name', 'Evenings')
+  await a.choose('Kind', 'shows')
+  await a.type('Folders', 'evenings')
+  await a.press('Add a library')
+  await a.see('Each folder needs its full path')
+  await a.type('Folders', data)
+  await a.press('Add a library')
+  await a.see('Evenings TV shows')
+  await a.press('Edit Evenings')
+  same(await a.field('Kind', 'disabled'), true, 'the kind of a library that exists is off')
+  await a.type('Name', 'Late evenings')
+  await a.press('Save')
+  await a.see('Late evenings TV shows')
+  await a.press('Remove Late evenings')
+  await a.see('Its files stay where they are.')
+  await a.press('Cancel')
+  await a.see('Late evenings')
+  await a.press('Remove Late evenings')
+  await a.press('Remove')
+  await a.see('No libraries yet')
+  ok(existsSync(data), 'the folder went with the library')
+})
+
+test('a library’s folder is picked from the server’s own', async () => {
+  await a.go('/settings/libraries')
+  await a.press('Add a library')
+  await a.press('Browse')
+  await a.see('Where to start')
+  same(await a.page.eval(`window.see.button('Choose this folder').disabled`), true, 'nothing is chosen yet, so choosing is off')
+  const first = await a.page.eval(`document.querySelector('.app-picker button').textContent`)
+  await a.press(first)
+  await a.press('Choose this folder')
+  await a.gone('Choose a folder')
+  ok((await a.field('Folders', 'value')).length > 0, 'the folder is not in the form')
+  await a.press('Cancel')
+})
+
+test('people are added, each with what their kind needs', async () => {
+  await a.go('/settings/people')
+  await a.press('Add a profile')
+  await a.press('Add')
+  await a.see('Type a name to sign in with.')
+  await a.type('Name to sign in with', 'robin')
+  await a.press('No password')
+  await a.press('Add')
+  await a.told('robin added')
+  await a.see('robin Kids')
+  await a.see('Tap to sign in')
+  await a.press('Add a profile')
+  await a.type('Name to sign in with', 'sam')
+  await a.choose('What kind of account', 'adult')
+  ok(!await a.offers('No password'), 'an adult can be made with no password')
+  await a.type('Password', 'short')
+  await a.press('Add')
+  ok((await a.wrong()).some((w) => w.startsWith('Your password needs at least')), 'a short password is not said')
+  await a.type('Password', adultWord)
+  await a.press('Add')
+  await a.told('sam added')
+  await a.see('sam Adult')
+})
+
+test('a profile’s name is changed, and nothing about yourself can be removed', async () => {
+  await a.press('Edit robin')
+  same([await a.field('Name to sign in with', 'maxLength'), await a.field('Name people see', 'maxLength')], [40, 60], 'the longest names')
+  await a.type('Name to sign in with', '')
+  await a.press('Save')
+  await a.see('Type a name to sign in with.')
+  await a.type('Name to sign in with', 'robin')
+  await a.type('Name people see', 'Robin R')
+  await a.press('Save')
+  await a.see('Robin R Kids')
+  await a.see('Signs in as robin')
+  const all = await a.buttons()
+  ok(all.includes('Edit alex') && all.includes('Remove Robin R') && all.includes('Limits for Robin R'), `the buttons are ${all.join(', ')}`)
+  ok(!all.includes('Remove alex') && !all.includes('New password for alex') && !all.includes('Limits for sam'), 'something is offered that shouldn’t be')
+})
+
+test('a password is given to someone, and taken away again', async () => {
+  await a.press('New password for Robin R')
+  await a.type('New password', kidWord)
+  await a.type('Type it again', kidWord + '1')
+  await a.press('Change password')
+  await a.see('The two passwords are different.')
+  await a.type('Type it again', kidWord)
+  await a.press('Change password')
+  await a.told('New password saved for Robin R')
+  await a.go('/settings/people')
+  await a.press('Take Robin R’s password away')
+  await a.press('Take it away')
+  await a.told('Robin R signs in with a tap now')
+  await a.see('Tap to sign in')
+})
+
+test('a profile’s limits are saved, or left alone with Cancel', async () => {
+  await a.press('Limits for Robin R')
+  await a.press('Limit by age rating')
+  await a.press('Cancel')
+  await a.gone('Highest age rating')
+  await a.press('Limits for Robin R')
+  await a.see('Limit by age rating')
+  ok(!await a.has('Highest age rating'), 'Cancel kept the limit')
+  await a.press('Limit by age rating')
+  await a.choose('Highest age rating', '9').catch(() => a.page.eval(`(() => { const f = [...document.querySelectorAll('[role=dialog] select')].pop(); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(f, '9'); f.dispatchEvent(new Event('change', { bubbles: true })) })()`))
+  await a.press('Save')
+  await a.told('Limits saved')
+  await a.press('Limits for Robin R')
+  await a.see('Highest age rating')
+  same(await a.page.eval(`document.querySelector('[role=dialog] select').value`), '9', 'the age kept')
+  await a.press('Cancel')
+})
+
+test('a kid’s screen time today is shown, and more is given', async () => {
+  await a.press('Screen time for Robin R')
+  await a.see('Used today')
+  await a.press('30 more minutes')
+  await a.told('Robin R has 30 more minutes today')
+  await a.see('Extra time given today')
+  await a.press('Close')
+})
+
+test('a wrong password says so, and a code or Someone else goes back to the profiles', async () => {
+  await a.go('/sign-out')
+  await a.see('Who’s watching?')
+  ok(await a.offers('Sign in with another account') && await a.offers('Sign in with your phone'), 'the ways to sign in are missing')
+  await a.press('sam')
+  await a.type('Password', 'not-it-at-all')
+  await a.enter()
+  await a.see('That password isn’t right. Try again.')
+  await a.press('Someone else')
+  await a.see('Who’s watching?')
+  await a.press('Sign in with another account')
+  await a.press('Sign in')
+  await a.see('Type a name to sign in with.')
+  await a.type('Name to sign in with', 'sam')
+  await a.type('Password', adultWord)
+  await a.enter()
+  await a.gone('Name to sign in with')
+})
+
+test('an adult sees the kids’ accounts and their own, and not the server’s pages', async () => {
+  await a.go('/settings/people')
+  await a.see('Robin R')
+  ok(!await a.has('alex'), 'an adult sees the administrator')
+  ok(!await a.offers('General') && !await a.offers('Libraries'), 'an adult is offered the server’s settings')
+  await a.press('Add a profile')
+  same(await a.field('What kind of account', 'options.length'), 1, 'the kinds an adult can add')
+  await a.press('Cancel')
+  await a.go('/settings/libraries')
+  await a.page.until(`location.pathname !== '/settings/libraries'`, 15000, 'the page to give way')
+})
+
+test('a kid signs in with a tap, and is offered only their own account', async () => {
+  await a.go('/sign-out')
+  await a.press('Robin R')
+  await a.gone('Who’s watching?')
+  await a.go('/settings/account')
+  await a.see('Ask whoever looks after your account to change your password.')
+  ok(!await a.offers('People') && !await a.offers('General'), 'a kid is offered more than their own account')
+  ok(!await a.has('Approve a device') && !await a.has('Two-factor sign-in'), 'a kid is offered what only an adult has')
+})
+
+test('two-factor sign-in is turned on, asked for, and turned off', async () => {
+  await a.go('/sign-out')
+  await a.press('alex')
+  await a.type('Password', ownWord)
+  await a.press('Sign in')
+  await a.gone('Password')
+  await a.go('/settings/account')
+  await a.press('Turn on')
+  await a.confirm(ownWord)
+  await a.see('Scan this with an authenticator app')
+  const secret = await a.page.eval(`document.querySelector('.app-secret').textContent`)
+  await a.type('Code', '000000')
+  await a.press('Turn on')
+  await a.see('That code isn’t right, or it has been used already.')
+  await a.type('Code', digits(secret))
+  await a.press('Turn on')
+  await a.see('Save these recovery codes')
+  const spare = await a.page.eval(`document.querySelector('.app-codes code').textContent`)
+  await a.press('I’ve saved them')
+  await a.see('recovery codes left')
+  await a.go('/sign-out')
+  await a.press('alex')
+  await a.type('Password', ownWord)
+  await a.press('Sign in')
+  await a.type('Code', '000000')
+  await a.press('Sign in')
+  await a.see('That code isn’t right, or it has been used already.')
+  ok(await a.field('Code', 'isConnected') && await a.offers('Someone else'), 'a wrong code closed the step')
+  await a.type('Code', spare)
+  await a.press('Sign in')
+  await a.gone('Someone else')
+  await a.go('/settings/account')
+  await a.see('recovery codes left')
+  await a.press('Turn off')
+  await a.press('Turn it off')
+  await a.see('Confirm it’s you')
+  await a.type('Your password', ownWord)
+  await a.type('Code', digits(secret, 1))
+  await a.press('Confirm')
+  await a.told('Two-factor sign-in is off')
+  await a.see('Recommended for administrators.')
+})
+
+let b
+test('a device shows a code, and is let in from one that is signed in', async () => {
+  b = await person()
+  await b.go('/')
+  await b.press('Sign in with your phone')
+  await b.see('The code works until')
+  const code = await b.page.eval(`document.querySelector('.app-code [role=img]').getAttribute('aria-label').replace(/^.*: /, '').replace(/ /g, '')`)
+  await a.go('/settings/account')
+  await a.press('Find the device')
+  await a.see('Type the code the device is showing.')
+  await a.type('Code', 'ZZZZZZZZ'.slice(0, code.length))
+  await a.press('Find the device')
+  await a.see('No device is showing that code.')
+  await a.type('Code', code)
+  await a.press('Find the device')
+  await a.see('Is this the device?')
+  await a.press('Approve')
+  await a.told('is signed in.')
+  await b.gone('The code works until', 20000)
+  await b.go('/settings/account')
+  await b.see('Your account')
+})
+
+test('every other device is signed out at once, after asking', async () => {
+  await a.go('/settings/account')
+  await a.press('Sign out the others')
+  await a.see('Sign out everywhere else?')
+  await a.press('Sign them out')
+  await a.told('Your other devices are signed out')
+  await a.page.until(`!window.see.button('Sign out the others')`, 15000, 'the button to go with the last other device')
+  await b.go('/settings/account')
+  await b.see('Who’s watching?')
+})
+
+test('your own password is changed, with the old one asked for', async () => {
+  await a.go('/settings/account')
+  const next = word()
+  await a.type('Current password', 'not-it-at-all')
+  await a.type('New password', next)
+  await a.type('Type it again', next)
+  await a.press('Change password')
+  await a.see('That isn’t your current password. Try again.')
+  await a.type('Current password', ownWord)
+  await a.press('Change password')
+  await a.told('Password changed; other devices are signed out')
+  ownWord = next
+})
+
+test('an administrator is removed only with your own password again', async () => {
+  await a.go('/settings/people')
+  await a.press('Add a profile')
+  await a.type('Name to sign in with', 'jo')
+  await a.choose('What kind of account', 'admin')
+  await a.type('Password', word())
+  await a.press('Add')
+  await a.page.until(`window.see.has('Confirm it’s you') || window.see.toast('jo added')`)
+  if (await a.has('Confirm it’s you')) await a.confirm(ownWord)
+  await a.told('jo added')
+  // Signed in afresh, so that nothing confirmed a moment ago still counts.
+  await a.go('/sign-out')
+  await a.press('alex')
+  await a.type('Password', ownWord)
+  await a.press('Sign in')
+  await a.gone('Password')
+  await a.go('/settings/people')
+  await a.press('Remove jo')
+  await a.press('Remove')
+  await a.confirm(ownWord)
+  await a.told('jo removed')
+  await a.gone('jo Administrator')
+})
+
+test('the settings of the server name what it is', async () => {
+  await a.go('/settings/about')
+  await a.see('Version')
+  ok(/\d+\.\d+/.test(await a.page.eval('window.see.text()')), 'no version is shown')
+})
+
+test('the guides are found, read and searched, signed in or not', async () => {
+  await a.go('/help')
+  await a.see('Everything about this server, built in.')
+  await a.press('Troubleshooting')
+  await a.see('On this page')
+  same(await a.page.eval(`document.querySelector('.help-side-link.active')?.textContent`), 'Troubleshooting', 'the guide marked in the list')
+  const parts = await a.page.eval(`(() => { const d = document.querySelector('.help-toc'); return { open: d.open, n: d.querySelectorAll('a').length } })()`)
+  ok(parts.n >= 3 && parts.open === (parts.n <= 12), `the contents: ${JSON.stringify(parts)}`)
+  await a.page.eval(`document.querySelector('.help-toc a').focus()`)
+  await a.page.key('ArrowDown')
+  ok(await a.page.eval(`document.activeElement === document.querySelectorAll('.help-toc a')[1]`), 'the down arrow didn’t move to the next link')
+  ok(await a.page.eval(`!!document.querySelector('.help-next a')`), 'no next guide')
+  await a.press('All guides')
+  await a.type('Search help', 'password')
+  await a.see('for “password”')
+  ok(await a.page.eval(`document.querySelectorAll('.help-hits mark').length > 0`), 'no match is marked')
+  await a.type('Search help', 'zzqqxx')
+  await a.see('Nothing found for “zzqqxx”.')
+  await a.go('/help/no-such-guide')
+  await a.see('There’s no guide here')
+  const c = await person()
+  await c.go('/')
+  await c.press('Help')
+  await c.see('Back to the sign-in page')
+  await c.press('Accounts and profiles')
+  await c.see('On this page')
+  await c.press('Back to the sign-in page')
+  await c.see('Who’s watching?')
+})
+
+test('the legal page is there for anyone, and in Settings', async () => {
+  await a.go('/legal')
+  await a.page.until(`location.pathname === '/settings/legal'`)
+  await a.see('Last changed')
+  const c = await person()
+  await c.go('/')
+  await c.press('Legal')
+  await c.see('Last changed')
+  ok(await c.page.eval(`document.querySelectorAll('.legal-services li').length > 0`), 'the outside services are missing')
+  await c.press('Back to the sign-in page')
+  await c.see('Who’s watching?')
+})
+
+test('a newer version is said at the top of Home and Settings, until later', async () => {
+  // What GitHub would have told the server: this test reaches nothing outside.
+  const answer = { current: '0.0.1', phase: 'idle', done: 0, total: 0, canApply: true, method: 'docker', page: 'https://example.org', latest: { version: '99.0.0', title: 'Test release', notes: '', url: 'https://example.org/99', prerelease: false, signed: true, size: 1 } }
+  await a.page.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v2/update' }] })
+  a.page.on('Fetch.requestPaused', ({ requestId }) => void a.page.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(answer)).toString('base64') }))
+  await a.go('/settings/about')
+  await a.see('WittyMediaServer 99.0.0 is available')
+  ok(await a.offers('How to update') && await a.offers('What’s new (opens in a new tab)'), 'the banner’s buttons')
+  await a.press('Remind me later')
+  await a.gone('99.0.0 is available')
+  await a.go('/settings/about')
+  await a.see('API version')
+  ok(!await a.has('99.0.0 is available'), 'it came back after Remind me later')
+  await a.page.send('Fetch.disable')
+})
+
+test('an address with nothing at it says so', async () => {
+  await a.go('/settings/no-such-page')
+  await a.see('There’s no page here')
+  ok(await a.offers('Go to Home'), 'no way home')
+})
+
+test('a server that can’t be reached is tried again every five seconds', async () => {
+  await a.page.send('Network.enable')
+  await a.page.send('Network.setBlockedURLs', { urls: ['*/api/*'] })
+  await a.go('/')
+  await a.see('Can’t reach your server.')
+  ok(await a.offers('Try again'), 'no Try again')
+  await a.page.send('Network.setBlockedURLs', { urls: [] })
+  await a.gone('Can’t reach your server.', 9000)
+})
+
+const only = option('--only'), shots = option('--shots')
+let failed = 0
+for (const { name, run } of tests) {
+  if (only && !name.includes(only)) continue
+  try { await run(); console.log(`ok   ${name}`) } catch (e) {
+    failed++
+    console.error(`FAIL ${name}\n     ${e.message.split('\n')[0]}\n     the page says: ${await a.page.eval('window.see.text().slice(0, 600)').catch(() => '?')}`)
+    if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${tests.findIndex((x) => x.name === name)}.png`), await a.page.shot()) }
+  }
+}
+const broke = a.page.logs.filter((l) => l.startsWith('exception'))
+if (broke.length) { failed++; console.error([...new Set(broke)].slice(0, 5).join('\n')) }
+for (const x of browsers) await x.close()
+stop()
+console.log(failed ? `${failed} failed` : `The app did ${tests.length} things people do, on the real server.`)
+process.exit(failed ? 1 : 0)

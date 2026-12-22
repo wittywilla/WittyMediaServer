@@ -11,6 +11,7 @@ import { useMe } from '../session'
 import { useTitle } from '../ui/a11y'
 import { NotFound } from '../ui/parts'
 import { About, General } from './General'
+import { LegalSettings } from '../Legal'
 import { Libraries } from './Libraries'
 import { People } from './People'
 import { Tasks } from './Tasks'
@@ -29,6 +30,7 @@ const PAGES: Page[] = [
   { slug: 'people', group: 'people', title: () => t('People'), icon: <IconUsers />, shown: looksAfter, page: People },
   { slug: 'account', group: 'people', title: () => t('Your account'), icon: <IconPerson />, shown: () => true, page: YourAccount },
   { slug: 'about', group: 'about', title: () => t('About'), icon: <IconInfo />, shown: () => true, page: About },
+  { slug: 'legal', group: 'about', title: () => t('Legal'), icon: <IconInfo />, shown: () => true, page: LegalSettings },
 ]
 
 const groupName = (group: Page['group']) => group === 'server' ? t('Server') : group === 'people' ? t('People') : t('About')

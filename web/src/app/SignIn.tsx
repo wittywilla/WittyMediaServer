@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { t } from '../i18n'
 import { Button } from '../ui/Button'
 import { Field, Input } from '../ui/Field'
@@ -89,7 +90,7 @@ export default function SignIn() {
           profiles={profiles}
           send={(n, { password: p, code: c }) => createSession(http, { name: n, password: p, code: c, device: device() })}
           done={keep}
-          links={<><button type="button" className="sa-text-btn" onClick={() => setOther(true)}>{t('Sign in with another account')}</button>{withPhone}</>}
+          links={<><button type="button" className="sa-text-btn" onClick={() => setOther(true)}>{t('Sign in with another account')}</button>{withPhone}<Link to="/help" className="sa-text-btn">{t('Help')}</Link><Link to="/legal" className="sa-text-btn">{t('Legal')}</Link></>}
         />
       </StandaloneCard>
     )
@@ -111,6 +112,7 @@ export default function SignIn() {
       <div className="sa-links">
         {profiles && <button type="button" className="sa-text-btn" onClick={() => setOther(false)}>{t('Who’s watching?')}</button>}
         {withPhone}
+        <Link to="/help" className="sa-text-btn">{t('Help')}</Link><Link to="/legal" className="sa-text-btn">{t('Legal')}</Link>
       </div>
     </StandaloneCard>
   )

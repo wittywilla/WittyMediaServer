@@ -82,6 +82,12 @@ impl PictureStore {
             .map_err(|e| Error::invalid("picture", e.to_string()))
     }
 
+    /// A copy of a photo turned `turn` degrees clockwise, sized for the ask. `None` when it can't be read, so that
+    /// the picture is sent as it is.
+    pub fn turned(&self, at: &std::path::Path, turn: u32, width: Option<u32>, height: Option<u32>) -> Option<PathBuf> {
+        wms_pictures::turned_copy(at, self.images.dir(), turn, width, height, &self.slots).ok()
+    }
+
     /// A video still for a thumbnail, made the first time it is asked for and kept; a file that keeps failing is
     /// given up (LIB-110, LIB-113, LIB-114).
     pub fn video_still(&self, of: &StillOf<'_>, width: u32, run: &Ffmpeg) -> Result<PathBuf, Error> {

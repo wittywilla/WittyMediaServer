@@ -40,10 +40,12 @@ mod module_describe;
 mod modules;
 mod music_files;
 mod music_links;
+mod neighbours;
 mod next;
 mod options;
 mod originals;
 mod people;
+mod photos;
 mod playing;
 mod progress;
 mod queue;
@@ -104,6 +106,7 @@ pub use history::{History, HistoryQuery, WatchedEntry};
 pub use items::{Item, ItemKind, Page, Query, Size, Sort};
 pub use items::{ItemFile, ItemPicture, ItemSource};
 pub use links::{Attached, Link};
+pub use neighbours::{NeighbourOrder, Place};
 pub use logos::LogoRows;
 pub use matching::{
     EpisodeListing, EpisodeMap, EpisodeRow, FieldRow, MatchApplied, MatchPage, MatchQueue, QueueQuery, QueueRow,

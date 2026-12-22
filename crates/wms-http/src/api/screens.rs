@@ -348,6 +348,13 @@ impl ScreensApi for App {
                 stored = found.map(|f| (f.location, f.embedded));
             }
         }
+        // How far a photo stands turned; also says that this is a photo, whose picture can change at any time.
+        let turn = match person {
+            None if chapter.is_none() && role != "logo" => {
+                self.library.photo_rotation(viewer, item).await.map_err(library_problem)?
+            }
+            _ => None,
+        };
         let file: PathBuf = match stored {
             None if chapter.is_some() => {
                 let n = chapter.unwrap_or(0);
@@ -400,11 +407,19 @@ impl ScreensApi for App {
                 let original = pictures.path_of(&location).ok_or_else(none)?;
                 let store = scan.pictures_handle();
                 let at = original.clone();
-                tokio::task::spawn_blocking(move || sized_copy(&store, &location, at, ask_width, height))
-                    .await
-                    .ok()
-                    .flatten()
-                    .ok_or_else(none)?
+                let quarter = turn.unwrap_or(0);
+                tokio::task::spawn_blocking(move || {
+                    if quarter != 0
+                        && let Some(turned) = store.turned(&at, quarter, ask_width, height)
+                    {
+                        return Some(turned);
+                    }
+                    sized_copy(&store, &location, at, ask_width, height)
+                })
+                .await
+                .ok()
+                .flatten()
+                .ok_or_else(none)?
             }
             // A film or an episode with no picture yet shows a frame of itself, as the first server did.
             None if person.is_none() && matches!(role, "poster" | "backdrop" | "thumbnail") => {
@@ -456,7 +471,7 @@ impl ScreensApi for App {
         // checksum of those (not of the bytes) is enough for a tag, and cheap.
         let tag = {
             let mut sum: u64 = 0xcbf2_9ce4_8422_2325;
-            for b in format!("{picture_id}|{ask_width:?}x{height:?}|{}|{mtime}", bytes.len()).bytes() {
+            for b in format!("{picture_id}|{ask_width:?}x{height:?}|{turn:?}|{}|{mtime}", bytes.len()).bytes() {
                 sum = (sum ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
             }
             format!("\"{sum:016x}\"")
@@ -464,7 +479,9 @@ impl ScreensApi for App {
         let mut headers = HeaderMap::new();
         headers.insert(header::ETAG, HeaderValue::from_str(&tag).map_err(|e| Problem::internal(&e))?);
         // Private: the picture may belong to a title other accounts can't see.
-        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
+        // A photo may be turned at any time, so a kept copy of one is asked about before it is shown.
+        let kept_for = if turn.is_some() { "private, no-cache" } else { "private, max-age=86400" };
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(kept_for));
         headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(policy));
         headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
         let held = caller.if_none_match.as_deref().unwrap_or_default();

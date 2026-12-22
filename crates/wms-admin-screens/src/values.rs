@@ -137,6 +137,7 @@ pub(crate) const SECTIONS: &[Section] = &[
             ("uploads", "Allow uploads", "Adults may add photos from their devices"),
             ("uploadMaxMb", "Largest upload", "In megabytes"),
             ("uploadAccountMb", "Room for each person", "In megabytes. 0 is no limit."),
+            ("allowDeletingFiles", "Allow deleting photos", "Administrators, and adults for what they sent"),
             ("shareLinks", "Allow links", "People without an account may open a link someone made"),
             ("syncplay", "Watch parties", "People may watch together"),
         ],

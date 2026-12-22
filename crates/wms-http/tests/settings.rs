@@ -98,6 +98,7 @@ fn samples() -> Vec<(&'static str, Value, Value)> {
         ("insertSound", json!(false), json!(null)),
         ("moduleUpdateCheck", json!("1"), json!("2")),
         ("moduleAutoInstall", json!(true), json!("1")),
+        ("allowDeletingFiles", json!(true), json!("x")),
         ("uploads", json!(false), json!("x")),
         ("uploadMaxMb", json!(512), json!(0)),
         ("uploadAccountMb", json!(0), json!(1_073_741_825_i64)),

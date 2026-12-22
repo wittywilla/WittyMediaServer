@@ -211,11 +211,11 @@ async fn an_activity_is_shown_while_the_process_that_set_it_runs() {
     // What it was doing when it crashed is kept as failed; what ends with a process that was stopped isn't.
     let crash = Person { name: "crash".into(), ..sam() };
     m.request("tv", Some(crash.clone()), None, hello(crash)).await.unwrap_err();
-    until("the crash", async || house.shown.lock().unwrap().is_empty().then_some(())).await;
+    until("the crash", || async { house.shown.lock().unwrap().is_empty().then_some(()) }).await;
     let failed = std::mem::take(&mut *house.failed.lock().unwrap());
     assert_eq!(failed.len(), 15);
     assert!(failed.iter().any(|(at, why)| at == "tv/a-0" && !why.is_empty()), "{failed:?}");
-    until("it runs again", async || m.request("tv", Some(sam()), None, hello(sam())).await.ok()).await;
+    until("it runs again", || async { m.request("tv", Some(sam()), None, hello(sam())).await.ok() }).await;
     h.put_activity("rec", &doing("Recording")).await.unwrap();
     m.set("tv", false, vec!["jobs".into()]).await.unwrap();
     assert!(house.shown.lock().unwrap().is_empty(), "gone with the process");

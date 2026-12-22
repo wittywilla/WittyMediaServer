@@ -268,3 +268,78 @@ fn the_service_flag_is_only_for_the_service_manager() {
 fn the_service_flag_is_not_in_help() {
     assert!(!text(&run(&["--help"]).stdout).contains("windows-service"));
 }
+
+/// A port nothing answers on just now, and never the server's usual one.
+fn free_port() -> String {
+    loop {
+        let port = std::net::TcpListener::bind("[::]:0").expect("a port").local_addr().expect("address").port();
+        if port > 20000 {
+            return port.to_string();
+        }
+    }
+}
+
+#[test]
+fn config_port_in_data_writes_the_data_folders_file_and_nothing_else() {
+    let dir = tempfile::tempdir().expect("folder");
+    let dir = dir.path();
+    let data = dir.join("service");
+    // The installing account's own file, which must neither be read (it's broken) nor written.
+    let mine = program(dir).args(["config", "init"]).output().expect("runs");
+    assert!(mine.status.success(), "{}", text(&mine.stderr));
+    let shown = program(dir).args(["config", "path"]).output().expect("runs");
+    let shown = text(&shown.stdout);
+    let own = shown.lines().find_map(|l| l.strip_prefix("Config file: ")).expect("its file").to_owned();
+    std::fs::write(&own, "listen = \"nonsense\"\n").expect("write");
+    std::fs::create_dir(&data).expect("folder");
+    std::fs::write(data.join("config.toml"), "# kept\nlog-level = \"debug\"\n").expect("write");
+    let port = free_port();
+    let out =
+        program(dir).args(["--data"]).arg(&data).args(["config", "port", "--in-data", &port]).output().expect("runs");
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert_eq!(
+        std::fs::read_to_string(data.join("config.toml")).expect("read"),
+        format!("listen = \"[::]:{port}\"\n# kept\nlog-level = \"debug\"\n")
+    );
+    assert_eq!(std::fs::read_to_string(&own).expect("read"), "listen = \"nonsense\"\n");
+    assert_eq!(std::fs::read_dir(&data).expect("folder").count(), 1);
+}
+
+#[test]
+fn config_port_in_data_refuses_a_bad_port_and_needs_a_folder() {
+    let dir = tempfile::tempdir().expect("folder");
+    let data = dir.path().join("service");
+    for port in ["0", "25", "70000", "lots"] {
+        let out = program(dir.path())
+            .arg("--data")
+            .arg(&data)
+            .args(["config", "port", "--in-data", port])
+            .output()
+            .expect("runs");
+        assert!(!out.status.success(), "{port}");
+    }
+    assert!(!data.exists());
+    let out = program(dir.path()).args(["config", "port", "--in-data", "8096"]).output().expect("runs");
+    assert!(!out.status.success());
+    assert!(text(&out.stderr).contains("--data"), "{}", text(&out.stderr));
+}
+
+#[cfg(unix)]
+#[test]
+fn config_port_in_data_refuses_a_link() {
+    let dir = tempfile::tempdir().expect("folder");
+    let data = dir.path().join("service");
+    std::fs::create_dir(&data).expect("folder");
+    let outside = dir.path().join("outside");
+    std::fs::write(&outside, "# not ours\n").expect("write");
+    std::os::unix::fs::symlink(&outside, data.join("config.toml")).expect("link");
+    let out = program(dir.path())
+        .arg("--data")
+        .arg(&data)
+        .args(["config", "port", "--in-data", &free_port()])
+        .output()
+        .expect("runs");
+    assert!(!out.status.success());
+    assert!(text(&out.stderr).contains("link"), "{}", text(&out.stderr));
+    assert_eq!(std::fs::read_to_string(&outside).expect("read"), "# not ours\n");
+}

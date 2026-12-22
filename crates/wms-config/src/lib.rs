@@ -32,7 +32,7 @@ pub use location::{
     Choice, DataFrom, FILE_NAME, POINTER_NAME, Pointer, default_data_dir, documents_data_dir, documents_dir,
     install_data_dir, platform_data_dir, pointer_file, read_pointer, search_order, user_config_file, write_pointer,
 };
-pub use port::{PortProblem, check_port, save_port};
+pub use port::{InDataError, PortProblem, check_port, save_port, save_port_in_data};
 pub use prompt::{PromptError, prompt_password, read_line};
 pub use proxies::TrustedProxy;
 pub use started::{MachineClass, Started, StartedBy};
@@ -552,6 +552,12 @@ fn from_folder(base: &Path, path: PathBuf) -> PathBuf {
 fn read_file(path: &Path) -> Result<File, Error> {
     let text = std::fs::read_to_string(path).map_err(|source| Error::Read { path: path.into(), source })?;
     toml::from_str::<File>(&text).map_err(|e| Error::Parse { path: path.into(), message: e.to_string() })
+}
+
+/// The `listen` a config file's text says, when it says one.
+fn listen_in(path: &Path, text: &str) -> Result<Option<String>, Error> {
+    let file = toml::from_str::<File>(text).map_err(|e| Error::Parse { path: path.into(), message: e.to_string() })?;
+    Ok(file.listen.filter(|l| !l.is_empty()))
 }
 
 /// An address and port. `:9797` means every network card.

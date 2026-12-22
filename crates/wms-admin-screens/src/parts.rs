@@ -134,7 +134,11 @@ pub(crate) fn links(id: &str, title: &str, rows: Vec<Link>) -> Section {
     let children = rows
         .into_iter()
         .map(|l| {
-            section(&l.id, "ListItem", json!({"title": l.title, "subtitle": l.subtitle, "to": l.to, "icon": l.icon}))
+            let mut p = json!({"title": l.title, "subtitle": l.subtitle, "to": l.to});
+            if !l.icon.is_empty() {
+                p["icon"] = l.icon.into();
+            }
+            section(&l.id, "ListItem", p)
         })
         .collect();
     let mut p = json!({"headingStyle": "plain"});

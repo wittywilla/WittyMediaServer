@@ -215,13 +215,13 @@ impl Core {
     }
 
     /// Whether this is a child's account that's kept on its device: leaving it takes the parents' PIN.
-    async fn kept(&self, viewer: &Viewer) -> Result<bool, Error> {
+    pub(crate) async fn kept(&self, viewer: &Viewer) -> Result<bool, Error> {
         let kept = !viewer.account.role.is_adult() && viewer.limits.kept_on_device;
         Ok(kept && self.inner.db.read(settings::parents_pin).await?.is_some())
     }
 
     /// Checks the parents' PIN. Wrong tries are counted for the account and the address, like wrong passwords.
-    async fn check_parents_pin(&self, viewer: &Viewer, pin: String, address: IpAddr) -> Result<(), Error> {
+    pub(crate) async fn check_parents_pin(&self, viewer: &Viewer, pin: String, address: IpAddr) -> Result<(), Error> {
         let key = format!("pin:{}", viewer.account.id);
         self.inner.guessing.begin(address, Some(&key))?;
         let stored = self.inner.db.read(settings::parents_pin).await?;

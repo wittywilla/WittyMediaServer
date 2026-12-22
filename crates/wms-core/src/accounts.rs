@@ -169,9 +169,14 @@ impl New {
 /// after kids' accounts, unless the settings say otherwise, or they have limits of their own: they could get around
 /// those in an account they control.
 fn looks_after(c: &Connection, viewer: &Viewer, role: Role) -> Result<bool, Error> {
-    Ok(match viewer.account.role {
+    manages(c, viewer.account.role, &viewer.limits, role)
+}
+
+/// The same, for an account that isn't signed in here: one with `mine` as its role and `limits` as its limits.
+pub(crate) fn manages(c: &Connection, mine: Role, limits: &Limits, role: Role) -> Result<bool, Error> {
+    Ok(match mine {
         Role::Admin => true,
-        Role::Adult => role == Role::Kids && viewer.limits.is_none() && Settings::read(c)?.adults_manage_kids,
+        Role::Adult => role == Role::Kids && limits.is_none() && Settings::read(c)?.adults_manage_kids,
         Role::Kids | Role::Guest => false,
     })
 }
@@ -335,6 +340,7 @@ impl Core {
             }
             let ended = end_sessions(tx, "account_id = ?1", [id])?;
             tx.execute("DELETE FROM accounts WHERE id = ?1", [id])?;
+            crate::prefs::forget(tx, id)?;
             Ok(ended)
         });
         let ended = write.await?;

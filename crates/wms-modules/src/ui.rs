@@ -108,6 +108,8 @@ pub struct Brought {
     pub categories: Vec<String>,
     /// What it adds to titles' pages.
     pub actions: Vec<ItemOffer>,
+    /// What it adds to libraries' pages (`extends.actions` with `on: library`).
+    pub library_actions: Vec<ItemOffer>,
 }
 
 /// A page of what a module's data source answered.
@@ -138,6 +140,11 @@ pub struct Asker {
 
 /// What a module's manifest adds to titles' pages. `commands` gives the command that calls an operation.
 fn item_offers(id: &str, m: &Manifest, commands: &BTreeMap<String, String>) -> Vec<ItemOffer> {
+    offers(id, m, commands, "item")
+}
+
+/// What it adds `on` titles or libraries.
+fn offers(id: &str, m: &Manifest, commands: &BTreeMap<String, String>, on: &str) -> Vec<ItemOffer> {
     let action = |a: &Contribution| {
         let run = &a.run;
         let view = run.view.as_ref().filter(|v| m.views.contains_key(*v));
@@ -165,7 +172,7 @@ fn item_offers(id: &str, m: &Manifest, commands: &BTreeMap<String, String>) -> V
             action,
         })
     };
-    m.extends.actions.iter().filter(|a| a.on == "item").filter_map(offer).collect()
+    m.extends.actions.iter().filter(|a| a.on == on).filter_map(offer).collect()
 }
 
 /// A module's screens files as someone with these parental switches off gets them, with each command that names one of
@@ -234,6 +241,7 @@ impl Modules {
                     screens,
                     views: manifest.views.iter().map(|(name, v)| (name.clone(), v.title.clone())).collect(),
                     actions: item_offers(&id, &manifest, &commands),
+                    library_actions: offers(&id, &manifest, &commands, "library"),
                     categories: manifest.categories,
                     module: id,
                 }
@@ -317,7 +325,9 @@ impl Modules {
             });
             for item in answer.items {
                 if (offset..end).contains(&seen) {
-                    found.items.push(Value::Object(item.into_iter().collect()));
+                    let mut item = Value::Object(item.into_iter().collect());
+                    self.sign_pictures(id, who.session, &mut item);
+                    found.items.push(item);
                 }
                 seen += 1;
             }
@@ -328,6 +338,18 @@ impl Modules {
         }
         found.more = cursor.is_some() || seen > end;
         Ok(found)
+    }
+
+    /// A module's picture of an item that is no library item's is a route of its own, which an `<img>` can't sign in
+    /// to: each gets an address signed for this person's app session.
+    fn sign_pictures(&self, id: &str, session: i64, item: &mut Value) {
+        let Some(images) = item.get_mut("images").and_then(Value::as_object_mut) else { return };
+        for src in images.values_mut() {
+            let route = src.as_str().filter(|s| s.starts_with('/') && !s.starts_with("/api/"));
+            if let Some(signed) = route.and_then(|r| self.sign_picture(id, session, r)) {
+                *src = Value::String(format!("/api/v2/modules/{id}{signed}"));
+            }
+        }
     }
 
     /// Runs a command of a module's, without its `<module>:`, for the person who pressed the button.

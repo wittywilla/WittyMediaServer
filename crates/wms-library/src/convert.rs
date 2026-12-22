@@ -149,7 +149,12 @@ fn beside_item(media: &Path, episode: bool, subtitles: bool) -> Beside {
     let roles: &[(&'static str, Role)] =
         if episode { &[("thumb", Role::Thumb)] } else { &[("poster", Role::Poster), ("backdrop", Role::Backdrop)] };
     for (name, role) in roles {
-        if let Some(p) = folder.find(*role, &base) {
+        let found = match role {
+            Role::Poster => folder.poster(&base),
+            Role::Backdrop => folder.backdrop(&base),
+            Role::Thumb => folder.find(*role, &base),
+        };
+        if let Some(p) = found {
             out.art.push((name, p.to_path_buf()));
         }
     }
@@ -740,8 +745,8 @@ impl Library {
                     }
                 }
                 let folder = FolderPictures::read(&dir);
-                for (role, r) in [("poster", Role::Poster), ("backdrop", Role::Backdrop)] {
-                    if let Some(p) = folder.find(r, "") {
+                for (role, found) in [("poster", folder.poster("")), ("backdrop", folder.backdrop(""))] {
+                    if let Some(p) = found {
                         match take_picture(&mut a, role, p) {
                             Ok(true) => used.push(p.to_path_buf()),
                             Ok(false) => {}
@@ -774,11 +779,7 @@ impl Library {
         for n in self.seasons_of(id).await? {
             let name = if n == 0 { "season-specials".to_owned() } else { format!("season{n:02}") };
             let folder = FolderPictures::read(&dir);
-            let Some(p) = [format!("{name}-poster"), name.clone()]
-                .iter()
-                .find_map(|k| folder.find_exact(k))
-                .map(Path::to_path_buf)
-            else {
+            let Some(p) = folder.poster_named(&[format!("{name}-poster"), name.clone()]).map(Path::to_path_buf) else {
                 continue;
             };
             let t = InfoTarget::Season(id, n);

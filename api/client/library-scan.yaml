@@ -612,7 +612,7 @@ components:
         notReset: { type: array, items: { type: string }, description: Libraries whose kind of details are not looked up this way. }
     HealthSectionId:
       type: string
-      enum: [missing, unmatched, duplicates, names, nfo, artwork, unreadable, endsearly]
+      enum: [missing, unmatched, duplicates, names, nfo, artwork, unreadable, endsearly, modules]
     HealthFixKind:
       type: string
       description: The fixes a row offers.
@@ -631,7 +631,7 @@ components:
       required: [key, target, id, libraryId, title, path, detail, members, fixes]
       properties:
         key: { type: string, description: 'Stable, to set it aside.' }
-        target: { type: string, description: 'item or show.' }
+        target: { type: string, description: 'item, show or library.' }
         id: { type: string }
         libraryId: { type: string }
         title: { type: string }

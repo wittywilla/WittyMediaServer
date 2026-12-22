@@ -180,11 +180,14 @@ pub(crate) fn read(kind: TitleKind, lib: &LibCtx, at: &Where) -> Local {
     let folder = FolderPictures::read(&dir);
     let show_names = kind == TitleKind::Show;
     let base_for = if show_names { "" } else { base.as_str() };
-    if let Some(p) = folder.find(pictures::Role::Poster, base_for) {
+    // An episode's own picture is often a frame of it, which is wide.
+    let shaped = kind != TitleKind::Episode;
+    let poster = if shaped { folder.poster(base_for) } else { folder.find(pictures::Role::Poster, base_for) };
+    if let Some(p) = poster {
         out.art.push(("poster", p.to_path_buf()));
     }
     if kind != TitleKind::Episode
-        && let Some(p) = folder.find(pictures::Role::Backdrop, base_for)
+        && let Some(p) = folder.backdrop(base_for)
     {
         out.art.push(("backdrop", p.to_path_buf()));
     }

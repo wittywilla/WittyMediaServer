@@ -273,6 +273,7 @@ fn track(b: &[u8], index: u32) -> Option<StreamInfo> {
     let (mut kind, mut codec_id, mut private) = (None, None, None::<&[u8]>);
     let (mut language, mut ietf, mut name) = (None::<String>, None::<String>, None::<String>);
     let (mut flag_default, mut forced, mut hearing, mut visual, mut descriptions) = (true, false, false, false, false);
+    let mut commented = false;
     let (mut video, mut audio) = (None::<&[u8]>, None::<&[u8]>);
     for (id, v) in children(b)? {
         match id {
@@ -287,6 +288,7 @@ fn track(b: &[u8], index: u32) -> Option<StreamInfo> {
             0x55AB => hearing = uint(v)? != 0,
             0x55AC => visual = uint(v)? != 0,
             0x55AD => descriptions = uint(v)? != 0,
+            0x55AF => commented = uint(v)? != 0,
             0xE0 => video = Some(v),
             0xE1 => audio = Some(v),
             // Compression or encryption of the data, block additions (Dolby Vision): ffprobe knows.
@@ -310,6 +312,8 @@ fn track(b: &[u8], index: u32) -> Option<StreamInfo> {
         default: flag_default,
         forced,
         accessibility: hearing || visual || descriptions,
+        hearing_impaired: hearing,
+        commentary: commented,
         video: None,
         audio: None,
         filename: None,

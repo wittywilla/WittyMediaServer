@@ -12,7 +12,10 @@ use std::{
 
 use wms_core::{AgeLimit, Core, KindAges, Limits, Role, Viewer};
 use wms_db::Db;
-use wms_library::{Asked, ChangedItem, Entry, ItemChange, Library, LibraryEvent, ListsOf, Marks, ToldSort};
+use wms_library::{
+    Asked, ChangedItem, CollectionKind, CollectionRule, Entry, ItemChange, Library, LibraryEvent, ListsOf, Marks,
+    NewCollection, ToldFacet, ToldSort,
+};
 
 const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 const ORIGIN: wms_core::Origin =
@@ -225,4 +228,96 @@ async fn titles_are_told_by_their_library_and_score_and_in_the_order_asked() {
     assert_eq!(ids(by(ToldSort::Added, true)).await, [1, 2, 3]);
     assert_eq!(ids(by(ToldSort::Year, true)).await, [1, 3, 2], "one without a year comes last");
     assert_eq!(ids(Asked { skip: 1, ..by(ToldSort::Score, false) }).await, [1, 3]);
+}
+
+/// Filtering and counting by what titles have in common, and by what someone liked, never past their limits.
+#[tokio::test]
+async fn a_module_filters_and_counts_only_what_the_person_may_see() {
+    let w = world().await;
+    w.run(
+        "INSERT INTO items (id, library_id, kind, key, title, sort_title, year, genres, tags, extra, content_rating,
+           min_age, added_at, updated_at) VALUES
+           (1, 1, 'movie', 'a', 'A', 'a', 1994, '[\"Drama\"]', '[]', '{\"fields\":{\"shelf.console\":\"snes\"}}', NULL,
+            NULL, 0, 0),
+           (2, 1, 'movie', 'b', 'B', 'b', 1999, '[\"Drama\",\"War\"]', '[]',
+            '{\"fields\":{\"shelf.console\":[\"nes\",\"snes\"]}}', 'R', 17, 0, 0)",
+    )
+    .await;
+    let genre = |v: &str| (ToldFacet::Genre, vec![v.to_owned()]);
+    let console = (ToldFacet::named("shelf.console").unwrap(), vec!["nes".to_owned()]);
+    let titles = async |asked: Asked| -> Vec<String> {
+        w.library.told(Asked { limit: 100, ..asked }).await.unwrap().into_iter().map(|t| t.title).collect()
+    };
+    assert_eq!(titles(Asked { wanted: vec![genre("War")], ..Asked::default() }).await, ["B"]);
+    assert_eq!(titles(Asked { wanted: vec![genre("Drama"), console], ..Asked::default() }).await, ["B"]);
+
+    let by = vec![ToldFacet::Genre, ToldFacet::Decade, ToldFacet::named("shelf.console").unwrap()];
+    let (all, counted) = w.library.told_facets(Asked::default(), by.clone()).await.unwrap();
+    assert_eq!(all, 2);
+    assert_eq!(counted[0], [("Drama".to_owned(), 2), ("War".to_owned(), 1)]);
+    assert_eq!(counted[1], [("1990".to_owned(), 2)]);
+    assert_eq!(counted[2], [("snes".to_owned(), 2), ("nes".to_owned(), 1)]);
+
+    let child = Limits { ages: Some(AgeLimit { age: 12, unrated: false }), ..Limits::default() };
+    let (all, counted) =
+        w.library.told_facets(Asked { limits: Some(child.clone()), ..Asked::default() }, by).await.unwrap();
+    assert!(all < 2 && counted[0].iter().all(|(word, _)| word != "War"), "nothing is counted that they may not see");
+
+    let owner = w.admin.account.id;
+    let mut heard = w.library.events();
+    w.library.set_reaction_of(owner, 2, 1).await.unwrap();
+    w.library.set_reaction_of(owner, 2, 1).await.unwrap();
+    assert_eq!(titles(Asked { reaction: Some((owner, 1)), ..Asked::default() }).await, ["B"]);
+    assert!(titles(Asked { reaction: Some((owner, -1)), ..Asked::default() }).await.is_empty());
+    assert!(titles(Asked { limits: Some(child), reaction: Some((owner, 1)), ..Asked::default() }).await.is_empty());
+    assert_eq!(*heard.try_recv().unwrap(), LibraryEvent::Reaction { item: 2, account: owner, value: 1 });
+    assert!(heard.try_recv().is_err(), "the same again isn't told");
+}
+
+/// A title is in a smart playlist when its rule picks it, and someone else's own playlist is never named.
+#[tokio::test]
+async fn a_smart_playlist_is_among_a_titles_collections() {
+    let w = world().await;
+    w.run(
+        "INSERT INTO items (id, library_id, kind, key, title, sort_title, year, added_at, updated_at) VALUES
+           (1, 1, 'movie', 'a', 'A', 'a', 1994, 0, 0), (2, 1, 'movie', 'b', 'B', 'b', 2005, 0, 0)",
+    )
+    .await;
+    let new = NewCollection {
+        name: "Nineties".into(),
+        description: String::new(),
+        kind: CollectionKind::Smart,
+        rule: Some(CollectionRule { year_from: 1990, year_to: 1999, ..CollectionRule::default() }),
+        shared: false,
+    };
+    w.library.create_collection(&w.admin, new).await.unwrap();
+    let held = w.library.lists_with(vec![1, 2], ListsOf::Server).await.unwrap();
+    assert_eq!(held.get(&1).map(|l| l[0].1.as_str()), Some("Nineties"));
+    assert!(!held.contains_key(&2));
+    let kim = w.core.create_account(&w.admin, "Kim", Role::Kids, None, None).await.unwrap().id;
+    let theirs = ListsOf::Person { account: kim, blocked: BTreeSet::new() };
+    assert!(w.library.lists_with(vec![1, 2], theirs).await.unwrap().is_empty(), "it is the owner's alone");
+}
+
+/// A module that was only asked to describe a title gives it a route, and never takes another's.
+#[tokio::test]
+async fn only_a_module_that_was_asked_gives_a_route_and_never_over_anothers() {
+    let w = world().await;
+    w.run(
+        "INSERT INTO items (id, library_id, kind, key, title, sort_title, added_at, updated_at) VALUES
+           (1, 1, 'movie', 'a', 'A', 'a', 0, 0)",
+    )
+    .await;
+    let set = async |module: &str, route: Option<&str>, owns: bool| {
+        w.library.set_module_route(1, route.map(str::to_owned), module.to_owned(), owns).await.unwrap()
+    };
+    assert!(!set("dvd", Some("/a"), false).await, "nobody asked it");
+    w.library.mark_described(1, "dvd".into()).await.unwrap();
+    w.library.mark_described(1, "bluray".into()).await.unwrap();
+    assert!(set("dvd", Some("/a"), false).await);
+    assert!(!set("bluray", Some("/b"), false).await, "another's route");
+    assert!(!set("bluray", None, false).await, "nor taken away");
+    assert!(set("dvd", Some("/c"), false).await, "its own");
+    assert!(set("holder", Some("/h"), true).await, "who owns the item may");
+    assert!(!set("dvd", None, false).await);
 }

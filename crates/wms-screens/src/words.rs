@@ -121,6 +121,7 @@ pub const COUNTS: [(&str, &str); 4] = [
 pub fn screens_texts() -> Vec<String> {
     let catalogue = ws::catalogue::catalogue();
     let mut all: Vec<String> = BUTTONS.iter().chain(&OTHERS).chain(&MENU).map(|s| (*s).to_owned()).collect();
+    all.extend(crate::builtin::WORDS.iter().map(|s| (*s).to_owned()));
     all.extend(USUAL.iter().flat_map(|(_, _, texts)| *texts).map(|s| (*s).to_owned()));
     for page in &catalogue.stock_pages {
         page_texts(&mut crate::builtin::finished(page.clone()), &mut |s| all.push(s.clone()));

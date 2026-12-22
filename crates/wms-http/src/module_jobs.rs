@@ -50,8 +50,13 @@ pub(crate) async fn start<H: Send + 'static>(
         tokio::select! {
             answer = modules.run_job(&module, &id, why, report) => match answer {
                 Ok(done) => Ok(done.note.filter(|note| !note.is_empty()).unwrap_or_else(|| "Done.".into())),
-                Err(problem) if problem.detail.is_empty() => Err(Unfinished::Failed(problem.title)),
-                Err(problem) => Err(Unfinished::Failed(problem.detail)),
+                Err(problem) => {
+                    let why = if problem.detail.is_empty() { problem.title } else { problem.detail };
+                    Err(match problem.fix.is_empty() {
+                        true => Unfinished::Failed(why),
+                        false => Unfinished::Advised { why, fix: problem.fix.to_string() },
+                    })
+                }
             },
             () = progress.stopped() => Err(Unfinished::Cancelled),
         }

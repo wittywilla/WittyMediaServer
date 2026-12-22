@@ -26,6 +26,7 @@ mod place;
 mod play;
 mod play_tasks;
 mod reach;
+mod renders;
 mod request_id;
 mod scan;
 mod scan_modules;
@@ -107,6 +108,8 @@ pub struct App {
     after_update: Option<wms_modules::AfterUpdate>,
     /// The pages and the menu.
     screens: wms_screens::Screens,
+    /// The pages lately sent, to say what changed since one.
+    renders: Arc<renders::PastRenders>,
     /// What is playing.
     playbacks: Arc<play::Playbacks>,
     /// Who watches the streams modules started.
@@ -335,6 +338,7 @@ impl App {
             modules: None,
             after_update: None,
             screens,
+            renders: Arc::default(),
             lyrics: None,
             midi: Arc::default(),
             karaoke: Arc::default(),
@@ -721,9 +725,15 @@ impl App {
             .method_not_allowed_fallback(async || {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
             });
+        let kit_folder = web_folder.clone();
         let router = Router::new()
             .nest(BASE_PATH, api)
-            .route("/api/kit/{file}", routing::get(pages::kit))
+            .route(
+                "/api/kit/{file}",
+                routing::get(move |name: axum::extract::Path<String>, request: Request| {
+                    pages::kit(kit_folder.clone(), name, request)
+                }),
+            )
             .fallback(move |request: Request| {
                 let folder = web_folder.clone();
                 async move {
@@ -733,6 +743,8 @@ impl App {
                     }
                 }
             })
+            // Inside the gate, so it lets in nobody the gate wouldn't.
+            .layer(middleware::from_fn(any_origin_reads_what_we_are))
             // Inside the answer headers, so a refusal gets them too. The last one here runs first.
             .layer(middleware::from_fn_with_state(gate::Rules::new(remote.clone()), gate::keep))
             .layer(middleware::from_fn_with_state(p2p, trust::device_key))
@@ -925,6 +937,22 @@ fn is_home(headers: &HeaderMap, public_host: &str) -> bool {
         || (!public_host.is_empty() && host.eq_ignore_ascii_case(public_host));
     // A browser says which page asked. It has to be this server's own.
     local && (!headers.contains_key(header::ORIGIN) || own_page(headers).is_some())
+}
+
+/// `GET /server` alone may be read by a page from any origin, so that a web page elsewhere can tell what is at an
+/// address before anyone signs in. Never with credentials.
+async fn any_origin_reads_what_we_are(request: Request, next: Next) -> Response {
+    let ours = request.uri().path().strip_prefix(BASE_PATH) == Some("/server");
+    if !ours || !matches!(*request.method(), Method::GET | Method::OPTIONS) {
+        return next.run(request).await;
+    }
+    let mut response = if request.method() == Method::OPTIONS {
+        (StatusCode::NO_CONTENT, [(header::ACCESS_CONTROL_ALLOW_METHODS, "GET, OPTIONS")]).into_response()
+    } else {
+        next.run(request).await
+    };
+    response.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    response
 }
 
 /// Headers that go on every answer.

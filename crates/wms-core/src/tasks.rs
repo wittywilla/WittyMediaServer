@@ -100,6 +100,10 @@ pub struct Task {
     pub can_pause: bool,
     /// Whether it ended unfinished and can be done again.
     pub can_retry: bool,
+    /// Whether it's going on here and can be asked to stop.
+    pub can_cancel: bool,
+    /// What to do about it, when it failed and what failed knows.
+    pub fix: Option<String>,
 }
 
 /// Which finished tasks to list.
@@ -195,6 +199,11 @@ impl TaskSpec {
 }
 
 impl Task {
+    /// Whether it is held now and can be let go on.
+    pub fn can_resume(&self) -> bool {
+        self.can_pause && self.state == TaskState::Paused
+    }
+
     /// Whether a viewer may see it: an administrator any; anyone else what is not for administrators only, of what is
     /// private only their own, and of a library only what their limits let them see.
     pub fn is_for(&self, viewer: &Viewer) -> bool {
@@ -212,6 +221,8 @@ impl Task {
             self.by = self.by.filter(|by| *by == viewer.account.id);
             self.can_pause = false;
             self.can_retry = false;
+            self.can_cancel = false;
+            self.fix = self.fix.filter(|_| self.private);
         }
         self
     }
@@ -224,6 +235,13 @@ pub enum Unfinished {
     Cancelled,
     /// It failed, for this reason, in words fit to show.
     Failed(String),
+    /// It failed, for this reason, and this is what to do about it; both in words fit to show.
+    Advised {
+        /// Why it failed.
+        why: String,
+        /// What to do about it.
+        fix: String,
+    },
     /// The server is stopping, and this says what becomes of it.
     Interrupted(String),
 }
@@ -283,10 +301,18 @@ pub(crate) struct Tasks {
 
 /// Work that isn't the core's own, which it only shows. Its records aren't kept, so they are numbered below 0, where
 /// no kept task is.
-#[derive(Debug, Default)]
+#[derive(Default)]
 struct Shown {
     last: i64,
     all: HashMap<String, (Task, Instant)>,
+    /// What stops those someone may stop, by kind.
+    cancels: HashMap<String, Arc<dyn Fn() + Send + Sync>>,
+}
+
+impl std::fmt::Debug for Shown {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Shown").field("all", &self.all).finish_non_exhaustive()
+    }
 }
 
 /// Work that isn't the core's own, as it's shown among the tasks.
@@ -461,10 +487,12 @@ fn read(row: &Row<'_>) -> wms_db::rusqlite::Result<Task> {
         can_pause: false,
         can_retry: again && state.is_over() && state != TaskState::Done,
         private: row.get::<_, i64>(15)? != 0,
+        can_cancel: state == TaskState::Running,
+        fix: row.get(16)?,
     })
 }
 
-const COLUMNS: &str = "id, kind, title, state, detail, started_at, ended_at, done, total, unit, by_account, library_id, library_name, admin_only, again IS NOT NULL, private";
+const COLUMNS: &str = "id, kind, title, state, detail, started_at, ended_at, done, total, unit, by_account, library_id, library_name, admin_only, again IS NOT NULL, private, fix";
 
 /// Marks what an earlier run left unfinished, and forgets what is only shown while it runs.
 pub(crate) fn tidy(c: &wms_db::rusqlite::Connection) -> Result<(), Error> {
@@ -578,10 +606,15 @@ impl Core {
 
     async fn end_task(&self, slot: Slot, id: i64, outcome: Result<String, Unfinished>) {
         let kind = slot.0.clone();
+        let mut fix = None;
         let (state, detail) = match outcome {
             Ok(did) => (TaskState::Done, Some(did)),
             Err(Unfinished::Cancelled) => (TaskState::Cancelled, None),
             Err(Unfinished::Failed(why)) => (TaskState::Failed, Some(why)),
+            Err(Unfinished::Advised { why, fix: what }) => {
+                fix = Some(what);
+                (TaskState::Failed, Some(why))
+            }
             Err(Unfinished::Interrupted(why)) => (TaskState::Interrupted, Some(why)),
         };
         // First, so whoever sees it ended can start another at once.
@@ -595,8 +628,8 @@ impl Core {
             .and_then(|r| r.task.as_ref())
             .map_or((None, None, None), |t| (t.done, t.total, t.unit.clone()));
         let write = self.inner.db.write(move |tx| {
-            let sql = "UPDATE tasks SET state = ?1, detail = ?2, ended_at = ?3, done = ?5, total = ?6, unit = ?7 WHERE id = ?4";
-            tx.execute(sql, params![state.word(), detail, now(), id, counted.0, counted.1, counted.2])?;
+            let sql = "UPDATE tasks SET state = ?1, detail = ?2, ended_at = ?3, done = ?5, total = ?6, unit = ?7, fix = ?8 WHERE id = ?4";
+            tx.execute(sql, params![state.word(), detail, now(), id, counted.0, counted.1, counted.2, fix])?;
             // Read before it is trimmed away.
             let ended = tx.query_row(&format!("SELECT {COLUMNS} FROM tasks WHERE id = ?1"), [id], read)?;
             if forget {
@@ -651,20 +684,54 @@ impl Core {
                         private: false,
                         can_pause: false,
                         can_retry: false,
+                        can_cancel: false,
+                        fix: None,
                     };
                     shown.all.insert(kind.to_owned(), (task.clone(), Instant::now()));
                     Some(task)
                 }
-                (None, _) => shown.all.remove(kind).map(|(task, _)| Task {
-                    state: TaskState::Done,
-                    ended_at: Some(now()),
-                    ..task
-                }),
+                (None, _) => {
+                    shown.cancels.remove(kind);
+                    let done =
+                        |(task, _): (Task, Instant)| Task { state: TaskState::Done, ended_at: Some(now()), ..task };
+                    shown.all.remove(kind).map(done)
+                }
             }
         };
         if let Some(task) = news {
             self.tell(Change::Task(Box::new(task)));
         }
+    }
+
+    /// Says what stops some work that is shown, when someone may stop it: `cancel` passes the word on to whatever does
+    /// it, which says itself how the work ended.
+    pub fn shown_task_cancel(&self, kind: &str, cancel: Option<Arc<dyn Fn() + Send + Sync>>) {
+        let mut shown = self.inner.tasks.shown();
+        match cancel.filter(|_| shown.all.contains_key(kind)) {
+            Some(cancel) => shown.cancels.insert(kind.to_owned(), cancel),
+            None => shown.cancels.remove(kind),
+        };
+    }
+
+    /// Ends work that is shown, and keeps how it ended with the line that says so.
+    pub async fn shown_task_ended(&self, kind: &str, state: TaskState, detail: Option<String>) -> Result<(), Error> {
+        let task = {
+            let mut shown = self.inner.tasks.shown();
+            shown.cancels.remove(kind);
+            shown.all.remove(kind)
+        };
+        let Some((task, _)) = task else { return Ok(()) };
+        let detail = detail.or_else(|| task.detail.clone());
+        let ended = Task { state, detail, ended_at: Some(now()), ..task };
+        self.tell(Change::Task(Box::new(ended.clone())));
+        let write = self.inner.db.write(move |tx| {
+            let sql = "INSERT INTO tasks (kind, title, state, detail, started_at, ended_at, admin_only)
+                       VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1)";
+            let word = ended.state.word();
+            tx.execute(sql, params![ended.kind, ended.title, word, ended.detail, ended.started_at, ended.ended_at])?;
+            trim(tx)
+        });
+        write.await
     }
 
     /// Ends work that is shown, which broke off: unlike what ended well, it's kept, with why, so that someone can find
@@ -820,7 +887,16 @@ impl Core {
     pub async fn cancel_task(&self, viewer: &Viewer, id: i64) -> Result<(), Error> {
         self.find_task(id).await?;
         if id < 0 {
-            return Err(Error::Conflict("The server only shows this. Whatever does it has to stop it."));
+            let cancel = {
+                let shown = self.inner.tasks.shown();
+                let kind = shown.all.iter().find(|(_, (t, _))| t.id == id).map(|(k, _)| k);
+                kind.and_then(|k| shown.cancels.get(k)).cloned()
+            };
+            let Some(cancel) = cancel else {
+                return Err(Error::Conflict("The server only shows this. Whatever does it has to stop it."));
+            };
+            cancel();
+            return Ok(());
         }
         let asked = self.inner.tasks.with(|running| {
             let running = running.values().find(|r| r.task.as_ref().is_some_and(|t| t.id == id));
@@ -955,6 +1031,8 @@ impl Task {
             admin_only: true,
             can_pause: false,
             can_retry: false,
+            can_cancel: false,
+            fix: None,
             private: false,
         }
     }
@@ -1423,5 +1501,15 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         panic!("it stayed in the history");
+    }
+
+    #[tokio::test]
+    async fn a_failure_keeps_its_advice_and_only_what_goes_on_can_be_stopped() {
+        let (_folder, core) = core().await;
+        let fail = |_| async { Err(Unfinished::Advised { why: "No room.".into(), fix: "Make room.".into() }) };
+        let task = core.start_task(TaskSpec::new("advised", "Advised"), fail).await.expect("started");
+        assert!(task.can_cancel && !task.can_resume());
+        let done = ended(&core, task.id).await;
+        assert_eq!((done.fix.as_deref(), done.can_cancel, done.can_resume()), (Some("Make room."), false, false));
     }
 }

@@ -115,7 +115,7 @@ Fixed
 1. Open an issue first, or find the one for your change.
 2. Fork the repository on GitHub and clone your fork.
 3. Create a branch: `git checkout -b fix-menu-highlight`.
-4. Commit with a clear message, push, and open a pull request against `master`, or against the release branch while one is open, such as `v0.9.0-alpha`. Say `Closes #<issue>` in it.
+4. Commit with a clear message, push, and open a pull request against `testing`. Say `Closes #<issue>` in it.
 5. CI runs the checks above. A pull request is merged with a merge commit titled `Merge #<number>: <title>`.
 
 New to Git and GitHub? [Publishing changes](docs/PUBLISHING.md) walks through it.

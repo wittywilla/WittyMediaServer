@@ -615,7 +615,14 @@ components:
         subtitleTracks: { type: array, items: { $ref: '#/components/schemas/Track' } }
         chapters: { type: array, items: { $ref: '#/components/schemas/PlaybackChapter' } }
         source: { $ref: '#/components/schemas/PlaybackSource' }
+        ladder: { type: array, items: { $ref: '#/components/schemas/PlaybackRung' }, description: 'The conversions this viewer could ask for with quality (h720-b4000), largest first: none with more lines than the file itself has, held to what the viewer may be sent. Left out when nothing can be converted.' }
         maxSpeedPercent: { type: integer, format: int32, description: 'The fastest this may be played, in hundredths of the usual speed. Offer no faster one.' }
+    PlaybackRung:
+      type: object
+      required: [height, bitrateKbps]
+      properties:
+        height: { type: integer, format: int32, description: 'Lines, of a 16:9 picture: a wider one comes out shorter.' }
+        bitrateKbps: { type: integer, format: int32, description: 'Picture and sound together, at most.' }
     PlaybackSource:
       type: object
       description: >-
@@ -797,7 +804,7 @@ components:
         detail: { type: string, description: 'The same in plain words, fit to show.' }
     Track:
       type: object
-      required: [index, codec, default, forced]
+      required: [index, codec, default, forced, sdh, commentary]
       properties:
         index: { type: integer, format: int32 }
         codec: { type: string }
@@ -806,4 +813,6 @@ components:
         channels: { type: integer, format: int32 }
         default: { type: boolean }
         forced: { type: boolean }
+        sdh: { type: boolean, description: 'For the hard of hearing: marked so in the file, or its title says SDH or CC.' }
+        commentary: { type: boolean, description: 'A commentary: marked so in the file, or its title says so.' }
         url: { type: string, format: password, description: 'For subtitles the device draws itself when they aren''t inside the stream. The same rules as the playback''s url.' }

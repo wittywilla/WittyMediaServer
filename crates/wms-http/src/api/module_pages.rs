@@ -14,7 +14,7 @@ use wms_core::{Core, Limits, MediaKind, StepOutcome, Viewer, ratings::age_for};
 use wms_modules::{Asker, ModuleCommand, Modules, Want};
 use wms_screens::{
     Ask, BoxFuture, Brought, Item, ItemOffer, SetupStep, Sheet, SheetPage, SourceError, SourceRequest, SourceResult,
-    kept_from_module,
+    kept_from_channels, kept_from_module,
 };
 
 use crate::{
@@ -52,6 +52,7 @@ impl wms_screens::Modules for ModulePages {
             views: b.views,
             categories: b.categories,
             actions: b.actions.into_iter().map(offer).collect(),
+            library_actions: b.library_actions.into_iter().map(offer).collect(),
         };
         self.0.brought(off).into_iter().map(one).collect()
     }
@@ -65,7 +66,9 @@ impl wms_screens::Modules for ModulePages {
     ) -> BoxFuture<'a, Result<SourceResult, SourceError>> {
         Box::pin(async move {
             // A section of a module this person is kept from, on another page, stays empty.
-            if self.0.categories(module).is_some_and(|c| kept_from_module(&ask.viewer, &c)) {
+            if kept_from_channels(&ask.viewer, module)
+                || self.0.categories(module).is_some_and(|c| kept_from_module(&ask.viewer, &c))
+            {
                 return Ok(SourceResult::default());
             }
             // What the page's source asks for, and the filters it follows. Its own values come first.
@@ -135,9 +138,11 @@ impl wms_screens::Modules for ModulePages {
 impl wms_screens::Settings for ModulePages {
     fn named(&self, ask: &Ask) -> Vec<(String, String)> {
         let all = self.0.named().into_iter();
-        all.filter(|(_, _, categories)| !kept_from_module(&ask.viewer, categories))
-            .map(|(id, name, _)| (id, name))
-            .collect()
+        all.filter(|(id, _, categories)| {
+            !kept_from_channels(&ask.viewer, id) && !kept_from_module(&ask.viewer, categories)
+        })
+        .map(|(id, name, _)| (id, name))
+        .collect()
     }
 
     fn sheet<'a>(&'a self, ask: &'a Ask, module: &'a str, own: bool) -> BoxFuture<'a, Result<Sheet, String>> {
@@ -170,7 +175,10 @@ fn media_kind(kind: &str) -> Option<MediaKind> {
 /// have asked the host what they allow; this holds for one that didn't.
 fn may_see(limits: &Limits, item: &Item, country: Option<&str>) -> bool {
     let genres: Vec<&str> = item.genres.iter().map(String::as_str).collect();
+    // A channel that says what is on it is rated is held to what a show of that rating is.
+    let rated = item.kind == "channel" && !item.content_rating.is_empty();
     media_kind(&item.kind)
+        .or_else(|| rated.then(|| MediaKind::of("show")))
         .is_none_or(|kind| limits.allows_outside(kind, age_for(&item.content_rating, country), &genres))
 }
 
@@ -190,6 +198,9 @@ impl App {
     /// The modules, to answer this person about one of them. A module they are kept from isn't there.
     pub(super) fn modules_for(&self, viewer: &Viewer, module: &str) -> Result<&Modules, Problem> {
         let modules = self.running_modules()?;
+        if kept_from_channels(viewer, module) {
+            return Err(Problem::not_found());
+        }
         match modules.categories(module) {
             Some(c) if kept_from_module(viewer, &c) => Err(Problem::not_found()),
             _ => Ok(modules),
@@ -318,7 +329,17 @@ fn field<'a>(why: &'a str, names: &[String]) -> Option<(String, &'a str)> {
 
 #[cfg(test)]
 mod tests {
-    use super::field;
+    use super::{Item, Limits, field, may_see};
+
+    #[test]
+    fn a_child_sees_no_channel_rated_over_their_age() {
+        let ages = Some(wms_core::AgeLimit { age: 7, unrated: true });
+        let limits = Limits { ages, ..Limits::default() };
+        let channel = |rating: &str| Item { kind: "channel".into(), content_rating: rating.into(), ..Item::default() };
+        assert!(may_see(&limits, &channel(""), Some("US")));
+        assert!(may_see(&limits, &channel("TV-Y"), Some("US")));
+        assert!(!may_see(&limits, &channel("TV-MA"), Some("US")));
+    }
 
     #[test]
     fn a_refused_value_is_told_at_its_field() {

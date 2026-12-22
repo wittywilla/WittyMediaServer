@@ -55,15 +55,8 @@ pub(super) fn sized_copy(
 
 impl ScreensApi for App {
     async fn render_screen(&self, caller: Caller, screen_id: String, body: ScreenRequest) -> Outcome<Response> {
-        let ask = ask(&caller, body)?;
-        let (holder, asked) = (Holder::of(&ask.viewer), ask.params.values().cloned().collect::<Vec<_>>());
-        let mut page = self.screens.page(ask, &screen_id).await.map_err(screen_problem)?;
-        if self.sign_outside(holder, &mut page.json, &asked) {
-            // Signed addresses are for this sign-in and its limits, and end with the server's run: so does the tag.
-            let tag = page.etag.trim_end_matches('"');
-            let quote = if tag.len() < page.etag.len() { "\"" } else { "" };
-            page.etag = format!("{tag}.{}{quote}", self.signed.mark(holder));
-        }
+        let page = self.page_for(&caller, &screen_id, body).await?;
+        self.renders.keep(caller.viewer()?.account.id, &page.etag, &page.json);
         Ok(answer(&caller, page).into())
     }
 
@@ -108,7 +101,11 @@ impl ScreensApi for App {
     }
 
     async fn get_menu_personal(&self, caller: Caller, query: GetMenuPersonalQuery) -> Outcome<Response> {
-        self.arrangement(&caller, MENU_PAGE, query.r#for, query.form_factor).await
+        let viewer = caller.viewer()?;
+        let (of, on) = (whose(query.r#for), device(query.form_factor));
+        let kept = self.core.arrangement(viewer, MENU_PAGE, of, on).await.map_err(problem)?;
+        let json = self.with_menu_extras(viewer, of, on, kept.unwrap_or_else(|| "{}".into())).await?;
+        Ok(([(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))], json).into_response().into())
     }
 
     async fn save_menu_personal(
@@ -119,16 +116,18 @@ impl ScreensApi for App {
     ) -> Outcome<()> {
         let viewer = caller.viewer()?;
         let device = device(query.form_factor);
-        self.screens
-            .arrange(viewer, MENU_PAGE, whose(query.r#for), device, body.personal)
-            .await
-            .map_err(screen_problem)?;
+        let mut personal = body.personal;
+        let extras = super::menu_extras::take(&mut personal)?;
+        self.screens.arrange(viewer, MENU_PAGE, whose(query.r#for), device, personal).await.map_err(screen_problem)?;
+        self.keep_menu_extras(viewer, whose(query.r#for), device, extras).await?;
         Ok(().into())
     }
 
     async fn reset_menu_personal(&self, caller: Caller, query: ResetMenuPersonalQuery) -> Outcome<()> {
         let device = device(query.form_factor);
-        self.core.put_back(caller.viewer()?, MENU_PAGE, whose(query.r#for), device).await.map_err(problem)?;
+        let viewer = caller.viewer()?;
+        self.core.put_back(viewer, MENU_PAGE, whose(query.r#for), device).await.map_err(problem)?;
+        self.keep_menu_extras(viewer, whose(query.r#for), device, Default::default()).await?;
         Ok(().into())
     }
 
@@ -348,6 +347,13 @@ impl ScreensApi for App {
                 stored = found.map(|f| (f.location, f.embedded));
             }
         }
+        // How far a photo stands turned; also says that this is a photo, whose picture can change at any time.
+        let turn = match person {
+            None if chapter.is_none() && role != "logo" => {
+                self.library.photo_rotation(viewer, item).await.map_err(library_problem)?
+            }
+            _ => None,
+        };
         let file: PathBuf = match stored {
             None if chapter.is_some() => {
                 let n = chapter.unwrap_or(0);
@@ -400,11 +406,19 @@ impl ScreensApi for App {
                 let original = pictures.path_of(&location).ok_or_else(none)?;
                 let store = scan.pictures_handle();
                 let at = original.clone();
-                tokio::task::spawn_blocking(move || sized_copy(&store, &location, at, ask_width, height))
-                    .await
-                    .ok()
-                    .flatten()
-                    .ok_or_else(none)?
+                let quarter = turn.unwrap_or(0);
+                tokio::task::spawn_blocking(move || {
+                    if quarter != 0
+                        && let Some(turned) = store.turned(&at, quarter, ask_width, height)
+                    {
+                        return Some(turned);
+                    }
+                    sized_copy(&store, &location, at, ask_width, height)
+                })
+                .await
+                .ok()
+                .flatten()
+                .ok_or_else(none)?
             }
             // A film or an episode with no picture yet shows a frame of itself, as the first server did.
             None if person.is_none() && matches!(role, "poster" | "backdrop" | "thumbnail") => {
@@ -456,7 +470,7 @@ impl ScreensApi for App {
         // checksum of those (not of the bytes) is enough for a tag, and cheap.
         let tag = {
             let mut sum: u64 = 0xcbf2_9ce4_8422_2325;
-            for b in format!("{picture_id}|{ask_width:?}x{height:?}|{}|{mtime}", bytes.len()).bytes() {
+            for b in format!("{picture_id}|{ask_width:?}x{height:?}|{turn:?}|{}|{mtime}", bytes.len()).bytes() {
                 sum = (sum ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
             }
             format!("\"{sum:016x}\"")
@@ -464,7 +478,9 @@ impl ScreensApi for App {
         let mut headers = HeaderMap::new();
         headers.insert(header::ETAG, HeaderValue::from_str(&tag).map_err(|e| Problem::internal(&e))?);
         // Private: the picture may belong to a title other accounts can't see.
-        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
+        // A photo may be turned at any time, so a kept copy of one is asked about before it is shown.
+        let kept_for = if turn.is_some() { "private, no-cache" } else { "private, max-age=86400" };
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(kept_for));
         headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(policy));
         headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
         let held = caller.if_none_match.as_deref().unwrap_or_default();
@@ -827,6 +843,25 @@ fn with_tag(caller: &Caller, json: Vec<u8>, etag: &str) -> Response {
 }
 
 impl App {
+    /// A page as this sign-in is sent it: addresses that apps outside the web app need are signed, and the tag says so.
+    pub(crate) async fn page_for(
+        &self,
+        caller: &Caller,
+        screen_id: &str,
+        body: ScreenRequest,
+    ) -> Result<Rendered, Problem> {
+        let ask = ask(caller, body)?;
+        let (holder, asked) = (Holder::of(&ask.viewer), ask.params.values().cloned().collect::<Vec<_>>());
+        let mut page = self.screens.page(ask, screen_id).await.map_err(screen_problem)?;
+        if self.sign_outside(holder, &mut page.json, &asked) {
+            // Signed addresses are for this sign-in and its limits, and end with the server's run: so does the tag.
+            let tag = page.etag.trim_end_matches('"');
+            let quote = if tag.len() < page.etag.len() { "\"" } else { "" };
+            page.etag = format!("{tag}.{}{quote}", self.signed.mark(holder));
+        }
+        Ok(page)
+    }
+
     /// The routes of the modules this person may open the pages of.
     pub(super) async fn module_routes(&self, caller: &Caller, query: ListModuleRoutesQuery) -> Outcome<Response> {
         // The device's kind alone: a page may be only for some.

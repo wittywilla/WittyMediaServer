@@ -106,7 +106,10 @@ impl App {
     pub(super) async fn views(&self, caller: &Caller) -> Outcome<ViewList> {
         let viewer = caller.viewer()?;
         let mut all = self.running_modules()?.views(&acting(viewer)).await.map_err(trouble)?;
-        all.retain(|m| !wms_screens::kept_from_module(viewer, &m.manifest.categories));
+        all.retain(|m| {
+            !wms_screens::kept_from_channels(viewer, &m.manifest.id)
+                && !wms_screens::kept_from_module(viewer, &m.manifest.categories)
+        });
         Ok(ViewList { modules: all.into_iter().map(module_views).collect(), mark: mark(viewer)? }.into())
     }
 
@@ -289,7 +292,9 @@ impl App {
     ) -> Result<Response, Problem> {
         let modules = self.running_modules()?;
         let pass = modules.view_pass(module, ticket).map_err(said)?;
-        let (Use::Socket(made) | Use::Media(made)) = &pass.what else { return Err(Problem::forbidden()) };
+        let (Use::Socket(made) | Use::Media(made) | Use::Image(made)) = &pass.what else {
+            return Err(Problem::forbidden());
+        };
         if made != target {
             return Err(Problem::forbidden());
         }
@@ -298,13 +303,18 @@ impl App {
         self.modules_for(&viewer, module)?.may_use(module, &acting(&viewer), Want::View(&pass.view)).map_err(said)?;
         let away = self.came_from_away(&parts).await?;
         let came = modules::Came { session: Some(pass.session), away: Some(away), confirmed: false };
-        if matches!(pass.what, Use::Media(_)) {
+        if matches!(pass.what, Use::Media(_) | Use::Image(_)) {
             if parts.method != http::Method::GET {
                 return Err(Problem::not_found());
             }
             parts.uri = target.parse::<Uri>().map_err(|_| Problem::not_found())?;
             let request = Request::from_parts(parts, body);
-            let mut answer = modules.signed_request(module, acting(&viewer), came, request).await.map_err(said)?;
+            let who = acting(&viewer);
+            let mut answer = if matches!(pass.what, Use::Image(_)) {
+                modules.picture_request(module, who, came, request).await.map_err(said)?
+            } else {
+                modules.signed_request(module, who, came, request).await.map_err(said)?
+            };
             super::modules::only_data(answer.headers_mut());
             open_to_frames(answer.headers_mut());
             return Ok(answer);

@@ -53,6 +53,8 @@ pub enum BrowseSort {
     Plays,
     /// The artist with the most albums first.
     Albums,
+    /// By the console or system a module says a title is for, then the name; those without one last.
+    Platform,
 }
 
 /// Whether a title is a disc. A show is when one of its episodes is.
@@ -528,6 +530,13 @@ fn order_of(b: &Browse, a: &mut Vec<Value>, account: i64) -> String {
         BrowseSort::Newest => ("coalesce(i.year, 0)", true),
         BrowseSort::Oldest => ("coalesce(i.year, 9999)", false),
         BrowseSort::Rating => ("coalesce(i.rating, 0)", true),
+        // An author's books keep their series together and in order, whichever way the authors run.
+        BrowseSort::Artist if b.kinds.iter().any(|k| matches!(k, ItemKind::Book | ItemKind::Comic)) => {
+            return format!(
+                "lower(coalesce(i.album_artist, i.artist, '')) {}, lower(coalesce(i.album, '')), coalesce(i.number, 0), i.sort_title, i.id",
+                turned(false)
+            );
+        }
         BrowseSort::Number => ("coalesce(i.disc_number, 0) * 100000 + coalesce(i.number, 0)", false),
         BrowseSort::Artist => ("lower(coalesce(i.album_artist, i.artist, ''))", false),
         BrowseSort::Series => ("lower(coalesce(i.album, '')) || printf('%08d', coalesce(i.number, 0))", false),
@@ -539,6 +548,11 @@ fn order_of(b: &Browse, a: &mut Vec<Value>, account: i64) -> String {
             );
         }
         BrowseSort::Length => ("coalesce(i.runtime_ms, 0)", false),
+        BrowseSort::Platform => (
+            "lower(coalesce(nullif(json_extract(i.extra, '$.facets.platform'), ''), \
+             nullif(json_extract(i.extra, '$.facets.console'), ''), char(1114111)))",
+            false,
+        ),
         BrowseSort::Played | BrowseSort::Plays => {
             a.push(Value::Integer(account));
             let what = listened(&format!("?{}", a.len()));

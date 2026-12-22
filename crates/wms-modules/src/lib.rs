@@ -32,6 +32,7 @@ mod events;
 mod failure;
 mod features;
 mod fetch;
+mod files;
 mod folders;
 mod gathered;
 mod guard;
@@ -41,10 +42,12 @@ mod library_calls;
 mod lifecycle;
 mod live;
 mod manage;
+mod menus;
 mod native;
 mod plays;
 mod reader;
 mod registry;
+mod relations;
 mod route_media;
 mod routes;
 mod said;
@@ -55,6 +58,8 @@ mod server_calls;
 mod setup_steps;
 mod stats;
 mod stores;
+mod system;
+mod tasks;
 mod transcode;
 mod ui;
 mod uploads;
@@ -69,7 +74,9 @@ pub use manage::{
     Actor, Kind, Line, Managed, Offer, Offered, Pending, Plan, Refusal, Renewed, Report, Risk, Run as UpdateRun, Step,
     StepState, Upload, Wanted, Warning,
 };
+pub use menus::{Entries, Entry, EntryRuns};
 pub use reader::{BookAnswer, BookReader};
+pub use relations::{Related, Shot};
 pub use said::{Talks, Topic};
 pub use stores::{NewStore, OFFICIAL, Preview, Store, fingerprint};
 pub use views::{Address, BOOKS, BookPart, Changed, Pass, Sheet, Use, Views};
@@ -112,13 +119,14 @@ pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use failure::Failure;
 pub use gathered::ItemChange;
 pub use guard::Want;
-pub use library_calls::{Catalogue, ItemsAsked, SortBy};
+pub use library_calls::{Catalogue, FacetCounts, ItemsAsked, LibraryPlace, SortBy};
 pub use plays::{MOST_PLAYS, NowPlaying, Play};
 pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
 pub use scan_files::Folders;
 pub use scans::{ScanAsker, Scans};
-pub use server_calls::{Answer, Server, account};
+pub use server_calls::{Answer, Cancel, LibraryFolders, Server, account};
 pub use setup_steps::{DeclaredStep, StepRun};
+pub use tasks::MOST_TASKS;
 pub use transcode::{
     ChannelKind, DISC_PLAYBACK, Found, Library, PLAYLIST, Place, STILL, Served, Transcoding, WORK, Watcher,
 };
@@ -149,6 +157,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0009_module_told.sql"),
     include_str!("../migrations/0010_moving_asked.sql"),
     include_str!("../migrations/0011_module_restored.sql"),
+    include_str!("../migrations/0012_module_writes.sql"),
 ];
 
 /// The modules' area of the database.
@@ -168,6 +177,9 @@ const LIVE_IDLE: Duration = Duration::from_secs(90);
 /// The one module that may run the owner's own programs, and the variable that tells it so.
 const TUNER: &str = "wittytuner";
 const TUNER_COMMANDS: &str = "WMS_TUNER_COMMANDS";
+
+/// The capability of a helper that opens items by their path.
+const DIRECT: &str = "media.read.direct";
 
 /// What tells WittyTuner that it may run the owner's own programs, when the owner allowed it. No other module hears it.
 fn own_programs(module: &str, allowed: bool) -> Option<(String, String)> {
@@ -457,6 +469,8 @@ pub(crate) struct Inner {
     bell: Arc<Notify>,
     /// What modules show on the Tasks page.
     activities: Mutex<activities::Shown>,
+    /// The tasks modules have going on.
+    tasks_open: Mutex<tasks::OpenTasks>,
     /// What modules play for people.
     plays: Mutex<plays::Plays>,
     /// The folder the sockets are in, which goes with the modules.
@@ -575,6 +589,8 @@ pub struct Checked {
 
 /// A module that is on.
 struct Running {
+    /// The library folders its helpers may read themselves.
+    opened: Vec<PathBuf>,
     manifest: Manifest,
     /// The folder of the installed version.
     dir: PathBuf,
@@ -731,6 +747,7 @@ impl Modules {
             tasks: tokio::runtime::Handle::current(),
             bell: Arc::default(),
             activities: Mutex::default(),
+            tasks_open: Mutex::default(),
             plays: Mutex::default(),
             run,
             eager: command.is_some(),
@@ -1093,7 +1110,12 @@ impl Modules {
                     others: row.id != TUNER || self.0.tuner_commands,
                     own_read: own_folders(&row.id, &self.0.tuner_files),
                 };
-                command = l.wrap(&boxed::policy(&manifest, &capabilities, &platform, &given), command);
+                let mut policy = boxed::policy(&manifest, &capabilities, &platform, &given);
+                // A helper that may open items itself reads the libraries the module is for, and never writes there.
+                if p.helper && capabilities.iter().any(|c| c == DIRECT) {
+                    policy.read.extend_from_slice(&folders.libraries);
+                }
+                command = l.wrap(&policy, command);
             }
             let claims = Claims { module: row.id.clone(), process: name.clone(), person: None, capabilities };
             let signer = self.0.signer.clone();
@@ -1134,6 +1156,7 @@ impl Modules {
                         inner.end_plays(&module2, &process2);
                         let crashed = matches!(state, State::Waiting | State::Disabled).then_some(why.as_str());
                         inner.end_activities(&module2, &process2, crashed);
+                        inner.end_tasks(&module2, &process2, crashed);
                     }
                     // The module manager shows that it stopped, and why.
                     if matches!(state, State::Waiting | State::Disabled)
@@ -1161,6 +1184,7 @@ impl Modules {
             delivering: Vec::new(),
             sockets: Sockets::new(SocketLimits::default()),
             since: jobs::this_second(),
+            opened: folders.libraries.clone(),
             _egress: egress,
         })
     }
@@ -1509,7 +1533,31 @@ impl Modules {
 
     /// Answers what modules ask about the server: its libraries, its people, and what and where it is. Given once.
     pub fn set_server(&self, s: Arc<dyn Server>) -> Result<(), Error> {
-        self.0.server.set(s).map_err(|_| Error::Invalid("the server was given already".into()))
+        self.0.server.set(s).map_err(|_| Error::Invalid("the server was given already".into()))?;
+        // A helper that opens items itself was started before the server could say where the libraries are.
+        self.libraries_changed();
+        Ok(())
+    }
+
+    /// Starts the modules again whose helpers may open the files of other libraries than when they started: what a
+    /// program may reach is settled as it starts.
+    pub fn libraries_changed(&self) {
+        let opens: Vec<(String, Arc<Running>)> = {
+            let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
+            running.iter().filter(|(_, m)| m.opens_items()).map(|(id, m)| (id.clone(), m.clone())).collect()
+        };
+        if opens.is_empty() {
+            return;
+        }
+        let m = self.clone();
+        tokio::spawn(async move {
+            for (id, running) in opens {
+                // When they can't be read it starts again too, and then with none.
+                if m.0.opened_libraries(&id, &running.manifest).await.ok().as_ref() != Some(&running.opened) {
+                    m.start_again(&id);
+                }
+            }
+        });
     }
 
     /// A file of a module's transcode session, `name` being the last part of the address `transcode` answered with
@@ -1655,6 +1703,14 @@ fn schema(dir: &Path, m: &Manifest) -> Result<Option<data::Schema>, Error> {
 }
 
 impl Running {
+    /// Whether a helper of it may open items by their path.
+    fn opens_items(&self) -> bool {
+        self.manifest
+            .processes
+            .iter()
+            .any(|(name, p)| p.helper && granted(&self.manifest, name, &self.grants).iter().any(|c| c == DIRECT))
+    }
+
     fn main(&self) -> Option<&Process> {
         self.processes.get(self.manifest.main().unwrap_or("main"))
     }

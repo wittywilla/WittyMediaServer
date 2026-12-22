@@ -296,7 +296,8 @@ jobs:
           sudo -u runner env WITTY_NO_BROWSER=1 WITTY_SUPERVISED=1 WITTY_DATA_DIR="$HOME/Library/Application Support/WittyMediaServer"             perl -e 'alarm 15; exec @ARGV' "$helper" serve 2>&1 | tail -60; echo "the helper ended with ${PIPESTATUS[0]}"
           find ~/Library/Application\ Support/WittyMediaServer -name '*.log' -exec tail -50 {} \; 2>/dev/null || true
 
-  # GATE-025: the published module catalogue, read over the network, against the modules this repository tests.
+  # GATE-025: the module list generated from each module's own manifest (its testing branch, over the network), against
+  # the modules this repository tests. The published catalogue is checked by release.yml.
   catalogue:
     needs: changes
     if: needs.changes.outputs.rust == 'true' && needs.changes.outputs.full == 'true'

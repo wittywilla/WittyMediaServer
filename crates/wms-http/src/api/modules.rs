@@ -186,16 +186,19 @@ pub(super) fn module(m: modules::Installed) -> Module {
 }
 
 pub(super) fn trouble(e: modules::Error) -> Problem {
+    // What happened, and what to do about it.
+    let told = e.told();
     match e {
         modules::Error::NotFound(_) => Problem::not_found(),
         modules::Error::Invalid(words) => {
             Problem::new(StatusCode::BAD_REQUEST, "invalid", "That can't be done").detail(words)
         }
         modules::Error::Package(words) => {
-            Problem::new(StatusCode::BAD_REQUEST, "package", "The package can't be installed").detail(words)
+            let problem = Problem::new(StatusCode::BAD_REQUEST, "package", "The package can't be installed");
+            problem.detail(told.unwrap_or(words))
         }
         modules::Error::Network(words) => {
-            Problem::new(StatusCode::BAD_GATEWAY, "store", "The store can't be used").detail(words)
+            Problem::new(StatusCode::BAD_GATEWAY, "store", "The store can't be used").detail(told.unwrap_or(words))
         }
         e @ modules::Error::Needs { .. } => {
             Problem::new(StatusCode::CONFLICT, "needs_modules", "It needs other modules").detail(e.to_string())
@@ -209,7 +212,14 @@ pub(super) fn trouble(e: modules::Error) -> Problem {
             let problem = problem.detail(words.join(" "));
             warnings.iter().fold(problem, |p, w| p.wrong(format!("/accept/{}", w.risk.word()), &w.words))
         }
-        other => Problem::internal(&other),
+        other => match told {
+            Some(words) => {
+                tracing::error!(error = %other, "a module's files can't be used");
+                Problem::new(StatusCode::INSUFFICIENT_STORAGE, "storage", "The server's disk is in the way")
+                    .detail(words)
+            }
+            None => Problem::internal(&other),
+        },
     }
 }
 

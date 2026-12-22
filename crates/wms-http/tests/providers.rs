@@ -142,7 +142,7 @@ async fn custom_agents_are_checked_tried_and_kept_with_their_keys_unseen() {
     };
     let test = |agent, title: &str| MetadataAgentTest { agent, title: title.into(), year: Some(2011), kind: None };
     let code = |e: Error| match e {
-        Error::Problem(p) => (p.code, p.errors.into_iter().map(|e| e.field).collect::<Vec<_>>()),
+        Error::Problem(p) => (p.code, p.errors.into_iter().flatten().map(|e| e.field).collect::<Vec<_>>()),
         other => panic!("{other:?}"),
     };
 

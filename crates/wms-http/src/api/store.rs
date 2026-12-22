@@ -304,13 +304,10 @@ fn accepted(caller: &Caller, risks: Option<Vec<ModuleRisk>>) -> Result<BTreeSet<
 
 /// Why a task failed, in the module manager's words, unless they're only fit for the log.
 fn unfinished(e: modules::Error) -> Unfinished {
-    match e {
-        modules::Error::Db(_) | modules::Error::Io(_) => {
-            tracing::error!(error = %e, "a module task failed");
-            Unfinished::Failed("Something went wrong on the server. Its log has the details.".into())
-        }
-        other => Unfinished::Failed(other.to_string()),
-    }
+    Unfinished::Failed(e.told().unwrap_or_else(|| {
+        tracing::error!(error = %e, "a module task failed");
+        "Something went wrong on the server. Its log has the details.".into()
+    }))
 }
 
 fn risk(r: Risk) -> ModuleRisk {

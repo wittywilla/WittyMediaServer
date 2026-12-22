@@ -263,7 +263,7 @@ fn clean_key(key: String, field: &str) -> Result<String, Error> {
     Ok(key)
 }
 
-fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
+pub(crate) fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
     let mut query = c.prepare_cached("SELECT value FROM settings WHERE key = ?1")?;
     Ok(query.query_row([key], |r| r.get(0)).optional()?)
 }

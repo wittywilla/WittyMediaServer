@@ -228,6 +228,10 @@ impl App {
             Read::AfterUpdate => value(self.get_after_update(c).await),
             Read::DataLocation => value(self.get_data_location(c).await),
             Read::Tasks => value(self.list_tasks(c).await),
+            Read::TaskHistory(before) => {
+                let query = ListTaskHistoryQuery { before, ..ListTaskHistoryQuery::default() };
+                value(self.list_task_history(c, query).await)
+            }
             Read::ModuleJobs => value(self.list_module_jobs(c).await),
             Read::Remote => value(self.get_remote(c).await),
             Read::P2pSettings => value(self.get_p2p_settings(c).await),
@@ -400,6 +404,26 @@ impl App {
             "admin.tasks.cancel" => {
                 self.cancel_task(c, id_of(&form, request, "id")?).await?;
                 Ok(done("It stops at the next safe place."))
+            }
+            "admin.tasks.pause" => {
+                self.pause_task(c, id_of(&form, request, "id")?).await?;
+                Ok(done("Paused."))
+            }
+            "admin.tasks.resume" => {
+                self.resume_task(c, id_of(&form, request, "id")?).await?;
+                Ok(done("It goes on."))
+            }
+            "admin.tasks.retry" => {
+                self.retry_task(c, id_of(&form, request, "id")?).await?;
+                Ok(done("Started again."))
+            }
+            "admin.tasks.forget" => {
+                self.forget_task(c, id_of(&form, request, "id")?).await?;
+                Ok(done("Forgotten."))
+            }
+            "admin.tasks.clear" => {
+                self.clear_task_history(c).await?;
+                Ok(done("The history is empty."))
             }
             "admin.tasks.housekeeping" => {
                 self.start_task(c, TaskStart { job: Job::Housekeeping }).await?;

@@ -24,7 +24,7 @@ const WEB: &str =
     r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
 
 /// The "you" pages, which everyone has.
-const YOU: [&str; 4] = ["you/account", "you/devices", "you/playing", "you/notifications"];
+const YOU: [&str; 5] = ["you/account", "you/devices", "you/playing", "you/notifications", "you/legal"];
 
 fn route(id: &str) -> String {
     format!("/api/v2/screens/{}", id.replace('/', "%2F"))
@@ -843,4 +843,32 @@ async fn a_parent_helps_on_the_childs_own_page() {
     let (_, body) = page(&server, &adult, screen).await;
     assert!(body.contains(env!("CARGO_PKG_VERSION")), "{body}");
     assert!(!body.contains("Ask a parent"), "{body}");
+}
+
+#[tokio::test]
+async fn what_the_server_does_is_shown_to_those_the_settings_let_see_it() {
+    let (server, _) = Server::start_admin(true, true).await;
+    let owner = server.owner().await;
+    let password = Some(support::IntoSecret::into_secret(PASSWORD));
+    let kid = NewAccount { name: "kid".into(), password, role: Role::Kids, picture: None };
+    owner.create_account(&kid).await.unwrap();
+    let kid = format!("Bearer {}", server.token("kid").await.expose());
+    let open = wms_core::TaskSpec { admin_only: false, ..wms_core::TaskSpec::new("open", "Tidying pictures") };
+    let hold = |mut progress: wms_core::Progress| async move {
+        progress.stopped().await;
+        Err::<String, _>(wms_core::Unfinished::Cancelled)
+    };
+    server.core.start_task(open, hold).await.unwrap();
+
+    let (_, body) = page(&server, &kid, "you/account").await;
+    assert!(!body.contains("you%2Factivity"), "{body}");
+    let (_, body) = page(&server, &kid, "you/activity").await;
+    assert!(!body.contains("Tidying pictures"), "{body}");
+
+    let everyone = serde_json::from_value(json!({"values": {"activityViewers": "everyone"}})).unwrap();
+    owner.change_settings(&everyone).await.unwrap();
+    let (_, body) = page(&server, &kid, "you/account").await;
+    assert!(body.contains("you%2Factivity"), "{body}");
+    let (_, body) = page(&server, &kid, "you/activity").await;
+    assert!(body.contains("Tidying pictures") && !body.contains("admin.tasks."), "{body}");
 }

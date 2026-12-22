@@ -63,7 +63,7 @@ pub use settings::{
 };
 pub use setup::temporary_password;
 pub use stream::{STREAM_LIFETIME, media_path};
-pub use tasks::{Job, Progress, Task, TaskSpec, TaskState, Unfinished};
+pub use tasks::{Again, HISTORY_PAGE, Job, Progress, Task, TaskQuery, TaskSpec, TaskState, Unfinished};
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use wms_db::Db;
 

@@ -8,7 +8,8 @@ The licence page lists every package the program is built from. Run this after a
 
 It also writes crates/wms-diag/data/license-texts.json.gz: the licence files each package ships, each text kept once.
 The web packages' texts are read from web/node_modules (run `npm ci` in web first); without it, those already in the
-file are kept. A package that ships no licence file has no text.
+file are kept. A Rust package that ships no licence file but may be used under the MIT licence gets that licence's standard
+text (crates/wms-diag/data/standard) with its authors named, and so do the programs in written.json.
 """
 
 import gzip
@@ -26,6 +27,9 @@ TEXTS = ROOT / "crates" / "wms-diag" / "data" / "license-texts.json.gz"
 LICENCE_FILE = re.compile(r"(?i)^(licen[sc]e|copying|copyright|unlicense|notice)([-_.].*)?$")
 # Entries of written.json whose texts come with a web package: the name's first word, and where the files are.
 WRITTEN = {"pdf.js's": "pdfjs-dist/wasm"}
+STANDARD = FILE.parent / "standard"
+# Programs in written.json, by the start of their licence, and the standard text it has.
+PROGRAMS = {"GPL-2.0": "GPL-2.0.txt", "GPL-3.0": "GPL-3.0.txt", "MIT": "MIT.txt"}
 
 
 def licence_files(folder: pathlib.Path) -> list[str]:
@@ -35,7 +39,21 @@ def licence_files(folder: pathlib.Path) -> list[str]:
     return [f.read_text(errors="replace").replace("\r\n", "\n").strip() for f in found]
 
 
-def write_texts(folders: dict[str, pathlib.Path], others: list[dict]) -> int:
+def mit_of(holders: str) -> str:
+    return (STANDARD / "MIT.txt").read_text().strip().replace("{holders}", holders)
+
+
+def programs() -> dict[str, list[str]]:
+    found = {}
+    for entry in json.loads((FILE.parent / "written.json").read_text()):
+        name = next((f for start, f in PROGRAMS.items() if entry["license"].startswith(start)), None)
+        if entry["group"] == "programs" and name:
+            text = (STANDARD / name).read_text().strip().replace("{holders}", "its authors")
+            found[f"{entry['group']}/{entry['name']}/"] = [text]
+    return found
+
+
+def write_texts(folders: dict[str, pathlib.Path], mit: dict[str, str], others: list[dict]) -> int:
     old = json.loads(gzip.decompress(TEXTS.read_bytes())) if TEXTS.exists() else {"texts": [], "components": {}}
     found: dict[str, list[str]] = {key: licence_files(folder) for key, folder in folders.items()}
     # Our own packages in another repository carry no file of their own: the project's licence is theirs.
@@ -43,6 +61,9 @@ def write_texts(folders: dict[str, pathlib.Path], others: list[dict]) -> int:
     for key, texts in found.items():
         if not texts and key.startswith("server/witty"):
             found[key] = [own]
+        elif not texts and key in mit:
+            found[key] = [mit_of(mit[key])]
+    found |= programs()
     modules = ROOT / "web" / "node_modules"
     web = {f"{e['g']}/{e['n']}/{e['v']}": modules / e["n"] for e in others if e["g"] == "web"}
     for name, folder in WRITTEN.items():
@@ -75,18 +96,22 @@ def main() -> int:
         ).stdout
     )
     server = []
-    folders = {}
+    folders, mit = {}, {}
     for p in meta["packages"]:
         if p.get("source") is None:
             continue  # one of ours
         url = p.get("repository") or p.get("homepage") or f"https://crates.io/crates/{p['name']}"
         licence = p.get("license") or "see the package's licence file"
         server.append({"g": "server", "n": p["name"], "v": p["version"], "l": licence, "u": url})
-        folders[f"server/{p['name']}/{p['version']}"] = pathlib.Path(p["manifest_path"]).parent
+        key = f"server/{p['name']}/{p['version']}"
+        folders[key] = pathlib.Path(p["manifest_path"]).parent
+        if "MIT" in re.split(r"\s+OR\s+|/", licence):
+            authors = [re.sub(r"\s*<[^>]*>", "", a).strip() for a in p.get("authors") or []]
+            mit[key] = ", ".join(a for a in authors if a) or f"the authors of {p['name']}"
     server.sort(key=lambda e: (e["n"], e["v"]))
     others = [e for e in json.loads(FILE.read_text()) if e["g"] != "server"]
     FILE.write_text(json.dumps(server + others, ensure_ascii=False, separators=(",", ":")) + "\n")
-    with_text = write_texts(folders, others)
+    with_text = write_texts(folders, mit, others)
     print(f"{len(server)} Rust packages, {len(others)} others, {with_text} with licence texts")
     return 0
 

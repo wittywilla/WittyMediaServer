@@ -185,6 +185,10 @@ impl Pages for Admin {
                 "after-update" => Some(after_update::page(backend, ask).await),
                 "data" => Some(data::page(backend, ask).await),
                 "tasks" => Some(tasks::page(backend, ask).await),
+                "tasks/history" => Some(tasks::history(backend, ask, None).await),
+                other if other.starts_with("tasks/history/") => {
+                    Some(tasks::history(backend, ask, Some(&other["tasks/history/".len()..])).await)
+                }
                 "connect" => Some(connect::page(backend, ask).await),
                 "notifications" => Some(notifications::page(backend, ask).await),
                 other => settings::page(other),
@@ -218,7 +222,7 @@ impl Source for Admin {
                 k if k.starts_with("server.backup") => backup::items(backend, ask, k, source).await,
                 k if k.starts_with("server.log") => logs::items(backend, ask, k, source).await,
                 k if k.starts_with("server.health") => health::items(backend, ask, k, source).await,
-                k if k.starts_with("server.tasks") => tasks::items(backend, ask, k).await,
+                k if k.starts_with("server.tasks") => tasks::items(backend, ask, k, source).await,
                 k if k.starts_with("server.data") => data::items(backend, ask, k).await,
                 k if k.starts_with("server.update") => update::items(backend, ask, k, source).await,
                 k if k.starts_with("server.remote") || k.starts_with("server.p2p") => {

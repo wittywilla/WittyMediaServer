@@ -107,16 +107,16 @@ the parity pages.
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
 | core | 395 | 17 | 82 | 0 | 44 | 252 |
-| library | 291 | 77 | 92 | 115 | 2 | 5 |
-| system | 530 | 254 | 237 | 21 | 18 | 0 |
+| library | 291 | 77 | 92 | 113 | 2 | 7 |
+| system | 530 | 256 | 237 | 12 | 18 | 7 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
 | sdui | 84 | 28 | 0 | 0 | 0 | 56 |
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **539** | **411** | **136** | **99** | **314** |
+| **All** | **1499** | **541** | **411** | **125** | **99** | **323** |
 
-By kind: route 157 unmatched of 749, setting 82 unmatched of 245, flag 3 unmatched of 233, env 37 unmatched of 68, hostcall 15 unmatched of 134, job 6 unmatched of 16, event 14 unmatched of 48, capability 0 unmatched of 6.
+By kind: route 162 unmatched of 749, setting 82 unmatched of 245, flag 3 unmatched of 233, env 37 unmatched of 68, hostcall 15 unmatched of 134, job 10 unmatched of 16, event 14 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 
@@ -124,11 +124,11 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 199 | 88 | 354 | 0 | 162 |  |
-| `internal/library` | 152 | library | 10 | 5 | 116 | 1 | 0 |  |
-| `internal/modules` | 85 | core | 15 | 8 | 27 | 0 | 20 |  |
-| `internal/server` | 56 | library | 144 | 27 | 67 | 0 | 2 |  |
-| `internal/server` | 56 | system | 7 | 11 | 161 | 0 | 0 |  |
+| `internal/server` | 164 | core | 192 | 82 | 367 | 0 | 162 |  |
+| `internal/library` | 152 | library | 10 | 5 | 116 | 1 | 1 |  |
+| `internal/modules` | 85 | core | 15 | 7 | 28 | 0 | 20 |  |
+| `internal/server` | 56 | library | 144 | 27 | 67 | 0 | 3 |  |
+| `internal/server` | 56 | system | 7 | 11 | 161 | 0 | 5 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
 | `internal/server` | 43 | sdui | 110 | 8 | 4 | 0 | 56 |  |
 | `cmd/wittymediaserver` | 40 | system | 2 | 9 | 101 | 3 | 0 |  |
@@ -137,7 +137,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/logging` | 31 | core | 0 | 0 | 24 | 0 | 1 |  |
 | `internal/ffmpeg` | 29 | library | 1 | 1 | 33 | 0 | 0 |  |
 | `internal/hls` | 28 | library | 8 | 0 | 30 | 0 | 0 |  |
-| `internal/diagnose` | 26 | system | 0 | 0 | 15 | 0 | 0 | **yes** |
+| `internal/diagnose` | 26 | system | 0 | 0 | 15 | 0 | 1 |  |
 | `internal/libtranscode` | 22 | library | 2 | 0 | 32 | 0 | 1 |  |
 | `internal/livetv` | 22 | wittytv | 47 | 1 | 3 | 0 | 0 |  |
 | `internal/server` | 19 | wittytv | 104 | 1 | 1 | 0 | 0 |  |

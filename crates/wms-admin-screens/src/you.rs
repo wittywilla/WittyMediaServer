@@ -34,6 +34,8 @@ pub(crate) const PLAYING: &str = "you/playing";
 pub(crate) const NOTIFICATIONS: &str = "you/notifications";
 /// The legal notices, for everyone.
 pub(crate) const LEGAL: &str = "you/legal";
+/// What the server is doing, for those the settings let see it.
+pub(crate) const ACTIVITY: &str = "you/activity";
 
 /// The kinds of notification and what each is about. The server offers each person only the kinds for them.
 const KINDS: [(&str, &str, &str); 6] = [
@@ -52,6 +54,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, id: &str) -> Option<P
         DEVICES => devices(backend, ask).await,
         PLAYING => playing(),
         NOTIFICATIONS => notifications(backend, ask).await,
+        ACTIVITY => crate::tasks::activity(backend, ask).await,
         // The same words for everyone, administrator or not.
         LEGAL => document("you-legal", "Legal", "info", crate::health::legal(backend, ask).await),
         _ => return None,
@@ -113,6 +116,10 @@ async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
         go("notifications", "Notifications", "What you're told about", NOTIFICATIONS, "info"),
         go("legal", "Legal", "Terms of use, and what leaves this server", LEGAL, "list"),
     ];
+    // Administrators have the page of tasks. Nobody else is told of it unless the settings let them see it.
+    if !ask.viewer.is_admin() && backend.read(&ask.viewer, Read::Tasks).await.is_ok() {
+        places.push(go("activity", "Activity", "What the server is doing, and what it did", ACTIVITY, "history"));
+    }
     if adult {
         places.push(go(
             "profiles",
@@ -508,6 +515,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
     let adult = v.account.role.is_adult();
     Ok(match kind {
         "server.youConfirm" => confirm_rows(ask).into(),
+        "server.youTasksNow" | "server.youTasksPast" => crate::tasks::seen(backend, ask, kind).await?,
         "server.youNames" => {
             let me: Account = get(backend, v, Read::Me).await?;
             let mut rows = Vec::new();

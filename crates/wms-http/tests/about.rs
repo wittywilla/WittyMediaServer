@@ -91,6 +91,15 @@ async fn licences_are_listed_with_their_texts() {
     let text = adult.get_license_text(&tokio.id).await.unwrap().text;
     assert!(text.contains("Permission is hereby granted"), "{text}");
 
+    // The programs that come with the server have theirs, and so has every library.
+    let text_of = async |name: &str| {
+        let one = list.components.iter().find(|c| c.name == name).unwrap();
+        adult.get_license_text(&one.id).await.unwrap().text
+    };
+    assert!(text_of("FFmpeg").await.contains("GNU GENERAL PUBLIC LICENSE"));
+    let without: Vec<_> = list.components.iter().filter(|c| c.group == "server" && !c.has_text).collect();
+    assert!(without.is_empty(), "{without:?}");
+
     let service = list.components.iter().find(|c| c.group == "services").unwrap();
     assert!(!service.has_text);
     for unknown in [service.id.as_str(), "999999", "-1", "tokio"] {

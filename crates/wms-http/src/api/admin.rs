@@ -381,7 +381,7 @@ impl App {
                         done("The stores were asked again.")
                     }
                     "admin.afterUpdate.update" => {
-                        let newest = StoreInstall { store: None, version: None, accept: None, with_needed: Some(true) };
+                        let newest = StoreInstall { store: None, version: None, channel: None, accept: None, with_needed: Some(true) };
                         self.install_from_store(c, module, newest).await?;
                         noted("It's being updated. This page changes when it's done.", "info")
                     }

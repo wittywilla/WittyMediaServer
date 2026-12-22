@@ -19,11 +19,13 @@
 //!
 //! Modules come from stores (`stores.rs`) or a file, and the manager (`manage.rs`) installs, updates and removes them.
 //! Which of those that are on run is settled in one place (`registry.rs`).
+//! Each follows a channel (`channels.rs`).
 
 mod activities;
 mod after_update;
 mod audit;
 mod boxed;
+mod channels;
 mod data;
 mod events;
 mod features;
@@ -54,6 +56,7 @@ mod views;
 mod wakes;
 
 pub use after_update::{AfterUpdate, Choice, Situation, Standing};
+pub use channels::{Channels, Due, Followed, Installs, Moved, Newest, Wait, WaitReason};
 pub use jobs::ModuleJob;
 pub use manage::{
     Actor, Kind, Line, Managed, Offer, Offered, Pending, Plan, Refusal, Renewed, Report, Risk, Run as UpdateRun, Step,
@@ -115,6 +118,7 @@ pub use witty_api::module::CommandRequest as ModuleCommand;
 pub use witty_api::module::{CheckResult, Identified, Identify, JobResult, JobRunWhy, Person, PersonKindsOff};
 pub use witty_hostkit::process::{State, platform};
 pub use wms_sandbox::{Launcher, run_if_asked};
+pub use wms_update::version::{Channel, shown};
 
 /// The area of the database this crate keeps its tables in.
 pub const AREA: &str = "modules";

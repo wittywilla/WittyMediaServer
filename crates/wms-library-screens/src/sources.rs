@@ -537,12 +537,30 @@ impl LibrarySources {
             {
                 continue;
             }
-            let query = Browse { library: Some(l.id), kinds: kinds_for(l.kind), limit: 1, ..Browse::default() };
-            let count = if query.kinds.is_empty() {
-                0
-            } else {
-                self.library.browse(&ask.viewer, query).await.map_or(0, |f| f.total)
+            // The best scored few: the first of them that has a picture draws the library's card. The browse holds the
+            // viewer's limits, so the card never shows what they may not see.
+            let query = Browse {
+                library: Some(l.id),
+                kinds: kinds_for(l.kind),
+                sort: BrowseSort::Rating,
+                limit: 12,
+                ..Browse::default()
             };
+            let found = if query.kinds.is_empty() {
+                Found::default()
+            } else {
+                self.library.browse(&ask.viewer, query).await.unwrap_or_default()
+            };
+            let count = found.total;
+            let pictured = self.shown(ask).items(found.items).await.map_err(failed)?;
+            let pictured = pictured.into_iter().map(|i| i.images).find(|i| !i.is_empty()).unwrap_or_default();
+            let mut images: std::collections::BTreeMap<String, String> = Default::default();
+            if let Some(p) = pictured.get("backdrop").or_else(|| pictured.get("poster")) {
+                images.insert("backdrop".into(), p.clone());
+            }
+            if let Some(p) = pictured.get("poster") {
+                images.insert("poster".into(), p.clone());
+            }
             all.push(ws::Item {
                 id: format!("lib{}", l.id),
                 kind: "library".into(),
@@ -550,6 +568,7 @@ impl LibrarySources {
                 count: i64::try_from(count).unwrap_or(0),
                 icon: ws::library_icon(l.kind.word()).into(),
                 route: format!("/library/{}", l.id),
+                images,
                 ..ws::Item::default()
             });
         }

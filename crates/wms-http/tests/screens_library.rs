@@ -537,6 +537,25 @@ async fn a_childs_limits_hide_what_they_may_not_see() {
     // The totals are true for them too, so a page still fills.
     let result = ask_source(&w, &kid, json!({"type": "recentlyAdded", "library": "1"})).await;
     assert_eq!((result.total, names(&result)), (3, vec!["Moon Pie", "Kite Flyers", "Paper Lantern"]));
+    // A library's card is drawn with a picture of what the viewer may see: the best scored title's, else the next.
+    let heron_id = w.ids.heron;
+    w.server
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, 'poster', 'beside', '/z.jpg')",
+                [heron_id],
+            )?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+    for (ask, shown) in [(&w.ask, format!("{heron_id}-poster")), (&kid, format!("{}-poster", w.ids.lantern))] {
+        let cards = ask_source(&w, ask, json!({"type": "libraries"})).await;
+        let card = |name: &str| cards.items.iter().find(|i| i.title == name).unwrap();
+        assert_eq!(card("Films").images["poster"], format!("/api/v2/pictures/{shown}"));
+        assert!(card("Music").images.is_empty());
+    }
     // A title they may not see isn't there to ask about at all.
     let heron = w.ids.heron.to_string();
     for source in [

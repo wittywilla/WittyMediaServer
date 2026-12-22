@@ -358,6 +358,7 @@ async fn start(
     let doctor =
         wms_diag::doctor::Service::of_server(commands::doctor_settings(&config, address), std::sync::Arc::new(live));
     let counted = core.clone();
+    let titles = library.clone();
     let scan = wms_http::Scan::for_server(core.clone(), library.clone(), &config.data_dir, &config.metadata_dir).await;
     // On a small machine a scan gives way to a stream being converted.
     let pace = kept.pace.clone();
@@ -390,7 +391,7 @@ async fn start(
     }
     let together = wms_together::Service::new(
         commands::areas::CoreSwitches { core: counted.clone(), db: db.clone() },
-        wms_together::NoItems,
+        wms_http::Titles(titles),
     );
     let together_tasks = together.start();
     remote.connections().set_total(usize::try_from(config.max_connections).unwrap_or(usize::MAX));

@@ -382,7 +382,8 @@ impl Server {
             service.set_router_finder(none);
             app = app.remote(service.clone());
             remote = Some(service);
-            let together = wms_together::Service::new(wms_together::Fixed::default(), wms_together::NoItems);
+            let together =
+                wms_together::Service::new(wms_together::Fixed::default(), wms_http::Titles(library.clone()));
             together.start();
             app = app.together(together);
             let fake = wms_p2p::FakeHelper::new();

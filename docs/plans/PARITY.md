@@ -56,21 +56,21 @@ This page is the index. The rows are on one page per area, listed under "The are
 | [HTTP routes, part 1](parity/routes-1.md) | 186 | 91 | 2 | 93 | 0 | 0 |
 | [HTTP routes, part 2](parity/routes-2.md) | 184 | 94 | 12 | 78 | 0 | 0 |
 | [HTTP routes, part 3](parity/routes-3.md) | 204 | 107 | 6 | 91 | 0 | 0 |
-| [HTTP routes, part 4](parity/routes-4.md) | 278 | 77 | 61 | 139 | 1 | 0 |
+| [HTTP routes, part 4](parity/routes-4.md) | 278 | 89 | 49 | 139 | 1 | 0 |
 | [Settings, preferences, flags and environment](parity/settings.md) | 280 | 159 | 52 | 62 | 7 | 0 |
 | [Library, background jobs and playing](parity/library.md) | 294 | 223 | 4 | 67 | 0 | 1 (1 done) |
 | [Playing, transcoding, notifications and storage](parity/playing.md) | 154 | 145 | 0 | 9 | 0 | 0 |
 | [Web app pages](parity/web.md) | 668 | 12 | 31 | 625 | 0 | 0 |
 | [TV mode, remote, audio and canvas](parity/tv-mode.md) | 175 | 1 | 0 | 174 | 0 | 0 |
 | [Layouts, views and appearance](parity/layouts.md) | 229 | 6 | 37 | 186 | 0 | 0 |
-| [System](parity/system.md) | 306 | 282 | 12 | 12 | 0 | 1 (1 done) |
+| [System](parity/system.md) | 306 | 284 | 10 | 12 | 0 | 1 (1 done) |
 | [Module features built into the server](parity/built-in-modules.md) | 385 | 51 | 1 | 332 | 1 | 0 |
 | [WittyPlay](parity/wittyplay.md) | 677 | 523 | 149 | 5 | 0 | 0 |
 | [WittyTuner, WittyCouch, WittyCouchHost and WittyRelay](parity/tuner-couch-relay.md) | 240 | 212 | 25 | 3 | 0 | 0 |
 | [WittyBluray, WittyDVD, WittyCD, WittyDisc and WittyMediaPlayer](parity/discs-player.md) | 348 | 322 | 25 | 0 | 1 | 1 (0 done) |
 | [TypeScript modules and the module SDK](parity/modules-sdk.md) | 584 | 243 | 108 | 233 | 0 | 0 |
 | [client-pages](parity/client-pages.md) | 92 | 53 | 18 | 21 | 0 | 0 |
-| **All** | **5,284** | **2,601** | **543** | **2,130** | **10** | **3 (2 done)** |
+| **All** | **5,284** | **2,615** | **529** | **2,130** | **10** | **3 (2 done)** |
 <!-- /parity-counts -->
 
 The counts above are made by `scripts/rust/parity-counts.py` from the rows themselves, and checked on every pull request

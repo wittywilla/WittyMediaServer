@@ -24,6 +24,7 @@ mod reach;
 mod scan;
 mod scan_modules;
 mod serve;
+mod titles;
 mod trust;
 mod uploads;
 mod words;
@@ -59,6 +60,7 @@ pub use place::DataPlace;
 pub use play::{Playback, PlaybackEvent};
 pub use scan::{Busy, Scan};
 pub use serve::{MAX_CONNECTIONS, bind, open_port, serve};
+pub use titles::Titles;
 
 /// The number of this API's major version, which the server names itself with on the home network.
 pub fn api_number() -> u32 {

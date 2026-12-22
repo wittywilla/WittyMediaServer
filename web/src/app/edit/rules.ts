@@ -29,6 +29,15 @@ export type Target = 'item' | 'show'
 /** What an id says by itself: "show-5" is show 5. Nothing when the title has to be asked what it is. */
 export const prefixedShow = (itemId: string): string | null => /^show-(.+)$/.exec(itemId)?.[1] ?? null
 
+/**
+ * Whether the title editor offers the film or series choice: to an administrator, for a film or a series (an episode is
+ * part of one, which the server refuses), and only where the app has the server's route for it (titleKind.ts).
+ */
+export const mayChooseKind = (me: Who, kind: string, offered: boolean): boolean => offered && mayManage(me) && (kind === 'movie' || kind === 'show')
+
+/** A title's address by what it is filed as. */
+export const titleAddress = (target: string, id: string): string => (target === 'show' ? '/show/' : '/item/') + encodeURIComponent(id)
+
 export const ART_KINDS: ArtKind[] = ['poster', 'backdrop', 'banner', 'logo']
 export const isArtField = (name: string): boolean => (ART_KINDS as string[]).includes(name)
 /** Lists, which the editor gives joined with |. */

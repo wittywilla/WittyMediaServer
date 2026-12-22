@@ -5,6 +5,7 @@
 // what is typed waits for Save.
 
 import { useEffect, useState, type KeyboardEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
 import { IconLock, IconRefresh, IconTrash, IconUnlock } from '../../icons'
 import { Button, IconButton } from '../../ui/Button'
@@ -12,13 +13,14 @@ import { Field, Input, Select, Textarea } from '../../ui/Field'
 import { ask, Dialog } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import { editTitle, getTitleEditor, moveTitle, removeTitle, revertTitleField, type TitleEditor, type TitleField } from '../api/client.generated'
-import { useSession } from '../session'
+import { useMe, useSession } from '../session'
 import { why } from '../words'
 import { AdminOnly, Tokens, undoBatches, useTitleTarget, Waiting, type Title, type TitleProps } from './common'
 import { ArtworkPicker } from './ArtworkPicker'
 import { CastEditor } from './CastEditor'
 import { MatchPanel } from './MatchPanel'
-import { clock, isArtField, isListField, isNumberField, isTimeField, joinOf, listOf, lockedAfter, nothingIn, problemOf, secondsOf, titleEdit } from './rules.ts'
+import { clock, isArtField, isListField, isNumberField, isTimeField, joinOf, listOf, lockedAfter, nothingIn, problemOf, mayChooseKind, secondsOf, titleAddress, titleEdit } from './rules.ts'
+import { setKind } from './titleKind.ts'
 
 export function EditDetails(props: TitleProps) {
   return <AdminOnly heading={t('Edit details')} close={props.close}><Loaded {...props} /></AdminOnly>
@@ -43,6 +45,8 @@ function Loaded({ itemId, close, onChanged }: TitleProps) {
 
 function Form({ title, ed, setEd, close, onChanged }: { title: Title; ed: TitleEditor; setEd: (e: TitleEditor) => void; close: () => void; onChanged?: () => void }) {
   const { http } = useSession()
+  const me = useMe()
+  const navigate = useNavigate()
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [locks, setLocks] = useState<Record<string, boolean>>({})
   // Times as typed, until they read as a time.
@@ -106,6 +110,20 @@ function Form({ title, ed, setEd, close, onChanged }: { title: Title; ed: TitleE
     const to = ed.moveInfo.options.find((o) => o.id === library)
     if (!to || !await ask({ title: t('Move to {name}?', { name: to.name }), body: t('The file stays where it is. Both libraries are told.'), confirm: t('Move') })) return
     await run(async () => { applied(await moveTitle(http, title.target, title.id, { library })); toast(t('Moved to {name}', { name: to.name })) })
+  }
+  const chooseKind = async (kind: 'movie' | 'show') => {
+    const file = setKind
+    if (!file || kind === ed.kind) return
+    const body = t('{title} is filed differently from now on, at a new address. Scans and modules leave your choice as it is.', { title: ed.name })
+    const question = kind === 'show' ? t('Make this a series?') : t('Make this a film?')
+    if (!await ask({ title: question, body, confirm: kind === 'show' ? t('Make it a series') : t('Make it a film'), cancel: t('Keep it as it is') })) return
+    await run(async () => {
+      const now = await file(http, title.target, title.id, kind)
+      toast(now.kind === 'show' ? t('Now a series') : t('Now a film'))
+      // The old target no longer names it: nothing behind is asked to read it again.
+      close()
+      void navigate(titleAddress(now.target, now.id ?? title.id), { replace: true })
+    })
   }
   const remove = async () => {
     const body = title.target === 'show'
@@ -185,6 +203,17 @@ function Form({ title, ed, setEd, close, onChanged }: { title: Title; ed: TitleE
                 </li>
               ))}
             </ul>
+          </section>
+        )}
+        {mayChooseKind(me, ed.kind, !!setKind) && (
+          <section className="te-section" aria-label={t('Film or series')}>
+            <h3>{t('Film or series')}</h3>
+            <Field label={t('Filed as')} hint={dirty ? t('Save your changes first.') : undefined}>
+              <Select value={ed.kind} disabled={busy || dirty} onChange={(e) => void chooseKind(e.target.value === 'show' ? 'show' : 'movie')}>
+                <option value="movie">{t('Film')}</option>
+                <option value="show">{t('Series')}</option>
+              </Select>
+            </Field>
           </section>
         )}
         {(ed.moveInfo.can || ed.moveInfo.why) && (

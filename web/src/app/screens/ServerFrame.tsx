@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// The app's frame once the server draws pages (__SERVER_SCREENS__): the server's menu (renderMenu, through the app's
+// The app's frame: the server's menu (renderMenu, through the app's
 // wire), laid out by witty-screens' Frame and painted by the renderer's FrameView, as the Rust client draws it. The
 // page sits in what the frame leaves free. The server's name keeps its own colours (GET /server's nameParts).
 

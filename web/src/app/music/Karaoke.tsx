@@ -5,14 +5,16 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { t, tx } from '../../i18n'
 import { IconClose } from '../../icons'
-import { IconButton } from '../../ui/Button'
+import { Button, IconButton } from '../../ui/Button'
 import { getLyrics, playStemPath, prepareKaraoke, getKaraoke, type KaraokeState, type Lyrics } from '../api/client.generated'
 import { BASE, type Http } from '../api/http'
 import { lineAt, unsettled } from '../player/lyrics'
 import { Spinner } from '../ui/parts'
 import { why } from '../words'
 import { karaokeOffered, partLevel } from './model'
-import { keepVocals, vocalsKept } from './prefs'
+import { keepLevels, LEVELS, levelsKept, type Levels } from './prefs'
+import { useMe } from '../session'
+import { Link } from 'react-router-dom'
 
 /** What the server has for a song, asked again while it is being made. Null until it says, and where it can't. */
 export function useKaraoke(http: Http, itemId: string | null) {
@@ -46,6 +48,11 @@ export function useKaraoke(http: Http, itemId: string | null) {
 
 export type KaraokeHook = ReturnType<typeof useKaraoke>
 
+const GUIDE = 0.35
+/** A line after a break this long is counted in. */
+const BREAK_MS = 5000
+const COUNT_MS = 3000
+
 type Props = {
   http: Http; itemId: string; karaoke: KaraokeHook; media: RefObject<HTMLAudioElement | null>
   volume: number; muted: boolean; hidden: boolean
@@ -56,7 +63,10 @@ type Props = {
 
 export function Karaoke({ http, itemId, karaoke, media, volume, muted, hidden, onSounding, close }: Props) {
   const k = karaoke.state
-  const [vocals, setVocals] = useState(vocalsKept)
+  const me = useMe()
+  const [levels, setLevels] = useState(() => levelsKept(me.id))
+  const vocals = levels.voice
+  const change = (to: Partial<Levels>) => setLevels((was) => { const now = { ...was, ...to }; keepLevels(me.id, now); return now })
   const [broken, setBroken] = useState(false)
   const stems = useRef(new Map<string, HTMLAudioElement>())
   const ready = k?.state === 'ready' && !!k.stems.length && !broken
@@ -66,9 +76,21 @@ export function Karaoke({ http, itemId, karaoke, media, volume, muted, hidden, o
     if (!ready || !k) return
     for (const part of k.stems) {
       const el = stems.current.get(part.name)
-      if (el) { el.volume = volume * partLevel(k.mix, part.role, vocals); el.muted = muted }
+      const singer = part.role === 'vocals' || part.role === 'full'
+      if (el) { el.volume = volume * levels.track * partLevel(k.mix, part.role, vocals) * (singer ? 1 : levels.music); el.muted = muted }
     }
-  }, [ready, k, volume, muted, vocals])
+  }, [ready, k, volume, muted, vocals, levels.music, levels.track])
+  // V steps the singer: off, a quiet guide, on.
+  useEffect(() => {
+    if (hidden) return
+    const on = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'v' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || (e.target as Element).closest?.('textarea, select, input:not([type=range])')) return
+      e.preventDefault()
+      change({ voice: vocals === 0 ? GUIDE : vocals < 1 ? 1 : 0 })
+    }
+    window.addEventListener('keydown', on, true)
+    return () => window.removeEventListener('keydown', on, true)
+  }, [hidden, vocals]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const m = media.current
@@ -91,7 +113,17 @@ export function Karaoke({ http, itemId, karaoke, media, volume, muted, hidden, o
     return () => { window.clearInterval(timer); events.forEach((e) => m.removeEventListener(e, follow)); held.forEach((el) => el.pause()) }
   }, [ready, media, k?.version])
 
-  const percent = Math.round(vocals * 100)
+  const slider = (name: string, key: keyof Levels) => {
+    const n = Math.round(levels[key] * 100)
+    return (
+      <label className="mu-vocals">
+        <span>{name}</span>
+        <input type="range" min={0} max={100} step={5} value={n} aria-valuetext={t('{n}%', { n })}
+          style={{ '--done': n + '%' } as CSSProperties} onChange={(e) => change({ [key]: Number(e.target.value) / 100 })} />
+        <span className="mu-num">{t('{n}%', { n })}</span>
+      </label>
+    )
+  }
   return (
     <>
       {ready && k!.stems.map((part) => (
@@ -115,18 +147,22 @@ export function Karaoke({ http, itemId, karaoke, media, volume, muted, hidden, o
             </div>
           ) : (
             <>
-              <label className="mu-vocals">
-                <span>{t('Vocals')}</span>
-                <input type="range" min={0} max={100} step={5} value={percent} aria-valuetext={t('{n}%', { n: percent })}
-                  style={{ '--done': percent + '%' } as CSSProperties}
-                  onChange={(e) => { const v = Number(e.target.value) / 100; setVocals(v); keepVocals(v) }} />
-                <span className="mu-num">{t('{n}%', { n: percent })}</span>
-              </label>
+              <p className="mu-none">{k.quality === 'approximate' ? t('Quick version') : t('Separated')}</p>
+              <div className="mu-row" role="group" aria-label={t('Singer')}>
+                <Button size="sm" aria-pressed={vocals === 0} onClick={() => change({ voice: 0 })}>{t('Off')}</Button>
+                <Button size="sm" aria-pressed={vocals === GUIDE} onClick={() => change({ voice: GUIDE })}>{t('Guide')}</Button>
+                <Button size="sm" aria-pressed={vocals === 1} onClick={() => change({ voice: 1 })}>{t('On')}</Button>
+              </div>
+              {slider(t('Voice'), 'voice')}
+              {k.mix !== 'blend' && slider(t('Background music'), 'music')}
+              {slider(t('Track'), 'track')}
+              <Button size="sm" variant="ghost" onClick={() => change(LEVELS)}>{t('Reset')}</Button>
               {k.quality === 'approximate' && <p className="mu-none">{t('A quick version: some of the singing may remain.')}</p>}
               {k.improving ? <p role="status">{k.progress === undefined ? t('A better version is being made…') : t('A better version is being made… {n}%', { n: k.progress })}</p>
                 : k.canImprove && <button type="button" className="btn sm" onClick={() => void karaoke.prepare()}>{t('Make a better version')}</button>}
             </>
           )}
+          {me.role === 'admin' && k?.separator === 'installable' && <p className="mu-none">{t('Properly separated voices need an extra download.')} <Link to="/settings/lyrics">{t('Lyrics and karaoke')}</Link></p>}
           <BigWords http={http} itemId={itemId} media={media} />
         </section>
       )}
@@ -138,6 +174,7 @@ function BigWords({ http, itemId, media }: { http: Http; itemId: string; media: 
   const [lyrics, setLyrics] = useState<Lyrics | null>(null)
   const [failed, setFailed] = useState<unknown>(null)
   const [ms, setMs] = useState(0)
+  const [reading, setReading] = useState(false)
   useEffect(() => {
     let on = true, timer = 0, times = 0
     const ask = async () => {
@@ -159,17 +196,29 @@ function BigWords({ http, itemId, media }: { http: Http; itemId: string; media: 
   }, [synced, media])
 
   if (failed) return <p role="alert">{why(failed)}</p>
-  if (!lyrics) return <Spinner />
-  if (!synced) return lyrics.plain ? <pre className="mu-big-plain" tabIndex={0} dir="auto">{lyrics.plain}</pre> : <p className="mu-none">{t('No lyrics for this song')}</p>
+  if (!lyrics) return <><p className="mu-none" role="status">{t('Looking for the words…')}</p><Spinner /></>
+  if (!synced) return lyrics.plain ? <><p className="mu-none">{t('These words have no times. A timed .lrc file beside the song makes them follow along.')}</p><pre className="mu-big-plain" tabIndex={0} dir="auto">{lyrics.plain}</pre></> : <p className="mu-none">{t('No lyrics for this song')}</p>
   const at = ms - lyrics.offsetMs
   const i = lineAt(lyrics.lines, at)
   const line = lyrics.lines[i]
+  const next = lyrics.lines[i + 1]
+  const before = line ? (line.endMs ?? line.atMs) : 0
+  const count = next && next.atMs - before >= BREAK_MS && next.atMs - at <= COUNT_MS && next.atMs > at ? Math.ceil((next.atMs - at) / 1000) : 0
+  const mode = (
+    <div className="mu-row" role="group" aria-label={t('Words')}>
+      <Button size="sm" aria-pressed={!reading} onClick={() => setReading(false)}>{t('Follow along')}</Button>
+      <Button size="sm" aria-pressed={reading} onClick={() => setReading(true)}>{t('Read')}</Button>
+    </div>
+  )
+  if (reading) return <>{mode}<pre className="mu-big-plain" tabIndex={0} dir="auto">{lyrics.plain || lyrics.lines.map((l) => l.text).join('\n')}</pre></>
   return (
     <div className="mu-big">
+      {mode}
+      {!!count && <p className="mu-big-count" aria-hidden="true">{count}</p>}
       <p className="mu-big-line" dir="auto">
         {!line ? '♪' : line.words.length ? line.words.map((w, n) => <span key={n} className={w.atMs <= at ? 'sung' : undefined}>{w.text}</span>) : <span className="sung">{line.text || '♪'}</span>}
       </p>
-      <p className="mu-big-next" dir="auto">{lyrics.lines[i + 1]?.text ?? ''}</p>
+      <p className="mu-big-next" dir="auto">{next?.text ?? ''}</p>
     </div>
   )
 }

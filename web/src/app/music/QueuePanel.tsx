@@ -16,6 +16,12 @@ import { why } from '../words'
 import { afterCurrent, movedTo } from './model'
 import type { Engine } from './useEngine'
 
+/** "N to come · time", of what is after the one playing. */
+function toCome(items: QueueEntry[], current: string | undefined) {
+  const rest = items.slice(items.findIndex((x) => x.entryId === current) + 1)
+  return t('{n} to come · {time}', { n: rest.length, time: clock(rest.reduce((a, x) => a + x.runtimeMs, 0) / 1000) })
+}
+
 export function QueuePanel({ http, engine, close }: { http: Http; engine: Engine; close: () => void }) {
   const { store } = engine
   const q = store.queue
@@ -61,6 +67,7 @@ export function QueuePanel({ http, engine, close }: { http: Http; engine: Engine
         <IconButton label={t('Hide the queue')} hideTip onClick={close}><IconClose /></IconButton>
       </header>
       <p className="sr-only" role="status">{said}</p>
+      {q && q.items.length > 1 && <p className="mu-none">{toCome(q.items, q.current)}</p>}
       {!q ? (store.failed ? <p role="alert">{why(store.failed)}</p> : <Spinner />) : !q.items.length ? <p className="mu-none">{t('Nothing is queued.')}</p> : (
         <ol className="mu-queue">
           {q.items.map((e, i) => (

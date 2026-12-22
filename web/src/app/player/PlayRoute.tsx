@@ -12,6 +12,7 @@ import { t } from '../../i18n'
 import { serverStream } from '../../sdui/routes'
 import { LoadFailed } from '../ui/parts'
 import { playFromSearch, streamFromSearch } from './media'
+import { listenSpec } from '../listen/spec'
 import { mediaSpec, streamSpec } from './mediaSpec'
 import { usePlayerHost } from './PlayerHost'
 import { musicSpec } from '../music/spec'
@@ -51,7 +52,8 @@ export function StreamRoute() {
   const { title, muted, mini } = streamFromSearch(search)
   useEffect(() => {
     if (!url) return
-    host.register(streamSpec(http, url, { ...(title ? { title } : {}), muted }))
+    // A station or a streamed episode plays in the listening player; anything else in the video player.
+    host.register(listenSpec(http, url, title || undefined) ?? streamSpec(http, url, { ...(title ? { title } : {}), muted }))
   })
   const docked = useRef(false)
   useEffect(() => {

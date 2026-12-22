@@ -14,7 +14,19 @@ export const volumeKept = () => read('wms.music.volume', 1, 0, 1)
 export const keepVolume = (v: number) => write('wms.music.volume', v)
 export const mutedKept = () => read('wms.music.muted', 0, 0, 1) === 1
 export const keepMuted = (m: boolean) => write('wms.music.muted', m ? 1 : 0)
-export const speedKept = () => read('wms.music.speed', 1, 0.5, 3)
-export const keepSpeed = (v: number) => write('wms.music.speed', v)
-export const vocalsKept = () => read('wms.music.vocals', 0, 0, 1)
-export const keepVocals = (v: number) => write('wms.music.vocals', v)
+// Remembered for each kind of thing heard: an audiobook's pace isn't a podcast's.
+export const speedKept = (kind: string) => read('wms.speed.' + kind, 1, 0.5, 3)
+export const keepSpeed = (kind: string, v: number) => write('wms.speed.' + kind, v)
+export const collapsedKept = () => read('wms.audio.collapsed', 0, 0, 1) === 1
+export const keepCollapsed = (c: boolean) => write('wms.audio.collapsed', c ? 1 : 0)
+/** Karaoke's loudness for each account on this device: the singer, the music, and both together. */
+export type Levels = { voice: number; music: number; track: number }
+export const LEVELS: Levels = { voice: 0, music: 1, track: 1 }
+export function levelsKept(person: string): Levels {
+  const at = 'wms.karaoke.levels.' + person + '.'
+  return { voice: read(at + 'voice', LEVELS.voice, 0, 1), music: read(at + 'music', LEVELS.music, 0, 1), track: read(at + 'track', LEVELS.track, 0, 1) }
+}
+export function keepLevels(person: string, l: Levels) {
+  const at = 'wms.karaoke.levels.' + person + '.'
+  write(at + 'voice', l.voice); write(at + 'music', l.music); write(at + 'track', l.track)
+}

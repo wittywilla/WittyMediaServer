@@ -3882,7 +3882,7 @@
           "items"
         ],
         "summary": "The sound of a song, as the file holds it, for a player that asks for pieces.",
-        "description": "For audio titles only; a video is played through startPlayback. Answers a Range request with the piece asked for (206), so a player can seek and a download can go on. It counts as playing for the account's screen time, and ends when that time is up. A browser sends its sign-in cookie, so an audio element needs no headers.",
+        "description": "For audio titles only; a video is played through startPlayback. Answers a Range request with the piece asked for (206), so a player can seek and a download can go on. It counts as playing for the account's screen time, and ends when that time is up. A browser sends its sign-in cookie, so an audio element needs no headers. A MIDI song is played into a WAV file by the server first and comes as that.",
         "x-witty-auth": "user",
         "x-witty-raw": true,
         "parameters": [
@@ -11040,7 +11040,6 @@
           "serverVersion",
           "createdAt",
           "protected",
-          "older",
           "parts",
           "accounts",
           "libraries",
@@ -11068,10 +11067,6 @@
           },
           "protected": {
             "type": "boolean"
-          },
-          "older": {
-            "type": "boolean",
-            "description": "Made by an earlier version of the database, which is brought up to date."
           },
           "parts": {
             "type": "array",

@@ -28,6 +28,7 @@ tracing.workspace = true
 wms-core.workspace = true
 wms-db.workspace = true
 wms-media.workspace = true
+wms-midi.workspace = true
 wms-metadata.workspace = true
 wms-pictures.workspace = true
 wms-scan.workspace = true

@@ -9,6 +9,7 @@ mod folders;
 mod host_media;
 mod internet;
 mod live;
+mod midi;
 pub use live::{Audio, LiveOptions, SmallMachine, ToneMapPolicy};
 mod network;
 mod offline;
@@ -46,7 +47,7 @@ pub use internet::Fake;
 pub use network::Network;
 pub use play::{PlayRules, Playback, PlaybackEvent};
 pub use scan::{Busy, Scan};
-pub use serve::{MAX_CONNECTIONS, bind, serve};
+pub use serve::{MAX_CONNECTIONS, bind, open_port, serve};
 
 /// The server, as its handlers see it.
 #[derive(Debug, Clone)]
@@ -70,6 +71,7 @@ pub struct App {
     subtitle_cache: Arc<wms_scan::subtitles::SubtitleCache>,
     /// What converts video, when the server has FFmpeg.
     engine: Arc<std::sync::OnceLock<Arc<play::Engine>>>,
+    midi: Arc<std::sync::OnceLock<midi::Midi>>,
     /// How routes of modules are read, for the streams that come from one.
     module_reader: Arc<std::sync::OnceLock<Arc<dyn host_media::ModuleReader>>>,
     /// What looks after the libraries' files; without it the routes for that answer that it isn't here.
@@ -144,6 +146,7 @@ impl App {
             play_rules: Arc::default(),
             subtitle_cache: Arc::new(wms_scan::subtitles::SubtitleCache::new(64, 32 << 20)),
             engine: Arc::default(),
+            midi: Arc::default(),
             module_reader: Arc::default(),
             modules: None,
             karaoke: Arc::default(),
@@ -203,6 +206,11 @@ impl App {
     pub fn with_playback(self, playback: Playback) -> App {
         self.enable_playback(playback);
         self
+    }
+
+    /// Sets the folder MIDI songs are played into; without it they can't be heard.
+    pub fn enable_midi(&self, dir: PathBuf) {
+        let _ = self.midi.set(midi::Midi::new(dir));
     }
 
     /// Lets the server convert video from now on, once, for every clone of this app: FFmpeg can be looked for after the

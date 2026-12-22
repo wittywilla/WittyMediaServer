@@ -99,7 +99,8 @@ paths:
       description: >-
         For audio titles only; a video is played through startPlayback. Answers a Range request with the piece asked
         for (206), so a player can seek and a download can go on. It counts as playing for the account's screen time,
-        and ends when that time is up. A browser sends its sign-in cookie, so an audio element needs no headers.
+        and ends when that time is up. A browser sends its sign-in cookie, so an audio element needs no headers. A MIDI
+        song is played into a WAV file by the server first and comes as that.
       x-witty-auth: user
       x-witty-raw: true
       parameters:

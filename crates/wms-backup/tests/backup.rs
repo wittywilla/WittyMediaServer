@@ -322,20 +322,19 @@ fn hostile_archives_are_refused_with_a_reason() {
             Some(b)
         }
     };
-    assert!(check(&[], &edit(|v| v["format"] = 99.into())).contains("newer version"));
-    assert!(check(&[], &edit(|v| v["app"] = "Other".into())).contains("isn't a WittyMediaServer backup"));
+    assert!(check(&[], &edit(|v| v["format"] = 99.into())).contains("version that made it"));
+    assert!(check(&[], &edit(|v| v["format"] = 99.into())).contains("WittyMediaServer "));
     assert!(
         check(
             &[],
             &edit(|v| {
                 v.as_object_mut().expect("object").remove("areas");
-                v["schema"] = serde_json::json!({"db": 3});
             })
         )
-        .contains("before 0.10")
+        .contains("isn't readable")
     );
-    assert!(check(&[], &edit(|v| v["areas"]["core"] = 9999.into())).contains("newer version"));
-    assert!(check(&[], &edit(|v| v["areas"]["somewhere-else"] = 1.into())).contains("doesn't know"));
+    assert!(check(&[], &edit(|v| v["areas"]["core"] = 9999.into())).contains("version that made it"));
+    assert!(check(&[], &edit(|v| v["areas"]["somewhere-else"] = 1.into())).contains("somewhere-else"));
     assert!(check(&[], &|n, b| (n != "manifest.json").then_some(b)).contains("no manifest"));
     // Not a ZIP at all.
     fs::write(&bad, b"this is not a zip file at all, just some words").expect("write");

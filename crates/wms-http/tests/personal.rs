@@ -245,7 +245,7 @@ async fn style(server: &Server, token: &str) -> String {
     let (status, page) = call(server, "POST", "/screens/detail", token, Some(ask)).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     fn find(node: &Value) -> Option<String> {
-        if node["component"] == "SeasonList" {
+        if node["type"] == "SeasonList" {
             return node["props"]["style"].as_str().map(str::to_owned);
         }
         node.as_object()

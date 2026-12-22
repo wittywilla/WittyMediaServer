@@ -106,7 +106,37 @@ impl App {
             let uri: Uri = format!("/{path}{query}").parse().map_err(|_| Problem::not_found())?;
             let mut request = Request::from_parts(parts, body);
             *request.uri_mut() = uri;
-            self.running_modules()?.request(&id, person, request).await.map_err(said)
+            let session = caller.viewer.as_ref().map(|v| v.session);
+            self.running_modules()?.request(&id, person, session, request).await.map_err(said)
+        };
+        answer.await.unwrap_or_else(IntoResponse::into_response)
+    }
+
+    /// `GET /module-transcodes/{session}/{file}`: a stream a module started, only for the app session it was started
+    /// for. Anyone else, and nobody signed in, is told it isn't there.
+    pub(crate) async fn module_stream(
+        self,
+        Path((stream, file)): Path<(String, String)>,
+        request: Request,
+    ) -> Response {
+        let (parts, _) = request.into_parts();
+        let answer = async {
+            let caller = self.caller(&parts, Auth::Public).await?;
+            let v = caller.viewer.as_ref().ok_or_else(Problem::not_found)?;
+            let who = modules::Watcher::Session { account: v.account.id, session: v.session };
+            let no_store = (http::header::CACHE_CONTROL, "no-store");
+            match self.running_modules()?.transcode_file(&stream, &file, who).await.map_err(said)? {
+                modules::Served::Playlist(p) => {
+                    Ok::<Response, Problem>(
+                        ([(http::header::CONTENT_TYPE, "application/vnd.apple.mpegurl"), no_store], p).into_response(),
+                    )
+                }
+                modules::Served::File(path) => {
+                    let bytes = tokio::fs::read(&path).await.map_err(|e| Problem::internal(&e))?;
+                    let kind = if file.ends_with(".m4s") { "video/iso.segment" } else { "video/mp4" };
+                    Ok(([(http::header::CONTENT_TYPE, kind), no_store], bytes).into_response())
+                }
+            }
         };
         answer.await.unwrap_or_else(IntoResponse::into_response)
     }

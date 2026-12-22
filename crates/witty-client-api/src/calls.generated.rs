@@ -1352,6 +1352,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["tasks"])?, Some(body)).await
     }
 
+    /// The regular jobs of the modules that are on, with when each last ran and when it runs next.
+    pub async fn list_module_jobs(&self) -> Result<ModuleJobList, Error> {
+        self.send(Method::GET, path(&["tasks", "module-jobs"])?, None::<&()>).await
+    }
+
+    /// Do one of a module's jobs now. 409 when it's running already, or its module doesn't let anyone start it.
+    pub async fn start_module_job(&self, module_id: &str, job_id: &str) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["tasks", "module-jobs", module_id, job_id])?, None::<&()>).await
+    }
+
     /// One task.
     pub async fn get_task(&self, task_id: &str) -> Result<Task, Error> {
         self.send(Method::GET, path(&["tasks", task_id])?, None::<&()>).await

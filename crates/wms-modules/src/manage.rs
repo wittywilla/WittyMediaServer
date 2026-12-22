@@ -1289,6 +1289,7 @@ impl Modules {
     pub(crate) async fn halt(&self, id: &str) {
         let before = self.0.running.write().unwrap_or_else(PoisonError::into_inner).remove(id);
         if let Some(r) = before {
+            self.0.turned.send_replace(());
             self.0.halt(id, &r).await;
         }
         self.0.signer.revoke(id);

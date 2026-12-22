@@ -342,6 +342,8 @@ async fn start(
         let core = core.clone();
         tokio::spawn(async move { m.look_after(move || core.update_check_enabled()).await })
     });
+    // What modules ask to have done now and then; asleep until the next is due.
+    let module_jobs = modules.clone().map(|m| tokio::spawn(wms_http::module_jobs::run(core.clone(), m)));
     let live = commands::features::Live::new(modules.clone(), Some(p2p.clone()));
     let doctor =
         wms_diag::doctor::Service::of_server(commands::doctor_settings(&config, address), std::sync::Arc::new(live));
@@ -389,8 +391,8 @@ async fn start(
     for task in together_tasks {
         task.abort();
     }
-    if let Some(looking) = looking {
-        looking.abort();
+    for task in [looking, module_jobs].into_iter().flatten() {
+        task.abort();
     }
     if let Some(m) = modules {
         m.stop().await;

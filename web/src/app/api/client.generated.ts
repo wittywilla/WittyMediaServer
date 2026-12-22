@@ -3796,6 +3796,26 @@ export interface TaskList {
   tasks: Task[]
 }
 
+export interface ModuleJob {
+  moduleId: string
+  /** The module's name. */
+  module: string
+  id: string
+  /** What it does, in the module's words. */
+  title: string
+  /** Whether an administrator may start it. */
+  byHand: boolean
+  running: boolean
+  /** When it last began. */
+  lastAt?: string
+  /** When it runs next by itself. Left out for one that only runs when someone starts it. */
+  nextAt?: string
+}
+
+export interface ModuleJobList {
+  jobs: ModuleJob[]
+}
+
 /** Where an install stands. idle: nothing is being installed. downloading and verifying: the package is coming and its signature is checked. installing: files are being replaced. restarting: the new files are in place and the server is about to start them. failed: the last install did not work (see error). */
 export type UpdatePhase = 'idle' | 'downloading' | 'verifying' | 'installing' | 'restarting' | 'failed' | (string & {})
 
@@ -5483,6 +5503,12 @@ export const listTasks = (http: Http, options?: Options): Promise<TaskList> => h
 
 /** Do one of the server's regular jobs now. 409 when it's running already. */
 export const startTask = (http: Http, body: TaskStart, options?: Options): Promise<Task> => http.json('POST', '/tasks', body, options)
+
+/** The regular jobs of the modules that are on, with when each last ran and when it runs next. */
+export const listModuleJobs = (http: Http, options?: Options): Promise<ModuleJobList> => http.json('GET', '/tasks/module-jobs', undefined, options)
+
+/** Do one of a module's jobs now. 409 when it's running already, or its module doesn't let anyone start it. */
+export const startModuleJob = (http: Http, moduleId: string, jobId: string, options?: Options): Promise<Task> => http.json('POST', `/tasks/module-jobs/${segment(moduleId)}/${segment(jobId)}`, undefined, options)
 
 /** One task. */
 export const getTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('GET', `/tasks/${segment(taskId)}`, undefined, options)

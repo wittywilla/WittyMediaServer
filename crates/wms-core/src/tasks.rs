@@ -158,6 +158,14 @@ impl Progress {
     pub fn check(&self) -> Result<(), Unfinished> {
         if *self.stop.borrow() { Err(Unfinished::Cancelled) } else { Ok(()) }
     }
+
+    /// Waits until it's asked to stop, for work that can be dropped at any time.
+    pub async fn stopped(&mut self) {
+        // The sender goes only with the task itself.
+        if self.stop.wait_for(|stop| *stop).await.is_err() {
+            std::future::pending().await
+        }
+    }
 }
 
 fn read(row: &Row<'_>) -> wms_db::rusqlite::Result<Task> {
@@ -251,7 +259,9 @@ impl Core {
         let write = self.inner.db.write(move |tx| {
             let sql = "UPDATE tasks SET state = ?1, detail = ?2, ended_at = ?3 WHERE id = ?4";
             tx.execute(sql, params![state.word(), detail, now(), id])?;
-            let old = "DELETE FROM tasks WHERE state <> 'running' AND id <= (SELECT max(id) FROM tasks) - ?1";
+            // The last of each kind stays: it says when a regular job is due again.
+            let old = "DELETE FROM tasks WHERE state <> 'running' AND id <= (SELECT max(id) FROM tasks) - ?1
+                 AND id NOT IN (SELECT max(id) FROM tasks GROUP BY kind)";
             tx.execute(old, [KEPT])?;
             Ok::<_, Error>(tx.query_row(&format!("SELECT {COLUMNS} FROM tasks WHERE id = ?1"), [id], read)?)
         });
@@ -275,6 +285,17 @@ impl Core {
         let mut tasks = read.await?;
         tasks.iter_mut().for_each(|task| self.as_it_is(task));
         Ok(tasks)
+    }
+
+    /// Whether work of this kind is going on now.
+    pub fn is_running(&self, kind: &str) -> bool {
+        self.inner.tasks.with(|running| running.contains_key(kind))
+    }
+
+    /// When work of this kind last began, if it ever did.
+    pub async fn last_began(&self, kind: String) -> Result<Option<i64>, Error> {
+        let sql = "SELECT max(started_at) FROM tasks WHERE kind = ?1";
+        self.inner.db.read(move |c| Ok(c.query_row(sql, [kind], |row| row.get(0))?)).await
     }
 
     /// One task.
@@ -410,6 +431,21 @@ mod tests {
         assert_eq!(ended(&core, broken.id).await.state, TaskState::Failed);
         let again = core.start_task("test", "Test", |_| async { Ok("Done.".into()) }).await;
         assert_eq!(ended(&core, again.expect("started").id).await.detail.as_deref(), Some("Done."));
+    }
+
+    #[tokio::test]
+    async fn the_last_of_a_kind_is_remembered() {
+        let (_folder, core) = core().await;
+        assert_eq!(core.last_began("weekly".into()).await.expect("answer"), None);
+        let rows = "INSERT INTO tasks (id, kind, title, state, started_at, ended_at) VALUES
+             (1, 'weekly', 'W', 'done', 10, 11), (2, 'weekly', 'W', 'done', 20, 21), (900, 'other', 'O', 'done', 30, 31)";
+        core.inner.db.write(move |tx| Ok::<_, Error>(tx.execute(rows, [])?)).await.expect("rows");
+        let task = core.start_task("other", "Other", |_| async { Ok("Done.".into()) }).await.expect("started");
+        ended(&core, task.id).await;
+        let mut kept: Vec<i64> = core.tasks().await.expect("tasks").iter().map(|t| t.id).collect();
+        kept.sort_unstable();
+        assert_eq!(kept, [2, 900, task.id], "the first is too old");
+        assert_eq!(core.last_began("weekly".into()).await.expect("answer"), Some(20));
     }
 
     #[tokio::test]

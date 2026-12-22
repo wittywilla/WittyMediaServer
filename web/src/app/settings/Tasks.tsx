@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { date, t, tx } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { toast } from '../../ui/Toast'
-import { cancelTask, listTasks, startTask, type Task, type TaskState } from '../api/client.generated'
+import { cancelTask, listModuleJobs, listTasks, startModuleJob, startTask, type ModuleJob, type Task, type TaskState } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { useSession } from '../session'
@@ -27,13 +27,14 @@ const stateName = (state: TaskState): string => {
 export function Tasks() {
   const { http } = useSession()
   const { value, failed, reload } = useReload(() => listTasks(http))
-  useChanges(['tasks'], reload)
+  const jobs = useReload(() => listModuleJobs(http))
+  useChanges(['tasks'], () => { reload(); jobs.reload() })
   const [busy, setBusy] = useState('')
   const tasks = value?.tasks
 
   const act = async (what: string, run: () => Promise<unknown>) => {
     setBusy(what)
-    try { await run(); reload() } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy('') }
+    try { await run(); reload(); jobs.reload() } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy('') }
   }
   const running = tasks?.some((x) => x.kind === 'housekeeping' && x.state === 'running')
   return (
@@ -43,6 +44,10 @@ export function Tasks() {
         <Row label={t('Housekeeping')} desc={t('Clears out what’s no longer needed. It runs by itself every day.')}>
           <Button busy={busy === 'start'} disabled={running} onClick={() => void act('start', () => startTask(http, { job: 'housekeeping' }))}>{running ? t('Running') : t('Start now')}</Button>
         </Row>
+        {jobs.value?.jobs.map((job) => {
+          const id = job.moduleId + '/' + job.id
+          return <JobRow key={id} job={job} busy={busy === id} start={() => void act(id, () => startModuleJob(http, job.moduleId, job.id))} />
+        })}
       </Section>
       {failed && !tasks ? <LoadFailed what={t('Tasks')} why={why(failed)} retry={reload} />
         : !tasks ? <Spinner />
@@ -53,6 +58,20 @@ export function Tasks() {
           </Section>
         )}
     </>
+  )
+}
+
+const at = (time: string) => date(time, { dateStyle: 'medium', timeStyle: 'short' })
+
+// Something a module has the server do now and then.
+function JobRow({ job, busy, start }: { job: ModuleJob; busy: boolean; start: () => void }) {
+  const said = [job.module, job.lastAt && t('Started {time}', { time: at(job.lastAt) }), job.nextAt && !job.running && t('Next: {title}', { title: at(job.nextAt) })]
+  return (
+    <Row label={job.title} desc={said.filter(Boolean).join(' · ')}>
+      {job.byHand
+        ? <Button busy={busy} disabled={job.running} onClick={start} aria-label={`${job.running ? t('Running') : t('Start now')}: ${job.title}`}>{job.running ? t('Running') : t('Start now')}</Button>
+        : job.running && <span className="set-pill live">{t('Running')}</span>}
+    </Row>
   )
 }
 

@@ -7122,6 +7122,8 @@ dependencies = [
  "tower-http 0.7.1",
  "tracing",
  "tracing-subscriber",
+ "witty",
+ "witty-api",
  "witty-client-api",
  "witty-engine",
  "witty-screens",

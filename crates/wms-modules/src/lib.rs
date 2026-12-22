@@ -23,12 +23,14 @@ mod data;
 mod events;
 mod fetch;
 mod host;
+mod jobs;
 mod manage;
 mod stores;
 mod transcode;
 mod uploads;
 
 pub use after_update::{AfterUpdate, Choice, Situation, Standing};
+pub use jobs::ModuleJob;
 pub use manage::{
     Actor, Kind, Line, Managed, Offer, Offered, Pending, Plan, Refusal, Renewed, Report, Risk, Run as UpdateRun, Step,
     StepState, Upload, Wanted, Warning,
@@ -220,6 +222,8 @@ pub(crate) struct Inner {
     held: Mutex<Vec<manage::Held>>,
     /// When browsers said each module's page failed, administrators' apart.
     reports: Mutex<HashMap<(String, bool), Vec<Instant>>>,
+    /// Told when a module was turned on or off.
+    turned: tokio::sync::watch::Sender<()>,
     /// Whether nothing waits before it's done again, for tests.
     eager: bool,
     /// Whether modules only change on disk, as the server isn't running.
@@ -260,6 +264,8 @@ struct Running {
     /// The events waiting for each process that subscribes to some, and what delivers them.
     outboxes: BTreeMap<String, Outbox>,
     delivering: Vec<JoinHandle<()>>,
+    /// When it was turned on, or the server started with it on.
+    since: Timestamp,
     _egress: Option<Egress>,
 }
 
@@ -396,6 +402,7 @@ impl Modules {
             looked: tokio::sync::Mutex::default(),
             held: Mutex::default(),
             reports: Mutex::default(),
+            turned: tokio::sync::watch::Sender::new(()),
             transcoding: OnceLock::new(),
             library: OnceLock::new(),
             transcodes: Mutex::default(),
@@ -665,6 +672,7 @@ impl Modules {
             grants: row.grants.clone(),
             outboxes,
             delivering: Vec::new(),
+            since: jobs::this_second(),
             _egress: egress,
         })
     }
@@ -677,6 +685,7 @@ impl Modules {
         };
         now.delivering = now.outboxes.iter().map(deliver).collect();
         self.0.running.write().unwrap_or_else(PoisonError::into_inner).insert(row.id.clone(), Arc::new(now));
+        self.0.turned.send_replace(());
     }
 
     /// Changes a module's settings for the server, as an administrator does, secrets among them. A null takes a value

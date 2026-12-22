@@ -8363,6 +8363,78 @@
         }
       }
     },
+    "/tasks/module-jobs": {
+      "get": {
+        "operationId": "listModuleJobs",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "The regular jobs of the modules that are on, with when each last ran and when it runs next.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The jobs, by module.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleJobList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/tasks/module-jobs/{moduleId}/{jobId}": {
+      "post": {
+        "operationId": "startModuleJob",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Do one of a module's jobs now. 409 when it's running already, or its module doesn't let anyone start it.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/tasks/{taskId}": {
       "get": {
         "operationId": "getTask",
@@ -20359,6 +20431,64 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Task"
+            }
+          }
+        }
+      },
+      "ModuleJob": {
+        "type": "object",
+        "required": [
+          "moduleId",
+          "module",
+          "id",
+          "title",
+          "byHand",
+          "running"
+        ],
+        "properties": {
+          "moduleId": {
+            "type": "string"
+          },
+          "module": {
+            "type": "string",
+            "description": "The module's name."
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "What it does, in the module's words."
+          },
+          "byHand": {
+            "type": "boolean",
+            "description": "Whether an administrator may start it."
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "lastAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it last began."
+          },
+          "nextAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it runs next by itself. Left out for one that only runs when someone starts it."
+          }
+        }
+      },
+      "ModuleJobList": {
+        "type": "object",
+        "required": [
+          "jobs"
+        ],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleJob"
             }
           }
         }

@@ -10,6 +10,7 @@ mod files;
 mod folders;
 mod gate;
 mod linger;
+pub mod module_jobs;
 mod network;
 mod pages;
 mod place;

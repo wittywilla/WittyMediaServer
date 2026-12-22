@@ -13943,6 +13943,60 @@ impl Validate for TaskList {
     }
 }
 
+/// `ModuleJob`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleJob {
+    /// `moduleId`
+    #[serde(rename = "moduleId")]
+    pub module_id: String,
+    /// The module's name.
+    pub module: String,
+    /// `id`
+    pub id: String,
+    /// What it does, in the module's words.
+    pub title: String,
+    /// Whether an administrator may start it.
+    #[serde(rename = "byHand")]
+    pub by_hand: bool,
+    /// `running`
+    pub running: bool,
+    /// When it last began.
+    #[serde(rename = "lastAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_at: Option<String>,
+    /// When it runs next by itself. Left out for one that only runs when someone starts it.
+    #[serde(rename = "nextAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_at: Option<String>,
+}
+
+impl Validate for ModuleJob {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ModuleJobList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleJobList {
+    /// `jobs`
+    pub jobs: Vec<ModuleJob>,
+}
+
+impl Validate for ModuleJobList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.jobs;
+        {
+            let at = &format!("{at}/jobs");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// Where an install stands. idle: nothing is being installed. downloading and verifying: the package is coming and its signature is checked. installing: files are being replaced. restarting: the new files are in place and the server is about to start them. failed: the last install did not work (see error).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum UpdatePhase {

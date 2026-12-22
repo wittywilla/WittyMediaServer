@@ -88,6 +88,7 @@ mod stream;
 mod syncplay;
 pub use playback::StartedDisc;
 mod tasks;
+mod theme_editing;
 mod transcode_manager;
 mod update;
 mod update_channel;

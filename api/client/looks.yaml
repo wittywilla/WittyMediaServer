@@ -282,10 +282,15 @@ paths:
       operationId: getPlacements
       tags: [looks]
       summary: Where the frame's regions are on a kind of device, the person's own, and whether they may change them.
+      description: >-
+        With for=everyone (an administrator), own is what is kept for everyone in one look (look, or else the one in
+        force) and placements is the look with those over it.
       x-witty-auth: user
       x-witty-raw: true
       parameters:
         - { name: formFactor, in: query, required: true, schema: { $ref: '#/components/schemas/FormFactor' } }
+        - { name: for, in: query, required: false, schema: { $ref: '#/components/schemas/PersonalFor' } }
+        - { name: look, in: query, required: false, schema: { type: string, maxLength: 60 } }
       responses:
         '200':
           description: The look, its regions, the placements in force and the person's own.
@@ -417,6 +422,7 @@ components:
       additionalProperties: false
       required: [id, name, scheme, builtin, own, size, design]
       properties:
+        scale: { type: number, description: 'How big its writing is against the usual size.' }
         id: { type: string }
         name: { type: string }
         description: { type: string }
@@ -435,6 +441,7 @@ components:
       properties:
         for: { $ref: '#/components/schemas/PersonalFor' }
         theme: { type: object, description: 'WittyScreens'' Made: name, scheme (dark or light), seeds (its colours, each #rrggbb), overrides and radius (0 to 24).' }
+        scale: { type: number, description: 'How big its writing is against the usual size, 0.8 to 1.5; 1 when left out.' }
     ColoursSet:
       type: object
       additionalProperties: false

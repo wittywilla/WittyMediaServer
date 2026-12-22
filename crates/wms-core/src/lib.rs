@@ -59,7 +59,7 @@ pub use first_run::{FirstRun, SetupStep, StepOutcome};
 pub use happened::Happened;
 pub use libraries::{FoldersDraft, Library, LibraryDraft, LibraryGrouping, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
-pub use looks::{Choice, Chosen, MOST_THEMES, ThemeKept};
+pub use looks::{Choice, Chosen, MOST_THEMES, ThemeKept, theme_scale};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
 pub use pagestore::{MOST_PAGE, NEVER_SAVED, PageHead, PageToSave, PageVersion};
 pub use pairing::{Answer, Asking, Challenge, Claim, Invite, InviteState, Pairing, Proof, code_keys, prove};

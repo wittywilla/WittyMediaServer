@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /themes/made/{themeId}:
+    put:
+      operationId: updateTheme
+      tags: [themeEditing]
+      summary: Make a theme of the theme maker again, under its ID. For its maker or an administrator.
+      description: >-
+        It stays whose it was. 409 for a theme that wasn't made in the theme maker, 404 for another person's own unless
+        an administrator asks.
+      x-witty-auth: user
+      parameters:
+        - { name: themeId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ThemeUpdate' }
+      responses:
+        '200':
+          description: The theme, as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ThemeSummary' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    ThemeUpdate:
+      type: object
+      additionalProperties: false
+      required: [theme]
+      properties:
+        theme: { type: object, description: 'WittyScreens'' Made, as makeTheme takes it.' }
+        scale: { type: number, description: 'How big its writing is against the usual size, 0.8 to 1.5; 1 when left out.' }

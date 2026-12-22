@@ -22,12 +22,6 @@
 .set-nav-icon svg { width: 18px; height: 18px; }
 .set-nav-link.active .set-nav-icon { color: var(--accent-text); }
 
-/* A crash report waiting to be looked at. */
-.set-notice { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin: 0 0 var(--sp-4); padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-4); min-height: var(--control-h); border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--danger) 50%, transparent); background: var(--danger-soft); color: var(--fg); font-size: var(--text-md); font-weight: 600; }
-.set-notice svg { flex: none; width: 18px; height: 18px; }
-.set-notice-row { display: flex; align-items: flex-start; gap: var(--sp-2); margin: 0 0 var(--sp-4); }
-.set-notice-row .set-notice { flex: 1; margin: 0; }
-
 /* Keys with a test button; a row of three short fields. */
 .set-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .set-trio label { display: grid; gap: 6px; font-size: var(--text-sm); color: var(--fg-2); }

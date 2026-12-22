@@ -7,5 +7,5 @@ import { parse } from '../../help/markdown'
 /** One version's notes, drawn by the help pages' Markdown reader: nothing in them can act as HTML. */
 export default function Notes({ version, text }: { version: string; text: string }) {
   const blocks = useMemo(() => parse(text), [text])
-  return <div className="help-prose upd-notes"><GuideBody blocks={blocks} signedIn idPrefix={`v${version.replace(/\W/g, '-')}-`} shift={1} /></div>
+  return <div className="help-prose app-upd-notes"><GuideBody blocks={blocks} signedIn idPrefix={`v${version.replace(/\W/g, '-')}-`} shift={1} /></div>
 }

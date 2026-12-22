@@ -98,7 +98,7 @@ export function Updates() {
         <Row label={<>{t('Installed version')}: <b>{st.current}</b></>} desc={st.checkedAt ? t('Last checked {time}', { time: date(st.checkedAt, { dateStyle: 'medium', timeStyle: 'short' }) }) : t('Not checked yet')}>
           <Button size="sm" busy={checking} disabled={checking || active} onClick={() => void check()}>{checking ? t('Checking…') : t('Check now')}</Button>
         </Row>
-        <div className="upd-status" role="status">
+        <div className="app-upd-status" role="status">
           {st.withdrawn && <div className="warn-box">{t('This version was withdrawn by the project: {reason}. Update as soon as a newer one is offered.', { reason: st.withdrawn })}</div>}
           {st.checkError && <div className="error">{t('The last check didn’t work: {error}', { error: st.checkError })}</div>}
           {!l && !st.checkError && st.checkedAt && <p className="muted">{t('You have the newest version.')}</p>}
@@ -107,7 +107,7 @@ export function Updates() {
       </Section>
       {l && (
         <Section title={t('Newest version')} desc={[l.title, t('Version {version}', { version: l.version }), l.prerelease ? t('pre-release') : '', l.publishedAt ? date(l.publishedAt, { dateStyle: 'medium' }) : '', size ? fileSize(size) : ''].filter(Boolean).map(bidi).join(' · ')}>
-          <div className="app-pad upd-new">
+          <div className="app-pad app-upd-new">
             {st.method !== 'apply' && st.reason && <p>{tx(st.reason)}</p>}
             {st.beforeUpdate && <Before before={st.beforeUpdate} />}
             {st.method === 'apply' && !active && <div><Button variant="primary" busy={asking} onClick={() => void install()}>{st.phase === 'failed' ? t('Try again') : t('Update now')}</Button></div>}
@@ -216,7 +216,7 @@ function Command({ text }: { text: string }) {
     }
   }
   return (
-    <div className="help-code upd-command">
+    <div className="help-code app-upd-command">
       <pre tabIndex={0} role="group" aria-label={t('Command')}><code ref={box}>{text}</code></pre>
       <button type="button" className="btn sm ghost help-copy" onClick={() => void copy()} aria-label={t('Copy this')}><IconCopy size={16} /><span>{t('Copy')}</span></button>
     </div>
@@ -226,10 +226,10 @@ function Command({ text }: { text: string }) {
 function WhatsNew({ changes }: { changes: UpdateChange[] }) {
   if (!changes.length) return null
   return (
-    <div className="upd-whatsnew">
+    <div className="app-upd-whatsnew">
       <h3>{changes.length > 1 ? t('What’s new in the {count} versions since yours', { count: changes.length }) : t('What’s new')}</h3>
       {changes.map((c, i) => (
-        <details key={c.version} open={i === 0} className="upd-version">
+        <details key={c.version} open={i === 0} className="app-upd-version">
           <summary>{t('Version {version}', { version: c.version })}</summary>
           <Suspense fallback={<Spinner />}><Notes version={c.version} text={c.notes} /></Suspense>
         </details>

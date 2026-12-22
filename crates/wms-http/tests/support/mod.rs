@@ -48,6 +48,36 @@ pub struct Server {
     /// Its doctor, so that a test can hold the one turn there is.
     pub repair: wms_diag::doctor::Service,
     _folder: TempDir,
+    /// Its turn among the servers that run FFmpeg, kept until the test ends.
+    _turn: Option<Turn>,
+}
+
+/// How many test servers may run FFmpeg at once. Windows starts each FFmpeg slowly, and a machine that is busy with
+/// other work then runs past the waits of tests that all convert at the same time.
+const TURNS: usize = if cfg!(windows) { 1 } else { 8 };
+
+static TURN: (std::sync::Mutex<usize>, std::sync::Condvar) = (std::sync::Mutex::new(0), std::sync::Condvar::new());
+
+/// One server's turn to run FFmpeg: given back when it is dropped.
+struct Turn;
+
+impl Turn {
+    /// Waits for a turn. Each test has a thread of its own, so waiting here holds up nothing else.
+    fn take() -> Turn {
+        let mut busy = TURN.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        while *busy >= TURNS {
+            busy = TURN.1.wait(busy).unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+        *busy += 1;
+        Turn
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        *TURN.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) -= 1;
+        TURN.1.notify_one();
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -305,6 +335,7 @@ impl Server {
             bare,
             checkers,
         } = opts;
+        let turn = tools.is_some().then(Turn::take);
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let modules =
@@ -458,6 +489,7 @@ impl Server {
             db,
             repair,
             _folder: folder,
+            _turn: turn,
         }
     }
 

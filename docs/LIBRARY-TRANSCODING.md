@@ -2,7 +2,7 @@
 
 Use this guide to convert the files in a library ahead of time, so they play without the server converting them while someone watches. It's in **Settings → Library transcoding**, for administrators.
 
-This rewrites your files, so it starts switched off. To convert only while someone is watching, and leave your files alone, see [Live transcoding](TRANSCODING.md). To use a separate the transcode manager server, see [Using the transcode manager](TRANSCODE-MANAGER.md).
+This rewrites your files, so it starts switched off. To convert only while someone is watching, and leave your files alone, see [Live transcoding](TRANSCODING.md). To use a separate Tdarr server, see [Using Tdarr](TDARR.md).
 
 - [The short version](#the-short-version)
 - [The three presets](#the-three-presets)

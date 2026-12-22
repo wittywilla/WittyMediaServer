@@ -82,7 +82,7 @@ for its tags.
 
 ## Signing releases
 
-Installed servers update themselves from Settings, but only to a release whose checksum list has a valid signature from **the release key**. Its public half is built into every server, in `internal/update/keys.go`. Whoever has the private half can make updates that every installed server accepts. Lose it, and installed servers can't update themselves any more.
+Installed servers update themselves from Settings, but only to a release whose checksum list has a valid signature from **the release key**. Its public half is built into every server, in `crates/wms-update/src/verify.rs`. Whoever has the private half can make updates that every installed server accepts. Lose it, and installed servers can't update themselves any more.
 
 The key was made once, with `cargo run -p witty-release -- keygen`, and is at `~/.wms-signing/release.key` on the owner's computer. `.gitignore` refuses `*.key` files, but still never copy it into the project folder.
 
@@ -133,7 +133,7 @@ Servers stop offering that version, and one already running it says so under **S
 
 ## The module key
 
-Modules and the module catalogue are signed with a second key, **the module key**, kept apart from the release key. A module key can't sign a server, so losing it can't put a bad server on anyone's machine. Its public half is `moduleKey` in `internal/update/keys.go`, and the private half is at `~/.wms-signing/module.key` on the owner's computer.
+Modules and the module catalogue are signed with a second key, **the module key**, kept apart from the release key. A module key can't sign a server, so losing it can't put a bad server on anyone's machine. Its public half is `MODULE_KEY` in `crates/wms-update/src/verify.rs`, and the private half is at `~/.wms-signing/module.key` on the owner's computer.
 
 **To make one,** on another machine or to replace it, run the command below and put the public half it prints in `keys.go`. It refuses to replace a file that's already there, won't put the key inside this repository, and never opens your existing key.
 

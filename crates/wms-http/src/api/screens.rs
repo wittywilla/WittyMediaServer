@@ -612,7 +612,7 @@ impl App {
             op if wms_admin_screens::is_command(op) && op.starts_with("admin.") => {
                 self.admin_command(caller, op, body, upload).await
             }
-            op if wms_admin_screens::is_command(op) => self.people_command(caller, op, body).await,
+            op if wms_admin_screens::is_command(op) => self.people_command(caller, op, body, upload).await,
             // What the buttons of the pages do, and the commands this server knows but doesn't run yet.
             _ => self.server_command(caller, op, body).await,
         }

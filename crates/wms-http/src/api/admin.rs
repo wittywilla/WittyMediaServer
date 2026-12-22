@@ -21,7 +21,7 @@ use witty_client_api::types::*;
 use witty_screens::{Action, Answer};
 use wms_admin_screens::{Admin, Backend, Fault, People, PeoplePages, Read};
 use wms_api::server::{
-    AccountsApi, AfterUpdateApi, BackupApi, CollectionsApi, DataLocationApi, ItemsApi, LibrariesApi, LogsApi,
+    AccountsApi, AfterUpdateApi, BackupApi, CollectionsApi, DataLocationApi, ItemsApi, LibrariesApi, LogsApi, LooksApi,
     NotificationsApi, P2pApi, ProvidersApi, RemoteApi, SettingsApi, StoreApi, SystemApi, TasksApi, UpdateApi,
 };
 use wms_api::{Outcome, Problem};
@@ -291,6 +291,15 @@ impl App {
             Read::Legal => serde_json::to_value(wms_diag::legal::full()).map_err(|e| Problem::internal(&e)),
             Read::OwnerNotice => Ok(json!(self.owner_notice().await?)),
             Read::Notices => serde_json::to_value(wms_diag::legal::short()).map_err(|e| Problem::internal(&e)),
+            Read::Looks => value(self.list_looks(c).await),
+            Read::LookPolicy => {
+                let policy = self.screens.look_policy().await.map_err(super::screens::screen_problem)?;
+                serde_json::to_value(policy).map_err(|e| Problem::internal(&e))
+            }
+            Read::Themes => value(self.list_themes(c).await),
+            Read::MyColours => {
+                value(self.get_colours(c, GetColoursQuery { r#for: PersonalFor::Me, module: None }).await)
+            }
         }
     }
 
@@ -370,6 +379,7 @@ impl App {
                 self.remove_brand_picture().await?;
                 Ok(done("The picture was taken away."))
             }
+            op if op.starts_with("admin.look.") => self.look_command(c, op, request, &form, upload).await,
             op if op.starts_with("admin.agents.") => self.agents_command(op, request, &form).await,
             op if op.starts_with("admin.backup.") => self.backup_command(c, op, request, &form, upload).await,
             op if op.starts_with("admin.logs.") => self.logs_command(c, op, request, &form).await,

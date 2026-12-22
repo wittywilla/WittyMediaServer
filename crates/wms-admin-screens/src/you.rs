@@ -53,6 +53,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, id: &str) -> Option<P
         ACCOUNT => account(backend, ask).await,
         DEVICES => devices(backend, ask).await,
         PLAYING => playing(),
+        crate::looks::MINE => crate::looks::mine(backend, ask).await,
         NOTIFICATIONS => notifications(backend, ask).await,
         ACTIVITY => crate::tasks::activity(backend, ask).await,
         // The same words for everyone, administrator or not.
@@ -113,6 +114,7 @@ async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
     let mut places = vec![
         go("devices", "Your devices", "Where you are signed in, and connecting another", DEVICES, "devices"),
         go("playing", "Watching and playing", "What the player skips, and what is shown", PLAYING, "play"),
+        go("looks", "Looks and themes", "Colours, themes and how pages are laid out", crate::looks::MINE, "settings"),
         go("notifications", "Notifications", "What you're told about", NOTIFICATIONS, "info"),
         go("legal", "Legal", "Terms of use, and what leaves this server", LEGAL, "list"),
     ];
@@ -515,6 +517,8 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
     let adult = v.account.role.is_adult();
     Ok(match kind {
         "server.youConfirm" => confirm_rows(ask).into(),
+        "server.youLookChoose" | "server.youColours" | "server.youThemes" | "server.youThemeMaker"
+        | "server.youThemeImport" => crate::looks::items(backend, ask, kind).await?,
         "server.youTasksNow" | "server.youTasksPast" => crate::tasks::seen(backend, ask, kind).await?,
         "server.youNames" => {
             let me: Account = get(backend, v, Read::Me).await?;

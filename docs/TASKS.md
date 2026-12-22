@@ -160,7 +160,7 @@ s.Tasks.OnRetry(tasks.TypeBackup, func(old tasks.Task, by tasks.By) error {
 
 **Games.** A scan of a games library reports as `scan`, with phases for working out what each file is, listing the games and putting versions together, and says what it found and how many files need a look. Finding out about them is one `games` task, *Finding out about games*, which can be paused: names from the local list first, then online sources and box art. Neither holds a file path where anyone without admin rights can read it.
 
-**Kinds of task.** `scan`, `analysis`, `metadata`, `thumbnails`, `intros`, `games`, `module`, `backup`, `transcode`, `convert` (library transcoding), `manager`, `update`, `guide`, `recording`, `diagnose`, `other`. A new kind needs nothing but its name.
+**Kinds of task.** `scan`, `analysis`, `metadata`, `thumbnails`, `intros`, `games`, `module`, `backup`, `transcode`, `convert` (library transcoding), `tdarr`, `update`, `guide`, `recording`, `diagnose`, `other`. A new kind needs nothing but its name.
 
 ### Reporting a task from a module
 

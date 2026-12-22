@@ -13425,7 +13425,7 @@
         ],
         "type": "object"
       },
-      "TranscodeManagerSettings": {
+      "TdarrSettings": {
         "properties": {
           "enabled": {
             "type": "boolean"
@@ -13442,7 +13442,7 @@
                 "libraryId": {
                   "type": "integer"
                 },
-                "managerId": {
+                "tdarrId": {
                   "type": "string"
                 },
                 "to": {
@@ -13452,7 +13452,7 @@
               "required": [
                 "from",
                 "libraryId",
-                "managerId",
+                "tdarrId",
                 "to"
               ],
               "type": "object"
@@ -23919,9 +23919,9 @@
         "x-wms-auth": "admin"
       }
     },
-    "/libtranscode/manager": {
+    "/libtranscode/tdarr": {
       "get": {
-        "operationId": "getTranscodeManagerSettings",
+        "operationId": "getTdarrSettings",
         "parameters": [],
         "responses": {
           "200": {
@@ -23943,14 +23943,14 @@
             "bearer": []
           }
         ],
-        "summary": "The connection to a separately installed the transcode manager. The API key is never sent back",
+        "summary": "The connection to a separately installed Tdarr. The API key is never sent back",
         "tags": [
           "Library transcoding"
         ],
         "x-wms-auth": "admin"
       },
       "put": {
-        "operationId": "putTranscodeManagerSettings",
+        "operationId": "putTdarrSettings",
         "parameters": [],
         "responses": {
           "200": {
@@ -23979,9 +23979,9 @@
         "x-wms-auth": "admin"
       }
     },
-    "/libtranscode/manager/send": {
+    "/libtranscode/tdarr/send": {
       "post": {
-        "operationId": "sendToTranscodeManager",
+        "operationId": "sendToTdarr",
         "parameters": [],
         "responses": {
           "200": {
@@ -24003,16 +24003,16 @@
             "bearer": []
           }
         ],
-        "summary": "Hands a library's files to the transcode manager",
+        "summary": "Hands a library's files to Tdarr",
         "tags": [
           "Library transcoding"
         ],
         "x-wms-auth": "admin"
       }
     },
-    "/libtranscode/manager/test": {
+    "/libtranscode/tdarr/test": {
       "post": {
-        "operationId": "testTranscodeManager",
+        "operationId": "testTdarr",
         "parameters": [],
         "responses": {
           "200": {
@@ -24034,7 +24034,7 @@
             "bearer": []
           }
         ],
-        "summary": "Asks a transcode manager server about itself, without saving anything",
+        "summary": "Asks a Tdarr server about itself, without saving anything",
         "tags": [
           "Library transcoding"
         ],
@@ -47135,7 +47135,7 @@
       "name": "Metadata"
     },
     {
-      "description": "Converting a library's files ahead of time, and connecting a separately installed the transcode manager.",
+      "description": "Converting a library's files ahead of time, and connecting a separately installed Tdarr.",
       "name": "Library transcoding"
     },
     {

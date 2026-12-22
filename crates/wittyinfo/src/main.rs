@@ -60,7 +60,7 @@ enum Command {
         #[arg(long, value_name = "FOLDER")]
         show: Option<PathBuf>,
         /// With --show: start this season's defaults instead.
-        #[arg(long, requires = "show", value_parser = clap::value_parser!(u32).range(..=9999))]
+        #[arg(long, requires = "show", conflicts_with = "video", value_parser = clap::value_parser!(u32).range(..=9999))]
         season: Option<u32>,
         /// Who is making it.
         #[arg(long)]

@@ -45,10 +45,15 @@ impl Answer {
 
 impl Editor {
     fn start(target: &Path) -> Editor {
+        Editor::start_with(target, &[])
+    }
+
+    fn start_with(target: &Path, more: &[&str]) -> Editor {
         let mut child = wittyinfo()
             .arg("edit")
             .arg(target)
             .args(["--no-open", "--ffprobe", "/nowhere/ffprobe"])
+            .args(more)
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
@@ -281,4 +286,13 @@ fn a_season_an_album_and_a_song() {
     assert_eq!(e.put(&lyrics).status, 200);
     let x = Info::parse(&fs::read(dir.path().join("Slow Tide.wittyaudio")).unwrap()).unwrap();
     assert_eq!((x.scope(), x.is_audio()), ("song", true));
+}
+
+#[test]
+fn it_listens_on_the_port_asked_for() {
+    let (_dir, video, _file) = setup();
+    // A port that was free a moment ago.
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port().to_string();
+    let e = Editor::start_with(&video, &["--port", &port]);
+    assert_eq!(e.host, format!("127.0.0.1:{port}"));
 }

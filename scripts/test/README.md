@@ -6,7 +6,6 @@ Each proves a real install, upgrade and removal on a throwaway machine, with a b
 |---|---|---|
 | `installers-linux.sh` | anywhere Docker runs Linux containers | The `.deb` and `.rpm` on Debian, Ubuntu and Fedora, with systemd running: install, upgrade, remove, purge, `--uninstall`, nothing left. CI runs it on Debian and Fedora in full builds |
 | `installers-freebsd.sh` | Linux with KVM and QEMU | FreeBSD's `.pkg` and `install.sh` in a real FreeBSD virtual machine: rc.d service, upgrade, repair, `--uninstall`, nothing left |
-| `check-msi.ps1` | Windows, changing nothing | Reads the MSI's tables and unpacks it with an administrative extract, which registers nothing |
 | `installers-windows-sandbox.wsb` | Windows Sandbox, on a real Windows | The same as a person does it, on real Windows. Double-click it. The sandbox vanishes when it closes, and the results stay in the folder you started it from, as `results-windows.txt` |
 | `installers-windows.ps1` | run by the sandbox, and by CI on GitHub's Windows machines (`msi-upgrade.yml`) | The MSI for one person and for everyone: install, upgrade, remove, with the files and the registry the same before and after. Refuses to run anywhere else |
 

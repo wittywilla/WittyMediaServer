@@ -90,6 +90,17 @@ Check (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\WittyMediaS
 Check (Test-Path "$env:USERPROFILE\Desktop\WittyMediaServer.lnk") "desktop shortcut"
 & "$perUser\bin\wittymediaserver.exe" version
 
+Say "what Properties and Task Manager say"
+Add-Type -AssemblyName System.Drawing
+foreach ($exe in "WittyMediaServer.exe", "Uninstall WittyMediaServer.exe", "bin\wittymediaserver.exe") {
+  $v = (Get-Item -LiteralPath (Join-Path $perUser $exe)).VersionInfo
+  Check ($v.FileDescription -and $v.ProductName -eq "WittyMediaServer" -and $v.ProductVersion) "$exe says what it is: $($v.FileDescription), $($v.ProductName) $($v.ProductVersion)"
+  $icon = [System.Drawing.Icon]::ExtractAssociatedIcon((Join-Path $perUser $exe))
+  Check ($icon -and $icon.Width -gt 0) "$exe has an icon"
+}
+foreach ($f in "package-info.json", "docs\LICENSE", "docs\NOTICE", "docs\THIRD_PARTY_LICENSES.md") { Check (Test-Path -LiteralPath (Join-Path $perUser $f)) "$f is there" }
+Check ((Get-Content -LiteralPath (Join-Path $perUser "package-info.json") -Raw) -match '"msi"') "it knows the MSI installed it"
+
 Say "the app starts the server"
 Start-Process "$perUser\WittyMediaServer.exe"
 Check (Up) "the server answers"

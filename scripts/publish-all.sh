@@ -465,7 +465,7 @@ if should_run "$SERVER"; then
     fi
   fi
   v=""
-  [ $server_tag = 1 ] && v=$(sed -n 's/^var version = "\(.*\)"/\1/p' "$dir/cmd/wittymediaserver/main.go" | tr -d '\r')
+  [ $server_tag = 1 ] && v=$(sed -n 's/^version = "\(.*\)"/\1/p' "$dir/Cargo.toml" | head -n 1 | tr -d '\r')
   if [ -n "$v" ]; then
     # The changelog's entries wait one to a file until they're folded into the version's section,
     # which the release's notes are made from (docs/PUBLISHING.md).

@@ -490,7 +490,7 @@ jobs:
       - uses: ./.github/actions/frame-wasm
       - name: The image, as a test build
         run: |
-          version="$(sed -n 's/^var version = "\(.*\)"/\1/p' cmd/wittymediaserver/main.go)"
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
           docker build -t wittymediaserver:games --build-arg GOTAGS=updatetest --build-arg VERSION="$version" .
       - name: Play two games in it
         run: scripts/test/docker-games.sh wittymediaserver:games "$RUNNER_TEMP/catalog"

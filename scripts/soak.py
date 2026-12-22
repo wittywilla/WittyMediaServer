@@ -4,10 +4,10 @@
 """A long soak run: hours of ordinary use, watching for slow leaks and slow answers.
 
 Starts a test server with its own data folder and the demo media, keeps it busy the way a
-household would (music with lyrics, a library channel, a 1080p transcode, a
-scan every 30 minutes, the web app's pages in a loop from several clients), and records
-every minute: the Go heap and the process's memory, goroutines, open files, FFmpeg
-processes, and how long /api/health and a library page take to answer. It fails when any
+household would (music with lyrics, a 1080p transcode, a scan every 30 minutes, the web
+app's pages and screens in a loop from several clients), and records every minute: the
+process's memory, threads, open files, FFmpeg processes, and how long /api/v2/health and a
+library page take to answer. It fails when any
 of them keeps rising, an answer takes longer than its limit, or the server stops, and writes
 a short report with a graph.
 
@@ -15,8 +15,8 @@ Linux first (open files and processes come from /proc); runs in WSL. Python 3, n
 install. Nothing goes online: lyrics come from a stand-in this script runs, which answers
 quickly, slowly, with nothing, or not at all, the way real services do (issue #17).
 
-    go build -o /tmp/wms ./cmd/wittymediaserver
-    python3 scripts/soak.py --binary /tmp/wms --media /mnt/d/WittyDemoMedia --hours 4
+    cargo build --release -p wms-server
+    python3 scripts/soak.py --binary target/release/wittymediaserver --media /mnt/d/WittyDemoMedia --hours 4
 
 See scripts/README.md. Exit code 0 is a pass, 1 a failure, 2 a run that couldn't start.
 """
@@ -38,6 +38,8 @@ import threading
 import time
 import urllib.parse
 
+API = "/api/v2"
+
 # ---------------------------------------------------------------- settings
 
 def parse_args():
@@ -53,7 +55,7 @@ def parse_args():
     p.add_argument("--clients", type=int, default=4, help="web app clients fetching pages")
     p.add_argument("--sample", type=float, default=60, help="seconds between samples")
     p.add_argument("--scan-every", type=float, default=30, help="minutes between library scans")
-    p.add_argument("--max-health", type=float, default=2.0, help="seconds /api/health may take")
+    p.add_argument("--max-health", type=float, default=2.0, help="seconds /api/v2/health may take")
     p.add_argument("--max-page", type=float, default=5.0, help="seconds a library page may take")
     p.add_argument("--growth", type=float, default=0.25, help="how much a measure may rise, start to end, as a fraction")
     p.add_argument("--warmup", type=float, default=20, help="minutes left out of the trend: caches filling is not a leak")
@@ -212,186 +214,136 @@ def loop(run, name, fn):
     t.start()
     return t
 
-def listing(out):
-    """A list from an answer that's a list, or a page with one inside."""
-    if isinstance(out, list):
-        return out
-    if isinstance(out, dict):
-        for k in ("items", "songs", "channels"):
-            if isinstance(out.get(k), list):
-                return out[k]
-    return []
-
 # ---------------------------------------------------------------- setting up
 
 def setup(srv, run, media, lyrics_port):
-    cred = {"name": "soak", "password": secrets.token_urlsafe(18)}
-    st, out = srv.call("POST", "/api/setup", dict(cred, device="soak", acknowledgedLegal=True))
-    if st != 200:
+    st, out = srv.call("POST", API + "/setup/account", {"name": "soak", "password": secrets.token_urlsafe(18), "device": "soak"})
+    if st != 201:
         raise RuntimeError("setup answered %d: %s" % (st, out))
-    st, out = srv.call("POST", "/api/login", dict(cred, device="soak"))
     srv.token = out["token"]
-    st, out = srv.call("PUT", "/api/settings", {
-        "saveMetadata": "0", "updateCheck": "0", "moduleUpdateCheck": "0", "tvmaze": "0", "wikidata": "0", "musicbrainz": "0",
-        "lyricsOnline": "1", "lyricsLrclib": "0", "lyricsMirror": "http://127.0.0.1:%d" % lyrics_port})
+    st, out = srv.call("PATCH", API + "/settings", {
+        "saveMetadata": False, "updateCheck": False, "lyricsOnline": True,
+        "values": {"moduleUpdateCheck": False, "tvmaze": False, "wikidata": False, "musicbrainz": False,
+                   "lyricsLrclib": False, "lyricsMirror": "http://127.0.0.1:%d" % lyrics_port}})
     if st != 200:
-        run.note("settings answered %d: %s" % (st, out))
+        raise RuntimeError("settings answered %d: %s" % (st, out))
     libs = {}
     for name, kind, folder in [("Music", "music", "Music"), ("Movies", "movies", "Movies"), ("TV", "shows", "TV")]:
         path = os.path.join(media, folder)
         if not os.path.isdir(path):
             run.note("no %s folder in the media: %s is left out" % (folder, name))
             continue
-        st, lib = srv.call("POST", "/api/libraries", {"name": name, "type": kind, "paths": [path]})
-        if st not in (200, 201):
-            run.note("library %s answered %d: %s" % (name, st, lib))
-            continue
+        st, lib = srv.call("POST", API + "/libraries", {"name": name, "kind": kind, "folders": [os.path.abspath(path)]})
+        if st != 201:
+            raise RuntimeError("library %s answered %d: %s" % (name, st, lib))
         libs[name] = lib["id"]
+        srv.call("POST", API + "/libraries/%s/scan" % lib["id"])  # already being scanned is fine too
+    if not libs:
+        raise RuntimeError("no media in %s" % media)
     # The first scans: the soak is about what comes after them.
     deadline = time.time() + 60 * 60
     while time.time() < deadline:
-        busy = False
-        for lid in libs.values():
-            st, p = srv.call("GET", "/api/libraries/%d/scan" % lid)
-            if st == 200 and isinstance(p, dict) and (p.get("scanning") or p.get("running") or p.get("active")):
-                busy = True
-        if not busy:
+        time.sleep(3)
+        if not any((srv.call("GET", API + "/libraries/%s/scan" % lid)[1] or {}).get("scanning") for lid in libs.values()):
             break
-        time.sleep(10)
     return libs
 
-def items(srv, lib, limit=500):
-    st, out = srv.call("GET", "/api/items?" + urllib.parse.urlencode({"library": lib, "limit": limit}))
-    return listing(out) if st == 200 else []
+def items(srv, lib, kind):
+    st, out = srv.call("GET", API + "/items?" + urllib.parse.urlencode({"library": lib, "kind": kind, "limit": 200}))
+    return out["items"] if st == 200 else []
+
+def web_device(srv):
+    """What the web app says it can play, as the server itself describes it."""
+    st, out = srv.call("GET", API + "/playback/profiles")
+    if st != 200:
+        raise RuntimeError("the playback profiles answered %d" % st)
+    return next(p["device"] for p in out["profiles"] if p["id"] == "web")
 
 # ---------------------------------------------------------------- the activities
 
-def music(srv, run, lib):
-    st, out = srv.call("GET", "/api/music/songs?" + urllib.parse.urlencode({"library": lib, "limit": 500}))
-    songs = listing(out)
+def music(srv, run, lib, device):
+    songs = items(srv, lib, "track")
     if not songs:
-        run.note("no songs: music is left out")
-        return
+        raise RuntimeError("the scan found no songs")
 
     def one():
         s = random.choice(songs)
-        st, play = srv.call("POST", "/api/items/%d/playback" % s["id"], {"profile": "web"})
-        run.did("music: play", st == 200)
-        if st == 200 and isinstance(play, dict) and play.get("url"):
+        st, play = srv.call("POST", API + "/items/%s/playback" % s["id"], {"device": device, "positionMs": 0})
+        run.did("music: play", st == 201)
+        if st == 201:
             st, _ = srv.call("GET", play["url"], raw=True, limit=4 << 20, timeout=120)
             run.did("music: stream", st in (200, 206))
         t = time.monotonic()
-        st, _ = srv.call("GET", "/api/music/lyrics/%d?fetch=1" % s["id"], timeout=90)
-        run.did("music: lyrics", st == 200)
+        st, _ = srv.call("GET", API + "/items/%s/lyrics" % s["id"], timeout=90)
+        run.did("music: lyrics", st in (200, 404))  # 404: nobody has words for it
         if time.monotonic() - t > 25:
             run.note("a lyrics request took %.0f s" % (time.monotonic() - t))
         if random.random() < 0.2:  # skipping through an album with the lyrics open
             for s2 in random.sample(songs, min(6, len(songs))):
                 c = http.client.HTTPConnection(srv.host, srv.port, timeout=5)
-                c.request("GET", "/api/music/lyrics/%d?fetch=1" % s2["id"], headers=srv.headers())
+                c.request("GET", API + "/items/%s/lyrics" % s2["id"], headers=srv.headers())
                 time.sleep(0.3)
                 c.close()  # moved on: the player gives the look-up up
             run.did("music: skip")
         run.sleep(random.uniform(20, 40))
+        if play and "id" in play:
+            srv.call("DELETE", API + "/playbacks/%s" % play["id"])
     loop(run, "music", one)
 
 def hls(srv, run, url, seconds):
     """Plays an HLS address for a while: the playlist, then its segments, at about real time."""
-    st, master = srv.call("GET", url)
-    if st != 200 or not isinstance(master, str):
+    st, text = srv.call("GET", url)
+    if st != 200 or not isinstance(text, str):
         return False
-    variant = next((l for l in master.splitlines() if l and not l.startswith("#")), None)
-    base = url.split("?")[0].rsplit("/", 1)[0] + "/"
-    query = ("?" + url.split("?", 1)[1]) if "?" in url else ""
-    if variant and "#EXT-X-STREAM-INF" in master:
-        pl_url = variant if variant.startswith("/") else base + variant
-        if "?" not in pl_url:
-            pl_url += query
-    else:
-        pl_url = url
+    if "#EXT-X-STREAM-INF" in text:
+        url = urllib.parse.urljoin(url, next(l for l in text.splitlines() if l and not l.startswith("#")))
     seen, end = set(), time.time() + seconds
     while time.time() < end and not run.stop.is_set():
-        st, pl = srv.call("GET", pl_url, timeout=60)
+        st, pl = srv.call("GET", url, timeout=60)
         if st != 200 or not isinstance(pl, str):
+            run.did("segments", False)
             run.sleep(2)
             continue
-        pbase = pl_url.split("?")[0].rsplit("/", 1)[0] + "/"
-        segs = [l for l in pl.splitlines() if l and not l.startswith("#")]
-        for sgm in [x for x in segs if x not in seen][:3]:
-            seen.add(sgm)
-            seg = sgm if sgm.startswith("/") else pbase + sgm
-            if "?" not in seg:
-                seg += query
-            st, _ = srv.call("GET", seg, raw=True, timeout=120)
+        fresh = [l for l in pl.splitlines() if l and not l.startswith("#") and l not in seen]
+        for name in fresh[:3]:
+            seen.add(name)
+            st, _ = srv.call("GET", urllib.parse.urljoin(url, name), raw=True, timeout=120)
             run.did("segments", st == 200)
         run.sleep(4)
     return True
 
-def transcode(srv, run, lib):
-    films = [i for i in items(srv, lib) if (i.get("height") or 0) >= 1080] or items(srv, lib)
+def transcode(srv, run, lib, device):
+    films = items(srv, lib, "movie")
     if not films:
-        run.note("no films: the transcode is left out")
-        return
+        raise RuntimeError("the scan found no films")
 
     def one():
         f = random.choice(films)
-        start = random.randint(0, max(0, min(600, int(f.get("runtimeSec") or 0) - 200)))
-        st, play = srv.call("POST", "/api/items/%d/playback" % f["id"], {"profile": "web", "forceTranscode": True, "startSec": start})
-        run.did("transcode: play", st == 200)
-        if st == 200 and isinstance(play, dict) and play.get("protocol") == "hls":
-            hls(srv, run, play["url"], 180)
-            srv.call("DELETE", "/api/hls/%s" % play["streamId"])
+        st, play = srv.call("POST", API + "/items/%s/playback" % f["id"],
+                            {"device": device, "forceTranscode": True, "positionMs": random.randint(0, 100) * 1000})
+        run.did("transcode: play", st == 201 and play["method"] == "transcode")
+        if st == 201:
+            try:
+                run.did("transcode: playlist", hls(srv, run, play["url"], 180))
+            finally:
+                srv.call("DELETE", API + "/playbacks/%s" % play["id"])
         run.sleep(random.uniform(20, 60))
     loop(run, "transcode", one)
 
-def channel(srv, run, libs):
-    st, g = srv.call("GET", "/api/guide")
-    chans = listing(g)
-    if not chans:
-        st, sug = srv.call("GET", "/api/channels/suggestions")
-        tries = [(s["name"], s["definition"]) for s in (sug if isinstance(sug, list) else [])[:5]]
-        # With no metadata there are no suggestions: everything in the video libraries will do.
-        video = [libs[n] for n in ("TV", "Movies") if n in libs]
-        if video:
-            tries.append(("Soak", {"mode": "simple", "rules": {"libraries": video, "allowUnrated": True}}))
-        for name, definition in tries:
-            st, out = srv.call("POST", "/api/channels", {"name": name, "enabled": True, "definition": definition})
-            if st == 200:
-                st, g = srv.call("GET", "/api/guide")
-                chans = listing(g)
-                break
-            run.note("a channel couldn't be made: %s" % str(out)[:160])
-    if not chans:
-        run.note("no channel could be made: the channel is left out")
-        return
-    key = chans[0]["key"]
-    viewer = "soak-" + secrets.token_hex(4)
-
-    def one():
-        st, t = srv.call("GET", "/api/tv/%s/tune?viewer=%s" % (key, viewer), timeout=60)
-        run.did("channel: tune", st in (200, 503))
-        if st == 503:  # still starting
-            run.sleep(5)
-            return
-        if st == 200 and isinstance(t, dict) and t.get("url"):
-            hls(srv, run, t["url"], 180)
-        srv.call("POST", "/api/tv/%s/leave?viewer=%s" % (key, viewer))
-        run.sleep(random.uniform(30, 90))
-    loop(run, "channel", one)
-
 def pages(srv, run, libs, n):
-    paths = ["/", "/api/status", "/api/home", "/api/libraries", "/api/guide", "/api/system/tasks"]
+    window = {"platform": "web", "formFactor": "web", "width": 1440, "height": 900, "scalePercent": 100, "locale": "en"}
+    asks = [("GET", "/", None), ("GET", API + "/server", None), ("GET", API + "/libraries", None),
+            ("POST", API + "/menu", window), ("POST", API + "/screens/home", window),
+            ("POST", API + "/screens/admin%2Ftasks", window)]
     for lid in libs.values():
-        paths += ["/api/items?library=%d&limit=60" % lid, "/api/items?library=%d&limit=60&sort=added" % lid]
-    if "Music" in libs:
-        paths += ["/api/music/songs?library=%d&limit=60" % libs["Music"]]
+        asks += [("GET", API + "/items?library=%s&limit=60" % lid, None), ("GET", API + "/items?library=%s&limit=60&sort=added" % lid, None)]
 
     def one():
-        p = random.choice(paths)
-        st, _ = srv.call("GET", p)
+        method, path, body = random.choice(asks)
+        st, _ = srv.call(method, path, body)
         run.did("pages", st == 200)
         if st != 200:
-            run.note("%s answered %d" % (p, st))
+            run.note("%s answered %d" % (path, st))
         run.sleep(random.uniform(1, 4))
     for _ in range(n):
         loop(run, "pages", one)
@@ -401,8 +353,8 @@ def scans(srv, run, libs, every_min):
         if run.sleep(every_min * 60):
             return
         for lid in libs.values():
-            st, _ = srv.call("POST", "/api/libraries/%d/scan" % lid)
-            run.did("scan", st in (200, 202, 204))
+            st, _ = srv.call("POST", API + "/libraries/%s/scan" % lid)
+            run.did("scan", st in (200, 202, 204, 409))  # 409: one is running
     loop(run, "scan", one)
 
 # ---------------------------------------------------------------- measuring
@@ -433,19 +385,18 @@ def descendants(pid):
 def sample(srv, pid, library_page):
     row = {"t": time.time()}
     try:
-        st, m = srv.call("GET", "/api/system/metrics/now", timeout=30)
+        st, m = srv.call("GET", API + "/system/metrics/now", timeout=30)
     except Exception:  # noqa: BLE001 - the answer times below say why
         st, m = 0, None
     proc = (m.get("process") or {}) if isinstance(m, dict) else {}
-    row["heap_mb"] = (proc.get("heapAlloc") or 0) / 2**20
     row["rss_mb"] = (proc.get("rss") or 0) / 2**20
-    row["goroutines"] = proc.get("goroutines") or 0
+    row["threads"] = proc.get("threads") or 0
     try:
         row["open_files"] = len(os.listdir("/proc/%d/fd" % pid))
     except OSError:
         row["open_files"] = proc.get("handles") or 0
     row["ffmpeg"] = sum(1 for n in descendants(pid) if n.startswith(("ffmpeg", "ffprobe")))
-    row["health_s"], err = srv.timed("/api/health", timeout=30)
+    row["health_s"], err = srv.timed(API + "/health", timeout=30)
     if err:
         row["health_err"] = err
     row["page_s"], err = srv.timed(library_page, timeout=60)
@@ -453,10 +404,10 @@ def sample(srv, pid, library_page):
         row["page_err"] = err
     return row
 
-MEASURES = [("heap_mb", "Go heap (MB)"), ("rss_mb", "Process memory (MB)"), ("goroutines", "Goroutines"),
-            ("open_files", "Open files"), ("ffmpeg", "FFmpeg processes"), ("health_s", "/api/health (s)"), ("page_s", "Library page (s)")]
+MEASURES = [("rss_mb", "Process memory (MB)"), ("threads", "Threads"),
+            ("open_files", "Open files"), ("ffmpeg", "FFmpeg processes"), ("health_s", "/api/v2/health (s)"), ("page_s", "Library page (s)")]
 # What may not keep rising, and by how much at least before it counts.
-RISING = {"heap_mb": 8, "rss_mb": 24, "goroutines": 20, "open_files": 20}
+RISING = {"rss_mb": 8, "threads": 8, "open_files": 20}
 
 def judge(rows, args, counts=None):
     """Says what failed. A measure fails when the median of its last third is above its first
@@ -480,7 +431,7 @@ def judge(rows, args, counts=None):
     for r in rows:
         when = time.strftime("%H:%M", time.localtime(r["t"]))
         if r.get("health_err") or r["health_s"] > args.max_health:
-            fails.append("%s: /api/health took %.1f s %s" % (when, r["health_s"], r.get("health_err", "")))
+            fails.append("%s: /api/v2/health took %.1f s %s" % (when, r["health_s"], r.get("health_err", "")))
         if r.get("page_err") or r["page_s"] > args.max_page:
             fails.append("%s: the library page took %.1f s %s" % (when, r["page_s"], r.get("page_err", "")))
     for what, (ok, bad) in sorted((counts or {}).items()):
@@ -532,7 +483,7 @@ def report(path, args, rows, fails, run, version, ended):
             lines.append("| %s | %.2f | %.2f | %.2f |" % (label, v[0], max(v), v[-1]))
     idle = [r for r in rows if r.get("idle")]
     if idle:
-        lines += ["", "After everyone left: %d FFmpeg processes, %d goroutines, %.0f MB heap." % (idle[-1]["ffmpeg"], idle[-1]["goroutines"], idle[-1]["heap_mb"])]
+        lines += ["", "After everyone left: %d FFmpeg processes, %d threads, %.0f MB." % (idle[-1]["ffmpeg"], idle[-1]["threads"], idle[-1]["rss_mb"])]
     lines += ["", "| Activity | Done | Failed |", "|---|---|---|"]
     for k, (ok, bad) in sorted(run.counts.items()):
         lines.append("| %s | %d | %d |" % (k, ok, bad))
@@ -550,7 +501,7 @@ def main():
         args.warmup = min(args.warmup, args.minutes / 4)
     os.makedirs(args.out, exist_ok=True)
     data = os.path.join(args.out, "data")
-    if os.path.exists(os.path.join(data, "wms.db")):
+    if os.path.exists(os.path.join(data, "server.db")):
         print("%s holds a data folder already: use a new --out" % args.out, file=sys.stderr)
         return 2
     if args.make_media:
@@ -560,38 +511,37 @@ def main():
     run = Run()
     lyrics = Threaded(("127.0.0.1", 0), Lyrics)
     threading.Thread(target=lyrics.serve_forever, daemon=True).start()
-    cmd = [args.binary, "serve", "-data", data, "-listen", "127.0.0.1:%d" % args.port, "-open-browser=false"]
+    cmd = [args.binary, "--data", os.path.abspath(data), "--listen", "127.0.0.1:%d" % args.port]
     if args.ffmpeg:
-        cmd += ["-ffmpeg", args.ffmpeg]
+        cmd += ["--ffmpeg", args.ffmpeg]
     log = open(os.path.join(args.out, "server.log"), "wb")
-    proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
+    proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=dict(os.environ, WITTY_NO_BROWSER="1"))
     srv = Server(args.port)
     for _ in range(300):
         if proc.poll() is not None:
             print("the server stopped as it started: see server.log", file=sys.stderr)
             return 2
-        if srv.timed("/api/health", timeout=5)[1] is None:
+        if srv.timed(API + "/health", timeout=5)[1] is None:
             break
         time.sleep(1)
     else:
         print("the server didn't answer within 5 minutes of starting", file=sys.stderr)
         proc.kill()
         return 2
-    st, status = srv.call("GET", "/api/status")
-    version = "WittyMediaServer " + str(status.get("version", "?")) if isinstance(status, dict) else "WittyMediaServer"
+    version = subprocess.run([args.binary, "version"], capture_output=True, text=True).stdout.strip().split("\n")[0] or "WittyMediaServer"
     print("%s is up; setting up libraries (the first scans can take a while)" % version, flush=True)
     try:
         libs = setup(srv, run, args.media, lyrics.server_address[1])
+        device = web_device(srv)
+        page = API + "/items?library=%s&limit=60" % (libs.get("Movies") or next(iter(libs.values())))
+        if "Music" in libs:
+            music(srv, run, libs["Music"], device)
+        if "Movies" in libs:
+            transcode(srv, run, libs["Movies"], device)
     except Exception as e:  # noqa: BLE001
         print("setting up failed: %s" % e, file=sys.stderr)
         proc.kill()
         return 2
-    page = "/api/items?library=%d&limit=60" % (libs.get("Movies") or next(iter(libs.values()), 1))
-    if "Music" in libs:
-        music(srv, run, libs["Music"])
-    if "Movies" in libs:
-        transcode(srv, run, libs["Movies"])
-    channel(srv, run, libs)
     pages(srv, run, libs, args.clients)
     scans(srv, run, libs, args.scan_every)
 
@@ -638,7 +588,7 @@ def main():
     log.close()
     with open(os.path.join(args.out, "server.log"), errors="replace") as f:
         text = f.read()
-    for bad in ("the server stopped answering", "level=CRASH", "panic:", "fatal error:", "DATA RACE"):
+    for bad in ("panicked at", "stack overflow", "memory allocation of"):
         n = text.count(bad)
         if n:
             fails.append("the server's log says %r %d times" % (bad, n))

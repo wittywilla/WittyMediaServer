@@ -65,11 +65,15 @@ export function VideoRemote(p: Props) {
   }
   // Why the disc's keys are greyed out: the copy's own line, else the catalogue's rule for ordinary videos.
   const note = remoteNote(form, state) || remoteRule()
-  // Each greyed key's own reason, from lines the app has already: a disc's keys on a copy or on a plain video, and Next
-  // with nothing after this. The other greyed keys (one sound track, no subtitles, no chapters, digits) have no line yet.
+  // Each greyed key's own reason: a disc's keys on a copy or on a plain video, one sound track, no chapters, and Next
+  // with nothing after this. The other greyed keys (no subtitles) have no line yet.
   const why = (k: RemoteKey): string => {
-    if (MENU_ONLY.includes(k)) return form === 'video' ? tk('Not on a disc') : remoteNote(form, state)
+    if (MENU_ONLY.includes(k)) return form === 'video' ? tk('Only a disc has this') : remoteNote(form, state)
+    if (k === 'audio' && p.audio <= 1) return tk('This title has one sound track')
+    if ((k === 'prev' || k === 'next' && !p.canNext || k.startsWith('digit')) && p.chapters <= 1) return tk('This title has no chapters')
     if (k === 'next' && !p.canNext) return tk('Nothing comes next.')
+    // A plain video's digits stay greyed with chapters too: only a disc's copy takes them.
+    if (k.startsWith('digit') && form === 'video') return tk('Only a disc has this')
     return ''
   }
   if (sheet) return <RemoteSheet docked={p.docked} onKey={onKey} enabled={enabled} onClose={p.onClose} form={form} note={note} why={why} />

@@ -260,13 +260,33 @@ async fn streaming_choices_for_home_and_away() {
     assert_eq!((home.prefs.clone(), home.choice.mode), (prefs.clone(), StreamingChoiceMode::Original));
 
     // Away from home the owner's limits hold whatever was chosen.
-    server.set_setting("remoteAccess", r#"{"maxHeight":480,"maxBitrate":"2M"}"#).await;
+    server.set_setting("remoteAccess", r#"{"maxHeight":480,"maxBitrate":"2M","method":"proxy"}"#).await;
     let away = server.away().with_token(server.token("owner").await);
     let seen = away.get_my_streaming().await.unwrap();
     assert!(seen.away);
     assert_eq!((seen.choice.max_height, seen.choice.max_kbps), (Some(480), Some(2000)));
     assert_eq!((seen.away_limits.max_height, seen.away_limits.max_kbps), (Some(480), Some(2000)));
     assert_eq!(seen.prefs, prefs, "what was chosen stays");
+
+    // The owner's playback settings are the same limits, kept once: a change leaves the other remote access choices.
+    let kept = owner.get_settings().await.unwrap().playback;
+    assert_eq!((kept.remote_max_height, kept.remote_max_kbps), (480, 2000));
+    let playback = PlaybackSettingsChange { remote_max_kbps: Some(1500), ..Default::default() };
+    let change = SettingsChange { playback: Some(playback), ..Default::default() };
+    assert_eq!(owner.change_settings(&change).await.unwrap().playback.remote_max_kbps, 1500);
+    let seen = away.get_my_streaming().await.unwrap();
+    assert_eq!((seen.away_limits.max_height, seen.away_limits.max_kbps), (Some(480), Some(1500)));
+    let row = server.db.read(|c| {
+        c.query_row("SELECT value FROM settings WHERE key = 'remoteAccess'", [], |r| r.get::<_, String>(0))
+            .map_err(wms_db::Error::from)
+    });
+    let row: serde_json::Value = serde_json::from_str(&row.await.unwrap()).unwrap();
+    assert_eq!(row, serde_json::json!({ "maxHeight": 480, "maxBitrate": "1500k", "method": "proxy" }));
+    let row = server.db.read(|c| {
+        c.query_row("SELECT value FROM settings WHERE key = 'playback'", [], |r| r.get::<_, String>(0))
+            .map_err(wms_db::Error::from)
+    });
+    assert!(!row.await.unwrap().contains("remoteMax"), "kept once");
 
     // Left out is auto. Values that aren't offered are refused.
     let empty = StreamingPrefs { home: None, away: None };

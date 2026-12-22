@@ -1215,15 +1215,9 @@ impl App {
 
         let settings = self.core.settings().await.map_err(problem)?;
         let theirs = self.core.my_stream_limits(viewer).await.map_err(problem)?;
-        let away = self.core.away_limits().await.map_err(problem)?;
-        let rules = PlayRules::of(&settings).held_to(theirs).held_away(away);
+        let rules = PlayRules::of(&settings).held_to(theirs);
         // What the player's menu says, or else what this person chose for home or for away.
-        let mut choice = body.quality.as_deref().map(plan::Choice::parse).unwrap_or_default();
-        if !choice.set {
-            let kept = self.core.my_choice(viewer, core::STREAMING).await.map_err(problem)?;
-            let (home, away) = super::me::kept_choices(kept.as_deref());
-            choice = if caller.origin.home { home } else { away };
-        }
+        let choice = self.streaming_choice(&caller, body.quality.as_deref()).await?;
         if file.path.is_dir() {
             let asked = plan::Limits { max_height: choice.max_height, max_kbps: choice.max_kbps };
             let disc = rules.for_disc(!caller.origin.home, asked);

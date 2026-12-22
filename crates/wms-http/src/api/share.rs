@@ -142,8 +142,7 @@ impl App {
         }
         let Some(info) = first_info.filter(|info| info.video().is_some()) else { return Ok(None) };
         let settings = self.core.settings().await.map_err(problem)?;
-        let away = self.core.away_limits().await.map_err(problem)?;
-        let rules = PlayRules::of(&settings).held_away(away);
+        let rules = PlayRules::of(&settings);
         let request = PlanRequest {
             subtitle: SubtitleWish::Off,
             // Never the file itself: what it says about where it was made is left out of a stream.

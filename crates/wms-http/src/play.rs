@@ -179,15 +179,6 @@ impl PlayRules {
         self
     }
 
-    /// Holds viewers away from home to remote access's limits as well as playback's own.
-    pub(crate) fn held_away(mut self, away: wms_core::AwayLimits) -> PlayRules {
-        self.remote_limits = Limits {
-            max_height: smallest(self.remote_limits.max_height, away.max_height),
-            max_kbps: smallest(self.remote_limits.max_kbps, away.max_kbps),
-        };
-        self
-    }
-
     /// Puts the owner's quality into a conversion that was made from a plan. The plan's own rate stays where it is lower.
     pub(crate) fn apply(&self, spec: &mut Spec) {
         spec.quality.preset = Some(self.preset.to_owned());
@@ -209,7 +200,7 @@ impl PlayRules {
     }
 
     /// What anyone, or a viewer away from home, may be sent at most.
-    fn limits_for(&self, away: bool) -> Limits {
+    pub(crate) fn limits_for(&self, away: bool) -> Limits {
         let remote = if away { self.remote_limits } else { Limits::default() };
         Limits {
             max_height: smallest(self.limits.max_height, remote.max_height),

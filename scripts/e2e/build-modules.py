@@ -69,8 +69,11 @@ def toolchain(folder, env, log):
         found = re.search(r'^rust-version\s*=\s*"([0-9.]+)"', (folder / "Cargo.toml").read_text(), re.M)
         chosen = found.group(1) if found else None
     env["RUSTUP_TOOLCHAIN"] = chosen or "stable"
-    run(["rustup", "toolchain", "install", "--profile", "minimal", env["RUSTUP_TOOLCHAIN"]], cwd=folder, env=env,
-        log=log)
+    # One that is there is used as it is: other builds on this machine may be using it.
+    have = subprocess.run(["rustup", "run", env["RUSTUP_TOOLCHAIN"], "rustc", "--version"], capture_output=True)
+    if have.returncode != 0:
+        run(["rustup", "toolchain", "install", "--profile", "minimal", env["RUSTUP_TOOLCHAIN"]], cwd=folder, env=env,
+            log=log)
     if sys.platform.startswith("linux"):
         run(["rustup", "target", "add", f"{platform.machine()}-unknown-linux-musl"], cwd=folder, env=env, log=log)
 

@@ -38,8 +38,8 @@ pub(crate) struct Work {
     pub(crate) listing: AtomicBool,
     /// The formats being converted to or from now, one run each.
     pub(crate) formats: Arc<Formats>,
-    /// What custom agents answered a moment ago.
-    agent_answers: wms_metadata::agents::AgentAnswers,
+    /// What the metadata services remember between two uses: sign-ins, when each may be asked again, and answers.
+    kept: Arc<wms_metadata::Kept>,
     /// A round of matching songs with music videos is waiting its turn: one waiting round sees every scan.
     music_queued: AtomicBool,
     /// One round of matching at a time.
@@ -461,7 +461,7 @@ impl Shared {
         config.agents = wms_metadata::agents::parse_agents(&self.core.metadata_agents().await?);
         let meta = wms_metadata::Sources::new(config, Arc::clone(&self.fetch))
             .with_watch_store(self.library.watch_store())
-            .with_agent_answers(Arc::clone(&self.work.agent_answers));
+            .with_kept(Arc::clone(&self.work.kept));
         let meta = Arc::new(meta);
         let switches = DescribeSettings {
             save_metadata: settings.save_metadata,

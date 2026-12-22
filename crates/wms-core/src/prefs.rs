@@ -39,7 +39,7 @@ pub struct Acknowledged {
 
 /// The owner's limits on streams to viewers away from home. 0 is no limit.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct AwayLimits {
+pub(crate) struct AwayLimits {
     /// The most lines of picture.
     pub max_height: u32,
     /// The most kbit/s.
@@ -75,6 +75,28 @@ fn kbps(rate: &str) -> u32 {
     };
     // What isn't a number, or is below nothing, comes out as 0: no limit.
     number.parse::<f64>().map_or(0, |n| (n * scale) as u32)
+}
+
+/// The owner's remote access choices, whole. What can't be read counts as none.
+fn remote_access(c: &Connection) -> Result<serde_json::Map<String, serde_json::Value>, Error> {
+    Ok(get(c, REMOTE_ACCESS)?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default())
+}
+
+/// The limits for viewers away from home. They are part of the owner's remote access choices, and kept only there.
+pub(crate) fn away_limits(c: &Connection) -> Result<AwayLimits, Error> {
+    let kept = remote_access(c)?;
+    let height = kept.get("maxHeight").and_then(|h| h.as_u64()).and_then(|h| u32::try_from(h).ok());
+    let rate = kept.get("maxBitrate").and_then(|r| r.as_str()).unwrap_or_default();
+    Ok(AwayLimits { max_height: height.unwrap_or(0), max_kbps: kbps(rate) })
+}
+
+/// Saves those limits, and leaves the other remote access choices as they are.
+pub(crate) fn set_away_limits(c: &Connection, limits: AwayLimits) -> Result<(), Error> {
+    let mut kept = remote_access(c)?;
+    let rate = if limits.max_kbps > 0 { format!("{}k", limits.max_kbps) } else { String::new() };
+    kept.insert("maxHeight".into(), limits.max_height.into());
+    kept.insert("maxBitrate".into(), rate.into());
+    set(c, REMOTE_ACCESS, &serde_json::Value::Object(kept).to_string())
 }
 
 impl Core {
@@ -128,14 +150,6 @@ impl Core {
         self.inner.db.write(move |tx| set(tx, &format!("{prefix}{account}"), &value)).await?;
         self.tell(Change::Me(account));
         Ok(())
-    }
-
-    /// The limits for viewers away from home.
-    pub async fn away_limits(&self) -> Result<AwayLimits, Error> {
-        let kept = self.inner.db.read(|c| get(c, REMOTE_ACCESS)).await?;
-        let kept: serde_json::Value = kept.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default();
-        let height = kept["maxHeight"].as_u64().and_then(|h| u32::try_from(h).ok()).unwrap_or(0);
-        Ok(AwayLimits { max_height: height, max_kbps: kbps(kept["maxBitrate"].as_str().unwrap_or_default()) })
     }
 }
 

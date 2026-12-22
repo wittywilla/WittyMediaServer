@@ -164,14 +164,28 @@ pub struct SearchResult {
     pub exact: bool,
 }
 
+/// What the sources remember between two uses: when each service may be asked again, a sign-in, and what was answered
+/// a moment ago. A server builds its [`Sources`] anew whenever it needs them, as the settings are then, and gives each
+/// the same one of these: what a search found can then be chosen in the next request.
+#[derive(Default)]
+pub struct Kept {
+    pub(crate) gates: Gates,
+    pub(crate) tvdb_token: Mutex<HashMap<String, (String, Instant)>>,
+    pub(crate) agent_answers: Mutex<HashMap<String, (crate::agents::AgentResult, Instant)>>,
+    pub(crate) commons_cache: Mutex<HashMap<String, (Instant, Option<crate::wikidata::CommonsPicture>)>>,
+}
+
+impl std::fmt::Debug for Kept {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Kept").finish_non_exhaustive()
+    }
+}
+
 /// All the sources.
 pub struct Sources {
     pub(crate) cfg: Config,
     pub(crate) http: Arc<dyn Fetch>,
-    pub(crate) gates: Gates,
-    pub(crate) tvdb_token: Mutex<HashMap<String, (String, Instant)>>,
-    pub(crate) agent_answers: crate::agents::AgentAnswers,
-    pub(crate) commons_cache: Mutex<HashMap<String, (Instant, Option<crate::wikidata::CommonsPicture>)>>,
+    pub(crate) kept: Arc<Kept>,
     pub(crate) watch: Arc<dyn crate::listings::WatchStore>,
 }
 
@@ -184,17 +198,16 @@ impl Sources {
         year: Option<i32>,
         lib_word: &str,
     ) -> Result<Vec<Candidate>> {
-        let res = self.http.fetch(a.request(q, year, lib_word)).await?;
-        let r = crate::agents::read_answer(a, &res)?;
+        let r = self.try_agent(a, q, year, lib_word).await?;
         let id = if r.id.is_empty() { q.to_string() } else { r.id.clone() };
         let mut c = Candidate::new(a.source(), id.clone(), Kind::Movie, r.title.clone());
         c.year = (r.year > 1800 && r.year < 3000).then_some(r.year);
         c.rating = (r.rating > 0.0 && r.rating <= 10.0).then_some(r.rating);
         c.overview = r.overview.clone();
         c.poster = crate::text::web_url(&r.poster);
-        if let Ok(mut m) = self.agent_answers.lock() {
+        if let Ok(mut m) = self.kept.agent_answers.lock() {
             m.retain(|_, (_, t)| t.elapsed() < Duration::from_secs(600));
-            m.insert(format!("{}|{id}", a.id), (r, Instant::now()));
+            m.insert(format!("{}|{}|{id}", a.id, a.url), (r, Instant::now()));
         }
         Ok(vec![c])
     }
@@ -202,10 +215,11 @@ impl Sources {
     /// What an agent answered a moment ago for this id.
     pub(crate) fn agent_details(&self, a: &crate::agents::Agent, id: &str) -> Result<Details> {
         let r = self
+            .kept
             .agent_answers
             .lock()
             .ok()
-            .and_then(|m| m.get(&format!("{}|{id}", a.id)).map(|(r, _)| r.clone()))
+            .and_then(|m| m.get(&format!("{}|{}|{id}", a.id, a.url)).map(|(r, _)| r.clone()))
             .ok_or(Error::NotFound)?;
         Ok(Details {
             source: Some(a.source()),
@@ -228,15 +242,7 @@ impl Sources {
 
     /// Builds the sources over a way to reach the internet.
     pub fn new(cfg: Config, http: Arc<dyn Fetch>) -> Self {
-        Sources {
-            cfg,
-            http,
-            gates: Gates::default(),
-            tvdb_token: Mutex::new(HashMap::new()),
-            agent_answers: crate::agents::AgentAnswers::default(),
-            commons_cache: Mutex::new(HashMap::new()),
-            watch: Arc::new(crate::listings::MemoryWatchStore::default()),
-        }
+        Sources { cfg, http, kept: Arc::default(), watch: Arc::new(crate::listings::MemoryWatchStore::default()) }
     }
 
     /// What an agent knows about a title, cleaned, as a scan asks it.
@@ -258,9 +264,9 @@ impl Sources {
         self
     }
 
-    /// Keeps agents' answers here, so that they outlast these sources.
-    pub fn with_agent_answers(mut self, answers: crate::agents::AgentAnswers) -> Self {
-        self.agent_answers = answers;
+    /// Uses what earlier sources remembered.
+    pub fn with_kept(mut self, kept: Arc<Kept>) -> Self {
+        self.kept = kept;
         self
     }
 

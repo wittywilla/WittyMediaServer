@@ -55,7 +55,7 @@ pub use play_settings::{
     EncoderPreset, PlaybackSettings, PlaybackSettingsChange, QualityMode, QualityProfile, SoundCodec,
 };
 pub use preferences::{AutoSkip, ContentAct, ContentChoices, GameTitles, Preferences, Strength};
-pub use prefs::{Acknowledged, AwayLimits, STREAMING, WHATS_NEW_HIDDEN};
+pub use prefs::{Acknowledged, STREAMING, WHATS_NEW_HIDDEN};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Security, Session, SignedIn, Switch, Viewer, WeakAccount, limits_of};
 pub use settings::{

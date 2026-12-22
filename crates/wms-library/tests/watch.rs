@@ -241,7 +241,9 @@ async fn a_file_told_of_that_is_as_the_library_has_it_starts_no_scan() {
     std::fs::File::options().write(true).open(&film).unwrap().set_len(MB6 + 4096).unwrap();
     w.until(&film, "grown", |f| f.is_some_and(|(_, _, size)| size == (MB6 + 4096) as i64)).await;
     w.quiet(lib).await;
-    assert_eq!(w.scans.load(Ordering::SeqCst) - before, 1);
+    // One scan, or two where the system tells of the change in two goes, as macOS may.
+    let scans = w.scans.load(Ordering::SeqCst) - before;
+    assert!((1..=2).contains(&scans), "{scans}");
     watch.stop();
 }
 

@@ -143,6 +143,11 @@ impl Server {
         Server::start_app(true, false, None, true, true, None, |app| app).await
     }
 
+    /// As [`Server::start_diag`], with the app built further by `build`.
+    pub async fn start_diag_built(build: impl FnOnce(App) -> App) -> Server {
+        Server::start_app(true, false, None, true, true, None, build).await
+    }
+
     /// Without the areas' services (notifications, remote access): what they answer is 503.
     pub async fn start_bare() -> Server {
         Server::start_app(true, false, None, false, false, None, |app| app).await

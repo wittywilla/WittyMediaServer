@@ -57,7 +57,7 @@ elsewhere are listed so nothing is lost, and were passed to their owner.
 | CSP-049 | 163 | Accounts and profiles | Theme maker | server | profiles/…, you/… | todo | |
 | CSP-050 | 164 | Accounts and profiles | Watch Report for a profile (last two weeks): screen time today, give extra time  | server | profiles/…, you/… | partial | crates/wms-http/tests/you_screens.rs: looking_after_a_kids_profile_end_to_end (screen time today and extra time; the last two weeks aren't kept by the Rust server yet) |
 | CSP-051 | 165 | Accounts and profiles | What they can do: per-feature switches (installing modules, settings, libraries  | server | profiles/…, you/… | done | crates/wms-http/tests/you_screens.rs: looking_after_a_kids_profile_end_to_end |
-| CSP-052 | 744 | Settings | Activity (background tasks) | server |  | todo | |
+| CSP-052 | 744 | Settings | Activity (background tasks) | server |  | done | crates/wms-http/tests/admin_screens.rs: work_in_the_background_is_followed_and_stopped_from_its_page (page `admin/tasks`) |
 | CSP-053 | 754 | Settings | Layout settings and modules | server |  | todo | |
 | CSP-054 | 755 | Settings | Legal notices | server | admin/health (legal) | done | crates/wms-http/tests/you_screens.rs: the_legal_page_and_the_notices_are_on_health (admin/health, Legal tab) |
 | CSP-055 | 759 | Settings | Live TV settings: channel sets, channels per page, Look (theme, preview, logos), | module WittyTV |  | todo | |
@@ -67,10 +67,10 @@ elsewhere are listed so nothing is lost, and were passed to their owner.
 | CSP-059 | 767 | Settings | Notifications: choose kinds | server | you/notifications, admin/notifications | done | crates/wms-http/tests/you_screens.rs: your_devices_and_your_notifications |
 | CSP-060 | 768 | Settings | Personal colour picker on phone, tablet and Mac: system colour picker per colour | server |  | todo | |
 | CSP-061 | 773 | Settings | Recording options (keep, start early, end late) | module WittyTV |  | todo | |
-| CSP-062 | 781 | Settings | Server settings on the server's website | server |  | todo | |
+| CSP-062 | 781 | Settings | Server settings on the server's website | server |  | done | crates/wms-http/tests/admin_screens.rs: every_page_renders_for_an_administrator_and_passes_the_page_checker; settings_are_saved_through_the_same_handler_as_the_api (pages `admin/settings` and the ones it lists, in every app) |
 | CSP-063 | 789 | Settings | Show or hide settings TV-only rows | sdk |  | todo | |
 | CSP-064 | 790 | Settings | Signed-in devices | server | you/devices | done | crates/wms-http/tests/you_screens.rs: your_devices_and_your_notifications |
-| CSP-065 | 798 | Settings | Version tag | server |  | todo | |
+| CSP-065 | 798 | Settings | Version tag | server |  | done | crates/wms-http/tests/admin_screens.rs: work_in_the_background_is_followed_and_stopped_from_its_page (`admin/settings` ends with the version, whose name says alpha or beta) |
 | CSP-066 | 801 | Settings | Your colours (personal theme colours): change any theme colour just for you, gro | server |  | todo | |
 | CSP-067 | 830 | Notifications | Bell list | server | you/notifications, admin/notifications | done | crates/wms-http/tests/you_screens.rs: every_you_page_renders_for_each_kind_of_account_and_passes_the_checker (you/notifications) |
 | CSP-068 | 831 | Notifications | Choose what you are told about | server | you/notifications, admin/notifications | done | crates/wms-http/tests/you_screens.rs: your_devices_and_your_notifications |
@@ -88,13 +88,13 @@ elsewhere are listed so nothing is lost, and were passed to their owner.
 | CSP-080 | 22 | Connect | Create an invite link for another device | server | admin/connect, you/devices | done | crates/wms-http/tests/you_screens.rs: devices_away_from_home_are_invited_listed_and_removed |
 | CSP-081 | 829 | Accessibility | Touch-sized targets | sdk |  | todo | |
 | CSP-082 | 865 | System integration | Logo for light or dark look | server |  | todo | |
-| CSP-083 | 941 | Other | Activity button showing the server's background work (scans and other jobs) with | server |  | todo | |
-| CSP-084 | 942 | Other | Activity settings shortcut for administrators (opens the server's activity page) | server |  | todo | |
-| CSP-085 | 943 | Other | Activity sheet with "Now" and "History" tabs | server |  | todo | |
+| CSP-083 | 941 | Other | Activity button showing the server's background work (scans and other jobs) with | server |  | partial | crates/wms-http/tests/admin_screens.rs: work_in_the_background_is_followed_and_stopped_from_its_page (page `admin/tasks`); the button in the apps' own frame opens it once the menu offers it |
+| CSP-084 | 942 | Other | Activity settings shortcut for administrators (opens the server's activity page) | server |  | done | crates/wms-http/tests/admin_screens.rs: work_in_the_background_is_followed_and_stopped_from_its_page (page `admin/tasks`), first under Looking after the server in `admin/settings` |
+| CSP-085 | 943 | Other | Activity sheet with "Now" and "History" tabs | server |  | partial | crates/wms-http/tests/admin_screens.rs: work_in_the_background_is_followed_and_stopped_from_its_page (page `admin/tasks`); now and recent; the long history waits for the task-history branch |
 | CSP-086 | 945 | Other | Alert and notice close action | sdk |  | todo | |
 | CSP-087 | 948 | Other | Apple TV screens without a web view | sdk |  | todo | |
 | CSP-088 | 955 | Other | Footer with server version number and stage tag (e.g. pre-release badge) and leg | server |  | todo | |
-| CSP-089 | 966 | Other | Pause, Resume and Cancel buttons on a running task | server |  | todo | |
+| CSP-089 | 966 | Other | Pause, Resume and Cancel buttons on a running task | server |  | partial | crates/wms-http/tests/admin_screens.rs: work_in_the_background_is_followed_and_stopped_from_its_page (page `admin/tasks`); Cancel; pause and resume wait for the task-history branch |
 | CSP-090 | 970 | Other | Record a programme: start early and finish late (On time, or padding minutes); r | module WittyTV |  | todo | |
 | CSP-091 | 980 | Other | Settings and You are one menu entry at the end; hidden entries follow the househ | server |  | todo | |
 | CSP-092 | 984 | Other | Try again and "Scan again" on failed history items, with the error and suggested | server |  | todo | |

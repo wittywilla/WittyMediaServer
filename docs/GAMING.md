@@ -543,7 +543,7 @@ A runner tells the server what a core offers as it starts: labels, allowed value
 | Guard | How |
 |---|---|
 | Who | Administrators only, with an adult account. Adding, approving again and going back all ask for the password. Kids and guests can't reach any of it |
-| Off by default | Two switches, both needed: `WMS_GAMING_CUSTOM_CORES=1`, `-gaming-custom-cores` or `"gamingCustomCores": true` on the machine, and one server-wide setting, which the general settings route can't change. `WMS_GAMING_NO_CUSTOM_CORES=1` beats both. Where `SandboxStrength` says a core can't be boxed in, it can't be turned on |
+| Off by default | Two switches, both needed: `WITTY_GAMING_CUSTOM_CORES=1`, `--gaming-custom-cores` or `gaming-custom-cores = true` on the machine, and one server-wide setting, which the general settings route can't change. Where `SandboxStrength` says a core can't be boxed in, it can't be turned on |
 | Where it runs | Always in a runner process with the same sandbox as any game, listed under [Security](#security). Custom cores get no more rights than the cores we offer |
 | Tested first | The first thing a file ever does is load in that sandbox, where a crash is an exit code and a hang is a timeout, after two minutes. Its answers are treated as hostile and cleaned before they're shown |
 | The file | SHA-256 recorded when approved, and read in full before every game. It's the file as approved or it doesn't run |

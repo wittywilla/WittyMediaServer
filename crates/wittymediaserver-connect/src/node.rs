@@ -16,13 +16,13 @@ use std::{
 
 use futures::StreamExt;
 use libp2p::{
-    Multiaddr, PeerId, SwarmBuilder,
-    core::ConnectedPoint,
+    Multiaddr, PeerId, SwarmBuilder, Transport,
+    core::{ConnectedPoint, muxing::StreamMuxerBox, upgrade::Version},
     dcutr, identify,
     identity::Keypair,
     kad::{self, store::MemoryStore},
     multiaddr::Protocol,
-    noise, ping, relay,
+    noise, ping, quic, relay,
     swarm::{
         ConnectionId, DialError, NetworkBehaviour, Swarm, SwarmEvent,
         behaviour::toggle::Toggle,
@@ -37,6 +37,7 @@ use tokio::{
 };
 use wms_p2p::{Layers, control::Mapping};
 
+use crate::lend::{self, Lent};
 use crate::wire::{Offer, PROTO_RELAY, USER_AGENT};
 
 /// The well-known computers of the public address book, to start from. Their names are looked up when they are used.
@@ -96,9 +97,9 @@ pub struct RelayLimits {
     pub servers: usize,
     /// How many connections each of them may have through it.
     pub circuits: usize,
-    /// What everyone together is given, in kilobits a second (0: no limit). Told to those who use it.
+    /// What everyone together is given, in kilobits a second (0: no limit). Told to those who use it, and kept to.
     pub total_kbps: u32,
-    /// What one connection is given, in kilobits a second (0: no limit). Told to those who use it.
+    /// What one connection is given, in kilobits a second (0: no limit). Told to those who use it, and kept to.
     pub kbps: u32,
     /// The picture height streams through it should keep to (0: any). Told to those who use it.
     pub max_height: u32,
@@ -530,6 +531,7 @@ impl Node {
             k
         });
         let upnp = layers.port_map.then(upnp::tokio::Behaviour::default);
+        let lent = config.relay_service.map(|limits| Lent::new(limits.kbps, limits.total_kbps));
         let lend = config.relay_service.map(|limits| relay::Behaviour::new(peer_id, limits.config()));
         let autonat = config.server.then(|| {
             autonat::client::Behaviour::new(
@@ -540,11 +542,28 @@ impl Node {
             )
         });
         let autonat_server = config.server.then(autonat::server::Behaviour::default);
+        // TCP and QUIC, as libp2p puts them together itself, but for the pace of what is lent.
+        let secure = noise::Config::new(&config.keypair).map_err(|e| e.to_string())?;
+        let tcp = tcp::tokio::Transport::new(tcp::Config::default())
+            .upgrade(Version::V1Lazy)
+            .authenticate(secure)
+            .multiplex(yamux::Config::default())
+            .map(|(peer, connection), _| (peer, StreamMuxerBox::new(connection)));
+        let quic = quic::tokio::Transport::new(quic::Config::new(&config.keypair))
+            .map(|(peer, connection), _| (peer, StreamMuxerBox::new(connection)));
+        let pace = lent.clone();
+        let transport = quic.or_transport(tcp).map(move |either, _| {
+            let (peer, connection) = either.into_inner();
+            match &pace {
+                Some(lent) => (peer, lend::paced(peer, connection, lent.clone())),
+                None => (peer, connection),
+            }
+        });
+        let transport = transport.boxed();
         let mut swarm = SwarmBuilder::with_existing_identity(config.keypair)
             .with_tokio()
-            .with_tcp(tcp::Config::default(), noise::Config::new, yamux::Config::default)
+            .with_other_transport(|_| transport)
             .map_err(|e| e.to_string())?
-            .with_quic()
             .with_dns()
             .map_err(|e| e.to_string())?
             .with_relay_client(noise::Config::new, yamux::Config::default)
@@ -586,7 +605,7 @@ impl Node {
         }
         let (cmd, rx) = mpsc::unbounded_channel();
         let handle = Handle { cmd, control, peer_id, status: status.clone() };
-        let task = tokio::spawn(run(swarm, rx, status, config.static_relays, config.layers, config.local));
+        let task = tokio::spawn(run(swarm, rx, status, config.static_relays, config.layers, config.local, lent));
         Ok(Node { handle, task })
     }
 
@@ -597,6 +616,8 @@ impl Node {
 }
 
 struct Loop {
+    /// The connections through this node, when it lends itself.
+    lent: Option<Arc<Lent>>,
     status: Arc<Status>,
     layers: Layers,
     local: bool,
@@ -630,8 +651,10 @@ async fn run(
     static_relays: Vec<Multiaddr>,
     layers: Layers,
     local: bool,
+    lent: Option<Arc<Lent>>,
 ) {
     let mut me = Loop {
+        lent,
         status,
         layers,
         local,
@@ -796,7 +819,10 @@ fn happened(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: SwarmEvent<Behav
             }
             me.snapshot(swarm);
         }
-        SwarmEvent::ConnectionClosed { connection_id, .. } => {
+        SwarmEvent::ConnectionClosed { connection_id, peer_id, num_established, .. } => {
+            if let (0, Some(lent)) = (num_established, &me.lent) {
+                lent.gone(&peer_id);
+            }
             me.outbound.remove(&connection_id);
             me.status.write(|s| {
                 s.conns.remove(&connection_id);
@@ -986,6 +1012,16 @@ fn behaviour_event(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: Behaviour
         }
         BehaviourEvent::Lend(relay::Event::StatusChanged { status }) => {
             me.status.write(|s| s.lending = status == relay::Status::Enable);
+        }
+        BehaviourEvent::Lend(relay::Event::CircuitReqAccepted { src_peer_id, dst_peer_id }) => {
+            if let Some(lent) = &me.lent {
+                lent.opened([src_peer_id, dst_peer_id]);
+            }
+        }
+        BehaviourEvent::Lend(relay::Event::CircuitClosed { src_peer_id, dst_peer_id, .. }) => {
+            if let Some(lent) = &me.lent {
+                lent.closed([src_peer_id, dst_peer_id]);
+            }
         }
         _ => {}
     }

@@ -3876,16 +3876,40 @@ impl Validate for LogFile {
     }
 }
 
+/// Something a module can log in more detail.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LogTopic {
+    /// `id`
+    pub id: String,
+    /// `label`
+    pub label: String,
+    /// `description`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+impl Validate for LogTopic {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// How one module is logged, and what it wrote lately.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LogModule {
     /// `id`
     pub id: String,
+    /// What it is called, while it is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// Its own level, when it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<String>,
-    /// `topics`
+    /// The advanced options that are on.
     pub topics: Vec<String>,
+    /// The advanced options it has, while it is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offers: Option<Vec<LogTopic>>,
     /// `lines`
     pub lines: i64,
     /// `warnings`
@@ -3895,7 +3919,15 @@ pub struct LogModule {
 }
 
 impl Validate for LogModule {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.offers {
+            {
+                let at = &format!("{at}/offers");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
         Ok(())
     }
 }
@@ -5296,6 +5328,20 @@ impl Validate for MetricsReport {
                 }
             }
         }
+        Ok(())
+    }
+}
+
+/// `PickedFolder`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct PickedFolder {
+    /// Its whole path. Left out when the window was closed without choosing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+impl Validate for PickedFolder {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -13947,6 +13993,60 @@ impl Validate for TaskList {
         let v = &self.tasks;
         {
             let at = &format!("{at}/tasks");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ModuleJob`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleJob {
+    /// `moduleId`
+    #[serde(rename = "moduleId")]
+    pub module_id: String,
+    /// The module's name.
+    pub module: String,
+    /// `id`
+    pub id: String,
+    /// What it does, in the module's words.
+    pub title: String,
+    /// Whether an administrator may start it.
+    #[serde(rename = "byHand")]
+    pub by_hand: bool,
+    /// `running`
+    pub running: bool,
+    /// When it last began.
+    #[serde(rename = "lastAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_at: Option<String>,
+    /// When it runs next by itself. Left out for one that only runs when someone starts it.
+    #[serde(rename = "nextAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_at: Option<String>,
+}
+
+impl Validate for ModuleJob {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ModuleJobList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleJobList {
+    /// `jobs`
+    pub jobs: Vec<ModuleJob>,
+}
+
+impl Validate for ModuleJobList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.jobs;
+        {
+            let at = &format!("{at}/jobs");
             for (i, v) in v.iter().enumerate() {
                 v.validate(&format!("{at}/{i}"))?;
             }

@@ -445,6 +445,7 @@ async fn a_version_that_keeps_failing_makes_way() {
     s.shop.offer(&[made("one", "1.1.0").file("crash", "yes"), made("one", "1.0.0")]);
     s.m.check().await.unwrap();
     s.install(want("one")).await.unwrap();
+    let ann = administrator(&s.db).await;
     // Five crashes, with a pause after each that doubles from a second.
     let back = async {
         while s.version("one").await != "1.0.0" {
@@ -457,6 +458,9 @@ async fn a_version_that_keeps_failing_makes_way() {
     assert_eq!(now.latest, None, "it isn't offered again by itself");
     assert_eq!(risks(s.m.plan(want_version("one", "1.1.0", &[])).await.unwrap_err()), [Risk::Failed]);
     assert_eq!(s.happened("one").await, ["installed", "turned-on", "updated", "failed", "went-back"]);
+    let told = notes(&s.db, ann).await;
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].0.ends_with("stopped working") && told[0].1.contains("so version 1.0.0 is back"), "{told:?}");
     s.m.stop().await;
 }
 
@@ -479,6 +483,23 @@ async fn pages_that_fail_are_counted_for_administrators_only() {
     s.m.stop().await;
 }
 
+async fn administrator(db: &wms_db::Db) -> i64 {
+    let made = db.write(|tx| {
+        tx.execute(
+            "INSERT INTO accounts (name, name_key, role, password_hash, created_at) VALUES ('ann', 'ann', 'admin', '', 1)",
+            [],
+        )?;
+        Ok::<_, Error>(tx.last_insert_rowid())
+    });
+    made.await.unwrap()
+}
+
+/// What an account was told about modules, newest first.
+async fn notes(db: &wms_db::Db, account: i64) -> Vec<(String, String)> {
+    let all = wms_notify::Notifications::new(db.clone()).list(account, 0, 100).await.unwrap();
+    all.into_iter().filter(|n| n.kind == wms_notify::Kind::Modules).map(|n| (n.title, n.body)).collect()
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn every_module_is_updated_and_taken_back() {
     let s = Server::with(&[made("four", "1.0.0"), made("one", "1.0.0"), made("three", "1.0.0"), made("two", "1.0.0")])
@@ -492,8 +513,14 @@ async fn every_module_is_updated_and_taken_back() {
     s.shop.offer(&[made("four", "1.1.0"), made("one", "1.1.0"), made("three", "1.1.0"), more]);
     std::fs::remove_file(s.shop.path("four-1.1.0.wmod")).unwrap();
 
-    // By itself it updates only what may update itself.
+    // By itself it updates only what may update itself, and says once what else there is.
+    let ann = administrator(&s.db).await;
     s.m.look_once().await.unwrap();
+    s.m.look_once().await.unwrap();
+    let told = notes(&s.db, ann).await;
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0].0, "Updates for 2 modules");
+    assert!(told[0].1.contains("1.1.0, ") && told[0].1.ends_with("1.1.0"), "{told:?}");
     assert_eq!((s.version("one").await, s.version("four").await), ("1.1.0".into(), "1.0.0".into()));
     let auto = s.m.last_run().await.unwrap().unwrap();
     assert_eq!(auto.steps.len(), 1);

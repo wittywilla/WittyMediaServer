@@ -58,9 +58,23 @@ async fn log_settings_apply_at_once_and_are_kept() {
     assert_eq!(after.level, "debug");
     assert!(after.flight);
     assert_eq!(owner.get_log_settings().await.unwrap().level, "debug");
+    // A module has its own level, kept and taken off again.
+    let module = |level: &str| LogSettingsChange {
+        modules: Some(vec![ModuleLogChange { id: "demo".into(), level: Some(level.into()), topics: None }]),
+        ..Default::default()
+    };
+    owner.change_log_settings(&module("warn")).await.unwrap();
+    let kept = owner.get_log_settings().await.unwrap().modules;
+    assert_eq!(kept.iter().find(|m| m.id == "demo").and_then(|m| m.level.as_deref()), Some("warn"));
+    let after = owner.change_log_settings(&module("")).await.unwrap();
+    assert!(after.modules.iter().all(|m| m.id != "demo" || m.level.is_none()));
     let bad = LogSettingsChange { level: Some("loud".into()), ..Default::default() };
     assert_eq!(code(owner.change_log_settings(&bad).await), "invalid");
     assert_eq!(owner.get_log_settings().await.unwrap().level, "debug");
+    // From another device the logs can't be sent to another machine, which the server would sign in to.
+    let share = LogSettingsChange { dir: Some(r"\\nas\logs".into()), ..Default::default() };
+    let away = server.home().with_token(server.token("owner").await);
+    assert_eq!(code(away.change_log_settings(&share).await), "other_machine");
     assert_eq!(code(bea.get_log_settings().await), "forbidden");
     assert_eq!(code(bea.change_log_settings(&change).await), "forbidden");
     owner

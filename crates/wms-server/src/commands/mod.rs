@@ -12,6 +12,7 @@ pub mod diag;
 pub mod features;
 mod gone;
 mod update;
+pub mod watch;
 
 use wms_config::{Config, Options};
 use wms_core::Db;
@@ -144,6 +145,13 @@ pub struct Kept {
     /// How much this computer can take: holds back background work on a small one.
     #[allow(dead_code, reason = "background work asks it once the server's parts are wired in")]
     pub pace: wms_diag::pace::Pace,
+}
+
+impl Kept {
+    /// The running log.
+    pub fn logger(&self) -> wms_log::Logger {
+        self._log.logger()
+    }
 }
 
 /// What a server needs to run: everything is decided and open.
@@ -296,6 +304,9 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
                 terminal: std::io::IsTerminal::is_terminal(&std::io::stdin()),
                 desktop: config.should_open_browser(),
             });
+            if let Err(error) = wms_instance::datahome::write_readme(&config.data_dir) {
+                tracing::debug!(%error, "the data folder's README couldn't be written");
+            }
             let kept = keep(&config, log, serving);
             let recorder = started.record(env!("CARGO_PKG_VERSION"), by)?;
             recorder.set_log_dir(&config.log_dir);
@@ -323,6 +334,7 @@ fn doctor_code(args: wms_diag::doctor::DoctorArgs) -> u8 {
         wms_diag::doctor::Hooks {
             module_host: Some(std::sync::Arc::new(update::Reinstall)),
             areas: areas(),
+            metadata: Some(std::sync::Arc::new(wms_library::Repair)),
             ..wms_diag::doctor::Hooks::default()
         },
         &mut stdin.lock(),
@@ -360,6 +372,7 @@ fn keep(config: &Config, log: wms_log::Log, serving: bool) -> Kept {
     // The saved log settings are applied once the database's tables are ready (`diag::start`); until then the
     // recorders start with their defaults.
     logger.set_flight(true);
+    logger.watch_room(wms_diag::machine::free_bytes);
     logger.trace().set_on(wms_log::settings::trace_default(pace.class() == wms_diag::pace::MachineClass::Roomy));
     Kept { _log: log, _marker: marker, pace }
 }
@@ -438,6 +451,7 @@ pub fn doctor_settings(config: &Config, address: std::net::SocketAddr) -> wms_di
     s.ffmpeg.clone_from(&config.ffmpeg);
     s.ffprobe.clone_from(&config.ffprobe);
     s.areas = areas();
+    s.metadata = std::sync::Arc::new(wms_library::Repair);
     s
 }
 
@@ -454,6 +468,16 @@ pub fn reset_folders(config: &Config) -> wms_backup::reset::Folders {
 /// Ends a command with its exit code: 0 is done, anything else has been explained already.
 fn exit(code: i32) -> Result<Outcome, Error> {
     if code == 0 { Ok(Outcome::Done) } else { Err(Error::Exit(code)) }
+}
+
+/// Asks for a folder with this desktop's own window, and waits until it's closed.
+pub fn pick_folder() -> wms_http::Picked {
+    use wittymediaserver_tray::desktop::{self, Error};
+    match desktop::pick_folder("Choose a folder with your media") {
+        Ok(folder) => wms_http::Picked::Folder(folder),
+        Err(Error::Cancelled) => wms_http::Picked::Nothing,
+        Err(Error::Unavailable) => wms_http::Picked::NoDesktop,
+    }
 }
 
 #[cfg(test)]

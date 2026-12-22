@@ -10,6 +10,7 @@ mod files;
 mod folders;
 mod gate;
 mod linger;
+pub mod module_jobs;
 mod network;
 mod pages;
 mod place;
@@ -34,6 +35,7 @@ use witty_client_api::{BASE_PATH, Secret};
 use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
 
+pub use folders::{FolderPicker, Picked};
 pub use network::Network;
 pub use place::DataPlace;
 pub use serve::{MAX_CONNECTIONS, bind, open_port, serve};
@@ -86,6 +88,8 @@ pub struct App {
     place: Option<std::sync::Arc<KeptPlace>>,
     /// Whether an administrator on another device may name folders on other machines.
     allow_network_paths: bool,
+    /// Asks for a folder with the desktop's own window. Without it there is no desktop to ask on.
+    picker: Option<FolderPicker>,
     web_folder: Option<std::sync::Arc<std::path::PathBuf>>,
 }
 
@@ -168,6 +172,7 @@ impl App {
             uploads: uploads::Uploads::default(),
             place: None,
             allow_network_paths: false,
+            picker: None,
             web_folder: None,
         }
     }
@@ -207,6 +212,11 @@ impl App {
     /// Lets the data folder be moved from Settings.
     pub fn data_place(self, place: DataPlace) -> App {
         App { place: Some(std::sync::Arc::new(KeptPlace { place, chosen: false.into() })), ..self }
+    }
+
+    /// Lets someone at the server's own computer choose folders with the desktop's window, which `ask` shows and waits for.
+    pub fn folder_picker(self, ask: impl Fn() -> Picked + Send + Sync + 'static) -> App {
+        App { picker: Some(FolderPicker::new(ask)), ..self }
     }
 
     /// Lets administrators on other devices name network shares and device paths, as the config file can say.

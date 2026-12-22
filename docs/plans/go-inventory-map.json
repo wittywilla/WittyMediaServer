@@ -1224,5 +1224,505 @@
   "setting wittytvLookAsk": {
     "covered-by": "WittyTV setting tvLookAsked (renamed): the guide look is asked of an administrator once + crates/wittytv/src/tests/pages_notice.rs::the_guide_look_is_asked_once",
     "differs": "renamed to tvLookAsked"
+  },
+  "flag wittyinfo --help": {
+    "covered-by": "wittyinfo --help (crates/wittyinfo/src/main.rs) + version_help_and_mistakes, crates/wittyinfo/tests/cli.rs"
+  },
+  "flag wittyinfo -h": {
+    "covered-by": "wittyinfo -h (crates/wittyinfo/src/main.rs) + version_help_and_mistakes, crates/wittyinfo/tests/cli.rs"
+  },
+  "flag wittyinfo -v": {
+    "covered-by": "wittyinfo -v + version_help_and_mistakes, crates/wittyinfo/tests/cli.rs"
+  },
+  "env WITTYINFO_AUTHOR": {
+    "covered-by": "wittyinfo's WITTYINFO_AUTHOR (crates/wittyinfo/src/files.rs) + new_takes_the_author_from_the_variable, crates/wittyinfo/tests/cli.rs"
+  },
+  "env WITTYINFO_FFPROBE": {
+    "covered-by": "wittyinfo's WITTYINFO_FFPROBE (crates/wittyinfo/src/probe.rs) + match_with_a_stand_in_ffprobe, crates/wittyinfo/tests/cli.rs"
+  },
+  "route GET /api/wittyinfo/file/0": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): GET api/info + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route PUT /api/wittyinfo/file/0": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): PUT api/info + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route DELETE /api/wittyinfo/file/0": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): DELETE api/info + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route GET /api/wittyinfo/file/0/export": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): GET api/export + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route POST /api/wittyinfo/file/0/import": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): POST api/import + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route PUT /api/wittyinfo/file/0/images/{}": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): PUT api/images/{role} + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route DELETE /api/wittyinfo/file/0/images/{}": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): DELETE api/images/{role} + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route GET /api/wittyinfo/file/0/files/images/{}": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): GET api/files/images/{name} + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route GET /api/wittyinfo/file/0/video": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): GET api/media + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route HEAD /api/wittyinfo/file/0/video": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): HEAD api/media + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route ANY /api/wittyinfo/file/0/use-anyway": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs) + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "the old address did nothing for the one file being edited, which is used as it is"
+  },
+  "route GET /api/wittyinfo/{}/{}": {
+    "planned": "system: read a title's details",
+    "by": "RT4-166"
+  },
+  "route PUT /api/wittyinfo/{}/{}": {
+    "planned": "system: save edited details",
+    "by": "RT4-167"
+  },
+  "route DELETE /api/wittyinfo/{}/{}": {
+    "planned": "system: forget the server's copy of the details",
+    "by": "RT4-165"
+  },
+  "route GET /api/wittyinfo/{}/{}/export": {
+    "planned": "system: save the file in use",
+    "by": "RT4-168"
+  },
+  "route GET /api/wittyinfo/{}/{}/files/{}": {
+    "planned": "system: a picture from the file",
+    "by": "RT4-169"
+  },
+  "route DELETE /api/wittyinfo/{}/{}/images/{}": {
+    "planned": "system: remove a picture",
+    "by": "RT4-170"
+  },
+  "route PUT /api/wittyinfo/{}/{}/images/{}": {
+    "planned": "system: set a picture",
+    "by": "RT4-171"
+  },
+  "route POST /api/wittyinfo/{}/{}/import": {
+    "planned": "system: take an uploaded file",
+    "by": "RT4-172"
+  },
+  "route DELETE /api/wittyinfo/{}/{}/subtitles/{}": {
+    "planned": "system: remove a subtitle file",
+    "by": "RT4-173"
+  },
+  "route PUT /api/wittyinfo/{}/{}/subtitles/{}": {
+    "planned": "system: add a subtitle file",
+    "by": "RT4-174"
+  },
+  "route POST /api/wittyinfo/{}/{}/use-anyway": {
+    "planned": "system: use a file made for another cut",
+    "by": "RT4-175"
+  },
+  "route POST /api/wittyinfo/convert": {
+    "planned": "system: convert libraries to and from .wittyinfo",
+    "by": "RT4-162"
+  },
+  "route GET /api/wittyinfo/convert/counts": {
+    "planned": "system: what there is to convert",
+    "by": "RT4-163"
+  },
+  "route GET /api/wittyinfo/convert/report": {
+    "planned": "system: the report of a conversion",
+    "by": "RT4-164"
+  },
+  "route GET /api/health/library": {
+    "planned": "system: the library health report",
+    "by": "RT1-133"
+  },
+  "route DELETE /api/health/library/check": {
+    "planned": "system: stop the metadata file check",
+    "by": "RT1-134"
+  },
+  "route POST /api/health/library/check": {
+    "planned": "system: check the libraries' metadata files",
+    "by": "RT1-135"
+  },
+  "route POST /api/health/library/fix": {
+    "planned": "system: fix one health problem",
+    "by": "RT1-136"
+  },
+  "route GET /api/legal": {
+    "planned": "system: the legal notices and terms",
+    "by": "RT1-186"
+  },
+  "route POST /api/legal/acknowledge": {
+    "planned": "system: record that the notice was read",
+    "by": "RT2-001"
+  },
+  "route GET /api/legal/notices": {
+    "planned": "system: the short notice and the owner's own",
+    "by": "RT2-002"
+  },
+  "route GET /api/licenses": {
+    "planned": "system: list the licences",
+    "by": "RT2-036"
+  },
+  "route GET /api/licenses/{}": {
+    "planned": "system: one licence's text",
+    "by": "RT2-037"
+  },
+  "route GET /api/status": {
+    "planned": "system: the public status",
+    "by": "RT4-056"
+  },
+  "route GET /api/time": {
+    "planned": "system: the server's clock",
+    "by": "RT4-103"
+  },
+  "route DELETE /api/system/tasks/history": {
+    "planned": "system: forget the task history",
+    "by": "RT4-079"
+  },
+  "route DELETE /api/system/tasks/history/{}": {
+    "planned": "system: forget one finished task",
+    "by": "RT4-081"
+  },
+  "route POST /api/system/tasks/{}/pause": {
+    "planned": "system: pause a task",
+    "by": "RT4-084"
+  },
+  "route POST /api/system/tasks/{}/resume": {
+    "planned": "system: resume a task",
+    "by": "RT4-085"
+  },
+  "route POST /api/system/tasks/{}/retry": {
+    "planned": "system: retry a task",
+    "by": "RT4-086"
+  },
+  "route POST /api/fs/pick": {
+    "covered-by": "POST /fs/pick (pickFolder) and Choose folder in the web app's library form + the_desktops_folder_window_opens_only_for_someone_at_the_server, crates/wms-http/tests/data_location.rs"
+  },
+  "setting libraryHealthSetAside": {
+    "planned": "system: setting a health problem aside is one of its fixes",
+    "by": "RT1-136"
+  },
+  "setting legalAck": {
+    "planned": "system: keep which legal notice was accepted",
+    "by": "SET-173"
+  },
+  "setting legalAckAt": {
+    "planned": "system: keep when the legal notice was accepted",
+    "by": "SET-173"
+  },
+  "job task-type:update": {
+    "planned": "system: updates shown among the background jobs",
+    "by": "RT4-078"
+  },
+  "job task-type:diagnose": {
+    "planned": "system: diagnoses shown among the background jobs",
+    "by": "RT4-078"
+  },
+  "route POST /api/pair/invite": {
+    "covered-by": "POST /pairings/invites + a_code_made_for_a_device_signs_it_in_once, crates/wms-http/tests/flows.rs"
+  },
+  "route POST /api/pair/redeem": {
+    "covered-by": "POST /pairings/redeem + a_code_made_for_a_device_signs_it_in_once, crates/wms-http/tests/flows.rs"
+  },
+  "route POST /api/connect/offer": {
+    "covered-by": "POST /pairings/invites + a_code_for_an_administrator_takes_the_password_and_ends_with_its_session, crates/wms-http/tests/flows.rs"
+  },
+  "route GET /api/connect/offer": {
+    "covered-by": "GET /pairings/invites/{inviteId} + whoever_made_a_code_sees_it_used_and_can_take_it_back, crates/wms-http/tests/flows.rs",
+    "differs": "a code that ended with a restart answers 404"
+  },
+  "route DELETE /api/connect/offer": {
+    "covered-by": "DELETE /pairings/invites/{inviteId} + whoever_made_a_code_sees_it_used_and_can_take_it_back, crates/wms-http/tests/flows.rs"
+  },
+  "route GET /api/connect": {
+    "covered-by": "GET /pairings/invites/{inviteId}, GET /sessions and GET /p2p/status + whoever_made_a_code_sees_it_used_and_can_take_it_back, crates/wms-http/tests/flows.rs",
+    "differs": "the open code, the devices signed in and whether devices away can connect are read one by one"
+  },
+  "route POST /api/connect/hello": {
+    "covered-by": "POST /pairings/challenge + an_app_proves_it_knows_a_code_and_never_sends_it, crates/wms-http/tests/flows.rs"
+  },
+  "route POST /api/connect/answer": {
+    "covered-by": "POST /pairings/prove + an_app_proves_it_knows_a_code_and_never_sends_it, crates/wms-http/tests/flows.rs"
+  },
+  "setting p2pPending": {
+    "covered-by": "open peer-to-peer invites and codes are kept in the database (crates/wms-p2p/src/store.rs) + an_open_invite_outlives_a_restart, crates/wms-p2p/src/service/tests.rs",
+    "differs": "there is no setting: the invites have their own tables. A sign-in code still ends with a restart"
+  },
+  "setting p2p.relayKbps": {
+    "covered-by": "relayKbps in PUT /p2p/settings, kept to by the helper + settings_keep_their_limits_and_relay_keys_stay_in_the_server, crates/wms-http/tests/p2p.rs + everything_through_relays_shares_one_pace, crates/wittymediaserver-connect/src/forward.rs"
+  },
+  "route POST /api/data-location/old/delete": {
+    "covered-by": "DELETE /data-location/old + the_kept_copy_is_deleted_by_a_confirmed_administrator, crates/wms-http/tests/data_location.rs"
+  },
+  "route POST /api/reset/copies/delete": {
+    "covered-by": "DELETE /reset/copies/{name} + a_copy_from_a_reset_is_listed_and_deleted, crates/wms-http/tests/care.rs"
+  },
+  "setting remoteAccess.enabled": {
+    "covered-by": "RemoteSettings.enabled + nobody_away_gets_in_until_the_owner_opens_the_server, crates/wms-http/tests/remote.rs",
+    "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
+  },
+  "setting remoteAccess.trustedProxies": {
+    "covered-by": "RemoteSettings.trusted_proxies + only_a_proxy_the_owner_named_says_who_is_asking, crates/wms-http/src/gate.rs",
+    "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
+  },
+  "setting remoteAccess.homeNets": {
+    "covered-by": "RemoteSettings.home_nets + the_owners_networks_win_over_the_built_in_ones, crates/wms-http/src/gate.rs",
+    "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
+  },
+  "setting remoteAccess.awayNets": {
+    "covered-by": "RemoteSettings.away_nets + the_owners_networks_win_over_the_built_in_ones, crates/wms-http/src/gate.rs",
+    "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
+  },
+  "setting remoteAccess.allowPlainAway": {
+    "covered-by": "RemoteSettings.allow_plain_away + unencrypted_connections_take_a_warning_accepted_and_the_password, crates/wms-http/tests/remote.rs",
+    "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
+  },
+  "setting remoteAccess.maxHeight": {
+    "planned": "system: playback keeps to the picture size set for away (the setting is kept and checked)",
+    "by": "RT1-168"
+  },
+  "setting remoteAccess.maxBitrate": {
+    "planned": "system: playback keeps to the bitrate set for away (the setting is kept and checked)",
+    "by": "RT1-168"
+  },
+  "setting moduleUpdateCheck": {
+    "covered-by": "moduleUpdateCheck (crates/wms-settings) + modules_follow_the_settings_for_looking_and_installing, crates/wms-modules/tests/manager.rs"
+  },
+  "setting moduleAutoInstall": {
+    "covered-by": "moduleAutoInstall (crates/wms-settings) + modules_follow_the_settings_for_looking_and_installing, crates/wms-modules/tests/manager.rs"
+  },
+  "setting logModules": {
+    "covered-by": "modules in PUT /logs, kept as logModules (crates/wms-diag/src/service/logs.rs) + log_settings_apply_at_once_and_are_kept, crates/wms-http/tests/diag.rs"
+  },
+  "setting gpuPathsOff": {
+    "planned": "system: conversion leaves out the graphics paths switched off (the setting is kept and checked)",
+    "by": "SET-110"
+  },
+  "setting tmdbKey": {
+    "planned": "system: the metadata area reads tmdbKey (kept and checked in crates/wms-settings)",
+    "by": "SET-079"
+  },
+  "setting tvdbKey": {
+    "planned": "system: the metadata area reads tvdbKey (kept and checked in crates/wms-settings)",
+    "by": "SET-080"
+  },
+  "setting tvdbPin": {
+    "planned": "system: the metadata area reads tvdbPin (kept and checked in crates/wms-settings)",
+    "by": "SET-081"
+  },
+  "setting tvmaze": {
+    "planned": "system: the metadata area reads tvmaze (kept and checked in crates/wms-settings)",
+    "by": "SET-125"
+  },
+  "setting wikidata": {
+    "planned": "system: the metadata area reads wikidata (kept and checked in crates/wms-settings)",
+    "by": "SET-126"
+  },
+  "setting musicbrainz": {
+    "planned": "system: the metadata area reads musicbrainz (kept and checked in crates/wms-settings)",
+    "by": "SET-127"
+  },
+  "setting animeTitles": {
+    "planned": "system: the metadata area reads animeTitles (kept and checked in crates/wms-settings)",
+    "by": "SET-129"
+  },
+  "setting saveMetadata": {
+    "planned": "system: the metadata area reads saveMetadata (kept and checked in crates/wms-settings)",
+    "by": "SET-103"
+  },
+  "setting noPoster": {
+    "planned": "system: the metadata area reads noPoster (kept and checked in crates/wms-settings)",
+    "by": "SET-143"
+  },
+  "setting agents": {
+    "planned": "system: custom metadata agents",
+    "by": "SET-186"
+  },
+  "flag wittymediaserver doctor --help": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver doctor -h": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver logs --help": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver logs -h": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver logs help": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver reset-password --help": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver reset-password -h": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver setup -h": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --config": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --data": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --listen": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --log": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --log-dir": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver config port --config": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver config port --data": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver doctor --config": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "env WMS_CONFIG": {
+    "covered-by": "WITTY_CONFIG (crates/wms-config) + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs",
+    "differs": "the variable is now WITTY_CONFIG"
+  },
+  "flag wittymediaserver backup --parts": {
+    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --password": {
+    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs",
+    "differs": "refused, as before"
+  },
+  "flag wittymediaserver backup --password-file": {
+    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --password-stdin": {
+    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --yes": {
+    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup -o": {
+    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs"
+  },
+  "env WMS_BACKUP_PASSWORD": {
+    "covered-by": "WITTY_BACKUP_PASSWORD + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs",
+    "differs": "the variable is now WITTY_BACKUP_PASSWORD"
+  },
+  "flag wittymediaserver config --portable": {
+    "covered-by": "wittymediaserver config init --portable + a_starter_file_is_valid_and_not_replaced, crates/wms-config/src/tests.rs + every_command_explains_itself, crates/wms-server/tests/cli.rs",
+    "differs": "the flag belongs to config init"
+  },
+  "flag wittymediaserver config port --port": {
+    "covered-by": "wittymediaserver config port <port> + config_port_shows_the_port_saves_one_and_says_what_outranks_it, crates/wms-server/tests/cli.rs",
+    "differs": "the port is given without a flag"
+  },
+  "flag wittymediaserver metadata": {
+    "planned": "system: the metadata command",
+    "by": "SYS-294"
+  },
+  "flag wittymediaserver metadata --apply": {
+    "planned": "system: the metadata command",
+    "by": "SYS-294"
+  },
+  "flag wittymediaserver metadata --config": {
+    "planned": "system: the metadata command",
+    "by": "SYS-294"
+  },
+  "flag wittymediaserver metadata --data": {
+    "planned": "system: the metadata command",
+    "by": "SYS-294"
+  },
+  "flag wittymediaserver metadata --dry-run": {
+    "planned": "system: the metadata command",
+    "by": "SYS-294"
+  },
+  "flag wittymediaserver metadata --ffmpeg": {
+    "planned": "system: the metadata command",
+    "by": "SYS-294"
+  },
+  "flag wittymediaserver metadata --ffprobe": {
+    "planned": "system: the metadata command",
+    "by": "SYS-294"
+  },
+  "flag wittymediaserver metadata --library": {
+    "planned": "system: the metadata command",
+    "by": "SYS-294"
+  },
+  "flag wittymediaserver metadata --listen": {
+    "planned": "system: the metadata command",
+    "by": "SYS-294"
+  },
+  "flag wittymediaserver metadata --log": {
+    "planned": "system: the metadata command",
+    "by": "SYS-294"
+  },
+  "flag wittymediaserver metadata --log-dir": {
+    "planned": "system: the metadata command",
+    "by": "SYS-294"
+  },
+  "flag wittymediaserver metadata --max-transcodes": {
+    "planned": "system: the metadata command",
+    "by": "SYS-294"
+  },
+  "flag wittymediaserver metadata --public-url": {
+    "planned": "system: the metadata command",
+    "by": "SYS-294"
+  },
+  "flag wittymediaserver metadata --trusted-proxies": {
+    "planned": "system: the metadata command",
+    "by": "SYS-294"
+  },
+  "flag wittymediaserver metadata export": {
+    "planned": "system: the metadata command",
+    "by": "SYS-294"
+  },
+  "flag wittymediaserver metadata undo": {
+    "planned": "system: the metadata command",
+    "by": "SYS-294"
+  },
+  "env WMS_DOCKER": {
+    "covered-by": "WITTY_DOCKER (crates/wms-config/src/env.rs) + machine_and_markers_are_read_from_the_variables, crates/wms-config/src/tests.rs",
+    "differs": "the variable is now WITTY_DOCKER"
+  },
+  "env container": {
+    "covered-by": "desktop::Surroundings (crates/wittymediaserver-tray/src/desktop.rs) + headless_follows_what_the_process_can_see, crates/wittymediaserver-tray/src/desktop.rs"
+  },
+  "env TERM_PROGRAM": {
+    "covered-by": "desktop::Surroundings (crates/wittymediaserver-tray/src/desktop.rs) + headless_follows_what_the_process_can_see, crates/wittymediaserver-tray/src/desktop.rs"
+  },
+  "event command:play": {
+    "covered-by": "sendRemoteCommand, type play + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:cast": {
+    "covered-by": "sendRemoteCommand, type cast + taking_over_hands_what_is_playing_to_another_device, crates/wms-http/tests/together.rs"
+  },
+  "event wittyconnect cmd:network-changed": {
+    "covered-by": "wittymediaserver-connect client mode: networkChanged + a_device_comes_back_when_the_server_does_and_when_its_network_changes, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "the line is {\"type\":\"networkChanged\"}"
+  },
+  "event wittyconnect cmd:addrs": {
+    "covered-by": "wittymediaserver-connect client mode: addrs + a_device_comes_back_when_the_server_does_and_when_its_network_changes, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "the line is {\"type\":\"addrs\"}"
+  },
+  "flag wittymediaserver backup --ask-password": {
+    "covered-by": "wittymediaserver backup --ask-password + a_backups_password_can_be_typed, crates/wms-server/tests/cli.rs"
+  },
+  "setting p2pKeyNew": {
+    "covered-by": "Service::to_invite_again, the device list's words and a note to administrators + devices_that_knew_a_lost_key_wait_for_a_new_invite, crates/wms-p2p/src/service/tests.rs + administrators_hear_once_that_devices_must_be_invited_again, crates/wms-server/src/commands/areas.rs",
+    "differs": "worked out from when the key was made, so no setting is kept; it also covers a key changed on purpose"
   }
 }

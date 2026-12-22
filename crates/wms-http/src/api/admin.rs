@@ -22,7 +22,7 @@ use witty_screens::{Action, Answer};
 use wms_admin_screens::{Admin, Backend, Fault, People, PeoplePages, Read};
 use wms_api::server::{
     AccountsApi, AfterUpdateApi, BackupApi, DataLocationApi, LibrariesApi, LogsApi, NotificationsApi, P2pApi,
-    RemoteApi, SettingsApi, StoreApi, SystemApi, UpdateApi,
+    RemoteApi, SettingsApi, StoreApi, SystemApi, TasksApi, UpdateApi,
 };
 use wms_api::{Outcome, Problem};
 use wms_core::{Origin, Viewer};
@@ -225,6 +225,8 @@ impl App {
             Read::Update => value(self.get_update(c).await),
             Read::AfterUpdate => value(self.get_after_update(c).await),
             Read::DataLocation => value(self.get_data_location(c).await),
+            Read::Tasks => value(self.list_tasks(c).await),
+            Read::ModuleJobs => value(self.list_module_jobs(c).await),
             Read::Remote => value(self.get_remote(c).await),
             Read::P2pSettings => value(self.get_p2p_settings(c).await),
             Read::P2pDevices => value(self.list_p2p_devices(c, ListP2pDevicesQuery::default()).await),
@@ -367,6 +369,19 @@ impl App {
                 self.delete_old_data(c).await?;
                 Ok(done("The old copy was deleted."))
             }
+            "admin.tasks.cancel" => {
+                self.cancel_task(c, id_of(&form, request, "id")?).await?;
+                Ok(done("It stops at the next safe place."))
+            }
+            "admin.tasks.housekeeping" => {
+                self.start_task(c, TaskStart { job: Job::Housekeeping }).await?;
+                Ok(done("Started."))
+            }
+            "admin.tasks.start" => {
+                let which = |key| form.text(key).unwrap_or_default();
+                self.start_module_job(c, which("module"), which("job")).await?;
+                Ok(done("Started."))
+            }
             op if op.starts_with("admin.remote.") => self.remote_command(c, op, &form).await,
             op if op.starts_with("admin.p2p.") => self.p2p_command(c, op, request, &form).await,
             op if op.starts_with("admin.notifications.") => self.notifications_command(c, op, request, &form).await,
@@ -397,6 +412,7 @@ impl App {
                 put(&mut m, "signInScreen", form.typed("signInScreen"));
                 put(&mut m, "profilesAway", form.flag("profilesAway"));
                 put(&mut m, "adultsManageKids", form.flag("adultsManageKids"));
+                put(&mut m, "pairingPin", form.flag("pairingPin"));
                 put(&mut m, "parentsPin", form.typed("parentsPin"));
             }
             "playback" => {
@@ -516,6 +532,26 @@ impl App {
                     .collect();
                 if !levels.is_empty() {
                     m.insert("levels".into(), Value::Array(levels));
+                }
+                let mut modules = Vec::new();
+                for module in self.log_settings(&c).await?.modules {
+                    let asked = form.typed(&wms_admin_screens::module_level(&module.id));
+                    let level = asked.clone().map_or(module.level, |l| Some(l).filter(|l| l != "usual"));
+                    let mut topics = module.topics;
+                    let mut said = asked.is_some();
+                    for t in module.offers.into_iter().flatten() {
+                        if let Some(on) = form.flag(&wms_admin_screens::module_topic(&module.id, &t.id)) {
+                            said = true;
+                            topics.retain(|had| !had.eq_ignore_ascii_case(&t.id));
+                            topics.extend(on.then_some(t.id));
+                        }
+                    }
+                    if said {
+                        modules.push(json!({"id": module.id, "level": level.unwrap_or_default(), "topics": topics}));
+                    }
+                }
+                if !modules.is_empty() {
+                    m.insert("modules".into(), Value::Array(modules));
                 }
                 let change: LogSettingsChange = body(Value::Object(m))?;
                 self.change_log_settings(c, change).await?;

@@ -210,6 +210,51 @@ fn open_folder(dir: &std::path::Path) -> std::io::Result<()> {
 }
 
 impl App {
+    /// What Repair found and how the modules are, for a support bundle. Without Repair the bundle has none of it.
+    async fn bundle_files(&self) -> Vec<wms_log::bundle::BundleFile> {
+        let Some(service) = self.repair.clone() else { return Vec::new() };
+        tokio::task::spawn_blocking(move || service.bundle_files()).await.unwrap_or_default()
+    }
+
+    /// How things are logged now, with every module that is on and what it can log in more detail.
+    pub(super) async fn log_settings(&self, caller: &Caller) -> Result<LogSettings, Problem> {
+        let view = self.logs()?.logs(caller.origin.here).await.map_err(failed)?;
+        let mut settings: LogSettings = same(&view)?;
+        for m in self.modules.iter().flat_map(wms_modules::Modules::log_topics) {
+            let offers = m
+                .topics
+                .into_iter()
+                .map(|t| LogTopic {
+                    id: t.id,
+                    label: t.label,
+                    description: Some(t.description).filter(|d| !d.is_empty()),
+                })
+                .collect();
+            let known = settings.modules.iter().position(|l| l.id.eq_ignore_ascii_case(&m.module));
+            let at = known.unwrap_or_else(|| {
+                let (level, topics) = (None, Vec::new());
+                let new = LogModule {
+                    id: m.module,
+                    name: None,
+                    level,
+                    topics,
+                    offers: None,
+                    lines: 0,
+                    warnings: 0,
+                    errors: 0,
+                };
+                settings.modules.push(new);
+                settings.modules.len() - 1
+            });
+            if let Some(l) = settings.modules.get_mut(at) {
+                l.name = Some(m.name);
+                l.offers = Some(offers);
+            }
+        }
+        settings.modules.sort_by(|a, b| a.id.cmp(&b.id));
+        Ok(settings)
+    }
+
     async fn known(&self, caller: &Caller) -> diag::Known {
         let mut known = diag::Known::default();
         let Ok(viewer) = caller.viewer() else { return known };
@@ -225,8 +270,7 @@ impl App {
 
 impl LogsApi for App {
     async fn get_log_settings(&self, caller: Caller) -> Outcome<LogSettings> {
-        let view = self.logs()?.logs(caller.origin.here).await.map_err(failed)?;
-        Ok(same::<_, LogSettings>(&view)?.into())
+        Ok(self.log_settings(&caller).await?.into())
     }
 
     async fn change_log_settings(&self, caller: Caller, body: LogSettingsChange) -> Outcome<LogSettings> {
@@ -249,8 +293,7 @@ impl LogsApi for App {
             trace: body.trace,
         };
         diag.change(change).await.map_err(failed)?;
-        let view = diag.logs(caller.origin.here).await.map_err(failed)?;
-        Ok(same::<_, LogSettings>(&view)?.into())
+        Ok(self.log_settings(&caller).await?.into())
     }
 
     async fn download_log_bundle(&self, caller: Caller, query: DownloadLogBundleQuery) -> Outcome<Response> {
@@ -258,6 +301,7 @@ impl LogsApi for App {
             days: query.days.and_then(|d| u32::try_from(d).ok()).unwrap_or(3),
             sanitize: query.sanitize.unwrap_or(true),
             known: self.known(&caller).await,
+            extra: self.bundle_files().await,
         };
         let (name, zip) = self.logs()?.bundle(asked).await.map_err(failed)?;
         let mut response = (StatusCode::OK, zip).into_response();
@@ -275,6 +319,7 @@ impl LogsApi for App {
             days: query.days.and_then(|d| u32::try_from(d).ok()).unwrap_or(3),
             sanitize: query.sanitize.unwrap_or(true),
             known: self.known(&caller).await,
+            extra: self.bundle_files().await,
         };
         let preview = self.logs()?.bundle_preview(asked).await.map_err(failed)?;
         Ok(same::<_, BundlePreview>(&preview)?.into())

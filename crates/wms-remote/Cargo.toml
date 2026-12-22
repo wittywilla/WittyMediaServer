@@ -13,7 +13,6 @@ workspace = true
 
 [dependencies]
 bytes.workspace = true
-clap.workspace = true
 getrandom.workspace = true
 http.workspace = true
 http-body.workspace = true

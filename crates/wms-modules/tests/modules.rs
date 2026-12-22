@@ -23,7 +23,7 @@ use witty_api::{
     },
     module::{Event, JobRun, Person},
 };
-use wms_modules::{Actor, Error, Found, JobRunWhy, Library, Modules, Place, Served, Transcoding, Watcher};
+use wms_modules::{Actor, CheckResult, Error, Found, JobRunWhy, Library, Modules, Place, Served, Transcoding, Watcher};
 
 /// Not a test: the module. Without the variable it does nothing. Every module of these tests runs it.
 #[tokio::test]
@@ -59,6 +59,11 @@ async fn child() {
         .event("library.item.added", record)
         .event("transcode.ended", record)
         .job("sync", sync)
+        .check("up", |_| async { Ok(CheckResult { ok: true, ..Default::default() }) })
+        .check("tuner", |_| async {
+            let (detail, fix) = (Some("The tuner is gone.".into()), Some("Plug it in.".into()));
+            Ok(CheckResult { ok: false, detail, fix })
+        })
         .feature("disc.playback", "titles", disc_titles)
         .feature("disc.playback", "media", disc_media);
     let _ = m.run().await;
@@ -232,6 +237,28 @@ async fn a_module_is_installed_turned_on_and_called() {
     assert!(!m.set("echo", false, vec!["library.read".into()], &Actor::default()).await.unwrap().enabled);
     assert_eq!(call(&m, Some(&admin), "GET", "/hello").await.0, 404, "turned off");
     assert_eq!(m.list().await.unwrap().len(), 1);
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_modules_own_checks_are_asked_while_it_is_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let check = |id: &str| json!({"id": id, "label": format!("Is {id} well"), "process": "main"});
+    // The module answers the first two; the last it only declares.
+    let checks = json!({"extends": {"checks": [check("up"), check("tuner"), check("lost")]}});
+    m.install(&package(dir.path(), &manifest("echo", &[], checks), &[]), &Actor::default()).await.unwrap();
+    assert!(m.run_checks("echo").await.is_empty(), "it is off");
+    assert!(m.run_checks("nobody").await.is_empty());
+
+    m.set("echo", true, vec![], &Actor::default()).await.unwrap();
+    let answers = m.run_checks("echo").await;
+    let asked: Vec<_> = answers.iter().map(|a| (a.id.as_str(), a.label.as_str())).collect();
+    assert_eq!(asked, [("up", "Is up well"), ("tuner", "Is tuner well"), ("lost", "Is lost well")]);
+    assert!(answers[0].answer.as_ref().unwrap().ok);
+    let tuner = answers[1].answer.as_ref().unwrap();
+    assert_eq!((tuner.ok, tuner.fix.as_deref()), (false, Some("Plug it in.")));
+    assert!(answers[2].answer.is_err(), "it declares a check it doesn't answer");
     m.stop().await;
 }
 

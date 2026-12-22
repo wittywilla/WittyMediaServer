@@ -4,14 +4,19 @@ import { useRef, useState, type FormEvent } from 'react'
 import { t, tn } from '../i18n'
 import { Button } from '../ui/Button'
 import { Field, Input, Select, Textarea } from '../ui/Field'
-import { LIMITS, type Library, type LibraryInput, type LibraryKind } from './api/client.generated'
+import { LIMITS, pickFolder, type Library, type LibraryInput, type LibraryKind } from './api/client.generated'
 import { focusInvalid, wrongField } from './forms'
 import { kindName, LIBRARY_KINDS } from './roles'
+import { useSession } from './session'
 import { why } from './words'
 
 // What setup and Settings both do with a library: a form to describe one, and how one is listed.
 
 type Problems = { name?: string; kind?: string; folders?: string }
+
+// Whether the browser runs on the server's own computer, where the system's folder window can open. The server says so
+// if it has no desktop to show one on.
+const atTheServer = () => /^(localhost|127(\.\d+){3}|\[::1\])$/.test(location.hostname)
 
 // One folder to a line, as the person typed them: blank lines and repeats are not folders.
 export const foldersOf = (text: string): string[] => [...new Set(text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean))]
@@ -28,7 +33,22 @@ export function LibraryForm({ library, onSave, onCancel }: { library?: Library; 
   const [problems, setProblems] = useState<Problems>({})
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
+  const { http } = useSession()
+  const [picking, setPicking] = useState(false)
   const form = useRef<HTMLFormElement>(null)
+
+  const pick = async () => {
+    setPicking(true)
+    setProblems((p) => ({ ...p, folders: undefined }))
+    try {
+      const { path } = await pickFolder(http)
+      if (path) setFolders((text) => foldersOf(text + '\n' + path).join('\n'))
+    } catch (e) {
+      setProblems((p) => ({ ...p, folders: why(e) }))
+    } finally {
+      setPicking(false)
+    }
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -65,6 +85,7 @@ export function LibraryForm({ library, onSave, onCancel }: { library?: Library; 
       <Field label={t('Folders')} required hint={t('The full path of each folder on the server’s computer, one on each line.')} error={problems.folders}>
         <Textarea value={folders} onChange={(e) => setFolders(e.target.value)} rows={4} spellCheck={false} autoCapitalize="off" autoComplete="off" />
       </Field>
+      {atTheServer() && <Button busy={picking} onClick={() => void pick()}>{picking ? t('Waiting for the folder window…') : t('Choose folder…')}</Button>}
       {failure && <div className="error" role="alert">{failure}</div>}
       <div className="actions app-actions">
         {onCancel && <Button variant="ghost" onClick={onCancel}>{t('Cancel')}</Button>}

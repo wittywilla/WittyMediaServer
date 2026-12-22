@@ -9,6 +9,7 @@ mod items;
 mod logos;
 mod modules;
 mod progress;
+mod repair;
 mod search;
 
 use std::time::SystemTime;
@@ -17,6 +18,7 @@ pub use items::{Item, ItemKind, Page, Query, Sort};
 pub use logos::LogoRows;
 pub use modules::ItemModules;
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
+pub use repair::Repair;
 pub use search::fts_query;
 use wms_core::Core;
 use wms_db::Db;

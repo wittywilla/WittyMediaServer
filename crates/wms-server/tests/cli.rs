@@ -487,3 +487,186 @@ fn config_port_in_data_refuses_a_link() {
     assert!(text(&out.stderr).contains("link"), "{}", text(&out.stderr));
     assert_eq!(std::fs::read_to_string(&outside).expect("read"), "# not ours\n");
 }
+
+/// Every command says how to use it, however it is asked.
+#[test]
+fn every_command_explains_itself() {
+    for (args, word) in [
+        (&["doctor", "--help"][..], "--fix"),
+        (&["doctor", "-h"], "--fix"),
+        (&["logs", "--help"], "sanitize"),
+        (&["logs", "-h"], "sanitize"),
+        (&["logs", "help"], "sanitize"),
+        (&["reset-password", "--help"], "--generate"),
+        (&["reset-password", "-h"], "--generate"),
+        (&["setup", "-h"], "--post-update"),
+        (&["config", "init", "--help"], "--portable"),
+    ] {
+        let out = run(args);
+        assert!(out.status.success(), "{args:?}: {}", text(&out.stderr));
+        assert!(text(&out.stdout).contains(word), "{args:?} lacks {word}:\n{}", text(&out.stdout));
+    }
+}
+
+#[test]
+fn the_options_of_every_start_work_after_a_command() {
+    let dir = tempfile::tempdir().expect("folder");
+    let (data, logs, file) = (dir.path().join("data"), dir.path().join("logs"), dir.path().join("mine.toml"));
+    std::fs::write(&file, "log-level = \"warn\"\n").expect("write");
+    let after = |command: &[&str]| {
+        let out = program(dir.path())
+            .args(command)
+            .arg("--config")
+            .arg(&file)
+            .arg("--data")
+            .arg(&data)
+            .arg("--log-dir")
+            .arg(&logs)
+            .args(["--listen", "127.0.0.1:9123", "--log", "debug"])
+            .output()
+            .expect("the program runs");
+        assert!(out.status.success(), "{command:?}: {}", text(&out.stderr));
+        text(&out.stdout)
+    };
+    let shown = after(&["config", "path"]);
+    for expected in [file.display().to_string(), data.display().to_string(), logs.display().to_string()] {
+        assert!(shown.contains(&expected), "lacks {expected}:\n{shown}");
+    }
+    assert!(shown.contains("9123"), "{shown}");
+    assert!(after(&["config", "port"]).starts_with("9123"));
+    after(&["backup", "list"]);
+    // The config file can be named by the variable instead.
+    let out = program(dir.path())
+        .args(["config", "path"])
+        .env("WITTY_CONFIG", &file)
+        .env("WITTY_DATA_DIR", &data)
+        .output()
+        .expect("the program runs");
+    assert!(text(&out.stdout).contains(&file.display().to_string()), "{}", text(&out.stdout));
+    // And doctor takes the file and the folder too.
+    std::fs::create_dir_all(&data).expect("data folder");
+    let out = program(dir.path())
+        .args(["doctor", "--json", "--config"])
+        .arg(&file)
+        .arg("--data")
+        .arg(&data)
+        .output()
+        .expect("the program runs");
+    assert!(text(&out.stdout).trim_start().starts_with('{'), "{}{}", text(&out.stdout), text(&out.stderr));
+}
+
+#[test]
+fn a_backup_is_made_looked_into_and_restored_from_the_command_line() {
+    use std::io::Write as _;
+    let dir = tempfile::tempdir().expect("folder");
+    // A server makes the whole database, as on any install; then it stops.
+    let address = free_address();
+    let mut server = in_data(dir.path())
+        .args(["--listen", &address])
+        .stdin(std::process::Stdio::null())
+        .spawn()
+        .expect("the server starts");
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while run(&["health", "--listen", &address]).status.code() != Some(0) {
+        assert!(std::time::Instant::now() < until, "it never answered");
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    server.kill().expect("our own server is ended");
+    server.wait().expect("its end");
+    let secret = "a long enough test password";
+    let password_file = dir.path().join("password.txt");
+    std::fs::write(&password_file, format!("{secret}\n")).expect("write");
+    let kept = dir.path().join("kept.zip");
+    let ok = |out: Output| {
+        assert!(out.status.success(), "{}{}", text(&out.stdout), text(&out.stderr));
+        text(&out.stdout)
+    };
+
+    let made = ok(in_data(dir.path())
+        .args(["backup", "create", "--parts", "settings", "--password-file"])
+        .arg(&password_file)
+        .arg("-o")
+        .arg(&kept)
+        .output()
+        .expect("runs"));
+    assert!(made.contains("protected with your password") && kept.is_file(), "{made}");
+
+    // The password on standard input, and in the variable.
+    let mut inspect = in_data(dir.path())
+        .args(["backup", "inspect", "--password-stdin"])
+        .arg(&kept)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("runs");
+    writeln!(inspect.stdin.take().expect("input"), "{secret}").expect("write");
+    let seen = ok(inspect.wait_with_output().expect("runs"));
+    assert!(seen.contains("password protected") && seen.contains("Settings"), "{seen}");
+    ok(in_data(dir.path())
+        .args(["backup", "inspect"])
+        .arg(&kept)
+        .env("WITTY_BACKUP_PASSWORD", secret)
+        .output()
+        .expect("runs"));
+
+    let refused = in_data(dir.path()).args(["backup", "create", "--password", secret]).output().expect("runs");
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(text(&refused.stderr).contains("command line"), "{}", text(&refused.stderr));
+
+    let restored = ok(in_data(dir.path())
+        .args(["backup", "restore", "--yes", "--password-file"])
+        .arg(&password_file)
+        .arg(&kept)
+        .output()
+        .expect("runs"));
+    assert!(restored.contains("Restored."), "{restored}");
+}
+
+/// A password typed at the terminal, twice when a backup is made. `script` gives the program a terminal.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_backups_password_can_be_typed() {
+    use std::io::Write as _;
+    if std::process::Command::new("script").arg("--version").output().is_err() {
+        eprintln!("skipped: this computer has no `script`");
+        return;
+    }
+    let dir = tempfile::tempdir().expect("folder");
+    in_data(dir.path()).args(["reset-2fa", "nobody"]).output().expect("the program runs");
+    let kept = dir.path().join("kept.zip");
+    let made = in_data(dir.path());
+    let run = format!(
+        "'{}' backup create --parts settings --ask-password -o '{}'",
+        made.get_program().display(),
+        kept.display()
+    );
+    let typed = |second: &str| {
+        let mut terminal = std::process::Command::new("script");
+        for (name, value) in made.get_envs() {
+            match value {
+                Some(value) => terminal.env(name, value),
+                None => terminal.env_remove(name),
+            };
+        }
+        let mut terminal = terminal
+            .args(["-qec", &run, "/dev/null"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("script runs");
+        let mut keys = terminal.stdin.take().expect("input");
+        for line in ["a long enough test password", second] {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            writeln!(keys, "{line}").expect("typed");
+        }
+        let out = terminal.wait_with_output().expect("ends");
+        drop(keys);
+        (out.status.success(), text(&out.stdout))
+    };
+    let (made, said) = typed("another password altogether");
+    assert!(!made && said.contains("aren't the same") && !kept.exists(), "{said}");
+    let (made, said) = typed("a long enough test password");
+    assert!(made && kept.is_file(), "{said}");
+    assert!(!said.contains("test password"), "what is typed isn't shown: {said}");
+}

@@ -17,6 +17,7 @@ pub mod community;
 pub mod forward;
 pub mod frame;
 pub mod joiner;
+pub mod lend;
 pub mod node;
 pub mod pinholes;
 pub mod registrar;

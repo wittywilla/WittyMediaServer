@@ -150,6 +150,7 @@ pub fn forget_setup_code(folder: &std::path::Path) {
 /// Why a command that writes to the server's data can't run as this account, if it can't: it is root, and the files
 /// belong to someone else. What root writes (the database's journal files) would belong to root, and the server,
 /// which runs as that someone, couldn't open them.
+#[cfg(any(unix, test))]
 fn owner_refusal(root: bool, owner: Option<u32>, folder: &std::path::Path) -> Option<String> {
     let owner = owner.filter(|uid| root && *uid != 0)?;
     let folder = folder.display();

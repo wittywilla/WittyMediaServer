@@ -13,8 +13,8 @@ use std::{
 use wms_backup::repair::{self, RepairResult};
 
 use super::{
-    DoctorEnv, DoctorReport, Features, FixError, FixResult, Issue, ModuleOps, RemapPlan, Safety, apply_fixes,
-    apply_remap, plan_remap, run_doctor, selected,
+    DoctorEnv, DoctorReport, Features, FixError, FixResult, Issue, MetadataSource, ModuleOps, RemapPlan, Safety,
+    apply_fixes, apply_remap, plan_remap, run_doctor, selected,
 };
 
 /// Where the running server keeps things, so that the doctor looks at the right ones.
@@ -44,6 +44,8 @@ pub struct Settings {
     pub version: String,
     /// Every part of the database the server keeps tables in.
     pub areas: Vec<wms_db::Area>,
+    /// The library's titles, artwork and matches.
+    pub metadata: Arc<dyn MetadataSource>,
 }
 
 impl Settings {
@@ -63,6 +65,7 @@ impl Settings {
             ffprobe: None,
             version: env.version,
             areas: Vec::new(),
+            metadata: env.metadata,
         }
     }
 
@@ -78,6 +81,7 @@ impl Settings {
         env.ffmpeg.clone_from(&self.ffmpeg);
         env.ffprobe.clone_from(&self.ffprobe);
         env.areas.clone_from(&self.areas);
+        env.metadata = Arc::clone(&self.metadata);
         env.in_server = true;
         env.features.clone_from(&server.features);
         env.modules.clone_from(&server.modules);
@@ -216,6 +220,42 @@ impl Service {
         self.state().running.is_some()
     }
 
+    /// What a support bundle says about this server's health: what the last check found, and how the modules and
+    /// private connections are now. It asks the running server, so it's for a thread that may wait.
+    pub fn bundle_files(&self) -> Vec<wms_log::bundle::BundleFile> {
+        // Keys whose text is the program's own sentences, which stay readable with paths and addresses hidden.
+        const WORDS: [&str; 12] = [
+            "title",
+            "what",
+            "fix",
+            "steps",
+            "details",
+            "name",
+            "notice",
+            "lastFailure",
+            "askError",
+            "error",
+            "mappingError",
+            "check",
+        ];
+        let file = |name: &str, description: &str, data: serde_json::Result<Vec<u8>>| wms_log::bundle::BundleFile {
+            name: name.into(),
+            description: description.into(),
+            data: data.unwrap_or_default(),
+            plain: WORDS.map(str::to_owned).into(),
+        };
+        let report = self.state().report.clone();
+        let mut files = Vec::new();
+        if let Some(report) = report {
+            files.push(file("doctor.json", "What Repair's last check found", serde_json::to_vec_pretty(&report)));
+        }
+        if let Some(features) = &self.0.server.features {
+            let what = "How every module and private connections away from home are, with no secrets";
+            files.push(file("features.json", what, serde_json::to_vec_pretty(&features.state())));
+        }
+        files
+    }
+
     /// The page's state. It reads files.
     pub fn view(&self) -> View {
         let restart_needed = repair::pending(self.data()).is_some();
@@ -330,5 +370,22 @@ impl Slot {
             state.results.clear();
         }
         Ok(plan)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A support bundle has what was found, once something was looked at.
+    #[test]
+    fn a_bundle_holds_the_last_check() {
+        let dir = tempfile::tempdir().expect("folder");
+        let service = Service::new(Settings::new(dir.path(), "0.10.0-alpha"));
+        assert!(service.bundle_files().is_empty(), "nothing was looked at yet");
+        service.claim(Doing::Check).expect("free").check(&["config-file".to_owned()]);
+        let files = service.bundle_files();
+        assert_eq!(files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["doctor.json"]);
+        assert!(serde_json::from_slice::<DoctorReport>(&files[0].data).is_ok());
     }
 }

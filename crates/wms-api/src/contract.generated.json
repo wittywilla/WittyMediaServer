@@ -3441,6 +3441,32 @@
         }
       }
     },
+    "/fs/pick": {
+      "post": {
+        "operationId": "pickFolder",
+        "tags": [
+          "fs"
+        ],
+        "summary": "Ask for a folder with the system's own window, on the server's screen.",
+        "description": "Only for someone at the server's own computer: from anywhere else, and where the server has no desktop, it answers 501 with why, and listFolder is there instead. It answers when the window is closed. While one is open, another can't be opened.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The folder that was chosen, if one was.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickedFolder"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items": {
       "get": {
         "operationId": "listItems",
@@ -8363,6 +8389,78 @@
         }
       }
     },
+    "/tasks/module-jobs": {
+      "get": {
+        "operationId": "listModuleJobs",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "The regular jobs of the modules that are on, with when each last ran and when it runs next.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The jobs, by module.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleJobList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/tasks/module-jobs/{moduleId}/{jobId}": {
+      "post": {
+        "operationId": "startModuleJob",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Do one of a module's jobs now. 409 when it's running already, or its module doesn't let anyone start it.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/tasks/{taskId}": {
       "get": {
         "operationId": "getTask",
@@ -11899,6 +11997,25 @@
           }
         }
       },
+      "LogTopic": {
+        "type": "object",
+        "description": "Something a module can log in more detail.",
+        "required": [
+          "id",
+          "label"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
       "LogModule": {
         "type": "object",
         "description": "How one module is logged, and what it wrote lately.",
@@ -11913,6 +12030,10 @@
           "id": {
             "type": "string"
           },
+          "name": {
+            "type": "string",
+            "description": "What it is called, while it is on."
+          },
           "level": {
             "type": "string",
             "description": "Its own level, when it has one."
@@ -11921,7 +12042,15 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "The advanced options that are on."
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogTopic"
+            },
+            "description": "The advanced options it has, while it is on."
           },
           "lines": {
             "type": "integer",
@@ -13420,6 +13549,15 @@
             "items": {
               "$ref": "#/components/schemas/ReportLogHour"
             }
+          }
+        }
+      },
+      "PickedFolder": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Its whole path. Left out when the window was closed without choosing."
           }
         }
       },
@@ -20374,6 +20512,64 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Task"
+            }
+          }
+        }
+      },
+      "ModuleJob": {
+        "type": "object",
+        "required": [
+          "moduleId",
+          "module",
+          "id",
+          "title",
+          "byHand",
+          "running"
+        ],
+        "properties": {
+          "moduleId": {
+            "type": "string"
+          },
+          "module": {
+            "type": "string",
+            "description": "The module's name."
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "What it does, in the module's words."
+          },
+          "byHand": {
+            "type": "boolean",
+            "description": "Whether an administrator may start it."
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "lastAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it last began."
+          },
+          "nextAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it runs next by itself. Left out for one that only runs when someone starts it."
+          }
+        }
+      },
+      "ModuleJobList": {
+        "type": "object",
+        "required": [
+          "jobs"
+        ],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleJob"
             }
           }
         }

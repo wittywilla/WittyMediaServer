@@ -6,8 +6,9 @@
 set -e
 PLIST=/Library/LaunchDaemons/com.wittywilla.wittymediaserver.plist
 
-# Keep the data folder the service already has.
+# Keep the data folder and the port the service already has.
 DATA=""
+LISTEN=""
 # Only what PlistBuddy read: a file it can't read gets "Error Reading File: ..." on its output.
 if [ -f "$PLIST" ]; then
   DATA=$(/usr/libexec/PlistBuddy -c 'Print :EnvironmentVariables:WITTY_DATA_DIR' "$PLIST" 2>/dev/null) || DATA=""
@@ -20,6 +21,10 @@ if [ -f "$PLIST" ]; then
     /*) ;;
     *) DATA="" ;;
   esac
+  LISTEN=$(/usr/libexec/PlistBuddy -c 'Print :EnvironmentVariables:WITTY_LISTEN' "$PLIST" 2>/dev/null) || LISTEN=""
+  # An address and a port, and nothing else.
+  case "$LISTEN" in *[!]0-9A-Za-z.:%[]*) LISTEN="" ;; esac
+  case "$LISTEN" in *:[0-9]*) ;; *) LISTEN="" ;; esac
   launchctl bootout system "$PLIST" 2>/dev/null || true
 fi
 
@@ -41,6 +46,12 @@ fi
 mkdir -p "$DATA"
 chown -h "$RUN_AS" "$DATA"
 chmod -h 700 "$DATA"
+# A port set here by hand stays; with none, Settings and config.toml decide.
+LISTEN_KEY=""
+if [ -n "$LISTEN" ]; then
+  LISTEN_KEY="
+    <key>WITTY_LISTEN</key><string>$LISTEN</string>"
+fi
 # What goes in a property list as text.
 xml() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 
@@ -54,7 +65,7 @@ cat > "$PLIST" <<EOF
     <string>serve</string>
   </array>
   <key>EnvironmentVariables</key><dict>
-    <key>WITTY_DATA_DIR</key><string>$(xml "$DATA")</string>
+    <key>WITTY_DATA_DIR</key><string>$(xml "$DATA")</string>$LISTEN_KEY
     <key>WITTY_NO_BROWSER</key><string>1</string>
     <key>WITTY_SUPERVISED</key><string>1</string>
   </dict>

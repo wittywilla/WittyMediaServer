@@ -83,6 +83,7 @@ fn index() -> Page {
         .collect();
     let care = vec![
         go("backup", "Backup", "Back up and restore the server's data", "admin/backup", "history"),
+        go("tasks", "Tasks", "What the server is doing by itself, and its regular jobs", "admin/tasks", "history"),
         go("data", "Data folder", "Where the server keeps its data, and moving it", "admin/data", "folder"),
         go("logs", "Logs", "What the server has been doing, and crash reports", "admin/logs", "list"),
         go("health", "Health", "How the server and its drives are doing", "admin/health", "chart"),
@@ -108,6 +109,8 @@ fn index() -> Page {
         links("content", "Playing and content", content),
         links("care", "Looking after the server", care),
         links("reach", "Reaching the server", reach),
+        // An early version says so itself: "0.10.0-alpha".
+        text("version", "caption", concat!("WittyMediaServer ", env!("CARGO_PKG_VERSION"))),
     ];
     document("admin-settings", "Server settings", "settings", sections)
 }

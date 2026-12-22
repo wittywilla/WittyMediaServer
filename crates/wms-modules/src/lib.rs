@@ -23,16 +23,20 @@ mod data;
 mod events;
 mod fetch;
 mod host;
+mod jobs;
 mod manage;
+mod said;
 mod stores;
 mod transcode;
 mod uploads;
 
 pub use after_update::{AfterUpdate, Choice, Situation, Standing};
+pub use jobs::ModuleJob;
 pub use manage::{
     Actor, Kind, Line, Managed, Offer, Offered, Pending, Plan, Refusal, Renewed, Report, Risk, Run as UpdateRun, Step,
     StepState, Upload, Wanted, Warning,
 };
+pub use said::{Talks, Topic};
 pub use stores::{NewStore, OFFICIAL, Preview, Store, fingerprint};
 
 use axum::{
@@ -65,7 +69,7 @@ pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
 pub use uploads::{UploadMeta, UploadReader};
 pub use witty_api::Problem as ModuleProblem;
-pub use witty_api::module::{JobResult, JobRunWhy, Person};
+pub use witty_api::module::{CheckResult, JobResult, JobRunWhy, Person};
 pub use witty_hostkit::process::State;
 
 /// The area of the database this crate keeps its tables in.
@@ -86,6 +90,11 @@ const ROUTE_TIME: Duration = Duration::from_secs(30);
 
 /// The longest a job may run when its manifest says nothing.
 const JOB_TIME: Duration = Duration::from_secs(3600);
+/// How long one of a module's own checks may take, how much longer when the module has to be started for it, and how
+/// many of them are asked.
+const CHECK_TIME: Duration = Duration::from_secs(5);
+const CHECK_START_TIME: Duration = Duration::from_secs(10);
+const MOST_CHECKS: usize = 32;
 
 /// What can go wrong with the modules.
 #[derive(Debug, thiserror::Error)]
@@ -215,6 +224,8 @@ pub(crate) struct Inner {
     held: Mutex<Vec<manage::Held>>,
     /// When browsers said each module's page failed, administrators' apart.
     reports: Mutex<HashMap<(String, bool), Vec<Instant>>>,
+    /// Told when a module was turned on or off.
+    turned: tokio::sync::watch::Sender<()>,
     /// Whether nothing waits before it's done again, for tests.
     eager: bool,
     /// Whether modules only change on disk, as the server isn't running.
@@ -231,6 +242,17 @@ struct How {
     no_forks: bool,
 }
 
+/// What a module answered to one of its own checks.
+#[derive(Debug, Clone)]
+pub struct Checked {
+    /// The check, as the module's manifest names it.
+    pub id: String,
+    /// What it asks, in words.
+    pub label: String,
+    /// How it is, or why the module couldn't say.
+    pub answer: Result<CheckResult, Problem>,
+}
+
 /// A module that is on.
 struct Running {
     manifest: Manifest,
@@ -244,6 +266,8 @@ struct Running {
     /// The events waiting for each process that subscribes to some, and what delivers them.
     outboxes: BTreeMap<String, Outbox>,
     delivering: Vec<JoinHandle<()>>,
+    /// When it was turned on, or the server started with it on.
+    since: Timestamp,
     _egress: Option<Egress>,
 }
 
@@ -380,6 +404,7 @@ impl Modules {
             looked: tokio::sync::Mutex::default(),
             held: Mutex::default(),
             reports: Mutex::default(),
+            turned: tokio::sync::watch::Sender::new(()),
             transcoding: OnceLock::new(),
             library: OnceLock::new(),
             transcodes: Mutex::default(),
@@ -626,9 +651,9 @@ impl Modules {
                 unless: Some(p.opt_in.clone()).filter(|w| !w.is_empty() && !row.grants.iter().any(|g| g == w)),
                 policy: Policy::of(p),
                 token: Arc::new(move || signer.mint(claims.clone(), token::PROCESS)),
-                log: Arc::new(move |line: String| tracing::info!(module, process, "{line}")),
+                log: Arc::new(move |line: String| said::log(&module, &process, &line)),
                 changed: Arc::new(move |(state, why): (State, String)| {
-                    tracing::info!(module = module2, process = process2, ?state, why, "a module's process changed");
+                    tracing::info!(target: "modules", module = module2, process = process2, ?state, why, "a module's process changed");
                     // What waited for it to run can go now.
                     if let Some(o) = waiting.as_ref().filter(|_| state == State::Running) {
                         o.nudge();
@@ -649,6 +674,7 @@ impl Modules {
             grants: row.grants.clone(),
             outboxes,
             delivering: Vec::new(),
+            since: jobs::this_second(),
             _egress: egress,
         })
     }
@@ -661,6 +687,7 @@ impl Modules {
         };
         now.delivering = now.outboxes.iter().map(deliver).collect();
         self.0.running.write().unwrap_or_else(PoisonError::into_inner).insert(row.id.clone(), Arc::new(now));
+        self.0.turned.send_replace(());
     }
 
     /// Changes a module's settings for the server, as an administrator does, secrets among them. A null takes a value
@@ -705,6 +732,35 @@ impl Modules {
         let answer = c.run_job(job, &run).await;
         drop(held);
         answer
+    }
+
+    /// Asks a module that is on every check it declares, one after another: the questions an administrator's diagnostics
+    /// ask. One that rests is started for it. A module that is off, or has no checks, answers nothing.
+    pub async fn run_checks(&self, id: &str) -> Vec<Checked> {
+        let m = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned();
+        let Some(m) = m else { return Vec::new() };
+        let mut answers = Vec::new();
+        for check in m.manifest.extends.checks.iter().take(MOST_CHECKS) {
+            let process = if check.process.is_empty() { m.manifest.main().unwrap_or("main") } else { &check.process };
+            let ask = async {
+                let p = m.processes.get(process).ok_or_else(|| {
+                    Problem::new(404, "WM5004", "The module is off", format!("{id} has no process {process}"))
+                })?;
+                let l = p.acquire().await?;
+                let asked = asked(&self.0, id, &m, None, None, process, CHECK_TIME);
+                witty_api::module::ModuleClient(l.client(&asked)?.0.within(CHECK_TIME)).run_check(&check.id).await
+            };
+            let answer = tokio::time::timeout(CHECK_START_TIME + CHECK_TIME, ask).await.unwrap_or_else(|_| {
+                Err(Problem::new(504, "WM5001", "The process didn't start", format!("{id} didn't start in time")))
+            });
+            // A module that hangs or can't start does so for each of its checks: once is enough to wait for.
+            let stuck = answer.as_ref().is_err_and(|problem| (502..=504).contains(&problem.status));
+            answers.push(Checked { id: check.id.clone(), label: check.label.clone(), answer });
+            if stuck {
+                break;
+            }
+        }
+        answers
     }
 
     /// A client of the Host API as one of a module's processes, acting for `person` when there is one: for tests,

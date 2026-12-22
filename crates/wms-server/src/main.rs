@@ -280,7 +280,7 @@ async fn start(
     let discovery =
         commands::areas::Discovery::start(&core, &db, config.listen, address.port(), core.server_id()).await;
     let notify = commands::areas::notifications(&db).await?;
-    let remote = commands::areas::remote(&db, &config.data_dir, address).await?;
+    let remote = commands::areas::remote(&db, &config, address).await?;
     // Sends on what is queued for administrators' channels; asleep while nothing is.
     let sending = tokio::spawn({
         let notify = notify.clone();
@@ -292,6 +292,7 @@ async fn start(
         Ok(settings) => p2p.resume(&settings.server_name).await,
         Err(error) => tracing::warn!(%error, "private connections couldn't read the server's name"),
     }
+    commands::areas::left_behind(&db, &p2p, &notify).await;
     let jobs = tokio::spawn({
         let core = core.clone();
         async move { core.do_jobs().await }
@@ -303,13 +304,20 @@ async fn start(
         Some(commands::Updating { updater, restarter }) => {
             // The setting is a flag the settings keep up to date: turning checks off needs no polling.
             let checks = tokio::spawn({
-                let (updater, core) = (updater.clone(), core.clone());
-                async move { updater.run(move || core.update_check_enabled()).await }
+                let (updater, core, db, notify) = (updater.clone(), core.clone(), db.clone(), notify.clone());
+                async move {
+                    let found = |version: String| {
+                        let (db, notify) = (db.clone(), notify.clone());
+                        async move { commands::areas::newer_version(&db, &notify, &version).await }
+                    };
+                    updater.run(move || core.update_check_enabled(), found).await;
+                }
             });
             (Some(checks), Some(updater), restarter)
         }
         None => (None, None, wms_instance::restart::Restarter::new()),
     };
+    let watchdog = commands::watch::start(address, db.clone(), config.data_dir.join("crash"), kept.logger());
     let tray = tray_stop(config.watch_stdin, recorder.clone());
     let after_update = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stop = {
@@ -329,6 +337,9 @@ async fn start(
                     restart.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
             }
+            // A stop while it isn't answering is very likely someone giving up on it, so that is written down.
+            watchdog.stopping();
+            watchdog.stop();
             // Live streams never finish by themselves, and the server waits for open requests.
             core.stop();
         }
@@ -338,6 +349,8 @@ async fn start(
         let core = core.clone();
         tokio::spawn(async move { m.look_after(move || core.update_check_enabled()).await })
     });
+    // What modules ask to have done now and then; asleep until the next is due.
+    let module_jobs = modules.clone().map(|m| tokio::spawn(wms_http::module_jobs::run(core.clone(), m)));
     let live = commands::features::Live::new(modules.clone(), Some(p2p.clone()));
     let doctor =
         wms_diag::doctor::Service::of_server(commands::doctor_settings(&config, address), std::sync::Arc::new(live));
@@ -348,6 +361,7 @@ async fn start(
         .diagnoser(diagnoser)
         .data_place(wms_http::DataPlace::new(&config))
         .allow_network_paths(config.allow_network_paths)
+        .folder_picker(commands::pick_folder)
         .web_folder(config.dev.then(|| "web/dist-app".into()))
         .repair(doctor)
         .reset(commands::reset_folders(&config));
@@ -385,8 +399,8 @@ async fn start(
     for task in together_tasks {
         task.abort();
     }
-    if let Some(looking) = looking {
-        looking.abort();
+    for task in [looking, module_jobs].into_iter().flatten() {
+        task.abort();
     }
     if let Some(m) = modules {
         m.stop().await;

@@ -4,9 +4,8 @@
 //! The metadata checks: library folders, titles whose files have gone, artwork, matches, duplicates, and the NFO and
 //! metadata files beside the media.
 //!
-//! The library folders are read from the real schema. The tables of titles, artwork and matches belong to the
-//! metadata area, which isn't built yet, so those checks go through [`MetadataSource`]: the metadata area implements
-//! it over its tables, and until then [`NoMetadata`] says there is nothing to look at.
+//! The library folders are read here. The tables of titles, artwork and matches belong to the library, so those checks
+//! go through [`MetadataSource`], which the library implements over its tables.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -75,7 +74,7 @@ pub struct DuplicateSet {
 
 /// Where the metadata area's data is read and fixed. Every method has a default that finds nothing, so a source
 /// only implements what it has. A fix gets the transaction the doctor opened and the keys the source gave out.
-pub trait MetadataSource: Send + Sync {
+pub trait MetadataSource: std::fmt::Debug + Send + Sync {
     /// The source has its tables in this database.
     fn available(&self, _db: &Connection) -> bool {
         false
@@ -123,7 +122,7 @@ pub trait MetadataSource: Send + Sync {
     }
 }
 
-/// The source for a build without the metadata area: nothing to look at.
+/// The source where there is no library: nothing to look at.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct NoMetadata;
 
@@ -475,9 +474,10 @@ fn fix_art_refs(env: &DoctorEnv, issue: &Issue, _: &mut FixContext) -> Result<St
 
 const ORPHAN_AGE: Duration = Duration::from_secs(24 * 3600);
 
-/// Only pictures named for what they are, that nothing but a reference can reach: an upload, a title's cover, and a
-/// frame from its video. The rest are left alone: `r-` files are kept by web address, and the thumbnails are small
-/// copies named by what they're copied from, made again as needed. Other folders aren't looked in.
+/// Only pictures named for what they are, that nothing but a reference can reach: a picture that was fetched or
+/// uploaded, a title's cover, and a frame from its video. The rest are left alone: `r-` files are kept by web address,
+/// and the thumbnails are small copies named by what they're copied from, made again as needed. Other folders aren't
+/// looked in.
 fn check_art_orphans(env: &DoctorEnv) -> Vec<Issue> {
     with_meta(env, "Not checked: unused artwork", true, |c| {
         let Ok(entries) = fs::read_dir(&env.images) else { return vec![] };
@@ -491,7 +491,7 @@ fn check_art_orphans(env: &DoctorEnv) -> Vec<Issue> {
                 );
             }
         };
-        let Ok(orphanable) = Regex::new(r"^(up|agent|a|b|cd|thumb|game)-[0-9a-zA-Z_-]+\.(jpg|jpeg|png|webp|gif)$")
+        let Ok(orphanable) = Regex::new(r"^(pic|up|agent|a|b|cd|thumb|game)-[0-9a-zA-Z_-]+\.(jpg|jpeg|png|webp|gif)$")
         else {
             return vec![];
         };

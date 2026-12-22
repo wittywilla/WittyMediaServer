@@ -7,7 +7,7 @@ use std::path::Path;
 
 use super::{
     Env, Group, Plan, Step, action_item,
-    data::plan_data_folder,
+    data::{plan_data_folder, plan_settings_folder},
     exists, file_item,
     shared::{homes, stays_in_home},
 };
@@ -42,6 +42,9 @@ fn plan_home(e: &Env, pl: &mut Plan, h: &Path) {
             "something in it leads out of it, so nothing was removed from it as an administrator",
         );
         return;
+    }
+    if !other {
+        plan_settings_folder(e, pl, &support);
     }
     plan_data_folder(e, pl, &support, true, other);
     for rel in [

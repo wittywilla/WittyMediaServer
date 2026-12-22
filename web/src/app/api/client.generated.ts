@@ -1083,12 +1083,24 @@ export interface LogFile {
   modified: string
 }
 
+/** Something a module can log in more detail. */
+export interface LogTopic {
+  id: string
+  label: string
+  description?: string
+}
+
 /** How one module is logged, and what it wrote lately. */
 export interface LogModule {
   id: string
+  /** What it is called, while it is on. */
+  name?: string
   /** Its own level, when it has one. */
   level?: string
+  /** The advanced options that are on. */
   topics: string[]
+  /** The advanced options it has, while it is on. */
+  offers?: LogTopic[]
   lines: number
   warnings: number
   errors: number
@@ -1549,6 +1561,11 @@ export interface MetricsReport {
   database?: ReportDatabase
   caches?: ReportCache[]
   logs?: ReportLogHour[]
+}
+
+export interface PickedFolder {
+  /** Its whole path. Left out when the window was closed without choosing. */
+  path?: string
 }
 
 export interface FolderListing {
@@ -3802,6 +3819,26 @@ export interface TaskList {
   tasks: Task[]
 }
 
+export interface ModuleJob {
+  moduleId: string
+  /** The module's name. */
+  module: string
+  id: string
+  /** What it does, in the module's words. */
+  title: string
+  /** Whether an administrator may start it. */
+  byHand: boolean
+  running: boolean
+  /** When it last began. */
+  lastAt?: string
+  /** When it runs next by itself. Left out for one that only runs when someone starts it. */
+  nextAt?: string
+}
+
+export interface ModuleJobList {
+  jobs: ModuleJob[]
+}
+
 /** Where an install stands. idle: nothing is being installed. downloading and verifying: the package is coming and its signature is checked. installing: files are being replaced. restarting: the new files are in place and the server is about to start them. failed: the last install did not work (see error). */
 export type UpdatePhase = 'idle' | 'downloading' | 'verifying' | 'installing' | 'restarting' | 'failed' | (string & {})
 
@@ -4936,6 +4973,9 @@ export const getDiagnoserReportText = (http: Http, jobId: string, query?: GetDia
 /** The folders and files in a folder of the server's computer, to pick a library's folders or a disc from. */
 export const listFolder = (http: Http, query?: ListFolderQuery, options?: Options): Promise<FolderListing> => http.json('GET', `/fs${search(query)}`, undefined, options)
 
+/** Ask for a folder with the system's own window, on the server's screen. */
+export const pickFolder = (http: Http, options?: Options): Promise<PickedFolder> => http.json('POST', '/fs/pick', undefined, options)
+
 /**
  * Titles, filtered and sorted by the server.
  *
@@ -5490,6 +5530,12 @@ export const listTasks = (http: Http, options?: Options): Promise<TaskList> => h
 
 /** Do one of the server's regular jobs now. 409 when it's running already. */
 export const startTask = (http: Http, body: TaskStart, options?: Options): Promise<Task> => http.json('POST', '/tasks', body, options)
+
+/** The regular jobs of the modules that are on, with when each last ran and when it runs next. */
+export const listModuleJobs = (http: Http, options?: Options): Promise<ModuleJobList> => http.json('GET', '/tasks/module-jobs', undefined, options)
+
+/** Do one of a module's jobs now. 409 when it's running already, or its module doesn't let anyone start it. */
+export const startModuleJob = (http: Http, moduleId: string, jobId: string, options?: Options): Promise<Task> => http.json('POST', `/tasks/module-jobs/${segment(moduleId)}/${segment(jobId)}`, undefined, options)
 
 /** One task. */
 export const getTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('GET', `/tasks/${segment(taskId)}`, undefined, options)

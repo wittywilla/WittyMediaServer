@@ -2,9 +2,13 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { lazy, Suspense, useEffect, useRef } from 'react'
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { syncTilt } from '../ui/tilt'
 import { toast } from '../ui/Toast'
+import { loadUserPrefs, readUserPrefs, setPrefStore, useUserPref } from '../ui/userPrefs'
+import { changeMyPreferences, getMyPreferences } from './api/client.generated'
 import { Failed } from './api/http'
 import { useChanges } from './events'
+import { toChange, toChoices } from './preferences'
 import { useSession } from './session'
 import { ScreenRoute } from './screens/ScreenRoute'
 import { useHeadingFocus } from './ui/a11y'
@@ -26,11 +30,29 @@ function SignOut({ out }: { out: () => Promise<void> }) {
   return <Spinner />
 }
 
+/** What this person chose about watching and playing, for the parts of the app that follow it: read on signing in, and again when it changes on another device or on the server's own page. */
+function useChoices() {
+  const { http, me } = useSession()
+  const id = me?.id
+  useEffect(() => {
+    if (!id) return
+    setPrefStore({
+      load: async () => toChoices(await getMyPreferences(http)),
+      save: async (name, value) => { const change = toChange(name, value); if (change) await changeMyPreferences(http, change) },
+    })
+    loadUserPrefs(id)
+  }, [http, id])
+  useChanges(['me'], readUserPrefs)
+  const [tilt] = useUserPref('posterTilt', true)
+  useEffect(() => { syncTilt(tilt) }, [tilt])
+}
+
 /** The signed-in app: the server's menu (ServerFrame) around the page. */
 export default function Frame({ arrived }: { arrived: boolean }) {
   const { me, signOut, refresh } = useSession()
   // A new name, or new colours for it, from this device or another.
   useChanges(['server'], () => void refresh())
+  useChoices()
   const here = useLocation().pathname
   const go = useNavigate()
   // A page change moves focus to the new page's heading, as a full page load would start there.

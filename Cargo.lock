@@ -6876,6 +6876,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "witty-release"
+version = "0.10.0-alpha"
+dependencies = [
+ "base64 0.22.1",
+ "clap",
+ "ed25519-dalek 2.2.0",
+ "flate2",
+ "getrandom 0.4.4",
+ "jiff",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "wms-update",
+ "zip",
+]
+
+[[package]]
 name = "witty-schemas"
 version = "0.10.0-alpha"
 source = "git+https://github.com/wittywilla/WittyModule?rev=6c0b488b0e27f821c3440f852d6221dae663cf36#6c0b488b0e27f821c3440f852d6221dae663cf36"
@@ -7187,6 +7204,8 @@ dependencies = [
  "tower-http 0.7.1",
  "tracing",
  "tracing-subscriber",
+ "witty",
+ "witty-api",
  "witty-client-api",
  "witty-engine",
  "witty-screens",
@@ -7248,6 +7267,7 @@ dependencies = [
  "tracing",
  "wms-core",
  "wms-db",
+ "wms-diag",
  "wms-guard",
  "wms-media",
  "wms-metadata",
@@ -7441,7 +7461,6 @@ name = "wms-remote"
 version = "0.10.0-alpha"
 dependencies = [
  "bytes",
- "clap",
  "getrandom 0.4.4",
  "http",
  "http-body",
@@ -7514,6 +7533,7 @@ dependencies = [
  "tokio",
  "tracing",
  "windows-service",
+ "wittymediaserver-tray",
  "wms-backup",
  "wms-config",
  "wms-core",

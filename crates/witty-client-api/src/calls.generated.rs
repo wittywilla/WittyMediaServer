@@ -552,6 +552,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["fs"])?, query)?, None::<&()>).await
     }
 
+    /// Ask for a folder with the system's own window, on the server's screen.
+    pub async fn pick_folder(&self) -> Result<PickedFolder, Error> {
+        self.send(Method::POST, path(&["fs", "pick"])?, None::<&()>).await
+    }
+
     /// Titles, filtered and sorted by the server.
     ///
     /// Planned: the server answers 501 for now.
@@ -1350,6 +1355,16 @@ impl<T: Transport> Client<T> {
     /// Do one of the server's regular jobs now. 409 when it's running already.
     pub async fn start_task(&self, body: &TaskStart) -> Result<Task, Error> {
         self.send(Method::POST, path(&["tasks"])?, Some(body)).await
+    }
+
+    /// The regular jobs of the modules that are on, with when each last ran and when it runs next.
+    pub async fn list_module_jobs(&self) -> Result<ModuleJobList, Error> {
+        self.send(Method::GET, path(&["tasks", "module-jobs"])?, None::<&()>).await
+    }
+
+    /// Do one of a module's jobs now. 409 when it's running already, or its module doesn't let anyone start it.
+    pub async fn start_module_job(&self, module_id: &str, job_id: &str) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["tasks", "module-jobs", module_id, job_id])?, None::<&()>).await
     }
 
     /// One task.

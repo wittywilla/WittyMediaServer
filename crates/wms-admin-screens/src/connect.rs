@@ -442,6 +442,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                     if d.pending {
                         bits.push("waiting to connect".into());
                     }
+                    bits.extend(d.why.clone());
                     let mut it = item(&d.id, &isolate(&d.name), &bits.join(" · "));
                     it.trailing = if d.mine { "Yours".into() } else { String::new() };
                     with_actions(

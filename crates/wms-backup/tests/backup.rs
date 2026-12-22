@@ -702,6 +702,7 @@ mod reset {
         fs::create_dir_all(d.join("logs")).expect("logs");
         fs::write(d.join("server.db"), b"db").expect("db");
         fs::write(d.join("server.lock"), b"").expect("lock");
+        fs::write(d.join("instance.lock"), b"").expect("lock");
         fs::write(d.join("thing.txt"), b"t").expect("thing");
         fs::write(d.join("backups/kept.zip"), b"zip").expect("backup");
         fs::write(d.join("logs/server.log"), b"log").expect("log");
@@ -724,7 +725,10 @@ mod reset {
         assert!(res.ok, "{}", res.error);
         assert!(!d.join("server.db").exists() && !d.join("thing.txt").exists());
         assert!(d.join("backups/kept.zip").exists(), "a reset leaves backups alone");
-        assert!(d.join("server.lock").exists(), "and the lock of the server that is starting");
+        assert!(
+            d.join("server.lock").exists() && d.join("instance.lock").exists(),
+            "and the lock of the server that is starting"
+        );
         assert_eq!(fs::read(d.join(&asked.copy).join("server.db")).expect("copied"), b"db");
         assert!(reset::pending(&d).is_none() && reset::last(&d).expect("last").ok);
         let list = reset::copies(&d);

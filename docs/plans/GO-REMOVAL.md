@@ -100,23 +100,23 @@ This part is made by `scripts/rust/go-removal.py`, and checked on every pull req
 the parity pages.
 
 <!-- go-removal -->
-**1323 .go files left** in 94 folders, and go.mod and go.sum.
+**1319 .go files left** in 91 folders, and go.mod and go.sum.
 
 ### The inventory, matched against Rust
 
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
-| core | 395 | 17 | 70 | 0 | 44 | 264 |
-| library | 291 | 3 | 9 | 5 | 0 | 274 |
-| system | 530 | 137 | 240 | 0 | 17 | 136 |
+| core | 395 | 17 | 68 | 0 | 44 | 266 |
+| library | 291 | 3 | 9 | 5 | 1 | 273 |
+| system | 530 | 209 | 238 | 64 | 18 | 1 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
 | sdui | 84 | 28 | 0 | 0 | 0 | 56 |
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **348** | **319** | **5** | **96** | **731** |
+| **All** | **1499** | **420** | **315** | **69** | **98** | **597** |
 
-By kind: route 439 unmatched of 749, setting 152 unmatched of 245, flag 45 unmatched of 233, env 44 unmatched of 68, hostcall 18 unmatched of 134, job 13 unmatched of 16, event 20 unmatched of 48, capability 0 unmatched of 6.
+By kind: route 387 unmatched of 749, setting 124 unmatched of 245, flag 3 unmatched of 233, env 38 unmatched of 68, hostcall 18 unmatched of 134, job 11 unmatched of 16, event 16 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 
@@ -124,20 +124,20 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 304 | 124 | 213 | 0 | 176 |  |
-| `internal/library` | 152 | library | 117 | 6 | 9 | 0 | 12 |  |
-| `internal/modules` | 85 | core | 18 | 8 | 24 | 0 | 20 |  |
+| `internal/server` | 164 | core | 302 | 122 | 217 | 0 | 176 |  |
+| `internal/library` | 152 | library | 116 | 6 | 9 | 1 | 11 |  |
+| `internal/modules` | 85 | core | 16 | 7 | 27 | 0 | 20 |  |
 | `internal/server` | 56 | library | 202 | 26 | 10 | 0 | 239 |  |
-| `internal/server` | 56 | system | 29 | 13 | 137 | 0 | 56 |  |
+| `internal/server` | 56 | system | 29 | 13 | 137 | 0 | 1 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
 | `internal/server` | 43 | sdui | 111 | 8 | 3 | 0 | 56 |  |
-| `cmd/wittymediaserver` | 40 | system | 9 | 10 | 93 | 3 | 56 |  |
-| `internal/p2p` | 32 | system | 0 | 1 | 14 | 0 | 0 |  |
+| `cmd/wittymediaserver` | 40 | system | 9 | 9 | 94 | 3 | 0 |  |
+| `internal/p2p` | 32 | system | 0 | 0 | 15 | 0 | 0 | **yes** |
 | `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 0 |  |
 | `internal/logging` | 31 | core | 0 | 0 | 24 | 0 | 1 |  |
-| `internal/ffmpeg` | 29 | library | 27 | 7 | 1 | 0 | 0 |  |
+| `internal/ffmpeg` | 29 | library | 27 | 6 | 2 | 0 | 0 |  |
 | `internal/hls` | 28 | library | 38 | 0 | 0 | 0 | 0 |  |
-| `internal/diagnose` | 26 | system | 0 | 1 | 14 | 0 | 1 |  |
+| `internal/diagnose` | 26 | system | 0 | 0 | 15 | 0 | 0 | **yes** |
 | `internal/libtranscode` | 22 | library | 34 | 0 | 0 | 0 | 21 |  |
 | `internal/livetv` | 22 | wittytv | 47 | 1 | 3 | 0 | 0 |  |
 | `internal/server` | 19 | wittytv | 104 | 2 | 0 | 0 | 0 |  |
@@ -148,14 +148,14 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/brandart` | 16 | sdui | 5 | 0 | 0 | 0 | 0 |  |
 | `internal/uninstall` | 16 | system | 0 | 1 | 13 | 0 | 0 |  |
 | `internal/themes` | 15 | sdui | 20 | 0 | 0 | 0 | 0 |  |
-| `internal/config` | 14 | core | 2 | 0 | 56 | 2 | 48 |  |
+| `internal/config` | 14 | core | 2 | 0 | 56 | 2 | 50 |  |
 | `internal/hostsandbox` | 14 | core | 1 | 0 | 0 | 0 | 0 |  |
 | `internal/mediaextras` | 14 | library | 18 | 0 | 0 | 0 | 0 |  |
 | `pkg/wittyinfo` | 14 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/remote` | 12 | system | 0 | 0 | 15 | 0 | 0 | **yes** |
 | `internal/auth` | 11 | core | 0 | 0 | 34 | 0 | 0 | **yes** |
 | `internal/tuner` | 11 | wittytv | 13 | 0 | 0 | 0 | 0 |  |
-| `internal/desktop` | 10 | system | 0 | 3 | 6 | 0 | 2 |  |
+| `internal/desktop` | 10 | system | 0 | 2 | 7 | 0 | 0 |  |
 | `internal/portmap` | 9 | system | 0 | 0 | 5 | 0 | 0 | **yes** |
 | `internal/library` | 8 | wittyradio | 9 | 0 | 0 | 0 | 0 |  |
 | `internal/separator` | 8 | library | 6 | 0 | 0 | 0 | 0 |  |
@@ -186,10 +186,10 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/licenses` | 3 | system | 0 | 0 | 1 | 0 | 0 | **yes** |
 | `internal/metrics` | 3 | system | 0 | 0 | 5 | 0 | 0 | **yes** |
 | `internal/sduistore` | 3 | sdui | 11 | 0 | 0 | 0 | 0 |  |
-| `internal/wittyremote` | 3 | system | 0 | 0 | 6 | 0 | 2 |  |
+| `internal/wittyremote` | 3 | system | 0 | 0 | 6 | 0 | 0 | **yes** |
 | `scripts/pairing-lab` | 3 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
-| `cmd/wittyconnect` | 2 | system | 0 | 0 | 2 | 0 | 2 |  |
-| `cmd/wittyinfo` | 2 | system | 0 | 0 | 9 | 0 | 16 |  |
+| `cmd/wittyconnect` | 2 | system | 0 | 0 | 2 | 0 | 0 | **yes** |
+| `cmd/wittyinfo` | 2 | system | 0 | 0 | 9 | 0 | 0 | **yes** |
 | `docs/whatsnew` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/boundaries` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/bufpool` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
@@ -209,7 +209,6 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `scripts/knowncheck` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/perf` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/sdui-catalog` | 2 | sdui | 0 | 0 | 0 | 0 | 0 | **yes** |
-| `scripts/sign` | 2 | system | 0 | 0 | 1 | 0 | 0 | **yes** |
 | `scripts/vulncheck` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `themes` | 2 | sdui | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `go.mod` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
@@ -219,8 +218,6 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `scripts/corebuilds` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/genicon` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/p2p-netsim` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
-| `scripts/pack` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
-| `scripts/settingsini` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/test` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/testshard` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `web` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |

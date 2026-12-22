@@ -157,3 +157,31 @@ async fn folders_on_other_machines_are_named_only_at_the_server() {
     let folder = ListFolderQuery { path: Some("//nas/films".into()), ..Default::default() };
     assert_eq!(code(away.list_folder(&folder).await), "other_machine");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_desktops_folder_window_opens_only_for_someone_at_the_server() {
+    use wms_http::Picked;
+    let (answer, answers) = std::sync::mpsc::channel::<Picked>();
+    let answers = std::sync::Mutex::new(answers);
+    let server = Server::start_built(|app| app.folder_picker(move || answers.lock().unwrap().recv().unwrap())).await;
+    let owner = server.owner().await;
+    let away = server.home().with_token(server.token("owner").await);
+    assert_eq!(code(away.pick_folder().await), "no_desktop");
+    assert_eq!(code(server.sign_in("adult").await.pick_folder().await), "forbidden");
+
+    // One window at a time.
+    let (first, second) = tokio::join!(owner.pick_folder(), async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        let second = code(owner.pick_folder().await);
+        answer.send(Picked::Folder("/media/films".into())).unwrap();
+        second
+    });
+    assert_eq!((first.unwrap().path.as_deref(), second.as_str()), (Some("/media/films"), "already_open"));
+    answer.send(Picked::Nothing).unwrap();
+    assert_eq!(owner.pick_folder().await.unwrap().path, None);
+    answer.send(Picked::NoDesktop).unwrap();
+    assert_eq!(code(owner.pick_folder().await), "no_desktop");
+
+    let bare = Server::start().await;
+    assert_eq!(code(bare.owner().await.pick_folder().await), "no_desktop");
+}

@@ -85,4 +85,28 @@ impl FsApi for App {
         }
         .into())
     }
+
+    async fn pick_folder(&self, caller: Caller) -> Outcome<PickedFolder> {
+        let no = |why: &str| {
+            let title = "There's no folder window here";
+            Problem::new(StatusCode::NOT_IMPLEMENTED, "no_desktop", title).detail(why)
+        };
+        if !caller.origin.here {
+            return Err(no("The system's folder window only opens on the server's own screen."));
+        }
+        let asleep = "This server runs without a desktop, such as as a service or in a container.";
+        let picker = self.picker.clone().ok_or_else(|| no(asleep))?;
+        let path = match picker.pick().await {
+            None => {
+                return Err(Problem::new(StatusCode::CONFLICT, "already_open", "A folder window is open already")
+                    .detail("Choose a folder in it, or close it."));
+            }
+            Some(folders::Picked::NoDesktop) => return Err(no(asleep)),
+            Some(folders::Picked::Nothing) => None,
+            Some(folders::Picked::Folder(path)) => {
+                Some(path.into_os_string().into_string().map_err(|_| refused(Refused::NotText))?)
+            }
+        };
+        Ok(PickedFolder { path }.into())
+    }
 }

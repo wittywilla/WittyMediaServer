@@ -156,7 +156,7 @@ pub struct Pace {
 impl Pace {
     /// Counts `bytes` as sent at `kbps` kilobits a second, and says how long to wait before sending them. 0 is no
     /// limit. A time without sending isn't saved up beyond [`AHEAD`].
-    fn wait_for(&self, bytes: usize, kbps: u32, now: Instant) -> Duration {
+    pub(crate) fn wait_for(&self, bytes: usize, kbps: u32, now: Instant) -> Duration {
         let mut paid = self.paid.lock().unwrap_or_else(PoisonError::into_inner);
         if kbps == 0 {
             *paid = None;

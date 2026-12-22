@@ -248,13 +248,13 @@ You have three ways to add one:
 
 1. **On the server itself.** Open the server's own address, `http://localhost:9797`, on the computer running it, and add the share there.
 2. **As a mapped drive or a mount.** Give it a drive letter on Windows, or mount it on Linux, macOS or FreeBSD, then use that path. With Docker, pass it in with `-v`.
-3. **By allowing it.** Set `allowNetworkPaths` in the server's config file, then restart. Only do this if you're happy with what's described above:
+3. **By allowing it.** Set `allow-network-paths` in the server's config file, then restart. Only do this if you're happy with what's described above:
 
-```json
-{ "allowNetworkPaths": true }
+```toml
+allow-network-paths = true
 ```
 
-It can also be set with `-allow-network-paths` or `WMS_ALLOW_NETWORK_PATHS=1`. `wittymediaserver config path` shows where the file is, and [Config file](CONFIG.md) says more. Libraries already on a share go on working whichever you choose.
+It can also be set with `--allow-network-paths` or `WITTY_ALLOW_NETWORK_PATHS=1`. `wittymediaserver config path` shows where the file is, and [Config file](CONFIG.md) says more. Libraries already on a share go on working whichever you choose.
 
 **As a Windows service,** the server can't see mapped drive letters. Use `\\server\share` on a share that lets the `LOCAL SERVICE` account in, added on the server itself. See [Installing](INSTALL.md#windows).
 

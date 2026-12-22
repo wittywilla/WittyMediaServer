@@ -17,7 +17,8 @@ use std::{
 pub struct Environment {
     /// Every environment variable, by name.
     pub vars: HashMap<String, OsString>,
-    /// The folder the program is in. A `config.toml` here makes the server portable.
+    /// The folder the program is installed in: the package's own folder, not its `bin`, which an uninstall clears. A
+    /// `config.toml` here makes the server portable.
     pub program_dir: PathBuf,
     /// The folder the server was started in. Relative paths on the command line are taken from it.
     pub cwd: PathBuf,
@@ -35,11 +36,20 @@ pub struct Environment {
     pub packaged: bool,
 }
 
+/// The folder a program is installed in: the one above `bin` when that is a package of ours, else its own.
+fn installed_in(exe: &Path) -> PathBuf {
+    let Some(own) = exe.parent() else { return PathBuf::new() };
+    match own.parent() {
+        Some(package) if own.ends_with("bin") && package.join("package-info.json").is_file() => package.into(),
+        _ => own.into(),
+    }
+}
+
 impl Environment {
     /// What this computer looks like now.
     pub fn current() -> Environment {
         let exe = std::env::current_exe().ok().and_then(|p| p.canonicalize().ok().or(Some(p)));
-        let program_dir = exe.as_deref().and_then(Path::parent).map(Path::to_path_buf).unwrap_or_default();
+        let program_dir = exe.as_deref().map(installed_in).unwrap_or_default();
         let unix = cfg!(unix);
         let service =
             if cfg!(target_os = "freebsd") { "/var/db/wittymediaserver" } else { "/var/lib/wittymediaserver" };
@@ -146,6 +156,16 @@ impl Environment {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_package_keeps_its_data_beside_bin_and_not_in_it() {
+        let dir = tempfile::tempdir().expect("folder");
+        let exe = dir.path().join("bin/wittymediaserver");
+        assert_eq!(installed_in(&exe), dir.path().join("bin"), "a program on its own");
+        std::fs::write(dir.path().join("package-info.json"), "{}").expect("write");
+        assert_eq!(installed_in(&exe), dir.path());
+        assert_eq!(installed_in(&dir.path().join("WittyMediaServer")), dir.path(), "the desktop app");
+    }
 
     #[test]
     fn nothing_set_or_matching_is_fine() {

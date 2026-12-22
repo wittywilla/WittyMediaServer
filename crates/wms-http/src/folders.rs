@@ -302,6 +302,49 @@ fn unescape(field: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// What came of asking for a folder with the desktop's own window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Picked {
+    /// This folder.
+    Folder(std::path::PathBuf),
+    /// The window was closed without choosing.
+    Nothing,
+    /// There is no desktop to show a window on, such as for a service or in a container.
+    NoDesktop,
+}
+
+/// Asks for a folder with the desktop's own window, one at a time.
+#[derive(Clone)]
+pub struct FolderPicker {
+    ask: std::sync::Arc<dyn Fn() -> Picked + Send + Sync>,
+    open: std::sync::Arc<tokio::sync::Mutex<()>>,
+}
+
+impl std::fmt::Debug for FolderPicker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FolderPicker").finish_non_exhaustive()
+    }
+}
+
+impl FolderPicker {
+    /// One that shows its window with `ask`, which waits until it's closed.
+    pub(crate) fn new(ask: impl Fn() -> Picked + Send + Sync + 'static) -> FolderPicker {
+        FolderPicker { ask: std::sync::Arc::new(ask), open: std::sync::Arc::default() }
+    }
+
+    /// What was chosen; nothing when a window is open already. The window stays "open" until it's closed, also when
+    /// whoever asked is gone.
+    pub(crate) async fn pick(&self) -> Option<Picked> {
+        let open = self.open.clone().try_lock_owned().ok()?;
+        let ask = self.ask.clone();
+        let asked = tokio::task::spawn_blocking(move || {
+            let _open = open;
+            ask()
+        });
+        Some(asked.await.unwrap_or(Picked::NoDesktop))
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

@@ -10,7 +10,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use witty_client_api::types as api;
 use wms_api::{Outcome, Problem, server::ConversionsApi};
-use wms_core::{TaskSpec, Unfinished};
+use wms_core::{TaskSpec, Unfinished, Viewer};
 use wms_library::{ConvertBlock, ConvertHooks, ConvertedFile, RunAsk};
 use wms_media::hw::hardware_family;
 use wms_play::convert::engine::Engine;
@@ -189,6 +189,11 @@ fn library(l: &wms_core::Library, b: ConvertBlock) -> Result<api::ConversionLibr
     })
 }
 
+/// What a run says of who asked for it.
+fn called(viewer: &Viewer) -> String {
+    viewer.account.display_name.clone().unwrap_or_else(|| viewer.account.name.clone())
+}
+
 /// A library a list is kept to: none for all of them.
 fn only(library: Option<&str>) -> Result<Option<i64>, Problem> {
     library.filter(|l| !l.is_empty()).map(number).transpose()
@@ -218,8 +223,8 @@ impl App {
         library_id: i64,
         body: api::ConversionStart,
     ) -> Result<api::ConversionStarted, Problem> {
-        let (engine, hooks) = self.converter().await?;
         let (found, block) = self.conversion_library(library_id).await?;
+        let viewer = caller.viewer()?;
         let mut ask = RunAsk {
             library: library_id,
             items: body.items.unwrap_or_default().iter().map(|i| number(i)).collect::<Result<_, _>>()?,
@@ -227,7 +232,7 @@ impl App {
             output: block.rule.output,
             dry: body.dry,
             auto: false,
-            by: caller.viewer().map(|v| v.account.display_name.clone().unwrap_or_else(|| v.account.name.clone()))?,
+            by: called(viewer),
         };
         if body.dry {
             // A recipe can be tried out before it is saved.
@@ -243,24 +248,56 @@ impl App {
         } else if body.policy.is_some() || body.output.is_some() {
             return Err(invalid("Only a dry run can try a recipe that isn't saved.", "/policy"));
         }
-        let begun = self.library.convert_begin(ask, self.saves_beside().await?).await.map_err(library_problem)?;
-        let title = if body.dry {
-            format!("Checking {} for conversion", found.name)
-        } else {
-            format!("Converting {}", found.name)
+        self.run_conversion(viewer, found, ask).await
+    }
+
+    /// Starts again a run that failed or was stopped, with the recipe it had, for the titles it didn't finish. Gives the
+    /// number of its new task.
+    pub(super) async fn convert_again(&self, viewer: &Viewer, run: i64) -> Result<i64, Problem> {
+        let old = self.library.convert_run(run).await.map_err(library_problem)?;
+        let items = self.library.convert_unfinished(&old).await.map_err(library_problem)?;
+        if items.is_empty() {
+            return Err(library_problem(wms_library::Error::Conflict("Every file of that conversion is done.".into())));
+        }
+        let (found, block) = self.conversion_library(old.library_id).await?;
+        // Originals are deleted only while the library's own rule still says so.
+        let output = if old.output == Output::Replace { block.rule.output } else { old.output };
+        let ask = RunAsk {
+            library: old.library_id,
+            items,
+            policy: old.policy,
+            output,
+            dry: old.dry,
+            auto: false,
+            by: called(viewer),
         };
+        let started = self.run_conversion(viewer, found, ask).await?;
+        number(&started.task)
+    }
+
+    async fn run_conversion(
+        &self,
+        viewer: &Viewer,
+        found: wms_core::Library,
+        ask: RunAsk,
+    ) -> Result<api::ConversionStarted, Problem> {
+        let (engine, hooks) = self.converter().await?;
+        let dry = ask.dry;
+        let begun = self.library.convert_begin(ask, self.saves_beside().await?).await.map_err(library_problem)?;
+        let title =
+            if dry { format!("Checking {} for conversion", found.name) } else { format!("Converting {}", found.name) };
         let id = begun.id;
         let spec = TaskSpec {
             key: Some(id.to_string()),
-            by: Some(caller.viewer()?.account.id),
+            by: Some(viewer.account.id),
             library: Some((found.id, found.name)),
+            again: Some(id.to_string()),
             ..TaskSpec::new("convert-library", title)
         };
         let store = self.library.clone();
         let work = move |progress: wms_core::Progress| async move {
             let control = RunControl::new();
             let asked = control.clone();
-            let dry = begun.dry;
             let went = store
                 .convert_go(&engine, &hooks, begun, control, move |news| {
                     if progress.check().is_err() {

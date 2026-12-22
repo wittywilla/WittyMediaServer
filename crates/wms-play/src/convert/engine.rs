@@ -25,6 +25,7 @@ use super::args::{Inputs, OutFiles, cover_args, cover_ext, with_range};
 use super::control::RunControl;
 use super::encoders::Env;
 use super::estimate::SAMPLE_SECONDS;
+use super::parts::together;
 use super::plan::{Action, Plan, PlanOptions, StepKind, Verdict, decide};
 use super::policy::{Output, Policy, Settings};
 use super::source::{Sidecar, Source};
@@ -119,8 +120,8 @@ impl Default for Timing {
 /// One go at a list of files.
 #[derive(Debug, Clone)]
 pub struct RunRequest {
-    /// The files, in the order to take them.
-    pub files: Vec<PathBuf>,
+    /// The titles, in the order to take them: the file of each, or the parts of a split film, in order.
+    pub titles: Vec<Vec<PathBuf>>,
     /// The recipe.
     pub policy: Policy,
     /// What happens to each original.
@@ -173,6 +174,36 @@ impl FileOutcome {
             seen: None,
         }
     }
+
+    fn become_(&mut self, state: FileState, message: &str) {
+        self.state = state;
+        message.clone_into(&mut self.message);
+    }
+}
+
+/// Says the same of every part of a title.
+fn all_become(outs: &mut [FileOutcome], state: FileState, message: &str) {
+    for o in outs {
+        o.become_(state, message);
+    }
+}
+
+/// A file with what was decided about it.
+#[derive(Debug, Clone)]
+pub struct Planned {
+    /// What is in the file.
+    pub source: Source,
+    /// What happens to it.
+    pub plan: Plan,
+    /// What FFprobe says of it.
+    pub info: MediaInfo,
+}
+
+/// A new file that was made and checked, and isn't in place yet.
+struct Made {
+    temp: PathBuf,
+    exports: Vec<PathBuf>,
+    size: i64,
 }
 
 /// What a run came to.
@@ -401,6 +432,53 @@ impl Engine {
         Ok((src, plan, info))
     }
 
+    /// Reads the files of a title and decides what would happen to each. The parts of a split film are decided on
+    /// together (see [`super::parts`]): the picture of all of them is converted to the same thing or of none, and when one
+    /// can't be converted they are all left alone.
+    ///
+    /// # Errors
+    /// As [`Engine::plan_file`], for any of them.
+    pub async fn plan_title(&self, paths: &[PathBuf], policy: &Policy, env: &Env) -> Result<Vec<Planned>, Error> {
+        let split = paths.len() > 1;
+        let mut out = Vec::with_capacity(paths.len());
+        for path in paths {
+            match self.plan_file(path, policy, env, PlanOptions::default()).await {
+                Ok((source, plan, info)) => out.push(Planned { source, plan, info }),
+                Err(Error::Refused(m)) if split => return Err(Error::Refused(left_together(&m))),
+                Err(e) => return Err(e),
+            }
+        }
+        if !split {
+            return Ok(out);
+        }
+        let refused = |plans: &[Planned]| {
+            let one = plans.iter().find(|p| p.plan.verdict == Verdict::Refuse);
+            one.map(|p| left_together(&p.plan.reason))
+        };
+        let mut why = refused(&out);
+        if why.is_none() {
+            let pairs: Vec<(&Source, &Plan)> = out.iter().map(|p| (&p.source, &p.plan)).collect();
+            match together(&pairs, policy) {
+                Ok(None) => return Ok(out),
+                Ok(shared) => {
+                    for p in &mut out {
+                        p.plan = decide(&p.source, policy, env, PlanOptions { together: shared });
+                        p.plan.notes.push(format!(
+                            "This is one of {} parts of a split film. The parts are converted together with the same settings and stay separate files.",
+                            paths.len()
+                        ));
+                    }
+                    why = refused(&out);
+                }
+                Err(reason) => why = Some(left_together(&reason)),
+            }
+        }
+        if let Some(why) = why {
+            out.iter_mut().for_each(|p| p.plan = Plan::refuse(why.clone()));
+        }
+        Ok(out)
+    }
+
     /// Looks at the first frame for what only frames say (LIB2-097): HDR10+ scene information and a mastering display that
     /// the stream header didn't give.
     async fn look_at_frames(&self, src: &mut Source) {
@@ -468,8 +546,15 @@ impl Engine {
     ) -> RunReport {
         let env = Arc::new(self.env(req.sidecars).await);
         let jobs = if req.dry { 4 } else { self.settings().max_jobs.max(1) as usize };
-        let mut outcomes: Vec<Option<FileOutcome>> = vec![None; req.files.len()];
-        let mut pending: Vec<usize> = (0..req.files.len()).collect();
+        // Where the files of each title begin in the list of outcomes.
+        let mut starts = Vec::with_capacity(req.titles.len());
+        let mut total = 0;
+        for title in &req.titles {
+            starts.push(total);
+            total += title.len();
+        }
+        let mut outcomes: Vec<Option<FileOutcome>> = vec![None; total];
+        let mut pending: Vec<usize> = (0..req.titles.len()).filter(|t| !req.titles[*t].is_empty()).collect();
         for pass in 0..2 {
             let mut set = tokio::task::JoinSet::new();
             let mut next = pending.clone().into_iter();
@@ -477,23 +562,26 @@ impl Engine {
             loop {
                 while running < jobs && !ctl.is_cancelled() {
                     let Some(i) = next.next() else { break };
-                    let (me, env, req, ctl, path) =
-                        (self.clone(), env.clone(), req.clone(), ctl.clone(), req.files[i].clone());
-                    set.spawn(async move { (i, me.convert_file(&path, &req, &env, &ctl).await) });
+                    let (me, env, req, ctl, paths) =
+                        (self.clone(), env.clone(), req.clone(), ctl.clone(), req.titles[i].clone());
+                    set.spawn(async move { (i, me.convert_title(&paths, &req, &env, &ctl).await) });
                     running += 1;
                 }
                 let Some(done) = set.join_next().await else { break };
                 running -= 1;
                 match done {
-                    Ok((i, o)) => {
-                        told(i, &o);
-                        outcomes[i] = Some(o);
+                    Ok((i, title)) => {
+                        for (n, o) in title.into_iter().enumerate() {
+                            told(starts[i] + n, &o);
+                            outcomes[starts[i] + n] = Some(o);
+                        }
                     }
                     Err(e) => tracing::warn!("a conversion task ended badly: {e}"),
                 }
             }
-            pending = (0..req.files.len())
-                .filter(|i| outcomes[*i].as_ref().is_some_and(|o| o.state == FileState::Postponed))
+            let postponed = |i: usize| outcomes[i].as_ref().is_some_and(|o| o.state == FileState::Postponed);
+            pending = (0..req.titles.len())
+                .filter(|t| (starts[*t]..starts[*t] + req.titles[*t].len()).any(postponed))
                 .collect();
             if pass == 0 && !pending.is_empty() && !ctl.is_cancelled() && !req.dry {
                 continue;
@@ -502,8 +590,8 @@ impl Engine {
         }
         let mut summary = Summary::default();
         let mut files = Vec::new();
-        for (i, o) in outcomes.into_iter().enumerate() {
-            let o = o.unwrap_or_else(|| FileOutcome::new(&req.files[i], FileState::Pending, "Not started."));
+        for (path, o) in req.titles.iter().flatten().zip(outcomes) {
+            let o = o.unwrap_or_else(|| FileOutcome::new(path, FileState::Pending, "Not started."));
             add_outcome(&mut summary, &o);
             files.push(o);
         }
@@ -516,27 +604,56 @@ impl Engine {
         RunReport { files, summary, state, words }
     }
 
-    /// Takes one file through plan, encode, check and swap.
-    pub async fn convert_file(&self, path: &Path, req: &RunRequest, env: &Env, ctl: &RunControl) -> FileOutcome {
-        let Some(slot) = self.take_slot(path) else {
-            return FileOutcome::new(path, FileState::Failed, "This file is already being converted.");
-        };
-        let mut out = match self.convert_inner(path, req, env, ctl).await {
-            Ok(o) => o,
-            Err(Error::Cancelled) => {
-                FileOutcome::new(path, FileState::Failed, "The conversion was cancelled, and the file is as it was.")
-            }
-            Err(Error::Refused(m)) => FileOutcome::new(path, FileState::Refused, m),
-            Err(Error::InUse) => {
-                FileOutcome::new(path, FileState::Postponed, "This file is being played, so it was left for next time.")
-            }
-            Err(e) => FileOutcome::new(path, FileState::Failed, e.to_string()),
-        };
-        if out.state == FileState::Failed && ctl.is_cancelled() {
-            out.message = "The conversion was cancelled, and the file is as it was.".into();
+    /// Takes one title through plan, encode, check and swap: its file, or all parts of a split film together. Either every
+    /// part is converted or none is. An outcome for each part.
+    pub async fn convert_title(
+        &self,
+        paths: &[PathBuf],
+        req: &RunRequest,
+        env: &Env,
+        ctl: &RunControl,
+    ) -> Vec<FileOutcome> {
+        let mut outs: Vec<FileOutcome> = paths.iter().map(|p| FileOutcome::new(p, FileState::Planned, "")).collect();
+        let slots: Vec<Slot<'_>> = paths.iter().map_while(|p| self.take_slot(p)).collect();
+        if slots.len() < paths.len() {
+            all_become(&mut outs, FileState::Failed, "This file is already being converted.");
+            return outs;
         }
-        drop(slot);
-        out
+        let went = self.convert_inner(paths, req, env, ctl, &mut outs).await;
+        for path in paths {
+            // Whatever happened, the work folder goes when it holds nothing a restart needs.
+            cleanup_work(&swap::work_dir(path), &work_id(path));
+        }
+        match went {
+            Ok(()) => {}
+            Err(_) if ctl.is_cancelled() => {
+                all_become(&mut outs, FileState::Failed, "The conversion was cancelled, and the file is as it was.");
+            }
+            Err(Error::Cancelled) => {
+                all_become(&mut outs, FileState::Failed, "The conversion was cancelled, and the file is as it was.");
+            }
+            Err(Error::Refused(m)) => all_become(&mut outs, FileState::Refused, &m),
+            Err(Error::InUse) => all_become(&mut outs, FileState::Postponed, IN_USE),
+            Err(Error::Failed(m)) if m == NO_ROOM => {
+                all_become(
+                    &mut outs,
+                    FileState::Failed,
+                    "The drive ran short of room while converting, so it was stopped and the file is as it was.",
+                );
+                outs.iter_mut().for_each(|o| o.no_room = true);
+            }
+            Err(e) => {
+                let mut m = e.to_string();
+                if paths.len() > 1 {
+                    m = format!(
+                        "One part of this split film couldn't be converted, so all its parts stay as they are. {m}"
+                    );
+                }
+                all_become(&mut outs, FileState::Failed, &m);
+            }
+        }
+        drop(slots);
+        outs
     }
 
     fn take_slot(&self, path: &Path) -> Option<Slot<'_>> {
@@ -546,101 +663,119 @@ impl Engine {
     #[allow(clippy::too_many_lines)]
     async fn convert_inner(
         &self,
-        path: &Path,
+        paths: &[PathBuf],
         req: &RunRequest,
         env: &Env,
         ctl: &RunControl,
-    ) -> Result<FileOutcome, Error> {
-        let meta = tokio::fs::metadata(path).await.map_err(|_| Error::failed("The file isn't there any more."))?;
-        let seen = (i64::try_from(meta.len()).unwrap_or(i64::MAX), mtime_secs(&meta));
-        let (src, plan, info) = self.plan_file(path, &req.policy, env, PlanOptions::default()).await?;
-        let mut out = FileOutcome::new(path, FileState::Planned, plan.reason.clone());
-        out.size_before = seen.0;
-        out.seen = Some(seen);
-        out.plan = Some(plan.clone());
-        match plan.verdict {
-            Verdict::Skip => {
-                out.state = FileState::Skipped;
-                return Ok(out);
+        outs: &mut [FileOutcome],
+    ) -> Result<(), Error> {
+        for (path, out) in paths.iter().zip(outs.iter_mut()) {
+            let meta = tokio::fs::metadata(path).await.map_err(|_| Error::failed("The file isn't there any more."))?;
+            let seen = (i64::try_from(meta.len()).unwrap_or(i64::MAX), mtime_secs(&meta));
+            out.size_before = seen.0;
+            out.seen = Some(seen);
+        }
+        let planned = self.plan_title(paths, &req.policy, env).await?;
+        for (p, out) in planned.iter().zip(outs.iter_mut()) {
+            out.message = p.plan.reason.clone();
+            out.plan = Some(p.plan.clone());
+            match p.plan.verdict {
+                Verdict::Skip => out.state = FileState::Skipped,
+                Verdict::Refuse => out.state = FileState::Refused,
+                _ => {}
             }
-            Verdict::Refuse => {
-                out.state = FileState::Refused;
-                return Ok(out);
-            }
-            _ => {}
         }
-        if req.dry {
-            return Ok(out);
+        // The parts there is something to do to: a split film can have some that only the others need.
+        let work: Vec<usize> = (0..planned.len()).filter(|i| planned[*i].plan.does_work()).collect();
+        if req.dry || work.is_empty() {
+            return Ok(());
         }
-        if self.hooks.is_playing(path) {
-            out.state = FileState::Postponed;
-            out.message = "This file is being played, so it was left for next time.".into();
-            return Ok(out);
+        if paths.iter().any(|p| self.hooks.is_playing(p)) {
+            return Err(Error::InUse);
         }
-        self.gate(ctl, path).await?;
-        self.hooks.progress(path, Phase::Preparing, 0.0);
-        let dir = path.parent().unwrap_or_else(|| Path::new("."));
-        // Room: the new file, and the floor beside it.
+        self.gate(ctl, &paths[0]).await?;
+        // Room: the new files, and the floor beside them.
         let s = self.settings();
-        let need = u64::try_from(plan.est_bytes.max(seen.0 / 2)).unwrap_or(0);
-        if let Some(free) = self.hooks.free_bytes(dir)
-            && free < need.saturating_add(s.floor_bytes())
-        {
-            out.state = FileState::Failed;
-            out.no_room = true;
-            out.message = format!(
-                "There isn't enough room on this drive: it would be left with less than {} GB free.",
-                s.min_free_gb
-            );
-            return Ok(out);
+        let mut needs: HashMap<String, u64> = HashMap::new();
+        for &i in &work {
+            self.hooks.progress(&paths[i], Phase::Preparing, 0.0);
+            let dir = paths[i].parent().unwrap_or_else(|| Path::new("."));
+            let need = u64::try_from(planned[i].plan.est_bytes.max(outs[i].size_before / 2)).unwrap_or(0);
+            let all = needs.entry(drive_of(dir).0).or_default();
+            *all = all.saturating_add(need);
+            if let Some(free) = self.hooks.free_bytes(dir)
+                && free < all.saturating_add(s.floor_bytes())
+            {
+                let m = format!(
+                    "There isn't enough room on this drive: it would be left with less than {} GB free.",
+                    s.min_free_gb
+                );
+                all_become(outs, FileState::Failed, &m);
+                outs.iter_mut().for_each(|o| o.no_room = true);
+                return Ok(());
+            }
+            // Checked again at the swap; here it saves an encode that could never be put in place.
+            let will_be = swap::final_name(&paths[i], &planned[i].plan.ext);
+            if req.output != Output::Beside && will_be != paths[i] && will_be.exists() {
+                return Err(Error::Refused(format!(
+                    "There's already a different file called {}, so this one was left alone.",
+                    will_be.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+                )));
+            }
         }
-        // Checked again at the swap; here it saves an encode that could never be put in place.
-        let will_be = swap::final_name(path, &plan.ext);
-        if req.output != Output::Beside && will_be != path && will_be.exists() {
-            out.state = FileState::Refused;
-            out.message = format!(
-                "There's already a different file called {}, so this one was left alone.",
-                will_be.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-            );
-            return Ok(out);
+        let mut made: Vec<Made> = Vec::with_capacity(work.len());
+        for &i in &work {
+            made.push(self.encode(&paths[i], &planned[i], ctl).await?);
+            outs[i].size_after = made.last().map_or(0, |m| m.size);
         }
+        // Not worth it: a recipe asks for a saving, and this one didn't make it. A split film is weighed as a whole.
+        let saving = work.iter().map(|i| planned[*i].plan.min_saving()).max().unwrap_or(0);
+        if saving > 0 {
+            let before: i64 = work.iter().map(|i| outs[*i].size_before).sum();
+            let after: i64 = made.iter().map(|m| m.size).sum();
+            if after > before * (100 - i64::from(saving)) / 100 {
+                let m = format!(
+                    "The new file came out at {} of the old one's size, which isn't enough of a saving, so the old one stays.",
+                    percent_words(after, before)
+                );
+                work.iter().for_each(|i| outs[*i].become_(FileState::NotWorth, &m));
+                return Ok(());
+            }
+        }
+        // Never swap a file out from under someone watching it.
+        let waited = Instant::now();
+        while paths.iter().any(|p| self.hooks.is_playing(p)) {
+            self.hooks.progress(&paths[work[0]], Phase::Waiting, 100.0);
+            if waited.elapsed() >= self.timing.swap_wait {
+                return Err(Error::InUse);
+            }
+            tokio::select! {
+                () = tokio::time::sleep(self.timing.poll) => {}
+                () = ctl.cancelled() => return Err(Error::Cancelled),
+            }
+        }
+        ctl.wait_unpaused().await?;
+        // A file that changed while we worked: what we made no longer matches it.
+        for (path, out) in paths.iter().zip(outs.iter()) {
+            match tokio::fs::metadata(path).await {
+                Ok(m) if Some((i64::try_from(m.len()).unwrap_or(i64::MAX), mtime_secs(&m))) == out.seen => {}
+                _ => {
+                    let m = "The file changed while it was being converted, so the new one was thrown away.";
+                    work.iter().for_each(|i| outs[*i].become_(FileState::Changed, m));
+                    return Ok(());
+                }
+            }
+        }
+        self.put_in_place(paths, req, &planned, &work, &made, outs).await
+    }
+
+    /// Makes one new file and checks it. Nothing happens to the old one.
+    async fn encode(&self, path: &Path, planned: &Planned, ctl: &RunControl) -> Result<Made, Error> {
+        let Planned { source: src, plan, info } = planned;
         let work = swap::work_dir(path);
         tokio::fs::create_dir_all(&work).await?;
         let id = work_id(path);
         let temp = work.join(format!("{id}.{}", plan.ext));
-        let result = self.encode_and_swap(path, req, &src, &plan, &info, &work, &id, &temp, seen, ctl, &mut out).await;
-        // Whatever happened, the work folder goes when it holds nothing a restart needs.
-        if result.is_err() || out.state != FileState::Running {
-            cleanup_work(&work, &id);
-        }
-        match result {
-            Ok(()) => Ok(out),
-            Err(Error::Failed(m)) if m == NO_ROOM => {
-                out.state = FileState::Failed;
-                out.no_room = true;
-                out.message =
-                    "The drive ran short of room while converting, so it was stopped and the file is as it was.".into();
-                Ok(out)
-            }
-            Err(e) => Err(e),
-        }
-    }
-
-    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
-    async fn encode_and_swap(
-        &self,
-        path: &Path,
-        req: &RunRequest,
-        src: &Source,
-        plan: &Plan,
-        info: &MediaInfo,
-        work: &Path,
-        id: &str,
-        temp: &Path,
-        seen: (i64, i64),
-        ctl: &RunControl,
-        out: &mut FileOutcome,
-    ) -> Result<(), Error> {
         let inputs = Inputs::check(plan, path, Some(info)).map_err(|r| Error::Refused(r.message().into()))?;
         // Covers an MKV carries as attached files are pulled out first.
         let mut covers = Vec::new();
@@ -660,100 +795,95 @@ impl Engine {
         }
         let exports: Vec<PathBuf> =
             plan.exports.iter().enumerate().map(|(n, _)| work.join(format!("{id}.export{n}.sup"))).collect();
-        let files = OutFiles { path: temp.to_path_buf(), exports: exports.clone(), covers };
-        let args = plan.args(&inputs, &files);
-        out.state = FileState::Running;
-        self.run_ffmpeg(&args, src.duration, ctl, path).await?;
+        let files = OutFiles { path: temp.clone(), exports: exports.clone(), covers };
+        self.run_ffmpeg(&plan.args(&inputs, &files), src.duration, ctl, path).await?;
         // Check the new file before anything else happens to the old one.
         self.hooks.progress(path, Phase::Checking, 100.0);
-        verify(&self.tools, src, plan, temp).await?;
-        let new_size = i64::try_from(tokio::fs::metadata(temp).await?.len()).unwrap_or(i64::MAX);
-        out.size_after = new_size;
-        // Not worth it: a recipe asks for a saving, and this one didn't make it.
-        if plan.min_saving() > 0 {
-            let limit = out.size_before * (100 - i64::from(plan.min_saving())) / 100;
-            if new_size > limit {
-                out.state = FileState::NotWorth;
-                out.message = format!(
-                    "The new file came out at {} of the old one's size, which isn't enough of a saving, so the old one stays.",
-                    percent_words(new_size, out.size_before)
-                );
-                return Ok(());
-            }
-        }
-        // The file changed while we worked: what we made no longer matches it.
-        match tokio::fs::metadata(path).await {
-            Ok(m) if (i64::try_from(m.len()).unwrap_or(i64::MAX), mtime_secs(&m)) == seen => {}
-            _ => {
-                out.state = FileState::Changed;
-                out.message = "The file changed while it was being converted, so the new one was thrown away.".into();
-                return Ok(());
-            }
-        }
-        // Never swap a file out from under someone watching it.
-        let waited = Instant::now();
-        while self.hooks.is_playing(path) {
-            self.hooks.progress(path, Phase::Waiting, 100.0);
-            if waited.elapsed() >= self.timing.swap_wait {
-                out.state = FileState::Postponed;
-                out.message =
-                    "This file is being played, so the new one was thrown away and it was left for next time.".into();
-                return Ok(());
-            }
-            tokio::select! {
-                () = tokio::time::sleep(self.timing.poll) => {}
-                () = ctl.cancelled() => return Err(Error::Cancelled),
-            }
-        }
-        ctl.wait_unpaused().await?;
-        self.hooks.progress(path, Phase::Swapping, 100.0);
-        let now = self.hooks.now();
-        let beside = req.output == Output::Beside;
-        let final_path = if beside { swap::beside_name(path, &plan.ext) } else { swap::final_name(path, &plan.ext) };
-        let name = path.file_name().map(|n| n.to_owned()).unwrap_or_default();
-        let j = Journal {
-            swap: swap::mode_for(req.output),
-            path: path.to_path_buf(),
-            temp_path: temp.to_path_buf(),
-            final_path: final_path.clone(),
-            kept_path: if beside { PathBuf::new() } else { swap::originals_dir(path).join(name) },
-        };
-        if swap::name_taken(&j) {
-            out.state = FileState::Refused;
-            out.message = format!(
-                "There's already a different file called {}, so the new one was thrown away and both are left alone.",
-                final_path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-            );
-            return Ok(());
-        }
-        let size_before = out.size_before;
-        let record = tokio::task::spawn_blocking(move || swap::swap(&j, size_before, now))
+        verify(&self.tools, src, plan, &temp).await?;
+        let size = i64::try_from(tokio::fs::metadata(&temp).await?.len()).unwrap_or(i64::MAX);
+        Ok(Made { temp, exports, size })
+    }
+
+    /// Puts every new file in its old one's place. When one can't be, those already in place go back.
+    async fn put_in_place(
+        &self,
+        paths: &[PathBuf],
+        req: &RunRequest,
+        planned: &[Planned],
+        work: &[usize],
+        made: &[Made],
+        outs: &mut [FileOutcome],
+    ) -> Result<(), Error> {
+        let (now, beside) = (self.hooks.now(), req.output == Output::Beside);
+        let mut swaps: Vec<(PathBuf, Option<Record>)> = Vec::with_capacity(work.len());
+        for (&i, new) in work.iter().zip(made) {
+            let (path, ext) = (&paths[i], &planned[i].plan.ext);
+            self.hooks.progress(path, Phase::Swapping, 100.0);
+            let final_path = if beside { swap::beside_name(path, ext) } else { swap::final_name(path, ext) };
+            let name = path.file_name().map(|n| n.to_owned()).unwrap_or_default();
+            let j = Journal {
+                swap: swap::mode_for(req.output),
+                path: path.clone(),
+                temp_path: new.temp.clone(),
+                final_path: final_path.clone(),
+                kept_path: if beside { PathBuf::new() } else { swap::originals_dir(path).join(name) },
+            };
+            let size_before = outs[i].size_before;
+            let swapped = tokio::task::spawn_blocking(move || {
+                if swap::name_taken(&j) {
+                    return Err(Error::Refused(format!(
+                        "There's already a different file called {}, so the new one was thrown away and both are left alone.",
+                        j.final_path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+                    )));
+                }
+                swap::swap(&j, size_before, now)
+            })
             .await
-            .map_err(|e| Error::failed(e.to_string()))??;
-        // Subtitle files written beside the video.
-        for (ex, file) in plan.exports.iter().zip(&exports) {
-            let target = path.with_file_name(format!(
-                "{}.{}.sup",
-                path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
-                ex.path
-            ));
-            // Never over a subtitle file that is already there: a free name of its own instead.
-            let target = swap::free_name(&target);
-            let _ = tokio::fs::rename(file, &target).await;
+            .map_err(|e| Error::failed(e.to_string()))
+            .and_then(|r| r);
+            match swapped {
+                Ok(record) => swaps.push((final_path, record)),
+                Err(e) => {
+                    for (copy, record) in swaps {
+                        let back = match record {
+                            Some(rec) => swap::undo(&rec, |_| false),
+                            None => std::fs::remove_file(&copy).map_err(Error::from),
+                        };
+                        if let Err(error) = back {
+                            tracing::warn!(%error, file = %copy.display(), "a part of a split film couldn't be put back");
+                        }
+                    }
+                    return Err(e);
+                }
+            }
         }
-        out.made = Some(final_path.clone());
-        out.state = FileState::Done;
-        out.message = plan.reason.clone();
-        out.record = record.clone();
-        if !beside && final_path != path {
-            self.hooks.file_replaced(path, &final_path);
-        }
-        // Replace: the original goes now that the library knows.
-        if req.output == Output::Replace
-            && let Some(rec) = record
-        {
-            let _ = swap::delete_leftover(&rec, |_| false);
-            out.record = None;
+        for ((&i, new), (final_path, record)) in work.iter().zip(made).zip(swaps) {
+            let (path, plan, out) = (&paths[i], &planned[i].plan, &mut outs[i]);
+            // Subtitle files written beside the video.
+            for (ex, file) in plan.exports.iter().zip(&new.exports) {
+                let target = path.with_file_name(format!(
+                    "{}.{}.sup",
+                    path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
+                    ex.path
+                ));
+                // Never over a subtitle file that is already there: a free name of its own instead.
+                let target = swap::free_name(&target);
+                let _ = tokio::fs::rename(file, &target).await;
+            }
+            if !beside && final_path != *path {
+                self.hooks.file_replaced(path, &final_path);
+            }
+            out.made = Some(final_path);
+            out.state = FileState::Done;
+            out.message = plan.reason.clone();
+            out.record = record.clone();
+            // Replace: the original goes now that the library knows.
+            if req.output == Output::Replace
+                && let Some(rec) = record
+            {
+                let _ = swap::delete_leftover(&rec, |_| false);
+                out.record = None;
+            }
         }
         Ok(())
     }
@@ -849,7 +979,7 @@ impl Engine {
 
     // ---------------------------------------------------------------- samples
 
-    /// Encodes twenty seconds from the middle of a file to see what the whole would take and weigh (LIB2-105). What it
+    /// Encodes twenty seconds from the middle of a title's first file to see what the whole would take and weigh (LIB2-105). What it
     /// writes goes to `work`, a folder of the server's own, and is gone when this returns: nothing is written beside the
     /// video.
     ///
@@ -857,14 +987,18 @@ impl Engine {
     /// What stopped it.
     pub async fn sample(
         &self,
-        path: &Path,
+        paths: &[PathBuf],
         policy: &Policy,
         sidecars: bool,
         work: &Path,
         ctl: &RunControl,
     ) -> Result<Sample, Error> {
         let env = self.env(sidecars).await;
-        let (src, plan, info) = self.plan_file(path, policy, &env, PlanOptions::default()).await?;
+        let mut planned = self.plan_title(paths, policy, &env).await?;
+        planned.truncate(1);
+        let (Some(path), Some(Planned { source: src, plan, info })) = (paths.first(), planned.pop()) else {
+            return Err(Error::failed("There is no file to try."));
+        };
         if !plan.does_work() {
             return Err(Error::failed("Nothing would be converted for this file, so there is nothing to try."));
         }
@@ -947,6 +1081,13 @@ impl Engine {
         got
     }
 }
+
+/// Why all parts of a split film are left alone, when it is only one of them that can't be converted.
+pub fn left_together(why: &str) -> String {
+    format!("One part of this split film can't be converted, so all its parts are left alone. {why}")
+}
+
+const IN_USE: &str = "This file is being played, so it was left for next time.";
 
 /// How a failed encode says the drive filled up.
 const NO_ROOM: &str = "no-room";
@@ -1300,7 +1441,7 @@ mod tests {
         let mut policy = super::super::policy::preset_policy(super::super::policy::PresetId::Compatible).unwrap();
         policy.video.skip_below_kbps = 0;
         policy.video.constant_rate = false; // a 3 second clip has a rate that wobbles by a few percent
-        RunRequest { files: vec![path.to_path_buf()], policy, output, dry: false, auto: false, sidecars: true }
+        RunRequest { titles: vec![vec![path.to_path_buf()]], policy, output, dry: false, auto: false, sidecars: true }
     }
 
     #[test]
@@ -1381,6 +1522,131 @@ mod tests {
         assert!(path.exists() && !made.exists());
     }
 
+    /// A muted clip of this size, rate and codec, 3 seconds long.
+    async fn part(tools: &Tools, path: &Path, size: &str, rate: u32, codec: &str) {
+        let source = format!("testsrc2=size={size}:rate={rate}:duration=3");
+        let mut args = proc::args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", &source]);
+        args.extend(proc::args(["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "3", "-c:v", codec]));
+        args.extend(proc::args(["-pix_fmt", "yuv420p", "-c:a", "aac"]));
+        args.push(path.as_os_str().to_owned());
+        let opts = RunOptions { timeout: Some(Duration::from_secs(60)), ..RunOptions::default() };
+        assert!(proc::run(&tools.ffmpeg, &args, &opts).await.unwrap().success());
+    }
+
+    /// The parts of a split film come out alike, though they were not and one of them needed nothing, so that they join
+    /// without converting; and all of them are converted or none.
+    #[tokio::test]
+    async fn real_parts_of_a_split_film_become_alike() {
+        let Some(tools) = test_tools().await else { return };
+        let dir = tempfile::tempdir().unwrap();
+        let (one, two) = (dir.path().join("Kite Weather cd1.avi"), dir.path().join("Kite Weather cd2.mp4"));
+        part(&tools, &one, "320x240", 24, "mpeg4").await;
+        part(&tools, &two, "640x360", 30, "libx264").await;
+        let was = (std::fs::read(&one).unwrap(), std::fs::read(&two).unwrap());
+        let w = world();
+        let eng = Arc::new(Engine::with_timing(tools.clone(), None, w.clone(), settings(), quick()));
+        // Alone, the second needs nothing.
+        assert_eq!(eng.run(request(&two, Output::Keep), RunControl::new()).await.files[0].state, FileState::Skipped);
+        let both = |output| {
+            let mut req = request(&one, output);
+            req.titles = vec![vec![one.clone(), two.clone()]];
+            req
+        };
+
+        // The name the first would get is another file's: neither is touched.
+        let taken = dir.path().join("Kite Weather cd1.mp4");
+        std::fs::write(&taken, b"another film").unwrap();
+        let r = eng.run(both(Output::Keep), RunControl::new()).await;
+        assert!(r.files.iter().all(|f| f.state == FileState::Refused), "{:?}", r.files);
+        assert!((std::fs::read(&one).unwrap(), std::fs::read(&two).unwrap()) == was);
+        std::fs::remove_file(&taken).unwrap();
+
+        let told = Mutex::new(Vec::new());
+        let r = eng.run_telling(both(Output::Keep), RunControl::new(), |i, o| lock(&told).push((i, o.state))).await;
+        assert!(r.files.iter().all(|f| f.state == FileState::Done), "{:?}", r.files);
+        assert_eq!(*lock(&told), [(0, FileState::Done), (1, FileState::Done)]);
+        let mut seen = Vec::new();
+        for f in &r.files {
+            assert!(f.plan.as_ref().unwrap().notes.iter().any(|n| n.contains("one of 2 parts")));
+            let made = f.made.clone().unwrap();
+            let info = eng.tools().probe(&made).await.unwrap();
+            let s = Source::inspect(&made, &info);
+            let v = s.video[0].clone();
+            seen.push((v.codec, v.profile, v.pix_fmt, v.width, v.height, v.pixel, v.fps.round() as u32));
+        }
+        assert_eq!(seen[0], seen[1]);
+        assert_eq!((seen[0].3, seen[0].4, seen[0].6), (640, 360, 30));
+        // Joined as they are, they play through.
+        let list = dir.path().join("list.ffconcat");
+        let names = ["Kite Weather cd1.mp4", "Kite Weather cd2.mp4"].map(|n| format!("file '{n}'\n"));
+        std::fs::write(&list, format!("ffconcat version 1.0\n{}", names.concat())).unwrap();
+        let joined = dir.path().join("joined.mp4");
+        let mut args = proc::args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]);
+        args.push(list.into_os_string());
+        args.extend(proc::args(["-c", "copy"]));
+        args.push(joined.clone().into_os_string());
+        assert!(proc::run(&tools.ffmpeg, &args, &RunOptions::default()).await.unwrap().success());
+        let length = Source::inspect(&joined, &tools.probe(&joined).await.unwrap()).duration;
+        assert!((length - 6.0).abs() < 0.5, "{length}");
+        decodes_all(&tools, &joined).await;
+
+        // Each original can go back.
+        for f in &r.files {
+            eng.undo(f.record.as_ref().unwrap()).unwrap();
+        }
+        assert!((std::fs::read(&one).unwrap(), std::fs::read(&two).unwrap()) == was);
+    }
+
+    /// Reads a whole file, frame by frame, with nothing wrong in it.
+    async fn decodes_all(tools: &Tools, path: &Path) {
+        let mut args = proc::args(["-hide_banner", "-loglevel", "error", "-xerror", "-i"]);
+        args.push(path.as_os_str().to_owned());
+        args.extend(proc::args(["-map", "0:v:0", "-f", "null", "-"]));
+        let out = proc::run(&tools.ffmpeg, &args, &RunOptions::default()).await.unwrap();
+        assert!(out.success(), "the joined parts don't decode");
+    }
+
+    /// One part that can't be read, or one that can't be put in place, leaves every part as it was.
+    #[tokio::test]
+    async fn real_one_bad_part_leaves_all_parts_alone() {
+        let Some(tools) = test_tools().await else { return };
+        let dir = tempfile::tempdir().unwrap();
+        let (one, two) = (dir.path().join("Tin Boat cd1.avi"), dir.path().join("Tin Boat cd2.avi"));
+        part(&tools, &one, "320x240", 24, "mpeg4").await;
+        std::fs::write(&two, b"this is no film").unwrap();
+        let was = std::fs::read(&one).unwrap();
+        let w = world();
+        let eng = Arc::new(Engine::with_timing(tools.clone(), None, w.clone(), settings(), quick()));
+        let mut req = request(&one, Output::Replace);
+        req.titles = vec![vec![one.clone(), two.clone()]];
+        let r = eng.run(req, RunControl::new()).await;
+        assert!(
+            r.files.iter().all(|f| f.state == FileState::Failed && f.message.contains("One part")),
+            "{:?}",
+            r.files
+        );
+        assert_eq!(std::fs::read(&one).unwrap(), was);
+        assert!(lock(&w.replaced).is_empty() && !swap::work_dir(&one).exists());
+
+        // The second swap fails after the first is done: the first goes back.
+        std::fs::remove_file(&two).unwrap();
+        part(&tools, &two, "320x240", 24, "mpeg4").await;
+        let paths = vec![one.clone(), two.clone()];
+        let req = RunRequest { titles: vec![paths.clone()], ..request(&one, Output::Keep) };
+        let planned = eng.plan_title(&paths, &req.policy, &eng.env(true).await).await.unwrap();
+        let mut made = Vec::new();
+        for (path, planned) in paths.iter().zip(&planned) {
+            made.push(eng.encode(path, planned, &RunControl::new()).await.unwrap());
+        }
+        std::fs::write(dir.path().join("Tin Boat cd2.mp4"), b"another film").unwrap();
+        let mut outs: Vec<FileOutcome> = paths.iter().map(|p| FileOutcome::new(p, FileState::Planned, "")).collect();
+        let went = eng.put_in_place(&paths, &req, &planned, &[0, 1], &made, &mut outs).await;
+        assert!(matches!(went, Err(Error::Refused(_))), "{went:?}");
+        assert_eq!(std::fs::read(&one).unwrap(), was);
+        assert!(!dir.path().join("Tin Boat cd1.mp4").exists() && two.exists());
+        assert!(lock(&w.replaced).is_empty(), "the library was told nothing");
+    }
+
     /// Replace deletes the original once the library has been told; Beside leaves it alone.
     #[tokio::test]
     async fn real_replace_and_beside() {
@@ -1458,9 +1724,7 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(5)).await;
             ww.playing.store(true, Ordering::SeqCst);
         });
-        let mut req = request(&path, Output::Keep);
-        req.files = vec![path.clone()];
-        let r = eng.run(req, RunControl::new()).await;
+        let r = eng.run(request(&path, Output::Keep), RunControl::new()).await;
         flip.await.unwrap();
         // Either it finished before the play started (fast machine) or it waited and gave up: never both files changed.
         let f = &r.files[0];
@@ -1540,7 +1804,7 @@ mod tests {
         let mut req = request(&path, Output::Keep);
         req.policy.video.skip_below_kbps = 0;
         let work = dir.path().join("cache");
-        let s = eng.sample(&path, &req.policy, true, &work, &RunControl::new()).await.unwrap();
+        let s = eng.sample(std::slice::from_ref(&path), &req.policy, true, &work, &RunControl::new()).await.unwrap();
         assert!(s.speed > 0.0 && s.est_bytes > 0 && s.est_sec > 0.0, "{s:?}");
         assert!(s.seconds > 0.0 && s.took > 0.0 && s.bytes > 0, "{s:?}");
         assert!(!swap::work_dir(&path).exists() && !work.exists());

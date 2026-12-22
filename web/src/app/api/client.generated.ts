@@ -4177,8 +4177,8 @@ export interface TaskStart {
   job: Job
 }
 
-/** interrupted means the server stopped before the task was finished. */
-export type TaskState = 'running' | 'done' | 'failed' | 'cancelled' | 'interrupted' | (string & {})
+/** paused is one that somebody holds. interrupted means the server stopped before the task was finished. */
+export type TaskState = 'running' | 'paused' | 'done' | 'failed' | 'cancelled' | 'interrupted' | (string & {})
 
 export interface Task {
   id: string
@@ -4204,11 +4204,21 @@ export interface Task {
   library?: TaskLibrary
   /** Only administrators see it. */
   adminOnly: boolean
+  /** Whether this account can pause it, or let it go on. */
+  canPause: boolean
+  /** Whether it ended unfinished and this account can have it done again. */
+  canRetry: boolean
 }
 
 export interface TaskLibrary {
   id: string
   name: string
+}
+
+export interface TaskHistory {
+  tasks: Task[]
+  /** Whether there are older ones: ask again with before. */
+  more: boolean
 }
 
 export interface TaskList {
@@ -5639,6 +5649,20 @@ export interface GetPictureQuery {
   strict?: boolean
 }
 
+/** What `listTaskHistory` can be asked. */
+export interface ListTaskHistoryQuery {
+  /** 50 when left out. */
+  limit?: number
+  /** The id of the last task of the page before. */
+  before?: string
+  /** Only this sort of work. */
+  kind?: string
+  /** Only those that ended this way. */
+  state?: TaskState
+  /** Only those about this library. */
+  library?: string
+}
+
 const search = (query: object | undefined): string => {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query ?? {})) {
@@ -6813,11 +6837,29 @@ export const listTasks = (http: Http, options?: Options): Promise<TaskList> => h
 /** Do one of the server's regular jobs now. 409 when it's running already. */
 export const startTask = (http: Http, body: TaskStart, options?: Options): Promise<Task> => http.json('POST', '/tasks', body, options)
 
+/** Finished tasks, the newest first. */
+export const listTaskHistory = (http: Http, query?: ListTaskHistoryQuery, options?: Options): Promise<TaskHistory> => http.json('GET', `/tasks/history${search(query)}`, undefined, options)
+
+/** Forget every finished task. What is still going on stays. */
+export const clearTaskHistory = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/tasks/history', undefined, options)
+
+/** Forget one finished task. 409 when it is still going on. */
+export const forgetTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('DELETE', `/tasks/history/${segment(taskId)}`, undefined, options)
+
 /** One task. 404 for a task for administrators only, to anyone else. */
 export const getTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('GET', `/tasks/${segment(taskId)}`, undefined, options)
 
 /** Ask a running task to stop. It stops at the next safe place. 409 when it isn't running. */
 export const cancelTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('POST', `/tasks/${segment(taskId)}/cancel`, undefined, options)
+
+/** Pause a task, where it next waits for something. 409 when it can't be paused. */
+export const pauseTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('POST', `/tasks/${segment(taskId)}/pause`, undefined, options)
+
+/** Let a paused task go on. 409 when it isn't paused. */
+export const resumeTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('POST', `/tasks/${segment(taskId)}/resume`, undefined, options)
+
+/** Do a task again that failed or was stopped. 409 when that can't be done. */
+export const retryTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('POST', `/tasks/${segment(taskId)}/retry`, undefined, options)
 
 /** The connection to a separately installed transcode manager. */
 export const getTranscodeManager = (http: Http, options?: Options): Promise<TranscodeManager> => http.json('GET', '/libtranscode/manager', undefined, options)

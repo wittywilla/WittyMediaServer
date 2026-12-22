@@ -12,6 +12,7 @@ pub mod encoders;
 pub mod engine;
 pub mod estimate;
 pub mod manager;
+pub mod parts;
 pub mod plan;
 pub mod policy;
 pub mod source;

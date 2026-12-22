@@ -14,6 +14,7 @@ mod network;
 mod offline;
 mod pages;
 mod play;
+mod play_tasks;
 mod scan;
 mod scan_modules;
 mod serve;

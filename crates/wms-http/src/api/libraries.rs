@@ -74,8 +74,8 @@ impl LibrariesApi for App {
         Ok(().into())
     }
 
-    async fn start_scan(&self, _: Caller, library_id: String, body: ScanRequest) -> Outcome<ScanStarted> {
-        Ok(self.start_scan_of(&library_id, body).await?.into())
+    async fn start_scan(&self, caller: Caller, library_id: String, body: ScanRequest) -> Outcome<ScanStarted> {
+        Ok(self.start_scan_of(&caller, &library_id, body).await?.into())
     }
 
     async fn get_scan(&self, caller: Caller, library_id: String) -> Outcome<ScanStatus> {

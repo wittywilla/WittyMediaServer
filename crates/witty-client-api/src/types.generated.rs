@@ -17006,12 +17006,15 @@ impl Validate for TaskStart {
     }
 }
 
-/// interrupted means the server stopped before the task was finished.
+/// paused is one that somebody holds. interrupted means the server stopped before the task was finished.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TaskState {
     /// `running`
     #[serde(rename = "running")]
     Running,
+    /// `paused`
+    #[serde(rename = "paused")]
+    Paused,
     /// `done`
     #[serde(rename = "done")]
     Done,
@@ -17034,6 +17037,7 @@ impl TaskState {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Running => "running",
+            Self::Paused => "paused",
             Self::Done => "done",
             Self::Failed => "failed",
             Self::Cancelled => "cancelled",
@@ -17046,7 +17050,9 @@ impl TaskState {
 impl Validate for TaskState {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of running, done, failed, cancelled, interrupted")),
+            Self::Unknown => {
+                Err(Invalid::new(at, "must be one of running, paused, done, failed, cancelled, interrupted"))
+            }
             _ => Ok(()),
         }
     }
@@ -17094,6 +17100,12 @@ pub struct Task {
     /// Only administrators see it.
     #[serde(rename = "adminOnly")]
     pub admin_only: bool,
+    /// Whether this account can pause it, or let it go on.
+    #[serde(rename = "canPause")]
+    pub can_pause: bool,
+    /// Whether it ended unfinished and this account can have it done again.
+    #[serde(rename = "canRetry")]
+    pub can_retry: bool,
 }
 
 impl Validate for Task {
@@ -17122,6 +17134,29 @@ pub struct TaskLibrary {
 
 impl Validate for TaskLibrary {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `TaskHistory`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TaskHistory {
+    /// `tasks`
+    pub tasks: Vec<Task>,
+    /// Whether there are older ones: ask again with before.
+    pub more: bool,
+}
+
+impl Validate for TaskHistory {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.tasks;
+        {
+            let at = &format!("{at}/tasks");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
         Ok(())
     }
 }
@@ -19676,6 +19711,42 @@ pub struct GetPictureQuery {
 
 impl Validate for GetPictureQuery {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `listTaskHistory` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListTaskHistoryQuery {
+    /// 50 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+    /// The id of the last task of the page before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
+    /// Only this sort of work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// Only those that ended this way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<TaskState>,
+    /// Only those about this library.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+}
+
+impl Validate for ListTaskHistoryQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.limit {
+            check::range(i64::from(*v), Some(1), Some(200), &format!("{at}/limit"))?;
+        }
+        if let Some(v) = &self.kind {
+            check::length(v, None, Some(60), &format!("{at}/kind"))?;
+        }
+        if let Some(v) = &self.state {
+            v.validate(&format!("{at}/state"))?;
+        }
         Ok(())
     }
 }

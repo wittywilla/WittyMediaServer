@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc};
-use wms_core::{Change, Core};
+use wms_core::{Change, Core, TaskSpec, Unfinished};
 use wms_media::Budget;
 use wms_scan::names::LibraryKind as Kind;
 use wms_scan::names::{RuleSet, ScanProfile};
@@ -209,13 +209,19 @@ impl Scanner {
     /// Starts a scan of a library in the background (LIB-001). The mode says how much is read again (LIB-002). A scan
     /// a restart cut short carries on instead of starting over, unless a full rescan is asked for over a changes one.
     pub async fn start(&self, library: i64, mode: ScanMode) -> Result<Started, Error> {
-        self.begin(library, mode, None).await
+        Ok(self.begin(library, mode, None, None).await?.0)
+    }
+
+    /// As [`Scanner::start`], for a person: the task it runs as says that this account started it. Gives the number of
+    /// that task too, when a scan started.
+    pub async fn start_by(&self, library: i64, mode: ScanMode, account: i64) -> Result<(Started, Option<i64>), Error> {
+        self.begin(library, mode, None, Some(account)).await
     }
 
     /// Starts a changes scan kept to part of a library: what a watched folder said changed (LIB-008). It waits for the
     /// same one-at-a-time slot as every scan. A library a module scans is scanned whole, as the module reads it whole.
     pub async fn start_in(&self, library: i64, scope: Vec<Scope>) -> Result<Started, Error> {
-        self.begin(library, ScanMode::Changes, Some(scope)).await
+        Ok(self.begin(library, ScanMode::Changes, Some(scope), None).await?.0)
     }
 
     /// Which of these paths are as the library has them: a file with the size and the time it was last read with,
@@ -244,7 +250,13 @@ impl Scanner {
         Ok(folders.into_iter().chain(same.map(|(path, _)| path)).collect())
     }
 
-    async fn begin(&self, library: i64, mode: ScanMode, scope: Option<Vec<Scope>>) -> Result<Started, Error> {
+    async fn begin(
+        &self,
+        library: i64,
+        mode: ScanMode,
+        scope: Option<Vec<Scope>>,
+        by: Option<i64>,
+    ) -> Result<(Started, Option<i64>), Error> {
         let inner = &self.inner;
         let lib = inner.library.core.library_for_server(library).await.map_err(core_error)?;
         let word = lib.kind.word();
@@ -253,9 +265,9 @@ impl Scanner {
         match &module {
             // A kind a module scans, with no module at all: nothing can tell what its files are, and they are kept.
             None if kind.info().profile == ScanProfile::None || !super::modules::own_scan(word) => {
-                return Ok(Started::NothingToScan);
+                return Ok((Started::NothingToScan, None));
             }
-            Some(m) if !m.on => return Ok(Started::ModuleOff { id: m.id.clone(), name: m.name.clone() }),
+            Some(m) if !m.on => return Ok((Started::ModuleOff { id: m.id.clone(), name: m.name.clone() }, None)),
             _ => {}
         }
         let handle = Arc::new(Handle {
@@ -271,7 +283,7 @@ impl Scanner {
         {
             let mut runs = lock(&inner.runs);
             if runs.contains_key(&library) {
-                return Ok(Started::AlreadyRunning);
+                return Ok((Started::AlreadyRunning, None));
             }
             runs.insert(library, Arc::clone(&handle));
         }
@@ -287,11 +299,31 @@ impl Scanner {
                 return Err(e);
             }
         };
+        // The list of tasks has every scan, whatever started it. The key is the run's own, so that a scan started right
+        // after another ended never waits for that one's task to be put away.
+        let full = run.mode == ScanMode::Full;
+        let spec = TaskSpec {
+            key: Some(run.token.to_string()),
+            admin_only: false,
+            by,
+            library: Some((library, lib.name.clone())),
+            again: serde_json::to_string(&(library, full)).ok(),
+            ..TaskSpec::new("scan", format!("{} {}", if full { "Full rescan of" } else { "Scanning" }, lib.name))
+        };
         let mut runner = Runner::new(Arc::clone(inner), handle, lib, kind, run);
         runner.scope = scope.filter(|_| module.is_none());
         runner.module = module;
-        tokio::spawn(runner.go());
-        Ok(Started::Started)
+        let work = move |task| {
+            runner.task = Some(task);
+            Box::pin(runner.go())
+        };
+        match inner.library.core.start_task(spec, work).await {
+            Ok(task) => Ok((Started::Started, Some(task.id))),
+            Err(e) => {
+                lock(&inner.runs).remove(&library);
+                Err(core_error(e))
+            }
+        }
     }
 
     fn handle(&self, library: i64) -> Option<Arc<Handle>> {
@@ -435,6 +467,8 @@ pub(crate) struct Runner {
     pub(crate) scope: Option<Vec<Scope>>,
     /// Files a module took, which the server's own walk leaves out.
     pub(crate) taken: HashSet<PathBuf>,
+    /// The scan in the list of tasks.
+    task: Option<wms_core::Progress>,
 }
 
 impl Runner {
@@ -463,6 +497,7 @@ impl Runner {
             module: None,
             scope: None,
             taken: HashSet::new(),
+            task: None,
         }
     }
 
@@ -498,8 +533,29 @@ impl Runner {
             self.handle.ctl.doing(what);
             p.clone()
         };
+        self.report(&snapshot);
         (self.inner.cfg.progress)(&snapshot);
         self.tell_progress(&snapshot);
+    }
+
+    /// Says in the list of tasks how far the scan is: its phase, and the files done of those there are where that is
+    /// known. No file is named: people who aren't administrators may see it.
+    fn report(&self, p: &Progress) {
+        let Some(task) = &self.task else { return };
+        let count = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
+        if p.total > 0 {
+            task.report_work(count(p.done), Some(count(p.total)), "files", p.phase.words());
+        } else {
+            task.report_work(count(p.looked), None, "files", p.phase.words());
+        }
+    }
+
+    /// Says in the list of tasks that the scan is held.
+    fn report_paused(&self) {
+        let progress = lock(&self.handle.status).progress.clone();
+        if let (Some(task), Some(p)) = (&self.task, progress) {
+            task.report_work(i64::try_from(p.looked).unwrap_or(i64::MAX), None, "files", "Paused");
+        }
     }
 
     /// Tells listeners how far the scan is, at most once a second.
@@ -565,6 +621,7 @@ impl Runner {
             // Paused: another library may have the disk meanwhile (LIB-009).
             self.permit = None;
             lock(&handle.status).state = State::Paused;
+            self.report_paused();
             handle.ctl.waiting.fetch_add(1, Ordering::SeqCst);
             n.await;
             handle.ctl.waiting.fetch_sub(1, Ordering::SeqCst);
@@ -605,7 +662,14 @@ impl Runner {
         match got {
             Some(p) => {
                 self.permit = Some(p);
-                lock(&self.handle.status).state = State::Running;
+                let progress = {
+                    let mut status = lock(&self.handle.status);
+                    status.state = State::Running;
+                    status.progress.clone()
+                };
+                if let Some(progress) = progress {
+                    self.report(&progress);
+                }
                 self.ctl().moved();
                 Ok(())
             }
@@ -695,8 +759,8 @@ impl Runner {
 
     // -------------------------------------------------------------------------------------------- the run
 
-    /// The scan from beginning to end, and what becomes of it.
-    async fn go(self) {
+    /// The scan from beginning to end, and what becomes of it, in the words of the list of tasks.
+    async fn go(self) -> Result<String, Unfinished> {
         let inner = Arc::clone(&self.inner);
         let handle = Arc::clone(&self.handle);
         let (library, run) = (self.library, self.run);
@@ -722,6 +786,16 @@ impl Runner {
                 }
             })
         };
+        // Stopping it from the list of tasks is cancelling it. The server stopping isn't: then it carries on later.
+        let stopping_task = self.task.clone().map(|task| {
+            let (h, core) = (Arc::clone(&handle), self.core().clone());
+            tokio::spawn(async move {
+                task.stopped().await;
+                if !core.is_stopping() {
+                    h.ctl.stop_with(Stop::Cancelled);
+                }
+            })
+        });
         let task = tokio::spawn(async move {
             let mut me = self;
             let r = Box::pin(me.scan()).await;
@@ -732,6 +806,9 @@ impl Runner {
             Err(_) => (Err(Fail::Error(Error::invalid("scan", "the scan stopped on a fault in the server"))), 0, 0),
         };
         watching.abort();
+        if let Some(waiting) = stopping_task {
+            waiting.abort();
+        }
         let _ = problems;
         let stopping = inner.stopping.load(Ordering::SeqCst);
         let ending = match result {
@@ -762,11 +839,18 @@ impl Runner {
             }
             Ending::Failed(m) => status.result = Some(m.clone()),
         }
+        let words = status.result.clone().unwrap_or_default();
         lock(&inner.last).insert(library, status);
         lock(&inner.runs).remove(&library);
         (inner.cfg.ended)(library, &ending);
         if ending == Ending::Done {
             let _ = run;
+        }
+        match ending {
+            Ending::Done => Ok(words),
+            Ending::Cancelled => Err(Unfinished::Cancelled),
+            Ending::Stuck(why) | Ending::Failed(why) => Err(Unfinished::Failed(why)),
+            Ending::Stopped => Err(Unfinished::Interrupted(words)),
         }
     }
 

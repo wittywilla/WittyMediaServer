@@ -116,14 +116,30 @@ impl App {
         Ok(libraries.into_iter().map(|l| l.id).filter(|id| scan.scanner.running(*id)).collect())
     }
 
+    /// Starts a scan again from the list of tasks, and gives the number of its new task.
+    pub(super) async fn scan_again(&self, viewer: &core::Viewer, library: i64, full: bool) -> Result<i64, Problem> {
+        let mode = if full { lib::ScanMode::Full } else { lib::ScanMode::Changes };
+        let refused = |why: String| Err(library_problem(lib::Error::Conflict(why)));
+        match self.scan()?.scanner.start_by(library, mode, viewer.account.id).await.map_err(library_problem)? {
+            (lib::Started::Started, Some(task)) => Ok(task),
+            (lib::Started::ModuleOff { name, .. }, _) => {
+                refused(format!("{name} is turned off, and it scans this library."))
+            }
+            (lib::Started::NothingToScan, _) => refused("There is nothing to scan in that library now.".into()),
+            _ => refused("That library is being scanned already.".into()),
+        }
+    }
+
     pub(super) async fn start_scan_of(
         &self,
+        caller: &Caller,
         library: &str,
         body: api::ScanRequest,
     ) -> Result<api::ScanStarted, Problem> {
         let scan = self.scan()?;
         let mode = mode(body.mode)?;
-        let started = scan.scanner.start(number(library)?, mode).await.map_err(library_problem)?;
+        let by = caller.viewer()?.account.id;
+        let (started, _) = scan.scanner.start_by(number(library)?, mode, by).await.map_err(library_problem)?;
         let mut module = None;
         let outcome = match started {
             lib::Started::Started => api::ScanOutcome::Started,
@@ -512,6 +528,7 @@ impl App {
     ) -> Result<api::IntroStarted, Problem> {
         use std::sync::atomic::Ordering;
         let shared = &self.scan.shared;
+        let again = serde_json::to_string(&(show, &body)).ok();
         let show = number(show)?;
         let season = body.season.map(i64::from);
         let (episodes, seasons) = self.library.listenable(show, season).await.map_err(library_problem)?;
@@ -540,6 +557,8 @@ impl App {
         let spec = wms_core::TaskSpec {
             by: Some(viewer.account.id),
             library: self.core.library(viewer, library_id).await.ok().map(|l| (l.id, l.name)),
+            can_pause: true,
+            again,
             ..wms_core::TaskSpec::new("intros", "Finding intros and credits")
         };
         let started = self

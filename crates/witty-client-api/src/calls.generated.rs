@@ -1838,6 +1838,21 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["tasks"])?, Some(body)).await
     }
 
+    /// Finished tasks, the newest first.
+    pub async fn list_task_history(&self, query: &ListTaskHistoryQuery) -> Result<TaskHistory, Error> {
+        self.send(Method::GET, with_query(path(&["tasks", "history"])?, query)?, None::<&()>).await
+    }
+
+    /// Forget every finished task. What is still going on stays.
+    pub async fn clear_task_history(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["tasks", "history"])?, None::<&()>).await
+    }
+
+    /// Forget one finished task. 409 when it is still going on.
+    pub async fn forget_task(&self, task_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["tasks", "history", task_id])?, None::<&()>).await
+    }
+
     /// One task. 404 for a task for administrators only, to anyone else.
     pub async fn get_task(&self, task_id: &str) -> Result<Task, Error> {
         self.send(Method::GET, path(&["tasks", task_id])?, None::<&()>).await
@@ -1846,6 +1861,21 @@ impl<T: Transport> Client<T> {
     /// Ask a running task to stop. It stops at the next safe place. 409 when it isn't running.
     pub async fn cancel_task(&self, task_id: &str) -> Result<(), Error> {
         self.send_empty(Method::POST, path(&["tasks", task_id, "cancel"])?, None::<&()>).await
+    }
+
+    /// Pause a task, where it next waits for something. 409 when it can't be paused.
+    pub async fn pause_task(&self, task_id: &str) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["tasks", task_id, "pause"])?, None::<&()>).await
+    }
+
+    /// Let a paused task go on. 409 when it isn't paused.
+    pub async fn resume_task(&self, task_id: &str) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["tasks", task_id, "resume"])?, None::<&()>).await
+    }
+
+    /// Do a task again that failed or was stopped. 409 when that can't be done.
+    pub async fn retry_task(&self, task_id: &str) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["tasks", task_id, "retry"])?, None::<&()>).await
     }
 
     /// The connection to a separately installed transcode manager.

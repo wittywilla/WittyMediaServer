@@ -293,6 +293,7 @@ impl App {
         account: i64,
         login: i64,
         path: &Path,
+        plays: &str,
         runtime: Option<i64>,
         start_ms: i64,
         kind: PlaybackKind,
@@ -356,7 +357,7 @@ impl App {
         let listed: Vec<wms_play::disc::ListedFile> =
             files.iter().map(|f| wms_play::disc::ListedFile { name: f.1.clone(), path: f.2.clone() }).collect();
         let from_seg = (start_ms.max(0) as f64 / 1000.0 / DISC_SEGMENT_SEC).floor() as u32;
-        self.launch_disc(account, login, playing, &media, &listed, from_seg, path, &id, quality).await?;
+        self.launch_disc(account, login, playing, &media, &listed, from_seg, path, plays, &id, quality).await?;
         Ok(Playback {
             id: id.clone(),
             kind,
@@ -398,6 +399,7 @@ impl App {
         listed: &[wms_play::disc::ListedFile],
         from_seg: u32,
         shown: &Path,
+        plays: &str,
         id: &str,
         quality: Quality,
     ) -> Result<(), Problem> {
@@ -414,6 +416,7 @@ impl App {
             })
         };
         let entry = Entry::new(account, login, How::Disc(run), shown.to_path_buf(), playing).stopping(stopper);
+        self.list_conversion(id, &entry, plays, "Picture and sound");
         self.playbacks.insert(id.to_owned(), entry);
         Ok(())
     }
@@ -1009,7 +1012,7 @@ impl App {
         let (height, quality) = rules.for_disc(false, u32::try_from(media.max_height).unwrap_or(0));
         let media = wms_play::disc::Media { max_height: i64::from(height), ..media.clone() };
         let (login, account) = (viewer.session, viewer.account.id);
-        self.launch_disc(account, login, playing, &media, listed, from_seg, &shown, &id, quality).await?;
+        self.launch_disc(account, login, playing, &media, listed, from_seg, &shown, "a disc", &id, quality).await?;
         let url = address(&id, "master.m3u8");
         Ok(StartedDisc { id, url })
     }
@@ -1113,7 +1116,18 @@ impl App {
             let disc = rules.for_disc(!caller.origin.home, 0);
             let start = body.position_ms.unwrap_or_else(|| lib::resume_at(saved, runtime));
             return self
-                .start_disc(viewer.account.id, viewer.session, &file.path, runtime, start, kind, playing, id, disc)
+                .start_disc(
+                    viewer.account.id,
+                    viewer.session,
+                    &file.path,
+                    &item.title,
+                    runtime,
+                    start,
+                    kind,
+                    playing,
+                    id,
+                    disc,
+                )
                 .await;
         }
         let info = self.info_of(file).await?;
@@ -1413,6 +1427,7 @@ impl App {
                 specs.push(spec);
             }
             let ids: Vec<String> = specs.iter().map(|s| s.id.clone()).collect();
+            let makes = specs.first().map_or("Picture and sound", crate::play_tasks::makes);
             // A stream that grows as the file is read is left alone when another is started.
             let replaceable = !specs.iter().any(|s| s.growing);
             for step in specs {
@@ -1441,6 +1456,10 @@ impl App {
                 .replaceable(replaceable)
                 .list(list)
                 .stopping(stopper);
+            // What only goes into another container is no conversion to speak of.
+            if chosen.method == Method::Transcode {
+                self.list_conversion(&id, &entry, &item.title, makes);
+            }
             self.playbacks.insert(id.clone(), entry);
             return Ok(Playback {
                 id: id.clone(),

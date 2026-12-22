@@ -551,6 +551,13 @@ impl Entry {
         self
     }
 
+    /// Ends what converts it now. The rest goes when nobody holds it any more.
+    pub(crate) async fn stop(&self) {
+        if let Some(stop) = &self.stopper {
+            stop().await;
+        }
+    }
+
     /// Which step of the ladder a player asked for: the one it starts at when it said nothing.
     pub(crate) fn rung(&self, asked: Option<i32>) -> Option<usize> {
         let n = match asked {
@@ -673,6 +680,23 @@ impl Playbacks {
         }
         *used(&entry) = Instant::now();
         Ok(entry)
+    }
+
+    /// How long until the playback at this address has gone unused for too long. `None` when there is none, or it was let
+    /// go now for that.
+    pub(crate) fn left(&self, id: &str) -> Option<Duration> {
+        let mut map = self.map();
+        let entry = map.get(id)?;
+        let idle = entry.idle.unwrap_or(self.idle);
+        let left = if entry.keep { idle } else { idle.saturating_sub(used(entry).elapsed()) };
+        if left.is_zero() {
+            let gone = map.remove(id);
+            // Dropped outside the lock: that is what stops it.
+            drop(map);
+            drop(gone);
+            return None;
+        }
+        Some(left)
     }
 
     /// Ends every playback that a sign-in (session) started, and what converts them.

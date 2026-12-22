@@ -10,11 +10,11 @@ use std::time::Duration;
 
 use wms_db::rusqlite::{OptionalExtension, Row, params};
 use wms_play::convert::auto;
-use wms_play::convert::engine::{Engine, FileOutcome, Phase, RunRequest, Sample, convertible_kind};
+use wms_play::convert::engine::{Engine, FileOutcome, Phase, RunRequest, Sample, convertible_kind, left_together};
 use wms_play::convert::policy::Output;
 use wms_play::convert::swap::Record;
 use wms_play::convert::{
-    CONVERTED_INFIX, FileState, Plan, PlanOptions, Policy, Rule, RunControl, RunRecord, RunState, Settings, Summary,
+    CONVERTED_INFIX, FileState, Plan, Policy, Rule, RunControl, RunRecord, RunState, Settings, Summary,
 };
 
 use crate::convert_auto::ConvertHooks;
@@ -223,6 +223,12 @@ fn left_alone(path: &Path, roots: &[PathBuf]) -> Option<&'static str> {
     }
 }
 
+/// Why none of a title's files is converted: what [`left_alone`] says of any of them.
+fn title_left_alone(paths: &[PathBuf], roots: &[PathBuf]) -> Option<String> {
+    let why = paths.iter().find_map(|p| left_alone(p, roots))?;
+    Some(if paths.len() > 1 { left_together(why) } else { why.into() })
+}
+
 fn refuse(e: wms_play::convert::Error) -> Error {
     Error::Conflict(e.to_string())
 }
@@ -347,20 +353,21 @@ impl Library {
         let roots = self.convert_roots(library).await?;
         engine.set_settings(self.convert_settings().await?);
         let env = engine.env(sidecars).await;
-        let mut out = Vec::new();
-        for path in &item.paths {
+        let refused = |why: String| item.paths.iter().map(|_| (0.0, Plan::refuse(why.clone()))).collect::<Vec<_>>();
+        let plans = match title_left_alone(&item.paths, &roots) {
+            Some(why) => refused(why),
+            None => match engine.plan_title(&item.paths, policy, &env).await {
+                Ok(planned) => planned.into_iter().map(|p| (p.source.duration, p.plan)).collect(),
+                Err(wms_play::convert::Error::Refused(why)) => refused(why),
+                Err(e) => return Err(refuse(e)),
+            },
+        };
+        let looks = item.paths.iter().zip(plans).map(|(path, (duration, plan))| {
             let size = changed_at(path).map_or(0, |(size, _)| size);
-            let (duration, plan) = match left_alone(path, &roots) {
-                Some(why) => (0.0, Plan::refuse(why)),
-                None => match engine.plan_file(path, policy, &env, PlanOptions::default()).await {
-                    Ok((source, plan, _)) => (source.duration, plan),
-                    Err(wms_play::convert::Error::Refused(why)) => (0.0, Plan::refuse(why)),
-                    Err(e) => return Err(refuse(e)),
-                },
-            };
-            out.push(ConvertLook { path: path.clone(), size, duration, plan });
-        }
-        Ok((item, out))
+            ConvertLook { path: path.clone(), size, duration, plan }
+        });
+        let looks = looks.collect();
+        Ok((item, looks))
     }
 
     /// Really converts a short stretch of a title's first file into `work`, a folder of the server's own, and measures it
@@ -378,12 +385,12 @@ impl Library {
     ) -> Result<Sample, Error> {
         let item = self.convert_item(library, item).await?;
         let path = item.paths.first().ok_or(Error::NotFound)?;
-        if let Some(why) = left_alone(path, &self.convert_roots(library).await?) {
-            return Err(Error::Conflict(why.into()));
+        if let Some(why) = title_left_alone(&item.paths, &self.convert_roots(library).await?) {
+            return Err(Error::Conflict(why));
         }
         engine.set_settings(self.convert_settings().await?);
         let _one = hooks.trying.lock().await;
-        let tried = engine.sample(path, policy, sidecars, work, &RunControl::new()).await;
+        let tried = engine.sample(&item.paths, policy, sidecars, work, &RunControl::new()).await;
         hooks.finished_with(path);
         tried.map_err(refuse)
     }
@@ -415,14 +422,14 @@ impl Library {
         let files: Vec<ConvertedFile> = tokio::task::spawn_blocking(move || {
             let mut files = Vec::new();
             for item in items {
+                let why = title_left_alone(&item.paths, &roots);
                 for (n, path) in item.paths.into_iter().enumerate() {
-                    let why = left_alone(&path, &roots);
                     let mut f = ConvertedFile::new(item.id, n, path);
-                    if let Some(why) = why {
+                    if let Some(why) = &why {
                         f.state = FileState::Refused;
-                        f.message = why.into();
+                        f.message.clone_from(why);
                         f.size_before = changed_at(&f.path).map_or(0, |(size, _)| size);
-                        f.plan = Some(Plan::refuse(why));
+                        f.plan = Some(Plan::refuse(why.clone()));
                     }
                     files.push(f);
                 }
@@ -518,7 +525,11 @@ impl Library {
         let sidecars = save || self.convert_rule(run.library_id).await?.allow_writes;
         let paths: Vec<PathBuf> = files.iter().map(|f| f.path.clone()).collect();
         let request = RunRequest {
-            files: paths.clone(),
+            // The parts of a title are one after the other.
+            titles: files
+                .chunk_by(|a, b| a.item == b.item)
+                .map(|t| t.iter().map(|f| f.path.clone()).collect())
+                .collect(),
             policy: run.policy.clone(),
             output: run.output,
             dry: run.dry,
@@ -547,7 +558,8 @@ impl Library {
                         }
                     }
                     let done = finished.iter().filter(|f| **f).count();
-                    let detail = live.first().map_or_else(String::new, |(i, phase, pct)| {
+                    let busy = live.iter().find(|(_, phase, _)| *phase == Phase::Converting).or(live.first());
+                    let detail = busy.map_or_else(String::new, |(i, phase, pct)| {
                         let name = paths[*i].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                         match phase {
                             Phase::Converting => format!("Converting {name}: {pct:.0}%"),
@@ -712,6 +724,21 @@ impl Library {
             .write(move |tx| {
                 tx.execute("DELETE FROM convert_runs WHERE id = ?1", [id])?;
                 Ok::<_, Error>(())
+            })
+            .await
+    }
+
+    /// The titles a run didn't finish: those with a file still waiting, stopped, failed or put off. All of them, for a run
+    /// that only looked.
+    pub async fn convert_unfinished(&self, run: &RunRecord) -> Result<Vec<i64>, Error> {
+        let (id, dry) = (run.id, run.dry);
+        self.db
+            .read(move |c| {
+                let mut st = c.prepare_cached(
+                    "SELECT DISTINCT item_id FROM convert_files WHERE run_id = ?1
+                       AND (?2 OR state IN ('pending', 'running', 'failed', 'postponed', 'changed')) ORDER BY item_id",
+                )?;
+                Ok::<_, Error>(st.query_map(params![id, dry], |r| r.get(0))?.collect::<Result<_, _>>()?)
             })
             .await
     }

@@ -1303,7 +1303,7 @@ async fn a_film_that_has_its_plot_and_poster_is_not_looked_up_again() {
     let (s, f) = sources(&w, lantern_fetch(), config());
     w.library.describe_items(1, &[id], false, &s).await.unwrap();
     let got = fields(&w, id).await;
-    assert_eq!((got["genres"].as_str(), got["studio"].as_str()), ("Drama", "Small Pictures"));
+    assert_eq!((got["genres"].as_str(), got["studios"].as_str()), ("Drama", "Small Pictures"));
     assert!(!got["rating"].is_empty() && !got["backdrop"].is_empty());
     let asked = f.count("/movie/11") + f.count("/search/");
     w.library.describe_items(1, &[id], false, &s).await.unwrap();

@@ -190,7 +190,7 @@ impl Runner {
             d.tags = rule.tags.clone();
             d.extra.insert("rule".into(), json!({"id": rule.rule, "lookup": rule.lookup, "edition": rule.edition}));
             if !rule.edition.is_empty() {
-                d.extra.insert("edition".into(), json!(rule.edition));
+                d.extra.insert("edition".into(), json!(rule.edition.join("|")));
             }
         }
         if let Some(e) = &p.extra {

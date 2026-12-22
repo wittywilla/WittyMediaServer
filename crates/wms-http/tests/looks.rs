@@ -179,7 +179,7 @@ async fn the_server_logo_is_set_cleaned_shown_to_anyone_and_taken_away() {
     let send = |kind: &'static str, body: &'static [u8]| {
         let (server, token) = (&server, token.as_str());
         async move {
-            let headers = [("authorization", token.as_str()), ("content-type", kind)];
+            let headers = [("authorization", token), ("content-type", kind)];
             server.bytes("PUT", "/api/v2/server/logo", None, &headers, Bytes::from_static(body)).await.0
         }
     };

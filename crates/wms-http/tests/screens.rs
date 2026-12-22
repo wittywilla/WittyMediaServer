@@ -385,6 +385,7 @@ async fn tv_summary_lines_show_only_what_the_asker_may_see() {
 
     // Libraries: only the ones the person may open.
     let folder = tempfile::tempdir().unwrap();
+    use witty_client_api::types::{LibraryInput, LibraryKind, Limits};
     let films = LibraryInput {
         name: "Films".into(),
         kind: LibraryKind::Movies,

@@ -248,6 +248,8 @@ impl Server {
             tools.clone(),
             base,
         );
+        db.area(wms_notify::area()).await.unwrap();
+        scan.give_notes(wms_notify::Notifications::new(db.clone()));
         let scan = match offline_look {
             Some(every) => scan.offline_looks_every(every),
             None => scan,

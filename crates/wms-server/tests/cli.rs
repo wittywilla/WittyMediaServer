@@ -326,7 +326,9 @@ fn titles_are_put_right_by_hand_from_a_terminal() {
     // A library with one film, as a scan leaves it.
     let db = wms_db::Db::open(&data).expect("a database");
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
-    let title = |db: &wms_db::Db| {
+    // Opened only for the look: the command needs the data folder to itself.
+    let title = || {
+        let db = wms_db::Db::open(&data).expect("the database");
         let read = db.read(|c| {
             c.query_row("SELECT title || '/' || coalesce(tagline, '') FROM items", [], |r| r.get::<_, String>(0))
                 .map_err(wms_db::Error::from)
@@ -348,6 +350,7 @@ fn titles_are_put_right_by_hand_from_a_terminal() {
         .await
         .expect("a film");
     });
+    drop(db);
 
     let (code, said, why) = metadata(&["export"]);
     assert!(code == Some(0) && said.contains("1 title: 1 written"), "{said}{why}");
@@ -359,14 +362,14 @@ fn titles_are_put_right_by_hand_from_a_terminal() {
 
     let (code, said, _) = metadata(&["apply"]);
     assert!(code == Some(0) && said.contains("Lit by hand") && said.contains("Nothing has yet"), "{said}");
-    assert_eq!(title(&db), "Paper Lantern/");
+    assert_eq!(title(), "Paper Lantern/");
     let (code, said, why) = metadata(&["apply", "--apply"]);
     assert!(code == Some(0) && said.contains("1 title changed, 0 files left out."), "{said}{why}");
-    assert_eq!(title(&db), "Paper Lantern/Lit by hand");
+    assert_eq!(title(), "Paper Lantern/Lit by hand");
     let batch = said.split("metadata undo ").nth(1).expect("how to undo").trim().to_owned();
     let (code, said, why) = metadata(&["undo", &batch]);
     assert!(code == Some(0) && said.contains("1 title back as before"), "{said}{why}");
-    assert_eq!(title(&db), "Paper Lantern/");
+    assert_eq!(title(), "Paper Lantern/");
 
     std::fs::write(&file, "{ \"title\": ").expect("writes");
     let (code, said, _) = metadata(&["check"]);

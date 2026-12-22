@@ -787,3 +787,87 @@ async fn an_administrator_starts_stops_and_follows_the_search_for_suggested_matc
     assert_eq!((done.done, done.total, done.found), (2, 2, 2), "{done:?}");
     assert!(server.library.suggestion_count(id).await.unwrap() >= 2);
 }
+
+/// What an account was told of one kind, newest first: title, body and link.
+async fn told(server: &Server, name: &'static str, kind: wms_notify::Kind) -> Vec<(String, String, String)> {
+    let id = server
+        .db
+        .read(move |c| {
+            c.query_row("SELECT id FROM accounts WHERE name = ?1", [name], |r| r.get::<_, i64>(0))
+                .map_err(wms_db::Error::from)
+        })
+        .await
+        .unwrap();
+    let all = wms_notify::Notifications::new(server.db.clone()).list(id, 0, 100).await.unwrap();
+    all.into_iter().filter(|n| n.kind == kind).map(|n| (n.title, n.body, n.link)).collect()
+}
+
+#[tokio::test]
+async fn new_episodes_are_told_to_who_may_open_the_show_and_failed_scans_to_administrators() {
+    use wms_notify::Kind::{Episodes, Scans};
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let _little = child(&server, &owner).await;
+    for (name, role) in [("Sam", Role::Adult), ("Visitor", Role::Guest)] {
+        let account = NewAccount { name: name.into(), password: Some(PASSWORD.into_secret()), role, picture: None };
+        owner.create_account(&account).await.unwrap();
+    }
+    let root = tempfile::tempdir().unwrap();
+    let season = root.path().join("Moon Garden").join("Season 1");
+    std::fs::create_dir_all(&season).unwrap();
+    let add = |episode: &str| {
+        let file = std::fs::File::create(season.join(format!("Moon Garden {episode}.mkv"))).unwrap();
+        file.set_len(6 * 1024 * 1024).unwrap();
+    };
+    add("S01E01");
+    let input = LibraryInput {
+        name: "Shows".into(),
+        kind: LibraryKind::Shows,
+        folders: vec![root.path().to_string_lossy().into_owned()],
+    };
+    let library = owner.create_library(&input).await.unwrap().id;
+    finished(&owner, &library).await;
+    assert!(told(&server, "Sam", Episodes).await.is_empty(), "a first scan finds everything, which is no news");
+
+    // Scans again, and waits for the one asked for rather than the one before.
+    let again = async || {
+        owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        finished(&owner, &library).await
+    };
+    add("S01E02");
+    again().await;
+    let sam = told(&server, "Sam", Episodes).await;
+    assert_eq!(sam.len(), 1, "{sam:?}");
+    assert_eq!(sam[0].0, "New episode of Moon Garden");
+    assert!(sam[0].1.starts_with("S1 E2") && sam[0].2.starts_with("/show/"), "{sam:?}");
+    assert_eq!(told(&server, "owner", Episodes).await.len(), 1);
+    assert!(told(&server, "Little", Episodes).await.is_empty(), "the show isn't for their age");
+    assert!(told(&server, "Visitor", Episodes).await.is_empty(), "guests are told nothing");
+
+    again().await;
+    assert_eq!(told(&server, "Sam", Episodes).await.len(), 1, "nothing new, nothing said");
+    add("S01E03");
+    add("S01E04");
+    again().await;
+    assert_eq!(told(&server, "Sam", Episodes).await[0].0, "2 new episodes of Moon Garden");
+
+    server
+        .db
+        .write(|tx| tx.execute_batch("ALTER TABLE media_files RENAME TO gone").map_err(wms_db::Error::from))
+        .await
+        .unwrap();
+    again().await;
+    let mut failed = Vec::new();
+    for _ in 0..100 {
+        failed = told(&server, "owner", Scans).await;
+        if !failed.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(failed.len(), 1);
+    assert_eq!(failed[0].0, "The scan of Shows failed");
+    assert!(!failed[0].1.is_empty());
+    assert!(told(&server, "Sam", Scans).await.is_empty());
+}

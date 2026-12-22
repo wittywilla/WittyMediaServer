@@ -5498,6 +5498,7 @@ dependencies = [
  "wms-media",
  "wms-metadata",
  "wms-modules",
+ "wms-notify",
  "wms-pictures",
  "wms-play",
  "wms-scan",

@@ -447,6 +447,74 @@ impl Library {
     }
 }
 
+/// The episodes a scan added to one show.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewEpisodes {
+    /// The show.
+    pub show: i64,
+    /// What it's called.
+    pub title: String,
+    /// How many there are.
+    pub count: i64,
+    /// The newest of them, and its season's number, its own number and its name.
+    pub last: i64,
+    /// The season it is in, when it has a number.
+    pub season: Option<i64>,
+    /// Its number, when it has one.
+    pub episode: Option<i64>,
+    /// Its name.
+    pub name: String,
+}
+
+impl Library {
+    /// Every account, with its role.
+    pub async fn everyone(&self) -> Result<Vec<(i64, String)>, Error> {
+        self.db
+            .read(|c| {
+                let mut q = c.prepare("SELECT id, role FROM accounts")?;
+                let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                Ok(rows.collect::<Result<_, _>>()?)
+            })
+            .await
+    }
+
+    /// What a library is called.
+    pub async fn name_of(&self, library: i64) -> Result<String, Error> {
+        self.db
+            .read(move |c| Ok(c.query_row("SELECT name FROM libraries WHERE id = ?1", [library], |r| r.get(0))?))
+            .await
+    }
+
+    /// The shows of a library that got episodes with ids past `after`, those that got the newest one last. At most 50.
+    pub async fn new_episodes(&self, library: i64, after: i64) -> Result<Vec<NewEpisodes>, Error> {
+        self.db
+            .read(move |c| {
+                // With max() alone, SQLite takes the other columns from the row that has it.
+                let mut q = c.prepare(
+                    "SELECT g.id, g.title, count(*), max(i.id), CASE WHEN p.kind = 'season' THEN p.number END, i.number, i.title
+                     FROM items i JOIN items p ON p.id = i.parent_id
+                     JOIN items g ON g.id = CASE WHEN p.kind = 'season' THEN p.parent_id ELSE p.id END
+                     WHERE i.library_id = ?1 AND i.id > ?2 AND i.kind = 'episode' AND g.kind = 'show'
+                       AND i.missing = 0 AND i.hidden = 0
+                     GROUP BY g.id ORDER BY max(i.id) LIMIT 50",
+                )?;
+                let rows = q.query_map([library, after], |r| {
+                    Ok(NewEpisodes {
+                        show: r.get(0)?,
+                        title: r.get(1)?,
+                        count: r.get(2)?,
+                        last: r.get(3)?,
+                        season: r.get(4)?,
+                        episode: r.get(5)?,
+                        name: r.get(6)?,
+                    })
+                })?;
+                Ok(rows.collect::<Result<_, _>>()?)
+            })
+            .await
+    }
+}
+
 /// Where a title's file comes from: a plain file, a disc image, or a disc's folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemSource {

@@ -198,6 +198,8 @@ async fn start(
             m.publish(kind, data);
         });
     }
+    db.area(wms_notify::area()).await?;
+    let notes = wms_notify::Notifications::new(db.clone());
     let library = wms_library::Library::start(db, core.clone()).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     // After a move of the data folder, the port that answered while it was copied.
@@ -280,6 +282,7 @@ async fn start(
     // On a small machine a scan gives way to a stream being converted.
     let pace = kept.pace.clone();
     scan.give_busy(std::sync::Arc::new(move || pace.class() != wms_diag::pace::MachineClass::Roomy && pace.is_busy()));
+    scan.give_notes(notes);
     let happens = library.events();
     let mut app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan)
         .setup_from_home(config.setup_from_home)

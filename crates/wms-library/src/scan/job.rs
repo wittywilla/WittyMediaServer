@@ -787,6 +787,7 @@ impl Runner {
         self.rules = store::rule_set(&opts, &self.roots);
         self.opts = opts;
         self.phase(Phase::Looking);
+        let before = self.read(move |c| store::newest_before(c, library)).await?;
         if let Some(m) = self.module.take() {
             // It may have been turned off or removed while the scan waited for its turn.
             let now = self.inner.scan_module(self.word).await?;
@@ -818,6 +819,9 @@ impl Runner {
         let scan = self.run.token.to_string();
         self.inner.library.emit(|| LibraryEvent::ScanFinished { library, scan, added, changed, removed });
         self.permit = None;
+        if let Some(after) = before.filter(|_| added > 0) {
+            self.inner.hooks.grown(library, after).await;
+        }
         self.inner.hooks.finished(library).await;
         let took = self.started.elapsed();
         let msg = result_words(self.done, self.failed + self.problems_count(), took);

@@ -82,6 +82,17 @@ pub(crate) fn mark_queued(c: &Connection, library: i64) -> Result<(), Error> {
 }
 
 /// Notes when a library was last scanned.
+/// The newest title there is before a scan, in a library that was scanned before. A first scan finds everything, which
+/// is no news.
+pub(crate) fn newest_before(c: &Connection, library: i64) -> Result<Option<i64>, Error> {
+    let scanned: bool = c.query_row(
+        "SELECT EXISTS (SELECT 1 FROM library_options WHERE library_id = ?1 AND last_scan_at IS NOT NULL)",
+        [library],
+        |r| r.get(0),
+    )?;
+    Ok(if scanned { Some(c.query_row("SELECT ifnull(max(id), 0) FROM items", [], |r| r.get(0))?) } else { None })
+}
+
 pub(crate) fn touch_last_scan(c: &Connection, library: i64, now: i64) -> Result<(), Error> {
     c.execute(
         "INSERT INTO library_options (library_id, last_scan_at) VALUES (?1, ?2)

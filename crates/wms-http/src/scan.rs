@@ -104,6 +104,8 @@ pub(crate) struct Shared {
     busy: Arc<OnceLock<Busy>>,
     /// The installed modules, once the server gives them: some scan kinds of library.
     modules: Arc<OnceLock<wms_modules::Modules>>,
+    /// Where people are told things, once the server gives it.
+    notes: OnceLock<wms_notify::Notifications>,
     /// What runs after a scan, one at a time.
     pub(crate) work: Work,
     /// The metadata folder, and what is running in it.
@@ -182,6 +184,62 @@ impl Shared {
                 l.remove(&library);
             }
         });
+    }
+
+    /// Tells everyone who may open a show of the episodes a scan added to it. Guests, whose profile is for anyone passing
+    /// through, are told nothing.
+    async fn tell_of_episodes(&self, library: i64, after: i64) -> Result<(), String> {
+        let Some(notes) = self.notes.get() else { return Ok(()) };
+        let found = self.library.new_episodes(library, after).await.map_err(|e| e.to_string())?;
+        if found.is_empty() {
+            return Ok(());
+        }
+        let people = self.library.everyone().await.map_err(|e| e.to_string())?;
+        let mut viewers = Vec::new();
+        for (id, role) in people {
+            if role != "guest"
+                && let Some(viewer) = self.core.viewer_for(id).await.map_err(|e| e.to_string())?
+            {
+                viewers.push((id, viewer));
+            }
+        }
+        for show in found {
+            let mut to = Vec::new();
+            for (id, viewer) in &viewers {
+                if self.library.item(viewer, show.show).await.is_ok() {
+                    to.push(*id);
+                }
+            }
+            let title = match show.count {
+                1 => format!("New episode of {}", show.title),
+                n => format!("{n} new episodes of {}", show.title),
+            };
+            let mut note = wms_notify::Note::new(wms_notify::Kind::Episodes, title);
+            if show.count == 1 {
+                note.body = match (show.season, show.episode) {
+                    (Some(s), Some(e)) => format!("S{s} E{e} · {}", show.name),
+                    _ => show.name,
+                };
+            }
+            note.link = format!("/show/{}", show.show);
+            let about = format!("episodes:{}:{}", show.show, show.last);
+            notes.send(&to, note, &about).await.map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// Tells the administrators that a scan failed, in the scan's own words.
+    async fn tell_of_failure(&self, library: i64, why: &str) -> Result<(), String> {
+        let Some(notes) = self.notes.get() else { return Ok(()) };
+        let people = self.library.everyone().await.map_err(|e| e.to_string())?;
+        let admins: Vec<i64> = people.into_iter().filter(|(_, role)| role == "admin").map(|(id, _)| id).collect();
+        let name = self.library.name_of(library).await.map_err(|e| e.to_string())?;
+        let mut note = wms_notify::Note::new(wms_notify::Kind::Scans, format!("The scan of {name} failed"));
+        note.body = why.to_owned();
+        note.link = format!("/manage/library/{library}");
+        let about = format!("scan:{library}:{}", jiff::Timestamp::now().as_second());
+        notes.send(&admins, note, &about).await.map_err(|e| e.to_string())?;
+        Ok(())
     }
 
     /// Ties songs to their music videos in the background after a scan of music or music videos (LIB-099).
@@ -337,6 +395,12 @@ impl ScanHooks for Describing {
         }
     }
 
+    async fn grown(&self, library: i64, after: i64) {
+        if let Err(error) = self.0.tell_of_episodes(library, after).await {
+            tracing::warn!(library, %error, "people couldn't be told of new episodes");
+        }
+    }
+
     async fn finished(&self, library: i64) {
         self.0.find_credits_after_scan(library);
         self.0.match_music_after_scan(library);
@@ -464,6 +528,7 @@ impl Scan {
             offline: Arc::clone(&offline),
             busy: Arc::clone(&busy),
             modules,
+            notes: OnceLock::new(),
             work: Work::default(),
             meta: crate::api::Meta::default(),
             // A person's own work: it is in the data folder, which backups and Repair look in, and never in a cache.
@@ -475,6 +540,18 @@ impl Scan {
             tools,
             busy: Arc::new(move || asked.get().is_some_and(|busy| busy())),
             modules: Some(Arc::new(scanners)),
+            ended: Arc::new({
+                let shared = Arc::downgrade(&shared);
+                move |library, ending| {
+                    let (wms_library::Ending::Failed(why) | wms_library::Ending::Stuck(why)) = ending else { return };
+                    let (Some(shared), why) = (shared.upgrade(), why.clone()) else { return };
+                    tokio::spawn(async move {
+                        if let Err(error) = shared.tell_of_failure(library, &why).await {
+                            tracing::warn!(library, %error, "administrators couldn't be told that a scan failed");
+                        }
+                    });
+                }
+            }),
             ..ScanConfig::default()
         };
         let scanner = Scanner::new(library, Describing(Arc::clone(&shared)), config);
@@ -495,6 +572,11 @@ impl Scan {
     /// Says how to tell that people are being served; a scan waits a little while they are. The first answer stays.
     pub fn give_busy(&self, busy: Busy) {
         let _ = self.shared.busy.set(busy);
+    }
+
+    /// Says where people are told of new episodes and of scans that failed. The first one given stays.
+    pub fn give_notes(&self, notes: wms_notify::Notifications) {
+        let _ = self.shared.notes.set(notes);
     }
 
     /// Lets the installed modules scan the kinds of library they say they do. The first ones given stay.

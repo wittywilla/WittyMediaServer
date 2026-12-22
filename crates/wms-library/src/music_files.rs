@@ -122,6 +122,13 @@ pub(crate) fn roots(c: &Connection, library: i64) -> Result<Vec<PathBuf>, Error>
     Ok(found)
 }
 
+/// What is read of a kept probe.
+#[derive(serde::Deserialize)]
+struct Probed {
+    #[serde(default)]
+    tags: std::collections::BTreeMap<String, String>,
+}
+
 /// A song's file and what its probe said.
 struct SongFile {
     path: Option<String>,
@@ -222,7 +229,7 @@ fn loudness_of(file: &SongFile) -> Gains {
     if !said.is_empty() {
         return said;
     }
-    let probed = file.probe.as_deref().and_then(|p| serde_json::from_str::<wms_media::MediaInfo>(p).ok());
+    let probed = file.probe.as_deref().and_then(|p| serde_json::from_str::<Probed>(p).ok());
     let tagged = probed.map(|p| from_tags(&p.tags)).unwrap_or_default();
     if !tagged.is_empty() {
         return tagged;

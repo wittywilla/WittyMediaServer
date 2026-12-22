@@ -793,7 +793,8 @@ fn song_plan(c: &Connection, viewer: &Viewer, query: &SongQuery) -> Result<Optio
             Some(cursor) => cursor_seed(cursor)?,
             None => random_seed(),
         };
-        keys = vec![up(seed.to_string()), up(format!("((i.id + {seed}) * 2654435761) % 4294967291"))];
+        // A bare number in ORDER BY would name a column.
+        keys = vec![up(format!("({seed} + 0)")), up(format!("((i.id + {seed}) * 2654435761) % 4294967291"))];
     } else if query.descending {
         keys[0].descending = !keys[0].descending;
     }

@@ -2126,6 +2126,98 @@ export interface LogoDrawing {
   cut?: number
 }
 
+export interface LyricsWord {
+  /** Milliseconds from the start of the song. */
+  atMs: number
+  /** The word, with the space after it if it has one, so words join up as sung. */
+  text: string
+}
+
+export interface LyricsLine {
+  /** Milliseconds from the start of the song. */
+  atMs: number
+  /** When the next line starts. Left out for the last. */
+  endMs?: number
+  text: string
+  /** Word times, where the lyrics have them. */
+  words: LyricsWord[]
+}
+
+/** What listening to the song says about its timing. none: not for these lyrics. working: being listened to now. kept: listened, and the lines stay where they are. set: moved by timingMs. */
+export type LyricsTiming = 'none' | 'working' | 'kept' | 'set' | (string & {})
+
+export interface Lyrics {
+  itemId: string
+  /** For a music video: the song whose lyrics these are. */
+  songId?: string
+  /** The timing before anyone moves it: for a video, where its song starts. */
+  startMs: number
+  /** override, sidecar, embedded, lrclib, mirror or musixmatch; empty when there are none. */
+  source: string
+  /** The online service to credit. */
+  creditName?: string
+  creditUrl?: string
+  /** Whether there are lines with times. */
+  synced: boolean
+  lines: LyricsLine[]
+  /** The words alone. */
+  plain: string
+  /** There are no words to sing. */
+  instrumental: boolean
+  /** How much later to show each line, for this person. */
+  offsetMs: number
+  timing: LyricsTiming
+  /** When timing is set: where listening put the lines. */
+  timingMs?: number
+  /** This server may look this song up. */
+  online: boolean
+  /** This person may correct them for everyone. */
+  canEdit: boolean
+  /** Online was asked and had nothing. */
+  tried: boolean
+  /** Why online couldn't answer just now, in words fit to show. */
+  failed?: string
+  /** Another song was being looked up: ask again in a moment. */
+  retry: boolean
+}
+
+export interface LyricsChoice {
+  /** LRC or plain words. */
+  text?: string
+  instrumental?: boolean
+  /** From a search result, with id. */
+  provider?: string
+  id?: string
+}
+
+export interface LyricsOffset {
+  /** Within two minutes of startMs. Left out, the saved offset is taken away. */
+  offsetMs?: number
+  /** For everyone who hasn't set their own. Administrators only. */
+  shared?: boolean
+}
+
+export interface LyricsSearch {
+  /** Words to search for. Left out, the song's title and artist. */
+  q?: string
+}
+
+export interface LyricsResult {
+  provider: string
+  id: string
+  title: string
+  artist: string
+  album?: string
+  durationMs?: number
+  /** Whether it has line times. */
+  synced: boolean
+  instrumental: boolean
+}
+
+export interface LyricsResults {
+  results: LyricsResult[]
+}
+
 export interface ModuleAsk {
   /** Such as library.read. */
   capability: string
@@ -2796,6 +2888,14 @@ export interface Settings {
   remoteControl: boolean
   remoteStreaming: RemoteStreaming
   syncplayCreate: SyncplayCreate
+  /** Whether song lyrics may be looked up online. Off until turned on. Only the title, artist, album and length are sent. */
+  lyricsOnline: boolean
+  /** Whether the public LRCLIB service is asked, once lyricsOnline is on. */
+  lyricsLrclib: boolean
+  /** The address of your own copy of LRCLIB; empty for none. */
+  lyricsMirror: string
+  /** Whether there is a Musixmatch key. The key itself is never shown. */
+  lyricsMusixmatchKeySet: boolean
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
@@ -2841,6 +2941,12 @@ export interface SettingsChange {
   remoteControl?: boolean
   remoteStreaming?: RemoteStreaming
   syncplayCreate?: SyncplayCreate
+  lyricsOnline?: boolean
+  lyricsLrclib?: boolean
+  /** An http or https address with no user name, or empty for none. */
+  lyricsMirror?: string
+  /** A Musixmatch key, whose plan includes lyrics. Empty takes it away. */
+  lyricsMusixmatchKey?: string
 }
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
@@ -3246,6 +3352,14 @@ export const LIMITS = {
   LogoDrawing: {
     cut: { minimum: 0, maximum: 255 },
   },
+  LyricsChoice: {
+    text: { maxLength: 262144 },
+    provider: { maxLength: 20 },
+    id: { maxLength: 4096 },
+  },
+  LyricsSearch: {
+    q: { maxLength: 300 },
+  },
   ModuleChange: {
     grants: { maxItems: 64 },
   },
@@ -3386,6 +3500,8 @@ export const LIMITS = {
     tvdbPin: { maxLength: 512 },
     guideKey: { maxLength: 512 },
     hwEncoders: { maxLength: 700 },
+    lyricsMirror: { maxLength: 2048 },
+    lyricsMusixmatchKey: { maxLength: 512 },
   },
   NameColour: {
     token: { minLength: 1, maxLength: 25 },
@@ -3783,6 +3899,14 @@ export interface GetLogoImageQuery {
 export interface ListLogoCandidatesQuery {
   /** Other words to search by than the name. */
   q?: string
+}
+
+/** What `getLyrics` can be asked. */
+export interface GetLyricsQuery {
+  /** Look them up online if nothing is here yet. */
+  fetch?: boolean
+  /** With fetch: ask online again, even if it was asked before. */
+  again?: boolean
 }
 
 /** What `stopPlayback` can be asked. */
@@ -4535,6 +4659,24 @@ export const uploadOwnLogoVariant = (http: Http, logoId: string, variant: string
 
 /** Back to the drawn version. */
 export const removeOwnLogoVariant = (http: Http, logoId: string, variant: string, options?: Options): Promise<Logo> => http.json('DELETE', `/logos/${segment(logoId)}/own/${segment(variant)}`, undefined, options)
+
+/** A song's lyrics, with the caller's timing. */
+export const getLyrics = (http: Http, itemId: string, query?: GetLyricsQuery, options?: Options): Promise<Lyrics> => http.json('GET', `/music/lyrics/${segment(itemId)}${search(query)}`, undefined, options)
+
+/** Correct a song's lyrics for everyone. */
+export const saveLyrics = (http: Http, itemId: string, body: LyricsChoice, options?: Options): Promise<void> => http.none('PUT', `/music/lyrics/${segment(itemId)}`, body, options)
+
+/** Forget a song's correction, the answer found online and the timing learned for it. */
+export const forgetLyrics = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/music/lyrics/${segment(itemId)}`, undefined, options)
+
+/** Move a song's lyrics earlier or later, for yourself or, as an administrator, for everyone. */
+export const setLyricsOffset = (http: Http, itemId: string, body: LyricsOffset, options?: Options): Promise<void> => http.none('PUT', `/music/lyrics/${segment(itemId)}/offset`, body, options)
+
+/** Search the online lyrics sources, for choosing by hand. */
+export const searchLyrics = (http: Http, itemId: string, body: LyricsSearch, options?: Options): Promise<LyricsResults> => http.json('POST', `/music/lyrics/${segment(itemId)}/search`, body, options)
+
+/** Forget every answer found online. Corrections stay. */
+export const clearLyricsCache = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/music/lyrics-cache', undefined, options)
 
 /** Every installed module, with what it asks for and what was agreed to. */
 export const listModules = (http: Http, options?: Options): Promise<ModuleList> => http.json('GET', '/modules', undefined, options)

@@ -193,7 +193,18 @@ impl Server {
     }
 
     async fn start_opts(opts: Opts) -> Server {
-        let Opts { setup_from_home, fake, scanning, fetch, tools, idle, updater, diag: with_diag, offline_look, lyrics_sources } = opts;
+        let Opts {
+            setup_from_home,
+            fake,
+            scanning,
+            fetch,
+            tools,
+            idle,
+            updater,
+            diag: with_diag,
+            offline_look,
+            lyrics_sources,
+        } = opts;
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();

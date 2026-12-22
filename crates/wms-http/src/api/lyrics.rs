@@ -72,17 +72,10 @@ impl App {
             }
             _ => return Err(Problem::not_found()),
         }
-        let song = if song_id == id {
-            asked
-        } else {
-            self.library.item(viewer, song_id).await.map_err(library_problem)?
-        };
-        let side = self
-            .library
-            .music_side(viewer, song_id)
-            .await
-            .map_err(library_problem)?
-            .ok_or_else(Problem::not_found)?;
+        let song =
+            if song_id == id { asked } else { self.library.item(viewer, song_id).await.map_err(library_problem)? };
+        let side =
+            self.library.music_side(viewer, song_id).await.map_err(library_problem)?.ok_or_else(Problem::not_found)?;
         let file = self.library.media_files(viewer, song_id).await.map_err(library_problem)?.into_iter().next();
         let online_allowed = song.kind == lib::ItemKind::Track
             && self.library.is_music_library(song.library_id).await.map_err(library_problem)?;
@@ -222,8 +215,7 @@ impl LyricsApi for App {
         let lyrics = self.lyrics()?;
         let t = self.lyrics_target(&caller, &item_id).await?;
         let settings = self.lyrics_settings().await?;
-        let found =
-            lyrics.search(&t.song, &settings, body.q.as_deref().unwrap_or("")).await.map_err(lyrics_problem)?;
+        let found = lyrics.search(&t.song, &settings, body.q.as_deref().unwrap_or("")).await.map_err(lyrics_problem)?;
         Ok(api::LyricsResults { results: found.into_iter().map(result).collect() }.into())
     }
 }

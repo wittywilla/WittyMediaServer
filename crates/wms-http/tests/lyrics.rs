@@ -126,7 +126,10 @@ async fn the_settings_are_checked_and_the_key_is_never_shown() {
     let change = json!({"lyricsMirror": " http://192.168.1.20:3300 ", "lyricsMusixmatchKey": "sekrit-key",
                         "lyricsLrclib": false});
     let s = settings(&owner, change).await.unwrap();
-    assert_eq!((s.lyrics_mirror.as_str(), s.lyrics_musixmatch_key_set, s.lyrics_lrclib), ("http://192.168.1.20:3300", true, false));
+    assert_eq!(
+        (s.lyrics_mirror.as_str(), s.lyrics_musixmatch_key_set, s.lyrics_lrclib),
+        ("http://192.168.1.20:3300", true, false)
+    );
     assert!(!serde_json::to_string(&owner.get_settings().await.unwrap()).unwrap().contains("sekrit"));
     let s = settings(&owner, json!({"lyricsMusixmatchKey": "", "lyricsMirror": ""})).await.unwrap();
     assert!(!s.lyrics_musixmatch_key_set && s.lyrics_mirror.is_empty());
@@ -143,7 +146,8 @@ async fn an_admin_corrects_searches_and_forgets() {
 
     let found = owner.search_lyrics(&music.song, &LyricsSearch::default()).await.unwrap().results;
     assert_eq!((found[0].provider.as_str(), found[0].synced), ("lrclib", true));
-    let pick = LyricsChoice { provider: Some(found[0].provider.clone()), id: Some(found[0].id.clone()), ..Default::default() };
+    let pick =
+        LyricsChoice { provider: Some(found[0].provider.clone()), id: Some(found[0].id.clone()), ..Default::default() };
     owner.save_lyrics(&music.song, &pick).await.unwrap();
     let a = owner.get_lyrics(&music.song, &get(false)).await.unwrap();
     assert_eq!((a.source.as_str(), a.plain.as_str()), ("override", "from online"));
@@ -185,7 +189,10 @@ async fn who_may_do_what() {
     assert!(a.plain == "words" && !a.can_edit);
     // What a profile may not hear, it can't read the words of.
     assert_eq!(code(child.get_lyrics(&music.song, &get(false)).await), "not_found");
-    assert_eq!(code(child.set_lyrics_offset(&music.song, &LyricsOffset { offset_ms: Some(1), shared: None }).await), "not_found");
+    assert_eq!(
+        code(child.set_lyrics_offset(&music.song, &LyricsOffset { offset_ms: Some(1), shared: None }).await),
+        "not_found"
+    );
     assert_eq!(code(server.client().get_lyrics(&music.song, &get(false)).await), "signed_out");
     for refused in [
         adult.save_lyrics(&music.song, &choice("mine")).await,
@@ -217,7 +224,8 @@ async fn own_and_shared_offsets_and_a_videos_share() {
     assert_eq!(code(adult.set_lyrics_offset(&music.song, &move_to(Some(120_001), false)).await), "invalid");
 
     // The video tied to the song has its words, timed from where the song starts in it.
-    let tie = MusicTie { song_id: music.song.clone(), video_id: music.video.clone(), sync_ms: Some(5000), no_sync: None };
+    let tie =
+        MusicTie { song_id: music.song.clone(), video_id: music.video.clone(), sync_ms: Some(5000), no_sync: None };
     owner.tie_music(&tie).await.unwrap();
     let a = adult.get_lyrics(&music.video, &get(false)).await.unwrap();
     assert_eq!((a.plain.as_str(), a.song_id.as_deref()), ("line", Some(music.song.as_str())));

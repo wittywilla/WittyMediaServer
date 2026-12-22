@@ -109,7 +109,7 @@ components:
         atMs: { type: integer, format: int64, description: Milliseconds from the start of the song. }
         endMs: { type: integer, format: int64, description: When the next line starts. Left out for the last. }
         text: { type: string }
-        words: { type: array, items: { $ref: '#/components/schemas/LyricsWord' }, description: Word times, where the lyrics have them. }
+        words: { type: array, items: { $ref: '#/components/schemas/LyricsWord' }, description: 'Word times, where the lyrics have them.' }
     LyricsTiming:
       type: string
       description: >-
@@ -130,7 +130,7 @@ components:
         lines: { type: array, items: { $ref: '#/components/schemas/LyricsLine' } }
         plain: { type: string, description: The words alone. }
         instrumental: { type: boolean, description: There are no words to sing. }
-        offsetMs: { type: integer, format: int64, description: How much later to show each line, for this person. }
+        offsetMs: { type: integer, format: int64, description: 'How much later to show each line, for this person.' }
         timing: { $ref: '#/components/schemas/LyricsTiming' }
         timingMs: { type: integer, format: int64, description: 'When timing is set: where listening put the lines.' }
         online: { type: boolean, description: This server may look this song up. }

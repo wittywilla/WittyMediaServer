@@ -1043,6 +1043,36 @@ impl<T: Transport> Client<T> {
         self.send(Method::DELETE, path(&["logos", logo_id, "own", variant])?, None::<&()>).await
     }
 
+    /// A song's lyrics, with the caller's timing.
+    pub async fn get_lyrics(&self, item_id: &str, query: &GetLyricsQuery) -> Result<Lyrics, Error> {
+        self.send(Method::GET, with_query(path(&["music", "lyrics", item_id])?, query)?, None::<&()>).await
+    }
+
+    /// Correct a song's lyrics for everyone.
+    pub async fn save_lyrics(&self, item_id: &str, body: &LyricsChoice) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["music", "lyrics", item_id])?, Some(body)).await
+    }
+
+    /// Forget a song's correction, the answer found online and the timing learned for it.
+    pub async fn forget_lyrics(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["music", "lyrics", item_id])?, None::<&()>).await
+    }
+
+    /// Move a song's lyrics earlier or later, for yourself or, as an administrator, for everyone.
+    pub async fn set_lyrics_offset(&self, item_id: &str, body: &LyricsOffset) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["music", "lyrics", item_id, "offset"])?, Some(body)).await
+    }
+
+    /// Search the online lyrics sources, for choosing by hand.
+    pub async fn search_lyrics(&self, item_id: &str, body: &LyricsSearch) -> Result<LyricsResults, Error> {
+        self.send(Method::POST, path(&["music", "lyrics", item_id, "search"])?, Some(body)).await
+    }
+
+    /// Forget every answer found online. Corrections stay.
+    pub async fn clear_lyrics_cache(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["music", "lyrics-cache"])?, None::<&()>).await
+    }
+
     /// Every installed module, with what it asks for and what was agreed to.
     pub async fn list_modules(&self) -> Result<ModuleList, Error> {
         self.send(Method::GET, path(&["modules"])?, None::<&()>).await

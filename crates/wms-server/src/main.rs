@@ -402,6 +402,10 @@ async fn start(
     let kept_pace = kept.pace.clone();
     scan.give_busy(std::sync::Arc::new(move || pace.class() != wms_diag::pace::MachineClass::Roomy && pace.is_busy()));
     scan.give_notes(notify.notes().clone());
+    if let Some(m) = &modules {
+        let scans = std::sync::Arc::new(library_host::Scans(scan.scanner.clone()));
+        m.set_scans(scans).map_err(|e| std::io::Error::other(e.to_string()))?;
+    }
     let happens = library.events();
     // One place says where FFmpeg is, for what it plays and for converting.
     let find = module_host::locate(&config);

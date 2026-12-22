@@ -46,6 +46,7 @@ mod routes;
 mod said;
 mod scan;
 mod scan_files;
+mod scans;
 mod server_calls;
 mod setup_steps;
 mod stats;
@@ -108,6 +109,7 @@ pub use library_calls::{Catalogue, ItemsAsked, SortBy};
 pub use plays::{MOST_PLAYS, NowPlaying, Play};
 pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
 pub use scan_files::Folders;
+pub use scans::{ScanAsker, Scans};
 pub use server_calls::{Answer, Server, account};
 pub use setup_steps::DeclaredStep;
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, WORK, Watcher};
@@ -365,6 +367,8 @@ pub(crate) struct Inner {
     library: OnceLock<Arc<dyn Library>>,
     /// The library as modules list and change it, once the server gives it.
     catalogue: OnceLock<Arc<dyn Catalogue>>,
+    /// Its scans.
+    scans: OnceLock<Arc<dyn Scans>>,
     /// The libraries being removed by the module that holds them, which isn't told of it.
     removing: Mutex<HashMap<String, String>>,
     /// The server, once it gives itself.
@@ -597,6 +601,7 @@ impl Modules {
             me: me.clone(),
             library: OnceLock::new(),
             catalogue: OnceLock::new(),
+            scans: OnceLock::new(),
             removing: Mutex::default(),
             server: tokio::sync::SetOnce::new(),
             transcodes: Mutex::default(),

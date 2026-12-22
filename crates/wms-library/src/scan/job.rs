@@ -155,6 +155,8 @@ pub(crate) struct Handle {
     status: Mutex<Status>,
     /// Its line in the list of tasks, once it has one.
     task: OnceLock<wms_core::Progress>,
+    /// The number of that line.
+    number: OnceLock<i64>,
 }
 
 impl Handle {
@@ -206,6 +208,15 @@ impl std::fmt::Debug for Scanner {
     }
 }
 
+/// Who asked for a scan. Neither: the server itself.
+#[derive(Default)]
+struct Asker {
+    /// The account of the person who did.
+    by: Option<i64>,
+    /// The name of the module that did.
+    module: Option<String>,
+}
+
 fn core_error(e: wms_core::Error) -> Error {
     match e {
         wms_core::Error::NotFound => Error::NotFound,
@@ -232,19 +243,31 @@ impl Scanner {
     /// Starts a scan of a library in the background (LIB-001). The mode says how much is read again (LIB-002). A scan
     /// a restart cut short carries on instead of starting over, unless a full rescan is asked for over a changes one.
     pub async fn start(&self, library: i64, mode: ScanMode) -> Result<Started, Error> {
-        Ok(self.begin(library, mode, None, None).await?.0)
+        Ok(self.begin(library, mode, None, Asker::default()).await?.0)
     }
 
     /// As [`Scanner::start`], for a person: the task it runs as says that this account started it. Gives the number of
-    /// that task too, when a scan started.
+    /// that task too, when a scan started or was under way already.
     pub async fn start_by(&self, library: i64, mode: ScanMode, account: i64) -> Result<(Started, Option<i64>), Error> {
-        self.begin(library, mode, None, Some(account)).await
+        self.begin(library, mode, None, Asker { by: Some(account), module: None }).await
+    }
+
+    /// As [`Scanner::start_by`], for a module, by its name: its task says that the module asked, and for whom when it did
+    /// so for a person.
+    pub async fn start_for_module(
+        &self,
+        library: i64,
+        mode: ScanMode,
+        module: String,
+        person: Option<i64>,
+    ) -> Result<(Started, Option<i64>), Error> {
+        self.begin(library, mode, None, Asker { by: person, module: Some(module) }).await
     }
 
     /// Starts a changes scan kept to part of a library: what a watched folder said changed (LIB-008). It waits for the
     /// same one-at-a-time slot as every scan. A library a module scans is scanned whole, as the module reads it whole.
     pub async fn start_in(&self, library: i64, scope: Vec<Scope>) -> Result<Started, Error> {
-        Ok(self.begin(library, ScanMode::Changes, Some(scope), None).await?.0)
+        Ok(self.begin(library, ScanMode::Changes, Some(scope), Asker::default()).await?.0)
     }
 
     /// Which of these paths are as the library has them: a file with the size and the time it was last read with,
@@ -286,7 +309,7 @@ impl Scanner {
         library: i64,
         mode: ScanMode,
         scope: Option<Vec<Scope>>,
-        by: Option<i64>,
+        asker: Asker,
     ) -> Result<(Started, Option<i64>), Error> {
         let inner = &self.inner;
         let lib = inner.library.core.library_for_server(library).await.map_err(core_error)?;
@@ -313,11 +336,12 @@ impl Scanner {
                 files: 0,
             }),
             task: OnceLock::new(),
+            number: OnceLock::new(),
         });
         {
             let mut runs = lock(&inner.runs);
-            if runs.contains_key(&library) {
-                return Ok((Started::AlreadyRunning, None));
+            if let Some(going) = runs.get(&library) {
+                return Ok((Started::AlreadyRunning, going.number.get().copied()));
             }
             runs.insert(library, Arc::clone(&handle));
         }
@@ -340,17 +364,22 @@ impl Scanner {
             // after another ended never waits for that one's task to be put away.
             let full = run.mode == ScanMode::Full;
             let scope = scope.filter(|_| module.is_none());
-            let held = Arc::clone(&handle);
+            let (held, numbered) = (Arc::clone(&handle), Arc::clone(&handle));
+            let doing = if full { "Full rescan of" } else { "Scanning" };
+            let title = match &asker.module {
+                Some(module) => format!("{doing} {}, asked for by {module}", lib.name),
+                None => format!("{doing} {}", lib.name),
+            };
             let spec = TaskSpec {
                 key: Some(run.token.to_string()),
                 pauses: Some(Pauses::new(move |pause| held.hold(pause))),
                 admin_only: false,
                 // What a watched folder set off is over in a moment, and there may be hundreds a day.
                 quiet: scope.is_some(),
-                by,
+                by: asker.by,
                 library: Some((library, lib.name.clone())),
                 again: serde_json::to_string(&(library, full)).ok(),
-                ..TaskSpec::new("scan", format!("{} {}", if full { "Full rescan of" } else { "Scanning" }, lib.name))
+                ..TaskSpec::new("scan", title)
             };
             let mut runner = Runner::new(Arc::clone(&inner), handle, lib, kind, run);
             runner.scope = scope;
@@ -361,7 +390,10 @@ impl Scanner {
                 Box::pin(runner.go())
             };
             match inner.library.core.start_task(spec, work).await {
-                Ok(task) => Ok((Started::Started, Some(task.id))),
+                Ok(task) => {
+                    let _ = numbered.number.set(task.id);
+                    Ok((Started::Started, Some(task.id)))
+                }
                 Err(e) => {
                     lock(&inner.runs).remove(&library);
                     Err(core_error(e))

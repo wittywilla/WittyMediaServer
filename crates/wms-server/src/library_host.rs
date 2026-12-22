@@ -16,10 +16,10 @@ use jiff::Timestamp;
 use wms_core::{Core, LibraryDraft, LibraryKind, Limits};
 use wms_library::{Asked, Edit, Entry, ListsOf, Marks, Told, ToldSort, Watched};
 use wms_modules::{
-    Answer, Catalogue, Found, ItemsAsked, ModuleProblem, Person, Place, SortBy,
+    Answer, Catalogue, Found, ItemsAsked, ModuleProblem, Person, Place, ScanAsker, SortBy,
     host_api::{
         Item, ItemCollection, ItemDetail, ItemDetailSource, ItemFile, ItemMarkers, ItemPatch, ItemPictures, ItemShow,
-        ItemWatched, Library, LibraryEntry, MarkerFrom, MarkerSpan,
+        ItemWatched, Library, LibraryEntry, LibraryScan, MarkerFrom, MarkerSpan,
     },
 };
 
@@ -326,7 +326,8 @@ pub(crate) async fn item_counts(db: &wms_core::Db) -> Result<BTreeMap<i64, i64>,
     db.read(read).await.map_err(unread)
 }
 
-/// A library as modules are told of it. The server reads no `.nfo` files and says nothing of its scans yet.
+/// A library as modules are told of it. The server reads no `.nfo` files for them; the module host says whether it is
+/// being scanned.
 pub(crate) fn told_library(l: wms_core::Library, items: &BTreeMap<i64, i64>) -> Library {
     Library {
         id: l.id.to_string(),
@@ -539,6 +540,50 @@ impl Catalogue for Shelves {
             }
             Ok(ids.iter().map(i64::to_string).collect())
         })
+    }
+}
+
+/// The server's scans, for modules.
+pub struct Scans(pub wms_library::Scanner);
+
+impl wms_modules::Scans for Scans {
+    fn start(&self, library: i64, asker: ScanAsker) -> Answer<'_, i64> {
+        use wms_library::{ScanMode, Started};
+        Box::pin(async move {
+            let id = library.to_string();
+            let asked = self.0.start_for_module(library, ScanMode::Changes, asker.name, asker.person).await;
+            match asked.map_err(of("library", &id))? {
+                (Started::Started | Started::AlreadyRunning, Some(task)) => Ok(task),
+                (Started::ModuleOff { name, .. }, _) => Err(ModuleProblem::new(
+                    503,
+                    "WM5004",
+                    "The module is off",
+                    format!("{name} scans this library, and it is turned off"),
+                )),
+                (Started::NothingToScan, _) => {
+                    Err(ModuleProblem::mismatch("this kind of library has nothing in folders to scan"))
+                }
+                // Another scan of it is starting or ending this moment.
+                _ => Err(ModuleProblem::new(409, "WM4002", "It's there already", "the library is being scanned")
+                    .fix("Ask again in a little while.")),
+            }
+        })
+    }
+
+    fn now(&self, library: i64) -> LibraryScan {
+        let now = self.0.snapshot(library);
+        let count = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
+        LibraryScan {
+            running: now.running,
+            scan: now.scan,
+            done: count(now.done),
+            found: count(now.found),
+            started_at: now.started_at.and_then(time),
+        }
+    }
+
+    fn cancel(&self, library: i64) -> bool {
+        self.0.cancel(library)
     }
 }
 

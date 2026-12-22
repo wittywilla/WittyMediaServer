@@ -354,7 +354,7 @@ impl Inner {
     }
 
     /// Whether the calling module holds a library.
-    async fn check_holds(&self, c: &Call, library: &str) -> Result<(), Problem> {
+    pub(crate) async fn check_holds(&self, c: &Call, library: &str) -> Result<(), Problem> {
         match self.holder(library).await? {
             Some(m) if m == c.module => return Ok(()),
             Some(_) => return Err(not_held("library", library)),

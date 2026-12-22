@@ -463,10 +463,10 @@ impl Scanner {
         match status.progress.filter(|_| running) {
             Some(p) => ScanNow {
                 running: true,
+                total: p.counted(),
                 scan: Some(p.scan),
                 done: p.looked,
                 found: p.found,
-                total: p.counted(),
                 started_at: Some(p.started_at),
             },
             None => ScanNow::default(),

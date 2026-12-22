@@ -138,12 +138,12 @@ impl Inner {
             position: None,
             paused: false,
         };
-        self.begin(&server, now, &c.process, c.session, None).await?;
+        self.begin_play(&server, now, &c.process, c.session, None).await?;
         Ok(PlaySession { session: id })
     }
 
     /// Begins to count something a module plays for a person, once the server says they may.
-    pub(crate) async fn begin(
+    pub(crate) async fn begin_play(
         self: Arc<Self>,
         server: &Arc<dyn Server>,
         now: NowPlaying,

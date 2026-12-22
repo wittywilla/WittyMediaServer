@@ -456,7 +456,7 @@ impl Inner {
     }
 
     /// Does something with a play that is still there.
-    fn still<T>(&self, session: &str, f: impl FnOnce(&mut Kept) -> T) -> Result<T, Problem> {
+    fn still_there<T>(&self, session: &str, f: impl FnOnce(&mut Kept) -> T) -> Result<T, Problem> {
         self.plays().get_mut(session).map(f).ok_or_else(|| missing("session", session))
     }
 }
@@ -547,7 +547,7 @@ impl Modules {
         };
         // It is there before the module is asked, so what is on can be told at once.
         inner.make_room(module, id, came.session);
-        Arc::clone(inner).begin(&server, now, &main, came.session, Some(open)).await?;
+        Arc::clone(inner).begin_play(&server, now, &main, came.session, Some(open)).await?;
         let opened = async {
             let ask =
                 PlayOpen { item: what.item.clone(), key: what.key.clone(), session: session.clone(), at: at.or(left) };
@@ -591,7 +591,7 @@ impl Modules {
                 list.push(one);
             }
             // They may have signed out, or their time have run out, while the module thought.
-            inner.still(&session, |play| {
+            inner.still_there(&session, |play| {
                 play.starts(&p, what.item.clone(), what.key.clone());
                 if let Some(o) = &mut play.open {
                     (o.queue, o.place) = (queue, place);
@@ -632,7 +632,7 @@ impl Modules {
                 None => None,
             };
             let stream = inner.stream(&play.module, session, &person, &p, p.at.or(left))?;
-            inner.still(session, |play| play.goes_to(n, &p))?;
+            inner.still_there(session, |play| play.goes_to(n, &p))?;
             return Ok(Some(Action::stream(stream)));
         }
         // Past an end of the queue it is what the one there says.
@@ -672,7 +672,7 @@ impl Modules {
         let shown = if play.picture == play.playing.picture { p.picture.clone() } else { play.picture };
         let now = Playing { picture: shown.clone(), ..p.clone() };
         let stream = inner.stream(&play.module, session, &known, &now, play.position)?;
-        inner.still(session, |play| {
+        inner.still_there(session, |play| {
             play.now.picture = shown;
             if let Some(o) = &mut play.open {
                 (o.playing, o.seen) = (p, Instant::now());
@@ -697,7 +697,7 @@ impl Modules {
             sayable(&m, now.title.as_deref(), now.subtitle.as_deref(), now.picture.as_deref()).map_err(unplayable)?;
             said = Some(now);
         }
-        let news = inner.still(session, |kept| {
+        let news = inner.still_there(session, |kept| {
             // Something else of the queue may have begun meanwhile: that wasn't asked about.
             if kept.open.as_ref().is_some_and(|o| o.place == play.place)
                 && let Some(now) = said
@@ -735,7 +735,7 @@ impl Modules {
         }
         let inner = &self.0;
         let play = inner.theirs(session, person).await?;
-        let (module, item, key, keeps) = inner.still(session, |kept| {
+        let (module, item, key, keeps) = inner.still_there(session, |kept| {
             if let Some(n) = r.place.filter(|n| *n != play.place) {
                 let next = kept.open.as_ref().and_then(|o| o.queue.get(n)).cloned();
                 let next = next.ok_or_else(|| Problem::mismatch("place is one of the queue"))?;

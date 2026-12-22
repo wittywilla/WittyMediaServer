@@ -1109,14 +1109,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db = wms_db::Db::open(dir.path()).unwrap();
         let m = crate::Modules::open(db, dir.path(), "0.10.0-alpha").await.unwrap();
-        let call = || Call {
-            claims: witty_hostkit::token::Claims {
+        let call = || {
+            let claims = witty_hostkit::token::Claims {
                 module: "tv".into(),
                 process: "main".into(),
                 person: None,
                 capabilities: vec!["transcode".into()],
-            },
-            session: None,
+            };
+            Call::of(claims, crate::Came::default())
         };
         let own = |input: &str| TranscodeRequest {
             input: Some(input.into()),

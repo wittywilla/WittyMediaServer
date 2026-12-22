@@ -223,8 +223,6 @@ impl HostApi for Api {
             module: c.module,
             process: c.process,
             capabilities: c.capabilities,
-            // Nothing is named here before it works.
-            can: Vec::new(),
         })
     }
 

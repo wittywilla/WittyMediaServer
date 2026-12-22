@@ -15191,6 +15191,229 @@
         }
       }
     },
+    "/module-plays": {
+      "post": {
+        "operationId": "openModulePlay",
+        "tags": [
+          "module-plays"
+        ],
+        "summary": "Play something of a module's in the app's own player.",
+        "description": "For a play action that names a module and a key, with its params as they are; and for an item of a kind that a player of a module's opens (open in listViews), with the item. The answer is a play action of a stream, as WittyScreens has it: its addresses carry their own ticket, and are good for ttl seconds. Its session is the playback's id: tell how far it is every 10 seconds, when it is paused or goes on, and before it is stopped with stopPlayback. 404 when this person may not see it, 403 when their time is up or that kind is off for them, 501 when no player of the module's opens it, and 502 WM4058 when the player can't play what the module gives.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModulePlay"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The play action.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/renew": {
+      "post": {
+        "operationId": "renewModulePlay",
+        "tags": [
+          "module-plays"
+        ],
+        "summary": "Fresh addresses for what a module plays. Ask 60 seconds before ttl runs out.",
+        "description": "A Stream, as WittyScreens has it. Whether the person may still play it is asked again: 404 when they may not, or when it is over. What is being read isn't cut when an address runs out.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stream.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/now": {
+      "get": {
+        "operationId": "getModulePlayNow",
+        "tags": [
+          "module-plays"
+        ],
+        "summary": "What is on now, such as a station's song. Ask every 15 seconds while it plays, when the stream says nowPlaying.",
+        "description": "title, subtitle and picture, each left out when it stayed as it was. An empty subtitle says that there is none any more, and an empty picture the same.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What changed, or 204 without a body when nothing changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/next": {
+      "post": {
+        "operationId": "nextModulePlay",
+        "tags": [
+          "module-plays"
+        ],
+        "summary": "Go on with what comes next.",
+        "description": "A play action as openModulePlay answers it. In a queue its session stays the same; past the end it is another one, and the one before is over.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The play action, or 204 without a body when nothing comes next.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/previous": {
+      "post": {
+        "operationId": "previousModulePlay",
+        "tags": [
+          "module-plays"
+        ],
+        "summary": "Go back to what came before, as nextModulePlay goes on.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The play action, or 204 without a body when nothing came before.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/progress": {
+      "put": {
+        "operationId": "saveModulePlayProgress",
+        "tags": [
+          "module-plays"
+        ],
+        "summary": "How far the player is. Send it every 10 seconds, when it is paused or goes on, and when stopping.",
+        "description": "Send it for every stream of a module's: with keep it is where the person begins the next time, and without it the server knows that it still plays. 404 when it is over, 403 when that is because their screen time is up: the player stops then.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModulePlayProgress"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Taken."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/setup/module-steps/{moduleId}/{stepId}/run": {
       "post": {
         "operationId": "runModuleStep",
@@ -25179,6 +25402,12 @@
             "type": "string",
             "format": "date-time",
             "description": "With too_many_tries: when to try again. Retry-After says the same in seconds."
+          },
+          "retryAfter": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "description": "How many seconds to wait before trying again, when waiting helps. Retry-After says the same."
           }
         }
       },
@@ -41019,6 +41248,61 @@
           }
         }
       },
+      "ModulePlay": {
+        "type": "object",
+        "description": "Exactly one of item and key.",
+        "required": [
+          "module"
+        ],
+        "properties": {
+          "module": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "item": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The module's own name of it, such as station/7."
+          },
+          "at": {
+            "type": "number",
+            "description": "Seconds in to begin at, 0 or more. Left out, where the person stopped."
+          }
+        }
+      },
+      "ModulePlayProgress": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "position"
+        ],
+        "properties": {
+          "position": {
+            "type": "number",
+            "description": "Seconds in, 0 or more."
+          },
+          "watched": {
+            "type": "boolean",
+            "description": "Whether it was played to the end, when that is known."
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "place": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Which of the queue plays now, from 0, when the player went on by itself."
+          }
+        }
+      },
       "ModuleStepRan": {
         "type": "object",
         "properties": {
@@ -41239,14 +41523,19 @@
       },
       "ViewPlayer": {
         "type": "object",
-        "description": "From extends.players: Play of an item of one of these kinds opens the view with params {item}.",
+        "description": "From extends.players: Play of an item of one of these kinds opens the view with params {item}, or with open is asked for with openModulePlay.",
         "required": [
           "view",
           "mediaKinds"
         ],
         "properties": {
           "view": {
-            "type": "string"
+            "type": "string",
+            "description": "Empty for a player that has no view."
+          },
+          "open": {
+            "type": "boolean",
+            "description": "The app's own player plays what openModulePlay answers."
           },
           "mediaKinds": {
             "type": "array",
@@ -41319,6 +41608,7 @@
           "module",
           "name",
           "api",
+          "can",
           "views",
           "players",
           "readers",
@@ -41335,6 +41625,13 @@
           "api": {
             "type": "string",
             "description": "The bridge version its views speak, for hello."
+          },
+          "can": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the server can do, for hello: people when there is more than one person. The app adds what it can do itself, such as cast and share."
           },
           "views": {
             "type": "array",

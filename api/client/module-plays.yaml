@@ -62,11 +62,10 @@ paths:
         - { name: playbackId, in: path, required: true, schema: { type: string } }
       responses:
         '200':
-          description: What changed.
+          description: What changed, or 204 without a body when nothing changed.
           content:
             application/json:
               schema: { type: object }
-        '204': { description: Nothing changed. }
         default: { $ref: '#/components/responses/Problem' }
   /playbacks/{playbackId}/next:
     post:
@@ -82,11 +81,10 @@ paths:
         - { name: playbackId, in: path, required: true, schema: { type: string } }
       responses:
         '200':
-          description: The play action.
+          description: The play action, or 204 without a body when nothing comes next.
           content:
             application/json:
               schema: { type: object }
-        '204': { description: Nothing comes next. }
         default: { $ref: '#/components/responses/Problem' }
   /playbacks/{playbackId}/previous:
     post:
@@ -99,11 +97,10 @@ paths:
         - { name: playbackId, in: path, required: true, schema: { type: string } }
       responses:
         '200':
-          description: The play action.
+          description: The play action, or 204 without a body when nothing came before.
           content:
             application/json:
               schema: { type: object }
-        '204': { description: Nothing came before. }
         default: { $ref: '#/components/responses/Problem' }
   /playbacks/{playbackId}/progress:
     put:
@@ -135,13 +132,13 @@ components:
         module: { type: string, minLength: 1, maxLength: 64 }
         item: { type: string, minLength: 1, maxLength: 200 }
         key: { type: string, minLength: 1, maxLength: 200, description: 'The module''s own name of it, such as station/7.' }
-        at: { type: number, minimum: 0, description: 'Seconds in to begin at. Left out, where the person stopped.' }
+        at: { type: number, description: 'Seconds in to begin at, 0 or more. Left out, where the person stopped.' }
     ModulePlayProgress:
       type: object
       additionalProperties: false
       required: [position]
       properties:
-        position: { type: number, minimum: 0, description: Seconds in. }
+        position: { type: number, description: 'Seconds in, 0 or more.' }
         watched: { type: boolean, description: 'Whether it was played to the end, when that is known.' }
         paused: { type: boolean }
         place: { type: integer, format: int32, minimum: 0, description: 'Which of the queue plays now, from 0, when the player went on by itself.' }

@@ -1625,8 +1625,6 @@ fn asked(
         away: came.away,
         reached: came.reached.clone(),
         sign_in: person.as_ref().and(came.session).map(|s| format!("signin-{s}")),
-        // Left out while the server doesn't work it out.
-        reached: None,
     };
     let token = person.map(|p| {
         let mut capabilities = granted(&m.manifest, process, &m.grants);

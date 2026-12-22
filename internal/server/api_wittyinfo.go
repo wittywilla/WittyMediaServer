@@ -74,7 +74,7 @@ func (s *Server) infoTarget(w http.ResponseWriter, r *http.Request) (library.Inf
 			writeErr(w, 404, "not found")
 			return library.InfoTarget{}, nil, false
 		}
-		if it.Kind != "video" && !library.IsDiscKind(it.Kind) && !library.IsSong(it) {
+		if it.Kind != "video" && !library.IsSong(it) {
 			writeErr(w, 400, "a .wittyinfo is for films and episodes, and a .wittyaudio for songs")
 			return library.InfoTarget{}, nil, false
 		}
@@ -674,7 +674,7 @@ func fillInfo(infos library.ItemInfos, out *playbackResponse) {
 type viewerLangKey struct{}
 
 // viewerLanguage is the language the person asking reads: ?lang=, else what their browser or
-// app says it reads (Accept-Language), else the app's language, else the disc menus'.
+// app says it reads (Accept-Language), else the app's language.
 func (s *Server) viewerLanguage(r *http.Request) string {
 	if v := r.URL.Query().Get("lang"); langtag.Valid(v) {
 		return v
@@ -685,10 +685,7 @@ func (s *Server) viewerLanguage(r *http.Request) string {
 			return tag
 		}
 	}
-	if v := s.DB.GetSetting(r.Context(), "uiLanguage", ""); v != "" {
-		return v
-	}
-	return s.DB.GetSetting(r.Context(), "menuLanguage", "")
+	return s.DB.GetSetting(r.Context(), "uiLanguage", "")
 }
 
 // withViewerLanguage is the request's context, carrying the viewer's language for what

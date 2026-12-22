@@ -159,8 +159,9 @@ fn confirm(word: &str) -> bool {
 }
 
 impl Backup {
-    /// Does it and returns the exit code: 0 worked, 1 didn't, 2 can't be used as asked.
-    pub fn run(self, f: &Folders, server_version: &str) -> i32 {
+    /// Does it and returns the exit code: 0 worked, 1 didn't, 2 can't be used as asked. `areas` are the areas of the
+    /// database this server knows, which a restore builds the new database from.
+    pub fn run(self, f: &Folders, server_version: &str, areas: &[wms_db::Area]) -> i32 {
         match self {
             Backup::Create { output, parts, password } => {
                 let parts: Vec<String> =
@@ -230,7 +231,7 @@ impl Backup {
                 }
                 0
             }
-            Backup::Inspect { file, password } => match open(f, &file, &password) {
+            Backup::Inspect { file, password } => match open(f, &file, &password, areas) {
                 Ok(inn) => {
                     println!("Every file checked out.");
                     describe(&inn);
@@ -239,7 +240,7 @@ impl Backup {
                 Err(code) => code,
             },
             Backup::Restore { file, parts, yes, password } => {
-                let inn = match open(f, &file, &password) {
+                let inn = match open(f, &file, &password, areas) {
                     Ok(inn) => inn,
                     Err(code) => return code,
                 };
@@ -295,9 +296,9 @@ fn date(at: i64) -> String {
     t.strftime("%Y-%m-%d %H:%M UTC").to_string()
 }
 
-fn open(f: &Folders, file: &Path, password: &PasswordArgs) -> Result<crate::Inspection, i32> {
+fn open(f: &Folders, file: &Path, password: &PasswordArgs, areas: &[wms_db::Area]) -> Result<crate::Inspection, i32> {
     let password = password.get("Password of this backup: ").map_err(|e| fail(e).max(2))?;
-    inspect(file, password.as_deref(), f, &progress()).map_err(fail)
+    inspect(file, password.as_deref(), f, areas, &progress()).map_err(fail)
 }
 
 fn describe(i: &crate::Inspection) {

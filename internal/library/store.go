@@ -7,7 +7,6 @@ package library
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"math"
 	"path/filepath"
@@ -50,7 +49,7 @@ const CommercialsType = "commercials"
 type Item struct {
 	ID            int64    `json:"id"`
 	LibraryID     int64    `json:"libraryId"`
-	Kind          string   `json:"kind"` // video | dvd-iso | dvd-folder | audio
+	Kind          string   `json:"kind"` // video | audio
 	Path          string   `json:"path"`
 	Title         string   `json:"title"`
 	SortTitle     string   `json:"sortTitle"`
@@ -69,20 +68,19 @@ type Item struct {
 	// AudioDirect: sound files a browser plays as they are. Reader: books, which
 	// reader opens it (epub, cbz or pdf), "" when none does. Both are worked out here,
 	// from the registry, so no client keeps a list of its own.
-	AudioDirect bool      `json:"audioDirect,omitempty"`
-	Reader      string    `json:"reader,omitempty"`
-	Width       int       `json:"width"`
-	Height      int       `json:"height"`
-	AudioLangs  []string  `json:"audioLangs"`
-	SubLangs    []string  `json:"subLangs"`
-	Disc        *DiscInfo `json:"disc,omitempty"`
-	Provider    string    `json:"provider"`
-	ProviderID  string    `json:"providerId"`
-	SizeBytes   int64     `json:"sizeBytes"`
-	MTime       int64     `json:"mtime"`
-	AddedAt     int64     `json:"addedAt"`
-	UpdatedAt   int64     `json:"updatedAt"`
-	Missing     bool      `json:"missing"`
+	AudioDirect bool     `json:"audioDirect,omitempty"`
+	Reader      string   `json:"reader,omitempty"`
+	Width       int      `json:"width"`
+	Height      int      `json:"height"`
+	AudioLangs  []string `json:"audioLangs"`
+	SubLangs    []string `json:"subLangs"`
+	Provider    string   `json:"provider"`
+	ProviderID  string   `json:"providerId"`
+	SizeBytes   int64    `json:"sizeBytes"`
+	MTime       int64    `json:"mtime"`
+	AddedAt     int64    `json:"addedAt"`
+	UpdatedAt   int64    `json:"updatedAt"`
+	Missing     bool     `json:"missing"`
 
 	// DiscSource: a video copied from a disc, "dvd" or "bluray", worked out from its name and
 	// type. Players give it that disc's remote, with no menus (docs/DVD.md, "The remote").
@@ -96,14 +94,6 @@ type Item struct {
 	EpisodeEnd *int   `json:"episodeEnd,omitempty"` // multi-episode files (S02E15-E16)
 	Aired      string `json:"aired,omitempty"`
 	NextID     *int64 `json:"nextId,omitempty"` // next episode, filled by the item endpoint
-	// Per-item viewer preferences (set from the item's settings, never by scans):
-	PlayMode string `json:"playMode"` // DVDs: menu | title | "" (server default)
-	InsertFX string `json:"insertFx"` // DVDs: on | off | "" (server default)
-	// StartMode and InsertEffect are what those settings come to with the
-	// server's defaults applied: menu | title, and whether the insert effect
-	// plays. Filled for discs by the item endpoints.
-	StartMode    string `json:"startMode,omitempty"`
-	InsertEffect *bool  `json:"insertEffect,omitempty"`
 	// Intro range for "Skip intro" (seconds); the item endpoint falls back to
 	// the show's range.
 	IntroStart *float64 `json:"introStart,omitempty"`
@@ -124,9 +114,6 @@ type Item struct {
 	Titles *ItemTitles `json:"titles,omitempty"`
 	// Internet radio: filled by the radio routes.
 	Radio *RadioMeta `json:"radio,omitempty"`
-	// CD images: a track of a disc says which disc it is (kind audio, in a music
-	// library). The disc itself is kind cd-image.
-	CDDisc *int64 `json:"cdDisc,omitempty"`
 	// Filled per user:
 	Progress *Progress `json:"progress,omitempty"`
 	// What a scan found beyond the row itself, kept by upsertItem and recordScan.
@@ -139,57 +126,10 @@ type Item struct {
 	credits     pendingCredits       // people each source named, for the sources read this time
 }
 
-// DiscInfo is the cached summary of a DVD.
-type DiscInfo struct {
-	Label     string      `json:"label"`
-	Format    string      `json:"format"`
-	HasMenus  bool        `json:"hasMenus"`
-	MainTitle int         `json:"mainTitle"`
-	Titles    []DiscTitle `json:"titles"`
-	Scrambled bool        `json:"scrambled"`
-	// Content: what the disc holds, "movie" or "tv". Worked out from the
-	// library and the disc's name unless someone chose it (ContentManual).
-	Content       string `json:"content,omitempty"`
-	ContentManual bool   `json:"contentManual,omitempty"`
-	// CD: an audio CD image's own facts (kind cd-image), left out of lists.
-	CD *CDInfo `json:"cd,omitempty"`
-	// Rank is what the disc's engine made of it: which title is the film, why, and what
-	// else there is to choose. nil for a disc scanned with an engine from before rankings.
-	Rank *DiscRank `json:"rank,omitempty"`
-	// Chosen is the title someone chose as the film instead. MainTitle is then that title.
-	Chosen *DiscChoice `json:"chosen,omitempty"`
-}
-
-// IsDiscKind: a DVD or Blu-ray image or folder.
-func IsDiscKind(kind string) bool {
-	return strings.HasPrefix(kind, "dvd-") || strings.HasPrefix(kind, "bluray-")
-}
-
-// GuessDiscContent: a disc in a TV library, or named like part of a series,
-// holds TV episodes; anything else is taken to be a film.
-func GuessDiscContent(libType, title, label string) string {
-	if libType == "shows" || libType == "anime" || LooksLikeTVDisc(title) || LooksLikeTVDisc(label) {
-		return "tv"
-	}
-	return "movie"
-}
-
-type DiscTitle struct {
-	Number      int       `json:"number"`
-	DurationSec float64   `json:"durationSec"`
-	Chapters    []float64 `json:"chapters"`
-	Angles      int       `json:"angles"`
-	Audio       []string  `json:"audio"`
-	Subtitles   []string  `json:"subtitles"`
-	Wide        bool      `json:"wide"`
-	Standard    string    `json:"standard"`
-}
-
 type Progress struct {
 	PositionSec float64 `json:"positionSec"`
 	DurationSec float64 `json:"durationSec"`
 	Watched     bool    `json:"watched"`
-	DiscTitle   *int    `json:"discTitle,omitempty"`
 	UpdatedAt   int64   `json:"updatedAt"`
 	// ResumeSec is where to pick up again, 0 to start over: the rule for
 	// "Resume" that every client shares (see resumePoint).
@@ -197,10 +137,9 @@ type Progress struct {
 }
 
 // resumePoint: anything watched for less than a minute starts over, as does
-// anything finished; books keep any position (they count pages or chapters), and
-// so does a CD, whose place may be early in a track that is still playing.
+// anything finished; books keep any position (they count pages or chapters).
 func resumePoint(kind string, p *Progress) float64 {
-	if p.Watched || p.PositionSec <= 0 || (kind != "book" && kind != CDKind && p.PositionSec <= 60) {
+	if p.Watched || p.PositionSec <= 0 || (kind != "book" && p.PositionSec <= 60) {
 		return 0
 	}
 	return p.PositionSec
@@ -407,13 +346,11 @@ func (s *Store) setScanning(ctx context.Context, id int64, on bool) {
 
 const itemCols = `i.id, i.library_id, i.kind, i.path, i.title, i.sort_title, i.year, i.overview, i.tagline, i.genres, i.rating,
 	i.content_rating, i.studio, i.runtime_sec, i.poster, i.backdrop, i.container, i.video_codec, i.width, i.height,
-	i.audio_langs, i.sub_langs, i.disc_json, i.provider, i.provider_id, i.size_bytes, i.mtime, i.added_at, i.updated_at, i.missing,
+	i.audio_langs, i.sub_langs, i.provider, i.provider_id, i.size_bytes, i.mtime, i.added_at, i.updated_at, i.missing,
 	i.show_id, (SELECT s.title FROM shows s WHERE s.id = i.show_id), i.season, i.episode, i.episode_end, i.aired,
-	IFNULL(i.play_mode, ''), IFNULL(i.insert_fx, ''), i.intro_start, i.intro_end,
-	IFNULL(i.artist, ''), IFNULL(i.album, ''), IFNULL(i.album_artist, ''), i.track, i.disc_no, IFNULL(i.reading, ''), IFNULL(i.console, ''), i.cd_disc,
+	i.intro_start, i.intro_end,
+	IFNULL(i.artist, ''), IFNULL(i.album, ''), IFNULL(i.album_artist, ''), i.track, i.disc_no, IFNULL(i.reading, ''), IFNULL(i.console, ''),
 	IFNULL(i.alt_titles, '')`
-
-var itemColsBrief = strings.Replace(itemCols, "i.disc_json", "CASE WHEN json_valid(i.disc_json) THEN json_remove(i.disc_json, '$.titles', '$.cd') END", 1)
 
 func scanItem(sc interface{ Scan(...any) error }) (*Item, error) {
 	return new(itemScanner).scan(sc)
@@ -426,10 +363,10 @@ type itemScanner struct {
 	it Item
 	// The nullable columns, by type.
 	overview, tagline, genres, contentRating, studio, poster, backdrop sql.NullString
-	container, vcodec, audio, subs, discJSON, provider, providerID     sql.NullString
+	container, vcodec, audio, subs, provider, providerID               sql.NullString
 	showTitle, aired                                                   sql.NullString
 	year, width, height, size, mtime                                   sql.NullInt64
-	showID, season, episode, episodeEnd, track, discNo, cdDisc         sql.NullInt64
+	showID, season, episode, episodeEnd, track, discNo                 sql.NullInt64
 	rating, runtime, introStart, introEnd                              sql.NullFloat64
 	missing                                                            int
 	altTitles                                                          string
@@ -441,9 +378,9 @@ func (x *itemScanner) scan(sc interface{ Scan(...any) error }) (*Item, error) {
 		it := &x.it
 		x.args = []any{&it.ID, &it.LibraryID, &it.Kind, &it.Path, &it.Title, &it.SortTitle, &x.year, &x.overview, &x.tagline, &x.genres, &x.rating,
 			&x.contentRating, &x.studio, &x.runtime, &x.poster, &x.backdrop, &x.container, &x.vcodec, &x.width, &x.height,
-			&x.audio, &x.subs, &x.discJSON, &x.provider, &x.providerID, &x.size, &x.mtime, &it.AddedAt, &it.UpdatedAt, &x.missing,
-			&x.showID, &x.showTitle, &x.season, &x.episode, &x.episodeEnd, &x.aired, &it.PlayMode, &it.InsertFX, &x.introStart, &x.introEnd,
-			&it.Artist, &it.Album, &it.AlbumArtist, &x.track, &x.discNo, &it.Reading, &it.Console, &x.cdDisc, &x.altTitles}
+			&x.audio, &x.subs, &x.provider, &x.providerID, &x.size, &x.mtime, &it.AddedAt, &it.UpdatedAt, &x.missing,
+			&x.showID, &x.showTitle, &x.season, &x.episode, &x.episodeEnd, &x.aired, &x.introStart, &x.introEnd,
+			&it.Artist, &it.Album, &it.AlbumArtist, &x.track, &x.discNo, &it.Reading, &it.Console, &x.altTitles}
 	}
 	x.it = Item{} // the holders keep their addresses; what a row before left is gone
 	if err := sc.Scan(x.args...); err != nil {
@@ -452,9 +389,6 @@ func (x *itemScanner) scan(sc interface{ Scan(...any) error }) (*Item, error) {
 	it := new(Item)
 	*it = x.it
 	it.Titles = readItemTitles(x.altTitles, it.Title)
-	if x.cdDisc.Valid {
-		it.CDDisc = ptrTo(x.cdDisc.Int64)
-	}
 	if x.introStart.Valid && x.introEnd.Valid {
 		it.IntroStart, it.IntroEnd = ptrTo(x.introStart.Float64), ptrTo(x.introEnd.Float64)
 	}
@@ -489,15 +423,6 @@ func (x *itemScanner) scan(sc interface{ Scan(...any) error }) (*Item, error) {
 	it.Genres = splitList(x.genres.String)
 	it.AudioLangs = splitList(x.audio.String)
 	it.SubLangs = splitList(x.subs.String)
-	if x.discJSON.Valid && x.discJSON.String != "" {
-		var d DiscInfo
-		if json.Unmarshal([]byte(x.discJSON.String), &d) == nil {
-			if d.Titles == nil { // left out of lists (ItemQuery.Brief); apps decode this as a list
-				d.Titles = []DiscTitle{}
-			}
-			it.Disc = &d
-		}
-	}
 	return it, nil
 }
 
@@ -541,10 +466,8 @@ type ItemQuery struct {
 	Limit     int
 	Offset    int
 	Genre     string
-	Kind      string // an item kind, or "disc" for every DVD and Blu-ray
-	// DiscContent: "movie" or "tv", discs holding films or TV episodes.
-	DiscContent string
-	ShowID      int64
+	Kind      string // an item kind
+	ShowID    int64
 	// NoEpisodes leaves TV episodes out (home hero, movie views).
 	NoEpisodes bool
 	// Access limits the result to what a Kids/Guest profile may see.
@@ -553,9 +476,6 @@ type ItemQuery struct {
 	IDs []int64
 	// NoTotal skips counting all matches, for callers that only want the list.
 	NoTotal bool
-	// Brief leaves a disc's list of titles and chapters out: only its own page
-	// reads them, and they can be most of what a list of discs weighs.
-	Brief bool
 	// Watchable: movies, videos and discs only (no music, books or podcasts).
 	Watchable bool
 	// NoGallery leaves out photo, vertical video and creator libraries, which
@@ -656,15 +576,9 @@ func (s *Store) Items(ctx context.Context, q ItemQuery) ([]*Item, int, error) {
 		where = append(where, "('|' || IFNULL(i.genres,'') || '|') LIKE ?")
 		args = append(args, "%|"+q.Genre+"|%")
 	}
-	if q.Kind == "disc" {
-		where = append(where, "i.kind IN ('dvd-iso', 'dvd-folder', 'bluray-iso', 'bluray-folder', '"+CDKind+"')")
-	} else if q.Kind != "" {
+	if q.Kind != "" {
 		where = append(where, "i.kind = ?")
 		args = append(args, q.Kind)
-	}
-	if q.DiscContent != "" {
-		where = append(where, "json_extract(i.disc_json, '$.content') = ?")
-		args = append(args, q.DiscContent)
 	}
 	switch q.Reading {
 	case "reading":
@@ -685,7 +599,7 @@ func (s *Store) Items(ctx context.Context, q ItemQuery) ([]*Item, int, error) {
 		}
 	}
 	if q.Watchable {
-		where = append(where, "i.kind IN ('video', 'dvd-iso', 'dvd-folder', 'bluray-iso', 'bluray-folder')")
+		where = append(where, "i.kind = 'video'")
 	}
 	if q.Watchable || q.NoGallery {
 		where = append(where, "i.library_id NOT IN (SELECT id FROM libraries WHERE type IN ('photos', 'shorts', 'channels', 'musicvideos', 'radio'))")
@@ -796,11 +710,7 @@ func (s *Store) Items(ctx context.Context, q ItemQuery) ([]*Item, int, error) {
 	if limit <= 0 {
 		limit = 10000
 	}
-	cols := itemCols
-	if q.Brief {
-		cols = itemColsBrief
-	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+cols+` FROM items i WHERE `+w+` ORDER BY `+order+` LIMIT ? OFFSET ?`, append(append(args, rankArgs...), limit, q.Offset)...)
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+itemCols+` FROM items i WHERE `+w+` ORDER BY `+order+` LIMIT ? OFFSET ?`, append(append(args, rankArgs...), limit, q.Offset)...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -854,24 +764,18 @@ func (s *Store) upsertItem(ctx context.Context, it *Item) error {
 	// Every source of information about an item comes through here.
 	it.Rating, it.IntroStart, it.IntroEnd = finitePtr(it.Rating), finitePtr(it.IntroStart), finitePtr(it.IntroEnd)
 	it.RuntimeSec = finite(it.RuntimeSec)
-	var discJSON *string
-	if it.Disc != nil {
-		b, _ := json.Marshal(it.Disc)
-		str := string(b)
-		discJSON = &str
-	}
 	now := db.Now()
 	if it.ID == 0 {
 		res, err := s.DB.ExecContext(ctx, `INSERT INTO items(library_id, kind, path, title, sort_title, year, overview, tagline, genres, rating,
-			content_rating, studio, runtime_sec, poster, backdrop, container, video_codec, width, height, audio_langs, sub_langs, disc_json,
+			content_rating, studio, runtime_sec, poster, backdrop, container, video_codec, width, height, audio_langs, sub_langs,
 			provider, provider_id, size_bytes, mtime, added_at, updated_at, missing, show_id, season, episode, episode_end, aired, intro_start, intro_end, min_age,
-			artist, album, album_artist, track, disc_no, reading, console, cd_disc)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			artist, album, album_artist, track, disc_no, reading, console)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			it.LibraryID, it.Kind, it.Path, it.Title, it.SortTitle, it.Year, it.Overview, it.Tagline, joinList(it.Genres), it.Rating,
 			it.ContentRating, it.Studio, it.RuntimeSec, it.Poster, it.Backdrop, it.Container, it.VideoCodec, it.Width, it.Height,
-			joinList(it.AudioLangs), joinList(it.SubLangs), discJSON, it.Provider, it.ProviderID, it.SizeBytes, it.MTime, now, now,
+			joinList(it.AudioLangs), joinList(it.SubLangs), it.Provider, it.ProviderID, it.SizeBytes, it.MTime, now, now,
 			it.ShowID, it.Season, it.Episode, it.EpisodeEnd, it.Aired, it.IntroStart, it.IntroEnd, AgeFor(it.ContentRating),
-			it.Artist, it.Album, it.AlbumArtist, it.Track, it.DiscNo, it.Reading, it.Console, it.CDDisc)
+			it.Artist, it.Album, it.AlbumArtist, it.Track, it.DiscNo, it.Reading, it.Console)
 		if err != nil {
 			return err
 		}
@@ -887,14 +791,14 @@ func (s *Store) upsertItem(ctx context.Context, it *Item) error {
 	}
 	_, err := s.DB.ExecContext(ctx, `UPDATE items SET kind=?, title=?, sort_title=?, year=?, overview=?, tagline=?, genres=?, rating=?,
 		content_rating=?, studio=?, runtime_sec=?, poster=?, backdrop=?, container=?, video_codec=?, width=?, height=?, audio_langs=?, sub_langs=?,
-		disc_json=?, provider=?, provider_id=?, size_bytes=?, mtime=?, updated_at=?, missing=0,
+		provider=?, provider_id=?, size_bytes=?, mtime=?, updated_at=?, missing=0,
 		show_id=?, season=?, episode=?, episode_end=?, aired=?, intro_start=?, intro_end=?, min_age=?,
-		artist=?, album=?, album_artist=?, track=?, disc_no=?, reading=?, console=?, cd_disc=? WHERE id=?`,
+		artist=?, album=?, album_artist=?, track=?, disc_no=?, reading=?, console=? WHERE id=?`,
 		it.Kind, it.Title, it.SortTitle, it.Year, it.Overview, it.Tagline, joinList(it.Genres), it.Rating,
 		it.ContentRating, it.Studio, it.RuntimeSec, it.Poster, it.Backdrop, it.Container, it.VideoCodec, it.Width, it.Height,
-		joinList(it.AudioLangs), joinList(it.SubLangs), discJSON, it.Provider, it.ProviderID, it.SizeBytes, it.MTime, now,
+		joinList(it.AudioLangs), joinList(it.SubLangs), it.Provider, it.ProviderID, it.SizeBytes, it.MTime, now,
 		it.ShowID, it.Season, it.Episode, it.EpisodeEnd, it.Aired, it.IntroStart, it.IntroEnd, AgeFor(it.ContentRating),
-		it.Artist, it.Album, it.AlbumArtist, it.Track, it.DiscNo, it.Reading, it.Console, it.CDDisc, it.ID)
+		it.Artist, it.Album, it.AlbumArtist, it.Track, it.DiscNo, it.Reading, it.Console, it.ID)
 	it.UpdatedAt = now
 	if err != nil {
 		return err
@@ -924,23 +828,8 @@ func (s *Store) saveScanBrands(ctx context.Context, it *Item) error {
 	return s.setTitleBrands(ctx, TargetItem, it.ID, it.LibraryID, LogoStudio, it.studios)
 }
 
-// SetItemPrefs stores per-item viewer preferences.
-func (s *Store) SetItemPrefs(ctx context.Context, id int64, playMode, insertFX string) error {
-	_, err := s.DB.ExecContext(ctx, `UPDATE items SET play_mode = ?, insert_fx = ? WHERE id = ?`, playMode, insertFX, id)
-	return err
-}
-
 // UpdateItemMeta applies user edits.
 func (s *Store) UpdateItem(ctx context.Context, it *Item) error { return s.upsertItem(ctx, it) }
-
-func (s *Store) setDisc(ctx context.Context, id int64, d *DiscInfo) error {
-	b, err := json.Marshal(d)
-	if err != nil {
-		return err
-	}
-	_, err = s.DB.ExecContext(ctx, `UPDATE items SET disc_json = ? WHERE id = ?`, string(b), id)
-	return err
-}
 
 // markMissing hides the items of a library that a scan did not find. Items
 // under a folder that could not be reached at all (offline: a drive or a
@@ -959,9 +848,6 @@ func (s *Store) markMissing(ctx context.Context, libraryID int64, keep map[strin
 			return err
 		}
 		// Podcast episodes that were not downloaded live at their web address.
-		if image, _, isTrack := CDTrackNumber(p); isTrack {
-			p = image // a CD's tracks stay or go with its image
-		}
 		if !keep[p] && !strings.HasPrefix(p, "http://") && !strings.HasPrefix(p, "https://") && !underAny(p, offline) {
 			gone = append(gone, id)
 		}
@@ -1038,10 +924,10 @@ func (s *Store) SetProgress(ctx context.Context, userID, itemID int64, p Progres
 	if p.Watched || (p.DurationSec > 0 && p.PositionSec/p.DurationSec > 0.92) {
 		watched = 1
 	}
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO progress(user_id, item_id, position_sec, duration_sec, watched, disc_title, updated_at)
-		VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id, item_id) DO UPDATE SET position_sec = excluded.position_sec,
-		duration_sec = excluded.duration_sec, watched = excluded.watched, disc_title = excluded.disc_title, updated_at = excluded.updated_at`,
-		userID, itemID, p.PositionSec, p.DurationSec, watched, p.DiscTitle, db.Now())
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO progress(user_id, item_id, position_sec, duration_sec, watched, updated_at)
+		VALUES(?,?,?,?,?,?) ON CONFLICT(user_id, item_id) DO UPDATE SET position_sec = excluded.position_sec,
+		duration_sec = excluded.duration_sec, watched = excluded.watched, updated_at = excluded.updated_at`,
+		userID, itemID, p.PositionSec, p.DurationSec, watched, db.Now())
 	return err
 }
 
@@ -1058,7 +944,7 @@ func (s *Store) AttachProgress(ctx context.Context, userID int64, items []*Item)
 	for _, it := range items {
 		byID[it.ID] = it
 	}
-	q := `SELECT item_id, position_sec, duration_sec, watched, disc_title, updated_at FROM progress WHERE user_id = ?`
+	q := `SELECT item_id, position_sec, duration_sec, watched, updated_at FROM progress WHERE user_id = ?`
 	if len(items) <= 500 { // a page of items: only their rows, not everything this account ever played
 		list := make([]int64, 0, len(items))
 		for id := range byID {
@@ -1075,15 +961,10 @@ func (s *Store) AttachProgress(ctx context.Context, userID int64, items []*Item)
 		var id int64
 		var p Progress
 		var watched int
-		var dt sql.NullInt64
-		if err := rows.Scan(&id, &p.PositionSec, &p.DurationSec, &watched, &dt, &p.UpdatedAt); err != nil {
+		if err := rows.Scan(&id, &p.PositionSec, &p.DurationSec, &watched, &p.UpdatedAt); err != nil {
 			return err
 		}
 		p.Watched = watched != 0
-		if dt.Valid {
-			n := int(dt.Int64)
-			p.DiscTitle = &n
-		}
 		if it := byID[id]; it != nil {
 			pp := p
 			pp.ResumeSec = resumePoint(it.Kind, &pp)

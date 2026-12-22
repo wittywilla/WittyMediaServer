@@ -6,7 +6,6 @@ package server
 import (
 	"encoding/json"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,8 +21,6 @@ func TestDiagnoseRoutesAreAdminOnly(t *testing.T) {
 	_, kid := ts.user(t, "kid", "kids", false, "")
 	routes := []struct{ method, path string }{
 		{"GET", "/api/diagnose/targets"},
-		{"GET", "/api/diagnose/browse"},
-		{"POST", "/api/diagnose/disc"},
 		{"POST", "/api/diagnose/storage"},
 		{"GET", "/api/diagnose/jobs"},
 		{"GET", "/api/diagnose/jobs/diag-x"},
@@ -45,7 +42,7 @@ func TestDiagnoseRoutesAreAdminOnly(t *testing.T) {
 	}
 }
 
-func TestDiagnoseDiscPathsAreChecked(t *testing.T) {
+func TestDiagnoseStorageTakesIDsOnly(t *testing.T) {
 	ts := newTestServer(t)
 	_, admin := ts.user(t, "admin", "adult", true, "")
 	top, err := filepath.EvalSymlinks(t.TempDir())
@@ -60,75 +57,9 @@ func TestDiagnoseDiscPathsAreChecked(t *testing.T) {
 		}
 	}
 	ts.library(t, "movies", lib)
-	secret := filepath.Join(outside, "secret.iso")
+	secret := filepath.Join(outside, "secret.mkv")
 	if err := os.WriteFile(secret, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(lib, "disc.iso"), []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	sep := string(filepath.Separator)
-	refused := []string{
-		secret,
-		outside,
-		top,
-		lib + sep + ".." + sep + "ab" + sep + "secret.iso",
-		"relative.iso",
-		"x\x00y",
-	}
-	if os.PathSeparator == '\\' {
-		refused = append(refused, `\\?\`+secret, `\\?\`+filepath.Join(lib, "disc.iso"), `\\.\PhysicalDrive0`, filepath.Join(lib, "disc.iso")+`:stream`, `\\localhost\c$\Windows`)
-	} else {
-		refused = append(refused, "/etc/passwd")
-	}
-	for _, p := range refused {
-		w := ts.do(t, "POST", "/api/diagnose/disc", admin, map[string]any{"path": p})
-		if w.Code != 403 {
-			t.Errorf("POST disc %q: %d %s", p, w.Code, w.Body)
-		}
-		if w := ts.do(t, "GET", "/api/diagnose/browse?path="+url.QueryEscape(p), admin, nil); w.Code != 403 {
-			t.Errorf("browse %q: %d %s", p, w.Code, w.Body)
-		}
-	}
-	// Browsing: only folders and disc images, and only up to the top of the place.
-	if err := os.WriteFile(filepath.Join(lib, "notes.txt"), []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(lib, "sub", "VIDEO_TS"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	var roots diagnoseListing
-	if w := ts.do(t, "GET", "/api/diagnose/browse", admin, nil); w.Code != 200 {
-		t.Fatalf("%d %s", w.Code, w.Body)
-	} else if err := json.Unmarshal(w.Body.Bytes(), &roots); err != nil {
-		t.Fatal(err)
-	}
-	if len(roots.Roots) != 2 || roots.Roots[0].Path != lib || roots.Roots[1].Kind != "data" {
-		t.Errorf("%+v", roots.Roots)
-	}
-	var l diagnoseListing
-	if w := ts.do(t, "GET", "/api/diagnose/browse?path="+url.QueryEscape(lib), admin, nil); w.Code != 200 {
-		t.Fatalf("%d %s", w.Code, w.Body)
-	} else if err := json.Unmarshal(w.Body.Bytes(), &l); err != nil {
-		t.Fatal(err)
-	}
-	if l.Parent != nil {
-		t.Errorf("up out of the library: %q", *l.Parent)
-	}
-	names := map[string]diagnoseEntry{}
-	for _, e := range l.Entries {
-		names[e.Name] = e
-	}
-	if _, ok := names["notes.txt"]; ok || names["disc.iso"].Kind != "disc" || !names["sub"].Dir {
-		t.Errorf("%+v", l.Entries)
-	}
-	var sub diagnoseListing
-	w := ts.do(t, "GET", "/api/diagnose/browse?path="+url.QueryEscape(filepath.Join(lib, "sub")), admin, nil)
-	if err := json.Unmarshal(w.Body.Bytes(), &sub); err != nil {
-		t.Fatal(err)
-	}
-	if sub.Parent == nil || *sub.Parent != lib || len(sub.Entries) != 1 || sub.Entries[0].Disc != "dvd" {
-		t.Errorf("%+v", sub)
 	}
 	// Storage takes IDs only: a path is simply not one.
 	for _, target := range []string{lib, secret, "lib:99:0", "data:nope", "../x"} {
@@ -256,40 +187,5 @@ func TestDiagnoseWholeStorageCheckOverTheAPI(t *testing.T) {
 	}
 	if w := ts.do(t, "GET", "/api/diagnose/jobs/..%2f..%2fwms/report", admin, nil); w.Code != 404 {
 		t.Errorf("a path as an ID: %d", w.Code)
-	}
-}
-
-func TestDiagnoseDiscCheckOverTheAPI(t *testing.T) {
-	ts := newTestServer(t)
-	_, admin := ts.user(t, "admin", "adult", true, "")
-	lib, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	ts.library(t, "discs", lib)
-	img := filepath.Join(lib, "Not A Disc.iso")
-	if err := os.WriteFile(img, make([]byte, 128<<10), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	w := ts.do(t, "POST", "/api/diagnose/disc", admin, map[string]any{"path": img, "crawl": true, "damage": true})
-	if w.Code != 202 {
-		t.Fatalf("%d %s", w.Code, w.Body)
-	}
-	var job struct {
-		ID      string `json:"id"`
-		Subject string `json:"subject"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &job); err != nil {
-		t.Fatal(err)
-	}
-	if job.Subject != "Not A Disc.iso" {
-		t.Errorf("%+v", job)
-	}
-	v := waitDiagnose(t, ts, job.ID, admin)
-	if v["worst"] != "problem" && v["worst"] != "warn" { // warn: no WittyCD here to look
-		t.Errorf("%+v", v)
-	}
-	if w := ts.do(t, "DELETE", "/api/diagnose/jobs/"+job.ID, admin, nil); w.Code != 200 {
-		t.Errorf("cancel after it ended: %d", w.Code)
 	}
 }

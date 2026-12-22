@@ -10,7 +10,6 @@ import (
 	"os"
 	"strings"
 
-	wittydvd "github.com/wittywilla/wittymediaserver/internal/dvd"
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
 )
 
@@ -56,8 +55,6 @@ func Detect(path string, p *ffmpeg.Probe) bool {
 		return asfProtected(head)
 	case isTransportStream(head, 188) || isTransportStream(head, 192):
 		return tsProtected(f, st.Size(), head)
-	case bytes.HasPrefix(head, []byte{0x00, 0x00, 0x01, 0xBA}):
-		return programStreamProtected(f, st.Size())
 	case bytes.HasPrefix(head, []byte("TiVo")):
 		return true // a .TiVo file that hasn't been decoded by its owner's own tools
 	}
@@ -459,27 +456,4 @@ func tsProtected(f io.ReaderAt, size int64, head []byte) bool {
 		}
 	}
 	return t > 0 && s*20 > t // more than 5% of what was sampled
-}
-
-// programStreamProtected looks at packs through the check DVD playback uses, for a .vob
-// that was copied off a disc with its scrambling still on it.
-func programStreamProtected(f io.ReaderAt, size int64) bool {
-	const packs = 512
-	buf := make([]byte, wittydvd.Sector)
-	for _, from := range []int64{0, size / 2} {
-		from -= from % wittydvd.Sector
-		for i := int64(0); i < packs; i++ {
-			at := from + i*wittydvd.Sector
-			if at+wittydvd.Sector > size {
-				break
-			}
-			if _, err := f.ReadAt(buf, at); err != nil {
-				break
-			}
-			if wittydvd.PackScrambled(buf) {
-				return true
-			}
-		}
-	}
-	return false
 }

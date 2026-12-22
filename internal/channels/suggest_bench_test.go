@@ -81,17 +81,12 @@ func bigLibrary(tb testing.TB, shows, episodes, films int) *Store {
 			tb.Fatal(err)
 		}
 	}
-	// Commercials, a disc that can't play, and a collection of the owner's.
+	// Commercials and a collection of the owner's.
 	for c := 0; c < 50; c++ {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO items(library_id, kind, path, title, sort_title, runtime_sec, year, genres, studio, added_at, updated_at)
 			VALUES(?, 'video', ?, 'Ad', 'Ad', 30, 1990, 'Comedy', 'Studio 1', 1, 1)`, ads.ID, fmt.Sprintf("/ads/%d.mp4", c)); err != nil {
 			tb.Fatal(err)
 		}
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO items(library_id, kind, path, title, sort_title, runtime_sec, year, genres, studio, disc_json, added_at, updated_at)
-		VALUES(?, 'dvd-iso', '/films/locked.iso', 'Locked', 'Locked', 5400, 1999, 'Comedy', 'Studio 1', '{"scrambled":true}', 1, 1),
-		(?, 'dvd-iso', '/films/open.iso', 'Open', 'Open', 5400, 1999, 'Comedy', 'Studio 1', '{}', 1, 1)`, mv.ID, mv.ID); err != nil {
-		tb.Fatal(err)
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO users(name, password_hash, created_at) VALUES('owner', '', 1)`)
 	if err != nil {

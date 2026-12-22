@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-// Package diagnose is WittyDiagnoser, the disk diagnoser: it looks at a DVD or Blu-ray, or at a
-// storage folder, and says in plain words what it found. It only reads. Nothing
-// on a disc or a drive is changed or repaired, copy protection is only ever
-// detected, and what it writes down holds no disc content.
+// Package diagnose is WittyDiagnoser, the disk diagnoser: it looks at a storage folder
+// and says in plain words what it found. It only reads. Nothing on a drive is changed
+// or repaired.
 //
 // One check runs at a time, in the background, with a short queue. A check gives
 // way to anyone watching something: while the server is busy it rests for as long
 // as its last piece of work took.
 //
 // The doctor (doctor.go) shares this package and its words, and is the part that repairs:
-// it looks after the server's own data and install, never a disc, and never a library's files.
+// it looks after the server's own data and install, and never a library's files.
 package diagnose
 
 import (
@@ -22,6 +21,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -80,7 +80,6 @@ const (
 
 // Kinds of job.
 const (
-	KindDisc    = "disc"
 	KindStorage = "storage"
 )
 
@@ -103,21 +102,8 @@ type Env struct {
 	Version string
 	// Busy says someone is watching something. nil means never.
 	Busy func() bool
-	// Setting reads a server setting. nil means every setting has its default.
-	Setting func(key, def string) string
-	// JavaPath is the Java the config file names, if any.
-	JavaPath string
 	// ItemPaths lists the files the database knows in a library, at most limit.
 	ItemPaths func(ctx context.Context, library int64, limit int) ([]string, error)
-	// Helper gives a check a helper of a module of its own, or nil if the module isn't here.
-	Helper func(id string, limit time.Duration) ModuleHelper
-}
-
-func (e *Env) setting(key, def string) string {
-	if e.Setting == nil {
-		return def
-	}
-	return e.Setting(key, def)
 }
 
 // Job is a check, queued, running or finished.
@@ -147,10 +133,9 @@ type scrubRule struct{ path, with string }
 // Report is what a check found. It's what is saved and downloaded.
 type Report struct {
 	ID       string           `json:"id"`
-	Kind     string           `json:"kind"` // disc or storage
+	Kind     string           `json:"kind"` // storage
 	State    string           `json:"state"`
-	Subject  string           `json:"subject"`         // a disc's file name, or how many folders
-	Label    string           `json:"label,omitempty"` // the label written on the disc
+	Subject  string           `json:"subject"` // how many folders
 	Options  map[string]bool  `json:"options,omitempty"`
 	Version  string           `json:"version,omitempty"`
 	Queued   int64            `json:"queued"`             // Unix milliseconds
@@ -200,10 +185,7 @@ func (m *Manager) Submit(kind, subject string, options map[string]bool, scrub []
 	if len(m.waiting) >= maxWaiting {
 		return nil, ErrQueueFull
 	}
-	cat := "discs"
-	if kind == KindStorage {
-		cat = "storage"
-	}
+	cat := "storage"
 	id := logging.NewID("diag")
 	j := &Job{ID: id, env: &m.env, cat: cat, run: run, scrub: scrub, log: m.env.Log.With("cat", cat, "session", id)}
 	j.report = Report{ID: id, Kind: kind, State: StateQueued, Subject: subject, Options: options, Version: m.env.Version, Queued: time.Now().UnixMilli(), Counts: map[Severity]int{}, Findings: []Finding{}}
@@ -473,13 +455,6 @@ func (j *Job) Progress(fraction float64) {
 	j.mu.Unlock()
 }
 
-// SetLabel records what's written on the disc.
-func (j *Job) SetLabel(label string) {
-	j.mu.Lock()
-	j.report.Label = label
-	j.mu.Unlock()
-}
-
 // Add records a finding. Full paths are taken out here, whatever made them.
 //
 // The job keeps lists of its own: the caller's may be handed to more than one
@@ -540,26 +515,20 @@ func replaceFold(s, old, with string) string {
 	}
 }
 
-// Engine runs a part of a check that uses a disc engine or walks a disc's data.
-// A crash there is a result, not a disaster: it's recorded with a stack and turned
-// into a finding, and the rest of the check carries on. ok is false after a crash.
+// Engine runs a part of a check. A crash there is a result, not a disaster: it's recorded
+// with a stack and turned into a finding, and the rest of the check carries on. ok is false
+// after a crash.
 func (j *Job) Engine(what string, fn func()) (ok bool) {
 	defer func() {
 		if p := recover(); p != nil {
 			logging.ReportPanic("WittyDiagnoser", p, "cat", j.cat, "session", j.ID, "step", what)
-			f := Finding{
+			j.Add(Finding{
 				Severity: SevProblem,
-				Title:    "The engine crashed on this disc",
-				What:     i18n.F("Something went wrong inside the server while {what}. That's a bug in the server, and is itself a useful result: this disc would probably cause trouble in the player too.", "what", what),
-				Fix:      "The rest of the check carried on. Please send this report (it holds no disc content) with a bug report, along with the crash report in Settings, WittyLog.",
+				Title:    "This check crashed",
+				What:     i18n.F("Something went wrong inside the server while {what}. That's a bug in the server, not in your drive.", "what", what),
+				Fix:      "Please send this report with a bug report, along with the crash report in Settings, WittyLog.",
 				Details:  []string{fmt.Sprint(p)},
-			}
-			if j.cat == "storage" {
-				f.Title = "This check crashed"
-				f.What = i18n.F("Something went wrong inside the server while {what}. That's a bug in the server, not in your drive.", "what", what)
-				f.Fix = "Please send this report with a bug report, along with the crash report in Settings, WittyLog."
-			}
-			j.Add(f)
+			})
 			ok = false
 		}
 	}()
@@ -590,10 +559,21 @@ func (j *Job) Rest(ctx context.Context, took time.Duration) bool {
 	}
 }
 
-// clip keeps the first max of a list, and says how many were left out.
-func clip(list []string, total, max int) ([]string, int) {
-	if len(list) > max {
-		list = list[:max]
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
 	}
-	return list, total - len(list)
+	return strconv.Itoa(n) + " " + many
+}
+
+func bytesText(n int64) string {
+	switch {
+	case n >= 1<<30:
+		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
+	case n >= 1<<20:
+		return fmt.Sprintf("%.0f MB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.0f KB", float64(n)/(1<<10))
+	}
+	return fmt.Sprintf("%d bytes", n)
 }

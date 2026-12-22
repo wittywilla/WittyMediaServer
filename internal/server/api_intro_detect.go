@@ -73,7 +73,7 @@ func (s *Server) episodePCM(ctx context.Context, it *library.Item, tail bool) ([
 
 // introEpisodes are a show's episodes that are files here, by season, in episode order.
 func (s *Server) introEpisodes(ctx context.Context, showID int64, season *int) (map[int][]*library.Item, error) {
-	items, _, err := s.Store.Items(ctx, library.ItemQuery{ShowID: showID, NoTotal: true, Brief: true, Limit: 5000})
+	items, _, err := s.Store.Items(ctx, library.ItemQuery{ShowID: showID, NoTotal: true, Limit: 5000})
 	if err != nil {
 		return nil, err
 	}

@@ -25,14 +25,11 @@ import (
 
 	"github.com/wittywilla/wittymediaserver/internal/auth"
 	"github.com/wittywilla/wittymediaserver/internal/backup"
-	"github.com/wittywilla/wittymediaserver/internal/bdsession"
-	"github.com/wittywilla/wittymediaserver/internal/cd"
 	"github.com/wittywilla/wittymediaserver/internal/config"
 	"github.com/wittywilla/wittymediaserver/internal/datahome"
 	"github.com/wittywilla/wittymediaserver/internal/db"
 	"github.com/wittywilla/wittymediaserver/internal/desktop"
 	"github.com/wittywilla/wittymediaserver/internal/discovery"
-	"github.com/wittywilla/wittymediaserver/internal/dvdsession"
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
 	"github.com/wittywilla/wittymediaserver/internal/hls"
 	"github.com/wittywilla/wittymediaserver/internal/instance"
@@ -41,8 +38,6 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/livetv"
 	"github.com/wittywilla/wittymediaserver/internal/logging"
 	"github.com/wittywilla/wittymediaserver/internal/modules"
-	"github.com/wittywilla/wittymediaserver/internal/modules/bdremote"
-	"github.com/wittywilla/wittymediaserver/internal/modules/dvdremote"
 	"github.com/wittywilla/wittymediaserver/internal/modules/photoengine"
 	"github.com/wittywilla/wittymediaserver/internal/pace"
 	"github.com/wittywilla/wittymediaserver/internal/remote"
@@ -289,14 +284,6 @@ func cmdServe(args []string) int {
 		log.Info("this is a small machine, so the server holds itself back", "cat", "server", "class", t.Class.String(), "cores", t.Cores, "memoryMB", t.MemoryMB,
 			"goMemoryLimitMB", t.MemoryLimit>>20, "gcPercent", t.GCPercent, "probesAtOnce", pace.Slots(pace.Probes), "thumbnailsAtOnce", pace.Slots(pace.Thumbs))
 	}
-	dvdMgr := dvdsession.NewManager(hlsMgr, tools, cfg.CacheDir, "/api", log)
-	bdMgr := bdsession.NewManager(hlsMgr, tools, cfg.CacheDir, "/api", log)
-	bdMgr.BDJ = func() (bool, string) {
-		return database.GetSetting(context.Background(), "bdjEnabled", "0") == "1", cfg.JavaPath
-	}
-	if old := database.GetSetting(context.Background(), "javaPath", ""); old != "" && cfg.JavaPath == "" {
-		log.Warn("The Java location saved in Settings is no longer used: a web account can't choose what the server runs. If Java isn't found by itself, name it in the config file (javaPath) or with WMS_JAVA.", "cat", "discs")
-	}
 
 	themeMgr := &themes.Manager{Dir: filepath.Join(cfg.DataDir, "themes"), Log: log.With("cat", "sdui")}
 	if err := themeMgr.Install(builtinthemes.Builtin); err != nil {
@@ -365,12 +352,7 @@ func cmdServe(args []string) int {
 	modStores := modules.NewStores(modules.StoresConfig{Manager: modMgr, Dir: filepath.Join(cfg.DataDir, "modules"), Transport: logging.Calls(library.SafeClient.Transport, "modules", "module store"), Log: log, CheckEnabled: modMgr.CheckEnabled})
 	library.SetPhotoEngine(photoengine.PhotoEngine{M: modMgr})
 	livetv.SetDirectory(livetv.RemoteDirectory{R: modules.Tuners{M: modMgr}, CheckInput: modules.CheckInput})
-	cd.Open = modules.CDs{M: modMgr}.Open
-	library.EngineThere = modMgr.Installed
 	modMgr.UseServices()
-	dvdsession.SetEngine(dvdremote.Opener{M: modMgr, Log: log}.Open)
-	dvdsession.SetAnalyzer(dvdremote.Opener{M: modMgr, Log: log}.Analyze)
-	bdremote.Use(modMgr)
 
 	webFS := web.Dist()
 	if cfg.Dev {
@@ -378,7 +360,7 @@ func cmdServe(args []string) int {
 	}
 	srv := &server.Server{
 		Cfg: cfg, DB: database, Log: log, Tools: tools, Store: store, Scanner: scanner,
-		Auth: &auth.Service{DB: database}, HLS: hlsMgr, DVD: dvdMgr, BD: bdMgr, Themes: themeMgr, Web: webFS, Version: version, Logs: logs,
+		Auth: &auth.Service{DB: database}, HLS: hlsMgr, Themes: themeMgr, Web: webFS, Version: version, Logs: logs,
 		Update: updater, Modules: modMgr, ModuleStores: modStores, Crashes: guard, Restart: updater.Restart,
 		Instance: lock.ID(),
 	}
@@ -678,15 +660,13 @@ func parseLevelName(v string) (slog.Level, bool) {
 	return lv, true
 }
 
-// scanFor scans the libraries that have been waiting for a module: discs and games stay listed
+// scanFor scans the libraries that have been waiting for a module: games stay listed
 // without theirs, with nothing known about what's in them.
 func scanFor(ctx context.Context, store *library.Store, scanner *library.Scanner, id string, log *slog.Logger) {
 	var kinds map[string]bool
 	switch id {
 	case "wittyplay":
 		kinds = map[string]bool{"games": true}
-	case "wittydvd", "wittybluray", "wittycd":
-		kinds = map[string]bool{"discs": true, "movies": true, "shows": true}
 	default:
 		return
 	}

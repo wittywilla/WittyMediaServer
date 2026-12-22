@@ -92,10 +92,6 @@ fn refused(at: &str, e: &ThemeError) -> Error {
     Error::Invalid(e.0.iter().map(|s| (at.to_owned(), s.clone())).collect())
 }
 
-fn unknown_theme() -> Error {
-    Error::Invalid(vec![("/theme".into(), "isn't a theme this server has".into())])
-}
-
 impl Screens {
     /// The themes people added that this person can see (without one, those for everyone). Each package is read once,
     /// while it stays the same.

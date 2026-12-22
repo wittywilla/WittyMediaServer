@@ -14,11 +14,11 @@ use super::*;
 use crate::{App, Caller};
 use wms_scan::sidecars::wittyinfo_edit::ImageChange;
 
-fn library(l: core::Library) -> Library {
+fn library(l: core::Library, titles: i64) -> Library {
     // The same words on both sides.
     let kind = serde_json::from_value(serde_json::Value::from(l.kind.word())).unwrap_or(LibraryKind::Unknown);
     let folders = (!l.folders.is_empty()).then_some(l.folders);
-    Library { id: l.id.to_string(), name: l.name, kind, folders, created_at: when(l.created_at) }
+    Library { id: l.id.to_string(), name: l.name, kind, folders, titles, created_at: when(l.created_at) }
 }
 
 fn draft(l: LibraryInput) -> Result<core::LibraryDraft, Problem> {
@@ -29,29 +29,44 @@ fn draft(l: LibraryInput) -> Result<core::LibraryDraft, Problem> {
     Ok(core::LibraryDraft { name: l.name, kind, folders: l.folders })
 }
 
+impl App {
+    async fn counted(&self, viewer: &core::Viewer, l: core::Library) -> Result<Library, Problem> {
+        let counts = self.library.title_counts(viewer).await.map_err(library_problem)?;
+        let titles = counts.get(&l.id).copied().unwrap_or(0);
+        Ok(library(l, titles))
+    }
+}
+
 impl LibrariesApi for App {
     async fn list_libraries(&self, caller: Caller) -> Outcome<LibraryList> {
-        let libraries = self.core.libraries(caller.viewer()?).await.map_err(problem)?;
-        Ok(LibraryList { libraries: libraries.into_iter().map(library).collect() }.into())
+        let viewer = caller.viewer()?;
+        let libraries = self.core.libraries(viewer).await.map_err(problem)?;
+        let counts = self.library.title_counts(viewer).await.map_err(library_problem)?;
+        let counted = |l: core::Library| {
+            let titles = counts.get(&l.id).copied().unwrap_or(0);
+            library(l, titles)
+        };
+        Ok(LibraryList { libraries: libraries.into_iter().map(counted).collect() }.into())
     }
 
     async fn create_library(&self, _: Caller, body: LibraryInput) -> Outcome<Library> {
         let made = self.core.create_library(draft(body)?).await.map_err(problem)?;
         self.scan_after_change(made.id).await;
-        Ok(library(made).into())
+        Ok(library(made, 0).into())
     }
 
     async fn get_library(&self, caller: Caller, library_id: String) -> Outcome<Library> {
-        let found = self.core.library(caller.viewer()?, number(&library_id)?).await;
-        Ok(library(found.map_err(problem)?).into())
+        let viewer = caller.viewer()?;
+        let found = self.core.library(viewer, number(&library_id)?).await.map_err(problem)?;
+        Ok(self.counted(viewer, found).await?.into())
     }
 
-    async fn update_library(&self, _: Caller, library_id: String, body: LibraryInput) -> Outcome<Library> {
+    async fn update_library(&self, caller: Caller, library_id: String, body: LibraryInput) -> Outcome<Library> {
         let changed = self.core.update_library(number(&library_id)?, draft(body)?).await;
         let changed = changed.map_err(problem)?;
         // Folders may have been added.
         self.scan_after_change(changed.id).await;
-        Ok(library(changed).into())
+        Ok(self.counted(caller.viewer()?, changed).await?.into())
     }
 
     async fn delete_library(&self, _: Caller, library_id: String) -> Outcome<()> {

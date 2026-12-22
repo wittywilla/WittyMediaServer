@@ -5339,6 +5339,8 @@ pub struct Library {
     /// Only for administrators.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folders: Option<Vec<String>>,
+    /// How many titles this account finds in it. A series counts once.
+    pub titles: i64,
     /// `createdAt`
     #[serde(rename = "createdAt")]
     pub created_at: String,
@@ -5348,6 +5350,9 @@ impl Validate for Library {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.kind;
         v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.titles;
+        check::range(*v, Some(0), None, &format!("{at}/titles"))?;
 
         Ok(())
     }
@@ -5382,7 +5387,7 @@ pub struct LibraryInput {
     pub name: String,
     /// `kind`
     pub kind: LibraryKind,
-    /// Full paths of folders on the server's computer.
+    /// Full paths of folders on the server's computer. A library of anime, podcasts or radio may have none, and every other kind has at least one.
     pub folders: Vec<String>,
 }
 
@@ -5395,7 +5400,7 @@ impl Validate for LibraryInput {
         v.validate(&format!("{at}/kind"))?;
 
         let v = &self.folders;
-        check::count(v.len(), Some(1), Some(100), &format!("{at}/folders"))?;
+        check::count(v.len(), None, Some(100), &format!("{at}/folders"))?;
         {
             let at = &format!("{at}/folders");
             for (i, v) in v.iter().enumerate() {

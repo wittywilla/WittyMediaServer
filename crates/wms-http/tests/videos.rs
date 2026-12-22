@@ -259,6 +259,8 @@ async fn a_videos_own_details_are_edited_and_a_scan_keeps_them() {
         .unwrap();
     scan(&owner, &lib).await;
     check(&owner.get_video(&id).await.unwrap());
+    let tagged = ListVideosQuery { tag: Some("sky".into()), ..Default::default() };
+    assert_eq!(titles(&owner, tagged).await.len(), 1, "the tags they typed are still there");
     // What is left out stays, and what is wrong changes nothing.
     let one = VideoChange { playlist: Some(String::new()), ..Default::default() };
     let now = owner.edit_video(&id, &one).await.unwrap();

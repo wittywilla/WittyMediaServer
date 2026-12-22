@@ -259,12 +259,18 @@ pub(crate) fn keep(c: &Connection, item: i64, made: &Made, at: i64) -> Result<()
         c.query_row("SELECT edited FROM creator_items WHERE item_id = ?1", [item], |r| r.get(0)).optional()?;
     if edited == Some(true) {
         c.execute("UPDATE creator_items SET vertical = ?2 WHERE item_id = ?1", params![item, made.vertical])?;
-        // The title was just written from its file: what follows from the typed details is put back.
+        // The scan read the year from the file again: the day they typed says which year it is.
         c.execute(
-            "UPDATE items SET studios = json_array(cr.name), artist = cr.name,
-               year = CASE ci.upload_date WHEN '' THEN items.year ELSE CAST(substr(ci.upload_date, 1, 4) AS INTEGER) END
+            "UPDATE items SET year = (SELECT CAST(substr(upload_date, 1, 4) AS INTEGER) FROM creator_items
+               WHERE item_id = ?1) WHERE id = ?1 AND EXISTS (SELECT 1 FROM creator_items
+               WHERE item_id = ?1 AND length(upload_date) >= 4)",
+            [item],
+        )?;
+        // And the creator they chose is still its studio and its artist.
+        c.execute(
+            "UPDATE items SET studios = json_array(cr.name), artist = cr.name
              FROM creator_items ci JOIN creators cr ON cr.id = ci.creator_id
-             WHERE items.id = ?1 AND ci.item_id = ?1",
+             WHERE ci.item_id = items.id AND items.id = ?1",
             [item],
         )?;
     } else {

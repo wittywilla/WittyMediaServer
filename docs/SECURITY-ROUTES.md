@@ -578,10 +578,10 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `POST /api/libtranscode/files/{id}/undo` | Admin | A file of a run. Paths from the run's own record, which no backup holds. Refused while it's playing |
 | `POST /api/libtranscode/files/{id}/use-copy` | Admin | A file of a run. Paths from the run's own record, which no backup holds |
 | `DELETE /api/libtranscode/files/{id}/leftover` | Admin | A file of a run. Only a kept original or a converted copy, by the form of its name, from the run's own record |
-| `GET /api/libtranscode/manager` | Admin | Nothing further. The key is never answered |
-| `PUT /api/libtranscode/manager` | Admin | Web address with no login in it. Lengths. A new address needs its key again, and own password and a code with two-factor sign-in |
-| `POST /api/libtranscode/manager/test` | Admin | Web address with no login, not the cloud metadata address. No redirects. Time and size limits. The saved key goes only to the saved address. Any other address asks for own password and a code with two-factor sign-in |
-| `POST /api/libtranscode/manager/send` | Admin | At most 10,000 items. Library mapped. Saved address only |
+| `GET /api/libtranscode/tdarr` | Admin | Nothing further. The key is never answered |
+| `PUT /api/libtranscode/tdarr` | Admin | Web address with no login in it. Lengths. A new address needs its key again, and own password and a code with two-factor sign-in |
+| `POST /api/libtranscode/tdarr/test` | Admin | Web address with no login, not the cloud metadata address. No redirects. Time and size limits. The saved key goes only to the saved address. Any other address asks for own password and a code with two-factor sign-in |
+| `POST /api/libtranscode/tdarr/send` | Admin | At most 10,000 items. Library mapped. Saved address only |
 | `GET /api/metadata-folder` | Admin | Nothing: the folder's place is fixed |
 | `POST /api/metadata-folder/export` | Admin | Library number. One job at a time. The folder's place is fixed. No link is followed |
 | `GET /api/metadata-folder/preview` | Admin | Nothing: the folder's place is fixed. Files are limited in size, and read through their own checks. Nothing is written |

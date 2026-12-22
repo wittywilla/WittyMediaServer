@@ -222,7 +222,7 @@ impl LibrarySources {
             "albums" | "artists" => Box::pin(self.music(ask, req, kind.clone())),
             "songs" => Box::pin(self.songs(ask, req)),
             "tracks" => Box::pin(self.tracks(ask, req)),
-            "continuePlaying" => Box::pin(async { Ok(ws::SourceResult::default()) }),
+            "continuePlaying" => Box::pin(self.continue_playing(ask, req)),
             "credits" => Box::pin(self.credits(ask, req)),
             "filmography" => Box::pin(self.filmography(ask, req)),
             "episodes" => Box::pin(self.episodes(ask, req)),
@@ -260,6 +260,23 @@ impl LibrarySources {
                     _ => "watch",
                 };
                 want_media == "all" || want_media == media
+            })
+            .collect();
+        let shown = self.shown(ask).items(kept).await.map_err(failed)?;
+        Ok(cut(shown, &req))
+    }
+
+    /// The games part way through, the latest first: what [`Self::continue_watching`] reads, kept to games.
+    async fn continue_playing(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let library = number(&req.source, "library");
+        let found = self.library.continue_watching(&ask.viewer, 100).await.map_err(failed)?;
+        let kinds = self.shown(ask).library_kinds().await;
+        let kept: Vec<_> = found
+            .into_iter()
+            .filter(|i| library.is_none_or(|l| i.library_id == l))
+            .filter(|i| {
+                i.module_kind.as_deref() == Some("game")
+                    || kinds.get(&i.library_id) == Some(&wms_core::LibraryKind::Games)
             })
             .collect();
         let shown = self.shown(ask).items(kept).await.map_err(failed)?;

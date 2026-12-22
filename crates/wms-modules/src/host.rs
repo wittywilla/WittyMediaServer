@@ -403,6 +403,7 @@ impl HostApi for Api {
         // What the module was asked for when it started this may be turned off while someone watches.
         if let (Some(id), Some(token)) = (made.session.as_deref().or(still), token_now()) {
             inner.stream_made(id, &token, items);
+            inner.judged(&c, id).await?;
         }
         Ok(made)
     }
@@ -412,7 +413,15 @@ impl HostApi for Api {
     }
 
     async fn change_transcode(&self, c: Call, session: String, b: TranscodeLimits) -> Result<(), Problem> {
-        self.inner()?.change_transcode(&c, &session, &b)
+        let inner = self.inner()?;
+        // Whoever comes to watch is held to the part of the module they came through, as whoever started it is.
+        if inner.change_transcode(&c, &session, &b).await?
+            && let Some(token) = token_now()
+        {
+            inner.stream_made(&session, &token, Vec::new());
+            inner.judged(&c, &session).await?;
+        }
+        Ok(())
     }
 
     async fn get_feature(&self, c: Call, name: String) -> Result<Feature, Problem> {

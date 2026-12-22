@@ -71,6 +71,8 @@ pub struct House {
     pub open_stats: Mutex<bool>,
     /// The kinds that are off for account 2.
     pub kinds_off: Mutex<Vec<PersonKindsOff>>,
+    /// Whether games are off for account 1.
+    pub no_games: Mutex<bool>,
     /// What broke off there, and why.
     pub failed: Mutex<Vec<(String, String)>>,
 }
@@ -103,7 +105,10 @@ impl wms_modules::Server for House {
             |name: &str| Person { id: id.to_string(), name: name.into(), admin: id == 1, ..Default::default() };
         let kinds_off = self.kinds_off.lock().unwrap().clone();
         let answer = match id {
-            1 => Ok(person("ada")),
+            1 => {
+                let off = *self.no_games.lock().unwrap();
+                Ok(Person { kinds_off: off.then_some(PersonKindsOff::Game).into_iter().collect(), ..person("ada") })
+            }
             // Sam has switches of two modules off.
             2 => Ok(Person {
                 limits: vec!["maths.add".into(), "tv.live".into()],

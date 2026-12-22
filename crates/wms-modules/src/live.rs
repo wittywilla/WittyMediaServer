@@ -10,12 +10,13 @@
 //! then serves a whole household.
 
 use crate::{
-    Inner, ROUTE_TIME, asked,
+    Inner, Part, ROUTE_TIME, asked,
+    guard::{self, Want},
     host::Call,
     server_calls::account,
     transcode::{
-        Bound, ChannelKind, Kind, Owned, PLAYLIST, SERVED_AT, Title, WORK, failed, fixed, inside, later, mismatch,
-        none, relative, session_id,
+        Bound, ChannelKind, Kind, Owned, PLAYLIST, SERVED_AT, Shown, Title, WORK, failed, fixed, inside, later,
+        mismatch, none, relative, session_id,
     },
 };
 use axum::{body::Body, http::Request};
@@ -47,6 +48,8 @@ const MOST_SLATE: f64 = 3600.0;
 const MOST_TEXT: usize = 200;
 /// The longest window, seconds: six hours.
 const MOST_WINDOW: f64 = 21_600.0;
+/// The least of a stream that can still be watched, seconds, however short its window.
+const LEAST_WINDOW: f64 = 30.0;
 /// The most pixels of a slate's picture.
 const MOST_PIXELS: u64 = 50_000_000;
 
@@ -73,6 +76,10 @@ fn channel_of(b: &TranscodeRequest) -> Option<ChannelKind> {
 
 fn denied(why: String, fix: &str) -> Problem {
     Problem::new(403, "WM2003", "The module may not do this", why).fix(fix)
+}
+
+fn channel_off() -> Problem {
+    Problem::new(403, "WM4013", "That kind of play is off", "these channels are off for this person")
 }
 
 /// A shared copy of the caller, for work that goes on after the call.
@@ -123,12 +130,7 @@ impl Inner {
         if let (Some(channel), Some(person)) = (channel, &c.person)
             && !self.server().await?.channel_allowed(account(&person.id)?, channel).await?
         {
-            return Err(Problem::new(
-                403,
-                "WM4013",
-                "That kind of play is off",
-                "these channels are off for this person",
-            ));
+            return Err(channel_off());
         }
         // Nor for one whose screen time is up: the same answer as for a film. A recording is nobody's watching.
         if !recording && let Some(person) = &c.person {
@@ -136,19 +138,20 @@ impl Inner {
         }
         let to = if recording { Some(self.recording_file(c, &b).await?) } else { None };
         let title = Arc::new(Mutex::new(self.title_of(c, b.item.as_deref()).await));
-        let origin = self.origin(c, &b, &title).await?;
+        let shown = Shown::default();
+        let origin = self.origin(c, &b, &title, &shown).await?;
         self.forget_ended();
         match to {
             Some(to) => self.record(c, origin, to),
             None => {
                 let window = b.live.as_ref().map_or(MOST_WINDOW, |l| l.window);
-                self.show(c, origin, window, shape, b.low_power == Some(true), channel, title)
+                self.show(c, origin, window, shape, b.low_power == Some(true), channel, (title, shown))
             }
         }
     }
 
     /// Where a request's stream comes from.
-    async fn origin(&self, c: &Call, b: &TranscodeRequest, title: &Title) -> Result<Origin, Problem> {
+    async fn origin(&self, c: &Call, b: &TranscodeRequest, title: &Title, shown: &Shown) -> Result<Origin, Problem> {
         if let Some(s) = &b.stream {
             let home = self.reach(c, &s.url)?;
             let url = s.url.parse().map_err(|_| mismatch("stream.url isn't an address"))?;
@@ -159,18 +162,29 @@ impl Inner {
                 _ => Problem::new(502, "WM3005", "No answer", "the stream's server can't be reached"),
             });
         }
-        let route = if let Some(f) = &b.feature {
+        let (mut route, by) = if let Some(f) = &b.feature {
             self.feature_route(c, &f.name, &f.route)?
         } else if let Some(r) = &b.route {
             self.own_route(c, r)?
         } else {
-            return self.pieces(c, b, title).await;
+            return self.pieces(c, b, title, shown).await;
         };
+        if let Some(person) = self.person_now(c).await?
+            && !self.part_allowed(&by.part, &person)
+        {
+            return Err(guard::refused(Want::Operation(&by.op)));
+        }
+        // Whoever watches is asked about this route for as long as the stream goes on, so another module that comes to
+        // provide the feature doesn't take its place. A recording is nobody's to watch.
+        if b.output.as_ref().is_none_or(|o| o.format != TranscodeOutputFormat::Mpegts) {
+            route.of = Of::Module(by.module);
+        }
+        shown.lock().unwrap_or_else(PoisonError::into_inner).parts.push(by.part);
         Ok(Origin::Transport(Arc::new(route)))
     }
 
     /// The playout of a request: its list, or its one item.
-    async fn pieces(&self, c: &Call, b: &TranscodeRequest, title: &Title) -> Result<Origin, Problem> {
+    async fn pieces(&self, c: &Call, b: &TranscodeRequest, title: &Title, shown: &Shown) -> Result<Origin, Problem> {
         let mut whole = None;
         let mut lists = None;
         let list = if let Some(input) = &b.input {
@@ -179,6 +193,7 @@ impl Inner {
         } else if let Some(media) = &b.media {
             let (piece, dir) = self.disc_piece(c, b, media).await?;
             (whole, lists) = (Some(piece), dir);
+            shown.lock().unwrap_or_else(PoisonError::into_inner).next(b.item.as_deref());
             vec![PlayoutEntry::default()]
         } else if b.playout.is_empty() {
             let start = b.start.unwrap_or(0.0);
@@ -211,6 +226,7 @@ impl Inner {
             first: Mutex::default(),
             deinterlace: b.deinterlace == Some(true),
             title: title.clone(),
+            shown: shown.clone(),
         };
         // What is on now is found before the answer, so the module hears at once when it can't be played.
         let first = match whole {
@@ -345,8 +361,8 @@ impl Inner {
             .ok_or_else(|| Problem::new(503, "WM5004", "The module is off", format!("{module} is off")))
     }
 
-    /// A route of the module that provides a feature.
-    fn feature_route(&self, c: &Call, name: &str, route: &str) -> Result<Route, Problem> {
+    /// A route of the module that provides a feature, and which it is.
+    fn feature_route(&self, c: &Call, name: &str, route: &str) -> Result<(Route, Provider), Problem> {
         let bad = !route.starts_with('/')
             || route.len() > 512
             || route.contains(['?', '#', '\\'])
@@ -366,12 +382,13 @@ impl Inner {
         }
         let of = Of::Feature(name.to_owned());
         let r = Route { inner: self.me.clone(), of, path: route.to_owned() };
-        r.provider(self).ok_or_else(|| none(&format!("a module that provides {name}, with the route {route}")))?;
-        Ok(r)
+        let by = r.provider(self);
+        let by = by.ok_or_else(|| none(&format!("a module that provides {name}, with the route {route}")))?;
+        Ok((r, by))
     }
 
     /// One of the module's own routes.
-    fn own_route(&self, c: &Call, r: &RouteSource) -> Result<Route, Problem> {
+    fn own_route(&self, c: &Call, r: &RouteSource) -> Result<(Route, Provider), Problem> {
         let m = self.running(&c.module)?;
         let routes = m.routes.as_ref().ok_or_else(|| mismatch("route: the module has no routes"))?;
         let op = routes.named(&r.operation_id).ok_or_else(|| none(&format!("the route {}", r.operation_id)))?;
@@ -396,7 +413,9 @@ impl Inner {
         if !query.is_empty() {
             path = format!("{path}?{}", query.join("&"));
         }
-        Ok(Route { inner: self.me.clone(), of: Of::Module(c.module.clone()), path })
+        let route = Route { inner: self.me.clone(), of: Of::Module(c.module.clone()), path };
+        let by = route.provider(self).ok_or_else(|| none(&format!("the route {}", r.operation_id)))?;
+        Ok((route, by))
     }
 
     /// Starts a stream apps can play.
@@ -408,13 +427,17 @@ impl Inner {
         shape: Shape,
         low: bool,
         channel: Option<ChannelKind>,
-        title: Title,
+        (title, shown): (Title, Shown),
     ) -> Result<TranscodeStream, Problem> {
         let engine = self.engine()?;
         let id = session_id();
         let bound = vec![Self::bound(c)?];
-        let owned =
-            Owned { module: c.module.clone(), bound, lists: None, feed: None, kind: Kind::Live, channel, title };
+        {
+            let mut s = shown.lock().unwrap_or_else(PoisonError::into_inner);
+            (s.id, s.window) = (id.clone(), std::time::Duration::from_secs_f64(window.max(LEAST_WINDOW)));
+        }
+        let (module, kind) = (c.module.clone(), Kind::Live);
+        let owned = Owned { module, bound, lists: None, feed: None, kind, channel, title, shown };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         let (inner, ended) = (self.me.clone(), id.clone());
         let on_end = Box::new(move |why: End| {
@@ -514,9 +537,8 @@ impl Inner {
         let (stop, stopped) = watch::channel(false);
         let (over, done) = watch::channel(false);
         let kind = Kind::Recording { stop, done };
-        let title = Title::default();
-        let owned =
-            Owned { module: c.module.clone(), bound: Vec::new(), lists: None, feed: None, kind, channel: None, title };
+        let (module, title, shown) = (c.module.clone(), Title::default(), Shown::default());
+        let owned = Owned { module, bound: Vec::new(), lists: None, feed: None, kind, channel: None, title, shown };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         let (inner, ended) = (self.me.clone(), id.clone());
         tracing::info!(module = c.module, session = id, "a module's recording started");
@@ -537,8 +559,9 @@ impl Inner {
     // ------------------------------------------------------------------------------------------------ while it runs
 
     /// `changeTranscode`: new limits for a stream of the module's own. A person the call acts for may watch the
-    /// stream from now on.
-    pub(crate) fn change_transcode(&self, c: &Call, id: &str, b: &TranscodeLimits) -> Result<(), Problem> {
+    /// stream from now on, when their limits let them have what is in it, as if they had started it. Says whether they
+    /// are new to it.
+    pub(crate) async fn change_transcode(&self, c: &Call, id: &str, b: &TranscodeLimits) -> Result<bool, Problem> {
         if b.max_height.is_none() && b.max_kbps.is_none() {
             return Err(mismatch("give maxHeight, maxKbps or both"));
         }
@@ -552,7 +575,27 @@ impl Inner {
             ..Limits::default()
         };
         let gone = || none(&format!("the session {id}"));
-        let film = {
+        let who = Self::bound(c)?;
+        let (shown, channel, joins) = {
+            let all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
+            let o = all.get(id).filter(|o| o.module == c.module).ok_or_else(gone)?;
+            let joins = matches!(who, Bound::Person { session: Some(_), .. }) && !o.bound.contains(&who);
+            (o.shown.clone(), o.channel, joins)
+        };
+        let now = || shown.lock().unwrap_or_else(PoisonError::into_inner).items();
+        let mut seen = now();
+        if joins {
+            self.may_join(c, channel).await?;
+        }
+        let film = loop {
+            if joins {
+                let person = self.person_now(c).await?;
+                let person = person.ok_or_else(gone)?;
+                if !self.shown_allowed(&shown, &person).await {
+                    let why = "their limits leave out something that is in this stream now";
+                    return Err(Problem::new(403, "WM2003", "Not for this person", why));
+                }
+            }
             let mut all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
             let o = all.get_mut(id).filter(|o| o.module == c.module).ok_or_else(gone)?;
             let film = match o.kind {
@@ -562,16 +605,34 @@ impl Inner {
                     return Err(mismatch("a recording or a still has no picture size or bitrate to change"));
                 }
             };
+            // Something else came on while they were asked about: it is asked about too.
+            let next = now();
+            if joins && next != seen {
+                seen = next;
+                continue;
+            }
             if film {
                 self.change_film(id, b)?;
             }
-            let who = Self::bound(c)?;
-            if matches!(who, Bound::Person { session: Some(_), .. }) && !o.bound.contains(&who) {
+            if joins {
                 o.bound.push(who);
             }
-            film
+            break film;
         };
-        if film || self.engine()?.change(id, limits) { Ok(()) } else { Err(gone()) }
+        if film || self.engine()?.change(id, limits) { Ok(joins) } else { Err(gone()) }
+    }
+
+    /// Whether someone may start watching now, as when a stream is started for them: its kind of channel, and their
+    /// screen time.
+    async fn may_join(&self, c: &Call, channel: Option<ChannelKind>) -> Result<(), Problem> {
+        let Some(person) = &c.person else { return Ok(()) };
+        let (server, id) = (self.server().await?, account(&person.id)?);
+        if let Some(channel) = channel
+            && !server.channel_allowed(id, channel).await?
+        {
+            return Err(channel_off());
+        }
+        server.time_left(id).await
     }
 
     /// New limits for a film's stream: it is made anew from here on, under the same addresses.
@@ -714,6 +775,8 @@ struct Playing {
     deinterlace: bool,
     /// What the stream is called now.
     title: Title,
+    /// What is in it now.
+    shown: Shown,
 }
 
 impl Drop for Playing {
@@ -729,6 +792,8 @@ impl Playing {
     async fn find(&self, n: usize) -> Result<Piece, Problem> {
         let e = &self.list[n];
         let inner = self.inner.upgrade().ok_or_else(|| none("the server"))?;
+        // What was on leaves the stream, whatever becomes of this one.
+        self.shown.lock().unwrap_or_else(PoisonError::into_inner).next(None);
         if let Some(s) = &e.slate {
             let what = match self.draw(&inner, n, s).await {
                 Ok(p) => What::Still(p),
@@ -740,6 +805,7 @@ impl Playing {
             return Ok(Piece { what, length: e.seconds.unwrap_or(0.0), squeeze: None });
         }
         let s = inner.playout_source(&self.call, e).await?;
+        self.comes_on(&inner, e.item.as_deref()).await;
         let title = inner.title_of(&self.call, e.item.as_deref()).await;
         *self.title.lock().unwrap_or_else(PoisonError::into_inner) = title;
         self.made.lock().unwrap_or_else(PoisonError::into_inner).extend(s.lists);
@@ -751,6 +817,19 @@ impl Playing {
             None => None,
         };
         Ok(Piece { what, length, squeeze })
+    }
+
+    /// Notes what comes on, and from then on serves the stream only to those who may see it. The module may have started
+    /// it with nobody behind it, and those who watch may have come long after.
+    async fn comes_on(&self, inner: &Arc<Inner>, item: Option<&str>) {
+        let Some(item) = item else { return };
+        // Noted before anyone is asked about, so that whoever joins just now is held to it too.
+        let id = {
+            let mut s = self.shown.lock().unwrap_or_else(PoisonError::into_inner);
+            s.next(Some(item));
+            s.id.clone()
+        };
+        inner.show_only_to_those_allowed(&id, item).await;
     }
 
     /// What end credits make room for, drawn. None when it can't be: the credits then run as they are.
@@ -779,8 +858,17 @@ impl Playing {
     /// The file of a picture: one the host keeps, by its id, or one in the module's data folder.
     async fn picture(&self, inner: &Inner, id: Option<&str>, image: Option<&str>) -> Result<Option<PathBuf>, Problem> {
         match (id, image) {
-            // One the person can't see, or that isn't there, is left out.
-            (Some(id), _) => Ok(inner.picture_file(&self.call, id).await.ok()),
+            // One the person can't see, or that isn't there, is left out: so is one that somebody watching can't.
+            (Some(id), _) => {
+                let item = id.rsplit_once('-').map_or(id, |(item, _)| item);
+                let stream = self.shown.lock().unwrap_or_else(PoisonError::into_inner).id.clone();
+                for account in inner.watching(&stream) {
+                    if !inner.may_have(account, item).await {
+                        return Ok(None);
+                    }
+                }
+                Ok(inner.picture_file(&self.call, id).await.ok())
+            }
             (None, Some(i)) => Ok(Some(inside(inner.data.join(&self.call.module), i, "image").await?)),
             _ => Ok(None),
         }
@@ -956,9 +1044,19 @@ struct Route {
     path: String,
 }
 
+/// Whichever module answers a route.
+struct Provider {
+    module: String,
+    running: Arc<crate::Running>,
+    process: String,
+    /// The route's operation, and the same as what a parental switch may turn off.
+    op: String,
+    part: Part,
+}
+
 impl Route {
-    /// The module that answers, its id, and the process that does.
-    fn provider(&self, inner: &Inner) -> Option<(String, Arc<crate::Running>, String)> {
+    /// The module that answers.
+    fn provider(&self, inner: &Inner) -> Option<Provider> {
         let path = self.path.split('?').next().unwrap_or_default();
         let answers = |id: &str, m: &Arc<crate::Running>| {
             let op = m.routes.as_ref()?.find("GET", path)?;
@@ -966,7 +1064,13 @@ impl Route {
                 "" => m.manifest.main().unwrap_or("main"),
                 p => p,
             };
-            Some((id.to_owned(), m.clone(), process.to_owned()))
+            Some(Provider {
+                module: id.to_owned(),
+                running: m.clone(),
+                process: process.to_owned(),
+                op: op.id.clone(),
+                part: m.guards.keep(Want::Operation(&op.id)),
+            })
         };
         let all = inner.running.read().unwrap_or_else(PoisonError::into_inner);
         match &self.of {
@@ -980,7 +1084,7 @@ impl Route {
 
     async fn read(&self) -> Result<Bytestream, End> {
         let inner = self.inner.upgrade().ok_or(End::Stopped)?;
-        let (id, m, process) = self.provider(&inner).ok_or(End::Unreachable)?;
+        let Provider { module: id, running: m, process, .. } = self.provider(&inner).ok_or(End::Unreachable)?;
         let lost = |problem: Problem| {
             tracing::info!(module = id, %problem, "a module's stream couldn't be read");
             End::Unreachable

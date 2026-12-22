@@ -12,3 +12,11 @@
 /* A crash not yet looked at, pointed out above a page. */
 .set-crash { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-block-end: var(--sp-4); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--danger); border-radius: var(--r-md); }
 .app-settings-title a { color: inherit; text-decoration: none; }
+
+/* The menu beside a settings page stays in the window as the page scrolls: it starts under whatever the look's frame
+   keeps at the top (a bar, or nothing with a side menu) and runs down to the window's foot, less one step; its own list
+   scrolls inside it and fades out at the foot, so it never ends on a hard cut through an item with an empty strip below. */
+@media (min-width: 761px) {
+  .app-settings .set-nav { --set-nav-top: calc(var(--frame-top, var(--bar-space)) + var(--sp-4)); --set-nav-end: calc(var(--sp-4) + var(--dock-space, 0px)); scrollbar-width: thin; padding-block-end: var(--sp-6);
+    -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - var(--sp-6)), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - var(--sp-6)), transparent); } /* design-ok: a mask takes only alpha; black is fully shown, not a colour */
+}

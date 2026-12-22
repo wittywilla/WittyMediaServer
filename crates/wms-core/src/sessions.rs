@@ -7,7 +7,10 @@ use sha2::{Digest, Sha256};
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    Account, Core, Error, Limits, Role, Settings, accounts, accounts::name_key, events::Change, happened::{Happened, end_sessions},
+    Account, Core, Error, Limits, Role, Settings, accounts,
+    accounts::name_key,
+    events::Change,
+    happened::{Happened, end_sessions},
     now, settings, token, two_factor,
 };
 

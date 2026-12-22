@@ -22,7 +22,11 @@ fn folders() -> Vec<PathBuf> {
     }
     let arch = std::env::consts::ARCH;
     let several = [format!("/usr/lib/{arch}-linux-gnu"), format!("/lib/{arch}-linux-gnu")];
-    several.into_iter().chain(["/usr/lib64", "/lib64", "/usr/lib", "/lib"].map(String::from)).map(PathBuf::from).collect()
+    several
+        .into_iter()
+        .chain(["/usr/lib64", "/lib64", "/usr/lib", "/lib"].map(String::from))
+        .map(PathBuf::from)
+        .collect()
 }
 
 /// The version in a library's file name, when it is the library `name` as `system` writes it: `lib<name>.so.2`,

@@ -9,8 +9,9 @@ use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 use witty_api::{
     Problem,
     host::{
-        ActivityPut, Allowed, AllowedRequest, Library, PlayStartKind, RatingValue, RatingsAllowed, RatingsAllowedRequest, ServerInfo, StatsAccess, StatsCatalog, StatsDrives, StatsHistory,
-        StatsNow, StatsReport, User,
+        ActivityPut, Allowed, AllowedRequest, Library, PlayStartKind, RatingValue, RatingsAllowed,
+        RatingsAllowedRequest, ServerInfo, StatsAccess, StatsCatalog, StatsDrives, StatsHistory, StatsNow, StatsReport,
+        User,
     },
     module::Person,
 };

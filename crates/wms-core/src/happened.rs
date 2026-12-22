@@ -31,6 +31,8 @@ pub enum Happened {
     },
     /// The server went from nobody playing to someone playing (1), or back (0). Only those crossings are told.
     Playing(usize),
+    /// The server's settings were saved: whether everything is now made the way that takes least from the computer.
+    LowPower(bool),
 }
 
 type Listener = Arc<dyn Fn(&Happened) + Send + Sync>;
@@ -118,6 +120,22 @@ mod tests {
         let heard = heard.lock().expect("heard").clone();
         let removed = Happened::LibraryRemoved { id: library.id, kind: LibraryKind::Movies };
         assert_eq!(heard, [removed, Happened::Playing(1), Happened::Playing(0)], "only the crossings");
+    }
+
+    #[tokio::test]
+    async fn saved_settings_say_whether_power_is_to_be_saved() {
+        let folder = tempfile::tempdir().expect("folder");
+        let core = Core::new(wms_db::Db::open(folder.path()).expect("database")).await.expect("core");
+        let heard = Arc::new(Mutex::new(vec![]));
+        let ears = heard.clone();
+        core.listen(move |h| ears.lock().expect("heard").push(h.clone()));
+        for on in [true, false] {
+            let playback = crate::PlaybackSettingsChange { low_power: Some(on), ..Default::default() };
+            let change = crate::SettingsChange { playback: Some(playback), ..Default::default() };
+            core.change_settings(change).await.expect("saved");
+        }
+        let heard = heard.lock().expect("heard").clone();
+        assert_eq!(heard, [Happened::LowPower(true), Happened::LowPower(false)]);
     }
 
     #[tokio::test]

@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -521,4 +521,33 @@ async fn a_player_gets_a_dark_frame_while_a_source_is_away() {
     .await;
     assert!(!list.contains("ENDLIST"), "{list}");
     assert_eq!(within("giving up", end).await.unwrap(), End::Unreachable);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_computer_taken_for_small_changes_over_at_once() {
+    let Some(t) = tools().await else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let air = broadcast(&t, dir.path(), 60, "-c:v mpeg2video").await;
+    let small = Arc::new(AtomicBool::new(false));
+    let is = small.clone();
+    let e = Engine::new(Config {
+        tools: t.clone(),
+        root: dir.path().join("transcode"),
+        selector: Arc::new(SoftwareSelector),
+        small: Arc::new(move || is.load(Ordering::SeqCst)),
+        most: 4,
+        idle: Duration::from_secs(60),
+    });
+    let _end = start(&e, "clip-p", Origin::Transport(tuner(air, 1)));
+    let live = e.get("clip-p").unwrap();
+    within("the first segment", live.playlist()).await.unwrap();
+    small.store(true, Ordering::SeqCst);
+    e.retune();
+    within("the run made the new way", async {
+        while !live.playlist().await.unwrap().contains("r1-") {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await;
+    e.stop("clip-p").await;
 }

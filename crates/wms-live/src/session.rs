@@ -245,6 +245,16 @@ impl Engine {
         lock(&self.0.all).remove(id);
     }
 
+    /// The computer is to be taken for another size from now on: every picture being converted is started again the
+    /// new way. A copied one costs nothing either way.
+    pub fn retune(&self) {
+        for live in lock(&self.0.all).values().filter(|l| l.ended().is_none()) {
+            if live.making().encoder != "copy" {
+                live.shape.send_modify(|_| {});
+            }
+        }
+    }
+
     /// Changes how much of a running stream's picture there is, from the next segment on; whether it must be converted,
     /// and whether there is one, stay as it was started. False when there is no such stream.
     pub fn change(&self, id: &str, limits: Limits) -> bool {

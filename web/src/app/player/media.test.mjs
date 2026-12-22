@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { clock, isHls, playedElsewhere, playFromSearch, playPath, progressOf, soundOnly, streamFromSearch, streamPath, streamPlayback, streamRoute } from './media.ts'
+import { clock, isHls, playedElsewhere, playFromSearch, playPath, progressOf, soundOnly, streamFromSearch, streamPath, streamPlayback, streamRoute, titleLength } from './media.ts'
 
 test('HLS is told by its type', () => {
   assert.equal(isHls({ mimeType: 'application/vnd.apple.mpegurl' }), true)
@@ -82,4 +82,15 @@ test('a disc resumes where the person got to, unless its page names a title or t
   assert.equal(at('/play/disc/wittydvd/1?mode=menu', 90_000), '/play/disc/wittydvd/1?mode=menu&t=90')
   assert.equal(at('/play/disc/wittydvd/1?mode=menu', 0), '/play/disc/wittydvd/1?mode=menu')
   assert.equal(at('/play/disc/wittydvd/1?ttn=3', 90_000), '/play/disc/wittydvd/1?ttn=3')
+})
+
+test('the length of a title: the runtime while the list grows, the element\'s own once it is whole', () => {
+  assert.equal(titleLength(Infinity, 1417000, false), 1417)
+  assert.equal(titleLength(NaN, 1417000, false), 1417)
+  assert.equal(titleLength(12, 1417000, false), 1417)
+  assert.equal(titleLength(1415, 1417000, false), 1415)
+  assert.equal(titleLength(1300, 1417000, true), 1300)
+  assert.equal(titleLength(90, undefined, false), 90)
+  assert.equal(titleLength(Infinity, undefined, false), 0)
+  assert.deepEqual(progressOf(1400, titleLength(Infinity, 1417000, false)), { positionMs: 1400000, watched: true })
 })

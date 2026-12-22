@@ -38,14 +38,23 @@
   padding: 4em calc(2em + env(safe-area-inset-right)) calc(2em + env(safe-area-inset-bottom)) calc(2em + env(safe-area-inset-left));
   background: linear-gradient(transparent, var(--scrim));
 }
-.ap-times { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
 .ap-seek { --done: 0%; --line: color-mix(in srgb, var(--on-image) 35%, transparent); appearance: none; inline-size: 100%; block-size: 2.4em; margin: 0; background: transparent; cursor: pointer; }
 .ap-seek::-webkit-slider-runnable-track { block-size: 6px; border-radius: var(--r-full); background: linear-gradient(to right, var(--accent) var(--done), var(--line) var(--done)); }
 .ap-seek::-moz-range-track { block-size: 6px; border-radius: var(--r-full); background: var(--line); }
 .ap-seek::-moz-range-progress { block-size: 6px; border-radius: var(--r-full); background: var(--accent); }
 .ap-seek::-webkit-slider-thumb { appearance: none; inline-size: 1.1em; block-size: 1.1em; margin-block-start: calc(3px - 0.55em); border-radius: var(--r-full); background: var(--on-image); border: 0; }
 .ap-seek::-moz-range-thumb { inline-size: 1.1em; block-size: 1.1em; border-radius: var(--r-full); background: var(--on-image); border: 0; }
-.ap-row { display: flex; gap: 0.8em; }
+.ap-row { display: flex; align-items: center; gap: 0.8em; }
+/* Three parts, as the old bar: the time, mute and volume at the start, play in the middle, full screen at the end. */
+.ap-side { flex: 1 1 0; min-inline-size: 0; display: flex; align-items: center; gap: 0.6em; }
+.ap-end { justify-content: flex-end; }
+.ap-mid { display: flex; align-items: center; gap: 0.8em; }
+.ap-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ap-pill.ap-icon { padding: 0; }
+.ap-volume { flex: 0 1 7em; min-inline-size: 3em; inline-size: 7em; }
+/* A narrow screen has the device's own buttons for the sound. */
+@media (max-width: 600px) { .ap-volume, .ap-mute { display: none; } }
+.ap-pill.ap-icon { flex: none; }
 .ap-fill { object-fit: cover; }
 .ap-marks { position: relative; block-size: 0.4em; margin-block-end: calc(-1 * var(--sp-2)); }
 .ap-marks span { position: absolute; inset-block: 0; inline-size: 2px; background: var(--on-image); }

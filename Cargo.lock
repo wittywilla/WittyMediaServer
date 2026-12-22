@@ -5553,13 +5553,11 @@ name = "wms-modules"
 version = "0.10.0-alpha"
 dependencies = [
  "axum",
- "futures-util",
  "jiff",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.11.3",
- "sysinfo",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -5727,9 +5725,7 @@ version = "0.10.0-alpha"
 dependencies = [
  "axum",
  "clap",
- "jiff",
  "mimalloc",
- "serde",
  "serde_json",
  "sha2 0.11.3",
  "tempfile",

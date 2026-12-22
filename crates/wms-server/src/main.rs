@@ -198,9 +198,8 @@ async fn start(
     let listener = wms_http::bind(config.listen).map_err(listen)?;
     let address = listener.local_addr()?;
     if let Some(m) = &modules {
-        let library = wms_library::Library::start(db, core.clone())
-            .await
-            .map_err(|e| std::io::Error::other(e.to_string()))?;
+        let library =
+            wms_library::Library::start(db, core.clone()).await.map_err(|e| std::io::Error::other(e.to_string()))?;
         let server = module_host::server(core.clone(), library, address, config.public_url.clone(), diag.clone());
         m.set_server(server).map_err(|e| std::io::Error::other(e.to_string()))?;
     }

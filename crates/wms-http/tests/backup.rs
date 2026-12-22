@@ -327,8 +327,7 @@ async fn uploads_are_stopped_by_room_and_a_refused_one_is_removed() {
     let server = Server::start().await;
     // No account yet: only the server's own computer, or the setup code, may bring a backup in.
     let path = format!("{}/backup/restore/upload", witty_client_api::BASE_PATH);
-    let away = [("x-forwarded-for", "192.0.2.1")];
-    let (status, _, text) = server.send("POST", &path, &away).await;
+    let (status, _, text) = server.send("POST", &path, &support::AWAY).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{text}");
     assert!(text.contains("setup_code"));
     let first = server.client().get_backup().await.unwrap();

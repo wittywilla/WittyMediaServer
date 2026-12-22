@@ -102,6 +102,9 @@ impl Listening {
     }
 }
 
+/// What a proxy that encrypts adds to a request from the internet.
+pub const AWAY: [(&str, &str); 2] = [("x-forwarded-for", "192.0.2.1"), ("x-forwarded-proto", "https")];
+
 impl Server {
     /// Sets one of the server's shared settings, as the settings area does.
     pub async fn set_setting(&self, key: &'static str, value: &'static str) {
@@ -124,39 +127,39 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_app(setup_from_home, None, false, true, None, |app| app).await
+        Server::start_app(true, setup_from_home, None, false, true, None, |app| app).await
     }
 
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
-        Server::start_app(false, Some(updater), false, true, None, |app| app).await
+        Server::start_app(true, false, Some(updater), false, true, None, |app| app).await
     }
 
     /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
     /// program has only one place for it.
     pub async fn start_diag() -> Server {
-        Server::start_app(false, None, true, true, None, |app| app).await
+        Server::start_app(true, false, None, true, true, None, |app| app).await
     }
 
     /// Without the areas' services (notifications, remote access): what they answer is 503.
     pub async fn start_bare() -> Server {
-        Server::start_app(false, None, false, false, None, |app| app).await
+        Server::start_app(true, false, None, false, false, None, |app| app).await
     }
 
     /// With private connections, as every server has them; `helper` says what their helper was told.
     pub async fn start_p2p() -> Server {
-        Server::start_app(false, None, false, true, None, |app| app).await
+        Server::start_app(true, false, None, false, true, None, |app| app).await
     }
 
     /// With the app built further by `build`, such as an area's own service put in the place of the one it has.
     pub async fn start_built(build: impl FnOnce(App) -> App) -> Server {
-        Server::start_app(false, None, false, true, None, build).await
+        Server::start_app(true, false, None, false, true, None, build).await
     }
 
     /// With WittyDiagnoser, and these modules to check discs. Its folders are in the server's data folder, and a
     /// storage check keeps to small limits.
     pub async fn start_diagnoser(checkers: std::sync::Arc<dyn wms_diag::diagnoser::DiscCheckers>) -> Server {
-        Server::start_app(false, None, false, true, Some(checkers), |app| app).await
+        Server::start_app(true, false, None, false, true, Some(checkers), |app| app).await
     }
 
     /// With the administrator's screens, over the areas this server has: `with_diag` adds the logs and system facts,
@@ -174,7 +177,7 @@ impl Server {
     ) -> (Server, App) {
         let kept = std::sync::Arc::new(std::sync::Mutex::new(None));
         let keep = kept.clone();
-        let server = Server::start_app(false, None, with_diag, areas, None, move |app| {
+        let server = Server::start_app(false, false, None, with_diag, areas, None, move |app| {
             *keep.lock().unwrap() = Some(app.clone());
             app.server_screens_and(more)
         })
@@ -183,7 +186,13 @@ impl Server {
         (server, app)
     }
 
+    /// With remote access as a new server has it: off.
+    pub async fn start_closed() -> Server {
+        Server::start_app(false, false, None, false, true, None, |app| app).await
+    }
+
     async fn start_app(
+        from_away: bool,
         setup_from_home: bool,
         updater: Option<wms_update::Updater>,
         with_diag: bool,
@@ -225,7 +234,10 @@ impl Server {
                 db.clone(),
                 folder.path(),
                 address,
-                wms_remote::settings::RemoteConfig::default(),
+                wms_remote::settings::RemoteConfig {
+                    remote_access: from_away.then_some(true),
+                    ..wms_remote::settings::RemoteConfig::default()
+                },
             );
             service.start().await.unwrap();
             // Nothing in a test asks the network for a router.
@@ -272,9 +284,10 @@ impl Server {
         Client::new(self.wire())
     }
 
-    /// The same, from somewhere else: a request that was passed on is never from the server's own computer.
+    /// The same, from the internet through a proxy that encrypts: a request that was passed on is never from the
+    /// server's own computer. The server has to let in who is away, as [`Server::start`] does.
     pub fn away(&self) -> Client<Wire> {
-        Client::new(Wire { extra: vec![("x-forwarded-for", "192.0.2.1")], ..self.wire() })
+        Client::new(Wire { extra: AWAY.to_vec(), ..self.wire() })
     }
 
     /// From another device on the home network: not the server's own computer.

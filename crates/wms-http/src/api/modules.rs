@@ -122,7 +122,7 @@ impl ModulesApi for App {
 
 impl App {
     /// Puts someone who was sent a piece of a module's stream among what is being watched, as for a film.
-    async fn show_watched(&self, caller: &Caller, modules: &Modules, stream: &str, sent: usize) {
+    async fn show_watched(&self, caller: &Caller, modules: &modules::Modules, stream: &str, sent: usize) {
         let Some(viewer) = caller.viewer.as_ref() else { return };
         let Some((title, live)) = modules.stream_shown(stream) else { return };
         let method = if live { watching::LIVE } else { watching::TRANSCODE };

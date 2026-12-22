@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"github.com/wittywilla/wittymediaserver/internal/i18n"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -780,7 +779,7 @@ func (s *Server) handlePassword(w http.ResponseWriter, r *http.Request) {
 }
 
 // brand is the server's own name ("" for the default), how it is coloured,
-// and the name to show split ready to draw, for /status and /themes.
+// and the name to show split ready to draw, for /status.
 func (s *Server) brand(ctx context.Context) (name, colouring string, parts []brandname.Part) {
 	name = s.DB.GetSetting(ctx, "brandName", "")
 	colouring = s.DB.GetSetting(ctx, "brandColouring", brandname.Auto)

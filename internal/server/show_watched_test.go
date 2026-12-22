@@ -4,11 +4,8 @@
 package server
 
 import (
-	"encoding/json"
 	"fmt"
-	"net/url"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/wittywilla/wittymediaserver/internal/library"

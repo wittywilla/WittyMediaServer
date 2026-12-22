@@ -4,18 +4,16 @@
 package server
 
 import (
-	"context"
-	"net/http/httptest"
-	"strings"
-
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/wittywilla/wittymediaserver/internal/auth"
+	"github.com/wittywilla/wittymediaserver/internal/library"
 	"github.com/wittywilla/wittymediaserver/internal/livetv"
-
 	"github.com/wittywilla/wittymediaserver/internal/tuner/xmltv"
 )
 

@@ -6,13 +6,11 @@ package server
 import (
 	"archive/tar"
 	"bytes"
-	"compress/gzip"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"mime/multipart"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"testing"
 	"time"

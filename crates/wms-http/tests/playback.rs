@@ -2733,7 +2733,10 @@ async fn a_running_conversion_is_a_task_of_its_viewer_and_stopping_it_ends_the_p
     assert_eq!(server.raw("POST", &cancel, Some(other.expose()), None).await.0, 404);
 
     // The viewer stops it: the playback is over, and so is the task, which leaves no history.
+    logged();
     assert_eq!(server.raw("POST", &cancel, Some(viewer.expose()), None).await.0, 204);
+    let line = format!("a task was asked to stop task={id} by={}", ready[0]["by"].as_str().unwrap());
+    assert!(logged().contains(&line), "who stopped it is in the log");
     conversions_when(&server, admin.expose(), <[Value]>::is_empty).await;
     assert_eq!(server.raw("GET", &format!("{base}master.m3u8"), None, None).await.0, 404);
 

@@ -544,10 +544,13 @@ impl Core {
     /// Asks a task to stop at its next safe place: any, for an administrator; their own private ones, for anyone else.
     pub async fn cancel_task(&self, viewer: &Viewer, id: i64) -> Result<(), Error> {
         let task = self.task(viewer, id).await?;
-        if !viewer.is_admin() && !(task.private && task.is_by(viewer)) {
+        let theirs = task.private && task.is_by(viewer);
+        if !viewer.is_admin() && !theirs {
             return Err(Error::NotAllowed("Only an administrator can stop that."));
         }
-        self.stop_task(id)
+        self.stop_task(id)?;
+        tracing::info!(task = id, by = viewer.account.id, "a task was asked to stop");
+        Ok(())
     }
 
     fn stop_task(&self, id: i64) -> Result<(), Error> {

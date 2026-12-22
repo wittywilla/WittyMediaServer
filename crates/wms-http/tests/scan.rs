@@ -879,6 +879,8 @@ async fn a_scan_is_a_task_that_is_cancelled_and_started_again() {
     let job = owner.start_task(&TaskStart { job: Job::Housekeeping }).await.unwrap();
     assert!(!task_ended(&owner, &job.id).await.can_retry);
     assert_eq!(code(owner.retry_task(&job.id).await), "conflict");
+    assert_eq!(code(owner.retry_task("9999").await), "not_found");
+    assert_eq!(code(owner.cancel_task("9999").await), "not_found");
 }
 
 #[tokio::test]

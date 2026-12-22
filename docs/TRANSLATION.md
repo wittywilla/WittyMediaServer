@@ -55,6 +55,8 @@ counted("{count} album", "{count} albums", n)          // each language's own fo
 
 - Wrap what people typed and what media is called in `isolate`. What isn't wrapped may be one of the server's own
   texts too, and is said as well.
+- A notice (`wms_notify::Note`) is written before anyone asks for it, so it is kept in English with its names wrapped.
+  `Note::said` says it for whoever reads it; mail and webhooks get the language the server is set to, or English.
 - A line made of parts is put together with ` · `, and each part is said on its own.
 
 `cargo run -p wms-words-scan` finds the texts. CI runs it, and it fails when `web/src/i18n/server-keys.json` (every

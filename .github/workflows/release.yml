@@ -474,7 +474,7 @@ jobs:
           if [ -z "$SIGNING_KEY" ]; then echo "::warning::no signing key: this release is unsigned"; exit 0; fi
           key="$RUNNER_TEMP/release.key"
           (umask 077; printf '%s\n' "$SIGNING_KEY" > "$key")
-          target/debug/witty-release sign --key "$key" -expect "wittymediaserver-${GITHUB_REF_NAME#v}" signed/*SHA256SUMS.txt
+          target/debug/witty-release sign --key "$key" --expect "wittymediaserver-${GITHUB_REF_NAME#v}" signed/*SHA256SUMS.txt
           rm -f "$key"
           target/debug/witty-release verify signed/*SHA256SUMS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

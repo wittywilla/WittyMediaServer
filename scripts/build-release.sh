@@ -165,20 +165,11 @@ build_programs() {
   esac
   if command -v rustup >/dev/null; then rustup target add "$t" >/dev/null; fi
 
-  # "<package> <program>" for each. The uninstaller with windows and the peer to peer helper are built
-  # once their crates are here.
-  local programs=("wms-server wittymediaserver" "wittymediaserver-tray wittymediaserver-tray")
+  # "<package> <program>" for each. Every package has the peer to peer helper (private connections).
+  local programs=("wms-server wittymediaserver" "wittymediaserver-tray wittymediaserver-tray"
+    "wittymediaserver-connect wittymediaserver-connect")
   if [ "$os" = windows ] || [ "$os" = darwin ]; then
-    if [ -d crates/wittymediaserver-uninstall ]; then
-      programs+=("wittymediaserver-uninstall wittymediaserver-uninstall")
-    else
-      programs+=("wms-update wittymediaserver-uninstall")
-    fi
-  fi
-  if [ -d crates/wittymediaserver-connect ]; then
-    programs+=("wittymediaserver-connect wittymediaserver-connect")
-  else
-    echo "   !! no wittymediaserver-connect in this tree: the package has no private connections" >&2
+    programs+=("wittymediaserver-uninstall wittymediaserver-uninstall")
   fi
 
   echo "==> compiling for $t"
@@ -426,7 +417,7 @@ for t in "${TARGETS[@]}"; do
   programs="$BIN_OUT/$os-$arch"
   if [ -n "${BIN_DIR:-}" ] && [ -d "$BIN_DIR/$os-$arch" ]; then programs="$BIN_DIR/$os-$arch"; fi
   cp "$programs/wittymediaserver$ext" "$out/bin/"
-  if [ -f "$programs/wittymediaserver-connect$ext" ]; then cp "$programs/wittymediaserver-connect$ext" "$out/bin/"; fi
+  cp "$programs/wittymediaserver-connect$ext" "$out/bin/"
   # The app people open.
   cp "$programs/wittymediaserver-tray$ext" "$out/WittyMediaServer$ext"
   [ "$os" = windows ] && cp "$programs/wittymediaserver-uninstall$ext" "$out/Uninstall WittyMediaServer$ext"

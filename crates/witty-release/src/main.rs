@@ -106,3 +106,32 @@ fn main() -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every call of this tool in the release workflow, as it is written there, is one the tool takes: a flag it
+    /// doesn't know would leave a release unsigned.
+    #[test]
+    fn the_release_workflows_calls_are_understood() {
+        let workflow = include_str!("../../../.github/workflows/release.yml");
+        let mut seen = Vec::new();
+        for line in workflow.lines() {
+            let Some((_, arguments)) = line.trim().split_once("target/debug/witty-release ") else { continue };
+            let argv =
+                std::iter::once("witty-release").chain(arguments.split_whitespace().map(|a| a.trim_matches('"')));
+            let cli = Cli::try_parse_from(argv).unwrap_or_else(|e| panic!("{arguments}: {e}"));
+            seen.push(match cli.command {
+                Command::Pack { .. } => "pack",
+                Command::Sign { key, expect, .. } => {
+                    assert!(key.is_some() && expect.is_some_and(|e| e.starts_with("wittymediaserver-")), "{arguments}");
+                    "sign"
+                }
+                Command::Verify { .. } => "verify",
+                Command::Keygen { .. } | Command::Pubkey { .. } => "key",
+            });
+        }
+        assert_eq!(seen, ["pack", "sign", "verify"]);
+    }
+}

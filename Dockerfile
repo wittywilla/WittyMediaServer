@@ -52,7 +52,6 @@ RUN set -eu; \
     rustup target add "$target"; \
     mkdir /out; \
     for p in wms-server:wittymediaserver wittymediaserver-connect:wittymediaserver-connect; do \
-      [ -d "crates/${p%:*}" ] || continue; \
       cargo zigbuild --release --locked --target "$target" -p "${p%:*}" --bin "${p#*:}"; \
       cp "target/$target/release/${p#*:}" /out/; \
     done

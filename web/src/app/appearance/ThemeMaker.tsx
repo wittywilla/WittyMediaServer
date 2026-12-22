@@ -15,7 +15,7 @@ import { Input } from '../../ui/Field'
 import { Notice } from '../../ui/Notice'
 import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
-import { chooseLook, deleteTheme, getTheme, listLooks, listThemes, makeTheme, type LookList, type ThemeSummary } from '../api/client.generated'
+import { changeTheme, chooseLook, deleteTheme, getTheme, listLooks, listThemes, makeTheme, type LookList, type ThemeSummary } from '../api/client.generated'
 import { useReload } from '../forms'
 import { useMe, useSession } from '../session'
 import { TvPart } from '../tv/OnAComputer'
@@ -79,6 +79,9 @@ function Maker({ source: from, copy, themes, current, looks, formFactor }: { sou
   const faintParts = faintName(nameParts, palette)
   const changed = JSON.stringify(d) !== JSON.stringify(first)
 
+  // Whether saving changes this theme, rather than making one for other people than it is for.
+  const keepsId = (use: boolean) => editing && !!from && (from.own ? use || who === 'me' : !use && who === 'everyone')
+
   const save = async (use = false) => {
     if (problem) { setFailure(problem === 'name' ? t('Give the theme a name of up to 40 characters.') : t('Every colour is written like #336699.')); return }
     // The server puts a theme in place of one with the same name, so that is asked first.
@@ -86,7 +89,12 @@ function Maker({ source: from, copy, themes, current, looks, formFactor }: { sou
     if (taken && !await ask({ title: t('Replace the theme “{name}”?', { name: taken.name }), body: t('There is already a theme with this name.'), confirm: t('Replace'), danger: true })) return
     setBusy(true); setFailure('')
     try {
-      const made = await makeTheme(http, { for: use ? 'me' : who, theme: madeOf(d) })
+      // Saved for the same people it was for, the theme is changed where it is and keeps its id. A colour no longer set
+      // by hand is sent as null, so it is worked out again.
+      const next = madeOf(d)
+      const made = from && keepsId(use)
+        ? await changeTheme(http, from.id, { theme: { ...next, overrides: Object.fromEntries(WORKED.map((k) => [k, next.overrides?.[k] ?? null])) } })
+        : await makeTheme(http, { for: use ? 'me' : who, theme: next })
       if (use) await chooseLook(http, { look: looks.requiredLook?.value ?? effectiveChoice(looks.chosen, formFactor)?.look ?? DEFAULT_LOOK, theme: made.id, for: 'me', formFactor })
       toast(t('“{name}” is saved', { name: made.name }), { tone: 'ok' })
       // Under a new name, or one made from an imported file, it is a new theme: the one it came from is still there.
@@ -110,17 +118,19 @@ function Maker({ source: from, copy, themes, current, looks, formFactor }: { sou
     <>
       <PageHead title={!from ? t('New theme') : editing ? t('Edit theme') : t('Copy a theme')} desc={t('A name, light or dark, a few colours and the corners. The server works out the rest.')}
         actions={<LinkButton variant="ghost" to="/settings/appearance#theme">{t('Back')}</LinkButton>} />
-      {editing && !!from && from.size > 0 && <Notice>{t('Saving keeps the colours and corners. Typefaces or pictures that came in an imported theme file are not carried over.')}</Notice>}
+      {editing && !!from && from.size > 0 && !keepsId(false) && <Notice>{t('Saving keeps the colours and corners. Typefaces or pictures that came in an imported theme file are not carried over.')}</Notice>}
       <div className="ap-maker">
         <div>
           <Section title={t('Theme')}>
             <Row label={t('Name')}><Input value={d.name} maxLength={MAX_NAME} onChange={(e) => setD({ ...d, name: e.target.value })} /></Row>
             <Row label={t('Light or dark')}><Segmented label={t('Light or dark')} value={d.scheme} onChange={(scheme) => setD({ ...d, scheme })} options={[{ value: 'dark', label: t('Dark') }, { value: 'light', label: t('Light') }]} /></Row>
             <Row label={t('Corners')} desc={t('{n} points', { n: d.radius })}>
+              <div className="ap-corners">
               <Segmented label={t('Corner shape')} value={d.radius === 4 ? 'crisp' : d.radius === 10 ? 'soft' : d.radius === 18 ? 'round' : ''}
                 onChange={(v) => setD({ ...d, radius: v === 'crisp' ? 4 : v === 'soft' ? 10 : 18 })}
                 options={[{ value: 'crisp', label: t('Crisp') }, { value: 'soft', label: t('Soft') }, { value: 'round', label: t('Round') }]} />
               <input type="range" aria-label={t('Corner roundness')} min={0} max={MAX_RADIUS} step={1} value={d.radius} onChange={(e) => setD({ ...d, radius: Number(e.target.value) })} />
+              </div>
             </Row>
             {me.role === 'admin' && <Row label={t('Keep it for')}><Segmented label={t('Keep it for')} value={who} onChange={setWho} options={[{ value: 'me', label: t('Me') }, { value: 'everyone', label: t('Everyone') }]} /></Row>}
           </Section>

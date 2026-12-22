@@ -16,6 +16,7 @@ import { useSession } from './session'
 import { useHeadingFocus, useTitle } from './ui/a11y'
 import { Spinner, StandaloneCard } from './ui/parts'
 import { why } from './words'
+import './SignIn.css'
 
 const Pairing = lazy(() => import('./Pairing'))
 const TypeCode = lazy(() => import('./TypeCode'))
@@ -101,7 +102,7 @@ export default function SignIn() {
       <button type="button" className="sa-text-btn" onClick={() => setTyping(true)}>{t('Type a code')}</button>
     </>
   )
-  const foot = <><Link to="/away" className="sa-text-btn">{t('Connect a device')}</Link><Link to="/help" className="sa-text-btn">{t('Help')}</Link><Link to="/legal" className="sa-text-btn">{t('Legal')}</Link></>
+  const foot = <span className="sa-more"><Link to="/away" className="sa-text-btn">{t('Connect a device')}</Link><Link to="/help" className="sa-text-btn">{t('Help')}</Link><Link to="/legal" className="sa-text-btn">{t('Legal')}</Link></span>
   // The second step: the code from the authenticator app. Back returns to the name and password.
   if (askCode && !picking) {
     const back = () => { setAskCode(false); setCode(''); setProblems({}); setFailure(''); lock.clear() }

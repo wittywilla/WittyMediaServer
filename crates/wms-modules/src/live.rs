@@ -37,6 +37,7 @@ use witty_api::{
 use wms_live::{
     Bytestream, End, Fut, Limits, NotYet, Open, Origin, Piece, Pieces, RecordTo, Shape, Squeeze, Start, What,
 };
+use wms_play::hls::Input;
 
 /// The most entries of a playout.
 const MOST_PLAYOUT: usize = 2000;
@@ -162,14 +163,18 @@ impl Inner {
 
     /// The playout of a request: its list, or its one item.
     async fn pieces(&self, c: &Call, b: &TranscodeRequest) -> Result<Origin, Problem> {
-        let list = if b.playout.is_empty() {
-            if b.input.is_some() || b.media.is_some() {
-                return Err(later("a file or a disc's media with a live window"));
+        let mut whole = None;
+        let list = if let Some(input) = &b.input {
+            whole = Some(self.own_file(c, input, b).await?);
+            vec![PlayoutEntry::default()]
+        } else if b.playout.is_empty() {
+            if b.media.is_some() {
+                return Err(later("a disc's media with a live window"));
             }
             let start = b.start.unwrap_or(0.0);
             vec![PlayoutEntry {
                 item: b.item.clone(),
-                file: b.file.as_ref().and_then(Value::as_i64),
+                file: self.which_file(c, b).await?,
                 from: b.start,
                 to: b.length.map(|l| start + l),
                 title: b.title,
@@ -181,8 +186,10 @@ impl Inner {
         if list.len() > MOST_PLAYOUT {
             return Err(mismatch(format!("playout has more than {MOST_PLAYOUT} entries")));
         }
-        for (n, e) in list.iter().enumerate() {
-            check_entry(n, e)?;
+        if whole.is_none() {
+            for (n, e) in list.iter().enumerate() {
+                check_entry(n, e)?;
+            }
         }
         let root = self.transcoding()?.sessions.config().root.clone();
         let playing = Playing {
@@ -192,15 +199,65 @@ impl Inner {
             dir: root.join(format!("{}-lists", session_id())),
             made: Mutex::default(),
             first: Mutex::default(),
+            deinterlace: b.deinterlace == Some(true),
         };
         // What is on now is found before the answer, so the module hears at once when it can't be played.
-        let first = playing.find(0).await;
+        let first = match whole {
+            Some(p) => Ok(p),
+            None => playing.find(0).await,
+        };
         match first {
             Ok(p) => *playing.first.lock().unwrap_or_else(PoisonError::into_inner) = Some(p),
             Err(p) if playing.list.len() == 1 => return Err(p),
             Err(_) => {}
         }
         Ok(Origin::Playout(Arc::new(playing)))
+    }
+
+    /// A file of the module's data folder, played from `start` for the length asked for, or to its end.
+    async fn own_file(&self, c: &Call, input: &str, b: &TranscodeRequest) -> Result<Piece, Problem> {
+        let (start, length) = (b.start.unwrap_or(0.0), c.length);
+        if !(start >= 0.0 && start.is_finite()) || length.is_some_and(|l| !(l > 0.0 && l.is_finite())) {
+            return Err(mismatch("start is 0 or more, and length more than 0"));
+        }
+        let path = self.data.join(&c.module).join(relative(input, "input")?);
+        if !path.is_file() {
+            return Err(none(&format!("the file {input} in the data folder")));
+        }
+        let checked = wms_guard::check(&path, None)
+            .map_err(|r| Problem::new(403, "DISC403", "This media is copy-protected", r.message()))?;
+        let info = self.transcoding()?.tools.probe(&path).await.map_err(|error| {
+            tracing::info!(module = c.module, %error, "a module's file can't be read");
+            Problem::new(422, "WM3002", "The file can't be read", input.to_owned())
+        })?;
+        let left = info.duration_ms.filter(|d| *d > 0).map(|d| d as f64 / 1000.0 - start);
+        let length = match (length, left) {
+            (_, Some(l)) if l <= 0.0 => None,
+            (Some(asked), Some(l)) => Some(asked.min(l)),
+            (asked, l) => asked.or(l),
+        };
+        let length = length.ok_or_else(|| {
+            Problem::new(422, "WM3002", "Nothing is left to play", "start is at or past the end, or give length")
+        })?;
+        let what = What::File { input: Input::file(checked), start, deinterlace: b.deinterlace == Some(true) };
+        Ok(Piece { what, length, squeeze: None })
+    }
+
+    /// The index of the item's file a request names, by its index or its path.
+    async fn which_file(&self, c: &Call, b: &TranscodeRequest) -> Result<Option<i64>, Problem> {
+        match (&b.file, &b.item) {
+            (None | Some(Value::Null), _) => Ok(None),
+            (Some(Value::Number(n)), _) => n.as_i64().map(Some).ok_or_else(|| mismatch("file is an index")),
+            (Some(Value::String(p)), Some(item)) => {
+                relative(p, "file")?;
+                let found = self.library("an item")?.item(item, c.person.as_ref()).await?;
+                let found = found.ok_or_else(|| none(&format!("the item {item}")))?;
+                let i = found.item.files.iter().position(|f| f.path == *p);
+                let i = i.ok_or_else(|| none(&format!("the file {p}")))?;
+                Ok(i64::try_from(i).ok())
+            }
+            _ => Err(mismatch("file is an index or a relative path, and goes with item")),
+        }
     }
 
     /// Whether the module may reach an address, and whether that leads to the home network.
@@ -588,6 +645,8 @@ struct Playing {
     made: Mutex<Vec<PathBuf>>,
     /// The first entry, found before the module was answered.
     first: Mutex<Option<Piece>>,
+    /// The request said its picture is interlaced.
+    deinterlace: bool,
 }
 
 impl Drop for Playing {
@@ -617,7 +676,7 @@ impl Playing {
         self.made.lock().unwrap_or_else(PoisonError::into_inner).extend(s.lists);
         // As long as its place, even where the file turns out shorter: the schedule goes by the clock.
         let length = e.to.map_or(s.length, |t| t - e.from.unwrap_or(0.0));
-        let what = What::File { input: s.input, start: s.start, deinterlace: s.deinterlace };
+        let what = What::File { input: s.input, start: s.start, deinterlace: s.deinterlace || self.deinterlace };
         let squeeze = match squeezed_for(e) {
             Some(next) => self.squeeze(&inner, n, next).await,
             None => None,
@@ -909,6 +968,48 @@ mod tests {
             let next = SlateNext { image: Some(image.into()), ..next("A test pattern") };
             assert_eq!(check_next(0, &next).unwrap_err().code, "WM4010", "{image}");
         }
+    }
+
+    #[tokio::test]
+    async fn a_file_with_a_live_window_is_checked_before_it_is_played() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = wms_db::Db::open(dir.path()).unwrap();
+        let m = crate::Modules::open(db, dir.path(), "0.10.0-alpha").await.unwrap();
+        let call = |length| Call {
+            claims: witty_hostkit::token::Claims {
+                module: "tv".into(),
+                process: "main".into(),
+                person: None,
+                capabilities: vec!["transcode".into()],
+            },
+            session: None,
+            length,
+        };
+        let own = |input: &str| TranscodeRequest {
+            input: Some(input.into()),
+            live: Some(witty_api::host::LiveWindow { window: 60.0, ..Default::default() }),
+            ..TranscodeRequest::default()
+        };
+        let of = |file: Value| TranscodeRequest { input: None, item: Some("1".into()), file: Some(file), ..own("") };
+        for (length, ask, want) in [
+            (None, own("../../wms.db"), "WM4010"),
+            (None, own("/etc/hosts"), "WM4010"),
+            (None, own("no/such.mkv"), "WM4001"),
+            (None, TranscodeRequest { start: Some(-1.0), ..own("a.mkv") }, "WM3002"),
+            (None, TranscodeRequest { start: Some(f64::NAN), ..own("a.mkv") }, "WM3002"),
+            (Some(0.0), own("a.mkv"), "WM3002"),
+            (Some(f64::INFINITY), own("a.mkv"), "WM3002"),
+            (None, TranscodeRequest { live: Some(Default::default()), ..own("a.mkv") }, "WM3002"),
+            (None, TranscodeRequest { profile: TranscodeRequestProfile::AudioFile, ..own("a.mkv") }, "WM3002"),
+            (None, TranscodeRequest { media: Some(Default::default()), ..of(Value::Null) }, "WM3001"),
+            (None, of(json!("../a.mkv")), "WM4010"),
+            (None, of(json!(1.5)), "WM3002"),
+            (None, of(json!([1])), "WM3002"),
+        ] {
+            let said = m.0.go_live(&call(length), ask.clone()).await.err().map(|p| p.code);
+            assert_eq!(said.as_deref(), Some(want), "{length:?} {ask:?}");
+        }
+        assert!(m.0.transcodes.lock().unwrap().is_empty(), "nothing was started");
     }
 
     #[test]

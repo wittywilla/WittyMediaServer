@@ -711,7 +711,7 @@ impl Maker {
 }
 
 /// How long a source that dropped is left before it is opened again: longer each time.
-pub(crate) fn pause(tries: u32) -> Duration {
+fn pause(tries: u32) -> Duration {
     Duration::from_millis(500 << tries.min(4))
 }
 

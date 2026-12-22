@@ -1241,6 +1241,32 @@
         }
       }
     },
+    "/module-switches": {
+      "get": {
+        "operationId": "listNewModuleSwitches",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "The parental switches the installed modules bring, as a new Kids profile starts with them, all of them off.",
+        "description": "For whoever may add a Kids profile, to choose from while adding one: setModuleSwitches then turns on what was chosen. 403 for anyone else.",
+        "x-witty-auth": "adult",
+        "responses": {
+          "200": {
+            "description": "The switches.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleSwitches"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/accounts/{accountId}/module-switches": {
       "get": {
         "operationId": "getModuleSwitches",
@@ -1248,7 +1274,7 @@
           "accounts"
         ],
         "summary": "The parental switches the installed modules bring, as they are for an account you look after.",
-        "description": "404 for any other account, your own included, and 409 for an administrator's. A switch nobody has touched is on. Limits say nothing of these switches, and setLimits leaves them as they are.",
+        "description": "404 for any other account, your own included, and 409 for an administrator's. A switch nobody has touched is on, except in a Kids profile, where it is off. Limits say nothing of these switches, and setLimits leaves them as they are.",
         "x-witty-auth": "adult",
         "parameters": [
           {
@@ -27165,7 +27191,7 @@
           },
           "new": {
             "type": "boolean",
-            "description": "Nobody who looks after this account has decided on it yet. It is on until they do."
+            "description": "Nobody who looks after this account has decided on it yet. It is as 'off' says until they do."
           }
         }
       },

@@ -13,7 +13,7 @@ use sha2::Sha256;
 
 use wms_db::rusqlite::{OptionalExtension, params};
 
-use crate::{Account, Core, Error, Limits, Viewer, now};
+use crate::{Account, Core, Error, Viewer, now};
 
 /// The setting holding the key. Its name ends in "key", so backups and logs leave it out.
 pub(crate) const ADDRESS_KEY: &str = "address-key";

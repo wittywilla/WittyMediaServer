@@ -417,7 +417,7 @@ impl App {
                     self.set_limits(c.clone(), made.id.clone(), limits).await?;
                 }
                 // Until this is saved, and if it can't be, everything modules add stays off.
-                let switches = module_switches(form);
+                let switches = module_switches(&form);
                 if role == "kids" && !switches.is_empty() {
                     self.set_module_switches(c, made.id.clone(), ModuleSwitchesChange { switches }).await?;
                 }
@@ -529,7 +529,7 @@ impl App {
                 }
                 l.validate("")?;
                 // First, so that a refusal leaves the rest as it was. A switch that isn't in the form stays as it is.
-                let switches = module_switches(form);
+                let switches = module_switches(&form);
                 if op == "profiles.do" && !switches.is_empty() {
                     self.set_module_switches(c.clone(), id.clone(), ModuleSwitchesChange { switches }).await?;
                 }

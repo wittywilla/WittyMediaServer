@@ -2267,7 +2267,7 @@ pub struct ModuleSwitch {
     pub label: String,
     /// Whether it is turned off for this account.
     pub off: bool,
-    /// Nobody who looks after this account has decided on it yet. It is on until they do.
+    /// Nobody who looks after this account has decided on it yet. It is as 'off' says until they do.
     pub new: bool,
 }
 

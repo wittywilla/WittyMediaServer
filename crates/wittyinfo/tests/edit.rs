@@ -225,6 +225,9 @@ fn it_edits_the_file() {
     // The video, in parts.
     let part = e.send("GET", &format!("/{}/api/media", e.key), &[("Range", "bytes=2-5")], b"");
     assert_eq!((part.status, part.body.as_slice()), (206, &b"2345"[..]));
+    let asked = e.send("HEAD", &format!("/{}/api/media", e.key), &[], b"");
+    assert_eq!((asked.status, asked.body.len()), (200, 0));
+    assert!(asked.head.contains("content-length: 10"), "{}", asked.head);
 
     // Export, import, remove.
     let export = e.api("GET", "export", b"");

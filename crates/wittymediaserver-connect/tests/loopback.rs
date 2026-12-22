@@ -1203,6 +1203,12 @@ async fn a_device_comes_back_when_the_server_does_and_when_its_network_changes()
     let known = known["addrs"].as_array().expect("a list").clone();
     assert!(known.len() <= 12 && known.iter().any(|a| a.as_str().is_some_and(|a| a.contains(&port.to_string()))));
 
+    // And the app may ask for it.
+    while out.try_recv().is_ok() {}
+    input.write_all(b"{\"type\":\"addrs\"}\n").await.expect("writes");
+    let asked = next_of(&mut out, "addrs", 10).await;
+    assert!(asked["addrs"].as_array().is_some_and(|a| !a.is_empty()), "{asked}");
+
     // The server goes away, and the app is told so.
     helper.send(&Command::Quit).await;
     timeout(Duration::from_secs(10), helper.done).await.expect("it ended").expect("joins").expect("no error");

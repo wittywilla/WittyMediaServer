@@ -93,27 +93,6 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MusicLikes' }
         default: { $ref: '#/components/responses/Problem' }
-  /favourites/{itemId}:
-    put:
-      operationId: likeItem
-      tags: [music]
-      summary: 'Like a title.'
-      x-witty-auth: user
-      parameters:
-        - { name: itemId, in: path, required: true, schema: { type: string } }
-      responses:
-        '204': { description: Done. }
-        default: { $ref: '#/components/responses/Problem' }
-    delete:
-      operationId: unlikeItem
-      tags: [music]
-      summary: 'Stop liking a title.'
-      x-witty-auth: user
-      parameters:
-        - { name: itemId, in: path, required: true, schema: { type: string } }
-      responses:
-        '204': { description: Done. }
-        default: { $ref: '#/components/responses/Problem' }
   /music/artists/{artistId}:
     get:
       operationId: getMusicArtist
@@ -139,6 +118,7 @@ paths:
       x-witty-raw: true
       parameters:
         - { name: artistId, in: path, required: true, schema: { type: string } }
+        - { name: w, in: query, schema: { type: integer, format: int32 }, description: 'The widest it may be, in real pixels, as for getPicture. Left out, the picture as it is kept.' }
       responses:
         '200':
           description: The file.

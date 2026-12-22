@@ -9,14 +9,14 @@ use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::PeopleApi};
 use wms_library as library;
 
-use super::{music_browse::picture, number};
+use super::{library_problem, number};
 use crate::{App, Caller};
 
 /// Nobody the viewer may know of, said the same for someone who isn't there at all.
 fn not_found(error: library::Error, words: &str) -> Problem {
     match error {
         library::Error::NotFound => Problem::new(StatusCode::NOT_FOUND, "not_found", words),
-        other => super::library_problem(other),
+        other => library_problem(other),
     }
 }
 
@@ -47,12 +47,7 @@ impl PeopleApi for App {
     async fn search_people(&self, caller: Caller, query: SearchPeopleQuery) -> Outcome<PeopleList> {
         let limit = query.limit.and_then(|n| u32::try_from(n).ok()).unwrap_or(20);
         let text = query.search.unwrap_or_default();
-        let found = self
-            .browsing()?
-            .library
-            .search_people(caller.viewer()?, text, limit)
-            .await
-            .map_err(super::library_problem)?;
+        let found = self.library.search_people(caller.viewer()?, text, limit).await.map_err(library_problem)?;
         let items = found
             .into_iter()
             .map(|p| PeopleMatch { id: p.id.to_string(), name: p.name, has_photo: p.has_photo, titles: p.titles })
@@ -61,7 +56,7 @@ impl PeopleApi for App {
     }
 
     async fn get_person(&self, caller: Caller, person_id: String) -> Outcome<PersonDetail> {
-        let library = &self.browsing()?.library;
+        let library = &self.library;
         let page = library
             .person_page(caller.viewer()?, number(&person_id)?)
             .await
@@ -87,9 +82,14 @@ impl PeopleApi for App {
         .into())
     }
 
-    async fn get_person_photo(&self, caller: Caller, person_id: String) -> Outcome<Response> {
-        let (browse, id) = (self.browsing()?, number(&person_id)?);
-        let found = browse.library.person_photo(caller.viewer()?, id, &browse.online).await;
-        Ok(picture(found.map_err(|e| not_found(e, "no photo"))?).into())
+    async fn get_person_photo(
+        &self,
+        caller: Caller,
+        person_id: String,
+        query: GetPersonPhotoQuery,
+    ) -> Outcome<Response> {
+        let (scan, id) = (self.scan()?, number(&person_id)?);
+        let found = self.library.person_photo(caller.viewer()?, id, scan.online()).await;
+        Ok(self.sized_picture(found.map_err(|e| not_found(e, "no photo"))?, query.w).await?.into())
     }
 }

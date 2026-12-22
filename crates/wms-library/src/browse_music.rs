@@ -500,7 +500,7 @@ pub(crate) fn songs(c: &Connection, viewer: &Viewer, ids: &[i64]) -> Result<Vec<
         "SELECT i.id, i.library_id, p.id, g.id, i.title, i.artist, i.album, i.album_artist, i.number, i.disc_number,
            i.year, i.genres, i.runtime_ms, i.added_at,
            CASE WHEN {own} THEN i.id WHEN {album} THEN p.id END,
-           EXISTS (SELECT 1 FROM favourites f WHERE f.account_id = ?1 AND f.item_id = i.id),
+           EXISTS (SELECT 1 FROM item_reactions f WHERE f.account_id = ?1 AND f.item_id = i.id AND f.value > 0),
            coalesce(pr.play_count, 0), nullif(pr.position_ms, 0)
          FROM {from} LEFT JOIN progress pr ON pr.account_id = ?1 AND pr.item_id = i.id
          WHERE i.id IN ({marks})",
@@ -729,8 +729,9 @@ fn song_plan(c: &Connection, viewer: &Viewer, query: &SongQuery) -> Result<Optio
         SongView::All => (items::FROM.to_owned(), None),
         SongView::Added => (items::FROM.to_owned(), Some(vec![down("i.added_at"), down("i.id")])),
         SongView::Liked => {
-            filter.push("v.account_id = ?", [account]);
-            (format!("favourites v CROSS JOIN {songs}"), Some(vec![down("v.at"), down("v.item_id")]))
+            filter.push("v.account_id = ? AND v.value > 0", [account]);
+            let order = vec![down("v.created_at"), down("v.item_id")];
+            (format!("item_reactions v CROSS JOIN {songs}"), Some(order))
         }
         SongView::MostPlayed => {
             filter.push("v.account_id = ? AND v.play_count > 0", [account]);
@@ -929,6 +930,7 @@ fn radio(c: &Connection, viewer: &Viewer, id: i64, limit: u32) -> Result<Vec<Son
     let year = seed.year.unwrap_or(0);
     let sql = format!(
         "SELECT i.id FROM {} WHERE {} AND +i.library_id = ? AND i.id != ?
+           AND NOT EXISTS (SELECT 1 FROM item_reactions r WHERE r.account_id = ? AND r.item_id = i.id AND r.value < 0)
          ORDER BY (coalesce(i.artist, '') = ? COLLATE NOCASE) * 4 + (coalesce(i.album_artist, '') = ? COLLATE NOCASE) * 2
            + EXISTS (SELECT 1 FROM json_each(i.genres) WHERE value = ? COLLATE NOCASE) * 3
            + (? > 0 AND abs(coalesce(i.year, -99) - ?) <= 5) * 2 + (abs(random()) % 500) / 100.0 DESC
@@ -940,6 +942,7 @@ fn radio(c: &Connection, viewer: &Viewer, id: i64, limit: u32) -> Result<Vec<Son
     args.extend([
         Value::Integer(seed.library_id),
         Value::Integer(seed.id),
+        Value::Integer(viewer.account.id),
         Value::Text(seed.artist.clone().unwrap_or_default()),
         Value::Text(seed.album_artist.clone().unwrap_or_default()),
         Value::Text(genre),
@@ -1009,24 +1012,6 @@ impl Library {
     pub async fn liked_songs(&self, viewer: &Viewer, library: Option<i64>) -> Result<Vec<i64>, Error> {
         let viewer = viewer.clone();
         self.db.read(move |c| likes(c, &viewer, library)).await
-    }
-
-    /// Likes a title the viewer may see, or stops liking it.
-    pub async fn set_favourite(&self, viewer: &Viewer, item: i64, liked: bool) -> Result<(), Error> {
-        let viewer = viewer.clone();
-        let now = crate::now();
-        self.db
-            .write(move |tx| {
-                let item = items::get(tx, &viewer, item)?;
-                let sql = if liked {
-                    "INSERT OR IGNORE INTO favourites (account_id, item_id, at) VALUES (?1, ?2, ?3)"
-                } else {
-                    "DELETE FROM favourites WHERE account_id = ?1 AND item_id = ?2 AND ?3 IS NOT NULL"
-                };
-                tx.execute(sql, [viewer.account.id, item.id, now])?;
-                Ok(())
-            })
-            .await
     }
 
     /// How SQLite would read a first page of songs, albums or artists, for the test that keeps lists along indexes.

@@ -17,6 +17,8 @@ pub mod nfo_write;
 pub mod people;
 pub mod pictures;
 pub mod wittyinfo;
+pub mod wittyinfo_check;
+pub mod wittyinfo_edit;
 pub mod xml;
 
 use std::fmt;

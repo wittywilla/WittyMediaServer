@@ -26,14 +26,19 @@ impl Sources {
     pub(crate) async fn tmdb_get(&self, path: &str, query: &[(&str, &str)]) -> Result<Value> {
         let key = self.cfg.tmdb().ok_or_else(|| Error::NotAvailable("TMDB".into()))?;
         let bearer = key.expose().starts_with("eyJ");
-        let mut q = url::form_urlencoded::Serializer::new(String::new());
-        for (k, v) in query {
-            q.append_pair(k, v);
-        }
-        if !bearer {
-            q.append_pair("api_key", key.expose());
-        }
-        let mut req = Request::get(format!("{}{path}?{}", self.cfg.urls.tmdb, q.finish()))
+        // The serializer isn't Sync, so it is finished in its own block: held across an await, it would make every
+        // future above this one unable to move between threads.
+        let query = {
+            let mut q = url::form_urlencoded::Serializer::new(String::new());
+            for (k, v) in query {
+                q.append_pair(k, v);
+            }
+            if !bearer {
+                q.append_pair("api_key", key.expose());
+            }
+            q.finish()
+        };
+        let mut req = Request::get(format!("{}{path}?{query}", self.cfg.urls.tmdb))
             .limits(crate::limits::TMDB)
             .timeout(std::time::Duration::from_secs(15));
         if bearer {

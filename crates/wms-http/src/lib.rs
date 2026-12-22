@@ -6,11 +6,22 @@
 mod api;
 mod events;
 mod folders;
+mod host_media;
+mod internet;
+mod live;
+pub use live::{Audio, LiveOptions, SmallMachine, ToneMapPolicy};
 mod network;
+mod offline;
 mod pages;
+mod play;
+mod scan;
 mod serve;
 
-use std::net::{IpAddr, SocketAddr};
+use std::{
+    net::{IpAddr, SocketAddr},
+    path::PathBuf,
+    sync::Arc,
+};
 
 use axum::{
     Router,
@@ -24,19 +35,43 @@ use tower_http::compression::{CompressionLayer, Predicate};
 use witty_client_api::{BASE_PATH, Secret};
 use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
+use wms_library::Library;
 
+pub use api::StartedDisc;
+pub use host_media::{
+    Backoff, FileOptions, FileSource, LiveSource, ModuleBody, ModuleReader, PlayoutItem, ReadError, StartedStream,
+};
+pub use internet::Fake;
 pub use network::Network;
+pub use play::{Playback, PlaybackEvent};
+pub use scan::{Busy, Scan};
 pub use serve::{MAX_CONNECTIONS, bind, open_port, serve};
 
 /// The server, as its handlers see it.
 #[derive(Debug, Clone)]
 pub struct App {
     core: Core,
+    /// Titles, progress and search.
+    library: Library,
+    /// Logos of studios, networks and services.
+    logos: Arc<internet::LogoService>,
+    /// What the server asks of the internet for logos.
+    internet: internet::Internet,
+    logo_dir: PathBuf,
     /// Made fresh at every start.
     instance: String,
     network: Network,
     /// Whether the first account can be made from the home network without the setup code.
     setup_from_home: bool,
+    /// What is playing.
+    playbacks: Arc<play::Playbacks>,
+    subtitle_cache: Arc<wms_scan::subtitles::SubtitleCache>,
+    /// What converts video, when the server has FFmpeg.
+    engine: Arc<std::sync::OnceLock<Arc<play::Engine>>>,
+    /// How routes of modules are read, for the streams that come from one.
+    module_reader: Arc<std::sync::OnceLock<Arc<dyn host_media::ModuleReader>>>,
+    /// What looks after the libraries' files; without it the routes for that answer that it isn't here.
+    scan: Arc<Scan>,
     /// Looks for and installs new releases. Without it, the update operations answer 503.
     updater: Option<wms_update::Updater>,
     /// Backups, when the server has them.
@@ -45,8 +80,6 @@ pub struct App {
     diag: Option<wms_diag::service::Diag>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
-    /// The library and what it looks up online: the music and people operations answer 503 without it.
-    browse: Option<api::Browse>,
 }
 
 /// What a handler is told about the caller.
@@ -60,10 +93,12 @@ pub struct Caller {
     page: Option<String>,
     /// The last live event the device saw.
     last_event: Option<String>,
+    /// The Range header, when a player asks for a piece of a file.
+    range: Option<String>,
+    /// The tags of the answer the caller already holds (`If-None-Match`).
+    if_none_match: Option<String>,
     /// The setup code a request carried in `X-Setup-Code`, for the few things allowed before there is an account.
     setup_code: Option<String>,
-    /// The byte range a download asked for.
-    range: Option<String>,
     /// What the program that asked calls itself.
     agent: Option<String>,
 }
@@ -74,6 +109,11 @@ impl Caller {
     fn viewer(&self) -> Result<&Viewer, Problem> {
         self.viewer.as_ref().ok_or_else(Problem::signed_out)
     }
+
+    /// What the request's Range header says, if it has one.
+    fn range(&self) -> Option<&str> {
+        self.range.as_deref()
+    }
 }
 
 /// The address a connection came from. [`serve`] adds it to every request.
@@ -81,19 +121,81 @@ impl Caller {
 pub struct Peer(pub SocketAddr);
 
 impl App {
-    /// A server over these rules.
-    pub fn new(core: Core, instance: String, network: Network) -> App {
+    /// A server over these rules and this library. Logos are kept in `logo_dir`.
+    pub fn new(core: Core, library: Library, logo_dir: PathBuf, instance: String, network: Network, scan: Scan) -> App {
+        let internet = internet::Internet::new();
+        let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
+        scan.give_logos(logos.clone());
         App {
             core,
+            library,
+            logos,
+            internet,
+            logo_dir,
             instance,
             network,
             setup_from_home: false,
+            scan: Arc::new(scan),
+            playbacks: Arc::default(),
+            subtitle_cache: Arc::new(wms_scan::subtitles::SubtitleCache::new(64, 32 << 20)),
+            engine: Arc::default(),
+            module_reader: Arc::default(),
             modules: None,
             updater: None,
             backup: None,
             diag: None,
-            browse: None,
         }
+    }
+
+    /// For tests: health checks started from now on wait until the returned gate is notified, so a test can hold one
+    /// open while it asks again.
+    #[doc(hidden)]
+    pub fn hold_health_checks(&self) -> Arc<tokio::sync::Notify> {
+        let gate = Arc::new(tokio::sync::Notify::new());
+        if let Ok(mut held) = self.scan.check_gate.lock() {
+            *held = Some(Arc::clone(&gate));
+        }
+        gate
+    }
+
+    /// Carries on the scans a restart cut short, and scans every library now and then, until the returned task is
+    /// aborted.
+    pub fn keep_scanning(&self) -> tokio::task::JoinHandle<()> {
+        self.scan.keep_going()
+    }
+
+    /// For tests: searches for suggested matches started after this wait until the returned gate is notified.
+    #[doc(hidden)]
+    pub fn hold_suggestions(&self) -> Arc<tokio::sync::Notify> {
+        let gate = Arc::new(tokio::sync::Notify::new());
+        if let Ok(mut held) = self.scan.suggest_gate.lock() {
+            *held = Some(Arc::clone(&gate));
+        }
+        gate
+    }
+
+    /// For tests: the scan job, so that a test can hold every scan back.
+    #[doc(hidden)]
+    pub fn scanner(&self) -> wms_library::Scanner {
+        self.scan.scanner.clone()
+    }
+
+    /// Starts watching the libraries' folders, without the periodic scan: what [`App::keep_scanning`] starts too.
+    pub fn start_watching(&self) {
+        self.scan.start_watching();
+    }
+
+    /// The server is stopping: scans end so that they carry on at the next start.
+    pub fn stop_scanning(&self) {
+        self.scan.stopping();
+    }
+
+    /// Answers every ask of the internet for logos with `answer`, so tests never use the network.
+    pub fn with_fake_internet(self, answer: Fake) -> App {
+        let internet = internet::Internet::fake(answer);
+        let logos = internet::logos(&self.library, self.logo_dir.clone(), internet.clone());
+        self.scan.give_logos(logos.clone());
+        App { logos, internet, ..self }
     }
 
     /// Serves the installed modules: their routes, and installing and turning them on.
@@ -101,14 +203,73 @@ impl App {
         App { modules: Some(modules), ..self }
     }
 
-    /// Answers for browsing music and people.
-    pub fn browse(self, library: wms_library::Library, online: wms_library::Online) -> App {
-        App { browse: Some(api::Browse { library, online }), ..self }
-    }
-
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
     pub fn setup_from_home(self, on: bool) -> App {
         App { setup_from_home: on, ..self }
+    }
+
+    /// Lets the server convert video. Without it, only what a device can play as it is can be played. Needs a runtime.
+    #[must_use]
+    pub fn with_playback(self, playback: Playback) -> App {
+        self.enable_playback(playback);
+        self
+    }
+
+    /// Lets the server convert video from now on, once, for every clone of this app: FFmpeg can be looked for after the
+    /// server is answering. Needs a runtime.
+    pub fn enable_playback(&self, playback: Playback) {
+        let mut first = false;
+        let _ = self.engine.get_or_init(|| {
+            first = true;
+            Arc::new(play::Engine::start(playback))
+        });
+        if first {
+            // What is kept for a title goes when the title does: looked over at the start, and when titles are removed.
+            let (app, removed) = (self.clone(), self.library.removals());
+            tokio::spawn(async move {
+                app.sweep_canvases().await;
+                loop {
+                    removed.notified().await;
+                    app.sweep_canvases().await;
+                }
+            });
+        }
+    }
+
+    /// Told when a title starts or stops playing (not for live streams or recordings). The server announces them to
+    /// modules as `playback.started` and `playback.stopped`.
+    #[must_use]
+    pub fn playback_events(&self) -> tokio::sync::broadcast::Receiver<PlaybackEvent> {
+        self.playbacks.events()
+    }
+
+    /// The ways of using the graphics chip that conversions leave alone now. For tests.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn gpu_paths_off(&self) -> Vec<&'static str> {
+        let Some(engine) = self.engine.get() else { return Vec::new() };
+        engine.selector.gpu_paths().into_iter().filter(|p| p.off).map(|p| p.id).collect()
+    }
+
+    /// How many subtitle files are converted and kept ready (LIB-073). For tests.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn cached_subtitles(&self) -> usize {
+        self.subtitle_cache.len()
+    }
+
+    /// Lets playbacks go after `idle` without being asked for, instead of the default five minutes. For tests.
+    #[must_use]
+    pub fn playback_idle(self, idle: std::time::Duration) -> App {
+        App { playbacks: Arc::new(play::Playbacks::idle_after(idle)), ..self }
+    }
+
+    /// The hardware encoders that were tried and work, such as `h264_nvenc`. Nothing until the tests at the start have
+    /// finished, and nothing when no hardware encoder is allowed.
+    pub fn working_encoders(&self) -> Vec<String> {
+        let Some(engine) = self.engine.get() else { return Vec::new() };
+        let (status, _) = engine.selector.hardware_status();
+        status.into_iter().filter(|s| s.working).map(|s| s.encoder.name.to_owned()).collect()
     }
 
     /// Lets the update operations reach the server's updater. Cloning an updater shares it.
@@ -183,10 +344,13 @@ impl Host for App {
             return Err(Problem::forbidden());
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
+        // A player that is told to start somewhere else than the start of a file doesn't ask for the rest of it.
+        let range = request.headers.get(header::RANGE).filter(|_| !request.headers.contains_key(header::IF_RANGE));
+        let range = range.and_then(|v| v.to_str().ok()).map(str::to_owned);
         let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
-        let (setup_code, range) = (header("x-setup-code"), header("range"));
+        let (setup_code, if_none_match) = (header("x-setup-code"), header("if-none-match"));
         let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent })
+        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent, if_none_match })
     }
 }
 
@@ -270,7 +434,13 @@ fn is_home(address: IpAddr, headers: &HeaderMap) -> bool {
 
 /// Headers that go on every answer.
 async fn every_answer(request: Request, next: Next) -> Response {
+    // A playback's address is a credential, so the log never has it.
+    let note = tracing::enabled!(target: "wms_http::request", tracing::Level::DEBUG)
+        .then(|| (request.method().clone(), play::redact(request.uri().path()).into_owned()));
     let mut response = next.run(request).await.into_response();
+    if let Some((method, path)) = note {
+        tracing::debug!(target: "wms_http::request", %method, %path, status = response.status().as_u16(), "answered");
+    }
     let headers = response.headers_mut();
     headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));

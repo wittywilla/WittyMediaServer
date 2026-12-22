@@ -44,7 +44,7 @@ impl Gains {
 pub fn read(data: &[u8]) -> Gains {
     let manifest = if data.starts_with(b"PK\x03\x04") {
         match zip_manifest(data) {
-            Ok((manifest, _)) => manifest,
+            Ok((manifest, ..)) => manifest,
             Err(_) => return Gains::default(),
         }
     } else if data.len() <= MAX_BARE {

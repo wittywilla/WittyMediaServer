@@ -1,0 +1,880 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /listings/status:
+    get:
+      operationId: getListings
+      tags: [libraries]
+      summary: 'Whether streaming listings are on, for which region, and which services list titles here.'
+      description: 'Anyone may ask, so a library page can show the note; how many titles were checked is for administrators.'
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The listings.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListingStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+  /listings/settings:
+    put:
+      operationId: setListings
+      tags: [libraries]
+      summary: 'Turn streaming listings on or off, or change the region.'
+      description: 'Turning them on needs every statement accepted once, and a TMDB key.'
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ListingChoice' }
+      responses:
+        '200':
+          description: The listings as they are now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListingStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+  /listings/refresh:
+    post:
+      operationId: refreshListings
+      tags: [libraries]
+      summary: 'Ask the services again which titles they list.'
+      description: 'Runs in the background, a few hundred titles of each library at a time, and answers at once.'
+      x-witty-auth: admin
+      responses:
+        '202':
+          description: Started, or already running.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListingStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+  /channels/networks/refresh:
+    post:
+      operationId: refreshNetworks
+      tags: [libraries]
+      summary: 'Fill in the network and air time of shows scanned before channels existed.'
+      description: 'Asks the services about only the shows that have none, in the background, without a rescan.'
+      x-witty-auth: admin
+      responses:
+        '202':
+          description: Started, or already running.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NetworkFacts' }
+        default: { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: getNetworksRefresh
+      tags: [libraries]
+      summary: 'How filling in the networks is going.'
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The progress.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NetworkFacts' }
+        default: { $ref: '#/components/responses/Problem' }
+  /shows/{showId}/detect-intros:
+    post:
+      operationId: detectIntros
+      tags: [libraries]
+      summary: 'Listen to the episodes of a show and keep the intros and credits they share.'
+      description: 'The episodes of a season are compared by ear; what neighbours share is kept as a detected marker, trusted less than anything a person or the file says. One run at a time on the server. Needs FFmpeg and at least two episodes that are files in a season.'
+      x-witty-auth: admin
+      parameters:
+        - { name: showId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IntroRequest' }
+      responses:
+        '202':
+          description: Started.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IntroStarted' }
+        default: { $ref: '#/components/responses/Problem' }
+  /metadata-folder:
+    get:
+      operationId: getMetadataFolder
+      tags: [libraries]
+      summary: 'Where the metadata folder is, what is in it, and how an export is going.'
+      description: 'One plain text file per film, show and episode that can be edited in any text editor. Nothing changes until the folder is applied.'
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The folder.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MetaFolder' }
+        default: { $ref: '#/components/responses/Problem' }
+  /metadata-folder/export:
+    post:
+      operationId: exportMetadataFolder
+      tags: [libraries]
+      summary: 'Write the folder of files for a library from the server''s own records.'
+      description: 'Runs in the background. A file someone edited and has not applied is left as it is; a failed write leaves the old file in place.'
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MetaExportRequest' }
+      responses:
+        '202':
+          description: Started.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MetaJob' }
+        default: { $ref: '#/components/responses/Problem' }
+  /metadata-folder/preview:
+    get:
+      operationId: previewMetadataFolder
+      tags: [libraries]
+      summary: 'What applying the folder would change. Nothing is written.'
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The changes.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MetaPreview' }
+        default: { $ref: '#/components/responses/Problem' }
+  /metadata-folder/apply:
+    post:
+      operationId: applyMetadataFolder
+      tags: [libraries]
+      summary: 'Make the changes the files say, in one batch that can be undone.'
+      description: 'It finishes even if the page goes away, so a change is not left half made.'
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: What was done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MetaApplied' }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/videos:
+    get:
+      operationId: listMusicVideos
+      tags: [libraries]
+      summary: 'The music videos of every music video library a person can see, with the song each is tied to.'
+      x-witty-auth: user
+      parameters:
+        - { name: search, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: sort, in: query, schema: { type: string }, description: 'artist (the default) or latest.' }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 100 }, description: '60 when left out.' }
+        - { name: offset, in: query, schema: { type: integer, format: int32, minimum: 0 } }
+      responses:
+        '200':
+          description: A page of videos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicVideoList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/links:
+    get:
+      operationId: getMusicSuggestions
+      tags: [libraries]
+      summary: 'Songs and music videos that might belong together, waiting for someone to look.'
+      description: 'Newest first.'
+      x-witty-auth: admin
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 500 }, description: 'At most this many. 100 when left out.' }
+      responses:
+        '200':
+          description: The suggestions.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicLinkList' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: tieMusic
+      tags: [libraries]
+      summary: 'Tie a song to a music video for good.'
+      description: 'A match never changes it. A video has one song, so what it was tied to before is untied, and stays so. syncMs says where the song starts in the video (within ten minutes either way); noSync says they do not line up; with neither, what was there stays.'
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MusicTie' }
+      responses:
+        '200':
+          description: The link.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicLinkView' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: untieMusic
+      tags: [libraries]
+      summary: 'Part a song and a music video; no match ties them again.'
+      x-witty-auth: admin
+      parameters:
+        - { name: song, in: query, required: true, schema: { type: string } }
+        - { name: video, in: query, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Parted. }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/links/match:
+    post:
+      operationId: matchMusic
+      tags: [libraries]
+      summary: 'Match every song with every music video again now.'
+      description: 'What someone tied or parted by hand stays as it is.'
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: What the round came to.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicMatched' }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/links/{itemId}:
+    get:
+      operationId: getMusicLinks
+      tags: [libraries]
+      summary: 'What a song or a music video is tied to.'
+      description: 'Administrators also see what it might be tied to.'
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The links.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicLinks' }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/links/{itemId}/candidates:
+    get:
+      operationId: getMusicCandidates
+      tags: [libraries]
+      summary: 'The other side to choose from by hand.'
+      description: 'Videos for a song, songs for a video, whose title or artist has the text in it.'
+      x-witty-auth: admin
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 }, description: 'What to look for. The item''s own title when left out.' }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 50 }, description: 'At most this many. 30 when left out.' }
+      responses:
+        '200':
+          description: The candidates.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicSideList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /wittyinfo/convert/counts:
+    get:
+      operationId: getConvertCounts
+      tags: [libraries]
+      summary: 'How much there is to convert between NFO files and pictures and .wittyinfo files.'
+      x-witty-auth: admin
+      parameters:
+        - { name: libraries, in: query, schema: { type: string }, description: 'Library ids separated by commas; left out, every library of films, shows or music.' }
+      responses:
+        '200':
+          description: What there is.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConvertCountsAnswer' }
+        default: { $ref: '#/components/responses/Problem' }
+  /wittyinfo/convert/report:
+    get:
+      operationId: getConvertReport
+      tags: [libraries]
+      summary: 'What a finished conversion did, counted by kind.'
+      x-witty-auth: admin
+      parameters:
+        - { name: task, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The counts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConvertReport' }
+        default: { $ref: '#/components/responses/Problem' }
+  /wittyinfo/convert:
+    post:
+      operationId: convertWittyinfo
+      tags: [libraries]
+      summary: 'Gather NFO files, pictures, skips and lyrics into .wittyinfo and .wittyaudio files, or spread them back out.'
+      description: 'Runs as a task. What a .wittyinfo already says is never replaced by what lies beside it. Spreading writes beside the media, so needs saving of metadata to be on.'
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConvertStart' }
+      responses:
+        '202':
+          description: Started.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConvertStarted' }
+        default: { $ref: '#/components/responses/Problem' }
+  /wittyinfo/{target}/{id}:
+    get:
+      operationId: getWittyinfo
+      tags: [libraries]
+      summary: 'What a title''s .wittyinfo says, as used and as kept.'
+      description: 'The details a person added by hand to a film, an episode, a show or a season: skip times, scenes, pictures, subtitles and what replaces the title''s own details.'
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item (a film or an episode) or show.' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: season, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 9999 }, description: 'With a show: this season of it.' }
+      responses:
+        '200':
+          description: The file in use.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WittyInfo' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: putWittyinfo
+      tags: [libraries]
+      summary: 'Save edited details.'
+      description: 'Written beside the media when saveMetadata and saveWittyinfo are on and the library is not read-only; otherwise kept by the server, ready to export.'
+      x-witty-auth: admin
+      x-witty-max-body: 1114112
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item (a film or an episode) or show.' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: season, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 9999 }, description: 'With a show: this season of it.' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WittyInfoEdit' }
+      responses:
+        '200':
+          description: The file now in use.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WittyInfo' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteWittyinfo
+      tags: [libraries]
+      summary: 'Forget the server''s copy.'
+      description: 'With file, also move the file beside the media out of the way (to .wittyinfo.bak), when writing there is allowed.'
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item (a film or an episode) or show.' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: season, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 9999 }, description: 'With a show: this season of it.' }
+        - { name: file, in: query, schema: { type: boolean } }
+      responses:
+        '200':
+          description: What is left.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WittyInfo' }
+        default: { $ref: '#/components/responses/Problem' }
+  /wittyinfo/{target}/{id}/export:
+    get:
+      operationId: exportWittyinfo
+      tags: [libraries]
+      summary: 'The file in use, to save.'
+      x-witty-auth: admin
+      x-witty-raw: true
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item (a film or an episode) or show.' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: season, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 9999 }, description: 'With a show: this season of it.' }
+      responses:
+        '200':
+          description: The .wittyinfo.
+          content:
+            application/octet-stream: {}
+        default: { $ref: '#/components/responses/Problem' }
+  /wittyinfo/{target}/{id}/import:
+    post:
+      operationId: importWittyinfo
+      tags: [libraries]
+      summary: 'Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest).'
+      description: 'One made for another cut is kept, and the answer says so.'
+      x-witty-auth: admin
+      x-witty-max-body: 67108864
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item (a film or an episode) or show.' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: season, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 9999 }, description: 'With a show: this season of it.' }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream: {}
+      responses:
+        '200':
+          description: The file now in use.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WittyInfo' }
+        default: { $ref: '#/components/responses/Problem' }
+  /wittyinfo/{target}/{id}/use-anyway:
+    post:
+      operationId: useWittyinfoAnyway
+      tags: [libraries]
+      summary: 'Use a .wittyinfo made for another cut.'
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item (a film or an episode) or show.' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: season, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 9999 }, description: 'With a show: this season of it.' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WittyInfoForce' }
+      responses:
+        '200':
+          description: The file in use.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WittyInfo' }
+        default: { $ref: '#/components/responses/Problem' }
+  /wittyinfo/{target}/{id}/images/{role}:
+    put:
+      operationId: putWittyinfoImage
+      tags: [libraries]
+      summary: 'Set a picture for a role (JPEG, PNG or WebP as the body).'
+      description: 'It replaces the picture shown for the role; with add it goes after the others.'
+      x-witty-auth: admin
+      x-witty-max-body: 16777216
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item (a film or an episode) or show.' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: season, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 9999 }, description: 'With a show: this season of it.' }
+        - { name: role, in: path, required: true, schema: { type: string } }
+        - { name: add, in: query, schema: { type: boolean } }
+      requestBody:
+        required: true
+        content:
+          image/png: {}
+          image/jpeg: {}
+          image/webp: {}
+      responses:
+        '200':
+          description: The file now in use.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WittyInfo' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteWittyinfoImage
+      tags: [libraries]
+      summary: 'Remove one picture of a role, or every one.'
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item (a film or an episode) or show.' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: season, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 9999 }, description: 'With a show: this season of it.' }
+        - { name: role, in: path, required: true, schema: { type: string } }
+        - { name: name, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: The file now in use.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WittyInfo' }
+        default: { $ref: '#/components/responses/Problem' }
+  /wittyinfo/{target}/{id}/images/{role}/first:
+    post:
+      operationId: showWittyinfoImageFirst
+      tags: [libraries]
+      summary: 'Show one of a role''s pictures first.'
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item (a film or an episode) or show.' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: season, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 9999 }, description: 'With a show: this season of it.' }
+        - { name: role, in: path, required: true, schema: { type: string } }
+        - { name: name, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The file now in use.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WittyInfo' }
+        default: { $ref: '#/components/responses/Problem' }
+  /wittyinfo/{target}/{id}/subtitles/{name}:
+    put:
+      operationId: putWittyinfoSubtitle
+      tags: [libraries]
+      summary: 'Add or replace a subtitle file kept in a .wittyinfo.'
+      description: 'An SRT, WebVTT, ASS or SSA file, UTF-8, at most 2 MB. The same name replaces it.'
+      x-witty-auth: admin
+      x-witty-max-body: 2097152
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item (a film or an episode) or show.' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: season, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 9999 }, description: 'With a show: this season of it.' }
+        - { name: name, in: path, required: true, schema: { type: string } }
+        - { name: language, in: query, schema: { type: string } }
+        - { name: forced, in: query, schema: { type: boolean } }
+        - { name: sdh, in: query, schema: { type: boolean } }
+        - { name: title, in: query, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream: {}
+      responses:
+        '200':
+          description: The file now in use.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WittyInfo' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteWittyinfoSubtitle
+      tags: [libraries]
+      summary: 'Remove a subtitle file kept in a .wittyinfo.'
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item (a film or an episode) or show.' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: season, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 9999 }, description: 'With a show: this season of it.' }
+        - { name: name, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The file now in use.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WittyInfo' }
+        default: { $ref: '#/components/responses/Problem' }
+  /wittyinfo/{target}/{id}/file:
+    get:
+      operationId: getWittyinfoFile
+      tags: [libraries]
+      summary: 'A picture from a title''s .wittyinfo, to show.'
+      description: 'Only pictures under images/ are served.'
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item (a film or an episode) or show.' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: season, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 9999 }, description: 'With a show: this season of it.' }
+        - { name: name, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The picture.
+          content:
+            image/png: {}
+            image/jpeg: {}
+            image/webp: {}
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    MetaProblem:
+      type: object
+      required: [file, message, severity]
+      properties:
+        file: { type: string }
+        line: { type: integer, format: int32 }
+        field: { type: string }
+        message: { type: string }
+        severity: { type: string, description: 'error or warning.' }
+    MetaExported:
+      type: object
+      required: [total, written, kept, unchanged, problems]
+      properties:
+        total: { type: integer, format: int32 }
+        written: { type: integer, format: int32 }
+        kept: { type: integer, format: int32 }
+        unchanged: { type: integer, format: int32 }
+        problems: { type: array, items: { $ref: '#/components/schemas/MetaProblem' } }
+    MetaJob:
+      type: object
+      required: [running, done, total]
+      properties:
+        running: { type: boolean }
+        what: { type: string, description: 'export, preview or apply, while one runs.' }
+        done: { type: integer, format: int32 }
+        total: { type: integer, format: int32 }
+        error: { type: string }
+        result: { $ref: '#/components/schemas/MetaExported' }
+    MetaFolder:
+      type: object
+      required: [path, files, pictures, walkProblems, job, layout]
+      properties:
+        path: { type: string }
+        files: { type: integer, format: int32 }
+        pictures: { type: integer, format: int32 }
+        walkProblems: { type: integer, format: int32 }
+        job: { $ref: '#/components/schemas/MetaJob' }
+        layout: { type: array, items: { type: string } }
+    MetaExportRequest:
+      type: object
+      properties:
+        library: { type: string, description: 'Only this library. Every library when left out.' }
+    MetaFieldChange:
+      type: object
+      required: [field, label, old, new, line]
+      properties:
+        field: { type: string }
+        label: { type: string }
+        old: { type: string }
+        new: { type: string }
+        line: { type: integer, format: int32 }
+    MetaFileChange:
+      type: object
+      required: [file, id, name, fields]
+      properties:
+        file: { type: string }
+        target: { type: string, description: 'item or show.' }
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        fields: { type: array, items: { $ref: '#/components/schemas/MetaFieldChange' } }
+    MetaPreview:
+      type: object
+      required: [files, unchanged, changes, listed, total, problems]
+      properties:
+        files: { type: integer, format: int32 }
+        unchanged: { type: integer, format: int32 }
+        changes: { type: array, items: { $ref: '#/components/schemas/MetaFileChange' } }
+        listed: { type: boolean, description: 'False when there are more changes than are listed.' }
+        total: { type: integer, format: int32 }
+        problems: { type: array, items: { $ref: '#/components/schemas/MetaProblem' } }
+    MetaApplied:
+      type: object
+      required: [applied, fields, skipped, changes, problems, batch]
+      properties:
+        applied: { type: integer, format: int32 }
+        fields: { type: integer, format: int32 }
+        skipped: { type: integer, format: int32 }
+        changes: { type: array, items: { $ref: '#/components/schemas/MetaFileChange' } }
+        problems: { type: array, items: { $ref: '#/components/schemas/MetaProblem' } }
+        batch: { type: string, description: 'Undo the whole apply with this; empty when nothing was saved.' }
+    MusicLinkSide:
+      type: object
+      required: [id, libraryId, title, artist, runtimeSec, updatedAt]
+      properties:
+        id: { type: string }
+        libraryId: { type: string }
+        title: { type: string }
+        artist: { type: string }
+        album: { type: string }
+        runtimeSec: { type: number }
+        updatedAt: { type: integer, format: int64 }
+    MusicLinkView:
+      type: object
+      required: [songId, videoId, state, how, song, video]
+      properties:
+        songId: { type: string }
+        videoId: { type: string }
+        state: { type: string, description: 'tied or suggested.' }
+        how: { type: string, description: 'isrc, recording, name, close or hand.' }
+        syncMs: { type: integer, format: int64, description: 'Where the song starts in the video; left out when they do not line up.' }
+        by: { type: string, description: 'Who tied it, when someone did.' }
+        song: { $ref: '#/components/schemas/MusicLinkSide' }
+        video: { $ref: '#/components/schemas/MusicLinkSide' }
+    MusicVideoCard:
+      type: object
+      required: [video]
+      properties:
+        video: { $ref: '#/components/schemas/MusicLinkSide' }
+        song: { $ref: '#/components/schemas/MusicLinkSide' }
+        syncMs: { type: integer, format: int64 }
+    MusicVideoList:
+      type: object
+      required: [videos, more]
+      properties:
+        videos: { type: array, items: { $ref: '#/components/schemas/MusicVideoCard' } }
+        more: { type: boolean }
+    MusicLinkList:
+      type: object
+      required: [links]
+      properties:
+        links: { type: array, items: { $ref: '#/components/schemas/MusicLinkView' } }
+    MusicSideList:
+      type: object
+      required: [candidates]
+      properties:
+        candidates: { type: array, items: { $ref: '#/components/schemas/MusicLinkSide' } }
+    MusicLinks:
+      type: object
+      required: [itemId, role, tied, suggested, canEdit]
+      properties:
+        itemId: { type: string }
+        role: { type: string, description: 'song or video; empty when the item can be neither.' }
+        tied: { type: array, items: { $ref: '#/components/schemas/MusicLinkView' } }
+        suggested: { type: array, items: { $ref: '#/components/schemas/MusicLinkView' } }
+        canEdit: { type: boolean }
+    MusicTie:
+      type: object
+      required: [songId, videoId]
+      properties:
+        songId: { type: string }
+        videoId: { type: string }
+        syncMs: { type: integer, format: int64 }
+        noSync: { type: boolean }
+    MusicMatched:
+      type: object
+      required: [tied, suggested]
+      properties:
+        tied: { type: integer, format: int32 }
+        suggested: { type: integer, format: int32 }
+    WittyInfoFile:
+      type: object
+      required: [name, size]
+      properties:
+        name: { type: string }
+        size: { type: integer, format: int64 }
+        url: { type: string, description: 'Where a picture is shown from.' }
+    WittyInfo:
+      type: object
+      required: [kind, id, origin, fileFound, force, files, version, newer, canWrite]
+      properties:
+        kind: { type: string, description: 'item or show.' }
+        id: { type: string }
+        season: { type: integer, format: int32 }
+        info: { type: object, description: 'The manifest in use; left out when there is none.' }
+        origin: { type: string, description: 'stored (kept by the server), file (beside the media) or empty.' }
+        path: { type: string }
+        fileFound: { type: boolean }
+        fileError: { type: string }
+        force: { type: boolean }
+        files: { type: array, items: { $ref: '#/components/schemas/WittyInfoFile' } }
+        version: { type: integer, format: int32, description: 'The newest version of the format this server writes.' }
+        newer: { type: boolean, description: 'The file in use follows a later version; what this server does not know of it is kept.' }
+        canWrite: { type: boolean, description: 'An edit is written beside the media; otherwise the server keeps it.' }
+        identity: { type: object, description: 'Which video a new file is for (items only).' }
+        durationSec: { type: number }
+        match: { $ref: '#/components/schemas/WittyInfoMatch' }
+        problems: { type: array, items: { $ref: '#/components/schemas/WittyInfoProblem' }, description: 'What is wrong with a file beside the media that can not be used, each with where.' }
+        defaults: { type: object, description: 'For an episode: the season''s and the show''s files, each as {origin, segments, error?}.' }
+        chapters: { type: array, items: { $ref: '#/components/schemas/WittyInfoChapter' }, description: 'The video file''s own chapters, to copy into scenes.' }
+    ConvertStart:
+      type: object
+      required: [direction]
+      properties:
+        direction: { type: string, description: 'gather puts NFO files, pictures and skips in .wittyinfo files; spread writes them back out.' }
+        libraries: { type: array, items: { type: integer, format: int64 } }
+        subtitles: { type: boolean }
+        retire: { type: boolean, description: 'Rename what was converted from to .bak.' }
+        format: { type: string, description: 'wittyinfo (films and shows) or wittyaudio (songs and albums); left out, both.' }
+    ConvertStarted:
+      type: object
+      required: [task, libraries, format]
+      properties:
+        task: { type: string }
+        libraries: { type: array, items: { type: integer, format: int64 } }
+        format: { type: string }
+    ConvertCountsAnswer:
+      type: object
+      required: [counts, canWrite, saveMetadata]
+      properties:
+        counts: { $ref: '#/components/schemas/ConvertCounts' }
+        canWrite: { type: boolean }
+        saveMetadata: { type: boolean }
+    ConvertCounts:
+      type: object
+      required: [titles, withNfo, withArt, withSkips, withInfo, shows, showsWithInfo, showsWithNfo, songs, songsWithLyrics, songsWithInfo, albums, albumsWithArt, albumsWithInfo, libraries, readOnlyLibraries]
+      properties:
+        titles: { type: integer, format: int64 }
+        withNfo: { type: integer, format: int64 }
+        withArt: { type: integer, format: int64 }
+        withSkips: { type: integer, format: int64 }
+        withInfo: { type: integer, format: int64 }
+        shows: { type: integer, format: int64 }
+        showsWithInfo: { type: integer, format: int64 }
+        showsWithNfo: { type: integer, format: int64 }
+        songs: { type: integer, format: int64 }
+        songsWithLyrics: { type: integer, format: int64 }
+        songsWithInfo: { type: integer, format: int64 }
+        albums: { type: integer, format: int64 }
+        albumsWithArt: { type: integer, format: int64 }
+        albumsWithInfo: { type: integer, format: int64 }
+        libraries: { type: integer, format: int64 }
+        readOnlyLibraries: { type: integer, format: int64 }
+    ConvertReport:
+      type: object
+      required: [titles, shows, converted, titlesConverted, showsConverted, songs, songsConverted, albums, albumsConverted, unchanged, failed, retired]
+      properties:
+        titles: { type: integer, format: int64 }
+        shows: { type: integer, format: int64 }
+        converted: { type: integer, format: int64 }
+        titlesConverted: { type: integer, format: int64 }
+        showsConverted: { type: integer, format: int64 }
+        songs: { type: integer, format: int64 }
+        songsConverted: { type: integer, format: int64 }
+        albums: { type: integer, format: int64 }
+        albumsConverted: { type: integer, format: int64 }
+        unchanged: { type: integer, format: int64 }
+        failed: { type: integer, format: int64 }
+        retired: { type: integer, format: int64 }
+    WittyInfoMatch:
+      type: object
+      required: [result, usable]
+      properties:
+        result: { type: string, description: 'exact, same-cut, unchecked, other-cut, forced or defaults.' }
+        usable: { type: boolean, description: 'The file''s times are used on this video.' }
+        message: { type: string }
+        deltaSec: { type: number, description: 'The video''s length less the one the file was made for.' }
+    WittyInfoProblem:
+      type: object
+      required: [where, what]
+      properties:
+        where: { type: string }
+        what: { type: string }
+    WittyInfoChapter:
+      type: object
+      required: [start, title]
+      properties:
+        start: { type: number }
+        title: { type: string }
+    WittyInfoEdit:
+      type: object
+      required: [info]
+      properties:
+        info: { type: object, description: 'The manifest. The pictures and other members already in the file are kept; they change through the images routes.' }
+    WittyInfoForce:
+      type: object
+      required: [use]
+      properties:
+        use: { type: boolean }
+    ListedService:
+      type: object
+      required: [key, name, titles]
+      properties:
+        key: { type: string }
+        name: { type: string }
+        titles: { type: integer, format: int64 }
+    ListingStatus:
+      type: object
+      required: [enabled, region, accepted, statements, services]
+      properties:
+        enabled: { type: boolean }
+        region: { type: string, description: 'Two letters.' }
+        accepted: { type: string, description: 'The version of the statements the owner accepted, empty for none.' }
+        statements: { type: array, items: { type: string } }
+        services: { type: array, items: { $ref: '#/components/schemas/ListedService' } }
+        checking: { type: boolean, description: 'Whether the services are being asked now. For administrators.' }
+    ListingChoice:
+      type: object
+      required: [enabled, region]
+      properties:
+        enabled: { type: boolean }
+        region: { type: string }
+        accepted: { type: array, items: { type: string } }
+    NetworkFacts:
+      type: object
+      required: [running, total, done, found]
+      properties:
+        running: { type: boolean }
+        total: { type: integer, format: int64 }
+        done: { type: integer, format: int64 }
+        found: { type: integer, format: int64 }
+    IntroRequest:
+      type: object
+      properties:
+        season: { type: integer, format: int32, minimum: 0, maximum: 10000, description: 'Only this season.' }
+    IntroStarted:
+      type: object
+      required: [episodes, seasons]
+      properties:
+        episodes: { type: integer, format: int32 }
+        seasons: { type: integer, format: int32 }

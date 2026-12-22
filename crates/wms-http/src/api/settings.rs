@@ -4,18 +4,20 @@
 //! The server's settings.
 
 use witty_client_api::types::*;
-use wms_api::{Outcome, server::SettingsApi};
+use wms_api::{Outcome, Problem, server::SettingsApi};
 use wms_core as core;
+use wms_media::hw;
 
 use super::{name::*, *};
 use crate::{App, Caller};
 
-fn settings(s: core::Settings) -> Settings {
+fn settings(s: core::Settings) -> Result<Settings, Problem> {
     let sign_in_screen = match s.sign_in_screen {
         core::SignInScreen::Profiles => SignInScreen::Profiles,
         core::SignInScreen::Names => SignInScreen::Names,
     };
-    Settings {
+    Ok(Settings {
+        playback: same(&s.playback).ok_or_else(|| Problem::internal(&"the playback settings can't be shown"))?,
         name_colouring: s.name_colouring,
         name_spans: s.name_spans.into_iter().map(span).collect(),
         name_mark: NameMark { kind: mark_kind(s.name_mark.kind), text: s.name_mark.text },
@@ -26,6 +28,18 @@ fn settings(s: core::Settings) -> Settings {
         parents_pin_set: s.parents_pin_set,
         rating_country: s.rating_country.into(),
         music_info_online: s.music_info_online,
+        save_metadata: s.save_metadata,
+        save_wittyinfo: s.save_wittyinfo,
+        offline_cache_gb: i32::try_from(s.offline_cache_gb).unwrap_or(i32::MAX),
+        no_poster: match s.no_poster {
+            "title" => NoPosterChoice::Title,
+            "none" => NoPosterChoice::None,
+            _ => NoPosterChoice::Frame,
+        },
+        tmdb_key_set: s.tmdb_key_set,
+        tvdb_key_set: s.tvdb_key_set,
+        tvdb_pin_set: s.tvdb_pin_set,
+        guide_key_set: s.guide_key_set,
         update_check: s.update_check,
         hw_encoders: s.hw_encoders,
         remote_control: s.remote_control,
@@ -38,12 +52,31 @@ fn settings(s: core::Settings) -> Settings {
             core::SyncplayCreate::Adults => SyncplayCreate::Adults,
             core::SyncplayCreate::Admins => SyncplayCreate::Admins,
         },
+    })
+}
+
+/// The playback settings to change, with the parts only FFmpeg's side knows checked: its options are held to the list
+/// of those that tune an encoder and nothing else, and the chip's paths to those there are.
+fn playback_change(body: &PlaybackSettingsChange) -> Result<core::PlaybackSettingsChange, Problem> {
+    let refuse =
+        |name: &str, message: String| problem(core::Error::Invalid { field: format!("/playback/{name}"), message });
+    for (name, args) in [("videoArgs", &body.video_args), ("outputArgs", &body.output_args)] {
+        if let Some(args) = args {
+            hw::check_expert_args(&hw::split_args(args)).map_err(|e| refuse(name, format!("{e}.")))?;
+        }
     }
+    if let Some(off) = &body.gpu_paths_off {
+        let known = wms_play::hw::path_list();
+        if let Some(id) = off.iter().find(|id| known.iter().all(|p| p.id != id.as_str())) {
+            return Err(refuse("gpuPathsOff", format!("There is no way of using the graphics chip called {id:?}.")));
+        }
+    }
+    same(body).ok_or_else(|| Problem::internal(&"the playback settings can't be read"))
 }
 
 impl SettingsApi for App {
     async fn get_settings(&self, _: Caller) -> Outcome<Settings> {
-        Ok(settings(self.core.settings().await.map_err(problem)?).into())
+        Ok(settings(self.core.settings().await.map_err(problem)?)?.into())
     }
 
     async fn change_settings(&self, _: Caller, body: SettingsChange) -> Outcome<Settings> {
@@ -72,12 +105,28 @@ impl SettingsApi for App {
             parents_pin: body.parents_pin.map(text),
             rating_country: body.rating_country,
             music_info_online: body.music_info_online,
+            save_metadata: body.save_metadata,
+            save_wittyinfo: body.save_wittyinfo,
+            offline_cache_gb: body.offline_cache_gb.and_then(|gb| u32::try_from(gb).ok()),
+            no_poster: body.no_poster.map(|n| {
+                match n {
+                    NoPosterChoice::Title => "title",
+                    NoPosterChoice::None => "none",
+                    NoPosterChoice::Frame | NoPosterChoice::Unknown => "frame",
+                }
+                .to_owned()
+            }),
+            tmdb_key: body.tmdb_key.map(text),
+            tvdb_key: body.tvdb_key.map(text),
+            tvdb_pin: body.tvdb_pin.map(text),
+            guide_key: body.guide_key.map(text),
             update_check: body.update_check,
             hw_encoders: body.hw_encoders,
             remote_control: body.remote_control,
             remote_streaming,
             syncplay_create,
+            playback: body.playback.as_ref().map(playback_change).transpose()?,
         };
-        Ok(settings(self.core.change_settings(change).await.map_err(problem)?).into())
+        Ok(settings(self.core.change_settings(change).await.map_err(problem)?)?.into())
     }
 }

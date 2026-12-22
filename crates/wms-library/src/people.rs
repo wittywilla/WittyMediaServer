@@ -384,7 +384,7 @@ impl Library {
             let mime = wms_scan::music::native::sniff_image(&data)
                 .filter(|_| data.len() <= wms_pictures::MAX_PICTURE_BYTES)
                 .ok_or(Error::NotFound)?;
-            Ok(PictureData { mime, data })
+            Ok(PictureData { mime, data, location: Some(reference) })
         })
         .await
     }

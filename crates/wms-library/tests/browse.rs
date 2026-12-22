@@ -305,7 +305,7 @@ async fn songs_come_in_views_sorts_and_filters_a_page_at_a_time() {
     assert_eq!(songs(&w, &w.admin, view(SongView::MostPlayed)).await, ["Dew", "Buoy"]);
     assert_eq!(songs(&w, &w.admin, view(SongView::Recent)).await, ["Buoy", "Dew"]);
     assert_eq!(songs(&w, &w.admin, view(SongView::Added)).await[0], "Fume");
-    w.library.set_favourite(&w.admin, first.songs[2], true).await.unwrap();
+    w.library.set_reaction(&w.admin, first.songs[2], 1).await.unwrap();
     let liked = w.library.songs(&w.admin, view(SongView::Liked)).await.unwrap();
     assert_eq!(titles(&liked.rows, |s| &s.title), ["Cable"]);
     assert!(liked.rows[0].liked);
@@ -320,7 +320,7 @@ async fn songs_come_in_views_sorts_and_filters_a_page_at_a_time() {
     assert!(matches!(w.library.songs(&little, by_artist).await, Err(Error::NotFound)));
     let by_album = SongQuery { album: Some(grown.album), ..SongQuery::default() };
     assert!(songs(&w, &little, by_album).await.is_empty());
-    assert!(matches!(w.library.set_favourite(&little, grown.songs[0], true).await, Err(Error::NotFound)));
+    assert!(matches!(w.library.set_reaction(&little, grown.songs[0], 1).await, Err(Error::NotFound)));
 }
 
 #[tokio::test]
@@ -359,7 +359,7 @@ async fn the_front_page_has_its_shelves() {
     let w = world().await;
     let (first, _, _) = shelf(&w).await;
     play(&w, &w.admin, first.songs[1]).await;
-    w.library.set_favourite(&w.admin, first.songs[0], true).await.unwrap();
+    w.library.set_reaction(&w.admin, first.songs[0], 1).await.unwrap();
     let home = w.library.music_home(&w.admin, None).await.unwrap();
     assert_eq!(titles(&home.hero, |a| &a.title), ["Harbour", "Midnight", "Meadow"]);
     assert_eq!(titles(&home.albums, |a| &a.title), ["Midnight", "Meadow", "Harbour"]);
@@ -377,14 +377,19 @@ async fn the_front_page_has_its_shelves() {
 async fn liked_songs_are_listed_newest_first_and_can_be_unliked() {
     let w = world().await;
     let (first, _, grown) = shelf(&w).await;
-    w.library.set_favourite(&w.admin, first.songs[0], true).await.unwrap();
-    w.library.set_favourite(&w.admin, grown.songs[0], true).await.unwrap();
-    w.library.set_favourite(&w.admin, grown.songs[0], true).await.unwrap();
-    w.sql("UPDATE favourites SET at = at - 10 WHERE item_id IN (SELECT id FROM items WHERE title = 'Anchor')").await;
+    w.library.set_reaction(&w.admin, first.songs[0], 1).await.unwrap();
+    w.library.set_reaction(&w.admin, grown.songs[0], 1).await.unwrap();
+    w.library.set_reaction(&w.admin, grown.songs[0], 1).await.unwrap();
+    w.sql("UPDATE item_reactions SET created_at = created_at - 10 WHERE item_id IN (SELECT id FROM items WHERE title = 'Anchor')").await;
     assert_eq!(w.library.liked_songs(&w.admin, None).await.unwrap(), [grown.songs[0], first.songs[0]]);
-    w.library.set_favourite(&w.admin, grown.songs[0], false).await.unwrap();
+    w.library.set_reaction(&w.admin, grown.songs[0], 0).await.unwrap();
     assert_eq!(w.library.liked_songs(&w.admin, Some(1)).await.unwrap(), [first.songs[0]]);
-    assert!(matches!(w.library.set_favourite(&w.admin, 999, true).await, Err(Error::NotFound)));
+    assert!(matches!(w.library.set_reaction(&w.admin, 999, 1).await, Err(Error::NotFound)));
+    // A disliked song is not among the liked ones and stays off the radio.
+    w.library.set_reaction(&w.admin, first.songs[1], -1).await.unwrap();
+    assert_eq!(w.library.liked_songs(&w.admin, None).await.unwrap(), [first.songs[0]]);
+    let station = w.library.radio(&w.admin, first.songs[0], 200).await.unwrap();
+    assert!(station.iter().all(|s| s.id != first.songs[1]));
 }
 
 #[tokio::test]

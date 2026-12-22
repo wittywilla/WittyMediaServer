@@ -71,6 +71,8 @@ pub struct PictureData {
     pub mime: &'static str,
     /// The bytes.
     pub data: Vec<u8>,
+    /// The picture's file or `cache:` reference. None for one taken out of a song's file.
+    pub location: Option<String>,
 }
 
 /// The kind of an extra by its name.
@@ -244,13 +246,13 @@ fn mime_of(data: &[u8]) -> Option<&'static str> {
 
 fn picture_at(path: &Path) -> Option<PictureData> {
     let data = read_whole(path, MAX_PICTURE_BYTES as u64)?;
-    Some(PictureData { mime: mime_of(&data)?, data })
+    Some(PictureData { mime: mime_of(&data)?, data, location: Some(path.to_string_lossy().into_owned()) })
 }
 
 /// A picture kept in the image cache.
 pub(crate) fn cached_picture(images: &ImageCache, reference: &str) -> Option<PictureData> {
     let data = images.read(reference.strip_prefix("cache:")?).ok()?;
-    Some(PictureData { mime: mime_of(&data)?, data })
+    Some(PictureData { mime: mime_of(&data)?, data, location: Some(reference.to_owned()) })
 }
 
 /// Where the pictures of an artist may be, as the database has them.
@@ -319,7 +321,7 @@ impl ArtistPlaces {
             let path = inside(Path::new(location), roots)?;
             if source == "embedded" {
                 let found = wms_scan::music::embedded_picture_file(&path).ok().flatten()?;
-                return Some(PictureData { mime: mime_of(&found.data)?, data: found.data });
+                return Some(PictureData { mime: mime_of(&found.data)?, data: found.data, location: None });
             }
             picture_at(&path)
         })

@@ -75,10 +75,11 @@ async fn music_is_browsed_liked_and_read_over_http() {
     let (_, _, body) = get(&server, token, "/music/songs?limit=1").await;
     assert!(body.contains("\"Anchor\"") && body.contains("nextCursor") && body.contains("\"total\":2"), "{body}");
 
-    let like = format!("{BASE_PATH}/favourites/4");
-    assert_eq!(server.raw("PUT", &like, Some(token), None).await.0, StatusCode::NO_CONTENT);
+    let like = format!("{BASE_PATH}/items/4/reaction");
+    let set = |value: &'static str| server.raw("PUT", &like, Some(token), Some(("application/json", value)));
+    assert_eq!(set(r#"{"value":1}"#).await.0, StatusCode::OK);
     assert_eq!(get(&server, token, "/music/likes").await.2, r#"{"ids":["4"]}"#);
-    assert_eq!(server.raw("DELETE", &like, Some(token), None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(set(r#"{"value":0}"#).await.0, StatusCode::OK);
     assert_eq!(get(&server, token, "/music/likes").await.2, r#"{"ids":[]}"#);
 
     let (_, _, body) = get(&server, token, "/music/songs/3/extras").await;
@@ -96,6 +97,33 @@ async fn music_is_browsed_liked_and_read_over_http() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers[header::CONTENT_TYPE], "image/png");
     assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+
+    // A person's photo and the artist's picture come no wider than asked, on the fixed widths.
+    let mut wide = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(800, 800).write_to(&mut wide, image::ImageFormat::Png).unwrap();
+    let face = server.data.join("music/face.png");
+    std::fs::write(&face, wide.get_ref()).unwrap();
+    std::fs::write(server.data.join("music/Tin Lantern/artist.png"), wide.get_ref()).unwrap();
+    let at = face.to_string_lossy().into_owned();
+    server
+        .db
+        .write(move |tx| tx.execute("UPDATE people SET photo = ?1", [at]).map(|_| ()).map_err(wms_db::Error::from))
+        .await
+        .unwrap();
+    for path in ["/people/1/photo", "/music/artists/1/photo"] {
+        let ask = |query: &str| format!("{BASE_PATH}{path}{query}");
+        let (status, _, whole) = server.bytes("GET", &ask(""), Some(token), &[], Default::default()).await;
+        assert_eq!((status, image::load_from_memory(&whole).unwrap().width()), (StatusCode::OK, 800), "{path}");
+        let (status, headers, small) = server.bytes("GET", &ask("?w=300"), Some(token), &[], Default::default()).await;
+        assert_eq!((status, image::load_from_memory(&small).unwrap().width()), (StatusCode::OK, 320), "{path}");
+        assert_eq!(headers[header::CONTENT_TYPE], "image/jpeg", "{path}");
+    }
+    std::fs::remove_file(&face).unwrap();
+    server
+        .db
+        .write(|tx| tx.execute("UPDATE people SET photo = NULL", []).map(|_| ()).map_err(wms_db::Error::from))
+        .await
+        .unwrap();
 
     for (path, want) in [
         ("/music/songs/3/extras/file?name=..%2F..%2Fartist.png", StatusCode::NOT_FOUND),

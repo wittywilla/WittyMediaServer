@@ -41,6 +41,7 @@ paths:
       x-witty-raw: true
       parameters:
         - { name: personId, in: path, required: true, schema: { type: string } }
+        - { name: w, in: query, schema: { type: integer, format: int32 }, description: 'The widest it may be, in real pixels, as for getPicture. Left out, the picture as it is kept.' }
       responses:
         '200':
           description: The file.

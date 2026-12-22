@@ -34,6 +34,8 @@ enum Error {
     Command(#[from] commands::Error),
     #[error(transparent)]
     Core(#[from] wms_core::Error),
+    #[error(transparent)]
+    Library(#[from] wms_library::Error),
     #[error("The server can't answer on {address}: {source}. Choose another with --listen.")]
     Listen { address: SocketAddr, source: std::io::Error },
     #[error("The system refused something the server needs: {0}")]
@@ -129,7 +131,7 @@ fn again() -> std::io::Result<()> {
 
 fn run(cli: Cli) -> Result<Ended, Error> {
     let Outcome::Serve(prepared) = commands::run(cli.command, cli.options)? else { return Ok(Ended::Stopped) };
-    let commands::Prepared { started, recorder, updating, config, db, _log } = *prepared;
+    let commands::Prepared { started, recorder, updating, config, db, _log: kept } = *prepared;
     // A thread for each processor is more than this needs, and each costs memory. Threads for the database and for
     // hashing come and go.
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4));
@@ -140,7 +142,7 @@ fn run(cli: Cli) -> Result<Ended, Error> {
         .thread_keep_alive(std::time::Duration::from_secs(5))
         .enable_all()
         .build()?
-        .block_on(start(config, db, updating, &started, &recorder, &_log));
+        .block_on(start(config, db, updating, &started, &recorder, &kept));
     recorder.log_stopping();
     if let Err(error) = &ended {
         recorder.stop_on_error("the server", error);
@@ -188,8 +190,8 @@ async fn start(
             None
         }
     };
-    let library_db = db.clone();
-    let core = Core::new(db).await?;
+    let core = Core::new(db.clone()).await?;
+    let library = wms_library::Library::start(db, core.clone()).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     // After a move of the data folder, the port that answered while it was copied.
     let listener = match started.take_port() {
@@ -267,25 +269,51 @@ async fn start(
         }
     };
     let counted = core.clone();
-    let library = wms_library::Library::start(library_db, core.clone()).await.map_err(std::io::Error::other)?;
-    let online = wms_library::Online::new(
-        std::sync::Arc::new(wms_metadata::HttpFetch::new("WittyMediaServer").map_err(std::io::Error::other)?),
-        wms_pictures::ImageCache::new(config.data_dir.join("metadata").join("images")),
-    );
-    let mut app = App::new(core, instance, network)
+    let scan = wms_http::Scan::for_server(core.clone(), library.clone(), &config.metadata_dir).await;
+    // On a small machine a scan gives way to a stream being converted.
+    let pace = kept.pace.clone();
+    scan.give_busy(std::sync::Arc::new(move || pace.class() != wms_diag::pace::MachineClass::Roomy && pace.is_busy()));
+    let mut app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan)
         .setup_from_home(config.setup_from_home)
-        .backup(backups)
-        .browse(library, online);
+        .backup(backups);
     if let Some(m) = modules.clone() {
         app = app.modules(m);
     }
+    // FFmpeg is looked for after the server is answering, so the start isn't kept waiting for programs to be run. Until
+    // it is found, and without it, what a device can play as it is still plays; nothing is converted.
+    let mut find = wms_media::Locate::from_env();
+    find.ffmpeg = config.ffmpeg.clone().or(find.ffmpeg);
+    find.ffprobe = config.ffprobe.clone().or(find.ffprobe);
+    let converting = tokio::spawn({
+        let app = app.clone();
+        let (transcode_dir, max_transcodes) = (config.transcode_dir.clone(), config.max_transcodes as usize);
+        async move {
+            match wms_media::Tools::locate(find).await {
+                Ok(tools) => app
+                    .enable_playback(wms_http::Playback::new(tools, transcode_dir, max_transcodes).with_all_hardware()),
+                Err(error) => tracing::warn!(
+                    %error,
+                    "FFmpeg wasn't found, so video that a device can't play as it is can't be converted"
+                ),
+            }
+        }
+    });
     if let Some(updater) = updater {
         app = app.updater(updater);
     }
     if let Some(diag) = diag {
         app = app.diag(diag);
     }
+    let scanning = app.keep_scanning();
+    let looking_after = app.clone();
+    let stop = async move {
+        stop.await;
+        // A scan cut short by this carries on at the next start.
+        looking_after.stop_scanning();
+    };
     wms_http::serve(listener, app.router(), stop).await;
+    scanning.abort();
+    converting.abort();
     jobs.abort();
     if let Some(m) = modules {
         m.stop().await;

@@ -16,7 +16,7 @@ use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::MusicApi};
 use wms_library as library;
 
-use super::{Browse, number, optional_number, when};
+use super::{library_problem, number, screens::sized_copy, when};
 use crate::{App, Caller};
 
 /// The largest booklet sent.
@@ -92,7 +92,7 @@ fn limit(n: Option<i32>) -> Option<u32> {
 }
 
 /// A picture's bytes, never read as anything but the picture they are.
-pub(super) fn picture(found: library::PictureData) -> Response {
+fn picture(found: library::PictureData) -> Response {
     let mut response = (StatusCode::OK, found.data).into_response();
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(found.mime));
@@ -138,9 +138,41 @@ fn booklet(file: File, size: u64) -> Result<Response, Problem> {
     Ok(response)
 }
 
+/// An id that may be left out. One that isn't a number leads nowhere.
+fn optional_number(id: Option<&str>) -> Result<Option<i64>, Problem> {
+    id.map(number).transpose()
+}
+
 impl App {
-    pub(super) fn browsing(&self) -> Result<&Browse, Problem> {
-        self.browse.as_ref().ok_or_else(|| super::unavailable("The library isn't available on this server."))
+    /// A person's or artist's picture, made smaller when a width is asked for, in the same fixed sizes as getPicture.
+    pub(super) async fn sized_picture(
+        &self,
+        found: library::PictureData,
+        width: Option<i32>,
+    ) -> Result<Response, Problem> {
+        let Some(width) = width else { return Ok(picture(found)) };
+        let width = u32::try_from(width).unwrap_or(0).clamp(16, 3840);
+        let scan = self.scan()?;
+        let (store, images) = (scan.pictures_handle(), scan.online().images.clone());
+        let smaller = tokio::task::spawn_blocking(move || {
+            // One taken out of a song's file is kept first, so there is something to make a copy of.
+            let location = match &found.location {
+                Some(location) => Some(location.clone()),
+                None => images.put(&found.data).ok().map(|kept| kept.reference()),
+            };
+            let made = location.and_then(|location| {
+                let original = store.path_of(&location)?;
+                let at = sized_copy(&store, &location, original, Some(width), None)?;
+                let data = std::fs::read(at).ok()?;
+                let mime = wms_scan::music::native::sniff_image(&data)?;
+                Some(library::PictureData { mime, data, location: None })
+            });
+            // What can't be made smaller is sent as it is.
+            made.unwrap_or(found)
+        })
+        .await
+        .map_err(|e| Problem::internal(&e))?;
+        Ok(picture(smaller))
     }
 }
 
@@ -162,17 +194,16 @@ impl MusicApi for App {
             limit: limit(query.limit),
             cursor: query.cursor,
         };
-        let found = self.browsing()?.library.albums(caller.viewer()?, asked).await.map_err(super::library_problem)?;
+        let found = self.library.albums(caller.viewer()?, asked).await.map_err(library_problem)?;
         Ok(MusicAlbumPage { items: albums(found.rows), total: found.total, next_cursor: found.next_cursor }.into())
     }
 
     async fn list_music_artists(&self, caller: Caller, query: ListMusicArtistsQuery) -> Outcome<MusicArtistPage> {
         let found = self
-            .browsing()?
             .library
             .artists(caller.viewer()?, optional_number(query.library.as_deref())?, limit(query.limit), query.cursor)
             .await
-            .map_err(super::library_problem)?;
+            .map_err(library_problem)?;
         let items = found.rows.into_iter().map(artist).collect();
         Ok(MusicArtistPage { items, total: found.total, next_cursor: found.next_cursor }.into())
     }
@@ -208,14 +239,13 @@ impl MusicApi for App {
             limit: limit(query.limit),
             cursor: query.cursor,
         };
-        let found = self.browsing()?.library.songs(caller.viewer()?, asked).await.map_err(super::library_problem)?;
+        let found = self.library.songs(caller.viewer()?, asked).await.map_err(library_problem)?;
         Ok(MusicSongPage { items: songs(found.rows), total: found.total, next_cursor: found.next_cursor }.into())
     }
 
     async fn get_music_home(&self, caller: Caller, query: GetMusicHomeQuery) -> Outcome<MusicHome> {
         let library = optional_number(query.library.as_deref())?;
-        let home =
-            self.browsing()?.library.music_home(caller.viewer()?, library).await.map_err(super::library_problem)?;
+        let home = self.library.music_home(caller.viewer()?, library).await.map_err(library_problem)?;
         Ok(MusicHome {
             hero: albums(home.hero),
             albums: albums(home.albums),
@@ -232,27 +262,14 @@ impl MusicApi for App {
 
     async fn list_liked_songs(&self, caller: Caller, query: ListLikedSongsQuery) -> Outcome<MusicLikes> {
         let library = optional_number(query.library.as_deref())?;
-        let ids =
-            self.browsing()?.library.liked_songs(caller.viewer()?, library).await.map_err(super::library_problem)?;
+        let ids = self.library.liked_songs(caller.viewer()?, library).await.map_err(library_problem)?;
         Ok(MusicLikes { ids: ids.into_iter().map(|i| i.to_string()).collect() }.into())
     }
 
-    async fn like_item(&self, caller: Caller, item_id: String) -> Outcome<()> {
-        let library = &self.browsing()?.library;
-        library.set_favourite(caller.viewer()?, number(&item_id)?, true).await.map_err(super::library_problem)?;
-        Ok(().into())
-    }
-
-    async fn unlike_item(&self, caller: Caller, item_id: String) -> Outcome<()> {
-        let library = &self.browsing()?.library;
-        library.set_favourite(caller.viewer()?, number(&item_id)?, false).await.map_err(super::library_problem)?;
-        Ok(().into())
-    }
-
     async fn get_music_artist(&self, caller: Caller, artist_id: String) -> Outcome<MusicArtistDetail> {
-        let (browse, id, viewer) = (self.browsing()?, number(&artist_id)?, caller.viewer()?);
-        let page = browse.library.artist_page(viewer, id).await.map_err(super::library_problem)?;
-        let facts = browse.library.artist_facts(viewer, id, &browse.online).await.map_err(super::library_problem)?;
+        let (online_from, id, viewer) = (self.scan()?, number(&artist_id)?, caller.viewer()?);
+        let page = self.library.artist_page(viewer, id).await.map_err(library_problem)?;
+        let facts = self.library.artist_facts(viewer, id, online_from.online()).await.map_err(library_problem)?;
         let online = self.core.settings().await.map_err(super::problem)?.music_info_online;
         Ok(MusicArtistDetail {
             artist: artist(page.artist),
@@ -266,15 +283,20 @@ impl MusicApi for App {
         .into())
     }
 
-    async fn get_music_artist_photo(&self, caller: Caller, artist_id: String) -> Outcome<Response> {
-        let (browse, id) = (self.browsing()?, number(&artist_id)?);
-        let found = browse.library.artist_picture(caller.viewer()?, id, &browse.online).await;
-        Ok(picture(found.map_err(super::library_problem)?).into())
+    async fn get_music_artist_photo(
+        &self,
+        caller: Caller,
+        artist_id: String,
+        query: GetMusicArtistPhotoQuery,
+    ) -> Outcome<Response> {
+        let (scan, id) = (self.scan()?, number(&artist_id)?);
+        let found = self.library.artist_picture(caller.viewer()?, id, scan.online()).await;
+        Ok(self.sized_picture(found.map_err(library_problem)?, query.w).await?.into())
     }
 
     async fn list_song_extras(&self, caller: Caller, song_id: String) -> Outcome<MusicExtraList> {
-        let library = &self.browsing()?.library;
-        let found = library.song_extras(caller.viewer()?, number(&song_id)?).await.map_err(super::library_problem)?;
+        let library = &self.library;
+        let found = library.song_extras(caller.viewer()?, number(&song_id)?).await.map_err(library_problem)?;
         let files = found
             .into_iter()
             .map(|e| MusicExtra {
@@ -290,11 +312,9 @@ impl MusicApi for App {
     }
 
     async fn get_song_extra(&self, caller: Caller, song_id: String, query: GetSongExtraQuery) -> Outcome<Response> {
-        let library = &self.browsing()?.library;
-        let opened = library
-            .open_extra(caller.viewer()?, number(&song_id)?, query.name)
-            .await
-            .map_err(super::library_problem)?;
+        let library = &self.library;
+        let opened =
+            library.open_extra(caller.viewer()?, number(&song_id)?, query.name).await.map_err(library_problem)?;
         Ok(match opened {
             library::ExtraOpened::Text(text) => words(&MusicExtraText { text })?,
             library::ExtraOpened::Pdf(file, size) => booklet(file, size)?,
@@ -303,8 +323,8 @@ impl MusicApi for App {
     }
 
     async fn get_song_loudness(&self, caller: Caller, song_id: String) -> Outcome<MusicLoudness> {
-        let library = &self.browsing()?.library;
-        let said = library.loudness(caller.viewer()?, number(&song_id)?).await.map_err(super::library_problem)?;
+        let library = &self.library;
+        let said = library.loudness(caller.viewer()?, number(&song_id)?).await.map_err(library_problem)?;
         Ok(MusicLoudness {
             track_gain_db: said.track_db,
             album_gain_db: said.album_db,
@@ -320,11 +340,11 @@ impl MusicApi for App {
         song_id: String,
         query: GetSongRadioQuery,
     ) -> Outcome<MusicSongList> {
-        let library = &self.browsing()?.library;
+        let library = &self.library;
         let found = library
             .radio(caller.viewer()?, number(&song_id)?, limit(query.limit).unwrap_or(50))
             .await
-            .map_err(super::library_problem)?;
+            .map_err(library_problem)?;
         Ok(MusicSongList { items: songs(found) }.into())
     }
 }

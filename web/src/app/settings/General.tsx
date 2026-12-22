@@ -16,7 +16,7 @@ import { Port } from './Port'
 import { why } from '../words'
 
 // The settings the save bar keeps. The parents' PIN is set on its own.
-const KEPT = ['adultsManageKids', 'signInScreen', 'profilesAway'] as const
+const KEPT = ['adultsManageKids', 'signInScreen', 'profilesAway', 'musicInfoOnline'] as const
 const same = (a: Settings, b: Settings) => KEPT.every((k) => a[k] === b[k])
 
 // What the whole server is called, and who looks after the kids' accounts. Changes are kept with the save bar, as the old
@@ -51,6 +51,7 @@ export function General() {
     if (draft.adultsManageKids !== saved.adultsManageKids) change.adultsManageKids = draft.adultsManageKids
     if (draft.signInScreen !== saved.signInScreen) change.signInScreen = draft.signInScreen
     if (draft.profilesAway !== saved.profilesAway) change.profilesAway = draft.profilesAway
+    if (draft.musicInfoOnline !== saved.musicInfoOnline) change.musicInfoOnline = draft.musicInfoOnline
     setBusy(true)
     try {
       const now = await changeSettings(http, change)
@@ -90,6 +91,11 @@ export function General() {
             <Switch label={t('Show the pictures away from home')} checked={draft.profilesAway} disabled={draft.signInScreen !== 'profiles'} onChange={(v) => setDraft({ ...draft, profilesAway: v })} />
           </Row>
           <ParentsPin set={saved.parentsPinSet} changed={reload} />
+        </Section>
+        <Section title={t('Music')}>
+          <Row label={t('Look artists up online')} desc={t('When on, the names of artists in your music are sent to Wikipedia, to show a short biography and a picture. Off, nothing is sent.')}>
+            <Switch label={t('Look artists up online')} checked={draft.musicInfoOnline} onChange={(v) => setDraft({ ...draft, musicInfoOnline: v })} />
+          </Row>
         </Section>
         {failure && <div className="error" role="alert">{failure}</div>}
         <SaveBar dirty={dirty} busy={busy} save={() => void save()} discard={() => { setDraft(saved); setFailure('') }} />

@@ -3,15 +3,8 @@
 -- What browsing music and people keeps, and the indexes its lists walk, so that a library of 100,000 songs is read a
 -- page at a time and never sorted whole. Owned by wms-library (area "library").
 
--- What an account likes: any title.
-CREATE TABLE favourites (
-  account_id INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
-  item_id    INTEGER NOT NULL REFERENCES items (id) ON DELETE CASCADE,
-  at         INTEGER NOT NULL,
-  PRIMARY KEY (account_id, item_id)
-) STRICT, WITHOUT ROWID;
-CREATE INDEX favourites_recent ON favourites (account_id, at);
-CREATE INDEX favourites_item ON favourites (item_id);
+-- Likes are the reactions of 0008 (value 1); this lists an account's newest first.
+CREATE INDEX item_reactions_recent ON item_reactions (account_id, created_at);
 
 -- What was found online about an artist, by the name in small letters. found = 0 is a lookup that found nothing, which
 -- is asked again after a month. picture is a reference into the image cache.

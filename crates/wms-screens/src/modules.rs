@@ -89,6 +89,16 @@ pub fn kept_from_module(viewer: &Viewer, categories: &[String]) -> bool {
     kept_from(viewer).iter().any(|f| categories.iter().any(|c| c == f))
 }
 
+/// Whether a module lists or plays channels this person's limits turn off. The module is asked to hold to that too;
+/// this holds for one that doesn't. WittyTuner's channels come from tuners, WittyTV's are made from the libraries.
+pub fn kept_from_channels(viewer: &Viewer, module: &str) -> bool {
+    match module {
+        "wittytuner" => !viewer.limits.allows_channels(true),
+        "wittytv" => !viewer.limits.allows_channels(false),
+        _ => false,
+    }
+}
+
 /// A module's step in setting the server up that is still to do.
 #[derive(Debug, Clone, Default)]
 pub struct SetupStep {

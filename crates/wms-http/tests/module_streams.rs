@@ -208,3 +208,31 @@ async fn a_day_that_cannot_be_read_gives_nothing() {
     }
     assert_eq!(file(&server, &free, "seg0.m4s", &adult).await.0, 200, "who has no time rules isn't held up");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_live_tv_module_is_not_there_for_whom_its_channels_are_off() {
+    let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+    let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
+    let server = Server::start_running(command).await;
+    let by = wms_modules::Actor::default();
+    for id in ["wittytuner", "wittytv"] {
+        let file = package::package(&server.data, &package::manifest(id, &[("data", false)], json!({})), &[]);
+        server.modules.install(&file, &by).await.unwrap();
+        server.modules.set(id, true, vec!["data".into()], &by).await.unwrap();
+    }
+    let owner = server.owner().await;
+    let adult = server.token("owner").await.expose().to_owned();
+    // A child may watch the channels made from the libraries, a guest none.
+    let (_, kid) = child_with(&server, "kid", TimeRules::default()).await;
+    let guest =
+        NewAccount { name: "guest".into(), password: Some(PASSWORD.into_secret()), role: Role::Guest, picture: None };
+    owner.create_account(&guest).await.unwrap();
+    let guest = server.token("guest").await.expose().to_owned();
+    for (token, tuner, made) in [(&adult, 200, 200), (&kid, 404, 200), (&guest, 404, 404)] {
+        for (id, expected) in [("wittytuner", tuner), ("wittytv", made)] {
+            let path = format!("/api/v2/modules/{id}/storage");
+            let (status, _, body) = server.raw("GET", &path, Some(token), None).await;
+            assert_eq!(status.as_u16(), expected, "{id}: {body}");
+        }
+    }
+}

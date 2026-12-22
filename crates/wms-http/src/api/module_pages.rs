@@ -14,7 +14,7 @@ use wms_core::{Core, Limits, MediaKind, StepOutcome, Viewer, ratings::age_for};
 use wms_modules::{Asker, ModuleCommand, Modules};
 use wms_screens::{
     Ask, BoxFuture, Brought, Item, ItemOffer, SetupStep, Sheet, SheetPage, SourceError, SourceRequest, SourceResult,
-    kept_from_module,
+    kept_from_channels, kept_from_module,
 };
 
 use crate::{
@@ -65,7 +65,9 @@ impl wms_screens::Modules for ModulePages {
     ) -> BoxFuture<'a, Result<SourceResult, SourceError>> {
         Box::pin(async move {
             // A section of a module this person is kept from, on another page, stays empty.
-            if self.0.categories(module).is_some_and(|c| kept_from_module(&ask.viewer, &c)) {
+            if kept_from_channels(&ask.viewer, module)
+                || self.0.categories(module).is_some_and(|c| kept_from_module(&ask.viewer, &c))
+            {
                 return Ok(SourceResult::default());
             }
             // What the page's source asks for, and the filters it follows. Its own values come first.
@@ -135,7 +137,9 @@ impl wms_screens::Modules for ModulePages {
 impl wms_screens::Settings for ModulePages {
     fn named(&self, ask: &Ask) -> Vec<(String, String)> {
         let all = self.0.named().into_iter();
-        all.filter(|(_, _, categories)| !kept_from_module(&ask.viewer, categories))
+        all.filter(|(id, _, categories)| {
+            !kept_from_channels(&ask.viewer, id) && !kept_from_module(&ask.viewer, categories)
+        })
             .map(|(id, name, _)| (id, name))
             .collect()
     }
@@ -190,6 +194,9 @@ impl App {
     /// The modules, to answer this person about one of them. A module they are kept from isn't there.
     pub(super) fn modules_for(&self, viewer: &Viewer, module: &str) -> Result<&Modules, Problem> {
         let modules = self.running_modules()?;
+        if kept_from_channels(viewer, module) {
+            return Err(Problem::not_found());
+        }
         match modules.categories(module) {
             Some(c) if kept_from_module(viewer, &c) => Err(Problem::not_found()),
             _ => Ok(modules),

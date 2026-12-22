@@ -322,13 +322,13 @@ async fn the_folder_store_is_only_turned_on_and_off_through_the_api() {
     let url = format!("{}/catalog.json", shop.base);
 
     // What would change it, or give another store its id, isn't something these calls take.
-    let whole = json!({"name": "Shop", "url": url, "key": shop.public, "private": true});
+    let whole = json!({"name": "Shop", "url": url, "key": shop.maker.1, "private": true});
     for (method, path, more) in [
         ("POST", at, json!({"id": "local"})),
         ("POST", at, json!({"storeId": "local"})),
         ("PUT", &one, json!({"enabled": true, "url": url})),
-        ("PUT", &one, json!({"enabled": true, "key": shop.public})),
-        ("PUT", &one, json!({"enabled": true, "keys": [shop.public]})),
+        ("PUT", &one, json!({"enabled": true, "key": shop.maker.1})),
+        ("PUT", &one, json!({"enabled": true, "keys": [shop.maker.1]})),
         ("PUT", &one, json!({"enabled": true, "name": "Shop"})),
     ] {
         let mut body = if method == "POST" { whole.clone() } else { json!({}) };
@@ -343,10 +343,10 @@ async fn the_folder_store_is_only_turned_on_and_off_through_the_api() {
     for folder in [shop.dir.path().to_string_lossy().into_owned(), format!("file://{}", shop.dir.path().display())] {
         let asked = ModuleStoreAddress { url: folder.clone(), private: Some(true) };
         assert_eq!(code(owner.preview_module_store(&asked).await), "invalid");
-        let new = NewModuleStore { name: "local".into(), url: folder, key: shop.public.clone(), private: Some(true) };
+        let new = NewModuleStore { name: "local".into(), url: folder, key: shop.maker.1.clone(), private: Some(true) };
         assert_eq!(code(owner.add_module_store(&new).await), "invalid");
     }
-    let new = NewModuleStore { name: "local".into(), url, key: shop.public.clone(), private: Some(true) };
+    let new = NewModuleStore { name: "local".into(), url, key: shop.maker.1.clone(), private: Some(true) };
     let added = owner.add_module_store(&new).await.unwrap();
     assert!(added.id != wms_modules::LOCAL && !added.official);
     assert_eq!(local().await, before);

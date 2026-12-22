@@ -883,8 +883,7 @@ impl Modules {
         });
         let state = running.and_then(|m| m.main().map(|p| (p.state(), p.why())));
         let state = state.or_else(|| self.held(&r.id).map(|why| (State::Stopped, why)));
-        let refused = || self.0.refused.lock().unwrap_or_else(PoisonError::into_inner).get(&r.id).cloned();
-        let state = state.or_else(|| refused().filter(|_| r.enabled).map(|why| (State::Stopped, why)));
+        let state = state.or_else(|| self.refused(&r.id).filter(|_| r.enabled).map(|why| (State::Stopped, why)));
         Some(Installed {
             id: r.id,
             version: r.version,
@@ -902,6 +901,11 @@ impl Modules {
         let file = self.0.root.join(id).join(version).join(witty_manifest::FILE);
         let text = std::fs::read_to_string(&file)?;
         witty_manifest::parse(&text).map_err(said)
+    }
+
+    /// Why a module that is on wasn't started, for the box or for its files.
+    fn refused(&self, id: &str) -> Option<String> {
+        self.0.refused.lock().unwrap_or_else(PoisonError::into_inner).get(id).cloned()
     }
 
     /// Installs a package from a file. A new module is installed off: an administrator turns it on, agreeing to what

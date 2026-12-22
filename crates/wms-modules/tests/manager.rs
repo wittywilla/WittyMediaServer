@@ -1460,7 +1460,7 @@ async fn a_folders_catalogue_and_packages_are_checked_like_any_other() {
 #[tokio::test]
 async fn a_folder_that_goes_back_in_time_isnt_followed() {
     let (shop, data) = (Shop::open().await, tempfile::tempdir().unwrap());
-    let dated = |version: &str, date: &str| {
+    let dated = |version: &'static str, date: &str| {
         shop.offer(&[made("one", version)]);
         shop.in_folder("");
         let file = shop.path("catalog.json");

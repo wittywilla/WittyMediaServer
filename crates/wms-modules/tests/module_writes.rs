@@ -138,7 +138,7 @@ async fn on(m: &Modules, dir: &Path, manifest: &Value) -> HostClient {
 }
 
 async fn put(h: &HostClient, library: &str, path: &str, data: &'static str) -> Result<(), witty_api::Problem> {
-    h.put_library_file(library, path, data.len() as u64, Body::from(data)).await.map(drop)
+    h.put_library_file(library, path, &Default::default(), data.len() as u64, Body::from(data)).await.map(drop)
 }
 
 #[tokio::test(flavor = "multi_thread")]

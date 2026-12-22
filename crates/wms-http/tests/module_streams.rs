@@ -217,7 +217,7 @@ async fn a_live_tv_module_is_not_there_for_whom_its_channels_are_off() {
     let by = wms_modules::Actor::default();
     for id in ["wittytuner", "wittytv"] {
         let file = package::package(&server.data, &package::manifest(id, &[("data", false)], json!({})), &[]);
-        server.modules.install(&file, &by).await.unwrap();
+        server.modules.install_trusted(&file, &by).await.unwrap();
         server.modules.set(id, true, vec!["data".into()], &by).await.unwrap();
     }
     let owner = server.owner().await;

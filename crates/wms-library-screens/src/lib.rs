@@ -5,13 +5,16 @@
 //! episodes, a title's cast) and says what a title's page is about, for whoever is asking, with their limits applied in
 //! every query. It holds no questions of its own: each source reads the library through the functions the routes use.
 
+mod about;
 mod shown;
 mod sources;
+mod stock;
 mod titles;
 pub mod transcode;
 
 pub use shown::{encode, kinds_for};
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use wms_core::Core;
@@ -45,6 +48,15 @@ pub trait Scanning: std::fmt::Debug + Send + Sync {
     fn scanning(&self, library: i64) -> bool;
 }
 
+/// The pictures only the server has: logos it fetched, and stills it can take.
+pub trait Art: std::fmt::Debug + Send + Sync {
+    /// Whether a still can be taken from a video.
+    fn stills(&self) -> bool;
+    /// Where the logos of these studios, networks or services (`kind`) are on this server, by name, for those it has.
+    /// It never looks for one.
+    fn logos<'a>(&'a self, kind: &'static str, names: Vec<String>) -> BoxFuture<'a, HashMap<String, String>>;
+}
+
 /// What answers for the library.
 #[derive(Debug, Clone)]
 pub struct LibrarySources {
@@ -52,6 +64,7 @@ pub struct LibrarySources {
     pub(crate) core: Core,
     pub(crate) watch: Option<Arc<dyn WatchLookup>>,
     pub(crate) scanning: Option<Arc<dyn Scanning>>,
+    pub(crate) art: Option<Arc<dyn Art>>,
 }
 
 /// A failure of the library, told to the page without the details: they are for the log.
@@ -68,7 +81,7 @@ pub(crate) fn failed(error: wms_library::Error) -> SourceError {
 impl LibrarySources {
     /// Answers for this library, for people of this server's rules.
     pub fn new(library: Library, core: Core) -> LibrarySources {
-        LibrarySources { library, core, watch: None, scanning: None }
+        LibrarySources { library, core, watch: None, scanning: None, art: None }
     }
 
     /// Says how to ask where a title can be watched. Without it `watchOptions` is empty.
@@ -85,11 +98,19 @@ impl LibrarySources {
         self
     }
 
+    /// Says where logos are and whether stills can be taken. Without it there are neither.
+    #[must_use]
+    pub fn with_art(mut self, art: Arc<dyn Art>) -> LibrarySources {
+        self.art = Some(art);
+        self
+    }
+
     /// Registers what the library answers where the pages are put together.
     #[must_use]
     pub fn register(self, builder: Builder) -> Builder {
         let this = Arc::new(self);
-        builder.source(this.clone()).titles(this.clone()).pages(this)
+        let about = Arc::new(about::TitleSources(this.clone()));
+        builder.source(this.clone()).source(about).titles(this.clone()).pages(this)
     }
 }
 

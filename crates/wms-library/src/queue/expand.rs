@@ -64,8 +64,27 @@ impl Node {
 }
 
 /// Titles to queue for these, and where each one of `wanted` starts among them. What the viewer may not see, or what is
-/// missing, is left out.
+/// missing, is left out. More than a queue holds is an error.
 pub(super) fn expand(c: &Connection, viewer: &Viewer, wanted: &[i64]) -> Result<(Vec<i64>, Vec<usize>), Error> {
+    held_by(c, viewer, wanted, false)
+}
+
+/// The same titles, up to what a queue holds: what comes after that is left out.
+pub(super) fn fill(c: &Connection, viewer: &Viewer, wanted: &[i64]) -> Result<Vec<i64>, Error> {
+    let mut out = Vec::new();
+    // A few at a time, as a large library fills a queue with its first artists.
+    for some in wanted.chunks(10) {
+        out.extend(held_by(c, viewer, some, true)?.0);
+        if out.len() >= MAX_ENTRIES {
+            break;
+        }
+    }
+    out.truncate(MAX_ENTRIES);
+    Ok(out)
+}
+
+/// See [`expand`]; `any` takes however many there are.
+fn held_by(c: &Connection, viewer: &Viewer, wanted: &[i64], any: bool) -> Result<(Vec<i64>, Vec<usize>), Error> {
     let (limits_sql, limit_args) = items::limits(viewer);
     let seen = format!("i.missing = 0 AND i.hidden = 0 AND ({limits_sql})");
     let sql = format!(
@@ -102,7 +121,7 @@ pub(super) fn expand(c: &Connection, viewer: &Viewer, wanted: &[i64]) -> Result<
         };
         read += 1;
         playable += usize::from(node.plays());
-        if playable > MAX_ENTRIES || read >= MAX_ROWS {
+        if !any && (playable > MAX_ENTRIES || read >= MAX_ROWS) {
             return Err(Error::Full);
         }
         held.entry((r.get(0)?, r.get(2)?)).or_default().push(node);

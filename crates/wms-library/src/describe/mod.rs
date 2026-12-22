@@ -33,6 +33,7 @@ pub(crate) mod local;
 pub mod metafolder;
 pub mod nfo_out;
 pub mod pictures;
+mod recheck;
 pub(crate) mod run;
 pub(crate) mod store;
 pub mod watching;

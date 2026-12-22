@@ -280,7 +280,7 @@ pub fn checks(settings: &Settings, running: bool, state: &State, devices: usize,
             "Public addresses",
             Say::Warn,
             "Computers outside tried this server's addresses and couldn't get in, so devices connect through a relay or by hole punching.",
-            "For direct connections, turn on UPnP or NAT-PMP in your router, or forward this port to this computer.",
+            "For direct connections, turn on UPnP in your router, or forward this port to this computer.",
         );
     } else {
         add(
@@ -324,7 +324,7 @@ pub fn checks(settings: &Settings, running: bool, state: &State, devices: usize,
             "Router port forwarding (UPnP)",
             Say::Warn,
             &format!("The router didn't forward the port: {}", map.error),
-            "Look for UPnP or NAT-PMP in your router's settings and turn it on. It isn't needed if a relay holds a place.",
+            "Look for UPnP in your router's settings and turn it on. It isn't needed if a relay holds a place.",
         );
     } else {
         add(
@@ -418,7 +418,7 @@ pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
             &format!(
                 "Your network blocks direct connections from outside, so devices away from home connect through your relay. It can't see what it carries: that's encrypted between the device and this server.{allows}"
             ),
-            &["For direct connections as well, turn on UPnP or NAT-PMP in your router's settings, then test again."],
+            &["For direct connections as well, turn on UPnP in your router's settings, then test again."],
         )
     } else if strict {
         say(
@@ -426,7 +426,7 @@ pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
             "Your network blocks direct connections; away from home, devices need your own WittyRelay",
             "Your router (or your internet provider, if it shares one address between customers) stops devices outside from connecting straight in, and hole punching can't get through it. The public relays only introduce devices; they don't carry films.",
             &[
-                "Look for UPnP or NAT-PMP in your router's settings and turn it on, then test again.",
+                "Look for UPnP in your router's settings and turn it on, then test again.",
                 "Or run your own WittyRelay and add it under \u{201c}Your own WittyRelay\u{201d} below.",
             ],
         )

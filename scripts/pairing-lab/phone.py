@@ -346,10 +346,31 @@ def pair(link, state):
             raise Failed("after pairing, the server wasn't reached again in %d s: %s" % (AWAY_WAIT, connection.error))
         check_identity(connection.call, "reopen-identity")
         use(connection.call, "reopen-use", token)
+        if A.shutout:
+            shut_out(connection, token)
     finally:
         for c in (old, connection):
             if c:
                 c.close()
+
+
+def shut_out(connection, token):
+    """The lab takes this device off the server's list; from then on the server mustn't answer it."""
+    write(A.shutout + ".ask", "1")
+    end = time.monotonic() + 30
+    while not os.path.exists(A.shutout):
+        if time.monotonic() > end:
+            raise Failed("lab error: the device wasn't taken off the list within 30 s")
+        time.sleep(0.2)
+    t = now()
+    while now() - t < 60000:
+        status, _ = connection.call("GET", "/me", None, token)
+        if not 200 <= status < 300:
+            step("shut-out", True, {"ms": since(t), "status": status})
+            return
+        time.sleep(1)
+    step("shut-out", False, {"ms": since(t)})
+    raise Failed("a device taken off the list was still answered after 60 s")
 
 
 def again(first):
@@ -380,6 +401,7 @@ def main():
     p.add_argument("--home", default="", help="webcode: the server's web address at home")
     p.add_argument("--code", default="", help="webcode: the code to type")
     p.add_argument("--retry", default="", help="if the first try fails, ask for a new link (this file + .ask), once")
+    p.add_argument("--shutout", default="", help="after pairing, ask to be taken off the list (this file + .ask)")
     p.add_argument("--name", default="Lab phone")
     p.add_argument("--t0", type=int, default=0, help="the case's start in Unix milliseconds, a clock both sides share")
     A = p.parse_args()

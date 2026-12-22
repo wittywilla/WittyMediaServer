@@ -6453,7 +6453,7 @@ impl Validate for ScanRequest {
     }
 }
 
-/// nothingToScan is a kind of library with nothing in folders to scan, such as a radio.
+/// nothingToScan is a kind of library with nothing in folders to scan, such as a radio, or one that no installed module scans. moduleOff is a kind of library a module scans while that module is off: nothing was scanned, the items are kept as they are, and module says which one to turn on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ScanOutcome {
     /// `started`
@@ -6465,6 +6465,9 @@ pub enum ScanOutcome {
     /// `nothingToScan`
     #[serde(rename = "nothingToScan")]
     NothingToScan,
+    /// `moduleOff`
+    #[serde(rename = "moduleOff")]
+    ModuleOff,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -6477,6 +6480,7 @@ impl ScanOutcome {
             Self::Started => "started",
             Self::AlreadyRunning => "alreadyRunning",
             Self::NothingToScan => "nothingToScan",
+            Self::ModuleOff => "moduleOff",
             Self::Unknown => "unknown",
         }
     }
@@ -6485,9 +6489,24 @@ impl ScanOutcome {
 impl Validate for ScanOutcome {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of started, alreadyRunning, nothingToScan")),
+            Self::Unknown => Err(Invalid::new(at, "must be one of started, alreadyRunning, nothingToScan, moduleOff")),
             _ => Ok(()),
         }
+    }
+}
+
+/// The module that scans a kind of library.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScanModule {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+}
+
+impl Validate for ScanModule {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
     }
 }
 
@@ -6498,6 +6517,9 @@ pub struct ScanStarted {
     pub outcome: ScanOutcome,
     /// `mode`
     pub mode: ScanMode,
+    /// `module`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<ScanModule>,
 }
 
 impl Validate for ScanStarted {
@@ -6508,6 +6530,9 @@ impl Validate for ScanStarted {
         let v = &self.mode;
         v.validate(&format!("{at}/mode"))?;
 
+        if let Some(v) = &self.module {
+            v.validate(&format!("{at}/module"))?;
+        }
         Ok(())
     }
 }

@@ -95,7 +95,7 @@ pub struct ModuleItem {
 pub type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// What a scan hears while a module says what its files are.
-pub trait Heard: Send + Sync {
+pub trait ScanNotes: Send + Sync {
     /// The module answered about a file, or its time for that was up: the scan is moving, however long the batch takes.
     fn answered(&self);
     /// The module couldn't say what this file is, and why. The scan goes on; what the library has of the file is kept
@@ -119,7 +119,7 @@ pub trait ScanModules: Send + Sync {
         folder: &'a str,
         files: Vec<ModuleFile>,
         done: bool,
-        heard: &'a dyn Heard,
+        heard: &'a dyn ScanNotes,
     ) -> Boxed<'a, Result<Vec<ModuleItem>, String>>;
     /// A scan of a library ended, however it did: what was kept for it can go.
     fn ended(&self, _library: i64) {}

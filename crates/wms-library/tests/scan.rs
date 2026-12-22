@@ -14,7 +14,7 @@ use std::time::Duration;
 use wms_core::{Core, LibraryDraft, LibraryKind};
 use wms_db::Db;
 use wms_library::{
-    Boxed, Heard, Library, ModuleFile, ModuleInfo, ModuleItem, Query, ScanConfig, ScanHooks, ScanMode, ScanModules,
+    Boxed, Library, ModuleFile, ModuleInfo, ModuleItem, Query, ScanConfig, ScanHooks, ScanMode, ScanModules, ScanNotes,
     Scanner, Started, State,
 };
 
@@ -813,7 +813,7 @@ impl ScanModules for Hangs {
         _folder: &'a str,
         _files: Vec<ModuleFile>,
         _done: bool,
-        _heard: &'a dyn Heard,
+        _heard: &'a dyn ScanNotes,
     ) -> Boxed<'a, Result<Vec<ModuleItem>, String>> {
         Box::pin(std::future::pending())
     }
@@ -839,7 +839,7 @@ impl ScanModules for Plays {
         _folder: &'a str,
         files: Vec<ModuleFile>,
         done: bool,
-        _heard: &'a dyn Heard,
+        _heard: &'a dyn ScanNotes,
     ) -> Boxed<'a, Result<Vec<ModuleItem>, String>> {
         let seen = {
             let mut held = self.0.lock().unwrap();
@@ -910,7 +910,7 @@ impl ScanModules for Quits {
         _folder: &'a str,
         _files: Vec<ModuleFile>,
         _done: bool,
-        _heard: &'a dyn Heard,
+        _heard: &'a dyn ScanNotes,
     ) -> Boxed<'a, Result<Vec<ModuleItem>, String>> {
         Box::pin(async { Err("it is off".into()) })
     }
@@ -1658,7 +1658,7 @@ impl ScanModules for Claims {
         _folder: &'a str,
         files: Vec<ModuleFile>,
         done: bool,
-        _heard: &'a dyn Heard,
+        _heard: &'a dyn ScanNotes,
     ) -> Boxed<'a, Result<Vec<ModuleItem>, String>> {
         // Every file is offered as an item of its own (a module that says what it sees), and the .bin claims its sheet.
         let seen = {
@@ -1916,7 +1916,7 @@ impl ScanModules for Takes {
         folder: &'a str,
         files: Vec<ModuleFile>,
         done: bool,
-        _heard: &'a dyn Heard,
+        _heard: &'a dyn ScanNotes,
     ) -> Boxed<'a, Result<Vec<ModuleItem>, String>> {
         let mut held = self.0.lock().unwrap();
         if !done {
@@ -2004,7 +2004,7 @@ impl ScanModules for Pictured {
         _folder: &'a str,
         _files: Vec<ModuleFile>,
         done: bool,
-        _heard: &'a dyn Heard,
+        _heard: &'a dyn ScanNotes,
     ) -> Boxed<'a, Result<Vec<ModuleItem>, String>> {
         let items = if done {
             vec![ModuleItem {

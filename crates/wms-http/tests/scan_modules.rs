@@ -155,6 +155,12 @@ async fn a_scan_whose_module_is_off_says_which_one_and_keeps_the_items() {
     let folder = tempfile::tempdir().unwrap();
     write(folder.path(), &["Harbour Run.rom"]);
     let id = library(&owner, folder.path()).await;
+    let path = format!("/api/v2/libraries/{id}/scan");
+    let token = server.token("owner").await;
+    for (body, status) in [(r#"{}"#, 202), (r#"{"mode":"half"}"#, 400)] {
+        let said = server.raw("POST", &path, Some(token.expose()), Some(("application/json", body))).await;
+        assert_eq!(said.0, status, "{}", said.2);
+    }
     let ask = ScanRequest { mode: None };
     let off = owner.start_scan(&id, &ask).await.unwrap();
     assert_eq!(off.outcome, ScanOutcome::ModuleOff, "installed, and off");

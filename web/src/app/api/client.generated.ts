@@ -1802,12 +1802,19 @@ export interface ScanRequest {
   mode?: ScanMode
 }
 
-/** nothingToScan is a kind of library with nothing in folders to scan, such as a radio. */
-export type ScanOutcome = 'started' | 'alreadyRunning' | 'nothingToScan' | (string & {})
+/** nothingToScan is a kind of library with nothing in folders to scan, such as a radio, or one that no installed module scans. moduleOff is a kind of library a module scans while that module is off: nothing was scanned, the items are kept as they are, and module says which one to turn on. */
+export type ScanOutcome = 'started' | 'alreadyRunning' | 'nothingToScan' | 'moduleOff' | (string & {})
+
+/** The module that scans a kind of library. */
+export interface ScanModule {
+  id: string
+  name: string
+}
 
 export interface ScanStarted {
   outcome: ScanOutcome
   mode: ScanMode
+  module?: ScanModule
 }
 
 export type ScanState = 'idle' | 'queued' | 'running' | 'paused' | (string & {})

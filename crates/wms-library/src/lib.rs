@@ -86,9 +86,9 @@ pub use queue::{
 };
 pub use rules::TRY_FILES;
 pub use scan::{
-    Boxed, DiscKind, Ending, HashKind, Hashes, HealthGuard, Heard, MAX_FOLDER_BATCH, ModuleArtwork, ModuleFile,
-    ModuleInfo, ModuleItem, NoHooks, OneAtATime, Phase, Problem, Progress as ScanProgress, Protection, RESCAN_EVERY,
-    STUCK_AFTER, ScanConfig, ScanHooks, ScanMode, ScanModules, ScanNow, Scanner, Scope, Started, State, Status,
+    Boxed, DiscKind, Ending, HashKind, Hashes, HealthGuard, MAX_FOLDER_BATCH, ModuleArtwork, ModuleFile, ModuleInfo,
+    ModuleItem, NoHooks, OneAtATime, Phase, Problem, Progress as ScanProgress, Protection, RESCAN_EVERY, STUCK_AFTER,
+    ScanConfig, ScanHooks, ScanMode, ScanModules, ScanNotes, ScanNow, Scanner, Scope, Started, State, Status,
     disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
 };
 pub use search::fts_query;

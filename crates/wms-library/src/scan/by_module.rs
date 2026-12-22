@@ -13,7 +13,7 @@ use wms_scan::names::kinds::FileClass;
 
 use super::index::Cand;
 use super::job::{R, Runner};
-use super::modules::{Heard, ModuleFile, ModuleInfo, ScanModules};
+use super::modules::{ModuleFile, ModuleInfo, ScanModules, ScanNotes};
 use super::store::{self, Draft, Pic};
 use crate::Error;
 
@@ -118,7 +118,7 @@ struct Notes<'a> {
     left: &'a Mutex<Vec<PathBuf>>,
 }
 
-impl Heard for Notes<'_> {
+impl ScanNotes for Notes<'_> {
     fn answered(&self) {
         self.r.ctl().moved();
     }

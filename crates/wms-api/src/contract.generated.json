@@ -16915,9 +16915,26 @@
         "enum": [
           "started",
           "alreadyRunning",
-          "nothingToScan"
+          "nothingToScan",
+          "moduleOff"
         ],
-        "description": "nothingToScan is a kind of library with nothing in folders to scan, such as a radio."
+        "description": "nothingToScan is a kind of library with nothing in folders to scan, such as a radio, or one that no installed module scans. moduleOff is a kind of library a module scans while that module is off: nothing was scanned, the items are kept as they are, and module says which one to turn on."
+      },
+      "ScanModule": {
+        "type": "object",
+        "description": "The module that scans a kind of library.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
       },
       "ScanStarted": {
         "type": "object",
@@ -16931,6 +16948,9 @@
           },
           "mode": {
             "$ref": "#/components/schemas/ScanMode"
+          },
+          "module": {
+            "$ref": "#/components/schemas/ScanModule"
           }
         }
       },

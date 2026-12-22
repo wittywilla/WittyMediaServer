@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use futures_util::StreamExt;
 use wms_core::Core;
-use wms_library::{Boxed, Heard, ModuleFile, ModuleInfo, ModuleItem, ScanModules};
+use wms_library::{Boxed, ModuleFile, ModuleInfo, ModuleItem, ScanModules, ScanNotes};
 use wms_modules::{Identified, Identify, Modules, Unidentified};
 
 /// How many files a module is asked about at once.
@@ -110,7 +110,7 @@ impl ScanModules for ModuleScans {
         _folder: &'a str,
         files: Vec<ModuleFile>,
         done: bool,
-        heard: &'a dyn Heard,
+        heard: &'a dyn ScanNotes,
     ) -> Boxed<'a, Result<Vec<ModuleItem>, String>> {
         Box::pin(async move {
             let modules = self.modules.get().ok_or("modules aren't running on this server")?;
@@ -153,7 +153,7 @@ impl ScanModules for ModuleScans {
 async fn ask<A>(
     files: Vec<ModuleFile>,
     silent: &AtomicUsize,
-    heard: &dyn Heard,
+    heard: &dyn ScanNotes,
     call: impl Fn(&ModuleFile) -> A,
 ) -> Result<Vec<(ModuleFile, Identified)>, String>
 where
@@ -252,7 +252,7 @@ mod tests {
     #[derive(Default)]
     struct Notes(AtomicUsize, Mutex<Vec<(PathBuf, String)>>);
 
-    impl Heard for Notes {
+    impl ScanNotes for Notes {
         fn answered(&self) {
             self.0.fetch_add(1, Ordering::Relaxed);
         }

@@ -1678,7 +1678,7 @@ impl Modules {
         };
         let mut note = wms_notify::Note::new(wms_notify::Kind::Modules, title);
         note.body = body;
-        note.link = "/settings/modules".into();
+        note.link = "/page/admin%2Fsettings%2Fmodules".into();
         if let Err(error) = self.0.notes.send(&admins, note, about).await {
             tracing::warn!(target: "modules", %error, "administrators couldn't be told about modules");
         }

@@ -253,10 +253,14 @@ impl Events {
                 self.resync = false;
                 return Ok(Some((self.core.inner.hub.id(self.last), Change::Resync)));
             }
-            if let Some(sent) = self.waiting.pop_front() {
-                let hidden = matches!(sent.change, Change::Task(_))
-                    && !(self.viewer.is_admin() || self.core.sees_tasks(&self.viewer));
-                if !hidden && sent.change.is_for(&self.viewer) {
+            if let Some(sent) = self.waiting.front().cloned() {
+                let mut shown = sent.change.is_for(&self.viewer);
+                if shown && matches!(sent.change, Change::Task(_)) && !self.viewer.is_admin() {
+                    shown = self.core.sees_tasks(&self.viewer).await?;
+                }
+                // Only now, so that it isn't lost when this is given up on half-way.
+                self.waiting.pop_front();
+                if shown {
                     let change = match sent.change.clone() {
                         Change::Task(task) => Change::Task(Box::new(task.seen_by(&self.viewer))),
                         other => other,

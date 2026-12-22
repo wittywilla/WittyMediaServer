@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    Core, Error, TaskViewers, clean_name,
+    Core, Error, clean_name,
     events::Change,
     name::{self, MAX_NAME, Mark, Part, Span},
 };
@@ -37,9 +37,6 @@ const SAVE_METADATA: &str = "save-metadata";
 const SAVE_WITTYINFO: &str = "save-wittyinfo";
 const NO_POSTER: &str = "no-poster";
 const OFFLINE_CACHE_GB: &str = "offline-cache-gb";
-const TASK_VIEWERS: &str = "task-viewers";
-const TASK_HISTORY_COUNT: &str = "task-history-count";
-const TASK_HISTORY_DAYS: &str = "task-history-days";
 /// What the copies kept for devices may take on the disk, when nothing says, in gigabytes.
 pub const OFFLINE_CACHE_DEFAULT_GB: u32 = 20;
 /// The keys of the services titles are looked up at, and of the programme guide. Kept as they were typed: the server
@@ -111,12 +108,6 @@ pub struct Settings {
     pub no_poster: &'static str,
     /// The most the copies made for keeping on devices may take of the disk, in gigabytes. The oldest unused go first.
     pub offline_cache_gb: u32,
-    /// Who sees what the server is doing in the background.
-    pub task_viewers: TaskViewers,
-    /// How many finished tasks the history keeps.
-    pub task_history_count: u32,
-    /// For how many days it keeps them.
-    pub task_history_days: u32,
     /// Whether there's a TMDB key. The key itself is never shown.
     pub tmdb_key_set: bool,
     /// Whether there's a TheTVDB key.
@@ -192,12 +183,6 @@ pub struct SettingsChange {
     pub no_poster: Option<String>,
     /// See [`Settings::offline_cache_gb`]: 1 to 100000.
     pub offline_cache_gb: Option<u32>,
-    /// See [`Settings::task_viewers`].
-    pub task_viewers: Option<TaskViewers>,
-    /// See [`Settings::task_history_count`]: 10 to 5000.
-    pub task_history_count: Option<u32>,
-    /// See [`Settings::task_history_days`]: 1 to 365.
-    pub task_history_days: Option<u32>,
     /// A TMDB key, or empty to take it away.
     pub tmdb_key: Option<String>,
     /// A TheTVDB key, or empty to take it away.
@@ -227,7 +212,7 @@ fn clean_key(key: String, field: &str) -> Result<String, Error> {
     Ok(key)
 }
 
-fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
+pub(crate) fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
     let mut query = c.prepare_cached("SELECT value FROM settings WHERE key = ?1")?;
     Ok(query.query_row([key], |r| r.get(0)).optional()?)
 }
@@ -265,13 +250,6 @@ impl Settings {
                 .and_then(|v| v.parse().ok())
                 .filter(|gb| (1..=100_000).contains(gb))
                 .unwrap_or(OFFLINE_CACHE_DEFAULT_GB),
-            task_viewers: {
-                let word = get(c, TASK_VIEWERS)?;
-                let known = TaskViewers::ALL.into_iter().find(|v| Some(v.word()) == word.as_deref());
-                known.unwrap_or(TaskViewers::Admins)
-            },
-            task_history_count: task_history(c)?.0,
-            task_history_days: task_history(c)?.1,
             tmdb_key_set: has(c, TMDB_KEY)?,
             tvdb_key_set: has(c, TVDB_KEY)?,
             tvdb_pin_set: has(c, TVDB_PIN)?,
@@ -305,19 +283,6 @@ impl Settings {
     pub fn shows_profiles(&self, home: bool) -> bool {
         self.sign_in_screen == SignInScreen::Profiles && (home || self.profiles_away)
     }
-}
-
-/// How many finished tasks the history may keep, and for how many days.
-const HISTORY_COUNTS: std::ops::RangeInclusive<u32> = 10..=5000;
-const HISTORY_DAYS: std::ops::RangeInclusive<u32> = 1..=365;
-
-/// How many finished tasks are kept, and for how many days.
-pub(crate) fn task_history(c: &Connection) -> Result<(u32, u32), Error> {
-    let number = |key, allowed: std::ops::RangeInclusive<u32>, usual| {
-        let kept = get(c, key)?.and_then(|v| v.parse().ok()).filter(|n| allowed.contains(n));
-        Ok::<_, Error>(kept.unwrap_or(usual))
-    };
-    Ok((number(TASK_HISTORY_COUNT, HISTORY_COUNTS, 500)?, number(TASK_HISTORY_DAYS, HISTORY_DAYS, 30)?))
 }
 
 /// The parents' PIN, as it's kept, when there is one.
@@ -469,21 +434,6 @@ impl Core {
                 }
                 set(tx, OFFLINE_CACHE_GB, &gb.to_string())?;
             }
-            if let Some(who) = change.task_viewers {
-                set(tx, TASK_VIEWERS, who.word())?;
-            }
-            if let Some(count) = change.task_history_count {
-                if !HISTORY_COUNTS.contains(&count) {
-                    return Err(Error::invalid("/taskHistoryCount", "Keep between 10 and 5000 finished tasks."));
-                }
-                set(tx, TASK_HISTORY_COUNT, &count.to_string())?;
-            }
-            if let Some(days) = change.task_history_days {
-                if !HISTORY_DAYS.contains(&days) {
-                    return Err(Error::invalid("/taskHistoryDays", "Keep them for between 1 and 365 days."));
-                }
-                set(tx, TASK_HISTORY_DAYS, &days.to_string())?;
-            }
             if let Some(on) = change.profiles_away {
                 set(tx, PROFILES_AWAY, yes(on))?;
             }
@@ -526,7 +476,6 @@ impl Core {
         });
         let settings = write.await?;
         self.inner.update_check.store(settings.update_check, Ordering::Relaxed);
-        self.inner.task_viewers.store(settings.task_viewers.number(), Ordering::Relaxed);
         self.tell(Change::Server);
         Ok(settings)
     }

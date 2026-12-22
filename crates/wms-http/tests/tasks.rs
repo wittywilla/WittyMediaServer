@@ -31,9 +31,12 @@ async fn over(owner: &Client<Wire>, id: &str) -> Task {
     panic!("the task didn't end");
 }
 
-async fn viewers(owner: &Client<Wire>, who: TaskViewers) {
-    let change = SettingsChange { task_viewers: Some(who), ..Default::default() };
-    assert_eq!(owner.change_settings(&change).await.unwrap().task_viewers, who);
+async fn keep(server: &Server, key: &'static str, value: &'static str) {
+    let write = server.db.write(move |tx| {
+        let sql = "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)";
+        tx.execute(sql, [key, value]).map_err(wms_library::Error::from)
+    });
+    write.await.unwrap();
 }
 
 #[tokio::test]
@@ -54,35 +57,27 @@ async fn who_sees_the_history_is_chosen() {
     over(&owner, &secret.id.to_string()).await;
 
     let all = ListTaskHistoryQuery::default();
-    let settings = owner.get_settings().await.unwrap();
-    assert_eq!(settings.task_viewers, TaskViewers::Admins);
-    assert_eq!((settings.task_history_count, settings.task_history_days), (500, 30));
     assert_eq!(owner.list_task_history(&all).await.unwrap().tasks.len(), 2);
     assert_eq!(code(adult.list_task_history(&all).await), "not_allowed");
     assert_eq!(code(adult.list_tasks().await), "not_allowed");
     assert_eq!(code(adult.get_task(&id).await), "not_found");
 
-    viewers(&owner, TaskViewers::Adults).await;
+    keep(&server, "activityViewers", "adults").await;
     let seen = adult.list_task_history(&all).await.unwrap().tasks;
     assert_eq!(seen.len(), 1, "never what is for administrators");
     assert_eq!((seen[0].title.as_str(), &seen[0].detail, &seen[0].by), ("Tidying pictures", &None, &None));
     assert_eq!(code(kid.list_task_history(&all).await), "not_allowed");
-    viewers(&owner, TaskViewers::Everyone).await;
+    keep(&server, "activityViewers", "everyone").await;
     assert_eq!(kid.list_task_history(&all).await.unwrap().tasks.len(), 1);
-    viewers(&owner, TaskViewers::Nobody).await;
+    keep(&server, "activityEnabled", "0").await;
     assert_eq!(code(owner.list_task_history(&all).await), "not_allowed");
     assert_eq!(code(owner.list_tasks().await), "not_allowed");
     owner.get_task(&id).await.unwrap();
-    viewers(&owner, TaskViewers::Admins).await;
+    keep(&server, "activityEnabled", "1").await;
+    keep(&server, "activityViewers", "admins").await;
 
     let running = ListTaskHistoryQuery { state: Some(TaskState::Running), ..Default::default() };
     assert_eq!(code(owner.list_task_history(&running).await), "invalid");
-    for change in [
-        SettingsChange { task_history_count: Some(9), ..Default::default() },
-        SettingsChange { task_history_days: Some(366), ..Default::default() },
-    ] {
-        assert_eq!(code(owner.change_settings(&change).await), "invalid");
-    }
 
     // Only administrators do anything with them.
     assert_eq!(code(adult.forget_task(&id).await), "forbidden");

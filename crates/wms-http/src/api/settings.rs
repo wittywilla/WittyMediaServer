@@ -28,14 +28,6 @@ fn settings(s: core::Settings) -> Settings {
         save_metadata: s.save_metadata,
         save_wittyinfo: s.save_wittyinfo,
         offline_cache_gb: i32::try_from(s.offline_cache_gb).unwrap_or(i32::MAX),
-        task_viewers: match s.task_viewers {
-            core::TaskViewers::Nobody => TaskViewers::Nobody,
-            core::TaskViewers::Admins => TaskViewers::Admins,
-            core::TaskViewers::Adults => TaskViewers::Adults,
-            core::TaskViewers::Everyone => TaskViewers::Everyone,
-        },
-        task_history_count: i32::try_from(s.task_history_count).unwrap_or(i32::MAX),
-        task_history_days: i32::try_from(s.task_history_days).unwrap_or(i32::MAX),
         no_poster: match s.no_poster {
             "title" => NoPosterChoice::Title,
             "none" => NoPosterChoice::None,
@@ -93,14 +85,6 @@ impl SettingsApi for App {
             save_metadata: body.save_metadata,
             save_wittyinfo: body.save_wittyinfo,
             offline_cache_gb: body.offline_cache_gb.and_then(|gb| u32::try_from(gb).ok()),
-            task_viewers: body.task_viewers.map(|w| match w {
-                TaskViewers::Nobody => core::TaskViewers::Nobody,
-                TaskViewers::Adults => core::TaskViewers::Adults,
-                TaskViewers::Everyone => core::TaskViewers::Everyone,
-                TaskViewers::Admins | TaskViewers::Unknown => core::TaskViewers::Admins,
-            }),
-            task_history_count: body.task_history_count.and_then(|n| u32::try_from(n).ok()),
-            task_history_days: body.task_history_days.and_then(|n| u32::try_from(n).ok()),
             no_poster: body.no_poster.map(|n| {
                 match n {
                     NoPosterChoice::Title => "title",

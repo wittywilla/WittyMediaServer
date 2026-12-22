@@ -39,7 +39,7 @@ components:
       enum: [frame, title, none]
     Settings:
       type: object
-      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, saveMetadata, saveWittyinfo, noPoster, offlineCacheGb, taskViewers, taskHistoryCount, taskHistoryDays, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate]
+      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, saveMetadata, saveWittyinfo, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate]
       properties:
         serverName: { type: string, description: The name everyone sees. }
         nameColouring:
@@ -59,9 +59,6 @@ components:
         saveWittyinfo: { type: boolean, description: 'Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on.' }
         noPoster: { $ref: '#/components/schemas/NoPosterChoice' }
         offlineCacheGb: { type: integer, format: int32, minimum: 1, maximum: 100000, description: 'The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set.' }
-        taskViewers: { $ref: '#/components/schemas/TaskViewers' }
-        taskHistoryCount: { type: integer, format: int32, minimum: 10, maximum: 5000, description: 'How many finished tasks the history keeps. 500 when never set.' }
-        taskHistoryDays: { type: integer, format: int32, minimum: 1, maximum: 365, description: 'For how many days it keeps them. 30 when never set.' }
         tmdbKeySet: { type: boolean, description: 'Whether there is a TMDB key. The key itself is never shown.' }
         tvdbKeySet: { type: boolean, description: 'Whether there is a TheTVDB key. The key itself is never shown.' }
         tvdbPinSet: { type: boolean, description: 'Whether there is a TheTVDB PIN. The PIN itself is never shown.' }
@@ -79,10 +76,6 @@ components:
       type: string
       description: 'How streams are sent to viewers away from home. standard is the usual way. robust copes better with a poor connection.'
       enum: [standard, robust]
-    TaskViewers:
-      type: string
-      description: 'Who sees what the server is doing in the background. nobody turns the list and the history off, for administrators too. Only administrators can do anything with a task, or see file names in it.'
-      enum: [nobody, admins, adults, everyone]
     SyncplayCreate:
       type: string
       description: 'Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code.'
@@ -104,9 +97,6 @@ components:
         saveWittyinfo: { type: boolean, description: 'Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on.' }
         noPoster: { $ref: '#/components/schemas/NoPosterChoice' }
         offlineCacheGb: { type: integer, format: int32, minimum: 1, maximum: 100000, description: 'The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set.' }
-        taskViewers: { $ref: '#/components/schemas/TaskViewers' }
-        taskHistoryCount: { type: integer, format: int32, minimum: 10, maximum: 5000, description: 'How many finished tasks the history keeps. 500 when never set.' }
-        taskHistoryDays: { type: integer, format: int32, minimum: 1, maximum: 365, description: 'For how many days it keeps them. 30 when never set.' }
         tmdbKey: { type: string, format: password, maxLength: 512, description: 'A TMDB key, a short v3 key or a long v4 read token. Empty takes it away.' }
         tvdbKey: { type: string, format: password, maxLength: 512, description: 'A TheTVDB key. Empty takes it away.' }
         tvdbPin: { type: string, format: password, maxLength: 512, description: 'A TheTVDB PIN, for a key a person was given. Empty takes it away.' }

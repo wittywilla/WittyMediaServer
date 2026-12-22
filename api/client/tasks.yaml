@@ -36,7 +36,7 @@ paths:
       operationId: listTaskHistory
       tags: [tasks]
       summary: Finished tasks, the newest first.
-      description: Who may see it is the setting taskViewers; 403 for anyone else.
+      description: Who may see it is the setting activityViewers, and activityEnabled turns it off; 403 for anyone else.
       x-witty-auth: user
       parameters:
         - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 200 }, description: 50 when left out. }

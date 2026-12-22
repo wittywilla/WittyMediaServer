@@ -123,37 +123,6 @@ pub struct Again {
     pub asked: String,
 }
 
-/// Who besides administrators sees what the server is doing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TaskViewers {
-    /// Nobody, administrators neither: the list and the history are off.
-    Nobody,
-    /// Administrators only.
-    Admins,
-    /// Adults too.
-    Adults,
-    /// Everyone.
-    Everyone,
-}
-
-impl TaskViewers {
-    pub(crate) const ALL: [TaskViewers; 4] =
-        [TaskViewers::Nobody, TaskViewers::Admins, TaskViewers::Adults, TaskViewers::Everyone];
-
-    pub(crate) fn word(self) -> &'static str {
-        match self {
-            TaskViewers::Nobody => "nobody",
-            TaskViewers::Admins => "admins",
-            TaskViewers::Adults => "adults",
-            TaskViewers::Everyone => "everyone",
-        }
-    }
-
-    pub(crate) fn number(self) -> u8 {
-        self as u8
-    }
-}
-
 /// How a task is to be run.
 #[derive(Debug, Clone)]
 pub struct TaskSpec {
@@ -393,11 +362,15 @@ pub(crate) fn tidy(c: &wms_db::rusqlite::Connection) -> Result<(), Error> {
 
 /// Drops finished tasks that are older, or more, than the settings keep.
 fn trim(tx: &wms_db::rusqlite::Connection) -> Result<(), Error> {
-    let (count, days) = settings::task_history(tx)?;
+    let number = |key, allowed: std::ops::RangeInclusive<i64>, usual| {
+        let kept = settings::get(tx, key)?.and_then(|v| v.parse().ok()).filter(|n| allowed.contains(n));
+        Ok::<_, Error>(kept.unwrap_or(usual))
+    };
+    let (count, days) = (number("activityKeepCount", 10..=5000, 500)?, number("activityKeepDays", 1..=365, 30)?);
     tx.execute(
         "DELETE FROM tasks WHERE state <> 'running' AND (ended_at < ?1 OR id <=
            (SELECT id FROM tasks WHERE state <> 'running' ORDER BY id DESC LIMIT 1 OFFSET ?2))",
-        params![now() - i64::from(days) * 24 * 60 * 60, count],
+        params![now() - days * 24 * 60 * 60, count],
     )?;
     Ok(())
 }
@@ -508,7 +481,7 @@ impl Core {
 
     /// What's running, and what was lately, the newest first, as this viewer may see it.
     pub async fn tasks(&self, viewer: &Viewer) -> Result<Vec<Task>, Error> {
-        self.may_see_tasks(viewer)?;
+        self.may_see_tasks(viewer).await?;
         let read = self.inner.db.read(|c| {
             let mut query = c.prepare_cached(&format!("SELECT {COLUMNS} FROM tasks ORDER BY id DESC LIMIT ?1"))?;
             let rows = query.query_map([RECENT], read)?;
@@ -522,7 +495,7 @@ impl Core {
 
     /// Finished tasks, the newest first, as this viewer may see them, and whether there are more.
     pub async fn task_history(&self, viewer: &Viewer, query: TaskQuery) -> Result<(Vec<Task>, bool), Error> {
-        self.may_see_tasks(viewer)?;
+        self.may_see_tasks(viewer).await?;
         let limit = query.limit.unwrap_or(50).clamp(1, HISTORY_PAGE) as usize;
         let person = viewer.clone();
         let read = self.inner.db.read(move |c| {
@@ -565,19 +538,26 @@ impl Core {
         Ok(())
     }
 
-    /// Whether someone may see what the server is doing, as the settings have it.
-    pub(crate) fn sees_tasks(&self, viewer: &Viewer) -> bool {
-        let who = self.inner.task_viewers.load(Ordering::Relaxed);
-        let of = |viewers: TaskViewers| who >= viewers.number();
-        match viewer.account.role {
-            Role::Admin => of(TaskViewers::Admins),
-            Role::Adult => of(TaskViewers::Adults),
-            Role::Kids | Role::Guest => of(TaskViewers::Everyone),
-        }
+    /// Whether someone may see what the server is doing, as the settings have it: administrators, unless it is turned
+    /// off, and whoever else they chose.
+    pub(crate) async fn sees_tasks(&self, viewer: &Viewer) -> Result<bool, Error> {
+        let role = viewer.account.role;
+        let read = self.inner.db.read(move |c| {
+            if settings::get(c, "activityEnabled")?.as_deref() == Some("0") {
+                return Ok::<_, Error>(false);
+            }
+            let who = settings::get(c, "activityViewers")?;
+            Ok(match role {
+                Role::Admin => true,
+                Role::Adult => matches!(who.as_deref(), Some("adults" | "everyone")),
+                Role::Kids | Role::Guest => who.as_deref() == Some("everyone"),
+            })
+        });
+        read.await
     }
 
-    fn may_see_tasks(&self, viewer: &Viewer) -> Result<(), Error> {
-        if self.sees_tasks(viewer) {
+    async fn may_see_tasks(&self, viewer: &Viewer) -> Result<(), Error> {
+        if self.sees_tasks(viewer).await? {
             return Ok(());
         }
         Err(Error::NotAllowed("What the server is doing isn't shown to this account."))
@@ -587,7 +567,7 @@ impl Core {
     pub async fn task(&self, viewer: &Viewer, id: i64) -> Result<Task, Error> {
         let task = self.find_task(id).await?;
         // An administrator can always follow what they started, even with the list turned off.
-        let shown = viewer.is_admin() || (self.sees_tasks(viewer) && task.is_for(viewer));
+        let shown = viewer.is_admin() || (task.is_for(viewer) && self.sees_tasks(viewer).await?);
         if shown { Ok(task.seen_by(viewer)) } else { Err(Error::NotFound) }
     }
 
@@ -810,6 +790,13 @@ mod tests {
 
     const HERE: std::net::IpAddr = std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
 
+    async fn keep(core: &Core, key: &'static str, value: &'static str) {
+        let write = core.inner.db.write(move |tx| {
+            tx.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)", [key, value]).map_err(Error::from)
+        });
+        write.await.expect("kept");
+    }
+
     /// The server's owner, made the first time.
     async fn owner(core: &Core) -> Viewer {
         let password = || "a long password here".to_owned();
@@ -888,8 +875,7 @@ mod tests {
             matches!(core.tasks(&kid).await, Err(Error::NotAllowed(_))),
             "only administrators, until the settings say more"
         );
-        let change = crate::SettingsChange { task_viewers: Some(TaskViewers::Everyone), ..Default::default() };
-        core.change_settings(change).await.expect("set");
+        keep(&core, "activityViewers", "everyone").await;
         let kid_sees: Vec<i64> = core.tasks(&kid).await.expect("tasks").iter().map(|t| t.id).collect();
         assert!(!kid_sees.contains(&hidden.id), "an administrators' task is hidden");
         assert!(matches!(core.task(&kid, hidden.id).await, Err(Error::NotFound)));
@@ -1002,8 +988,7 @@ mod tests {
     async fn the_history_is_kept_to_what_the_settings_say() {
         let (_folder, core) = core().await;
         let admin = owner(&core).await;
-        let change = crate::SettingsChange { task_history_count: Some(10), ..Default::default() };
-        core.change_settings(change).await.expect("set");
+        keep(&core, "activityKeepCount", "10").await;
         let insert = core.inner.db.write(|tx| {
             for n in 0..14 {
                 // The first four ended 31 days ago.

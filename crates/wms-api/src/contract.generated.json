@@ -40858,12 +40858,29 @@
           "failed"
         ]
       },
+      "UpdateChange": {
+        "type": "object",
+        "required": [
+          "version",
+          "notes"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string",
+            "description": "What is new in it, in Markdown."
+          }
+        }
+      },
       "UpdateRelease": {
         "type": "object",
         "required": [
           "version",
           "title",
           "notes",
+          "changes",
           "url",
           "prerelease",
           "signed",
@@ -40879,6 +40896,13 @@
           "notes": {
             "type": "string",
             "description": "The release notes, in Markdown."
+          },
+          "changes": {
+            "type": "array",
+            "description": "What changed in each version after the running one, newest first. Empty when no release says.",
+            "items": {
+              "$ref": "#/components/schemas/UpdateChange"
+            }
           },
           "url": {
             "type": "string",

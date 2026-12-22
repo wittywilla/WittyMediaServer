@@ -17,6 +17,7 @@ pub mod extract;
 pub mod fetch;
 pub mod installer;
 pub mod layout;
+mod notes;
 mod paths;
 mod platform;
 pub mod post_update;
@@ -32,5 +33,6 @@ mod tests;
 
 pub use error::{Error, RateLimited};
 pub use fetch::Fetcher;
+pub use notes::Change;
 pub use paths::STAGE_DIR;
 pub use updater::{EXIT_RESTART, Info, Method, Phase, Progress, Status, Updater};

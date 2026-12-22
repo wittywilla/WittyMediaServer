@@ -4,7 +4,7 @@
 //! Updates: what version this is, what the newest is, and installing it.
 
 use serde_json::json;
-use witty_client_api::types::{AfterUpdate, Settings, UpdateStatus};
+use witty_client_api::types::{AfterUpdate, Settings, UpdateRelease, UpdateStatus};
 use witty_screens::{Item, Page, Props};
 use wms_screens::Ask;
 use wms_words::isolate;
@@ -72,9 +72,9 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         let why = u.reason.clone().unwrap_or_else(|| "This server can't update itself.".into());
         s.push(notice("cannot", "info", "This server can't install it by itself", &why));
     }
-    if let Some(l) = u.latest.as_ref().filter(|_| newer && !l_notes(&u).is_empty()) {
-        s.push(heading("notes-heading", &format!("What is new in {}", isolate(&l.version))));
-        s.push(text("notes", "body", &isolate(l_notes(&u))));
+    for (n, (version, notes)) in u.latest.as_ref().filter(|_| newer).map(news).unwrap_or_default().iter().enumerate() {
+        s.push(heading(&format!("notes-heading-{n}"), &format!("What is new in {}", isolate(version))));
+        s.push(markdown(&format!("notes-{n}"), notes));
     }
     s.push(heading("settings-heading", "Checking"));
     s.push(form(
@@ -88,9 +88,13 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
     document(ID, TITLE, "download", s)
 }
 
-/// The notes of the newest release, or nothing.
-fn l_notes(u: &UpdateStatus) -> &str {
-    u.latest.as_ref().map_or("", |l| l.notes.as_str())
+/// Each version after the running one with what it changed, newest first. When no release says what is new, the
+/// newest one's notes stand for it.
+fn news(l: &UpdateRelease) -> Vec<(&str, &str)> {
+    if l.changes.is_empty() {
+        return if l.notes.is_empty() { Vec::new() } else { vec![(l.version.as_str(), l.notes.as_str())] };
+    }
+    l.changes.iter().map(|c| (c.version.as_str(), c.notes.as_str())).collect()
 }
 
 /// The rows of one of the updates page's lists.

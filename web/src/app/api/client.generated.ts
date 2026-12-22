@@ -7030,11 +7030,19 @@ export type UpdateMethod = 'apply' | 'installer' | 'docker' | (string & {})
 
 export type InstallerPhase = 'idle' | 'downloading' | 'verifying' | 'ready' | 'failed' | (string & {})
 
+export interface UpdateChange {
+  version: string
+  /** What is new in it, in Markdown. */
+  notes: string
+}
+
 export interface UpdateRelease {
   version: string
   title: string
   /** The release notes, in Markdown. */
   notes: string
+  /** What changed in each version after the running one, newest first. Empty when no release says. */
+  changes: UpdateChange[]
   /** The release's page. */
   url: string
   publishedAt?: string

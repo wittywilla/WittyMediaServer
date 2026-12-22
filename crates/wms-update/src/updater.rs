@@ -79,6 +79,8 @@ pub struct Info {
     pub title: String,
     /// Its notes, in Markdown.
     pub notes: String,
+    /// What changed in each version after the running one, newest first.
+    pub changes: Vec<crate::Change>,
     /// Its page.
     pub url: String,
     /// When it came out (milliseconds since 1970), when known.
@@ -410,6 +412,7 @@ impl Updater {
                     version: r.version.clone(),
                     title: r.title.clone(),
                     notes: r.notes.clone(),
+                    changes: r.changes.clone(),
                     url: r.page.clone(),
                     published: (r.published_ms != 0).then_some(r.published_ms),
                     prerelease: r.prerelease,

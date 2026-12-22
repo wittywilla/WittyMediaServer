@@ -26900,6 +26900,21 @@ impl Validate for InstallerPhase {
     }
 }
 
+/// `UpdateChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UpdateChange {
+    /// `version`
+    pub version: String,
+    /// What is new in it, in Markdown.
+    pub notes: String,
+}
+
+impl Validate for UpdateChange {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `UpdateRelease`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateRelease {
@@ -26909,6 +26924,8 @@ pub struct UpdateRelease {
     pub title: String,
     /// The release notes, in Markdown.
     pub notes: String,
+    /// What changed in each version after the running one, newest first. Empty when no release says.
+    pub changes: Vec<UpdateChange>,
     /// The release's page.
     pub url: String,
     /// `publishedAt`
@@ -26924,7 +26941,15 @@ pub struct UpdateRelease {
 }
 
 impl Validate for UpdateRelease {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.changes;
+        {
+            let at = &format!("{at}/changes");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
         Ok(())
     }
 }

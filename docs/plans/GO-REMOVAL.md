@@ -141,7 +141,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/libtranscode` | 22 | library | 0 | 0 | 34 | 0 | 1 |  |
 | `internal/livetv` | 22 | wittytv | 47 | 1 | 3 | 0 | 0 |  |
 | `internal/server` | 19 | wittytv | 103 | 0 | 3 | 0 | 0 |  |
-| `internal/update` | 19 | system | 1 | 0 | 19 | 1 | 0 |  |
+| `internal/update` | 19 | system | 0 | 0 | 20 | 1 | 0 | **yes** |
 | `internal/sysinfo` | 18 | system | 0 | 0 | 3 | 0 | 0 | **yes** |
 | `internal/db` | 17 | core | 1 | 0 | 12 | 0 | 6 |  |
 | `internal/backup` | 16 | system | 0 | 0 | 20 | 0 | 0 | **yes** |

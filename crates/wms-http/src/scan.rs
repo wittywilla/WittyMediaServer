@@ -90,7 +90,7 @@ pub(crate) struct Shared {
     core: Core,
     library: Library,
     fetch: Arc<dyn Fetch>,
-    images: ImageCache,
+    pub(crate) images: ImageCache,
     base: Config,
     ffmpeg: Option<Ffmpeg>,
     pub(crate) tools: Option<Tools>,

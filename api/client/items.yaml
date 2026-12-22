@@ -112,6 +112,7 @@ paths:
   /items/{itemId}/disc-titles/{title}:
     put:
       operationId: saveDiscTitle
+      x-witty-max-body: 4096
       tags: [items]
       summary: Keep where this account got to in one title of a disc. Send it as saveProgress is sent.
       description: The disc is marked watched once every title named in episodes has been seen.

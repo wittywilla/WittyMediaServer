@@ -7522,6 +7522,7 @@
     "/items/{itemId}/disc-titles/{title}": {
       "put": {
         "operationId": "saveDiscTitle",
+        "x-witty-max-body": 4096,
         "tags": [
           "items"
         ],

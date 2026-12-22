@@ -84,28 +84,6 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ScanStatus' }
         default: { $ref: '#/components/responses/Problem' }
-  /libraries/{libraryId}/uploads:
-    post:
-      operationId: uploadToLibrary
-      tags: [libraries]
-      summary: 'Send a picture or video into a photo or short library. The body is the file.'
-      description: 'It is kept in the library''s first folder, under Uploads, in a folder of the account''s own and of the month. It never takes the place of another file: the answer says what it is called now. A scan finds it a moment later. Short libraries take videos only. Refused with 403 (uploads_off) when uploads are turned off, 409 for a library that can take no files, 413 (too_large, account_full) and 507 (no_room).'
-      x-witty-auth: adult
-      x-witty-max-body: 68719476736
-      parameters:
-        - { name: libraryId, in: path, required: true, schema: { type: string } }
-        - { name: name, in: query, required: true, description: 'What the file is called, with its ending.', schema: { type: string, minLength: 1, maxLength: 500 } }
-      requestBody:
-        required: true
-        content:
-          application/octet-stream: {}
-      responses:
-        '201':
-          description: Kept.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/UploadedFile' }
-        default: { $ref: '#/components/responses/Problem' }
   /libraries/{libraryId}/nfo:
     put:
       operationId: setLibraryNfo
@@ -120,38 +98,6 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/NfoChoice' }
-      responses:
-        '204': { description: Saved. }
-        default: { $ref: '#/components/responses/Problem' }
-  /libraries/{libraryId}/switches:
-    get:
-      operationId: getLibrarySwitches
-      tags: [libraries]
-      summary: How a library is read and shown, for the switches of its settings.
-      x-witty-auth: admin
-      parameters:
-        - { name: libraryId, in: path, required: true, schema: { type: string } }
-      responses:
-        '200':
-          description: How its switches are now.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/LibrarySwitches' }
-        default: { $ref: '#/components/responses/Problem' }
-  /libraries/{libraryId}/main:
-    put:
-      operationId: setLibraryMain
-      tags: [libraries]
-      summary: Show a library of commercials in the menus, on Home and in searches, or keep it to itself.
-      description: 'Commercials are kept to themselves unless this is on. Every other kind of library is always shown, so for those this is refused.'
-      x-witty-auth: admin
-      parameters:
-        - { name: libraryId, in: path, required: true, schema: { type: string } }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/MainChoice' }
       responses:
         '204': { description: Saved. }
         default: { $ref: '#/components/responses/Problem' }
@@ -432,12 +378,6 @@ components:
         done: { type: integer, format: int64, minimum: 0, description: Titles looked at. }
         total: { type: integer, format: int64, minimum: 0, description: Titles that needed a look when it began. 0 until they are counted. }
         found: { type: integer, format: int64, minimum: 0, description: Titles that got suggestions. }
-    UploadedFile:
-      type: object
-      required: [name, size]
-      properties:
-        name: { type: string, description: 'What the file is called in the library.' }
-        size: { type: integer, format: int64, description: 'Its size in bytes.' }
     ScanMode:
       type: string
       description: 'How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again.'
@@ -550,19 +490,6 @@ components:
       required: [use]
       properties:
         use: { type: boolean }
-    LibrarySwitches:
-      type: object
-      required: [readOnly, useNfo, watch, showMain]
-      properties:
-        readOnly: { type: boolean, description: 'Nothing is ever written into its folders.' }
-        useNfo: { type: boolean, description: 'NFO files this server did not write are used.' }
-        watch: { type: boolean, description: 'Its folders are watched, and changes are scanned as they happen.' }
-        showMain: { type: boolean, description: 'It is shown in the menus, on Home and in searches. Only a library of commercials can be kept off them.' }
-    MainChoice:
-      type: object
-      required: [show]
-      properties:
-        show: { type: boolean }
     ReadOnlyChoice:
       type: object
       required: [readOnly]

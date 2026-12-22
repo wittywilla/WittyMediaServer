@@ -474,7 +474,6 @@ components:
         audioTracks: { type: array, items: { $ref: '#/components/schemas/Track' } }
         subtitleTracks: { type: array, items: { $ref: '#/components/schemas/Track' } }
         chapters: { type: array, items: { $ref: '#/components/schemas/PlaybackChapter' } }
-        maxSpeedPercent: { type: integer, format: int32, description: 'The fastest this may be played, in hundredths of the usual speed. Offer no faster one.' }
     PlaybackKind:
       type: string
       description: What is playing, so a player knows how to show it.
@@ -578,17 +577,9 @@ components:
         device: { $ref: '#/components/schemas/PlaybackDevice' }
     PlaybackProfiles:
       type: object
-      required: [profiles, qualities]
+      required: [profiles]
       properties:
         profiles: { type: array, items: { $ref: '#/components/schemas/PlaybackProfile' } }
-        qualities: { type: array, items: { $ref: '#/components/schemas/PictureQuality' }, description: 'The picture sizes a player''s quality menu offers, largest first.' }
-    PictureQuality:
-      type: object
-      required: [name, height, kbps]
-      properties:
-        name: { type: string }
-        height: { type: integer, format: int32 }
-        kbps: { type: integer, format: int32, description: 'Picture and sound together, at most.' }
     PlaybackReason:
       type: object
       required: [code, detail]

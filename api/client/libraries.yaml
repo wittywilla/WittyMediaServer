@@ -135,8 +135,8 @@ components:
         folders:
           type: array
           description: >-
-            Full paths of folders on the server's computer. A library of anime, podcasts or radio may have none, and
-            every other kind has at least one.
+            Full paths of folders on the server's computer. At least one, but for podcasts, anime and radio, which may
+            have none.
           maxItems: 100
           items: { type: string, minLength: 1, maxLength: 4096 }
     LibraryGrouping:

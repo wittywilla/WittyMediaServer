@@ -50,3 +50,11 @@ test('a call can add headers, and 304 is an answer, not a failure', async () => 
   assert.equal(asked[0].headers['If-None-Match'], '"a1"')
   assert.equal(asked[0].headers.Accept, 'application/json')
 })
+
+test('a file is sent as it is, with its own type', async () => {
+  const { asked, fetch } = answering(200, {})
+  const file = new Uint8Array([1, 2, 3])
+  await connect({ fetch }).upload('POST', '/themes', file, 'application/zip')
+  assert.equal(asked[0].body, file)
+  assert.equal(asked[0].headers['Content-Type'], 'application/zip')
+})

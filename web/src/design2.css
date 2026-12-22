@@ -6,7 +6,7 @@
 
 :root {
   /* The tokens themselves (elevation, type roles, space steps, density, focus per input, motion) are in styles.css,
-     from themes/tokens.json. This file applies them. */
+     from web/src/tokens.json. This file applies them. */
   --focus-move: var(--dur-focus);
 }
 /* ---- density: spacing and control height take the multiples of the density tokens ---- */

@@ -188,7 +188,7 @@ components:
       enum: [running, paused, done, failed, cancelled, interrupted]
     Task:
       type: object
-      required: [id, kind, title, state, startedAt, adminOnly, canPause, canRetry]
+      required: [id, kind, title, state, startedAt, adminOnly]
       properties:
         id: { type: string }
         kind: { type: string, description: 'What sort of work, for programs, such as housekeeping.' }
@@ -204,20 +204,12 @@ components:
         by: { type: string, description: 'The account that started it, when a person did.' }
         library: { $ref: '#/components/schemas/TaskLibrary' }
         adminOnly: { type: boolean, description: 'Only administrators see it.' }
-        canPause: { type: boolean, description: 'Whether this account can pause it, or let it go on.' }
-        canRetry: { type: boolean, description: 'Whether it ended unfinished and this account can have it done again.' }
     TaskLibrary:
       type: object
       required: [id, name]
       properties:
         id: { type: string }
         name: { type: string }
-    TaskHistory:
-      type: object
-      required: [tasks, more]
-      properties:
-        tasks: { type: array, items: { $ref: '#/components/schemas/Task' } }
-        more: { type: boolean, description: 'Whether there are older ones: ask again with before.' }
     TaskList:
       type: object
       required: [tasks]

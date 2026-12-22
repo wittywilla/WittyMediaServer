@@ -1,6 +1,7 @@
 {
   "An update for {count} module": "Updates for {count} modules",
   "Signed out on {count} other device.": "Signed out on {count} other devices.",
+  "Updates for {count} module": "Updates for {count} modules",
   "{count} FFmpeg is running with this server's folders on the command line, and no server is running. They use the processor and hold files open.": "{count} FFmpegs are running with this server's folders on the command line, and no server is running. They use the processor and hold files open.",
   "{count} administrator signs in with a password only": "{count} administrators sign in with a password only",
   "{count} album": "{count} albums",
@@ -21,8 +22,10 @@
   "{count} leftover was moved to the safety copy.": "{count} leftovers were moved to the safety copy.",
   "{count} library": "{count} libraries",
   "{count} minute": "{count} minutes",
+  "{count} module": "{count} modules",
   "{count} module needs your choice": "{count} modules need your choice",
   "{count} module program isn't signed, so Smart App Control blocks it": "{count} module programs aren't signed, so Smart App Control blocks them",
+  "{count} module still needs a choice": "{count} modules still need a choice",
   "{count} module still needs a choice.": "{count} modules still need a choice.",
   "{count} more comes after these.": "{count} more come after these.",
   "{count} more minute today.": "{count} more minutes today.",

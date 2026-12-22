@@ -2531,6 +2531,40 @@ export interface FolderPlace {
   path: string
 }
 
+/** The kinds of title an age limit tells apart. other is what has no limit of its own, such as photos. */
+export type GenreMediaKind = 'film' | 'tv' | 'game' | 'music' | 'book' | 'other' | (string & {})
+
+export interface Genre {
+  name: string
+  /** The kinds of title that have it, always all of them. */
+  kinds: GenreMediaKind[]
+}
+
+export interface GenreList {
+  genres: Genre[]
+}
+
+/** One title on one day. */
+export interface WatchHistoryEntry {
+  /** The day on the server's calendar, such as 2026-12-22. */
+  day: string
+  itemId: string
+  kind: ItemKind
+  title: string
+  /** The show an episode is from. */
+  showId?: string
+  /** The name of that show. */
+  show?: string
+  /** How long it was watched that day. */
+  seconds: number
+}
+
+export interface WatchHistory {
+  entries: WatchHistoryEntry[]
+  /** The cursor of the next page. Left out on the last one. */
+  next?: string
+}
+
 export interface Reading {
   /** The file's ending, such as epub, pdf or cbz. */
   format: string
@@ -4167,6 +4201,16 @@ export interface LyricsResult {
 
 export interface LyricsResults {
   results: LyricsResult[]
+}
+
+export interface RecoveryCodesRequest {
+  password?: string
+  /** From the authenticator app, or an unused recovery code. */
+  code?: string
+}
+
+export interface LeaveProfile {
+  parentsPin: string
 }
 
 export interface MyLimits {
@@ -8614,6 +8658,13 @@ export const LIMITS = {
   LyricsSearch: {
     q: { maxLength: 300 },
   },
+  RecoveryCodesRequest: {
+    password: { minLength: 1, maxLength: 256 },
+    code: { minLength: 6, maxLength: 32 },
+  },
+  LeaveProfile: {
+    parentsPin: { minLength: 4, maxLength: 12 },
+  },
   MyLimitsChange: {
     maxAge: { minimum: -1, maximum: 21 },
     parentsPin: { minLength: 4, maxLength: 12 },
@@ -9140,6 +9191,16 @@ export interface GetActivityQuery {
   days?: number
 }
 
+/** What `getWatchHistory` can be asked. */
+export interface GetWatchHistoryQuery {
+  /** Only the last this many days, today included. All of it when left out. */
+  days?: number
+  /** Where to carry on: next of the page before. */
+  cursor?: string
+  /** 50 when left out. */
+  limit?: number
+}
+
 /** What `getYearInReview` can be asked. */
 export interface GetYearInReviewQuery {
   /** This year when left out. */
@@ -9441,6 +9502,24 @@ export interface ListFolderQuery {
   hidden?: boolean
   /** List only folders and disc images, and mark the discs, to pick one for checkDisc. */
   discs?: boolean
+}
+
+/** What `listGenres` can be asked. */
+export interface ListGenresQuery {
+  /** Only the genres of this kind of title. Every kind when left out. */
+  kind?: GenreMediaKind
+  /** Only the genres of this library. An unknown one, and one this account may not open, has none. */
+  library?: string
+}
+
+/** What `getAccountHistory` can be asked. */
+export interface GetAccountHistoryQuery {
+  /** Only the last this many days, today included. All of it when left out. */
+  days?: number
+  /** Where to carry on: next of the page before. */
+  cursor?: string
+  /** 50 when left out. */
+  limit?: number
 }
 
 /** What `listItems` can be asked. */
@@ -10379,6 +10458,9 @@ export const redeemInvite = (http: Http, body: InviteCode, options?: Options): P
 /** Approve the device, which signs it in, or refuse it. */
 export const answerPairing = (http: Http, pairingId: string, body: PairingAnswer, options?: Options): Promise<void> => http.none('POST', `/pairings/${segment(pairingId)}/answer`, body, options)
 
+/** What this account watched and listened to, on which day and for how long, the newest day first. */
+export const getWatchHistory = (http: Http, query?: GetWatchHistoryQuery, options?: Options): Promise<WatchHistory> => http.json('GET', `/me/history${search(query)}`, undefined, options)
+
 /** Forget what this account watched and listened to. Its places, likes and lists stay. */
 export const clearWatchHistory = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/me/history', undefined, options)
 
@@ -10822,6 +10904,15 @@ export const listFolder = (http: Http, query?: ListFolderQuery, options?: Option
 
 /** Ask for a folder with the system's own window, on the server's screen. */
 export const pickFolder = (http: Http, options?: Options): Promise<PickedFolder> => http.json('POST', '/fs/pick', undefined, options)
+
+/** The genres titles have, and which kinds of title have them. For limits by genre. */
+export const listGenres = (http: Http, query?: ListGenresQuery, options?: Options): Promise<GenreList> => http.json('GET', `/genres${search(query)}`, undefined, options)
+
+/** What a kids' or guest profile watched and listened to, for whoever looks after it. */
+export const getAccountHistory = (http: Http, accountId: string, query?: GetAccountHistoryQuery, options?: Options): Promise<WatchHistory> => http.json('GET', `/accounts/${segment(accountId)}/history${search(query)}`, undefined, options)
+
+/** Forget what a kids' or guest profile watched and listened to, for whoever looks after it. */
+export const clearAccountHistory = (http: Http, accountId: string, options?: Options): Promise<void> => http.none('DELETE', `/accounts/${segment(accountId)}/history`, undefined, options)
 
 /** Titles, filtered and sorted by the server. */
 export const listItems = (http: Http, query?: ListItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/items${search(query)}`, undefined, options)
@@ -11392,6 +11483,12 @@ export const searchLyrics = (http: Http, itemId: string, body: LyricsSearch, opt
 
 /** Forget every answer found online. Corrections stay. */
 export const clearLyricsCache = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/music/lyrics-cache', undefined, options)
+
+/** Get new recovery codes. The old ones stop working, and two-factor sign-in stays on. */
+export const renewRecoveryCodes = (http: Http, body: RecoveryCodesRequest, options?: Options): Promise<RecoveryCodes> => http.json('POST', '/me/two-factor/recovery-codes', body, options)
+
+/** Sign this device out of a kids' or guest profile that is kept on it, with the parents' PIN. */
+export const leaveKeptProfile = (http: Http, body: LeaveProfile, options?: Options): Promise<void> => http.none('POST', '/sessions/leave', body, options)
 
 /** Your own limits, so that an app can hide what is off. No title is named. */
 export const getMyLimits = (http: Http, options?: Options): Promise<MyLimits> => http.json('GET', '/me/limits', undefined, options)

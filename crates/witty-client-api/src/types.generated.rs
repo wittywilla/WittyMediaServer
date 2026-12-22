@@ -8792,6 +8792,156 @@ impl Validate for FolderPlace {
     }
 }
 
+/// The kinds of title an age limit tells apart. other is what has no limit of its own, such as photos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GenreMediaKind {
+    /// `film`
+    #[serde(rename = "film")]
+    Film,
+    /// `tv`
+    #[serde(rename = "tv")]
+    Tv,
+    /// `game`
+    #[serde(rename = "game")]
+    Game,
+    /// `music`
+    #[serde(rename = "music")]
+    Music,
+    /// `book`
+    #[serde(rename = "book")]
+    Book,
+    /// `other`
+    #[serde(rename = "other")]
+    Other,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl GenreMediaKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Film => "film",
+            Self::Tv => "tv",
+            Self::Game => "game",
+            Self::Music => "music",
+            Self::Book => "book",
+            Self::Other => "other",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for GenreMediaKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of film, tv, game, music, book, other")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `Genre`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Genre {
+    /// `name`
+    pub name: String,
+    /// The kinds of title that have it, always all of them.
+    pub kinds: Vec<GenreMediaKind>,
+}
+
+impl Validate for Genre {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kinds;
+        {
+            let at = &format!("{at}/kinds");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `GenreList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenreList {
+    /// `genres`
+    pub genres: Vec<Genre>,
+}
+
+impl Validate for GenreList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.genres;
+        {
+            let at = &format!("{at}/genres");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// One title on one day.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchHistoryEntry {
+    /// The day on the server's calendar, such as 2026-12-22.
+    pub day: String,
+    /// `itemId`
+    #[serde(rename = "itemId")]
+    pub item_id: String,
+    /// `kind`
+    pub kind: ItemKind,
+    /// `title`
+    pub title: String,
+    /// The show an episode is from.
+    #[serde(rename = "showId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_id: Option<String>,
+    /// The name of that show.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<String>,
+    /// How long it was watched that day.
+    pub seconds: f64,
+}
+
+impl Validate for WatchHistoryEntry {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        Ok(())
+    }
+}
+
+/// `WatchHistory`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchHistory {
+    /// `entries`
+    pub entries: Vec<WatchHistoryEntry>,
+    /// The cursor of the next page. Left out on the last one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+impl Validate for WatchHistory {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.entries;
+        {
+            let at = &format!("{at}/entries");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// `Reading`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Reading {
@@ -15437,6 +15587,48 @@ impl Validate for LyricsResults {
                 v.validate(&format!("{at}/{i}"))?;
             }
         }
+
+        Ok(())
+    }
+}
+
+/// `RecoveryCodesRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RecoveryCodesRequest {
+    /// `password`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<Secret>,
+    /// From the authenticator app, or an unused recovery code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+}
+
+impl Validate for RecoveryCodesRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.password {
+            check::length(v.expose(), Some(1), Some(256), &format!("{at}/password"))?;
+        }
+        if let Some(v) = &self.code {
+            check::length(v, Some(6), Some(32), &format!("{at}/code"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `LeaveProfile`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LeaveProfile {
+    /// `parentsPin`
+    #[serde(rename = "parentsPin")]
+    pub parents_pin: Secret,
+}
+
+impl Validate for LeaveProfile {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.parents_pin;
+        check::length(v.expose(), Some(4), Some(12), &format!("{at}/parentsPin"))?;
 
         Ok(())
     }
@@ -31213,6 +31405,36 @@ impl Validate for GetActivityQuery {
     }
 }
 
+/// What `getWatchHistory` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetWatchHistoryQuery {
+    /// Only the last this many days, today included. All of it when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days: Option<i32>,
+    /// Where to carry on: next of the page before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+    /// 50 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+}
+
+impl Validate for GetWatchHistoryQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.days {
+            check::range(i64::from(*v), Some(1), Some(3660), &format!("{at}/days"))?;
+        }
+        if let Some(v) = &self.cursor {
+            check::length(v, None, Some(40), &format!("{at}/cursor"))?;
+        }
+        if let Some(v) = &self.limit {
+            check::range(i64::from(*v), Some(1), Some(200), &format!("{at}/limit"))?;
+        }
+        Ok(())
+    }
+}
+
 /// What `getYearInReview` can be asked.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -32036,6 +32258,57 @@ impl Validate for ListFolderQuery {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         if let Some(v) = &self.path {
             check::length(v, None, Some(4096), &format!("{at}/path"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `listGenres` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListGenresQuery {
+    /// Only the genres of this kind of title. Every kind when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<GenreMediaKind>,
+    /// Only the genres of this library. An unknown one, and one this account may not open, has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+}
+
+impl Validate for ListGenresQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.kind {
+            v.validate(&format!("{at}/kind"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `getAccountHistory` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetAccountHistoryQuery {
+    /// Only the last this many days, today included. All of it when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days: Option<i32>,
+    /// Where to carry on: next of the page before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+    /// 50 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+}
+
+impl Validate for GetAccountHistoryQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.days {
+            check::range(i64::from(*v), Some(1), Some(3660), &format!("{at}/days"))?;
+        }
+        if let Some(v) = &self.cursor {
+            check::length(v, None, Some(40), &format!("{at}/cursor"))?;
+        }
+        if let Some(v) = &self.limit {
+            check::range(i64::from(*v), Some(1), Some(200), &format!("{at}/limit"))?;
         }
         Ok(())
     }

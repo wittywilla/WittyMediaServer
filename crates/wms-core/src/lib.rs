@@ -48,6 +48,7 @@ pub use accounts::{
 pub use accounts::{MAX_ACCOUNT_NAME, MAX_DISPLAY_NAME};
 pub use activity::{
     ACTIVITY_DAYS, Activity, DayTime, Refused, RefusedThen, StreamLimits, Watched, Watching, activity_area,
+    history_watched_over,
 };
 pub use arrangements::{ArrangedFor, FORM_FACTORS, may_arrange};
 pub use consent::{Consent, MAX_ASKED_MINUTES, OwnLimitsChange};
@@ -77,7 +78,7 @@ pub use stream::{STREAM_LIFETIME, media_path};
 pub use tasks::{
     Again, HISTORY_PAGE, Job, Pauses, Progress, Showing, Task, TaskQuery, TaskSpec, TaskState, Unfinished,
 };
-pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
+pub use two_factor::{OwnProof, TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use views::{MOST_VIEWS, SavedView, VIEW_KEYS, ViewChange, ViewDraft};
 pub use wms_db::Db;
 

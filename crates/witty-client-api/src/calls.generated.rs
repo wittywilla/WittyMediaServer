@@ -291,6 +291,11 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::POST, path(&["pairings", pairing_id, "answer"])?, Some(body)).await
     }
 
+    /// What this account watched and listened to, on which day and for how long, the newest day first.
+    pub async fn get_watch_history(&self, query: &GetWatchHistoryQuery) -> Result<WatchHistory, Error> {
+        self.send(Method::GET, with_query(path(&["me", "history"])?, query)?, None::<&()>).await
+    }
+
     /// Forget what this account watched and listened to. Its places, likes and lists stay.
     pub async fn clear_watch_history(&self) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["me", "history"])?, None::<&()>).await
@@ -944,6 +949,25 @@ impl<T: Transport> Client<T> {
     /// Ask for a folder with the system's own window, on the server's screen.
     pub async fn pick_folder(&self) -> Result<PickedFolder, Error> {
         self.send(Method::POST, path(&["fs", "pick"])?, None::<&()>).await
+    }
+
+    /// The genres titles have, and which kinds of title have them. For limits by genre.
+    pub async fn list_genres(&self, query: &ListGenresQuery) -> Result<GenreList, Error> {
+        self.send(Method::GET, with_query(path(&["genres"])?, query)?, None::<&()>).await
+    }
+
+    /// What a kids' or guest profile watched and listened to, for whoever looks after it.
+    pub async fn get_account_history(
+        &self,
+        account_id: &str,
+        query: &GetAccountHistoryQuery,
+    ) -> Result<WatchHistory, Error> {
+        self.send(Method::GET, with_query(path(&["accounts", account_id, "history"])?, query)?, None::<&()>).await
+    }
+
+    /// Forget what a kids' or guest profile watched and listened to, for whoever looks after it.
+    pub async fn clear_account_history(&self, account_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["accounts", account_id, "history"])?, None::<&()>).await
     }
 
     /// Titles, filtered and sorted by the server.
@@ -1855,6 +1879,16 @@ impl<T: Transport> Client<T> {
     /// Forget every answer found online. Corrections stay.
     pub async fn clear_lyrics_cache(&self) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["music", "lyrics-cache"])?, None::<&()>).await
+    }
+
+    /// Get new recovery codes. The old ones stop working, and two-factor sign-in stays on.
+    pub async fn renew_recovery_codes(&self, body: &RecoveryCodesRequest) -> Result<RecoveryCodes, Error> {
+        self.send(Method::POST, path(&["me", "two-factor", "recovery-codes"])?, Some(body)).await
+    }
+
+    /// Sign this device out of a kids' or guest profile that is kept on it, with the parents' PIN.
+    pub async fn leave_kept_profile(&self, body: &LeaveProfile) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["sessions", "leave"])?, Some(body)).await
     }
 
     /// Your own limits, so that an app can hide what is off. No title is named.

@@ -2,6 +2,23 @@
 # Copyright (C) 2026 WittyWilla and contributors
 paths:
   /me/history:
+    get:
+      operationId: getWatchHistory
+      tags: [history]
+      summary: What this account watched and listened to, on which day and for how long, the newest day first.
+      description: Titles its limits hide by now are left out.
+      x-witty-auth: user
+      parameters:
+        - { name: days, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 3660 }, description: 'Only the last this many days, today included. All of it when left out.' }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 40 }, description: 'Where to carry on: next of the page before.' }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 200 }, description: 50 when left out. }
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WatchHistory' }
+        default: { $ref: '#/components/responses/Problem' }
     delete:
       operationId: clearWatchHistory
       tags: [activity]

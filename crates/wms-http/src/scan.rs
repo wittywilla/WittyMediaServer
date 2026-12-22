@@ -233,7 +233,7 @@ impl Shared {
         for show in found {
             let mut to = Vec::new();
             for (id, viewer) in &viewers {
-                if self.library.item(viewer, show.show).await.is_ok() {
+                if self.library.may_open(viewer, show.show).await.map_err(|e| e.to_string())? {
                     to.push(*id);
                 }
             }

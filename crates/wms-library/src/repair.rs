@@ -109,7 +109,7 @@ impl MetadataSource for Repair {
     }
 
     fn folder_problems(&self, dir: &Path) -> Vec<String> {
-        wms_scan::metafolder::check_dir(dir).iter().map(ToString::to_string).collect()
+        wms_scan::metafolder::folder::check_dir(dir).iter().map(ToString::to_string).collect()
     }
 }
 

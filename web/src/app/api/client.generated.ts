@@ -270,6 +270,8 @@ export interface FirstAccount {
   /** What to call this device in the list of sessions. */
   device: string
   setupCode?: string
+  /** Whether the first-run notice was read and accepted. */
+  acknowledgedLegal?: boolean
 }
 
 export interface Credentials {
@@ -2345,6 +2347,119 @@ export interface MetricsReport {
   scans?: ReportScan[]
 }
 
+export interface StoredScreenList {
+  screens: StoredScreenHead[]
+  /** Changes when any page does; a whole replacement names it. */
+  revision: string
+}
+
+export interface StoredScreenHead {
+  /** The page's ID, or menu. */
+  page: string
+  title: string
+  /** The page's kind; empty for the menu. */
+  kind: string
+  source: ScreenSource
+  /** The version in use; left out, the built-in one. */
+  published?: number
+  draft?: number
+  /** When the newest version was saved, in Unix seconds. */
+  savedAt?: number
+}
+
+/** Where the one in use comes from. builtin: it ships with the server. replaced: an administrator's in place of a built-in one. custom: an administrator's own. */
+export type ScreenSource = 'builtin' | 'replaced' | 'custom' | (string & {})
+
+export interface StoredScreen {
+  page: string
+  /** What a save of it names as made from. */
+  revision: string
+  /** What the checker says of inUse. */
+  issues: ScreenIssue[]
+  draftIssues: ScreenIssue[]
+  published?: number
+  draft?: number
+  /** What everyone is shown: the version in use, else the built-in one. */
+  inUse?: Record<string, unknown>
+  draftDocument?: Record<string, unknown>
+  /** The built-in page or menu, when there is one. */
+  builtIn?: Record<string, unknown>
+}
+
+export interface ScreenSave {
+  /** WittyScreens' Page (its id the page's), or for menu its Navigation. */
+  document: Record<string, unknown>
+  /** Show it to everyone now; false keeps it as the draft. */
+  publish: boolean
+  /** A word about what changed, for the history. */
+  note?: string
+  /** The revision the page was opened at. Left out only for a page never saved. */
+  revision?: string
+}
+
+export interface SavedVersion {
+  version: number
+}
+
+export interface ScreenDiff {
+  from?: number
+  to?: number
+  device: ScreenRequest
+}
+
+export interface ScreenVersionList {
+  versions: ScreenVersion[]
+}
+
+export interface ScreenVersion {
+  version: number
+  savedAt: number
+  savedBy: string
+  note: string
+  published: boolean
+  draft: boolean
+}
+
+export interface ScreenBundle {
+  /** The SDUI version it was exported from; another is refused. */
+  sdui?: number
+  pages: Record<string, unknown>[]
+  menu?: Record<string, unknown>
+  publish: boolean
+  /** Take the place of everything stored. */
+  replace?: boolean
+  /** The list's revision; needed with replace. */
+  revision?: string
+}
+
+export interface ScreenCheck {
+  pages?: Record<string, unknown>[]
+  menu?: Record<string, unknown>
+}
+
+export interface ScreenIssue {
+  /** A JSON Pointer to what's wrong. */
+  path: string
+  /** error or warning. */
+  severity: string
+  message: string
+  fix?: string
+}
+
+export interface ScreenFindings {
+  issues: ScreenIssue[]
+}
+
+export interface ImportedScreens {
+  kept: number
+}
+
+export interface PresetApply {
+  /** The page it goes on (or makes). */
+  page: string
+  publish: boolean
+}
+
 export interface PickedFolder {
   /** Its whole path. Left out when the window was closed without choosing. */
   path?: string
@@ -2384,7 +2499,46 @@ export interface FolderPlace {
   path: string
 }
 
-export type ItemKind = 'movie' | 'show' | 'season' | 'episode' | 'artist' | 'album' | 'track' | 'video' | 'extra' | 'photo' | 'book' | 'comic' | (string & {})
+export interface Reading {
+  /** The file's ending, such as epub, pdf or cbz. */
+  format: string
+  title: string
+  /** The id of the module that reads it. */
+  module: string
+  /** A comic's or a PDF's pages. */
+  pages?: number
+  /** The chapters in reading order, as getReaderChapter takes them. */
+  spine?: string[]
+  /** The table of contents. */
+  toc?: ReaderEntry[]
+  /** The words of each chapter. */
+  words?: number[]
+  author?: string
+  language?: string
+}
+
+export interface ReaderEntry {
+  /** Indented by two spaces for each level. */
+  title: string
+  /** A chapter's path, with # and a place in it when the book names one. */
+  href: string
+}
+
+export interface ReaderHits {
+  hits: ReaderHit[]
+}
+
+export interface ReaderHit {
+  /** Which of the spine. */
+  chapter: number
+  snippet: string
+  /** The words as the book has them. */
+  quote: string
+  /** What comes just before them. */
+  prefix: string
+}
+
+export type ItemKind = 'movie' | 'show' | 'season' | 'episode' | 'artist' | 'album' | 'track' | 'video' | 'book' | 'comic' | (string & {})
 
 export type ItemSort = 'title' | 'added' | 'released' | 'rating' | 'runtime' | (string & {})
 
@@ -2470,20 +2624,6 @@ export interface LinkInput {
   label?: string
 }
 
-export interface Lyrics {
-  /** Each line with the time it starts at. Left out when the words have no times. */
-  synced?: LyricLine[]
-  /** The words without times. Left out when there are timed lines. */
-  plain?: string
-  /** Where the words came from: sidecar (a file beside the song), embedded (the song's tags), or online (a lyrics service). */
-  source: string
-}
-
-export interface LyricLine {
-  startMs: number
-  text: string
-}
-
 /** Ids for getPicture. One that is left out doesn't exist. */
 export interface Pictures {
   poster?: string
@@ -2498,6 +2638,144 @@ export interface ItemPage {
   /** Left out on the last page. */
   nextCursor?: string
 }
+
+/** One thing to play. */
+export interface KaraokePart {
+  /** vocals, instrumental, drums, bass, other or full. */
+  name: string
+  /** vocals, music, or full (the whole song, in a blend). */
+  role: string
+  mime: string
+  /** Changes when the file does. */
+  version: string
+}
+
+/** How far a song's karaoke is, and what there is to play. */
+export interface KaraokeState {
+  /** ready, preparing or unavailable. */
+  state: string
+  /** stems or approximate; empty when nothing can be played. */
+  quality: string
+  /** parts (each at its own loudness) or blend (the whole song against an instrumental). */
+  mix: string
+  stems: KaraokePart[]
+  version: string
+  /** A really separated version is being made while this one plays. */
+  improving: boolean
+  /** Of what is being made, 0 to 100, when known. */
+  progress?: number
+  /** Asking to prepare would start a better version. */
+  canImprove: boolean
+  /** installable, unsupported or empty. */
+  separator: string
+  separatorNote: string
+  /** Why nothing can be played: not-a-file, off, admin-only, mono, no-voice (a MIDI song), no-ffmpeg, busy, rate-limited, failed or not-made. */
+  reason: string
+  message: string
+  /** Ask again after this many seconds; 0 when nothing will change by itself. */
+  pollSeconds: number
+}
+
+/** What to make. */
+export interface KaraokePrepare {
+  /** Whether the quick version is wanted too; false for an app that makes its own while the song plays. True when left out. */
+  quick?: boolean
+}
+
+/** A separated part of a song. */
+export interface Stem {
+  name: string
+  /** upload, beside, separated or approximate. */
+  source: string
+  mime: string
+  size: number
+}
+
+/** A song's parts. */
+export interface StemList {
+  stems: Stem[]
+  /** The names a part can have. */
+  names: string[]
+}
+
+/** What to install for. */
+export interface KaraokeInstall {
+  accel?: KaraokeAccel
+}
+
+/** An install running, or how the last one ended. */
+export interface KaraokeInstallProgress {
+  running: boolean
+  phase: string
+  percent: number
+  failed: string
+}
+
+/** What an install could be made for. */
+export interface KaraokeChoice {
+  /** cpu, cuda, rocm, mps or dml. */
+  accel: string
+  name: string
+  downloadMb: number
+}
+
+/** The installed Demucs. */
+export interface KaraokeInstalled {
+  version: string
+  model: string
+  /** Seconds since 1970. */
+  installedAt: number
+  sizeBytes: number
+  /** What songs run on now. */
+  accel: string
+  /** What the install chose. */
+  auto: string
+  choices: string[]
+}
+
+/** The separator the server can install. */
+export interface KaraokeSeparator {
+  supported: boolean
+  why: string
+  /** tiny, small or roomy. */
+  machine: string
+  install: KaraokeInstallProgress
+  demucs: string
+  model: string
+  uv: string
+  python: string
+  /** What an install would be made for unless told otherwise. */
+  accel: string
+  whyProcessor: string
+  choices: KaraokeChoice[]
+  installed?: KaraokeInstalled
+}
+
+/** The separator there is. */
+export interface KaraokeFound {
+  available: boolean
+  name: string
+  version: string
+  /** config, installed, found, or empty. */
+  source: string
+  /** This machine is big enough to use it. */
+  usable: boolean
+}
+
+/** What karaoke can be made, and what it takes. */
+export interface KaraokeStatus {
+  separator: KaraokeFound
+  /** The quick version can be made. */
+  approximate: boolean
+  machine: string
+  auto: string
+  cacheMb: number
+  usedBytes: number
+  songs: number
+}
+
+/** The graphics card to use, or cpu; the best there is when left out. */
+export type KaraokeAccel = 'cpu' | 'cuda' | 'rocm' | 'mps' | 'dml' | (string & {})
 
 /** What a library holds. Books, photos and games are looked after by modules; radio and games aren't walked on disk, and podcasts, anime and radio may have no folder of their own. */
 export type LibraryKind = 'movies' | 'discs' | 'shows' | 'anime' | 'videos' | 'commercials' | 'music' | 'audiobooks' | 'podcasts' | 'books' | 'photos' | 'shorts' | 'channels' | 'musicvideos' | 'radio' | 'games' | (string & {})
@@ -2520,7 +2798,7 @@ export interface LibraryList {
 export interface LibraryInput {
   name: string
   kind: LibraryKind
-  /** Full paths of folders on the server's computer. A library of anime, podcasts or radio may have none, and every other kind has at least one. */
+  /** Full paths of folders on the server's computer. At least one, but for podcasts, anime and radio, which may have none. */
   folders: string[]
 }
 
@@ -3238,13 +3516,6 @@ export interface SuggestRun {
   found: number
 }
 
-export interface UploadedFile {
-  /** What the file is called in the library. */
-  name: string
-  /** Its size in bytes. */
-  size: number
-}
-
 /** How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again. */
 export type ScanMode = 'changes' | 'full' | (string & {})
 
@@ -3348,21 +3619,6 @@ export interface MatchRulesTried {
 
 export interface NfoChoice {
   use: boolean
-}
-
-export interface LibrarySwitches {
-  /** Nothing is ever written into its folders. */
-  readOnly: boolean
-  /** NFO files this server did not write are used. */
-  useNfo: boolean
-  /** Its folders are watched, and changes are scanned as they happen. */
-  watch: boolean
-  /** It is shown in the menus, on Home and in searches. Only a library of commercials can be kept off them. */
-  showMain: boolean
-}
-
-export interface MainChoice {
-  show: boolean
 }
 
 export interface ReadOnlyChoice {
@@ -3610,6 +3866,197 @@ export interface LogoDrawing {
   cut?: number
 }
 
+export interface LookChoice {
+  /** A look's id from listLooks. An empty look isn't allowed; use resetLook instead. */
+  look: string
+  /** A theme from listThemes; left out, the look's own. */
+  theme?: string
+  for: PersonalFor
+  formFactor?: FormFactor
+}
+
+export interface LookList {
+  requiredLook?: RequiredChoice
+  requiredTheme?: RequiredChoice
+  looks: LookInfo[]
+  /** The choices kept, the person's and the server's. */
+  chosen: LookChosen[]
+}
+
+export interface LookInfo {
+  /** Whether this person may choose it: allowed here, and the required one when one is. */
+  allowed: boolean
+  id: string
+  name: string
+  tagline: string
+  icon: string
+  /** Its own theme. */
+  theme?: string
+}
+
+/** What an administrator requires of this person. */
+export interface RequiredChoice {
+  value: string
+  /** Of whom: profile, kids or everyone. */
+  scope: string
+  by?: string
+  at?: string
+}
+
+export interface LookPolicy {
+  /** The look each form factor starts with. */
+  default?: Record<string, unknown>
+  allowed?: string[]
+  /** everyone, kids and profiles, each {experience, theme}. */
+  required?: Record<string, unknown>
+  /** Profiles may bring themes of their own. */
+  profileThemes?: boolean
+}
+
+export interface LookChosen {
+  for: PersonalFor
+  formFactor?: FormFactor
+  look: string
+  theme?: string
+}
+
+export interface ThemeList {
+  themes: ThemeSummary[]
+}
+
+export interface ThemeSummary {
+  id: string
+  name: string
+  description?: string
+  author?: string
+  version?: string
+  /** dark or light. */
+  scheme: string
+  /** Every server has it; the others can be deleted. */
+  builtin: boolean
+  /** The person's own; nobody else has it. */
+  own: boolean
+  /** Its package's size in bytes; 0 for a built-in one. */
+  size: number
+  /** When it was added, in seconds since 1970; left out for a built-in one. */
+  changedAt?: number
+  /** What it looks like: colors, radius, shape, type, tv, finish, scene, fonts, and preview (bg, surface, text and accent), as WittyScreens' ThemeMeta. */
+  design: Record<string, unknown>
+}
+
+export interface ThemeMade {
+  for: PersonalFor
+  /** WittyScreens' Made: name, scheme (dark or light), seeds (its colours, each #rrggbb), overrides and radius (0 to 24). */
+  theme: Record<string, unknown>
+}
+
+export interface ColoursSet {
+  /** WittyScreens' ThemeWarning: which text on which surface, its contrast and what it needs. */
+  warnings: Record<string, unknown>[]
+}
+
+export interface Colours {
+  /** Colours by theme token, such as {"accent": "#e8a33a"}. */
+  colours: Record<string, unknown>
+}
+
+export interface PlacementsChange {
+  /** WittyScreens' RegionPlacements: by region, its position, style and whether it shows. */
+  placements: Record<string, unknown>
+}
+
+export interface LyricsWord {
+  /** Milliseconds from the start of the song. */
+  atMs: number
+  /** The word, with the space after it if it has one, so words join up as sung. */
+  text: string
+}
+
+export interface LyricsLine {
+  /** Milliseconds from the start of the song. */
+  atMs: number
+  /** When the next line starts. Left out for the last. */
+  endMs?: number
+  text: string
+  /** Word times, where the lyrics have them. */
+  words: LyricsWord[]
+}
+
+/** What listening to the song says about its timing. none: not for these lyrics. working: being listened to now. kept: listened, and the lines stay where they are. set: moved by timingMs. */
+export type LyricsTiming = 'none' | 'working' | 'kept' | 'set' | (string & {})
+
+export interface Lyrics {
+  itemId: string
+  /** For a music video: the song whose lyrics these are. */
+  songId?: string
+  /** The timing before anyone moves it: for a video, where its song starts. */
+  startMs: number
+  /** override, sidecar, embedded, lrclib, mirror or musixmatch; empty when there are none. */
+  source: string
+  /** The online service to credit. */
+  creditName?: string
+  creditUrl?: string
+  /** Whether there are lines with times. */
+  synced: boolean
+  lines: LyricsLine[]
+  /** The words alone. */
+  plain: string
+  /** There are no words to sing. */
+  instrumental: boolean
+  /** How much later to show each line, for this person. */
+  offsetMs: number
+  timing: LyricsTiming
+  /** When timing is set: where listening put the lines. */
+  timingMs?: number
+  /** This server may look this song up. */
+  online: boolean
+  /** This person may correct them for everyone. */
+  canEdit: boolean
+  /** Online was asked and had nothing. */
+  tried: boolean
+  /** Why online couldn't answer just now, in words fit to show. */
+  failed?: string
+  /** Another song was being looked up: ask again in a moment. */
+  retry: boolean
+}
+
+export interface LyricsChoice {
+  /** LRC or plain words. */
+  text?: string
+  instrumental?: boolean
+  /** From a search result, with id. */
+  provider?: string
+  id?: string
+}
+
+export interface LyricsOffset {
+  /** Within two minutes of startMs. Left out, the saved offset is taken away. */
+  offsetMs?: number
+  /** For everyone who hasn't set their own. Administrators only. */
+  shared?: boolean
+}
+
+export interface LyricsSearch {
+  /** Words to search for. Left out, the song's title and artist. */
+  q?: string
+}
+
+export interface LyricsResult {
+  provider: string
+  id: string
+  title: string
+  artist: string
+  album?: string
+  durationMs?: number
+  /** Whether it has line times. */
+  synced: boolean
+  instrumental: boolean
+}
+
+export interface LyricsResults {
+  results: LyricsResult[]
+}
+
 export interface MyLimits {
   /** Whether there is any limit at all. */
   limited: boolean
@@ -3714,6 +4161,32 @@ export interface MyStreaming {
   /** Whether this request came from away from home. */
   away: boolean
   awayLimits: StreamingLimits
+}
+
+/** How the legal notices at the foot of a page are drawn - shown: in full. folded: a small button that opens them. */
+export type LegalNotes = 'shown' | 'folded' | (string & {})
+
+export interface Interface {
+  /** Posters lean toward the pointer or settle in under a remote. */
+  posterTilt: boolean
+  /** A song, album or title with a looping silent video plays it behind its page. */
+  canvases: boolean
+  /** The keys along the bottom of the screen. */
+  keyLegend: boolean
+  legalNotes: LegalNotes
+  /** The TV guide's bar of choices is open. */
+  guideBarOpen: boolean
+  /** The version of the server whose update notice was put off. Empty for none. */
+  updateLater: string
+}
+
+export interface InterfaceChange {
+  posterTilt?: boolean
+  canvases?: boolean
+  keyLegend?: boolean
+  legalNotes?: LegalNotes
+  guideBarOpen?: boolean
+  updateLater?: string
 }
 
 export interface WhatsNewChoice {
@@ -4241,17 +4714,17 @@ export interface ViewList {
   modules: ModuleViews[]
 }
 
-/** files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. */
-export type ViewSignKind = 'files' | 'socket' | 'media' | 'image' | (string & {})
+/** files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. page, chapter and file, for a reader view: a page of a comic, a chapter of a book (or what it names), and the book's file, which answers Range. */
+export type ViewSignKind = 'files' | 'socket' | 'media' | 'image' | 'page' | 'chapter' | 'file' | (string & {})
 
 /** The poster or cover, the wide backdrop, the logo, a small thumbnail, or motion: a live photo's clip, for a muted video. */
 export type ViewPicture = 'poster' | 'backdrop' | 'logo' | 'thumbnail' | 'motion' | (string & {})
 
 export interface ViewSignRequest {
   kind: ViewSignKind
-  /** socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. */
+  /** socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. page: the page, from 0. chapter: the chapter's path. */
   path?: string
-  /** image: the item. */
+  /** image, page, chapter and file: the item. */
   item?: string
   picture?: ViewPicture
   /** image: the width wanted, in pixels; never wider than the picture kept. Ignored for motion. */
@@ -4397,7 +4870,7 @@ export interface NotificationChannelsSave {
 }
 
 export interface OfflineSize {
-  /** original, or a step of the playback ladder, as playback names it. */
+  /** original, a step of the playback ladder as playback names it, or for sound a rate such as 96k. */
   quality: string
   /** What to show, such as 1080p. */
   label: string
@@ -4937,8 +5410,6 @@ export interface Playback {
   audioTracks: Track[]
   subtitleTracks: Track[]
   chapters: PlaybackChapter[]
-  /** The fastest this may be played, in hundredths of the usual speed. Offer no faster one. */
-  maxSpeedPercent?: number
 }
 
 /** What is playing, so a player knows how to show it. */
@@ -5048,15 +5519,6 @@ export interface PlaybackProfile {
 
 export interface PlaybackProfiles {
   profiles: PlaybackProfile[]
-  /** The picture sizes a player's quality menu offers, largest first. */
-  qualities: PictureQuality[]
-}
-
-export interface PictureQuality {
-  name: string
-  height: number
-  /** Picture and sound together, at most. */
-  kbps: number
 }
 
 export interface PlaybackReason {
@@ -5077,6 +5539,13 @@ export interface Track {
   forced: boolean
   /** For subtitles the device draws itself when they aren't inside the stream. The same rules as the playback's url. */
   url?: string
+}
+
+export interface PlayerSettingsInput {
+  /** WittyScreens' PlayerLook. Its schema belongs to WittyScreens. */
+  player?: Record<string, unknown>
+  /** WittyScreens' MusicLook. Its schema belongs to WittyScreens. */
+  music?: Record<string, unknown>
 }
 
 /** The kind of library an agent is asked for. */
@@ -5882,6 +6351,77 @@ export interface ResetAsk {
   delete: boolean
 }
 
+/** What a view filters and sorts by: the parameters WittyScreens' FilterBar sends. One that is left out or empty means any. */
+export interface ViewFilter {
+  genre?: string
+  /** Such as 1980. */
+  decade?: string
+  year?: string
+  /** An age certificate. */
+  content?: string
+  resolution?: string
+  /** yes or no. */
+  watched?: string
+  studio?: string
+  network?: string
+  tag?: string
+  /** A language spoken, by its code. */
+  audio?: string
+  /** A language of subtitles, by its code. */
+  subtitle?: string
+  /** Such as AC-3 5.1. */
+  audioFormat?: string
+  edition?: string
+  /** The film series it belongs to. */
+  series?: string
+  /** The kind of title, such as movie. */
+  kind?: string
+  service?: string
+  /** reading, finished or unread. */
+  reading?: string
+  /** epub, pdf or cbz. */
+  format?: string
+  /** The lowest score, 1 to 10. */
+  minRating?: string
+  /** One of the orders WittyScreens' FilterBar offers, such as title or added. */
+  sort?: string
+  /** 1 for descending, 0 for ascending. */
+  desc?: string
+}
+
+export interface SavedView {
+  id: string
+  libraryId: string
+  name: string
+  filter: ViewFilter
+  /** Whether it is a row on Home. */
+  pinned: boolean
+  /** Its place among the views, from 0. */
+  position: number
+  /** The library page it opens, with the filter as parameters. */
+  link: string
+}
+
+export interface SavedViewList {
+  views: SavedView[]
+}
+
+export interface SavedViewInput {
+  name: string
+  libraryId: string
+  filter: ViewFilter
+  pinned?: boolean
+}
+
+export interface SavedViewChange {
+  name?: string
+  libraryId?: string
+  filter?: ViewFilter
+  pinned?: boolean
+  /** Its new place, from 0. Past the end is the end. */
+  position?: number
+}
+
 export interface UploadMade {
   /** What the command is given as params.upload. */
   upload: string
@@ -5916,18 +6456,17 @@ export interface ScreenParams {
   name?: string
   /** What is searched for. */
   q?: string
-  /** The tab that is open, by its id: what selectTab asks for. The page's first tab when left out. */
-  tab?: string
   /** The rest of the page's address, by name: tab, sort, desc (1 or 0), search, at, season, a filter such as genre, and whatever a module's own page reads, each a text of at most 300 characters. One a page doesn't know is left out. */
   query?: Record<string, unknown>
 }
 
 export type PersonalFor = 'me' | 'everyone' | (string & {})
 
-export interface LookChoice {
-  /** A look's id from the menu's experiences. An empty look isn't allowed; reset the menu instead. */
-  look: string
-  for: PersonalFor
+export interface TvSummary {
+  id: string
+  lines: string[]
+  /** The server's addresses on the home network, empty away from home. */
+  addresses: string[]
 }
 
 export type FormFactor = 'tv' | 'phone' | 'tablet' | 'desktop' | 'web' | 'headset' | (string & {})
@@ -6059,6 +6598,67 @@ export interface PortChange {
   port: number
 }
 
+/** Who may have karaoke made: anyone on first use, only an administrator, or nobody. */
+export type KaraokeAutoChoice = 'auto' | 'admin' | 'never' | (string & {})
+
+/** idle makes karaoke for the whole library while nothing else is going on. */
+export type KaraokeLibraryChoice = 'off' | 'idle' | (string & {})
+
+/** What songs are separated on. */
+export type KaraokeDeviceChoice = 'auto' | 'cuda' | 'rocm' | 'mps' | 'dml' | 'cpu' | (string & {})
+
+/** Which sources titles are looked up in. A change counts from the next lookup. Nothing is asked in between. */
+export interface MetadataSettings {
+  /** Whether shows are looked up at TVmaze, which needs no key. On until it is turned off. */
+  tvmaze: boolean
+  /** Whether films are looked up at Wikidata and Wikipedia when there is no TMDB key. On until it is turned off. */
+  wikidata: boolean
+  animeTitles: AnimeTitles
+  /** The owner's own agents, in the order they are asked: before the built-in sources, and only for what a title is missing. */
+  agents: MetadataAgent[]
+}
+
+/** The metadata settings to change. The others stay. */
+export interface MetadataSettingsChange {
+  tvmaze?: boolean
+  wikidata?: boolean
+  animeTitles?: AnimeTitles
+  /** The whole list, in the order they are asked. */
+  agents?: MetadataAgentInput[]
+}
+
+/** Which name an anime is shown by. english: the English one, where there is one. romaji: the Japanese one in Latin letters. native: the one in its own script. */
+export type AnimeTitles = 'english' | 'romaji' | 'native' | (string & {})
+
+/** A kind of library an agent answers for. */
+export type AgentKind = 'movies' | 'discs' | 'videos' | (string & {})
+
+export interface MetadataAgentTry {
+  agent: MetadataAgentInput
+  title: string
+  year?: number
+}
+
+/** What an agent says about a title. What it left out is empty. */
+export interface MetadataAgentAnswer {
+  /** Its own id for the title. */
+  id: string
+  title: string
+  year?: number
+  overview: string
+  tagline: string
+  genres: string[]
+  /** 0 to 10. */
+  rating?: number
+  contentRating: string
+  studio: string
+  runtimeMinutes?: number
+  /** Its address, or empty. */
+  poster: string
+  /** Its address, or empty. */
+  backdrop: string
+}
+
 /** What a title with no poster gets: a frame of its video, its name made into a poster, or nothing (apps draw their own). */
 export type NoPosterChoice = 'frame' | 'title' | 'none' | (string & {})
 
@@ -6076,7 +6676,7 @@ export interface Settings {
   /** Whether the sign-in screen shows profiles away from home too. There, every profile needs its password. */
   profilesAway: boolean
   /** Whether a device that asks to be approved also shows a PIN that changes every 30 seconds, which approving it takes. */
-  pairingPin: boolean
+  pairingPin?: boolean
   /** Whether there's a parents' PIN. The PIN itself is never shown. */
   parentsPinSet: boolean
   /** Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB. */
@@ -6085,8 +6685,6 @@ export interface Settings {
   saveMetadata: boolean
   /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
   saveWittyinfo: boolean
-  /** Whether a song with no lyrics of its own is looked up on a free lyrics service. Off until the owner turns it on; what is found is kept on this server and never shared. */
-  lyricsOnline: boolean
   noPoster: NoPosterChoice
   /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
   offlineCacheGb: number
@@ -6098,6 +6696,11 @@ export interface Settings {
   tvdbPinSet: boolean
   /** Whether there is a programme guide key. The key itself is never shown. */
   guideKeySet: boolean
+  karaokeAuto: KaraokeAutoChoice
+  /** The most the karaoke the server made may take of the disk, in megabytes. 2048 when never set. */
+  karaokeCacheMb: number
+  karaokeLibrary: KaraokeLibraryChoice
+  karaokeDevice: KaraokeDeviceChoice
   /** Whether the server looks for new releases by itself, twice a day. Checking by hand always works. */
   updateCheck: boolean
   /** Which hardware encoders may be used: auto for every working one, encoder names with commas between them such as h264_nvenc,h264_qsv, or empty for none. */
@@ -6106,74 +6709,17 @@ export interface Settings {
   remoteControl: boolean
   remoteStreaming: RemoteStreaming
   syncplayCreate: SyncplayCreate
-  /** Whether apps on the home network can find this server. When on, its name, version and a random id are visible to them. */
-  lanDiscovery: boolean
-  /** The language the server and its apps speak, whatever a device asks for: en, ar, cs, da, de, el, es, fi, fr, he, hi, hu, it, ja, ko, nl, no, pl, pt-BR, pt-PT, ru, sv, th, tr, uk, vi or zh. Empty for each device's own. */
-  uiLanguage: string
-  /** What whoever runs this server wrote for everyone using it, shown at the top of the Legal page as plain text. Empty for none. */
-  ownerNotice: string
-  /** How to reach whoever runs this server. Empty for none. */
-  ownerContact: string
-  /** The other settings, by name, each with its default when nobody has saved one: a switch is true or false, a count is a number, and a choice is a word. Keys and PINs are left out: secretsSet names the ones that are set. The settings page lists the names: metadata services, languages, playback and converting, discs, sharing, lyrics, and how long activity is kept. */
-  values: Record<string, unknown>
-  /** The names of the keys and PINs that are saved, such as tmdbKey. Their values are never shown. */
-  secretsSet: string[]
-  /** The time now in the zone the timeZone setting names, or in the computer's own when none is chosen, such as 2026-12-18T10:00:00+00:00[Europe/London]. */
-  timeZoneNow: string
-  /** The name of the computer's own time zone, such as Europe/London. */
-  timeZoneComputer: string
-  /** Whether the server must start again before it keeps its times in the chosen zone. Always false here: the server reads the zone whenever it needs it. */
-  timeZoneRestart: boolean
+  /** Whether song lyrics may be looked up online. Off until turned on. Only the title, artist, album and length are sent. */
+  lyricsOnline: boolean
+  /** Whether the public LRCLIB service is asked, once lyricsOnline is on. */
+  lyricsLrclib: boolean
+  /** The address of your own copy of LRCLIB; empty for none. */
+  lyricsMirror: string
+  /** Whether there is a Musixmatch key. The key itself is never shown. */
+  lyricsMusixmatchKeySet: boolean
+  libraryGrouping: LibraryGrouping
   playback: PlaybackSettings
-}
-
-export interface AppChoices {
-  /** A disc or an album is shown going in when it starts. */
-  insertFx: boolean
-  /** With its sound. */
-  insertSound: boolean
-  /** The fastest anyone may play, in hundredths of the usual speed. */
-  maxSpeedPercent: number
-  /** Links that share with someone without an account can be made. */
-  shareLinks: boolean
-  /** Adults may send pictures and videos into photo and short libraries. */
-  uploads: boolean
-  /** The largest file they may send, in megabytes. */
-  uploadMaxMb: number
-  /** The server keeps the errors apps report, so an app needn't send them when this is off. */
-  clientLogs: boolean
-}
-
-export interface RatingGuide {
-  /** The server's ratingCountry. */
-  country: string
-  /** What ratingCountry can be, by name. */
-  countries: RatingCountry[]
-  systems: RatingSystem[]
-}
-
-export interface RatingCountry {
-  code: string
-  /** In English. Apps can name the code in their own language. */
-  name: string
-}
-
-export interface RatingSystem {
-  id: string
-  name: string
-  /** Left out when more than one country uses it. */
-  country?: string
-  kinds: RatedKind[]
-  /** The youngest first. */
-  ratings: RatingStep[]
-}
-
-export type RatedKind = 'film' | 'tv' | 'game' | 'music' | 'book' | (string & {})
-
-export interface RatingStep {
-  label: string
-  /** The youngest age it's meant for. An age limit lets it through at this age or above. */
-  age: number
+  metadata: MetadataSettings
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
@@ -6203,8 +6749,6 @@ export interface SettingsChange {
   saveMetadata?: boolean
   /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
   saveWittyinfo?: boolean
-  /** Whether a song with no lyrics of its own is looked up on a free lyrics service. Off until the owner turns it on; what is found is kept on this server and never shared. */
-  lyricsOnline?: boolean
   noPoster?: NoPosterChoice
   /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
   offlineCacheGb?: number
@@ -6216,22 +6760,26 @@ export interface SettingsChange {
   tvdbPin?: string
   /** A programme guide key. Empty takes it away. */
   guideKey?: string
+  karaokeAuto?: KaraokeAutoChoice
+  /** The most the karaoke the server made may take of the disk, in megabytes. 2048 when never set. */
+  karaokeCacheMb?: number
+  karaokeLibrary?: KaraokeLibraryChoice
+  karaokeDevice?: KaraokeDeviceChoice
   updateCheck?: boolean
   /** auto, empty, or up to 16 encoder names with commas between them. */
   hwEncoders?: string
   remoteControl?: boolean
   remoteStreaming?: RemoteStreaming
   syncplayCreate?: SyncplayCreate
-  lanDiscovery?: boolean
-  /** One of the languages the server speaks, or empty for each device's own. */
-  uiLanguage?: string
-  /** Empty takes it away. */
-  ownerNotice?: string
-  /** Empty takes it away. */
-  ownerContact?: string
-  /** Other settings to change, by name, with the kind of value the setting holds (a switch is true or false, a count a number, a choice a word). A key or PIN is sent as text, and empty text takes it away. Every value is checked first: one the server can't use, or a name it doesn't have, refuses the whole change. */
-  values?: Record<string, unknown>
+  lyricsOnline?: boolean
+  lyricsLrclib?: boolean
+  /** An http or https address with no user name, or empty for none. */
+  lyricsMirror?: string
+  /** A Musixmatch key, whose plan includes lyrics. Empty takes it away. */
+  lyricsMusixmatchKey?: string
+  libraryGrouping?: LibraryGrouping
   playback?: PlaybackSettingsChange
+  metadata?: MetadataSettingsChange
 }
 
 /** What the owner decided about playing. A change counts from the next playback. */
@@ -6262,14 +6810,6 @@ export interface PlaybackSettings {
   outputArgs: string
   /** Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo. */
   gpuPathsOff: string[]
-  /** For a weak computer: conversions take the least work and scans read one file at a time. */
-  lowPower: boolean
-  /** The fastest anyone may play, in hundredths of the usual speed: 400 is four times. */
-  maxSpeedPercent: number
-  /** The language of the sound for whoever did not choose one, such as en. Empty is the file's own choice. */
-  audioLanguage: string
-  /** The language of the subtitles for whoever did not choose one, shown when the sound is in another. Empty shows none. */
-  subtitleLanguage: string
 }
 
 /** The playback settings to change. The others stay. */
@@ -6300,14 +6840,6 @@ export interface PlaybackSettingsChange {
   outputArgs?: string
   /** Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo. */
   gpuPathsOff?: string[]
-  /** For a weak computer: conversions take the least work and scans read one file at a time. */
-  lowPower?: boolean
-  /** The fastest anyone may play, in hundredths of the usual speed: 400 is four times. */
-  maxSpeedPercent?: number
-  /** The language of the sound for whoever did not choose one, such as en. Empty is the file's own choice. */
-  audioLanguage?: string
-  /** The language of the subtitles for whoever did not choose one, shown when the sound is in another. Empty shows none. */
-  subtitleLanguage?: string
 }
 
 /** Which conversion settings count. easy: qualityProfile alone. advanced: preset, crf, videoMaxKbps and audioKbps. expert: those, videoArgs and outputArgs. */
@@ -6353,6 +6885,53 @@ export interface NameMark {
   kind: NameMarkKind
   /** For text: one or two characters. */
   text?: string
+}
+
+/** How a show's episodes are listed: cards with a picture and a synopsis, or a compact list. An administrator may choose otherwise for one show, and a profile's own view of the page comes first. */
+export type EpisodeLayout = 'cards' | 'list' | (string & {})
+
+/** A step of first-run setup. */
+export type SetupStep = 'welcome' | 'account' | 'modules' | 'media' | 'look' | 'ready' | (string & {})
+
+export interface FirstRun {
+  complete: boolean
+  /** Every step, in order. */
+  steps: SetupStep[]
+  step: SetupStep
+  /** The steps done, in order. */
+  done: SetupStep[]
+  /** The address of the setup page, on the name the request was sent to. */
+  url?: string
+}
+
+export interface FirstRunSave {
+  step: SetupStep
+  done: SetupStep[]
+}
+
+/** waiting: nothing was decided, or the step changed since. later: put off. done: gone through. */
+export type ModuleStepState = 'waiting' | 'later' | 'done' | (string & {})
+
+export type ModuleStepOutcome = 'later' | 'done' | (string & {})
+
+export interface ModuleStepChange {
+  state: ModuleStepOutcome
+}
+
+export interface ModuleStep {
+  module: string
+  moduleName: string
+  step: string
+  label: string
+  /** Where to find the step once it is put off, in the module's words. */
+  later?: string
+  /** A step with a new version is waiting again. */
+  version: number
+  state: ModuleStepState
+}
+
+export interface ModuleStepList {
+  steps: ModuleStep[]
 }
 
 /** item: one picture or video. photos: a set of them under a title. */
@@ -6433,11 +7012,20 @@ export interface SharedPlayback {
   message?: string
 }
 
+export interface EpisodeLayoutChoice {
+  layout: EpisodeLayout
+}
+
+export interface ShowEpisodeLayout {
+  own?: EpisodeLayout
+  serverDefault: EpisodeLayout
+}
+
 /** What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed. */
 export type ModuleRisk = 'unfinished' | 'broken' | 'failed' | 'older' | 'server' | 'key' | (string & {})
 
 /** Why a version can't be installed here at all. */
-export type ModuleRefusal = 'no-build' | 'newer-server' | 'older-server' | 'withdrawn' | 'fork' | (string & {})
+export type ModuleRefusal = 'no-build' | 'newer-server' | 'older-server' | 'withdrawn' | (string & {})
 
 export type ModuleReleaseStatus = 'stable' | 'beta' | 'experimental' | 'incomplete' | (string & {})
 
@@ -6938,21 +7526,11 @@ export interface Task {
   library?: TaskLibrary
   /** Only administrators see it. */
   adminOnly: boolean
-  /** Whether this account can pause it, or let it go on. */
-  canPause: boolean
-  /** Whether it ended unfinished and this account can have it done again. */
-  canRetry: boolean
 }
 
 export interface TaskLibrary {
   id: string
   name: string
-}
-
-export interface TaskHistory {
-  tasks: Task[]
-  /** Whether there are older ones: ask again with before. */
-  more: boolean
 }
 
 export interface TaskList {
@@ -6977,6 +7555,12 @@ export interface ModuleJob {
 
 export interface ModuleJobList {
   jobs: ModuleJob[]
+}
+
+export interface TaskHistory {
+  tasks: Task[]
+  /** Whether there are older ones: ask again with before. */
+  more: boolean
 }
 
 export interface TranscodeManagerMapping {
@@ -7397,6 +7981,30 @@ export const LIMITS = {
   SaveRequest: {
     note: { maxLength: 500 },
   },
+  ScreenSave: {
+    note: { maxLength: 200 },
+    revision: { maxLength: 64 },
+  },
+  ScreenDiff: {
+    from: { minimum: 0 },
+    to: { minimum: 0 },
+  },
+  ScreenBundle: {
+    pages: { maxItems: 200 },
+    revision: { maxLength: 64 },
+  },
+  ScreenCheck: {
+    pages: { maxItems: 200 },
+  },
+  PresetApply: {
+    page: { minLength: 1, maxLength: 64 },
+  },
+  Reading: {
+    pages: { minimum: 0 },
+  },
+  ReaderHit: {
+    chapter: { minimum: 0 },
+  },
   Progress: {
     positionMs: { minimum: 0 },
   },
@@ -7405,9 +8013,6 @@ export const LIMITS = {
   },
   LinkInput: {
     label: { maxLength: 80 },
-  },
-  LyricLine: {
-    startMs: { minimum: 0 },
   },
   Library: {
     titles: { minimum: 0 },
@@ -7505,6 +8110,21 @@ export const LIMITS = {
   LogoDrawing: {
     cut: { minimum: 0, maximum: 255 },
   },
+  LookChoice: {
+    look: { minLength: 1, maxLength: 60 },
+    theme: { minLength: 1, maxLength: 60 },
+  },
+  LookPolicy: {
+    allowed: { maxItems: 64 },
+  },
+  LyricsChoice: {
+    text: { maxLength: 262144 },
+    provider: { maxLength: 20 },
+    id: { maxLength: 4096 },
+  },
+  LyricsSearch: {
+    q: { maxLength: 300 },
+  },
   MyLimitsChange: {
     maxAge: { minimum: -1, maximum: 21 },
     parentsPin: { minLength: 4, maxLength: 12 },
@@ -7531,6 +8151,9 @@ export const LIMITS = {
     maxKbps: { minimum: 200, maximum: 400000 },
     audioKbps: { minimum: 96, maximum: 384 },
     audioChannels: { minimum: 2, maximum: 6 },
+  },
+  InterfaceChange: {
+    updateLater: { maxLength: 60 },
   },
   FieldValue: {
     name: { maxLength: 60 },
@@ -7794,6 +8417,36 @@ export const LIMITS = {
   ResetAsk: {
     confirm: { maxLength: 20 },
   },
+  ViewFilter: {
+    genre: { maxLength: 100 },
+    decade: { maxLength: 4 },
+    year: { maxLength: 4 },
+    content: { maxLength: 100 },
+    resolution: { maxLength: 100 },
+    watched: { maxLength: 3 },
+    studio: { maxLength: 100 },
+    network: { maxLength: 100 },
+    tag: { maxLength: 100 },
+    audio: { maxLength: 100 },
+    subtitle: { maxLength: 100 },
+    audioFormat: { maxLength: 100 },
+    edition: { maxLength: 100 },
+    series: { maxLength: 100 },
+    kind: { maxLength: 100 },
+    service: { maxLength: 100 },
+    reading: { maxLength: 8 },
+    format: { maxLength: 4 },
+    minRating: { maxLength: 2 },
+    sort: { maxLength: 20 },
+    desc: { maxLength: 1 },
+  },
+  SavedViewInput: {
+    name: { minLength: 1, maxLength: 60 },
+  },
+  SavedViewChange: {
+    name: { minLength: 1, maxLength: 60 },
+    position: { minimum: 0, maximum: 1000 },
+  },
   UploadMade: {
     upload: { minLength: 1, maxLength: 100 },
   },
@@ -7812,10 +8465,6 @@ export const LIMITS = {
     artist: { minLength: 1, maxLength: 300 },
     name: { minLength: 1, maxLength: 300 },
     q: { minLength: 1, maxLength: 300 },
-    tab: { minLength: 1, maxLength: 100 },
-  },
-  LookChoice: {
-    look: { minLength: 1, maxLength: 60 },
   },
   ScreenRequest: {
     platform: { minLength: 1, maxLength: 40 },
@@ -7832,9 +8481,17 @@ export const LIMITS = {
   PortChange: {
     port: { minimum: 1, maximum: 65535 },
   },
+  MetadataSettingsChange: {
+    agents: { maxItems: 20 },
+  },
+  MetadataAgentTry: {
+    title: { minLength: 1, maxLength: 300 },
+    year: { minimum: 1800, maximum: 3000 },
+  },
   Settings: {
     ratingCountry: { minLength: 2, maxLength: 2 },
     offlineCacheGb: { minimum: 1, maximum: 100000 },
+    karaokeCacheMb: { minimum: 100, maximum: 1000000 },
   },
   SettingsChange: {
     serverName: { minLength: 1, maxLength: 80 },
@@ -7847,10 +8504,10 @@ export const LIMITS = {
     tvdbKey: { maxLength: 512 },
     tvdbPin: { maxLength: 512 },
     guideKey: { maxLength: 512 },
+    karaokeCacheMb: { minimum: 100, maximum: 1000000 },
     hwEncoders: { maxLength: 700 },
-    uiLanguage: { maxLength: 5 },
-    ownerNotice: { maxLength: 4000 },
-    ownerContact: { maxLength: 300 },
+    lyricsMirror: { maxLength: 2048 },
+    lyricsMusixmatchKey: { maxLength: 512 },
   },
   PlaybackSettings: {
     maxHeight: { minimum: 0, maximum: 4320 },
@@ -7863,9 +8520,6 @@ export const LIMITS = {
     videoArgs: { maxLength: 2000 },
     outputArgs: { maxLength: 2000 },
     gpuPathsOff: { maxItems: 5 },
-    maxSpeedPercent: { minimum: 100, maximum: 1600 },
-    audioLanguage: { maxLength: 35 },
-    subtitleLanguage: { maxLength: 35 },
   },
   PlaybackSettingsChange: {
     maxHeight: { minimum: 0, maximum: 4320 },
@@ -7878,9 +8532,6 @@ export const LIMITS = {
     videoArgs: { maxLength: 2000 },
     outputArgs: { maxLength: 2000 },
     gpuPathsOff: { maxItems: 5 },
-    maxSpeedPercent: { minimum: 100, maximum: 1600 },
-    audioLanguage: { maxLength: 35 },
-    subtitleLanguage: { maxLength: 35 },
   },
   NameColour: {
     token: { minLength: 1, maxLength: 25 },
@@ -7894,6 +8545,9 @@ export const LIMITS = {
   },
   NameMark: {
     text: { maxLength: 8 },
+  },
+  FirstRunSave: {
+    done: { maxItems: 12 },
   },
   NewShare: {
     itemIds: { minItems: 1, maxItems: 2000 },
@@ -8274,6 +8928,11 @@ export interface GetDiagnoserReportTextQuery {
   download?: boolean
 }
 
+/** What `publishScreenDraft` can be asked. */
+export interface PublishScreenDraftQuery {
+  overwrite?: boolean
+}
+
 /** What `listFolder` can be asked. */
 export interface ListFolderQuery {
   /** An absolute path on the server's computer. Left out, it lists only the places to start from. */
@@ -8307,17 +8966,20 @@ export interface GetItemMotionQuery {
   sig: string
 }
 
-/** What `searchItems` can be asked. */
-export interface SearchItemsQuery {
+/** What `getReaderChapter` can be asked. */
+export interface GetReaderChapterQuery {
+  path: string
+}
+
+/** What `searchReader` can be asked. */
+export interface SearchReaderQuery {
   q: string
-  /** Only this library. */
-  library?: string
-  /** Only this kind. */
-  kind?: ItemKind
-  /** 50 when left out. */
-  limit?: number
-  /** The last page's nextCursor. */
-  cursor?: string
+}
+
+/** What `getKaraokeStatus` can be asked. */
+export interface GetKaraokeStatusQuery {
+  /** Look for a separator again first. */
+  look?: boolean
 }
 
 /** What `listConversionItems` can be asked. */
@@ -8469,12 +9131,6 @@ export interface GetWittyinfoFileQuery {
   name: string
 }
 
-/** What `uploadToLibrary` can be asked. */
-export interface UploadToLibraryQuery {
-  /** What the file is called, with its ending. */
-  name: string
-}
-
 /** What `getLibraryHealth` can be asked. */
 export interface GetLibraryHealthQuery {
   /** Only this library. */
@@ -8522,6 +9178,85 @@ export interface GetLogoImageQuery {
 export interface ListLogoCandidatesQuery {
   /** Other words to search by than the name. */
   q?: string
+}
+
+/** What `resetLook` can be asked. */
+export interface ResetLookQuery {
+  for: PersonalFor
+  formFactor?: FormFactor
+}
+
+/** What `addTheme` can be asked. */
+export interface AddThemeQuery {
+  for: PersonalFor
+  /** The file's name, used as the ID when theme.json has none. */
+  name?: string
+}
+
+/** What `getThemeFile` can be asked. */
+export interface GetThemeFileQuery {
+  /** Its name in the package, such as fonts/body.woff2. */
+  name: string
+}
+
+/** What `getTheme` can be asked. */
+export interface GetThemeQuery {
+  formFactor?: FormFactor
+}
+
+/** What `getColours` can be asked. */
+export interface GetColoursQuery {
+  for: PersonalFor
+  /** A module's ID; left out, the whole theme. */
+  module?: string
+}
+
+/** What `setColours` can be asked. */
+export interface SetColoursQuery {
+  for: PersonalFor
+  module?: string
+}
+
+/** What `resetColours` can be asked. */
+export interface ResetColoursQuery {
+  for: PersonalFor
+  module?: string
+}
+
+/** What `getPlacements` can be asked. */
+export interface GetPlacementsQuery {
+  formFactor: FormFactor
+}
+
+/** What `savePlacements` can be asked. */
+export interface SavePlacementsQuery {
+  for: PersonalFor
+  formFactor?: FormFactor
+  look?: string
+}
+
+/** What `resetPlacements` can be asked. */
+export interface ResetPlacementsQuery {
+  for: PersonalFor
+  formFactor?: FormFactor
+  look?: string
+}
+
+/** What `previewLook` can be asked. */
+export interface PreviewLookQuery {
+  look: string
+  theme?: string
+  formFactor?: FormFactor
+  width?: number
+  height?: number
+}
+
+/** What `getLyrics` can be asked. */
+export interface GetLyricsQuery {
+  /** Look them up online if nothing is here yet. */
+  fetch?: boolean
+  /** With fetch: ask online again, even if it was asked before. */
+  again?: boolean
 }
 
 /** What `listTitleArtwork` can be asked. */
@@ -8670,31 +9405,66 @@ export interface AdvanceQueueQuery {
 /** What `getPagePersonal` can be asked. */
 export interface GetPagePersonalQuery {
   for: PersonalFor
+  formFactor?: FormFactor
 }
 
 /** What `savePagePersonal` can be asked. */
 export interface SavePagePersonalQuery {
   for: PersonalFor
+  formFactor?: FormFactor
 }
 
 /** What `resetPagePersonal` can be asked. */
 export interface ResetPagePersonalQuery {
   for: PersonalFor
+  formFactor?: FormFactor
 }
 
 /** What `getMenuPersonal` can be asked. */
 export interface GetMenuPersonalQuery {
   for: PersonalFor
+  formFactor?: FormFactor
 }
 
 /** What `saveMenuPersonal` can be asked. */
 export interface SaveMenuPersonalQuery {
   for: PersonalFor
+  formFactor?: FormFactor
 }
 
 /** What `resetMenuPersonal` can be asked. */
 export interface ResetMenuPersonalQuery {
   for: PersonalFor
+  formFactor?: FormFactor
+}
+
+/** What `getSectionItems` can be asked. */
+export interface GetSectionItemsQuery {
+  cursor?: number
+  season?: string
+  item?: string
+  show?: string
+  library?: string
+  collection?: string
+  person?: string
+  album?: string
+  artist?: string
+  name?: string
+  q?: string
+  /** The rest of the page's address, as an address writes it: sort=added&genre=Drama. */
+  query?: string
+  platform?: string
+  formFactor?: FormFactor
+  width?: number
+  height?: number
+  scalePercent?: number
+  locale?: string
+}
+
+/** What `getTopShelf` can be asked. */
+export interface GetTopShelfQuery {
+  /** hd or 4k. */
+  deviceClass?: string
 }
 
 /** What `getPicture` can be asked. */
@@ -8710,12 +9480,6 @@ export interface GetPictureQuery {
 /** What `uploadForCommand` can be asked. */
 export interface UploadForCommandQuery {
   action: string
-}
-
-/** What `getServerLogo` can be asked. */
-export interface GetServerLogoQuery {
-  /** Which picture. ServerInfo's mark carries it. */
-  v?: string
 }
 
 /** What `listShares` can be asked. */
@@ -9319,6 +10083,85 @@ export const getDiagnoserReportTextPath = (jobId: string, query?: GetDiagnoserRe
 /** A check's report as plain text, to read or paste. Never kept by a cache. */
 export const getDiagnoserReportText = (http: Http, jobId: string, query?: GetDiagnoserReportTextQuery, options?: Options): Promise<Response> => http.raw('GET', getDiagnoserReportTextPath(jobId, query), undefined, options)
 
+/** Every page there is, built-in ones included, and the menu, with where each comes from and which versions are in use. */
+export const listStoredScreens = (http: Http, options?: Options): Promise<StoredScreenList> => http.json('GET', '/admin/screens', undefined, options)
+
+/** A page (or, as menu, the main menu) as an editor opens it - the version in use, the draft and the built-in one. */
+export const getStoredScreen = (http: Http, pageId: string, options?: Options): Promise<StoredScreen> => http.json('GET', `/admin/screens/${segment(pageId)}`, undefined, options)
+
+/** Save a whole page (WittyScreens' Page) or, as menu, the main menu (its Navigation), as the draft or for everyone. */
+export const saveStoredScreen = (http: Http, pageId: string, body: ScreenSave, options?: Options): Promise<SavedVersion> => http.json('PUT', `/admin/screens/${segment(pageId)}`, body, options)
+
+/** Show everyone the built-in page (or menu) again. Its history and draft stay. */
+export const resetStoredScreen = (http: Http, pageId: string, options?: Options): Promise<void> => http.none('DELETE', `/admin/screens/${segment(pageId)}`, undefined, options)
+
+/** Show everyone the draft. 404 when there is none. */
+export const publishScreenDraft = (http: Http, pageId: string, query?: PublishScreenDraftQuery, options?: Options): Promise<SavedVersion> => http.json('POST', `/admin/screens/${segment(pageId)}/publish${search(query)}`, undefined, options)
+
+/** Throw the draft away. It stays in the history. */
+export const dropScreenDraft = (http: Http, pageId: string, options?: Options): Promise<void> => http.none('DELETE', `/admin/screens/${segment(pageId)}/draft`, undefined, options)
+
+/** The draft (else the version in use) rendered for this administrator on this device, as a page or the menu would be. */
+export const previewScreenDraft = (http: Http, pageId: string, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', `/admin/screens/${segment(pageId)}/preview`, body, options)
+
+/** What changes between two versions of a page, as each renders for this administrator on this device. */
+export const diffScreen = (http: Http, pageId: string, body: ScreenDiff, options?: Options): Promise<Response> => http.raw('POST', `/admin/screens/${segment(pageId)}/diff`, body, options)
+
+/** The history of a page, newest first. The newest 50 are kept, and always the ones in use. */
+export const listScreenVersions = (http: Http, pageId: string, options?: Options): Promise<ScreenVersionList> => http.json('GET', `/admin/screens/${segment(pageId)}/versions`, undefined, options)
+
+/**
+ * One version of a page, as it was saved.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getScreenVersionPath = (pageId: string, version: string): string => `/admin/screens/${segment(pageId)}/versions/${segment(version)}`
+
+/** One version of a page, as it was saved. */
+export const getScreenVersion = (http: Http, pageId: string, version: string, options?: Options): Promise<Response> => http.raw('GET', getScreenVersionPath(pageId, version), undefined, options)
+
+/** Show everyone an earlier version again, saved as a new version that copies it. */
+export const rollBackScreen = (http: Http, pageId: string, version: string, options?: Options): Promise<SavedVersion> => http.json('POST', `/admin/screens/${segment(pageId)}/versions/${segment(version)}/rollback`, undefined, options)
+
+/**
+ * Every page and the menu in use that administrators saved, as one document, {sdui, pages, menu}.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const exportScreensPath = (): string => '/admin/screen-bundle'
+
+/** Every page and the menu in use that administrators saved, as one document, {sdui, pages, menu}. */
+export const exportScreens = (http: Http, options?: Options): Promise<Response> => http.raw('GET', exportScreensPath(), undefined, options)
+
+/** Import an export. Every page and the menu is checked before any is kept; all are kept as drafts, or published. */
+export const importScreens = (http: Http, body: ScreenBundle, options?: Options): Promise<ImportedScreens> => http.json('POST', '/admin/screen-bundle', body, options)
+
+/** Check pages and a menu without keeping anything. The menu may name the pages sent with it. */
+export const checkScreens = (http: Http, body: ScreenCheck, options?: Options): Promise<ScreenFindings> => http.json('POST', '/admin/screen-check', body, options)
+
+/**
+ * WittyScreens' catalogue - components, sources, their properties and allowed values, page kinds and lists - for editors.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getScreenCataloguePath = (): string => '/admin/screen-catalogue'
+
+/** WittyScreens' catalogue - components, sources, their properties and allowed values, page kinds and lists - for editors. */
+export const getScreenCatalogue = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getScreenCataloguePath(), undefined, options)
+
+/**
+ * The ready-made pages and sections the editor offers, as the catalogue's presets.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const listScreenPresetsPath = (): string => '/admin/screen-presets'
+
+/** The ready-made pages and sections the editor offers, as the catalogue's presets. */
+export const listScreenPresets = (http: Http, options?: Options): Promise<Response> => http.raw('GET', listScreenPresetsPath(), undefined, options)
+
+/** Apply a preset to a page - a page preset replaces it, a section preset is added at its end - as the draft or published. */
+export const applyScreenPreset = (http: Http, presetId: string, body: PresetApply, options?: Options): Promise<SavedVersion> => http.json('POST', `/admin/screen-presets/${segment(presetId)}/apply`, body, options)
+
 /** The folders and files in a folder of the server's computer, to pick a library's folders or a disc from. */
 export const listFolder = (http: Http, query?: ListFolderQuery, options?: Options): Promise<FolderListing> => http.json('GET', `/fs${search(query)}`, undefined, options)
 
@@ -9350,40 +10193,68 @@ export const getProgress = (http: Http, itemId: string, options?: Options): Prom
 /** Keep where this account got to. Send it every 10 seconds and when stopping. */
 export const saveProgress = (http: Http, itemId: string, body: ProgressInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/progress`, body, options)
 
+/** What a reader needs to open a book or a comic. */
+export const getReader = (http: Http, itemId: string, options?: Options): Promise<Reading> => http.json('GET', `/items/${segment(itemId)}/reader`, undefined, options)
+
 /**
- * The sound of a song, as the file holds it, for a player that asks for pieces.
+ * One page of a comic, as a picture.
  *
  * This only makes the address, without the base, for the app to open with its own reader.
  */
-export const streamItemAudioPath = (itemId: string): string => `/items/${segment(itemId)}/stream`
+export const getReaderPagePath = (itemId: string, n: string): string => `/items/${segment(itemId)}/reader/pages/${segment(n)}`
 
-/** The sound of a song, as the file holds it, for a player that asks for pieces. */
-export const streamItemAudio = (http: Http, itemId: string, options?: Options): Promise<Response> => http.raw('GET', streamItemAudioPath(itemId), undefined, options)
-
-/** Attach a title to another, as an extra of it or as another copy (a version), so lists show only the other one. */
-export const attachItem = (http: Http, itemId: string, body: LinkInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/link`, body, options)
-
-/** Make an attached title a title of its own again. */
-export const detachItem = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/link`, undefined, options)
-
-/** Mark a title watched by hand. For a show, a season, an artist or an album, every title in it. */
-export const setWatched = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('POST', `/items/${segment(itemId)}/watched`, undefined, options)
-
-/** Mark a title not watched. For a show, a season, an artist or an album, every title in it. */
-export const clearWatched = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/watched`, undefined, options)
-
-/** Find titles by words from their name or their people, while typing. The last word may be a start. */
-export const searchItems = (http: Http, query: SearchItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/search${search(query)}`, undefined, options)
+/** One page of a comic, as a picture. */
+export const getReaderPage = (http: Http, itemId: string, n: string, options?: Options): Promise<Response> => http.raw('GET', getReaderPagePath(itemId, n), undefined, options)
 
 /**
- * The file of a film, an episode, a video, a book or a comic itself. Range requests are answered.
+ * A chapter of a book, or a picture or font the chapter names.
  *
  * This only makes the address, without the base, for the app to open with its own reader.
  */
-export const getItemFilePath = (itemId: string): string => `/items/${segment(itemId)}/file`
+export const getReaderChapterPath = (itemId: string, query: GetReaderChapterQuery): string => `/items/${segment(itemId)}/reader/chapter${search(query)}`
 
-/** The file of a film, an episode, a video, a book or a comic itself. Range requests are answered. */
-export const getItemFile = (http: Http, itemId: string, options?: Options): Promise<Response> => http.raw('GET', getItemFilePath(itemId), undefined, options)
+/** A chapter of a book, or a picture or font the chapter names. */
+export const getReaderChapter = (http: Http, itemId: string, query: GetReaderChapterQuery, options?: Options): Promise<Response> => http.raw('GET', getReaderChapterPath(itemId, query), undefined, options)
+
+/** Find words in a book. */
+export const searchReader = (http: Http, itemId: string, query: SearchReaderQuery, options?: Options): Promise<ReaderHits> => http.json('GET', `/items/${segment(itemId)}/reader/search${search(query)}`, undefined, options)
+
+/** A song's karaoke: what there is to play, or why there is nothing. */
+export const getKaraoke = (http: Http, itemId: string, options?: Options): Promise<KaraokeState> => http.json('GET', `/items/${segment(itemId)}/karaoke`, undefined, options)
+
+/** Start making what a song is missing, and say how it is now. */
+export const prepareKaraoke = (http: Http, itemId: string, body: KaraokePrepare, options?: Options): Promise<KaraokeState> => http.json('POST', `/items/${segment(itemId)}/karaoke`, body, options)
+
+/** The separated parts a song has. */
+export const listStems = (http: Http, itemId: string, options?: Options): Promise<StemList> => http.json('GET', `/items/${segment(itemId)}/stems`, undefined, options)
+
+/**
+ * One part of a song, whole or the piece asked for.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const playStemPath = (itemId: string, stem: string): string => `/items/${segment(itemId)}/stems/${segment(stem)}`
+
+/** One part of a song, whole or the piece asked for. */
+export const playStem = (http: Http, itemId: string, stem: string, options?: Options): Promise<Response> => http.raw('GET', playStemPath(itemId, stem), undefined, options)
+
+/** Upload a part of a song. */
+export const uploadStem = (http: Http, itemId: string, stem: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', options?: Options): Promise<Stem> => http.upload('PUT', `/items/${segment(itemId)}/stems/${segment(stem)}`, body, contentType, options).then(async (r) => (await r.json()) as Stem)
+
+/** Remove an uploaded part of a song. */
+export const deleteStem = (http: Http, itemId: string, stem: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/stems/${segment(stem)}`, undefined, options)
+
+/** The separator the server can install, and the one it has. */
+export const getKaraokeSeparator = (http: Http, options?: Options): Promise<KaraokeSeparator> => http.json('GET', '/karaoke/separator', undefined, options)
+
+/** Remove the installed separator, or stop installing it. */
+export const removeKaraokeSeparator = (http: Http, options?: Options): Promise<KaraokeSeparator> => http.json('DELETE', '/karaoke/separator', undefined, options)
+
+/** Install Demucs into the server's own folder. */
+export const installKaraokeSeparator = (http: Http, body: KaraokeInstall, options?: Options): Promise<KaraokeSeparator> => http.json('POST', '/karaoke/separator/install', body, options)
+
+/** Which separator there is, and what the karaoke made takes. */
+export const getKaraokeStatus = (http: Http, query?: GetKaraokeStatusQuery, options?: Options): Promise<KaraokeStatus> => http.json('GET', `/karaoke/status${search(query)}`, undefined, options)
 
 /** The libraries this account may open. */
 export const listLibraries = (http: Http, options?: Options): Promise<LibraryList> => http.json('GET', '/libraries', undefined, options)
@@ -9576,17 +10447,8 @@ export const pauseScan = (http: Http, libraryId: string, options?: Options): Pro
 /** Carry on a paused scan. */
 export const resumeScan = (http: Http, libraryId: string, options?: Options): Promise<ScanStatus> => http.json('POST', `/libraries/${segment(libraryId)}/scan/resume`, undefined, options)
 
-/** Send a picture or video into a photo or short library. The body is the file. */
-export const uploadToLibrary = (http: Http, libraryId: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', query: UploadToLibraryQuery, options?: Options): Promise<UploadedFile> => http.upload('POST', `/libraries/${segment(libraryId)}/uploads${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as UploadedFile)
-
 /** Choose whether NFO files this server did not write are used. */
 export const setLibraryNfo = (http: Http, libraryId: string, body: NfoChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/nfo`, body, options)
-
-/** How a library is read and shown, for the switches of its settings. */
-export const getLibrarySwitches = (http: Http, libraryId: string, options?: Options): Promise<LibrarySwitches> => http.json('GET', `/libraries/${segment(libraryId)}/switches`, undefined, options)
-
-/** Show a library of commercials in the menus, on Home and in searches, or keep it to itself. */
-export const setLibraryMain = (http: Http, libraryId: string, body: MainChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/main`, body, options)
 
 /** Mark a library read-only or writable. */
 export const setLibraryReadOnly = (http: Http, libraryId: string, body: ReadOnlyChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/read-only`, body, options)
@@ -9692,6 +10554,159 @@ export const uploadOwnLogoVariant = (http: Http, logoId: string, variant: string
 /** Back to the drawn version. */
 export const removeOwnLogoVariant = (http: Http, logoId: string, variant: string, options?: Options): Promise<Logo> => http.json('DELETE', `/logos/${segment(logoId)}/own/${segment(variant)}`, undefined, options)
 
+/** The looks there are, and which this person and the server chose for each kind of device. */
+export const listLooks = (http: Http, options?: Options): Promise<LookList> => http.json('GET', '/looks', undefined, options)
+
+/** Choose a look (one of the menu's experiences) and its theme, for me or (an administrator) for everyone. */
+export const chooseLook = (http: Http, body: LookChoice, options?: Options): Promise<void> => http.none('PUT', '/looks/current', body, options)
+
+/** Put the look back, for me or (an administrator) for everyone, on one kind of device or (without formFactor) any. */
+export const resetLook = (http: Http, query: ResetLookQuery, options?: Options): Promise<void> => http.none('DELETE', `/looks/current${search(query)}`, undefined, options)
+
+/**
+ * The looks each kind of device starts with, which may be chosen, what is required of whom, and profiles' own themes.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getLookPolicyPath = (): string => '/admin/look-policy'
+
+/** The looks each kind of device starts with, which may be chosen, what is required of whom, and profiles' own themes. */
+export const getLookPolicy = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getLookPolicyPath(), undefined, options)
+
+/** Replace the look policy. */
+export const setLookPolicy = (http: Http, body: LookPolicy, options?: Options): Promise<void> => http.none('PUT', '/admin/look-policy', body, options)
+
+/**
+ * One look as WittyScreens' Experience.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getLookPath = (lookId: string): string => `/looks/${segment(lookId)}`
+
+/** One look as WittyScreens' Experience. */
+export const getLook = (http: Http, lookId: string, options?: Options): Promise<Response> => http.raw('GET', getLookPath(lookId), undefined, options)
+
+/** The themes this person can choose - built in, for everyone, and their own. */
+export const listThemes = (http: Http, options?: Options): Promise<ThemeList> => http.json('GET', '/themes', undefined, options)
+
+/** Add a theme package, for me or (an administrator) for everyone, in place of the one with its ID. */
+export const addTheme = (http: Http, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/zip', query: AddThemeQuery, options?: Options): Promise<ThemeSummary> => http.upload('POST', `/themes${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as ThemeSummary)
+
+/** Keep a theme made in the theme maker, for me or (an administrator) for everyone. */
+export const makeTheme = (http: Http, body: ThemeMade, options?: Options): Promise<ThemeSummary> => http.json('POST', '/themes/made', body, options)
+
+/**
+ * One theme's colours, shape and type, for an app that isn't a browser.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getThemeTokensPath = (themeId: string): string => `/themes/${segment(themeId)}`
+
+/** One theme's colours, shape and type, for an app that isn't a browser. */
+export const getThemeTokens = (http: Http, themeId: string, options?: Options): Promise<Response> => http.raw('GET', getThemeTokensPath(themeId), undefined, options)
+
+/** Delete a theme of my own or (an administrator) one for everyone. A built-in one can't be (409). */
+export const deleteTheme = (http: Http, themeId: string, options?: Options): Promise<void> => http.none('DELETE', `/themes/${segment(themeId)}`, undefined, options)
+
+/**
+ * One theme's package, as addTheme takes it. A built-in one is a starting point for another.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const downloadThemePath = (themeId: string): string => `/themes/${segment(themeId)}/package`
+
+/** One theme's package, as addTheme takes it. A built-in one is a starting point for another. */
+export const downloadTheme = (http: Http, themeId: string, options?: Options): Promise<Response> => http.raw('GET', downloadThemePath(themeId), undefined, options)
+
+/**
+ * One file of a theme's package, such as a typeface or its background picture.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getThemeFilePath = (themeId: string, query: GetThemeFileQuery): string => `/themes/${segment(themeId)}/file${search(query)}`
+
+/** One file of a theme's package, such as a typeface or its background picture. */
+export const getThemeFile = (http: Http, themeId: string, query: GetThemeFileQuery, options?: Options): Promise<Response> => http.raw('GET', getThemeFilePath(themeId, query), undefined, options)
+
+/**
+ * The theme this person's pages are drawn in, every colour worked out. ETag and 304.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getThemePath = (query?: GetThemeQuery): string => `/theme${search(query)}`
+
+/** The theme this person's pages are drawn in, every colour worked out. ETag and 304. */
+export const getTheme = (http: Http, query?: GetThemeQuery, options?: Options): Promise<Response> => http.raw('GET', getThemePath(query), undefined, options)
+
+/** The colours set over the theme, for me or (an administrator) for everyone, for the whole theme or a module's pages. */
+export const getColours = (http: Http, query: GetColoursQuery, options?: Options): Promise<Colours> => http.json('GET', `/theme/colours${search(query)}`, undefined, options)
+
+/** Set colours over the theme, in place of those set. For everyone takes an administrator. */
+export const setColours = (http: Http, body: Colours, query: SetColoursQuery, options?: Options): Promise<ColoursSet> => http.json('PUT', `/theme/colours${search(query)}`, body, options)
+
+/** Take the colours set over the theme away. */
+export const resetColours = (http: Http, query: ResetColoursQuery, options?: Options): Promise<void> => http.none('DELETE', `/theme/colours${search(query)}`, undefined, options)
+
+/**
+ * Where the frame's regions are on a kind of device, the person's own, and whether they may change them.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getPlacementsPath = (query: GetPlacementsQuery): string => `/placements${search(query)}`
+
+/** Where the frame's regions are on a kind of device, the person's own, and whether they may change them. */
+export const getPlacements = (http: Http, query: GetPlacementsQuery, options?: Options): Promise<Response> => http.raw('GET', getPlacementsPath(query), undefined, options)
+
+/** Place the frame's regions, in place of what was kept. */
+export const savePlacements = (http: Http, body: PlacementsChange, query: SavePlacementsQuery, options?: Options): Promise<void> => http.none('PUT', `/placements${search(query)}`, body, options)
+
+/** Put the frame's regions back where the look (and the administrator) have them. */
+export const resetPlacements = (http: Http, query: ResetPlacementsQuery, options?: Options): Promise<void> => http.none('DELETE', `/placements${search(query)}`, undefined, options)
+
+/**
+ * The server's own logo, for the sign-in page and the menu. 404 when it has none.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getServerLogoPath = (): string => '/server/logo'
+
+/** The server's own logo, for the sign-in page and the menu. 404 when it has none. */
+export const getServerLogo = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getServerLogoPath(), undefined, options)
+
+/** Set the server's logo, sent as it is. PNG, JPEG, WebP or SVG, at most 2 MiB. */
+export const setServerLogo = (http: Http, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/svg+xml', options?: Options): Promise<void> => http.upload('PUT', '/server/logo', body, contentType, options).then(() => undefined)
+
+/** Take the server's logo away. */
+export const removeServerLogo = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/server/logo', undefined, options)
+
+/**
+ * A look drawn on a sample Home and menu with made-up titles, for the setup screen's chooser.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const previewLookPath = (query: PreviewLookQuery): string => `/setup/look-preview${search(query)}`
+
+/** A look drawn on a sample Home and menu with made-up titles, for the setup screen's chooser. */
+export const previewLook = (http: Http, query: PreviewLookQuery, options?: Options): Promise<Response> => http.raw('GET', previewLookPath(query), undefined, options)
+
+/** A song's lyrics, with the caller's timing. */
+export const getLyrics = (http: Http, itemId: string, query?: GetLyricsQuery, options?: Options): Promise<Lyrics> => http.json('GET', `/music/lyrics/${segment(itemId)}${search(query)}`, undefined, options)
+
+/** Correct a song's lyrics for everyone. */
+export const saveLyrics = (http: Http, itemId: string, body: LyricsChoice, options?: Options): Promise<void> => http.none('PUT', `/music/lyrics/${segment(itemId)}`, body, options)
+
+/** Forget a song's correction, the answer found online and the timing learned for it. */
+export const forgetLyrics = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/music/lyrics/${segment(itemId)}`, undefined, options)
+
+/** Move a song's lyrics earlier or later, for yourself or, as an administrator, for everyone. */
+export const setLyricsOffset = (http: Http, itemId: string, body: LyricsOffset, options?: Options): Promise<void> => http.none('PUT', `/music/lyrics/${segment(itemId)}/offset`, body, options)
+
+/** Search the online lyrics sources, for choosing by hand. */
+export const searchLyrics = (http: Http, itemId: string, body: LyricsSearch, options?: Options): Promise<LyricsResults> => http.json('POST', `/music/lyrics/${segment(itemId)}/search`, body, options)
+
+/** Forget every answer found online. Corrections stay. */
+export const clearLyricsCache = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/music/lyrics-cache', undefined, options)
+
 /** Your own limits, so that an app can hide what is off. No title is named. */
 export const getMyLimits = (http: Http, options?: Options): Promise<MyLimits> => http.json('GET', '/me/limits', undefined, options)
 
@@ -9706,6 +10721,12 @@ export const getMyStreaming = (http: Http, options?: Options): Promise<MyStreami
 
 /** Save your streaming quality choices for home and away. */
 export const setMyStreaming = (http: Http, body: StreamingPrefs, options?: Options): Promise<StreamingPrefs> => http.json('PUT', '/me/streaming', body, options)
+
+/** What you chose about how the app looks, the same on every device of yours. */
+export const getMyInterface = (http: Http, options?: Options): Promise<Interface> => http.json('GET', '/me/interface', undefined, options)
+
+/** Change some of those choices. What is left out stays, so two devices never undo each other's change. */
+export const changeMyInterface = (http: Http, body: InterfaceChange, options?: Options): Promise<Interface> => http.json('PATCH', '/me/interface', body, options)
 
 /** Whether the "what's new" notice is hidden for you. */
 export const getMyWhatsNew = (http: Http, options?: Options): Promise<WhatsNewChoice> => http.json('GET', '/me/whatsnew', undefined, options)
@@ -10032,6 +11053,22 @@ export const getSpeedTestPath = (query?: GetSpeedTestQuery): string => `/playbac
 /** Bytes to download, to measure what the connection carries. Send what was measured as measuredKbps. */
 export const getSpeedTest = (http: Http, query?: GetSpeedTestQuery, options?: Options): Promise<Response> => http.raw('GET', getSpeedTestPath(query), undefined, options)
 
+/**
+ * This account's player and music settings, as WittyScreens' Settings, with the default for what is not changed.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getPlayerSettingsPath = (): string => '/me/player-settings'
+
+/** This account's player and music settings, as WittyScreens' Settings, with the default for what is not changed. */
+export const getPlayerSettings = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getPlayerSettingsPath(), undefined, options)
+
+/** Replace this account's player and music settings, checked with the witty-screens crate. A guest keeps none. */
+export const setPlayerSettings = (http: Http, body: PlayerSettingsInput, options?: Options): Promise<void> => http.none('PUT', '/me/player-settings', body, options)
+
+/** Put this account's player and music settings back to the defaults. Sends the event me. */
+export const resetPlayerSettings = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/me/player-settings', undefined, options)
+
 /** Check a metadata provider's key before it is saved. The key is not kept. */
 export const testMetadataKey = (http: Http, body: ProviderKey, options?: Options): Promise<ProviderCheck> => http.json('POST', '/metadata/test', body, options)
 
@@ -10172,6 +11209,18 @@ export const deleteResetCopy = (http: Http, name: string, options?: Options): Pr
 /** Take back a reset that waits for the next start. */
 export const cancelReset = (http: Http, options?: Options): Promise<Cancelled> => http.json('DELETE', '/reset/request', undefined, options)
 
+/** This account's saved views, in its order. Only views of libraries it may open. */
+export const listSavedViews = (http: Http, options?: Options): Promise<SavedViewList> => http.json('GET', '/saved-views', undefined, options)
+
+/** Keep a library filter as a view, after the others. An account keeps at most 100; a guest none. Sends the event me. */
+export const saveView = (http: Http, body: SavedViewInput, options?: Options): Promise<SavedView> => http.json('POST', '/saved-views', body, options)
+
+/** Rename, re-filter, pin or move one of this account's views. What is left out stays. Sends the event me. */
+export const changeSavedView = (http: Http, viewId: string, body: SavedViewChange, options?: Options): Promise<SavedView> => http.json('PATCH', `/saved-views/${segment(viewId)}`, body, options)
+
+/** Delete one of this account's views. Sends the event me. */
+export const deleteSavedView = (http: Http, viewId: string, options?: Options): Promise<void> => http.none('DELETE', `/saved-views/${segment(viewId)}`, undefined, options)
+
 /** A page built for this person and this device, as an SDUI document. The first page is called home. */
 export const renderScreen = (http: Http, screenId: string, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', `/screens/${segment(screenId)}`, body, options)
 
@@ -10211,11 +11260,27 @@ export const saveMenuPersonal = (http: Http, body: PersonalChange, query: SaveMe
 export const resetMenuPersonal = (http: Http, query: ResetMenuPersonalQuery, options?: Options): Promise<void> => http.none('DELETE', `/menu/personal${search(query)}`, undefined, options)
 
 /**
- * Choose a look (one of the menu's experiences), for me or (an administrator) for everyone.
+ * The next items of one section of a page, as WittyScreens' SectionItems. A section's more.url points here.
  *
- * Not built yet.
+ * This only makes the address, without the base, for the app to open with its own reader.
  */
-export const chooseLook = (http: Http, body: LookChoice, options?: Options): Promise<void> => http.none('PUT', '/looks/current', body, options)
+export const getSectionItemsPath = (screenId: string, sectionId: string, query?: GetSectionItemsQuery): string => `/screens/${segment(screenId)}/sections/${segment(sectionId)}/items${search(query)}`
+
+/** The next items of one section of a page, as WittyScreens' SectionItems. A section's more.url points here. */
+export const getSectionItems = (http: Http, screenId: string, sectionId: string, query?: GetSectionItemsQuery, options?: Options): Promise<Response> => http.raw('GET', getSectionItemsPath(screenId, sectionId, query), undefined, options)
+
+/**
+ * What the tvOS Top Shelf shows this person, as WittyScreens' TopShelf. ETag and 304 like a page.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getTopShelfPath = (query?: GetTopShelfQuery): string => `/topshelf${search(query)}`
+
+/** What the tvOS Top Shelf shows this person, as WittyScreens' TopShelf. ETag and 304 like a page. */
+export const getTopShelf = (http: Http, query?: GetTopShelfQuery, options?: Options): Promise<Response> => http.raw('GET', getTopShelfPath(query), undefined, options)
+
+/** A few lines about what is set now, which a television shows in place of an editor it doesn't offer. */
+export const getTvSummary = (http: Http, summaryId: string, options?: Options): Promise<TvSummary> => http.json('GET', `/tv-summaries/${segment(summaryId)}`, undefined, options)
 
 /**
  * A picture, no bigger than asked for.
@@ -10238,22 +11303,6 @@ export const getHealth = (http: Http, options?: Options): Promise<Health> => htt
 
 /** What this server is. The first thing an app asks. */
 export const getServer = (http: Http, options?: Options): Promise<ServerInfo> => http.json('GET', '/server', undefined, options)
-
-/**
- * The owner's own picture beside the server's name. Anyone may ask, as the sign-in screen shows it.
- *
- * This only makes the address, without the base, for the app to open with its own reader.
- */
-export const getServerLogoPath = (query?: GetServerLogoQuery): string => `/server/logo${search(query)}`
-
-/** The owner's own picture beside the server's name. Anyone may ask, as the sign-in screen shows it. */
-export const getServerLogo = (http: Http, query?: GetServerLogoQuery, options?: Options): Promise<Response> => http.raw('GET', getServerLogoPath(query), undefined, options)
-
-/** Show this picture beside the server's name, for everyone. A PNG or JPEG of up to 2 MB. */
-export const uploadServerLogo = (http: Http, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg', options?: Options): Promise<void> => http.upload('PUT', '/server/logo', body, contentType, options).then(() => undefined)
-
-/** Take the owner's own picture away. The app's own is shown again. */
-export const removeServerLogo = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/server/logo', undefined, options)
 
 /** The server proves it holds its key, so an app can check it's the server it pinned before sending a kept sign-in. */
 export const proveIdentity = (http: Http, body: IdentityChallenge, options?: Options): Promise<IdentityProof> => http.json('POST', '/identity', body, options)
@@ -10296,11 +11345,23 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
 
-/** What the owner chose for everyone that an app goes by, for anyone signed in. */
-export const getAppChoices = (http: Http, options?: Options): Promise<AppChoices> => http.json('GET', '/settings/choices', undefined, options)
+/** Ask one custom metadata agent about a title, as it is given here, and change nothing. */
+export const tryMetadataAgent = (http: Http, body: MetadataAgentTry, options?: Options): Promise<MetadataAgentAnswer> => http.json('POST', '/settings/metadata/agents/try', body, options)
 
-/** The age ratings the server knows, and the age each stands for, to explain an age limit with. */
-export const getRatings = (http: Http, options?: Options): Promise<RatingGuide> => http.json('GET', '/ratings', undefined, options)
+/** Where first-run setup is. */
+export const getFirstRun = (http: Http, options?: Options): Promise<FirstRun> => http.json('GET', '/setup', undefined, options)
+
+/** Save the step first-run setup is on, and the steps done. */
+export const saveFirstRun = (http: Http, body: FirstRunSave, options?: Options): Promise<FirstRun> => http.json('PUT', '/setup', body, options)
+
+/** Finish first-run setup. Once finished, asking again changes nothing. */
+export const finishFirstRun = (http: Http, options?: Options): Promise<FirstRun> => http.json('POST', '/setup/finish', undefined, options)
+
+/** The setup steps the installed modules declare, and what became of each. */
+export const listModuleSteps = (http: Http, options?: Options): Promise<ModuleStepList> => http.json('GET', '/setup/module-steps', undefined, options)
+
+/** Put a module's setup step off, or record it as done. 404 for a step no installed module declares. */
+export const setModuleStep = (http: Http, moduleId: string, stepId: string, body: ModuleStepChange, options?: Options): Promise<void> => http.none('PUT', `/setup/module-steps/${segment(moduleId)}/${segment(stepId)}`, body, options)
 
 /** The share links this account has made, newest first. */
 export const listShares = (http: Http, query?: ListSharesQuery, options?: Options): Promise<ShareList> => http.json('GET', `/shares${search(query)}`, undefined, options)
@@ -10366,6 +11427,15 @@ export const getSharedSegmentPath = (secret: string, itemId: string, segment_: s
 
 /** One piece of a shared video the server converts. */
 export const getSharedSegment = (http: Http, secret: string, itemId: string, segment_: string, options?: Options): Promise<Response> => http.raw('GET', getSharedSegmentPath(secret, itemId, segment_), undefined, options)
+
+/** How one show's episodes are listed, and the server's usual way. */
+export const getShowEpisodeLayout = (http: Http, showId: string, options?: Options): Promise<ShowEpisodeLayout> => http.json('GET', `/shows/${segment(showId)}/episode-layout`, undefined, options)
+
+/** Choose how one show's episodes are listed. A profile's own view of the page still comes first. Sends the event server. */
+export const setShowEpisodeLayout = (http: Http, showId: string, body: EpisodeLayoutChoice, options?: Options): Promise<void> => http.none('PUT', `/shows/${segment(showId)}/episode-layout`, body, options)
+
+/** Leave one show's layout to the server's setting again. Sends the event server. */
+export const resetShowEpisodeLayout = (http: Http, showId: string, options?: Options): Promise<void> => http.none('DELETE', `/shows/${segment(showId)}/episode-layout`, undefined, options)
 
 /** What every store in use offers, as they said last, and how the installed modules are looked after. Nothing is asked of a store. */
 export const getStore = (http: Http, options?: Options): Promise<StoreOverview> => http.json('GET', '/store', undefined, options)

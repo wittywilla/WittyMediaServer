@@ -89,28 +89,6 @@ components:
       type: string
       description: 'A kind of library an agent answers for.'
       enum: [movies, discs, videos]
-    MetadataAgent:
-      type: object
-      description: 'A web service of the owner''s own that titles are looked up in.'
-      required: [id, name, url, kinds, enabled]
-      properties:
-        id: { type: string, description: 'Its short id.' }
-        name: { type: string, description: 'Its name, for people.' }
-        url: { type: string, description: 'Its address, with {title}, {year} and {type} where those go.' }
-        headerName: { type: string, description: 'The name of the header its key is sent in, when it has one. The key itself is never shown.' }
-        kinds: { type: array, items: { $ref: '#/components/schemas/AgentKind' } }
-        enabled: { type: boolean }
-    MetadataAgentInput:
-      type: object
-      additionalProperties: false
-      required: [id, name, url, kinds, enabled]
-      properties:
-        id: { type: string, minLength: 1, maxLength: 40, description: 'Lower case letters, digits and dashes.' }
-        name: { type: string, minLength: 1, maxLength: 60 }
-        url: { type: string, minLength: 1, maxLength: 2000, description: 'http:// or https://, with {title} where the title goes. {year} and {type} may be there too. It may be on the home network.' }
-        header: { type: string, format: password, maxLength: 1000, description: 'A header such as "X-Key: value", or empty for none. Left out, the one that is kept for this id stays, as long as the address is on the same server.' }
-        kinds: { type: array, minItems: 1, maxItems: 3, items: { $ref: '#/components/schemas/AgentKind' } }
-        enabled: { type: boolean }
     MetadataAgentTry:
       type: object
       additionalProperties: false
@@ -325,3 +303,7 @@ components:
       properties:
         kind: { $ref: '#/components/schemas/NameMarkKind' }
         text: { type: string, maxLength: 8, description: 'For text: one or two characters.' }
+    EpisodeLayout:
+      type: string
+      description: 'How a show''s episodes are listed: cards with a picture and a synopsis, or a compact list. An administrator may choose otherwise for one show, and a profile''s own view of the page comes first.'
+      enum: [cards, list]

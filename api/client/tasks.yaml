@@ -232,3 +232,9 @@ components:
       required: [jobs]
       properties:
         jobs: { type: array, items: { $ref: '#/components/schemas/ModuleJob' } }
+    TaskHistory:
+      type: object
+      required: [tasks, more]
+      properties:
+        tasks: { type: array, items: { $ref: '#/components/schemas/Task' } }
+        more: { type: boolean, description: 'Whether there are older ones: ask again with before.' }

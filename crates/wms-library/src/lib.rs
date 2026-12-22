@@ -20,6 +20,7 @@ mod credits;
 mod describe;
 mod events;
 mod for_modules;
+mod module_describe;
 mod facets;
 mod items;
 mod links;
@@ -72,6 +73,7 @@ pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
 pub use events::{ItemChange, LibraryEvent};
 pub use facets::{Facet, Facets, ShelfCard, Shelves};
+pub use module_describe::{Description, ToDescribe};
 pub use for_modules::{Asked, Edit, Entry, Told, Watched};
 pub use items::{Item, ItemKind, Page, Query, Size, Sort};
 pub use items::{ItemFile, ItemPicture, ItemSource};

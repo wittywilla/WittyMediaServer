@@ -51,6 +51,52 @@ def png(shade):
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 
 
+def rar(path, files):
+    """A RAR that keeps its files as they are: the marker, the archive's header, one for each file, the end."""
+    def block(kind, flags, rest):
+        body = struct.pack("<BHH", kind, flags, 7 + len(rest)) + rest
+        return struct.pack("<H", zlib.crc32(body) & 0xFFFF) + body
+
+    out = b"Rar!\x1a\x07\x00" + block(0x73, 0, bytes(6))
+    for name, data in files:
+        head = struct.pack("<IIBIIBBHI", len(data), len(data), 3, zlib.crc32(data), 0x58210000, 29, 0x30,
+                           len(name), 0o100644)
+        out += block(0x74, 0x8000, head + name.encode()) + data
+    path.write_bytes(out + block(0x7B, 0x4000, b""))
+
+
+def pdf(path):
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+               b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>"]
+    out, at = b"%PDF-1.4\n", []
+    for n, body in enumerate(objects, 1):
+        at.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (n, body)
+    table = len(out)
+    out += b"xref\n0 4\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % a for a in at)
+    path.write_bytes(out + b"trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % table
+                     + b"% " + b"made up " * 400)
+
+
+def djvu(path):
+    """One page of chequers, made with DjVuLibre's own encoder."""
+    if not shutil.which("cjb2"):
+        return False
+    picture = path.with_suffix(".pbm")
+    picture.write_bytes(b"P4\n320 480\n" + b"".join((b"\xff\x00" if y // 8 % 2 else b"\x00\xff") * 20 for y in range(480)))
+    subprocess.run(["cjb2", str(picture), str(path)], check=True)
+    picture.unlink()
+    return True
+
+
+def described_comic(path):
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("ComicInfo.xml", "<ComicInfo><Series>Paper Gulls</Series><Number>7</Number><Year>2003</Year>"
+                   "<Writer>Ida Invented</Writer><Manga>YesAndRightToLeft</Manga></ComicInfo>")
+        for n in range(1, 4):
+            z.writestr(f"{n:03}.png", png(40 * n))
+
+
 def epub(path):
     text = "<p>The keeper lit the lantern at dusk and wrote the hour in a ledger.</p>\n" * 40
     chapter = lambda n: (
@@ -61,12 +107,12 @@ def epub(path):
     opf = (
         '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">'
         '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">invented-1</dc:identifier>'
-        "<dc:title>The Lamp Keeper</dc:title><dc:creator>A. Invented</dc:creator><dc:language>en</dc:language></metadata>"
+        "<dc:title>The Lamp Keeper\'s Ledger</dc:title><dc:date>1998-03-02</dc:date><dc:creator>A. Invented</dc:creator><dc:language>en</dc:language></metadata>"
         '<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
         '<item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>'
         '<item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/>'
-        '<item id="p" href="lamp.png" media-type="image/png"/></manifest>'
-        '<spine><itemref idref="c1"/><itemref idref="c2"/></spine></package>'
+        '<item id="p" href="lamp.png" media-type="image/png" properties="cover-image"/></manifest>'
+        '<spine page-progression-direction="rtl"><itemref idref="c1"/><itemref idref="c2"/></spine></package>'
     )
     nav = (
         '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">'
@@ -133,6 +179,40 @@ def free_port():
             port = s.getsockname()[1]
         if port != 9797:
             return port
+
+
+def until(seconds, what):
+    for _ in range(seconds * 2):
+        found = what()
+        if found:
+            return found
+        time.sleep(0.5)
+    return None
+
+
+def described(owner, library):
+    """What modules read inside the files reaches the library, after the scan and in their own time."""
+    def listed(words=""):
+        status, page = owner.json("GET", f"/items?library={library}{words}")
+        return page.get("items", []) if status == 200 else []
+
+    def titled(title):
+        return lambda: next((i for i in listed() if i["title"] == title and (i.get("pictures") or {}).get("poster")), None)
+
+    book = until(90, titled("The Lamp Keeper's Ledger"))
+    if check("epub: its own title and cover in the library", book, listed()):
+        check("epub: its year", book.get("year") == 1998, book)
+        found = [i["id"] for i in listed("&search=Invented") if i["id"] == book["id"]]
+        check("epub: found by its author", found, listed("&search=Invented"))
+        said = owner.json("GET", f"/items/{book['id']}/reader")[1]
+        check("epub: read right to left", said.get("direction") == "rtl", said)
+    comic = until(90, titled("Paper Gulls 7"))
+    if check("comic: its own title and cover in the library", comic, listed()):
+        check("comic: its number and year", (comic.get("index"), comic.get("year")) == (7, 2003), comic)
+        found = [i["id"] for i in listed("&search=Gulls") if i["id"] == comic["id"]]
+        check("comic: found by its series", found, listed("&search=Gulls"))
+        said = owner.json("GET", f"/items/{comic['id']}/reader")[1]
+        check("comic: read right to left", said.get("direction") == "rtl", said)
 
 
 def install(owner, package):
@@ -216,6 +296,10 @@ def main():
         cbz(shelf / "Kite Stories 01.cbz")
         cbt(shelf / "Tidemark.cbt")
         cbz(shelf / "Owl Annual.cbr")  # a ZIP whose name says RAR
+        described_comic(shelf / "Field Notes.cbz")
+        rar(shelf / "Brass Atlas.cbr", [(f"{n:03}.png", png(45 * n)) for n in range(1, 4)])
+        pdf(shelf / "Tide Tables.pdf")
+        has_djvu = djvu(shelf / "Old Almanac.djvu")
         (shelf / "Torn Map.cbz").write_bytes(b"PK\x03\x04" + b"not an archive" * 400)
         if args.split_comic:
             whole = b"".join(p.read_bytes() for p in sorted(pathlib.Path(args.split_comic).glob("book.cb7.0*")))
@@ -255,16 +339,25 @@ def main():
             if not check("a books library", status == 201, (status, library)):
                 return 1
             scan(owner, library["id"])
+            described(owner, library["id"])
             status, page = owner.json("GET", f"/items?library={library['id']}")
             items = page.get("items", [])
             print("items:", [(i["kind"], i["title"]) for i in items], flush=True)
             one = lambda word: next((i for i in items if word in i["title"].lower()), None)
-            book, comic, split = one("lamp"), one("kite"), one("book")
+            book, comic = one("lamp"), one("kite")
+            split = one("book")
             if check("the scan found the epub", book, items):
                 read_epub(owner, book)
             if check("the scan found the cbz", comic, items):
                 read_comic(owner, comic, "cbz")
-            for word, name in [("tidemark", "cbt"), ("owl", "a ZIP named .cbr")]:
+            if check("the scan found the pdf", one("tide tables"), items):
+                status, said = owner.json("GET", f"/items/{one('tide tables')['id']}/reader")
+                check("pdf: /reader", status == 200 and said.get("module") == "wittypdf", (status, said))
+                status, said = owner.json("GET", f"/items/{one('tide tables')['id']}/reader/pages/0")
+                check("pdf: is read from the file", status == 409 and said.get("code") == "WM4016", (status, said))
+            if has_djvu and check("the scan found the djvu", one("almanac"), items):
+                read_comic(owner, one("almanac"), "djvu")
+            for word, name in [("tidemark", "cbt"), ("owl", "a ZIP named .cbr"), ("brass", "rar")]:
                 if check(f"the scan found {name}", one(word), items):
                     read_comic(owner, one(word), name)
             if one("torn"):

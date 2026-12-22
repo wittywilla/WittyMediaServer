@@ -5,16 +5,22 @@
 //! file is.
 
 use crate::{Error, Folders, Modules, Running, asked, rows};
+use axum::{
+    body::{Body, to_bytes},
+    http::{Request, header},
+};
+use serde_json::json;
 use std::{
     sync::{Arc, PoisonError},
     time::Duration,
 };
 use witty_api::{
     Problem,
-    module::{Identified, Identify, ModuleClient},
+    module::{Described, Identified, Identify, ModuleClient},
 };
 use witty_hostkit::{
     process::{Process, State},
+    routes,
 };
 
 /// The module that scans a kind of library.
@@ -163,6 +169,45 @@ impl Modules {
             }
         };
         let late = |_| Unidentified::Silent(Problem::unreachable(format!("{id} took more than {within:?}")));
+        tokio::time::timeout(within, ask).await.map_err(late)?
+    }
+
+    /// Asks the module to say what an item is (`scan.describe`). `None` when the module isn't one that can be asked:
+    /// off, gone, or not describing. `path` is where the item is in its library.
+    ///
+    /// # Errors
+    /// The module didn't answer in time, or answered with something else.
+    pub async fn describe(
+        &self,
+        id: &str,
+        item: &str,
+        library: &str,
+        kind: &str,
+        path: &str,
+        within: Duration,
+    ) -> Result<Option<Described>, Problem> {
+        let Some(m) = self.running(id) else { return Ok(None) };
+        if !m.manifest.extends.scan.as_ref().is_some_and(|s| s.describe) || !m.scans() {
+            return Ok(None);
+        }
+        let Some((process, p)) = m.scanner() else { return Ok(None) };
+        let ask = async {
+            let l = p.acquire().await?;
+            let asked = asked(&self.0, id, &m, None, None, process, within);
+            // `path` is in Module API 7's final shape; a module built before it leaves it unread.
+            let body = json!({"item": item, "library": library, "kind": kind, "path": path});
+            let request = Request::post("/v1/scan/describe")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .map_err(|_| Problem::unreachable(format!("{id} couldn't be asked")))?;
+            let answer = routes::forward(l, &asked, request).await?;
+            let status = answer.status();
+            let body = to_bytes(answer.into_body(), 1 << 20).await.ok().filter(|_| status.is_success());
+            body.and_then(|b| serde_json::from_slice(&b).ok())
+                .map(Some)
+                .ok_or_else(|| Problem::unreachable(format!("{id} couldn't say what item {item} is ({status})")))
+        };
+        let late = |_| Problem::unreachable(format!("{id} took more than {within:?}"));
         tokio::time::timeout(within, ask).await.map_err(late)?
     }
 

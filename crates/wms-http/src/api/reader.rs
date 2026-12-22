@@ -122,6 +122,7 @@ impl App {
             language: None,
             direction: None,
         };
+        out.direction = self.library.reading_direction(book.id).await.map_err(library_problem)?;
         // A reader that takes no book apart, such as one that draws the file itself, says no more than that.
         if !book.reader.takes_apart {
             return Ok(out);

@@ -31,7 +31,8 @@ const PICTURE_RULES: HeaderValue = HeaderValue::from_static("default-src 'none';
 impl StoreApi for App {
     async fn get_store(&self, _: Caller) -> Outcome<StoreOverview> {
         let m = self.running_modules()?;
-        let modules = m.offers().await.map_err(trouble)?.into_iter().map(offer).collect();
+        let shots = m.screenshots().await.map_err(trouble)?;
+        let modules = m.offers().await.map_err(trouble)?.into_iter().map(|o| offer(o, &shots)).collect();
         let installed = m.managed().await.map_err(trouble)?.into_iter().map(managed).collect();
         Ok(StoreOverview { modules, installed, stores: stores(m.stores().await.map_err(trouble)?) }.into())
     }
@@ -192,12 +193,12 @@ impl StoreApi for App {
     }
 
     async fn roll_back_module(&self, caller: Caller, module_id: String) -> Outcome<Module> {
-        Ok(module(self.running_modules()?.go_back(&module_id, &actor(&caller)?).await.map_err(trouble)?).into())
+        Ok(self.related_one(module(self.running_modules()?.go_back(&module_id, &actor(&caller)?).await.map_err(trouble)?)).await?.into())
     }
 
     async fn agree_to_update(&self, caller: Caller, module_id: String, body: UpdateAgreement) -> Outcome<Module> {
         let now = self.running_modules()?.agree(&module_id, body.grants, &actor(&caller)?).await;
-        Ok(module(now.map_err(trouble)?).into())
+        Ok(self.related_one(module(now.map_err(trouble)?)).await?.into())
     }
 
     async fn decline_update(&self, caller: Caller, module_id: String) -> Outcome<()> {
@@ -207,7 +208,7 @@ impl StoreApi for App {
 
     async fn take_back_acceptance(&self, caller: Caller, module_id: String) -> Outcome<Module> {
         caller.viewer()?.confirmed().map_err(problem)?;
-        Ok(module(self.running_modules()?.take_back(&module_id, &actor(&caller)?).await.map_err(trouble)?).into())
+        Ok(self.related_one(module(self.running_modules()?.take_back(&module_id, &actor(&caller)?).await.map_err(trouble)?)).await?.into())
     }
 
     async fn report_module_page(&self, caller: Caller, module_id: String, body: PageFailure) -> Outcome<()> {
@@ -272,7 +273,7 @@ impl StoreApi for App {
     async fn install_upload(&self, caller: Caller, token: String, body: UploadInstall) -> Outcome<Module> {
         let accept = accepted(&caller, body.accept)?;
         let now = self.running_modules()?.install_held(&token, accept, &actor(&caller)?).await;
-        Ok(module(now.map_err(trouble)?).into())
+        Ok(self.related_one(module(now.map_err(trouble)?)).await?.into())
     }
 }
 
@@ -448,7 +449,15 @@ fn warning(w: modules::Warning) -> ModuleWarning {
     ModuleWarning { risk: risk(w.risk), detail: w.words }
 }
 
-fn offer(o: modules::Offer) -> StoreModule {
+fn offer(o: modules::Offer, shots: &std::collections::BTreeMap<(String, String), Vec<modules::Shot>>) -> StoreModule {
+    let shot = |s: &modules::Shot| StoreScreenshot {
+        url: s.url.clone(),
+        width: (s.width > 0).then(|| i64::from(s.width)),
+        height: (s.height > 0).then(|| i64::from(s.height)),
+        caption: s.caption.clone(),
+    };
+    let screenshots =
+        shots.get(&(o.store.clone(), o.id.clone())).map(|all| all.iter().map(shot).collect()).unwrap_or_default();
     let version = |v: modules::Offered| StoreVersion {
         version: v.version,
         shown: v.shown,
@@ -484,6 +493,7 @@ fn offer(o: modules::Offer) -> StoreModule {
         other_maker: o.other_maker,
         versions: o.versions.into_iter().map(version).collect(),
         newest: o.newest.into_iter().map(newest).collect(),
+        screenshots,
     }
 }
 

@@ -43,6 +43,7 @@ mod native;
 mod plays;
 mod reader;
 mod registry;
+mod relations;
 mod routes;
 mod said;
 mod scan;
@@ -66,6 +67,7 @@ pub use manage::{
     StepState, Upload, Wanted, Warning,
 };
 pub use reader::{BookAnswer, BookReader};
+pub use relations::{Related, Shot};
 pub use said::{Talks, Topic};
 pub use stores::{NewStore, OFFICIAL, Preview, Store, fingerprint};
 pub use views::{Address, BOOKS, BookPart, Changed, Pass, Sheet, Use, Views};

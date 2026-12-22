@@ -28,7 +28,7 @@ impl ModulesApi for App {
     async fn list_modules(&self, _: Caller) -> Outcome<ModuleList> {
         let list = self.running_modules()?.list().await.map_err(trouble)?;
         let unprotected = self.running_modules()?.unprotected().await.into_iter().map(Into::into).collect();
-        Ok(ModuleList { modules: list.into_iter().map(module).collect(), unprotected }.into())
+        Ok(ModuleList { modules: self.related(list.into_iter().map(module).collect()).await?, unprotected }.into())
     }
 
     async fn list_views(&self, caller: Caller) -> Outcome<ViewList> {
@@ -109,7 +109,7 @@ impl ModulesApi for App {
     async fn set_module(&self, caller: Caller, module_id: String, body: ModuleChange) -> Outcome<Module> {
         let by = super::store::actor(&caller)?;
         let m = self.running_modules()?.set(&module_id, body.enabled, body.grants, &by).await.map_err(trouble)?;
-        Ok(module(m).into())
+        Ok(self.related_one(module(m)).await?.into())
     }
 }
 
@@ -118,6 +118,24 @@ impl App {
         self.modules.as_ref().ok_or_else(|| {
             Problem::new(StatusCode::SERVICE_UNAVAILABLE, "modules_off", "Modules aren't running on this server")
         })
+    }
+
+    /// The modules with what each is built on, and what is built on it.
+    pub(super) async fn related(&self, mut list: Vec<Module>) -> Result<Vec<Module>, Problem> {
+        let all = self.running_modules()?.related().await.map_err(trouble)?;
+        for m in &mut list {
+            if let Some(r) = all.get(&m.id) {
+                m.built_on.clone_from(&r.built_on);
+                m.used_by.clone_from(&r.used_by);
+            }
+        }
+        Ok(list)
+    }
+
+    /// The same for one.
+    pub(super) async fn related_one(&self, one: Module) -> Result<Module, Problem> {
+        let mut list = self.related(vec![one]).await?;
+        list.pop().ok_or_else(|| Problem::internal(&"a module"))
     }
 
     /// Who is calling a route that isn't in the contract, by the same rules as one that is.
@@ -151,7 +169,8 @@ impl App {
             let modules = self.running_modules()?;
             let file = receive(modules, body).await?;
             let m = modules.install(file.path(), &by).await.map_err(trouble)?;
-            let json = serde_json::to_vec(&module(m)).map_err(|e| Problem::internal(&e))?;
+            let m = self.related_one(module(m)).await?;
+            let json = serde_json::to_vec(&m).map_err(|e| Problem::internal(&e))?;
             Ok::<_, Problem>(([(http::header::CONTENT_TYPE, "application/json")], json))
         };
         answer.await.into_response()
@@ -384,6 +403,8 @@ pub(super) fn module(m: modules::Installed) -> Module {
         grants: m.grants,
         state,
         why,
+        built_on: Vec::new(),
+        used_by: Vec::new(),
     }
 }
 

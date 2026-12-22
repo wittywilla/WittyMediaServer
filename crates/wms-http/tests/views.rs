@@ -279,12 +279,13 @@ async fn a_route_that_asks_for_the_password_hears_only_that_it_was_right() {
         let body = body.collect().await.unwrap().to_bytes();
         (parts.status, String::from_utf8_lossy(&body).into_owned())
     };
-    assert_eq!(call(None, false).await, (StatusCode::OK, "false false true".into()));
-    assert_eq!(call(None, true).await, (StatusCode::OK, "false true true".into()), "from somewhere else");
+    let (status, said) = call(None, false).await;
+    assert!(status == StatusCode::FORBIDDEN && said.contains("WM4062"), "{status} {said}");
     assert_eq!(call(Some(PASSWORD), false).await, (StatusCode::OK, "true false true".into()));
     let (status, said) = call(Some("not the password"), false).await;
     assert!(status == StatusCode::FORBIDDEN && said.contains("WM2011"), "{status} {said}");
-    assert_eq!(call(None, false).await.1, "false false true", "it was for that request alone");
+    assert_eq!(call(Some(PASSWORD), true).await, (StatusCode::OK, "true true true".into()), "from somewhere else");
+    assert_eq!(call(None, false).await.0, StatusCode::FORBIDDEN, "it was for that request alone");
 }
 
 #[tokio::test(flavor = "multi_thread")]

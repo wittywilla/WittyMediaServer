@@ -13,7 +13,7 @@ use witty_api::{
     Problem,
     module::{CommandRequest, ModuleClient, Person, SourceRequest},
 };
-use witty_hostkit::routes::Routes;
+use witty_hostkit::routes::{self, Routes};
 use witty_manifest::{Contribution, Manifest};
 use witty_screens as ws;
 
@@ -186,6 +186,30 @@ fn offers(id: &str, m: &Manifest, commands: &BTreeMap<String, String>, on: &str)
     m.extends.actions.iter().filter(|a| a.on == on).filter_map(offer).collect()
 }
 
+/// The names of a module's screens files.
+fn documents(m: &Running) -> Vec<String> {
+    let mut files = m.manifest.ui.documents.clone();
+    if files.is_empty() && m.dir.join(ws::MODULE_FILE).is_file() {
+        files.push(ws::MODULE_FILE.into());
+    }
+    files
+}
+
+/// Whether a command of a module's runs only with the person's password: its `reauth` in one of these screens files.
+/// When one of them can't be read, every command does.
+fn needs_password<'a>(id: &str, command: &str, files: impl IntoIterator<Item = Option<&'a [u8]>>) -> bool {
+    let op = format!("{id}:{command}");
+    files.into_iter().any(|file| {
+        let Some(doc) = file.and_then(|text| serde_json::from_slice::<Value>(text).ok()) else { return true };
+        let asks = |c: &Value| c["op"] == *op && c.get("reauth").is_some_and(|r| *r != false);
+        match doc.get("commands") {
+            None => !doc.is_object(),
+            Some(Value::Array(all)) => all.iter().any(asks),
+            Some(_) => true,
+        }
+    })
+}
+
 /// A module's screens files as someone with these parental switches off gets them, with each command that names one of
 /// its operations given that operation's address, and the commands by the operation they call.
 pub(crate) fn screens(id: &str, m: &Running, off: &[String]) -> (Vec<ws::ModuleUi>, BTreeMap<String, String>) {
@@ -220,6 +244,14 @@ pub(crate) fn screens(id: &str, m: &Running, off: &[String]) -> (Vec<ws::ModuleU
         })
         .collect();
     (uis, commands)
+}
+
+/// The parameter of a command that holds the person's password, `{password, code?}`. No module gets it.
+pub const CONFIRM: &str = "confirm";
+
+fn asks_password(id: &str, m: &Running, command: &str) -> bool {
+    let read: Vec<_> = documents(m).iter().map(|file| std::fs::read(m.dir.join(file)).ok()).collect();
+    needs_password(id, command, read.iter().map(Option::as_deref))
 }
 
 fn off(id: &str) -> Problem {
@@ -374,6 +406,11 @@ impl Modules {
     ) -> Result<ws::Answer, Problem> {
         let m = self.on(id)?;
         self.may_use(id, &who.person, Want::Command(command))?;
+        // The password that comes with a command isn't checked yet, so none that asks for one runs.
+        routes::confirmed(asks_password(id, &m, command), None)?;
+        // It goes no further than the server either way.
+        let mut body = body.clone();
+        body.params.remove(CONFIRM);
         let main = m.manifest.main().unwrap_or("main").to_owned();
         let p = m.processes.get(&main).ok_or_else(|| off(id))?;
         let l = p.acquire().await?;
@@ -383,7 +420,7 @@ impl Modules {
             asked.context.locale = Some(who.locale.clone());
         }
         let (client, began) = (ModuleClient(l.client(&asked)?.0.within(ROUTE_TIME)), Instant::now());
-        let answer = match client.ui_command(command, body).await {
+        let answer = match client.ui_command(command, &body).await {
             Ok(answer) => answer,
             Err(e) => return Err(explain(p, began, ROUTE_TIME, e).await),
         };

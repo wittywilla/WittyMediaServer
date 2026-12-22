@@ -410,6 +410,8 @@ pub(crate) fn told_library(l: wms_core::Library, items: &BTreeMap<i64, i64>) -> 
         last_scan_at: None,
         item_count: items.get(&l.id).copied().unwrap_or(0),
         scanning: false,
+        // Left out: whether the person asking may add files isn't worked out here.
+        may_add: None,
     }
 }
 

@@ -45,17 +45,14 @@ html.tv-mode .app[data-experience="paper"] .hero .dots { inset-inline-end: var(-
   .app[data-experience="paper"] .detail-hero:not(.bare) + .detail.solo:not(.compact) { margin-block-start: var(--sp-2); }
 }
 
-/* ---- The look's own face (serif). The theme engine writes the theme's --font on <html> inline, which outranks
-   html[data-type] in finish.css, so no look got its face: said here, for the page. Not for the menu: the
-   shared frame places its words by widths measured in the theme's face, and another face cut the server's name short. ---- */
-.app[data-experience="paper"] > .main { --font: "Source Serif 4", "Iowan Old Style", Charter, Georgia, "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", var(--font-intl), serif; font-family: var(--font); }
+/* The look's own face comes from html[data-type] (finish.css): the theme engine no longer outranks it. */
 /* ---- An editorial page: generous room between sections, every section under a rule in the accent (the server's pages
    say so themselves with data-heading="underline"; the app's own pages, a library's shelves and Collections, did not),
    hairlines in place of shadows, square controls. ---- */
 .app[data-experience="paper"] { --section-gap: var(--sp-12); --head-gap: var(--sp-4); }
 @media (max-width: 700px) { .app[data-experience="paper"] { --section-gap: var(--sp-10); } }
 .app[data-experience="paper"] .hub-head:not([data-heading]) { border-block-end: 2px solid var(--accent); padding-block-end: var(--sp-1); }
-.app[data-experience="paper"] :is(.card .poster, .sdui-widget, .detail .poster) { box-shadow: none; border: 1px solid var(--border-strong); }
+.app[data-experience="paper"] .detail .poster { box-shadow: none; border: 1px solid var(--border-strong); }
 .app[data-experience="paper"] :is(.sdui-detail-actions, .sdui-item-actions) .btn { border-radius: var(--r-sm); }
 /* The page's title is a headline. */
 .app[data-experience="paper"] :is(.sdui-page-title, .br-tools h1) { font-weight: 700; letter-spacing: var(--tracking-heading); }

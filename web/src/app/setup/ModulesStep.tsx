@@ -4,9 +4,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { t, tn } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Select } from '../../ui/Field'
+import type { Answer } from '../../sdui/screens'
 import { toast } from '../../ui/Toast'
 import { ask } from '../../ui/Overlay'
-import { changeSettings, checkStores, getModuleSettings, getSettings, installFromStore, listTasks, setModuleStep, type StoreInstall } from '../api/client.generated'
+import { changeSettings, checkStores, getModuleSettings, getSettings, installFromStore, listTasks, runModuleStep, setModuleStep, type ModuleStepAction, type StoreInstall } from '../api/client.generated'
 import { Failed } from '../api/http'
 import { useReload } from '../forms'
 import { useSession } from '../session'
@@ -133,8 +134,16 @@ function Updates() {
   )
 }
 
+/** A route of this app, or nothing: never another site's address. */
+const appRoute = (to: unknown): string | undefined => (typeof to === 'string' && to.startsWith('/') && !to.startsWith('//') && !to.includes('\\') ? to : undefined)
+
 /** A step an installed module declares: its settings for the whole server, done now or put off. */
-export function ModuleStepPage({ module, step, label, back, next }: { module: string; step: string; label: string; back?: () => void; next: () => void }) {
+export function ModuleStepPage({ module, step, label, run, open, back, next }: {
+  module: string; step: string; label: string; run?: ModuleStepAction
+  /** Finishes setup and goes to a route of the app. */
+  open: (to: string) => void
+  back?: () => void; next: () => void
+}) {
   const { http } = useSession()
   const sheet = useReload(() => getModuleSettings(http, module, { scope: 'server' }))
   const [busy, setBusy] = useState(false)
@@ -143,13 +152,33 @@ export function ModuleStepPage({ module, step, label, back, next }: { module: st
     try { await setModuleStep(http, module, step, { state }); next() } catch (e) { toast(why(e), { tone: 'danger' }); setBusy(false) }
   }
   const has = !!sheet.value && formOf(sheet.value.page).length > 0
-  const lead: ReactNode = has ? t('What this module lets you set for everyone.') : t('This module has nothing to fill in here. You can set it up from its own pages after setup.')
+  // A page or a view is opened by its route; a call is made here and its answer shown. Running it doesn't record it done.
+  const [ran, setRan] = useState<{ message: string; to?: string } | null>(null)
+  const [running, setRunning] = useState(false)
+  const runIt = async () => {
+    setRunning(true); setRan(null)
+    try {
+      const got = await runModuleStep(http, module, step)
+      const answer = got.answer as Answer | undefined
+      setRan({ message: answer?.message ?? t('Done'), to: appRoute(got.to ?? (answer?.go?.type === 'navigate' ? answer.go.to : undefined)) })
+    } catch (e) { toast(why(e), { tone: 'danger' }) }
+    setRunning(false)
+  }
+  // The app's pages aren't there while setup is: opening one finishes setup first, so it is asked.
+  const openRoute = async (to: string) => {
+    if (await ask({ title: t('Finish setup and open it?'), body: t('The steps left are all in Settings.'), confirm: t('Finish and open') })) open(to)
+  }
+  const route = run?.kind === 'page' || run?.kind === 'view' ? appRoute(run.to) : ran?.to
+  const lead: ReactNode = run ? t('This module has a step of its own.') : has ? t('What this module lets you set for everyone.') : t('This module has nothing to fill in here. You can set it up from its own pages after setup.')
   return (
     <section className="su-narrow">
       <h1>{label}</h1>
       <p className="lead">{lead}</p>
       {!sheet.value ? (sheet.failed ? <LoadFailed what={label} why={why(sheet.failed)} retry={sheet.reload} /> : <Spinner />)
         : has && <SettingsForm module={module} scope="server" title={label} saved={sheet.value} changed={sheet.set} />}
+      {run?.kind === 'call' && <p><Button busy={running} onClick={() => void runIt()}>{t('Run it now')}</Button></p>}
+      <p role="status">{ran?.message}</p>
+      {route && <p><Button onClick={() => void openRoute(route)}>{t('Finish setup and open it')}</Button></p>}
       <div className="oobe-actions su-actions">
         {back ? <Button variant="ghost" onClick={back}>{t('Back')}</Button> : <span />}
         <span className="su-actions-go">

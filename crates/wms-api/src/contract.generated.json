@@ -11997,6 +11997,25 @@
           }
         }
       },
+      "LogTopic": {
+        "type": "object",
+        "description": "Something a module can log in more detail.",
+        "required": [
+          "id",
+          "label"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
       "LogModule": {
         "type": "object",
         "description": "How one module is logged, and what it wrote lately.",
@@ -12011,6 +12030,10 @@
           "id": {
             "type": "string"
           },
+          "name": {
+            "type": "string",
+            "description": "What it is called, while it is on."
+          },
           "level": {
             "type": "string",
             "description": "Its own level, when it has one."
@@ -12019,7 +12042,15 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "The advanced options that are on."
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogTopic"
+            },
+            "description": "The advanced options it has, while it is on."
           },
           "lines": {
             "type": "integer",

@@ -25,6 +25,7 @@ mod fetch;
 mod host;
 mod jobs;
 mod manage;
+mod said;
 mod stores;
 mod transcode;
 mod uploads;
@@ -35,6 +36,7 @@ pub use manage::{
     Actor, Kind, Line, Managed, Offer, Offered, Pending, Plan, Refusal, Renewed, Report, Risk, Run as UpdateRun, Step,
     StepState, Upload, Wanted, Warning,
 };
+pub use said::{Talks, Topic};
 pub use stores::{NewStore, OFFICIAL, Preview, Store, fingerprint};
 
 use axum::{
@@ -649,9 +651,9 @@ impl Modules {
                 unless: Some(p.opt_in.clone()).filter(|w| !w.is_empty() && !row.grants.iter().any(|g| g == w)),
                 policy: Policy::of(p),
                 token: Arc::new(move || signer.mint(claims.clone(), token::PROCESS)),
-                log: Arc::new(move |line: String| tracing::info!(module, process, "{line}")),
+                log: Arc::new(move |line: String| said::log(&module, &process, &line)),
                 changed: Arc::new(move |(state, why): (State, String)| {
-                    tracing::info!(module = module2, process = process2, ?state, why, "a module's process changed");
+                    tracing::info!(target: "modules", module = module2, process = process2, ?state, why, "a module's process changed");
                     // What waited for it to run can go now.
                     if let Some(o) = waiting.as_ref().filter(|_| state == State::Running) {
                         o.nudge();

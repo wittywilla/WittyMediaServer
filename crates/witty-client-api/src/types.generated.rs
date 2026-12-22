@@ -3876,16 +3876,40 @@ impl Validate for LogFile {
     }
 }
 
+/// Something a module can log in more detail.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LogTopic {
+    /// `id`
+    pub id: String,
+    /// `label`
+    pub label: String,
+    /// `description`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+impl Validate for LogTopic {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// How one module is logged, and what it wrote lately.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LogModule {
     /// `id`
     pub id: String,
+    /// What it is called, while it is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// Its own level, when it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<String>,
-    /// `topics`
+    /// The advanced options that are on.
     pub topics: Vec<String>,
+    /// The advanced options it has, while it is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offers: Option<Vec<LogTopic>>,
     /// `lines`
     pub lines: i64,
     /// `warnings`
@@ -3895,7 +3919,15 @@ pub struct LogModule {
 }
 
 impl Validate for LogModule {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.offers {
+            {
+                let at = &format!("{at}/offers");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
         Ok(())
     }
 }

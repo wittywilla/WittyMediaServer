@@ -1083,12 +1083,24 @@ export interface LogFile {
   modified: string
 }
 
+/** Something a module can log in more detail. */
+export interface LogTopic {
+  id: string
+  label: string
+  description?: string
+}
+
 /** How one module is logged, and what it wrote lately. */
 export interface LogModule {
   id: string
+  /** What it is called, while it is on. */
+  name?: string
   /** Its own level, when it has one. */
   level?: string
+  /** The advanced options that are on. */
   topics: string[]
+  /** The advanced options it has, while it is on. */
+  offers?: LogTopic[]
   lines: number
   warnings: number
   errors: number

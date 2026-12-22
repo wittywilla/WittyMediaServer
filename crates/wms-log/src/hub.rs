@@ -174,14 +174,14 @@ impl Shared {
     }
 
     /// The level a record of this area and module must reach to be written.
-    fn threshold(&self, cat: &str, module: Option<&str>, topic: bool) -> Level {
+    fn threshold(&self, cat: &str, module: Option<&str>, topic: Option<&str>) -> Level {
         let t = self.table.read().unwrap_or_else(PoisonError::into_inner);
         let mut level = t.by.get(cat).copied().unwrap_or(Level::Info);
         if let Some(m) = module.and_then(|m| t.modules.get(&m.to_ascii_lowercase())) {
             if let Some(l) = m.level {
                 level = l;
             }
-            if topic && !m.topics.is_empty() {
+            if topic.is_some_and(|t| m.topics.iter().any(|on| on.eq_ignore_ascii_case(t))) {
                 level = Level::Debug;
             }
         }
@@ -203,8 +203,9 @@ impl Shared {
         level >= own.min(floor) || (level >= t.min.min(floor) && (!t.modules.is_empty() || !is_category(meta.target())))
     }
 
-    fn handle(&self, mut rec: Record, topic: bool) {
+    fn handle(&self, mut rec: Record) {
         let always = rec.audit || rec.level == Level::Crash;
+        let topic = rec.attrs.iter().find(|(k, _)| k == "topic").map(|(_, t)| t.as_str());
         let written = always || rec.level >= self.threshold(&rec.cat, rec.module.as_deref(), topic);
         let flight = self.flight_on.load(Ordering::Relaxed);
         if !(written || flight && self.flight_room()) {
@@ -311,7 +312,6 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for HubLayer {
         let cat = take("cat").or_else(|| is_category(meta.target()).then(|| meta.target().to_string()));
         let session = take("session");
         let module = take("module");
-        let topic = c.attrs.iter().any(|(k, _)| k == "topic");
         let rec = Record {
             time: Timestamp::now(),
             level,
@@ -323,7 +323,7 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for HubLayer {
             audit: c.audit,
             seq: 0,
         };
-        self.shared.handle(rec, topic);
+        self.shared.handle(rec);
     }
 
     fn on_enter(&self, id: &tracing::span::Id, ctx: Context<'_, S>) {

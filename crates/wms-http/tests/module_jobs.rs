@@ -35,6 +35,9 @@ async fn child() {
         if run.why == JobRunWhy::Start { Ok(()) } else { Err(Problem::mismatch("it was to run at the start")) }
     }
     async fn fails(_: Cx, _: JobRun) -> Result<(), Problem> {
+        eprintln!("{}", json!({"level": "DEBUG", "topic": "shelves", "message": "looked at a shelf", "shelf": 3}));
+        eprintln!("{}", json!({"level": "DEBUG", "message": "chatter"}));
+        eprintln!("{}", json!({"level": "WARN", "message": "the shelf is nearly empty"}));
         Err(Problem::mismatch("the shelf is empty"))
     }
     let _ = Module::new().job("long", long).job("wakes", wakes).job("fails", fails).run().await;
@@ -57,7 +60,8 @@ fn package(dir: &Path, jobs: Value) -> std::path::PathBuf {
     let manifest = json!({"id": "echo", "name": "Echo", "version": "1.0.0", "publisher": "someone", "license": "MIT",
         "status": "stable", "summary": "Does things now and then.", "api": "7", "server": ">=0.10.0-alpha",
         "processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}}},
-        "permissions": [{"capability": "jobs", "why": "The test needs it."}], "extends": {"jobs": jobs}});
+        "permissions": [{"capability": "jobs", "why": "The test needs it."}], "extends": {"jobs": jobs},
+        "declares": {"logTopics": [{"id": "shelves", "label": "Shelves", "description": "Every shelf looked at."}]}});
     let program = format!("bin/{}/main{}", wms_modules::platform(), std::env::consts::EXE_SUFFIX);
     let mut files = BTreeMap::from([
         ("witty.json".to_owned(), manifest.to_string()),
@@ -145,6 +149,53 @@ async fn an_administrator_starts_follows_and_stops_a_modules_job() {
     assert_eq!(status(owner.start_module_job("echo", "nothing").await), StatusCode::NOT_FOUND.as_u16());
     modules.set("echo", false, vec!["jobs".into()], &Actor::default()).await.unwrap();
     assert!(owner.list_module_jobs().await.unwrap().jobs.is_empty(), "off");
+    modules.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_modules_lines_reach_the_log_with_what_an_administrator_wants_of_them() {
+    let (_dir, modules) = module(json!([job("fails", json!({"byHand": true}))])).await;
+    let served = modules.clone();
+    let server = Server::start_diag_built(move |app| app.modules(served)).await;
+    let owner = server.owner().await;
+    let _alone = support::LOG_LEVELS.write().await;
+    let echo = async || {
+        let settings = owner.get_log_settings().await.unwrap();
+        settings.modules.into_iter().find(|m| m.id == "echo").unwrap()
+    };
+    let before = echo().await;
+    assert_eq!((before.name.as_deref(), before.topics.len()), (Some("Echo"), 0));
+    let offers = before.offers.unwrap();
+    let offered: Vec<_> = offers.iter().map(|t| (t.id.as_str(), t.label.as_str(), t.description.as_deref())).collect();
+    assert_eq!(offered, [("shelves", "Shelves", Some("Every shelf looked at."))]);
+
+    let runs = async || {
+        let task = owner.start_module_job("echo", "fails").await.unwrap();
+        until("the end", async || {
+            Some(owner.get_task(&task.id).await.unwrap()).filter(|t| t.state != TaskState::Running)
+        })
+        .await;
+    };
+    let said = async || {
+        let asked = SearchLogEntriesQuery { module: Some("echo".into()), ..Default::default() };
+        let entries = owner.search_log_entries(&asked).await.unwrap().entries;
+        entries.into_iter().map(|e| (e.level, e.msg)).collect::<Vec<_>>()
+    };
+    let has = |said: &[(String, String)], level: &str, text: &str| said.iter().any(|(l, m)| l == level && m == text);
+    runs().await;
+    let nearly = "the shelf is nearly empty";
+    let first = until("the warning", async || Some(said().await).filter(|s| has(s, "warn", nearly))).await;
+    assert!(!first.iter().any(|(_, m)| m.contains("looked at") || m == "chatter"), "{first:?}");
+
+    // The option turns on its own lines, and no others.
+    let shelves = ModuleLogChange { id: "echo".into(), level: None, topics: Some(vec!["shelves".into()]) };
+    let change = LogSettingsChange { modules: Some(vec![shelves]), ..Default::default() };
+    owner.change_log_settings(&change).await.unwrap();
+    assert_eq!(echo().await.topics, ["shelves"]);
+    runs().await;
+    let line = "looked at a shelf shelf=3";
+    let second = until("the detail", async || Some(said().await).filter(|s| has(s, "debug", line))).await;
+    assert!(!second.iter().any(|(_, m)| m == "chatter"), "{second:?}");
     modules.stop().await;
 }
 

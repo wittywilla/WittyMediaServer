@@ -93,6 +93,68 @@ async fn licences_are_listed_with_their_texts() {
     assert_eq!(code(server.client().get_license_text(&tokio.id).await), "signed_out");
 }
 
+struct NoDownloads;
+
+impl wms_karaoke::download::Downloader for NoDownloads {
+    fn download<'a>(
+        &'a self,
+        _url: &'a str,
+        _to: &'a std::path::Path,
+        _max: u64,
+        _progress: &'a wms_karaoke::download::OnBytes<'a>,
+    ) -> std::pin::Pin<Box<dyn Future<Output = wms_karaoke::Result<()>> + Send + 'a>> {
+        Box::pin(async { Err(wms_karaoke::Error::Install("no downloads in this test".into())) })
+    }
+}
+
+#[tokio::test]
+async fn what_was_installed_for_karaoke_is_listed_with_its_texts() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let adult = adult(&server, &owner).await;
+    server.app.enable_karaoke(wms_http::KaraokeSetup {
+        data_dir: server.data.clone(),
+        extras_dir: server.data.join("media-extras"),
+        work_dir: server.data.join("karaoke-work"),
+        command: None,
+        tools: None,
+        machine: wms_config::MachineClass::Roomy,
+        memory_mb: 16_000,
+        busy: std::sync::Arc::new(|| false),
+        search: wms_karaoke::Search::in_dirs(Vec::new()),
+        downloader: std::sync::Arc::new(NoDownloads),
+    });
+    let before = adult.list_licenses().await.unwrap();
+    assert!(before.groups.iter().all(|g| g.id != "karaoke"), "nothing is installed yet");
+    assert_eq!(code(adult.get_license_text("karaoke-0").await), "not_found");
+
+    let dir = server.data.join("separator");
+    let put = |path: &str, text: &str| {
+        let path = dir.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    let site = if cfg!(windows) { "venv/Lib/site-packages" } else { "venv/lib/python3.11/site-packages" };
+    put(&format!("{site}/one-1.2.dist-info/METADATA"), "Name: one\nVersion: 1.2\nLicense: MIT\n\n");
+    put(&format!("{site}/one-1.2.dist-info/LICENSE"), "The words of one");
+    put(&format!("{site}/two-3.dist-info/METADATA"), "Name: two\nVersion: 3\nLicense: BSD-3-Clause\n\n");
+    let info = r#"{"version":"4.0.1","model":"htdemucs","uv":"0.5","python":"3.11","accel":"cpu","installed":1}"#;
+    put("installed.json", info);
+
+    let list = adult.list_licenses().await.unwrap();
+    assert_eq!(list.groups.last().unwrap().id, "karaoke");
+    assert_eq!(list.components.len(), before.components.len() + 4, "uv, both packages and the model");
+    let of = |name: &str| list.components.iter().find(|c| c.group == "karaoke" && c.name == name).unwrap();
+    let (one, two) = (of("one"), of("two"));
+    assert_eq!((one.version.as_deref(), one.license.as_str(), one.has_text), (Some("1.2"), "MIT", true));
+    assert_eq!(adult.get_license_text(&one.id).await.unwrap().text, "The words of one");
+    assert!(!two.has_text);
+    for unknown in [two.id.as_str(), "karaoke-99", "karaoke--1", "karaoke-"] {
+        assert_eq!(code(adult.get_license_text(unknown).await), "not_found", "{unknown}");
+    }
+    assert_eq!(code(server.client().get_license_text(&one.id).await), "signed_out");
+}
+
 #[tokio::test]
 async fn media_types_say_what_needs_ffmpeg() {
     let folder = tempfile::tempdir().unwrap();
@@ -103,7 +165,7 @@ async fn media_types_say_what_needs_ffmpeg() {
     let types = owner.get_media_types().await.unwrap();
     assert_eq!((types.version, types.ffmpeg), (1, None));
     let of = |id: &str| types.formats.iter().find(|f| f.id == id).unwrap();
-    assert!(!of("mkv").available && of("epub").available);
+    assert!(!of("mkv").available && of("epub").available && of("midi").available);
     assert_eq!(of("mkv").plays_text, "Rewrapped, or converted if it has to be");
     assert!(of("bdmv").folder == Some(true) && of("mkv").extensions.contains(&".mkv".to_owned()));
     assert!(types.codecs.iter().any(|c| c.id == "h264" && c.browser));
@@ -128,7 +190,7 @@ async fn only_administrators_are_told_which_ffmpeg() {
     let types = adult.get_media_types().await.unwrap();
     assert_eq!(types.ffmpeg, None);
     let of = |id: &str| types.formats.iter().find(|f| f.id == id).unwrap();
-    assert!(of("mkv").available && of("spc").available && !of("xm").available && !of("midi").available);
+    assert!(of("mkv").available && of("spc").available && !of("xm").available && of("midi").available);
     let told = owner.get_media_types().await.unwrap();
     assert_eq!(told.ffmpeg.as_deref(), Some("ffmpeg version 7.9-test"));
 }

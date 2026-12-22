@@ -520,6 +520,12 @@ impl Karaoke {
         self.0.config.extras_dir.join(stems::item_key(song.id, &song.path))
     }
 
+    /// What installing the separator brought here, with each part's licence; empty when none is installed.
+    pub async fn packages(&self) -> Result<Vec<crate::packages::Package>> {
+        let dir = self.separator_dir();
+        blocking(move || crate::packages::installed(&dir)).await
+    }
+
     /// The numbers of the folders holding uploads made for a file like this song's: ask the library
     /// for their songs' paths and give those to [`Karaoke::adopt`].
     pub async fn like(&self, song: &Song) -> Result<HashSet<i64>> {

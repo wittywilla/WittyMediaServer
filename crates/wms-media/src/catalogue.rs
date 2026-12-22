@@ -40,7 +40,7 @@ pub struct Format {
     pub plays: String,
     /// What has to be there, in words.
     pub needs: String,
-    /// What has to be there: `nothing`, `ffmpeg`, `demuxer:<name>`, `djvu` or `midi`.
+    /// What has to be there: `nothing`, `ffmpeg`, `demuxer:<name>` or `djvu`.
     requires: String,
     /// Anything more to say.
     pub notes: Option<String>,
@@ -85,7 +85,7 @@ impl Format {
     }
 
     /// Whether this computer has what it needs. `demuxers` is FFmpeg's list, `None` when there is no FFmpeg; `djvu`
-    /// says whether the DjVu tools are there. MIDI needs a synthesiser, which the server doesn't have.
+    /// says whether the DjVu tools are there.
     pub fn available(&self, demuxers: Option<&NameList>, djvu: bool) -> bool {
         match self.requires.as_str() {
             "nothing" => true,
@@ -121,7 +121,7 @@ mod tests {
             assert!(!f.name.is_empty() && !f.plays_text().is_empty() && !f.needs.is_empty(), "{}", f.id);
             assert!(f.folder == f.extensions.is_empty(), "{}", f.id);
             assert!(f.extensions.iter().all(|e| e.starts_with('.') && *e == e.to_lowercase()), "{}", f.id);
-            let known = ["nothing", "ffmpeg", "djvu", "midi"].contains(&f.requires.as_str());
+            let known = ["nothing", "ffmpeg", "djvu"].contains(&f.requires.as_str());
             assert!(known || f.requires.starts_with("demuxer:"), "{}", f.id);
         }
         assert!(list.codecs.iter().all(|c| ["video", "audio", "subtitle"].contains(&c.kind.as_str())));
@@ -135,6 +135,6 @@ mod tests {
         assert!(of("mkv").available(Some(&plain), false) && !of("mkv").available(None, true));
         assert!(!of("xm").available(Some(&plain), false) && of("xm").available(Some(&tracker), false));
         assert!(of("epub").available(None, false) && !of("djvu").available(Some(&plain), false));
-        assert!(of("djvu").available(None, true) && !of("midi").available(Some(&plain), true));
+        assert!(of("djvu").available(None, true) && of("midi").available(None, false));
     }
 }

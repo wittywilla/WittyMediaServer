@@ -121,9 +121,9 @@ impl ScanFiles {
         let sent = held.get(&(module.to_owned(), library.to_owned()))?;
         let beside = sent.folders.get(folder)?;
         let own = beside.files.get(name).is_some_and(fresh);
-        let plain =
-            !matches!(name, "" | "." | "..") && !name.contains(['\\', '\0']) && !(cfg!(windows) && name.contains(':'));
-        if !own && !(plain && beside.files.values().any(fresh)) {
+        // A name alone: nothing that leads to another folder, nor to a file's other streams.
+        let odd = matches!(name, "" | "." | "..") || name.contains(['\\', '\0', ':']);
+        if !(own || !odd && beside.files.values().any(fresh)) {
             return None;
         }
         Some(Allowed { dir: beside.dir.clone(), name: name.to_owned(), all: sent.all.clone() })

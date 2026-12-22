@@ -2046,19 +2046,19 @@
     "by": "RT3-089"
   },
   "route GET /api/photos/folders": {
-    "covered-by": "RT3-087: wittyphotos tests::libraries_search_and_folders (WittyPhotos rust-0.10)"
+    "covered-by": "RT3-087 + WittyPhotos: libraries_search_and_folders, crates/wittyphotos/src/tests.rs"
   },
   "route GET /api/photos/list": {
-    "covered-by": "RT3-086: wittyphotos tests::timeline_months_and_pages, libraries_search_and_folders, favourites (WittyPhotos rust-0.10)"
+    "covered-by": "RT3-086 + WittyPhotos: timeline_months_and_pages, crates/wittyphotos/src/tests.rs + WittyPhotos: libraries_search_and_folders, crates/wittyphotos/src/tests.rs + WittyPhotos: favourites, crates/wittyphotos/src/tests.rs"
   },
   "route GET /api/photos/map": {
-    "covered-by": "RT3-088: wittyphotos tests::map_groups (`GET /photos/places`) (WittyPhotos rust-0.10)"
+    "covered-by": "RT3-088 + WittyPhotos: map_groups, crates/wittyphotos/src/tests.rs"
   },
   "route GET /api/photos/months": {
-    "covered-by": "RT3-085: wittyphotos tests::timeline_months_and_pages, favourites (WittyPhotos rust-0.10)"
+    "covered-by": "RT3-085 + WittyPhotos: timeline_months_and_pages, crates/wittyphotos/src/tests.rs + WittyPhotos: favourites, crates/wittyphotos/src/tests.rs"
   },
   "route GET /api/photos/{}": {
-    "covered-by": "RT3-090: wittyphotos tests::photo_details (WittyPhotos rust-0.10)"
+    "covered-by": "RT3-090 + WittyPhotos: photo_details, crates/wittyphotos/src/tests.rs"
   },
   "route GET /api/shows": {
     "covered-by": "listItems GET /api/v2/items with kind show (library, search, sort) and the browse page sources + crates/wms-http/tests/library.rs: titles_come_in_pages_without_repeats + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",

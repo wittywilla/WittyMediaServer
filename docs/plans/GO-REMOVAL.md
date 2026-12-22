@@ -106,17 +106,17 @@ the parity pages.
 
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
-| core | 395 | 17 | 72 | 0 | 44 | 262 |
-| library | 291 | 67 | 92 | 119 | 2 | 11 |
-| system | 530 | 209 | 237 | 31 | 18 | 35 |
+| core | 395 | 17 | 79 | 0 | 44 | 255 |
+| library | 291 | 76 | 92 | 116 | 2 | 5 |
+| system | 530 | 248 | 237 | 27 | 18 | 0 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
 | sdui | 84 | 28 | 0 | 0 | 0 | 56 |
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **484** | **401** | **150** | **99** | **365** |
+| **All** | **1499** | **532** | **408** | **143** | **99** | **317** |
 
-By kind: route 187 unmatched of 749, setting 86 unmatched of 245, flag 19 unmatched of 233, env 37 unmatched of 68, hostcall 15 unmatched of 134, job 7 unmatched of 16, event 14 unmatched of 48, capability 0 unmatched of 6.
+By kind: route 160 unmatched of 749, setting 82 unmatched of 245, flag 3 unmatched of 233, env 37 unmatched of 68, hostcall 15 unmatched of 134, job 6 unmatched of 16, event 14 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 
@@ -124,14 +124,14 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 229 | 98 | 314 | 0 | 172 |  |
-| `internal/library` | 152 | library | 13 | 5 | 113 | 1 | 1 |  |
+| `internal/server` | 164 | core | 208 | 88 | 345 | 0 | 165 |  |
+| `internal/library` | 152 | library | 11 | 5 | 115 | 1 | 0 |  |
 | `internal/modules` | 85 | core | 15 | 8 | 27 | 0 | 20 |  |
-| `internal/server` | 56 | library | 148 | 27 | 63 | 0 | 7 |  |
-| `internal/server` | 56 | system | 12 | 13 | 154 | 0 | 18 |  |
+| `internal/server` | 56 | library | 146 | 27 | 65 | 0 | 2 |  |
+| `internal/server` | 56 | system | 11 | 11 | 157 | 0 | 0 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
 | `internal/server` | 43 | sdui | 110 | 8 | 4 | 0 | 56 |  |
-| `cmd/wittymediaserver` | 40 | system | 2 | 9 | 101 | 3 | 17 |  |
+| `cmd/wittymediaserver` | 40 | system | 2 | 9 | 101 | 3 | 0 |  |
 | `internal/p2p` | 32 | system | 0 | 0 | 15 | 0 | 0 | **yes** |
 | `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 0 |  |
 | `internal/logging` | 31 | core | 0 | 0 | 24 | 0 | 1 |  |
@@ -162,7 +162,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `pkg/wittyconnect` | 8 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/lyrics` | 7 | library | 14 | 0 | 0 | 0 | 0 |  |
 | `internal/metafolder` | 7 | library | 0 | 0 | 8 | 0 | 0 | **yes** |
-| `internal/playback` | 7 | library | 1 | 0 | 29 | 0 | 0 |  |
+| `internal/playback` | 7 | library | 0 | 0 | 30 | 0 | 0 | **yes** |
 | `internal/archive` | 6 | library | 6 | 0 | 0 | 0 | 0 |  |
 | `internal/ebook` | 6 | library | 14 | 0 | 0 | 0 | 0 |  |
 | `internal/mediatypes` | 6 | library | 3 | 0 | 3 | 0 | 0 |  |
@@ -172,13 +172,13 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/reset` | 5 | system | 0 | 0 | 8 | 0 | 0 | **yes** |
 | `internal/search` | 5 | library | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/subtitle` | 5 | library | 0 | 0 | 5 | 0 | 0 | **yes** |
-| `internal/syncplay` | 5 | core | 0 | 2 | 11 | 0 | 8 |  |
+| `internal/syncplay` | 5 | core | 0 | 0 | 13 | 0 | 8 |  |
 | `internal/tasks` | 5 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `cmd/wittymediaserver-tray` | 4 | system | 0 | 0 | 18 | 0 | 0 | **yes** |
 | `cmd/wittymediaserver-uninstall` | 4 | system | 0 | 0 | 4 | 0 | 0 | **yes** |
 | `internal/music` | 4 | library | 9 | 0 | 0 | 0 | 0 |  |
 | `internal/notify` | 4 | system | 0 | 0 | 12 | 0 | 0 | **yes** |
-| `internal/parental` | 4 | core | 1 | 0 | 8 | 0 | 0 |  |
+| `internal/parental` | 4 | core | 0 | 0 | 9 | 0 | 0 | **yes** |
 | `internal/watchxref` | 4 | library | 5 | 0 | 0 | 0 | 0 |  |
 | `internal/brandname` | 3 | sdui | 0 | 1 | 5 | 0 | 0 |  |
 | `internal/discovery` | 3 | system | 0 | 0 | 5 | 0 | 0 | **yes** |

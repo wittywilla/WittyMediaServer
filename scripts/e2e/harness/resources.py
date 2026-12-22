@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
 """What the server costs while it does real work: its program size, its memory and processor time when idle after
-setup, and the most memory it held in each scenario. Measured with the same rules as scripts/rust/budgets.py
-(memory is what the process holds, with what is swapped out) and compared with budgets.json there.
+setup, and the most memory it held in each scenario. The headline memory is budgets.py's own measure, what the process
+holds of its own (anonymous and shared memory, and what is swapped out), so it compares with budgets.json like with
+like. Beside it, per scenario: the program's code and other mapped files in memory (shared, and dropped first when
+memory is short), the full resident size, and from smaps_rollup how much of that is private or shared pages.
 
 Nothing here fails the run. The owner's rule: low-end hardware matters, but not more than what the server has to do,
 so only budgets.py's idle checks fail CI; this run only reports, and says where a number is over its budget."""
@@ -15,13 +17,32 @@ import time
 BUDGETS = pathlib.Path(__file__).resolve().parents[2] / "rust" / "budgets.json"
 
 
-def memory_mb(pid):
-    """The memory the process holds now, with what is swapped out (Linux; None elsewhere)."""
+def _kb(path, keys):
+    lines = (l.split() for l in pathlib.Path(path).read_text().splitlines())
+    return {l[0].rstrip(":"): int(l[1]) for l in lines if len(l) > 1 and l[0].rstrip(":") in keys}
+
+
+def memory(pid):
+    """The process's memory now, in MB (Linux; None elsewhere):
+    own      what it holds of its own: RssAnon + RssShmem + VmSwap, exactly as scripts/rust/budgets.py counts it;
+    files    its code and other mapped files in memory (RssFile): shared, and dropped first when memory is short;
+    rss      everything resident (VmRSS), as top shows it;
+    private, shared  smaps_rollup's private and shared pages, of everything resident."""
     try:
-        lines = (l.split() for l in pathlib.Path(f"/proc/{pid}/status").read_text().splitlines())
-        return sum(int(l[1]) for l in lines if l and l[0] in ("VmRSS:", "VmSwap:")) / 1024
+        s = _kb(f"/proc/{pid}/status", {"RssAnon", "RssShmem", "VmSwap", "RssFile", "VmRSS"})
+        r = _kb(f"/proc/{pid}/smaps_rollup", {"Private_Clean", "Private_Dirty", "Shared_Clean", "Shared_Dirty"})
     except (OSError, ValueError):
         return None
+    return {"own": (s.get("RssAnon", 0) + s.get("RssShmem", 0) + s.get("VmSwap", 0)) / 1024,
+            "files": s.get("RssFile", 0) / 1024, "rss": s.get("VmRSS", 0) / 1024,
+            "private": (r.get("Private_Clean", 0) + r.get("Private_Dirty", 0)) / 1024,
+            "shared": (r.get("Shared_Clean", 0) + r.get("Shared_Dirty", 0)) / 1024}
+
+
+def memory_mb(pid):
+    """budgets.py's measure: what the process holds of its own."""
+    m = memory(pid)
+    return m and m["own"]
 
 
 def cpu_seconds(pid):
@@ -39,7 +60,7 @@ class Watch:
     def __init__(self, server, binary, release=False):
         self.server, self.binary, self.release = server, pathlib.Path(binary), release
         self.peaks, self.current = {}, None
-        self.cpu, self.idle = {}, {}
+        self.cpu, self.idle, self.idle_detail = {}, {}, {}
         self.done = threading.Event()
         self.thread = threading.Thread(target=self.run, daemon=True)
 
@@ -52,9 +73,11 @@ class Watch:
             pid = self.pid()
             if pid is None:
                 continue
-            mb, cpu = memory_mb(pid), cpu_seconds(pid)
-            if mb is not None and self.current:
-                self.peaks[self.current] = max(self.peaks.get(self.current, 0), mb)
+            mem, cpu = memory(pid), cpu_seconds(pid)
+            if mem is not None and self.current:
+                peak = self.peaks.setdefault(self.current, {})
+                for k, v in mem.items():
+                    peak[k] = max(peak.get(k, 0), v)
             if cpu is not None:
                 self.cpu[pid] = cpu
 
@@ -72,7 +95,9 @@ class Watch:
         if pid is None or memory_mb(pid) is None or self.idle:
             return
         time.sleep(7)  # Threads that were only needed for a moment go after five seconds.
-        self.idle["idleMB"], before = memory_mb(pid), cpu_seconds(pid)
+        mem, before = memory(pid), cpu_seconds(pid)
+        self.idle["idleMB"] = mem["own"]
+        self.idle_detail = mem
         time.sleep(10)
         self.idle["idleCpuPercent"] = (cpu_seconds(pid) - before) * 10
 
@@ -85,13 +110,14 @@ class Watch:
         budgets = json.loads(BUDGETS.read_text()) if BUDGETS.exists() else {}
         out = {"binaryMB": round(self.binary.stat().st_size / 1e6, 2), **{k: round(v, 2) for k, v in self.idle.items()}}
         if self.peaks:
-            out["busyMB"] = round(max(self.peaks.values()), 1)
+            out["busyMB"] = round(max(p["own"] for p in self.peaks.values()), 1)
         out["cpuSeconds"] = round(sum(self.cpu.values()), 1)
         return {
             "build": "release" if self.release else "debug",
             "measured": out,
             "budgets": {k: budgets[k] for k in out if isinstance(budgets.get(k), (int, float))},
-            "peakByScenario": {k: round(v, 1) for k, v in self.peaks.items()},
+            "idleDetail": {k: round(v, 1) for k, v in self.idle_detail.items()},
+            "peakByScenario": {s: {k: round(v, 1) for k, v in p.items()} for s, p in self.peaks.items()},
         }
 
 
@@ -109,7 +135,13 @@ def markdown(res):
     for k, v in m.items():
         over = release and k in b and v > b[k]
         L.append(f"| {'⚠️ ' if over else ''}{k} | {v} | {b.get(k, '') if release else ''} |")
-    if res["peakByScenario"]:
-        L += ["", "Most memory held, by scenario (MB): " +
-              ", ".join(f"{k} {v}" for k, v in res["peakByScenario"].items()) + "."]
+    L += ["", "idleMB and busyMB are what the server holds of its own (anonymous and shared memory, and swap), as "
+          "budgets.py counts it. The program's code and other mapped files are shared and dropped first when memory "
+          "is short, so they're shown apart."]
+    rows = ([("idle", res["idleDetail"])] if res.get("idleDetail") else []) + list(res["peakByScenario"].items())
+    if rows:
+        L += ["", "| When (MB, the most held) | Its own | Code and files | Full RSS | Private pages | Shared pages |",
+              "|---|---|---|---|---|---|"]
+        L += [f"| {k} | {v.get('own')} | {v.get('files')} | {v.get('rss')} | {v.get('private')} | {v.get('shared')} |"
+              for k, v in rows]
     return L + [""]

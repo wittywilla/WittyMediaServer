@@ -11,9 +11,10 @@ use std::{
 };
 
 use axum::{Router, body::Body};
-use hyper::{Request, body::Incoming, server::conn::http1};
+use hyper::{Request, body::Incoming};
 use hyper_util::{
-    rt::{TokioIo, TokioTimer},
+    rt::{TokioExecutor, TokioIo, TokioTimer},
+    server::conn::auto,
     service::TowerToHyperService,
 };
 use socket2::{Domain, Protocol, Socket, Type};
@@ -60,12 +61,22 @@ fn open(address: SocketAddr) -> io::Result<TcpListener> {
 
 /// Answers on `listener` until `stop` is done, then lets open requests finish.
 pub async fn serve(listener: TcpListener, router: Router, stop: impl Future<Output = ()>) {
-    // HTTP/1.1 only. The server speaks plain HTTP on the home network, where browsers don't use HTTP/2 (they use it
-    // only over TLS), and leaving it out keeps half a megabyte out of the program.
-    let mut http = http1::Builder::new();
+    // HTTP/1.1, and HTTP/2 for whoever starts with it: the apps, and browsers over TLS. One connection then carries
+    // a page's many requests at once.
+    let mut http = auto::Builder::new(TokioExecutor::new());
     // Someone who opens a connection and says nothing doesn't keep it. The buffers are what a connection costs in
     // memory, so they're small: headers fit, and bodies are streamed through them.
-    http.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(15)).max_buf_size(32 << 10);
+    http.http1().timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(15)).max_buf_size(32 << 10);
+    // The same for HTTP/2: a few streams at once, small windows, and a quiet connection is asked if it's still there.
+    http.http2()
+        .timer(TokioTimer::new())
+        .max_concurrent_streams(64)
+        .initial_stream_window_size(64 << 10)
+        .initial_connection_window_size(256 << 10)
+        .max_send_buf_size(64 << 10)
+        .max_header_list_size(32 << 10)
+        .keep_alive_interval(Some(Duration::from_secs(30)))
+        .keep_alive_timeout(Duration::from_secs(15));
     // Stopping: every open connection is told to finish what it's answering and close. Each holds a place in `room`
     // until it's gone, so all the places coming back means everything finished.
     let (closing, _) = watch::channel(false);
@@ -94,7 +105,8 @@ pub async fn serve(listener: TcpListener, router: Router, stop: impl Future<Outp
             request.extensions_mut().insert(Peer(peer));
             request.map(Body::new)
         });
-        let connection = http.serve_connection(TokioIo::new(stream), TowerToHyperService::new(router)).with_upgrades();
+        let connection =
+            http.serve_connection_with_upgrades(TokioIo::new(stream), TowerToHyperService::new(router)).into_owned();
         let mut told = closing.subscribe();
         tokio::spawn(async move {
             let _place = place;

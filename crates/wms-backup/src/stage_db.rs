@@ -421,6 +421,10 @@ pub(crate) fn sanitize_rows(c: &Connection, protected: bool, f: &Folders, said: 
         // Making a backup with no password leaves a webhook out, so one in the file was put there afterwards.
         c.execute("UPDATE notify_channels SET webhook_on = 0, webhook_url = '', webhook_secret = ''", [])?;
     }
+    if !protected && names(c, "table", "main")?.iter().any(|t| t == "module_settings") {
+        // The same for a module's secrets.
+        c.execute("DELETE FROM module_settings WHERE secret = 1", [])?;
+    }
     clean_text(c, "libraries", "name", 200)?;
     clean_text(c, "accounts", "name", 200)?;
     clean_text(c, "accounts", "display_name", 200)?;

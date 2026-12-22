@@ -17,14 +17,12 @@ import (
 	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/channels"
-	"github.com/wittywilla/wittymediaserver/internal/dvdsession"
-	"github.com/wittywilla/wittymediaserver/internal/hls"
 	"github.com/wittywilla/wittymediaserver/internal/library"
 	"github.com/wittywilla/wittymediaserver/internal/sysinfo"
 )
 
 // What surrounds the guide: searching the schedule, an account's favourite
-// channels and reminders, the bumper library, and the discs scenes come from.
+// channels and reminders, and the bumper library.
 
 func (s *Server) tvExtraRoutes(m *http.ServeMux) {
 	a := s.requireUser
@@ -42,8 +40,6 @@ func (s *Server) tvExtraRoutes(m *http.ServeMux) {
 	m.Handle("POST /api/channels/bumpers", ad(s.handleAddBumper))
 	m.Handle("POST /api/channels/bumpers/upload", ad(s.handleUploadBumper))
 	m.Handle("DELETE /api/channels/bumpers/item/{id}", ad(s.handleDeleteBumper))
-	m.Handle("GET /api/channels/discs", ad(s.handleChannelDiscs))
-	m.Handle("POST /api/channels/clip-preview", ad(s.handleClipPreview))
 	s.tvSetRoutes(m)
 	s.tvProgrammeRoutes(m)
 	s.tvCatchupRoutes(m)
@@ -497,47 +493,4 @@ func (s *Server) handleDeleteBumper(w http.ResponseWriter, r *http.Request) {
 		s.removeItem(ctx, it)
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
-}
-
-// ---------------------------------------------------------------------------
-// Discs for the scene picker
-// ---------------------------------------------------------------------------
-
-// GET /api/channels/discs: every disc, and the words for those that are refused.
-func (s *Server) handleChannelDiscs(w http.ResponseWriter, r *http.Request) {
-	list, err := s.Channels.Discs(r.Context())
-	if err != nil {
-		writeErr(w, 500, err.Error())
-		return
-	}
-	writeJSON(w, 200, map[string]any{"discs": list, "refusal": dvdsession.EncryptedRefusal})
-}
-
-// POST /api/channels/clip-preview {"item":3,"title":1}: a stream of a disc's
-// title, to try a scene in the picker. It stops by itself when nobody watches.
-func (s *Server) handleClipPreview(w http.ResponseWriter, r *http.Request) {
-	var b struct {
-		Item  int64 `json:"item"`
-		Title int   `json:"title"`
-	}
-	if err := readJSON(r, &b); err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	ctx := r.Context()
-	it, err := s.Store.Item(ctx, b.Item)
-	if err != nil || it.Missing || !library.IsDiscKind(it.Kind) {
-		writeErr(w, 404, "disc not found")
-		return
-	}
-	q, h, _ := s.liveQuality(r)
-	in, err := s.discLiveInput(ctx, it, b.Title, 0, 0, q, h)
-	if err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	id := fmt.Sprintf("clip-%d-%d", it.ID, b.Title)
-	s.HLS.Ensure(hls.Spec{ID: id, ItemID: it.ID, InputArgs: in.InputArgs, Duration: in.Total, VideoFilter: in.VideoFilter, AudioIndex: in.AudioIndex, SubtitleIndex: -1,
-		SeekMargin: 1.5, Quality: q, MaxHeight: h, AudioCodec: "aac"})
-	writeJSON(w, 200, map[string]any{"url": "/api/hls/" + id + "/playlist.m3u8", "durationSec": in.Total})
 }

@@ -877,6 +877,10 @@ async fn screen_time_is_counted_and_runs_out() {
     let token = server.token("kid").await;
     let child = server.client().with_token(token.clone());
     let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
+    // Midday, so the 70 seconds below never cross into the next day.
+    let now = jiff::Zoned::now();
+    let to_noon = (12 * 3600 - i64::from(now.hour()) * 3600 - i64::from(now.minute()) * 60).rem_euclid(24 * 3600);
+    server.core.turn_screen_clock(Duration::from_secs(to_noon.unsigned_abs()));
     let playing = server.core.start_playing(&viewer).await.unwrap();
     server.core.turn_screen_clock(Duration::from_secs(30));
     assert!(server.core.still_watching(&viewer).await.is_some_and(|v| v.allowed));
@@ -1006,4 +1010,22 @@ async fn the_server_tells_its_clock_to_those_signed_in() {
     assert!((before..=after).contains(&time.ms), "{before} <= {} <= {after}", time.ms);
     let (status, _, _) = server.raw("GET", "/api/v2/time", None, None).await;
     assert_eq!(status.as_u16(), 401);
+}
+
+/// An app that starts with HTTP/2 is answered in it, several requests on one connection.
+#[tokio::test]
+async fn http2_is_answered_on_one_connection() {
+    use http_body_util::{BodyExt, Empty};
+    let server = Server::start().await;
+    let http = hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new())
+        .http2_only(true)
+        .build_http::<Empty<bytes::Bytes>>();
+    let uri: http::Uri = format!("http://{}/api/v2/health", server.address).parse().unwrap();
+    let asks = (0..8).map(|_| http.get(uri.clone()));
+    for answer in futures_util::future::join_all(asks).await {
+        let answer = answer.unwrap();
+        assert_eq!(answer.version(), http::Version::HTTP_2);
+        assert_eq!(answer.status(), 200);
+        answer.into_body().collect().await.unwrap();
+    }
 }

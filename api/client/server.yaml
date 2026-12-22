@@ -147,8 +147,10 @@ components:
       description: >-
         resync means some events were missed, so ask for everything again. me is this account or its limits. The
         others name a list that changed, and id the one in it, when it was one. items has the library as its id, and
-        progress is where this account got to in something it plays.
-      enum: [resync, me, server, accounts, libraries, tasks, items, progress]
+        progress is where this account got to in something it plays. module is a module installed, removed, turned on
+        or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view
+        hears its person's own as on('settings')).
+      enum: [resync, me, server, accounts, libraries, tasks, items, progress, module, moduleSettings]
     ServerEvent:
       type: object
       required: [kind]
@@ -156,6 +158,7 @@ components:
         kind: { $ref: '#/components/schemas/EventKind' }
         id: { type: string }
         task: { $ref: '#/components/schemas/Task' }
+        scope: { $ref: '#/components/schemas/ModuleSettingsScope' }
     NamePart:
       type: object
       required: [text, color]

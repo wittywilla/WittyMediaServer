@@ -26,7 +26,6 @@ import (
 
 	"github.com/wittywilla/wittymediaserver/internal/auth"
 	"github.com/wittywilla/wittymediaserver/internal/diagnose"
-	"github.com/wittywilla/wittymediaserver/internal/dvdsession"
 	"github.com/wittywilla/wittymediaserver/internal/legal"
 	"github.com/wittywilla/wittymediaserver/internal/library"
 	"github.com/wittywilla/wittymediaserver/internal/libtranscode"
@@ -399,14 +398,12 @@ func schemaTypes() map[string]reflect.Type {
 		"Note": ty(notify.Note{}), "NoteList": ty(NoteList{}), "NoteCount": ty(NoteCount{}), "NoteChoice": ty(notify.Choice{}), "NoteChoices": ty(NoteChoices{}),
 		"NoteSmtp": ty(notify.SMTP{}), "NoteChannel": ty(notify.Channel{}), "NoteChannels": ty(NoteChannels{}), "NoteChannelsUpdate": ty(NoteChannelsUpdate{}),
 		"Library": ty(library.Library{}), "Item": ty(library.Item{}), "Progress": ty(library.Progress{}), "Show": ty(library.Show{}), "Season": ty(library.Season{}),
-		"CDView": ty(cdView{}), "DiscInfo": ty(library.DiscInfo{}), "Album": ty(library.Album{}), "Artist": ty(library.Artist{}), "MusicLinks": ty(MusicLinks{}), "MusicLinkView": ty(MusicLinkView{}), "MusicLinkSide": ty(MusicLinkSide{}), "MusicVideoCard": ty(MusicVideoCard{}), "MusicLink": ty(music.Link{}), "MusicMatchResult": ty(music.Result{}), "Network": ty(library.Network{}),
+		"Album": ty(library.Album{}), "Artist": ty(library.Artist{}), "MusicLinks": ty(MusicLinks{}), "MusicLinkView": ty(MusicLinkView{}), "MusicLinkSide": ty(MusicLinkSide{}), "MusicVideoCard": ty(MusicVideoCard{}), "MusicLink": ty(music.Link{}), "MusicMatchResult": ty(music.Result{}), "Network": ty(library.Network{}),
 		"Podcast": ty(library.Podcast{}), "Annotation": ty(library.Annotation{}), "SearchHit": ty(library.SearchHit{}), "Agent": ty(library.Agent{}), "AgentResult": ty(library.AgentResult{}),
 		"ArtCandidate": ty(artCandidate{}),
 		"PlayInfo":     ty(playInfo{}), "Track": ty(trackInfo{}), "RemoteStanding": ty(remoteStanding{}),
-		"Presentation": ty(dvdsession.Presentation{}), "PresentationMedia": ty(dvdsession.Media{}), "DiscMenu": ty(dvdsession.Menu{}), "DiscButton": ty(dvdsession.ButtonView{}),
-		"DiscTitlePlaying": ty(dvdsession.TitleView{}), "DiscTrack": ty(dvdsession.Track{}), "DiscAction": ty(dvdsession.Action{}), "SubEvent": ty(dvdsession.SubEvent{}),
 		"PlaybackProfile": ty(playback.Profile{}), "PlaybackCapabilities": ty(playback.Capabilities{}), "PlaybackRequest": ty(playbackRequest{}), "PlaybackResponse": ty(playbackResponse{}),
-		"PlaybackAudio": ty(playbackAudio{}), "PlaybackSubtitle": ty(playbackSubtitle{}), "PlaybackIntro": ty(playbackIntro{}), "PlaybackDisc": ty(playbackDisc{}),
+		"PlaybackAudio": ty(playbackAudio{}), "PlaybackSubtitle": ty(playbackSubtitle{}), "PlaybackIntro": ty(playbackIntro{}),
 		"ThemeMeta": ty(themes.Meta{}), "ThemeTokens": ty(themes.Tokens{}), "UpdateStatus": ty(updateStatus{}), "UpdateInfo": ty(update.Info{}),
 		"ModuleReport": ty(modmgr.Report{}), "ModuleStatus": ty(modmgr.Status{}), "ModuleOffer": ty(modmgr.Offer{}),
 		"LogsView": ty(logsView{}), "ModuleInfo": ty(moduleInfo{}), "LicenseGroup": ty(licenses.Group{}), "LicenseComponent": ty(licenses.Component{}),

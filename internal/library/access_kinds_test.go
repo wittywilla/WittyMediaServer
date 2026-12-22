@@ -55,7 +55,6 @@ func TestLimitsInSQLAndInGoAgree(t *testing.T) {
 	add("film-unrated", "video", "", nil, lib.ID)
 	add("film-fsk12", "video", "FSK 12", nil, lib.ID)
 	add("film-elsewhere", "video", "G", nil, other.ID, "Family")
-	add("disc-r", "dvd-iso", "R", nil, lib.ID)
 	add("ep-teen", "video", "", &show.ID, lib.ID)
 	add("ep-teen-rated-ma", "video", "TV-MA", &show.ID, lib.ID)
 	add("ep-kid", "video", "", &kidShow.ID, lib.ID)
@@ -99,7 +98,7 @@ func TestLimitsInSQLAndInGoAgree(t *testing.T) {
 		wantShows string
 	}{
 		{"no limit of any kind", everything,
-			"book-12 book-unrated clip-tagged disc-r ep-kid ep-teen ep-teen-rated-ma film-elsewhere film-fsk12 film-g film-pg13 film-r film-unrated game-e game-pegi16 game-unrated photo song-clean song-explicit song-unrated",
+			"book-12 book-unrated clip-tagged ep-kid ep-teen ep-teen-rated-ma film-elsewhere film-fsk12 film-g film-pg13 film-r film-unrated game-e game-pegi16 game-unrated photo song-clean song-explicit song-unrated",
 			"Kid show, Teen show"},
 		{"one age for everything", Access{MaxAge: 12},
 			"book-12 clip-tagged ep-kid film-elsewhere film-fsk12 film-g game-e song-clean", "Kid show"},
@@ -114,27 +113,27 @@ func TestLimitsInSQLAndInGoAgree(t *testing.T) {
 		{"no limit on music, which is mostly unrated", Access{MaxAge: 7, Kinds: map[string]KindLimit{parental.KindMusic: {MaxAge: NoAgeLimit}}},
 			"clip-tagged ep-kid film-elsewhere film-g game-e song-clean song-explicit song-unrated", "Kid show"},
 		{"music without the explicit", Access{MaxAge: NoAgeLimit, AllowUnrated: true, Kinds: map[string]KindLimit{parental.KindMusic: {MaxAge: 16, AllowUnrated: true}}},
-			"book-12 book-unrated clip-tagged disc-r ep-kid ep-teen ep-teen-rated-ma film-elsewhere film-fsk12 film-g film-pg13 film-r film-unrated game-e game-pegi16 game-unrated photo song-clean song-unrated",
+			"book-12 book-unrated clip-tagged ep-kid ep-teen ep-teen-rated-ma film-elsewhere film-fsk12 film-g film-pg13 film-r film-unrated game-e game-pegi16 game-unrated photo song-clean song-unrated",
 			"Kid show, Teen show"},
 		{"books to 12, unrated books blocked, the rest open", Access{MaxAge: NoAgeLimit, AllowUnrated: true, Kinds: map[string]KindLimit{parental.KindBook: {MaxAge: 12}}},
-			"book-12 clip-tagged disc-r ep-kid ep-teen ep-teen-rated-ma film-elsewhere film-fsk12 film-g film-pg13 film-r film-unrated game-e game-pegi16 game-unrated photo song-clean song-explicit song-unrated",
+			"book-12 clip-tagged ep-kid ep-teen ep-teen-rated-ma film-elsewhere film-fsk12 film-g film-pg13 film-r film-unrated game-e game-pegi16 game-unrated photo song-clean song-explicit song-unrated",
 			"Kid show, Teen show"},
 		{"photos follow the general limit, not film's", Access{MaxAge: 7, AllowUnrated: true, Kinds: map[string]KindLimit{parental.KindFilm: {MaxAge: 7}}},
 			"book-unrated clip-tagged ep-kid film-elsewhere film-g game-e game-unrated photo song-clean song-unrated", "Kid show"},
 		{"only one library", Access{MaxAge: NoAgeLimit, AllowUnrated: true, Libraries: []int64{other.ID}}, "film-elsewhere", ""},
 		{"a hidden genre", Access{MaxAge: NoAgeLimit, AllowUnrated: true, BlockGenres: []string{"Horror", "Drama"}},
-			"book-12 book-unrated clip-tagged disc-r ep-kid film-elsewhere film-fsk12 film-g film-pg13 film-unrated game-e game-pegi16 game-unrated photo song-clean song-explicit song-unrated",
+			"book-12 book-unrated clip-tagged ep-kid film-elsewhere film-fsk12 film-g film-pg13 film-unrated game-e game-pegi16 game-unrated photo song-clean song-explicit song-unrated",
 			"Kid show"},
 		{"only some genres", Access{MaxAge: NoAgeLimit, AllowUnrated: true, OnlyGenres: []string{"Family", "Action"}},
 			"ep-kid film-elsewhere film-g film-pg13", "Kid show"},
 		{"a hidden tag", Access{MaxAge: NoAgeLimit, AllowUnrated: true, BlockTags: []string{"pranks"}},
-			"book-12 book-unrated disc-r ep-kid ep-teen ep-teen-rated-ma film-elsewhere film-fsk12 film-g film-pg13 film-r film-unrated game-e game-pegi16 game-unrated photo song-clean song-explicit song-unrated",
+			"book-12 book-unrated ep-kid ep-teen ep-teen-rated-ma film-elsewhere film-fsk12 film-g film-pg13 film-r film-unrated game-e game-pegi16 game-unrated photo song-clean song-explicit song-unrated",
 			"Kid show, Teen show"},
 		{"part of a tag's name is another tag", Access{MaxAge: NoAgeLimit, AllowUnrated: true, BlockTags: []string{"prank"}},
-			"book-12 book-unrated clip-tagged disc-r ep-kid ep-teen ep-teen-rated-ma film-elsewhere film-fsk12 film-g film-pg13 film-r film-unrated game-e game-pegi16 game-unrated photo song-clean song-explicit song-unrated",
+			"book-12 book-unrated clip-tagged ep-kid ep-teen ep-teen-rated-ma film-elsewhere film-fsk12 film-g film-pg13 film-r film-unrated game-e game-pegi16 game-unrated photo song-clean song-explicit song-unrated",
 			"Kid show, Teen show"},
 		{"a collection never allowed", Access{MaxAge: NoAgeLimit, AllowUnrated: true, BlockCollections: []int64{1}},
-			"book-12 book-unrated clip-tagged disc-r ep-teen ep-teen-rated-ma film-elsewhere film-fsk12 film-pg13 film-r film-unrated game-e game-pegi16 game-unrated photo song-clean song-explicit song-unrated",
+			"book-12 book-unrated clip-tagged ep-teen ep-teen-rated-ma film-elsewhere film-fsk12 film-pg13 film-r film-unrated game-e game-pegi16 game-unrated photo song-clean song-explicit song-unrated",
 			"Teen show"},
 		{"a collection always allowed, whatever the rating", Access{MaxAge: 0, AllowCollections: []int64{2}},
 			"clip-tagged ep-kid ep-teen ep-teen-rated-ma film-elsewhere film-g film-r game-e game-pegi16 song-clean", "Kid show, Teen show"},
@@ -143,7 +142,7 @@ func TestLimitsInSQLAndInGoAgree(t *testing.T) {
 		{"a title always allowed", Access{MaxAge: 0, AllowItems: []int64{all["film-r"].ID}, AllowShows: []int64{show.ID}},
 			"clip-tagged ep-kid ep-teen ep-teen-rated-ma film-elsewhere film-g film-r game-e song-clean", "Kid show, Teen show"},
 		{"no games at all", Access{MaxAge: NoAgeLimit, AllowUnrated: true, Off: []string{FeatureGames}},
-			"book-12 book-unrated clip-tagged disc-r ep-kid ep-teen ep-teen-rated-ma film-elsewhere film-fsk12 film-g film-pg13 film-r film-unrated photo song-clean song-explicit song-unrated",
+			"book-12 book-unrated clip-tagged ep-kid ep-teen ep-teen-rated-ma film-elsewhere film-fsk12 film-g film-pg13 film-r film-unrated photo song-clean song-explicit song-unrated",
 			"Kid show, Teen show"},
 		{"no games, even one that was always allowed", Access{MaxAge: 0, AllowItems: []int64{all["game-pegi16"].ID}, Off: []string{FeatureGames}},
 			"clip-tagged ep-kid film-elsewhere film-g song-clean", "Kid show"},
@@ -313,8 +312,8 @@ func TestMediaKind(t *testing.T) {
 		kind    string
 		episode bool
 		want    string
-	}{{"video", false, "film"}, {"video", true, "tv"}, {"dvd-iso", false, "film"}, {"bluray-folder", false, "film"}, {"game", false, "game"},
-		{"audio", false, "music"}, {"cd-image", false, "music"}, {"radio", false, "music"}, {"book", false, "book"}, {"photo", false, ""}} {
+	}{{"video", false, "film"}, {"video", true, "tv"}, {"game", false, "game"},
+		{"audio", false, "music"}, {"radio", false, "music"}, {"book", false, "book"}, {"photo", false, ""}} {
 		if got := MediaKind(c.kind, c.episode); got != c.want {
 			t.Errorf("MediaKind(%q, %v) = %q, want %q", c.kind, c.episode, got, c.want)
 		}

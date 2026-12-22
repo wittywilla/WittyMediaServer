@@ -18,10 +18,8 @@ import (
 	"testing/fstest"
 
 	"github.com/wittywilla/wittymediaserver/internal/auth"
-	"github.com/wittywilla/wittymediaserver/internal/bdsession"
 	"github.com/wittywilla/wittymediaserver/internal/config"
 	"github.com/wittywilla/wittymediaserver/internal/db/dbtest"
-	"github.com/wittywilla/wittymediaserver/internal/dvdsession"
 	"github.com/wittywilla/wittymediaserver/internal/hls"
 	"github.com/wittywilla/wittymediaserver/internal/library"
 	"github.com/wittywilla/wittymediaserver/internal/themes"
@@ -45,7 +43,7 @@ func newContractServer(t *testing.T) *contractServer {
 	h := hls.NewManager(nil, dir+"/hls", 2, log)
 	s := &Server{
 		Cfg: &config.Config{CacheDir: dir + "/cache", ImagesDir: dir + "/images"}, DB: d, Log: log, Store: &library.Store{DB: d},
-		Auth: &auth.Service{DB: d}, HLS: h, DVD: dvdsession.NewManager(h, nil, dir+"/dvd", "/api", log), BD: bdsession.NewManager(h, nil, dir+"/bd", "/api", log),
+		Auth: &auth.Service{DB: d}, HLS: h,
 		Themes: &themes.Manager{Dir: dir + "/themes"}, Web: fstest.MapFS{"index.html": {Data: []byte("<html>app</html>")}}, Version: "test",
 	}
 	t.Cleanup(s.Close)

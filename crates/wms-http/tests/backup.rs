@@ -46,13 +46,22 @@ async fn make(owner: &Client<Wire>, password: Option<&str>) -> BackupFile {
         parts: parts(&["library", "settings", "users"]),
         password: password.map(IntoSecret::into_secret),
     };
+    let before: Vec<String> = owner.get_backup().await.unwrap().files.into_iter().map(|f| f.name).collect();
     let task = owner.create_backup(&body).await.unwrap();
     assert_eq!(task.state, TaskState::Running);
-    let view = idle(owner).await;
-    assert_eq!(view.job.error, None, "{:?}", view.job);
-    assert_eq!(view.job.kind, Some(BackupJobKind::Create));
-    assert!(view.job.result.unwrap().starts_with("Backed up"));
-    view.files.into_iter().next().unwrap()
+    // The job may not have started when the first look comes, and then the last job's finished view is what's
+    // seen: wait for the new file, and pick it by name rather than by where the list puts it.
+    for _ in 0..600 {
+        let view = idle(owner).await;
+        if let Some(file) = view.files.iter().find(|f| !before.contains(&f.name)) {
+            assert_eq!(view.job.error, None, "{:?}", view.job);
+            assert_eq!(view.job.kind, Some(BackupJobKind::Create));
+            assert!(view.job.result.as_deref().unwrap_or_default().starts_with("Backed up"));
+            return file.clone();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("no new backup was listed");
 }
 
 #[tokio::test]
@@ -391,4 +400,27 @@ async fn undoing_and_bringing_back_a_copy_need_a_copy_and_the_password() {
     let answer = owner.restore_reset_copy(&BackupUndo { copy: copy.into() }).await;
     assert!(answer.unwrap().restarting);
     tokio::time::timeout(Duration::from_secs(5), server.network.restart_asked()).await.unwrap();
+}
+
+/// Every table of a full server, other than a derived one such as a search index, is in a part of a backup or is never
+/// in one. The backup's own test sees only the core's tables.
+#[tokio::test]
+async fn every_table_of_a_full_server_is_in_a_part_of_a_backup_or_never() {
+    let server = Server::start().await;
+    let c = wms_db::rusqlite::Connection::open(server.data.join(wms_db::FILE)).unwrap();
+    let names = |sql: &str| -> Vec<String> {
+        let mut q = c.prepare(sql).unwrap();
+        q.query_map([], |r| r.get(0)).unwrap().collect::<Result<_, _>>().unwrap()
+    };
+    let derived = names("SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE 'CREATE VIRTUAL%'");
+    for table in names("SELECT name FROM sqlite_master WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL%'") {
+        if derived.iter().any(|d| table.starts_with(&format!("{d}_"))) {
+            continue;
+        }
+        assert!(
+            wms_backup::TABLE_PARTS.iter().any(|(t, _)| *t == table)
+                || wms_backup::NEVER_TABLES.contains(&table.as_str()),
+            "{table} isn't in any part of a backup and isn't marked as never: choose one in wms-backup's parts.rs"
+        );
+    }
 }

@@ -393,7 +393,7 @@ func (s *Store) makeSuggestions(ctx context.Context, ix *titleIndex) ([]Suggesti
 		}
 	}
 	// Films, with evening starts on the half hour.
-	films := Definition{Mode: "simple", Rules: Rules{Kinds: []string{"movies", "discs"}}, Order: Order{Mode: "shuffle"}, AlignMin: 30}
+	films := Definition{Mode: "simple", Rules: Rules{Kinds: []string{"movies"}}, Order: Order{Mode: "shuffle"}, AlignMin: 30}
 	if st, err := stats(films.Rules); err == nil && st.Titles >= minChannelTitles {
 		addCounted("classic:movies", "classic", "Movie Channel", i18n.T("Your films, shuffled, starting on the half hour"), films, st)
 	}

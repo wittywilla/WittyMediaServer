@@ -20,10 +20,8 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/modules/photoengine"
 
 	"github.com/wittywilla/wittymediaserver/internal/auth"
-	"github.com/wittywilla/wittymediaserver/internal/bdsession"
 	"github.com/wittywilla/wittymediaserver/internal/config"
 	"github.com/wittywilla/wittymediaserver/internal/db/dbtest"
-	"github.com/wittywilla/wittymediaserver/internal/dvdsession"
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
 	"github.com/wittywilla/wittymediaserver/internal/hls"
 	"github.com/wittywilla/wittymediaserver/internal/library"
@@ -64,7 +62,7 @@ func newTestServerAt(t *testing.T, dir string, tools *ffmpeg.Tools) *testServer 
 	s := &Server{
 		Cfg: &config.Config{DataDir: dir, ImagesDir: filepath.Join(dir, "images"), CacheDir: filepath.Join(dir, "cache"), MaxTranscode: 2}, DB: d, Log: log, Tools: tools, Store: store,
 		Scanner: library.NewScanner(store, tools, filepath.Join(dir, "cache"), func() string { return "" }, log),
-		Auth:    &auth.Service{DB: d}, HLS: h, DVD: dvdsession.NewManager(h, tools, dir, "/api", log), BD: bdsession.NewManager(h, tools, dir, "/api", log),
+		Auth:    &auth.Service{DB: d}, HLS: h,
 		Themes: &themes.Manager{Dir: filepath.Join(dir, "themes")}, Web: fstest.MapFS{"index.html": {Data: []byte("<html></html>")}}, Version: "test",
 	}
 	s.Scanner.ImagesDir = s.Cfg.ImagesDir // as the server's own start has it
@@ -149,6 +147,5 @@ func init() {
 	modtest.Wire = func(m *modmgr.Manager) {
 		livetv.SetDirectory(livetv.RemoteDirectory{R: modmgr.Tuners{M: m}, CheckInput: modmgr.CheckInput})
 		library.SetPhotoEngine(photoengine.PhotoEngine{M: m})
-		library.EngineThere = m.Installed
 	}
 }

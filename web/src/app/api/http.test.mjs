@@ -83,3 +83,50 @@ test('a server fault is told with its request id, and tries and waits are kept',
   onFault(undefined)
   await assert.rejects(connect(answering(403, { code: 'pairing_pin', title: 'No', status: 403, triesLeft: 2 })).none('POST', '/x', {}), (e) => e.triesLeft === 2)
 })
+
+// Refuses the first `refusals` calls for want of a confirmation, then answers.
+const refusing = (refusals) => {
+  const sent = []
+  const fetch = async (_address, request) => {
+    sent.push(request.body)
+    const refused = sent.length <= refusals
+    return new Response(JSON.stringify(refused ? { code: 'confirm_needed', title: 'No', status: 403 } : { ok: 1 }), { status: refused ? 403 : 200 })
+  }
+  return { sent, fetch }
+}
+const confirm = async () => true
+
+test('after a confirmation the same body is sent again', async () => {
+  const { sent, fetch } = refusing(1)
+  await connect({ fetch, confirm }).json('PUT', '/x', { a: 1 })
+  assert.deepEqual(sent, ['{"a":1}', '{"a":1}'])
+})
+
+test('with renew, the new body is what is sent after a confirmation', async () => {
+  const { sent, fetch } = refusing(1)
+  await connect({ fetch, confirm }).json('PUT', '/x', { a: 1 }, { renew: async () => ({ a: 2 }) })
+  assert.deepEqual(sent, ['{"a":1}', '{"a":2}'])
+})
+
+test('when renew rejects, nothing more is sent and the call fails with that', async () => {
+  const { sent, fetch } = refusing(1)
+  const more = new Error('more')
+  await assert.rejects(connect({ fetch, confirm }).json('PUT', '/x', { a: 1 }, { renew: async () => { throw more } }), (e) => e === more)
+  assert.equal(sent.length, 1)
+})
+
+test('renew is not called on a cancelled confirmation, or when nothing is refused', async () => {
+  let renewed = 0
+  const renew = async () => { renewed++ }
+  await assert.rejects(connect({ ...refusing(1), confirm: async () => false }).json('PUT', '/x', {}, { renew }))
+  await connect({ ...refusing(0), confirm }).json('PUT', '/x', {}, { renew })
+  assert.equal(renewed, 0)
+})
+
+test('a call refused twice asks only once', async () => {
+  let asked = 0
+  const { sent, fetch } = refusing(9)
+  const counting = async () => { asked++; return true }
+  await assert.rejects(connect({ fetch, confirm: counting }).json('PUT', '/x', {}, { renew: async () => ({}) }), (e) => e.code === 'confirm_needed')
+  assert.deepEqual([asked, sent.length], [1, 2])
+})

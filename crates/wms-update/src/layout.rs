@@ -152,6 +152,18 @@ impl Package {
             self.root.join(MARKER)
         }
     }
+
+    /// The signed module packages that came with this copy, its starter set, by name. Most copies have none.
+    pub fn starter_set(&self) -> Vec<PathBuf> {
+        let in_app = self.root.file_name().is_some_and(|n| n == "Contents");
+        let folder = if in_app { self.root.join("Resources").join("modules") } else { self.root.join("modules") };
+        let Ok(entries) = std::fs::read_dir(folder) else { return Vec::new() };
+        let packages = entries.flatten().map(|e| e.path());
+        let mut out: Vec<PathBuf> =
+            packages.filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "wmod")).collect();
+        out.sort();
+        out
+    }
 }
 
 #[cfg(test)]
@@ -161,6 +173,24 @@ mod tests {
     fn write(path: &Path, body: &str) {
         std::fs::create_dir_all(path.parent().expect("parent")).expect("folder");
         std::fs::write(path, body).expect("write");
+    }
+
+    #[test]
+    fn a_starter_set_is_found_in_an_app_and_beside_a_server() {
+        let dir = tempfile::tempdir().expect("folder");
+        let package = |root: PathBuf| Package { bin: root.join("bin"), root, kind: Kind::Source };
+        let app = package(dir.path().join("Player.app/Contents"));
+        let server = package(dir.path().join("server"));
+        assert!(app.starter_set().is_empty() && server.starter_set().is_empty(), "most copies have none");
+        for name in ["b.wmod", "a.wmod", "readme.txt"] {
+            write(&app.root.join("Resources/modules").join(name), "x");
+            write(&server.root.join("modules").join(name), "x");
+        }
+        let names = |p: &Package| -> Vec<String> {
+            p.starter_set().iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect()
+        };
+        assert_eq!(names(&app), ["a.wmod", "b.wmod"]);
+        assert_eq!(names(&server), ["a.wmod", "b.wmod"]);
     }
 
     #[test]

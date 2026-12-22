@@ -1,0 +1,16 @@
+[package]
+name = "wms-midi"
+description = "MIDI files read and played with a synthesiser of our own: no sound font, no other program"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+midly.workspace = true
+thiserror.workspace = true

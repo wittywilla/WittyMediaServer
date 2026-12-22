@@ -126,18 +126,18 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 |---|---:|---|---:|---:|---:|---:|---:|---|
 | `internal/server` | 164 | core | 305 | 124 | 212 | 0 | 176 |  |
 | `internal/library` | 152 | library | 116 | 6 | 9 | 1 | 12 |  |
-| `internal/modules` | 85 | core | 18 | 8 | 24 | 0 | 20 |  |
+| `internal/modules` | 85 | core | 18 | 7 | 25 | 0 | 20 |  |
 | `internal/server` | 56 | library | 202 | 26 | 10 | 0 | 239 |  |
 | `internal/server` | 56 | system | 29 | 13 | 137 | 0 | 56 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
 | `internal/server` | 43 | sdui | 111 | 8 | 3 | 0 | 56 |  |
-| `cmd/wittymediaserver` | 40 | system | 9 | 10 | 93 | 3 | 57 |  |
-| `internal/p2p` | 32 | system | 0 | 1 | 14 | 0 | 0 |  |
+| `cmd/wittymediaserver` | 40 | system | 9 | 9 | 94 | 3 | 57 |  |
+| `internal/p2p` | 32 | system | 0 | 0 | 15 | 0 | 0 | **yes** |
 | `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 0 |  |
 | `internal/logging` | 31 | core | 0 | 0 | 24 | 0 | 1 |  |
-| `internal/ffmpeg` | 29 | library | 27 | 7 | 1 | 0 | 0 |  |
+| `internal/ffmpeg` | 29 | library | 27 | 6 | 2 | 0 | 0 |  |
 | `internal/hls` | 28 | library | 38 | 0 | 0 | 0 | 0 |  |
-| `internal/diagnose` | 26 | system | 0 | 1 | 14 | 0 | 1 |  |
+| `internal/diagnose` | 26 | system | 0 | 0 | 15 | 0 | 1 |  |
 | `internal/libtranscode` | 22 | library | 34 | 0 | 0 | 0 | 21 |  |
 | `internal/livetv` | 22 | wittytv | 47 | 1 | 3 | 0 | 0 |  |
 | `internal/server` | 19 | wittytv | 104 | 2 | 0 | 0 | 0 |  |
@@ -155,7 +155,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/remote` | 12 | system | 0 | 0 | 15 | 0 | 0 | **yes** |
 | `internal/auth` | 11 | core | 0 | 0 | 34 | 0 | 0 | **yes** |
 | `internal/tuner` | 11 | wittytv | 13 | 0 | 0 | 0 | 0 |  |
-| `internal/desktop` | 10 | system | 0 | 3 | 6 | 0 | 2 |  |
+| `internal/desktop` | 10 | system | 0 | 2 | 7 | 0 | 2 |  |
 | `internal/portmap` | 9 | system | 0 | 0 | 5 | 0 | 0 | **yes** |
 | `internal/library` | 8 | wittyradio | 9 | 0 | 0 | 0 | 0 |  |
 | `internal/separator` | 8 | library | 6 | 0 | 0 | 0 | 0 |  |

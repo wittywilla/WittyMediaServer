@@ -59,15 +59,19 @@ pub(super) async fn get(
     provider: Provider,
     q: &Query,
 ) -> Result<Option<Found>, OnlineError> {
-    let mut v = Serializer::new(String::new());
-    v.append_pair("artist_name", &q.artist).append_pair("track_name", &q.title);
-    if !q.album.is_empty() {
-        v.append_pair("album_name", &q.album);
-    }
-    if let Some(sec) = q.seconds() {
-        v.append_pair("duration", &sec.to_string());
-    }
-    if let Reply::Json(json) = get_json(fetch, format!("{base}/api/get?{}", v.finish()), name(provider)).await? {
+    // The serializer isn't `Send`, so it is gone before anything is awaited.
+    let url = {
+        let mut v = Serializer::new(String::new());
+        v.append_pair("artist_name", &q.artist).append_pair("track_name", &q.title);
+        if !q.album.is_empty() {
+            v.append_pair("album_name", &q.album);
+        }
+        if let Some(sec) = q.seconds() {
+            v.append_pair("duration", &sec.to_string());
+        }
+        format!("{base}/api/get?{}", v.finish())
+    };
+    if let Reply::Json(json) = get_json(fetch, url, name(provider)).await? {
         let found = record::<Record>(json, provider)?.found(provider);
         if found.says_something() {
             return Ok(Some(found));
@@ -85,16 +89,19 @@ pub(super) async fn search(
     q: &Query,
     words: &str,
 ) -> Result<Vec<Found>, OnlineError> {
-    let mut v = Serializer::new(String::new());
-    if words.trim().is_empty() {
-        v.append_pair("track_name", &q.title);
-        if !q.artist.is_empty() {
-            v.append_pair("artist_name", &q.artist);
+    let url = {
+        let mut v = Serializer::new(String::new());
+        if words.trim().is_empty() {
+            v.append_pair("track_name", &q.title);
+            if !q.artist.is_empty() {
+                v.append_pair("artist_name", &q.artist);
+            }
+        } else {
+            v.append_pair("q", words.trim());
         }
-    } else {
-        v.append_pair("q", words.trim());
-    }
-    match get_json(fetch, format!("{base}/api/search?{}", v.finish()), name(provider)).await? {
+        format!("{base}/api/search?{}", v.finish())
+    };
+    match get_json(fetch, url, name(provider)).await? {
         Reply::Json(json) => {
             let rows: Vec<Record> = record(json, provider)?;
             Ok(rows.into_iter().take(MAX_RESULTS).map(|r| r.found(provider)).collect())

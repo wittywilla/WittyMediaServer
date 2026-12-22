@@ -16,13 +16,17 @@ const NAME: &str = "Musixmatch";
 
 /// One call; `None` when it has nothing.
 async fn call(fetch: &dyn Fetch, key: &str, path: &str, q: &Query) -> Result<Option<Value>, OnlineError> {
-    let mut v = Serializer::new(String::new());
-    v.append_pair("apikey", key).append_pair("format", "json");
-    v.append_pair("q_track", &q.title).append_pair("q_artist", &q.artist);
-    if let Some(sec) = q.seconds() {
-        v.append_pair("f_subtitle_length", &sec.to_string()).append_pair("f_subtitle_length_max_deviation", "4");
-    }
-    let Reply::Json(mut json) = get_json(fetch, format!("{HOME}/{path}?{}", v.finish()), NAME).await? else {
+    // The serializer isn't `Send`, so it is gone before anything is awaited.
+    let url = {
+        let mut v = Serializer::new(String::new());
+        v.append_pair("apikey", key).append_pair("format", "json");
+        v.append_pair("q_track", &q.title).append_pair("q_artist", &q.artist);
+        if let Some(sec) = q.seconds() {
+            v.append_pair("f_subtitle_length", &sec.to_string()).append_pair("f_subtitle_length_max_deviation", "4");
+        }
+        format!("{HOME}/{path}?{}", v.finish())
+    };
+    let Reply::Json(mut json) = get_json(fetch, url, NAME).await? else {
         return Err(OnlineError::Unreachable(NAME));
     };
     // The real status is inside the answer.

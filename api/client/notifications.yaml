@@ -151,8 +151,8 @@ components:
       description: >-
         What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up
         finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators).
-        server: a new server version (administrators).
-      enum: [episodes, recordings, scans, modules, server]
+        server: a new server version (administrators). messages: what a module has to say, of a kind it declares.
+      enum: [episodes, recordings, scans, modules, server, messages]
     Notification:
       type: object
       required: [id, kind, title, createdAt, read]

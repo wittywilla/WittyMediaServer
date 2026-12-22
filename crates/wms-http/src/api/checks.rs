@@ -6,7 +6,6 @@
 use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::ChecksApi};
 
-use super::*;
 use crate::{App, Caller};
 
 impl ChecksApi for App {

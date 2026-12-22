@@ -89,7 +89,7 @@ impl FsApi for App {
     async fn pick_folder(&self, caller: Caller) -> Outcome<PickedFolder> {
         let no = |why: &str| {
             let title = "There's no folder window here";
-            Problem::new(StatusCode::NOT_IMPLEMENTED, "no_desktop", title).detail(why)
+            Problem::new(StatusCode::SERVICE_UNAVAILABLE, "no_desktop", title).detail(why)
         };
         if !caller.origin.here {
             return Err(no("The system's folder window only opens on the server's own screen."));

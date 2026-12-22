@@ -2044,6 +2044,48 @@ async fn the_owners_limits_hold_viewers_away_from_home() {
     assert!(command.contains("-maxrate 472k"), "{command}");
 }
 
+/// What an administrator lets one account stream holds that account and nobody else.
+#[tokio::test]
+async fn an_accounts_own_limits_hold_only_that_account() {
+    logged();
+    let Some(server) = Server::start_media_roomy().await else { return };
+    let owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let film = noisy_film(&server, folder.path(), "640x360").await;
+    let device = web_device(&server, token).await;
+    let path = format!("/api/v2/items/{film}/playback");
+    let body = json!({ "device": device });
+    let me = owner.get_me().await.unwrap().id;
+    assert_eq!(post(&server, &path, token, &body).await.1["method"], "direct");
+
+    let low = witty_client_api::types::StreamLimits { max_height: 240, max_kbps: 0 };
+    owner.set_stream_limits(&me, &low).await.unwrap();
+    let played = post(&server, &path, token, &body).await.1;
+    assert_eq!(played["method"], "transcode", "{played}");
+    let command = command_of(&server, &played).await;
+    assert!(command.contains("min(ih,240)"), "{command}");
+
+    // The lower of the server's limit and the account's own holds.
+    choose(&owner, PlaybackSettingsChange { max_height: Some(144), ..Default::default() }).await;
+    let command = command_of(&server, &post(&server, &path, token, &body).await.1).await;
+    assert!(command.contains("min(ih,144)"), "{command}");
+    choose(&owner, PlaybackSettingsChange { max_height: Some(0), ..Default::default() }).await;
+
+    let other = witty_client_api::types::NewAccount {
+        name: "other".into(),
+        password: Some(PASSWORD.into_secret()),
+        role: witty_client_api::types::Role::Admin,
+        picture: None,
+    };
+    owner.create_account(&other).await.unwrap();
+    let theirs = server.token("other").await;
+    let device = web_device(&server, theirs.expose()).await;
+    let body = json!({ "device": device });
+    assert_eq!(post(&server, &path, theirs.expose(), &body).await.1["method"], "direct");
+}
+
 /// The server's robust mode gives viewers away from home a ladder; at home, and where the device chose for itself, it
 /// changes nothing (SET-160).
 #[tokio::test]

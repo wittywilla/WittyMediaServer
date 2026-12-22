@@ -413,7 +413,13 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
     let stray = Progress { run: "sync-nope".into(), done: Some(0.5), note: None };
     assert_eq!(code(module.job_progress(&stray).await), "WM4001");
     let core = wms_core::Core::new(db.clone()).await.unwrap();
-    let origin = wms_core::Origin { address: std::net::Ipv4Addr::LOCALHOST.into(), here: true, home: true };
+    let origin = wms_core::Origin {
+        address: std::net::Ipv4Addr::LOCALHOST.into(),
+        here: true,
+        home: true,
+        secure: false,
+        proxied: false,
+    };
     let signed_in = core.sign_in("ada", None, None, "test".into(), origin).await.unwrap();
     let viewer = core.viewer(&signed_in.token).await.unwrap().unwrap();
     let modules = m.clone();
@@ -788,18 +794,18 @@ async fn a_module_that_scans_a_kind_of_library_is_found_and_asked_what_a_file_is
     let (_, m) = open(dir.path()).await;
     let scan = |identify: bool| json!({"extends": {"scan": {"libraryKinds": ["games"], "process": "main", "identify": identify}}});
     assert_eq!(m.scanned_by("games").await.unwrap(), None, "nothing is installed");
-    m.install(&package(dir.path(), &manifest("describes", &[], scan(false)), &[])).await.unwrap();
-    m.set("describes", true, vec![]).await.unwrap();
+    m.install(&package(dir.path(), &manifest("describes", &[], scan(false)), &[]), &Actor::default()).await.unwrap();
+    m.set("describes", true, vec![], &Actor::default()).await.unwrap();
     assert_eq!(m.scanned_by("games").await.unwrap(), None, "it doesn't identify files");
 
     let by = |id: &str, on| Some(ScannedBy { id: id.into(), name: "Echo".into(), on });
     for id in ["play", "sport"] {
-        m.install(&package(dir.path(), &manifest(id, &[], scan(true)), &[])).await.unwrap();
+        m.install(&package(dir.path(), &manifest(id, &[], scan(true)), &[]), &Actor::default()).await.unwrap();
     }
     assert_eq!(m.scanned_by("games").await.unwrap(), by("play", false), "installed off");
-    m.set("sport", true, vec![]).await.unwrap();
+    m.set("sport", true, vec![], &Actor::default()).await.unwrap();
     assert_eq!(m.scanned_by("games").await.unwrap(), by("sport", true), "the one that is on");
-    m.set("play", true, vec![]).await.unwrap();
+    m.set("play", true, vec![], &Actor::default()).await.unwrap();
     assert_eq!(m.scanned_by("games").await.unwrap(), by("play", true));
     assert_eq!(m.scanned_by("movies").await.unwrap(), None);
 
@@ -816,7 +822,7 @@ async fn a_module_that_scans_a_kind_of_library_is_found_and_asked_what_a_file_is
     assert!(matches!(ask("hangs.rom", 1).await, Err(Unidentified::Silent(_))), "it isn't waited for");
     assert!(matches!(ask("stops.rom", 30).await, Err(Unidentified::Silent(_))));
     assert!(ask("a.rom", 30).await.unwrap().claim, "it was started again");
-    m.set("play", false, vec![]).await.unwrap();
+    m.set("play", false, vec![], &Actor::default()).await.unwrap();
     assert!(matches!(ask("a.rom", 30).await, Err(Unidentified::Off(_))));
     m.stop().await;
 }
@@ -836,8 +842,8 @@ async fn a_module_reads_only_the_files_a_running_scan_asked_it_about_and_those_b
     let (_, m) = open(dir.path()).await;
     let hook = json!({"extends": {"scan": {"libraryKinds": ["movies"], "process": "main", "identify": true}}});
     for (id, asks) in [("reads", &[("media.read", false)][..]), ("other", &[("media.read", false)]), ("without", &[])] {
-        m.install(&package(dir.path(), &manifest(id, asks, hook.clone()), &[])).await.unwrap();
-        m.set(id, true, asks.iter().map(|(c, _)| (*c).into()).collect()).await.unwrap();
+        m.install(&package(dir.path(), &manifest(id, asks, hook.clone()), &[]), &Actor::default()).await.unwrap();
+        m.set(id, true, asks.iter().map(|(c, _)| (*c).into()).collect(), &Actor::default()).await.unwrap();
     }
     let films = dir.path().join("films");
     for sub in ["a/deeper", "b"] {
@@ -928,8 +934,8 @@ async fn a_module_takes_files_in_a_kind_of_library_only_by_the_endings_it_lists(
             "extensions": endings}}})
     };
     for (id, endings) in [("none", json!([])), ("off", json!([".iso"])), ("on", json!([".iso", ".img"]))] {
-        m.install(&package(dir.path(), &manifest(id, &[], hook(endings)), &[])).await.unwrap();
-        m.set(id, id != "off", vec![]).await.unwrap();
+        m.install(&package(dir.path(), &manifest(id, &[], hook(endings)), &[]), &Actor::default()).await.unwrap();
+        m.set(id, id != "off", vec![], &Actor::default()).await.unwrap();
     }
     let by = ScannedBy { id: "on".into(), name: "Echo".into(), on: true };
     let only = ScanClaims { by, endings: vec!["iso".into(), "img".into()] };

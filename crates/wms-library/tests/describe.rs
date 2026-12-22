@@ -20,7 +20,13 @@ use wms_metadata::merge::EpisodeNumber;
 use wms_metadata::{FixtureFetch, Source};
 use wms_pictures::ImageCache;
 
-const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
+const HERE: wms_core::Origin = wms_core::Origin {
+    address: IpAddr::V4(Ipv4Addr::LOCALHOST),
+    here: true,
+    home: true,
+    secure: false,
+    proxied: false,
+};
 
 pub struct World {
     pub dir: tempfile::TempDir,

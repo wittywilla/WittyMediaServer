@@ -93,7 +93,7 @@ elsewhere are listed so nothing is lost, and were passed to their owner.
 | CSP-085 | 943 | Other | Activity sheet with "Now" and "History" tabs | server |  | partial | crates/wms-http/tests/admin_screens.rs: work_in_the_background_is_followed_and_stopped_from_its_page (page `admin/tasks`); now and recent; the long history waits for the task-history branch |
 | CSP-086 | 945 | Other | Alert and notice close action | sdk |  | todo | |
 | CSP-087 | 948 | Other | Apple TV screens without a web view | sdk |  | todo | |
-| CSP-088 | 955 | Other | Footer with server version number and stage tag (e.g. pre-release badge) and leg | server |  | todo | |
+| CSP-088 | 955 | Other | Footer with server version number and stage tag (e.g. pre-release badge) and leg | server |  | partial | crates/wms-http/tests/you_screens.rs: a_parent_helps_on_the_childs_own_page (each person's own page ends with the version, whose name says alpha or beta; `admin/settings` too); the link to the legal page comes with the page everyone can open (PR 1260) |
 | CSP-089 | 966 | Other | Pause, Resume and Cancel buttons on a running task | server |  | partial | crates/wms-http/tests/admin_screens.rs: work_in_the_background_is_followed_and_stopped_from_its_page (page `admin/tasks`); Cancel; pause and resume wait for the task-history branch |
 | CSP-090 | 970 | Other | Record a programme: start early and finish late (On time, or padding minutes); r | module WittyTV |  | todo | |
 | CSP-091 | 980 | Other | Settings and You are one menu entry at the end; hidden entries follow the househ | server |  | todo | |

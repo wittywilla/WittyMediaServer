@@ -31,7 +31,13 @@ async fn world() -> World {
     let data = dir.path().join("data");
     let db = Db::open(&data).unwrap();
     let core = Core::new(db.clone()).await.unwrap();
-    let here = std::net::Ipv4Addr::LOCALHOST.into();
+    let here = wms_core::Origin {
+        address: std::net::Ipv4Addr::LOCALHOST.into(),
+        here: true,
+        home: true,
+        secure: false,
+        proxied: false,
+    };
     let signed =
         core.create_first_account("Owner", "a long password here".into(), "test".into(), None, here).await.unwrap();
     let admin = core.viewer(&signed.token).await.unwrap().unwrap();

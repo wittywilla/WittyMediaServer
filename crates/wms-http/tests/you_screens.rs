@@ -828,7 +828,8 @@ async fn a_parent_helps_on_the_childs_own_page() {
     assert_eq!(now.ages.unwrap().age, 7);
     assert_eq!(now.time.unwrap().school_day_minutes, Some(90));
 
-    // An adult without limits has nobody to ask.
+    // An adult without limits has nobody to ask. Everyone's own page ends with the server's version.
     let (_, body) = page(&server, &adult, screen).await;
+    assert!(body.contains(env!("CARGO_PKG_VERSION")), "{body}");
     assert!(!body.contains("Ask a parent"), "{body}");
 }

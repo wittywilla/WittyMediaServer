@@ -247,7 +247,9 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
         };
     }
     // Not the usual open: that makes a new, empty database in a folder that was mistyped.
-    if matches!(command, Some(Command::ResetPassword(_))) && !config.data_dir.join(wms_db::FILE).exists() {
+    if matches!(command, Some(Command::ResetPassword(_) | Command::ResetTwoFactor { .. }))
+        && !config.data_dir.join(wms_db::FILE).exists()
+    {
         let folder = config.data_dir.display();
         return Err(Error::Refused(format!(
             "There's no server database in {folder}. `wittymediaserver config path` shows the folder in use, and --data <folder> chooses another."

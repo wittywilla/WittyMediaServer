@@ -633,9 +633,9 @@ fn a_backups_password_can_be_typed() {
         return;
     }
     let dir = tempfile::tempdir().expect("folder");
-    in_data(dir.path()).args(["reset-2fa", "nobody"]).output().expect("the program runs");
-    let kept = dir.path().join("kept.zip");
     let made = in_data(dir.path());
+    drop(wms_db::Db::open(&dir.path().join("data")).expect("a database"));
+    let kept = dir.path().join("kept.zip");
     let run = format!(
         "'{}' backup create --parts settings --ask-password -o '{}'",
         made.get_program().display(),
@@ -787,4 +787,15 @@ fn find(folder: &std::path::Path, ending: &str) -> Option<std::path::PathBuf> {
         let hidden = path.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'));
         (!hidden && path.extension().is_some_and(|e| e == ending)).then_some(path)
     })
+}
+
+#[test]
+fn an_account_command_makes_no_database_in_a_mistyped_folder() {
+    for args in [["reset-2fa", "somebody"], ["reset-password", "somebody"]] {
+        let dir = tempfile::tempdir().expect("folder");
+        let out = in_data(dir.path()).args(args).output().expect("the program runs");
+        assert!(!out.status.success(), "{args:?}");
+        assert!(text(&out.stderr).contains("no server database"), "{args:?}: {}", text(&out.stderr));
+        assert_eq!(std::fs::read_dir(dir.path().join("data")).expect("data folder").count(), 0, "{args:?}");
+    }
 }

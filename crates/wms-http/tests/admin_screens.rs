@@ -593,7 +593,7 @@ async fn work_in_the_background_is_followed_and_stopped_from_its_page() {
         progress.stopped().await;
         Err::<String, _>(wms_core::Unfinished::Cancelled)
     };
-    let task = server.core.start_task("sorting", "Sorting the shelves", work).await.unwrap();
+    let task = server.core.start_task(wms_core::TaskSpec::new("sorting", "Sorting the shelves"), work).await.unwrap();
     let mut body = String::new();
     for _ in 0..100 {
         body = page(&server, &token, "admin/tasks").await.1;

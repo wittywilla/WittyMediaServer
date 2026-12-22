@@ -560,8 +560,6 @@ func TestChangesAfterTheBackupAreRefused(t *testing.T) {
 		return b, true
 	}, nil)
 	wantRefused(t, f, bad, "a program posing as a bumper")
-	rewrap(t, src, bad, func(_ string, b []byte) ([]byte, bool) { return b, true }, map[string][]byte{"themes/evil.zip": []byte("PK\x03\x04no")})
-	wantRefused(t, f, bad, "a theme that isn't one")
 }
 
 // tamper runs SQL on the archive's database and returns a new archive with a manifest

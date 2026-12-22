@@ -266,16 +266,10 @@ func manifestStatus(raw []byte) (status, note string) {
 }
 
 // stagedNeeds are what a downloaded, unpacked version needs beyond its source: incomplete, when
-// it says it is, or its SDUI is missing or doesn't fit.
-func (m *Manager) stagedNeeds(stage string, man *wittymodule.Manifest, raw []byte) []string {
+// it says it is.
+func stagedNeeds(raw []byte) []string {
 	var needs []string
 	if st, _ := manifestStatus(raw); st == StatusExperimental || st == StatusIncomplete {
-		needs = append(needs, OverrideIncomplete)
-	}
-	m.mu.Lock()
-	checks := m.cfg.UIChecks
-	m.mu.Unlock()
-	if _, err := readUI(stage, man, checks); err != nil {
 		needs = append(needs, OverrideIncomplete)
 	}
 	return needs
@@ -509,13 +503,6 @@ func overrideRefusal() string {
 // weak-sandbox override.
 func othersNeedWeakSandbox() bool { return !sandboxAvailable && weakSandboxForOthers() }
 
-// UIAdds is what a module in use adds to every app, from its sdui.json, for its page in the store.
-type UIAdds struct {
-	Pages      []UIPage `json:"pages"`
-	Navigation []string `json:"navigation"`
-	Settings   bool     `json:"settings"`
-}
-
 // UIPage is one page a module adds.
 type UIPage struct {
 	ID    string `json:"id"`
@@ -532,26 +519,6 @@ func (m *Manager) overrideStatus(e *entry, st *Status) {
 	}
 	if e.dir != "" {
 		st.ReleaseStatus, st.StatusNote = e.relStatus, e.relNote
-	}
-	if ui := e.ui; ui != nil && e.dir != "" && !e.state.Disabled {
-		adds := &UIAdds{Pages: []UIPage{}, Navigation: []string{}, Settings: len(ui.Settings) > 0}
-		for _, p := range ui.Pages {
-			adds.Pages = append(adds.Pages, UIPage{ID: p.ID, Title: p.Title})
-		}
-		for _, n := range ui.Navigation {
-			label := n.Label
-			if label == "" {
-				for _, p := range ui.Pages {
-					if p.ID == n.Page {
-						label = p.Title
-					}
-				}
-			}
-			if label != "" {
-				adds.Navigation = append(adds.Navigation, label)
-			}
-		}
-		st.UIAdds = adds
 	}
 	if e.integ != nil && e.dir != "" && !e.state.Disabled {
 		st.IntegrationAdds = integrationAdds(e.integ)

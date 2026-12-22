@@ -156,7 +156,7 @@
   --card-w: 148px;
   --card-wide-w: 260px;
 
-  /* ---- Design 2 (docs/plans/DESIGN-2.md section 2): named roles and steps, read by every app via themes/tokens.json ---- */
+  /* ---- Design 2 (docs/plans/DESIGN-2.md section 2): named roles and steps, read by every app via web/src/tokens.json ---- */
   /* type roles at the 1x device: size, weight, leading, tracking. TV sizes are --tv-type-*. */
   --role-display-size: 3rem;      --role-display-weight: var(--weight-heading); --role-display-leading: var(--leading-tight); --role-display-tracking: var(--tracking-display);
   --role-page-title-size: 1.875rem; --role-page-title-weight: var(--weight-heading); --role-page-title-leading: var(--leading-tight); --role-page-title-tracking: var(--tracking-heading);

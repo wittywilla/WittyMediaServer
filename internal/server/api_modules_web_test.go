@@ -30,7 +30,6 @@ import (
 
 	modmgr "github.com/wittywilla/wittymediaserver/internal/modules"
 	"github.com/wittywilla/wittymediaserver/internal/update"
-	"github.com/wittywilla/wittymediaserver/pkg/sdui"
 	"github.com/wittywilla/wittymodule"
 )
 
@@ -103,7 +102,7 @@ func installedBundleWith(t *testing.T, script, style string, api int, extra map[
 	}
 	feed.rels = []update.GHRelease{rel}
 	builtin, _ := json.Marshal(wittymodule.Manifest{ID: id, Name: "WittyComics", Version: "0.1.0", Repo: "wittywilla/WittyComics", Delivery: wittymodule.DeliveryWeb, API: modmgr.MinAPI, Status: wittymodule.StatusStable, MinServer: "0.1.0", MaxServer: "0.9.x"})
-	m := modmgr.New(modmgr.Config{Dir: filepath.Join(t.TempDir(), "modules"), Server: "0.4.0", Builtins: [][]byte{builtin}, Keys: []ed25519.PublicKey{pub}, UIChecks: UIChecks(),
+	m := modmgr.New(modmgr.Config{Dir: filepath.Join(t.TempDir(), "modules"), Server: "0.4.0", Builtins: [][]byte{builtin}, Keys: []ed25519.PublicKey{pub},
 		Fetch: &update.Fetcher{UserAgent: "test", Transport: feed}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	t.Cleanup(m.Close)
 	m.Check(context.Background(), 0)
@@ -255,12 +254,9 @@ func TestModuleFailureReportRoute(t *testing.T) {
 	}
 }
 
-// withModuleFiles adds the least sdui.json and integration.json every module carries to a
+// withModuleFiles adds the least integration.json every module carries to a
 // release's files, unless it has its own.
 func withModuleFiles(id string, files map[string][]byte) {
-	if _, ok := files[sdui.ModuleFile]; !ok {
-		files[sdui.ModuleFile] = []byte(`{"format":"wittymodule-sdui","formatVersion":1,"module":"` + id + `","catalog":2,"theme":{"scope":"` + id + `"}}`)
-	}
 	if _, ok := files[wittymodule.IntegrationFile]; !ok {
 		files[wittymodule.IntegrationFile] = []byte(`{"format":"wittymodule-integration","formatVersion":2,"module":"` + id + `","host":{"http":">=1","web":">=1","host":">=1"}}`)
 	}

@@ -26,7 +26,6 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/db"
 	"github.com/wittywilla/wittymediaserver/internal/metafolder"
 	"github.com/wittywilla/wittymediaserver/internal/sysinfo"
-	"github.com/wittywilla/wittymediaserver/internal/themes"
 )
 
 // Limits on an archive, none of which a real backup comes near except the totals, which
@@ -124,16 +123,6 @@ func metadataFile(rel string, head []byte) error {
 func mustBeJSONFile(rel string, _ []byte) error {
 	if strings.ToLower(path.Ext(rel)) != ".json" {
 		return errors.New("only JSON files belong here")
-	}
-	return nil
-}
-
-func mustBeZipName(rel string, head []byte) error {
-	if strings.Contains(rel, "/") || strings.ToLower(path.Ext(rel)) != ".zip" {
-		return errors.New("a theme is one ZIP file")
-	}
-	if !bytes.HasPrefix(head, []byte("PK")) {
-		return errors.New("it isn't a ZIP file")
 	}
 	return nil
 }
@@ -693,7 +682,7 @@ func verifyContents(ctx context.Context, in *Inspection, files []*zip.File, say 
 }
 
 // checkSpecialFiles looks inside what can be looked inside, in a form that's safe to use:
-// themes through the same check as an upload, metadata files through their parser, and
+// metadata files through their parser, and
 // module settings by what they say.
 func checkSpecialFiles(ctx context.Context, in *Inspection, files []*zip.File) error {
 	for _, f := range files {
@@ -701,14 +690,6 @@ func checkSpecialFiles(ctx context.Context, in *Inspection, files []*zip.File) e
 			return err
 		}
 		switch {
-		case strings.HasPrefix(f.Name, "themes/"):
-			b, err := readEntry(f, 64<<20)
-			if err != nil {
-				return Refused(printableName(f.Name), err.Error())
-			}
-			if err := themes.CheckZip(b); err != nil {
-				return Refused(printableName(f.Name), "this theme isn't valid: "+err.Error())
-			}
 		case strings.HasPrefix(f.Name, "metadata/") && strings.EqualFold(path.Ext(f.Name), ".json"):
 			rel := strings.TrimPrefix(f.Name, "metadata/")
 			if path.Base(rel) == metafolder.StateFile {

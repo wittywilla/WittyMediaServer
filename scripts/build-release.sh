@@ -57,7 +57,9 @@ fi
 HOSTEXE="$(go env GOEXE)"
 echo "==> building host tools"
 env -u GOOS -u GOARCH go build -o "$TOOLS/pack$HOSTEXE" ./scripts/pack
-env -u GOOS -u GOARCH go build -o "$TOOLS/genicon$HOSTEXE" ./scripts/genicon
+# The brand pictures (docs/BRAND.md): the server-package set holds the icons for every platform.
+CARGO_TARGET_DIR="$TOOLS/cargo" cargo build --locked --release -q -p witty-icons
+"$TOOLS/cargo/release/witty-icons$HOSTEXE" --target server-package -o "$CACHE/brand" >/dev/null
 env -u GOOS -u GOARCH go build -o "$TOOLS/release-sign$HOSTEXE" ./scripts/sign
 env -u GOOS -u GOARCH go build -o "$TOOLS/settingsini$HOSTEXE" ./scripts/settingsini
 # Puts an icon, a description and a version on Windows programs, which is what Task Manager
@@ -196,7 +198,6 @@ make_app_bundle() {
   # A starter set goes with the app, so whatever copies the app has it too (layout.Modules).
   if [ -d "$out/modules" ]; then mv "$out/modules" "$app/Resources/modules"; fi
   # The icon, from the brand drawings (docs/BRAND.md): every size macOS asks for, on its grid.
-  "$TOOLS/genicon$HOSTEXE" -target server-package -o "$CACHE/brand" >/dev/null
   cp "$CACHE/brand/icon.icns" "$app/Resources/WittyMediaServer.icns"
   cp "$CACHE/brand/icon.png" "$app/Resources/icon.png"
   # A Mac's uninstaller is an app of its own, so it's found the way an app is.
@@ -256,8 +257,7 @@ EOF
 # Windows wants four numbers.
 NUMERIC_VERSION="$(printf '%s' "$VERSION" | sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
 case "$NUMERIC_VERSION" in [0-9]*.[0-9]*.[0-9]*) ;; *) NUMERIC_VERSION=0.0.0 ;; esac
-ICON_ICO="$CACHE/icon.ico"
-"$TOOLS/genicon$HOSTEXE" "$ICON_ICO"
+ICON_ICO="$CACHE/brand/icon.ico"
 
 ARCHIVES=()
 for t in "${TARGETS[@]}"; do
@@ -322,7 +322,7 @@ for t in "${TARGETS[@]}"; do
       CGO_ENABLED=0 GOOS=windows GOARCH="$arch" go build -trimpath -ldflags="-s -w -H=windowsgui -X main.version=${VERSION}" -o "$out/Uninstall WittyMediaServer.exe" ./cmd/wittymediaserver-uninstall
       rm -f cmd/wittymediaserver-uninstall/rsrc_windows_*.syso ;;
     darwin)  make_app_bundle "$out" "$arch" ;;
-    *)       cp packaging/install.sh "$out/"; mkdir -p "$out/share"; "$TOOLS/genicon$HOSTEXE" "$out/share/wittymediaserver.png" 256
+    *)       cp packaging/install.sh "$out/"; mkdir -p "$out/share"; cp "$CACHE/brand/wittymediaserver.png" "$out/share/wittymediaserver.png"
              cp packaging/linux/wittymediaserver.desktop "$out/share/"
              [ "$os" = freebsd ] && cp packaging/freebsd/wittymediaserver.rc "$out/share/" ;;
   esac

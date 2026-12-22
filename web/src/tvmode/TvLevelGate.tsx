@@ -9,7 +9,7 @@ import { tx } from '../i18n'
 // Every page TV mode shows passes through here (TvFrame.tsx). A screen the table says is desktopOnly is
 // the card that says to use a computer; one that says view is the card with the screen beneath it,
 // shown and not changeable; every other screen is itself. The table is the server's
-// (pkg/sdui/data/tvlevels.json), so the apps' TV screens make the same choices (docs/TV-MODE.md).
+// (web/src/tvmode/tvlevels.json), so the apps' TV screens make the same choices (docs/TV-MODE.md).
 export function TvLevelGate({ children }: { children: ReactNode }) {
   const loc = useLocation()
   const screen = tvScreenFor(loc.pathname)

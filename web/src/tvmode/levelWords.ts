@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { tk } from '../i18n'
 
-// The words in the server's table of television levels (pkg/sdui/data/tvlevels.json), written out so the translation
+// The words in the server's table of television levels (web/src/tvmode/tvlevels.json), written out so the translation
 // check finds them; the app shows them with tx(). levels.test.mjs checks this list against the table.
 export const TV_LEVEL_WORDS = [
   tk('To change this, use the WittyMediaClient app on a Windows or Mac computer, or a web browser.'),

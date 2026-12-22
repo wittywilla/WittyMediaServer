@@ -13,7 +13,7 @@ conditions; this document links to it rather than repeat it. How modules are bui
 released and run is in [Making a module](MODULES.md).
 
 The worked example throughout is a made-up board games module, `wittyboardgames`. Its
-whole file is [`pkg/sdui/testdata/module-boardgames.json`](../pkg/sdui/testdata/module-boardgames.json),
+whole file is [`pkg/sdui/testdata/module-boardgames.json`](https://github.com/wittywilla/WittyMediaServer/blob/88099dfc9f4c24c8a07ae85e9e01cc280c1ab7c7/pkg/sdui/testdata/module-boardgames.json),
 and [The worked example, end to end](#the-worked-example-end-to-end) walks through it.
 
 - [What and why](#what-and-why)
@@ -119,7 +119,7 @@ The top level:
 
 The JSON Schema is [`sdui-module.schema.json`](sdui-module.schema.json), written from the
 Go types. The types themselves are `ModuleUI` and its parts in
-[`pkg/sdui/module.go`](../pkg/sdui/module.go). Where this document and that code differ,
+[`pkg/sdui/module.go`](https://github.com/wittywilla/WittyMediaServer/blob/88099dfc9f4c24c8a07ae85e9e01cc280c1ab7c7/pkg/sdui/module.go). Where this document and that code differ,
 the code is right.
 
 ## Names
@@ -265,7 +265,7 @@ answer quickly, from what the helper keeps, and page with `offset`.
 
 ### Items
 
-An item is `sdui.Item` ([`pkg/sdui/model.go`](../pkg/sdui/model.go)), the same thing the
+An item is `sdui.Item` ([`pkg/sdui/model.go`](https://github.com/wittywilla/WittyMediaServer/blob/88099dfc9f4c24c8a07ae85e9e01cc280c1ab7c7/pkg/sdui/model.go)), the same thing the
 server's own sources give. The server never trusts it. Before it reaches a card it keeps
 only this (`cleanModuleItem` in `internal/server/sdui_modules.go`):
 
@@ -801,7 +801,7 @@ The tasks for each app:
 
 ## Conformance fixtures
 
-Five fixtures in [`pkg/sdui/conformance/fixtures`](../pkg/sdui/conformance/fixtures/index.json)
+Five fixtures in [`pkg/sdui/conformance/fixtures`](https://github.com/wittywilla/WittyMediaServer/blob/88099dfc9f4c24c8a07ae85e9e01cc280c1ab7c7/pkg/sdui/conformance/fixtures/index.json)
 cover modules. The first four are made from the worked example (`moduleCases` in
 `pkg/sdui/conformance/cases_test.go`), the fifth from WittyPlay's (`playOnlineCases`). Each has `input.moduleUI`, the module's file, for
 reference; a renderer reads only `expected.document`, as with every fixture
@@ -860,7 +860,7 @@ writes the result to `sdui.json` in its build.
 
 ## The worked example, end to end
 
-[`module-boardgames.json`](../pkg/sdui/testdata/module-boardgames.json) is a module that
+[`module-boardgames.json`](https://github.com/wittywilla/WittyMediaServer/blob/88099dfc9f4c24c8a07ae85e9e01cc280c1ab7c7/pkg/sdui/testdata/module-boardgames.json) is a module that
 keeps a household's board games. Part by part:
 
 **The header.** `"format": "wittymodule-sdui"`, `"formatVersion": 1`,

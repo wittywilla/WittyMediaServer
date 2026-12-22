@@ -614,7 +614,7 @@ func planSwaps(f Folders, safety string, req *Request) []swap {
 		root := s.Root(f)
 		st := filepath.Join(staged, name)
 		switch name {
-		case "themes", "modules":
+		case "modules":
 			// These folders hold more than a backup does: only the files it has are swapped.
 			_ = walkRegular(st, func(rel string, _ fs.FileInfo) error {
 				add(filepath.Join(root, filepath.FromSlash(rel)), filepath.Join(st, filepath.FromSlash(rel)), filepath.Join(name, filepath.FromSlash(rel)))

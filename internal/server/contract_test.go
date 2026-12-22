@@ -39,12 +39,9 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/notify"
 	"github.com/wittywilla/wittymediaserver/internal/playback"
 	"github.com/wittywilla/wittymediaserver/internal/reset"
-	"github.com/wittywilla/wittymediaserver/internal/sduistore"
 	"github.com/wittywilla/wittymediaserver/internal/tasks"
-	"github.com/wittywilla/wittymediaserver/internal/themes"
 	"github.com/wittywilla/wittymediaserver/internal/update"
 	"github.com/wittywilla/wittymediaserver/internal/watchxref"
-	"github.com/wittywilla/wittymediaserver/pkg/sdui"
 	"github.com/wittywilla/wittymodule"
 )
 
@@ -404,7 +401,7 @@ func schemaTypes() map[string]reflect.Type {
 		"PlayInfo":     ty(playInfo{}), "Track": ty(trackInfo{}), "RemoteStanding": ty(remoteStanding{}),
 		"PlaybackProfile": ty(playback.Profile{}), "PlaybackCapabilities": ty(playback.Capabilities{}), "PlaybackRequest": ty(playbackRequest{}), "PlaybackResponse": ty(playbackResponse{}),
 		"PlaybackAudio": ty(playbackAudio{}), "PlaybackSubtitle": ty(playbackSubtitle{}), "PlaybackIntro": ty(playbackIntro{}),
-		"ThemeMeta": ty(themes.Meta{}), "ThemeTokens": ty(themes.Tokens{}), "UpdateStatus": ty(updateStatus{}), "UpdateInfo": ty(update.Info{}),
+		"UpdateStatus": ty(updateStatus{}), "UpdateInfo": ty(update.Info{}),
 		"ModuleReport": ty(modmgr.Report{}), "ModuleStatus": ty(modmgr.Status{}), "ModuleOffer": ty(modmgr.Offer{}),
 		"LogsView": ty(logsView{}), "ModuleInfo": ty(moduleInfo{}), "LicenseGroup": ty(licenses.Group{}), "LicenseComponent": ty(licenses.Component{}),
 		"RadioMeta": ty(library.RadioMeta{}), "NowPlaying": ty(library.NowPlaying{}), "DirectoryStation": ty(library.DirectoryStation{}), "DirectoryFacets": ty(library.DirectoryFacets{}), "DirectoryCount": ty(library.DirectoryCount{}),
@@ -422,21 +419,6 @@ func schemaTypes() map[string]reflect.Type {
 		"GuideChannel": ty(guideChannel{}), "GuideProgramme": ty(guideProgramme{}), "TuneInfo": ty(tuneInfo{}), "GuideHit": ty(guideHit{}), "ChannelAlternative": ty(livetv.Alternative{}),
 		"ChannelSecurity": ty(securityInfo{}), "ChannelBrand": ty(channelBrand{}), "TVReminder": ty(reminderView{}), "ChannelView": ty(channelView{}),
 		"ResetView": ty(resetView{}), "ResetCopy": ty(reset.Copy{}), "ResetRequest": ty(reset.Request{}), "ResetResult": ty(reset.Result{}), "LegalNotice": ty(legal.Notice{}), "LegalSection": ty(legal.Section{}), "LegalService": ty(legal.Service{}),
-		"SDUIDocument": ty(sdui.Document{}), "SDUINode": ty(sdui.Node{}), "SDUICondition": ty(sdui.Condition{}), "SDUIAction": ty(sdui.Action{}), "SDUIFocus": ty(sdui.Focus{}),
-		"SDUIMeta": ty(sdui.Meta{}), "SDUIPatch": ty(sdui.Patch{}), "SDUIDiff": ty(sduiDiff{}), "SDUIPage": ty(sdui.Page{}), "SDUISection": ty(sdui.Section{}),
-		"SDUIVariant": ty(sdui.Variant{}), "SDUIMatch": ty(sdui.Match{}), "SDUIRepeat": ty(sdui.Repeat{}), "SDUIPersonalPolicy": ty(sdui.PersonalPolicy{}),
-		"SDUINavigation": ty(sdui.Navigation{}), "SDUINavItem": ty(sdui.NavItem{}), "SDUINavDocument": ty(sdui.NavDocument{}), "SDUINavEntry": ty(sdui.NavEntry{}),
-		"SDUIPersonal": ty(sdui.Personal{}), "SDUIPersonalInfo": ty(sdui.PersonalInfo{}), "SDUIPersonalSection": ty(sdui.PersonalSection{}), "SDUIPageInfo": ty(sdui.PageInfo{}),
-		"SDUIThemeScope": ty(sdui.ThemeScope{}), "SDUIScreenTime": ty(sdui.ScreenTime{}), "SDUISectionItems": ty(sdui.SectionItems{}), "SDUIIssue": ty(sdui.Issue{}), "SDUIPreset": ty(sdui.Preset{}),
-		"SDUICatalogue": ty(sdui.Catalogue{}), "SDUIComponentSpec": ty(sdui.ComponentSpec{}), "SDUIPropSpec": ty(sdui.PropSpec{}), "SDUISourceSpec": ty(sdui.SourceSpec{}),
-		"SDUICardStyleSpec": ty(sdui.CardStyleSpec{}), "SDUIConditionSpec": ty(sdui.ConditionSpec{}), "SDUIPageKindSpec": ty(sdui.PageKindSpec{}), "SDUIRouteSpec": ty(sdui.RouteSpec{}),
-		"SDUICommandSpec": ty(sdui.CommandSpec{}), "SDUINativeScreenSpec": ty(sdui.NativeScreenSpec{}), "SDUIEnumOption": ty(sdui.EnumOption{}),
-		"SDUICardMetrics": ty(sdui.CardMetrics{}), "SDUIBudget": ty(sdui.Budget{}), "SDUITextLimits": ty(sdui.TextLimits{}),
-		"SDUIPersonalisation": ty(sduistore.Personalisation{}), "SDUIPageEntry": ty(sduiPageEntry{}), "SDUIChange": ty(sduiChange{}), "SDUIExport": ty(sduiExport{}),
-		"SDUIConfig": ty(sduistore.Config{}), "SDUITheme": ty(sduistore.Theme{}), "SDUIRevision": ty(sduistore.Revision{}),
-		"ResolvedTheme": ty(ResolvedTheme{}), "ThemeModule": ty(ThemeModule{}), "ThemeWarning": ty(ThemeWarning{}), "ThemeModuleView": ty(themeModuleView{}),
-		"ThemePersonal": ty(themePersonalView{}), "ThemeShape": ty(themes.Shape{}), "ThemeType": ty(themes.TypeTokens{}), "ThemeBrand": ty(ThemeBrand{}),
-		"SDUITokenRoles": ty(sdui.TokenRoles{}), "SDUIThemeRoles": ty(sdui.ThemeRoles{}),
 		"CanvasInfo": ty(canvasInfo{}), "StemView": ty(stemView{}), "MediaMarkers": ty(mediaextras.Markers{}), "MarkerRange": ty(mediaextras.Range{}),
 		"MarkersEdit": ty(markersEdit{}), "SkipRange": ty(mediaextras.SkipRange{}),
 		"WhereToWatch": ty(watchxref.Answer{}), "WatchLocal": ty(watchxref.Local{}), "WatchVersion": ty(watchxref.Version{}), "WatchOffer": ty(watchxref.Offer{}),

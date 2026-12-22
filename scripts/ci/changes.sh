@@ -37,7 +37,10 @@ files=$(git diff --name-only HEAD^1 HEAD 2>/dev/null) || all "no diff"
 go=false web=false rust=false docs=false
 while IFS= read -r f; do
   case "$f" in
-    docs/openapi.json | docs/media-types.json | docs/whatsnew/* | docs/brand/*) go=true web=true ;;
+    docs/openapi.json | docs/media-types.json | docs/whatsnew/*) go=true web=true ;;
+    # The brand's drawings and what is made from them, which the Rust checks compare (crates/witty-icons).
+    docs/brand/* | assets/icons/* | themes/*) go=true web=true rust=true ;;
+    web/public/*) web=true rust=true ;;
     docs/LICENSE | docs/*.md | docs/*.png | docs/*.jpg | docs/*.jpeg | docs/*.webp | docs/*.gif | docs/*.svg) docs=true ;;
     docs/plans/*.json) ;; # the Go-removal ledger: go-left.yml checks it
     api/* | crates/* | Cargo.toml | Cargo.lock | deny.toml | rust-toolchain.toml | rustfmt.toml | .github/workflows/rust.yml | .github/actions/rust-setup/*) rust=true ;;

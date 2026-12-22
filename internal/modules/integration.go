@@ -12,9 +12,23 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wittywilla/wittymediaserver/pkg/sdui"
 	"github.com/wittywilla/wittymodule"
 	"github.com/wittywilla/wittymodule/host"
+)
+
+// The module API this server speaks: 7, and only 7, from 0.9.5-alpha (docs/MODULES-API5.md has what
+// API 5 added, which API 6 and 7 keep; API 7's extension points and shared features are
+// WittyModule's docs/EXTENSION-POINTS.md and features.go and extensions.go here). The numbers are the server's own: it decides what it takes, and
+// the published wittymodule a server is built with may be older than the contract here (a test
+// keeps wittymodule's from getting ahead of these). A module built for an older server is turned
+// off, its data kept, until it's updated.
+//
+// A module of API 5 and later owns its whole feature: a version carries integration.json, saying
+// which routes it answers, what its web bundle adds, its data and its lifecycle. A version built
+// for another API isn't taken.
+const (
+	API    = 7
+	MinAPI = 7
 )
 
 // A module of API 5 says what it adds to this server in integration.json (wittymodule
@@ -28,7 +42,6 @@ func Offers() map[string]int {
 	return map[string]int{
 		wittymodule.HostHTTP:     1,
 		wittymodule.HostWeb:      WebHostVersion,
-		wittymodule.HostSDUI:     sdui.CatalogRevision,
 		wittymodule.HostAPI:      HostAPIVersion,
 		wittymodule.HostExt:      ExtVersion,
 		wittymodule.HostFeatures: FeaturesVersion,
@@ -128,7 +141,7 @@ func (m *Manager) Integrations() ([]InUse, uint64) {
 			out = append(out, InUse{ID: id, Name: e.man.Name, Version: e.man.Version, Integration: e.integ})
 		}
 	}
-	return out, m.uiGen
+	return out, m.useGen
 }
 
 // Integration is one module's integration in use, nil when it has none: a module with none in
@@ -181,4 +194,14 @@ func (m *Manager) Known(id string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.mods[id] != nil
+}
+
+// Name is a module's name, for an app to show; its ID when it has none.
+func (m *Manager) Name(id string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if e := m.mods[id]; e != nil && e.man != nil && e.man.Name != "" {
+		return e.man.Name
+	}
+	return id
 }

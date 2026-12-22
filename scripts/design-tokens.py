@@ -5,7 +5,7 @@
 Apple TV and Android TV apps). The CSS stays the single source; never edit the
 results by hand:
 
-  themes/tokens.json          type scale, spacing, shape, depth, motion, sizes, ten-foot rules
+  web/src/tokens.json         type scale, spacing, shape, depth, motion, sizes, ten-foot rules
   themes/*/theme.json         "colors": every colour of that theme, resolved to #rrggbb or #rrggbbaa
 
 Run from the repository root, after changing web/src/styles.css or a theme.css
@@ -232,7 +232,7 @@ def tokens():
         'shape': {
             'radiusMultiple': {k.removeprefix('r-'): float(re.search(r'\*\s*([\d.]+)', v).group(1)) if '*' in v else 1 for k, v in t.items() if k in ('r-xs', 'r-sm', 'r-md', 'r-lg', 'r-xl')},
             'pill': px(t['r-full']),
-            # Which step each part of an app takes: GET /api/v1/theme "shape" (internal/themes/shape.go).
+            # Which step each part of an app takes: GET /api/v1/theme "shape".
             'roles': SHAPE_ROLES,
         },
         'depth': {'resting': shadow(t['e-1'])},
@@ -302,7 +302,6 @@ def hexa(c):
 
 
 # The corner each part takes, as a step of the radius scale (--r-xs ... --r-xl) or pill.
-# internal/themes/shape.go ShapeRoles is the same table; a test compares them.
 SHAPE_ROLES = {'card': 'md', 'button': 'md', 'field': 'md', 'row': 'md', 'thumb': 'sm', 'chip': 'pill',
                'badge': 'xs', 'image': 'lg', 'sheet': 'lg', 'dialog': 'xl'}
 SHAPE_ORDER = ['radius', 'card', 'button', 'field', 'row', 'thumb', 'chip', 'badge', 'image', 'sheet', 'dialog', 'pill',
@@ -370,7 +369,7 @@ def write(path, data, stale):
 def main():
     spatial_matches()
     stale = []
-    write(pathlib.Path('themes/tokens.json'), tokens(), stale)
+    write(pathlib.Path('web/src/tokens.json'), tokens(), stale)
     defaults = block(STYLES.read_text(encoding='utf-8'), ':root')
     for css_file in sorted(pathlib.Path('themes').glob('*/theme.css')):
         meta_file = css_file.parent / 'theme.json'

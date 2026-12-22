@@ -128,16 +128,6 @@ func TestWittyTunerEndToEnd(t *testing.T) {
 		t.Fatalf("guide ids: %d %s", code, body)
 	}
 
-	// Its SDUI pages, for an administrator on any app.
-	for _, page := range []string{"wittytuner", "wittytuner-setup"} {
-		if w := ts.do(t, "GET", "/api/sdui/pages/"+page, admin, nil); w.Code != 200 {
-			t.Errorf("page %s: %d %s", page, w.Code, w.Body)
-		}
-	}
-	w = ts.do(t, "GET", "/api/sdui/pages/wittytuner/sections/tuners/items", admin, nil)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "Seven") {
-		t.Errorf("the tuners section: %d %s", w.Code, w.Body)
-	}
 	if code, body := api("GET", "/encrypted-help", adult, nil); code != 200 || !bytes.Contains(body, []byte("ATSC 1.0")) {
 		t.Errorf("encrypted help: %d %s", code, body)
 	}

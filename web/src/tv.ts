@@ -20,7 +20,7 @@ import { padKeys } from './ui/gamepad'
 import { installControllerRelease } from './ui/controllerRelease'
 import { noteInput, trackInput } from './ui/inputKind'
 import { installShortcuts, runAction } from './ui/shortcuts'
-import { nav as designNav } from '../../themes/tokens.json'
+import { nav as designNav } from './tokens.json'
 import { isBackKey, nearest, ranked, setWeights, type Dir } from './ui/spatial'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), summary, input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'

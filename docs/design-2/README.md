@@ -15,7 +15,7 @@ The old design is gone. Design 2 is the only interface; there is no fallback to 
 | **The contract** (principles, tokens, input, zones, screens) | [`../plans/DESIGN-2.md`](../plans/DESIGN-2.md) |
 | **What SDUI needs that it didn't have** | [`../plans/DESIGN-2-SDUI-GAPS.md`](../plans/DESIGN-2-SDUI-GAPS.md) |
 | **Features still without a drawn screen** | [`../plans/DESIGN-2-FEATURE-GAPS.md`](../plans/DESIGN-2-FEATURE-GAPS.md) (server and web) and [`../plans/DESIGN-2-FEATURE-GAPS-CLIENTS.md`](../plans/DESIGN-2-FEATURE-GAPS-CLIENTS.md) (apps) |
-| **Tokens as data** | `themes/tokens.json` and `themes/<id>/theme.json` (generated; see [DESIGN.md](../DESIGN.md), [THEMES.md](../THEMES.md)) |
+| **Tokens as data** | `web/src/tokens.json` and `themes/<id>/theme.json` (generated; see [DESIGN.md](../DESIGN.md), [THEMES.md](../THEMES.md)) |
 | **The SDUI reference** | [SDUI.md](../SDUI.md) and `docs/sdui.schema.json` |
 | **Re-drawing the pictures** | [`tools/export-boards.py`](tools/export-boards.py) (Chrome or Edge, any OS) |
 

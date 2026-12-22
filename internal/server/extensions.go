@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/auth"
+	"github.com/wittywilla/wittymediaserver/internal/library"
 	"github.com/wittywilla/wittymediaserver/internal/logging"
 	modmgr "github.com/wittywilla/wittymediaserver/internal/modules"
 	"github.com/wittywilla/wittymediaserver/internal/tasks"
@@ -120,9 +121,20 @@ func (s *Server) mayUseModule(u *auth.User, module, feature string) bool {
 	if feature != "" && !a.Can(feature) {
 		return false
 	}
-	_, hidden := profileHidden(a)
-	return !slices.Contains(hidden, module)
+	for f, modules := range featureModules {
+		if slices.Contains(modules, module) && !a.Can(f) {
+			return false
+		}
+	}
+	return a.LiveTV || !slices.Contains(liveTVModules, module)
 }
+
+// featureModules are the modules a profile's switches keep it from, by switch; liveTVModules those
+// of an account that doesn't see Live TV at all.
+var (
+	featureModules = map[string][]string{library.FeatureGames: {"wittyplay", "wittycouch", "wittyrigs"}}
+	liveTVModules  = []string{"wittytv", "wittytuner"}
+)
 
 // extensionsFor is what this person sees, from the modules in use.
 func (s *Server) extensionsFor(u *auth.User) Extensions {

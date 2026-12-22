@@ -3,13 +3,7 @@
 #   "text"           one text, written as a Go string
 # Keep a reason beside each, after a #.
 
-# Written for module and page authors (the server-driven page catalogue, its checks and its generated docs): English
-# like the rest of the developer documentation.
-file pkg/sdui/catalog_data.go
-file pkg/sdui/validate.go
-file pkg/sdui/module.go
-file pkg/sdui/docgen.go
-file pkg/sdui/tokens.go
+# Generated docs for module authors: English like the rest of the developer documentation.
 file internal/mediatypes/docs.go
 # The command line: a terminal's output, for whoever runs the server.
 file cmd/wittymediaserver/

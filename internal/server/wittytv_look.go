@@ -38,15 +38,7 @@ func (s *Server) wittyTVLookAnswered(ctx context.Context) error {
 	return s.DB.SetSetting(ctx, settingWittyTVLookAsk, "0")
 }
 
-// wittyTVLookPending is the step while WittyTuner is in use and its look hasn't been asked.
-func (s *Server) wittyTVLookPending(ctx context.Context) []pendingModuleStep {
-	if s.Modules == nil || s.DB.GetSetting(ctx, settingWittyTVLookAsk, "") != "1" || !s.Modules.Installed(tunerModule) {
-		return nil
-	}
-	return []pendingModuleStep{wittyTVLookNotice()}
-}
-
-func wittyTVLookNotice() pendingModuleStep {
-	return pendingModuleStep{Module: tunerModule, Name: "WittyTuner", ID: wittyTVLookStep, Title: "Choosing how the TV guide looks",
-		Later: "Settings, Appearance, under WittyTV", To: "/settings/appearance#wittytv", Open: "/settings/appearance#wittytv"}
+// wittyTVLookPending: WittyTuner is in use and its look hasn't been asked.
+func (s *Server) wittyTVLookPending(ctx context.Context) bool {
+	return s.Modules != nil && s.DB.GetSetting(ctx, settingWittyTVLookAsk, "") == "1" && s.Modules.Installed(tunerModule)
 }

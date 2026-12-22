@@ -58,8 +58,6 @@ var contractCalls = []contractCall{
 	{name: "play session", method: "GET", path: "/api/v1/modules/wittyplay/play/0123456789abcdef"},
 	{name: "couch", method: "GET", path: "/api/v1/modules/wittycouch/status"},
 	{name: "rigs", method: "GET", path: "/api/v1/modules/wittyrigs/rigs"},
-	{name: "sdui games page", method: "GET", path: "/api/v1/sdui/pages/games"},
-	{name: "module settings", method: "GET", path: "/api/v1/sdui/modules/settings"},
 }
 
 // shapeOf is a JSON value with every value replaced by its kind, and every list by the shape

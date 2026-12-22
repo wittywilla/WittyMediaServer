@@ -316,10 +316,6 @@
       "system"
     ],
     [
-      "internal/server/api_branding*",
-      "sdui"
-    ],
-    [
       "internal/server/api_canvas*",
       "sdui"
     ],
@@ -332,19 +328,7 @@
       "sdui"
     ],
     [
-      "internal/server/api_sdui*",
-      "sdui"
-    ],
-    [
-      "internal/server/api_theme*",
-      "sdui"
-    ],
-    [
       "internal/server/sdui*",
-      "sdui"
-    ],
-    [
-      "internal/server/look*",
       "sdui"
     ],
     [
@@ -588,19 +572,7 @@
       "system"
     ],
     [
-      "pkg/sdui/*",
-      "sdui"
-    ],
-    [
-      "internal/sduistore/*",
-      "sdui"
-    ],
-    [
       "internal/layout/*",
-      "sdui"
-    ],
-    [
-      "internal/themes/*",
       "sdui"
     ],
     [
@@ -613,10 +585,6 @@
     ],
     [
       "themes/*",
-      "sdui"
-    ],
-    [
-      "scripts/sdui-catalog/*",
       "sdui"
     ],
     [

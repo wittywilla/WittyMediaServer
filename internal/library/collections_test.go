@@ -175,60 +175,6 @@ func TestManualCollections(t *testing.T) {
 	}
 }
 
-func TestPlaylistParsing(t *testing.T) {
-	m3u := "\xef\xbb\xbf#EXTM3U\n#EXTINF:-1 group-title=\"Jazz\",Smooth FM\nhttps://radio.example/smooth\n\n# a comment\nhttp://radio.example/plain.mp3\nnot a url\nfile:///etc/passwd\n"
-	got := ParsePlaylist(m3u)
-	if len(got) != 2 || got[0].Name != "Smooth FM" || got[0].Genre != "Jazz" || got[0].URL != "https://radio.example/smooth" || got[1].Name != "" {
-		t.Errorf("m3u: %+v", got)
-	}
-	pls := "[playlist]\nNumberOfEntries=2\nFile1=http://radio.example/one\nTitle1=One\nLength1=-1\nFile2=ftp://nope.example/two\nTitle2=Two\nVersion=2\n"
-	got = ParsePlaylist(pls)
-	if len(got) != 1 || got[0].Name != "One" || got[0].URL != "http://radio.example/one" {
-		t.Errorf("pls: %+v", got)
-	}
-	for _, bad := range []string{"javascript:alert(1)", "file:///etc/passwd", "ftp://x/y", "http://", "not a url"} {
-		if ValidStreamURL(bad) {
-			t.Errorf("%q was accepted", bad)
-		}
-	}
-	if !ValidStreamURL("https://radio.example:8000/live") {
-		t.Error("a real address was refused")
-	}
-}
-
-func TestRadioStations(t *testing.T) {
-	s, lib := galleryStore(t, "radio")
-	ctx := context.Background()
-	if _, err := s.AddRadioStation(ctx, lib.ID, RadioStation{URL: "file:///etc/passwd"}); err == nil {
-		t.Error("a local file was accepted as a station")
-	}
-	st, err := s.AddRadioStation(ctx, lib.ID, RadioStation{Name: "Jazz", URL: "https://radio.example/jazz", Genre: "Jazz"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if again, err := s.AddRadioStation(ctx, lib.ID, RadioStation{Name: "Jazz FM", URL: "https://radio.example/jazz"}); err != nil || again.ID != st.ID {
-		t.Errorf("the same address made a second station: %+v %v", again, err)
-	}
-	noName, err := s.AddRadioStation(ctx, lib.ID, RadioStation{URL: "https://other.example/x"})
-	if err != nil || noName.Title != "other.example" {
-		t.Errorf("no name: %+v %v", noName, err)
-	}
-	// A scan of the library must not mark stations as missing.
-	if err := s.markMissing(ctx, lib.ID, map[string]bool{}, nil); err != nil {
-		t.Fatal(err)
-	}
-	items, _, err := s.Items(ctx, ItemQuery{LibraryID: lib.ID, Kind: "radio"})
-	if err != nil || len(items) != 2 {
-		t.Errorf("after a scan: %d %v", len(items), err)
-	}
-	if err := s.RemoveRadioStation(ctx, st.ID); err != nil {
-		t.Fatal(err)
-	}
-	if items, _, _ := s.Items(ctx, ItemQuery{LibraryID: lib.ID, Kind: "radio"}); len(items) != 1 {
-		t.Errorf("after removing: %d", len(items))
-	}
-}
-
 func TestYearInReview(t *testing.T) {
 	s, lib := galleryStore(t, "movies")
 	ctx := context.Background()

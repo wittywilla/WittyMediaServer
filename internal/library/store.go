@@ -112,8 +112,6 @@ type Item struct {
 	// Its other names, for a profile that would rather see those than the title. Only when
 	// whoever described it knew one of them (a game's module).
 	Titles *ItemTitles `json:"titles,omitempty"`
-	// Internet radio: filled by the radio routes.
-	Radio *RadioMeta `json:"radio,omitempty"`
 	// Filled per user:
 	Progress *Progress `json:"progress,omitempty"`
 	// What a scan found beyond the row itself, kept by upsertItem and recordScan.

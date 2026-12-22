@@ -751,6 +751,10 @@
     "covered-by": "WittyDisc: POST /sessions/{sid}/action (crates/witty-disc-routes/src/lib.rs) + WittyDisc: an_action_answers_the_new_presentation, crates/witty-disc-routes/tests/http.rs",
     "differs": "one action route for both disc kinds, answered by the module's own session"
   },
+  "route POST /api/items/{}/download": {
+    "covered-by": "WittyRadio command wittyradio:episode.download + tests::a_downloaded_episode_is_a_file_that_is_never_replaced_and_stays_when_the_show_goes",
+    "differs": "the file is kept in the module's folder, not the library's (LIB-082 partial)"
+  },
   "route POST /api/items/{}/dvd": {
     "covered-by": "WittyDisc: POST /discs/{item}/sessions opens a disc session (crates/witty-disc-routes/src/lib.rs) + WittyDisc: open_answers_the_session_the_presentation_and_the_disc, crates/witty-disc-routes/tests/http.rs + WittyDisc: open_refuses_an_item_that_is_not_a_disc_or_does_not_exist, crates/witty-disc-routes/tests/http.rs",
     "differs": "the session is opened on the module that owns the disc, and the answer carries the session, the presentation, the disc's info and its stream"

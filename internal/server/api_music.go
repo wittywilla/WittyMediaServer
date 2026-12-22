@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
@@ -99,10 +98,6 @@ func (s *Server) handleAudioStream(w http.ResponseWriter, r *http.Request) {
 	it, err := s.visibleItem(r, id)
 	if err != nil || it.Kind != "audio" {
 		writeErr(w, 404, "not found")
-		return
-	}
-	if strings.HasPrefix(it.Path, "http://") || strings.HasPrefix(it.Path, "https://") {
-		s.proxyEpisode(w, r, it) // a podcast episode that was not downloaded
 		return
 	}
 	if !s.Store.LibraryFile(r.Context(), it.Path) {

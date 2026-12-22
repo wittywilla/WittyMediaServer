@@ -111,41 +111,6 @@ func FuzzReadEPUB(f *testing.F) {
 	})
 }
 
-// Whatever a feed's XML holds, parsing it ends, and what comes out can't name
-// anything but web addresses.
-func FuzzParseFeed(f *testing.F) {
-	f.Add([]byte(`<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title>t</title><item><title>e</title><enclosure url="https://x.test/a.mp3" type="audio/mpeg"/></item></channel></rss>`))
-	f.Add([]byte(`<!DOCTYPE lolz [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]><rss><channel><title>&b;</title></channel></rss>`))
-	f.Add([]byte(`<!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><rss><channel><title>&e;</title></channel></rss>`))
-	f.Fuzz(func(t *testing.T, b []byte) {
-		fd, err := parseFeed(bytes.NewReader(b))
-		if err != nil {
-			return
-		}
-		if strings.Contains(fd.Channel.Title, "root:") {
-			t.Fatal("an external entity was read")
-		}
-		for _, e := range fd.Channel.Items {
-			_ = plain(e.Description)
-			_ = parseDuration(e.Duration)
-			_ = parsePub(e.PubDate)
-			_ = safeName(e.Title)
-		}
-	})
-}
-
-func TestFeedEntitiesAreNotExpanded(t *testing.T) {
-	secret := filepath.Join(t.TempDir(), "secret.txt")
-	if err := os.WriteFile(secret, []byte("TOP SECRET"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	doc := `<!DOCTYPE x [<!ENTITY e SYSTEM "file:///` + filepath.ToSlash(secret) + `">]><rss><channel><title>a&e;b</title></channel></rss>`
-	fd, err := parseFeed(strings.NewReader(doc))
-	if err == nil && strings.Contains(fd.Channel.Title, "SECRET") {
-		t.Fatalf("read a local file through an XML entity: %q", fd.Channel.Title)
-	}
-}
-
 // chapterZip is a book of one chapter.
 func chapterZip(t *testing.T, chapter string) *zip.Reader {
 	t.Helper()

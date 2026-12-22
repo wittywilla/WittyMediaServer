@@ -117,14 +117,18 @@ async function person() {
       // Where it is once it has stopped moving (a step sliding in) and nothing is over it.
       const at = await page.eval(`(async () => {
         const frame = () => new Promise((d) => requestAnimationFrame(d))
-        let was = ''
+        let was = '', why = 'it was never there'
         for (let i = 0; i < 180; i++) {
           const b = window.see.button(${q(words)})
           if (b) {
             if (!was) b.scrollIntoView({ block: 'center', behavior: 'instant' })
             const r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, now = [x, y].join()
             const hit = document.elementFromPoint(x, y)
-            if (now === was && hit && (b.contains(hit) || hit.contains(b))) {
+            const free = hit && (b.contains(hit) || hit.contains(b))
+            why = now !== was ? 'it kept moving' : hit ? 'over it: ' + (hit.className || hit.tagName) : 'it is outside the window, at ' + now + ' of ' + innerWidth + 'x' + innerHeight
+            // The page grew after it was brought into view (a step that came in late), and it now stands still out of sight: brought in again.
+            if (now === was && !free) { b.scrollIntoView({ block: 'center', behavior: 'instant' }); was = ''; await frame(); continue }
+            if (now === was && free) {
               window.pressed = false
               const heard = (e) => { if (b.contains(e.target)) window.pressed = true }
               document.addEventListener('click', heard, { capture: true, once: true })
@@ -134,9 +138,9 @@ async function person() {
           }
           await frame(); await frame()
         }
-        return null
+        return { why }
       })()`)
-      if (!at) throw new Error(`the button “${words}” never stood still with nothing over it`)
+      if (at.why) throw new Error(`the button “${words}” never stood still with nothing over it (${at.why})`)
       for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 })
       // Something that came in late may have moved it from under the pointer: a person would press again.
       if (await page.eval('window.pressed === false').catch(() => false)) {
@@ -997,7 +1001,7 @@ for (const { name, run } of tests) {
   try { await run(); inRow = 0; console.log(`ok   ${name}`) } catch (e) {
     failed++; inRow++
     console.error(`FAIL ${name}\n     ${e.message.split('\n')[0]}\n     the page says: ${await a.page.eval('window.see.text().slice(0, 600)').catch(() => '?')}`)
-    if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${tests.findIndex((x) => x.name === name)}.png`), await a.page.shot()) }
+    if (shots) { mkdirSync(shots, { recursive: true }); const picture = await a.page.shot().catch(() => null); if (picture) writeFileSync(join(shots, `${tests.findIndex((x) => x.name === name)}.png`), picture); else console.error('     (the browser could not take a picture of it)') }
     // Each goes on from the one before, so after three in a row there is nothing more to learn.
     if (inRow === 3) { console.error('stopped: three in a row failed'); break }
   }

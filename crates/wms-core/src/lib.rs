@@ -54,7 +54,7 @@ pub use pairing::{Asking, Pairing};
 pub use play_settings::{
     EncoderPreset, PlaybackSettings, PlaybackSettingsChange, QualityMode, QualityProfile, SoundCodec,
 };
-pub use prefs::{Acknowledged, STREAMING, WHATS_NEW_HIDDEN};
+pub use prefs::{Acknowledged, INTERFACE, STREAMING, WHATS_NEW_HIDDEN};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Session, SignedIn, Switch, Viewer};
 pub use settings::{

@@ -10,6 +10,7 @@ use wms_api::Problem;
 use wms_core as core;
 
 pub(crate) use canvas::find_canvas;
+pub(crate) use me::{chosen, interface};
 pub(crate) use metafolder::Meta;
 
 mod about;

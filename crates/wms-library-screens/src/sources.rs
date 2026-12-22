@@ -128,7 +128,12 @@ fn want(req: &ws::SourceRequest) -> usize {
 
 fn sort_of(word: &str) -> BrowseSort {
     match word {
-        "added" | "played" => BrowseSort::Added,
+        "added" => BrowseSort::Added,
+        "played" => BrowseSort::Played,
+        "plays" => BrowseSort::Plays,
+        "albums" => BrowseSort::Albums,
+        "album" => BrowseSort::Album,
+        "length" => BrowseSort::Length,
         "newest" | "released" | "year" => BrowseSort::Newest,
         "oldest" => BrowseSort::Oldest,
         "rating" => BrowseSort::Rating,
@@ -156,16 +161,30 @@ fn seed_at(reshuffle: &str, second: i64, account: i64) -> i64 {
     step + account
 }
 
+/// Whether a source has this order: the catalogue says which a source of music has.
+fn has_sort(source: &str, sort: &str) -> bool {
+    !matches!(source, "albums" | "artists" | "songs")
+        || ws::source(source)
+            .and_then(|s| s.params.iter().find(|p| p.name == "sort"))
+            .is_some_and(|p| p.options.iter().any(|o| o.value == sort))
+}
+
 /// Words the filters of a page say, over the source's own: the page's filter bar wins.
 fn merged(source: &Props, filter: &std::collections::BTreeMap<String, String>) -> Props {
     let mut all = source.clone();
     for (k, v) in filter {
+        // An order the source doesn't have is another tab's of the page: its own stands.
+        if k == "sort" && !has_sort(source.text("type"), v) {
+            continue;
+        }
         all.insert(k.clone(), serde_json::Value::String(v.clone()));
     }
     // The page says which way the list runs (1 is descending); a source says whether its order is turned around.
     if let Some(way) = filter.get("desc") {
-        let falls =
-            matches!(all.text("sort"), "added" | "played" | "released" | "newest" | "year" | "rating" | "quality");
+        let falls = matches!(
+            all.text("sort"),
+            "added" | "played" | "plays" | "albums" | "released" | "newest" | "year" | "rating" | "quality"
+        );
         all.insert("desc".into(), ((way == "1") != falls).into());
     }
     all
@@ -201,6 +220,7 @@ impl LibrarySources {
             "books" => Box::pin(self.books(ask, req)),
             "formats" => Box::pin(self.formats(ask, req)),
             "albums" | "artists" => Box::pin(self.music(ask, req, kind.clone())),
+            "songs" => Box::pin(self.songs(ask, req)),
             "tracks" => Box::pin(self.tracks(ask, req)),
             "continuePlaying" => Box::pin(async { Ok(ws::SourceResult::default()) }),
             "credits" => Box::pin(self.credits(ask, req)),
@@ -598,11 +618,12 @@ impl LibrarySources {
         req: ws::SourceRequest,
         kind: String,
     ) -> Result<ws::SourceResult, ws::SourceError> {
-        let Some((library, _)) = self.library_of(ask, &req.source).await else {
+        let all = merged(&req.source, &req.filter);
+        let Some((library, _)) = self.library_of(ask, &all).await else {
             return Ok(ws::SourceResult::default());
         };
         let artists = kind == "artists";
-        let text = |key: &str| Some(req.source.text(key).to_owned()).filter(|t| !t.is_empty());
+        let text = |key: &str| Some(all.text(key).to_owned()).filter(|t| !t.is_empty());
         // An album's own page doesn't list it again, whether it was opened by its number or by its names.
         let mut exclude = ask.params.get("item").and_then(|s| s.parse().ok());
         if let (None, false, Some(album)) = (exclude, artists, ask.params.get("album")) {
@@ -610,13 +631,46 @@ impl LibrarySources {
             let own = self.library.named(&ask.viewer, library, ItemKind::Album, album, by).await;
             exclude = own.ok().map(|a| a.id);
         }
+        let sort = sort_of(all.text_or("sort", if artists { "title" } else { "added" }));
         let query = Browse {
             library: Some(library),
             kinds: vec![if artists { ItemKind::Artist } else { ItemKind::Album }],
             artist: text("artist"),
             genre: text("genre"),
-            sort: if artists { BrowseSort::Title } else { sort_of(req.source.text_or("sort", "added")) },
+            search: text("search"),
+            sort,
+            descending: all.flag("desc", false),
+            // What was never played has no place among what was.
+            played: matches!(sort, BrowseSort::Played | BrowseSort::Plays),
             exclude,
+            offset: req.offset,
+            limit: want(&req),
+            ..Browse::default()
+        };
+        self.browsed(ask, query, &req).await
+    }
+
+    /// A music library's songs: every one, those the person liked, and what they play.
+    async fn songs(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let all = merged(&req.source, &req.filter);
+        let Some((library, _)) = self.library_of(ask, &all).await else { return Ok(ws::SourceResult::default()) };
+        let text = |key: &str| Some(all.text(key).to_owned()).filter(|t| !t.is_empty());
+        let view = all.text_or("view", "all");
+        let own = match view {
+            "played" => Some(BrowseSort::Plays),
+            "recent" => Some(BrowseSort::Played),
+            "newest" => Some(BrowseSort::Added),
+            _ => None,
+        };
+        let query = Browse {
+            library: Some(library),
+            kinds: vec![ItemKind::Track],
+            genre: text("genre"),
+            search: text("search"),
+            liked: view == "liked",
+            played: matches!(view, "played" | "recent"),
+            sort: own.unwrap_or_else(|| sort_of(all.text_or("sort", "added"))),
+            descending: own.is_none() && all.flag("desc", false),
             offset: req.offset,
             limit: want(&req),
             ..Browse::default()

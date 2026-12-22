@@ -7,15 +7,16 @@
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use witty_client_api::types::{
-    AddToQueueQuery, CollectionInput, CollectionKind, CollectionRule, CollectionTitles, CommandRequest, CommentInput,
-    ForgetRecentSearchesQuery, ForgetRequest, LibraryInput, MatchChoice, QueueAdd, QueuePlace, ScanMode, ScanRequest,
+    AddToQueueQuery, CategoryArrangement, CategoryChange, CollectionInput, CollectionKind, CollectionRule, CollectionTitles, CommandRequest, CommentInput,
+    ForgetRecentSearchesQuery, ForgetRequest, InterfaceChange, LibraryInput, MatchChoice, QueueAdd, QueuePlace, ScanMode, ScanRequest,
     SubscribeInput,
 };
 use witty_client_api::{Invalid, Validate};
 use witty_screens as ws;
+use wms_core::Viewer;
 use wms_api::{
     Operation, Problem,
-    server::{ActivityApi, CollectionsApi, CommentsApi, CreatorsApi, ItemsApi, LibrariesApi, MetaApi, QueueApi},
+    server::{ActivityApi, BrowseApi, CollectionsApi, CommentsApi, CreatorsApi, ItemsApi, LibrariesApi, MeApi, MetaApi, QueueApi},
 };
 
 use super::{number, problem};
@@ -124,7 +125,7 @@ fn typed<T: DeserializeOwned>(value: Value, at: &str) -> Result<T, Problem> {
 }
 
 /// The commands that do what an operation of the API does.
-const SAME_AS: [(&str, &str); 23] = [
+const SAME_AS: [(&str, &str); 26] = [
     ("watched.set", "setWatched"),
     ("watched.clear", "clearWatched"),
     ("watchLater.add", "addToWatchLater"),
@@ -143,11 +144,14 @@ const SAME_AS: [(&str, &str); 23] = [
     ("library.forgetMetadata", "forgetLibraryMetadata"),
     ("libraries.forgetMetadata", "forgetAllMetadata"),
     ("library.create", "createLibrary"),
+    ("category.save", "arrangeCategories"),
+    ("categories.reset", "resetCategories"),
     ("meta.match", "matchTitle"),
     ("meta.unmatch", "unmatchTitle"),
     ("session.end", "deleteSession"),
     ("search.forgetRecent", "forgetRecentSearches"),
     ("history.clear", "clearWatchHistory"),
+    ("interface.save", "changeMyInterface"),
 ];
 
 /// The operation a command does the work of.
@@ -257,6 +261,16 @@ impl App {
                 let controls = [("name", "name"), ("kind", "type"), ("folders", "path")];
                 at_control(made.await, &controls, |_| done("The library is added, and its scan has started"))
             }
+            "category.save" => {
+                at_control(self.save_category(me, viewer, &said).await, &[("changes", "mergeInto")], |()| {
+                    let list = ws::Action::navigate(format!("/manage/categories/{}", said.item));
+                    json!({"go": list, "message": "Saved", "tone": "success"})
+                })
+            }
+            "categories.reset" => {
+                self.reset_categories(me, said.item.to_owned()).await?;
+                Ok(done("The categories are as the genres make them"))
+            }
             "meta.match" => {
                 let choice = checked(MatchChoice { source: said.text("source"), id: said.text("ref"), fields: None })?;
                 self.match_title(me, said.text("target"), said.text("title"), choice).await?;
@@ -286,6 +300,12 @@ impl App {
                 self.forget_recent_searches(me, ForgetRecentSearchesQuery::default()).await?;
                 Ok(json!({"refresh": true}))
             }
+            "interface.save" => {
+                let values = said.params.get("values").cloned().unwrap_or_else(|| json!({}));
+                let change: InterfaceChange = checked(typed(values, "/values")?)?;
+                self.change_my_interface(me, change).await?;
+                Ok(done("Saved"))
+            }
             "history.clear" => {
                 self.clear_watch_history(me).await?;
                 Ok(done("Your history is cleared"))
@@ -299,6 +319,34 @@ impl App {
             _ if self.screens.command(op).is_some() => Err(Problem::planned(op)),
             _ => Err(super::screens::no_such_command()),
         }
+    }
+
+    /// Changes one category; what the form or the button left out stays.
+    async fn save_category(&self, me: Caller, viewer: &Viewer, said: &Said<'_>) -> Result<(), Problem> {
+        let key = said.text("category");
+        let sent = |name: &str| said.params.contains_key(name).then(|| said.text(name));
+        let into = sent("mergeInto");
+        let folded = into.as_ref().is_some_and(|i| !i.is_empty());
+        let mut order = None;
+        // One that is folded into another has no place of its own.
+        if let Some(place) = sent("place").and_then(|p| p.parse::<usize>().ok()).filter(|p| *p > 0 && !folded) {
+            let list = self.library.categories(viewer, number(said.item)?, true).await.map_err(super::library_problem)?;
+            let mut keys: Vec<String> = list.into_iter().map(|c| c.key).collect();
+            if let Some(from) = keys.iter().position(|k| *k == key).filter(|from| from + 1 != place) {
+                let moved = keys.remove(from);
+                keys.insert((place - 1).min(keys.len()), moved);
+                order = Some(keys);
+            }
+        }
+        let change = CategoryChange {
+            key,
+            name: sent("name"),
+            hidden: said.params.get("hidden").and_then(Value::as_bool),
+            merge_into: into,
+            picture_item: sent("pictureItem"),
+        };
+        let body = checked(CategoryArrangement { changes: Some(vec![change]), order })?;
+        self.arrange_categories(me, said.item.to_owned(), body).await.map(|_| ())
     }
 
     /// Makes a list of the person's own, or with a rule a smart playlist.

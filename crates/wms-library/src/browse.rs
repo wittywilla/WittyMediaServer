@@ -43,6 +43,16 @@ pub enum BrowseSort {
     Artist,
     /// By series (a comic's, a book's), then its number.
     Series,
+    /// By the album, then the song's place on it.
+    Album,
+    /// The shortest first.
+    Length,
+    /// What the viewer played last first: a song, or an album by its songs.
+    Played,
+    /// What the viewer plays most first: a song, or an album by its songs.
+    Plays,
+    /// The artist with the most albums first.
+    Albums,
 }
 
 /// Whether a title is a disc. A show is when one of its episodes is.
@@ -91,6 +101,8 @@ pub struct Browse {
     pub watched: Option<bool>,
     /// Only what the viewer liked.
     pub liked: bool,
+    /// Only songs, and albums with songs, that the viewer has played.
+    pub played: bool,
     /// Only what the viewer is part way through, finished, or hasn't started: reading, finished or unread.
     pub reading: Option<String>,
     /// Only this file format (epub, pdf, cbz).
@@ -369,6 +381,10 @@ fn clauses(viewer: &Viewer, b: &Browse, c: &Connection) -> Result<(String, Vec<V
             "EXISTS (SELECT 1 FROM item_reactions r WHERE r.account_id = {n} AND r.item_id = i.id AND r.value = 1)"
         ));
     }
+    if b.played {
+        let n = a.push(account);
+        filters.push(format!("EXISTS (SELECT 1 FROM {} WHERE {})", LISTENED, listened(&n)));
+    }
     if let Some(state) = &b.reading {
         let n = a.push(account);
         let started = format!(
@@ -489,7 +505,18 @@ fn clauses(viewer: &Viewer, b: &Browse, c: &Connection) -> Result<(String, Vec<V
     Ok((filters.join(" AND "), a.0))
 }
 
-fn order_of(b: &Browse, a: &mut Vec<Value>) -> String {
+/// What an account did with a song, or with the songs of an album.
+const LISTENED: &str = "items t JOIN progress q ON q.item_id = t.id";
+
+fn listened(account: &str) -> String {
+    format!(
+        "q.account_id = {account} AND (q.play_count > 0 OR q.position_ms > 0) AND t.missing = 0 AND t.hidden = 0 \
+           AND t.id IN (SELECT i.id UNION ALL SELECT k.id FROM items k WHERE k.parent_id = i.id AND i.kind = 'album')"
+    )
+}
+
+fn order_of(b: &Browse, a: &mut Vec<Value>, account: i64) -> String {
+    let turned = |natural_desc: bool| if natural_desc != b.descending { "DESC" } else { "ASC" };
     let (key, natural_desc) = match b.sort {
         BrowseSort::Title => ("i.sort_title", false),
         BrowseSort::Added => ("i.added_at", true),
@@ -499,6 +526,32 @@ fn order_of(b: &Browse, a: &mut Vec<Value>) -> String {
         BrowseSort::Number => ("coalesce(i.disc_number, 0) * 100000 + coalesce(i.number, 0)", false),
         BrowseSort::Artist => ("lower(coalesce(i.album_artist, i.artist, ''))", false),
         BrowseSort::Series => ("lower(coalesce(i.album, '')) || printf('%08d', coalesce(i.number, 0))", false),
+        BrowseSort::Album => {
+            // Turned around, an album's songs keep their order.
+            return format!(
+                "lower(coalesce(i.album, '')) {}, coalesce(i.disc_number, 0), coalesce(i.number, 0), i.sort_title, i.id",
+                turned(false)
+            );
+        }
+        BrowseSort::Length => ("coalesce(i.runtime_ms, 0)", false),
+        BrowseSort::Played | BrowseSort::Plays => {
+            a.push(Value::Integer(account));
+            let what = listened(&format!("?{}", a.len()));
+            let of = |sum: &str| format!("coalesce((SELECT {sum} FROM {LISTENED} WHERE {what}), 0) {}", turned(true));
+            if b.sort == BrowseSort::Played {
+                return format!("{}, i.sort_title, i.id", of("max(q.updated_at)"));
+            }
+            // As often played: the one listened to for longer.
+            let long = "sum((SELECT sum(l.seconds) FROM play_log l WHERE l.account_id = q.account_id AND l.item_id = t.id))";
+            return format!("{}, {}, i.sort_title, i.id", of("sum(q.play_count)"), of(long));
+        }
+        BrowseSort::Albums => {
+            return format!(
+                "(SELECT count(*) FROM items k WHERE k.library_id = i.library_id AND k.kind = 'album' AND k.missing = 0 AND k.hidden = 0 \
+                   AND (k.parent_id = i.id OR k.album_artist = i.title COLLATE NOCASE)) {}, i.sort_title, i.id",
+                turned(true)
+            );
+        }
         BrowseSort::Quality => {
             let pixels = |of: &str| {
                 format!(
@@ -528,7 +581,7 @@ fn browse(c: &Connection, viewer: &Viewer, b: &Browse) -> Result<Found, Error> {
     let (base, mut args) = clauses(viewer, b, c)?;
     let total: i64 =
         c.query_row(&format!("SELECT count(*) FROM {FROM} WHERE {base}"), params_from_iter(&args), |r| r.get(0))?;
-    let order = order_of(b, &mut args);
+    let order = order_of(b, &mut args, viewer.account.id);
     let limit = b.limit.clamp(1, MAX_BROWSE) as i64;
     args.push(Value::Integer(limit));
     let n = args.len();

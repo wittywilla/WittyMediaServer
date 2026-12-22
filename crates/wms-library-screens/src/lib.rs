@@ -10,7 +10,7 @@ mod sources;
 mod titles;
 pub mod transcode;
 
-pub use shown::kinds_for;
+pub use shown::{encode, kinds_for};
 
 use std::sync::Arc;
 

@@ -11,7 +11,7 @@ use jiff::{Timestamp, tz::TimeZone};
 use serde_json::Value;
 use witty_screens::{self as ws, PropsExt};
 use wms_core::{Core, LibraryKind, Task, TaskState};
-use wms_library::{Browse, Library, ScanMode, State as ScanState};
+use wms_library::{Browse, BrowseSort, Category, Library, ScanMode, State as ScanState};
 use wms_screens::{Ask, BoxFuture, Source};
 
 use crate::{play, scan::Scan};
@@ -25,9 +25,14 @@ const TYPES: &[&str] = &[
     "devices",
     "notices",
     "serverStatus",
+    "interface",
     "libraryAdmin",
     "libraryScan",
     "newLibrary",
+    "libraryCategories",
+    "categoryFields",
+    "categoryParts",
+    "categoryPictures",
     "matchCandidates",
     "formField",
     "smartRule",
@@ -242,6 +247,7 @@ impl ServerSources {
         match source.text("type") {
             "activity" => self.activity(ask, source.text("part") == "history").await,
             "devices" => self.devices(ask).await,
+            "interface" => self.interface(ask).await,
             "canvas" => self.canvas(ask, &source.id("item")).await,
             "smartRule" => still(smart_rule()),
             "formField" => {
@@ -261,9 +267,51 @@ impl ServerSources {
             "libraryAdmin" => self.libraries(ask).await,
             "libraryScan" => self.library_scan(&source.id("item")).await,
             "newLibrary" => still(new_library()),
+            "libraryCategories" => self.categories(ask, &source.id("item")).await,
+            "categoryFields" => self.category_fields(ask, &source.id("item"), source.text("name")).await,
+            "categoryParts" => self.category_parts(ask, &source.id("item"), source.text("name")).await,
+            "categoryPictures" => self.category_pictures(ask, &source.id("item"), source.text("name")).await,
             "matchCandidates" => self.candidates(&source.id("item")).await,
             _ => still(Vec::new()),
         }
+    }
+
+    /// What a person chose about how the app looks, each saved as soon as it changes.
+    async fn interface(&self, ask: &Ask) -> Rows {
+        let kept = self.core.my_choice(&ask.viewer, wms_core::INTERFACE).await.map_err(failed)?;
+        let now = crate::api::interface(&crate::api::chosen(kept.as_deref()));
+        let save = |control: ws::Control| ws::Control {
+            save: Some(ws::Action::command("interface.save", "")),
+            ..control
+        };
+        let switch = |name: &str, on: bool, title: &str, words: &str| ws::Item {
+            control: Some(save(ws::Control {
+                kind: "switch".into(),
+                name: name.into(),
+                value: Some(on.into()),
+                ..ws::Control::default()
+            })),
+            ..row(name, title, words, "")
+        };
+        let folded = now.legal_notes == witty_client_api::types::LegalNotes::Folded;
+        let mut legal = select("legalNotes", [("shown", "Shown"), ("folded", "Behind a button")].map(|(v, l)| (v.into(), l.into())));
+        legal.value = Some(if folded { "folded" } else { "shown" }.into());
+        let tilt = "Film and show posters lean toward the pointer, or settle in as a remote reaches them.";
+        let canvases = "A song, album or title that has one plays a short, silent, looping video behind its page. A device \
+                        set to reduce motion or save data leaves it out.";
+        let keys = "The keys for the keyboard or controller in use, along the bottom of the screen. They work either way.";
+        Ok((
+            vec![
+                switch("posterTilt", now.poster_tilt, "Moving posters", tilt),
+                switch("canvases", now.canvases, "Moving backgrounds", canvases),
+                switch("keyLegend", now.key_legend, "Key legend", keys),
+                ws::Item {
+                    control: Some(save(legal)),
+                    ..row("legalNotes", "Legal notices", "At the foot of the pages that have one.", "")
+                },
+            ],
+            false,
+        ))
     }
 
     async fn activity(&self, ask: &Ask, finished: bool) -> Rows {
@@ -415,8 +463,110 @@ impl ServerSources {
             );
             full.action = Some(again);
         }
-        rows.extend([changes, full]);
+        let mut categories = row("categories", "Categories", "Rename, hide, fold together and order them.", "filter");
+        categories.route = format!("/manage/categories/{id}");
+        rows.extend([changes, full, categories]);
         Ok((rows, busy))
+    }
+
+    /// A library's categories, the hidden ones too, and the library's number.
+    async fn all_categories(&self, ask: &Ask, id: &str) -> Result<(i64, Vec<Category>), ws::SourceError> {
+        let Ok(id) = id.parse::<i64>() else { return Ok((0, Vec::new())) };
+        Ok((id, self.library.categories(&ask.viewer, id, true).await.map_err(failed)?))
+    }
+
+    async fn categories(&self, ask: &Ask, id: &str) -> Rows {
+        let (id, list) = self.all_categories(ask, id).await?;
+        let rows = list.into_iter().map(|c| {
+            let mut action = ws::Action::navigate(format!("/manage/category/{id}?name={}", wms_library_screens::encode(&c.key)));
+            action.present = "layer".into();
+            let folded = match c.merged.len() {
+                0 => String::new(),
+                n => format!("{n} folded into it"),
+            };
+            let hidden = if c.hidden { "Hidden".to_owned() } else { String::new() };
+            ws::Item {
+                count: c.count,
+                action: Some(action),
+                ..row(format!("cat-{}", c.key), c.name, joined([hidden, folded]), "filter")
+            }
+        });
+        Ok((rows.collect(), false))
+    }
+
+    /// One category as a form: its name, its place, whether it is hidden, and what it is folded into.
+    async fn category_fields(&self, ask: &Ask, id: &str, key: &str) -> Rows {
+        let (_, list) = self.all_categories(ask, id).await?;
+        let Some(at) = list.iter().position(|c| c.key == key) else { return Ok((Vec::new(), false)) };
+        let one = &list[at];
+        let with = |item: ws::Item, control: ws::Control| ws::Item { control: Some(control), ..item };
+        let mut name = field("name", "text", "", 60);
+        name.value = Some(one.name.clone().into());
+        let mut place = select("place", (1..=list.len()).map(|n| (n.to_string(), n.to_string())));
+        place.value = Some((at + 1).to_string().into());
+        let hidden = ws::Control {
+            kind: "switch".into(),
+            name: "hidden".into(),
+            value: Some(one.hidden.into()),
+            ..ws::Control::default()
+        };
+        let others = list.iter().filter(|c| c.key != key).map(|c| (c.key.clone(), c.name.clone()));
+        let into = select("mergeInto", std::iter::once((String::new(), "Nothing: it stands on its own".into())).chain(others));
+        Ok((
+            vec![
+                with(row("name", "Name", "Left empty, it goes back to its own name.", ""), name),
+                with(row("place", "Place", "Where it comes on the library's page.", ""), place),
+                with(row("hidden", "Hide it", "Its titles stay in the library.", ""), hidden),
+                with(row("into", "Fold into", "Its titles are shown in the other category instead.", ""), into),
+            ],
+            false,
+        ))
+    }
+
+    async fn category_parts(&self, ask: &Ask, id: &str, key: &str) -> Rows {
+        let (id, list) = self.all_categories(ask, id).await?;
+        let merged = list.into_iter().find(|c| c.key == key).map(|c| c.merged).unwrap_or_default();
+        let rows = merged.into_iter().map(|part| {
+            let action = ws::Action::command("category.save", id.to_string())
+                .with("category", part.clone())
+                .with("mergeInto", "");
+            ws::Item {
+                trailing: "Take out".into(),
+                action: Some(action),
+                ..row(format!("part-{part}"), capital(&part), "", "filter")
+            }
+        });
+        Ok((rows.collect(), false))
+    }
+
+    async fn category_pictures(&self, ask: &Ask, id: &str, key: &str) -> Rows {
+        let (id, list) = self.all_categories(ask, id).await?;
+        let Some(one) = list.into_iter().find(|c| c.key == key) else { return Ok((Vec::new(), false)) };
+        let library = self.core.library(&ask.viewer, id).await.map_err(failed)?;
+        let query = Browse {
+            library: Some(id),
+            kinds: wms_library_screens::kinds_for(library.kind),
+            genre: Some(one.name),
+            with_backdrop: true,
+            sort: BrowseSort::Rating,
+            limit: 24,
+            ..Browse::default()
+        };
+        let found = self.library.browse(&ask.viewer, query).await.map_err(failed)?;
+        let rows = found.items.into_iter().map(|i| {
+            let picture = format!("{}-backdrop", i.id);
+            let title = i.id.to_string();
+            let chosen = one.pictures.first() == Some(&picture);
+            let action =
+                ws::Action::command("category.save", id.to_string()).with("category", key).with("pictureItem", title.clone());
+            ws::Item {
+                images: [("backdrop".to_owned(), format!("/api/v2/pictures/{picture}"))].into(),
+                badges: if chosen { vec!["In use".into()] } else { Vec::new() },
+                action: Some(action),
+                ..row(title, i.title, "", "")
+            }
+        });
+        Ok((rows.collect(), false))
     }
 
     /// What the sources suggest for a title, the best first, and leaving it unmatched.
@@ -500,7 +650,11 @@ fn kind_label(kind: LibraryKind) -> String {
     if kind == LibraryKind::MusicVideos {
         return "Music videos and concerts".into();
     }
-    let mut word = kind.word().chars();
+    capital(kind.word())
+}
+
+fn capital(word: &str) -> String {
+    let mut word = word.chars();
     word.next().map(|c| c.to_uppercase().chain(word).collect()).unwrap_or_default()
 }
 

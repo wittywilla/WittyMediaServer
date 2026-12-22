@@ -385,3 +385,34 @@ async fn player_settings_take_signing_in_and_a_guest_keeps_none() {
     assert_eq!(call(&server, "GET", path, "", None).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(call(&server, "PUT", path, "", Some(sent)).await.0, StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn choices_about_the_look_follow_each_profile_and_change_one_by_one() {
+    let server = Server::start().await;
+    let admin = owner(&server).await;
+    let (_, adult) = account(&server, &admin, "alba", "adult").await;
+    let (_, guest) = account(&server, &admin, "visitor", "guest").await;
+    let path = "/me/interface";
+    let (status, usual) = call(&server, "GET", path, &adult, None).await;
+    assert_eq!(status, StatusCode::OK, "{usual}");
+    let first = json!({"posterTilt": true, "canvases": true, "keyLegend": true, "legalNotes": "shown",
+                       "guideBarOpen": true, "updateLater": ""});
+    assert_eq!(usual, first);
+    // Two devices change different things: neither undoes the other's.
+    for change in [json!({"keyLegend": false}), json!({"legalNotes": "folded"}), json!({"updateLater": "0.10.1"})] {
+        let (status, now) = call(&server, "PATCH", path, &adult, Some(change)).await;
+        assert_eq!(status, StatusCode::OK, "{now}");
+    }
+    let kept = call(&server, "GET", path, &adult, None).await.1;
+    assert_eq!((&kept["keyLegend"], &kept["legalNotes"], &kept["updateLater"]), (&json!(false), &json!("folded"), &json!("0.10.1")));
+    assert_eq!(kept["canvases"], true);
+    assert_eq!(call(&server, "GET", path, &admin, None).await.1, usual, "another profile's are its own");
+    for wrong in [json!({"keyLegend": "no"}), json!({"legalNotes": "hidden"}), json!({"colour": "red"})] {
+        let (status, answer) = call(&server, "PATCH", path, &adult, Some(wrong.clone())).await;
+        assert!(status.is_client_error(), "{wrong}: {status} {answer}");
+    }
+    assert_eq!(call(&server, "GET", path, &adult, None).await.1, kept, "nothing refused is kept");
+    let off = json!({"canvases": false});
+    assert_eq!(call(&server, "PATCH", path, &guest, Some(off.clone())).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(call(&server, "PATCH", path, "", Some(off)).await.0, StatusCode::UNAUTHORIZED);
+}

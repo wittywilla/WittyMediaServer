@@ -107,16 +107,16 @@ the parity pages.
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
 | core | 395 | 17 | 56 | 0 | 44 | 278 |
-| library | 291 | 4 | 6 | 4 | 0 | 277 |
+| library | 291 | 4 | 6 | 5 | 0 | 276 |
 | system | 530 | 10 | 155 | 1 | 0 | 364 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
 | sdui | 84 | 28 | 0 | 0 | 0 | 56 |
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **222** | **217** | **5** | **79** | **976** |
+| **All** | **1499** | **222** | **217** | **6** | **79** | **975** |
 
-By kind: route 546 unmatched of 749, setting 190 unmatched of 245, flag 109 unmatched of 233, env 52 unmatched of 68, hostcall 18 unmatched of 134, job 13 unmatched of 16, event 48 unmatched of 48, capability 0 unmatched of 6.
+By kind: route 545 unmatched of 749, setting 190 unmatched of 245, flag 109 unmatched of 233, env 52 unmatched of 68, hostcall 18 unmatched of 134, job 13 unmatched of 16, event 48 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 
@@ -127,7 +127,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/server` | 162 | core | 529 | 48 | 64 | 0 | 194 |  |
 | `internal/library` | 153 | library | 119 | 6 | 7 | 0 | 13 |  |
 | `internal/modules` | 85 | core | 45 | 3 | 2 | 0 | 20 |  |
-| `internal/server` | 56 | library | 231 | 3 | 4 | 0 | 241 |  |
+| `internal/server` | 56 | library | 231 | 3 | 4 | 0 | 240 |  |
 | `internal/server` | 56 | system | 125 | 24 | 30 | 0 | 175 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
 | `internal/server` | 43 | sdui | 114 | 5 | 3 | 0 | 56 |  |

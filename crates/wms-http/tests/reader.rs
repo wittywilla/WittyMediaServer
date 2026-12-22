@@ -66,6 +66,7 @@ async fn child() {
         let words = q.get("q").cloned().unwrap_or_default();
         let hit = json!({"chapter": 1, "snippet": format!("the {words} was lit"), "quote": words, "prefix": "the "});
         match words.as_str() {
+            "pictures" => no(StatusCode::CONFLICT, "WM4016", "a search is not for a comic"),
             "many" => answer(&json!({"hits": vec![hit; 300]})),
             "huge" => said("application/json", vec![b' '; (8 << 20) + 1]),
             "odd" => answer(&json!({"found": []})),
@@ -265,6 +266,8 @@ async fn a_book_and_a_comic_are_opened_by_the_module_that_reads_them() {
         json!({"hits": [{"chapter": 1, "snippet": "the lamp was lit", "quote": "lamp", "prefix": "the "}]})
     );
     assert_eq!(s.json(&s.child, pdf, "/search?q=lamp").await, (200, json!({"hits": []})));
+    // As a module of comics answers: no words, so no hits.
+    assert_eq!(s.json(&s.child, epub, "/search?q=pictures").await, (200, json!({"hits": []})));
     assert_eq!(s.json(&s.child, pdf, "/pages/0").await.1["code"], "WM4016");
     s.server.modules().stop().await;
 }

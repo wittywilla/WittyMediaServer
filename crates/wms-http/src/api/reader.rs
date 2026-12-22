@@ -171,7 +171,14 @@ impl App {
         if !book.reader.takes_apart {
             return Ok(ReaderHits { hits: Vec::new() });
         }
-        let answer = book.ask("readerSearch", &[], &[("q", q)], MOST_WORDS).await?;
+        let id = book.id.to_string();
+        let (module, person) = (&book.reader.module, book.person.clone());
+        let (fill, query) = ([("item", id.as_str())], [("q", q)]);
+        let answer = match book.modules.ask_book(module, person, "readerSearch", &fill, &query, MOST_WORDS).await {
+            // A module of pictures says a search isn't for its kind: there are no words to find.
+            Err(p) if p.status == 409 && p.code == "WM4016" => return Ok(ReaderHits { hits: Vec::new() }),
+            answer => answer.map_err(said)?,
+        };
         let found: Found = read(&book, &answer)?;
         let cut = |t: String| t.chars().take(1000).collect::<String>();
         let hits = found.hits.into_iter().take(MOST_HITS).map(|h| ReaderHit {

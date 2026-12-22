@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
-"""Opens a book and a comic through a real server with the real reader modules.
+"""Opens books and comics through a real server with the real reader modules.
 
 Starts the server on a free port (never 9797) with a temporary data folder, installs the given
 module packages, scans a small library of invented files and reads them as a signed-in person, then
@@ -16,12 +16,14 @@ import io
 import json
 import os
 import pathlib
+import re
 import secrets
 import shutil
 import socket
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import urllib.error
@@ -53,7 +55,8 @@ def epub(path):
     text = "<p>The keeper lit the lantern at dusk and wrote the hour in a ledger.</p>\n" * 40
     chapter = lambda n: (
         '<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml">'
-        f"<head><title>Part {n}</title></head><body><h1>Part {n}</h1>{text}<script>never()</script></body></html>"
+        f"<head><title>Part {n}</title></head><body><h1>Part {n}</h1>"
+        f'<img src="lamp.png" alt="A lamp"/>{text}<script>never()</script></body></html>'
     )
     opf = (
         '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">'
@@ -61,7 +64,8 @@ def epub(path):
         "<dc:title>The Lamp Keeper</dc:title><dc:creator>A. Invented</dc:creator><dc:language>en</dc:language></metadata>"
         '<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
         '<item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>'
-        '<item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/></manifest>'
+        '<item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/>'
+        '<item id="p" href="lamp.png" media-type="image/png"/></manifest>'
         '<spine><itemref idref="c1"/><itemref idref="c2"/></spine></package>'
     )
     nav = (
@@ -78,12 +82,22 @@ def epub(path):
         for name, data in [("META-INF/container.xml", container), ("OPS/book.opf", opf), ("OPS/nav.xhtml", nav),
                            ("OPS/c1.xhtml", chapter(1)), ("OPS/c2.xhtml", chapter(2))]:
             z.writestr(name, data, compress_type=zipfile.ZIP_DEFLATED)
+        z.writestr("OPS/lamp.png", png(128))
 
 
 def cbz(path):
     with zipfile.ZipFile(path, "w") as z:
         for n in range(1, 4):
             z.writestr(f"{n:03}.png", png(60 * n))
+
+
+def cbt(path):
+    with tarfile.open(path, "w") as t:
+        for n in range(1, 4):
+            data = png(50 * n)
+            entry = tarfile.TarInfo(f"{n:03}.png")
+            entry.size = len(data)
+            t.addfile(entry, io.BytesIO(data))
 
 
 class Api:
@@ -153,6 +167,18 @@ def read_epub(owner, item):
     check("epub: the chapter is sandboxed", headers.get("content-security-policy", "").startswith("sandbox"), headers)
     status, found = owner.json("GET", f"{base}/search?q=ledger")
     check("epub: a search hit", status == 200 and found.get("hits"), (status, found))
+    check("epub: /reader has the contents and the word counts",
+          book.get("format") == "epub" and book.get("title") and book.get("toc") and sum(book.get("words") or []) > 100,
+          book)
+    named = re.search(rb"wkres:([^\"'\s)]+)", data)
+    if check("epub: a chapter names its picture", named, data[:400]):
+        inside = urllib.parse.quote(urllib.parse.unquote(named.group(1).decode()), safe="")
+        status, headers, picture = owner.send("GET", f"{base}/chapter?path={inside}")
+        check("epub: a file inside the book", status == 200 and headers.get("content-type") == "image/png"
+              and picture.startswith(b"\x89PNG"), (status, headers, picture[:100]))
+    for bad in ["..%2F..%2Fetc%2Fpasswd", "%2Fetc%2Fpasswd", "OPS%2Fnone.xhtml"]:
+        status = owner.send("GET", f"{base}/chapter?path={bad}")[0]
+        check(f"epub: no file {urllib.parse.unquote(bad)}", status in (400, 404), status)
 
 
 def read_comic(owner, item, name):
@@ -166,6 +192,12 @@ def read_comic(owner, item, name):
     if ok:
         again = owner.send("GET", f"{base}/pages/0", headers={"If-None-Match": headers.get("etag", "")})
         check(f"{name}: a page already held is 304", again[0] == 304, again[0])
+        status = owner.send("GET", f"{base}/pages/99")[0]
+        check(f"{name}: no page past the end", status == 404, status)
+        status, found = owner.json("GET", f"{base}/search?q=ledger")
+        check(f"{name}: searching pictures finds nothing", status == 200 and found.get("hits") == [], (status, found))
+        status = owner.send("GET", f"{base}/chapter?path=001.png")[0]
+        check(f"{name}: has no chapters", 400 <= status < 500, status)
 
 
 def main():
@@ -182,6 +214,12 @@ def main():
         shelf.mkdir()
         epub(shelf / "The Lamp Keeper.epub")
         cbz(shelf / "Kite Stories 01.cbz")
+        cbt(shelf / "Tidemark.cbt")
+        cbz(shelf / "Owl Annual.cbr")  # a ZIP whose name says RAR
+        (shelf / "Torn Map.cbz").write_bytes(b"PK\x03\x04" + b"not an archive" * 400)
+        if args.split_comic:
+            whole = b"".join(p.read_bytes() for p in sorted(pathlib.Path(args.split_comic).glob("book.cb7.0*")))
+            (shelf / "Mosaic.cb7").write_bytes(whole)
         if args.split_comic:
             for part in sorted(pathlib.Path(args.split_comic).glob("book.cb7.0*")):
                 shutil.copy(part, shelf / part.name)
@@ -226,8 +264,17 @@ def main():
                 read_epub(owner, book)
             if check("the scan found the cbz", comic, items):
                 read_comic(owner, comic, "cbz")
-            if args.split_comic and check("the scan found the split cb7", split, items):
-                read_comic(owner, split, "split cb7")
+            for word, name in [("tidemark", "cbt"), ("owl", "a ZIP named .cbr")]:
+                if check(f"the scan found {name}", one(word), items):
+                    read_comic(owner, one(word), name)
+            if one("torn"):
+                status, said = owner.json("GET", f"/items/{one('torn')['id']}/reader")
+                check("a broken comic is 422", status == 422, (status, said))
+            if args.split_comic:
+                if check("the scan found the whole cb7", one("mosaic"), items):
+                    read_comic(owner, one("mosaic"), "cb7")
+                if check("the scan found the split cb7", split, items):
+                    read_comic(owner, split, "split cb7")
 
             # Someone who may open another library, and not this one.
             other_folder = tmp / "other"

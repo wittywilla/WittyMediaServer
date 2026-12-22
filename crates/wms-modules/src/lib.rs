@@ -152,6 +152,15 @@ const MOST_LIVE: usize = 16;
 /// How long a live stream goes on once nobody asks for it: longer than a player in the background waits between looks.
 const LIVE_IDLE: Duration = Duration::from_secs(90);
 
+/// The one module that may run the owner's own programs, and the variable that tells it so.
+const TUNER: &str = "wittytuner";
+const TUNER_COMMANDS: &str = "WMS_TUNER_COMMANDS";
+
+/// What tells WittyTuner that it may run the owner's own programs, when the owner allowed it. No other module hears it.
+fn own_programs(module: &str, allowed: bool) -> Option<(String, String)> {
+    (allowed && module == TUNER).then(|| (TUNER_COMMANDS.to_owned(), "1".to_owned()))
+}
+
 /// The longest a job may run when its manifest says nothing.
 const JOB_TIME: Duration = Duration::from_secs(3600);
 /// How long one of a module's own checks may take, how much longer when the module has to be started for it, and how
@@ -290,6 +299,8 @@ pub struct Setup {
     pub still: bool,
     /// The server's own tools a module may ask to start, by name, such as its FFmpeg.
     pub tools: BTreeMap<String, PathBuf>,
+    /// WittyTuner may run a program of the owner's as a tuner. Only the server's own environment says so.
+    pub tuner_commands: bool,
     /// Every process runs this in place of its package's program: for tests, which run themselves as the module.
     #[doc(hidden)]
     pub command: Option<Vec<String>>,
@@ -347,6 +358,8 @@ pub(crate) struct Inner {
     command: Option<Vec<String>>,
     /// Puts every process in its box. `None` starts them as they are: on a system with no box, and in tests.
     launcher: Option<Launcher>,
+    /// Whether WittyTuner may run the owner's own programs.
+    tuner_commands: bool,
     /// The server's own tools a module may ask to start, by name.
     tools: BTreeMap<String, PathBuf>,
     /// Only this project's own modules are used.
@@ -528,7 +541,7 @@ impl Modules {
 
     /// The same, set up as the server is.
     pub async fn open_with(db: Db, folder: &Path, version: &str, setup: Setup) -> Result<Modules, Error> {
-        let Setup { launcher, only_official, no_forks, still, command, tools } = setup;
+        let Setup { launcher, only_official, no_forks, still, command, tools, tuner_commands } = setup;
         db.area(wms_notify::area()).await?;
         db.area(area()).await?;
         let (root, data) = (folder.join("modules"), folder.join("module-data"));
@@ -580,6 +593,7 @@ impl Modules {
             still,
             no_forks,
             launcher,
+            tuner_commands,
             tools,
             only_official,
             layers: tokio::sync::OnceCell::new(),
@@ -855,6 +869,7 @@ impl Modules {
             if let Some(n) = native.as_ref().filter(|_| capabilities.iter().any(|c| c == "native.run")) {
                 env.push((witty_api::wire::env::NATIVE.to_owned(), n.dir().to_string_lossy().into_owned()));
             }
+            env.extend(own_programs(&row.id, self.0.tuner_commands));
             // No administrator can give a module a library of their own here yet, so a helper gets none.
             let helper = p.helper.then(|| Helper { dir: process::bundled_dir(&dir), user_library: None });
             let folder = helper.as_ref().map_or_else(|| dir.join("bin").join(&platform), |h| h.dir.clone());
@@ -898,6 +913,7 @@ impl Modules {
                     folders,
                     native: native.as_ref().map(|n| n.dir()),
                     tools: &self.0.tools,
+                    others: row.id != TUNER || self.0.tuner_commands,
                 };
                 command = l.wrap(&boxed::policy(&manifest, &capabilities, &platform, &given), command);
             }

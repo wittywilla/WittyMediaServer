@@ -1461,6 +1461,18 @@ async fn owner_token(server: &Server) -> witty_client_api::Secret {
     server.token("owner").await
 }
 
+/// A player reads the server's clock to keep in step with other devices; only someone signed in can.
+#[tokio::test]
+async fn the_server_tells_its_clock_to_those_signed_in() {
+    let server = Server::start().await;
+    let before = jiff::Timestamp::now().as_millisecond();
+    let time = server.owner().await.get_time().await.unwrap();
+    let after = jiff::Timestamp::now().as_millisecond();
+    assert!((before..=after).contains(&time.ms), "{before} <= {} <= {after}", time.ms);
+    let (status, _, _) = server.raw("GET", "/api/v2/time", None, None).await;
+    assert_eq!(status.as_u16(), 401);
+}
+
 /// An app that starts with HTTP/2 is answered in it, several requests on one connection.
 #[tokio::test]
 async fn http2_is_answered_on_one_connection() {

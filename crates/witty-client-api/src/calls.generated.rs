@@ -2367,6 +2367,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["health"])?, None::<&()>).await
     }
 
+    /// The server's clock.
+    pub async fn get_time(&self) -> Result<ServerTime, Error> {
+        self.send(Method::GET, path(&["time"])?, None::<&()>).await
+    }
+
     /// What this server is. The first thing an app asks.
     pub async fn get_server(&self) -> Result<ServerInfo, Error> {
         self.send(Method::GET, path(&["server"])?, None::<&()>).await

@@ -15676,6 +15676,32 @@
         }
       }
     },
+    "/time": {
+      "get": {
+        "operationId": "getTime",
+        "tags": [
+          "server"
+        ],
+        "summary": "The server's clock.",
+        "description": "A player times a few of these to work out how far its own clock is from the server's, so that devices playing together stay in step. Nothing else is in the answer.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The time on the server's clock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerTime"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/server": {
       "get": {
         "operationId": "getServer",
@@ -37739,6 +37765,19 @@
           "signature": {
             "type": "string",
             "description": "The Ed25519 signature of the challenge, in base64."
+          }
+        }
+      },
+      "ServerTime": {
+        "type": "object",
+        "required": [
+          "ms"
+        ],
+        "properties": {
+          "ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Milliseconds since 1970-01-01 UTC, read when the answer was made."
           }
         }
       },

@@ -37,7 +37,7 @@ async fn shelf(server: &Server) -> std::path::PathBuf {
                  INSERT INTO people (id, name, key, sort_name) VALUES (1, 'Ada Quill', 'ada quill', 'Quill, Ada');
                  INSERT INTO credits (item_id, person_id, source, role, position) VALUES (3, 1, 'test', 'cast', 0);",
             )?;
-            tx.execute("INSERT INTO library_folders (library_id, path) VALUES (1, ?1)", [folder])?;
+            tx.execute("INSERT INTO library_folders (library_id, position, path) VALUES (1, 0, ?1)", [folder])?;
             tx.execute("INSERT INTO media_files (item_id, path, size, modified) VALUES (3, ?1, 5, 0)", [song])?;
             Ok::<_, wms_db::Error>(())
         })

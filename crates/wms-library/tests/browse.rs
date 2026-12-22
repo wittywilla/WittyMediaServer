@@ -67,7 +67,7 @@ async fn world() -> World {
     let folder = music.to_string_lossy().into_owned();
     w.db.write(move |tx| {
         tx.execute_batch("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Music', 'music', 0)")?;
-        tx.execute("INSERT INTO library_folders (library_id, path) VALUES (1, ?1)", [folder])?;
+        tx.execute("INSERT INTO library_folders (library_id, position, path) VALUES (1, 0, ?1)", [folder])?;
         Ok::<_, Error>(())
     })
     .await

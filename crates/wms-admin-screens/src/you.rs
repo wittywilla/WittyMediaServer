@@ -517,7 +517,10 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
     let adult = v.account.role.is_adult();
     Ok(match kind {
         "server.youConfirm" => confirm_rows(ask).into(),
-        "server.youLookChoose" | "server.youColours" | "server.youThemes" | "server.youThemeMaker"
+        "server.youLookChoose"
+        | "server.youColours"
+        | "server.youThemes"
+        | "server.youThemeMaker"
         | "server.youThemeImport" => crate::looks::items(backend, ask, kind).await?,
         "server.youTasksNow" | "server.youTasksPast" => crate::tasks::seen(backend, ask, kind).await?,
         "server.youNames" => {

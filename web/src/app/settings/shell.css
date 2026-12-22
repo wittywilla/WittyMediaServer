@@ -29,3 +29,12 @@ div.app-settings { --set-nav-w: calc(14.5rem + var(--sp-5) + var(--sp-2)); }
 .app-settings .sm-nav .sm-row { min-height: 2.375rem; padding-block: var(--sp-1); }
 .app-settings .sm-nav .sm-name { overflow-wrap: break-word; hyphens: auto; }
 
+
+/* The room Settings has is what counts, not the window: beside a look's side column, or at larger text, it can be under
+   640px in a wide window, and the menu took half of that. There Settings takes the phone's form: one column, and
+   Settings.tsx (ROOM, the same width of the same box) leaves the menu out and draws the way back to it. The container
+   is the frame's .content (styles.css); px, not rem, so that both sides agree at any text size. */
+@container (width < 640px) {
+  div.app-settings { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+  .app-settings .app-settings-title { margin-inline-start: 0; }
+}

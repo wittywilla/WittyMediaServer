@@ -486,6 +486,8 @@ mod tests {
             default: false,
             forced: false,
             accessibility: false,
+            hearing_impaired: false,
+            commentary: false,
             video: None,
             audio: Some(AudioFacts { channels, objects, ..AudioFacts::default() }),
             filename: None,

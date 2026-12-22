@@ -106,7 +106,7 @@ pub use history::{History, HistoryQuery, WatchedEntry};
 pub use items::{Item, ItemKind, Page, Query, Size, Sort};
 pub use items::{ItemFile, ItemPicture, ItemSource};
 pub use links::{Attached, Link};
-pub use neighbours::{NeighbourOrder, Place};
+pub use neighbours::{NeighbourOrder, NeighbourPlace};
 pub use logos::LogoRows;
 pub use matching::{
     EpisodeListing, EpisodeMap, EpisodeRow, FieldRow, MatchApplied, MatchPage, MatchQueue, QueueQuery, QueueRow,
@@ -279,9 +279,9 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0018_canvas_markers.sql"),
     include_str!("../migrations/0019_browse.sql"),
     include_str!("../migrations/0020_loudness.sql"),
-    include_str!("../migrations/0022_bookmarks.sql"),
-    include_str!("../migrations/0023_album_lookups.sql"),
-    include_str!("../migrations/0024_module_routes.sql"),
+    include_str!("../migrations/0023_bookmarks.sql"),
+    include_str!("../migrations/0024_album_lookups.sql"),
+    include_str!("../migrations/0025_module_routes.sql"),
 ];
 
 /// Seconds since 1970.

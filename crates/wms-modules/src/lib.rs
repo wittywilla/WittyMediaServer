@@ -173,6 +173,9 @@ const LIVE_IDLE: Duration = Duration::from_secs(90);
 const TUNER: &str = "wittytuner";
 const TUNER_COMMANDS: &str = "WMS_TUNER_COMMANDS";
 
+/// The capability of a helper that opens items by their path.
+const DIRECT: &str = "media.read.direct";
+
 /// What tells WittyTuner that it may run the owner's own programs, when the owner allowed it. No other module hears it.
 fn own_programs(module: &str, allowed: bool) -> Option<(String, String)> {
     (allowed && module == TUNER).then(|| (TUNER_COMMANDS.to_owned(), "1".to_owned()))
@@ -456,6 +459,8 @@ pub struct Checked {
 
 /// A module that is on.
 struct Running {
+    /// The library folders its helpers may read themselves.
+    opened: Vec<PathBuf>,
     manifest: Manifest,
     /// The folder of the installed version.
     dir: PathBuf,
@@ -940,14 +945,8 @@ impl Modules {
                 };
                 let mut policy = boxed::policy(&manifest, &capabilities, &platform, &given);
                 // A helper that may open items itself reads the libraries the module is for, and never writes there.
-                if p.helper
-                    && capabilities.iter().any(|c| c == "media.read.direct")
-                    && self.0.server.get().is_some()
-                {
-                    match self.0.opened_libraries(&row.id, &manifest).await {
-                        Ok(found) => policy.read.extend(found),
-                        Err(error) => tracing::warn!(module = row.id, %error, "the libraries' folders couldn't be read"),
-                    }
+                if p.helper && capabilities.iter().any(|c| c == DIRECT) {
+                    policy.read.extend_from_slice(&folders.libraries);
                 }
                 command = l.wrap(&policy, command);
             }
@@ -1017,6 +1016,7 @@ impl Modules {
             delivering: Vec::new(),
             sockets: Sockets::new(SocketLimits::default()),
             since: jobs::this_second(),
+            opened: folders.libraries.clone(),
             _egress: egress,
         })
     }
@@ -1303,14 +1303,29 @@ impl Modules {
     pub fn set_server(&self, s: Arc<dyn Server>) -> Result<(), Error> {
         self.0.server.set(s).map_err(|_| Error::Invalid("the server was given already".into()))?;
         // A helper that opens items itself was started before the server could say where the libraries are.
-        let opens: Vec<String> = {
-            let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
-            running.iter().filter(|(_, m)| m.opens_items()).map(|(id, _)| id.clone()).collect()
-        };
-        for id in opens {
-            self.start_again(&id);
-        }
+        self.libraries_changed();
         Ok(())
+    }
+
+    /// Starts the modules again whose helpers may open the files of other libraries than when they started: what a
+    /// program may reach is settled as it starts.
+    pub fn libraries_changed(&self) {
+        let opens: Vec<(String, Arc<Running>)> = {
+            let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
+            running.iter().filter(|(_, m)| m.opens_items()).map(|(id, m)| (id.clone(), m.clone())).collect()
+        };
+        if opens.is_empty() {
+            return;
+        }
+        let m = self.clone();
+        tokio::spawn(async move {
+            for (id, running) in opens {
+                // When they can't be read it starts again too, and then with none.
+                if m.0.opened_libraries(&id, &running.manifest).await.ok().as_ref() != Some(&running.opened) {
+                    m.start_again(&id);
+                }
+            }
+        });
     }
 
     /// A file of a module's transcode session, `name` being the last part of the address `transcode` answered with
@@ -1438,7 +1453,7 @@ impl Running {
     /// Whether a helper of it may open items by their path.
     fn opens_items(&self) -> bool {
         self.manifest.processes.iter().any(|(name, p)| {
-            p.helper && granted(&self.manifest, name, &self.grants).iter().any(|c| c == "media.read.direct")
+            p.helper && granted(&self.manifest, name, &self.grants).iter().any(|c| c == DIRECT)
         })
     }
 

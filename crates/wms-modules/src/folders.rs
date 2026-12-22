@@ -396,6 +396,8 @@ pub(crate) fn access(schema: &Value, key: &str) -> Option<Access> {
 pub(crate) struct Picked {
     pub(crate) read: Vec<PathBuf>,
     pub(crate) write: Vec<PathBuf>,
+    /// Not picked: the folders of the libraries the module is for, which a helper granted `media.read.direct` reads.
+    pub(crate) libraries: Vec<PathBuf>,
 }
 
 impl crate::Modules {

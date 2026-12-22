@@ -19,7 +19,6 @@ use axum::{
 use futures_util::StreamExt;
 use jiff::Timestamp;
 use rusqlite::{OptionalExtension, params};
-use serde_json::Value;
 use tokio::io::AsyncWriteExt;
 use witty_api::{Problem, host::LibraryFileWritten};
 

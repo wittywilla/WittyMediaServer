@@ -13,7 +13,7 @@ use crate::{
 
 /// Where a title is seen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Place {
+pub enum NeighbourPlace {
     /// Beside the others of its library (of what holds it, for something held by another title).
     Library,
     /// Inside this title.
@@ -55,12 +55,12 @@ fn beside(
     c: &Connection,
     viewer: &Viewer,
     id: i64,
-    place: Place,
+    place: NeighbourPlace,
     order: Option<NeighbourOrder>,
     descending: bool,
 ) -> Result<Pair, Error> {
     let current = items::get(c, viewer, id)?;
-    if let Place::Collection(collection) = place {
+    if let NeighbourPlace::Collection(collection) = place {
         let mut all = collections::all(c, viewer, collection)?;
         let at = all.iter().position(|i| i.id == id).ok_or(Error::NotFound)?;
         let next = (at + 1 < all.len()).then(|| all.remove(at + 1));
@@ -71,7 +71,7 @@ fn beside(
     let mut filters: Vec<String> = vec!["i.missing = 0".into(), "i.hidden = 0".into(), format!("({limits_sql})")];
     filters.push("i.id NOT IN (SELECT item_id FROM item_links)".into());
     let holder = match place {
-        Place::Album(album) => Some(items::get(c, viewer, album)?.id),
+        NeighbourPlace::Album(album) => Some(items::get(c, viewer, album)?.id),
         _ => current.parent_id,
     };
     match holder {
@@ -127,7 +127,7 @@ impl Library {
         &self,
         viewer: &Viewer,
         id: i64,
-        place: Place,
+        place: NeighbourPlace,
         order: Option<NeighbourOrder>,
         descending: bool,
     ) -> Result<(Option<Item>, Option<Item>), Error> {

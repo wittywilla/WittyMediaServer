@@ -13,7 +13,7 @@ use crate::{App, Caller};
 const ALLOW_DELETING: &str = "allowDeletingFiles";
 
 /// Where to look, from the `in` of an address.
-fn place(text: Option<&str>) -> Result<lib::Place, Problem> {
+fn place(text: Option<&str>) -> Result<lib::NeighbourPlace, Problem> {
     let bad = || {
         Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
             .detail("in is library, or album: or collection: and a number.")
@@ -21,10 +21,10 @@ fn place(text: Option<&str>) -> Result<lib::Place, Problem> {
     };
     let id = |n: &str| n.parse::<i64>().map_err(|_| bad());
     match text {
-        None | Some("library") => Ok(lib::Place::Library),
+        None | Some("library") => Ok(lib::NeighbourPlace::Library),
         Some(t) => match t.split_once(':') {
-            Some(("album", n)) => Ok(lib::Place::Album(id(n)?)),
-            Some(("collection", n)) => Ok(lib::Place::Collection(id(n)?)),
+            Some(("album", n)) => Ok(lib::NeighbourPlace::Album(id(n)?)),
+            Some(("collection", n)) => Ok(lib::NeighbourPlace::Collection(id(n)?)),
             _ => Err(bad()),
         },
     }

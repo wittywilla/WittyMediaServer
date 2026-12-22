@@ -346,6 +346,7 @@ pub fn listen(core: &Core, modules: &Modules) {
         }
         Happened::LibraryRemoved { id, kind } => {
             m.publish("library.removed", serde_json::json!({ "library": id.to_string(), "kind": kind.word() }));
+            m.libraries_changed();
         }
         Happened::Playing(n) => m.publish("activity.changed", serde_json::json!({ "playing": n })),
     });

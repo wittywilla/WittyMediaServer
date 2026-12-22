@@ -77,6 +77,9 @@ impl TitlemediaApi for App {
         let store = scan.pictures_handle();
         let ffmpeg = scan.ffmpeg();
         let still = file.kind == ItemKind::Video;
+        // How far a photo stands turned. It may be turned at any time, so a kept copy is asked about again.
+        let turn = self.library.photo_rotation(viewer, id).await.map_err(library_problem)?;
+        let quarter = turn.unwrap_or(0);
         let sent = tokio::task::spawn_blocking(move || -> Option<(Vec<u8>, &'static str, &'static str)> {
             let path = PathBuf::from(&file.path);
             let frame = |store: &PictureStore| {
@@ -87,8 +90,14 @@ impl TitlemediaApi for App {
                     StillOf { input: &input, path: &file.path, mtime, size: file.size, runtime_sec: file.runtime_sec };
                 store.video_still(&of, snap_width(width, Rounding::Down), ffmpeg).ok()
             };
-            let chosen =
-                if still { frame(&store)? } else { sized_copy(&store, &file.path, path.clone(), Some(width), None)? };
+            let turned = || (quarter != 0).then(|| store.turned(&path, quarter, Some(width), None)).flatten();
+            let chosen = if still {
+                frame(&store)?
+            } else if let Some(turned) = turned() {
+                turned
+            } else {
+                sized_copy(&store, &file.path, path.clone(), Some(width), None)?
+            };
             let read = |at: &Path| {
                 let meta = std::fs::metadata(at).ok()?;
                 (meta.is_file() && meta.len() <= MOST_SENT).then(|| std::fs::read(at).ok()).flatten()
@@ -111,7 +120,10 @@ impl TitlemediaApi for App {
         let (bytes, mime, policy) = sent;
         let mut headers = HeaderMap::new();
         headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
-        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=3600"));
+        headers.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static(if turn.is_some() { "private, no-cache" } else { "private, max-age=3600" }),
+        );
         headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(policy));
         headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
         Ok((headers, bytes).into_response().into())

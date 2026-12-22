@@ -190,9 +190,11 @@ impl HostApi for Api {
         let mut libraries = server.libraries(person).await?;
         // One it holds has no folder of its own to show.
         let module = c.module.clone();
-        let held = self.inner()?.db.read(move |db| {
+        let inner = self.inner()?;
+        let held = inner.db.read(move |db| {
             let mut q = db.prepare_cached("SELECT library FROM module_libraries WHERE module = ?1")?;
-            Ok::<_, Failed>(q.query_map([module], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?)
+            let held = q.query_map([module], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?;
+            Ok::<_, Failed>(held)
         });
         let held: Vec<String> = held.await?.iter().map(i64::to_string).collect();
         libraries.iter_mut().filter(|l| held.contains(&l.id)).for_each(|l| l.paths.clear());

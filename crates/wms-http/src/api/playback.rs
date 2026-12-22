@@ -433,7 +433,7 @@ impl App {
             chapters: Vec::new(),
             max_speed_percent: None,
             source: None,
-            ladder: Vec::new(),
+            ladder: None,
         }
         .into())
     }
@@ -1190,7 +1190,7 @@ impl App {
                 chapters: Vec::new(),
                 max_speed_percent: None,
                 source: None,
-                ladder: Vec::new(),
+                ladder: None,
             }
             .into());
         }
@@ -1235,7 +1235,7 @@ impl App {
                 chapters: chapters(info.as_ref()),
                 max_speed_percent: None,
                 source: Some(source(file, info.as_ref())),
-                ladder: Vec::new(),
+                ladder: None,
             }
             .into());
         }
@@ -1270,7 +1270,8 @@ impl App {
         })?;
         // Whatever a client says is held to a sane range first (LIB2-013).
         let device = device.cleaned();
-        let ladder = if self.engine().is_ok() { rungs(&rules, !caller.origin.home, &info) } else { Vec::new() };
+        // The sizes it could be converted to; left out when there are none.
+        let offered = self.engine().ok().map(|_| rungs(&rules, !caller.origin.home, &info)).filter(|r| !r.is_empty());
         // Subtitle tracks: the file's own, then the files beside it.
         let embedded: Vec<&StreamInfo> = info.subtitles().collect();
         let sides = beside(self.library.side_files(viewer, item.id, "subtitle").await.map_err(library_problem)?);
@@ -1599,7 +1600,7 @@ impl App {
                 chapters: chapters(Some(&info)),
                 max_speed_percent: None,
                 source: Some(source(file, Some(&info))),
-                ladder: ladder.clone(),
+                ladder: offered.clone(),
             }
             .into());
         };
@@ -1631,7 +1632,7 @@ impl App {
             chapters: chapters(Some(&info)),
             max_speed_percent: None,
             source: Some(source(file, Some(&info))),
-            ladder: ladder.clone(),
+            ladder: offered.clone(),
         }
         .into())
     }

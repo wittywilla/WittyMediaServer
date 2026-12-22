@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# What the modules that are on add to the app's menus, to titles and libraries, and to the player
+# (extends.menus, extends.actions and extends.playerControls of their manifests).
+paths:
+  /modules/menus:
+    get:
+      operationId: listModuleMenus
+      tags: [moduleMenus]
+      summary: The menu entries modules add, for this person, in their language.
+      description: >-
+        In the order the modules were installed. Entries of the admin menu, and those marked admin, only go to
+        administrators. A module this person's limits keep them from has none of its entries. Ask again when the
+        modules change (the module.changed event).
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The entries.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModuleMenuList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /modules/actions:
+    get:
+      operationId: listModuleActions
+      tags: [moduleMenus]
+      summary: The buttons modules add to titles and libraries, and the controls they add to the player, for this person.
+      description: By the same rules as listModuleMenus.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The actions and the controls.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModuleActionList' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    ModuleEntryRun:
+      type: object
+      description: What picking an entry does. Exactly one of the three is given.
+      additionalProperties: false
+      properties:
+        view: { type: string, description: 'Open this view of the module.' }
+        page: { type: string, description: 'Open this page.' }
+        command: { type: string, description: 'Run this command (runCommand), as module:op.' }
+    ModuleMenuPlace:
+      type: string
+      enum: [admin, account, add]
+    ModuleMenu:
+      type: object
+      additionalProperties: false
+      required: [module, menu, id, label, admin, run]
+      properties:
+        module: { type: string }
+        menu: { $ref: '#/components/schemas/ModuleMenuPlace' }
+        id: { type: string, description: 'The entry''s own id within its module.' }
+        label: { type: string }
+        icon: { type: string }
+        admin: { type: boolean, description: 'Whether only administrators get it.' }
+        run: { $ref: '#/components/schemas/ModuleEntryRun' }
+    ModuleMenuList:
+      type: object
+      required: [menus]
+      properties:
+        menus: { type: array, items: { $ref: '#/components/schemas/ModuleMenu' } }
+    ModuleActionOn:
+      type: string
+      enum: [item, library]
+    ModuleAction:
+      type: object
+      additionalProperties: false
+      required: [module, id, label, admin, on, mediaKinds, libraryKinds, run]
+      properties:
+        module: { type: string }
+        id: { type: string }
+        label: { type: string }
+        icon: { type: string }
+        admin: { type: boolean }
+        on: { $ref: '#/components/schemas/ModuleActionOn' }
+        mediaKinds: { type: array, items: { type: string }, description: 'The kinds of title it is for; empty for any.' }
+        libraryKinds: { type: array, items: { type: string }, description: 'The kinds of library it is for; empty for any.' }
+        confirm: { type: string, description: 'A question to ask before it runs.' }
+        run: { $ref: '#/components/schemas/ModuleEntryRun' }
+    ModuleControlPlace:
+      type: string
+      enum: [bar, menu]
+    ModulePlayerControl:
+      type: object
+      additionalProperties: false
+      required: [module, id, label, admin, place, mediaKinds, run]
+      properties:
+        module: { type: string }
+        id: { type: string }
+        label: { type: string }
+        icon: { type: string }
+        admin: { type: boolean }
+        place: { $ref: '#/components/schemas/ModuleControlPlace' }
+        mediaKinds: { type: array, items: { type: string }, description: 'The kinds of title it is for; empty for any.' }
+        run: { $ref: '#/components/schemas/ModuleEntryRun' }
+    ModuleActionList:
+      type: object
+      required: [actions, playerControls]
+      properties:
+        actions: { type: array, items: { $ref: '#/components/schemas/ModuleAction' } }
+        playerControls: { type: array, items: { $ref: '#/components/schemas/ModulePlayerControl' } }

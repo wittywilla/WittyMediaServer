@@ -2,7 +2,8 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! Backups and restores of a server with areas of the database besides the core's, each with a search index: every
-//! area's tables come back, the index is filled again, a newer area is refused and an older one is brought forward.
+//! area's tables come back, the index is filled again, and a backup whose areas or steps aren't exactly this
+//! server's is refused.
 //!
 //! The test areas keep tables under names a backup already classifies (`markers`, `logos`), as a table it doesn't know
 //! isn't carried.
@@ -51,8 +52,7 @@ fn all() -> Vec<Area> {
 /// search entries in the others.
 fn server(root: &Path, name: &str, areas: &[Area], words: &[&str]) -> Folders {
     let data = root.join(name);
-    drop(wms_db::Db::open(&data).expect("database"));
-    wms_db::bring_up(&data, areas).expect("areas");
+    wms_db::build(&data, areas).expect("areas");
     let c = Connection::open(data.join(wms_db::FILE)).expect("open");
     c.execute(
         "INSERT INTO accounts (name, name_key, role, password_hash, created_at) VALUES (?1, ?1, 'admin', '', 1)",
@@ -175,68 +175,35 @@ fn every_area_comes_back_with_its_search_index_filled() {
 }
 
 #[test]
-fn a_backup_with_an_area_this_server_lacks_or_has_fewer_steps_of_is_refused() {
+fn a_backup_whose_database_isnt_exactly_this_versions_is_refused_naming_who_made_it() {
     let dir = tempfile::tempdir().expect("dir");
-    let a = server(dir.path(), "a", &all(), &["lighthouse"]);
-    let archive = make(&a);
-    let b = server(dir.path(), "b", &[wms_db::core_area()], &[]);
-    let refusal = |areas: &[Area]| match inspect(&archive, &b, areas) {
+    let refusal = |archive: &Path, target: &Folders, areas: &[Area]| match inspect(archive, target, areas) {
         Err(e @ Error::Refused { .. }) => e.to_string(),
         Err(other) => panic!("not a refusal: {other}"),
         Ok(_) => panic!("it was accepted"),
     };
-    // An area it has never heard of.
-    let lacks = refusal(&[wms_db::core_area(), markers()]);
-    assert!(
-        lacks.contains("logos") && lacks.contains("doesn't know") && lacks.contains("Update this server"),
-        "{lacks}"
-    );
-    // An area it knows only up to an earlier step.
-    let behind = refusal(&[wms_db::core_area(), markers_old(), logos()]);
-    assert!(behind.contains("markers") && behind.contains("newer version"), "{behind}");
-    // Knowing everything, it is accepted, and nothing is older.
-    assert!(!inspect(&archive, &b, &all()).expect("known").older);
-}
-
-#[test]
-fn an_older_area_is_brought_forward_over_the_restored_rows() {
-    let dir = tempfile::tempdir().expect("dir");
-    let old = [wms_db::core_area(), markers_old()];
-    let a = server(dir.path(), "a", &old, &["lighthouse", "harbour"]);
-    let b = server(dir.path(), "b", &[wms_db::core_area(), markers()], &["meadow"]);
+    let a = server(dir.path(), "a", &all(), &["lighthouse"]);
     let archive = make(&a);
-    let inn = inspect(&archive, &b, &[wms_db::core_area(), markers()]).expect("an older one is accepted");
-    assert!(inn.older, "it says the backup is older");
-    drop(inn);
-
-    let result = restore(&archive, &b, &[wms_db::core_area(), markers()]);
-    assert!(result.ok, "{}", result.error);
-    let after = connect(&b);
-    assert_eq!(steps(&after, "markers"), 2, "the second step ran");
-    assert_eq!(dump(&after, "markers").len(), 2);
-    let shelves: Vec<String> = after
-        .prepare("SELECT shelf FROM markers ORDER BY id")
-        .expect("prepare")
-        .query_map([], |r| r.get(0))
-        .expect("query")
-        .map(|r| r.expect("shelf"))
-        .collect();
-    assert_eq!(shelves, ["loose", "loose"], "the new column has what the step gave it");
-    assert_eq!(found(&after, "markers_search", "harbour"), [2]);
-}
-
-#[test]
-fn a_backup_made_before_an_area_existed_leaves_that_area_empty() {
-    let dir = tempfile::tempdir().expect("dir");
-    let a = server(dir.path(), "a", &[wms_db::core_area()], &[]);
-    let b = server(dir.path(), "b", &all(), &["meadow"]);
-    let archive = make(&a);
+    let b = server(dir.path(), "b", &all(), &[]);
+    let said = |text: &str, area: &str| {
+        assert!(text.contains(area), "names the area: {text}");
+        assert!(text.contains("made by WittyMediaServer 0.10.0-test"), "names the version: {text}");
+        assert!(text.contains("version that made it"), "says what to do: {text}");
+    };
+    // An area this server has never heard of.
+    said(&refusal(&archive, &b, &[wms_db::core_area(), markers()]), "logos");
+    // An area this server has at an earlier step.
+    said(&refusal(&archive, &b, &[wms_db::core_area(), markers_old(), logos()]), "markers");
+    // A backup with an area at an earlier step than this server's.
+    let old = server(dir.path(), "old", &[wms_db::core_area(), markers_old(), logos()], &["harbour"]);
+    said(&refusal(&make(&old), &b, &all()), "markers");
+    // A backup made before an area this server has existed.
+    let before = server(dir.path(), "before", &[wms_db::core_area()], &[]);
+    said(&refusal(&make(&before), &b, &all()), "logos");
+    // Exactly this version's: accepted, and restored.
+    inspect(&archive, &b, &all()).expect("the same version's");
     let result = restore(&archive, &b, &all());
     assert!(result.ok, "{}", result.error);
-    let after = connect(&b);
-    assert_eq!(steps(&after, "markers"), 2, "the area is there, at its newest");
-    assert!(dump(&after, "markers").is_empty());
-    assert!(found(&after, "markers_search", "meadow").is_empty());
 }
 
 #[test]

@@ -367,7 +367,7 @@ pub struct Mapping {
     pub on: bool,
     /// The router's own outside address is shared (a second router, or the provider's), so it can't be reached.
     pub shared: bool,
-    /// How it was asked: UPnP, NAT-PMP or PCP.
+    /// How it was asked. Private connections only ask with UPnP.
     pub protocol: String,
     /// Why it didn't.
     pub error: String,

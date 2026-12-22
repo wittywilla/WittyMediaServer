@@ -1687,3 +1687,68 @@ async fn the_next_scan_looks_again_at_posters_chosen_by_older_rules_once() {
     scan().await;
     assert_eq!(posters().await[1], ("beside".to_owned(), films[0].clone()));
 }
+
+#[tokio::test]
+async fn a_scan_never_replaces_a_chosen_or_locked_picture() {
+    let w = world().await;
+    // A hand-chosen poster, a locked one, and one the scan is free to change.
+    let names = ["Kite (2012)", "Lamp (2011)", "Moth (2013)"];
+    for name in names {
+        let dir = w.media.join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::File::create(dir.join(format!("{name}.mkv"))).unwrap().set_len(6 << 20).unwrap();
+        picture(&dir.join(format!("{name}-poster.png")), 8, 12);
+    }
+    let folders = vec![w.media.to_string_lossy().into_owned()];
+    let draft = wms_core::LibraryDraft { name: "Films".into(), kind: wms_core::LibraryKind::Movies, folders };
+    let library = w.core.create_library(draft).await.unwrap().id;
+    let scanner =
+        wms_library::Scanner::new(w.library.clone(), wms_library::NoHooks, wms_library::ScanConfig::default());
+    let scan = async |mode: wms_library::ScanMode| {
+        scanner.start(library, mode).await.unwrap();
+        for _ in 0..1500 {
+            if !scanner.running(library) {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!("the scan never ended");
+    };
+    scan(wms_library::ScanMode::Changes).await;
+    let chosen = w.dir.path().join("chosen.png").to_string_lossy().into_owned();
+    picture(Path::new(&chosen), 8, 12);
+    let mine = chosen.clone();
+    w.db.write(move |tx| {
+        tx.execute(
+            "UPDATE item_pictures SET source = 'you', location = ?1
+             WHERE role = 'poster' AND item_id = (SELECT id FROM items WHERE title = 'Kite')",
+            [mine],
+        )?;
+        tx.execute("UPDATE items SET locks = json_array('poster') WHERE title = 'Lamp'", [])?;
+        Ok::<_, wms_library::Error>(())
+    })
+    .await
+    .unwrap();
+    // A file the rules like better turns up beside each.
+    for name in names {
+        picture(&w.media.join(name).join("poster.png"), 8, 12);
+    }
+    for mode in [wms_library::ScanMode::Changes, wms_library::ScanMode::Full] {
+        scan(mode).await;
+    }
+    let posters: Vec<String> =
+        w.db.read(|c| {
+            let mut q = c.prepare(
+                "SELECT p.location FROM item_pictures p JOIN items i ON i.id = p.item_id
+                 WHERE p.role = 'poster' ORDER BY i.title",
+            )?;
+            let rows = q.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+            Ok::<_, wms_library::Error>(rows)
+        })
+        .await
+        .unwrap();
+    let beside = |name: &str, file: &str| w.media.join(name).join(file).to_string_lossy().into_owned();
+    assert_eq!(posters[0], chosen, "chosen by hand");
+    assert_eq!(posters[1], beside("Lamp (2011)", "Lamp (2011)-poster.png"), "locked");
+    assert_eq!(posters[2], beside("Moth (2013)", "poster.png"), "free to change");
+}

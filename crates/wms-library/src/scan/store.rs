@@ -749,15 +749,18 @@ fn parent_differs(c: &Connection, id: i64, parent: Option<i64>) -> Result<bool, 
 
 /// Keeps the pictures beside an item as the scan found them. A picture someone chose or a service gave stays unless
 /// there is a picture beside the media for its role: beside wins (LIB-059 order), and a picture beside that is gone is
-/// dropped, so the next describe looks for another.
+/// dropped, so the next describe looks for another. A picture a person chose by hand, and the roles of a locked poster
+/// or backdrop field, are never touched.
 pub(crate) fn save_pictures(c: &Connection, item: i64, pics: &[Pic]) -> Result<(), Error> {
-    for p in pics {
+    let locked = locked_pictures(c, item)?;
+    let locked = |role: &str| locked.iter().any(|l| *l == role);
+    for p in pics.iter().filter(|p| !locked(p.role)) {
         c.execute(
             "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT (item_id, role) DO UPDATE SET source = excluded.source, location = excluded.location,
                width = NULL, height = NULL
-             WHERE item_pictures.source IN ('beside', 'embedded', 'made', 'module')
-                OR excluded.source = 'beside'",
+             WHERE item_pictures.source <> 'you'
+               AND (item_pictures.source IN ('beside', 'embedded', 'made', 'module') OR excluded.source = 'beside')",
             params![item, p.role, p.source, p.location],
         )?;
     }
@@ -769,7 +772,7 @@ pub(crate) fn save_pictures(c: &Connection, item: i64, pics: &[Pic]) -> Result<(
         )?;
         for row in q.query_map([item], |r| r.get::<_, String>(0))? {
             let role = row?;
-            if !roles.contains(role.as_str()) {
+            if !roles.contains(role.as_str()) && !locked(&role) {
                 stale.push(role);
             }
         }
@@ -778,6 +781,25 @@ pub(crate) fn save_pictures(c: &Connection, item: i64, pics: &[Pic]) -> Result<(
         c.execute("DELETE FROM item_pictures WHERE item_id = ?1 AND role = ?2", params![item, role])?;
     }
     Ok(())
+}
+
+/// The picture roles a title's locked fields keep. An album's cover is its poster, and so is an episode's still.
+fn locked_pictures(c: &Connection, item: i64) -> Result<Vec<&'static str>, Error> {
+    let (kind, locks): (String, String) =
+        c.query_row("SELECT kind, locks FROM items WHERE id = ?1", [item], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let locks: Vec<String> = serde_json::from_str(&locks).unwrap_or_default();
+    let mut roles = Vec::new();
+    for lock in &locks {
+        match lock.as_str() {
+            "poster" if kind == "episode" => roles.push("thumbnail"),
+            "poster" => roles.extend(["poster", "cover"]),
+            "backdrop" => roles.push("backdrop"),
+            "banner" => roles.push("banner"),
+            "logo" => roles.push("logo"),
+            _ => {}
+        }
+    }
+    Ok(roles)
 }
 
 // ------------------------------------------------------------------------------------------------ tidying

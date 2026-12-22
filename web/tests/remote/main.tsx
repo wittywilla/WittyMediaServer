@@ -4,7 +4,7 @@
 // elsewhere). scripts/test-remote.mjs opens it in two tabs.
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
-import '../../src/pages/setup/setup.css'
+import '../../src/app/shared/setup/setup.css'
 import '../../src/styles.css'
 import '../../src/design2.css'
 import '../../src/finish.css'

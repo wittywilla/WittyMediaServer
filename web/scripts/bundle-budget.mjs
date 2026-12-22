@@ -8,7 +8,7 @@
 //
 //   node scripts/bundle-budget.mjs            build into a temporary folder, report, fail when over
 //   node scripts/bundle-budget.mjs --json     the same, and print the figures as JSON
-//   WMS_BUDGET_DIST=dist node scripts/...     use a build made with --manifest instead of building
+//   WMS_BUDGET_DIST=dist-app node scripts/...     use a build made with --manifest instead of building
 //
 // When a route goes over: look at what it now imports (the report lists the largest files), and
 // fetch what isn't needed at first with lazy() or import(). Raise a budget only when the extra is
@@ -29,7 +29,7 @@ if (!dist) {
   temp = mkdtempSync(path.join(tmpdir(), 'wms-budget-'))
   dist = temp
   const vite = path.join(web, 'node_modules', 'vite', 'bin', 'vite.js')
-  execFileSync(process.execPath, [vite, 'build', '--manifest', '--outDir', dist, '--emptyOutDir', '--logLevel', 'error'], { cwd: web, stdio: 'inherit' })
+  execFileSync(process.execPath, [vite, 'build', '--config', 'vite.app.config.ts', '--manifest', '--outDir', dist, '--emptyOutDir', '--logLevel', 'error'], { cwd: web, stdio: 'inherit' })
 }
 
 try {

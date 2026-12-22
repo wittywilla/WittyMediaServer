@@ -7,27 +7,25 @@ import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { MemoryRouter, useNavigate } from 'react-router-dom'
 // The app's styles, in the order main.tsx has them.
-import '../../src/pages/setup/setup.css'
-import '../../src/pages/pair.css'
+import '../../src/app/shared/setup/setup.css'
+import '../../src/app/shared/pair.css'
 import { findNode, PageView } from '../../src/sdui/PageView'
 import '../../src/styles.css'
 import '../../src/design2.css'
 import '../../src/finish.css'
 import '../../src/bidi.css'
-import '../../src/player.css'
-import '../../src/player/bar.css'
 import '../../src/oobe.css'
 import '../../src/shell.css'
 import '../../src/ui/ui.css'
-import '../../src/audio.css'
-import '../../src/pages/settings/settings.css'
+import '../../src/components/standalone.css'
+import '../../src/app/shared/settings/parental.css'
+import '../../src/app/app.css'
 import '../../src/tvmode/tvmode.css'
-import { AppContext } from '../../src/state'
+import '../../src/app/tv/tv.css'
 import { setTvMode } from '../../src/tvmode/mode'
 import type { Device } from '../../src/sdui/device'
 import { buildPage, moreOf, sideMargin } from '../../src/sdui/model'
 import type { Action, Document, Menu } from '../../src/sdui/screens'
-import { AudioProvider } from '../../src/audio/player'
 import { SduiHostProvider, setAddresses, type SduiHost } from '../../src/sdui/host'
 import { readPage } from './read'
 import { setWire, type Wire } from '../../src/sdui/client'
@@ -105,7 +103,6 @@ const deviceOf = (doc: Document): Device => {
   return { platform: 'web', formFactor: ff, locale: 'en', views: [], capabilities: ff === 'phone' || ff === 'tablet' ? ['touch'] : ['pointer', 'keyboard'] }
 }
 
-const app = { libraries: [], user: null, brandName: '', brandColouring: 'auto', refreshLibraries: async () => {}, setUser: () => {} } as unknown as React.ContextType<typeof AppContext>
 // Nobody signed in, no libraries, nothing playing: a golden case draws the document alone.
 const host: SduiHost = { user: null, libraries: [], who: '', audio: { current: null, playing: false } }
 setAddresses({ media: (p) => p, poster: (id, w) => `/api/items/${encodeURIComponent(id)}/poster?w=${w}`, origin: () => window.location.origin })
@@ -127,11 +124,11 @@ async function sduiCase(doc: Document) {
   // The app's frame around a page is not part of it, so there is none here: the page's own side margins take its place.
   flushSync(() => root.render(
     <MemoryRouter key={++n}>
-      <AppContext.Provider value={app}><AudioProvider><SduiHostProvider value={host}>
+      <SduiHostProvider value={host}>
         <main className="content" id="main" style={{ padding: `0 ${sideMargin(layout)}px`, margin: 0, maxWidth: 'none' }}>
           <PageView doc={doc} device={deviceOf(doc)} handlers={handlers} />
         </main>
-      </SduiHostProvider></AudioProvider></AppContext.Provider>
+      </SduiHostProvider>
     </MemoryRouter>,
   ))
   await document.fonts.ready

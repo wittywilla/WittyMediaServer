@@ -306,3 +306,14 @@ html.tv-mode .seg { gap: calc(var(--tvm-ring) * 2 + var(--tvu) * 2); padding: ca
 html.tv-mode .seg :is(button, a):not(.sr-only, [hidden]) { min-height: var(--tvm-quiet-h); padding: 0 calc(var(--tvu) * 24); border-radius: var(--r-full); font-size: var(--tvm-body); gap: calc(var(--tvu) * 12); }
 html.tv-mode .seg :is(button, a):not(.sr-only, [hidden]):is(:focus, :focus-visible) { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
 html.tv-mode .seg svg { inline-size: 1.1em; block-size: 1.1em; }
+
+/* Forms and pickers on a settings page were left at desk size (about 14px at 1080p) beside TV-sized neighbours: a field's
+   label and hint, the picture swatches of Your account, and the names under Appearance's look and theme thumbnails. */
+html.tv-mode :is(.ui-field-label, .pc-avatars legend, .layout-opt b, .theme-name) { font-size: var(--tvm-secondary); }
+html.tv-mode :is(.hint, .ui-field-req, .layout-opt .muted, .theme-pick .muted) { font-size: var(--tvm-caption); line-height: var(--leading-body, 1.4); }
+html.tv-mode .ui-field { gap: calc(var(--tvu) * 8); }
+/* After the floor above, which they must outrank at equal weight. */
+html.tv-mode button:is(.pc-avatar, .pc-colour):not(.sr-only, [hidden]) { min-width: calc(var(--tvm-quiet-h) + var(--tvu) * 16); min-height: calc(var(--tvm-quiet-h) + var(--tvu) * 16); }
+html.tv-mode .pc-avatar .avatar-tile { width: var(--tvm-quiet-h); height: var(--tvm-quiet-h); }
+html.tv-mode button.pc-avatar.none:not(.sr-only, [hidden]) { padding-inline: calc(var(--tvu) * 24); font-size: var(--tvm-secondary); }
+html.tv-mode .pc-avatar-grid { gap: calc(var(--tvu) * 12); }

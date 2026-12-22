@@ -38,6 +38,7 @@ mod library_calls;
 mod lifecycle;
 mod live;
 mod manage;
+mod menus;
 mod native;
 mod plays;
 mod reader;
@@ -59,6 +60,7 @@ mod wakes;
 pub use after_update::{AfterUpdate, Choice, Situation, Standing};
 pub use channels::{Channels, Due, Followed, Installs, Moved, Newest, Wait, WaitReason};
 pub use jobs::ModuleJob;
+pub use menus::{Entries, Entry, EntryRuns};
 pub use manage::{
     Actor, Kind, Line, Managed, Offer, Offered, Pending, Plan, Refusal, Renewed, Report, Risk, Run as UpdateRun, Step,
     StepState, Upload, Wanted, Warning,

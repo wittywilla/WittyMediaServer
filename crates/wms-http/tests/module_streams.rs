@@ -37,7 +37,7 @@ async fn start() -> Option<Server> {
     server.modules.set("tv", true, vec!["transcode".into(), "data".into()], &by).await.unwrap();
     let clip = server.data.join("module-data/tv/clip.mkv");
     std::fs::create_dir_all(clip.parent().unwrap()).unwrap();
-    let (tools, _) = server.app.converter().unwrap();
+    let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.unwrap();
     let made = std::process::Command::new(&tools.ffmpeg)
         .args(["-loglevel", "error", "-nostdin", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=12"])
         .args(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-shortest", "-c:v", "mpeg2video", "-c:a", "aac"])

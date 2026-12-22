@@ -8,6 +8,7 @@ import { LIMITS, type Profile, type SignedIn } from './api/client.generated'
 import { Failed } from './api/http'
 import { CodeField, codeAsked, codeProblem } from './code'
 import { focusInvalid } from './forms'
+import { useLockout } from './people/Lockout'
 import { ProfileGrid, ProfilePicture, shownName } from './profiles'
 import { useHeadingFocus } from './ui/a11y'
 import { why } from './words'
@@ -22,13 +23,15 @@ type Problems = { password?: string; pin?: string; code?: string }
  * "Who's watching?": a tile for each profile. A tap signs in to one with no password; one with a password asks for it.
  * Leaving a child's account kept on its device asks for the parents' PIN too.
  */
-export function Choose({ title, profiles, send, done, current, links, start, cancel }: {
+export function Choose({ title, profiles, send, done, current, links, foot, start, cancel }: {
   title: string
   profiles: Profile[]
   send: Send
   done: (s: SignedIn) => Promise<void>
   current?: string
   links?: ReactNode
+  /** Links shown under the tiles and under the password form alike. */
+  foot?: ReactNode
   /** Starts with this one chosen. */
   start?: Profile
   /** Where "Someone else" goes, in place of the tiles. */
@@ -44,6 +47,7 @@ export function Choose({ title, profiles, send, done, current, links, start, can
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const form = useRef<HTMLFormElement>(null)
+  const lock = useLockout()
   useHeadingFocus(chosen ? 'chosen' : 'grid')
 
   const go = async (p: Profile, typed?: string, typedPin?: string, typedCode?: string) => {
@@ -71,7 +75,7 @@ export function Choose({ title, profiles, send, done, current, links, start, can
         setChosen(p)
         setProblems({ password: t('That password isn’t right. Try again.') })
       } else {
-        setFailure(why(e))
+        if (!lock.refused(e)) setFailure(why(e) || t('Sign-in failed'))
         return
       }
       setTimeout(() => focusInvalid(form.current))
@@ -81,6 +85,7 @@ export function Choose({ title, profiles, send, done, current, links, start, can
   const pick = (p: Profile) => {
     setProblems({})
     setFailure('')
+    lock.clear()
     setAskPin(false)
     setAskCode(false)
     if (p.needsPassword) setChosen(p)
@@ -89,7 +94,7 @@ export function Choose({ title, profiles, send, done, current, links, start, can
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (!chosen) return
+    if (!chosen || lock.locked) return
     const found: Problems = {}
     if (chosen.needsPassword && !password) found.password = t('Type your password.')
     if (askPin && (pin || !chosen.needsPassword) && !/^[0-9]{4,12}$/.test(pin)) found.pin = t('The PIN is four to twelve digits.')
@@ -105,11 +110,12 @@ export function Choose({ title, profiles, send, done, current, links, start, can
         <h1>{title}</h1>
         <ProfileGrid profiles={profiles} pick={pick} current={current} />
         {failure && <div className="error" role="alert">{failure}</div>}
-        {links && <div className="sa-links">{links}</div>}
+        {lock.note}
+        {(links || foot) && <div className="sa-links">{links}{foot}</div>}
       </>
     )
   }
-  const back = () => { if (cancel) { cancel(); return } setChosen(null); setAskPin(false); setAskCode(false); setProblems({}); setPassword(''); setPin(''); setCode('') }
+  const back = () => { lock.clear(); setFailure(''); if (cancel) { cancel(); return } setChosen(null); setAskPin(false); setAskCode(false); setProblems({}); setPassword(''); setPin(''); setCode('') }
   return (
     <>
       <div className="auth-profile">
@@ -131,10 +137,12 @@ export function Choose({ title, profiles, send, done, current, links, start, can
         )}
         {askCode && <CodeField value={code} onChange={setCode} error={problems.code} autoFocus />}
         {failure && <div className="error" role="alert">{failure}</div>}
-        <Button type="submit" variant="primary" size="big" busy={busy}>{busy ? t('Signing in…') : t('Sign in')}</Button>
+        {lock.note}
+        <Button type="submit" variant="primary" size="big" busy={busy} disabled={lock.locked}>{busy ? t('Signing in…') : t('Sign in')}</Button>
       </form>
       <div className="sa-links">
         <button type="button" className="sa-text-btn" onClick={back}>{t('Someone else')}</button>
+        {foot}
       </div>
     </>
   )

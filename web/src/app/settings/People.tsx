@@ -18,9 +18,14 @@ import { roleName } from '../roles'
 import { useMe, useSession } from '../session'
 import { LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
+import { ActivityDialog } from '../people/Activity'
+import { ExceptionRows } from '../people/Exceptions'
+import { namesAny, type Exceptions } from '../people/titleRules'
+import { canLimit, canLimitStreaming, canManage, isGrownUp, passwordMin, rolesToAdd } from '../people/rules'
+import { StreamDialog } from '../people/StreamLimits'
 import { AgeRows, ageName, AGE_LEVELS, ageOf, rulesOf, TimeRows, timeOf, type Age } from './limits'
 
-type Doing = { is: 'add' } | { is: 'edit' | 'password' | 'limits' | 'time'; account: Account }
+type Doing = { is: 'add' } | { is: 'edit' | 'password' | 'limits' | 'time' | 'activity' | 'stream'; account: Account }
 
 // Kids and guests may sign in with a tap, and are kept on their devices. Everyone but an administrator can be given limits;
 // kids and guests start out with some.
@@ -29,6 +34,13 @@ const young = (role: Role) => role === 'kids' || role === 'guest'
 // The people this person looks after: administrators look after everyone, an adult only the kids' accounts (and the server
 // decides, so what it refuses is shown). What a role may not do isn't offered.
 export function People() {
+  const me = useMe()
+  // The menu already keeps others out; this page holds on its own too, and asks the server nothing for them.
+  if (!isGrownUp(me.role)) return <><PageHead title={t('People')} /><Section><p className="set-prose">{t('Ask whoever looks after your account.')}</p></Section></>
+  return <PeopleList />
+}
+
+function PeopleList() {
   const { http } = useSession()
   const me = useMe()
   const { value, failed, reload } = useReload(() => listAccounts(http))
@@ -62,7 +74,8 @@ export function People() {
           <Section>
             {accounts.map((a) => {
               const mine = a.id === me.id
-              const manage = admin || (me.role === 'adult' && a.role === 'kids')
+              const manage = canManage(me, a)
+              const limit = canLimit(me, a)
               const name = a.displayName || a.name
               return (
                 <Row key={a.id} label={<span className="app-person"><ProfilePicture who={a} />{name} <span className="set-pill">{roleName(a.role)}</span>{!a.hasPassword && <> <span className="set-pill">{t('Tap to sign in')}</span></>}{a.twoFactor && <> <span className="set-pill">{t('Two-factor')}</span></>}{mine && <> <span className="set-pill live">{t('You')}</span></>}</span>}
@@ -71,14 +84,18 @@ export function People() {
                   {manage && !mine && <Button size="sm" onClick={() => setDoing({ is: 'password', account: a })} aria-label={t('New password for {name}', { name })}>{t('New password')}</Button>}
                   {manage && !mine && young(a.role) && a.hasPassword && <Button size="sm" onClick={() => void tapOnly(a)} aria-label={t('Take {name}’s password away', { name })}>{t('No password')}</Button>}
                   {admin && !mine && a.twoFactor && a.role !== 'admin' && <Button size="sm" onClick={() => void resetCode(a)} aria-label={t('Turn off {name}’s two-factor sign-in', { name })}>{t('Reset two-factor')}</Button>}
-                  {manage && !mine && a.role !== 'admin' && <Button size="sm" onClick={() => setDoing({ is: 'limits', account: a })} aria-label={t('Limits for {name}', { name })}>{t('Limits')}</Button>}
-                  {manage && !mine && a.role !== 'admin' && <Button size="sm" onClick={() => setDoing({ is: 'time', account: a })} aria-label={t('Screen time for {name}', { name })}>{t('Screen time')}</Button>}
+                  {limit && <Button size="sm" onClick={() => setDoing({ is: 'limits', account: a })} aria-label={t('Limits for {name}', { name })}>{t('Limits')}</Button>}
+                  {limit && <Button size="sm" onClick={() => setDoing({ is: 'time', account: a })} aria-label={t('Screen time for {name}', { name })}>{t('Screen time')}</Button>}
+                  {limit && <Button size="sm" onClick={() => setDoing({ is: 'activity', account: a })} aria-label={t('What {name} watched', { name })}>{t('Report')}</Button>}
+                  {canLimitStreaming(me, a) && <Button size="sm" onClick={() => setDoing({ is: 'stream', account: a })} aria-label={t('Streaming limits for {name}', { name })}>{t('Streaming')}</Button>}
                   {manage && !mine && <Button size="sm" onClick={() => void remove(a)} aria-label={t('Remove {name}', { name })}>{t('Remove')}</Button>}
                 </Row>
               )
             })}
           </Section>
         )}
+      {doing?.is === 'activity' && <ActivityDialog account={doing.account} close={() => setDoing(null)} />}
+      {doing?.is === 'stream' && <StreamDialog account={doing.account} close={() => setDoing(null)} />}
       {doing?.is === 'add' && <AddDialog close={() => setDoing(null)} done={reload} />}
       {doing?.is === 'edit' && <EditDialog account={doing.account} close={() => setDoing(null)} done={reload} />}
       {doing?.is === 'password' && <PasswordDialog account={doing.account} close={() => setDoing(null)} />}
@@ -108,11 +125,11 @@ export function AddDialog({ close, done }: Close & { done: () => void }) {
   const { http } = useSession()
   const me = useMe()
   // An adult adds kids' accounts; an administrator any kind.
-  const roles: Role[] = me.role === 'admin' ? ['kids', 'adult', 'guest', 'admin'] : ['kids']
+  const roles = rolesToAdd(me.role)
   const [name, setName] = useState('')
   const [shown, setShown] = useState('')
   const [password, setPassword] = useState('')
-  const [role, setRole] = useState<Role>(roles[0])
+  const [role, setRole] = useState<Role>(roles[0] ?? 'kids')
   // The highest age it may see, for kids and guests: what the server starts them with, until another is chosen.
   const [age, setAge] = useState<string>()
   const startAge = role === 'guest' ? '13' : '7'
@@ -122,7 +139,7 @@ export function AddDialog({ close, done }: Close & { done: () => void }) {
   const [tap, setTap] = useState(false)
   const tapping = tap && young(role)
   const f = useFormState<'name' | 'password'>()
-  const min = LIMITS.NewAccount.password.minLength
+  const min = passwordMin(role)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -222,7 +239,7 @@ function PasswordDialog({ account, close }: Close & { account: Account }) {
   const [again, setAgain] = useState('')
   const [show, setShow] = useState(false)
   const f = useFormState<'password' | 'again'>()
-  const min = LIMITS.PasswordReset.password.minLength
+  const min = passwordMin(account.role)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -352,6 +369,7 @@ function LimitsForm({ account, guide, base, libraries, close }: Close & { accoun
   const [off, setOff] = useState(new Set<LimitFeature>(base.off ?? []))
   const [channelsLimited, setChannelsLimited] = useState(!!base.channels)
   const [channels, setChannels] = useState(base.channels ?? { library: true, tuner: true })
+  const [exceptions, setExceptions] = useState<Exceptions>({ allowed: base.allowed ?? {}, blocked: base.blocked ?? {} })
   const f = useFormState<'onlyGenres' | 'blockedGenres' | 'blockedTags' | 'libraryIds' | 'time'>()
 
   const submit = (e: FormEvent) => {
@@ -382,6 +400,8 @@ function LimitsForm({ account, guide, base, libraries, close }: Close & { accoun
     if (rules && Object.keys(rules).length) next.time = rules; else delete next.time
     if (off.size) next.off = FEATURES.map((x) => x.feature).filter((x) => off.has(x)); else delete next.off
     if (channelsLimited) next.channels = channels; else delete next.channels
+    if (namesAny(exceptions.allowed)) next.allowed = exceptions.allowed; else delete next.allowed
+    if (namesAny(exceptions.blocked)) next.blocked = exceptions.blocked; else delete next.blocked
     void f.send(['onlyGenres', 'blockedGenres', 'blockedTags', 'libraryIds', 'time'], async () => {
       await setLimits(http, account.id, next)
       close(); toast(t('Limits saved'))
@@ -412,6 +432,7 @@ function LimitsForm({ account, guide, base, libraries, close }: Close & { accoun
         <Row label={t('Never these tags')} desc={t('Videos with any of these tags are hidden.')}><Switch label={t('Never these tags')} checked={tagsOn} onChange={setTagsOn} /></Row>
         {tagsOn && <Field label={t('Tags to hide')} hint={t('One on each line.')} error={f.problems.blockedTags}><Textarea rows={3} value={tagsText} onChange={(e) => setTagsText(e.target.value)} spellCheck={false} /></Field>}
       </>)}
+      {group(t('Exceptions'), <ExceptionRows value={exceptions} set={setExceptions} />)}
       {group(t('Screen time'), <TimeRows value={time} set={setTime} problem={f.problems.time} />)}
       {group(t('What it can do'), <div className="app-ticks" role="group" aria-label={t('What this account can do')}>
         {FEATURES.map((x) => <Tick key={x.feature} checked={!off.has(x.feature)} title={x.title()} text={x.text()}

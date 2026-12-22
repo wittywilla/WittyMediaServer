@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { t } from '../i18n'
+import { useTvMode } from '../tvmode/mode'
 import { Avatar } from '../ui/Avatar'
 import { AVATAR_COLOUR_NAMES, AVATAR_NAMES, avatarColourOf, avatarLabel, AvatarShape, parseAvatar } from '../ui/avatars'
 import type { Picture, PictureColour, PictureShape, Profile, Role } from './api/client.generated'
@@ -24,6 +25,8 @@ function kindTag(role: Role) {
 
 /** "Who's watching?": a tile for each profile. */
 export function ProfileGrid({ profiles, pick, current }: { profiles: Profile[]; pick: (p: Profile) => void; current?: string }) {
+  // On a TV the name to sign in with shows under a name that differs from it, as in the apps.
+  const tv = useTvMode()
   return (
     <ul className="who-grid" role="list">
       {profiles.map((p, i) => (
@@ -31,6 +34,7 @@ export function ProfileGrid({ profiles, pick, current }: { profiles: Profile[]; 
           <button type="button" className="who-tile" autoFocus={i === 0} aria-current={p.id === current || undefined} onClick={() => pick(p)}>
             <ProfilePicture who={p} big />
             <span className="who-name">{shownName(p)}</span>
+            {tv && shownName(p) !== p.name && <span className="who-user">@{p.name}</span>}
             {kindTag(p.role)}
           </button>
         </li>

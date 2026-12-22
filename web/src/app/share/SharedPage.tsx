@@ -13,6 +13,7 @@ import { Failed } from '../api/http'
 import { useSession } from '../session'
 import { useHeadingFocus, useTitle } from '../ui/a11y'
 import { Spinner, StandaloneCard } from '../ui/parts'
+import { useLockout } from '../people/Lockout'
 import { why } from '../words'
 import './share.css'
 
@@ -22,16 +23,18 @@ export default function SharedPage({ secret }: { secret: string }) {
   const [failed, setFailed] = useState<unknown>(null)
   const [tries, setTries] = useState(0)
   const [open, setOpen] = useState<number | null>(null)
+  const { locked, note, refused, clear } = useLockout()
   useEffect(() => {
     let on = true
     setFailed(null)
+    clear()
     openShare(http, secret).then((l) => {
       if (!on) return
       setLink(l)
       if (l.items.length === 1) setOpen(0)
-    }, (e) => { if (on) setFailed(e) })
+    }, (e) => { if (on) { setFailed(e); refused(e) } })
     return () => { on = false }
-  }, [http, secret, tries])
+  }, [http, secret, tries, clear, refused])
   useTitle(link?.title ?? t('Shared with you'))
   useHeadingFocus(link ? 'link' : failed ? 'failed' : 'waiting', !!failed)
 
@@ -40,8 +43,8 @@ export default function SharedPage({ secret }: { secret: string }) {
     return (
       <StandaloneCard server={server}>
         <h1>{gone ? t('This link has ended, or it was never valid.') : t('Something went wrong')}</h1>
-        <p className="sa-lead" role="alert">{gone ? t('Ask the person who sent it for a new one.') : why(failed)}</p>
-        {!gone && <div className="sa-actions"><Button variant="primary" size="big" onClick={() => setTries(tries + 1)}>{t('Try again')}</Button></div>}
+        {note || <p className="sa-lead" role="alert">{gone ? t('Ask the person who sent it for a new one.') : why(failed)}</p>}
+        {!gone && <div className="sa-actions"><Button variant="primary" size="big" disabled={locked} onClick={() => setTries(tries + 1)}>{t('Try again')}</Button></div>}
       </StandaloneCard>
     )
   }
@@ -81,6 +84,14 @@ function Viewer({ items, at, go, secret }: { items: SharedItem[]; at: number; go
   const item = items[at]
   const more = at + 1 < items.length
   const root = useRef<HTMLDivElement>(null)
+  // The viewer takes the focus, so that its keys work, and gives it back to the tile it was opened from.
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null
+    root.current?.focus()
+    return () => before?.focus()
+  }, [])
+  // The arrow that was pressed is gone at either end.
+  useEffect(() => { if (!root.current?.contains(document.activeElement)) root.current?.focus() }, [at])
   return (
     <div className="gal-viewer" ref={root} role="dialog" aria-modal="true" aria-label={item.title} tabIndex={-1}
       onKeyDown={(e) => {

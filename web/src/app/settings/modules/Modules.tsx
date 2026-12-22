@@ -16,6 +16,7 @@ import { useSession } from '../../session'
 import { LoadFailed, NotFound, PageHead, Row, Section, Spinner } from '../../ui/parts'
 import { why } from '../../words'
 import { attempt, useModules, type Modules as Everything } from './data'
+import { channelName, DefaultChannel } from './Channels'
 import { FromFile } from './FromFile'
 import { History } from './History'
 import { categoriesOf, hasUpdate, mainOffer, matching, NO_FILTER, pick, type Filter, type Item, type Shown } from './list'
@@ -63,6 +64,7 @@ function Home() {
           : tab === 'browse' ? <Browse list={list} modules={modules} />
           : <Updates list={list} modules={modules} />}
       </div>
+      {tab !== 'browse' && modules.channels && <DefaultChannel channels={modules.channels} off={!!working} changed={reload} follow={modules.follow} />}
       <nav className="mod-more" aria-label={t('More about modules')}>
         <Link to="/settings/modules/stores">{t('Other stores')}</Link>
         <Link to="/settings/modules/history">{t('What happened')}</Link>
@@ -85,10 +87,10 @@ function Installed({ list, modules, browse }: { list: Item[]; modules: Everythin
   return (
     <Section>
       {here.map((i) => {
-        const m = i.here!
+        const m = i.here!, on = modules.channels?.modules.find((x) => x.id === i.id)
         return (
           <Row key={i.id} label={<><Name item={i} /> <StatePill m={m} />{hasUpdate(i) && <span className="set-pill live">{t('Update')}</span>}</>}
-            desc={<>{i.summary}{m.why && m.enabled && <span className="mod-why"> {m.why}</span>}</>}>
+            desc={<>{i.summary}{on && <> · <Link to={pageOf(i.id) + '#channel'} aria-label={t('Release channel of {name}: {channel}', { name: i.name, channel: channelName(on.follows) })}>{channelName(on.follows)}</Link></>}{on?.waiting && <span className="mod-why"> {on.waiting.words}</span>}{m.why && m.enabled && <span className="mod-why"> {m.why}</span>}</>}>
             <OnOff m={m} modules={modules} />
             <Button size="sm" disabled={!!modules.working} aria-label={t('Remove {name}', { name: i.name })} onClick={() => setRemoving(m)}>{t('Remove')}</Button>
           </Row>
@@ -113,7 +115,7 @@ function Problems({ stores, reload }: { stores: ModuleStore[]; reload: () => voi
 
 function Browse({ list, modules }: { list: Item[]; modules: Everything }) {
   const [filter, setFilter] = useState<Filter>(NO_FILTER)
-  const { install, busy, dialog } = useInstall(modules)
+  const { install, busy, dialog, channelOf } = useInstall(modules)
   const set = (change: Partial<Filter>) => setFilter((f) => ({ ...f, ...change }))
   const shown = useMemo(() => matching(list, filter), [list, filter])
   const categories = useMemo(() => categoriesOf(list), [list])
@@ -135,7 +137,7 @@ function Browse({ list, modules }: { list: Item[]; modules: Everything }) {
         : (
           <Section>
             {shown.map((i) => {
-              const offer = mainOffer(i), version = pick(offer)
+              const offer = mainOffer(i), version = pick(offer, channelOf(i.id))
               const from = stores.find((s) => s.id === offer?.store)
               return (
                 <Row key={i.id} label={<><Name item={i} />{from && !from.official && <span className="set-pill warn">{t('From {store}', { store: from.name })}</span>}</>} desc={i.summary}>

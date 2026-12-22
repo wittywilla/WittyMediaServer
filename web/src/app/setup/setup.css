@@ -1,0 +1,6 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* First-time setup: what the shared setup styles don't have. */
+.su-does { text-align: start; color: var(--fg-2); }
+.su-themes { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.su-themes label { display: flex; align-items: center; gap: var(--sp-2); }

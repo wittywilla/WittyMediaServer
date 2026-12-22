@@ -23,6 +23,9 @@ import { qualityOptions, streamingSoon } from './streaming'
 import { isBackKey } from '../../ui/spatial'
 import { IconDevices } from '../../icons'
 import { useRemote, useSteered } from '../remote/RemoteProvider'
+import { requestPlay } from '../music/request'
+import { musicSpec, NOW_PLAYING } from '../music/spec'
+import { usePlayerHostActions } from './PlayerHost'
 import { mediaKind } from '../remote/rules'
 import { stateOf, steer } from '../remote/steer'
 import { isFinger, pictureTap, sideOf, SKIP_SECONDS, tapRun, type TapRun } from '../../player/gestures'
@@ -96,6 +99,22 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
   const lastSave = useRef(0)
   const gone = useRef(false)
 
+  // Sound alone is the music player's: it is asked for the title, and takes this player's place. An audiobook's own
+  // page (/listen) keeps this one, which it steers.
+  const host = usePlayerHostActions()
+  // The answer may come after the player went to the corner: how it is drawn now is what counts.
+  const drawn = useRef(view)
+  drawn.current = view
+  const toMusic = (atMs: number | undefined) => {
+    if (!itemId || window.location.pathname.startsWith('/listen/')) return false
+    // A queue another device sent here goes along.
+    requestPlay({ item: itemId, atMs, queue: remote.device?.queueOf(itemId) })
+    if (drawn.current.docked) host.register(musicSpec(http))
+    else drawn.current.handOver(NOW_PLAYING)
+    return true
+  }
+  const remote = useRemote()
+
   // Asks the server for the title at a place, with the tracks chosen, and plays the answer.
   const start = useCallback(async (positionMs: number | undefined, chosen: Chosen = {}) => {
     setFailed(null)
@@ -109,6 +128,10 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
         // Nothing was started, so there is nothing to stop and no place to keep.
         if (page && !gone.current) view.handOver(page)
         else if (!page) setFailed(new Error(t('This app can’t play this disc yet.')))
+        return
+      }
+      if (itemId && !p.hasVideo && !gone.current && toMusic(positionMs)) {
+        if (p.id) void stopPlayback(http, p.id).catch(() => {})
         return
       }
       if (was?.id) void stopPlayback(http, was.id).catch(() => {})
@@ -275,7 +298,6 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
     ...playback.subtitleTracks.map((s, n) => ({ id: s.index, label: trackName(s, n, words), on: s.index === (shownSub ?? playback.subtitleTrack) }))] : []
   const speeds = SPEEDS.map((x) => ({ id: x, label: x === 1 ? t('Normal') : `${x}×`, on: x === speed }))
   // Steered from another device, and handed over to one.
-  const remote = useRemote()
   const length = () => { const m = v(); return m && m.readyState > 0 ? m.duration || (playback?.runtimeMs ?? 0) / 1000 : 0 }
   const tracksNow = () => ({
     ...(audio.length ? { audio: String(audio.find((a) => a.on)?.id ?? '') } : {}),

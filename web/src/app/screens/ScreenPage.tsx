@@ -17,7 +17,7 @@ import { firstOf } from '../../sdui/model'
 import { UpdateScreen } from '../../sdui/render/UpdateScreen'
 import { plan, withQuery } from '../../sdui/routes'
 import { ControlErrors, ControlSets } from '../../sdui/render/forms'
-import { getItem, runCommand } from '../api/client.generated'
+import { startQueue, getItem, runCommand } from '../api/client.generated'
 import { mediaKind } from '../remote/rules'
 import { useRemote } from '../remote/RemoteProvider'
 import { Failed } from '../api/http'
@@ -265,6 +265,8 @@ export default function ScreenPage({ page, params, place }: { page: string; para
     if (step.do === 'play') {
       const about = docRef.current && firstOf(docRef.current.root, 'DetailHeader')?.props as { itemId?: string; kind?: string } | undefined
       const kind = typeof a?.params?.kind === 'string' ? a.params.kind : about && about.itemId === step.item ? about.kind : undefined
+      // Shuffle of an album, artist or playlist: the server makes the shuffled queue, and the music player plays it.
+      if (step.shuffle) { void startQueue(http, { items: [step.item], shuffle: true }).then(() => nav('/play/now'), () => play(step.item, step.resume, kind)); return }
       play(step.item, step.resume, kind)
       return
     }

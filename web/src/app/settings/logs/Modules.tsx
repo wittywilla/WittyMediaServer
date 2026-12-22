@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { list, t, tn } from '../../../i18n'
+import { list, t, tn, tx } from '../../../i18n'
 import { IconPlug } from '../../../icons'
 import { LinkButton } from '../../../ui/Button'
 import { EmptyState } from '../../../ui/EmptyState'
@@ -18,6 +18,28 @@ function lately(m: ModuleRow): string {
   const bad = [m.errors > 0 && tn('{count} error', '{count} errors', m.errors), m.warnings > 0 && tn('{count} warning', '{count} warnings', m.warnings)].filter((x): x is string => !!x)
   if (bad.length) return t('Recently: {what}', { what: list(bad) })
   return m.lines > 0 ? tn('Recently: {count} line, no problems', 'Recently: {count} lines, no problems', m.lines) : t('Nothing logged recently')
+}
+
+// The kinds of extra detail a module has, each on or off without making the rest of it detailed too. One that is on but
+// no longer offered can still be turned off.
+function Topics({ module: m, save }: { module: ModuleRow; save: (topics: string[], said: string) => void }) {
+  const offered = m.offers ?? []
+  const topics = [...offered, ...m.topics.filter((id) => !offered.some((o) => o.id === id)).map((id) => ({ id, label: id, description: '' }))]
+  if (!topics.length) return null
+  return (
+    <details className="lg-topics">
+      <summary>{m.topics.length ? tn('Advanced ({count} on)', 'Advanced ({count} on)', m.topics.length) : t('Advanced')}</summary>
+      {topics.map((topic) => {
+        const name = tx(topic.label)
+        return (
+          <Row key={topic.id} label={<bdi>{name}</bdi>} desc={tx(topic.description) || t('Written down in more detail.')}>
+            <Switch label={`${m.name}: ${name}`} checked={m.topics.includes(topic.id)}
+              onChange={(on) => save(on ? [...m.topics, topic.id] : m.topics.filter((x) => x !== topic.id), on ? t('{topic} on', { topic: name }) : t('{topic} off', { topic: name }))} />
+          </Row>
+        )
+      })}
+    </details>
+  )
 }
 
 // How much each module writes down, whatever its area does.
@@ -46,15 +68,7 @@ export function Modules({ view, change }: Page) {
                   onChange={(e) => save(m, { level: e.target.value }, e.target.value ? amountName(e.target.value) : t('Same as its area'))} />
               </div>
               <div className="lg-actions"><LinkButton size="sm" variant="ghost" to={moduleLink(m.id)} aria-label={t('Show what {module} logged', { module: m.name })}>{t('Show what this module logged')}</LinkButton></div>
-              {m.topics.length > 0 && (
-                <div className="lg-topics">
-                  {m.topics.map((topic) => (
-                    <Row key={topic} label={<bdi>{topic}</bdi>} desc={t('Written down in more detail.')}>
-                      <Switch label={`${m.name}: ${topic}`} checked onChange={() => save(m, { topics: m.topics.filter((x) => x !== topic) }, t('{topic} off', { topic }))} />
-                    </Row>
-                  ))}
-                </div>
-              )}
+              <Topics module={m} save={(topics, said) => save(m, { topics }, said)} />
             </li>
           ))}
         </ul>

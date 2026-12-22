@@ -1,41 +1,57 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { t, tk, tn, tx } from '../../i18n'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { t, tn } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Field, Input } from '../../ui/Field'
-import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
-import { changeSettings, createFirstAccount, deleteLibrary, LIMITS, listLibraries, type Library } from '../api/client.generated'
+import { changeSettings, createFirstAccount, finishFirstRun, getDataLocation, LIMITS, listModuleSteps, saveFirstRun } from '../api/client.generated'
 import { Failed } from '../api/http'
 import { deviceName } from '../device'
 import { focusInvalid, useReload, wrongField } from '../forms'
 import { LanguageSelect } from '../settings/Language'
-import { Folders, LibraryForm } from '../libraries'
-import { kindName } from '../roles'
-import { addLibrary } from '../scans'
 import { useSession } from '../session'
 import { useHeadingFocus, useTitle } from '../ui/a11y'
-import { Bar, Brand, BrandMark, LoadFailed, Spinner, Tick } from '../ui/parts'
+import { Bar, Brand, BrandMark, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
-import { keepStep, setupLeft, type Later } from './left'
+import { keepAdvanced, keepStep, leftAdvanced, setupLeft } from './left'
+import { LogosStep, DetailsStep } from './Details'
+import { LookStep } from './Look'
+import { MediaStep } from './Media'
+import { ModulesStep, ModuleStepPage } from './ModulesStep'
+import { NameStep, NetworkStep, PeopleStep, ReadyStep, RemoteStep, TwoStepStep } from './more'
 import { MusicStep } from './Music'
-import { NetworkStep, PeopleStep, ReadyStep } from './more'
+import { RestoreStep } from './Restore'
+import { LocaleStep } from './Locale'
+import { StorageStep } from './Storage'
+import { beforeAccount, currentStep, doneBefore, plan, type Step } from './steps.ts'
+import './setup.css'
 
-// First-time setup, in the old app's layout (oobe): welcome, the first account, the libraries, the people, music, the home network
-// and what was made. It carries on after the account exists: from then on the person is signed in, and what they add is
-// theirs to remove again. Where they were is kept in this browser, so loading the page again carries on from there.
+// First-time setup: welcome, the first account, then everything that can be chosen. It carries on after the account
+// exists: from then on the person is signed in, and what they add is theirs to remove again. Where they were is kept in
+// this browser, so loading the page again carries on from there. Every step after the account can be passed by.
 
-type Step = 'welcome' | 'account' | Later
-const STEPS: { id: Step; label: string }[] = [
-  { id: 'welcome', label: tk('Welcome') },
-  { id: 'account', label: tk('Account') },
-  { id: 'libraries', label: tk('Libraries') },
-  { id: 'people', label: tk('People') },
-  { id: 'music', label: tk('Music') },
-  { id: 'network', label: tk('Network') },
-  { id: 'ready', label: tk('Ready') },
-]
+const label = (s: Step): string => {
+  switch (s.id) {
+    case 'welcome': return t('Welcome')
+    case 'locale': return t('Language and time')
+    case 'account': return t('Account')
+    case 'storage': return t('Data folder')
+    case 'name': return t('Server name')
+    case 'people': return t('People')
+    case 'modules': return t('Modules')
+    case 'media': return t('Media')
+    case 'details': return t('Posters and details')
+    case 'logos': return t('Logos')
+    case 'music': return t('Lyrics and karaoke')
+    case 'look': return t('Look')
+    case 'network': return t('Network')
+    case 'remote': return t('Away from home')
+    case 'twostep': return t('Two-step sign-in')
+    case 'ready': return t('Ready')
+    default: return s.label
+  }
+}
 
 function StepHead({ title, lead }: { title: string; lead?: ReactNode }) {
   useTitle(title)
@@ -52,13 +68,24 @@ function StepActions({ back, children }: { back?: () => void; children: ReactNod
   )
 }
 
-function Welcome({ next }: { next: () => void }) {
+function Welcome({ start }: { start: (advanced: boolean) => void }) {
+  const [restoring, setRestoring] = useState(false)
   return (
     <section className="oobe-welcome">
       <img className="oobe-welcome-logo" src="/icon.svg" alt="" />
       <StepHead title={t('Let’s set up your server')} lead={t('It takes a few minutes, and you can change everything later.')} />
       <div className="app-start-lang"><LanguageSelect /></div>
-      <div className="app-start"><Button variant="primary" size="big" onClick={next}>{t('Get started')}</Button></div>
+      <ul className="su-does">
+        <li>{t('Plays your films, shows, music and photos on your phone, computer and TV.')}</li>
+        <li>{t('Keeps what each person watches and may see to themselves.')}</li>
+        <li>{t('Adds more, such as live TV, games and discs, as modules.')}</li>
+      </ul>
+      <div className="app-start">
+        <Button variant="primary" size="big" onClick={() => start(false)}>{t('Get started')}</Button>
+        <Button size="big" onClick={() => start(true)}>{t('Advanced setup')}</Button>
+      </div>
+      <p><Button variant="ghost" aria-expanded={restoring} onClick={() => setRestoring((r) => !r)}>{restoring ? t('Close restore') : t('Restore from a backup')}</Button></p>
+      {restoring && <RestoreStep />}
     </section>
   )
 }
@@ -160,52 +187,66 @@ function Account({ back, next }: { back: () => void; next: () => void }) {
   )
 }
 
-function Libraries({ next }: { next: () => void }) {
-  const { http } = useSession()
-  const { value, failed, reload } = useReload(() => listLibraries(http))
-  const [adding, setAdding] = useState(false)
-  const libraries = value?.libraries
-
-  const remove = async (library: Library) => {
-    if (!await ask({ title: t('Remove {name}?', { name: library.name }), body: t('Its files stay where they are.'), confirm: t('Remove'), danger: true })) return
-    try { await deleteLibrary(http, library.id); reload() } catch (e) { toast(why(e), { tone: 'danger' }) }
-  }
-  return (
-    <section className="su-narrow">
-      <StepHead title={t('Add your libraries')} lead={t('A library is a name and the folders it comes from. You can skip this and add them later in Settings.')} />
-      {failed ? <LoadFailed what={t('Your libraries')} why={why(failed)} retry={reload} />
-        : !libraries ? <Spinner />
-        : (
-          <>
-            {libraries.length > 0 && (
-              <ul className="app-setup-libs" aria-label={t('Libraries')}>
-                {libraries.map((l) => (
-                  <li key={l.id}>
-                    <div><b>{l.name}</b> <span className="muted">{kindName(l.kind)}</span><Folders library={l} /></div>
-                    <Button size="sm" onClick={() => void remove(l)} aria-label={t('Remove {name}', { name: l.name })}>{t('Remove')}</Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {adding || libraries.length === 0
-              ? <LibraryForm onCancel={libraries.length ? () => setAdding(false) : undefined} onSave={async (input) => { await addLibrary(http, input); setAdding(false); reload() }} />
-              : <Button onClick={() => setAdding(true)}>{t('Add a library')}</Button>}
-          </>
-        )}
-      <StepActions>
-        <Button variant={libraries?.length ? 'primary' : 'ghost'} size="big" onClick={next}>{libraries?.length ? t('Continue') : t('Skip for now')}</Button>
-      </StepActions>
-    </section>
-  )
-}
-
 export default function Setup({ onFinish }: { onFinish: (to?: string) => void }) {
-  const { server } = useSession()
-  const [step, show] = useState<Step>(() => (server.setupRequired ? 'welcome' : setupLeft() ?? 'welcome'))
-  const setStep = (to: Step) => { if (to !== 'welcome' && to !== 'account') keepStep(to); show(to); window.scrollTo({ top: 0 }) }
-  const finish = (to?: string) => { keepStep(null); onFinish(to) }
-  const at = STEPS.findIndex((s) => s.id === step)
-  useHeadingFocus(step)
+  const { http, server, me } = useSession()
+  const signedIn = !!me
+  const [advanced, setAdvanced] = useState(leftAdvanced)
+  const [wanted, show] = useState(() => (server.setupRequired ? 'welcome' : setupLeft() ?? 'welcome'))
+  // What the steps depend on, which can only be asked with an account. A question the server can't answer adds no step.
+  const facts = useReload(async () => {
+    if (!signedIn) return { askData: false, moduleSteps: [] }
+    const [data, steps] = await Promise.all([getDataLocation(http).catch(() => undefined), listModuleSteps(http).catch(() => undefined)])
+    return { askData: !!data?.ask, moduleSteps: steps?.steps ?? [] }
+  })
+  useEffect(facts.reload, [signedIn]) // eslint-disable-line react-hooks/exhaustive-deps
+  const steps = plan({ advanced, askData: facts.value?.askData ?? false, moduleSteps: facts.value?.moduleSteps ?? [] })
+  const step = currentStep(steps, wanted, signedIn)
+  const at = steps.findIndex((s) => s.id === step.id)
+  useHeadingFocus(step.id)
+  // Kept from the moment there is an account, so a page loaded again carries on with setup.
+  useEffect(() => { if (signedIn && !beforeAccount(step.id)) keepStep(step.id) }, [signedIn, step.id])
+
+  const go = (to: Step) => {
+    show(to.id)
+    window.scrollTo({ top: 0 })
+    if (beforeAccount(to.id)) return
+    // The server keeps the stage too; setup goes on whether or not it could.
+    if (signedIn) saveFirstRun(http, { step: to.stage, done: doneBefore(to.stage) }).catch(() => {})
+  }
+  const next = () => go(steps[at + 1])
+  const finish = (to?: string) => { finishFirstRun(http).catch(() => {}); keepStep(null); onFinish(to) }
+  const start = (all: boolean) => { setAdvanced(all); keepAdvanced(all); show(all ? 'locale' : 'account') }
+  // Back to a step that was done: never to the welcome or the account, which are over once there is an account.
+  const before = at > 0 && beforeAccount(steps[at - 1].id) === beforeAccount(step.id) ? steps[at - 1] : undefined
+  const actions = (
+    <StepActions back={before && (() => go(before))}>
+      <Button variant="primary" size="big" onClick={next}>{t('Continue')}</Button>
+    </StepActions>
+  )
+  const head = (title: string, lead?: ReactNode) => <StepHead title={title} lead={lead} />
+  const page = () => {
+    if (step.module) return <ModuleStepPage key={step.id} module={step.module.module} step={step.module.step} label={step.label} back={before && (() => go(before))} next={next} />
+    switch (step.id) {
+      case 'welcome': return <Welcome start={start} />
+      case 'locale': return <LocaleStep head={head(t('Language and time'))} actions={<StepActions back={() => show('welcome')}><Button variant="primary" size="big" onClick={() => show('account')}>{t('Continue')}</Button></StepActions>} />
+      case 'account': return <Account back={() => show(advanced ? 'locale' : 'welcome')} next={() => show('after-account')} />
+      case 'storage': return <StorageStep head={head(t('Where your data is kept'), t('Your libraries’ details, accounts, settings and artwork. Your media stays where it is.'))} actions={actions} />
+      case 'name': return <NameStep head={head(t('Name your server'), t('Everyone sees it at the top of every page, in every app.'))} actions={actions} />
+      case 'people': return <PeopleStep advanced={advanced} head={head(t('Who will use it?'), t('Give everyone their own account, so what they watch and what they may see is theirs. You can add people later in Settings.'))} actions={actions} />
+      case 'modules': return <ModulesStep head={head(t('Add modules'), t('Each one adds something. You can add and remove them later in Settings.'))} actions={actions} changed={facts.reload} />
+      case 'media': return <MediaStep head={head(t('Add your media'), t('A library is a name and the folders it comes from. You can skip this and add them later in Settings.'))} actions={actions} />
+      case 'details': return <DetailsStep head={head(t('Posters and details'), t('Where the server looks up what your files are.'))} actions={actions} />
+      case 'logos': return <LogosStep head={head(t('Logos'))} actions={actions} />
+      case 'music': return <MusicStep head={head(t('Lyrics and karaoke'), t('Lyrics beside your songs work already. These find the rest online.'))} actions={actions} />
+      case 'look': return <LookStep head={head(t('Choose a look'), t('This is what everyone gets until they choose for themselves.'))} actions={actions} />
+      case 'network': return <NetworkStep head={head(t('Your home network'), t('How the other devices at home reach this server. It works as it is; change the port only if something else uses it.'))} actions={actions} />
+      case 'remote': return <RemoteStep head={head(t('Away from home'))} actions={actions} />
+      case 'twostep': return <TwoStepStep head={head(t('Two-step sign-in'), t('A code from your phone as well as your password. Keep the recovery codes somewhere safe.'))} actions={actions} />
+      default: return <ReadyStep head={head(t('You’re all set'))} actions={<StepActions back={before && (() => go(before))}><Button size="big" onClick={() => finish('/away')}>{t('Connect a device')}</Button><Button variant="primary" size="big" onClick={() => finish()}>{t('Finish')}</Button></StepActions>} />
+    }
+  }
+  // Setup loads the facts before it shows a step after the account, so none appears out of order.
+  const waiting = signedIn && !facts.value
   return (
     <div className="oobe">
       <div className="oobe-glow" aria-hidden="true" />
@@ -214,50 +255,31 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
           <div className="brand"><BrandMark server={server} /><Brand server={server} /></div>
           <div className="su-progress">
             <div className="su-progress-line">
-              <p className="su-progress-words" id="su-where">{t('Step {at} of {of}', { at: at + 1, of: STEPS.length })}<span className="su-where-name"> · {tx(STEPS[at].label)}</span></p>
+              <p className="su-progress-words" id="su-where">{t('Step {at} of {of}', { at: at + 1, of: steps.length })}<span className="su-where-name"> · {label(step)}</span></p>
             </div>
             <a className="help-inline" href="/help/getting-started" target="_blank" rel="noopener">{t('Getting started guide')}<span className="sr-only"> {t('(opens in a new tab)')}</span></a>
-            <Bar value={((at + 1) / STEPS.length) * 100} label={t('How far through setup')} />
+            <Bar value={((at + 1) / steps.length) * 100} label={t('How far through setup')} />
           </div>
         </header>
         <div className="oobe-body">
           <nav className="oobe-steps" aria-label={t('Setup steps')}>
             <ol>
-              {STEPS.map((s, i) => {
+              {steps.map((s, i) => {
                 const state = i < at ? 'done' : i === at ? 'now' : 'todo'
-                // Back to a step that was done: not the first two, whose account exists now.
-                const again = i > 1 && i < at
+                const again = i < at && !beforeAccount(s.id)
                 return (
                   <li key={s.id} className={'oobe-step ' + state} aria-current={state === 'now' ? 'step' : undefined}>
                     {again
-                      ? <button type="button" onClick={() => setStep(s.id)}><i aria-hidden="true">✓</i><span className="oobe-step-label">{tx(s.label)}</span><span className="sr-only"> {t('(done)')}</span></button>
-                      : <span><i aria-hidden="true">{state === 'done' ? '✓' : i + 1}</i><span className="oobe-step-label">{tx(s.label)}</span>{state === 'done' && <span className="sr-only"> {t('(done)')}</span>}</span>}
+                      ? <button type="button" onClick={() => go(s)}><i aria-hidden="true">✓</i><span className="oobe-step-label">{label(s)}</span><span className="sr-only"> {t('(done)')}</span></button>
+                      : <span><i aria-hidden="true">{state === 'done' ? '✓' : i + 1}</i><span className="oobe-step-label">{label(s)}</span>{state === 'done' && <span className="sr-only"> {t('(done)')}</span>}</span>}
                   </li>
                 )
               })}
             </ol>
           </nav>
           <div className="oobe-col">
-            <main id="main" tabIndex={-1} className="oobe-card su-card-main" key={step} aria-describedby="su-where">
-              {step === 'welcome' && <Welcome next={() => setStep('account')} />}
-              {step === 'account' && <Account back={() => setStep('welcome')} next={() => setStep('libraries')} />}
-              {step === 'libraries' && <Libraries next={() => setStep('people')} />}
-              {step === 'people' && (
-                <PeopleStep head={<StepHead title={t('Who will use it?')} lead={t('Give everyone their own account, so what they watch and what they may see is theirs. You can add people later in Settings.')} />}
-                  actions={<StepActions back={() => setStep('libraries')}><Button variant="primary" size="big" onClick={() => setStep('music')}>{t('Continue')}</Button></StepActions>} />
-              )}
-              {step === 'music' && (
-                <MusicStep head={<StepHead title={t('Lyrics and karaoke')} lead={t('Lyrics beside your songs work already. These find the rest online.')} />}
-                  actions={<StepActions back={() => setStep('people')}><Button variant="primary" size="big" onClick={() => setStep('network')}>{t('Continue')}</Button></StepActions>} />
-              )}
-              {step === 'network' && (
-                <NetworkStep head={<StepHead title={t('Your home network')} lead={t('How the other devices at home reach this server. It works as it is; change the port only if something else uses it.')} />}
-                  actions={<StepActions back={() => setStep('music')}><Button variant="primary" size="big" onClick={() => setStep('ready')}>{t('Continue')}</Button></StepActions>} />
-              )}
-              {step === 'ready' && (
-                <ReadyStep head={<StepHead title={t('You’re all set')} />}
-                  actions={<StepActions back={() => setStep('network')}><Button size="big" onClick={() => finish('/away')}>{t('Connect a device')}</Button><Button variant="primary" size="big" onClick={() => finish()}>{t('Finish')}</Button></StepActions>} />
-              )}
+            <main id="main" tabIndex={-1} className="oobe-card su-card-main" key={step.id} aria-describedby="su-where">
+              {waiting ? <Spinner /> : page()}
             </main>
           </div>
         </div>

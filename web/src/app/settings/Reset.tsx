@@ -2,12 +2,13 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useState, type FormEvent } from 'react'
 import { date, num, t } from '../../i18n'
-import { Button } from '../../ui/Button'
+import { Button, LinkButton } from '../../ui/Button'
 import { Field, Input } from '../../ui/Field'
 import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import { cancelReset, deleteResetCopy, getReset, requestReset, restoreResetCopy, type ResetCopy, type ResetView } from '../api/client.generated'
 import { useFormState, useReload } from '../forms'
+import { mayReset, RESET_WORD as WORD } from '../report/resetModel'
 import { useSession } from '../session'
 import { LoadFailed, PageHead, Row, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
@@ -16,7 +17,6 @@ import { Restarting } from './Restarting'
 // Reset: back to a new install, or back to a copy an earlier reset kept. The server does it as it starts, so this page
 // waits for it to come back.
 
-const WORD = 'RESET'
 const size = (n: number) => (n >= 1 << 30 ? `${num(n / (1 << 30), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} GB` : `${num(Math.max(1, Math.round(n / (1 << 20))))} MB`)
 
 export function Reset() {
@@ -43,7 +43,7 @@ export function Reset() {
       <WhatItDoes view={view} />
       {view.blocked
         ? <Section title={t('This server can’t be reset now')}><div className="app-pad"><div className="error" role="alert">{view.blocked}</div></div></Section>
-        : <StartOver started={setWaiting} />}
+        : <StartOver view={view} started={setWaiting} waits={reload} />}
       {view.copies.length > 0 && <Copies copies={view.copies} started={setWaiting} changed={reload} />}
     </>
   )
@@ -54,6 +54,7 @@ function WhatItDoes({ view }: { view: ResetView }) {
     <Section title={t('What a reset does')} desc={t('Read this first. It applies to everyone who uses this server, not only you.')}>
       <div className="set-prose">
         <p><b>{t('Make a backup first.')}</b> {t('A backup is a ZIP you can keep anywhere, and bring back from first-time setup after a reset. Backups already on this server stay through a reset that keeps a copy; deleting everything deletes them too.')}</p>
+        <p><LinkButton size="sm" to="/settings/backup">{t('Go to Backup')}</LinkButton></p>
         <p><b>{t('These go away:')}</b></p>
         <ul>
           <li>{t('Every account and profile, and every device’s sign-in. Apps have to connect again.')}</li>
@@ -78,16 +79,18 @@ function WhatItDoes({ view }: { view: ResetView }) {
 }
 
 // The server asks for the password, and the code of whoever uses one, before it takes this.
-function StartOver({ started }: { started: (words: string) => void }) {
+function StartOver({ view, started, waits }: { view: ResetView; started: (words: string) => void; waits: () => void }) {
   const { http } = useSession()
   const [deleting, setDeleting] = useState(false)
   const [typed, setTyped] = useState('')
   const { form, problems, failure, busy, check, send } = useFormState<'confirm'>()
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (busy || !check(typed === WORD ? {} : { confirm: t('Type {word} in capitals to confirm.', { word: WORD }) })) return
+    if (busy || view.pending || !check(mayReset(view, typed) ? {} : { confirm: t('Type {word} in capitals to confirm.', { word: WORD }) })) return
     await send(['confirm'], async () => {
-      await requestReset(http, { confirm: typed, delete: deleting })
+      const made = await requestReset(http, { confirm: typed, delete: deleting })
+      // One that can't start itself again does it the next time somebody starts it.
+      if (!made.restarting) { setTyped(''); waits(); return }
       started(deleting ? t('Deleting everything. The server is restarting, which can take a minute.') : t('Resetting. The server is restarting, which can take a minute.'))
     })
   }
@@ -104,7 +107,8 @@ function StartOver({ started }: { started: (words: string) => void }) {
           <Input autoComplete="off" spellCheck={false} value={typed} maxLength={20} onChange={(e) => setTyped(e.target.value)} />
         </Field>
         {failure && <div className="error" role="alert">{failure}</div>}
-        <div><Button type="submit" variant="danger" busy={busy}>{deleting ? t('Delete everything and reset') : t('Reset this server')}</Button></div>
+        {view.pending && <p className="muted">{t('A reset is waiting already. Cancel it to choose again.')}</p>}
+        <div><Button type="submit" variant="danger" busy={busy} disabled={!!view.pending}>{deleting ? t('Delete everything and reset') : t('Reset this server')}</Button></div>
       </form>
     </Section>
   )
@@ -118,8 +122,12 @@ function Copies({ copies, started, changed }: { copies: ResetCopy[]; started: (w
     try { await run() } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy('') }
   }
   const bringBack = async (c: ResetCopy) => {
-    if (!await ask({ title: t('Bring this copy back?'), body: t('It replaces what’s on this server now, which is kept as another copy. The server restarts.'), confirm: t('Bring it back') })) return
-    await act('back' + c.name, async () => { await restoreResetCopy(http, { copy: c.name }); started(t('Bringing that copy back. The server is restarting, which can take a minute.')) })
+    if (!await ask({ title: t('Bring this copy back?'), body: t('It replaces what’s on this server now, which is kept as another copy. The server restarts.'), confirm: t('Bring it back'), danger: true })) return
+    await act('back' + c.name, async () => {
+      const made = await restoreResetCopy(http, { copy: c.name })
+      if (made.restarting) started(t('Bringing that copy back. The server is restarting, which can take a minute.'))
+      else changed()
+    })
   }
   const remove = async (c: ResetCopy) => {
     if (!await ask({ title: t('Delete this copy for good?'), body: t('This can’t be undone.'), confirm: t('Delete it'), danger: true })) return

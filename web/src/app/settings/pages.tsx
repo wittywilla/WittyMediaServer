@@ -64,6 +64,8 @@ export const PAGES: Page[] = [
   { slug: 'transcoding', title: () => t('Live transcoding'), shown: admin, page: named(() => import('./server/Transcoding'), 'Transcoding'), words: () => t('convert while playing graphics chip hardware quality codec') },
   { slug: 'library-transcoding', title: () => t('Library transcoding'), shown: admin, page: named(() => import('./server/LibraryTranscoding'), 'LibraryTranscoding'), words: () => t('convert the library ahead of time space saved originals') },
   { slug: 'library-health', group: 'server', icon: 'Activity', title: () => t('Library health'), shown: admin, page: named(() => import('./server/LibraryHealth'), 'LibraryHealth'), words: () => t('missing files broken unmatched duplicates') },
+  { slug: 'module-settings', title: () => t('Module settings'), shown: all, page: named(() => import('./modules/ModuleSettings'), 'ModuleSettings'), below: true },
+  { slug: 'diagnoser', title: () => t('Disc check'), shown: admin, page: named(() => import('../modules/Diagnoser'), 'Diagnoser') },
   // Maintenance
   { slug: 'tasks', title: () => t('Tasks'), shown: admin, page: named(() => import('./Tasks'), 'Tasks'), group: 'maintenance', icon: 'Activity', words: () => t('scan running schedule') },
   { slug: 'updates', title: () => t('Updates'), shown: admin, page: named(() => import('./Updates'), 'Updates'), group: 'maintenance', icon: 'Download', words: () => t('version new release') },

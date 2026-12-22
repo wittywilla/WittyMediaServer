@@ -14,6 +14,7 @@ import { LoadFailed } from '../ui/parts'
 import { playFromSearch, streamFromSearch } from './media'
 import { mediaSpec, streamSpec } from './mediaSpec'
 import { usePlayerHost } from './PlayerHost'
+import { musicSpec } from '../music/spec'
 
 export default function PlayRoute() {
   const { item = '' } = useParams()
@@ -24,12 +25,13 @@ export default function PlayRoute() {
   // Registered on every render: the host keeps the same player when it is the same title.
   useEffect(() => {
     if (!item) return
-    host.register(mediaSpec(http, item, atMs))
+    // /play/now is the music player's own page: what is queued, as it is.
+    host.register(item === 'now' ? musicSpec(http) : mediaSpec(http, item, atMs))
   })
   // In the corner from the start: once the host holds it, back to where the person was, with it playing.
   const docked = useRef(false)
   useEffect(() => {
-    if (!mini || docked.current || host.playing?.id !== item || host.playing.docked) return
+    if (!mini || docked.current || host.playing?.id !== (item === 'now' ? 'queue' : item) || host.playing.docked) return
     docked.current = true
     host.dock()
   }, [mini, item, host])

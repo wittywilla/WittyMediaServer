@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import '../pages/settings/settings.css'
 import { t } from '../i18n'
 import { LinkButton } from '../ui/Button'
-import { Approve } from './settings/YourAccount'
+import { Approve, Invite } from './settings/YourAccount'
 import { useMe, useSession } from './session'
 import { useHeadingFocus, useTitle } from './ui/a11y'
 import { PageHead, Section, StandaloneCard } from './ui/parts'
@@ -13,9 +13,9 @@ import { PageHead, Section, StandaloneCard } from './ui/parts'
 // already filled in from its QR code. Signed out, the page says how it goes.
 
 const steps = () => [
-  t('On the new device, open this server’s address and choose “Sign in with your phone”. It shows a code.'),
-  t('On a device that is already signed in, open Settings, then Your account.'),
-  t('Type the code under Approve a device, and check that it is the device you mean.'),
+  t('Sign in on a device you already use.'),
+  t('Open Connect a device, and choose Make a code under Show a code.'),
+  t('On the new device, open this server’s address, choose “Type a code” and type it. Or choose “Sign in with your phone” there, and approve the code it shows.'),
 ]
 
 export function ConnectDevice() {
@@ -26,7 +26,15 @@ export function ConnectDevice() {
   return (
     <div className="app-connect">
       <PageHead title={t('Connect a device')} desc={t('Sign in another phone, tablet, TV or computer with a code or a QR code, at home or away.')} />
-      {adult ? <Approve code={code} /> : <Section><p className="set-prose">{t('Ask whoever looks after your account to connect a device.')}</p></Section>}
+      {adult ? (
+        <>
+          <Approve code={code} />
+          <Invite />
+          <Section title={t('Away from home')} desc={t('Connecting from away, its QR code, and turning it on are under Private connections.')}>
+            <div className="app-pad"><LinkButton size="sm" to="/settings/p2p">{t('Private connections')}</LinkButton></div>
+          </Section>
+        </>
+      ) : <Section><p className="set-prose">{t('Ask whoever looks after your account to connect a device.')}</p></Section>}
     </div>
   )
 }

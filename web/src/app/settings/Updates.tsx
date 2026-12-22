@@ -165,11 +165,18 @@ function Docker({ image }: { image?: string }) {
 
 /** The release's own notes, drawn by the guides' reader: nothing in them can act as HTML. */
 function WhatsNew({ release }: { release: UpdateRelease }) {
-  if (!release.notes.trim()) return null
+  // Every version since the one running, when the releases say; else the newest one's notes.
+  const changes = release.changes.filter((c) => c.notes.trim())
+  if (!changes.length && !release.notes.trim()) return null
   return (
     <details className="lic-group">
       <summary>{t('What’s new')}</summary>
-      <div className="help-prose" dir="auto"><GuideBody blocks={parse(release.notes)} signedIn idPrefix="new-" shift={2} /></div>
+      {changes.length > 0 ? changes.map((c, i) => (
+        <section key={c.version}>
+          <h3>{t('Version {version}', { version: c.version })}</h3>
+          <div className="help-prose" dir="auto"><GuideBody blocks={parse(c.notes)} signedIn idPrefix={`new-${i}-`} shift={3} /></div>
+        </section>
+      )) : <div className="help-prose" dir="auto"><GuideBody blocks={parse(release.notes)} signedIn idPrefix="new-" shift={2} /></div>}
     </details>
   )
 }

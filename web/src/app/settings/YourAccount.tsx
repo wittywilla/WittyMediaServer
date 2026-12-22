@@ -6,13 +6,18 @@ import { btnClass } from '../../ui/Button'
 import { ask, Dialog } from '../../ui/Overlay'
 import { date, t } from '../../i18n'
 import { Button } from '../../ui/Button'
-import { Field, Input, Select } from '../../ui/Field'
+import { Field, Input, Select, Switch } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
 import {
-  answerPairing, cancelDeviceInvite, changeMyPassword, deleteOtherSessions, deleteSession, findPairing, getDeviceInvite, inviteDevice, LIMITS, listAccounts, listSessions, setMyPicture, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type DeviceInvite, type PairingRequest, type Picture, getMyLimits, updateAccount,
+  answerPairing, cancelDeviceInvite, changeMyPassword, deleteOtherSessions, deleteSession, findPairing, getDeviceInvite, inviteDevice, LIMITS, listAccounts, listSessions, setMyPicture, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type DeviceInvite, type PairingRequest, type Picture, getMyLimits, setMyCorner, updateAccount,
   type Session,
 } from '../api/client.generated'
 import { ownSessions } from './sessions'
+import { mayEditNames, mayEditSelf, passwordMin } from '../people/rules'
+import { clock } from '../people/time'
+import { useCountdown } from '../people/useCountdown'
+import { copyText } from '../screens/files'
+import { CopyByHand } from '../screens/CopyByHand'
 import { QrCode } from '../../components/QrCode'
 import { Failed } from '../api/http'
 import { CodeField, codeProblem } from '../code'
@@ -38,7 +43,7 @@ function Password({ onChanged }: { onChanged: () => void }) {
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const form = useRef<HTMLFormElement>(null)
-  const min = LIMITS.PasswordChange.new.minLength
+  const min = passwordMin(useMe().role)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -132,15 +137,18 @@ export function Approve({ code: first = '' }: { code?: string }) {
   const [pin, setPin] = useState('')
   const [pinProblem, setPinProblem] = useState('')
   const [busy, setBusy] = useState<'' | 'find' | 'approve' | 'refuse'>('')
+  // What became of the last one, naming the device and whom it is signed in as.
+  const [done, setDone] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const form = useRef<HTMLDivElement>(null)
   useEffect(() => { if (found) heading.current?.focus() }, [found])
   const others = (accounts.value?.accounts ?? []).filter((a) => a.role === 'kids' || a.role === 'guest')
 
-  const find = async (e: FormEvent) => {
-    e.preventDefault()
+  const find = async (e?: FormEvent) => {
+    e?.preventDefault()
     if (busy) return
+    setDone('')
     const typed = code.trim()
     if (!typed) { setProblem(t('Type the code the device is showing.')); focusInvalid(form.current); return }
     setProblem('')
@@ -155,6 +163,13 @@ export function Approve({ code: first = '' }: { code?: string }) {
       setBusy('')
     }
   }
+  // A code that came with the address (a QR code) is looked up at once; approving it is still asked.
+  const looked = useRef(false)
+  useEffect(() => {
+    if (!first || looked.current) return
+    looked.current = true
+    void find()
+  })
   const answer = async (approve: boolean) => {
     if (!found || busy) return
     if (approve && found.pinNeeded && !pin.trim()) { setPinProblem(t('Type the PIN the device is showing.')); focusInvalid(form.current); return }
@@ -162,11 +177,13 @@ export function Approve({ code: first = '' }: { code?: string }) {
     setBusy(approve ? 'approve' : 'refuse')
     try {
       await answerPairing(http, found.id, { code: code.trim(), approve, ...(approve && found.pinNeeded ? { pin: pin.trim() } : {}), ...(approve && as ? { accountId: as } : {}) })
-      toast(approve ? t('{device} is signed in.', { device: found.device }) : t('{device} was refused.', { device: found.device }))
+      const whom = others.find((a) => a.id === as) ?? me
+      setDone(approve ? t('{device} is signed in as {name}.', { device: found.device, name: whom.displayName || whom.name }) : t('{device} was refused.', { device: found.device }))
       setFound(null); setCode('')
       requestAnimationFrame(() => input.current?.focus())
     } catch (e) {
       if (e instanceof Failed && e.code === 'invalid' && found.pinNeeded) { setPinProblem(t('That isn’t the PIN the device is showing now.')); focusInvalid(form.current) }
+      else if (e instanceof Failed && e.status === 404) { setFound(null); setProblem(t('This sign-in has ended. Start again on the other device.')) }
       else toast(why(e), { tone: 'danger' })
     } finally {
       setBusy('')
@@ -176,6 +193,7 @@ export function Approve({ code: first = '' }: { code?: string }) {
   return (
     <Section title={t('Approve a device')} desc={t('A TV or another browser shows a code when it asks to sign in. Type it here to see which device it is.')}>
       <div ref={form} className="app-pad">
+        <p role="status">{done}</p>
         {!found ? (
           <form className="ui-dialog-form" noValidate onSubmit={find}>
             <Field label={t('Code')} required error={problem}>
@@ -215,7 +233,7 @@ export function Approve({ code: first = '' }: { code?: string }) {
 }
 
 // The other way round: a code made here and typed on the device that wants to sign in. It signs in whoever types it, once.
-function Invite() {
+export function Invite() {
   const { http } = useSession()
   const me = useMe()
   const accounts = useReload(() => listAccounts(http))
@@ -224,7 +242,12 @@ function Invite() {
   const [made, setMade] = useState<DeviceInvite | null>(null)
   const [ended, setEnded] = useState('')
   const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState('')
+  const [byHand, setByHand] = useState('')
+  const left = useCountdown(made ? Date.parse(made.expiresAt) : 0)
   const others = (accounts.value?.accounts ?? []).filter((a) => a.role === 'kids' || a.role === 'guest')
+  const whom = others.find((a) => a.id === as) ?? me
+  const copy = async (code: string) => { if (await copyText(code)) toast(t('Copied')); else setByHand(code) }
   // Asks whether it was used while it is shown. One that ran out, was replaced or ended with a restart isn't there.
   useEffect(() => {
     if (!made) return
@@ -255,12 +278,13 @@ function Invite() {
     if (busy) return
     setBusy(true)
     setEnded('')
+    setFailure('')
     // Asks for an administrator's password again first, by itself.
-    try { setMade(await inviteDevice(http, as ? { accountId: as } : {})) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
+    try { setMade(await inviteDevice(http, as ? { accountId: as } : {})) } catch (e) { setFailure(why(e)) } finally { setBusy(false) }
   }
   const chars = made ? Array.from(made.code) : []
   return (
-    <Section title={t('Sign in another device')} desc={t('Make a code and type it on the device, under Type a code on its sign-in page. Whoever types it is signed in, so only give it to someone you trust.')}>
+    <Section title={t('Show a code')} desc={t('Make a code and type it on the device, under Type a code on its sign-in page. Whoever types it is signed in, so only give it to someone you trust.')}>
       <div className="app-pad ui-dialog-form">
         {others.length > 0 && (
           <Field label={t('Sign it in as')}>
@@ -273,15 +297,20 @@ function Invite() {
               <div className="app-code">
                 <span className="spec-code-chars" role="img" aria-label={t('Your code: {code}', { code: chars.filter((c) => c !== '-').join(' ') })}>{chars.map((c, i) => c === '-' ? <i key={i} aria-hidden="true" /> : <b key={i} aria-hidden="true">{c}</b>)}</span>
               </div>
-              <p className="muted">{t('It works once, until {time}.', { time: date(made.expiresAt, { timeStyle: 'short' }) })}</p>
+              <p className="muted">{t('It signs in as {name}. It works once, until {time}.', { name: whom.displayName || whom.name, time: date(made.expiresAt, { timeStyle: 'short' }) })}</p>
             </>
           )}
           {!made && ended && <p>{ended}</p>}
         </div>
+        {/* Outside the live region, so that the clock isn't read out each second. */}
+        {made && <p className="muted" role="timer" aria-live="off">{t('Time left: {time}', { time: clock(left) })}</p>}
+        {failure && <div className="error" role="alert">{failure}</div>}
         <div className="app-actions">
           <Button busy={busy} onClick={() => void make()}>{made ? t('Make a new code') : t('Make a code')}</Button>
+          {made && <Button onClick={() => void copy(made.code)}>{t('Copy')}</Button>}
           {made && <Button onClick={() => void cancel()}>{t('Cancel the code')}</Button>}
         </div>
+        {byHand && <CopyByHand text={byHand} onClose={() => setByHand('')} />}
       </div>
     </Section>
   )
@@ -412,6 +441,24 @@ function YourNames() {
   )
 }
 
+// Which of your names the corner of the screen shows. Anyone may choose for themselves.
+function YourCorner() {
+  const { http, refresh } = useSession()
+  const me = useMe()
+  const [busy, setBusy] = useState(false)
+  const choose = async (showUsername: boolean) => {
+    if (busy) return
+    setBusy(true)
+    try { await setMyCorner(http, { showUsername }); await refresh(); toast(t('Saved')) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
+  }
+  const title = t('Show the name you sign in with at the top of the page')
+  return (
+    <Section title={t('At the top of the page')}>
+      <Row label={title} desc={t('Off shows the name people see.')}><Switch label={title} checked={me.showUsername} onChange={(on) => void choose(on)} /></Row>
+    </Section>
+  )
+}
+
 // Your own picture, kept as soon as it's chosen. Not for an account whose limits say that others look after it.
 function YourPicture() {
   const { http, refresh } = useSession()
@@ -422,10 +469,6 @@ function YourPicture() {
     setBusy(true)
     try { await setMyPicture(http, { picture }); await refresh(); toast(t('Picture saved')) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
   }
-  const limits = useReload(() => getMyLimits(http))
-  useChanges(['me'], limits.reload)
-  // Not shown until that's known, and shown if it can't be: then the server says what it thinks of it.
-  if (!limits.failed && !limits.value?.features.editProfile) return null
   return (
     <Section title={t('Your picture')} desc={t('Shown on “Who’s watching?” and at the top of every page.')}>
       <PicturePicker own value={me.picture} onChange={(p) => void choose(p)} />
@@ -439,13 +482,18 @@ export function YourAccount() {
   // An administrator is told everyone's devices; this page is about one's own, so that nobody else's is signed out from it.
   const sessions = useReload(() => listSessions(http).then((all) => ({ sessions: ownSessions(all.sessions, me.id) })))
   useChanges(['me'], sessions.reload)
+  // What the limits let this account change about itself. Not known means no; an administrator has none.
+  const limits = useReload(() => getMyLimits(http))
+  useChanges(['me', 'accounts'], limits.reload)
   // Adults, and administrators, who are adults too.
   const adult = me.role === 'admin' || me.role === 'adult'
   return (
     <>
       <PageHead title={t('Your account')} desc={t('{name}, {role}', { name: me.displayName || me.name, role: roleName(me.role) })} />
-      {adult && <YourNames />}
-      <YourPicture />
+      {mayEditNames(me.role, limits.value?.features) && <YourNames />}
+      {mayEditSelf(me.role, limits.value?.features) && <YourPicture />}
+      {!!limits.failed && !limits.value && me.role !== 'admin' && <LoadFailed what={t('Your limits')} why={why(limits.failed)} retry={limits.reload} />}
+      <YourCorner />
       {adult
         ? <><Password onChanged={sessions.reload} /><TwoStep /></>
         : <Section title={t('Your password')}><p className="set-prose">{t('Ask whoever looks after your account to change your password.')}</p></Section>}

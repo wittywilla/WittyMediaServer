@@ -5,12 +5,20 @@
 // page again carries on from there. Nothing is kept when setup isn't under way.
 
 const KEY = 'wms.setupStep'
-export const LATER = ['libraries', 'people', 'music', 'network', 'ready'] as const
-export type Later = (typeof LATER)[number]
+const ADVANCED = 'wms.setupAdvanced'
 
-export function setupLeft(): Later | null {
-  try { const kept = localStorage.getItem(KEY); return LATER.find((s) => s === kept) ?? null } catch { return null }
+export function setupLeft(): string | null {
+  try { return localStorage.getItem(KEY) } catch { return null }
 }
-export function keepStep(step: Later | null) {
-  try { if (step) localStorage.setItem(KEY, step); else localStorage.removeItem(KEY) } catch { /* only until the page is loaded again */ }
+export function keepStep(step: string | null) {
+  try {
+    if (step) localStorage.setItem(KEY, step)
+    else { localStorage.removeItem(KEY); localStorage.removeItem(ADVANCED) }
+  } catch { /* only until the page is loaded again */ }
+}
+export function leftAdvanced(): boolean {
+  try { return localStorage.getItem(ADVANCED) === '1' } catch { return false }
+}
+export function keepAdvanced(on: boolean) {
+  try { if (on) localStorage.setItem(ADVANCED, '1'); else localStorage.removeItem(ADVANCED) } catch { /* as above */ }
 }

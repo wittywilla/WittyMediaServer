@@ -232,6 +232,56 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ManagedModule' }
         default: { $ref: '#/components/responses/Problem' }
+  /store/channels:
+    get:
+      operationId: getModuleChannels
+      tags: [store]
+      summary: The channel modules follow unless they have one of their own, and each module's, with what every channel has.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The channels.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModuleChannels' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setDefaultModuleChannel
+      tags: [store]
+      summary: Choose the channel for modules without one of their own. They move to its newest builds, where those can open their data.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DefaultModuleChannel' }
+      responses:
+        '200':
+          description: The channels now, and the task that installs what is needed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModuleChannelsChanged' }
+        default: { $ref: '#/components/responses/Problem' }
+  /store/installed/{moduleId}/channel:
+    put:
+      operationId: setModuleChannel
+      tags: [store]
+      summary: Choose one module's channel. It moves to the channel's newest build, or stays as it is and says why it waits.
+      x-witty-auth: admin
+      parameters:
+        - { name: moduleId, in: path, required: true, schema: { type: string, maxLength: 64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ModuleChannelChoice' }
+      responses:
+        '200':
+          description: The channels now, and the task that installs what is needed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModuleChannelsChanged' }
+        default: { $ref: '#/components/responses/Problem' }
   /store/installed/{moduleId}/rollback:
     post:
       operationId: rollBackModule
@@ -449,7 +499,7 @@ components:
     ModuleRefusal:
       type: string
       description: 'Why a version can''t be installed here at all.'
-      enum: [no-build, newer-server, older-server, withdrawn]
+      enum: [no-build, newer-server, older-server, withdrawn, fork]
     ModuleReleaseStatus:
       type: string
       enum: [stable, beta, experimental, incomplete]
@@ -461,9 +511,11 @@ components:
         detail: { type: string, description: 'What it is, in plain words.' }
     StoreVersion:
       type: object
-      required: [version, status, publishedAt, capabilities, warnings]
+      required: [version, shown, channel, status, publishedAt, capabilities, warnings]
       properties:
         version: { type: string }
+        shown: { type: string, description: 'The version as people read it, such as Testing 2026.12.22.1.' }
+        channel: { $ref: '#/components/schemas/ModuleChannel' }
         status: { $ref: '#/components/schemas/ModuleReleaseStatus' }
         publishedAt: { type: string, description: 'As the store says it, RFC 3339.' }
         changelog: { type: string, description: 'Markdown.' }
@@ -473,7 +525,7 @@ components:
         warnings: { type: array, items: { $ref: '#/components/schemas/ModuleWarning' } }
     StoreModule:
       type: object
-      required: [id, store, name, summary, categories, repo, fingerprint, otherMaker, versions]
+      required: [id, store, name, summary, categories, repo, fingerprint, otherMaker, versions, newest]
       properties:
         id: { type: string }
         store: { type: string, description: 'The id of the store.' }
@@ -485,6 +537,7 @@ components:
         installed: { type: string, description: 'The version installed.' }
         otherMaker: { type: boolean, description: 'Whether what is installed is signed by someone else.' }
         versions: { type: array, items: { $ref: '#/components/schemas/StoreVersion' } }
+        newest: { type: array, items: { $ref: '#/components/schemas/ChannelNewest' }, description: 'All five channels, always in the same order.' }
     PendingUpdate:
       type: object
       required: [version, asks, new]
@@ -543,9 +596,81 @@ components:
       additionalProperties: false
       properties:
         store: { type: string, maxLength: 64, description: 'From this store. Otherwise the one it came from, or the first that offers it.' }
-        version: { type: string, maxLength: 64, description: 'Otherwise the newest that nothing has to be accepted for.' }
+        version: { type: string, maxLength: 64, description: 'Otherwise the newest its channel offers that nothing has to be accepted for.' }
+        channel: { $ref: '#/components/schemas/ModuleChannel' }
         accept: { type: array, maxItems: 8, items: { $ref: '#/components/schemas/ModuleRisk' } }
         withNeeded: { type: boolean, description: 'Whether to install the modules it needs too.' }
+    ModuleChannel:
+      type: string
+      enum: [nightly, testing, alpha, beta, stable]
+      description: How steady a build is. Nightly and testing hold builds in progress, named by their date, and offer only their own. The others offer their own and steadier ones.
+    ChannelNewest:
+      type: object
+      description: 'What a channel has. installs is what choosing it would install now, which may come from a steadier channel. It is left out when choosing it changes nothing now.'
+      required: [channel, inProgress]
+      properties:
+        channel: { $ref: '#/components/schemas/ModuleChannel' }
+        inProgress: { type: boolean, description: 'Whether its builds are works in progress, never releases.' }
+        version: { type: string, description: 'The newest build of exactly this channel for this server. Left out when nothing is published yet.' }
+        shown: { type: string, description: 'The same as people read it, such as Testing 2026.12.22.1.' }
+        publishedAt: { type: string, description: 'As the store says it, RFC 3339.' }
+        installs: { $ref: '#/components/schemas/ChannelInstall' }
+    ChannelInstall:
+      type: object
+      required: [channel, version, shown]
+      properties:
+        channel: { $ref: '#/components/schemas/ModuleChannel' }
+        version: { type: string }
+        shown: { type: string, description: 'The version as people read it.' }
+        older: { type: boolean, description: 'Whether it is an older build than the one installed. Left out when nothing is installed, or when the two cannot be compared, as a build named by its date and a release.' }
+    ChannelWaitReason:
+      type: string
+      enum: [nothing_published, newer_data, older_data, needs_accepting, not_for_server]
+      description: 'nothing_published: the channel offers no build at all. newer_data: a newer build kept the data, and this one cannot open it. older_data: the data is too old for this build to bring along. needs_accepting: an administrator has to accept something first. not_for_server: its builds are for another server.'
+    ChannelWait:
+      type: object
+      description: 'A chosen channel the module has not moved to yet. The choice stays, and the module moves by itself once it can. With needs_accepting, that is when an administrator agrees to what the build asks for (agreeToUpdate), or installs that version accepting its risks (installFromStore).'
+      required: [channel, why, words]
+      properties:
+        channel: { $ref: '#/components/schemas/ModuleChannel' }
+        version: { type: string, description: 'The build that could not be installed.' }
+        why: { $ref: '#/components/schemas/ChannelWaitReason' }
+        words: { type: string, description: 'Why, in a sentence to show.' }
+    FollowedChannel:
+      type: object
+      required: [id, name, version, shown, follows, newest]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        version: { type: string }
+        shown: { type: string, description: 'The version as people read it.' }
+        channel: { $ref: '#/components/schemas/ModuleChannel' }
+        follows: { $ref: '#/components/schemas/ModuleChannel' }
+        newest: { type: array, items: { $ref: '#/components/schemas/ChannelNewest' }, description: 'All five channels, always in the same order.' }
+        waiting: { $ref: '#/components/schemas/ChannelWait' }
+    ModuleChannels:
+      type: object
+      required: [default, modules]
+      properties:
+        default: { $ref: '#/components/schemas/ModuleChannel' }
+        modules: { type: array, items: { $ref: '#/components/schemas/FollowedChannel' }, description: 'Each installed module. Its channel is left out when it follows the default.' }
+    ModuleChannelsChanged:
+      type: object
+      required: [channels]
+      properties:
+        channels: { $ref: '#/components/schemas/ModuleChannels' }
+        task: { $ref: '#/components/schemas/Task' }
+    DefaultModuleChannel:
+      type: object
+      additionalProperties: false
+      required: [default]
+      properties:
+        default: { $ref: '#/components/schemas/ModuleChannel' }
+    ModuleChannelChoice:
+      type: object
+      additionalProperties: false
+      properties:
+        channel: { $ref: '#/components/schemas/ModuleChannel' }
     ModuleStoreAddress:
       type: object
       additionalProperties: false

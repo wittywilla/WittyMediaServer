@@ -22664,7 +22664,7 @@
           }
         }
       },
-      "StreamingMode": {
+      "StreamingChoiceMode": {
         "type": "string",
         "description": "auto: the server decides. original: no change of your own. limits: the limits given.",
         "enum": [
@@ -22681,7 +22681,7 @@
         ],
         "properties": {
           "mode": {
-            "$ref": "#/components/schemas/StreamingMode"
+            "$ref": "#/components/schemas/StreamingChoiceMode"
           },
           "maxHeight": {
             "type": "integer",
@@ -24908,7 +24908,7 @@
             "description": "What the connection carried in the app's own test."
           },
           "streaming": {
-            "$ref": "#/components/schemas/DeviceStreaming"
+            "$ref": "#/components/schemas/StreamingMode"
           },
           "quality": {
             "type": "string",
@@ -24925,7 +24925,7 @@
           }
         }
       },
-      "DeviceStreaming": {
+      "StreamingMode": {
         "type": "string",
         "description": "standard is one stream, made as good as the settings allow. robust offers a ladder of steady rates chosen from measuredKbps, in short pieces, for a poor connection. Left out, the server's setting decides for viewers away from home.",
         "enum": [

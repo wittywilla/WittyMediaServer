@@ -2902,10 +2902,10 @@ export interface ExtraTimeRequest {
 }
 
 /** auto: the server decides. original: no change of your own. limits: the limits given. */
-export type StreamingMode = 'auto' | 'original' | 'limits' | (string & {})
+export type StreamingChoiceMode = 'auto' | 'original' | 'limits' | (string & {})
 
 export interface StreamingChoice {
-  mode: StreamingMode
+  mode: StreamingChoiceMode
   /** The most lines of picture. */
   maxHeight?: number
   /** Picture and sound together, kbit/s. */
@@ -3593,7 +3593,7 @@ export interface PlaybackRequest {
   collection?: string
   /** What the connection carried in the app's own test. */
   measuredKbps?: number
-  streaming?: DeviceStreaming
+  streaming?: StreamingMode
   /** The viewer's choice of size and rate: auto (or left out) goes by the saved default, original asks for no limits of the viewer's own, and h720-b4000 means at most 720 lines and 4000 kbit/s. The limits the owner set still apply. */
   quality?: string
   /** Show one eye of a 3D picture, for a screen that is not 3D. */
@@ -3603,7 +3603,7 @@ export interface PlaybackRequest {
 }
 
 /** standard is one stream, made as good as the settings allow. robust offers a ladder of steady rates chosen from measuredKbps, in short pieces, for a poor connection. Left out, the server's setting decides for viewers away from home. */
-export type DeviceStreaming = 'standard' | 'robust' | (string & {})
+export type StreamingMode = 'standard' | 'robust' | (string & {})
 
 /** What the device can play. Only what is listed here is ever sent to it. Names are FFmpeg's, in lower case. What a decoder can do and what the screen can show are said apart: a stream is fitted to both. */
 export interface PlaybackDevice {

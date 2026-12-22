@@ -69,9 +69,21 @@ html.tv-mode .sdui-shelf.focus-grow { --grow: 1.45; }
 .sdui-control-row.off { opacity: .7; }
 .sdui-control-row .sdui-row-text { flex: 1; min-inline-size: 0; display: grid; }
 .sdui-control { display: inline-flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; justify-content: flex-end; }
+.sdui-control-error { font-size: var(--text-xs); color: var(--danger); max-inline-size: 16rem; text-align: end; }
 .sdui-control-why { font-size: var(--text-xs); max-inline-size: 16rem; text-align: end; }
 .sdui-slider { inline-size: 10rem; accent-color: var(--accent); }
+.sdui-tick { inline-size: var(--sp-5); block-size: var(--sp-5); accent-color: var(--accent); }
+.sdui-colour { inline-size: var(--sp-8); block-size: var(--sp-6); padding: 0; border: 1px solid var(--border); border-radius: var(--r-sm); background: none; }
 .sdui-form { display: grid; gap: var(--sp-4); max-inline-size: 45rem; }
 .sdui-form-title { margin: 0; font-size: var(--text-xl); }
 .sdui-form-actions { display: flex; gap: var(--sp-3); justify-content: flex-end; }
 @media (max-width: 599px) { .sdui-form-actions { position: sticky; inset-block-end: 0; padding-block: var(--sp-3); background: var(--bg); } }
+
+/* A track list's tick boxes: one above them all, and one before each row. */
+.tl-all { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); }
+.track-list li.ticks { display: flex; align-items: center; gap: var(--sp-3); }
+.track-list li.ticks > button { flex: 1; min-inline-size: 0; }
+.tl-note { margin-inline-start: var(--sp-3); font-size: var(--text-xs); }
+.sdui-ask { display: grid; gap: var(--sp-3); }
+.sdui-problem { display: grid; gap: var(--sp-1); margin-block-end: var(--sp-4); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: color-mix(in srgb, var(--danger) 14%, transparent); }
+.sdui-problem p { margin: 0; }

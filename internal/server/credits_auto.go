@@ -172,7 +172,7 @@ func (s *Server) releaseIntroJob() {
 
 // showEpisodeIDs are a show's episodes that are files here.
 func (s *Server) showEpisodeIDs(ctx context.Context, showID int64) ([]int64, error) {
-	items, _, err := s.Store.Items(ctx, library.ItemQuery{ShowID: showID, NoTotal: true, Brief: true, Limit: 5000})
+	items, _, err := s.Store.Items(ctx, library.ItemQuery{ShowID: showID, NoTotal: true, Limit: 5000})
 	if err != nil {
 		return nil, err
 	}

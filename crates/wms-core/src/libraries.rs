@@ -241,14 +241,17 @@ impl Core {
     /// Takes a library off the server. Its files stay.
     pub async fn delete_library(&self, id: i64) -> Result<(), Error> {
         let write = self.inner.db.write(move |tx| {
-            if tx.execute("DELETE FROM libraries WHERE id = ?1", [id])? == 0 {
-                return Err(Error::NotFound);
-            }
+            let sql = "DELETE FROM libraries WHERE id = ?1 RETURNING kind";
+            let kind: Option<String> = tx.query_row(sql, [id], |r| r.get(0)).optional()?;
+            let kind = kind.ok_or(Error::NotFound)?;
             tx.execute("DELETE FROM saved_views WHERE library_id = ?1", [id])?;
-            Ok(())
+            Ok::<_, Error>(kind)
         });
-        write.await?;
+        let kind = write.await?;
         self.tell(Change::Libraries(id));
+        if let Some(kind) = LibraryKind::from_word(&kind) {
+            self.happened(crate::Happened::LibraryRemoved { id, kind });
+        }
         Ok(())
     }
 }

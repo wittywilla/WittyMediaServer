@@ -133,7 +133,7 @@ func (s *Server) nextSongToSeparate(ctx context.Context) *library.Item {
 			continue
 		}
 		for off := 0; off < 200_000; off += 200 {
-			items, _, err := s.Store.Items(ctx, library.ItemQuery{LibraryID: lib.ID, Kind: "audio", Sort: "added", Limit: 200, Offset: off, NoTotal: true, Brief: true})
+			items, _, err := s.Store.Items(ctx, library.ItemQuery{LibraryID: lib.ID, Kind: "audio", Sort: "added", Limit: 200, Offset: off, NoTotal: true})
 			if err != nil || len(items) == 0 {
 				break
 			}

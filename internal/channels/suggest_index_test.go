@@ -38,8 +38,7 @@ func TestTitleIndexMatchesSQL(t *testing.T) {
 		{MaxAge: &age, AllowUnrated: true},
 		{MaxAge: &young, AllowUnrated: true, Genres: []string{"Animation", "Children"}},
 		{Kinds: []string{"movies"}},
-		{Kinds: []string{"discs"}},
-		{Kinds: []string{"episodes", "discs"}},
+		{Kinds: []string{"episodes", "movies"}},
 		{Shows: []int64{1, 2, 3}},
 		{Collections: []int64{col}}, // commercials too, when the owner put them there
 		{Networks: []string{"Network 7"}, Genres: []string{"Drama", "Crime"}, YearFrom: 1980, YearTo: 1989},

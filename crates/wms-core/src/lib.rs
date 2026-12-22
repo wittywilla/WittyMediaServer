@@ -8,6 +8,7 @@ mod arrangements;
 mod episodes;
 mod events;
 mod guessing;
+mod happened;
 mod libraries;
 mod limits;
 mod looks;
@@ -34,6 +35,7 @@ pub use accounts::{Account, COLOURS, Role, SHAPES};
 pub use arrangements::{ArrangedFor, FORM_FACTORS, may_arrange};
 pub use episodes::EpisodeLayout;
 pub use events::{Change, Events};
+pub use happened::Happened;
 pub use libraries::{Library, LibraryDraft, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
 pub use looks::{Choice, Chosen, Logo, MOST_LOGO, MOST_THEME};
@@ -146,6 +148,7 @@ struct Inner {
     server_id: String,
     /// Whether automatic update checks are on; kept by the settings.
     update_check: AtomicBool,
+    listeners: happened::Listeners,
 }
 
 impl Core {
@@ -173,6 +176,7 @@ impl Core {
                 setup_code: setup::code()?,
                 server_id,
                 update_check: AtomicBool::new(update_check),
+                listeners: happened::Listeners::default(),
             }),
         })
     }

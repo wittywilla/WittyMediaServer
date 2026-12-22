@@ -1306,6 +1306,124 @@ export interface ModuleChange {
   grants: string[]
 }
 
+/** page takes the screen; dialog opens over what the person was doing, and gives its result when it closes. */
+export type ViewDisplay = 'page' | 'dialog' | (string & {})
+
+/** What a dialog gives when it closes. folders is {"folders": [whole paths on the server]}: the library form's Browse folders opens it. */
+export type ViewGives = 'folders' | (string & {})
+
+/** A frame feature the view asks for, for the frame's allow attribute. */
+export type ViewFeature = 'fullscreen' | 'pointer-lock' | 'gamepad' | 'autoplay' | 'clipboard-write' | (string & {})
+
+export interface View {
+  /** Its name in the manifest. The frame's src is /modules/{module}/views/{name}/. */
+  name: string
+  title?: string
+  display: ViewDisplay
+  gives?: ViewGives
+  /** The SDUI page to show where the app can't run web views. Left out means the view is missing there. */
+  fallback?: string
+  features: ViewFeature[]
+}
+
+/** From extends.players: Play of an item of one of these kinds opens the view with params {item}. */
+export interface ViewPlayer {
+  view: string
+  mediaKinds: string[]
+  /** The operation the app's own player plays the item from, so playback goes on when the view closes. Left out, playback ends with the view. */
+  stream?: string
+}
+
+/** From extends.readers: opening a book of one of these formats opens the view. */
+export interface ViewReader {
+  view: string
+  /** In lower case, such as epub, pdf or cbz. */
+  formats: string[]
+}
+
+/** One of the module's routes, for a view's call, socket and media: the app calls /modules/{module} followed by path, with the parameters filled in. */
+export interface ViewOperation {
+  /** The operationId a view names. */
+  id: string
+  /** GET, POST, PUT, PATCH or DELETE. */
+  method: string
+  /** The route, with its parameters in braces, such as /rooms/{id}. */
+  path: string
+  /** Whether the body is bytes (application/octet-stream) rather than JSON. */
+  bytesBody: boolean
+  /** Whether it is a socket route (x-witty-socket). */
+  socket: boolean
+}
+
+export interface ModuleViews {
+  /** The module's id. */
+  module: string
+  name: string
+  /** The bridge version its views speak, for hello. */
+  api: string
+  views: View[]
+  players: ViewPlayer[]
+  readers: ViewReader[]
+  /** The routes this account may call. Administrators' routes are left out for anyone else. */
+  operations: ViewOperation[]
+}
+
+export interface ViewList {
+  modules: ModuleViews[]
+}
+
+/** files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. */
+export type ViewSignKind = 'files' | 'socket' | 'media' | 'image' | (string & {})
+
+/** The poster or cover, the wide backdrop, the logo, a small thumbnail, or motion: a live photo's clip, for a muted video. */
+export type ViewPicture = 'poster' | 'backdrop' | 'logo' | 'thumbnail' | 'motion' | (string & {})
+
+export interface ViewSignRequest {
+  kind: ViewSignKind
+  /** socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. */
+  path?: string
+  /** image: the item. */
+  item?: string
+  picture?: ViewPicture
+  /** image: the width wanted, in pixels; never wider than the picture kept. Ignored for motion. */
+  width?: number
+}
+
+export interface SignedAddress {
+  /** Relative to the server's own address. The app makes it whole (ws: or wss: for a socket) before it gives it to the view. Whoever has it can use it, so don't log or share it. */
+  url: string
+  /** When it stops working: a socket address 60 seconds away and good for one connection (a second upgrade is refused; an open socket stays open); a files, media or image address at most an hour away. */
+  expiresAt: string
+}
+
+export interface StorageKeys {
+  keys: string[]
+  /** What they take, every key and value counted, of the 1 MiB allowed. */
+  bytes: number
+}
+
+export interface StorageValue {
+  /** The value written out as JSON, any JSON at all. At most 64 KiB. */
+  json: string
+}
+
+/** person is the person's own settings (x-witty-scope person in the module's settings.json); server is everyone's. */
+export type ModuleSettingsScope = 'person' | 'server' | (string & {})
+
+export interface ModuleSettings {
+  /** The settings form for this scope, from the module's settings.json and settingsPages, for the app to draw. */
+  page: Record<string, unknown>
+  /** Every setting of this scope by key, defaults included. Secrets are left out. */
+  values: Record<string, unknown>
+  /** The keys that are set, rather than their defaults (secrets included). */
+  set: string[]
+}
+
+export interface ModuleSettingsChange {
+  /** The settings to change, by key, at most 64 KiB written out. null puts the default back. */
+  values: Record<string, unknown>
+}
+
 export interface PlaybackRequest {
   device: PlaybackDevice
   /** Where to start. Left out, where this account got to. */
@@ -1534,13 +1652,14 @@ export interface ServerInfo {
   setupRequired: boolean
 }
 
-/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. */
-export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | (string & {})
+/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. module is a module installed, removed, turned on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view hears its person's own as on('settings')). */
+export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | 'module' | 'moduleSettings' | (string & {})
 
 export interface ServerEvent {
   kind: EventKind
   id?: string
   task?: Task
+  scope?: ModuleSettingsScope
 }
 
 export interface NamePart {
@@ -2008,6 +2127,14 @@ export const LIMITS = {
   ModuleChange: {
     grants: { maxItems: 64 },
   },
+  ViewSignRequest: {
+    path: { minLength: 1, maxLength: 2048 },
+    item: { minLength: 1, maxLength: 200 },
+    width: { minimum: 1, maximum: 4096 },
+  },
+  StorageValue: {
+    json: { minLength: 1, maxLength: 65536 },
+  },
   PlaybackRequest: {
     positionMs: { minimum: 0 },
     maxBitrateKbps: { minimum: 64 },
@@ -2288,6 +2415,16 @@ export interface PreviewLookQuery {
   formFactor?: FormFactor
   width?: number
   height?: number
+}
+
+/** What `getModuleSettings` can be asked. */
+export interface GetModuleSettingsQuery {
+  scope: ModuleSettingsScope
+}
+
+/** What `saveModuleSettings` can be asked. */
+export interface SaveModuleSettingsQuery {
+  scope: ModuleSettingsScope
 }
 
 /** What `getPagePersonal` can be asked. */
@@ -2832,6 +2969,62 @@ export const listModules = (http: Http, options?: Options): Promise<ModuleList> 
 
 /** Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to. */
 export const setModule = (http: Http, moduleId: string, body: ModuleChange, options?: Options): Promise<Module> => http.json('PUT', `/modules/${segment(moduleId)}`, body, options)
+
+/**
+ * The views of every module that is on, which of them open items and books, and the routes a view may call.
+ *
+ * Not built yet.
+ */
+export const listViews = (http: Http, options?: Options): Promise<ViewList> => http.json('GET', '/views', undefined, options)
+
+/**
+ * A short-lived signed address a view's frame can use without a session: its socket, media and image.
+ *
+ * Not built yet.
+ */
+export const signViewAddress = (http: Http, moduleId: string, viewName: string, body: ViewSignRequest, options?: Options): Promise<SignedAddress> => http.json('POST', `/modules/${segment(moduleId)}/views/${segment(viewName)}/sign`, body, options)
+
+/**
+ * The keys this person keeps for a module (a view's witty.storage.keys), and how much they take.
+ *
+ * Not built yet.
+ */
+export const listModuleStorage = (http: Http, moduleId: string, options?: Options): Promise<StorageKeys> => http.json('GET', `/modules/${segment(moduleId)}/storage`, undefined, options)
+
+/**
+ * One value this person keeps for a module. 404 when there is none.
+ *
+ * Not built yet.
+ */
+export const getModuleStorage = (http: Http, moduleId: string, key: string, options?: Options): Promise<StorageValue> => http.json('GET', `/modules/${segment(moduleId)}/storage/${segment(key)}`, undefined, options)
+
+/**
+ * Keep a value for a module, in place of what was there.
+ *
+ * Not built yet.
+ */
+export const putModuleStorage = (http: Http, moduleId: string, key: string, body: StorageValue, options?: Options): Promise<void> => http.none('PUT', `/modules/${segment(moduleId)}/storage/${segment(key)}`, body, options)
+
+/**
+ * Remove a value. Removing one that isn't there is fine.
+ *
+ * Not built yet.
+ */
+export const removeModuleStorage = (http: Http, moduleId: string, key: string, options?: Options): Promise<void> => http.none('DELETE', `/modules/${segment(moduleId)}/storage/${segment(key)}`, undefined, options)
+
+/**
+ * A module's settings: the person's own (x-witty-scope person) or the server's, with the page to draw them on.
+ *
+ * Not built yet.
+ */
+export const getModuleSettings = (http: Http, moduleId: string, query: GetModuleSettingsQuery, options?: Options): Promise<ModuleSettings> => http.json('GET', `/modules/${segment(moduleId)}/settings${search(query)}`, undefined, options)
+
+/**
+ * Change the settings given, all or none of them. null puts a default back.
+ *
+ * Not built yet.
+ */
+export const saveModuleSettings = (http: Http, moduleId: string, body: ModuleSettingsChange, query: SaveModuleSettingsQuery, options?: Options): Promise<ModuleSettings> => http.json('PUT', `/modules/${segment(moduleId)}/settings${search(query)}`, body, options)
 
 /**
  * Say what this device can play, and get the best way to play the title on it.

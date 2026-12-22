@@ -999,3 +999,21 @@ async fn paths_that_cant_be_looked_into_are_refused_in_words() {
 async fn owner_token(server: &Server) -> witty_client_api::Secret {
     server.token("owner").await
 }
+
+/// An app that starts with HTTP/2 is answered in it, several requests on one connection.
+#[tokio::test]
+async fn http2_is_answered_on_one_connection() {
+    use http_body_util::{BodyExt, Empty};
+    let server = Server::start().await;
+    let http = hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new())
+        .http2_only(true)
+        .build_http::<Empty<bytes::Bytes>>();
+    let uri: http::Uri = format!("http://{}/api/v2/health", server.address).parse().unwrap();
+    let asks = (0..8).map(|_| http.get(uri.clone()));
+    for answer in futures_util::future::join_all(asks).await {
+        let answer = answer.unwrap();
+        assert_eq!(answer.version(), http::Version::HTTP_2);
+        assert_eq!(answer.status(), 200);
+        answer.into_body().collect().await.unwrap();
+    }
+}

@@ -361,7 +361,12 @@ pub fn logging() -> &'static Logging {
     })
 }
 
+/// Every server of one test program shares one logger, and each diag service sets its levels as it starts. A test
+/// that changes the levels and reads them back holds this for writing, so no server starts in the middle of it.
+pub static LOG_LEVELS: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
+
 async fn diag(folder: &TempDir, db: wms_db::Db) -> wms_diag::service::Diag {
+    let _starting = LOG_LEVELS.read().await;
     let log = logging();
     let setup = wms_diag::service::Setup {
         logger: log.logger.clone(),

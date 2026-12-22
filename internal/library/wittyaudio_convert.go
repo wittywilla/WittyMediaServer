@@ -112,7 +112,7 @@ func (s *Scanner) gatherSongs(ctx context.Context, libs []int64, o ConvertOption
 			return err
 		}
 		it, err := s.Store.Item(ctx, id)
-		if err != nil || it.IsCDTrack() || isRemoteRef(it.Path) || s.Store.libraryReadOnly(ctx, it.LibraryID) {
+		if err != nil || isRemoteRef(it.Path) || s.Store.libraryReadOnly(ctx, it.LibraryID) {
 			continue
 		}
 		step(it.Title)
@@ -248,7 +248,7 @@ func (s *Scanner) spreadSongs(ctx context.Context, libs []int64, o ConvertOption
 			return err
 		}
 		it, err := s.Store.Item(ctx, id)
-		if err != nil || it.IsCDTrack() || isRemoteRef(it.Path) || s.Store.libraryReadOnly(ctx, it.LibraryID) {
+		if err != nil || isRemoteRef(it.Path) || s.Store.libraryReadOnly(ctx, it.LibraryID) {
 			continue
 		}
 		step(it.Title)
@@ -352,7 +352,7 @@ func (s *Store) countSongs(ctx context.Context, libs []int64, c *ConvertCounts) 
 			break
 		}
 		it, err := s.Item(ctx, id)
-		if err != nil || it.IsCDTrack() || isRemoteRef(it.Path) {
+		if err != nil || isRemoteRef(it.Path) {
 			continue
 		}
 		c.Songs++

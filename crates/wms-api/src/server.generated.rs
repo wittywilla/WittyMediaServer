@@ -843,6 +843,63 @@ pub static OPERATIONS: &[Operation] = &[
         planned: false,
         max_body: None,
     },
+    Operation { id: "listViews", method: "GET", path: "/views", auth: Auth::User, planned: true, max_body: None },
+    Operation {
+        id: "signViewAddress",
+        method: "POST",
+        path: "/modules/{moduleId}/views/{viewName}/sign",
+        auth: Auth::User,
+        planned: true,
+        max_body: None,
+    },
+    Operation {
+        id: "listModuleStorage",
+        method: "GET",
+        path: "/modules/{moduleId}/storage",
+        auth: Auth::User,
+        planned: true,
+        max_body: None,
+    },
+    Operation {
+        id: "getModuleStorage",
+        method: "GET",
+        path: "/modules/{moduleId}/storage/{key}",
+        auth: Auth::User,
+        planned: true,
+        max_body: None,
+    },
+    Operation {
+        id: "putModuleStorage",
+        method: "PUT",
+        path: "/modules/{moduleId}/storage/{key}",
+        auth: Auth::User,
+        planned: true,
+        max_body: Some(70000),
+    },
+    Operation {
+        id: "removeModuleStorage",
+        method: "DELETE",
+        path: "/modules/{moduleId}/storage/{key}",
+        auth: Auth::User,
+        planned: true,
+        max_body: None,
+    },
+    Operation {
+        id: "getModuleSettings",
+        method: "GET",
+        path: "/modules/{moduleId}/settings",
+        auth: Auth::User,
+        planned: true,
+        max_body: None,
+    },
+    Operation {
+        id: "saveModuleSettings",
+        method: "PUT",
+        path: "/modules/{moduleId}/settings",
+        auth: Auth::User,
+        planned: true,
+        max_body: Some(131072),
+    },
     Operation {
         id: "startPlayback",
         method: "POST",
@@ -857,30 +914,6 @@ pub static OPERATIONS: &[Operation] = &[
         path: "/playbacks/{playbackId}",
         auth: Auth::User,
         planned: true,
-        max_body: None,
-    },
-    Operation {
-        id: "getPlayerSettings",
-        method: "GET",
-        path: "/me/player-settings",
-        auth: Auth::User,
-        planned: false,
-        max_body: None,
-    },
-    Operation {
-        id: "setPlayerSettings",
-        method: "PUT",
-        path: "/me/player-settings",
-        auth: Auth::User,
-        planned: false,
-        max_body: None,
-    },
-    Operation {
-        id: "resetPlayerSettings",
-        method: "DELETE",
-        path: "/me/player-settings",
-        auth: Auth::User,
-        planned: false,
         max_body: None,
     },
     Operation {
@@ -1010,30 +1043,6 @@ pub static OPERATIONS: &[Operation] = &[
         planned: false,
         max_body: None,
     },
-    Operation {
-        id: "getShowEpisodeLayout",
-        method: "GET",
-        path: "/shows/{showId}/episode-layout",
-        auth: Auth::Admin,
-        planned: false,
-        max_body: None,
-    },
-    Operation {
-        id: "setShowEpisodeLayout",
-        method: "PUT",
-        path: "/shows/{showId}/episode-layout",
-        auth: Auth::Admin,
-        planned: false,
-        max_body: None,
-    },
-    Operation {
-        id: "resetShowEpisodeLayout",
-        method: "DELETE",
-        path: "/shows/{showId}/episode-layout",
-        auth: Auth::Admin,
-        planned: false,
-        max_body: None,
-    },
     Operation { id: "listTasks", method: "GET", path: "/tasks", auth: Auth::Admin, planned: false, max_body: None },
     Operation { id: "startTask", method: "POST", path: "/tasks", auth: Auth::Admin, planned: false, max_body: None },
     Operation {
@@ -1082,24 +1091,6 @@ pub static OPERATIONS: &[Operation] = &[
         method: "GET",
         path: "/update/installer",
         auth: Auth::Admin,
-        planned: false,
-        max_body: None,
-    },
-    Operation { id: "listSavedViews", method: "GET", path: "/views", auth: Auth::User, planned: false, max_body: None },
-    Operation { id: "saveView", method: "POST", path: "/views", auth: Auth::User, planned: false, max_body: None },
-    Operation {
-        id: "changeSavedView",
-        method: "PATCH",
-        path: "/views/{viewId}",
-        auth: Auth::User,
-        planned: false,
-        max_body: None,
-    },
-    Operation {
-        id: "deleteSavedView",
-        method: "DELETE",
-        path: "/views/{viewId}",
-        auth: Auth::User,
         planned: false,
         max_body: None,
     },
@@ -1546,6 +1537,83 @@ pub trait ModulesApi: Host {
         module_id: String,
         body: ModuleChange,
     ) -> impl Future<Output = Outcome<Module>> + Send;
+    /// The views of every module that is on, which of them open items and books, and the routes a view may call.
+    fn list_views(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<ViewList>> + Send {
+        let _ = (ctx,);
+        async { Err(rt::Problem::planned("listViews")) }
+    }
+    /// A short-lived signed address a view's frame can use without a session: its socket, media and image.
+    fn sign_view_address(
+        &self,
+        ctx: Self::Ctx,
+        module_id: String,
+        view_name: String,
+        body: ViewSignRequest,
+    ) -> impl Future<Output = Outcome<SignedAddress>> + Send {
+        let _ = (ctx, module_id, view_name, body);
+        async { Err(rt::Problem::planned("signViewAddress")) }
+    }
+    /// The keys this person keeps for a module (a view's witty.storage.keys), and how much they take.
+    fn list_module_storage(
+        &self,
+        ctx: Self::Ctx,
+        module_id: String,
+    ) -> impl Future<Output = Outcome<StorageKeys>> + Send {
+        let _ = (ctx, module_id);
+        async { Err(rt::Problem::planned("listModuleStorage")) }
+    }
+    /// One value this person keeps for a module. 404 when there is none.
+    fn get_module_storage(
+        &self,
+        ctx: Self::Ctx,
+        module_id: String,
+        key: String,
+    ) -> impl Future<Output = Outcome<StorageValue>> + Send {
+        let _ = (ctx, module_id, key);
+        async { Err(rt::Problem::planned("getModuleStorage")) }
+    }
+    /// Keep a value for a module, in place of what was there.
+    fn put_module_storage(
+        &self,
+        ctx: Self::Ctx,
+        module_id: String,
+        key: String,
+        body: StorageValue,
+    ) -> impl Future<Output = Outcome<()>> + Send {
+        let _ = (ctx, module_id, key, body);
+        async { Err(rt::Problem::planned("putModuleStorage")) }
+    }
+    /// Remove a value. Removing one that isn't there is fine.
+    fn remove_module_storage(
+        &self,
+        ctx: Self::Ctx,
+        module_id: String,
+        key: String,
+    ) -> impl Future<Output = Outcome<()>> + Send {
+        let _ = (ctx, module_id, key);
+        async { Err(rt::Problem::planned("removeModuleStorage")) }
+    }
+    /// A module's settings: the person's own (x-witty-scope person) or the server's, with the page to draw them on.
+    fn get_module_settings(
+        &self,
+        ctx: Self::Ctx,
+        module_id: String,
+        query: GetModuleSettingsQuery,
+    ) -> impl Future<Output = Outcome<ModuleSettings>> + Send {
+        let _ = (ctx, module_id, query);
+        async { Err(rt::Problem::planned("getModuleSettings")) }
+    }
+    /// Change the settings given, all or none of them. null puts a default back.
+    fn save_module_settings(
+        &self,
+        ctx: Self::Ctx,
+        module_id: String,
+        query: SaveModuleSettingsQuery,
+        body: ModuleSettingsChange,
+    ) -> impl Future<Output = Outcome<ModuleSettings>> + Send {
+        let _ = (ctx, module_id, query, body);
+        async { Err(rt::Problem::planned("saveModuleSettings")) }
+    }
 }
 
 /// The `playback` operations.
@@ -1565,20 +1633,6 @@ pub trait PlaybackApi: Host {
         let _ = (ctx, playback_id);
         async { Err(rt::Problem::planned("stopPlayback")) }
     }
-}
-
-/// The `player` operations.
-pub trait PlayerApi: Host {
-    /// This account's player and music settings, as WittyScreens' Settings, with the default for what is not changed.
-    fn get_player_settings(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Response>> + Send;
-    /// Replace this account's player and music settings, checked with the witty-screens crate. A guest keeps none.
-    fn set_player_settings(
-        &self,
-        ctx: Self::Ctx,
-        body: PlayerSettingsInput,
-    ) -> impl Future<Output = Outcome<()>> + Send;
-    /// Put this account's player and music settings back to the defaults. Sends the event me.
-    fn reset_player_settings(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<()>> + Send;
 }
 
 /// The `screens` operations.
@@ -1690,25 +1744,6 @@ pub trait SettingsApi: Host {
     fn change_settings(&self, ctx: Self::Ctx, body: SettingsChange) -> impl Future<Output = Outcome<Settings>> + Send;
 }
 
-/// The `shows` operations.
-pub trait ShowsApi: Host {
-    /// How one show's episodes are listed, and the server's usual way.
-    fn get_show_episode_layout(
-        &self,
-        ctx: Self::Ctx,
-        show_id: String,
-    ) -> impl Future<Output = Outcome<ShowEpisodeLayout>> + Send;
-    /// Choose how one show's episodes are listed. A profile's own view of the page still comes first. Sends the event server.
-    fn set_show_episode_layout(
-        &self,
-        ctx: Self::Ctx,
-        show_id: String,
-        body: EpisodeLayoutChoice,
-    ) -> impl Future<Output = Outcome<()>> + Send;
-    /// Leave one show's layout to the server's setting again. Sends the event server.
-    fn reset_show_episode_layout(&self, ctx: Self::Ctx, show_id: String) -> impl Future<Output = Outcome<()>> + Send;
-}
-
 /// The `tasks` operations.
 pub trait TasksApi: Host {
     /// The work the server is doing and has done lately, the newest first.
@@ -1735,23 +1770,6 @@ pub trait UpdateApi: Host {
     fn get_update_installer(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Response>> + Send;
 }
 
-/// The `views` operations.
-pub trait ViewsApi: Host {
-    /// This account's saved views, in its order. Only views of libraries it may open.
-    fn list_saved_views(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<SavedViewList>> + Send;
-    /// Keep a library filter as a view, after the others. An account keeps at most 100; a guest none. Sends the event me.
-    fn save_view(&self, ctx: Self::Ctx, body: SavedViewInput) -> impl Future<Output = Outcome<SavedView>> + Send;
-    /// Rename, re-filter, pin or move one of this account's views. What is left out stays. Sends the event me.
-    fn change_saved_view(
-        &self,
-        ctx: Self::Ctx,
-        view_id: String,
-        body: SavedViewChange,
-    ) -> impl Future<Output = Outcome<SavedView>> + Send;
-    /// Delete one of this account's views. Sends the event me.
-    fn delete_saved_view(&self, ctx: Self::Ctx, view_id: String) -> impl Future<Output = Outcome<()>> + Send;
-}
-
 /// Every operation, checked and routed.
 pub fn router<
     S: AccountsApi
@@ -1765,14 +1783,11 @@ pub fn router<
         + LooksApi
         + ModulesApi
         + PlaybackApi
-        + PlayerApi
         + ScreensApi
         + ServerApi
         + SettingsApi
-        + ShowsApi
         + TasksApi
-        + UpdateApi
-        + ViewsApi,
+        + UpdateApi,
 >(
     host: S,
 ) -> Router {
@@ -2633,6 +2648,75 @@ pub fn router<
             }))
         }),
         rt::on(&OPERATIONS[113], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.list_views(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[114], &host, |host, ctx, call| {
+            let module_id = call.path("moduleId")?;
+            let view_name = call.path("viewName")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.sign_view_address(ctx, module_id, view_name, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[115], &host, |host, ctx, call| {
+            let module_id = call.path("moduleId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.list_module_storage(ctx, module_id).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[116], &host, |host, ctx, call| {
+            let module_id = call.path("moduleId")?;
+            let key = call.path("key")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_module_storage(ctx, module_id, key).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[117], &host, |host, ctx, call| {
+            let module_id = call.path("moduleId")?;
+            let key = call.path("key")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.put_module_storage(ctx, module_id, key, body).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[118], &host, |host, ctx, call| {
+            let module_id = call.path("moduleId")?;
+            let key = call.path("key")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.remove_module_storage(ctx, module_id, key).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[119], &host, |host, ctx, call| {
+            let module_id = call.path("moduleId")?;
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_module_settings(ctx, module_id, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[120], &host, |host, ctx, call| {
+            let module_id = call.path("moduleId")?;
+            let query = call.query()?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.save_module_settings(ctx, module_id, query, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[121], &host, |host, ctx, call| {
             let item_id = call.path("itemId")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -2640,7 +2724,7 @@ pub fn router<
                 Ok(rt::json(201, reply))
             }))
         }),
-        rt::on(&OPERATIONS[114], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[122], &host, |host, ctx, call| {
             let playback_id = call.path("playbackId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -2648,28 +2732,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[115], &host, |host, ctx, call| {
-            drop(call);
-            Ok(Box::pin(async move {
-                let reply = host.get_player_settings(ctx).await?;
-                Ok(rt::raw(reply))
-            }))
-        }),
-        rt::on(&OPERATIONS[116], &host, |host, ctx, call| {
-            Ok(Box::pin(async move {
-                let body = call.body().await?;
-                let reply = host.set_player_settings(ctx, body).await?;
-                Ok(rt::empty(reply))
-            }))
-        }),
-        rt::on(&OPERATIONS[117], &host, |host, ctx, call| {
-            drop(call);
-            Ok(Box::pin(async move {
-                let reply = host.reset_player_settings(ctx).await?;
-                Ok(rt::empty(reply))
-            }))
-        }),
-        rt::on(&OPERATIONS[118], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[123], &host, |host, ctx, call| {
             let screen_id = call.path("screenId")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -2677,14 +2740,14 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[119], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[124], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.render_menu(ctx, body).await?;
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[120], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[125], &host, |host, ctx, call| {
             let screen_id = call.path("screenId")?;
             let query = call.query()?;
             drop(call);
@@ -2693,7 +2756,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[121], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[126], &host, |host, ctx, call| {
             let screen_id = call.path("screenId")?;
             let query = call.query()?;
             Ok(Box::pin(async move {
@@ -2702,7 +2765,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[122], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[127], &host, |host, ctx, call| {
             let screen_id = call.path("screenId")?;
             let query = call.query()?;
             drop(call);
@@ -2711,7 +2774,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[123], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[128], &host, |host, ctx, call| {
             let query = call.query()?;
             drop(call);
             Ok(Box::pin(async move {
@@ -2719,7 +2782,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[124], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[129], &host, |host, ctx, call| {
             let query = call.query()?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -2727,7 +2790,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[125], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[130], &host, |host, ctx, call| {
             let query = call.query()?;
             drop(call);
             Ok(Box::pin(async move {
@@ -2735,7 +2798,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[126], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[131], &host, |host, ctx, call| {
             let screen_id = call.path("screenId")?;
             let section_id = call.path("sectionId")?;
             let query = call.query()?;
@@ -2745,7 +2808,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[127], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[132], &host, |host, ctx, call| {
             let query = call.query()?;
             drop(call);
             Ok(Box::pin(async move {
@@ -2753,7 +2816,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[128], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[133], &host, |host, ctx, call| {
             let summary_id = call.path("summaryId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -2761,7 +2824,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[129], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[134], &host, |host, ctx, call| {
             let picture_id = call.path("pictureId")?;
             let query = call.query()?;
             drop(call);
@@ -2770,7 +2833,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[130], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[135], &host, |host, ctx, call| {
             let op = call.path("op")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -2778,108 +2841,84 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[131], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[136], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_health(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[132], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[137], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_server(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[133], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[138], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_contract(ctx).await?;
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[134], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[139], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.stream_events(ctx).await?;
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[135], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[140], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_network(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[136], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[141], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.change_port(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[137], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[142], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.restart_server(ctx).await?;
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[138], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[143], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_settings(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[139], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[144], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.change_settings(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[140], &host, |host, ctx, call| {
-            let show_id = call.path("showId")?;
-            drop(call);
-            Ok(Box::pin(async move {
-                let reply = host.get_show_episode_layout(ctx, show_id).await?;
-                Ok(rt::json(200, reply))
-            }))
-        }),
-        rt::on(&OPERATIONS[141], &host, |host, ctx, call| {
-            let show_id = call.path("showId")?;
-            Ok(Box::pin(async move {
-                let body = call.body().await?;
-                let reply = host.set_show_episode_layout(ctx, show_id, body).await?;
-                Ok(rt::empty(reply))
-            }))
-        }),
-        rt::on(&OPERATIONS[142], &host, |host, ctx, call| {
-            let show_id = call.path("showId")?;
-            drop(call);
-            Ok(Box::pin(async move {
-                let reply = host.reset_show_episode_layout(ctx, show_id).await?;
-                Ok(rt::empty(reply))
-            }))
-        }),
-        rt::on(&OPERATIONS[143], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[145], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.list_tasks(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[144], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[146], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.start_task(ctx, body).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[145], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[147], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -2887,7 +2926,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[146], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[148], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -2895,69 +2934,39 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[147], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[149], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[148], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[150], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.check_for_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[149], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[151], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.apply_update(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[150], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[152], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.fetch_update_installer(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[151], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[153], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update_installer(ctx).await?;
                 Ok(rt::raw(reply))
-            }))
-        }),
-        rt::on(&OPERATIONS[152], &host, |host, ctx, call| {
-            drop(call);
-            Ok(Box::pin(async move {
-                let reply = host.list_saved_views(ctx).await?;
-                Ok(rt::json(200, reply))
-            }))
-        }),
-        rt::on(&OPERATIONS[153], &host, |host, ctx, call| {
-            Ok(Box::pin(async move {
-                let body = call.body().await?;
-                let reply = host.save_view(ctx, body).await?;
-                Ok(rt::json(201, reply))
-            }))
-        }),
-        rt::on(&OPERATIONS[154], &host, |host, ctx, call| {
-            let view_id = call.path("viewId")?;
-            Ok(Box::pin(async move {
-                let body = call.body().await?;
-                let reply = host.change_saved_view(ctx, view_id, body).await?;
-                Ok(rt::json(200, reply))
-            }))
-        }),
-        rt::on(&OPERATIONS[155], &host, |host, ctx, call| {
-            let view_id = call.path("viewId")?;
-            drop(call);
-            Ok(Box::pin(async move {
-                let reply = host.delete_saved_view(ctx, view_id).await?;
-                Ok(rt::empty(reply))
             }))
         }),
     ])

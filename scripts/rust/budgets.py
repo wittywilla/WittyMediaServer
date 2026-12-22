@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
-"""Measures the Rust server against its budgets (budgets.json beside this file), and fails when one is broken.
+"""Measures the Rust server against its budgets (budgets.json beside this file).
+
+Idling well costs no feature, so the idle budgets fail the build. The rest are alarms: going over one warns, and the
+pull request that needs more raises the budget with a reason. No feature is dropped, shrunk or put off to fit a number
+(the owner, 2026-12-19).
 
   cargo build --release -p wms-server
   python3 scripts/rust/budgets.py target/release/wittymediaserver
@@ -25,13 +29,22 @@ PASSWORD = "correct-horse-battery"
 
 
 def memory_mb(pid):
-    """The memory the process holds now, with what the system has compressed or swapped out."""
+    """The memory the process holds of its own now, with what the system has swapped out. The program's code and
+    other mapped files aren't counted: they're shared, and the system drops them when memory is short (file_mb)."""
     status = pathlib.Path(f"/proc/{pid}/status")
     if status.exists():
         lines = (l.split() for l in status.read_text().splitlines())
-        return sum(int(l[1]) for l in lines if l and l[0] in ("VmRSS:", "VmSwap:")) / 1024
+        return sum(int(l[1]) for l in lines if l and l[0] in ("RssAnon:", "RssShmem:", "VmSwap:")) / 1024
     report = subprocess.check_output(["footprint", "-f", "bytes", "-p", str(pid)], text=True)
     return int(re.search(r"Footprint: (\d+) B", report)[1]) / 1024 / 1024
+
+
+def file_mb(pid):
+    """The program's code and other mapped files held in memory: shared, and dropped first when memory is short."""
+    status = pathlib.Path(f"/proc/{pid}/status")
+    if not status.exists():
+        return 0.0
+    return sum(int(l.split()[1]) for l in status.read_text().splitlines() if l.startswith("RssFile:")) / 1024
 
 
 def cpu_seconds(pid):
@@ -73,11 +86,14 @@ def call(connection, method, path, body=None, token=None):
     return answer.status, answer.read()
 
 
+# The budgets that fail a build: an idle server uses next to no memory and no processor.
+FAILING = {"idleMB", "idleCpuPercent", "listeningMB", "listeningCpuPercent"}
+
 def main():
     binary = pathlib.Path(sys.argv[1]).resolve()
     budgets = json.loads(pathlib.Path(__file__).with_name("budgets.json").read_text())
-    budgets.pop("areas", None)  # areas.py measures those
-    found = {"binaryMB": binary.stat().st_size / 1e6}
+    size = binary.stat().st_size / 1e6  # measured, never a budget
+    found = {}
     with tempfile.TemporaryDirectory() as folder:
         begin = time.perf_counter()
         server = subprocess.Popen(
@@ -96,6 +112,7 @@ def main():
             token = json.loads(body)["token"]
             time.sleep(7)  # Threads that were only needed for a moment go after five seconds.
             found["idleMB"], before = memory_mb(server.pid), cpu_seconds(server.pid)
+            found["idleFileMB"] = file_mb(server.pid)
             time.sleep(10)
             found["idleCpuPercent"] = (cpu_seconds(server.pid) - before) * 10
 
@@ -145,13 +162,22 @@ def main():
             server.terminate()
             assert server.wait(20) == 0, "the server didn't stop cleanly"
 
-    broken = [name for name, limit in budgets.items() if found[name] > limit]
+    print(f"{'size':7}{'programMB':16}{size:10.2f}  measured, not limited")
+    print(f"{'files':7}{'idleFileMB':16}{found['idleFileMB']:10.2f}  the program's code held while idle: shown, not limited")
+    over = [name for name, limit in budgets.items() if found[name] > limit]
+    broken = [name for name in over if name in FAILING]
     for name, limit in budgets.items():
-        print(f"{'BROKEN' if name in broken else 'ok':7}{name:16}{found[name]:10.2f}  budget {limit}")
+        said = "BROKEN" if name in broken else "OVER" if name in over else "ok"
+        print(f"{said:7}{name:16}{found[name]:10.2f}  budget {limit}")
+        if name in over and name not in broken:
+            print(f"::warning::{name} is {found[name]:.2f}, over its budget of {limit}: raise it in budgets.json, with why")
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(summary, "a", encoding="utf-8") as f:
             f.write("| Budget | Measured | Limit |\n|---|---|---|\n")
-            f.writelines(f"| {'❌ ' if n in broken else ''}{n} | {found[n]:.2f} | {b} |\n" for n, b in budgets.items())
+            mark = lambda n: "❌ " if n in broken else "⚠️ " if n in over else ""
+            f.writelines(f"| {mark(n)}{n} | {found[n]:.2f} | {b} |\n" for n, b in budgets.items())
+            f.write(f"| program size (MB) | {size:.2f} | measured, not limited |\n")
+            f.write(f"| code and files held idle (MB) | {found['idleFileMB']:.2f} | shown, not limited |\n")
     sys.exit(bool(broken))
 
 

@@ -336,7 +336,6 @@ type part struct {
 
 // Refusals for what isn't a plain video file.
 const (
-	reasonDisc    = "Disc images and folders aren't converted: they'd lose their menus. They play as they are, with the server converting while playing if a device needs it."
 	reasonMissing = "This file can't be found right now, so it's left out."
 	reasonOutside = "This file isn't inside the library's folders once links are followed, so it's left alone."
 )
@@ -424,9 +423,6 @@ func (e *Engine) planItem(ctx context.Context, lib *library.Library, it library.
 		return u
 	}
 	if it.Kind != "video" {
-		if library.IsDiscKind(it.Kind) || strings.Contains(it.Kind, "cd") {
-			return refused(it.Path, reasonDisc), nil
-		}
 		return refused(it.Path, i18n.T("This isn't a video file, so it's left as it is.")), nil
 	}
 	if it.Missing {

@@ -5,22 +5,94 @@
 //! program's own migrations, the rows are copied into it, and the rows are then checked: paths, settings that name
 //! programs, and text that holds markup. A trigger, view, virtual table or odd index in the file has nowhere to go.
 
-use std::{collections::BTreeSet, path::Path, sync::OnceLock};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
-use wms_db::rusqlite::{Connection, params};
+use wms_db::{
+    Area,
+    rusqlite::{Connection, params},
+};
 
 use crate::{Error, Folders, create, parts, refused, refused_whole, text, zipsafe::printable};
 
-/// The newest step this program's database knows, found by building an empty one.
-pub(crate) fn current_schema() -> Result<i64, Error> {
-    static STEP: OnceLock<i64> = OnceLock::new();
-    if let Some(step) = STEP.get() {
-        return Ok(*step);
+/// Refuses a database from a newer server, area by area: each area counts its own steps, so each is compared with
+/// what this server has for that area. An area this server doesn't know at all is as much a newer one as a step it
+/// hasn't got. Returns whether anything is older, which is then brought forward.
+pub(crate) fn check_areas(found: &BTreeMap<String, i64>, known: &[Area]) -> Result<bool, Error> {
+    for (name, step) in found {
+        let Some(area) = known.iter().find(|a| a.name == name.as_str()) else {
+            return Err(refused_whole(format!(
+                "its database has {} tables, which this server doesn't know. It was made by a newer version, or by a \
+                 server with something this one lacks. Update this server first",
+                printable(name)
+            )));
+        };
+        if *step > area.steps.len() as i64 {
+            return Err(refused_whole(format!(
+                "its {} tables are from a newer version (step {step}; this server knows {}). Update this server first",
+                printable(name),
+                area.steps.len()
+            )));
+        }
     }
-    let dir = tempfile::tempdir()?;
-    drop(wms_db::Db::open(dir.path())?);
-    let c = Connection::open(dir.path().join(wms_db::FILE))?;
-    Ok(*STEP.get_or_init(|| create::schema_step(&c).unwrap_or(0)))
+    if found.get(wms_db::CORE).copied().unwrap_or(0) < 1 {
+        return Err(refused_whole("it was made before this version's database existed, so it can't be restored here"));
+    }
+    Ok(known.iter().any(|a| found.get(a.name).copied().unwrap_or(0) != a.steps.len() as i64))
+}
+
+/// The tables an area derives from its others, and keeps itself: virtual tables, such as a search index, and the
+/// ordinary tables SQLite keeps inside them. A backup never carries these, so none is copied from a file. They are
+/// filled again by [`rebuild_derived`].
+pub(crate) fn derived_tables(c: &Connection) -> Result<BTreeSet<String>, Error> {
+    let all = names(c, "table", "main")?;
+    let virtual_ones: Vec<String> = {
+        let mut q =
+            c.prepare("SELECT name FROM main.sqlite_master WHERE type = 'table' AND sql LIKE 'CREATE VIRTUAL%'")?;
+        q.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?
+    };
+    Ok(all.into_iter().filter(|t| virtual_ones.iter().any(|v| t == v || t.starts_with(&format!("{v}_")))).collect())
+}
+
+/// Fills the search indexes again, once the rows of a restored database are all in place. An index that keeps its own
+/// copy of the text of another table is rebuilt from that table. An index that keeps none (the library's, which is
+/// made of several tables) is filled by the area that owns it.
+pub(crate) fn rebuild_derived(c: &Connection, areas: &[Area]) -> Result<(), Error> {
+    let virtual_ones: Vec<(String, String)> = {
+        let mut q =
+            c.prepare("SELECT name, sql FROM main.sqlite_master WHERE type = 'table' AND sql LIKE 'CREATE VIRTUAL%'")?;
+        q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?
+    };
+    for (name, sql) in virtual_ones {
+        if external_content(&sql) {
+            c.execute(&format!("INSERT INTO {0}({0}) VALUES ('rebuild')", quote(&name)), [])?;
+        }
+    }
+    for area in areas {
+        if let Some(rebuild) = area.rebuild {
+            rebuild(c)
+                .map_err(|e| Error::Failed(format!("The {} search index couldn't be filled again: {e}", area.name)))?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether an FTS5 table's definition says its text comes from another table: `content='that'`, and not the contentless
+/// `content=''`.
+fn external_content(sql: &str) -> bool {
+    let lower = sql.to_ascii_lowercase();
+    if !lower.contains("fts5") {
+        return false;
+    }
+    let Some(at) = lower.find("content=") else { return false };
+    let value = lower[at + "content=".len()..].trim_start();
+    let delimiter = value.chars().next().filter(|c| matches!(c, '\'' | '"'));
+    match delimiter {
+        Some(q) => value[1..].split(q).next().is_some_and(|name| !name.is_empty()),
+        None => value.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_'),
+    }
 }
 
 fn quote(name: &str) -> String {
@@ -50,8 +122,15 @@ fn columns(c: &Connection, schema: &str, table: &str) -> Result<Vec<String>, Err
     Ok(rows.into_iter().map(|(n, _)| n).collect())
 }
 
-/// Checks the file, then copies its rows into a new database built by this program. Returns the step the file was at.
-pub(crate) fn copy_into_clean(archive: &Path, clean_dir: &Path, said: i64) -> Result<i64, Error> {
+/// Checks the file, then copies its rows into a new database built by this program, area by area at the steps the file
+/// was made at, and brings the new one forward. `said` is what the manifest says each area's step was, and `areas` is
+/// what this server knows. Returns the steps the file was at.
+pub(crate) fn copy_into_clean(
+    archive: &Path,
+    clean_dir: &Path,
+    said: &BTreeMap<String, i64>,
+    areas: &[Area],
+) -> Result<BTreeMap<String, i64>, Error> {
     let broken =
         |e: wms_db::rusqlite::Error| refused(crate::DB_ENTRY, &format!("it's damaged: {}", printable(&e.to_string())));
     let old = create::open_read_only(archive).map_err(|_| refused(crate::DB_ENTRY, "it can't be opened"))?;
@@ -66,18 +145,13 @@ pub(crate) fn copy_into_clean(archive: &Path, clean_dir: &Path, said: i64) -> Re
             "it isn't one of WittyMediaServer's databases, or it was made before 0.10",
         ));
     }
-    let step = create::schema_step(&old).map_err(|_| refused(crate::DB_ENTRY, "it doesn't say which version it is"))?;
-    if step != said {
+    let steps = create::area_steps(&old).map_err(|_| refused(crate::DB_ENTRY, "it doesn't say which version it is"))?;
+    if steps != *said {
         return Err(refused(crate::DB_ENTRY, "its version isn't the one the manifest says"));
     }
-    if step > current_schema()? {
-        return Err(refused_whole("its database is from a newer version. Update this server first"));
-    }
-    if step < 1 {
-        return Err(refused(crate::DB_ENTRY, "it has no steps"));
-    }
-    std::fs::create_dir_all(clean_dir)?;
-    drop(wms_db::Db::open(clean_dir)?);
+    check_areas(&steps, areas)?;
+    // Each area at the step the file has, so that every column the rows have is there to take them.
+    wms_db::build_at(clean_dir, areas, &steps)?;
     let base = Connection::open(clean_dir.join(wms_db::FILE))?;
     let base_triggers = names(&base, "trigger", "main")?;
     if let Some(view) = names(&old, "view", "main")?.first() {
@@ -102,13 +176,20 @@ pub(crate) fn copy_into_clean(archive: &Path, clean_dir: &Path, said: i64) -> Re
     if virtual_tables > 0 {
         return Err(refused(crate::DB_ENTRY, "it has a virtual table, which this server's database never has"));
     }
-    // Rows are read one table at a time, by column name, as values.
+    // Rows are read one table at a time, by column name, as values. What an area derives (a search index and what
+    // SQLite keeps in it) isn't read: it's filled again once everything is in.
     let in_archive: BTreeSet<String> = names(&old, "table", "main")?.into_iter().collect();
     drop(old);
+    let derived = derived_tables(&base)?;
     base.pragma_update(None, "foreign_keys", false)?;
     base.execute("ATTACH DATABASE ?1 AS old", [archive.to_string_lossy()])?;
     for table in names(&base, "table", "main")? {
-        if !in_archive.contains(&table) || parts::never(&table) || table.starts_with("sqlite_") || !safe_ident(&table) {
+        if !in_archive.contains(&table)
+            || parts::never(&table)
+            || table.starts_with("sqlite_")
+            || derived.contains(&table)
+            || !safe_ident(&table)
+        {
             continue;
         }
         let old_cols = columns(&base, "old", &table)?;
@@ -127,8 +208,12 @@ pub(crate) fn copy_into_clean(archive: &Path, clean_dir: &Path, said: i64) -> Re
         })?;
     }
     base.execute_batch("DETACH DATABASE old")?;
+    drop(base);
+    // The steps made since the file was written now run over its rows.
+    wms_db::bring_up(clean_dir, areas)?;
+    let base = Connection::open(clean_dir.join(wms_db::FILE))?;
     remove_orphans(&base)?;
-    Ok(step)
+    Ok(steps)
 }
 
 /// Removes rows whose parent is gone, and refuses if any are left that can't be.
@@ -331,6 +416,14 @@ pub(crate) fn sanitize_rows(c: &Connection, protected: bool, f: &Folders, said: 
                 params![library, position],
             )?;
         }
+    }
+    if !protected && names(c, "table", "main")?.iter().any(|t| t == "notify_channels") {
+        // Making a backup with no password leaves a webhook out, so one in the file was put there afterwards.
+        c.execute("UPDATE notify_channels SET webhook_on = 0, webhook_url = '', webhook_secret = ''", [])?;
+    }
+    if !protected && names(c, "table", "main")?.iter().any(|t| t == "module_settings") {
+        // The same for a module's secrets.
+        c.execute("DELETE FROM module_settings WHERE secret = 1", [])?;
     }
     clean_text(c, "libraries", "name", 200)?;
     clean_text(c, "accounts", "name", 200)?;

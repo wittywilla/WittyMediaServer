@@ -402,27 +402,32 @@ CI holds the server to its share with a Linux control group. It can't imitate a 
 
 | | Budget | Linux CI, 2026-12-15, RS1 |
 |---|---|---|
-| Program size | 18 MB (16 until 2026-12-18, 12 until 2026-12-17) | 9.4 MB |
+| Program size | Measured, not limited (since 2026-12-19) | 9.4 MB |
 | Start to first answer | 500 ms | 44 ms |
-| Memory, idle | 20 MB | 10.7 MB |
+| Memory, idle (its own) | 8 MB | 10.7 MB |
 | Processor, idle | 0.5% of one core | 0% |
-| Memory, 20 devices listening for events | 25 MB | 11.2 MB |
+| Memory, 20 devices listening for events (its own) | 10 MB | 11.2 MB |
 | Processor, 20 devices listening | 0.5% of one core | 0% |
-| Memory, eight people browsing at once | 40 MB | 11.8 MB |
+| Memory, eight people browsing at once (its own) | 20 MB | 11.8 MB |
 | Memory, 32 sign-ins at once | 80 MB | 49.9 MB |
 | Answer time while eight people browse, 95th percentile | 25 ms | 3.4 ms |
 
 The budgets count on Linux only. On macOS the same measurement gave anything from 1 to 30 MB, because the system moves an idle program's memory away, or leaves freed memory with it, as it sees fit.
 
-These cover what RS0 and RS1 do. Each step that needs more has to raise a budget in the same pull request, where it can be seen.
+**Budgets warn; they don't veto features (2026-12-19).** Memory and processor while idle, and while devices
+only listen for events, fail the build (`FAILING` in budgets.py): idling well costs no feature. Every other budget is an alarm: CI
+warns, and the pull request whose feature needs more raises the budget in budgets.json with a one-line reason. Nothing
+is dropped, shrunk or put off to fit a number. Release builds are optimised for speed (opt-level 3, fat LTO, one
+codegen unit), not size. Memory budgets count the server's own memory (anonymous, shared memory and swap); the
+program's code held in memory is shown beside them, not limited, since it's shared and dropped first when memory is
+short. Measured that way on 2026-12-19: 2.1 MB idle, 2.5 MB with 20 devices listening, 3.1 MB busy, with 18.6 MB of code
+held; the memory budgets were set to 8, 10 and 20 MB to match.
 
-**The program size, raised to 18 MB on 2026-12-18.** Measured with the web app, every size cut in (opt-level "z",
-the thin client-API router, the pages' compressed catalogue, the library's own cuts), full parity lands near 17.5 MB:
-base 14.61, pages about +1.0, library about +2, remote access about +0.6. Pictures stay decoded in the server, not by
-a child FFmpeg per thumbnail. 18 MB is a ceiling, not a target: every pull request that grows the program says why.
-The binary is split into areas (`scripts/rust/areas.py`, run by CI's budgets job), each with its own ceiling, which
-add up to about 1.5 MB under the total (headers and tables are no area's): core 11.3, library 2.2, web 1.6,
-system 1.4, modules 1.0.
+**The program size is measured, not limited (2026-12-19).** The owner: "the whole server can be bigger than 18mb. I
+never told you to set that target." What counts on a low-end machine is memory and processor, and those budgets stay
+binding. CI's budgets job still prints the program's size and splits it into areas (`scripts/rust/areas.py`: core,
+library, system, modules, web) in its summary, so growth stays visible, but size never fails a build. Size work is
+kept only when it pays off by itself: shorter builds, less memory, or simpler code.
 
 **Earlier: raised to 16 MB on 2026-12-17.** At full parity, everything Go does is in one program, so the
 size grows with the areas. Memory and processor use matter more on a low-end computer than a few megabytes of disk,

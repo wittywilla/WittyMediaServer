@@ -4,7 +4,7 @@
 """A long soak run: hours of ordinary use, watching for slow leaks and slow answers.
 
 Starts a test server with its own data folder and the demo media, keeps it busy the way a
-household would (music with lyrics, a library channel, a 1080p transcode, a DVD menu, a
+household would (music with lyrics, a library channel, a 1080p transcode, a
 scan every 30 minutes, the web app's pages in a loop from several clients), and records
 every minute: the Go heap and the process's memory, goroutines, open files, FFmpeg
 processes, and how long /api/health and a library page take to answer. It fails when any
@@ -237,7 +237,7 @@ def setup(srv, run, media, lyrics_port):
     if st != 200:
         run.note("settings answered %d: %s" % (st, out))
     libs = {}
-    for name, kind, folder in [("Music", "music", "Music"), ("Movies", "movies", "Movies"), ("TV", "shows", "TV"), ("DVD", "discs", "Discs/DVD")]:
+    for name, kind, folder in [("Music", "music", "Music"), ("Movies", "movies", "Movies"), ("TV", "shows", "TV")]:
         path = os.path.join(media, folder)
         if not os.path.isdir(path):
             run.note("no %s folder in the media: %s is left out" % (folder, name))
@@ -378,35 +378,6 @@ def channel(srv, run, libs):
         srv.call("POST", "/api/tv/%s/leave?viewer=%s" % (key, viewer))
         run.sleep(random.uniform(30, 90))
     loop(run, "channel", one)
-
-def dvd(srv, run, lib):
-    discs = [i for i in items(srv, lib) if str(i.get("kind", "")).startswith("dvd")]
-    if not discs:
-        run.note("no DVDs: the DVD menu is left out")
-        return
-    gone = threading.Event()
-
-    def one():
-        if gone.is_set():
-            run.stop.wait()
-            return
-        d = random.choice(discs)
-        st, s = srv.call("POST", "/api/items/%d/dvd" % d["id"], {"mode": "menu"}, timeout=60)
-        if st == 424:
-            run.note("the DVD module isn't installed here: the DVD menu is left out")
-            gone.set()
-            return
-        run.did("dvd: open", st == 200)
-        if st == 200 and isinstance(s, dict) and s.get("sessionId"):
-            sid = s["sessionId"]
-            for _ in range(3):
-                if run.sleep(10):
-                    break
-                st, _ = srv.call("POST", "/api/dvd/%s/action" % sid, {"type": "press", "button": 1, "positionSec": 0})
-                run.did("dvd: press", st == 200)
-            srv.call("DELETE", "/api/dvd/%s" % sid)
-        run.sleep(random.uniform(60, 120))
-    loop(run, "dvd", one)
 
 def pages(srv, run, libs, n):
     paths = ["/", "/api/status", "/api/home", "/api/libraries", "/api/guide", "/api/system/tasks"]
@@ -621,8 +592,6 @@ def main():
     if "Movies" in libs:
         transcode(srv, run, libs["Movies"])
     channel(srv, run, libs)
-    if "DVD" in libs:
-        dvd(srv, run, libs["DVD"])
     pages(srv, run, libs, args.clients)
     scans(srv, run, libs, args.scan_every)
 

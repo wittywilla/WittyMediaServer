@@ -83,10 +83,10 @@ pub struct Recovered {
 /// made by this program's own migrations, each table's rows are copied across (one by one where a table can't be read as
 /// a whole), and rows with no parent are removed. It is checked before it is offered. Returns the folder's name for
 /// [`ask`].
-pub fn build(data: &Path, at: i64) -> Result<(String, Recovered), Error> {
+pub fn build(data: &Path, at: i64, areas: &[wms_db::Area]) -> Result<(String, Recovered), Error> {
     let name = new_stage(data, at)?;
     let dir = data.join(&name);
-    match recover_into(&data.join(wms_db::FILE), &dir) {
+    match recover_into(&data.join(wms_db::FILE), &dir, areas) {
         Ok(found) => Ok((name, found)),
         Err(e) => {
             let _ = fs::remove_dir_all(&dir);
@@ -95,9 +95,14 @@ pub fn build(data: &Path, at: i64) -> Result<(String, Recovered), Error> {
     }
 }
 
-fn recover_into(old: &Path, dir: &Path) -> Result<Recovered, Error> {
+fn recover_into(old: &Path, dir: &Path, areas: &[wms_db::Area]) -> Result<Recovered, Error> {
     use wms_db::rusqlite::Connection;
-    drop(wms_db::Db::open(dir)?);
+    // Every area this server knows, at its newest step, so that no area's tables are lost.
+    let newest: std::collections::BTreeMap<String, i64> = std::iter::once(wms_db::core_area())
+        .chain(areas.iter().copied())
+        .map(|a| (a.name.to_owned(), a.steps.len() as i64))
+        .collect();
+    wms_db::build_at(dir, areas, &newest)?;
     let new = Connection::open(dir.join(wms_db::FILE))?;
     new.pragma_update(None, "foreign_keys", false)?;
     new.execute("ATTACH DATABASE ?1 AS old", [old.to_string_lossy()])?;
@@ -106,9 +111,12 @@ fn recover_into(old: &Path, dir: &Path) -> Result<Recovered, Error> {
         Ok(q.query_map([], |r| r.get(0))?.collect::<Result<_, _>>().unwrap_or_default())
     };
     let theirs = tables("old")?;
+    // What an area derives (a search index and what SQLite keeps in it) is filled again, not copied.
+    let derived = crate::stage_db::derived_tables(&new)?;
     let mut found = Recovered::default();
     for table in tables("main")? {
-        if table == "migrations" || table.starts_with("sqlite_") || !theirs.contains(&table) {
+        if table == "migrations" || table.starts_with("sqlite_") || !theirs.contains(&table) || derived.contains(&table)
+        {
             continue;
         }
         let cols = |schema: &str| -> Vec<String> {
@@ -155,6 +163,7 @@ fn recover_into(old: &Path, dir: &Path) -> Result<Recovered, Error> {
     crate::stage_db::remove_orphans(&new).or_else(|_| {
         new.execute_batch("DELETE FROM library_folders WHERE library_id NOT IN (SELECT id FROM libraries)")
     })?;
+    crate::stage_db::rebuild_derived(&new, areas)?;
     let ok: String = new.query_row("PRAGMA integrity_check(1)", [], |r| r.get(0))?;
     if ok != "ok" {
         return Err(Error::Failed(format!("The new database isn't sound: {ok}")));

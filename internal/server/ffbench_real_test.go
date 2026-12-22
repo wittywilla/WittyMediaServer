@@ -26,7 +26,6 @@ import (
 	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/auth"
-	"github.com/wittywilla/wittymediaserver/internal/bdsession"
 	"github.com/wittywilla/wittymediaserver/internal/channels"
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
 	"github.com/wittywilla/wittymediaserver/internal/hls"
@@ -234,8 +233,6 @@ func benchCases(cfg benchConfig) []benchCase {
 		// A channel copies H.264 as it is (the default), and converts anything else.
 		{name: "live-channel-1080p", find: h264, run: playLive(true)},
 		{name: "live-channel-1080p-converted", find: h264, run: playLive(false)},
-		{name: "dvd-title", modules: []string{"wittydvd"}, find: discFind(`(?i)\.iso$`, "DVD"), run: playDisc},
-		{name: "bluray-title", modules: []string{"wittybluray"}, find: discFind(`(?i)\.iso$`, "Blu-ray", "BluRay ISOs"), run: playDisc},
 	}
 }
 
@@ -326,36 +323,6 @@ func sidecarFind(b *bench) string {
 		}
 	}
 	return ""
-}
-
-// discFind: the first disc image in a folder whose path names one of these. Encrypted
-// discs are refused, so there is nothing of theirs to measure.
-func discFind(pattern string, folders ...string) func(b *bench) string {
-	re := regexp.MustCompile(pattern)
-	return func(b *bench) string {
-		for _, root := range b.cfg.roots {
-			var hit string
-			_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-				if err != nil || hit != "" {
-					return filepath.SkipDir
-				}
-				if d.IsDir() || !re.MatchString(p) {
-					return nil
-				}
-				for _, f := range folders {
-					if strings.Contains(p, string(filepath.Separator)+f) && !strings.Contains(p, "3D") && !bdsession.Scrambled(p) {
-						hit = p
-						return filepath.SkipAll
-					}
-				}
-				return nil
-			})
-			if hit != "" {
-				return hit
-			}
-		}
-		return ""
-	}
 }
 
 // library gives the folder of src a library of its own, once.
@@ -746,66 +713,6 @@ func (b *bench) live(src string, copyOK bool) benchResult {
 	wall := time.Since(t0).Seconds()
 	r.Speed = 1
 	r.CPUPerM, r.PeakMB, r.Procs = cpu/wall*60, float64(peak)/(1<<20), n
-	return r
-}
-
-// playDisc scans a disc's folder, opens its main title as the player does and plays it.
-func playDisc(b *bench, src string) benchResult {
-	dir := filepath.Dir(src)
-	id, ok := b.libs["discs"+dir]
-	if !ok {
-		id = b.library("discs", dir)
-		scanAndWait(b.t, b.ts.Server, id)
-	}
-	items, _, err := b.ts.Store.Items(context.Background(), library.ItemQuery{LibraryID: id, NoTotal: true, Limit: 50})
-	if err != nil || len(items) == 0 {
-		return benchResult{Err: fmt.Sprintf("the scan found nothing: %v", err)}
-	}
-	var it *library.Item
-	for _, x := range items {
-		if filepath.Clean(x.Path) == filepath.Clean(src) {
-			it = x
-		}
-	}
-	if it == nil {
-		it = items[0]
-	}
-	s := startSampler()
-	defer s.close()
-	t0 := time.Now()
-	data, err := b.fetch("POST", fmt.Sprintf("/api/items/%d/dvd", it.ID), map[string]any{"mode": "title"})
-	if err != nil {
-		return benchResult{Err: err.Error()}
-	}
-	var open struct {
-		SessionID    string `json:"sessionId"`
-		Presentation struct {
-			Media *struct {
-				URL      string  `json:"url"`
-				Duration float64 `json:"durationSec"`
-			} `json:"media"`
-		} `json:"presentation"`
-	}
-	if err := json.Unmarshal(data, &open); err != nil || open.Presentation.Media == nil {
-		return benchResult{Err: "the disc gave nothing to play: " + string(data)}
-	}
-	// A disc's stream outlives its session, for the next viewer: stop both, so each run starts afresh.
-	defer func() {
-		_, _ = b.fetch("DELETE", "/api/dvd/"+open.SessionID, nil)
-		if id, ok := strings.CutPrefix(open.Presentation.Media.URL, "/api/hls/"); ok {
-			_, _ = b.fetch("DELETE", "/api/hls/"+strings.Split(id, "/")[0], nil)
-		}
-	}()
-	r := benchResult{Decision: "disc", StartMs: ms(time.Since(t0))}
-	u := resolve(b.base+"/api/", open.Presentation.Media.URL)
-	if strings.HasPrefix(open.Presentation.Media.URL, "/") {
-		u = b.base + open.Presentation.Media.URL
-	}
-	b.timeHLS(&r, u, t0, s)
-	if r.Err != "" {
-		return r
-	}
-	r.SeekMs = b.seekFile(it.ID, nil, playbackReply{Decision: "disc", URL: u}, s)
 	return r
 }
 

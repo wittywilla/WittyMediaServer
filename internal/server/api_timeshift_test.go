@@ -53,7 +53,7 @@ func TestBreaksInAProgramme(t *testing.T) {
 func TestStartOverRoutes(t *testing.T) {
 	h, admin, kid, s := tvServer(t)
 	s.Channels.Loc = zoneAt(startOverClock())
-	_, video, _ := tvWorld(t, s)
+	_, video := tvWorld(t, s)
 	for _, p := range []string{"/api/tv/lib-1/startover", "/api/tv/lib-1/timeline", "/api/tv/lib-1/shift/v/playlist.m3u8", "/api/tv/lib-1/shift/v/seg/x.ts"} {
 		if w := tvCall(h, "GET", p, "", ""); w.Code != 401 {
 			t.Errorf("GET %s signed out: %d", p, w.Code)
@@ -148,7 +148,7 @@ func TestStartOverRoutes(t *testing.T) {
 func TestStartOverKeepsTheProfilesLimits(t *testing.T) {
 	h, admin, _, s := tvServer(t)
 	s.Channels.Loc = zoneAt(startOverClock())
-	_, video, _ := tvWorld(t, s)
+	_, video := tvWorld(t, s)
 	ctx := context.Background()
 	rate := func(r string) {
 		t.Helper()

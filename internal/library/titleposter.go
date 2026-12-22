@@ -105,9 +105,6 @@ func (s *Scanner) fallbackPoster(ctx context.Context, it *Item) (string, string,
 		p, err := s.MakeTitlePoster(TitlePoster{Title: it.Title, Line: line, Hue: -1, Auto: true})
 		return p, SourceMade, err
 	case NoPosterFrame:
-		if it.Disc != nil && it.Disc.Scrambled {
-			return "", "", nil
-		}
 		p, err := s.thumbnail(ctx, it)
 		return p, SourceFrame, err
 	}

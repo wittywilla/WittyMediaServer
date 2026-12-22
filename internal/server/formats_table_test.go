@@ -22,10 +22,8 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/modules/modtest"
 
 	"github.com/wittywilla/wittymediaserver/internal/auth"
-	"github.com/wittywilla/wittymediaserver/internal/bdsession"
 	"github.com/wittywilla/wittymediaserver/internal/config"
 	"github.com/wittywilla/wittymediaserver/internal/db/dbtest"
-	"github.com/wittywilla/wittymediaserver/internal/dvdsession"
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
 	"github.com/wittywilla/wittymediaserver/internal/hls"
 	"github.com/wittywilla/wittymediaserver/internal/library"
@@ -330,34 +328,6 @@ func audioRows() []*formatRow {
 		{id: "spc game music", file: "a.spc", make: bytesOf(spcBytes), want: "audio-transcode"},
 		{id: "vgm game music", file: "a.vgm", make: bytesOf(vgmBytes), want: "audio-transcode"},
 		{id: "nsf game music", file: "a.nsf", make: bytesOf(nsfBytes), want: "audio-transcode"},
-		{id: "CUE sheet over one FLAC", file: "cueflac/Album.cue", make: func(st *sampleTools, p string) error {
-			audio := strings.TrimSuffix(p, ".cue") + ".flac"
-			if err := st.run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2:sample_rate=44100", "-ac", "2", "-sample_fmt", "s16", audio); err != nil {
-				return err
-			}
-			return cueFor(p, audio, "WAVE")
-		}, want: "cd"},
-		{id: "CUE sheet over one WAV", file: "cuewav/Album.cue", make: func(st *sampleTools, p string) error {
-			audio := strings.TrimSuffix(p, ".cue") + ".wav"
-			if err := st.run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2:sample_rate=44100", "-ac", "2", "-c:a", "pcm_s16le", audio); err != nil {
-				return err
-			}
-			return cueFor(p, audio, "WAVE")
-		}, want: "cd"},
-		{id: "CUE sheet over one MP3", file: "cuemp3/Album.cue", make: func(st *sampleTools, p string) error {
-			audio := strings.TrimSuffix(p, ".cue") + ".mp3"
-			if err := st.run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2:sample_rate=44100", "-ac", "2", "-c:a", "libmp3lame", audio); err != nil {
-				return err
-			}
-			return cueFor(p, audio, "MP3")
-		}, want: "cd"},
-		{id: "BIN and CUE audio CD", file: "cuebin/Album.cue", make: func(st *sampleTools, p string) error {
-			audio := strings.TrimSuffix(p, ".cue") + ".bin"
-			if err := st.run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2.4:sample_rate=44100", "-ac", "2", "-f", "s16le", "-c:a", "pcm_s16le", audio); err != nil {
-				return err
-			}
-			return cueFor(p, audio, "BINARY")
-		}, want: "cd"},
 		{id: "Sound with no extension", file: "soundfile", make: aonly("-c:a", "libmp3lame", "-b:a", "128k", "-f", "mp3"), want: "audio-direct"},
 	}
 }
@@ -531,32 +501,6 @@ func bookRows() []*formatRow {
 	}
 }
 
-func discRows() []*formatRow {
-	return []*formatRow{
-		{id: "VIDEO_TS folder", file: "Folder Disc", make: func(st *sampleTools, p string) error {
-			src, err := st.dvdFolder("dvdsrc-folder")
-			if err != nil {
-				return err
-			}
-			if err := os.MkdirAll(p, 0o755); err != nil {
-				return err
-			}
-			return os.Rename(filepath.Join(src, "VIDEO_TS"), filepath.Join(p, "VIDEO_TS"))
-		}, want: "disc"},
-		{id: "iso DVD", file: "a.iso", make: func(st *sampleTools, p string) error { return st.dvdISO(p) }, want: "disc"},
-		{id: "img DVD", file: "b.img", make: func(st *sampleTools, p string) error { return st.dvdISO(p) }, want: "disc"},
-		{id: "mdf DVD", file: "c.mdf", make: func(st *sampleTools, p string) error { return st.dvdISO(p) }, want: "disc"},
-		{id: "nrg DVD", file: "d.nrg", make: func(st *sampleTools, p string) error { return st.dvdISO(p) }, want: "disc"},
-		{id: "bin DVD (data sectors)", file: "e.bin", make: func(st *sampleTools, p string) error { return st.dvdISO(p) }, want: "disc"},
-		{id: "Encrypted DVD (refused)", file: "scrambled.iso", make: func(st *sampleTools, p string) error {
-			if err := st.dvdISO(p); err != nil {
-				return err
-			}
-			return scrambleVOBs(p)
-		}, want: "refused"},
-	}
-}
-
 // A subtitle row names one video and one subtitle file beside it.
 type subtitleRow struct {
 	id, name string
@@ -710,7 +654,7 @@ func formatServer(t *testing.T, tools *ffmpeg.Tools) *testServer {
 	s := &Server{
 		Cfg: &config.Config{DataDir: dir, ImagesDir: filepath.Join(dir, "images"), CacheDir: cache, MaxTranscode: formatRowsAtOnce}, DB: d, Log: log, Tools: tools, Store: store,
 		Scanner: library.NewScanner(store, tools, cache, func() string { return "" }, log),
-		Auth:    &auth.Service{DB: d}, HLS: h, DVD: dvdsession.NewManager(h, tools, dir, "/api", log), BD: bdsession.NewManager(h, tools, dir, "/api", log),
+		Auth:    &auth.Service{DB: d}, HLS: h,
 		Themes: &themes.Manager{Dir: filepath.Join(dir, "themes")}, Web: fstest.MapFS{"index.html": {Data: []byte("<html></html>")}}, Version: "test",
 		audioSlots: make(chan struct{}, 2*formatRowsAtOnce),
 	}
@@ -722,7 +666,7 @@ func formatServer(t *testing.T, tools *ffmpeg.Tools) *testServer {
 }
 
 func TestFormatTable(t *testing.T) {
-	modtest.Need(t, "wittycd", "wittydvd", "wittybluray", "wittyphotos")
+	modtest.Need(t, "wittyphotos")
 	if testing.Short() {
 		t.Skip("makes real samples and plays them")
 	}
@@ -749,7 +693,6 @@ func TestFormatTable(t *testing.T) {
 		{"Audio", "music", audioRows()},
 		{"Photos", "photos", photoRows()},
 		{"Books and comics", "books", bookRows()},
-		{"Discs", "discs", discRows()},
 	}
 	only := os.Getenv("WMS_FORMAT_ONLY") // a pattern, to work on a few rows
 	var filter *regexp.Regexp
@@ -1008,18 +951,11 @@ type playbackAnswer struct {
 	Decision         string `json:"decision"`
 	Protocol         string `json:"protocol"`
 	URL              string `json:"url"`
-	CDURL            string `json:"cdUrl"`
 	StreamID         string `json:"streamId"`
 	DurationSec      float64
 	Seek             string `json:"seek"`
 	SubtitleDelivery string `json:"subtitleDelivery"`
-	Disc             *struct {
-		Type      string `json:"type"`
-		HasMenus  bool   `json:"hasMenus"`
-		OpenURL   string `json:"openUrl"`
-		Scrambled bool   `json:"scrambled"`
-	} `json:"disc"`
-	Subtitles []struct {
+	Subtitles        []struct {
 		Index    int    `json:"index"`
 		Codec    string `json:"codec"`
 		Delivery string `json:"delivery"`
@@ -1086,63 +1022,10 @@ func checkItem(t *testing.T, ts *testServer, tok, lib string, row *formatRow, it
 			}
 		}
 		checkAudio(t, ts, tok, row, it)
-	case it.Kind == library.CDKind:
-		row.res.probe = sOK
-		a, bad := askPlayback(t, ts, tok, it.ID, nil)
-		if bad != "" {
-			row.res.decision = bad
-			return
-		}
-		row.res.decision = a.Decision
-		if a.Decision != row.want {
-			row.res.decision = "FAIL: " + a.Decision + ", wanted " + row.want
-		}
-		row.res.play = fetchSome(t, ts, tok, a.URL)
 	case it.Kind == "photo":
 		checkPhoto(t, ts, tok, row, it)
 	case it.Kind == "book":
 		checkBook(t, ts, tok, row, it)
-	case library.IsDiscKind(it.Kind):
-		a, bad := askPlayback(t, ts, tok, it.ID, nil)
-		if bad != "" {
-			row.res.decision = bad
-			return
-		}
-		row.res.decision = a.Decision
-		if row.want == "refused" {
-			row.res.probe, row.res.art = a.Disc.Type, sNA
-			w := ts.do(t, "POST", fmt.Sprintf("/api/items/%d/dvd", it.ID), tok, map[string]any{"mode": "title"})
-			row.res.play = "FAIL: it plays: " + trimBody(w.Body.String())
-			if !a.Disc.Scrambled {
-				row.res.decision = "FAIL: not noticed"
-			} else if w.Code >= 400 || strings.Contains(w.Body.String(), "scrambled") {
-				row.res.play = "refused"
-			}
-			return
-		}
-		if a.Decision != row.want || a.Disc == nil {
-			row.res.decision = "FAIL: " + a.Decision + ", wanted " + row.want
-			return
-		}
-		row.res.probe = a.Disc.Type
-		if it.Poster != "" {
-			row.res.art = sOK
-		} else {
-			row.res.art = "FAIL: no picture"
-		}
-		w := ts.do(t, "POST", fmt.Sprintf("/api/items/%d/dvd", it.ID), tok, map[string]any{"mode": "title"})
-		row.res.play = sOK
-		if w.Code != 200 && w.Code != 201 {
-			row.res.play = fmt.Sprintf("FAIL: the disc session answers %d: %s", w.Code, trimBody(w.Body.String()))
-			return
-		}
-		var sess struct {
-			ID string `json:"id"`
-		}
-		json.Unmarshal(w.Body.Bytes(), &sess)
-		if sess.ID != "" {
-			ts.do(t, "DELETE", "/api/dvd/"+sess.ID, tok, nil)
-		}
 	default:
 		row.res.scan = "FAIL: indexed as " + it.Kind
 	}
@@ -1612,7 +1495,6 @@ func TestHostileFiles(t *testing.T) {
 		"cut-midi": append([]byte("MThd\x00\x00\x00\x06\x00\x01\x7F\xFF\x00\x01MTrk\x7F\xFF\xFF\xFF"), noise[:512]...),
 		"cut-svg":  []byte(strings.Repeat("<svg><g>", 4000)),
 		"cut-ole":  append([]byte("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1"), noise[:2048]...),
-		"cut-iso":  append(append(make([]byte, 0x8001), "CD001"...), noise[:4096]...),
 	}
 	order := make([]string, 0, len(bodies))
 	for name := range bodies {
@@ -1621,10 +1503,9 @@ func TestHostileFiles(t *testing.T) {
 	sort.Strings(order)
 	for lib, exts := range map[string]string{
 		"videos": ".mkv .mp4 .avi .ts .m2ts .wmv .rm .mpg .webm .mxf .y4m .ivf .h264",
-		"music":  ".mp3 .flac .m4a .ogg .wav .mid .mod .xm .nsf .spc .dsf .ape .mka .cue .m3u .pls .xspf .asx",
+		"music":  ".mp3 .flac .m4a .ogg .wav .mid .mod .xm .nsf .spc .dsf .ape .mka .m3u .pls .xspf .asx",
 		"photos": ".jpg .png .heic .avif .jxl .svg .svgz .tiff .cr2 .cr3 .nef .ico .psd",
 		"books":  ".epub .mobi .azw3 .fb2 .docx .odt .doc .rtf .pdf .djvu .cbz .cbr .cb7 .cbt .txt .md .html",
-		"discs":  ".iso .img .nrg .mdf .bin",
 	} {
 		dir := filepath.Join(root, lib)
 		if err := os.MkdirAll(dir, 0o755); err != nil {

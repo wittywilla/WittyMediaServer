@@ -5,7 +5,7 @@ use std::net::IpAddr;
 
 use subtle::ConstantTimeEq;
 
-use crate::{Core, Error, Role, SignedIn, accounts, sessions};
+use crate::{Core, Error, Role, SignedIn, Turn, accounts, sessions};
 
 /// Letters and digits that aren't mistaken for one another.
 const LETTERS: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -65,7 +65,12 @@ impl Core {
         if let Some(code) = code {
             self.check_setup_code(code, address)?;
         }
-        let new = accounts::New::check(name, Role::Admin, Some(self.inner.passwords.hash(password).await?), None)?;
+        let new = accounts::New::check(
+            name,
+            Role::Admin,
+            Some(self.inner.passwords.hash(Turn::from_home(code.is_none()), password).await?),
+            None,
+        )?;
         let write = self.inner.db.write(move |tx| {
             // Asked again inside the write: two people may have got this far at once.
             if !accounts::none(tx)? {

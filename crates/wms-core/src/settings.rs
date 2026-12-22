@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    Core, Error, clean_name,
+    Core, Error, Turn, clean_name,
     events::Change,
     name::{self, MAX_NAME, Mark, Part, Span},
 };
@@ -225,7 +225,7 @@ impl Core {
         let pin = match change.parents_pin {
             Some(pin) if pin.is_empty() => Some(String::new()),
             Some(pin) if (4..=12).contains(&pin.len()) && pin.bytes().all(|b| b.is_ascii_digit()) => {
-                Some(self.inner.passwords.hash(pin).await?)
+                Some(self.inner.passwords.hash(Turn::SignedIn, pin).await?)
             }
             Some(_) => return Err(Error::invalid("/parentsPin", "The PIN is four to twelve digits.")),
             None => None,

@@ -5,7 +5,7 @@ use std::fmt;
 
 use wms_db::rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::{Core, Error, Settings, Viewer, clean_name, events::Change, now};
+use crate::{Core, Error, Settings, Turn, Viewer, clean_name, events::Change, now};
 
 /// What an account is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -212,7 +212,7 @@ impl Core {
             viewer.confirmed()?;
         }
         let hash = match password {
-            Some(password) => Some(self.inner.passwords.hash(password).await?),
+            Some(password) => Some(self.inner.passwords.hash(Turn::SignedIn, password).await?),
             None => None,
         };
         let new = New::check(name, role, hash, picture)?;

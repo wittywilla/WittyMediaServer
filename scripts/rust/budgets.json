@@ -6,5 +6,6 @@
   "listeningCpuPercent": 0.5,
   "busyMB": 20,
   "signInFloodMB": 80,
+  "idleAfterFloodMB": 8,
   "requestP95Ms": 25
 }

@@ -87,7 +87,7 @@ def call(connection, method, path, body=None, token=None):
 
 
 # The budgets that fail a build: an idle server uses next to no memory and no processor.
-FAILING = {"idleMB", "idleCpuPercent", "listeningMB", "listeningCpuPercent"}
+FAILING = {"idleMB", "idleCpuPercent", "listeningMB", "listeningCpuPercent", "idleAfterFloodMB"}
 
 def main():
     binary = pathlib.Path(sys.argv[1]).resolve()
@@ -158,6 +158,9 @@ def main():
                 tries = crowd.map(lambda n: call(connect(), "POST", "/sessions", {**first, "name": f"n{n}"}), range(64))
                 assert all(status in (403, 429) for status, _ in tries)
             found["signInFloodMB"] = peak.mb
+            # The thread that hashes passwords ends after ten idle seconds, and its memory goes with it.
+            time.sleep(17)
+            found["idleAfterFloodMB"] = memory_mb(server.pid)
         finally:
             server.terminate()
             assert server.wait(20) == 0, "the server didn't stop cleanly"

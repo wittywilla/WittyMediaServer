@@ -21,9 +21,10 @@ const RATING_COUNTRY: &str = "rating-country";
 const SIGN_IN_SCREEN: &str = "sign-in-screen";
 const PROFILES_AWAY: &str = "profiles-away";
 const PAIRING_PIN: &str = "pairing-pin";
-// These six are kept under the names and texts the settings table has always had for them (`1` or `0`, and words),
-// so that the crates that read the table directly (the updater's scheduler, the remote-control and watch-party hub, the
-// encoder code, finding the server on the home network) need nothing translated.
+// These are kept under the names and texts the settings table has for them (`1` or `0`, and words), so that a value
+// saved by name through the table and one saved through its own field are the same value, and the crates that read the
+// table directly (the updater's scheduler, the remote-control and watch-party hub, the encoder code, finding the server
+// on the home network) need nothing translated.
 const UPDATE_CHECK: &str = "updateCheck";
 const HW_ENCODERS: &str = "hwEncoders";
 const REMOTE_CONTROL: &str = "remoteControl";
@@ -45,20 +46,20 @@ const MAX_ENCODERS: usize = 16;
 /// The parents' PIN, hashed as a password is.
 pub(crate) const PARENTS_PIN: &str = "parents-pin";
 /// Whether NFO files and pictures are written beside the media.
-const SAVE_METADATA: &str = "save-metadata";
+const SAVE_METADATA: &str = "saveMetadata";
 /// Whether a `.wittyinfo` file is written beside the media.
-const SAVE_WITTYINFO: &str = "save-wittyinfo";
+const SAVE_WITTYINFO: &str = "saveWittyinfo";
 /// Whether lyrics a song has none of its own are looked up online.
-const LYRICS_ONLINE: &str = "lyrics-online";
-const NO_POSTER: &str = "no-poster";
+const LYRICS_ONLINE: &str = "lyricsOnline";
+const NO_POSTER: &str = "noPoster";
 const OFFLINE_CACHE_GB: &str = "offline-cache-gb";
 /// What the copies kept for devices may take on the disk, when nothing says, in gigabytes.
 pub const OFFLINE_CACHE_DEFAULT_GB: u32 = 20;
 /// The keys of the services titles are looked up at, and of the programme guide. Kept as they were typed: the server
 /// has to send them. They are never shown again, only whether there is one.
-const TMDB_KEY: &str = "tmdb-key";
-const TVDB_KEY: &str = "tvdb-key";
-const TVDB_PIN: &str = "tvdb-pin";
+const TMDB_KEY: &str = "tmdbKey";
+const TVDB_KEY: &str = "tvdbKey";
+const TVDB_PIN: &str = "tvdbPin";
 const GUIDE_KEY: &str = "guide-key";
 /// The most characters a key may have.
 const MAX_KEY: usize = 512;
@@ -287,9 +288,9 @@ impl Settings {
             pairing_pin: get(c, PAIRING_PIN)?.is_none_or(|v| v == "true"),
             parents_pin_set: get(c, PARENTS_PIN)?.is_some_and(|v| !v.is_empty()),
             rating_country: crate::ratings::rating_country(get(c, RATING_COUNTRY)?.as_deref()),
-            save_metadata: get(c, SAVE_METADATA)?.is_none_or(|v| v == "true"),
-            save_wittyinfo: get(c, SAVE_WITTYINFO)?.is_none_or(|v| v == "true"),
-            lyrics_online: get(c, LYRICS_ONLINE)?.is_some_and(|v| v == "true"),
+            save_metadata: get(c, SAVE_METADATA)?.is_none_or(|v| v == "1"),
+            save_wittyinfo: get(c, SAVE_WITTYINFO)?.is_none_or(|v| v == "1"),
+            lyrics_online: get(c, LYRICS_ONLINE)?.is_some_and(|v| v == "1"),
             no_poster: match get(c, NO_POSTER)?.as_deref() {
                 Some("title") => "title",
                 Some("none") => "none",
@@ -504,13 +505,13 @@ impl Core {
                 set(tx, SIGN_IN_SCREEN, if screen == SignInScreen::Names { "names" } else { "profiles" })?;
             }
             if let Some(on) = change.save_metadata {
-                set(tx, SAVE_METADATA, yes(on))?;
+                set(tx, SAVE_METADATA, one(on))?;
             }
             if let Some(on) = change.save_wittyinfo {
-                set(tx, SAVE_WITTYINFO, yes(on))?;
+                set(tx, SAVE_WITTYINFO, one(on))?;
             }
             if let Some(on) = change.lyrics_online {
-                set(tx, LYRICS_ONLINE, yes(on))?;
+                set(tx, LYRICS_ONLINE, one(on))?;
             }
             if let Some(what) = change.no_poster {
                 if !matches!(what.as_str(), "frame" | "title" | "none") {
@@ -577,8 +578,17 @@ impl Core {
                 }
                 set(tx, UI_LANGUAGE, &language)?;
             }
-            if let Some(change) = change.playback {
-                let now = was.playback.changed(change)?;
+            // Changed through `playback` or by name in the table: kept in both, a name winning when both say.
+            let named = PlaybackSettingsChange::named(&change.stored);
+            if change.playback.is_some() || !named.words().is_empty() {
+                let mut now = was.playback;
+                if let Some(typed) = change.playback {
+                    for (key, text) in typed.words() {
+                        set(tx, key, &text)?;
+                    }
+                    now = now.changed(typed)?;
+                }
+                now = now.changed(named)?;
                 set(tx, PLAYBACK, &serde_json::to_string(&now).map_err(|e| Error::Kept(e.to_string()))?)?;
             }
             if let Some(pin) = pin {

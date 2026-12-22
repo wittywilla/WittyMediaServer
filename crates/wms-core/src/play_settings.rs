@@ -168,6 +168,79 @@ pub struct PlaybackSettingsChange {
     pub gpu_paths_off: Option<Vec<String>>,
 }
 
+/// Reads one of the words these settings are written with.
+fn word<T: serde::de::DeserializeOwned>(text: &str) -> Option<T> {
+    serde_json::from_value(serde_json::Value::String(text.to_owned())).ok()
+}
+
+/// A bitrate as the settings table has it (`8M`, `192k`, bits a second, or nothing for no limit), in kbit/s. A rate
+/// under one kbit/s that isn't nothing is 1, so that it is refused and not read as no limit.
+fn kbps(text: &str) -> Option<u32> {
+    let (number, scale) = match text.strip_suffix(['k', 'K']) {
+        Some(n) => (n, 1.0),
+        None => text.strip_suffix(['m', 'M']).map_or((text, 0.001), |n| (n, 1000.0)),
+    };
+    if number.is_empty() {
+        return Some(0);
+    }
+    let rate = number.parse::<f64>().ok()? * scale;
+    Some(if rate > 0.0 && rate < 1.0 { 1 } else { rate as u32 })
+}
+
+impl PlaybackSettingsChange {
+    /// What a change of the settings table's entries, by name, says about playing. The table and these settings are two
+    /// views of one choice, so a change to either is made to both.
+    pub(crate) fn named(stored: &[(String, String)]) -> Self {
+        let mut change = PlaybackSettingsChange::default();
+        for (key, text) in stored {
+            match key.as_str() {
+                "directPlay" => change.direct_play = Some(text == "1"),
+                "maxHeight" => change.max_height = text.parse().ok(),
+                "audioCodec" => change.sound_codec = Some(word(text).unwrap_or_default()),
+                "qualityMode" => change.quality_mode = word(text),
+                "qualityProfile" => change.quality_profile = word(text),
+                "x264Preset" => change.preset = word(text),
+                // The table lets 0 through, which these settings don't have: the best there is stands for it.
+                "crf" => change.crf = text.parse::<u32>().ok().map(|n| n.max(1)),
+                "maxBitrate" => change.video_max_kbps = kbps(text),
+                "audioBitrate" => change.audio_kbps = kbps(text),
+                "ffmpegVideoArgs" => change.video_args = Some(text.clone()),
+                "ffmpegOutputArgs" => change.output_args = Some(text.clone()),
+                "gpuPathsOff" => {
+                    change.gpu_paths_off = Some(text.split(',').filter(|p| !p.is_empty()).map(str::to_owned).collect());
+                }
+                _ => {}
+            }
+        }
+        change
+    }
+
+    /// The settings table's entries for what this changes.
+    pub(crate) fn words(&self) -> Vec<(&'static str, String)> {
+        fn said<T: Serialize>(value: T) -> Option<String> {
+            serde_json::to_value(value).ok()?.as_str().map(str::to_owned)
+        }
+        let rate = |n: u32| if n == 0 { String::new() } else { format!("{n}k") };
+        [
+            ("directPlay", self.direct_play.map(|on| if on { "1" } else { "0" }.to_owned())),
+            ("maxHeight", self.max_height.map(|n| n.to_string())),
+            ("audioCodec", self.sound_codec.and_then(said)),
+            ("qualityMode", self.quality_mode.and_then(said)),
+            ("qualityProfile", self.quality_profile.and_then(said)),
+            ("x264Preset", self.preset.and_then(said)),
+            ("crf", self.crf.map(|n| n.to_string())),
+            ("maxBitrate", self.video_max_kbps.map(rate)),
+            ("audioBitrate", self.audio_kbps.map(rate)),
+            ("ffmpegVideoArgs", self.video_args.as_ref().map(|a| a.trim().to_owned())),
+            ("ffmpegOutputArgs", self.output_args.as_ref().map(|a| a.trim().to_owned())),
+            ("gpuPathsOff", self.gpu_paths_off.as_ref().map(|off| off.join(","))),
+        ]
+        .into_iter()
+        .filter_map(|(key, text)| text.map(|t| (key, t)))
+        .collect()
+    }
+}
+
 impl PlaybackSettings {
     /// These settings with the change made, or what is wrong with it.
     pub(crate) fn changed(mut self, change: PlaybackSettingsChange) -> Result<PlaybackSettings, Error> {

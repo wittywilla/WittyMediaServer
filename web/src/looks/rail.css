@@ -1,0 +1,24 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The look "Rail" (experience id rail): only what this look draws differently from the shared rules.
+   Select it with .app[data-experience="rail"] (the app's frame, app/screens/ServerFrame.tsx) for anything inside the app,
+   or html[data-experience="rail"] where the theme engine sets it. Its menu style is .app[data-nav-style], its finishes
+   html[data-fx-*], html[data-card-set], html[data-type], html[data-focus-style] (finish.css answers those for every look:
+   put here only what the data cannot say). Tokens only (scripts/design-check.py); logical properties; no blur in lists. */
+
+/* ---- plates: the name is on the picture, on every page. Three things were wrong with it: in a grid the card was a
+   plain block, so the name sat under the picture in a band of its own (albums) or hung a line above the picture's foot
+   (films: the server's plate is placed for a second line this look does not show); and no plate could shorten a long
+   name (a grid item cannot be a line-clamp box), so a third line showed through the foot. Now every card is the one
+   plate: the name lies on the picture's foot and holds two lines at most. ---- */
+.app[data-experience="rail"] :is(.row, .sdui-grid > .sdui-item) > .card:has(> .poster) { display: grid; position: relative; }
+.app[data-experience="rail"] .card:has(> .poster) > :is(.poster, .title) { grid-area: 1 / 1; }
+.app[data-experience="rail"] .card:has(> .poster) > .title { position: static; align-self: end; box-sizing: content-box; max-block-size: 2lh; overflow: hidden; margin: 0; padding: var(--space-xl) var(--space-s) 0; border-block-end: var(--sp-2) solid transparent; }
+/* A shelf's own foot margin and the page's gap were added together (80 between shelves): the page's gap alone. */
+.app[data-experience="rail"] .br-page .hub { margin-block-end: 0; }
+
+/* A library's title row (the app's own shelves page): the title was the browser's own size with its own margins (a row
+   74 high over a 34 title), and "All titles" floated in the middle between the title and the tools. The title is the
+   page title every other page has, and "All titles" sits beside it; the tools keep the end edge. */
+.app[data-experience="rail"] .br-tools > h1 { margin-block: 0; margin-inline-end: 0; font-size: var(--page-title); line-height: var(--leading-tight); letter-spacing: var(--tracking-display); }
+.app[data-experience="rail"] .br-tools:not(:has(> .screen-title-tools)) > h1 { margin-inline-end: auto; }

@@ -5,7 +5,23 @@
 
 use std::sync::PoisonError;
 
-use crate::{Error, Modules, rows};
+use witty_api::{Problem, module::CommandRequest};
+use witty_screens as ws;
+
+use crate::{Asker, Error, Modules, rows};
+
+/// What a setup step does when it is pressed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StepRun {
+    /// Opens a page of the module's.
+    Page(String),
+    /// Opens a view of the module's.
+    View(String),
+    /// Calls an operation of the module's.
+    Call(String),
+    /// Nothing that can be run.
+    Nothing,
+}
 
 /// A setup step an installed module declares.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +42,8 @@ pub struct DeclaredStep {
     pub page: String,
     /// Whether the module is on, so that its page is there.
     pub on: bool,
+    /// What pressing it does.
+    pub run: StepRun,
 }
 
 impl Modules {
@@ -48,9 +66,42 @@ impl Modules {
                 version: s.version.max(1),
                 page: s.run.page.clone().unwrap_or_default(),
                 on,
+                run: if let Some(view) = s.run.view.clone().filter(|v| manifest.views.contains_key(v)) {
+                    StepRun::View(view)
+                } else if let Some(page) = s.run.page.clone() {
+                    StepRun::Page(page)
+                } else {
+                    s.run.call.clone().map_or(StepRun::Nothing, StepRun::Call)
+                },
             }));
         }
         Ok(steps)
+    }
+
+    /// How an operation a setup step calls is run: the command that calls it when the module declares one, else its
+    /// method and path. An operation whose path needs filling in can't be a step's.
+    pub fn step_call(&self, id: &str, operation: &str) -> Result<(Option<String>, String, String), Problem> {
+        let module = self.on(id)?;
+        let none = || Problem::new(404, "WM3007", "There is no such operation", operation.to_owned());
+        let command = crate::ui::screens(id, &module).1.get(operation).cloned();
+        if let Some(command) = command {
+            let name = command.split_once(':').map_or(command.as_str(), |(_, name)| name).to_owned();
+            return Ok((Some(name), String::new(), String::new()));
+        }
+        let routes = module.routes.as_ref().ok_or_else(none)?;
+        let op = routes.all().iter().find(|o| o.id == operation && !o.path.contains('{')).ok_or_else(none)?;
+        Ok((None, op.method.clone(), op.path.clone()))
+    }
+
+    /// Runs the command a setup step calls, for an administrator.
+    pub async fn step_command(
+        &self,
+        id: &str,
+        command: &str,
+        who: &Asker,
+        body: CommandRequest,
+    ) -> Result<ws::Answer, Problem> {
+        self.command(id, command, who, &body).await
     }
 }
 

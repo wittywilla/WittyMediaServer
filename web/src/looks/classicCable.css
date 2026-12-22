@@ -1,0 +1,55 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The look "Classic Cable" (experience id classicCable): only what this look draws differently from the shared rules.
+   Select it with .app[data-experience="classicCable"] (the app's frame, app/screens/ServerFrame.tsx) for anything inside the app,
+   or html[data-experience="classicCable"] where the theme engine sets it. Its menu style is .app[data-nav-style], its finishes
+   html[data-fx-*], html[data-card-set], html[data-type], html[data-focus-style] (finish.css answers those for every look:
+   put here only what the data cannot say). Tokens only (scripts/design-check.py); logical properties; no blur in lists. */
+
+/* ---- rhythm: a guide is dense. Section to section 24 (was 40), band to its rows 8 (was 12). ---- */
+.app[data-experience="classicCable"] { --section-gap: var(--sp-6); --head-gap: var(--sp-2); }
+
+/* The greeting is the guide's info line, not a third heading above the first band. */
+.app[data-experience="classicCable"] .sdui-greet { margin: 0 0 var(--sp-3); font-size: var(--text-md); font-weight: 500; letter-spacing: 0; color: var(--fg-2); }
+
+/* A page's title is set as the bands are: capitals, tracked. */
+.app[data-experience="classicCable"] :is(.sdui-page-title, .br-tools h1) { text-transform: uppercase; letter-spacing: var(--tracking-label); }
+
+/* ---- listings: a guide's grid of cells. One line took the whole width for a name and a year; the rows now stand in
+   columns of at least 22rem (one on a phone, three on a desk, four on a wide screen). ---- */
+.app[data-experience="classicCable"] .sdui-list-section .sdui-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); column-gap: var(--sp-1); }
+.app[data-experience="classicCable"] .sdui-list-section .sdui-row { block-size: 100%; }
+
+/* ---- every heading of a row is a band, on the pages the app draws itself too (a library's shelves, collections) ---- */
+.app[data-experience="classicCable"] :is(.br-page, .sdui) .hub-head:not([data-heading]) { margin-inline: calc(var(--gutter) * -1); padding: var(--sp-2) var(--gutter); background: var(--bg-3); border-block: 1px solid var(--border-strong); }
+.app[data-experience="classicCable"] :is(.br-page, .sdui) .hub-head:not([data-heading]) :is(h2, h3) { color: var(--accent-text); text-transform: uppercase; letter-spacing: var(--tracking-label); }
+.app[data-experience="classicCable"] .br-page { gap: var(--section-gap); }
+
+/* ---- cards are cells: a flat blue box holding the picture and its two lines; the one under the pointer or the focus is
+   lit yellow, as a row is. ---- */
+.app[data-experience="classicCable"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card { background: var(--bg-3); }
+.app[data-experience="classicCable"] :is(.br-page, .sdui) .sdui-grid > .sdui-item > .card { block-size: 100%; }
+.app[data-experience="classicCable"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card .poster { border-radius: 0; box-shadow: none; }
+.app[data-experience="classicCable"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .title { padding-inline: var(--sp-2); text-transform: uppercase; letter-spacing: var(--tracking-label); }
+.app[data-experience="classicCable"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .sub { padding-inline: var(--sp-2); padding-block-end: var(--sp-2); color: var(--fg-2); }
+.app[data-experience="classicCable"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .title:last-child { padding-block-end: var(--sp-2); }
+.app[data-experience="classicCable"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card:is(:hover, :focus-visible) { background: var(--accent); color: var(--accent-fg); }
+.app[data-experience="classicCable"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card:is(:hover, :focus-visible) > .sub { color: inherit; }
+.app[data-experience="classicCable"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card:active { background: var(--accent-2); }
+
+/* ---- a title's page: square keys (the rounded pill was Lumen's), songs and episodes lit as rows are ---- */
+.app[data-experience="classicCable"] :is(.sdui-detail-actions, .sdui-item-actions) .btn { border-radius: 0; text-transform: uppercase; letter-spacing: var(--tracking-label); }
+.app[data-experience="classicCable"] .track-list li > button:not(.btn):is(:hover, :focus-visible) { background: var(--accent); color: var(--accent-fg); }
+.app[data-experience="classicCable"] .track-list li > button:not(.btn):is(:hover, :focus-visible) :is(.muted, .tl-n, .tl-d) { color: inherit; }
+
+/* The desk's sizes (a television keeps its own type, read from across the room): the page's title 20, a band's name and
+   the greeting 14, a card's name 13. */
+html:not(.tv-mode) .app[data-experience="classicCable"] :is(.sdui-page-title, .br-tools h1) { font-size: var(--text-xl); }
+html:not(.tv-mode) .app[data-experience="classicCable"] :is(.br-page, .sdui) .hub-head:not([data-heading]) :is(h2, h3) { font-size: var(--text-md); }
+html:not(.tv-mode) .app[data-experience="classicCable"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .title { font-size: var(--text-sm); }
+/* A television: two columns of listings (three cut every name short), the greeting and a band's name in the TV's
+   caption size. */
+html.tv-mode .app[data-experience="classicCable"] .sdui-list-section .sdui-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html.tv-mode .app[data-experience="classicCable"] .sdui-greet, html.tv-mode .app[data-experience="classicCable"] :is(.br-page, .sdui) .hub-head:not([data-heading]) :is(h2, h3) { font-size: var(--tvm-caption); }
+html.tv-mode .app[data-experience="classicCable"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .title { font-size: var(--tvm-caption); }
+html.tv-mode .app[data-experience="classicCable"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > :is(.title, .sub) { padding-inline: calc(var(--tvu) * 16); }

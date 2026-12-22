@@ -1,0 +1,58 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The look "Dashboard" (experience id dashboard): only what this look draws differently from the shared rules.
+   Select it with .app[data-experience="dashboard"] (the app's frame, app/screens/ServerFrame.tsx) for anything inside the app,
+   or html[data-experience="dashboard"] where the theme engine sets it. Its menu style is .app[data-nav-style], its finishes
+   html[data-fx-*], html[data-card-set], html[data-type], html[data-focus-style] (finish.css answers those for every look:
+   put here only what the data cannot say). Tokens only (scripts/design-check.py); logical properties; no blur in lists. */
+
+/* ---- rhythm: tiles sit 16 apart (the widget grid's own gap), on every page. Section to section 16 (was 40). ---- */
+.app[data-experience="dashboard"] { --section-gap: var(--sp-4); --dash-pad: var(--sp-5); --dash-fill: linear-gradient(180deg, color-mix(in srgb, var(--elev-1-fill) 92%, var(--on-image)), var(--elev-1-fill)); }
+.app[data-experience="dashboard"] .sdui { --sdui-sec: var(--section-gap); }
+@media (max-width: 700px) { .app[data-experience="dashboard"] { --dash-pad: var(--sp-4); } }
+
+/* ---- Home ---- */
+/* One greeting, as the page's title: the widget grid drew a second one under "Can't decide?". */
+.app[data-experience="dashboard"] .sdui .sdui-greet { display: none; }
+.app[data-experience="dashboard"] .sdui-greet { margin: 0 0 var(--sp-5); font-size: var(--page-title); letter-spacing: var(--tracking-display); }
+
+/* The tiles flow and share each line's width: a tile with nothing to show (nothing watched yet, no right to see the
+   server's figures) left a hole where its cell was, since every tile was pinned to a column and a row. A tile asked for
+   as two columns wide takes twice a single one's share. */
+.app[data-experience="dashboard"] .sdui-widgets { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
+.app[data-experience="dashboard"] .sdui-widget { flex: 1 1 14rem; min-block-size: 8.5rem; padding: var(--dash-pad); background: var(--dash-fill); }
+.app[data-experience="dashboard"] .sdui-widget:not([data-w="1"]) { flex: 2 1 28rem; }
+/* The clock on its own line: the time and the day side by side at the start, not a lone figure at the far end. */
+.app[data-experience="dashboard"] .sdui-widget.kind-clock .sdui-widget-body { align-items: flex-start; justify-content: flex-end; }
+
+/* "Can't decide?" is a tile as the widgets are. */
+.app[data-experience="dashboard"] .sdui-banner-section, .app[data-experience="dashboard"] .sdui-banner-section > div { display: flex; flex-direction: column; min-inline-size: 0; }
+.app[data-experience="dashboard"] .sdui-banner-section > div { flex: 1; }
+.app[data-experience="dashboard"] .sdui-banner-section .hub { flex: 1; margin: 0; padding: var(--dash-pad); border: 1px solid var(--elev-1-line); border-radius: var(--r-lg); background: var(--dash-fill); box-shadow: var(--e-1); }
+.app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle { align-items: center; }
+.app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle img { inline-size: 6rem; flex: none; }
+.app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle > div { flex: 1 1 12rem; min-inline-size: 0; overflow-wrap: anywhere; }
+.app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle .screen-bar { justify-content: flex-start; margin-block: var(--sp-3) 0; }
+/* From a tablet up, "Can't decide?" and one or two widgets share a line; with more widgets it has a line of its own. */
+@media (min-width: 900px) {
+  .app[data-experience="dashboard"] .sdui.kind-home { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); align-items: stretch; }
+  .app[data-experience="dashboard"] .sdui.kind-home > * { grid-column: 1 / -1; }
+  .app[data-experience="dashboard"] .sdui.kind-home:not(:has(> .sdui-widgets > .sdui-widget:nth-child(3))) > :is(.sdui-banner-section, .sdui-widgets) { grid-column: auto; }
+}
+
+/* ---- every section of every page is a tile: a panel with its name as a tile's label ---- */
+.app[data-experience="dashboard"] :is(.br-page .hub, .sdui :is(.hub.sdui-shelf, .hub.sdui-credits, .sdui-list-section, .sdui-seasons)) { margin: 0; padding: var(--dash-pad); border: 1px solid var(--elev-1-line); border-radius: var(--r-lg); background: var(--dash-fill); min-inline-size: 0; }
+.app[data-experience="dashboard"] :is(.br-page, .sdui) .hub-head :is(h2, h3) { font-size: var(--text-sm); font-weight: 700; letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--fg-2); }
+/* A row of cards runs to the tile's own edges, not the page's. */
+.app[data-experience="dashboard"] :is(.br-page .hub, .sdui .hub.sdui-shelf) .row { margin-inline: calc(-1 * var(--dash-pad)); padding-inline: var(--dash-pad); padding-block-end: 0; scroll-padding-inline: var(--dash-pad); }
+.app[data-experience="dashboard"] .br-page { gap: var(--section-gap); }
+/* A library's filters are a tile too. */
+.app[data-experience="dashboard"] .sdui.kind-library .sdui-filters { padding: var(--sp-3) var(--dash-pad); border: 1px solid var(--elev-1-line); border-radius: var(--r-lg); background: var(--dash-fill); }
+/* A television: a tile's label reads from across the room (it was the desk's 12 to 14px beside 26px words). */
+html.tv-mode .app[data-experience="dashboard"] :is(.br-page, .sdui) .hub-head :is(h2, h3), html.tv-mode .app[data-experience="dashboard"] .sdui-widget-title { font-size: var(--tvm-caption); }
+html.tv-mode .app[data-experience="dashboard"] { --dash-pad: calc(var(--tvu) * 32); }
+html.tv-mode .app[data-experience="dashboard"] .sdui-widget-ic { inline-size: calc(var(--tvu) * 48); block-size: calc(var(--tvu) * 48); }
+html.tv-mode .app[data-experience="dashboard"] .sdui-widget-ic svg { inline-size: calc(var(--tvu) * 28); block-size: calc(var(--tvu) * 28); }
+html.tv-mode .app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle img { inline-size: calc(var(--tvu) * 180); }
+html.tv-mode .app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle h3 { font-size: var(--tvm-body); }
+html.tv-mode .app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle .muted { font-size: var(--tvm-caption); }

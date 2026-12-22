@@ -43,7 +43,7 @@ use wms_words::{Words, isolate};
 pub use ask::Ask;
 pub use looks::{InForce, LookChoice};
 pub use module_settings::{Settings, Sheet, SheetPage, read_back};
-pub use modules::{Brought, ItemOffer, Modules, SetupStep, kept_from_module};
+pub use modules::{Brought, ItemOffer, Modules, NewerServer, SetupStep, kept_from_module};
 pub use store::{Listed, Listing, PageFrom, Stored, storable};
 pub use themes::{MOST_OWN_THEMES, NameWarning, ThemeFile, ThemeInfo, name_warnings};
 pub use ws::{Each, Facet, Item, SourceError, SourceRequest, SourceResult};
@@ -181,6 +181,7 @@ struct Inner {
     declared: Vec<ws::ModuleUi>,
     /// The installed modules, once the server gives them.
     modules: OnceLock<Arc<dyn Modules>>,
+    newer: OnceLock<Arc<dyn NewerServer>>,
     /// What the modules' settings pages are drawn from, once the modules are there.
     settings: OnceLock<Arc<dyn Settings>>,
     /// What the areas and the modules that are on bring, once a page needed it.
@@ -247,6 +248,7 @@ impl Builder {
             memo: ws::themes::ThemeMemo::new(),
             declared: self.declared,
             modules: OnceLock::new(),
+            newer: OnceLock::new(),
             settings: OnceLock::new(),
             made: Mutex::default(),
             commands,
@@ -292,6 +294,7 @@ impl Screens {
         let session = ask.viewer.session;
         let (mut page, vars, source) = self.choose(&ask, id).await?;
         self.add_setup_steps(&ask, &mut page).await?;
+        self.add_newer_notice(&ask, &mut page).await;
         let (doc, language) = self.document(ask, id, page, vars, source).await?;
         let json = serde_json::to_value(&doc).map_err(looks::failed)?;
         self.0.offered.record(session, id, &json);
@@ -414,6 +417,7 @@ impl Screens {
                 Err(e) => tracing::debug!(error = %e, "the Top Shelf has no continue watching"),
             }
         }
+        self.module_rows(&ask, &mut rows).await?;
         if let Some(src) = self.0.sources.get("recentlyAdded") {
             for l in self.0.core.libraries(&ask.viewer).await? {
                 if rows.len() >= 4 {
@@ -432,6 +436,30 @@ impl Screens {
         with_lengths(&mut shelf, &rows);
         let json = serde_json::to_vec(&shelf).map_err(looks::failed)?;
         Ok(Rendered { etag: tag_for(tag("ts", &json), words.language()), json, language: words.language() })
+    }
+
+    /// The rows that modules which are on offer for the Top Shelf (`topShelf` on a data source), each under the
+    /// source's name. A module this person is kept from offers none, and one that fails is left out.
+    async fn module_rows(&self, ask: &Ask, rows: &mut Vec<(String, Vec<Item>)>) -> Result<(), Error> {
+        let Some(modules) = self.0.modules.get() else { return Ok(()) };
+        let ui = self.ui_for(&ask.viewer).await?;
+        for offered in ui.set.top_shelf() {
+            if rows.len() >= 3 {
+                break;
+            }
+            let Some((module, name)) = offered.kind.split_once('.') else { continue };
+            let req = SourceRequest {
+                source: json!({"type": offered.kind}).as_object().cloned().unwrap_or_default(),
+                limit: 10,
+                ..SourceRequest::default()
+            };
+            match modules.items(ask, module, name, req).await {
+                Ok(res) if res.items.is_empty() => {}
+                Ok(res) => rows.push((offered.label.clone(), res.items)),
+                Err(e) => tracing::debug!(error = %e, module, "the Top Shelf has no row of a module's"),
+            }
+        }
+        Ok(())
     }
 
     /// A look drawn on a sample Home and menu, with made-up titles, for the setup screen: before anyone has signed in,
@@ -490,7 +518,7 @@ impl Screens {
     /// The arrangement a page (or, with [`MENU_PAGE`], the menu) is drawn with for this person on this device.
     async fn arranged(&self, ask: &Ask, page: &str) -> Result<Option<ws::Personal>, Error> {
         // A guest has none of their own, and where arranging is off nobody's own is used.
-        let own = wms_core::may_arrange(&ask.viewer) && self.0.core.settings().await?.page_personalisation;
+        let own = wms_core::may_rearrange(&ask.viewer) && self.0.core.settings().await?.page_personalisation;
         let Some(json) = self.0.core.arrangement_in_use(&ask.viewer, page, &ask.form_factor, own).await? else {
             return Ok(None);
         };

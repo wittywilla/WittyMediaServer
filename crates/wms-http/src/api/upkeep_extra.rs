@@ -43,7 +43,8 @@ impl UpkeepExtraApi for App {
         if !caller.viewer()?.is_admin() {
             return Err(Problem::forbidden());
         }
-        let kept = self.place.clone().ok_or_else(|| super::unavailable("This server can't say where its settings are."))?;
+        let kept =
+            self.place.clone().ok_or_else(|| super::unavailable("This server can't say where its settings are."))?;
         let path = kept.place.settings_file.clone();
         let shown = path.display().to_string();
         let check = tokio::task::spawn_blocking(move || wms_config::check_file(&path))

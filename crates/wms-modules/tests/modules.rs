@@ -755,9 +755,22 @@ async fn a_module_transcodes_a_file_of_its_own_and_ends_it() {
     let spec = m.transcode_spec(&id).unwrap();
     assert!(spec.stretch == Some(2.0) && (spec.duration - 4.0).abs() < 0.2, "{:?} {}", spec.stretch, spec.duration);
     assert!(matches!(m.transcode_file(&id, "seg0.m4s", Watcher::Host).await, Ok(Served::File(_))));
+    // Its bitrate can change while it plays, and it's no taller than this already.
+    let limits = |kbps, height| TranscodeLimits { max_kbps: kbps, max_height: height };
+    tv.change_transcode(&id, &limits(Some(700), None)).await.unwrap();
+    assert!(matches!(m.transcode_file(&id, "seg1.m4s", Watcher::Host).await, Ok(Served::File(_))));
+    tv.change_transcode(&id, &limits(None, Some(144))).await.unwrap();
+    let other = m.host_client("disc", None).unwrap();
+    assert!(other.change_transcode(&id, &limits(Some(1), None)).await.is_err(), "another module's stream");
     tv.end_transcode(&id).await.unwrap();
     assert!(sessions.get(&id).is_none());
     assert!(matches!(m.transcode_file(&id, "index.m3u8", Watcher::Host).await, Err(p) if p.code == "WM4001"));
+
+    // Sound alone has no picture to change, and says so.
+    let sound = TranscodeRequest { profile: TranscodeRequestProfile::AudioHls, ..ask.clone() };
+    let s = tv.transcode(&sound).await.unwrap();
+    let p = tv.change_transcode(s.session.as_deref().unwrap(), &limits(Some(700), None)).await.unwrap_err();
+    assert_eq!((p.status, p.code.as_str()), (422, "WM3002"));
 
     // An item of the library, a plain file.
     let s = tv.transcode(&TranscodeRequest { item: Some("film-1".into()), ..Default::default() }).await.unwrap();

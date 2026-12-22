@@ -158,7 +158,13 @@ impl ItemsApi for App {
         Ok(DiscTitles { route, titles }.into())
     }
 
-    async fn save_disc_title(&self, caller: Caller, item_id: String, title: String, body: DiscTitleInput) -> Outcome<()> {
+    async fn save_disc_title(
+        &self,
+        caller: Caller,
+        item_id: String,
+        title: String,
+        body: DiscTitleInput,
+    ) -> Outcome<()> {
         let viewer = caller.viewer()?;
         let input = lib::DiscTitleInput {
             title: number(&title)?,

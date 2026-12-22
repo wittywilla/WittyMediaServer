@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What modules are told of the library, and what they put in it, over a real database.
+
+#![allow(clippy::unwrap_used, missing_docs)]
+
+use std::{
+    collections::BTreeSet,
+    net::{IpAddr, Ipv4Addr},
+};
+
+use wms_core::{AgeLimit, Core, KindAges, Limits, Role, Viewer};
+use wms_db::Db;
+use wms_library::{Asked, ChangedItem, Entry, ItemChange, Library, LibraryEvent, ListsOf, Marks, ToldSort};
+
+const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
+const ORIGIN: wms_core::Origin =
+    wms_core::Origin { address: HERE, here: true, home: true, secure: false, proxied: false };
+
+struct World {
+    _dir: tempfile::TempDir,
+    db: Db,
+    core: Core,
+    library: Library,
+    admin: Viewer,
+}
+
+async fn world() -> World {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(&dir.path().join("data")).unwrap();
+    let core = Core::new(db.clone()).await.unwrap();
+    let signed =
+        core.create_first_account("Owner", "a long password here".into(), "test".into(), None, ORIGIN).await.unwrap();
+    let admin = core.viewer(&signed.token).await.unwrap().unwrap();
+    core.finish_first_run("0.10.0").await.unwrap();
+    let library = Library::start(db.clone(), core.clone()).await.unwrap();
+    let w = World { _dir: dir, db, core, library, admin };
+    w.run("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Shelf', 'movies', 0)").await;
+    w
+}
+
+impl World {
+    async fn run(&self, sql: &str) {
+        let sql = sql.to_owned();
+        self.db
+            .write(move |tx| {
+                tx.execute_batch(&sql)?;
+                Ok::<_, wms_library::Error>(())
+            })
+            .await
+            .unwrap();
+    }
+
+    /// The names of what someone with these limits is told of.
+    async fn told_to(&self, limits: &Limits) -> Vec<String> {
+        let asked = Asked { limits: Some(limits.clone()), limit: 100, ..Asked::default() };
+        self.library.told(asked).await.unwrap().into_iter().map(|t| t.title).collect()
+    }
+}
+
+fn entry(path: &str, title: &str, rating: Option<(&str, &str)>) -> Entry {
+    Entry {
+        path: format!("shelf://{path}"),
+        kind: "program".into(),
+        title: title.into(),
+        rating: rating.map(|(s, v)| (s.to_owned(), v.to_owned())),
+        ..Entry::default()
+    }
+}
+
+/// A film in a shared list, an episode whose show is in one, and lists other people keep to themselves.
+#[tokio::test]
+async fn a_module_is_never_told_of_a_list_someone_else_keeps_to_themselves() {
+    let w = world().await;
+    let owner = w.admin.account.id;
+    let kim = w.core.create_account(&w.admin, "Kim", Role::Kids, None, None).await.unwrap().id;
+    let lee = w.core.create_account(&w.admin, "Lee", Role::Kids, None, None).await.unwrap().id;
+    w.run(
+        "INSERT INTO items (id, library_id, parent_id, kind, key, title, sort_title, added_at, updated_at) VALUES
+           (10, 1, NULL, 'movie', 'a', 'Paper Lanterns', 'a', 0, 0),
+           (20, 1, NULL, 'show', 'b', 'The Pond', 'b', 0, 0),
+           (21, 1, 20, 'season', 'c', 'Season 1', 'c', 0, 0),
+           (22, 1, 21, 'episode', 'd', 'Frogs', 'd', 0, 0)",
+    )
+    .await;
+    w.run(&format!(
+        "INSERT INTO collections (id, owner_id, name, kind, shared, system, created_at, updated_at) VALUES
+           (1, {kim}, 'For everyone', 'manual', 1, '', 0, 0),
+           (2, {kim}, 'Kim only', 'manual', 0, '', 0, 0),
+           (3, {lee}, 'Lee only', 'manual', 0, '', 0, 0),
+           (4, {owner}, 'Owner only', 'manual', 0, '', 0, 0),
+           (5, {kim}, 'Watch later', 'manual', 1, 'later-test', 0, 0);
+         INSERT INTO collection_items (collection_id, item_id, added_at)
+           SELECT c.id, i.id, 0 FROM collections c, items i WHERE i.id IN (10, 20)"
+    ))
+    .await;
+    let names = async |of: ListsOf| -> Vec<Vec<String>> {
+        let all = w.library.lists_with(vec![10, 20, 22], of).await.unwrap();
+        [10, 20, 22]
+            .map(|i| all.get(&i).into_iter().flatten().map(|(_, name)| name.clone()).collect::<Vec<_>>())
+            .to_vec()
+    };
+    let person = |account| ListsOf::Person { account, blocked: BTreeSet::new() };
+    let both = |all: &[&str]| -> Vec<Vec<String>> {
+        let all: Vec<String> = all.iter().map(|n| (*n).to_owned()).collect();
+        vec![all.clone(), all, vec![]]
+    };
+    assert_eq!(names(person(kim)).await, both(&["For everyone", "Kim only"]), "and the episode isn't in its show's");
+    assert_eq!(names(person(lee)).await, both(&["For everyone", "Lee only"]));
+    assert_eq!(names(person(owner)).await, both(&["For everyone", "Owner only"]), "nor for an administrator");
+    assert_eq!(names(ListsOf::Server).await, both(&["For everyone", "Owner only"]), "the module itself");
+    let kept_from = ListsOf::Person { account: lee, blocked: [1].into() };
+    assert_eq!(names(kept_from).await, both(&["Lee only"]), "a shared one they may not see");
+    let own = ListsOf::Person { account: kim, blocked: [1].into() };
+    assert_eq!(names(own).await, both(&["For everyone", "Kim only"]), "their own stays theirs");
+}
+
+#[tokio::test]
+async fn marks_are_told_for_a_page_at_once_and_what_a_person_set_goes_first() {
+    let w = world().await;
+    let ids = w.library.put_entries(1, vec![entry("1", "One", None), entry("2", "Two", None)]).await.unwrap();
+    w.run(&format!(
+        "INSERT INTO markers (item_id, kind, start_ms, end_ms, source) VALUES
+           ({0}, 'intro', 1000, 2000, 'chapters'), ({0}, 'intro', 5000, 9000, 'manual'),
+           ({0}, 'credits', 80000, 90000, 'chapters')",
+        ids[0]
+    ))
+    .await;
+    let marks = w.library.intro_and_credits(ids.clone()).await.unwrap();
+    assert_eq!(marks[&ids[0]], Marks { intro: Some((5000, 9000)), credits: Some(80000) });
+    assert!(!marks.contains_key(&ids[1]));
+}
+
+/// An entry's rating holds it to each person's age limit, and one nobody knows is only for those without one.
+#[tokio::test]
+async fn an_entry_is_held_to_its_rating_and_an_unknown_one_is_refused() {
+    let w = world().await;
+    let entries = vec![
+        entry("1", "For all", Some(("us-tv", "TV-G"))),
+        entry("2", "For teens", Some(("us-tv", "TV-14"))),
+        entry("3", "Odd value", Some(("us-tv", "TV-XX"))),
+        entry("4", "Odd system", Some(("moon", "7"))),
+        entry("5", "Not rated", Some(("mpaa", "NR"))),
+        entry("6", "No rating", None),
+    ];
+    let ids = w.library.put_entries(1, entries.clone()).await.unwrap();
+    let ages = |age, unrated| Some(AgeLimit { age, unrated });
+    let all = ["For all", "For teens", "Odd value", "Odd system", "Not rated", "No rating"];
+    assert_eq!(w.told_to(&Limits::default()).await, all);
+    let lax = Limits { ages: ages(21, true), ..Limits::default() };
+    assert_eq!(w.told_to(&lax).await, ["For all", "For teens", "No rating"], "unknown isn't the same as none");
+    let strict = Limits { ages: ages(12, false), ..Limits::default() };
+    assert_eq!(w.told_to(&strict).await, ["For all"]);
+    // A limit for television alone holds what is rated as television, and an unknown rating stays refused.
+    let tv = KindAges { tv: ages(7, false), ..KindAges::default() };
+    let tv = Limits { kinds: tv, ..Limits::default() };
+    assert_eq!(w.told_to(&tv).await, ["For all", "No rating"]);
+
+    // Nobody is told an age that isn't one.
+    let odd = Asked { ids: Some(vec![ids[2]]), limit: 1, ..Asked::default() };
+    let odd = w.library.told(odd).await.unwrap().remove(0);
+    assert_eq!((odd.certificate.as_deref(), odd.min_age), (Some("TV-XX"), None));
+
+    // A rating that changes, or goes, counts from then on.
+    let mut entries = entries;
+    entries[0].rating = Some(("us-tv".into(), "TV-MA".into()));
+    entries[1].rating = None;
+    assert_eq!(w.library.put_entries(1, entries).await.unwrap(), ids);
+    assert_eq!(w.told_to(&lax).await, ["For all", "For teens", "No rating"]);
+    assert!(w.told_to(&strict).await.is_empty());
+}
+
+#[tokio::test]
+async fn filling_a_library_tells_each_title_that_came_changed_or_went_once() {
+    let w = world().await;
+    let mut events = w.library.events();
+    let mut heard = move || {
+        let mut all = vec![];
+        while let Ok(e) = events.try_recv() {
+            if let LibraryEvent::Items { change, items, .. } = &*e {
+                all.push((*change, items.clone()));
+            }
+        }
+        all
+    };
+    let of = |ids: &[i64]| -> Vec<ChangedItem> {
+        ids.iter().map(|i| ChangedItem { id: i.to_string(), kind: "program".into() }).collect()
+    };
+    let ids = w.library.put_entries(1, vec![entry("1", "One", None), entry("2", "Two", None)]).await.unwrap();
+    assert_eq!(heard(), [(ItemChange::Added, of(&ids))]);
+    let now = w.library.put_entries(1, vec![entry("2", "Second", None), entry("3", "Three", None)]).await.unwrap();
+    assert_eq!(
+        heard(),
+        [
+            (ItemChange::Removed, of(&ids[..1])),
+            (ItemChange::Added, of(&now[1..])),
+            (ItemChange::Changed, of(&now[..1]))
+        ]
+    );
+    w.library.put_entries(1, vec![entry("2", "Second", None), entry("3", "Three", None)]).await.unwrap();
+    assert!(heard().is_empty(), "the same again is no news");
+}
+
+#[tokio::test]
+async fn titles_are_told_by_their_library_and_score_and_in_the_order_asked() {
+    let w = world().await;
+    w.run(
+        "INSERT INTO libraries (id, name, kind, created_at) VALUES (2, 'Other', 'shows', 0);
+         INSERT INTO items (id, library_id, kind, key, title, sort_title, extra, year, rating, added_at, updated_at)
+         VALUES (1, 1, 'movie', 'a', 'Cedar', 'cedar', '{\"moduleKind\":\"disc\"}', 1990, 8.0, 3, 0),
+                (2, 1, 'movie', 'b', 'Birch', 'birch', '{}', NULL, 5.0, 2, 0),
+                (3, 2, 'movie', 'c', 'Alder', 'alder', '{}', 1980, NULL, 1, 0)",
+    )
+    .await;
+    let ids = async |asked: Asked| -> Vec<i64> {
+        w.library.told(Asked { limit: 10, ..asked }).await.unwrap().into_iter().map(|t| t.id).collect()
+    };
+    assert_eq!(ids(Asked { kind: Some("disc".into()), ..Asked::default() }).await, [1], "by the module's word");
+    assert_eq!(ids(Asked { kind: Some("movie".into()), ..Asked::default() }).await, [2, 3], "or the server's");
+    assert_eq!(ids(Asked { library_kind: Some("shows".into()), ..Asked::default() }).await, [3]);
+    assert_eq!(ids(Asked { min_score: Some(6.0), ..Asked::default() }).await, [1]);
+    let by = |sort, desc| Asked { sort: Some(sort), desc, ..Asked::default() };
+    assert_eq!(ids(by(ToldSort::Title, false)).await, [3, 2, 1]);
+    assert_eq!(ids(by(ToldSort::Added, true)).await, [1, 2, 3]);
+    assert_eq!(ids(by(ToldSort::Year, true)).await, [1, 3, 2], "one without a year comes last");
+    assert_eq!(ids(Asked { skip: 1, ..by(ToldSort::Score, false) }).await, [1, 3]);
+}

@@ -1,6 +1,13 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
 /* The browsing pages the app draws itself: creators, upright videos, the year, collections. */
-.br-page { display: flex; flex-direction: column; gap: var(--sp-4); }
-.br-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+.br-page { display: flex; flex-direction: column; gap: var(--section-gap); }
+.br-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-3); }
+/* A heading in the row stays at the start; a comment's own buttons stay under its words. */
+.br-tools > :is(h1, div:has(> h1)) { margin-inline-end: auto; }
+.br-comments .br-tools { justify-content: flex-start; }
+/* In a page's title row the buttons are that row's own. */
+.screen-title-tools > .br-tools { display: contents; }
 .br-group { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
 .br-group legend { padding: 0; margin-block-end: var(--sp-2); }
 .br-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--sp-3); }

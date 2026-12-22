@@ -1,0 +1,47 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The look "Stage" (experience id stage): only what this look draws differently from the shared rules.
+   Select it with .app[data-experience="stage"] (the app's frame, app/screens/ServerFrame.tsx) for anything inside the app,
+   or html[data-experience="stage"] where the theme engine sets it. Its menu style is .app[data-nav-style], its finishes
+   html[data-fx-*], html[data-card-set], html[data-type], html[data-focus-style] (finish.css answers those for every look:
+   put here only what the data cannot say). Tokens only (scripts/design-check.py); logical properties; no blur in lists. */
+
+/* Streaming: the menu lies see-through over a spotlight that fills the window edge to edge, and the first row of wide
+   cards climbs onto the bottom of the art. A title's page opens the same way, its picture running up under the menu.
+   Values this look sets (the apps copy them):
+   - the spotlight starts at the window's top, under the menu (the frame draws the menu with no ground until the page
+     scrolls), and is 1600:740 on a computer (the page's 1600:620), 3:2 on a tablet, 4:5 on a phone, never over 82% of
+     the window's height;
+   - --stage-overlap, how far the first row lies over the art: 96 from a tablet up, 48 on a phone;
+   - the spotlight's title is the display size; a section's heading is --text-xl (20), --text-lg (17) on a phone. */
+.app[data-experience="stage"] { --stage-overlap: calc(var(--sp-16) + var(--sp-8)); }
+@media (max-width: 700px) { .app[data-experience="stage"] { --stage-overlap: var(--sp-12); } }
+.app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero { aspect-ratio: 1600 / 740; max-block-size: 82vh; margin-block-start: calc(-1 * (var(--page-top) + var(--frame-top, 0px))); }
+.app[data-experience="stage"] .sdui.ff-tablet > .hero.sdui-hero { aspect-ratio: 3 / 2; }
+.app[data-experience="stage"] .sdui.ff-phone > .hero.sdui-hero { aspect-ratio: 4 / 5; }
+.app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero .bg { background-position: center 15%; }
+.app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero:has(+ *) :is(.info, .dots) { inset-block-end: calc(var(--stage-overlap) + var(--sp-6)); }
+.app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero + * { position: relative; z-index: 1; margin-block-start: calc(-1 * (var(--sdui-sec) + var(--stage-overlap))); }
+.app[data-experience="stage"] .sdui:not(.ff-tv) .sdui-hero h1[data-part="title"] { font-size: var(--display); line-height: var(--leading-tight); text-wrap: balance; }
+.app[data-experience="stage"] .sdui:not(.ff-tv) .sdui-hero .meta { font-size: var(--text-base); }
+.app[data-experience="stage"] .sdui:not(.ff-tv) .hub-head h2[data-part="title"], html:not(.tv-mode) .app[data-experience="stage"] .br-page .hub-head h2 { font-size: var(--text-xl); letter-spacing: var(--tracking-heading); }
+@media (max-width: 700px) {
+  .app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero .dots { inset-block-end: auto; inset-block-start: calc(var(--frame-top, 0px) + var(--sp-2)); }
+  .app[data-experience="stage"] .sdui:not(.ff-tv) .hub-head h2[data-part="title"], html:not(.tv-mode) .app[data-experience="stage"] .br-page .hub-head h2 { font-size: var(--text-lg); }
+}
+/* A title's page: its picture runs up under the menu too, and is a step taller. */
+.app[data-experience="stage"] .sdui:not(.ff-tv) > .sdui-detail > .detail-hero:not(.bare) { margin-block-start: calc(-1 * (var(--page-top) + var(--frame-top, 0px))); block-size: calc(56vh + var(--frame-top, 0px)); max-block-size: none; }
+.app[data-experience="stage"] .sdui.ff-phone > .sdui-detail > .detail-hero:not(.bare) { block-size: calc(38vh + var(--frame-top, 0px)); }
+/* The menu's words read over any picture: the page's colour falls from the window's top to just under the menu. */
+.app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero::after, .app[data-experience="stage"] .sdui:not(.ff-tv) > .sdui-detail > .detail-hero:not(.bare)::after { content: ''; position: absolute; inset: 0 0 auto; block-size: calc(var(--frame-top, 0px) + var(--sp-12)); z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgb(var(--bg-rgb) / .88), rgb(var(--bg-rgb) / .66) 50%, rgb(var(--bg-rgb) / 0)); }
+
+/* The side shade is lighter than the shared one, so the full-bleed picture stays a picture; the words keep their own scrim. */
+@media (min-width: 701px) {
+  .app[data-experience="stage"] .sdui:not(.ff-tv) .hero.sdui-hero .shade { background: linear-gradient(90deg, rgb(var(--bg-rgb) / .8) 0%, rgb(var(--bg-rgb) / .46) 36%, rgb(var(--bg-rgb) / 0) 70%), linear-gradient(0deg, var(--bg) 0%, rgb(var(--bg-rgb) / .9) 7%, rgb(var(--bg-rgb) / .68) 17%, rgb(var(--bg-rgb) / .42) 28%, rgb(var(--bg-rgb) / .2) 40%, rgb(var(--bg-rgb) / .06) 52%, rgb(var(--bg-rgb) / 0) 62%); }
+}
+/* Right to left: the spotlight's words, their scrim, the side shade and the dots change sides with the rest of the page
+   (the shared rules place them with left and right, so they stayed on the left under a mirrored menu). */
+[dir="rtl"] .app[data-experience="stage"] .sdui:not(.ff-tv) .hero.sdui-hero .info { left: auto; right: var(--hero-inset); }
+[dir="rtl"] .app[data-experience="stage"] .sdui:not(.ff-tv) .hero.sdui-hero .info::before { inset: calc(-1 * var(--sp-16)) calc(-1 * var(--hero-inset)) calc(-1 * var(--sp-16)) calc(-1 * var(--hero-scrim-fade)); background: linear-gradient(270deg, rgb(var(--bg-rgb) / var(--hero-scrim)) calc(100% - var(--hero-scrim-fade)), rgb(var(--bg-rgb) / 0)); }
+[dir="rtl"] .app[data-experience="stage"] .sdui:not(.ff-tv) .hero.sdui-hero .dots { right: auto; left: var(--hero-inset); }
+@media (min-width: 701px) { [dir="rtl"] .app[data-experience="stage"] .sdui:not(.ff-tv) .hero.sdui-hero .shade { background: linear-gradient(270deg, rgb(var(--bg-rgb) / .8) 0%, rgb(var(--bg-rgb) / .46) 36%, rgb(var(--bg-rgb) / 0) 70%), linear-gradient(0deg, var(--bg) 0%, rgb(var(--bg-rgb) / .9) 7%, rgb(var(--bg-rgb) / .68) 17%, rgb(var(--bg-rgb) / .42) 28%, rgb(var(--bg-rgb) / .2) 40%, rgb(var(--bg-rgb) / .06) 52%, rgb(var(--bg-rgb) / 0) 62%); } }

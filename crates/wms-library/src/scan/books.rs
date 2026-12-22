@@ -11,6 +11,7 @@ use std::sync::LazyLock;
 
 use regex_lite::Regex;
 use serde_json::json;
+use wms_scan::names::kinds::comic_volume;
 use wms_scan::walk::WalkItem;
 
 use super::index::{Cand, Job};
@@ -369,9 +370,15 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
     // The best format of each name in the folder.
     let mut best: BTreeMap<String, (u8, Cand, Vec<String>)> = BTreeMap::new();
     let mut others: BTreeMap<String, Vec<(u8, Cand)>> = BTreeMap::new();
+    // A comic split into numbered volumes is one comic of several files (LIB-092), known by its first.
+    let mut split: BTreeMap<String, Vec<(u32, Cand)>> = BTreeMap::new();
     for c in cands {
         let name = c.name();
         if junk(&name) || name.starts_with("._") {
+            continue;
+        }
+        if let Some((whole, number)) = comic_volume(&name) {
+            split.entry(whole.to_owned()).or_default().push((number, c));
             continue;
         }
         let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
@@ -420,16 +427,44 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
             }
         }
     }
+    // The volumes after the first, by the first one's path. A whole copy of the same name is preferred.
+    let mut rest: BTreeMap<String, Vec<Cand>> = BTreeMap::new();
+    for (whole, mut volumes) in split {
+        volumes.sort_by_key(|(n, _)| *n);
+        let Some((stem, ext)) = whole.rsplit_once('.') else { continue };
+        // Without its first volume there is nothing to open.
+        if volumes.first().is_none_or(|(n, _)| *n != 1) || best.contains_key(stem) {
+            continue;
+        }
+        let mut volumes = volumes.into_iter().map(|(_, c)| c);
+        let Some(first) = volumes.next() else { continue };
+        let ext = ext.to_ascii_lowercase();
+        rest.insert(first.key(), volumes.collect());
+        best.insert(stem.to_owned(), (rank(&ext).unwrap_or(u8::MAX), first, vec![ext]));
+    }
     let cands: Vec<Cand> = best.values().map(|(_, c, _)| c.clone()).collect();
     let formats: BTreeMap<String, Vec<String>> = best.iter().map(|(k, v)| (k.clone(), v.2.clone())).collect();
     let known = Box::pin(r.known(&cands)).await?;
-    let (same, todo) = r.tell_apart(cands, &known);
+    let (mut same, mut todo) = r.tell_apart(cands, &known);
+    // A split comic is read again when one of its later volumes is new or has changed.
+    let later: Vec<Cand> = rest.values().flatten().cloned().collect();
+    let later_known = Box::pin(r.known(&later)).await?;
+    let (seen, changed) = r.tell_apart(later, &later_known);
+    for (first, volumes) in &rest {
+        if same.contains(first) && volumes.iter().any(|v| changed.iter().any(|c| c.key() == v.key())) {
+            same.retain(|k| k != first);
+            todo.extend(best.values().filter(|(_, c, _)| c.key() == *first).map(|(_, c, _)| c.clone()));
+        } else if same.contains(first) {
+            same.extend(volumes.iter().map(Cand::key).filter(|k| seen.contains(k)));
+        }
+    }
     r.done += (same.len() + todo.len()) as u64;
     Box::pin(r.commit(Vec::new(), same)).await?;
     let mut jobs = Vec::new();
     for c in todo {
         r.point().await?;
         let name = c.name();
+        let name = comic_volume(&name).map_or(name.clone(), |(whole, _)| whole.to_owned());
         let (stem, ext) = name
             .rsplit_once('.')
             .map_or((name.clone(), String::new()), |(s, e)| (s.to_owned(), e.to_ascii_lowercase()));
@@ -461,6 +496,7 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
         d_extra.insert("formats".into(), json!(formats.get(&stem).cloned().unwrap_or_default()));
         d.extra = d_extra;
         d.files = vec![c.file_row(None)];
+        d.files.extend(rest.get(&c.key()).into_iter().flatten().map(|v| v.file_row(None)));
         let pics = wms_scan::sidecars::pictures::FolderPictures::read(dir);
         if let Some(p) = pics.find(wms_scan::sidecars::pictures::Role::Poster, &stem.to_lowercase()) {
             d.pictures = Some(vec![super::store::Pic {

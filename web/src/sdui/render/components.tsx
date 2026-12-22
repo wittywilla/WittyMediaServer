@@ -614,9 +614,11 @@ function HeroView({ view }: { view: ViewOf<'Hero'> }) {
       </div>
       {n > 1 && (
         <>
-          {!page.touch && !page.tv && <>
-            <button type="button" className="sdui-hero-arrow prev" tabIndex={-1} aria-hidden="true" aria-label={t('Previous title')} title={t('Previous title')} onClick={() => step(-1)}><IconLeft /></button>
-            <button type="button" className="sdui-hero-arrow next" tabIndex={-1} aria-hidden="true" aria-label={t('Next title')} title={t('Next title')} onClick={() => step(1)}><IconRight /></button>
+          {/* No drawn arrows, as in the apps: the dots, the arrow keys and a swipe turn it. Previous and Next are for a
+              screen reader and the keyboard, and show only while they have focus. */}
+          {!page.tv && <>
+            <button type="button" className="btn sm sdui-hero-step prev" data-nav-skip onClick={() => step(-1)}>{t('Previous title')}</button>
+            <button type="button" className="btn sm sdui-hero-step next" data-nav-skip onClick={() => step(1)}>{t('Next title')}</button>
           </>}
           <div className="dots">
             {seconds > 0 && !page.reducedMotion && <button type="button" className="hero-pause" data-nav-skip={page.tv || undefined} aria-label={paused ? t('Start turning the featured titles') : t('Stop turning the featured titles')} title={paused ? t('Play') : t('Pause')} onClick={() => setPaused((x) => !x)}>{paused ? <IconPlay /> : <IconPause />}</button>}
@@ -1096,7 +1098,6 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
         {own && tools && <button type="button" className="btn sm" onClick={() => tools.shuffle(ids)}>{t('Shuffle')}</button>}
         {album && tools?.liked && <button type="button" className="btn sm" aria-pressed={allLiked} onClick={() => tools.like(ids, !allLiked)}>{allLiked ? t('Unlike all') : t('Like all')}</button>}
         {album && tools && music && <button type="button" className="btn sm" onClick={() => tools.station(ids[0])}>{t('Station')}</button>}
-        {album && tools?.playOn && head?.itemId && <button type="button" className="btn sm" onClick={() => tools.playOn!(head.itemId!, head.title || '')}>{t('Play on…')}</button>}
       </div>}
       {tickAll && ticks.length > 0 && !waiting && <label className="tl-all">
         <input type="checkbox" className="sdui-tick" checked={ticked === ticks.length} ref={(el) => { if (el) el.indeterminate = ticked > 0 && ticked < ticks.length }}

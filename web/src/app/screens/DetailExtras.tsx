@@ -82,7 +82,8 @@ function Below({ header }: { header: Props['header'] }) {
     <div ref={here} className="screen-way">
       {item && (library || above.length > 0) && (
         <nav aria-label={t('Where this is')}>
-          {library && <span><span className="screen-way-label">{t('Library')}</span> <Link to={'/library/' + encodeURIComponent(library.id)}><bdi>{library.name}</bdi></Link></span>}
+          {library && <span className="screen-way-label">{t('Library')}</span>}
+          {library && <Link to={'/library/' + encodeURIComponent(library.id)}><bdi>{library.name}</bdi></Link>}
           {show && <Link to={up(show)}><bdi>{show.title}</bdi></Link>}
           {season && <Link to={show ? up(show) + '?season=' + (season.index ?? 0) : up(season)}>{season.index === 0 ? t('Specials') : t('Season {number}', { number: season.index ?? 0 })}</Link>}
           {item.kind === 'episode' && item.index !== undefined && <span>{t('Episode {number}', { number: item.index })}</span>}

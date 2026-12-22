@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The look "Classic" (experience id classic): only what this look draws differently from the shared rules.
+   Select it with .app[data-experience="classic"] (the app's frame, app/screens/ServerFrame.tsx) for anything inside the app,
+   or html[data-experience="classic"] where the theme engine sets it. Its menu style is .app[data-nav-style], its finishes
+   html[data-fx-*], html[data-card-set], html[data-type], html[data-focus-style] (finish.css answers those for every look:
+   put here only what the data cannot say). Tokens only (scripts/design-check.py); logical properties; no blur in lists. */
+
+/* A shelf's own foot margin and the page's gap were added together (80 between shelves): the page's gap alone. */
+.app[data-experience="classic"] .br-page .hub { margin-block-end: 0; }
+
+/* A library's title row (the app's own shelves page): the title was the browser's own size with its own margins (a row
+   74 high over a 34 title), and "All titles" floated in the middle between the title and the tools. The title is the
+   page title every other page has, and "All titles" sits beside it; the tools keep the end edge. */
+.app[data-experience="classic"] .br-tools > h1 { margin-block: 0; margin-inline-end: 0; font-size: var(--page-title); line-height: var(--leading-tight); letter-spacing: var(--tracking-display); }
+.app[data-experience="classic"] .br-tools:not(:has(> .screen-title-tools)) > h1 { margin-inline-end: auto; }

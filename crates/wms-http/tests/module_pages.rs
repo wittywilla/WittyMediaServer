@@ -14,7 +14,9 @@ use std::{collections::BTreeMap, io::Write, path::Path};
 use support::{IntoSecret, PASSWORD, Server};
 use witty::{Answer, Cx, Module, Problem};
 use witty_api::module::{CommandRequest, SourceAnswer, SourceRequest};
-use witty_client_api::types::{AgeLimit, LimitFeature, Limits, NewAccount, Role};
+use witty_client_api::types::{
+    AgeLimit, LimitFeature, Limits, ModuleSwitchChoice, ModuleSwitches, ModuleSwitchesChange, NewAccount, Role,
+};
 
 const WEB: &str =
     r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
@@ -109,7 +111,7 @@ fn package_about(dir: &Path, version: &str, step: u32, about: &[&str]) -> std::p
     let list =
         |id: &str, source: Value| json!({"id": id, "component": "List", "props": {"title": id}, "source": source});
     let screens = json!({"sdui": witty_screens::VERSION, "module": "echo",
-        "sources": [{"type": "echo.rows", "label": "Rows", "yields": ["view"], "cardStyle": "tile", "paged": true},
+        "sources": [{"type": "echo.rows", "label": "Rows", "topShelf": true, "yields": ["view"], "cardStyle": "tile", "paged": true},
             {"type": "echo.kept", "label": "Kept", "yields": ["view"], "cardStyle": "tile"},
             {"type": "echo.broken", "label": "Broken", "yields": ["view"], "cardStyle": "tile"},
             {"type": "echo.mixed", "label": "Mixed", "yields": ["game", "movie", "person"], "cardStyle": "tile"}],
@@ -483,6 +485,17 @@ async fn a_module_that_is_off_slow_or_broken_is_said_in_plain_words() {
     assert!(start.elapsed().as_secs() < 15, "{:?}", start.elapsed());
     server.modules.set("echo", false, vec![], &by()).await.unwrap();
     assert_eq!(ask("rows").await, "This module is turned off.");
+}
+
+/// LAY-177: a source a module offers for the Top Shelf is a row of it while the module is on.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_top_shelf_has_a_modules_row() {
+    let (server, _dir) = started().await;
+    let sam = App::of(&server, "sam").await;
+    let auth = [("authorization", sam.auth.as_str())];
+    let (status, _, shelf) = server.send("GET", "/api/v2/topshelf", &auth).await;
+    assert_eq!(status.as_u16(), 200, "{shelf}");
+    assert!(shelf.contains(r#""Rows""#) && shelf.contains("Row 0 for sam"), "{shelf}");
 }
 
 /// The routes an app is told of: those of modules that are on, to pages this person may open.

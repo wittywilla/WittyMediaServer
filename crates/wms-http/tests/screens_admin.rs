@@ -10,7 +10,7 @@ mod support;
 
 use serde_json::{Value, json};
 use support::{IntoSecret, PASSWORD, Server};
-use witty_client_api::types::{LibraryInput, LibraryKind, NewAccount, Role, SettingsChange};
+use witty_client_api::types::{LibraryInput, LibraryKind, LimitFeature, Limits, NewAccount, Role, SettingsChange};
 
 /// A server with its owner, an adult and a child, and what each sends to be known.
 struct House {
@@ -897,4 +897,37 @@ async fn lay_228_personal_options_are_served_and_only_where_allowed() {
     assert!(said.to_string().contains("/personal/density"), "{said}");
     let nowhere = "/api/v2/screens/no-such-page/personal?for=me";
     assert_eq!(house.ask(&house.adult, "PUT", nowhere, Some(&json!({"personal": {}}))).await.0, 404);
+}
+
+/// A profile whose limits turn rearranging off keeps what it arranged, sees it unused and can't change it; arranging
+/// for everyone stays an administrator's.
+#[tokio::test]
+async fn rearranging_turned_off_for_a_profile_is_refused_and_not_used() {
+    let house = house().await;
+    let page = "/api/v2/screens/home/personal?for=me";
+    let dense = json!({"personal": {"density": "compact"}});
+    house.put(&house.adult, page, dense.clone()).await;
+    assert_eq!(house.ask(&house.adult, "PUT", "/api/v2/screens/home/personal?for=everyone", Some(&dense)).await.0, 403);
+    assert_eq!(house.ask(&house.kid, "PUT", "/api/v2/menu/personal?for=everyone", Some(&dense)).await.0, 403);
+
+    let owner = house.server.sign_in("owner").await;
+    let accounts = owner.list_accounts().await.unwrap().accounts;
+    let id = accounts.into_iter().find(|a| a.name == "adult").unwrap().id;
+    let limits = Limits { off: Some(vec![LimitFeature::EditLayout]), ..Limits::default() };
+    owner.set_limits(&id, &limits).await.unwrap();
+    let adult = format!("Bearer {}", house.server.token("adult").await.expose());
+
+    for (method, path, body) in [
+        ("PUT", page, Some(&dense)),
+        ("DELETE", page, None),
+        ("PUT", "/api/v2/menu/personal?for=me", Some(&dense)),
+        ("PUT", "/api/v2/placements?for=me&formFactor=web", Some(&json!({"placements": {}}))),
+        ("DELETE", "/api/v2/placements?for=me&formFactor=web", None),
+    ] {
+        let (status, said) = house.ask(&adult, method, path, body).await;
+        assert_eq!((status, &said["code"]), (403, &json!("feature_off")), "{method} {path}: {said}");
+    }
+    assert_eq!(house.get(&adult, "/api/v2/placements?formFactor=web").await["editable"], false);
+    let shown = house.page(&adult, "home", "web").await;
+    assert_ne!(shown["root"]["props"]["density"], "compact", "{shown}");
 }

@@ -566,10 +566,15 @@ mod tests {
         let rows = "INSERT INTO tasks (id, kind, title, state, started_at, ended_at) VALUES
              (1, 'weekly', 'W', 'done', 10, 11), (2, 'weekly', 'W', 'done', 20, 21), (900, 'other', 'O', 'done', 30, 31)";
         core.inner.db.write(move |tx| Ok::<_, Error>(tx.execute(rows, [])?)).await.expect("rows");
-        let task = core.start_task("other", "Other", |_| async { Ok("Done.".into()) }).await.expect("started");
+        let task =
+            core.start_task(TaskSpec::new("other", "Other"), |_| async { Ok("Done.".into()) }).await.expect("started");
         ended(&core, task.id).await;
-        let mut kept: Vec<i64> = core.tasks().await.expect("tasks").iter().map(|t| t.id).collect();
-        kept.sort_unstable();
+        let kept = core.inner.db.read(|c| {
+            let ids = c.prepare("SELECT id FROM tasks ORDER BY id")?.query_map([], |r| r.get(0))?.collect();
+            let ids: Result<Vec<i64>, _> = ids;
+            Ok::<_, Error>(ids?)
+        });
+        let kept = kept.await.expect("tasks");
         assert_eq!(kept, [2, 900, task.id], "the first is too old");
         assert_eq!(core.last_began("weekly".into()).await.expect("answer"), Some(20));
     }
@@ -589,7 +594,13 @@ mod tests {
         assert_eq!(core.tasks(&viewer).await.expect("tasks")[0].state, TaskState::Interrupted);
     }
 
-    const HERE: std::net::IpAddr = std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+    const HERE: crate::Origin = crate::Origin {
+        address: std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+        here: true,
+        home: true,
+        secure: false,
+        proxied: false,
+    };
 
     async fn people(core: &Core) -> (Viewer, Viewer) {
         let owner = core
@@ -598,8 +609,7 @@ mod tests {
             .expect("owner");
         let admin = core.viewer(&owner.token).await.expect("viewer").expect("signed in");
         core.create_account(&admin, "Little", crate::Role::Kids, None, None).await.expect("kid");
-        let origin = crate::Origin { address: HERE, here: true, home: true };
-        let signed = core.sign_in("Little", None, None, "test".into(), origin).await.expect("signed in");
+        let signed = core.sign_in("Little", None, None, "test".into(), HERE).await.expect("signed in");
         (admin, core.viewer(&signed.token).await.expect("viewer").expect("kid"))
     }
 

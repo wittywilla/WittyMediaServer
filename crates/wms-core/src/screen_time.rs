@@ -24,7 +24,7 @@ use jiff::{
 use serde::{Deserialize, Serialize};
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{Core, Error, Viewer, accounts, events::Change};
+use crate::{Core, Error, Limits, Viewer, accounts, events::Change};
 
 /// The longest silence that still counts as watching. Apps report where they are every ten seconds, and a stream asks
 /// for a part every few.
@@ -486,8 +486,13 @@ impl Core {
     /// Starts playing something for this person. Refused when their time is up; otherwise counted. Whoever plays
     /// keeps the [`Playing`], tells it as they send, and stops when [`Playing::ended`] does.
     pub async fn start_playing(&self, viewer: &Viewer) -> Result<Playing, Error> {
-        let account = viewer.account.id;
-        let rules = viewer.limits.time.clone().filter(|r| !r.is_empty());
+        self.start_playing_for(viewer.account.id, &viewer.limits).await
+    }
+
+    /// The same for an account by its number, with its limits as they are now: for what the server plays for someone
+    /// without a request of theirs. See [`Core::account_for_server`].
+    pub async fn start_playing_for(&self, account: i64, limits: &Limits) -> Result<Playing, Error> {
+        let rules = limits.time.clone().filter(|r| !r.is_empty());
         let Some(rules) = rules else {
             self.tick(account).await; // counted for the report, though nothing limits it
             return Ok(Playing::new(self, account, None, None));
@@ -590,10 +595,17 @@ struct PlayingInner {
     over: AtomicBool,
 }
 
+impl Drop for PlayingInner {
+    fn drop(&mut self) {
+        self.core.play_ended();
+    }
+}
+
 impl Playing {
     fn new(core: &Core, account: i64, rules: Option<TimeRules>, until: Option<Timestamp>) -> Playing {
         let until = until.map_or(i64::MAX, Timestamp::as_second);
         let counted = core.inner.screen.now().timestamp().as_second();
+        core.play_started();
         Playing {
             inner: Arc::new(PlayingInner {
                 core: core.clone(),

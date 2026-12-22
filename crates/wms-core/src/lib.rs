@@ -5,8 +5,10 @@
 
 mod accounts;
 mod address;
+mod arrangements;
 mod events;
 mod guessing;
+mod happened;
 mod libraries;
 mod limits;
 mod name;
@@ -26,7 +28,9 @@ use std::{
 };
 
 pub use accounts::{Account, COLOURS, Role, SHAPES};
+pub use arrangements::{ArrangedFor, may_arrange};
 pub use events::{Change, Events};
+pub use happened::Happened;
 pub use libraries::{Library, LibraryDraft, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
@@ -36,7 +40,7 @@ pub use sessions::{Origin, Session, SignedIn, Switch, Viewer};
 pub use settings::{
     MetadataKeys, OFFLINE_CACHE_DEFAULT_GB, RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate,
 };
-pub use tasks::{Job, Progress, Task, TaskSpec, TaskState, Unfinished};
+pub use tasks::{Job, Progress, Showing, Task, TaskSpec, TaskState, Unfinished};
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use wms_db::Db;
 
@@ -140,6 +144,7 @@ struct Inner {
     address_key: Vec<u8>,
     /// Whether automatic update checks are on; kept by the settings.
     update_check: AtomicBool,
+    listeners: happened::Listeners,
 }
 
 impl Core {
@@ -177,6 +182,7 @@ impl Core {
                 server_id,
                 address_key,
                 update_check: AtomicBool::new(update_check),
+                listeners: happened::Listeners::default(),
             }),
         })
     }

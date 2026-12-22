@@ -121,10 +121,17 @@ async fn choices() {
     hub.set_choices(1, &[Choice { kind: Kind::Episodes, on: false }]).await.expect("choices");
     assert_eq!(hub.send(&[1, 2], episode("x"), "").await.expect("sent"), 1, "a kind turned off was still sent");
     let own = hub.choices(1, false).await.expect("choices");
-    assert_eq!(own, vec![Choice { kind: Kind::Episodes, on: false }, Choice { kind: Kind::Recordings, on: true }]);
+    assert_eq!(
+        own,
+        vec![
+            Choice { kind: Kind::Episodes, on: false },
+            Choice { kind: Kind::Recordings, on: true },
+            Choice { kind: Kind::Messages, on: true }
+        ]
+    );
     assert_eq!(hub.choices(1, true).await.expect("choices").len(), Kind::ALL.len());
     assert!(Kind::Scans.admin_only() && Kind::Modules.admin_only() && Kind::Server.admin_only());
-    assert!(!Kind::Episodes.admin_only() && !Kind::Recordings.admin_only());
+    assert!(!Kind::Episodes.admin_only() && !Kind::Recordings.admin_only() && !Kind::Messages.admin_only());
     assert!(Kind::parse("spam").is_none());
     // Kinds not named are left as they were.
     hub.set_choices(1, &[Choice { kind: Kind::Recordings, on: false }]).await.expect("choices");

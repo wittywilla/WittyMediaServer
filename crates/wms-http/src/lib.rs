@@ -37,7 +37,7 @@ use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
 use wms_library::Library;
 
-pub use api::StartedDisc;
+pub use api::{StartedDisc, module_person};
 pub use host_media::{
     Backoff, FileOptions, FileSource, LiveSource, ModuleBody, ModuleReader, PlayoutItem, ReadError, StartedStream,
 };
@@ -81,6 +81,8 @@ pub struct App {
     diag: Option<wms_diag::service::Diag>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
+    /// The pages and the menu.
+    screens: wms_screens::Screens,
 }
 
 /// What a handler is told about the caller.
@@ -124,6 +126,7 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules and this library. Logos are kept in `logo_dir`.
     pub fn new(core: Core, library: Library, logo_dir: PathBuf, instance: String, network: Network, scan: Scan) -> App {
+        let screens = wms_screens::Screens::builder(core.clone()).build();
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());
@@ -146,7 +149,13 @@ impl App {
             updater: None,
             backup: None,
             diag: None,
+            screens,
         }
+    }
+
+    /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
+    pub fn screens(self, screens: wms_screens::Screens) -> App {
+        App { screens, ..self }
     }
 
     /// For tests: health checks started from now on wait until the returned gate is notified, so a test can hold one
@@ -279,11 +288,13 @@ impl App {
 
     /// Everything the server answers.
     pub fn router(self) -> Router {
-        // Two routes the contract can't describe: a package as the body, and a module's own routes (api/client/modules.yaml).
-        let (install, route, upload) = (self.clone(), self.clone(), self.clone());
+        // Routes the contract can't describe: a package as the body, a module's own routes (api/client/modules.yaml) and
+        // the streams modules start.
+        let (install, route, upload, stream) = (self.clone(), self.clone(), self.clone(), self.clone());
         let api = wms_api::router(self)
             .route("/modules/install", routing::post(move |r| install.clone().install_module(r)))
             .route("/modules/{moduleId}/{*path}", routing::any(move |p, r| route.clone().module_route(p, r)))
+            .route("/module-transcodes/{stream}/{file}", routing::get(move |p, r| stream.clone().module_stream(p, r)))
             .layer(middleware::from_fn_with_state(upload, api::backup::upload_before_router))
             .fallback(async || Problem::not_found())
             .method_not_allowed_fallback(async || {

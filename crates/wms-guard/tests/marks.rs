@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use wms_guard::{Mark, REFUSAL, check, check_disc, check_stream};
+use wms_guard::{DISC_REFUSAL, Mark, REFUSAL, Range, check, check_disc, check_ranges, check_stream};
 use wms_media::MediaInfo;
 
 fn write(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
@@ -377,6 +377,23 @@ fn program_stream_scrambling() {
         v[at] = flags;
         assert!(refused(dir.path(), "bits.vob", &v), "{flags:x}");
     }
+}
+
+/// The stretches a disc module names are checked, not only the start of their files: a clear menu can front a
+/// scrambled title in the same file.
+#[test]
+fn stretches_of_files_are_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut packs = vob(100, &[]);
+    packs.extend(vob(100, &(0..100).collect::<Vec<_>>()));
+    let file = write(dir.path(), "VIDEO_TS/VTS_01_1.VOB", &packs);
+    let list = dir.path().join("list.ffconcat");
+    let range = |offset: u64, length: u64| Range { file: file.clone(), offset, length };
+    let clear = check_ranges(&list, &[range(0, 100 * 2048)]).unwrap();
+    assert_eq!(clear.as_path(), list, "what FFmpeg is given is the list");
+    let err = check_ranges(&list, &[range(0, 2048), range(100 * 2048, 100 * 2048)]).unwrap_err();
+    assert_eq!((err.mark(), err.message()), (Mark::ProgramScrambling, DISC_REFUSAL));
+    assert!(check_ranges(&list, &[range(0, 2048), range(1 << 40, 2048)]).is_ok(), "past the end reads nothing");
 }
 
 // ----- What the probe says -----

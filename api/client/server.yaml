@@ -129,7 +129,10 @@ components:
         progress is where this account got to in something it plays. queue is one of this account's play queues
         changing, with its new version as the id; ask for it again when that is newer than yours. offline is a copy
         for keeping on a device that became ready, with the title's id.
-      enum: [resync, me, server, accounts, libraries, tasks, items, progress, queue, offline]
+        module is a module installed, removed, turned on
+        or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view
+        hears its person's own as on('settings')).
+      enum: [resync, me, server, accounts, libraries, tasks, items, progress, queue, offline, module, moduleSettings]
     ServerEvent:
       type: object
       required: [kind]
@@ -137,6 +140,7 @@ components:
         kind: { $ref: '#/components/schemas/EventKind' }
         id: { type: string }
         task: { $ref: '#/components/schemas/Task' }
+        scope: { $ref: '#/components/schemas/ModuleSettingsScope' }
     NamePart:
       type: object
       required: [text, color]

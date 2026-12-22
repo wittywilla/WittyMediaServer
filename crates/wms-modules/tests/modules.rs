@@ -10,16 +10,27 @@ use axum::{
     http::Request,
 };
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
-use std::{io::Write, path::Path};
+use std::{collections::BTreeMap, path::Path, time::Duration};
+#[path = "support/run.rs"]
+mod run;
+mod support;
+
+use run::{House, code, count, open, until};
+use support::{manifest, package};
 use witty::{
     Cx, Module, Problem,
     web::{Json, Router, get, post},
 };
-use witty_api::module::Person;
-use wms_modules::{Error, Modules};
+use witty_api::{
+    host::{
+        EmitEvent, GetItemParams, HostClient, Item, ItemDetail, ItemFile, ListStoreParams, Notification,
+        PersonSettings, PlayoutEntry, Progress, PutStoreParams, SettingsPut, StorePut, TranscodeRequest,
+    },
+    module::{Event, JobRun, Person},
+};
+use wms_modules::{Error, Found, JobRunWhy, Library, Modules, Place, Served, Transcoding, Watcher};
 
-/// Not a test: the module. Without the variable it does nothing.
+/// Not a test: the module. Without the variable it does nothing. Every module of these tests runs it.
 #[tokio::test]
 async fn child() {
     if std::env::var(witty_api::wire::env::PROCESS).is_err() {
@@ -28,54 +39,82 @@ async fn child() {
     async fn hello(cx: Cx) -> Result<Json<Value>, Problem> {
         Ok(Json(json!(cx.host().hello().await?)))
     }
-    let m = Module::new().routes(Router::new().route("/hello", get(hello)).route("/admin", post(|| async {})));
+    /// Keeps each event it hears in its store, as `got/<type>/<id>`.
+    async fn record(cx: Cx, e: Event) -> Result<(), Problem> {
+        let key = format!("got/{}/{}", e.r#type, e.id);
+        cx.host().put_store(&key, &PutStoreParams::default(), &StorePut { value: e.data }).await?;
+        Ok(())
+    }
+    /// Says it is half way, and finishes once the store has `go`.
+    async fn sync(cx: Cx, run: JobRun) -> Result<(), Problem> {
+        cx.progress(&run, 0.5, "half way").await?;
+        for _ in 0..600 {
+            if cx.host().get_store("go").await.is_ok() {
+                return Ok(());
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        Err(Problem::mismatch("never told to go"))
+    }
+    let m = Module::new()
+        .routes(Router::new().route("/hello", get(hello)).route("/admin", post(|| async {})))
+        .event("settings.changed", record)
+        .event("echo.said", record)
+        .event("user.deleted", record)
+        .event("library.item.added", record)
+        .event("transcode.ended", record)
+        .job("sync", sync)
+        .feature("disc.playback", "titles", disc_titles)
+        .feature("disc.playback", "media", disc_media);
     let _ = m.run().await;
 }
 
-/// A package of the module, signed with a new key.
-fn package(dir: &Path) -> std::path::PathBuf {
-    let op = |id: &str, auth: &str| {
-        format!(r#"{{"operationId":"{id}","x-witty-auth":"{auth}","responses":{{"200":{{}}}}}}"#)
-    };
-    let routes = format!(
-        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/hello":{{"get":{}}},"/admin":{{"post":{}}}}}}}"#,
-        op("hello", "user"),
-        op("admin", "admin")
-    );
-    let ask = |c: &str| json!({"capability": c, "why": "The test needs it.", "optional": c == "notify"});
-    let asks = ["library.read", "notify"].map(ask);
-    let manifest = json!({"id":"echo","name":"Echo","version":"1.0.0","publisher":"someone","license":"MIT","status":"stable",
-        "summary":"Says hello.","api":"7","server":">=0.10.0-alpha","routes":"api.json",
-        "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
-        "permissions": asks});
-    let program = format!("bin/{}/main{}", wms_modules::platform(), if cfg!(windows) { ".exe" } else { "" });
-    let files = std::collections::BTreeMap::from([
-        ("api.json".to_owned(), routes.into_bytes()),
-        (program, b"started from the test's own program".to_vec()),
-        ("witty.json".to_owned(), manifest.to_string().into_bytes()),
-    ]);
-    let digests: String = files
-        .iter()
-        .map(|(n, b)| format!("{}  {n}\n", Sha256::digest(b).iter().map(|b| format!("{b:02x}")).collect::<String>()))
-        .collect();
-    let file = dir.join("echo.wmod");
-    let mut z = zip::ZipWriter::new(std::fs::File::create(&file).unwrap());
-    let o = zip::write::SimpleFileOptions::default().unix_permissions(0o755);
-    for (name, bytes) in files.iter().chain([(&"META-INF/DIGESTS".to_owned(), &digests.into_bytes())]) {
-        z.start_file(name.as_str(), o).unwrap();
-        z.write_all(bytes).unwrap();
+/// The disc of the disc tests: one disc, `disc-1`, with a short title 1 and a main title 3 of 12 seconds.
+const DISC: &str = "disc-1";
+const VOB: &str = "VIDEO_TS/VTS_01_1.VOB";
+
+/// Counts a call in the module's store, as `asked/<call>`.
+async fn asked(cx: &Cx, call: &str) -> Result<(), Problem> {
+    let key = format!("asked/{call}");
+    let n = cx.host().get_store(&key).await.map_or(0, |v| v.value.as_i64().unwrap_or(0));
+    cx.host().put_store(&key, &PutStoreParams::default(), &StorePut { value: json!(n + 1) }).await?;
+    Ok(())
+}
+
+/// `disc.playback`'s `titles`, as a disc module answers it.
+async fn disc_titles(cx: Cx, q: Value) -> Result<Value, Problem> {
+    asked(&cx, "titles").await?;
+    if q["item"] != DISC {
+        return Err(Problem::new(404, "DISC404", "The disc has no such title", ""));
     }
-    z.finish().unwrap();
-    let (private, _) = witty_engine::pack::keygen();
-    let key = dir.join("key");
-    std::fs::write(&key, private).unwrap();
-    witty_engine::pack::sign(&file, &key).unwrap();
-    file
+    Ok(json!({"kind": "dvd", "main": 3, "titles": [
+        {"n": 1, "durationSec": 4.0, "chapters": 1},
+        {"n": 3, "durationSec": 12.0, "chapters": 4, "main": true}]}))
+}
+
+/// `disc.playback`'s `media`: the whole of the test's VOB is title 3, and from and to cut it.
+async fn disc_media(cx: Cx, q: Value) -> Result<Value, Problem> {
+    asked(&cx, "media").await?;
+    let ttn = match q["ttn"].as_i64().unwrap_or(0) {
+        0 => 3,
+        n => n,
+    };
+    if q["item"] != DISC || ttn != 3 {
+        return Err(Problem::new(404, "DISC404", "The disc has no such title", ""));
+    }
+    let (from, to) = (q["from"].as_f64().unwrap_or(0.0), q["to"].as_f64().unwrap_or(12.0));
+    if to <= from || to > 12.0 {
+        return Err(Problem::new(422, "DISC422", "This disc can't be played", "to is not after where it starts"));
+    }
+    let size = cx.host().get_store("disc/size").await?.value;
+    Ok(json!({"start": from, "length": to - from, "media": {"type": "clip", "token": "t3", "container": "mpeg",
+        "files": [VOB], "extents": [[0, 0, size]],
+        "segments": [{"bytes": size, "startSec": 0.0, "durationSec": 12.0}], "durationSec": 12.0}}))
 }
 
 async fn call(m: &Modules, person: Option<&Person>, method: &str, path: &str) -> (u16, Value) {
     let r = Request::builder().method(method).uri(path).body(Body::empty()).unwrap();
-    match m.request("echo", person.cloned(), r).await {
+    match m.request("echo", person.cloned(), Some(1), r).await {
         Ok(a) => {
             let status = a.status().as_u16();
             let body = to_bytes(a.into_body(), 1 << 20).await.unwrap();
@@ -88,15 +127,12 @@ async fn call(m: &Modules, person: Option<&Person>, method: &str, path: &str) ->
 #[tokio::test(flavor = "multi_thread")]
 async fn a_module_is_installed_turned_on_and_called() {
     let dir = tempfile::tempdir().unwrap();
-    let data = dir.path().join("data");
-    let db = wms_db::Db::open(&data).unwrap();
-    let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
-    let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
-    let m = Modules::open_running(db, &data, "0.10.0-alpha", Some(command)).await.unwrap();
+    let (_, m) = open(dir.path()).await;
     let admin = Person { id: 1, name: "Ada".into(), admin: true, ..Default::default() };
     let sam = Person { id: 2, name: "Sam".into(), ..Default::default() };
 
-    let installed = m.install(&package(dir.path())).await.unwrap();
+    let echo = manifest("echo", &[("library.read", false), ("notify", true)], json!({}));
+    let installed = m.install(&package(dir.path(), &echo, &[])).await.unwrap();
     assert_eq!((installed.id.as_str(), installed.version.as_str(), installed.enabled), ("echo", "1.0.0", false));
     assert_eq!(
         installed.asks.iter().map(|a| (a.capability.as_str(), a.optional)).collect::<Vec<_>>(),
@@ -125,5 +161,586 @@ async fn a_module_is_installed_turned_on_and_called() {
     assert!(!m.set("echo", false, vec!["library.read".into()]).await.unwrap().enabled);
     assert_eq!(call(&m, Some(&admin), "GET", "/hello").await.0, 404, "turned off");
     assert_eq!(m.list().await.unwrap().len(), 1);
+    m.stop().await;
+}
+
+fn values(v: Value) -> BTreeMap<String, Value> {
+    serde_json::from_value(v).unwrap()
+}
+
+/// What a module saw of the events of one type.
+async fn heard(h: &HostClient, kind: &str) -> Vec<Value> {
+    let q = ListStoreParams { prefix: Some(format!("got/{kind}/")), cursor: None };
+    h.list_store(&q).await.unwrap().entries.into_iter().map(|e| e.value).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_jobs() {
+    let dir = tempfile::tempdir().unwrap();
+    let (db, m) = open(dir.path()).await;
+    {
+        let c = rusqlite::Connection::open(dir.path().join("data").join(wms_db::FILE)).unwrap();
+        for (name, role) in [("ada", "admin"), ("sam", "adult")] {
+            let sql =
+                "INSERT INTO accounts (name, name_key, role, password_hash, created_at) VALUES (?1, ?1, ?2, '', 1)";
+            c.execute(sql, [name, role]).unwrap();
+        }
+    }
+    let ada = Person { id: 1, name: "ada".into(), admin: true, ..Default::default() };
+    let sam = Person { id: 2, name: "sam".into(), ..Default::default() };
+
+    let settings = json!({"type":"object","additionalProperties":false,"properties":{
+        "greeting":{"type":"string","default":"hello"},
+        "count":{"type":"integer","minimum":0},
+        "apiKey":{"type":"string","x-witty-secret":true},
+        "theme":{"type":"string","enum":["light","dark"],"default":"light","x-witty-scope":"person"}}});
+    let said = json!({"type":"object","properties":{"text":{"type":"string"}},"required":["text"]});
+    let asks = [
+        ("library.read", false),
+        ("notify", false),
+        ("store", false),
+        ("secrets", false),
+        ("events.emit", false),
+        ("jobs", false),
+    ];
+    let echo = manifest(
+        "echo",
+        &asks,
+        json!({"settings":"settings.json",
+            "events":{"emit":[{"type":"said","schema":"said.json"}],"subscribe":[{"type":"settings.changed","wake":true},
+                {"type":"user.deleted","wake":true},{"type":"library.item.added","wake":true}]},
+            "declares":{"notifyKinds":[{"id":"done","label":"Done"}]},
+            "extends":{"jobs":[{"id":"sync","label":"Sync","process":"main","byHand":true}]}}),
+    );
+    let echo = package(dir.path(), &echo, &[("settings.json", settings), ("said.json", said)]);
+    let ear = manifest(
+        "ear",
+        &[("store", false)],
+        json!({"events":{"subscribe":[{"type":"echo.said","wake":true},{"type":"library.item.added","wake":true}]}}),
+    );
+    let ear = package(dir.path(), &ear, &[]);
+    m.install(&echo).await.unwrap();
+    m.install(&ear).await.unwrap();
+    m.set("echo", true, asks.iter().map(|(c, _)| (*c).into()).collect()).await.unwrap();
+    m.set("ear", true, vec!["store".into()]).await.unwrap();
+    let module = m.host_client("echo", None).unwrap();
+    let as_sam = m.host_client("echo", Some(sam.clone())).unwrap();
+    let as_ada = m.host_client("echo", Some(ada.clone())).unwrap();
+    let put = |v: Value| SettingsPut { values: values(v) };
+    let mine = |v: Value| PersonSettings { values: values(v) };
+
+    // The server's settings, checked against the schema.
+    let s = module.get_settings().await.unwrap();
+    assert_eq!(json!(s.values), json!({"greeting": "hello", "theme": "light"}), "the defaults");
+    assert!(s.person.is_empty(), "nobody");
+    assert_eq!(code(as_sam.put_settings(&put(json!({"count": 3}))).await), "WM2007", "only an administrator");
+    for wrong in [json!({"count": -1}), json!({"theme": "dark"}), json!({"nope": 1})] {
+        assert_eq!(code(module.put_settings(&put(wrong.clone())).await), "WM3002", "{wrong}");
+    }
+    module.put_settings(&put(json!({"count": 3, "greeting": "hi"}))).await.unwrap();
+    as_ada.put_settings(&put(json!({"count": 4}))).await.unwrap();
+    m.set_settings("echo", values(json!({"apiKey": "s3cret"}))).await.unwrap();
+    let s = module.get_settings().await.unwrap();
+    assert_eq!(json!(s.values), json!({"count": 4, "greeting": "hi", "theme": "light"}), "never a secret");
+    assert_eq!(module.get_secret("apiKey").await.unwrap().value, "s3cret");
+    assert_eq!(code(module.get_secret("greeting").await), "WM4001", "not a secret");
+    module.put_settings(&put(json!({"greeting": null}))).await.unwrap();
+    assert_eq!(module.get_settings().await.unwrap().values["greeting"], "hello", "null is the default again");
+
+    // Each person's own.
+    assert_eq!(code(module.put_my_settings(&mine(json!({"theme": "dark"}))).await), "WM4003");
+    for wrong in [json!({"count": 1}), json!({"nope": 1}), json!({"theme": "blue"})] {
+        assert_eq!(code(as_sam.put_my_settings(&mine(wrong.clone())).await), "WM3002", "{wrong}");
+    }
+    as_sam.put_my_settings(&mine(json!({"theme": "dark"}))).await.unwrap();
+    assert_eq!(json!(as_sam.get_settings().await.unwrap().person), json!({"theme": "dark"}));
+    assert_eq!(json!(as_ada.get_settings().await.unwrap().person), json!({"theme": "light"}));
+    assert_eq!(module.get_settings().await.unwrap().values["theme"], "light", "the server's has the default");
+    as_sam.put_my_settings(&mine(json!({"theme": null}))).await.unwrap();
+    assert_eq!(json!(as_sam.get_settings().await.unwrap().person), json!({"theme": "light"}));
+    as_sam.put_my_settings(&mine(json!({"theme": "dark"}))).await.unwrap();
+    // The module heard of each change, its own and a person's.
+    let changes = until("settings.changed", || async {
+        let h = heard(&module, "settings.changed").await;
+        (h.len() == 7).then_some(h)
+    })
+    .await;
+    assert!(changes.contains(&json!({"keys": ["theme"]})) && changes.contains(&json!({"keys": ["apiKey"]})));
+
+    // The store.
+    let no = PutStoreParams::default();
+    let at = |v: &str| PutStoreParams { if_match: Some(v.into()) };
+    let value = |v: Value| StorePut { value: v };
+    assert_eq!(module.put_store("a", &no, &value(json!({"n": 1}))).await.unwrap().version, 1);
+    assert_eq!(module.put_store("a", &at("1"), &value(json!({"n": 2}))).await.unwrap().version, 2);
+    assert_eq!(code(module.put_store("a", &at("1"), &value(json!(3))).await), "WM4002", "it changed");
+    assert_eq!(code(module.put_store("b", &at("1"), &value(json!(3))).await), "WM4002", "it isn't there");
+    assert_eq!(module.get_store("a").await.unwrap().value, json!({"n": 2}));
+    assert_eq!(code(m.host_client("ear", None).unwrap().get_store("a").await), "WM4001", "each its own");
+    assert_eq!(code(module.put_store(&"k".repeat(129), &no, &value(json!(1))).await), "WM3002", "a long key");
+    assert_eq!(code(module.put_store("x", &no, &value(json!("v".repeat(70_000)))).await), "WM3003", "a large value");
+    for i in 0..150 {
+        module.put_store(&format!("p/{i:03}"), &no, &value(json!(i))).await.unwrap();
+    }
+    let first = module.list_store(&ListStoreParams { prefix: Some("p/".into()), cursor: None }).await.unwrap();
+    assert_eq!((first.entries.len(), first.entries[0].key.as_str()), (100, "p/000"));
+    let next = module.list_store(&ListStoreParams { prefix: Some("p/".into()), cursor: first.next }).await.unwrap();
+    assert_eq!((next.entries.len(), next.entries[0].key.as_str(), next.next), (50, "p/100", None));
+    let mut full = None;
+    for i in 0..20 {
+        if let Err(p) = module.put_store(&format!("big/{i}"), &no, &value(json!("v".repeat(60_000)))).await {
+            full = Some((i, p.code));
+            break;
+        }
+    }
+    assert!(matches!(full, Some((15..=17, ref c)) if c == "WM3003"), "1 MiB a module: {full:?}");
+    module.delete_store("a").await.unwrap();
+    module.delete_store("a").await.unwrap();
+    assert_eq!(code(module.get_store("a").await), "WM4001");
+
+    // Events, to the modules that subscribe.
+    let emit = |kind: &str, data: Value| EmitEvent { r#type: kind.into(), data };
+    assert_eq!(code(module.emit_event(&emit("said", json!({}))).await), "WM3002", "not its schema");
+    assert_eq!(code(module.emit_event(&emit("shouted", json!({}))).await), "WM3002", "not declared");
+    assert_eq!(code(m.host_client("ear", None).unwrap().emit_event(&emit("said", json!({}))).await), "WM2003");
+    module.emit_event(&emit("said", json!({"text": "hi"}))).await.unwrap();
+    let ear = m.host_client("ear", None).unwrap();
+    let got = until("echo.said", || async { Some(heard(&ear, "echo.said").await).filter(|h| !h.is_empty()) }).await;
+    assert_eq!(got, [json!({"text": "hi"})]);
+    assert!(heard(&module, "echo.said").await.is_empty(), "echo doesn't subscribe to its own");
+
+    // The host's events, to each module that subscribes and may hear them.
+    m.publish("settings.changed", json!({"keys": ["greeting"]}));
+    m.publish("playback.started", json!({"item": "7", "user": 2}));
+    m.publish("user.deleted", json!({"user": 9}));
+    m.publish("library.item.added", json!({"item": "7", "library": "1"}));
+    for (n, kind) in [(1, "user.deleted"), (2, "library.item.added")] {
+        let got = until(kind, || async { Some(heard(&module, kind).await).filter(|h| !h.is_empty()) }).await;
+        assert_eq!(got.len(), 1, "{n}: {kind} once");
+    }
+    // What ear would have heard came before what echo heard last, in the same order.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(heard(&ear, "library.item.added").await.is_empty(), "ear may not read the library");
+    assert!(heard(&ear, "user.deleted").await.is_empty(), "ear doesn't subscribe");
+    assert_eq!(heard(&module, "settings.changed").await.len(), 7, "the host's own: not published to all");
+
+    // Notifications: to the administrators when nobody is named.
+    let note =
+        |kind: &str, to: Vec<i64>| Notification { kind: kind.into(), title: "Synced".into(), to, ..Default::default() };
+    assert_eq!(code(module.notify(&note("spam", vec![])).await), "WM3002");
+    module.notify(&note("done", vec![])).await.unwrap();
+    module.notify(&Notification { link: Some("discs/7".into()), ..note("done", vec![2]) }).await.unwrap();
+    let notes = wms_notify::Notifications::new(db.clone());
+    let to_ada = notes.list(1, 0, 0).await.unwrap();
+    assert_eq!((to_ada.len(), to_ada[0].kind, to_ada[0].title.as_str()), (1, wms_notify::Kind::Messages, "Synced"));
+    assert_eq!(notes.list(2, 0, 0).await.unwrap()[0].link, "/modules/echo/discs/7");
+
+    // A job, as a task of the server's, with what the module says of how far it got.
+    let stray = Progress { run: "sync-nope".into(), done: Some(0.5), note: None };
+    assert_eq!(code(module.job_progress(&stray).await), "WM4001");
+    let core = wms_core::Core::new(db.clone()).await.unwrap();
+    let modules = m.clone();
+    let task = core
+        .start_task(wms_core::TaskSpec::new("module.echo.sync", "Sync"), move |p| async move {
+            let report = move |done: Option<f64>, note: Option<String>| {
+                p.report(done.map(|d| (d * 100.0).round() as u8), note.unwrap_or_default());
+            };
+            match modules.run_job("echo", "sync", JobRunWhy::Hand, report).await {
+                Ok(_) => Ok("Synced.".into()),
+                Err(e) => Err(wms_core::Unfinished::Failed(e.to_string())),
+            }
+        })
+        .await
+        .unwrap();
+    until("progress", || async {
+        let t = core.find_task(task.id).await.unwrap();
+        (t.percent == Some(50) && t.detail.as_deref() == Some("half way")).then_some(())
+    })
+    .await;
+    module.put_store("go", &no, &value(json!(true))).await.unwrap();
+    until("the end", || async {
+        let t = core.find_task(task.id).await.unwrap();
+        (t.state != wms_core::TaskState::Running).then_some(t)
+    })
+    .await;
+    assert_eq!(core.find_task(task.id).await.unwrap().state, wms_core::TaskState::Done);
+
+    // A person's own go with them, and everything goes with the module.
+    let mine_of = |id: i64| format!("SELECT count(*) FROM module_person_settings WHERE account_id = {id}");
+    assert_eq!(count(dir.path(), &mine_of(2)), 1);
+    {
+        let c = rusqlite::Connection::open(dir.path().join("data").join(wms_db::FILE)).unwrap();
+        c.pragma_update(None, "foreign_keys", true).unwrap();
+        c.execute("DELETE FROM accounts WHERE id = 2", []).unwrap();
+    }
+    assert_eq!(count(dir.path(), &mine_of(2)), 0);
+    m.remove("echo", false).await.unwrap();
+    for table in ["module_settings", "module_store", "module_person_settings"] {
+        assert_eq!(count(dir.path(), &format!("SELECT count(*) FROM {table} WHERE module = 'echo'")), 0, "{table}");
+    }
+    assert!(count(dir.path(), "SELECT count(*) FROM module_store WHERE module = 'ear'") > 0, "ear keeps its own");
+    assert!(!dir.path().join("data/modules/echo").exists());
+    assert!(matches!(m.get("echo").await, Err(Error::NotFound(_))));
+    m.stop().await;
+}
+
+/// The library of the transcode tests: a disc a module holds, and a film nobody does.
+struct Shelf(BTreeMap<String, Found>);
+
+impl Library for Shelf {
+    fn item<'a>(
+        &'a self,
+        id: &'a str,
+        _: Option<&'a Person>,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<Option<Found>, witty_api::Problem>> + Send + 'a>> {
+        Box::pin(async move { Ok(self.0.get(id).cloned()) })
+    }
+}
+
+fn found(id: &str, holder: Option<&str>, file: &Path, path: &str) -> Found {
+    let size = std::fs::metadata(file).map_or(0, |m| m.len() as i64);
+    let name = path.rsplit('/').next().unwrap().to_owned();
+    Found {
+        item: Item {
+            id: id.into(),
+            library: "1".into(),
+            kind: "movie".into(),
+            title: "A test pattern".into(),
+            files: vec![ItemFile { index: 0, name, path: path.into(), size, mime: None }],
+            detail: Some(ItemDetail { runtime: Some(12.0), ..ItemDetail::default() }),
+            ..Item::default()
+        },
+        holder: holder.map(Into::into),
+        identified_by: None,
+        places: vec![Place { path: file.to_owned(), offset: 0 }],
+    }
+}
+
+/// FFmpeg, when this machine has it: the tests that run it say so and stop without it.
+async fn tools() -> Option<wms_media::Tools> {
+    let t = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
+    t.version.is_some().then_some(t)
+}
+
+/// Makes `seconds` of a silent test picture with FFmpeg's own generator, into `file`, in the format its name says.
+fn picture(tools: &wms_media::Tools, file: &Path, seconds: u32, format: &[&str]) {
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let out = std::process::Command::new(&tools.ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-f", "lavfi", "-i"])
+        .arg(format!("testsrc=size=160x120:rate=25:duration={seconds}"))
+        .args(["-an", "-c:v", "mpeg2video", "-g", "12"])
+        .args(format)
+        .arg(file)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+}
+
+/// Modules with a disc module (`disc`) and one that plays things (`tv`), the library of [`Shelf`] and the disc's file.
+/// With `tools`, the disc's file is 12 seconds of picture; without, it is empty.
+async fn discs(dir: &Path, tools: Option<&wms_media::Tools>) -> (Modules, HostClient, HostClient, std::path::PathBuf) {
+    let (_, m) = open(dir).await;
+    let contract = json!({"$schema": "https://schemas.wittymediaserver.com/module/7/feature.json",
+        "name": "disc.playback", "title": "Disc playback", "version": "1.2.0", "calls": [
+        {"name": "titles", "request": {"type": "object"}, "response": {"type": "object"},
+            "examples": [{"request": {"item": "404"}, "problem": {"status": 404}}]},
+        {"name": "media", "request": {"type": "object"}, "response": {"type": "object"},
+            "examples": [{"request": {"item": "404"}, "problem": {"status": 404}}]}]});
+    let disc = manifest(
+        "disc",
+        &[("features.provide", false), ("store", false)],
+        json!({"provides": [{"name": "disc.playback", "version": "1.2.0", "contract": "disc.playback.json"}]}),
+    );
+    let tv_asks = [("transcode", false), ("library.read", false), ("data", false), ("store", false)];
+    let tv = manifest("tv", &tv_asks, json!({"events": {"subscribe": [{"type": "transcode.ended", "wake": true}]}}));
+    m.install(&package(dir, &disc, &[("disc.playback.json", contract)])).await.unwrap();
+    m.install(&package(dir, &tv, &[])).await.unwrap();
+    m.set("disc", true, vec!["features.provide".into(), "store".into()]).await.unwrap();
+    m.set("tv", true, tv_asks.iter().map(|(c, _)| (*c).into()).collect()).await.unwrap();
+
+    let media = dir.join("media");
+    let vob = media.join("disc").join(VOB);
+    match tools {
+        Some(t) => picture(t, &vob, 12, &["-f", "vob"]),
+        None => {
+            std::fs::create_dir_all(vob.parent().unwrap()).unwrap();
+            std::fs::write(&vob, b"").unwrap();
+        }
+    }
+    let film = media.join("film.mkv");
+    let shelf = [found(DISC, Some("disc"), &vob, VOB), found("film-1", None, &film, "film.mkv")];
+    m.set_library(std::sync::Arc::new(Shelf(shelf.into_iter().map(|f| (f.item.id.clone(), f)).collect()))).unwrap();
+    let disc = m.host_client("disc", None).unwrap();
+    let tv = m.host_client("tv", None).unwrap();
+    (m, disc, tv, media)
+}
+
+/// How many times the disc module was asked a call.
+async fn times(disc: &HostClient, call: &str) -> i64 {
+    disc.get_store(&format!("asked/{call}")).await.map_or(0, |v| v.value.as_i64().unwrap())
+}
+
+fn entry(item: &str, title: Option<i64>, from: Option<f64>, to: Option<f64>) -> TranscodeRequest {
+    TranscodeRequest {
+        playout: vec![PlayoutEntry { item: Some(item.into()), title, from, to, ..Default::default() }],
+        ..Default::default()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_items_disc_detail_comes_from_its_module_and_is_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let (m, disc, tv, _) = discs(dir.path(), None).await;
+    let detail = GetItemParams { detail: Some(true), watched_by: None };
+    let item = tv.get_item(DISC, &detail).await.unwrap();
+    let d = item.detail.unwrap().disc.unwrap();
+    assert_eq!((d.main_title, d.chapters, d.encrypted), (Some(3), Some(4), false));
+    assert_eq!(d.titles.iter().map(|t| (t.index, t.duration)).collect::<Vec<_>>(), [(1, 4.0), (3, 12.0)], "by id");
+    assert_eq!(item.files[0].path, VOB);
+    tv.get_item(DISC, &detail).await.unwrap();
+    assert_eq!(times(&disc, "titles").await, 1, "kept");
+    assert!(tv.get_item(DISC, &GetItemParams::default()).await.unwrap().detail.is_none(), "only when asked");
+
+    m.publish("library.item.changed", json!({"item": DISC, "library": "1"}));
+    assert!(tv.get_item(DISC, &detail).await.unwrap().detail.unwrap().disc.is_some());
+    assert_eq!(times(&disc, "titles").await, 2, "asked again once the item changed");
+
+    let film = tv.get_item("film-1", &detail).await.unwrap();
+    assert!(film.detail.unwrap().disc.is_none(), "no disc module holds it");
+    assert_eq!(times(&disc, "titles").await, 2);
+    assert_eq!(code(tv.get_item("nope", &detail).await), "WM4001");
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_disc_modules_refusals_reach_the_module_that_asked() {
+    let dir = tempfile::tempdir().unwrap();
+    let (m, disc, tv, _) = discs(dir.path(), None).await;
+    disc.put_store("disc/size", &PutStoreParams::default(), &StorePut { value: json!(0) }).await.unwrap();
+    let r = tv.transcode(&entry(DISC, Some(9), None, None)).await.unwrap_err();
+    assert_eq!((r.status, r.code.as_str()), (404, "DISC404"), "no such title");
+    let r = tv.transcode(&entry(DISC, Some(0), Some(5.0), Some(50.0))).await.unwrap_err();
+    assert_eq!((r.status, r.code.as_str()), (422, "DISC422"), "past the title's end");
+    let r = tv.transcode(&entry(DISC, Some(3), Some(8.0), Some(5.0))).await.unwrap_err();
+    assert_eq!((r.status, r.code.as_str()), (422, "DISC422"), "to before from");
+    assert_eq!(times(&disc, "media").await, 3, "each asked of the disc module");
+    assert_eq!(code(tv.transcode(&entry("film-1", Some(1), None, None)).await), "WM3002", "not on a disc");
+    assert_eq!(code(tv.transcode(&entry(DISC, Some(-1), None, None)).await), "WM3002");
+    let two = TranscodeRequest {
+        playout: [entry(DISC, Some(3), None, None).playout, entry(DISC, Some(3), None, None).playout].concat(),
+        ..Default::default()
+    };
+    assert_eq!(code(tv.transcode(&two).await), "WM3001");
+    assert_eq!(times(&disc, "media").await, 3);
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_disc_title_plays_its_range_in_one_session() {
+    let Some(tools) = tools().await else {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (m, disc, tv, media) = discs(dir.path(), Some(&tools)).await;
+    let vob = media.join("disc").join(VOB);
+    let size = std::fs::metadata(&vob).unwrap().len();
+    disc.put_store("disc/size", &PutStoreParams::default(), &StorePut { value: json!(size) }).await.unwrap();
+    let mut cfg = wms_play::hls::Config::new(tools.ffmpeg.clone(), dir.path().join("transcode"));
+    cfg.max_transcodes = 1;
+    let sessions = wms_play::hls::Sessions::new(cfg);
+    m.set_transcoding(Transcoding { tools: tools.clone(), sessions: sessions.clone() }).unwrap();
+
+    let s = tv.transcode(&entry(DISC, Some(0), Some(2.0), Some(8.0))).await.unwrap();
+    let id = s.session.unwrap();
+    assert_eq!(s.url, format!("/api/v2/module-transcodes/{id}/index.m3u8"));
+    let spec = m.transcode_spec(&id).unwrap();
+    assert_eq!((spec.stretch, spec.duration), (Some(2.0), 6.0), "the module's start and length");
+    assert_eq!(spec.inputs.len(), 1, "one input, read from the disc's file");
+    let hw =
+        wms_play::hls::HwChoice::software(wms_play::hls::EncoderChoice::software("h264", &spec.quality, None, false));
+    let params = wms_play::hls::CommandParams {
+        dir: Path::new("/t"),
+        hw: &hw,
+        rate: 1.0,
+        readrate_burst: false,
+        cpus: 1,
+        host_cpus: 1,
+    };
+    let line = redacted(&wms_play::hls::command_line(&spec, 0, &params).args);
+    assert!(line.contains("-ss 2.000000 -f concat") && line.contains("-t 6.000"), "{line}");
+    let list = std::fs::read_to_string(spec.inputs[0].path()).unwrap();
+    assert!(list.contains(&format!("subfile,,start,0,end,{size},,:")) && list.contains("duration 12.000000"), "{list}");
+
+    // FFmpeg makes it: the playlist, the start and the first segment.
+    let Served::Playlist(p) = m.transcode_file(&id, "index.m3u8", Watcher::Host).await.unwrap() else {
+        panic!("a playlist")
+    };
+    assert!(p.contains("#EXT-X-MAP:URI=\"init.mp4\"") && p.contains("seg0.m4s") && p.contains("#EXT-X-ENDLIST"), "{p}");
+    let Served::File(seg) = m.transcode_file(&id, "seg0.m4s", Watcher::Host).await.unwrap() else {
+        panic!("a segment")
+    };
+    assert!(std::fs::metadata(seg).unwrap().len() > 0);
+    assert!(matches!(m.transcode_file(&id, "init.mp4", Watcher::Host).await, Ok(Served::File(_))));
+    assert_eq!(times(&disc, "media").await, 1, "asked once, and the module's stream never opened");
+
+    // A start and a length straight from the request, on the disc's main title.
+    let raw = json!({"item": DISC, "title": 0, "start": 1.0, "length": 3.0, "profile": "auto"});
+    let other: witty_api::host::TranscodeStream =
+        tv.0.call(&witty_api::host::TRANSCODE, &[]).json(Some(&raw)).await.unwrap();
+    let spec = m.transcode_spec(other.session.as_deref().unwrap()).unwrap();
+    assert_eq!((spec.stretch, spec.duration), (Some(1.0), 3.0));
+
+    // Only the module that started it ends it, and hears that it ended.
+    let echo = manifest("echo", &[("transcode", false)], json!({}));
+    m.install(&package(dir.path(), &echo, &[])).await.unwrap();
+    m.set("echo", true, vec!["transcode".into()]).await.unwrap();
+    assert_eq!(code(m.host_client("echo", None).unwrap().end_transcode(&id).await), "WM4001");
+    tv.end_transcode(&id).await.unwrap();
+    assert!(m.transcode_spec(&id).is_none() && sessions.get(&id).is_none());
+    assert_eq!(code(tv.end_transcode(&id).await), "WM4001");
+    let ended =
+        until("transcode.ended", || async { Some(heard(&tv, "transcode.ended").await).filter(|h| !h.is_empty()) })
+            .await;
+    assert_eq!(ended, [json!({"session": id, "reason": "stopped"})]);
+    assert!(heard(&disc, "transcode.ended").await.is_empty(), "the module's own");
+
+    // The other ends with the module.
+    let other = other.session.unwrap();
+    assert!(sessions.get(&other).is_some());
+    m.set("tv", false, vec![]).await.unwrap();
+    assert!(sessions.get(&other).is_none(), "gone with the module");
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_transcodes_a_file_of_its_own_and_ends_it() {
+    let Some(tools) = tools().await else {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (m, _, tv, media) = discs(dir.path(), None).await;
+    picture(&tools, &dir.path().join("data/module-data/tv/clips/test.mkv"), 6, &[]);
+    picture(&tools, &media.join("film.mkv"), 6, &[]);
+    let sessions = wms_play::hls::Sessions::new(wms_play::hls::Config::new(tools.ffmpeg.clone(), dir.path().join("t")));
+    m.set_transcoding(Transcoding { tools: tools.clone(), sessions: sessions.clone() }).unwrap();
+
+    let ask = TranscodeRequest { input: Some("clips/test.mkv".into()), start: Some(2.0), ..Default::default() };
+    let s = tv.transcode(&ask).await.unwrap();
+    let id = s.session.unwrap();
+    let spec = m.transcode_spec(&id).unwrap();
+    assert!(spec.stretch == Some(2.0) && (spec.duration - 4.0).abs() < 0.2, "{:?} {}", spec.stretch, spec.duration);
+    assert!(matches!(m.transcode_file(&id, "seg0.m4s", Watcher::Host).await, Ok(Served::File(_))));
+    tv.end_transcode(&id).await.unwrap();
+    assert!(sessions.get(&id).is_none());
+    assert!(matches!(m.transcode_file(&id, "index.m3u8", Watcher::Host).await, Err(p) if p.code == "WM4001"));
+
+    // An item of the library, a plain file.
+    let s = tv.transcode(&TranscodeRequest { item: Some("film-1".into()), ..Default::default() }).await.unwrap();
+    assert_eq!(m.transcode_spec(s.session.as_deref().unwrap()).unwrap().duration, 12.0, "the library's runtime");
+    for wrong in [
+        TranscodeRequest { input: Some("../escape.mkv".into()), ..Default::default() },
+        TranscodeRequest { input: Some("a".into()), item: Some("film-1".into()), ..Default::default() },
+    ] {
+        assert!(tv.transcode(&wrong).await.is_err(), "{wrong:?}");
+    }
+    assert_eq!(
+        code(tv.transcode(&TranscodeRequest { input: Some("nope.mkv".into()), ..Default::default() }).await),
+        "WM4001"
+    );
+    m.stop().await;
+    assert!(sessions.is_empty(), "every session ends with the modules");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stream_plays_only_for_the_session_it_was_made_for() {
+    let Some(tools) = tools().await else {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (m, _, tv, _) = discs(dir.path(), None).await;
+    picture(&tools, &dir.path().join("data/module-data/tv/clips/test.mkv"), 6, &[]);
+    let sessions = wms_play::hls::Sessions::new(wms_play::hls::Config::new(tools.ffmpeg.clone(), dir.path().join("t")));
+    m.set_transcoding(Transcoding { tools: tools.clone(), sessions: sessions.clone() }).unwrap();
+    let ada = Person { id: 1, name: "Ada".into(), ..Default::default() };
+    let clip = TranscodeRequest { input: Some("clips/test.mkv".into()), ..Default::default() };
+
+    // Ada's request, from her app session 7, made the module start it.
+    let s = m.host_client_in("tv", ada.clone(), 7).unwrap().transcode(&clip).await.unwrap();
+    let id = s.session.unwrap();
+    assert!(id.len() > 20, "an id nobody can guess");
+    let ada_here = Watcher::Session { account: 1, session: 7 };
+    let file = |name: &'static str, who| {
+        let (m, id) = (m.clone(), id.clone());
+        async move { m.transcode_file(&id, name, who).await }
+    };
+    assert!(matches!(file("index.m3u8", ada_here).await, Ok(Served::Playlist(_))));
+    assert!(matches!(file("seg0.m4s", ada_here).await, Ok(Served::File(_))));
+    for (who, what) in [
+        (Watcher::Session { account: 2, session: 8 }, "another person on another device"),
+        (Watcher::Session { account: 1, session: 9 }, "her own account in another session"),
+        (Watcher::Host, "the host's own use"),
+    ] {
+        for name in ["index.m3u8", "seg0.m4s", "init.mp4"] {
+            let p = file(name, who).await.unwrap_err();
+            assert_eq!((p.status, p.code.as_str()), (404, "WM4001"), "{what}: {name}");
+        }
+    }
+
+    // She signs out: it ends, and is gone for her too.
+    m.session_ended(7).await;
+    assert_eq!(file("index.m3u8", ada_here).await.unwrap_err().status, 404, "after signing out");
+    assert!(sessions.get(&id).is_none());
+
+    // One nobody's request started is the host's alone.
+    let s = tv.transcode(&clip).await.unwrap().session.unwrap();
+    assert!(matches!(m.transcode_file(&s, "index.m3u8", Watcher::Host).await, Ok(Served::Playlist(_))));
+    assert_eq!(m.transcode_file(&s, "index.m3u8", ada_here).await.unwrap_err().status, 404);
+    m.stop().await;
+}
+
+/// A command line as one string.
+fn redacted(args: &[std::ffi::OsString]) -> String {
+    args.iter().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_asks_about_the_server_only_what_it_and_its_person_may() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let asks = [("library.read", false), ("users.read", false)];
+    m.install(&package(dir.path(), &manifest("ear", &asks, json!({})), &[])).await.unwrap();
+    m.set("ear", true, asks.iter().map(|(c, _)| (*c).into()).collect()).await.unwrap();
+    m.install(&package(dir.path(), &manifest("echo", &[("store", false)], json!({})), &[])).await.unwrap();
+    m.set("echo", true, vec!["store".into()]).await.unwrap();
+
+    let ada = Person { id: 1, name: "ada".into(), admin: true, ..Default::default() };
+    let sam = Person { id: 2, name: "sam".into(), ..Default::default() };
+    let ear = m.host_client("ear", None).unwrap();
+    // A module that asks while the server is still starting waits for it.
+    let early = tokio::spawn({
+        let ear = m.host_client("ear", None).unwrap();
+        async move { ear.get_server().await }
+    });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    m.set_server(std::sync::Arc::new(House::default())).unwrap();
+    assert_eq!(early.await.unwrap().unwrap().name, "Home");
+
+    assert_eq!(ear.list_libraries().await.unwrap().libraries.len(), 2);
+    assert_eq!(ear.list_users().await.unwrap().users.len(), 2);
+    let as_ada = m.host_client("ear", Some(ada)).unwrap();
+    assert_eq!(as_ada.list_users().await.unwrap().users.len(), 2);
+    let as_sam = m.host_client("ear", Some(sam)).unwrap();
+    let libraries = as_sam.list_libraries().await.unwrap().libraries;
+    assert_eq!(libraries.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), ["1"], "what sam may open");
+    assert_eq!(code(as_sam.list_users().await), "WM2003", "an administrator's");
+
+    // Without the capabilities: only what the server is, which needs none.
+    let echo = m.host_client("echo", None).unwrap();
+    assert_eq!(echo.get_server().await.unwrap().address, "http://192.168.1.20:9797");
+    assert_eq!(code(echo.list_libraries().await), "WM2003");
+    assert_eq!(code(echo.list_users().await), "WM2003");
     m.stop().await;
 }

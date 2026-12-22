@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{Core, Error, Role, Settings, Viewer, accounts, accounts::name_key, now};
+use crate::{Core, Error, Role, Settings, Viewer, accounts, accounts::name_key, happened::end_sessions, now};
 
 /// Seconds a code lasts.
 const STEP: i64 = 30;
@@ -251,10 +251,9 @@ impl Core {
             let step = step_of(&secret, &code, now()).ok_or(Error::CodeWrong)?;
             let sql = "UPDATE accounts SET totp_on = 1, totp_last = ?1, recovery_codes = ?2 WHERE id = ?3";
             tx.execute(sql, params![step, hashes, account])?;
-            tx.execute("DELETE FROM sessions WHERE account_id = ?1 AND id <> ?2", [account, session])?;
-            Ok(())
+            end_sessions(tx, "account_id = ?1 AND id <> ?2", [account, session])
         });
-        write.await?;
+        self.sessions_ended(&write.await?);
         self.inner.guessing.right(address, Some(&key));
         tracing::info!(account = viewer.account.id, "two-factor sign-in was turned on");
         self.account_changed(viewer.account.id);
@@ -288,10 +287,9 @@ impl Core {
                 ));
             }
             clear(tx, id)?;
-            tx.execute("DELETE FROM sessions WHERE account_id = ?1", [id])?;
-            Ok(())
+            end_sessions(tx, "account_id = ?1", [id])
         });
-        write.await?;
+        self.sessions_ended(&write.await?);
         tracing::warn!(account = id, by = viewer.account.id, "two-factor sign-in was reset");
         self.account_changed(id);
         self.tell(crate::Change::Accounts);

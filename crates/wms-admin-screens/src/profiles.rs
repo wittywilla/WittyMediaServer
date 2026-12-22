@@ -10,7 +10,9 @@
 //! time, and today).
 
 use serde_json::json;
-use witty_client_api::types::{Account, AccountList, LibraryList, Limits, ScreenTime, Settings, TimeRules};
+use witty_client_api::types::{
+    Account, AccountList, LibraryList, Limits, ModuleSwitches, ScreenTime, Settings, TimeRules,
+};
 use witty_screens::{ControlCondition, Item, Page, Section};
 use wms_core::ratings::{RATING_COUNTRIES, SYSTEMS};
 use wms_screens::Ask;
@@ -24,6 +26,9 @@ use crate::{
     people::{looked_after, new_password_rows, picture_rows, role_name, shown_name},
     you::today_rows,
 };
+
+/// What the control of a module's own switch is named: this, then the switch's id.
+pub const SWITCH: &str = "switch-";
 
 /// The list of profiles.
 pub(crate) const LIST: &str = "profiles/all";
@@ -212,6 +217,9 @@ fn one(ask: &Ask, a: &Account) -> Page {
         heading("who", &shown_name(a)),
         text("who-sub", "caption", &format!("{} · {}", isolate(&format!("@{}", a.name)), role_name(&role))),
     ];
+    if limited {
+        s.push(list_of("unread", "server.profileUnread"));
+    }
     let mut parts: Vec<(&str, &str, Vec<Section>)> = Vec::new();
     parts.push((
         "name",
@@ -470,6 +478,36 @@ fn commas(v: Option<&Vec<String>>) -> String {
     v.map(|v| v.join(", ")).unwrap_or_default()
 }
 
+/// The rows of the modules' own switches.
+fn module_rows(all: &ModuleSwitches) -> Vec<Item> {
+    let mut rows = Vec::new();
+    for m in &all.modules {
+        for s in &m.switches {
+            let mut about = vec![isolate(&m.name)];
+            if !m.enabled {
+                about.push("This module is turned off now. What you choose holds once it is on.".into());
+            }
+            if s.new {
+                let how =
+                    if s.off { "New. It is off until you turn it on." } else { "New. It is on until you turn it off." };
+                about.push(how.into());
+            }
+            // An id is short, so it is the row's number: two switches never share one.
+            let row = item(&format!("switch-{}", rows.len()), &isolate(&s.label), &about.join(" · "));
+            rows.push(with_control(row, switch(&format!("{SWITCH}{}", s.id), !s.off)));
+        }
+    }
+    if !all.gone.is_empty() {
+        let kept = counted(
+            "{count} switch stays off for when its module is installed again.",
+            "{count} switches stay off for when their modules are installed again.",
+            all.gone.len() as u64,
+        );
+        rows.push(item("gone", "Modules that aren't installed", &kept));
+    }
+    rows
+}
+
 /// A field for a time of day, empty for none.
 fn time_field(name: &str, value: Option<&str>) -> witty_screens::Control {
     field(name, value.unwrap_or(""), "time", "")
@@ -499,8 +537,12 @@ pub(crate) async fn items(
                 }
                 if role == "admin" {
                     about.push("No limits".into());
-                } else if let Ok(l) = get::<Limits>(backend, v, Read::Limits(a.id.clone())).await {
-                    about.push(summary(&l));
+                } else {
+                    match get::<Limits>(backend, v, Read::Limits(a.id.clone())).await {
+                        Ok(l) => about.push(summary(&l)),
+                        Err(Fault::LimitsUnread(_)) => about.push("limits can't be read".into()),
+                        Err(_) => {}
+                    }
                 }
                 if !a.has_password {
                     about.push("no password".into());
@@ -554,6 +596,18 @@ pub(crate) async fn items(
                 ),
                 age,
             ));
+            // What modules add is off until it is turned on, here or later under the profile's limits.
+            match get(backend, v, Read::NewModuleSwitches).await {
+                Ok(switches) => rows.extend(module_rows(&switches).into_iter().map(|mut row| {
+                    if let Some(c) = &mut row.control {
+                        c.show_if =
+                            Some(ControlCondition { name: "role".into(), equals: Some("kids".into()), not: false });
+                    }
+                    row
+                })),
+                Err(Fault::Unavailable(_)) => {}
+                Err(e) => rows.push(item("switches", "The modules' switches can't be shown", e.words())),
+            }
             return Ok(rows.into());
         }
         "server.profileHouse" if admin => {
@@ -650,6 +704,21 @@ pub(crate) async fn items(
             ));
             rows.into()
         }
+        "server.profileUnread" if role != "admin" => {
+            match get::<Limits>(backend, v, Read::Limits(a.id.clone())).await {
+                Err(Fault::LimitsUnread(_)) => {
+                    let it = item(
+                        "unread",
+                        "This profile's limits can't be read",
+                        "Everything is refused for it until you start them anew. The new ones are strict, and you can change them.",
+                    );
+                    let sure = "Start the limits anew? What this profile was limited to before is gone, and every switch of the modules is turned off.";
+                    let anew = command("profiles.anew", json!({"account": a.id}), sure);
+                    vec![with_actions(it, vec![("anew", "Start anew", anew)])].into()
+                }
+                _ => Vec::new().into(),
+            }
+        }
         "server.profileDo" if role != "admin" => {
             let l: Limits = get(backend, v, Read::Limits(a.id.clone())).await?;
             let off: Vec<String> = l.off.as_ref().map(|o| o.iter().map(word).collect()).unwrap_or_default();
@@ -689,6 +758,12 @@ pub(crate) async fn items(
                     ),
                     switch("keptOnDevice", l.kept_on_device.unwrap_or(false)),
                 ));
+            }
+            match get(backend, v, Read::ModuleSwitches(a.id.clone())).await {
+                Ok(switches) => rows.extend(module_rows(&switches)),
+                Err(Fault::Unavailable(_)) => {}
+                // They are saved only when they are shown, so the rest can be changed without them.
+                Err(e) => rows.push(item("switches", "The modules' switches can't be shown", e.words())),
             }
             rows.into()
         }

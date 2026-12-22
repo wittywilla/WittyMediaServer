@@ -41,7 +41,8 @@ impl App {
         let viewer = caller.viewer()?.clone();
         let Some(modules) = self.modules.as_ref() else { return Ok(Entries::default()) };
         let language = wms_words::chosen(self.core.ui_language(), caller.languages.as_deref().unwrap_or_default());
-        let mut all = modules.entries(language).await.map_err(trouble)?;
+        let off: Vec<String> = viewer.limits.modules_off.iter().cloned().collect();
+        let mut all = modules.entries(language, &off).await.map_err(trouble)?;
         let admin = viewer.is_admin();
         let may = |e: &Entry, administrators: bool| {
             let kept = kept_from_channels(&viewer, &e.module)

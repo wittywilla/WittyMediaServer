@@ -18,12 +18,35 @@ export function loadViews(http: Http, again = false): Promise<ViewList> {
   if (was && !again) return was
   const now = listViews(http)
   kept.set(http, now)
-  now.catch(() => { if (kept.get(http) === now) kept.delete(http) })
+  now.then((list) => { if (!goesBy.has(http)) goesBy.set(http, list.mark) }, () => { if (kept.get(http) === now) kept.delete(http) })
   return now
 }
 
 /** Forgets the kept list, after a module was installed, removed, turned on or off or updated (the module event). */
 export function forgetViews(http: Http): void { kept.delete(http) }
+
+const open = new Set<(list: ViewList) => void>()
+// The mark the open views go by: the first list's, then the last one they heard of.
+const goesBy = new WeakMap<Http, string>()
+
+/** Hears the new list once this person's limits changed, for the views that are open. */
+export function onLimits(heard: (list: ViewList) => void): () => void {
+  open.add(heard)
+  return () => { open.delete(heard) }
+}
+
+/**
+ * Reads the list again after something of this person changed (the me event), and tells the open views when it was their
+ * limits, a module's switch or their role. True when it was, or when that isn't known.
+ */
+export async function lookAgain(http: Http): Promise<boolean> {
+  const before = goesBy.get(http)
+  const now = await loadViews(http, true)
+  if (before === now.mark) return false
+  goesBy.set(http, now.mark)
+  for (const heard of [...open]) heard(now)
+  return true
+}
 
 /**
  * Where Play of an item goes: the app's page for an audiobook or a photo (kinds.ts), a module's player view, opened

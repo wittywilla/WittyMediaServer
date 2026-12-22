@@ -174,6 +174,10 @@ pub(crate) fn problem(error: core::Error) -> Problem {
         core::Error::Conflict(_) => {
             Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(words)
         }
+        core::Error::LimitsUnread(_) => {
+            Problem::new(StatusCode::CONFLICT, "limits_unreadable", "This profile's limits can't be read")
+                .detail("Until someone who looks after it starts them anew, everything is refused for this profile.")
+        }
         core::Error::SetupUnfinished => {
             Problem::new(StatusCode::SERVICE_UNAVAILABLE, "setup_unfinished", "This server isn't set up yet")
                 .detail(words)

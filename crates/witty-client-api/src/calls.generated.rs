@@ -211,6 +211,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::PUT, path(&["accounts", account_id, "limits"])?, Some(body)).await
     }
 
+    /// Give an account whose saved limits can't be read a new, strict set, to change from there.
+    pub async fn start_limits_anew(&self, account_id: &str) -> Result<Limits, Error> {
+        self.send(Method::POST, path(&["accounts", account_id, "limits", "anew"])?, None::<&()>).await
+    }
+
+    /// The parental switches the installed modules bring, as a new Kids profile starts with them, all of them off.
+    pub async fn list_new_module_switches(&self) -> Result<ModuleSwitches, Error> {
+        self.send(Method::GET, path(&["module-switches"])?, None::<&()>).await
+    }
+
     /// The parental switches the installed modules bring, as they are for an account you look after.
     pub async fn get_module_switches(&self, account_id: &str) -> Result<ModuleSwitches, Error> {
         self.send(Method::GET, path(&["accounts", account_id, "module-switches"])?, None::<&()>).await

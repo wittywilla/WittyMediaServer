@@ -24,7 +24,7 @@ use wms_pictures::{Rounding, SmallCopy, fit_width, read_header, snap_width, snif
 use wms_screens::{Ask, Error, MENU_PAGE, Rendered, words::answer_texts};
 use wms_words::counted;
 
-use crate::api::{library_problem, number, problem};
+use crate::api::{library_problem, number, problem, signed::Holder};
 use crate::{App, Caller};
 
 /// The biggest picture file sent whole.
@@ -180,7 +180,7 @@ impl ScreensApi for App {
             query,
         });
         let asked = params.values().cloned().collect::<Vec<_>>();
-        let session = viewer.session;
+        let holder = Holder::of(&viewer);
         // A device that doesn't say what it is gets a web browser's items.
         let ask = Ask {
             viewer,
@@ -198,7 +198,7 @@ impl ScreensApi for App {
         let season = season.unwrap_or_default();
         let mut items =
             self.screens.section(ask, &screen_id, &section_id, offset, &season).await.map_err(screen_problem)?;
-        self.sign_outside(session, &mut items, &asked);
+        self.sign_outside(holder, &mut items, &asked);
         let private = (header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
         let json = (header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
         Ok(([private, json], items).into_response().into())
@@ -244,6 +244,8 @@ impl ScreensApi for App {
             return Err(Problem::new(StatusCode::FORBIDDEN, "not_offered", "That page didn't offer this command")
                 .detail("Ask for the page again: the command has to be on the page this device was last sent."));
         }
+        // A module's command that is off for this person is refused before the module can have the file.
+        self.may_command(viewer, &op).await?;
         // A file sent for this command is taken now, so a wrong or used ticket is refused before anything runs. It's
         // deleted when this is done with it.
         let upload = match body.params.as_ref().and_then(|p| p.get("upload")).filter(|t| !t.is_null()) {
@@ -256,7 +258,7 @@ impl ScreensApi for App {
                 })?,
             ),
         };
-        let session = viewer.session;
+        let holder = Holder::of(viewer);
         let mut asked = Vec::new();
         texts_in(&serde_json::to_value(&body).map_err(|e| Problem::internal(&e))?, &mut asked);
         let answer = match op.split_once(':') {
@@ -264,7 +266,7 @@ impl ScreensApi for App {
             None => self.area_command(&caller, &op, &body, upload.as_ref()).await?,
         };
         let (mut json, language) = self.said(&caller, answer)?;
-        self.sign_outside(session, &mut json, &asked);
+        self.sign_outside(holder, &mut json, &asked);
         let headers = [
             (header::CONTENT_TYPE, HeaderValue::from_static("application/json")),
             (header::CONTENT_LANGUAGE, HeaderValue::from_static(language)),
@@ -506,14 +508,14 @@ impl ScreensApi for App {
 impl App {
     /// Gives every `play` action of a document that names an outside address a signed one of this server's, for this
     /// sign-in. Whether anything changed.
-    fn sign_outside(&self, session: i64, json: &mut Vec<u8>, asked: &[String]) -> bool {
+    fn sign_outside(&self, holder: Holder, json: &mut Vec<u8>, asked: &[String]) -> bool {
         if !json.windows(6).any(|w| w == b"\"play\"") {
             return false;
         }
         let Ok(mut document) = serde_json::from_slice::<Value>(json) else { return false };
         let before = document.clone();
         let asked: Vec<&str> = asked.iter().map(String::as_str).collect();
-        self.signed.sign_plays(session, &mut document, &asked);
+        self.signed.sign_plays(holder, &mut document, &asked);
         match serde_json::to_vec(&document) {
             Ok(after) if document != before => {
                 *json = after;
@@ -863,13 +865,13 @@ impl App {
         body: ScreenRequest,
     ) -> Result<Rendered, Problem> {
         let ask = ask(caller, body)?;
-        let (session, asked) = (ask.viewer.session, ask.params.values().cloned().collect::<Vec<_>>());
+        let (holder, asked) = (Holder::of(&ask.viewer), ask.params.values().cloned().collect::<Vec<_>>());
         let mut page = self.screens.page(ask, screen_id).await.map_err(screen_problem)?;
-        if self.sign_outside(session, &mut page.json, &asked) {
-            // Signed addresses are for this sign-in and end with the server's run, so the tag changes with both.
+        if self.sign_outside(holder, &mut page.json, &asked) {
+            // Signed addresses are for this sign-in and its limits, and end with the server's run: so does the tag.
             let tag = page.etag.trim_end_matches('"');
             let quote = if tag.len() < page.etag.len() { "\"" } else { "" };
-            page.etag = format!("{tag}.{}{quote}", self.signed.mark(session));
+            page.etag = format!("{tag}.{}{quote}", self.signed.mark(holder));
         }
         Ok(page)
     }

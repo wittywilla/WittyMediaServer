@@ -8,7 +8,7 @@ import { useMemo, useEffect, useState, type CSSProperties, type ReactNode } from
 import { tvMenu } from '../tv/rules'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
-import { fetchNavigation, keptNavigation } from '../../sdui/client'
+import { fetchNavigation, keptNavigation, onChange } from '../../sdui/client'
 import { act, hrefFor } from '../../sdui/frame/act'
 import FrameView from '../../sdui/frame/FrameView'
 import { useFrameDocument } from '../../sdui/frame/pageDocument'
@@ -50,6 +50,7 @@ function MenuFrame({ children }: { children: ReactNode }) {
     fetchNavigation(device).then((m) => { if (on) setMenu(m) }, (e) => { if (on) setFailed(e) })
     return () => { on = false }
   }, [device, tries])
+  useEffect(() => onChange(() => setTries((n) => n + 1)), [])
   // The look's id is on <html> too, where the theme engine's finishes are (html[data-experience=…] in finish.css and a
   // look's own file never matched without it), and off again when the frame goes (signing out).
   const experience = menu?.shell?.experience || ''

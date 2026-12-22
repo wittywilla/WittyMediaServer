@@ -625,7 +625,8 @@ components:
         older: { type: boolean, description: 'Whether it is an older build than the one installed. Left out when nothing is installed, or when the two cannot be compared, as a build named by its date and a release.' }
     ChannelWaitReason:
       type: string
-      enum: [nothing_published, newer_data, needs_accepting, not_for_server]
+      enum: [nothing_published, newer_data, older_data, needs_accepting, not_for_server]
+      description: 'nothing_published: the channel offers no build at all. newer_data: a newer build kept the data, and this one cannot open it. older_data: the data is too old for this build to bring along. needs_accepting: an administrator has to accept something first. not_for_server: its builds are for another server.'
     ChannelWait:
       type: object
       description: 'A chosen channel the module has not moved to yet. The choice stays, and the module moves by itself once it can. With needs_accepting, that is when an administrator agrees to what the build asks for (agreeToUpdate), or installs that version accepting its risks (installFromStore).'

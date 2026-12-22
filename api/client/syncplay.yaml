@@ -368,7 +368,7 @@ components:
         index: { type: integer, format: int32, minimum: 0, description: 'Where in the queue to start.' }
         positionSec: { type: number, description: 'Where in that title to start.' }
         name: { type: string, maxLength: 200, description: 'Cut to 60 characters. Left out: named after the host.' }
-        policy: { $ref: '#/components/schemas/SyncPolicy' }
+        policy: { $ref: '#/components/schemas/SyncPolicy', default: host }
         waitForAll: { type: boolean, description: 'Whether to wait for everyone to load. Yes when left out.' }
         window: { type: string, maxLength: 64, description: 'Tells apart two windows of one sign-in, each with its own seat.' }
     SyncJoin:

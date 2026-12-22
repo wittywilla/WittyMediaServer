@@ -178,6 +178,7 @@ components:
       type: string
       description: 'Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code.'
       enum: [everyone, adults, admins]
+      default: everyone
     ActivityViewers:
       type: string
       description: 'Who may see what the server is doing: admins, adults (and administrators), or everyone. Only administrators pause, stop or start anything, and see what is for them alone. Anyone else sees the work on libraries they may open, and their own playbacks being converted.'

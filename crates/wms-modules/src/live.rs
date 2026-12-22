@@ -9,6 +9,7 @@
 //! ([`changeTranscode`](Inner::change_transcode)) while acting for each of them, and so lets them in: one conversion
 //! then serves a whole household.
 
+use crate::route_media::Feed;
 use crate::{
     Inner, ROUTE_TIME, asked,
     host::Call,
@@ -136,19 +137,30 @@ impl Inner {
         }
         let to = if recording { Some(self.recording_file(c, &b).await?) } else { None };
         let title = Arc::new(Mutex::new(self.title_of(c, b.item.as_deref()).await));
-        let origin = self.origin(c, &b, &title).await?;
+        let mut broke = None;
+        let origin = self.origin(c, &b, &title, &mut broke).await?;
         self.forget_ended();
         match to {
             Some(to) => self.record(c, origin, to),
             None => {
                 let window = b.live.as_ref().map_or(MOST_WINDOW, |l| l.window);
-                self.show(c, origin, window, shape, b.low_power == Some(true), channel, title)
+                let shown = self.show(c, origin, window, shape, b.low_power == Some(true), channel, title)?;
+                if let (Some(broke), Some(id), Some(me)) = (broke, &shown.session, self.me.upgrade()) {
+                    me.watch_broken(id.clone(), broke);
+                }
+                Ok(shown)
             }
         }
     }
 
     /// Where a request's stream comes from.
-    async fn origin(&self, c: &Call, b: &TranscodeRequest, title: &Title) -> Result<Origin, Problem> {
+    async fn origin(
+        &self,
+        c: &Call,
+        b: &TranscodeRequest,
+        title: &Title,
+        broke: &mut Option<Broke>,
+    ) -> Result<Origin, Problem> {
         if let Some(s) = &b.stream {
             let home = self.reach(c, &s.url)?;
             let url = s.url.parse().map_err(|_| mismatch("stream.url isn't an address"))?;
@@ -164,21 +176,29 @@ impl Inner {
         } else if let Some(r) = &b.route {
             self.own_route(c, r)?
         } else {
-            return self.pieces(c, b, title).await;
+            return self.pieces(c, b, title, broke).await;
         };
         Ok(Origin::Transport(Arc::new(route)))
     }
 
     /// The playout of a request: its list, or its one item.
-    async fn pieces(&self, c: &Call, b: &TranscodeRequest, title: &Title) -> Result<Origin, Problem> {
+    async fn pieces(
+        &self,
+        c: &Call,
+        b: &TranscodeRequest,
+        title: &Title,
+        broke: &mut Option<Broke>,
+    ) -> Result<Origin, Problem> {
         let mut whole = None;
         let mut lists = None;
+        let mut feed = None;
         let list = if let Some(input) = &b.input {
             whole = Some(self.own_file(c, input, b).await?);
             vec![PlayoutEntry::default()]
         } else if let Some(media) = &b.media {
-            let (piece, dir) = self.disc_piece(c, b, media).await?;
-            (whole, lists) = (Some(piece), dir);
+            let (piece, dir, own) = self.disc_piece(c, b, media).await?;
+            *broke = own.as_ref().map(|f: &Feed| f.source.watch());
+            (whole, lists, feed) = (Some(piece), dir, own);
             vec![PlayoutEntry::default()]
         } else if b.playout.is_empty() {
             let start = b.start.unwrap_or(0.0);
@@ -211,6 +231,7 @@ impl Inner {
             first: Mutex::default(),
             deinterlace: b.deinterlace == Some(true),
             title: title.clone(),
+            _feed: feed,
         };
         // What is on now is found before the answer, so the module hears at once when it can't be played.
         let first = match whole {
@@ -232,7 +253,7 @@ impl Inner {
         c: &Call,
         b: &TranscodeRequest,
         media: &DiscMedia,
-    ) -> Result<(Piece, Option<PathBuf>), Problem> {
+    ) -> Result<(Piece, Option<PathBuf>, Option<Feed>), Problem> {
         if b.audio.is_some() || b.subtitle.is_some() || b.aspect.is_some() || b.angle.is_some() {
             return Err(later("a disc's other audio, subtitle, aspect or angle"));
         }
@@ -241,11 +262,22 @@ impl Inner {
         if !(start >= 0.0 && start.is_finite()) || b.length.is_some_and(|l| !(l > 0.0 && l.is_finite())) {
             return Err(mismatch("start is 0 or more, and length more than 0"));
         }
-        let found = self.found(c, b.item.as_deref().unwrap_or_default()).await?;
-        let s = self.disc_source(&found, media, start, length)?;
+        let item = b.item.as_deref().unwrap_or_default();
+        // A route of the module's own in place of files. The request's field comes with the SDK's next pin.
+        let route: Option<&str> = None;
+        let s = match route {
+            Some(path) => {
+                if b.file.is_some() {
+                    return Err(mismatch("give exactly one of input, file or media.route"));
+                }
+                let me = self.me.upgrade().ok_or_else(|| none("the server"))?;
+                me.route_source(c, item, media, path, start, length).await?
+            }
+            None => self.disc_source(&self.found(c, item).await?, media, start, length)?,
+        };
         let what =
             What::File { input: s.input, start: s.start, deinterlace: s.deinterlace || b.deinterlace == Some(true) };
-        Ok((Piece { what, length: s.length, squeeze: None }, s.lists))
+        Ok((Piece { what, length: s.length, squeeze: None }, s.lists, s.feed))
     }
 
     /// A file of the module's data folder, played from `start` for the length asked for, or to its end.
@@ -714,7 +746,12 @@ struct Playing {
     deinterlace: bool,
     /// What the stream is called now.
     title: Title,
+    /// What hands a module's own bytes to FFmpeg, for as long as the stream.
+    _feed: Option<Feed>,
 }
+
+/// Says when a module's own bytes stop being usable.
+type Broke = watch::Receiver<Option<Problem>>;
 
 impl Drop for Playing {
     fn drop(&mut self) {

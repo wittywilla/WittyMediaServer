@@ -414,7 +414,10 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
     let existing: Option<Row> = c
         .query_row(
             "SELECT id, locks, match_state, extra, missing, title, number, number_end, disc_number, year, sort_title,
-                    album FROM items WHERE library_id = ?1 AND kind = ?2 AND key = ?3",
+                    album FROM items WHERE library_id = ?1 AND key = ?3 AND (kind = ?2
+                      OR ?2 IN ('movie', 'show') AND kind IN ('movie', 'show')
+                         AND EXISTS (SELECT 1 FROM json_each(items.locks) WHERE value = 'kind'))
+                    ORDER BY kind = ?2 DESC LIMIT 1",
             params![library, d.kind, d.key],
             |r| {
                 Ok((
@@ -683,7 +686,9 @@ pub(crate) fn hand_over(c: &Connection, library: i64, d: &Draft, module: &str) -
         }
         if let Some(id) = owner {
             c.execute(
-                "UPDATE items SET kind = ?2, key = ?3, parent_id = NULL WHERE id = ?1",
+                "UPDATE items SET key = ?3, parent_id = NULL, kind = CASE
+                   WHEN EXISTS (SELECT 1 FROM json_each(items.locks) WHERE value = 'kind') THEN kind ELSE ?2 END
+                 WHERE id = ?1",
                 params![id, d.kind, d.key],
             )?;
         }

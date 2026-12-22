@@ -418,6 +418,11 @@ impl Lyrics {
         store::set_offset(&self.db, asked.account, asked.item, (offset_ms != without).then_some(offset_ms)).await
     }
 
+    /// Takes a person's own offset away.
+    pub async fn clear_offset(&self, asked: Asked) -> Result<(), Error> {
+        store::set_offset(&self.db, asked.account, asked.item, None).await
+    }
+
     /// Sets the offset everyone without their own has, or takes it away. For admins.
     pub async fn set_shared_offset(&self, asked: Asked, offset_ms: Option<i64>) -> Result<(), Error> {
         if let Some(ms) = offset_ms {

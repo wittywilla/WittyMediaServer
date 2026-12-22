@@ -4,7 +4,7 @@
 //! The server's settings.
 
 use witty_client_api::types::*;
-use wms_api::{Outcome, server::SettingsApi};
+use wms_api::{Outcome, Problem, server::SettingsApi};
 use wms_core as core;
 
 use super::{name::*, *};
@@ -49,6 +49,10 @@ fn settings(s: core::Settings) -> Settings {
             core::SyncplayCreate::Adults => SyncplayCreate::Adults,
             core::SyncplayCreate::Admins => SyncplayCreate::Admins,
         },
+        lyrics_online: s.lyrics_online,
+        lyrics_lrclib: s.lyrics_lrclib,
+        lyrics_mirror: s.lyrics_mirror,
+        lyrics_musixmatch_key_set: s.lyrics_musixmatch_key_set,
     }
 }
 
@@ -72,6 +76,13 @@ impl SettingsApi for App {
             SyncplayCreate::Admins => core::SyncplayCreate::Admins,
             SyncplayCreate::Everyone | SyncplayCreate::Unknown => core::SyncplayCreate::Everyone,
         });
+        if let Some(address) = &body.lyrics_mirror {
+            wms_lyrics::settings::check_mirror(address).map_err(|words| {
+                Problem::new(http::StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                    .detail(words)
+                    .field("/lyricsMirror")
+            })?;
+        }
         let change = core::SettingsChange {
             server_name: body.server_name,
             name_colouring: body.name_colouring,
@@ -102,6 +113,10 @@ impl SettingsApi for App {
             remote_control: body.remote_control,
             remote_streaming,
             syncplay_create,
+            lyrics_online: body.lyrics_online,
+            lyrics_lrclib: body.lyrics_lrclib,
+            lyrics_mirror: body.lyrics_mirror,
+            lyrics_musixmatch_key: body.lyrics_musixmatch_key.map(text),
         };
         Ok(settings(self.core.change_settings(change).await.map_err(problem)?).into())
     }

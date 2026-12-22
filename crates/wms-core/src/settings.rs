@@ -45,6 +45,11 @@ const TMDB_KEY: &str = "tmdb-key";
 const TVDB_KEY: &str = "tvdb-key";
 const TVDB_PIN: &str = "tvdb-pin";
 const GUIDE_KEY: &str = "guide-key";
+/// Online lyrics: off until the owner turns them on. The key is kept as typed and never shown.
+const LYRICS_ONLINE: &str = "lyrics-online";
+const LYRICS_LRCLIB: &str = "lyrics-lrclib";
+const LYRICS_MIRROR: &str = "lyrics-mirror";
+const LYRICS_MUSIXMATCH_KEY: &str = "lyrics-musixmatch-key";
 /// The most characters a key may have.
 const MAX_KEY: usize = 512;
 
@@ -127,6 +132,37 @@ pub struct Settings {
     pub remote_streaming: RemoteStreaming,
     /// Who may start a watch party.
     pub syncplay_create: SyncplayCreate,
+    /// Whether song lyrics may be looked up online.
+    pub lyrics_online: bool,
+    /// Whether the public LRCLIB service is one of the places asked.
+    pub lyrics_lrclib: bool,
+    /// The address of the owner's own copy of LRCLIB; empty for none.
+    pub lyrics_mirror: String,
+    /// Whether there's a Musixmatch key.
+    pub lyrics_musixmatch_key_set: bool,
+}
+
+/// The owner's choices about online lyrics, key and all, for the server's own work.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct LyricsKeys {
+    /// Whether lyrics may be looked up online.
+    pub online: bool,
+    /// Whether LRCLIB is asked.
+    pub lrclib: bool,
+    /// The owner's mirror, or empty.
+    pub mirror: String,
+    /// The Musixmatch key, or empty.
+    pub musixmatch_key: String,
+}
+
+impl std::fmt::Debug for LyricsKeys {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LyricsKeys")
+            .field("online", &self.online)
+            .field("lrclib", &self.lrclib)
+            .field("musixmatch_key", &if self.musixmatch_key.is_empty() { "none" } else { "set" })
+            .finish_non_exhaustive()
+    }
 }
 
 /// The keys of the services the server asks, as the person typed them.
@@ -201,6 +237,14 @@ pub struct SettingsChange {
     pub remote_streaming: Option<RemoteStreaming>,
     /// See [`Settings::syncplay_create`].
     pub syncplay_create: Option<SyncplayCreate>,
+    /// See [`Settings::lyrics_online`].
+    pub lyrics_online: Option<bool>,
+    /// See [`Settings::lyrics_lrclib`].
+    pub lyrics_lrclib: Option<bool>,
+    /// See [`Settings::lyrics_mirror`]. The caller has checked the address.
+    pub lyrics_mirror: Option<String>,
+    /// A Musixmatch key, or empty to take it away.
+    pub lyrics_musixmatch_key: Option<String>,
 }
 
 /// A key as it is kept: trimmed, and no longer than a key is.
@@ -266,6 +310,10 @@ impl Settings {
                 Some("admins") => SyncplayCreate::Admins,
                 _ => SyncplayCreate::Everyone,
             },
+            lyrics_online: get(c, LYRICS_ONLINE)?.is_some_and(|v| v == "1"),
+            lyrics_lrclib: get(c, LYRICS_LRCLIB)?.is_none_or(|v| v != "0"),
+            lyrics_mirror: get(c, LYRICS_MIRROR)?.unwrap_or_default(),
+            lyrics_musixmatch_key_set: has(c, LYRICS_MUSIXMATCH_KEY)?,
         })
     }
 
@@ -343,6 +391,22 @@ impl Core {
             .await
     }
 
+    /// The choices about online lyrics, with the key. Never answer a person with it.
+    pub async fn lyrics_keys(&self) -> Result<LyricsKeys, Error> {
+        self.inner
+            .db
+            .read(|c| {
+                let s = Settings::read(c)?;
+                Ok(LyricsKeys {
+                    online: s.lyrics_online,
+                    lrclib: s.lyrics_lrclib,
+                    mirror: s.lyrics_mirror,
+                    musixmatch_key: get(c, LYRICS_MUSIXMATCH_KEY)?.unwrap_or_default(),
+                })
+            })
+            .await
+    }
+
     /// Changes all of these settings, or none when one can't be used.
     pub async fn change_settings(&self, change: SettingsChange) -> Result<Settings, Error> {
         let keys = [
@@ -350,6 +414,10 @@ impl Core {
             (TVDB_KEY, change.tvdb_key.map(|k| clean_key(k, "/tvdbKey")).transpose()?),
             (TVDB_PIN, change.tvdb_pin.map(|k| clean_key(k, "/tvdbPin")).transpose()?),
             (GUIDE_KEY, change.guide_key.map(|k| clean_key(k, "/guideKey")).transpose()?),
+            (
+                LYRICS_MUSIXMATCH_KEY,
+                change.lyrics_musixmatch_key.map(|k| clean_key(k, "/lyricsMusixmatchKey")).transpose()?,
+            ),
         ];
         let pin = match change.parents_pin {
             Some(pin) if pin.is_empty() => Some(String::new()),
@@ -457,6 +525,15 @@ impl Core {
             }
             if let Some(on) = change.remote_control {
                 set(tx, REMOTE_CONTROL, one(on))?;
+            }
+            if let Some(on) = change.lyrics_online {
+                set(tx, LYRICS_ONLINE, one(on))?;
+            }
+            if let Some(on) = change.lyrics_lrclib {
+                set(tx, LYRICS_LRCLIB, one(on))?;
+            }
+            if let Some(address) = change.lyrics_mirror {
+                set(tx, LYRICS_MIRROR, address.trim())?;
             }
             if let Some(mode) = change.remote_streaming {
                 set(tx, REMOTE_STREAMING, if mode == RemoteStreaming::Robust { "robust" } else { "standard" })?;

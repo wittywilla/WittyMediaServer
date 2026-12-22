@@ -39,7 +39,7 @@ components:
       enum: [frame, title, none]
     Settings:
       type: object
-      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, saveMetadata, saveWittyinfo, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate]
+      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, saveMetadata, saveWittyinfo, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, lyricsOnline, lyricsLrclib, lyricsMirror, lyricsMusixmatchKeySet]
       properties:
         serverName: { type: string, description: The name everyone sees. }
         nameColouring:
@@ -68,6 +68,10 @@ components:
         remoteControl: { type: boolean, description: 'Whether this server may play on and steer other devices.' }
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
+        lyricsOnline: { type: boolean, description: 'Whether song lyrics may be looked up online. Off until turned on. Only the title, artist, album and length are sent.' }
+        lyricsLrclib: { type: boolean, description: 'Whether the public LRCLIB service is asked, once lyricsOnline is on.' }
+        lyricsMirror: { type: string, description: 'The address of your own copy of LRCLIB; empty for none.' }
+        lyricsMusixmatchKeySet: { type: boolean, description: 'Whether there is a Musixmatch key. The key itself is never shown.' }
     SignInScreen:
       type: string
       description: 'profiles: pictures to pick from ("Who''s watching?"). names: a form for a name and password.'
@@ -106,6 +110,10 @@ components:
         remoteControl: { type: boolean }
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
+        lyricsOnline: { type: boolean }
+        lyricsLrclib: { type: boolean }
+        lyricsMirror: { type: string, maxLength: 2048, description: 'An http or https address with no user name, or empty for none.' }
+        lyricsMusixmatchKey: { type: string, format: password, maxLength: 512, description: 'A Musixmatch key, whose plan includes lyrics. Empty takes it away.' }
     NameColourKind:
       type: string
       description: >-

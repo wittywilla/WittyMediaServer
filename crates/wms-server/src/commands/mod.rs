@@ -346,7 +346,7 @@ fn claim(config: &mut Config) -> Result<Box<wms_instance::start::Started>, Error
 /// Every area of the database this server keeps, the core's first. A backup is restored into a database built from
 /// these, so a crate that keeps tables is listed here and nowhere else needs to know.
 pub fn areas() -> Vec<wms_db::Area> {
-    vec![wms_db::core_area(), wms_library::area(), wms_modules::area(), wms_notify::area()]
+    vec![wms_db::core_area(), wms_library::area(), wms_lyrics::area(), wms_modules::area(), wms_notify::area()]
 }
 
 /// The folders a backup reads and writes.

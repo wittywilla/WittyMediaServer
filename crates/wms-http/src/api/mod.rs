@@ -59,6 +59,7 @@ mod music_browse;
 mod name;
 mod notifications;
 mod offline;
+mod originals;
 mod p2p;
 mod people;
 mod playback;

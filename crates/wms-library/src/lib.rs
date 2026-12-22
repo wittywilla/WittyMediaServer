@@ -40,6 +40,7 @@ mod music_files;
 mod music_links;
 mod next;
 mod options;
+mod originals;
 mod people;
 mod playing;
 mod progress;

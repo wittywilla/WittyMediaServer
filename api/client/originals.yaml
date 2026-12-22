@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /items/{itemId}/image:
+    get:
+      operationId: getItemImage
+      tags: [originals]
+      summary: A photo at a chosen width, or a frame of a video.
+      description: >-
+        For photos and videos. A photo is sent as a smaller copy, made once and kept, when it is wider than asked, and
+        as it is otherwise. A drawing (SVG) is cleaned and sent as a drawing. A title this account may not see isn't
+        there.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: w, in: query, schema: { type: integer, format: int32 }, description: 'The width wanted, in pixels. 2560 when left out, and never more.' }
+      responses:
+        '200':
+          description: The picture.
+          content:
+            application/octet-stream: {}
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/original:
+    get:
+      operationId: getItemOriginal
+      tags: [originals]
+      summary: The untouched file of a photo or a video, to keep. Range requests are answered.
+      description: >-
+        Needs downloads to be on for the profile. Away from home a video over the limit for what may be sent there is
+        refused, as is one whose size can't be told. A video counts against the account's screen time.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The file, or the part asked for (206) when the request has a Range.
+          content:
+            application/octet-stream: {}
+        default: { $ref: '#/components/responses/Problem' }

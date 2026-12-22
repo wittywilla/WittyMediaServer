@@ -50,4 +50,9 @@
 /* A greeting above a spotlight (a home whose spotlight comes from the user's own layout): the art runs up under it, so it
    stands on the art on a plate of the page's colour, as the menu's words do on their wash (it lay under the art's shade,
    almost unreadable). Dark words on a light plate in a light theme, light on dark otherwise. */
-.app[data-experience="stage"] .sdui-greet:has(+ .sdui:not(.ff-tv) > .hero.sdui-hero) { position: relative; z-index: 2; inline-size: fit-content; max-inline-size: 100%; margin: 0 0 var(--sp-3); margin-inline-start: max(0px, calc((100% - var(--page-max)) / 2)); padding: var(--sp-2) var(--sp-4); border-radius: var(--r-full); background: rgb(var(--bg-rgb) / .88); color: var(--fg); }
+.app[data-experience="stage"] .sdui-greet:has(+ .sdui:not(.ff-tv) > .hero.sdui-hero), .app[data-experience="stage"] .sdui.kind-home:not(.ff-tv) > h1.sdui-text.role-pageTitle:has(+ .hero.sdui-hero) { position: relative; z-index: 2; inline-size: fit-content; max-inline-size: 100%; margin: 0 0 var(--sp-3); margin-inline-start: max(0px, calc((100% - var(--page-max)) / 2)); padding: var(--sp-2) var(--sp-4); border-radius: var(--r-full); background: rgb(var(--bg-rgb) / .88); color: var(--fg); }
+/* The server's own greeting is a child of the page: taken out of the flow (it keeps its place) so the art still starts at
+   the window's top under the menu, and at the heading size so it stays one quiet line. */
+.app[data-experience="stage"] .sdui.kind-home:not(.ff-tv) > h1.sdui-text.role-pageTitle:has(+ .hero.sdui-hero) { position: absolute; max-inline-size: calc(100vw - 2 * var(--gutter)); margin: 0; font-size: var(--role-heading-size); border-radius: var(--r-lg); }
+/* A phone: the spotlight's dots stand at its top, where the greeting now is: they move under it. */
+@media (max-width: 700px) { .app[data-experience="stage"] .sdui.kind-home:not(.ff-tv) > h1.sdui-text.role-pageTitle + .hero.sdui-hero .dots { inset-block-start: calc(var(--frame-top, 0px) + var(--sp-2) + 3.5rem); } }

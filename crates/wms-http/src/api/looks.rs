@@ -8,8 +8,8 @@ use http::{HeaderValue, StatusCode, header};
 use serde::Serialize;
 use witty_client_api::types::{
     Colours, FormFactor, GetColoursQuery, GetPlacementsQuery, GetThemeQuery, LookChoice, LookChosen, LookInfo,
-    LookList, LookPolicy, PersonalFor, RequiredChoice, PlacementsChange, PreviewLookQuery, ResetColoursQuery, ResetLookQuery, ResetPlacementsQuery,
-    SavePlacementsQuery, SetColoursQuery, ThemeImport, ThemeList, ThemeSummary,
+    LookList, LookPolicy, PersonalFor, PlacementsChange, PreviewLookQuery, RequiredChoice, ResetColoursQuery,
+    ResetLookQuery, ResetPlacementsQuery, SavePlacementsQuery, SetColoursQuery, ThemeImport, ThemeList, ThemeSummary,
 };
 use wms_api::server::LooksApi;
 use wms_api::{Outcome, Problem, rt};

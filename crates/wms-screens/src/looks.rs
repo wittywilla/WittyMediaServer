@@ -423,6 +423,10 @@ mod tests {
         assert_eq!(choose_look(&rows[..2], "web", &[], "").0.id, a);
         assert_eq!(choose_look(&[], "web", &[], "").0.id, ws::DEFAULT_EXPERIENCE);
         let gone = [row(Some(1), "", "no-such-look")];
-        assert_eq!(choose_look(&gone, "web", &[], "").0.id, ws::DEFAULT_EXPERIENCE, "a look that's gone is passed over");
+        assert_eq!(
+            choose_look(&gone, "web", &[], "").0.id,
+            ws::DEFAULT_EXPERIENCE,
+            "a look that's gone is passed over"
+        );
     }
 }

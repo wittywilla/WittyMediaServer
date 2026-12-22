@@ -4361,6 +4361,14 @@ impl Validate for LookChoice {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LookList {
+    /// `requiredLook`
+    #[serde(rename = "requiredLook")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required_look: Option<RequiredChoice>,
+    /// `requiredTheme`
+    #[serde(rename = "requiredTheme")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required_theme: Option<RequiredChoice>,
     /// `looks`
     pub looks: Vec<LookInfo>,
     /// The choices kept, the person's and the server's.
@@ -4369,6 +4377,12 @@ pub struct LookList {
 
 impl Validate for LookList {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.required_look {
+            v.validate(&format!("{at}/requiredLook"))?;
+        }
+        if let Some(v) = &self.required_theme {
+            v.validate(&format!("{at}/requiredTheme"))?;
+        }
         let v = &self.looks;
         {
             let at = &format!("{at}/looks");
@@ -4393,6 +4407,8 @@ impl Validate for LookList {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LookInfo {
+    /// Whether this person may choose it: allowed here, and the required one when one is.
+    pub allowed: bool,
     /// `id`
     pub id: String,
     /// `name`
@@ -4408,6 +4424,56 @@ pub struct LookInfo {
 
 impl Validate for LookInfo {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What an administrator requires of this person.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RequiredChoice {
+    /// `value`
+    pub value: String,
+    /// Of whom: profile, kids or everyone.
+    pub scope: String,
+    /// `by`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    /// `at`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+}
+
+impl Validate for RequiredChoice {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `LookPolicy`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct LookPolicy {
+    /// The look each form factor starts with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<serde_json::Map<String, serde_json::Value>>,
+    /// `allowed`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed: Option<Vec<String>>,
+    /// everyone, kids and profiles, each {experience, theme}.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required: Option<serde_json::Map<String, serde_json::Value>>,
+    /// Profiles may bring themes of their own.
+    #[serde(rename = "profileThemes")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_themes: Option<bool>,
+}
+
+impl Validate for LookPolicy {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.allowed {
+            check::count(v.len(), None, Some(64), &format!("{at}/allowed"))?;
+        }
         Ok(())
     }
 }

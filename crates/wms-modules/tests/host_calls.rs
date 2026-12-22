@@ -794,12 +794,20 @@ async fn a_play_goes_on_only_while_its_person_may() {
 
     let first = as_sam.start_session(&play("Blocks", 2)).await.unwrap().session;
     let adas = h.start_session(&play("Maze", 1)).await.unwrap().session;
-    let change = PlayChange { position: Some(12.5), state: Some(PlayChangeState::Paused) };
+    let change =
+        PlayChange { position: Some(12.5), state: Some(PlayChangeState::Paused), ..Default::default() };
     h.change_session(&first, &change).await.unwrap();
     assert_eq!(code(as_sam.change_session(&adas, &change).await), "WM4001", "not theirs to change");
     assert_eq!(code(as_sam.end_session(&adas).await), "WM4001", "nor to end");
-    let back = PlayChange { position: Some(-1.0), state: None };
-    assert_eq!(code(h.change_session(&first, &back).await), "WM3002");
+    let long = "t".repeat(201);
+    for bad in [
+        PlayChange { position: Some(-1.0), ..Default::default() },
+        PlayChange { title: Some(" ".into()), ..Default::default() },
+        PlayChange { subtitle: Some(long), ..Default::default() },
+        PlayChange { picture: Some("https://elsewhere.example/a.png".into()), ..Default::default() },
+    ] {
+        assert_eq!(code(h.change_session(&first, &bad).await), "WM3002", "{bad:?}");
+    }
     let now = m.now_playing().into_iter().find(|p| p.session == first).unwrap();
     assert_eq!((now.person, now.title.as_str(), now.position, now.paused), (2, "Blocks", Some(12.5), true));
 

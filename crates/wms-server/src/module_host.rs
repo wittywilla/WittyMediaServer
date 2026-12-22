@@ -8,7 +8,7 @@ use std::{future::Future, net::SocketAddr, pin::Pin, sync::Arc};
 use serde::{Serialize, de::DeserializeOwned};
 
 use wms_config::Config;
-use wms_core::{Core, Feature, Happened, Limits, Playing, Showing};
+use wms_core::{Core, Feature, Happened, Limits, MediaKind, Playing, Showing};
 use wms_diag::service::{self as diag, Diag};
 use wms_modules::{
     Answer, ChannelKind, ModuleProblem, Modules, Person, Play, Server,
@@ -186,6 +186,20 @@ impl Server for ForModules {
         Box::pin(async move {
             let (_, limits) = self.core.account_for_server(person).await.map_err(problem)?;
             Ok(ratings.iter().map(|r| limits.allows_rating(&r.system, &r.value)).collect())
+        })
+    }
+
+    fn unrated_allowed(&self, person: i64, kind: PlayStartKind) -> Answer<'_, bool> {
+        Box::pin(async move {
+            let (_, limits) = self.core.account_for_server(person).await.map_err(problem)?;
+            let kinds: &[MediaKind] = match kind {
+                PlayStartKind::Music => &[MediaKind::Music],
+                // It may be either: nobody says which.
+                PlayStartKind::Video => &[MediaKind::Film, MediaKind::Tv],
+                PlayStartKind::Game => &[MediaKind::Game],
+                PlayStartKind::Read => &[MediaKind::Book],
+            };
+            Ok(kinds.iter().all(|k| limits.allows_outside(*k, None, &[])))
         })
     }
 

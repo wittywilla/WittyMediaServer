@@ -50,6 +50,7 @@ fn module_views(v: modules::Views) -> ModuleViews {
     let player = |o: witty_manifest::Opens| ViewPlayer {
         view: o.view,
         media_kinds: o.media_kinds,
+        open: o.open.then_some(true),
         stream: Some(o.stream).filter(|s| !s.is_empty()),
     };
     let reader = |o: witty_manifest::Opens| ViewReader {

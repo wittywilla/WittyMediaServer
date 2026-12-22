@@ -39,6 +39,10 @@ pub trait Server: Send + Sync + 'static {
     /// Whether a person's limits allow each of some ratings.
     fn ratings_allowed(&self, person: i64, ratings: Vec<RatingValue>) -> Answer<'_, Vec<bool>>;
 
+    /// Whether a person's limits allow something of this kind (video or music) that isn't in the library and has no
+    /// rating.
+    fn unrated_allowed(&self, person: i64, kind: PlayStartKind) -> Answer<'_, bool>;
+
     /// Whether a person's limits allow this kind of channel.
     fn channel_allowed(&self, person: i64, channel: ChannelKind) -> Answer<'_, bool>;
 

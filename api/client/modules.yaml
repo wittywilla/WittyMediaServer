@@ -295,10 +295,11 @@ components:
         features: { type: array, items: { $ref: '#/components/schemas/ViewFeature' } }
     ViewPlayer:
       type: object
-      description: 'From extends.players: Play of an item of one of these kinds opens the view with params {item}.'
+      description: 'From extends.players: Play of an item of one of these kinds opens the view with params {item}, or with open is asked for with openModulePlay.'
       required: [view, mediaKinds]
       properties:
-        view: { type: string }
+        view: { type: string, description: 'Empty for a player that has no view.' }
+        open: { type: boolean, description: 'The app''s own player plays what openModulePlay answers.' }
         mediaKinds: { type: array, items: { type: string } }
         stream: { type: string, description: 'The operation the app''s own player plays the item from, so playback goes on when the view closes. Left out, playback ends with the view.' }
     ViewReader:

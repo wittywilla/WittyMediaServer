@@ -58,6 +58,7 @@ mod metafolder;
 mod module_export;
 mod module_confirm;
 pub(crate) mod module_pages;
+mod module_plays;
 mod module_steps;
 mod modules;
 mod music;

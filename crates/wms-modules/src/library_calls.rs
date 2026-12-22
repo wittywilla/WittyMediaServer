@@ -351,7 +351,7 @@ async fn send_file(
 }
 
 impl Inner {
-    fn catalogue(&self) -> Result<Arc<dyn Catalogue>, Problem> {
+    pub(crate) fn catalogue(&self) -> Result<Arc<dyn Catalogue>, Problem> {
         self.catalogue.get().cloned().ok_or_else(|| Problem::not_answered("the library, on this server"))
     }
 

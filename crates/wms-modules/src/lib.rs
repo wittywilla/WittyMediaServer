@@ -41,6 +41,7 @@ mod lifecycle;
 mod live;
 mod manage;
 mod native;
+mod open_play;
 mod plays;
 mod reader;
 mod registry;
@@ -111,6 +112,7 @@ pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use failure::Failure;
 pub use gathered::ItemChange;
 pub use library_calls::{Catalogue, ItemsAsked, SortBy};
+pub use open_play::PlayReport;
 pub use plays::{MOST_PLAYS, NowPlaying, Play};
 pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
 pub use scan_files::Folders;
@@ -127,7 +129,8 @@ pub use witty_api::Problem as ModuleProblem;
 pub use witty_api::host as host_api;
 pub use witty_api::module::CommandRequest as ModuleCommand;
 pub use witty_api::module::{
-    CheckResult, Described, Identified, Identify, JobResult, JobRunWhy, Person, PersonKindsOff, Reached,
+    CheckResult, Described, Identified, Identify, JobResult, JobRunWhy, NowPlaying as PlayShows, Person,
+    PersonKindsOff, PlayRef, Reached,
 };
 pub use witty_hostkit::process::{State, platform};
 pub use wms_sandbox::{Launcher, run_if_asked};
@@ -147,6 +150,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0009_module_told.sql"),
     include_str!("../migrations/0010_moving_asked.sql"),
     include_str!("../migrations/0011_module_restored.sql"),
+    include_str!("../migrations/0013_play_places.sql"),
 ];
 
 /// The modules' area of the database.
@@ -781,8 +785,8 @@ impl Modules {
         Ok(rows.into_iter().filter_map(|r| self.installed(r)).collect())
     }
 
-    /// The parental switches of every installed module that has some, by the modules' ids. A module whose manifest can't
-    /// be read is left out: what is off of it stays off.
+    /// The parental switches of every installed module that has some, by the modules' ids. A module whose manifest
+    /// can't be read is left out: what is off of it stays off.
     pub async fn parental_switches(&self) -> Result<Vec<Switches>, Error> {
         let rows = self.0.db.read(|c| rows(c, None)).await?;
         let one = |r: Row| {
@@ -1179,8 +1183,8 @@ impl Modules {
         }
     }
 
-    /// Asks a module that is on every check it declares, one after another: the questions an administrator's diagnostics
-    /// ask. One that rests is started for it. A module that is off, or has no checks, answers nothing.
+    /// Asks a module that is on every check it declares, one after another: the questions an administrator's
+    /// diagnostics ask. One that rests is started for it. A module that is off, or has no checks, answers nothing.
     pub async fn run_checks(&self, id: &str) -> Vec<Checked> {
         let m = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned();
         let Some(m) = m else { return Vec::new() };
@@ -1254,8 +1258,8 @@ impl Modules {
     }
 
     /// Whether the route a request is for asks for the person's password with it (`x-witty-confirm`). The server checks
-    /// it, and says so in [`Came::confirmed`]: without that, the route isn't asked. A person who may not call the route is
-    /// refused here already, so nobody's password is checked for one that isn't theirs.
+    /// it, and says so in [`Came::confirmed`]: without that, the route isn't asked. A person who may not call the route
+    /// is refused here already, so nobody's password is checked for one that isn't theirs.
     pub fn asks_password(
         &self,
         id: &str,
@@ -1269,8 +1273,8 @@ impl Modules {
         Ok(calls::confirms(op))
     }
 
-    /// The route of a request, when this person, the ticket in its address or the server's own signature may call it; and
-    /// whom the ticket was made for.
+    /// The route of a request, when this person, the ticket in its address or the server's own signature may call it;
+    /// and whom the ticket was made for.
     fn allowed<'m>(
         &self,
         id: &str,
@@ -1313,8 +1317,8 @@ impl Modules {
         let off = || module_off(id);
         let m = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned().ok_or_else(off)?;
         let (op, given) = self.allowed(id, &m, person.as_ref(), r.method().as_str(), r.uri(), signed)?;
-        // A route that asks for the password isn't called without it, however the request got here: neither a ticket nor
-        // a signed address says that a person just gave theirs. Only such a route hears that it was given.
+        // A route that asks for the password isn't called without it, however the request got here: neither a ticket
+        // nor a signed address says that a person just gave theirs. Only such a route hears that it was given.
         came.confirmed = calls::confirmed(calls::confirms(op), came.confirmed.then_some(true))?;
         let r = calls::limit(op, r)?;
         // A ticket made for a person acts for them, as they are now, when nobody signed in.
@@ -1436,14 +1440,15 @@ impl Modules {
     }
 
     /// A file of a module's transcode session, `name` being the last part of the address `transcode` answered with
-    /// ([`PLAYLIST`]), what the playlist names, or [`WORK`], for `who`. A stream is served only to the app session of the person
-    /// whose request made the module start it, or, when nobody's did, only to the host itself: anyone else is told it
-    /// isn't there (404), so its id alone gives nothing away and lets nobody in.
+    /// ([`PLAYLIST`]), what the playlist names, or [`WORK`], for `who`. A stream is served only to the app session of
+    /// the person whose request made the module start it, or, when nobody's did, only to the host itself: anyone else
+    /// is told it isn't there (404), so its id alone gives nothing away and lets nobody in.
     pub async fn transcode_file(&self, session: &str, name: &str, who: Watcher) -> Result<Served, Problem> {
         self.0.served(session, name, who).await
     }
 
-    /// Whether a module's stream is there for `who`. To anyone else it answers as [`Modules::transcode_file`] does: 404.
+    /// Whether a module's stream is there for `who`. To anyone else it answers as [`Modules::transcode_file`] does:
+    /// 404.
     pub fn transcode_for(&self, session: &str, who: Watcher) -> Result<(), Problem> {
         if self.0.there_for(session, who) { Ok(()) } else { Err(transcode::none("the stream")) }
     }

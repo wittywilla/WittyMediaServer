@@ -57,8 +57,8 @@ pub enum Unanswered {
 }
 
 impl Unanswered {
-    /// What a problem means to someone looking at a page of the module called `name`. The host's own problems have codes
-    /// that start with WM; any other refusal is the module's, in its own words.
+    /// What a problem means to someone looking at a page of the module called `name`. The host's own problems have
+    /// codes that start with WM; any other refusal is the module's, in its own words.
     fn of(name: &str, p: &Problem) -> Self {
         let words = if p.detail.is_empty() { &p.title } else { &p.detail };
         // Its own words say more than any of the host's.
@@ -354,8 +354,8 @@ impl Modules {
         Ok(found)
     }
 
-    /// Whether a command of a module's, without its `<module>:`, runs only with the person's password. The server checks
-    /// it, and says so in [`Came::confirmed`]: without that, the command isn't run.
+    /// Whether a command of a module's, without its `<module>:`, runs only with the person's password. The server
+    /// checks it, and says so in [`Came::confirmed`]: without that, the command isn't run.
     pub fn command_asks_password(&self, id: &str, command: &str) -> Result<bool, Problem> {
         Ok(asks_password(id, &*self.on(id)?, command))
     }

@@ -131,8 +131,12 @@ fn package_about(dir: &Path, version: &str, step: u32, about: &[&str]) -> std::p
                 list("broken", json!({"type": "echo.broken"})), list("mixed", json!({"type": "echo.mixed"}))]},
             {"id": "echo-games", "kind": "custom", "title": "Games", "sections": [
                 list("games", json!({"type": "echo.mixed"}))]},
+            {"id": "echo-admin", "kind": "custom", "title": "Echo admin", "when": {"admin": true}, "sections": []},
             {"id": "echo-setup", "kind": "custom", "title": "Set up", "sections": [
-                button("finish", "setup.done", json!({"module": "echo", "step": "first"}))]}]});
+                button("finish", "setup.done", json!({"module": "echo", "step": "first"}))]}],
+        "routes": [{"pattern": "/echo", "page": "echo"},
+            {"pattern": "/echo/games/{key}", "page": "echo-games", "params": {"key": "{key}"}},
+            {"pattern": "/echo/admin", "page": "echo-admin"}]});
     let api = json!({"openapi": "3.1.0", "info": {"title": "T", "version": "1"}, "paths": {}});
     let program = format!("bin/{}/main{}", wms_modules::platform(), if cfg!(windows) { ".exe" } else { "" });
     let files = BTreeMap::from([
@@ -477,4 +481,50 @@ async fn a_module_that_is_off_slow_or_broken_is_said_in_plain_words() {
     assert!(start.elapsed().as_secs() < 15, "{:?}", start.elapsed());
     server.modules.set("echo", false, vec![], &by()).await.unwrap();
     assert_eq!(ask("rows").await, "This module is turned off.");
+}
+
+/// The routes an app is told of: those of modules that are on, to pages this person may open.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_app_is_told_the_routes_of_the_pages_a_person_may_open() {
+    let (server, _dir) = started().await;
+    let path = "/api/v2/module-routes";
+    assert_eq!(server.raw("GET", path, None, None).await.0.as_u16(), 401);
+    let token = |of: &App| of.auth.trim_start_matches("Bearer ").to_owned();
+    let (owner, sam) = (token(&App::of(&server, "owner").await), token(&App::of(&server, "sam").await));
+    let told = async |token: &str| {
+        let (status, _, text) = server.raw("GET", path, Some(token), None).await;
+        assert_eq!(status, 200, "{text}");
+        serde_json::from_str::<Value>(&text).unwrap()
+    };
+    let patterns = |list: &Value| -> Vec<String> {
+        let routes = list["modules"].as_array().unwrap().iter().flat_map(|m| m["routes"].as_array().unwrap());
+        routes.map(|r| r["pattern"].as_str().unwrap().to_owned()).collect()
+    };
+    let all = told(&owner).await;
+    assert_eq!(all["modules"][0]["id"], "echo");
+    assert_eq!(
+        all["modules"][0]["routes"][1],
+        json!({"pattern": "/echo/games/{key}", "page": "echo-games",
+        "params": {"key": "{key}"}})
+    );
+    assert_eq!(patterns(&all), ["/echo", "/echo/games/{key}", "/echo/admin"]);
+    // A page only administrators may open isn't given to others.
+    assert_eq!(patterns(&told(&sam).await), ["/echo", "/echo/games/{key}"]);
+
+    // Nothing new is sent to whoever holds the answer already.
+    let auth = format!("Bearer {sam}");
+    let (status, headers, _) = server.send("GET", path, &[("authorization", &auth)]).await;
+    assert_eq!(status.as_u16(), 200);
+    let tag = headers["etag"].to_str().unwrap().to_owned();
+    let (status, _, _) = server.send("GET", path, &[("authorization", &auth), ("if-none-match", &tag)]).await;
+    assert_eq!(status.as_u16(), 304);
+
+    // A page kept from a profile isn't given to it.
+    let id = server.sign_in("sam").await.get_me().await.unwrap().id;
+    let limits = Limits { off: Some(vec![LimitFeature::Games]), ..Limits::default() };
+    server.sign_in("owner").await.set_limits(&id, &limits).await.unwrap();
+    assert_eq!(patterns(&told(&sam).await), ["/echo"]);
+
+    server.modules.set("echo", false, vec![], &by()).await.unwrap();
+    assert_eq!(told(&owner).await, json!({"modules": []}));
 }

@@ -89,12 +89,7 @@ impl App {
                 }
                 None => progress.report(None, format!("{makes} converted as it plays")),
             }
-            let mut time_up = pin!(async {
-                match &playing {
-                    Some(playing) => playing.ended().await,
-                    None => std::future::pending().await,
-                }
-            });
+            let mut time_up = pin!(playing.ended());
             // A playback nobody asks for ends by itself: looked at when that falls due, and at no other time.
             let mut look = Instant::now();
             loop {

@@ -181,6 +181,20 @@ impl Child {
         Ok(Child { inner })
     }
 
+    /// As [`Child::spawn`] for a program that needs more than arguments: `setup` may set its environment and
+    /// folder, and pipe its standard input, which is otherwise closed. Its standard output and error are piped
+    /// unless `setup` says otherwise.
+    pub fn spawn_with(program: &Path, args: &[OsString], low: bool, setup: impl FnOnce(&mut Command)) -> Result<Child> {
+        let mut cmd = command(program, args, low);
+        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+        setup(&mut cmd);
+        let inner = cmd.spawn().map_err(|source| MediaError::Io { program: program_name(program), source })?;
+        if low {
+            lower_priority(inner.id());
+        }
+        Ok(Child { inner })
+    }
+
     /// The process id, until it has been waited for.
     pub fn id(&self) -> Option<u32> {
         self.inner.id()

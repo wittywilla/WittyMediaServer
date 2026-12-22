@@ -12,6 +12,7 @@ mod body;
 mod client;
 mod error;
 mod proxy;
+mod reach;
 mod redirect;
 /// The shared TLS setup, for the HTTP client and for other protocols that run over TLS (mail).
 pub mod tls;
@@ -20,4 +21,5 @@ pub use body::Body;
 pub use client::{AddressFilter, Client, Options, ProxyMode, Request, Response};
 pub use error::Error;
 pub use proxy::ProxyConfig;
+pub use reach::{is_owner_reachable, wraps_link_local};
 pub use redirect::Redirects;

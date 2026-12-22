@@ -136,6 +136,7 @@ fn page(v: doctor::View) -> RepairView {
             })
             .collect(),
         restart_needed: v.restart_needed,
+        copies: v.copies,
         last_repair: v.last_repair.map(|r| RepairOutcome {
             ok: r.ok,
             kept: filled(r.kept),
@@ -195,13 +196,14 @@ impl RepairApi for App {
 
     async fn apply_repair_fixes(&self, caller: Caller, body: RepairFixRequest) -> Outcome<RepairView> {
         let option = body.option.unwrap_or_default();
-        // A named choice does more than the plain fix, so it takes the password again.
-        if !option.is_empty() {
-            caller.viewer()?.confirmed().map_err(problem)?;
-        }
         let slot = self.doctor()?.claim(Doing::Fix).map_err(|_| busy())?;
         let chosen =
             slot.choose(&body.keys.unwrap_or_default(), body.all_safe.unwrap_or(false), &option).map_err(refused)?;
+        // What isn't marked safe changes data, and a named choice does more than the plain fix: both take the password
+        // again.
+        if !option.is_empty() || chosen.iter().any(|i| i.safety != doctor::Safety::Safe) {
+            caller.viewer()?.confirmed().map_err(problem)?;
+        }
         tracing::warn!(by = caller.viewer()?.account.id, fixes = chosen.len(), "repairs were asked for");
         tokio::task::spawn_blocking(move || slot.fix(&chosen, &option));
         Ok(self.repair_page().await?.into())

@@ -42,7 +42,7 @@ paths:
       tags: [repair]
       summary: "Apply fixes from the last check, by key or every safe one."
       description: >-
-        409 before a check has run, or while one runs. A named option takes a confirmed session (confirm_needed, then confirmMe). The same checks run again afterwards.
+        409 before a check has run, or while one runs. A named option, or a fix that isn't marked safe, takes a confirmed session (confirm_needed, then confirmMe). The same checks run again afterwards.
       x-witty-auth: admin
       requestBody:
         required: true
@@ -190,7 +190,7 @@ components:
         at: { type: string, format: date-time }
     RepairView:
       type: object
-      required: [available, results, restartNeeded]
+      required: [available, results, restartNeeded, copies]
       properties:
         available: { type: array, items: { $ref: '#/components/schemas/RepairCheckInfo' }, description: 'The checks there are.' }
         running: { $ref: '#/components/schemas/RepairRunning' }
@@ -198,6 +198,7 @@ components:
         results: { type: array, items: { $ref: '#/components/schemas/RepairFixResult' } }
         restartNeeded: { type: boolean, description: 'A rebuilt database waits for the next start.' }
         lastRepair: { $ref: '#/components/schemas/RepairOutcome' }
+        copies: { type: array, items: { type: string }, description: 'The safety copies kept in the backups folder, newest first.' }
     RepairCheckRequest:
       type: object
       additionalProperties: false

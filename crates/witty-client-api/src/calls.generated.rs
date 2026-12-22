@@ -1116,6 +1116,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::PATCH, path(&["settings"])?, Some(body)).await
     }
 
+    /// The age ratings the server knows, and the age each stands for, to explain an age limit with.
+    pub async fn get_ratings(&self) -> Result<RatingGuide, Error> {
+        self.send(Method::GET, path(&["ratings"])?, None::<&()>).await
+    }
+
     /// What every store in use offers, as they said last, and how the installed modules are looked after. Nothing is asked of a store.
     pub async fn get_store(&self) -> Result<StoreOverview, Error> {
         self.send(Method::GET, path(&["store"])?, None::<&()>).await

@@ -2896,6 +2896,8 @@ export interface RepairView {
   /** A rebuilt database waits for the next start. */
   restartNeeded: boolean
   lastRepair?: RepairOutcome
+  /** The safety copies kept in the backups folder, newest first. */
+  copies: string[]
 }
 
 export interface RepairCheckRequest {
@@ -3189,6 +3191,38 @@ export interface Settings {
   timeZoneComputer: string
   /** Whether the server must start again before it keeps its times in the chosen zone. Always false here: the server reads the zone whenever it needs it. */
   timeZoneRestart: boolean
+}
+
+export interface RatingGuide {
+  /** The server's ratingCountry. */
+  country: string
+  /** What ratingCountry can be, by name. */
+  countries: RatingCountry[]
+  systems: RatingSystem[]
+}
+
+export interface RatingCountry {
+  code: string
+  /** In English. Apps can name the code in their own language. */
+  name: string
+}
+
+export interface RatingSystem {
+  id: string
+  name: string
+  /** Left out when more than one country uses it. */
+  country?: string
+  kinds: RatedKind[]
+  /** The youngest first. */
+  ratings: RatingStep[]
+}
+
+export type RatedKind = 'film' | 'tv' | 'game' | 'music' | 'book' | (string & {})
+
+export interface RatingStep {
+  label: string
+  /** The youngest age it's meant for. An age limit lets it through at this age or above. */
+  age: number
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
@@ -5300,6 +5334,9 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
+
+/** The age ratings the server knows, and the age each stands for, to explain an age limit with. */
+export const getRatings = (http: Http, options?: Options): Promise<RatingGuide> => http.json('GET', '/ratings', undefined, options)
 
 /** What every store in use offers, as they said last, and how the installed modules are looked after. Nothing is asked of a store. */
 export const getStore = (http: Http, options?: Options): Promise<StoreOverview> => http.json('GET', '/store', undefined, options)

@@ -5,7 +5,7 @@ import { Link, Navigate, NavLink, useLocation } from 'react-router-dom'
 import '../../pages/settings/settings.css'
 import '../../pages/settings/menu/menu.css'
 import { t } from '../../i18n'
-import { IconActivity, IconInfo, IconLeft, IconLibrary, IconPerson, IconRight, IconTune, IconUsers } from '../../icons'
+import { IconActivity, IconInfo, IconLeft, IconLibrary, IconPerson, IconRefresh, IconRight, IconTune, IconUsers, IconWrench } from '../../icons'
 import type { Account } from '../api/client.generated'
 import { useMe } from '../session'
 import { useTitle } from '../ui/a11y'
@@ -13,6 +13,8 @@ import { NotFound } from '../ui/parts'
 import { About, General } from './General'
 import { Libraries } from './Libraries'
 import { People } from './People'
+import { Repair } from './Repair'
+import { Reset } from './Reset'
 import { Tasks } from './Tasks'
 import { YourAccount } from './YourAccount'
 
@@ -26,6 +28,8 @@ const PAGES: Page[] = [
   { slug: 'general', group: 'server', title: () => t('General'), icon: <IconTune />, shown: admin, page: General },
   { slug: 'libraries', group: 'server', title: () => t('Libraries'), icon: <IconLibrary />, shown: admin, page: Libraries },
   { slug: 'tasks', group: 'server', title: () => t('Tasks'), icon: <IconActivity />, shown: admin, page: Tasks },
+  { slug: 'repair', group: 'server', title: () => t('Repair'), icon: <IconWrench />, shown: admin, page: Repair },
+  { slug: 'reset', group: 'server', title: () => t('Reset'), icon: <IconRefresh />, shown: admin, page: Reset },
   { slug: 'people', group: 'people', title: () => t('People'), icon: <IconUsers />, shown: looksAfter, page: People },
   { slug: 'account', group: 'people', title: () => t('Your account'), icon: <IconPerson />, shown: () => true, page: YourAccount },
   { slug: 'about', group: 'about', title: () => t('About'), icon: <IconInfo />, shown: () => true, page: About },

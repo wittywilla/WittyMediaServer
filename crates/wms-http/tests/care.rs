@@ -153,13 +153,9 @@ async fn fixes_are_applied_by_key_or_every_safe_one() {
 
         assert_eq!(code(owner.apply_repair_fixes(&fix_of(&["nothing-like-it"], false)).await), "invalid");
         assert_eq!(code(owner.apply_repair_fixes(&fix_of(&[], false)).await), "nothing_to_fix");
-        // A named choice takes the password, and has to be one the issue offers.
+        // A named choice has to be one the issue offers.
         let mut choice = fix_of(&["module-updates"], false);
         choice.option = Some("reinstall".into());
-        if by_key {
-            assert_eq!(code(owner.apply_repair_fixes(&choice).await), "confirm_needed");
-            confirm(&owner).await;
-        }
         assert_eq!(code(owner.apply_repair_fixes(&choice).await), "invalid");
 
         let fix = if by_key { fix_of(&["module-updates"], false) } else { fix_of(&[], true) };
@@ -171,6 +167,32 @@ async fn fixes_are_applied_by_key_or_every_safe_one() {
         // The same checks ran again.
         assert!(view.report.unwrap().issues.iter().all(|i| i.key != "module-updates"));
     }
+}
+
+#[tokio::test]
+async fn a_fix_that_is_not_marked_safe_takes_the_password() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    // A reset nobody carried out: taking it back is a careful fix.
+    let request = server.data.join("reset-request.json");
+    fs::write(&request, r#"{"mode":"keep-copy","at":1}"#).unwrap();
+    let an_hour_ago = std::time::SystemTime::now() - Duration::from_secs(3600);
+    fs::File::options().write(true).open(&request).unwrap().set_modified(an_hour_ago).unwrap();
+    owner.run_health_checks(&check_of(&["data"])).await.unwrap();
+    let report = idle(&owner).await.report.unwrap();
+    let found = report.issues.iter().find(|i| i.key == "reset-state:stale").expect("the old request is found");
+    assert!(found.can_fix && found.safety == RepairSafety::Careful);
+    let fix = fix_of(&["reset-state:stale"], false);
+    assert_eq!(code(owner.apply_repair_fixes(&fix).await), "confirm_needed");
+    // Refused, it gives its turn back and changes nothing.
+    let view = owner.get_repair().await.unwrap();
+    assert!(view.running.is_none() && view.copies.is_empty() && request.exists());
+    confirm(&owner).await;
+    owner.apply_repair_fixes(&fix).await.unwrap();
+    let view = idle(&owner).await;
+    assert!(view.results.iter().all(|r| r.ok), "{:?}", view.results);
+    assert!(!request.exists());
+    assert!(view.copies.len() == 1 && view.copies[0].starts_with("before-repair-"), "{:?}", view.copies);
 }
 
 #[tokio::test]

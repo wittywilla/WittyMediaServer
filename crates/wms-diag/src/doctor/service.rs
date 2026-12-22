@@ -139,6 +139,8 @@ pub struct View {
     pub restart_needed: bool,
     /// How the last rebuild went in.
     pub last_repair: Option<RepairResult>,
+    /// The safety copies kept, newest first.
+    pub copies: Vec<String>,
 }
 
 #[derive(Debug, Default)]
@@ -218,6 +220,7 @@ impl Service {
     pub fn view(&self) -> View {
         let restart_needed = repair::pending(self.data()).is_some();
         let last_repair = repair::last(self.data());
+        let copies = super::safety::safety_copies(self.data());
         let state = self.state();
         View {
             running: state.running.clone(),
@@ -225,6 +228,7 @@ impl Service {
             results: state.results.clone(),
             restart_needed,
             last_repair,
+            copies,
         }
     }
 }

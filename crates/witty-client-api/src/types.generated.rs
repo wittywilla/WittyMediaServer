@@ -10499,6 +10499,8 @@ pub struct RepairView {
     #[serde(rename = "lastRepair")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_repair: Option<RepairOutcome>,
+    /// The safety copies kept in the backups folder, newest first.
+    pub copies: Vec<String>,
 }
 
 impl Validate for RepairView {
@@ -11598,6 +11600,153 @@ impl Validate for Settings {
         let v = &self.syncplay_create;
         v.validate(&format!("{at}/syncplayCreate"))?;
 
+        Ok(())
+    }
+}
+
+/// `RatingGuide`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RatingGuide {
+    /// The server's ratingCountry.
+    pub country: String,
+    /// What ratingCountry can be, by name.
+    pub countries: Vec<RatingCountry>,
+    /// `systems`
+    pub systems: Vec<RatingSystem>,
+}
+
+impl Validate for RatingGuide {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.countries;
+        {
+            let at = &format!("{at}/countries");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.systems;
+        {
+            let at = &format!("{at}/systems");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `RatingCountry`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RatingCountry {
+    /// `code`
+    pub code: String,
+    /// In English. Apps can name the code in their own language.
+    pub name: String,
+}
+
+impl Validate for RatingCountry {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RatingSystem`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RatingSystem {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// Left out when more than one country uses it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub country: Option<String>,
+    /// `kinds`
+    pub kinds: Vec<RatedKind>,
+    /// The youngest first.
+    pub ratings: Vec<RatingStep>,
+}
+
+impl Validate for RatingSystem {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kinds;
+        {
+            let at = &format!("{at}/kinds");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.ratings;
+        {
+            let at = &format!("{at}/ratings");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `RatedKind`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RatedKind {
+    /// `film`
+    #[serde(rename = "film")]
+    Film,
+    /// `tv`
+    #[serde(rename = "tv")]
+    Tv,
+    /// `game`
+    #[serde(rename = "game")]
+    Game,
+    /// `music`
+    #[serde(rename = "music")]
+    Music,
+    /// `book`
+    #[serde(rename = "book")]
+    Book,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl RatedKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Film => "film",
+            Self::Tv => "tv",
+            Self::Game => "game",
+            Self::Music => "music",
+            Self::Book => "book",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for RatedKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of film, tv, game, music, book")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RatingStep`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RatingStep {
+    /// `label`
+    pub label: String,
+    /// The youngest age it's meant for. An age limit lets it through at this age or above.
+    pub age: i32,
+}
+
+impl Validate for RatingStep {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }

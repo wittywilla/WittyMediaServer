@@ -910,6 +910,32 @@ async fn pictures_are_chosen_from_a_list() {
 }
 
 #[tokio::test]
+async fn the_ratings_an_age_limit_lets_through_are_told() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = add(&owner, "kid", Role::Kids).await;
+    // Anyone signed in may read them.
+    let guide = server.sign_in(&kid.name).await.get_ratings().await.unwrap();
+    assert_eq!(guide.country, "US");
+    let film =
+        guide.systems.iter().find(|s| s.country.as_deref() == Some("US") && s.kinds == [RatedKind::Film]).unwrap();
+    let to_13: Vec<_> = film.ratings.iter().filter(|r| r.age <= 13).map(|r| r.label.as_str()).collect();
+    assert_eq!(to_13, ["G", "PG", "PG-13"]);
+    for s in &guide.systems {
+        assert!(!s.kinds.is_empty() && !s.kinds.contains(&RatedKind::Unknown), "{}", s.id);
+        assert!(s.ratings.is_sorted_by_key(|r| r.age), "{}", s.id);
+    }
+    // Every country offered can be chosen, and no other.
+    for c in &guide.countries {
+        let to = SettingsChange { rating_country: Some(c.code.clone()), ..Default::default() };
+        assert_eq!(owner.change_settings(&to).await.unwrap().rating_country, c.code);
+    }
+    let made_up = SettingsChange { rating_country: Some("XX".into()), ..Default::default() };
+    assert_eq!(code(owner.change_settings(&made_up).await), "invalid");
+    assert_eq!(code(server.client().get_ratings().await), "signed_out");
+}
+
+#[tokio::test]
 async fn switching_profile() {
     let server = Server::start().await;
     let owner = server.owner().await;

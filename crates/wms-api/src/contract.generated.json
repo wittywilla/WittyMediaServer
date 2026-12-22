@@ -5751,7 +5751,7 @@
           "repair"
         ],
         "summary": "Apply fixes from the last check, by key or every safe one.",
-        "description": "409 before a check has run, or while one runs. A named option takes a confirmed session (confirm_needed, then confirmMe). The same checks run again afterwards.",
+        "description": "409 before a check has run, or while one runs. A named option, or a fix that isn't marked safe, takes a confirmed session (confirm_needed, then confirmMe). The same checks run again afterwards.",
         "x-witty-auth": "admin",
         "requestBody": {
           "required": true,
@@ -6725,6 +6725,31 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/ratings": {
+      "get": {
+        "operationId": "getRatings",
+        "tags": [
+          "settings"
+        ],
+        "summary": "The age ratings the server knows, and the age each stands for, to explain an age limit with.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The rating systems, and the countries to choose from.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RatingGuide"
                 }
               }
             }
@@ -17546,7 +17571,8 @@
         "required": [
           "available",
           "results",
-          "restartNeeded"
+          "restartNeeded",
+          "copies"
         ],
         "properties": {
           "available": {
@@ -17574,6 +17600,13 @@
           },
           "lastRepair": {
             "$ref": "#/components/schemas/RepairOutcome"
+          },
+          "copies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The safety copies kept in the backups folder, newest first."
           }
         }
       },
@@ -18480,6 +18513,110 @@
           "timeZoneRestart": {
             "type": "boolean",
             "description": "Whether the server must start again before it keeps its times in the chosen zone. Always false here: the server reads the zone whenever it needs it."
+          }
+        }
+      },
+      "RatingGuide": {
+        "type": "object",
+        "required": [
+          "country",
+          "countries",
+          "systems"
+        ],
+        "properties": {
+          "country": {
+            "type": "string",
+            "description": "The server's ratingCountry."
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RatingCountry"
+            },
+            "description": "What ratingCountry can be, by name."
+          },
+          "systems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RatingSystem"
+            }
+          }
+        }
+      },
+      "RatingCountry": {
+        "type": "object",
+        "required": [
+          "code",
+          "name"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "In English. Apps can name the code in their own language."
+          }
+        }
+      },
+      "RatingSystem": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kinds",
+          "ratings"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string",
+            "description": "Left out when more than one country uses it."
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RatedKind"
+            }
+          },
+          "ratings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RatingStep"
+            },
+            "description": "The youngest first."
+          }
+        }
+      },
+      "RatedKind": {
+        "type": "string",
+        "enum": [
+          "film",
+          "tv",
+          "game",
+          "music",
+          "book"
+        ]
+      },
+      "RatingStep": {
+        "type": "object",
+        "required": [
+          "label",
+          "age"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "age": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The youngest age it's meant for. An age limit lets it through at this age or above."
           }
         }
       },

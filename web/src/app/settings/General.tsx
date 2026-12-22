@@ -6,7 +6,7 @@ import { Button } from '../../ui/Button'
 import { Field, Input, Select, Switch } from '../../ui/Field'
 import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
-import { changeSettings, getSettings, LIMITS, type Settings, type SettingsChange } from '../api/client.generated'
+import { changeSettings, getRatings, getSettings, LIMITS, type Settings, type SettingsChange } from '../api/client.generated'
 import { useChanges } from '../events'
 import { focusInvalid, useReload } from '../forms'
 import { useSession } from '../session'
@@ -16,7 +16,7 @@ import { Port } from './Port'
 import { why } from '../words'
 
 // The settings the save bar keeps. The parents' PIN is set on its own.
-const KEPT = ['adultsManageKids', 'signInScreen', 'profilesAway', 'pairingPin'] as const
+const KEPT = ['adultsManageKids', 'signInScreen', 'profilesAway', 'pairingPin', 'ratingCountry'] as const
 const same = (a: Settings, b: Settings) => KEPT.every((k) => a[k] === b[k])
 
 // What the whole server is called, and who looks after the kids' accounts. Changes are kept with the save bar, as the old
@@ -25,6 +25,7 @@ export function General() {
   const { http, refresh, server } = useSession()
   const { value: saved, failed, reload } = useReload(() => getSettings(http))
   useChanges(['server'], reload)
+  const ratings = useReload(() => getRatings(http))
   const [naming, setNaming] = useState(false)
   const [draft, setDraft] = useState<Settings | null>(null)
   const [failure, setFailure] = useState('')
@@ -52,6 +53,7 @@ export function General() {
     if (draft.signInScreen !== saved.signInScreen) change.signInScreen = draft.signInScreen
     if (draft.profilesAway !== saved.profilesAway) change.profilesAway = draft.profilesAway
     if (draft.pairingPin !== saved.pairingPin) change.pairingPin = draft.pairingPin
+    if (draft.ratingCountry !== saved.ratingCountry) change.ratingCountry = draft.ratingCountry
     setBusy(true)
     try {
       const now = await changeSettings(http, change)
@@ -95,12 +97,23 @@ export function General() {
           </Row>
           <ParentsPin set={saved.parentsPinSet} changed={reload} />
         </Section>
+        <Section title={t('Age ratings')}>
+          <Row label={t('Country')} desc={t('Whose age ratings titles are given, and how letters such as M are read. Age limits go by them.')}>
+            <Select aria-label={t('Country')} value={draft.ratingCountry} disabled={!ratings.value} onChange={(e) => setDraft({ ...draft, ratingCountry: e.target.value })}
+              options={(ratings.value?.countries ?? [{ code: draft.ratingCountry, name: draft.ratingCountry }]).map((c) => ({ value: c.code, label: countryName(c) })).sort((a, b) => a.label.localeCompare(b.label))} />
+          </Row>
+        </Section>
         {failure && <div className="error" role="alert">{failure}</div>}
         <SaveBar dirty={dirty} busy={busy} save={() => void save()} discard={() => { setDraft(saved); setFailure('') }} />
       </form>
       <Port />
     </>
   )
+}
+
+// A country in the language the page is in, or as the server names it.
+function countryName(c: { code: string; name: string }): string {
+  try { return new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'region' }).of(c.code) ?? c.name } catch { return c.name }
 }
 
 // The parents' PIN: it lets a child's account that's kept on its device be left. It's never shown, only set or taken away.

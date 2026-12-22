@@ -3,11 +3,11 @@
 // What a list of songs on a server's page can ask of the app (sdui/host.tsx, useSongs): the hearts, a station from a
 // song, a shuffle of what is listed and playing on another device.
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
 import type { SongTools } from '../../sdui/host'
 import { toast } from '../../ui/Toast'
-import { getItem, getSongRadio, listLikedSongs, setReaction, startQueue } from '../api/client.generated'
+import { getItem, getSongRadio, listLikedSongs, queueCollection, setReaction, startQueue } from '../api/client.generated'
 import { mediaKind } from '../remote/rules'
 import { useRemote } from '../remote/RemoteProvider'
 import { useSession } from '../session'
@@ -17,6 +17,7 @@ export function useSongs({ music, library }: { music: boolean; library: string }
   const { http } = useSession()
   const remote = useRemote()
   const nav = useNavigate()
+  const collection = /^\/collections\/([^/]+)/.exec(useLocation().pathname)?.[1]
   const [liked, setLiked] = useState<ReadonlySet<string> | null>(null)
   useEffect(() => {
     let on = true
@@ -37,7 +38,11 @@ export function useSongs({ music, library }: { music: boolean; library: string }
     })()
   }, [http, liked, failed])
   const play = useCallback((items: string[], shuffle: boolean) => { void startQueue(http, { items, shuffle }).then(() => nav('/play/now'), failed) }, [http, nav, failed])
-  const shuffle = useCallback((ids: string[]) => play(ids, true), [play])
+  // A collection is shuffled whole by the server: the page may show only the first of it.
+  const shuffle = useCallback((ids: string[]) => {
+    if (!collection) return play(ids, true)
+    void queueCollection(http, { collectionId: decodeURIComponent(collection), how: 'replace', shuffle: true }).then(() => nav('/play/now'), failed)
+  }, [http, collection, play, nav, failed])
   const station = useCallback((id: string) => {
     void getSongRadio(http, id).then((r) => {
       if (r.items.length) play([id, ...r.items.map((s) => s.id).filter((x) => x !== id)], false)

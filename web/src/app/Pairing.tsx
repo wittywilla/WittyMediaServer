@@ -8,7 +8,7 @@ import { Button } from '../ui/Button'
 import { claimPairing, LIMITS, startPairing, type Pairing as Started } from './api/client.generated'
 import { Failed } from './api/http'
 import { deviceName } from './device'
-import { clock, nextPin } from './people/time'
+import { clock } from './people/time'
 import { useCountdown } from './people/useCountdown'
 import { useSession } from './session'
 import { useHeadingFocus, useTitle } from './ui/a11y'
@@ -34,12 +34,9 @@ export default function Pairing({ back }: { back: () => void }) {
   // Shown beside the code, when the server asks for one: each answer brings the one for now.
   const [pin, setPin] = useState('')
   const alive = useRef(true)
-  // When the PIN was last seen to change: from then on the next change can be counted down to.
-  const seen = useRef({ pin: '', at: 0 })
-  if (pin !== seen.current.pin) seen.current = { pin, at: seen.current.pin && pin ? Date.now() : 0 }
-  // When the server says when the PIN ends, that is counted down to; else it is worked out from when it last changed.
+  // When the PIN shown now ends, to count down to.
   const [pinEnds, setPinEnds] = useState(0)
-  const pinLeft = useCountdown(pin ? pinEnds || nextPin(seen.current.at, Date.now()) : 0)
+  const pinLeft = useCountdown(pin ? pinEnds : 0)
   useTitle(t('Sign in with your phone'))
   useHeadingFocus(stage.is === 'ended' ? 'ended' : 'live', true)
 
@@ -152,9 +149,9 @@ export default function Pairing({ back }: { back: () => void }) {
   )
 }
 
-/** When the PIN shown now ends, where the server says so (pinExpiresAt); 0 where it doesn't. */
-function endOf(said: object): number {
-  const at = Date.parse((said as { pinExpiresAt?: string }).pinExpiresAt ?? '')
+/** When the PIN shown now ends (pinExpiresAt, there when the PIN is); 0 without one. */
+function endOf(said: { pinExpiresAt?: string }): number {
+  const at = Date.parse(said.pinExpiresAt ?? '')
   return Number.isFinite(at) ? at : 0
 }
 

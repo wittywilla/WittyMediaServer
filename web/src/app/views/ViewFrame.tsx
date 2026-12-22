@@ -20,7 +20,7 @@ import {
   getModuleSettings, getModuleStorage, listModuleStorage, putModuleStorage, removeModuleStorage, saveModuleSettings, saveProgress,
   signViewAddress, type ModuleViews, type View,
 } from '../api/client.generated'
-import { BASE, Failed } from '../api/http'
+import { BASE, Failed, noteRefusal } from '../api/http'
 import { playPath, streamPath } from '../player/media'
 import { mediaSpec, streamSpec } from '../player/mediaSpec'
 import { serverStream } from '../../sdui/routes'
@@ -209,7 +209,11 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
         } catch {
           throw new BridgeError({ status: 0, code: 'unreachable', title: t('Can’t reach your server.') })
         }
-        if (!answer.ok) throw new BridgeError(await problemFrom(answer))
+        if (!answer.ok) {
+          const problem = await problemFrom(answer)
+          noteRefusal(problem.status ?? answer.status, problem.code)
+          throw new BridgeError(problem)
+        }
         if (answer.status === 204) return null
         const type = answer.headers.get('Content-Type')
         if (isBinaryType(type)) return answer.arrayBuffer()

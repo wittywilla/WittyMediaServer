@@ -34,13 +34,14 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
 
-# Most jobs run on our own machines (linux-box, windows-pc), which keep their build folders and have a shorter queue. This
+# The heavy jobs run on our own machines (linux-box, windows-pc), which keep their build folders. The few-second jobs
+# run on GitHub's, so that they never wait behind a build. This
 # repository is public, so only its own branches may: a fork's pull request runs on GitHub's runners. Setting the
 # repository variable SELF_HOSTED decides: only "on" uses our machines, so jobs never wait for one that is off.
 jobs:
   # Which jobs the pull request needs (scripts/ci/changes.sh). Any other event runs them all.
   changes:
-    runs-on: ${{ (vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       rust: ${{ steps.changes.outputs.rust }}

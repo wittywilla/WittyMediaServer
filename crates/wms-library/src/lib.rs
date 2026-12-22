@@ -55,6 +55,7 @@ mod rules;
 mod scan;
 mod search;
 mod songs;
+mod stock;
 mod title_cast;
 mod title_reactions;
 mod told;
@@ -125,7 +126,7 @@ pub use people::{CreditGroup, FoundPerson, PersonFacts, PersonPage, PersonTitle}
 pub use playing::{MediaFile, SideFile};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use queue::{
-    Advance, CollectionPlay, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, Queue,
+    Advance, CollectionPlay, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, PlayAll, Queue,
     QueueCurrent, QueueEntry, Reason, Repeat, Start as QueueStart,
 };
 pub use repair::Repair;
@@ -137,6 +138,7 @@ pub use scan::{
     Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
 };
 pub use search::fts_query;
+pub use stock::TitleExtras;
 pub use title_cast::{CastLine, CastRole, MAX_CAST};
 pub use title_reactions::MAX_REACTIONS;
 pub use told::{DescribedBy, Told as ItemTold};

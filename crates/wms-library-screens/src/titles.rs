@@ -307,6 +307,11 @@ impl LibrarySources {
                 |label: &str, options: Vec<ws::EnumOption>| Facet { id: field.clone(), label: label.into(), options };
             match field.as_str() {
                 "genre" => out.push(facet("Genre", list(&found.genres, 60))),
+                // Only those of games this person can see.
+                "platform" if kind.word() == "games" => {
+                    let platforms = self.library.platforms(&ask.viewer, id).await.map_err(failed)?;
+                    out.push(facet("Platform", list(&platforms, 60)));
+                }
                 "decade" => out.push(facet("Decade", list(&found.decades, 20))),
                 "year" => out.push(facet("Year", list(&found.years, 80))),
                 "content" => out.push(facet("Rating", list(&found.contents, 30))),
@@ -352,6 +357,18 @@ impl LibrarySources {
         let viewer = &ask.viewer;
         let each = |key: &str, label: &str| ws::Each { key: key.into(), label: label.into(), ..ws::Each::default() };
         let mut out = match over.as_str() {
+            "categories" => {
+                let Some(library) = ask.params.get("library").and_then(|l| l.parse().ok()) else {
+                    return Ok(Vec::new());
+                };
+                let found = match self.library.categories(viewer, library, false).await {
+                    Ok(found) => found,
+                    Err(wms_library::Error::NotFound) => Vec::new(),
+                    Err(e) => return Err(failed(e)),
+                };
+                // One with nothing this person can open isn't named.
+                found.into_iter().filter(|c| c.count > 0).map(|c| each(&c.name, &c.name)).collect()
+            }
             "collections" => {
                 let list = self.library.collections(viewer).await.map_err(failed)?;
                 list.into_iter()
@@ -396,6 +413,33 @@ impl LibrarySources {
             out.truncate(limit);
         }
         Ok(out)
+    }
+
+    /// Whether a library has categories, studios, networks or services this person can open something of.
+    async fn has_shelves(&self, ask: &Ask, library: i64) -> bool {
+        self.library.shelves(&ask.viewer, Some(library), false).await.is_ok_and(|s| {
+            s.categories.iter().any(|c| c.count > 0)
+                || !s.studios.is_empty()
+                || !s.networks.is_empty()
+                || !s.services.is_empty()
+        })
+    }
+
+    /// Whether there is a music video this person can open for a music library.
+    async fn has_music_videos(&self, ask: &Ask, library: i64) -> bool {
+        let mut props = ws::Props::new();
+        props.insert("library".into(), library.to_string().into());
+        let libraries = self.video_libraries(ask, &props).await;
+        if libraries.is_empty() {
+            return false;
+        }
+        let query = wms_library::Browse {
+            libraries,
+            kinds: crate::kinds_for(wms_core::LibraryKind::MusicVideos),
+            limit: 1,
+            ..Default::default()
+        };
+        self.library.browse(&ask.viewer, query).await.is_ok_and(|found| found.total > 0)
     }
 
     /// The groups of results the page's search has something in.
@@ -503,6 +547,16 @@ impl Titles for LibrarySources {
             }
             if page == "search" && self.library.recent_searches(&ask.viewer).await.is_ok_and(|r| !r.is_empty()) {
                 flags.push("hasRecentSearches");
+            }
+            // What a library's page may draw, worked out for this person. Neither holds when it isn't known.
+            if let Some(library) = ask.params.get("library").and_then(|l| l.parse::<i64>().ok()) {
+                match self.shown(ask).library_kinds().await.get(&library).map(|k| k.word()) {
+                    Some("movies" | "shows" | "anime") if self.has_shelves(ask, library).await => {
+                        flags.push("hasShelves");
+                    }
+                    Some("music") if self.has_music_videos(ask, library).await => flags.push("hasMusicVideos"),
+                    _ => {}
+                }
             }
             flags
         })

@@ -22,6 +22,7 @@ use witty_screens::{Action, Answer};
 use wms_admin_screens::{Admin, Backend, Fault, People, PeoplePages, Read};
 use wms_api::server::{
     AccountsApi, AfterUpdateApi, BackupApi, CollectionsApi, DataLocationApi, ItemsApi, LibrariesApi, LogsApi, LooksApi,
+    MetaApi,
     NotificationsApi, P2pApi, ProvidersApi, RemoteApi, SettingsApi, StoreApi, SystemApi, TasksApi, UpdateApi,
     UpdateChannelApi,
 };
@@ -228,6 +229,7 @@ impl App {
             Read::LogSummary => value(self.get_log_summary(c).await),
             Read::System => value(self.get_system(c).await),
             Read::MetricsNow => value(self.get_metrics_now(c, GetMetricsNowQuery::default()).await),
+            Read::Title(id) => serde_json::to_value(self.editor(id).await?).map_err(|e| Problem::internal(&e)),
             Read::Update => value(self.get_update(c).await),
             Read::AfterUpdate => value(self.get_after_update(c).await),
             Read::DataLocation => value(self.get_data_location(c).await),
@@ -343,6 +345,17 @@ impl App {
             "settings.save" => {
                 let change = self.settings_change(&form, request.item.as_deref().unwrap_or_default())?;
                 self.change_settings(c, change).await?;
+                Ok(done("Saved."))
+            }
+            "admin.title.save" => {
+                let id = request.item.clone().unwrap_or_default();
+                let number: i64 = id.parse().map_err(|_| Problem::not_found())?;
+                let info = self.library.title_info(number).await.map_err(library_problem)?;
+                let target = if info.kind == "show" { "show" } else { "item" };
+                // Only what differs from what is kept becomes the administrator's and is locked.
+                let fields: Vec<Value> =
+                    form.0.keys().filter_map(|name| Some(json!({"name": name, "value": form.text(name)?}))).collect();
+                self.edit_title(c, target.to_owned(), id, body(json!({"fields": fields}))?).await?;
                 Ok(done("Saved."))
             }
             "admin.legal.save" => {

@@ -15,7 +15,7 @@ use crate::{
     Ask, ItemOffer, Modules, Settings, Source, Titles,
     ask::library_kind,
     module_settings,
-    modules::with_buttons,
+    modules::{is_child, with_buttons},
     words::{facet_texts, item_texts},
 };
 
@@ -131,7 +131,8 @@ impl ws::Resolver for Bridge<'_> {
         let mut about = self.handle.block_on(titles.subject(self.ask))?;
         item_texts(&mut about.item, false, &mut |s| self.words.put(s));
         // A module's own words stay as it wrote them.
-        Ok(with_buttons(about, self.offers, self.ask.viewer.is_admin()))
+        let viewer = &self.ask.viewer;
+        Ok(with_buttons(about, self.offers, viewer.is_admin(), is_child(viewer)))
     }
 
     fn seasons(&self, show: &str) -> Result<Vec<ws::Item>, ws::SourceError> {

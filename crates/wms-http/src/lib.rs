@@ -282,6 +282,7 @@ fn library_screens(core: &Core, library: &Library, scan: &Arc<Scan>) -> wms_scre
     wms_library_screens::LibrarySources::new(library.clone(), core.clone())
         .with_watch(Arc::new(scan::WatchOffers(Arc::clone(scan))))
         .with_scanning(Arc::new(scan::Scans(Arc::clone(scan))))
+        .with_art(Arc::new(scan::PageArt(Arc::clone(scan))))
         .register(wms_screens::Screens::builder(core.clone()))
 }
 

@@ -44,6 +44,7 @@ export const PAGES: Page[] = [
   { slug: 'security', title: () => t('Sign-in and security'), shown: all, page: named(() => import('./network/Security'), 'SecuritySettings'), group: 'account', icon: 'Shield', words: () => t('sign-in screen PIN devices sessions locked out') },
   { slug: 'activity', title: () => t('Activity'), shown: all, page: named(() => import('./network/Activity'), 'ActivitySettings'), words: () => t('history watched statistics') },
   { slug: 'notifications', title: () => t('Notifications'), shown: all, page: named(() => import('./network/Notifications'), 'NotificationSettings') },
+  { slug: 'appearance', title: () => t('Appearance'), shown: all, page: named(() => import('./AppearanceArea'), 'AppearanceArea'), below: true, words: () => t('theme colours dark light layout look server name logo') },
   // Household
   { slug: 'people', title: () => t('People'), shown: adult, page: named(() => import('./People'), 'People'), words: () => t('profiles accounts kids guests parental limits screen time age ratings') },
   // Server

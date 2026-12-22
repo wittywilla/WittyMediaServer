@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
+import { useAppliedTheme } from './appearance/apply'
 import { lazy, Suspense, useEffect, useRef, useSyncExternalStore } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { syncTilt } from '../ui/tilt'
@@ -38,6 +39,7 @@ const PlayRoute = lazy(() => import('./player/PlayRoute'))
 const ReadRoute = lazy(() => import('./read/ReadRoute').then((m) => ({ default: m.ReadRoute })))
 const ListenRoute = lazy(() => import('./read/ListenRoute').then((m) => ({ default: m.ListenRoute })))
 const PhotoRoute = lazy(() => import('./read/PhotoRoute').then((m) => ({ default: m.PhotoRoute })))
+const DesignPage = lazy(() => import('./appearance/DesignPage').then((m) => ({ default: m.DesignPage })))
 const BrandPage = lazy(() => import('./edit/BrandPage').then((m) => ({ default: m.BrandPage })))
 // The server's menu around every page; loaded after the app's first paint, so the renderer and the frame stay out of it.
 const ServerFrame = lazy(() => import('./screens/ServerFrame'))
@@ -84,6 +86,8 @@ export default function Frame({ arrived }: { arrived: boolean }) {
   const here = useLocation().pathname
   const go = useNavigate()
   const tv = useTvMode()
+  // The theme this person or the owner chose, on every page.
+  useAppliedTheme()
   const dialogs = useSyncExternalStore(onDialogs, openDialogs, openDialogs)
   // A page change moves focus to the new page's heading, as a full page load would start there.
   useHeadingFocus(here, arrived)
@@ -115,6 +119,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
               <Route path="play/disc/:module/:item" element={<DiscRoute />} />
               <Route path="play/:item" element={<PlayRoute />} />
               <Route path="stream/:url" element={<StreamRoute />} />
+              <Route path="design" element={<DesignPage />} />
               <Route path="read/:item" element={<ReadRoute />} />
               <Route path="listen/:item" element={<ListenRoute />} />
               <Route path="photo/:item" element={<PhotoRoute />} />

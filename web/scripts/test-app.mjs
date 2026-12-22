@@ -12,6 +12,7 @@ import { createServer as createHttp, request } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, extname, join, resolve, sep } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { launch } from './cdp.mjs'
 
@@ -570,6 +571,65 @@ test('a newer version is said at the top of Home and Settings, until later', asy
   await a.see('API version')
   ok(!await a.has('99.0.0 is available'), 'it came back after Remind me later')
   await a.page.send('Fetch.disable')
+})
+
+test('a picture is shared with someone who has no account, until the link is ended', async () => {
+  // Two pictures as a scan would have found them.
+  const file = join(data, 'harbour.png')
+  writeFileSync(file, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAIAAAACUFjqAAAAFUlEQVR4nGO4o6GBBzGMSmNBQ1UaALh+dAG6KuukAAAAAElFTkSuQmCC', 'base64'))
+  const db = new DatabaseSync(join(data, 'server.db'))
+  db.exec('PRAGMA busy_timeout = 5000')
+  db.exec("INSERT INTO libraries (id, name, kind, created_at) VALUES (900, 'Pictures', 'photos', 0)")
+  const add = (id, title) => {
+    db.prepare("INSERT INTO items (id, library_id, kind, key, title, sort_title, added_at, updated_at) VALUES (?, 900, 'photo', ?, ?, ?, 0, 0)").run(id, title, title, title)
+    db.prepare('INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?, 0, ?, ?, 0)').run(id, file, statSync(file).size)
+  }
+  add(901, 'Harbour'); add(902, 'Beach')
+  db.close()
+
+  const share = async (path, name) => {
+    await a.go(path)
+    await a.see('Share “' + name + '”')
+    await a.choose('Ends after', '7')
+    await a.press('Make a link')
+    await a.see('This is the only time the link is shown')
+    const link = await a.field('Link to share', 'value')
+    ok(/\/s\/[A-Za-z0-9_-]{43}$/.test(link), 'no link: ' + link)
+    return new URL(link).pathname
+  }
+  const one = await share('/share/901', 'Harbour')
+  const two = await share('/share/901,902?title=Summer', 'Summer')
+
+  // Someone who has never been here.
+  const c = await person()
+  await c.go(one)
+  const drawn = "[...document.querySelectorAll('.gal-viewer img.gal-img')].some((i) => i.complete && i.naturalWidth > 0)"
+  await c.page.until(drawn, 15000, 'the picture')
+  ok(!await c.offers('Download'), 'a download that was not allowed is offered')
+  await c.press('Close')
+  await c.see('Shared with you')
+  ok(!await c.offers('Settings'), 'a way into the server')
+  await c.go(two)
+  await c.press('Beach')
+  await c.see('2 of 2')
+  await c.press('Previous')
+  await c.see('1 of 2')
+  await c.page.until(drawn, 15000, 'the first picture')
+
+  await a.go('/settings/sharing')
+  await a.see('Summer')
+  await a.see('opened 1 time')
+  const answers = (status) => a.page.until("fetch('/api/v2" + one.replace('/s/', '/shared/') + "').then((r) => r.status === " + status + ')', 10000, 'the link to answer ' + status)
+  await a.press('Allow links')
+  await answers(404)
+  await a.press('Allow links')
+  await answers(200)
+  await a.press('End the link to “Summer”')
+  await a.see('Anyone who has it will no longer be able to open it.')
+  await a.press('End link')
+  await a.told('Link ended')
+  await c.go(two)
+  await c.see('This link has ended, or it was never valid.')
 })
 
 test('an address with nothing at it says so', async () => {

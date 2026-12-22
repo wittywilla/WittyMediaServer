@@ -12,6 +12,7 @@ import Frame from './Frame'
 import { SessionProvider, useSession } from './session'
 import SignIn from './SignIn'
 import { setSiteName, useDialogs, useHeadingFocus, useTitle } from './ui/a11y'
+import { secretIn } from './share/links'
 import { Spinner, StandaloneCard } from './ui/parts'
 import { why } from './words'
 
@@ -20,6 +21,8 @@ const Setup = lazy(() => import('./setup/Setup'))
 // The guides, for anyone: signed in or not, set up or not.
 const PublicLegal = lazy(() => import('./Legal').then((m) => ({ default: m.PublicLegal })))
 const PublicHelp = lazy(() => import('./help/Help').then((m) => ({ default: m.PublicHelp })))
+// What a share link opens, for whoever has it.
+const SharedPage = lazy(() => import('./share/SharedPage'))
 
 // The first thing a visit sees: the server isn't known yet, or can't be reached.
 function Waiting({ failed, retry }: { failed: unknown; retry: () => void }) {
@@ -57,6 +60,8 @@ function Root() {
   const arrived = useRef(false)
   if (setup || !me) arrived.current = true
   setSiteName(server.name)
+  const secret = secretIn(pathname)
+  if (secret) return <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}><SharedPage key={secret} secret={secret} /></Suspense>
   if ((setup || !me) && /^\/help(\/|$)/.test(pathname)) return <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}><PublicHelp /></Suspense>
   if ((setup || !me) && /^\/legal\/?$/.test(pathname)) return <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}><PublicLegal /></Suspense>
   if (setup) {

@@ -5,7 +5,7 @@ import { Link, Navigate, NavLink, useLocation } from 'react-router-dom'
 import '../../pages/settings/settings.css'
 import '../../pages/settings/menu/menu.css'
 import { t } from '../../i18n'
-import { IconActivity, IconInfo, IconLeft, IconLibrary, IconPerson, IconRight, IconTune, IconUsers } from '../../icons'
+import { IconActivity, IconInfo, IconLeft, IconLibrary, IconLink, IconPerson, IconRight, IconTune, IconUsers } from '../../icons'
 import type { Account } from '../api/client.generated'
 import { useMe } from '../session'
 import { useTitle } from '../ui/a11y'
@@ -14,6 +14,7 @@ import { About, General } from './General'
 import { LegalSettings } from '../Legal'
 import { Libraries } from './Libraries'
 import { People } from './People'
+import { Sharing } from './Sharing'
 import { Tasks } from './Tasks'
 import { YourAccount } from './YourAccount'
 
@@ -28,6 +29,7 @@ const PAGES: Page[] = [
   { slug: 'libraries', group: 'server', title: () => t('Libraries'), icon: <IconLibrary />, shown: admin, page: Libraries },
   { slug: 'tasks', group: 'server', title: () => t('Tasks'), icon: <IconActivity />, shown: admin, page: Tasks },
   { slug: 'people', group: 'people', title: () => t('People'), icon: <IconUsers />, shown: looksAfter, page: People },
+  { slug: 'sharing', group: 'people', title: () => t('Share links'), icon: <IconLink />, shown: looksAfter, page: Sharing },
   { slug: 'account', group: 'people', title: () => t('Your account'), icon: <IconPerson />, shown: () => true, page: YourAccount },
   { slug: 'about', group: 'about', title: () => t('About'), icon: <IconInfo />, shown: () => true, page: About },
   { slug: 'legal', group: 'about', title: () => t('Legal'), icon: <IconInfo />, shown: () => true, page: LegalSettings },

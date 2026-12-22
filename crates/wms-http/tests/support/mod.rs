@@ -5,7 +5,7 @@
 
 #![allow(dead_code, clippy::unwrap_used)]
 
-use std::net::SocketAddr;
+use std::{net::SocketAddr, sync::Arc};
 
 use bytes::Bytes;
 use http::{Request, Response, StatusCode, header};
@@ -186,6 +186,16 @@ impl Server {
         (server, app)
     }
 
+    /// Looking for FFmpeg there.
+    pub async fn start_media(locate: wms_media::Locate) -> Server {
+        Server::start_built(move |app| app.ffmpeg(locate)).await
+    }
+
+    /// Asking metadata providers through `fetch`, at these addresses.
+    pub async fn start_metadata(fetch: Arc<dyn wms_metadata::Fetch>, urls: wms_metadata::Urls) -> Server {
+        Server::start_built(move |app| app.metadata(fetch, urls)).await
+    }
+
     /// With remote access as a new server has it: off.
     pub async fn start_closed() -> Server {
         Server::start_app(false, false, None, false, true, None, |app| app).await
@@ -215,6 +225,8 @@ impl Server {
             .setup_from_home(setup_from_home)
             .backup(backups)
             .modules(modules);
+        // A test never asks the internet: unless it brings its own stand-in, every provider answers "not found".
+        app = app.metadata(Arc::new(wms_metadata::FixtureFetch::new()), wms_metadata::Urls::default());
         if let Some(updater) = updater {
             app = app.updater(updater);
         }

@@ -826,3 +826,10 @@ async fn only_a_recently_seen_viewer_keeps_a_stream() {
     rig.sessions.leave("v-three", "phone").await;
     assert!(rig.sessions.get("v-three").is_none(), "the other was not seen for the pause time, so it is no viewer");
 }
+
+/// LIB2-032: how long an idle stream is kept.
+#[test]
+fn idle_streams_are_cleaned_after_ten_minutes_and_forgotten_after_a_day() {
+    let t = Timings::default();
+    assert_eq!((t.clean_after, t.forget_after), (Duration::from_secs(10 * 60), Duration::from_secs(24 * 3600)));
+}

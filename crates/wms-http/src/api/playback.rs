@@ -453,15 +453,30 @@ impl App {
         if meta.len() > wms_scan::subtitles::MAX_INPUT as u64 {
             return None;
         }
-        let format = path.extension()?.to_str()?.to_ascii_lowercase();
-        if !wms_scan::subtitles::reads_itself(&format) {
-            return None;
-        }
+        let format = match path.extension()?.to_str()?.to_ascii_lowercase() {
+            f if f == "webvtt" => "vtt".to_owned(),
+            f if f == "ttml2" => "ttml".to_owned(),
+            f => f,
+        };
         let bytes = tokio::fs::read(path).await.ok()?;
-        let converted =
-            tokio::task::spawn_blocking(move || wms_scan::subtitles::convert(&format, &bytes)).await.ok()?.ok()?;
+        let converted = if wms_scan::subtitles::reads_itself(&format) {
+            tokio::task::spawn_blocking(move || wms_scan::subtitles::convert(&format, &bytes)).await.ok()?.ok()?
+        } else {
+            self.other_vtt(path, &format, &bytes).await?
+        };
         let moved = if shift > 0.0 { wms_scan::subtitles::shift(&converted, shift) } else { converted };
         Some(self.subtitle_cache.put(&key, moved))
+    }
+
+    /// A file of a format the server doesn't read itself (ASS and the like) as WebVTT, by FFmpeg, which is given the
+    /// text as UTF-8. A Matroska file of subtitles is not text and is read as it is.
+    async fn other_vtt(&self, path: &std::path::Path, format: &str, bytes: &[u8]) -> Option<String> {
+        if format == "mks" {
+            return self.stream_vtt(path, 0).await;
+        }
+        let copy = tempfile::Builder::new().suffix(&format!(".{format}")).tempfile().ok()?;
+        tokio::fs::write(copy.path(), wms_scan::subtitles::normalize(bytes)).await.ok()?;
+        self.stream_vtt(copy.path(), 0).await
     }
 
     /// A subtitle track of the file itself as WebVTT, by FFmpeg.
@@ -503,6 +518,22 @@ impl App {
                 .detail(e.to_string())
         })
     }
+}
+
+/// The hardware encoders a stream may use: `have` narrowed by the owner's setting, which is `auto` or a list, best first.
+fn allowed_hardware(setting: &str, have: &[String]) -> Vec<String> {
+    if setting.trim() == "auto" {
+        return have.to_vec();
+    }
+    setting.split(',').filter_map(|name| have.iter().find(|h| *h == name.trim())).cloned().collect()
+}
+
+/// What is done to a converted picture before it is sized: deinterlacing, then one eye of a 3D picture when asked for.
+fn picture_filter(v: &wms_media::VideoFacts, flatten: bool) -> Option<String> {
+    let deinterlace = v.interlaced.then_some("bwdif=mode=send_frame:parity=auto:deint=interlaced");
+    let one_eye = v.stereo.filter(|_| flatten).and_then(|m| wms_media::flatten_filter(m, v.width, v.height));
+    let chain: Vec<&str> = deinterlace.into_iter().chain(one_eye).collect();
+    (!chain.is_empty()).then(|| chain.join(","))
 }
 
 impl PlaybackApi for App {
@@ -1194,7 +1225,8 @@ impl App {
                 HdrRange::Pq
             };
             let mut spec = Spec::from_plan(&id, input, duration_ms as f64 / 1000.0, &chosen, hdr);
-            spec.quality.hw.clone_from(&engine.hardware);
+            let settings = self.core.settings().await.map_err(problem)?;
+            spec.quality.hw = allowed_hardware(&settings.hw_encoders, &engine.hardware);
             spec.item_id = item.id;
             if let Some(v) = info.video() {
                 spec.video_codec = v.codec.clone();
@@ -1203,6 +1235,12 @@ impl App {
                     spec.pix_fmt = f.pixel_format.clone().unwrap_or_default();
                 }
             }
+            if !spec.copy_video {
+                let facts = info.video().and_then(|v| v.video.as_ref());
+                spec.video_filter = facts.and_then(|f| picture_filter(f, request.flatten_3d));
+            }
+            // A small machine converts a 4K picture to 720 lines (LIB2-051).
+            let capped = engine.sessions.cap_for_machine(&mut spec);
             if chosen.burns_subtitles() {
                 if let Some(t) = chosen.subtitle_track {
                     let text = embedded.get(t.ordinal as usize).is_some_and(|s| is_text_subtitle(&s.codec));
@@ -1261,10 +1299,14 @@ impl App {
                     let mut step = spec.clone();
                     step.id = format!("{id}-{k}");
                     step.group = Some(id.clone());
-                    step.max_height = Some(r.height);
+                    step.max_height = Some(match spec.max_height {
+                        Some(most) if capped => r.height.min(most),
+                        _ => r.height,
+                    });
                     step.video_bitrate = Some(format!("{}k", r.kbps.saturating_sub(LADDER_AUDIO_KBPS).max(100)));
                     step.quality.capped = true;
-                    let height = if src_h > 0 { r.height.min(src_h) } else { r.height };
+                    let height = step.max_height.unwrap_or(r.height);
+                    let height = if src_h > 0 { height.min(src_h) } else { height };
                     step.variant = Some(Variant {
                         bandwidth_kbps: r.kbps,
                         width: width_for(height),
@@ -1483,6 +1525,28 @@ fn subtitle_by_mode(prefs: &FilePrefs, tracks: &[(String, bool)], audio_language
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_owners_setting_narrows_the_hardware_encoders() {
+        let have: Vec<String> = ["h264_nvenc", "h264_qsv", "h264_vaapi"].map(String::from).to_vec();
+        assert_eq!(super::allowed_hardware("auto", &have), have);
+        assert_eq!(super::allowed_hardware("h264_vaapi, h264_nvenc", &have), ["h264_vaapi", "h264_nvenc"]);
+        assert_eq!(super::allowed_hardware("h264_amf", &have), Vec::<String>::new());
+        assert!(super::allowed_hardware("", &have).is_empty());
+    }
+
+    #[test]
+    fn interlaced_and_3d_pictures_get_their_filters() {
+        use wms_media::{Stereo3d, VideoFacts};
+        let info =
+            |interlaced, stereo| VideoFacts { width: 1920, height: 1080, interlaced, stereo, ..VideoFacts::default() };
+        let bwdif = "bwdif=mode=send_frame:parity=auto:deint=interlaced";
+        assert_eq!(super::picture_filter(&info(false, None), true), None);
+        assert_eq!(super::picture_filter(&info(true, None), false).as_deref(), Some(bwdif));
+        let both = super::picture_filter(&info(true, Some(Stereo3d::TopBottom)), true).unwrap_or_default();
+        assert_eq!(both, format!("{bwdif},crop=iw:ih/2:0:0,scale=iw:ih*2,setsar=1"));
+        assert_eq!(super::picture_filter(&info(false, Some(Stereo3d::TopBottom)), false), None, "only when asked");
+    }
+
     use super::{FilePrefs, subtitle_by_mode};
 
     fn prefs(mode: &str, language: &str) -> FilePrefs {

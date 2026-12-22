@@ -40,6 +40,7 @@ fn place(root: &Path, from: DataFrom) -> wms_http::DataPlace {
         install_dir: root.join("program"),
         kind: InstallKind::Archive,
         environment,
+        settings_file: root.join("config.toml"),
     }
 }
 

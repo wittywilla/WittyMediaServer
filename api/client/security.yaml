@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /security/me:
+    get:
+      operationId: getMySecurity
+      tags: [security]
+      summary: What the server's rules about signing in ask of this account, where it is now.
+      description: >-
+        While setupNeeded is true everything else answers 403 two_factor_setup, except getMe, confirmMe, getTwoFactor,
+        startTwoFactor, turnOnTwoFactor, keepInBrowser and signing this device out. An account that can't have
+        two-factor sign-in gets 403 two_factor_away instead, at sign-in too.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: What is asked.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MySecurity' }
+        default: { $ref: '#/components/responses/Problem' }
+  /security/rules:
+    get:
+      operationId: getTwoFactorRules
+      tags: [security]
+      summary: Who has to use two-factor sign-in on this server.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The rules.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TwoFactorRules' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: changeTwoFactorRules
+      tags: [security]
+      summary: Change who has to use two-factor sign-in. Takes a confirmed session (confirm_needed, then confirmMe).
+      description: >-
+        They hold at once, for those who are signed in already too. Turning one on takes two-factor sign-in on your own
+        account (409 without it). wittymediaserver reset-2fa-rule lifts both on the server's own computer.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TwoFactorRulesChange' }
+      responses:
+        '200':
+          description: The rules as they are now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TwoFactorRules' }
+        default: { $ref: '#/components/responses/Problem' }
+  /security/findings:
+    get:
+      operationId: listSecurityFindings
+      tags: [security]
+      summary: What an administrator should do something about, beside the weak passwords getSecurity lists.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The findings. None is a good sign.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecurityFindingList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /security/lockouts/clear:
+    post:
+      operationId: clearLockout
+      tags: [security]
+      summary: Let one address or account try signing in again at once. clearRemoteLockouts does it for everyone.
+      description: >-
+        Give the address or the name as getSecurity lists it, and only one of them. Its own answer is 404 when it isn't
+        waiting any more. It isn't in the address, as those end up in logs.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LockoutChoice' }
+      responses:
+        '204': { description: It may try again. }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    MySecurity:
+      type: object
+      required: [setupNeeded, twoFactorAsked]
+      properties:
+        setupNeeded: { type: boolean, description: 'This account has to set up two-factor sign-in before it can do anything else.' }
+        twoFactorAsked: { type: boolean, description: 'A rule asks this account for two-factor sign-in where it is now, whether it has it on or not. Turning it off means setting it up again at once.' }
+    TwoFactorRules:
+      type: object
+      required: [admins, away]
+      properties:
+        admins: { type: boolean, description: Every administrator has to use it. }
+        away: { type: boolean, description: 'Everyone away from home has to use it. Kids and guests can''t have it, so they can only use the server at home.' }
+    TwoFactorRulesChange:
+      type: object
+      additionalProperties: false
+      description: What is left out stays as it is.
+      properties:
+        admins: { type: boolean }
+        away: { type: boolean }
+    SecurityFindingKind:
+      type: string
+      description: >-
+        noPassword: an account that isn't a child's has no password, so anyone at home can sign in to it.
+        adminWithoutTwoFactor: an administrator signs in with a password only. openAway: the server can be reached from
+        away while there are accounts of those two kinds. noParentsPin: there are kids' accounts and no parents' PIN.
+      enum: [noPassword, adminWithoutTwoFactor, openAway, noParentsPin]
+    SecurityFinding:
+      type: object
+      required: [kind]
+      properties:
+        kind: { $ref: '#/components/schemas/SecurityFindingKind' }
+        accountId: { type: string, description: 'For noPassword and adminWithoutTwoFactor.' }
+        accountName: { type: string, description: 'The name it signs in with, for the same kinds.' }
+    SecurityFindingList:
+      type: object
+      required: [findings]
+      properties:
+        findings: { type: array, items: { $ref: '#/components/schemas/SecurityFinding' } }
+    LockoutChoice:
+      type: object
+      additionalProperties: false
+      properties:
+        address: { type: string, minLength: 1, maxLength: 45 }
+        name: { type: string, minLength: 1, maxLength: 100 }

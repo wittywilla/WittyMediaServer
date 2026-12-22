@@ -47,7 +47,7 @@ fn save(url: &str, key: Option<&str>) -> TranscodeManagerSave {
         enabled: true,
         url: url.into(),
         mappings: vec![TranscodeManagerMapping {
-            library_id: 1,
+            library_id: "1".into(),
             manager_id: "L1".into(),
             from: "/data/films".into(),
             to: "/m/films".into(),
@@ -132,7 +132,7 @@ async fn files_are_sent_in_the_managers_terms_and_only_an_administrator_may() {
         })
         .await
         .unwrap();
-    let send = |items: Vec<i64>| TranscodeManagerSend { library_id: 1, items };
+    let send = |items: Vec<i64>| TranscodeManagerSend { library_id: "1".into(), items };
 
     // Not connected yet: refused with a reason.
     assert_eq!(code(owner.send_to_transcode_manager(&send(ids.clone())).await), "transcode_manager");

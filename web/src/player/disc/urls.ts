@@ -8,6 +8,7 @@ import { BASE } from '../../app/api/http.ts'
 const enc = encodeURIComponent
 
 // Calls made through Http.
+export const analysisPath = (base: string, item: string) => `${base}/discs/${enc(item)}/analysis`
 export const openPath = (base: string, item: string) => `${base}/discs/${enc(item)}/sessions`
 export const sessionPath = (base: string, sid: string) => `${base}/sessions/${enc(sid)}`
 export const actionPath = (base: string, sid: string) => `${sessionPath(base, sid)}/action`

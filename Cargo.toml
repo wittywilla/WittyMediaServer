@@ -98,6 +98,8 @@ futures-util = { version = "0.3", default-features = false }
 getrandom = "0.4"
 # Reads and writes pictures. Only the four formats a poster comes in, and none of the rest (no threads, no colour tables).
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+# Reads what a camera noted in a photo (EXIF, BSD-2-Clause): when, with what, and where.
+kamadak-exif = "0.6"
 hmac = "0.13"
 http = "1"
 http-body = "1"

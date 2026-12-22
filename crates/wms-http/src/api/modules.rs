@@ -10,7 +10,11 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use http_body_util::BodyExt;
-use std::io::Write;
+use std::{
+    io::Write,
+    sync::{Arc, Mutex},
+    time::Instant,
+};
 use tempfile::NamedTempFile;
 use witty_client_api::types::*;
 use witty_hostkit::routes::{CONFIRM_CODE, CONFIRM_PASSWORD};
@@ -19,7 +23,10 @@ use wms_core::{Account, Feature, Limits, Role, Viewer};
 use wms_modules as modules;
 use wms_play::hls::HlsError;
 
-use crate::{App, Caller};
+use crate::{
+    App, Caller,
+    watching::{self, Shown},
+};
 
 /// The largest package an administrator may upload.
 const MAX_PACKAGE: usize = 512 << 20;
@@ -114,6 +121,31 @@ impl ModulesApi for App {
 }
 
 impl App {
+    /// Puts someone who was sent a piece of a module's stream among what is being watched, as for a film.
+    async fn show_watched(&self, caller: &Caller, modules: &modules::Modules, stream: &str, sent: usize) {
+        let Some(viewer) = caller.viewer.as_ref() else { return };
+        let Some((title, live)) = modules.stream_shown(stream) else { return };
+        let method = if live { watching::LIVE } else { watching::TRANSCODE };
+        let account = viewer.account.id;
+        let row = self.module_watching.row(stream, viewer.session, || {
+            let used = Arc::new(Mutex::new(Instant::now()));
+            self.playbacks.watching.start(account, None, method, std::path::Path::new(""), used)
+        });
+        let Some(row) = row else { return };
+        if !row.known() {
+            let sessions = self.core.sessions(viewer).await.unwrap_or_default();
+            let device = sessions.into_iter().find(|s| s.id == viewer.session).map(|s| s.device).unwrap_or_default();
+            row.show(Shown { method, device, home: caller.origin.home, ..Shown::default() });
+        }
+        row.retitle(title);
+        watching::Counting::new(&row).sent(sent);
+    }
+
+    /// How many watch a module's stream now.
+    pub(crate) fn module_streams(&self) -> usize {
+        self.modules.as_ref().map_or(0, |m| self.module_watching.count(m))
+    }
+
     pub(crate) fn running_modules(&self) -> Result<&modules::Modules, Problem> {
         self.modules.as_ref().ok_or_else(|| {
             Problem::new(StatusCode::SERVICE_UNAVAILABLE, "modules_off", "Modules aren't running on this server")
@@ -265,7 +297,7 @@ impl App {
             }
             let no_store = (http::header::CACHE_CONTROL, "no-store");
             // A player asks for the playlist while it is paused too, so only the pieces count.
-            let watched = !matches!(file.as_str(), modules::PLAYLIST | modules::WORK);
+            let watched = !matches!(file.as_str(), modules::PLAYLIST | modules::WORK | modules::STILL);
             let playing = if watched {
                 Some(self.module_watching.start(&self.core, modules, &stream, v).await)
             } else {
@@ -295,7 +327,14 @@ impl App {
                 }
                 modules::Served::File(path) => {
                     let bytes = tokio::fs::read(&path).await.map_err(|e| Problem::internal(&e))?;
-                    let kind = if file.ends_with(".m4s") { "video/iso.segment" } else { "video/mp4" };
+                    if watched {
+                        self.show_watched(&caller, modules, &stream, bytes.len()).await;
+                    }
+                    let kind = match () {
+                        () if file == modules::STILL => "image/jpeg",
+                        () if file.ends_with(".m4s") => "video/iso.segment",
+                        () => "video/mp4",
+                    };
                     Ok(([(http::header::CONTENT_TYPE, kind), no_store], bytes).into_response())
                 }
             }
@@ -339,7 +378,8 @@ pub(super) fn acting(v: &Viewer) -> modules::Person {
     person(&v.account, &v.limits)
 }
 
-/// Who a module is told it acts for.
+/// Who a module is told it acts for. `limits` holds every module's switches that are off: what tells one module of the
+/// person leaves only its own.
 pub fn person(account: &Account, limits: &Limits) -> modules::Person {
     let limited = !account.role.is_adult();
     let mut kinds_off = Vec::new();
@@ -351,9 +391,8 @@ pub fn person(account: &Account, limits: &Limits) -> modules::Person {
         name: account.shown_name().to_owned(),
         admin: account.role == Role::Admin,
         profile: limited.then(|| account.role.word().to_owned()),
-        // A module's own parental switches (`<module id>.<id>`) come with module settings (RS5c); the server's own
-        // features aren't the module's to see.
-        limits: Vec::new(),
+        // The modules' own switches. The server's own features aren't a module's to see.
+        limits: limits.modules_off.iter().cloned().collect(),
         limited: limits.is_limited(),
         max_age: limits.ages.map(|a| i64::from(a.age)),
         kinds_off,

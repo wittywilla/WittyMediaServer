@@ -26,6 +26,8 @@ pub struct DataPlace {
     pub kind: InstallKind,
     /// The computer, for the Documents folder and the file that points at the data.
     pub environment: Environment,
+    /// The server's settings file, whether it's there or not.
+    pub settings_file: PathBuf,
 }
 
 impl DataPlace {
@@ -51,6 +53,7 @@ impl DataPlace {
                 Kind::FreeBsdPkg => InstallKind::FreeBsd,
             },
             environment: Environment::current(),
+            settings_file: config.file.clone(),
         }
     }
 

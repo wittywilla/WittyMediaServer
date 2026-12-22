@@ -35,24 +35,6 @@ pub struct TwoFactor {
     pub available: bool,
 }
 
-/// What shows that whoever asks for new recovery codes is the account's owner.
-#[derive(Clone)]
-pub enum OwnProof {
-    /// The account's password.
-    Password(String),
-    /// A code from the authenticator app, or an unused recovery code.
-    Code(String),
-}
-
-impl std::fmt::Debug for OwnProof {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            OwnProof::Password(_) => "OwnProof::Password",
-            OwnProof::Code(_) => "OwnProof::Code",
-        })
-    }
-}
-
 /// What an authenticator app needs.
 #[derive(Clone)]
 pub struct TwoFactorSetup {
@@ -88,6 +70,11 @@ fn step_of(secret: &[u8], code: &str, now: i64) -> Option<i64> {
 /// The code to show now for a secret both sides hold.
 pub(crate) fn code_now(secret: &[u8], now: i64) -> String {
     code_at(secret, now / STEP)
+}
+
+/// When the code for now is followed by the next one.
+pub(crate) fn code_ends(now: i64) -> i64 {
+    (now / STEP + 1) * STEP
 }
 
 /// Whether this is the code for about now.
@@ -309,12 +296,14 @@ impl Core {
         Ok(codes)
     }
 
-    /// Makes new recovery codes in place of the old ones, which stop working. Two-factor sign-in stays on. Wrong tries
-    /// count like wrong sign-ins, and leave the old codes as they were.
+    /// Makes new recovery codes in place of the old ones, which stop working. Two-factor sign-in stays on. Takes the
+    /// password and a code, both, as turning it off does. Wrong tries count like wrong sign-ins, and leave the old codes
+    /// as they were.
     pub async fn renew_recovery_codes(
         &self,
         viewer: &Viewer,
-        proof: OwnProof,
+        password: String,
+        code: String,
         address: IpAddr,
     ) -> Result<Vec<String>, Error> {
         const OFF: Error = Error::Conflict("Two-factor sign-in is off, so it has no recovery codes.");
@@ -330,28 +319,19 @@ impl Core {
         }
         let key = name_key(&viewer.account.name);
         self.inner.guessing.begin(address, Some(&key))?;
-        let code = match proof {
-            OwnProof::Password(password) => {
-                if !self.inner.passwords.check(Turn::SignedIn, password, stored.clone()).await? {
-                    tracing::warn!(account, %address, "new recovery codes were refused");
-                    return Err(Error::WrongPassword);
-                }
-                None
-            }
-            OwnProof::Code(code) => Some(code),
-        };
+        if !self.inner.passwords.check(Turn::SignedIn, password, stored.clone()).await? {
+            tracing::warn!(account, %address, "new recovery codes were refused");
+            return Err(Error::WrongPassword);
+        }
         let (codes, hashes) = new_recovery()?;
         let write = self.inner.db.write(move |tx| {
-            match code {
-                Some(code) if !use_code(tx, account, &code)? => return Err(Error::CodeWrong),
-                Some(_) => {}
-                None => {
-                    // The password may have been changed while this one was being checked.
-                    let sql = "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND password_hash = ?2)";
-                    if !tx.query_row(sql, params![account, stored], |r| r.get::<_, bool>(0))? {
-                        return Err(Error::WrongPassword);
-                    }
-                }
+            // The password may have been changed while this one was being checked.
+            let sql = "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND password_hash = ?2)";
+            if !tx.query_row(sql, params![account, stored], |r| r.get::<_, bool>(0))? {
+                return Err(Error::WrongPassword);
+            }
+            if !use_code(tx, account, &code)? {
+                return Err(Error::CodeWrong);
             }
             let sql = "UPDATE accounts SET recovery_codes = ?1 WHERE id = ?2 AND totp_on = 1";
             if tx.execute(sql, params![hashes, account])? == 0 { Err(OFF) } else { Ok(()) }

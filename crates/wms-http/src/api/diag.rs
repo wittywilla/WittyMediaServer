@@ -155,6 +155,8 @@ impl App {
         full: bool,
     ) -> Result<(Vec<StreamNow>, Option<TranscodesNow>), Problem> {
         let me = viewer.account.id;
+        // Those of modules' streams that have ended leave first.
+        self.module_streams();
         let list = self.playbacks.watching.now();
         let names = self.account_names(viewer, full && !list.is_empty()).await?;
         let streams = list
@@ -445,6 +447,8 @@ impl LogsApi for App {
             record_minutes: body.record_minutes.map(|m| u32::try_from(m).unwrap_or(0)),
             flight: body.flight,
             trace: body.trace,
+            max_size: body.max_size.map(|n| u64::try_from(n).unwrap_or(0)),
+            keep_days: body.keep_days.map(|n| usize::try_from(n).unwrap_or(0)),
         };
         diag.change(change).await.map_err(failed)?;
         Ok(self.log_settings(&caller).await?.into())
@@ -543,6 +547,7 @@ impl LogsApi for App {
                 .unwrap_or_default(),
             session: query.session,
             module: query.module,
+            request: query.request,
             kind: query.kind,
             q: query.q,
             after: query.after.and_then(|a| u64::try_from(a).ok()),

@@ -149,7 +149,18 @@ pub(crate) struct Made {
     sets: HashMap<Vec<&'static str>, Arc<InUse>>,
 }
 
+/// Which newer version of the server there is to tell an administrator of, which only the server's updater knows.
+pub trait NewerServer: std::fmt::Debug + Send + Sync {
+    /// The version, unless there is none or it was put off.
+    fn newer(&self) -> BoxFuture<'_, Option<String>>;
+}
+
 impl Screens {
+    /// Lets Home say that a newer server is ready. Given once.
+    pub fn set_newer_server(&self, newer: Arc<dyn NewerServer>) {
+        let _ = self.0.newer.set(newer);
+    }
+
     /// Lets the installed modules bring their pages. Given once: later ones are passed over.
     pub fn set_modules(&self, modules: Arc<dyn Modules>) {
         let _ = self.0.modules.set(modules);
@@ -267,6 +278,30 @@ impl Screens {
         let kept: Vec<Feature> = entries.iter().filter_map(off).collect();
         // Another entry that opens it for this person is a way in.
         (!kept.is_empty() && kept.len() == entries.len()).then(|| kept[0])
+    }
+
+    /// Says on an administrator's Home that a newer server is ready (CLI-190, CLI-191). Later puts it off until the
+    /// next version.
+    pub(crate) async fn add_newer_notice(&self, ask: &Ask, page: &mut ws::Page) {
+        let Some(newer) = self.0.newer.get().filter(|_| page.kind == "home" && ask.viewer.is_admin()) else { return };
+        let Some(version) = newer.newer().await else { return };
+        let props = json!({
+            "tone": "info",
+            "title": "A newer server is ready",
+            "text": format!("Version {version} of the server is ready to install."),
+            "buttonLabel": "How to update",
+            "to": "/settings/updates",
+            "dismissLabel": "Later",
+            "dismissOp": "update.later",
+            "dismissParams": {"version": version},
+        });
+        let Some(props) = props.as_object().cloned() else { return };
+        let notice =
+            ws::Section { id: "newer-server".into(), component: "Notice".into(), props, ..ws::Section::default() };
+        for variant in &mut page.variants {
+            variant.sections.insert(0, notice.clone());
+        }
+        page.sections.insert(0, notice);
     }
 
     /// Puts the modules' setup steps still to do at the top of Home, for an administrator.

@@ -24,12 +24,8 @@ async fn add(owner: &Client<Wire>, name: &str, role: Role) -> Account {
     owner.create_account(&NewAccount { name: name.into(), password, role, picture: None }).await.unwrap()
 }
 
-fn by_password(password: &str) -> RecoveryCodesRequest {
-    RecoveryCodesRequest { password: Some(password.into_secret()), code: None }
-}
-
-fn by_code(code: &str) -> RecoveryCodesRequest {
-    RecoveryCodesRequest { password: None, code: Some(code.into()) }
+fn proof(password: &str, code: &str) -> RecoveryCodesRequest {
+    RecoveryCodesRequest { password: Some(password.into_secret()), code: Some(code.into()) }
 }
 
 /// Turns the owner's two-factor sign-in on: the recovery codes.
@@ -54,31 +50,30 @@ async fn sign_in(server: &Server, code: &str) -> Result<SignedIn, Error> {
 async fn new_recovery_codes_take_the_place_of_the_old_ones() {
     let server = Server::start().await;
     let owner = server.owner().await;
-    assert_eq!(code(owner.renew_recovery_codes(&by_password(PASSWORD)).await), "conflict", "it is off");
+    assert_eq!(code(owner.renew_recovery_codes(&proof(PASSWORD, "aaaaa-aaaaa")).await), "conflict", "it is off");
     let old = turned_on(&owner).await;
 
-    // Neither or both, a wrong password and a wrong code change nothing.
-    let none = RecoveryCodesRequest { password: None, code: None };
-    assert_eq!(code(owner.renew_recovery_codes(&none).await), "invalid");
-    let both = RecoveryCodesRequest { code: Some(old[0].clone()), ..by_password(PASSWORD) };
-    assert_eq!(code(owner.renew_recovery_codes(&both).await), "invalid");
-    assert_eq!(code(owner.renew_recovery_codes(&by_password("not the password")).await), "wrong_password");
-    assert_eq!(code(owner.renew_recovery_codes(&by_code("aaaaa-aaaaa")).await), "code_wrong");
+    // It takes both: either one alone is no proof, however right it is.
+    let right = proof(PASSWORD, &old[0]);
+    for part in [
+        RecoveryCodesRequest { code: None, ..right.clone() },
+        RecoveryCodesRequest { password: None, ..right.clone() },
+        RecoveryCodesRequest { password: None, code: None },
+    ] {
+        assert_eq!(code(owner.renew_recovery_codes(&part).await), "invalid");
+    }
+    // One right and the other wrong changes nothing, and uses no code up.
+    assert_eq!(code(owner.renew_recovery_codes(&proof("not the password", &old[0])).await), "wrong_password");
+    assert_eq!(code(owner.renew_recovery_codes(&proof(PASSWORD, "aaaaa-aaaaa")).await), "code_wrong");
     assert_eq!(owner.get_two_factor().await.unwrap().recovery_left, 8);
-    sign_in(&server, &old[0]).await.expect("the old codes still work");
+    sign_in(&server, &old[1]).await.expect("the old codes still work");
 
-    // With the password.
-    let new = owner.renew_recovery_codes(&by_password(PASSWORD)).await.unwrap().codes;
+    let new = owner.renew_recovery_codes(&right).await.unwrap().codes;
     assert_eq!(new.len(), 8);
     let state = owner.get_two_factor().await.unwrap();
     assert_eq!((state.on, state.recovery_left), (true, 8), "it stays on");
-    assert_eq!(code(sign_in(&server, &old[1]).await), "code_wrong", "the old ones are gone");
+    assert_eq!(code(sign_in(&server, &old[2]).await), "code_wrong", "the old ones are gone");
     sign_in(&server, &new[0]).await.unwrap();
-
-    // With a code, which is then gone like the rest.
-    let newer = owner.renew_recovery_codes(&by_code(&new[1])).await.unwrap().codes;
-    assert_eq!(owner.get_two_factor().await.unwrap().recovery_left, 8);
-    assert!(!newer.contains(&new[1]));
     owner.get_me().await.expect("this device stays signed in");
 }
 
@@ -87,17 +82,18 @@ async fn recovery_codes_cant_be_had_by_guessing_or_by_a_child() {
     let server = Server::start().await;
     let owner = server.owner().await;
     add(&owner, "kid", Role::Kids).await;
-    turned_on(&owner).await;
+    let codes = turned_on(&owner).await;
+    let right = proof(PASSWORD, &codes[0]);
     let child = server.sign_in("kid").await;
-    assert_eq!(code(child.renew_recovery_codes(&by_password(PASSWORD)).await), "forbidden");
-    assert_eq!(code(server.client().renew_recovery_codes(&by_password(PASSWORD)).await), "signed_out");
+    assert_eq!(code(child.renew_recovery_codes(&right).await), "forbidden");
+    assert_eq!(code(server.client().renew_recovery_codes(&right).await), "signed_out");
     let mut answers = vec![];
     for _ in 0..7 {
-        answers.push(code(owner.renew_recovery_codes(&by_code("bbbbb-bbbbb")).await));
+        answers.push(code(owner.renew_recovery_codes(&proof(PASSWORD, "bbbbb-bbbbb")).await));
     }
     assert_eq!(answers[0], "code_wrong");
     assert_eq!(answers[6], "too_many_tries", "{answers:?}");
-    assert_eq!(code(owner.renew_recovery_codes(&by_password(PASSWORD)).await), "too_many_tries", "nor the other way");
+    assert_eq!(code(owner.renew_recovery_codes(&right).await), "too_many_tries", "not even the right ones yet");
     assert_eq!(owner.get_two_factor().await.unwrap().recovery_left, 8);
 }
 

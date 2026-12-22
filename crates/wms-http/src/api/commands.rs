@@ -8,8 +8,9 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use witty_client_api::types::{
     AddToQueueQuery, CategoryArrangement, CategoryChange, CollectionInput, CollectionKind, CollectionRule,
-    CollectionTitles, CommandRequest, CommentInput, ForgetRecentSearchesQuery, ForgetRequest, InterfaceChange,
-    LibraryInput, MatchChoice, QueueAdd, QueuePlace, ScanMode, ScanRequest, SubscribeInput,
+    CollectionTitles, CommandRequest, CommentInput, DefaultModuleChannel, ForgetRecentSearchesQuery, ForgetRequest,
+    InterfaceChange, IntroRequest, LibraryInput, MatchChoice, ModuleChannelChoice, QueueAdd, QueuePlace, ScanMode,
+    ScanRequest, SubscribeInput,
 };
 use witty_client_api::{Invalid, Validate};
 use witty_screens as ws;
@@ -17,13 +18,13 @@ use wms_api::{
     Operation, Problem,
     server::{
         ActivityApi, BrowseApi, CollectionsApi, CommentsApi, CreatorsApi, ItemsApi, LibrariesApi, MeApi, MetaApi,
-        QueueApi,
+        QueueApi, StoreApi,
     },
 };
 use wms_core::Viewer;
 
 use super::{number, problem};
-use crate::{App, Caller};
+use crate::{App, Caller, channel_rows};
 
 /// A command's words, with what a form sent.
 struct Said<'a> {
@@ -128,7 +129,7 @@ fn typed<T: DeserializeOwned>(value: Value, at: &str) -> Result<T, Problem> {
 }
 
 /// The commands that do what an operation of the API does.
-const SAME_AS: [(&str, &str); 26] = [
+const SAME_AS: [(&str, &str); 29] = [
     ("watched.set", "setWatched"),
     ("watched.clear", "clearWatched"),
     ("watchLater.add", "addToWatchLater"),
@@ -155,6 +156,9 @@ const SAME_AS: [(&str, &str); 26] = [
     ("search.forgetRecent", "forgetRecentSearches"),
     ("history.clear", "clearWatchHistory"),
     ("interface.save", "changeMyInterface"),
+    (channel_rows::FOR_ALL, "setDefaultModuleChannel"),
+    (channel_rows::FOR_ONE, "setModuleChannel"),
+    ("intros.find", "detectIntros"),
 ];
 
 /// The catalogue's commands that an app carries out by itself.
@@ -247,6 +251,10 @@ impl App {
                 self.start_scan(me, said.item.to_owned(), ScanRequest { mode: Some(mode) }).await?;
                 Ok(done("The scan has started"))
             }
+            "intros.find" => {
+                self.detect_intros(me, said.title()?, IntroRequest { season: None }).await?;
+                Ok(done("Listening for intros and credits"))
+            }
             "library.forgetMetadata" => {
                 self.forget_library_metadata(me, said.item.to_owned(), forget_all()).await?;
                 Ok(done("The downloaded details are removed, and the library is scanned again"))
@@ -311,6 +319,23 @@ impl App {
                 let change: InterfaceChange = checked(typed(values, "/values")?)?;
                 self.change_my_interface(me, change).await?;
                 Ok(done("Saved"))
+            }
+            channel_rows::FOR_ALL => {
+                let default = typed(said.text("channel").into(), "/default")?;
+                let now = self.set_default_module_channel(me, DefaultModuleChannel { default }).await?.into_value();
+                Ok(done(&channel_rows::outcome(now.task.map(|t| t.title).as_deref(), None)))
+            }
+            channel_rows::FOR_ONE => {
+                // Without a channel the module follows the one for all modules.
+                let channel = match said.text("channel") {
+                    none if none.is_empty() => None,
+                    named => Some(typed(named.into(), "/channel")?),
+                };
+                let module = said.item.to_owned();
+                let now = self.set_module_channel(me, module, ModuleChannelChoice { channel }).await?.into_value();
+                let one = now.channels.modules.into_iter().find(|m| m.id == said.item);
+                let why = one.and_then(|m| m.waiting).map(|w| w.words);
+                Ok(done(&channel_rows::outcome(now.task.map(|t| t.title).as_deref(), why.as_deref())))
             }
             "history.clear" => {
                 self.clear_watch_history(me).await?;
@@ -387,7 +412,9 @@ mod tests {
             assert!(operation_of(command).is_some(), "{command}: the API has no {id}");
         }
         assert_eq!(operation_of("comment.add").unwrap().auth, wms_api::Auth::Adult);
-        assert_eq!(operation_of("library.create").unwrap().auth, wms_api::Auth::Admin);
+        for command in ["library.create", channel_rows::FOR_ALL, channel_rows::FOR_ONE] {
+            assert_eq!(operation_of(command).unwrap().auth, wms_api::Auth::Admin, "{command}");
+        }
     }
 
     #[test]

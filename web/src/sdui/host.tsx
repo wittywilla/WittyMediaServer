@@ -47,8 +47,19 @@ export type Slots = {
   albumCanvas?: ComponentType<{ trackIds: number[] }>
   /** A live stream of this server's in a guide's preview box (TimeGrid); without it, or where it can't play, the picture stays. */
   livePreview?: ComponentType<{ url: string; muted: boolean; title: string }>
+  /** What the app can do with songs beside playing them, as a hook: hearts, stations, another device. */
+  useSongs?: (of: { music: boolean; library: string }) => SongTools
   /** A page's title where it is shown among the app's settings. */
   pageHead?: ComponentType<{ title: string }>
+}
+/** `liked` is null until it is known, or where songs have no hearts here. */
+export type SongTools = {
+  liked: ReadonlySet<string> | null
+  like: (ids: string[], on: boolean) => void
+  shuffle: (ids: string[]) => void
+  station: (id: string) => void
+  /** Only where this profile may play on other devices. */
+  playOn?: (id: string, title: string) => void
 }
 let slots: Slots = {}
 export function setSlots(s: Slots) { slots = s }

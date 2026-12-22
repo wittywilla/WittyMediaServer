@@ -12,6 +12,7 @@ use wms_core as core;
 pub(crate) use canvas::{Canvases, find_canvas};
 pub(crate) use me::{chosen, interface};
 pub(crate) use metafolder::Meta;
+pub(crate) use signed::Signed;
 
 mod about;
 mod accounts;
@@ -21,6 +22,7 @@ pub(crate) mod after_update;
 mod agents;
 mod album_extras;
 pub(crate) mod backup;
+mod bookmarks;
 mod browse;
 mod canvas;
 mod checks;
@@ -45,6 +47,7 @@ pub(crate) use karaoke::Karaoke;
 pub use karaoke::KaraokeSetup;
 mod libraries;
 mod logos;
+mod look_pages;
 mod looks;
 mod lyrics;
 mod markers;
@@ -52,7 +55,9 @@ mod me;
 mod me_extra;
 mod meta;
 mod metafolder;
+mod module_export;
 pub(crate) mod module_pages;
+mod module_steps;
 mod modules;
 mod music;
 mod music_browse;
@@ -63,6 +68,7 @@ mod p2p;
 mod people;
 mod playback;
 mod player_settings;
+mod playing_extra;
 mod providers;
 mod queue;
 mod ranged;
@@ -74,19 +80,26 @@ mod reset;
 mod saved_views;
 mod scan;
 mod screens;
+pub(crate) mod security;
 mod server;
 mod settings;
 mod setup;
 mod share;
 mod shows;
+mod signed;
 mod stations;
 mod store;
+pub(crate) use store::TASK as MODULE_TASK;
 mod stream;
 mod syncplay;
 pub use playback::StartedDisc;
 mod tasks;
+mod title_media;
+mod title_tools;
 mod transcode_manager;
 mod update;
+mod update_channel;
+mod upkeep_extra;
 mod uploads;
 mod views;
 mod wittyinfo;
@@ -110,11 +123,23 @@ pub(crate) fn problem(error: core::Error) -> Problem {
         core::Error::WrongPin => Problem::new(StatusCode::FORBIDDEN, "wrong_pin", "That isn't the parents' PIN")
             .detail(words)
             .field("/parentsPin"),
+        core::Error::WrongPairingPin { left } => {
+            Problem::new(StatusCode::FORBIDDEN, "pairing_pin", "That isn't the device's PIN")
+                .detail(words)
+                .field("/pin")
+                .tries_left(left.into())
+        }
         core::Error::CodeNeeded => Problem::new(StatusCode::UNAUTHORIZED, "code_needed", "A two-factor code is needed")
             .detail(words)
             .field("/code"),
         core::Error::CodeWrong => {
             Problem::new(StatusCode::FORBIDDEN, "code_wrong", "That code isn't right").detail(words).field("/code")
+        }
+        core::Error::TwoFactorSetup => {
+            Problem::new(StatusCode::FORBIDDEN, "two_factor_setup", "Two-factor sign-in has to be set up").detail(words)
+        }
+        core::Error::TwoFactorAway => {
+            Problem::new(StatusCode::FORBIDDEN, "two_factor_away", "Only at home").detail(words)
         }
         core::Error::ConfirmNeeded => {
             Problem::new(StatusCode::FORBIDDEN, "confirm_needed", "Your password is needed again").detail(words)
@@ -126,6 +151,7 @@ pub(crate) fn problem(error: core::Error) -> Problem {
             Problem::new(StatusCode::TOO_MANY_REQUESTS, "too_many_tries", "Too many tries")
                 .detail(words)
                 .retry_after(wait)
+                .retry_at(Timestamp::now().checked_add(wait).unwrap_or(Timestamp::MAX).to_string())
         }
         core::Error::Busy => Problem::new(StatusCode::TOO_MANY_REQUESTS, "busy", "Too many at once")
             .detail(words)

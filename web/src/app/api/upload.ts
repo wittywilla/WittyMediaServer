@@ -4,7 +4,7 @@
 // POST /api/v2/uploads?action=<screen>/<name>, answered with an ID that belongs to that action and person, is used once
 // and lasts an hour. XMLHttpRequest, not fetch: only it says how much has been sent.
 
-import { BASE, Failed } from './http.ts'
+import { BASE, Failed, noteRefusal } from './http.ts'
 
 export const uploadPath = (screen: string, name: string) => `${BASE}/uploads?action=${encodeURIComponent(screen)}/${encodeURIComponent(name)}`
 
@@ -19,7 +19,7 @@ export function sendUpload(screen: string, name: string, file: Blob, told: { pro
       let said: { id?: unknown; code?: string; title?: string; detail?: string; fix?: string } = {}
       try { said = JSON.parse(x.responseText) || {} } catch { /* a proxy's own page */ }
       if (x.status >= 200 && x.status < 300 && typeof said.id === 'string' && said.id) done(said.id)
-      else fail(new Failed(said.code ?? 'unknown', x.status, said.detail ?? said.title ?? '', { fix: said.fix }))
+      else noteRefusal(x.status, said.code), fail(new Failed(said.code ?? 'unknown', x.status, said.detail ?? said.title ?? '', { fix: said.fix }))
     }
     x.onerror = () => fail(new Failed('unreachable', 0, ''))
     x.onabort = () => fail(new DOMException('', 'AbortError'))

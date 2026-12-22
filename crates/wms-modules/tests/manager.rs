@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tempfile::{NamedTempFile, TempDir};
 use witty_hostkit::catalog;
+use witty_manifest::release::Release;
 use wms_modules::{
     Actor, AfterUpdate, Channel, Due, Error, Modules, NewStore, OFFICIAL, Refusal, Risk, Setup, Situation, StepState,
     Store, WaitReason, Wanted,
@@ -183,11 +184,17 @@ impl Shop {
             let name = format!("{}-{}.wmod", m.id, m.version);
             m.pack(&self.path(&name), &self.maker);
             let bytes = std::fs::read(self.path(&name)).unwrap();
-            modules.entry(m.id).or_default().push(json!({"version": m.version, "api": "7", "server": m.server,
+            let release: Release = m.version.parse().unwrap();
+            let mut version = json!({"version": m.version, "channel": release.channel(), "api": "7", "server": m.server,
                 "status": m.status, "statusNote": "No sound yet.", "capabilities": m.asks,
                 "published": "2026-12-01T10:00:00Z", "changelog": format!("What's new in {}", m.version),
                 "packages": [{"platform": wms_modules::platform(), "url": format!("{}/{name}", self.base),
-                    "size": bytes.len(), "sha256": hex(&bytes)}]}));
+                    "size": bytes.len(), "sha256": hex(&bytes)}]});
+            // The release a build named by its date leads to, as its manifest says it.
+            if let Some(line) = m.more.get("line") {
+                version["line"] = line.clone();
+            }
+            modules.entry(m.id).or_default().push(version);
         }
         let modules: Vec<_> = modules
             .into_iter()
@@ -1077,6 +1084,100 @@ async fn modules_follow_the_default_channel_or_their_own() {
     assert_eq!(s.install(wanted).await.unwrap().version, "1.0.0");
     let two = s.m.channels().await.unwrap().modules.into_iter().find(|m| m.id == "two").unwrap();
     assert_eq!((two.channel, two.waiting), (Some(Channel::Stable), None));
+    s.m.stop().await;
+}
+
+/// A build of work in progress, which leads to 1.3.
+fn dated(id: &'static str, version: &'static str) -> Made {
+    made(id, version).with(json!({"line": "1.3"}))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_catalogue_with_builds_named_by_their_date_is_read() {
+    let offer = [
+        made("one", "1.2.0-alpha"),
+        dated("one", "2026.12.22-testing.2"),
+        dated("one", "2026.12.22-testing.1"),
+        dated("one", "2026.12.23-nightly.1"),
+        made("two", "1.0.0"),
+    ];
+    let s = Server::with(&offer).await;
+    let all = s.m.offers().await.unwrap();
+    assert_eq!(all.len(), 2, "the other module is offered too");
+    let one: Vec<_> = all[0].versions.iter().map(|v| (v.shown.as_str(), v.channel, v.warnings.len())).collect();
+    let expected = [
+        ("1.2.0-alpha", Channel::Alpha, 0),
+        ("Testing 2026.12.22.2", Channel::Testing, 0),
+        ("Testing 2026.12.22.1", Channel::Testing, 0),
+        ("Nightly 2026.12.23.1", Channel::Nightly, 0),
+    ];
+    assert_eq!(one, expected);
+
+    // A server on alpha gets the numbered one, and each of the others once its channel is chosen.
+    s.install_on("one").await;
+    assert_eq!(s.version("one").await, "1.2.0-alpha");
+    for (channel, version) in [(Channel::Testing, "2026.12.22-testing.2"), (Channel::Nightly, "2026.12.23-nightly.1")] {
+        let due = s.m.set_channel("one", Some(channel), &by()).await.unwrap();
+        assert_eq!(due.iter().map(|d| d.to.as_str()).collect::<Vec<_>>(), [version]);
+        s.m.move_due(&by(), &|_, _| {}).await.unwrap();
+        assert_eq!(s.version("one").await, version);
+    }
+    s.m.stop().await;
+
+    // A server that is named by its date itself runs what is made for its release line.
+    let m = open(&s.db, s.data.path(), "2026.12.22-testing.1").await;
+    assert!(m.get("one").await.unwrap().state.is_some() && !m.managed().await.unwrap()[0].1.needs_update);
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn modules_go_along_with_the_servers_own_channel_until_someone_chooses() {
+    let offer: Vec<Made> = ["one", "two"]
+        .iter()
+        .flat_map(|id| [made(id, "1.2.0-alpha"), made(id, "1.0.0"), dated(id, "2026.12.22-testing.1")])
+        .collect();
+    let s = Server::with(&offer).await;
+    s.install_on("one").await;
+    s.install_on("two").await;
+    AfterUpdate::look(s.m.clone()).await.unwrap();
+    s.m.set_channel("two", Some(Channel::Alpha), &by()).await.unwrap();
+    s.m.stop().await;
+
+    let m = open(&s.db, s.data.path(), "2026.12.22-testing.1").await;
+    let version = async |m: &Modules, id: &str| m.get(id).await.unwrap().version;
+    AfterUpdate::look(m.clone()).await.unwrap();
+    assert_eq!(m.channels().await.unwrap().default, Channel::Testing);
+    m.move_asked().await.unwrap();
+    assert_eq!(version(&m, "one").await, "1.2.0-alpha", "nobody asked for a download");
+    m.look_once().await.unwrap();
+    assert_eq!(version(&m, "one").await, "2026.12.22-testing.1");
+    assert_eq!(version(&m, "two").await, "1.2.0-alpha", "it has a channel of its own");
+    // Once a default is chosen, the server's own channel is the server's alone.
+    m.set_default_channel(Channel::Testing, &by()).await.unwrap();
+    m.stop().await;
+
+    let m = open(&s.db, s.data.path(), SERVER).await;
+    AfterUpdate::look(m.clone()).await.unwrap();
+    m.look_once().await.unwrap();
+    assert_eq!(m.channels().await.unwrap().default, Channel::Testing);
+    assert_eq!(version(&m, "one").await, "2026.12.22-testing.1");
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_channel_that_was_asked_for_is_tried_again_while_looking_is_off() {
+    let s = Server::with(&[made("one", "1.2.0-alpha")]).await;
+    s.install_on("one").await;
+    assert!(s.m.set_channel("one", Some(Channel::Nightly), &by()).await.unwrap().is_empty());
+    let one = s.m.channels().await.unwrap().modules.remove(0);
+    assert_eq!(one.waiting.unwrap().1.why, WaitReason::NothingPublished);
+    s.shop.offer(&[made("one", "1.3.0-alpha"), dated("one", "2026.12.23-nightly.1")]);
+    s.m.move_asked().await.unwrap();
+    assert_eq!(s.version("one").await, "2026.12.23-nightly.1");
+    // It's there, so nothing is asked for any more.
+    s.shop.offer(&[dated("one", "2026.12.24-nightly.1")]);
+    s.m.move_asked().await.unwrap();
+    assert_eq!(s.version("one").await, "2026.12.23-nightly.1");
     s.m.stop().await;
 }
 

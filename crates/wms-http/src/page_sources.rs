@@ -17,7 +17,7 @@ use wms_screens::{Ask, BoxFuture, Source};
 use crate::{play, scan::Scan};
 
 /// How soon a page that shows work going on asks again.
-const AGAIN_SEC: i64 = 5;
+pub(crate) const AGAIN_SEC: i64 = 5;
 
 /// The source types answered here.
 const TYPES: &[&str] = &[
@@ -49,6 +49,9 @@ pub(crate) struct ServerSources {
     pub(crate) canvases: Arc<crate::api::Canvases>,
     pub(crate) updater: Arc<OnceLock<wms_update::Updater>>,
     pub(crate) started: Instant,
+    /// The modules, once there are any, and who watches their streams.
+    pub(crate) modules: Arc<OnceLock<wms_modules::Modules>>,
+    pub(crate) module_watching: Arc<crate::module_watching::ModuleWatching>,
 }
 
 type Rows = Result<(Vec<ws::Item>, bool), ws::SourceError>;
@@ -80,12 +83,17 @@ impl Source for ServerSources {
     }
 }
 
-fn failed(error: impl std::fmt::Display) -> ws::SourceError {
+pub(crate) fn failed(error: impl std::fmt::Display) -> ws::SourceError {
     tracing::warn!(%error, "a page's data source failed");
     ws::SourceError::Failed("The server couldn't answer this just now.".into())
 }
 
-fn row(id: impl Into<String>, title: impl Into<String>, subtitle: impl Into<String>, icon: &str) -> ws::Item {
+pub(crate) fn row(
+    id: impl Into<String>,
+    title: impl Into<String>,
+    subtitle: impl Into<String>,
+    icon: &str,
+) -> ws::Item {
     ws::Item {
         id: id.into(),
         kind: "view".into(),
@@ -123,7 +131,7 @@ fn select(name: &str, options: impl IntoIterator<Item = (String, String)>) -> ws
 }
 
 /// The parts that say something, one after another.
-fn joined(parts: impl IntoIterator<Item = String>) -> String {
+pub(crate) fn joined(parts: impl IntoIterator<Item = String>) -> String {
     parts.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" \u{b7} ")
 }
 
@@ -374,7 +382,10 @@ impl ServerSources {
         Ok((
             vec![
                 fact("libraries", "Libraries", libraries.to_string()),
-                fact("playing", "Playing now", self.playbacks.playing().to_string()),
+                fact("playing", "Playing now", {
+                    let modules = self.modules.get().map_or(0, |m| self.module_watching.count(m));
+                    (self.playbacks.playing() + modules).to_string()
+                }),
                 fact("uptime", "Up for", up),
             ],
             false,

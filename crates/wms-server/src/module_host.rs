@@ -196,6 +196,17 @@ impl Server for ForModules {
         })
     }
 
+    fn time_left(&self, person: i64) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let (account, limits) = self.core.account_for_server(person).await.map_err(problem)?;
+            match self.core.may_play_for(account.id, &limits).await {
+                Ok(()) => Ok(()),
+                Err(wms_core::Error::ScreenTime(v)) => Err(refused("WM4012", "Screen time is used up", v.message())),
+                Err(e) => Err(problem(e)),
+            }
+        })
+    }
+
     fn library_folders(&self) -> Answer<'_, Vec<String>> {
         Box::pin(async move {
             let all = self.core.libraries_for_server().await.map_err(problem)?;
@@ -318,6 +329,8 @@ pub fn listen(core: &Core, modules: &Modules) {
     let m = modules.clone();
     core.listen(move |h| match h {
         Happened::AccountChanged(id) => m.person_changed(*id),
+        // Told to modules once the SDK this server is built with knows the event.
+        Happened::LimitsChanged(_) => {}
         Happened::AccountDeleted(id) => m.publish("user.deleted", serde_json::json!({ "user": id.to_string() })),
         Happened::SessionEnded(session) => {
             let (m, session) = (m.clone(), *session);
@@ -327,6 +340,7 @@ pub fn listen(core: &Core, modules: &Modules) {
             m.publish("library.removed", serde_json::json!({ "library": id.to_string(), "kind": kind.word() }));
         }
         Happened::Playing(n) => m.publish("activity.changed", serde_json::json!({ "playing": n })),
+        Happened::LowPower(on) => m.set_low_power(*on),
     });
 }
 

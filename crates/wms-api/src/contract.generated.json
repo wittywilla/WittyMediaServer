@@ -1205,6 +1205,86 @@
         }
       }
     },
+    "/accounts/{accountId}/module-switches": {
+      "get": {
+        "operationId": "getModuleSwitches",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "The parental switches the installed modules bring, as they are for an account you look after.",
+        "description": "404 for any other account, your own included, and 409 for an administrator's. A switch nobody has touched is on. Limits say nothing of these switches, and setLimits leaves them as they are.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The switches.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleSwitches"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setModuleSwitches",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Turn modules' parental switches off or on for an account you look after.",
+        "description": "Only the switches named change: every other one stays, also of a module that isn't installed. Name each one that was shown, changed or not, and it isn't new any more. One named twice is off when either says so.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModuleSwitchesChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The switches as they are now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleSwitches"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/accounts/{accountId}/screen-time": {
       "get": {
         "operationId": "getScreenTime",
@@ -1765,7 +1845,7 @@
           "accounts"
         ],
         "summary": "Approve the device, which signs it in, or refuse it.",
-        "description": "Signing a device in to an administrator's account takes a confirmed session (confirm_needed, then confirmMe).",
+        "description": "Signing a device in to an administrator's account takes a confirmed session (confirm_needed, then confirmMe). A wrong PIN answers 403 pairing_pin with triesLeft. After five, approving that device answers 429 too_many_tries with retryAt, whatever the PIN is; refusing it still works.",
         "x-witty-auth": "adult",
         "parameters": [
           {
@@ -2359,6 +2439,109 @@
         "responses": {
           "204": {
             "description": "Forgotten."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/streams/outside/{ticket}": {
+      "get": {
+        "operationId": "getOutsideStream",
+        "tags": [
+          "addresses"
+        ],
+        "summary": "A stream from outside, by the signed address a play action was given.",
+        "description": "The server makes these addresses itself, in place of the outside address a page's or command's play action names; there is no way to ask for one. Each is for one sign-in and one address, works for six hours (longer when the page is shown again), and fetches from public addresses only. Range requests are passed on. The addresses inside an HLS playlist are signed the same way.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "ticket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stream.",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/book-file": {
+      "post": {
+        "operationId": "signBookFile",
+        "tags": [
+          "addresses"
+        ],
+        "summary": "A signed address of a book's or comic's file, for a reader that draws the file itself.",
+        "description": "Good for an hour, for this sign-in. The profile's limits are looked at again at every use.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedAddress"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/book-files/{ticket}": {
+      "get": {
+        "operationId": "getBookFile",
+        "tags": [
+          "addresses"
+        ],
+        "summary": "A book's file, by its signed address. Range requests are answered.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "ticket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/octet-stream": {}
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -3066,6 +3249,165 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/bookmarks": {
+      "get": {
+        "operationId": "listBookmarks",
+        "tags": [
+          "bookmarks"
+        ],
+        "summary": "This profile's bookmarks in a book or comic, in the order of their places.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bookmarks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookmarkList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addBookmark",
+        "tags": [
+          "bookmarks"
+        ],
+        "summary": "Mark a place. Tells this profile's other devices as saving progress does.",
+        "description": "At most 500 in one book (409 after that).",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookmarkInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The bookmark.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bookmark"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/bookmarks/{bookmarkId}": {
+      "put": {
+        "operationId": "renameBookmark",
+        "tags": [
+          "bookmarks"
+        ],
+        "summary": "Rename a bookmark.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bookmarkId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookmarkName"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Renamed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteBookmark",
+        "tags": [
+          "bookmarks"
+        ],
+        "summary": "Delete a bookmark.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bookmarkId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -5265,6 +5607,14 @@
             }
           },
           {
+            "name": "request",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only what was said while this request was handled: the X-Request-Id of its answer. Looks in the files too."
+          },
+          {
             "name": "kind",
             "in": "query",
             "schema": {
@@ -7083,6 +7433,89 @@
         }
       }
     },
+    "/items/{itemId}/disc-titles": {
+      "get": {
+        "operationId": "getDiscTitles",
+        "tags": [
+          "items"
+        ],
+        "summary": "Where this account got to in each title of a disc that holds several episodes.",
+        "description": "Empty before any of them is played. 400 for a title no module plays.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The episodes, in viewing order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscTitles"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/disc-titles/{title}": {
+      "put": {
+        "operationId": "saveDiscTitle",
+        "tags": [
+          "items"
+        ],
+        "summary": "Keep where this account got to in one title of a disc. Send it as saveProgress is sent.",
+        "description": "The disc is marked watched once every title named in episodes has been seen.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "title",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscTitleInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Kept."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items/{itemId}/stream": {
       "get": {
         "operationId": "streamItemAudio",
@@ -7510,7 +7943,7 @@
         "tags": [
           "items"
         ],
-        "summary": "The file of a film, an episode, a video, a book or a comic itself. Range requests are answered.",
+        "summary": "The file of a film, an episode, a video, a photo, a book or a comic itself. Range requests are answered.",
         "description": "Its type goes by what the title is and the file's name, never by what its bytes look like. A video counts against the account's screen time.",
         "x-witty-auth": "user",
         "x-witty-raw": true,
@@ -12816,7 +13249,7 @@
           "me-extra"
         ],
         "summary": "Get new recovery codes. The old ones stop working, and two-factor sign-in stays on.",
-        "description": "Takes this account's password, or a code from its authenticator app or an unused recovery code: one of the two, not both. Wrong tries are counted as wrong sign-ins are (429, with Retry-After). 409 when two-factor sign-in is off.",
+        "description": "Takes both this account's password and a code, from its authenticator app or an unused recovery code: the proof that turning two-factor sign-in off takes. 400 invalid when either is missing. Wrong tries are counted as wrong sign-ins are (429, with Retry-After). 409 when two-factor sign-in is off.",
         "x-witty-auth": "adult",
         "requestBody": {
           "required": true,
@@ -14551,6 +14984,93 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MatchQueue"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/module-exports/{moduleId}": {
+      "get": {
+        "operationId": "exportModuleData",
+        "tags": [
+          "module-export"
+        ],
+        "summary": "Everything a module keeps, as the ZIP the module makes of it.",
+        "description": "For modules whose manifest says data.export. Answers the ZIP as an attachment, never kept by a cache. 404 when the module is off or doesn't give its data as a file; 503 when it doesn't answer.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The ZIP.",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/setup/module-steps/{moduleId}/{stepId}/run": {
+      "post": {
+        "operationId": "runModuleStep",
+        "tags": [
+          "module-steps"
+        ],
+        "summary": "Run a module's setup step. 404 for a step no installed module declares; 409 while the module is off.",
+        "description": "For a step that opens a page or a view, the answer says where to go. One that calls an operation of the module's is called here, and the answer is what the module said. Running a step doesn't record it as done: setModuleStep does, or the module's own page.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "stepId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What to do next.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleStepRan"
                 }
               }
             }
@@ -17709,6 +18229,174 @@
         }
       }
     },
+    "/queue/collection": {
+      "post": {
+        "operationId": "queueCollection",
+        "tags": [
+          "playingExtra"
+        ],
+        "summary": "Play a collection (a playlist), or put it in the queue.",
+        "description": "The titles in it that this account may see, in its order; a show, season, artist or album in it stands for what it holds. 404 for a collection this profile may not see. The version works as for startQueue: an older one is refused with 412 and the queue as it is now in current, and none is 428. More than 1000 entries is 413 queue_full.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "The version this is based on."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueueCollection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The queue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/photo": {
+      "get": {
+        "operationId": "getPhotoDetails",
+        "tags": [
+          "playingExtra"
+        ],
+        "summary": "What the camera noted in a photo, when, with what and where, and its size.",
+        "description": "From the photo's own file; what it didn't say is left out. The place is personal data: it is only told here, to those who may see the photo, and never through a share link. 404 for a photo this account may not see, and for a title that isn't a photo.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/themes/{themeId}/made": {
+      "patch": {
+        "operationId": "changeTheme",
+        "tags": [
+          "playingExtra"
+        ],
+        "summary": "Change a theme that was added, in place.",
+        "description": "It keeps its ID, so everyone who chose it still has it, and the typefaces, scene and pictures its package brought. A profile's own theme is changed by that profile, while the server lets profiles bring themes; one for everyone by an administrator (403 for others). 404 for a theme this person can't see, 409 for a built-in one, 422 for a change that doesn't make a theme.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "themeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThemeChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The theme as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThemeSummary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/placements/everyone": {
+      "get": {
+        "operationId": "getEveryonePlacements",
+        "tags": [
+          "playingExtra"
+        ],
+        "summary": "What is saved for everyone about where a look's regions go.",
+        "description": "As savePlacements for everyone kept it, before anyone's own is laid over it: read it before saving, since saving replaces all of it. Empty when nothing was saved.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "look",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The placements for everyone in this look.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EveryonePlacements"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/metadata/test": {
       "post": {
         "operationId": "testMetadataKey",
@@ -20036,6 +20724,145 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/security/me": {
+      "get": {
+        "operationId": "getMySecurity",
+        "tags": [
+          "security"
+        ],
+        "summary": "What the server's rules about signing in ask of this account, where it is now.",
+        "description": "While setupNeeded is true everything else answers 403 two_factor_setup, except getMe, confirmMe, getTwoFactor, startTwoFactor, turnOnTwoFactor, keepInBrowser and signing this device out. An account that can't have two-factor sign-in gets 403 two_factor_away instead, at sign-in too.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "What is asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MySecurity"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/security/rules": {
+      "get": {
+        "operationId": "getTwoFactorRules",
+        "tags": [
+          "security"
+        ],
+        "summary": "Who has to use two-factor sign-in on this server.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The rules.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwoFactorRules"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "changeTwoFactorRules",
+        "tags": [
+          "security"
+        ],
+        "summary": "Change who has to use two-factor sign-in. Takes a confirmed session (confirm_needed, then confirmMe).",
+        "description": "They hold at once, for those who are signed in already too. Turning one on takes two-factor sign-in on your own account (409 without it). wittymediaserver reset-2fa-rule lifts both on the server's own computer.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorRulesChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The rules as they are now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwoFactorRules"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/security/findings": {
+      "get": {
+        "operationId": "listSecurityFindings",
+        "tags": [
+          "security"
+        ],
+        "summary": "What an administrator should do something about, beside the weak passwords getSecurity lists.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The findings. None is a good sign.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityFindingList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/security/lockouts/clear": {
+      "post": {
+        "operationId": "clearLockout",
+        "tags": [
+          "security"
+        ],
+        "summary": "Let one address or account try signing in again at once. clearRemoteLockouts does it for everyone.",
+        "description": "Give the address or the name as getSecurity lists it, and only one of them. Its own answer is 404 when it isn't waiting any more. It isn't in the address, as those end up in logs.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LockoutChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "It may try again."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -23294,6 +24121,275 @@
         }
       }
     },
+    "/items/{itemId}/image": {
+      "get": {
+        "operationId": "getItemImage",
+        "tags": [
+          "titlemedia"
+        ],
+        "summary": "A photo, or a frame of a video, no wider than asked.",
+        "description": "Photos and videos only (404 otherwise). Without w a photo is at most 2560 wide. A picture narrower than that, and a drawing (cleaned of scripts), is sent as it is.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "required": false,
+            "description": "The widest it may be, in real pixels. Clamped to 16..3840.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/jpeg": {},
+              "image/png": {},
+              "image/webp": {},
+              "image/gif": {},
+              "image/svg+xml": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/original": {
+      "get": {
+        "operationId": "getItemOriginal",
+        "tags": [
+          "titlemedia"
+        ],
+        "summary": "The untouched file of a photo or a video, to keep. Range requests are answered.",
+        "description": "Takes the downloads feature (403 without it). Away from home, a file above the limits set for watching there is refused (403). A video counts against the account's screen time.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, or the part asked for (206) when the request has a Range.",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/credits": {
+      "get": {
+        "operationId": "getTitleCredits",
+        "tags": [
+          "titleTools"
+        ],
+        "summary": "The cast and crew of a title, in order.",
+        "description": "The cast with its guests first, then the crew. 404 for a title this account may not see.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The credits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleCredits"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setTitleCredits",
+        "tags": [
+          "titleTools"
+        ],
+        "summary": "Write the whole cast and crew of a title by hand, in this order.",
+        "description": "What isn't in the list is taken away, and an empty list is a cast of nobody. From then on no scan, NFO file or service changes it, as with a locked field, until resetTitleCredits (or unlocking every field in the title editor). For films, videos, shows and episodes. undoMetaBatch takes the change back. Saved beside the media too, where the settings and the library allow it.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 1048576,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TitleCreditsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleCreditsSaved"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "resetTitleCredits",
+        "tags": [
+          "titleTools"
+        ],
+        "summary": "Give a title's cast and crew back to its sources.",
+        "description": "What they said before it was edited comes back. When there is none, or the title was matched to something else since, the list is empty until the next scan looks it up. 409 when it wasn't edited by hand. undoMetaBatch takes this back.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The credits as they are now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleCreditsSaved"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/shares": {
+      "get": {
+        "operationId": "listTitleShares",
+        "tags": [
+          "titleTools"
+        ],
+        "summary": "The share links that hold a title, newest first.",
+        "description": "This account's own links; for an administrator everyone's. A set of photos the title is in counts. Links past their end date are removed. Secrets are never listed. endShare ends one. 404 for a title this account may not see.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The links.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/my-reactions": {
+      "get": {
+        "operationId": "listMyReactions",
+        "tags": [
+          "titleTools"
+        ],
+        "summary": "Which of these titles this account liked or disliked.",
+        "description": "For many titles at once; getItem says it for one. A title with neither is left out, and so is one this account may not see.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 20000
+            },
+            "description": "Up to 1000 title ids separated by commas, such as those of a queue."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The titles with a like or a dislike.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleReactions"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/libtranscode/manager": {
       "get": {
         "operationId": "getTranscodeManager",
@@ -23416,6 +24512,41 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TranscodeManagerSent"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/update/channel": {
+      "put": {
+        "operationId": "setUpdateChannel",
+        "tags": [
+          "update-channel"
+        ],
+        "summary": "Choose the channel the server's own updates come from, or without one the running version's own. Nothing is installed; the next check looks there. 409 while an update is being installed.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateChannelChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The status, on that channel. What an earlier check found on another one is gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
                 }
               }
             }
@@ -23550,6 +24681,32 @@
           }
         }
       }
+    },
+    "/settings-file": {
+      "get": {
+        "operationId": "getSettingsFile",
+        "tags": [
+          "upkeep-extra"
+        ],
+        "summary": "Where the server's settings file is, and what is wrong in it.",
+        "description": "The file is read again for each answer, so a mistake shows as soon as it is saved. The server doesn't start with a file that has mistakes, so these are what the next start would stop at.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsFile"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -23616,6 +24773,17 @@
           },
           "current": {
             "$ref": "#/components/schemas/Queue"
+          },
+          "triesLeft": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "With pairing_pin: how many more wrong PINs there are before approving the device has to wait."
+          },
+          "retryAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "With too_many_tries: when to try again. Retry-After says the same in seconds."
           }
         }
       },
@@ -24966,9 +26134,10 @@
       },
       "Lockout": {
         "type": "object",
-        "description": "Someone who has to wait before signing in again: an address, or a name from every address.",
+        "description": "Someone who has to wait before signing in again: an address, or an account from every address. With neither, it is a name that is no account's, which is never shown: people type passwords there.",
         "required": [
           "tries",
+          "since",
           "until"
         ],
         "properties": {
@@ -24983,6 +26152,11 @@
             "type": "integer",
             "format": "int32",
             "description": "How many wrong tries."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it first had to wait."
           },
           "until": {
             "type": "string",
@@ -25076,6 +26250,11 @@
             "type": "string",
             "description": "Show it beside the code, when it's there. It changes every 30 seconds: claimPairing gives the one for now."
           },
+          "pinExpiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the PIN changes next. There when pin is."
+          },
           "expiresAt": {
             "type": "string",
             "format": "date-time"
@@ -25110,6 +26289,11 @@
           "pin": {
             "type": "string",
             "description": "The PIN to show now, while nobody has answered and the settings ask for one."
+          },
+          "pinExpiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the PIN changes next. There when pin is."
           },
           "signedIn": {
             "$ref": "#/components/schemas/SignedIn"
@@ -25473,6 +26657,119 @@
           "keptOnDevice": {
             "type": "boolean",
             "description": "Leaving the account on a device it's signed in on takes the parents' PIN, once one is set."
+          }
+        }
+      },
+      "ModuleSwitches": {
+        "type": "object",
+        "required": [
+          "modules",
+          "gone"
+        ],
+        "properties": {
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleSwitchGroup"
+            },
+            "description": "The installed modules that have switches, on or off."
+          },
+          "gone": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Switches that are off and that no installed module has. They stay off, for when it is installed again."
+          }
+        }
+      },
+      "ModuleSwitchGroup": {
+        "type": "object",
+        "required": [
+          "module",
+          "name",
+          "enabled",
+          "switches"
+        ],
+        "properties": {
+          "module": {
+            "type": "string",
+            "description": "The module's id."
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the module is on for this server."
+          },
+          "switches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleSwitch"
+            }
+          }
+        }
+      },
+      "ModuleSwitch": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "off",
+          "new"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The module's id, a dot and the switch's own id, such as example.live."
+          },
+          "label": {
+            "type": "string",
+            "description": "What it is called, in the module's words. Plain text."
+          },
+          "off": {
+            "type": "boolean",
+            "description": "Whether it is turned off for this account."
+          },
+          "new": {
+            "type": "boolean",
+            "description": "Nobody who looks after this account has decided on it yet. It is on until they do."
+          }
+        }
+      },
+      "ModuleSwitchesChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "switches"
+        ],
+        "properties": {
+          "switches": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "$ref": "#/components/schemas/ModuleSwitchChoice"
+            }
+          }
+        }
+      },
+      "ModuleSwitchChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "off"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 129
+          },
+          "off": {
+            "type": "boolean"
           }
         }
       },
@@ -27097,6 +28394,80 @@
           }
         }
       },
+      "Bookmark": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "positionMs",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The place, counted as saveProgress counts a book's: the reader's own number."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "BookmarkList": {
+        "type": "object",
+        "required": [
+          "bookmarks"
+        ],
+        "properties": {
+          "bookmarks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Bookmark"
+            }
+          }
+        }
+      },
+      "BookmarkInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "positionMs"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "BookmarkName": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
       "BrowseTitles": {
         "type": "string",
         "description": "video is a film or video that is not a disc; dvd, bluray and disc (any) are discs; show is a series.",
@@ -28459,6 +29830,21 @@
           }
         }
       },
+      "DataChosenBy": {
+        "type": "string",
+        "enum": [
+          "default",
+          "file",
+          "environment",
+          "command",
+          "moved",
+          "portable",
+          "install",
+          "container",
+          "service"
+        ],
+        "description": "What decided the data folder: nothing (the system's usual place), the settings file, an environment variable, the command line, a choice made in setup or Settings, a portable server's own folder, data found in the install folder, a container's volume, or the folder of the package's service."
+      },
       "DataLocation": {
         "type": "object",
         "required": [
@@ -28474,6 +29860,9 @@
           "path": {
             "type": "string",
             "description": "The data folder."
+          },
+          "chosenBy": {
+            "$ref": "#/components/schemas/DataChosenBy"
           },
           "movable": {
             "type": "boolean"
@@ -29349,6 +30738,16 @@
             "items": {
               "$ref": "#/components/schemas/SessionKind"
             }
+          },
+          "maxSize": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The most bytes of log files kept. The oldest go first."
+          },
+          "keepDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many days of log files are kept, today included."
           }
         }
       },
@@ -29427,6 +30826,20 @@
           },
           "trace": {
             "type": "boolean"
+          },
+          "maxSize": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 20971520,
+            "maximum": 1099511627776,
+            "description": "The most bytes of log files to keep. What is beyond it is deleted at once, oldest first."
+          },
+          "keepDays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 3650,
+            "description": "How many days of log files to keep, today included. Older ones are deleted at once."
           }
         }
       },
@@ -29487,6 +30900,10 @@
           },
           "module": {
             "type": "string"
+          },
+          "request": {
+            "type": "string",
+            "description": "The request that was being handled: the X-Request-Id of its answer. On what an app reports, the request that failed."
           },
           "audit": {
             "type": "boolean"
@@ -31867,6 +33284,96 @@
           }
         }
       },
+      "DiscTitle": {
+        "type": "object",
+        "required": [
+          "title",
+          "episode",
+          "positionMs",
+          "watched"
+        ],
+        "properties": {
+          "title": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its number on the disc."
+          },
+          "episode": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its place among the episodes, from 1."
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "runtimeMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "watched": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DiscTitles": {
+        "type": "object",
+        "required": [
+          "titles"
+        ],
+        "properties": {
+          "route": {
+            "type": "string",
+            "description": "The disc's own page in the app; add ttn= (and t=, seconds) to play one title."
+          },
+          "titles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscTitle"
+            }
+          }
+        }
+      },
+      "DiscTitleInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "positionMs",
+          "runtimeMs",
+          "episodes"
+        ],
+        "properties": {
+          "positionMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 172800000
+          },
+          "runtimeMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 172800000
+          },
+          "watched": {
+            "type": "boolean",
+            "description": "Set it to mark the title by hand."
+          },
+          "episodes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 99,
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 99999
+            },
+            "description": "The disc's episode-length titles, in viewing order."
+          }
+        }
+      },
       "Item": {
         "type": "object",
         "required": [
@@ -31896,6 +33403,9 @@
           "moduleKind": {
             "type": "string",
             "description": "That module's own word for what the title is, such as game or cd. kind stays one of the server's own words, so this is what tells a game from a video."
+          },
+          "libraryKind": {
+            "$ref": "#/components/schemas/LibraryKind"
           },
           "title": {
             "type": "string"
@@ -34613,9 +36123,9 @@
           "libraries": {
             "type": "array",
             "items": {
-              "type": "integer",
-              "format": "int64"
-            }
+              "type": "string"
+            },
+            "description": "Their ids. Left out, every library of films, shows, videos and music."
           },
           "subtitles": {
             "type": "boolean"
@@ -34644,8 +36154,7 @@
           "libraries": {
             "type": "array",
             "items": {
-              "type": "integer",
-              "format": "int64"
+              "type": "string"
             }
           },
           "format": {
@@ -36960,19 +38469,21 @@
       },
       "RecoveryCodesRequest": {
         "type": "object",
+        "description": "Both are needed. Without either, the answer is invalid, and names the one that is missing.",
         "additionalProperties": false,
         "properties": {
           "password": {
             "type": "string",
             "format": "password",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "Needed."
           },
           "code": {
             "type": "string",
             "minLength": 6,
             "maxLength": 32,
-            "description": "From the authenticator app, or an unused recovery code."
+            "description": "Needed too. From the authenticator app, or an unused recovery code."
           }
         }
       },
@@ -38822,6 +40333,19 @@
             "items": {
               "$ref": "#/components/schemas/QueueCount"
             }
+          }
+        }
+      },
+      "ModuleStepRan": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "The route of the app to open, such as /page/x or /views/module/view."
+          },
+          "answer": {
+            "type": "object",
+            "description": "What the module's operation answered, such as a command's answer with a message or a go action."
           }
         }
       },
@@ -42644,6 +44168,141 @@
           }
         }
       },
+      "QueueCollectionHow": {
+        "type": "string",
+        "enum": [
+          "replace",
+          "next",
+          "end"
+        ],
+        "description": "replace starts the queue over with it; next and end add it."
+      },
+      "QueueCollection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "collectionId",
+          "how"
+        ],
+        "properties": {
+          "collectionId": {
+            "type": "string"
+          },
+          "how": {
+            "$ref": "#/components/schemas/QueueCollectionHow"
+          },
+          "shuffle": {
+            "type": "boolean",
+            "description": "With replace: in a shuffled order."
+          },
+          "startItem": {
+            "type": "string",
+            "description": "With replace: the title of the collection that plays first. Left out, the first, or any of them when shuffled."
+          }
+        }
+      },
+      "PhotoPlace": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "description": "Degrees north; below zero is south."
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Degrees east; below zero is west."
+          }
+        }
+      },
+      "PhotoDetails": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sizeBytes"
+        ],
+        "properties": {
+          "takenAt": {
+            "type": "string",
+            "description": "By the camera's own clock: YYYY-MM-DDTHH:MM:SS, with +HH:MM behind it only when the camera noted that. Show it as it is, not moved to another time zone."
+          },
+          "cameraMake": {
+            "type": "string"
+          },
+          "cameraModel": {
+            "type": "string"
+          },
+          "lens": {
+            "type": "string"
+          },
+          "exposureTime": {
+            "type": "string",
+            "description": "In seconds, as photographers write it: 1/250 or 2.5."
+          },
+          "aperture": {
+            "type": "number",
+            "description": "The f-number."
+          },
+          "iso": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "focalLengthMm": {
+            "type": "number"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In pixels, as the photo is looked at (turned the way the camera says)."
+          },
+          "height": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The size of its file."
+          },
+          "place": {
+            "$ref": "#/components/schemas/PhotoPlace"
+          }
+        }
+      },
+      "ThemeChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "theme"
+        ],
+        "properties": {
+          "theme": {
+            "type": "object",
+            "description": "What to change, of WittyScreens' ThemeFile: name, description, scheme, seeds, overrides, radius, shape, type (display, body and mono families, and weights) and tvTheme. What is left out stays; in seeds, overrides, shape and type too. null takes a value out, so it is worked out again. Any other name is 422."
+          }
+        }
+      },
+      "EveryonePlacements": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "look",
+          "placements"
+        ],
+        "properties": {
+          "look": {
+            "type": "string"
+          },
+          "placements": {
+            "type": "object",
+            "description": "As in PlacementsChange."
+          }
+        }
+      },
       "MetadataAgentKind": {
         "type": "string",
         "description": "The kind of library an agent is asked for.",
@@ -42997,7 +44656,7 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0,
-            "description": "Which of items plays first. Left out, the first."
+            "description": "Which of items plays first. Left out, the first, or any title of them when shuffled."
           },
           "shuffle": {
             "type": "boolean",
@@ -45583,6 +47242,112 @@
           }
         }
       },
+      "MySecurity": {
+        "type": "object",
+        "required": [
+          "setupNeeded",
+          "twoFactorAsked"
+        ],
+        "properties": {
+          "setupNeeded": {
+            "type": "boolean",
+            "description": "This account has to set up two-factor sign-in before it can do anything else."
+          },
+          "twoFactorAsked": {
+            "type": "boolean",
+            "description": "A rule asks this account for two-factor sign-in where it is now, whether it has it on or not. Turning it off means setting it up again at once."
+          }
+        }
+      },
+      "TwoFactorRules": {
+        "type": "object",
+        "required": [
+          "admins",
+          "away"
+        ],
+        "properties": {
+          "admins": {
+            "type": "boolean",
+            "description": "Every administrator has to use it."
+          },
+          "away": {
+            "type": "boolean",
+            "description": "Everyone away from home has to use it. Kids and guests can't have it, so they can only use the server at home."
+          }
+        }
+      },
+      "TwoFactorRulesChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "What is left out stays as it is.",
+        "properties": {
+          "admins": {
+            "type": "boolean"
+          },
+          "away": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SecurityFindingKind": {
+        "type": "string",
+        "description": "noPassword: an account that isn't a child's has no password, so anyone at home can sign in to it. adminWithoutTwoFactor: an administrator signs in with a password only. openAway: the server can be reached from away while there are accounts of those two kinds. noParentsPin: there are kids' accounts and no parents' PIN.",
+        "enum": [
+          "noPassword",
+          "adminWithoutTwoFactor",
+          "openAway",
+          "noParentsPin"
+        ]
+      },
+      "SecurityFinding": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SecurityFindingKind"
+          },
+          "accountId": {
+            "type": "string",
+            "description": "For noPassword and adminWithoutTwoFactor."
+          },
+          "accountName": {
+            "type": "string",
+            "description": "The name it signs in with, for the same kinds."
+          }
+        }
+      },
+      "SecurityFindingList": {
+        "type": "object",
+        "required": [
+          "findings"
+        ],
+        "properties": {
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecurityFinding"
+            }
+          }
+        }
+      },
+      "LockoutChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 45
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        }
+      },
       "Health": {
         "type": "object",
         "required": [
@@ -46946,6 +48711,30 @@
           }
         }
       },
+      "ModuleStepAction": {
+        "type": "object",
+        "description": "What pressing the step does. runModuleStep does it; a page or view the app may also open itself.",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ModuleStepKind"
+          },
+          "to": {
+            "type": "string",
+            "description": "For a page or a view, the route of the app."
+          }
+        }
+      },
+      "ModuleStepKind": {
+        "type": "string",
+        "enum": [
+          "page",
+          "view",
+          "call"
+        ]
+      },
       "ModuleStep": {
         "type": "object",
         "required": [
@@ -46977,6 +48766,9 @@
             "type": "integer",
             "format": "int32",
             "description": "A step with a new version is waiting again."
+          },
+          "run": {
+            "$ref": "#/components/schemas/ModuleStepAction"
           },
           "state": {
             "$ref": "#/components/schemas/ModuleStepState"
@@ -49154,6 +50946,180 @@
           }
         }
       },
+      "TitleCreditRole": {
+        "type": "string",
+        "description": "cast and guest are in front of the camera, crew is behind it.",
+        "enum": [
+          "cast",
+          "guest",
+          "crew"
+        ]
+      },
+      "TitleCredit": {
+        "type": "object",
+        "required": [
+          "personId",
+          "name",
+          "hasPhoto",
+          "role"
+        ],
+        "properties": {
+          "personId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "hasPhoto": {
+            "type": "boolean",
+            "description": "Whether they have a picture: person-{personId} for getPicture."
+          },
+          "role": {
+            "$ref": "#/components/schemas/TitleCreditRole"
+          },
+          "character": {
+            "type": "string",
+            "description": "Cast and guests: who they played."
+          },
+          "department": {
+            "type": "string",
+            "description": "Crew: such as Directing."
+          },
+          "job": {
+            "type": "string",
+            "description": "Crew: such as Director."
+          }
+        }
+      },
+      "TitleCredits": {
+        "type": "object",
+        "required": [
+          "credits",
+          "edited"
+        ],
+        "properties": {
+          "credits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TitleCredit"
+            }
+          },
+          "edited": {
+            "type": "boolean",
+            "description": "Edited by hand, and kept from every refresh."
+          }
+        }
+      },
+      "TitleCreditInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "role"
+        ],
+        "properties": {
+          "personId": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "Who it is, as getTitleCredits gives it. Left out, the person is found by name, or made."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160,
+            "description": "Another name than the person's makes it the credit of whoever has that name. The person's other titles stay as they are."
+          },
+          "role": {
+            "$ref": "#/components/schemas/TitleCreditRole"
+          },
+          "character": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Cast and guests only."
+          },
+          "department": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Crew only. Left out, it goes by the job."
+          },
+          "job": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Crew only."
+          }
+        }
+      },
+      "TitleCreditsInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "credits"
+        ],
+        "properties": {
+          "credits": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "$ref": "#/components/schemas/TitleCreditInput"
+            },
+            "description": "In the order they are shown. The cast and the crew are ordered apart."
+          }
+        }
+      },
+      "TitleCreditsSaved": {
+        "type": "object",
+        "required": [
+          "credits",
+          "edited",
+          "batch"
+        ],
+        "properties": {
+          "credits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TitleCredit"
+            }
+          },
+          "edited": {
+            "type": "boolean"
+          },
+          "batch": {
+            "type": "string",
+            "description": "The change, for undoMetaBatch."
+          }
+        }
+      },
+      "TitleReaction": {
+        "type": "object",
+        "required": [
+          "itemId",
+          "value"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "value": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 liked, -1 disliked."
+          }
+        }
+      },
+      "TitleReactions": {
+        "type": "object",
+        "required": [
+          "reactions"
+        ],
+        "properties": {
+          "reactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TitleReaction"
+            }
+          }
+        }
+      },
       "TranscodeManagerMapping": {
         "type": "object",
         "additionalProperties": false,
@@ -49165,9 +51131,8 @@
         ],
         "properties": {
           "libraryId": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 1
+            "type": "string",
+            "description": "One of this server's libraries."
           },
           "managerId": {
             "type": "string",
@@ -49384,9 +51349,8 @@
         ],
         "properties": {
           "libraryId": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 1
+            "type": "string",
+            "description": "One of this server's libraries."
           },
           "items": {
             "type": "array",
@@ -49407,6 +51371,15 @@
         "properties": {
           "message": {
             "type": "string"
+          }
+        }
+      },
+      "UpdateChannelChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/ModuleChannel"
           }
         }
       },
@@ -49621,6 +51594,8 @@
         "type": "object",
         "required": [
           "current",
+          "channel",
+          "channelChosen",
           "phase",
           "done",
           "total",
@@ -49631,6 +51606,13 @@
           "current": {
             "type": "string",
             "description": "The running version."
+          },
+          "channel": {
+            "$ref": "#/components/schemas/ModuleChannel"
+          },
+          "channelChosen": {
+            "type": "boolean",
+            "description": "Whether an administrator chose that channel. Until then it is the running version's own."
           },
           "latest": {
             "$ref": "#/components/schemas/UpdateRelease"
@@ -49691,6 +51673,68 @@
             "$ref": "#/components/schemas/BeforeUpdate"
           }
         }
+      },
+      "SettingsFile": {
+        "type": "object",
+        "required": [
+          "path",
+          "exists",
+          "mistakes"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The whole path. Without a file, where one would be read from."
+          },
+          "exists": {
+            "type": "boolean"
+          },
+          "unreadable": {
+            "type": "string",
+            "description": "Why it can't be read, when it can't."
+          },
+          "mistakes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettingsFileMistake"
+            },
+            "description": "In the order of the file."
+          }
+        }
+      },
+      "SettingsFileMistake": {
+        "type": "object",
+        "required": [
+          "kind",
+          "message"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SettingsFileMistakeKind"
+          },
+          "line": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The line, from 1."
+          },
+          "key": {
+            "type": "string",
+            "description": "The setting as the file names it."
+          },
+          "message": {
+            "type": "string",
+            "description": "What is wrong, in a sentence."
+          }
+        }
+      },
+      "SettingsFileMistakeKind": {
+        "type": "string",
+        "enum": [
+          "name",
+          "value",
+          "syntax"
+        ],
+        "description": "A name the server doesn't know, a value the setting can't have, or text that isn't a settings file."
       }
     }
   }

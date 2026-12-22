@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// Over the server's Collections page and a collection's page: making one, changing it, deleting it (asked first).
+// Over the server's Collections page and a collection's page: playing all of one or queueing it, making one, changing
+// it, deleting it (asked first).
 
 import { useEffect, useState } from 'react'
 import { t } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
-import { deleteCollection, getCollection, type Collection } from '../api/client.generated'
+import { deleteCollection, getCollection, queueCollection, type Collection } from '../api/client.generated'
 import { useMe, useSession } from '../session'
 import { why } from '../words'
 import CollectionDialog from './CollectionDialog'
@@ -35,11 +36,25 @@ export function CollectionTools({ id, onChanged, go }: { id?: string; onChanged:
     try { await deleteCollection(http, c.id); go('/collections') } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
 
-  if (id ? !mayChange(found, me) : !mayCreate(me)) return null
+  const queue = async (how: 'replace' | 'next' | 'end', shuffle = false) => {
+    try {
+      await queueCollection(http, { collectionId: id!, how, ...(shuffle ? { shuffle } : {}) })
+      if (how === 'replace') go('/play/now'); else toast(how === 'next' ? t('Plays next') : t('Added to the queue'), { tone: 'ok' })
+    } catch (e) { toast(why(e), { tone: 'danger' }) }
+  }
+
+  const change = id ? mayChange(found, me) : mayCreate(me)
+  if (!change && !found?.count) return null
   return (
     <div className="br-tools">
-      {!id && <Button size="sm" variant="primary" onClick={() => setOpen(true)}>{t('New collection')}</Button>}
-      {id && found && <>
+      {found && found.count > 0 && <>
+        <Button size="sm" variant="primary" onClick={() => void queue('replace')}>{t('Play all')}</Button>
+        <Button size="sm" onClick={() => void queue('replace', true)}>{t('Shuffle')}</Button>
+        <Button size="sm" onClick={() => void queue('next')}>{t('Play next')}</Button>
+        <Button size="sm" onClick={() => void queue('end')}>{t('Add to queue')}</Button>
+      </>}
+      {!id && change && <Button size="sm" variant="primary" onClick={() => setOpen(true)}>{t('New collection')}</Button>}
+      {id && found && change && <>
         <Button size="sm" onClick={() => setOpen(true)}>{t('Edit collection')}</Button>
         <Button size="sm" variant="ghost" onClick={() => void remove(found)}>{t('Delete')}</Button>
       </>}

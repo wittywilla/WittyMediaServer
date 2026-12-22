@@ -10,19 +10,19 @@ use http::{HeaderValue, StatusCode, header};
 use wms_api::{Outcome, Problem, server::UpdateApi};
 use wms_update as up;
 
-use super::{unavailable, *};
+use super::{store::channel_out, unavailable, *};
 use crate::{App, Caller};
 
 /// An answer to a check is reused for this long, so the button can't be used to flood GitHub.
 const REUSE_CHECK: Duration = Duration::from_secs(60);
 
 impl App {
-    fn updating(&self) -> Result<&up::Updater, Problem> {
+    pub(super) fn updating(&self) -> Result<&up::Updater, Problem> {
         self.updater.as_ref().ok_or_else(|| unavailable("Updates aren't available on this server."))
     }
 
     /// The status, with the modules the new version would turn off.
-    async fn update_status(&self, s: up::Status) -> UpdateStatus {
+    pub(super) async fn update_status(&self, s: up::Status) -> UpdateStatus {
         let before = match (&self.modules, &s.latest) {
             (Some(m), Some(latest)) => match m.turned_off_by(&latest.version).await {
                 Ok(off) => up::before_update::before_update(off, &latest.version),
@@ -112,6 +112,8 @@ fn status(s: up::Status, before: Option<up::before_update::BeforeUpdate>) -> Upd
     };
     UpdateStatus {
         current: s.current,
+        channel: channel_out(s.channel),
+        channel_chosen: s.channel_chosen,
         latest: s.latest.map(release),
         withdrawn: s.withdrawn,
         checked_at: s.checked_at.map(at),
@@ -135,7 +137,7 @@ fn status(s: up::Status, before: Option<up::before_update::BeforeUpdate>) -> Upd
 }
 
 /// An update that was asked for and can't be done now, with the reason in words.
-fn refused(error: up::Error) -> Problem {
+pub(super) fn refused(error: impl std::fmt::Display) -> Problem {
     Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(error.to_string())
 }
 

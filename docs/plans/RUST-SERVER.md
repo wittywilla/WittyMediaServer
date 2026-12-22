@@ -4,7 +4,7 @@ The design of WittyMediaServer for 0.10.0-alpha: a new server in Rust that repla
 
 **The brief (owner, 2026-12-15):** "Everything needs to be rewritten in rust for the 0.10.x releases. Nothing left in GO even modules." And: "Change things DRASTICALLY if you need to… rebuild stuff to be better."
 
-**The rules it follows:** no backwards compatibility, no code in the server that only one module uses, encrypted media is always refused, and everything runs smoothly on low-end hardware ([roadmap](ROADMAP.md#standing-rules-for-010x)).
+**The rules it follows:** no backwards compatibility, no code in the server that only one module uses, encrypted media is always refused, and everything runs smoothly on low-end hardware.
 
 **Status:** a design, with its first step (RS0) built on the branch `rust-server-0.10`. Budgets and speeds for later steps are aims, not measurements. Library versions were checked on 2026-12-15.
 
@@ -692,7 +692,7 @@ Rules:
 
 ## Windows handoff
 
-For carrying this workstream on from the owner's Windows machine. [HANDOFF-WINDOWS.md](HANDOFF-WINDOWS.md) has the rest: the standing rules, and setting up the machine.
+For carrying this workstream on from the owner's Windows machine. Its standing rules and setup are in the git history of docs/plans/HANDOFF-WINDOWS.md, which was removed in the docs cleanup.
 
 **Where the work is**
 

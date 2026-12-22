@@ -76,7 +76,7 @@ export function useReadingKeys(turns: Turns, rtl: boolean, scrolling = false) {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
       const at = e.target as HTMLElement | null
       // A panel or dialog has its own keys, and so has a field.
-      if (at?.closest?.('[role=dialog], input, select, textarea')) return
+      if (at?.closest?.('[role=dialog], [role=alertdialog], input, select, textarea')) return
       if (e.key === 'Escape' || isBackKey(e)) { e.preventDefault(); to.leave(); return }
       if (e.key === ' ' && at?.closest?.('button, a')) return
       // A zoomed picture is moved about with the arrows.

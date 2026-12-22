@@ -44,11 +44,13 @@ export const PAGES: Page[] = [
   { slug: 'security', title: () => t('Sign-in and security'), shown: all, page: named(() => import('./network/Security'), 'SecuritySettings'), group: 'account', icon: 'Shield', words: () => t('sign-in screen PIN devices sessions locked out') },
   { slug: 'activity', title: () => t('Activity'), shown: all, page: named(() => import('./network/Activity'), 'ActivitySettings'), words: () => t('history watched statistics') },
   { slug: 'notifications', title: () => t('Notifications'), shown: all, page: named(() => import('./network/Notifications'), 'NotificationSettings') },
-  { slug: 'appearance', title: () => t('Appearance'), shown: all, page: named(() => import('./AppearanceArea'), 'AppearanceArea'), below: true, words: () => t('theme colours dark light layout look server name logo') },
+  { slug: 'appearance', title: () => t('Appearance'), shown: all, page: named(() => import('./AppearanceArea'), 'AppearanceArea'), below: true, words: () => t('theme colours dark light layout look motion television player spacing server name logo') },
+  { slug: 'year', title: () => t('Your year'), shown: all, page: named(() => import('./YourYear'), 'YourYear'), words: () => t('watched review statistics') },
   // Household
   { slug: 'people', title: () => t('People'), shown: adult, page: named(() => import('./People'), 'People'), words: () => t('profiles accounts kids guests parental limits screen time age ratings') },
   // Server
   { slug: 'general', title: () => t('General'), shown: admin, page: General, group: 'server', icon: 'Tune', words: () => t('server name sign-in screen PIN age rating country') },
+  { slug: 'pages', title: () => t('Pages and menu'), shown: admin, page: named(() => import('./PagesAndMenu'), 'PagesAndMenu'), below: true, words: () => t('home sections arrange navigation publish') },
   { slug: 'libraries', title: () => t('Libraries'), shown: admin, page: named(() => import('./Libraries'), 'Libraries'), words: () => t('folders scan') },
   { slug: 'matches', title: () => t('Fix matches'), shown: admin, page: named(() => import('./Matches'), 'Matches'), words: () => t('unmatched wrong title naming rules renumber') },
   { slug: 'lyrics', title: () => t('Lyrics and karaoke'), shown: admin, page: named(() => import('./Lyrics'), 'LyricsAndKaraoke'), group: 'server', icon: 'Audio' },
@@ -77,6 +79,7 @@ export const PAGES: Page[] = [
   { slug: 'about', title: () => t('About'), shown: all, page: About, words: () => t('version') },
   { slug: 'legal', title: () => t('Legal'), shown: all, page: LegalSettings },
   { slug: 'formats', title: () => t('Supported formats'), shown: all, page: named(() => import('./Formats'), 'Formats'), group: 'help', icon: 'Film' },
+  { slug: 'open', title: () => t('Settings'), shown: all, page: named(() => import('./Opened'), 'Opened'), below: true },
   { slug: 'licenses', title: () => t('Open-source licenses'), shown: all, page: named(() => import('./Licenses'), 'Licenses') },
 ]
 
@@ -84,5 +87,5 @@ export const PAGES: Page[] = [
 export const BY_ROW: Record<string, string> = {
   names: 'account', password: 'account', twoStep: 'account', devices: 'account', profiles: 'people',
   shareLinks: 'sharing', libraries: 'libraries', fixMatches: 'matches', moduleStore: 'modules',
-  aboutServer: 'about', legal: 'legal', licences: 'licenses',
+  aboutServer: 'about', legal: 'legal', licences: 'licenses', yourYear: 'year',
 }

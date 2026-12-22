@@ -10,16 +10,18 @@ import { Select, Switch } from '../../../ui/Field'
 import { ask } from '../../../ui/Overlay'
 import { toast } from '../../../ui/Toast'
 import {
-  changeSettings, clearRemoteLockouts, deleteOtherSessions, deleteSession, getSettings, listAccounts, listSessions, resetTwoFactor,
-  type Account, type Session, type SettingsChange,
+  changeSettings, changeTwoFactorRules, clearLockout, clearRemoteLockouts, deleteOtherSessions, deleteSession, getMySecurity, getSecurity, getSettings,
+  getTwoFactorRules, listAccounts, listSecurityFindings, listSessions, resetTwoFactor,
+  type Account, type Lockout, type SecurityFinding, type Session, type SettingsChange, type TwoFactorRulesChange,
 } from '../../api/client.generated'
+import { Failed } from '../../api/http'
 import { useChanges } from '../../events'
 import { useReload } from '../../forms'
 import { roleName } from '../../roles'
 import { useMe, useSession } from '../../session'
 import { LoadFailed, PageHead, Row, Section, Spinner } from '../../ui/parts'
 import { why } from '../../words'
-import { loosens } from './model'
+import { loosens, lockoutChoice } from './model'
 import './network.css'
 
 export function SecuritySettings() {
@@ -29,7 +31,7 @@ export function SecuritySettings() {
     <>
       <PageHead title={t('Sign-in and security')} desc={t('Where you are signed in, and how accounts on this server are protected.')} />
       <Own />
-      {admin && <><SigningIn /><OtherDevices /><TwoStepOthers /><Waiting /></>}
+      {admin && <><Findings /><SigningIn /><TwoStepRules /><OtherDevices /><TwoStepOthers /><Waiting /></>}
     </>
   )
 }
@@ -38,6 +40,7 @@ function Own() {
   const { http } = useSession()
   const me = useMe()
   const [busy, setBusy] = useState(false)
+  const mine = useReload(() => getMySecurity(http))
   const adult = me.role === 'admin' || me.role === 'adult'
   const others = async () => {
     if (!await ask({ title: t('Sign out everywhere except on this device?'), body: t('Your other devices have to sign in again.'), confirm: t('Sign out the others'), danger: true })) return
@@ -49,6 +52,7 @@ function Own() {
   }
   return (
     <Section title={t('Your own sign-in')}>
+      {mine.value?.twoFactorAsked && <p className="set-prose">{t('This server asks your account for two-step sign-in where you are now.')}</p>}
       <Row label={adult ? t('Password, two-step sign-in and your devices') : t('Your devices')} desc={t('Sign out one device there, or change how you sign in.')}>
         <Link className={btnClass(undefined, 'sm')} to="/settings/account">{t('Open Your account')}</Link>
       </Row>
@@ -154,17 +158,115 @@ function TwoStepOthers() {
   )
 }
 
-function Waiting() {
+// What an administrator should do something about.
+function Findings() {
   const { http } = useSession()
-  const clear = async () => {
-    if (!await ask({ title: t('Let everyone try signing in again?'), body: t('Whoever is waiting after wrong passwords can try again at once, including someone guessing.'), confirm: t('Let them try') })) return
-    try { await clearRemoteLockouts(http); toast(t('Everyone can try again')) } catch (e) { toast(why(e), { tone: 'danger' }) }
+  const { value, failed, reload } = useReload(() => Promise.all([listSecurityFindings(http), getSecurity(http)]))
+  useChanges(['accounts', 'server'], reload)
+  if (failed && !value) return <LoadFailed what={t('Warnings')} why={why(failed)} retry={reload} />
+  if (!value) return <Spinner />
+  const [{ findings }, { weakAccounts }] = value
+  const weak = weakAccounts.filter((a) => !a.unknown)
+  const found = findings.map((f, i) => ({ key: `${f.kind}-${f.accountId ?? i}`, ...finding(f) })).filter((f) => f.words)
+  return (
+    <Section title={t('Warnings')}>
+      {!found.length && !weak.length && <p className="set-prose">{t('Nothing to see to.')}</p>}
+      {found.map((f) => (
+        <Row key={f.key} label={f.words}>
+          <Link className={btnClass(undefined, 'sm')} to={f.to} aria-label={t('See to it: {what}', { what: f.words })}>{t('See to it')}</Link>
+        </Row>
+      ))}
+      {weak.map((a) => {
+        const words = t('{name} has a weak password.', { name: a.name })
+        return (
+          <Row key={'weak-' + a.id} label={words}>
+            <Link className={btnClass(undefined, 'sm')} to="/settings/people" aria-label={t('See to it: {what}', { what: words })}>{t('See to it')}</Link>
+          </Row>
+        )
+      })}
+    </Section>
+  )
+}
+
+function finding(f: SecurityFinding): { words: string; to: string } {
+  const name = f.accountName ?? ''
+  switch (f.kind) {
+    case 'noPassword': return { words: t('{name} has no password, so anyone at home can sign in to that account.', { name }), to: '/settings/people' }
+    case 'adminWithoutTwoFactor': return { words: t('{name} is an administrator and signs in with a password only.', { name }), to: '/settings/people' }
+    case 'openAway': return { words: t('The server can be reached from away from home while accounts are this open.'), to: '/settings/remote' }
+    case 'noParentsPin': return { words: t('There are kids’ accounts and no parents’ PIN.'), to: '/settings/people' }
+    default: return { words: '', to: '' }
+  }
+}
+
+function TwoStepRules() {
+  const { http } = useSession()
+  const { value, failed, reload, set } = useReload(() => getTwoFactorRules(http))
+  useChanges(['server'], reload)
+  const [problem, setProblem] = useState('')
+  if (failed && !value) return <LoadFailed what={t('Who needs two-step sign-in')} why={why(failed)} retry={reload} />
+  if (!value) return <Spinner />
+  // Asks for the password again first, by itself.
+  const change = async (to: TwoFactorRulesChange) => {
+    setProblem('')
+    try { set(await changeTwoFactorRules(http, to)); toast(t('Saved')) } catch (e) {
+      setProblem(e instanceof Failed && e.status === 409 ? t('Set up two-step sign-in on your own account first, under Your account.') : why(e))
+    }
+  }
+  const admins = async (on: boolean) => {
+    if (await ask(on
+      ? { title: t('Ask every administrator for two-step sign-in?'), body: t('An administrator without it can do nothing until it is set up, one who is signed in now too.'), confirm: t('Ask for it') }
+      : { title: t('Stop asking administrators for two-step sign-in?'), body: t('Their password alone would sign them in.'), confirm: t('Stop asking'), danger: true })) await change({ admins: on })
+  }
+  const away = async (on: boolean) => {
+    if (await ask(on
+      ? { title: t('Ask for two-step sign-in away from home?'), body: t('Whoever is away without it has to set it up. Kids and guests can’t have it, so they can only use the server at home.'), confirm: t('Ask for it') }
+      : { title: t('Stop asking for two-step sign-in away from home?'), body: t('A password alone would sign in from anywhere.'), confirm: t('Stop asking'), danger: true })) await change({ away: on })
   }
   return (
-    <Section title={t('Wrong passwords')}>
-      <Row label={t('Waiting after wrong passwords')} desc={t('After several wrong passwords, the next try has to wait.')}>
-        <Button size="sm" onClick={() => void clear()}>{t('Let everyone try again')}</Button>
+    <Section title={t('Who needs two-step sign-in')} desc={t('If a rule ever keeps every administrator out, run “wittymediaserver reset-2fa-rule” on the server’s own computer.')}>
+      <Row label={t('Every administrator')} desc={t('Administrators have to use two-step sign-in.')}>
+        <Switch label={t('Every administrator')} checked={value.admins} onChange={(v) => void admins(v)} />
       </Row>
+      <Row label={t('Everyone away from home')} desc={t('Kids and guests can’t use it, so they can only use the server at home.')}>
+        <Switch label={t('Everyone away from home')} checked={value.away} onChange={(v) => void away(v)} />
+      </Row>
+      {problem && <p className="error app-pad" role="alert">{problem}</p>}
+    </Section>
+  )
+}
+
+function Waiting() {
+  const { http } = useSession()
+  const { value, failed, reload } = useReload(() => getSecurity(http))
+  const clear = async () => {
+    if (!await ask({ title: t('Let everyone try signing in again?'), body: t('Whoever is waiting after wrong passwords can try again at once, including someone guessing.'), confirm: t('Let them try') })) return
+    try { await clearRemoteLockouts(http); toast(t('Everyone can try again')); reload() } catch (e) { toast(why(e), { tone: 'danger' }) }
+  }
+  const one = async (l: Lockout, who: string) => {
+    const choice = lockoutChoice(l)
+    if (!choice || !await ask({ title: t('Let {who} try signing in again?', { who }), body: t('The next try doesn’t have to wait, including for someone guessing.'), confirm: t('Let them try') })) return
+    try { await clearLockout(http, choice); toast(t('{who} can try again', { who })) } catch (e) {
+      // It isn't waiting any longer, which is what was wanted.
+      if (!(e instanceof Failed && e.status === 404)) toast(why(e), { tone: 'danger' })
+    } finally { reload() }
+  }
+  const at = (iso: string) => date(iso, { dateStyle: 'medium', timeStyle: 'short' })
+  return (
+    <Section title={t('Wrong passwords')} desc={t('After several wrong passwords, the next try has to wait.')}>
+      {failed && !value ? <LoadFailed what={t('Who is waiting')} why={why(failed)} retry={reload} />
+        : !value ? <Spinner />
+        : !value.lockouts.length ? <p className="set-prose">{t('Nobody is waiting.')}</p>
+        : value.lockouts.map((l, i) => {
+          const who = l.name ?? l.address ?? t('A name that is no account’s')
+          return (
+            <Row key={`${l.name ?? ''} ${l.address ?? ''} ${i}`} label={<bdi>{who}</bdi>}
+              desc={[tn('{count} wrong try', '{count} wrong tries', l.tries), t('Waiting since {time}', { time: at(l.since) }), t('Until {time}', { time: at(l.until) })].join(' · ')}>
+              {lockoutChoice(l) && <Button size="sm" onClick={() => void one(l, who)} aria-label={t('Let {who} try again', { who })}>{t('Let try again')}</Button>}
+            </Row>
+          )
+        })}
+      <div className="app-pad"><Button size="sm" onClick={() => void clear()}>{t('Let everyone try again')}</Button></div>
     </Section>
   )
 }

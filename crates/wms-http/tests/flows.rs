@@ -762,7 +762,9 @@ async fn a_device_shows_a_changing_pin_that_approving_it_takes() {
     let pin = p.pin.clone().expect("a new server asks for one");
     assert!(pin.len() == 6 && pin.bytes().all(|b| b.is_ascii_digit()), "{pin}");
     let claim = PairingClaim { secret: p.secret.clone() };
-    assert!(device.claim_pairing(&p.id, &claim).await.unwrap().pin.is_some(), "and asking gives the one for now");
+    assert!(p.pin_expires_at.is_some(), "and says when it changes");
+    let state = device.claim_pairing(&p.id, &claim).await.unwrap();
+    assert!(state.pin.is_some() && state.pin_expires_at.is_some(), "and asking gives the one for now");
     assert!(owner.find_pairing(&PairingCode { code: p.code.clone() }).await.unwrap().pin_needed);
 
     let answer = |pin: Option<&str>, approve| PairingAnswer {
@@ -772,7 +774,11 @@ async fn a_device_shows_a_changing_pin_that_approving_it_takes() {
         account_id: Some(kid.id.clone()),
     };
     assert_eq!(code(owner.answer_pairing(&p.id, &answer(None, true)).await), "invalid");
-    assert_eq!(code(owner.answer_pairing(&p.id, &answer(Some("nope"), true)).await), "invalid");
+    let wrong = match owner.answer_pairing(&p.id, &answer(Some("nope"), true)).await {
+        Err(witty_client_api::Error::Problem(problem)) => problem,
+        other => panic!("expected a problem, not {other:?}"),
+    };
+    assert_eq!((wrong.code.as_str(), wrong.field.as_deref(), wrong.tries_left), ("pairing_pin", Some("/pin"), Some(4)));
     assert!(!device.claim_pairing(&p.id, &claim).await.unwrap().approved);
     // As people type it.
     let spaced = format!("{} {}", &pin[..3], &pin[3..]);
@@ -786,9 +792,40 @@ async fn a_device_shows_a_changing_pin_that_approving_it_takes() {
     let off = SettingsChange { pairing_pin: Some(false), ..Default::default() };
     assert!(!owner.change_settings(&off).await.unwrap().pairing_pin);
     let p = device.start_pairing(&pairing()).await.unwrap();
-    assert_eq!(p.pin, None);
+    assert!(p.pin.is_none() && p.pin_expires_at.is_none());
     let approve = PairingAnswer { code: p.code.clone(), pin: None, approve: true, account_id: Some(kid.id.clone()) };
     owner.answer_pairing(&p.id, &approve).await.unwrap();
+}
+
+#[tokio::test]
+async fn too_many_wrong_pins_make_approving_a_device_wait() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = add(&owner, "kid", Role::Kids).await;
+    let device = server.client();
+    let p = device.start_pairing(&pairing()).await.unwrap();
+    let answer = |pin: &str, approve| PairingAnswer {
+        code: p.code.clone(),
+        pin: Some(pin.into()),
+        approve,
+        account_id: Some(kid.id.clone()),
+    };
+    for _ in 0..4 {
+        assert_eq!(code(owner.answer_pairing(&p.id, &answer("nope", true)).await), "pairing_pin");
+    }
+    assert_eq!(code(owner.answer_pairing(&p.id, &answer("nope", true)).await), "too_many_tries");
+    // The address's own wait is a second; the device's is longer, and the right PIN doesn't get past it.
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    let now = device.claim_pairing(&p.id, &PairingClaim { secret: p.secret.clone() }).await.unwrap();
+    let held = match owner.answer_pairing(&p.id, &answer(&now.pin.unwrap(), true)).await {
+        Err(witty_client_api::Error::Problem(problem)) => problem,
+        other => panic!("expected a problem, not {other:?}"),
+    };
+    let until: jiff::Timestamp = held.retry_at.as_deref().unwrap().parse().unwrap();
+    assert!(held.code == "too_many_tries" && until.as_second() > jiff::Timestamp::now().as_second() + 60, "{held:?}");
+    // It can still be refused, once the address's own wait is over.
+    tokio::time::sleep(std::time::Duration::from_millis(2100)).await;
+    owner.answer_pairing(&p.id, &answer("", false)).await.unwrap();
 }
 
 #[tokio::test]

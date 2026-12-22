@@ -60,6 +60,18 @@ export function addressFor(origin: string, path: string, home: string[]): string
 
 // ---- the menu
 
+/** How many of the menu's own entries fit in one row at television size beside the name, More, Search and You. */
+export const BAR_MAX = 4
+const APART = (e: Pick<MenuEntry, 'id' | 'page' | 'screen'>) => e.id === 'search' || e.page === 'search' || e.id === 'you' || e.id === 'profile' || e.screen === 'profiles'
+/** A television's menu with at most BAR_MAX entries in its bar: the rest wait behind More, in the server's order. A menu
+ * that scrolls instead keeps them all. Search and You have their own places and don't count. */
+export function tvMenu<M extends { items: MenuEntry[]; overflow?: string }>(menu: M): M {
+  if (menu.overflow === 'scroll') return menu
+  let n = 0
+  const items = menu.items.map((e) => (e.placement === 'primary' && !APART(e) && ++n > BAR_MAX ? { ...e, placement: 'more' } : e))
+  return n > BAR_MAX ? { ...menu, items } : menu
+}
+
 export type Tab = { id: string; path: string }
 /** The menu's entries that are places a television goes to; signing out isn't one. */
 export const tabsOf = (items: Pick<MenuEntry, 'id' | 'route'>[]): Tab[] =>

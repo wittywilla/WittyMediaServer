@@ -25,6 +25,8 @@ pub struct Record {
     pub session: Option<String>,
     /// The module that wrote it, if any.
     pub module: Option<String>,
+    /// The request that was being handled, if any.
+    pub request: Option<String>,
     /// Whether it is an audit record, which no level silences.
     pub audit: bool,
     /// A number that grows with each record kept in memory, so a viewer can ask for "what came after". Zero for a
@@ -43,6 +45,7 @@ impl Record {
             attrs: Vec::new(),
             session: None,
             module: None,
+            request: None,
             audit: false,
             seq: 0,
         }
@@ -55,7 +58,10 @@ impl Record {
 
     /// About how many bytes this takes in memory.
     pub fn size(&self) -> usize {
-        96 + self.msg.len() + self.cat.len() + self.attrs.iter().map(|(k, v)| k.len() + v.len() + 48).sum::<usize>()
+        120 + self.msg.len()
+            + self.cat.len()
+            + self.request.as_ref().map_or(0, String::len)
+            + self.attrs.iter().map(|(k, v)| k.len() + v.len() + 48).sum::<usize>()
     }
 
     /// The line written to a log file (no line break at the end).
@@ -70,6 +76,9 @@ impl Record {
         }
         if let Some(s) = &self.module {
             m.insert("module".into(), s.clone().into());
+        }
+        if let Some(s) = &self.request {
+            m.insert("request".into(), s.clone().into());
         }
         if self.audit {
             m.insert("audit".into(), true.into());
@@ -89,7 +98,7 @@ impl Record {
             .or_else(|| (m.get("level")?.as_str()? == "crash").then_some(Level::Crash))?;
         let mut attrs = Vec::new();
         for (k, v) in &m {
-            if matches!(k.as_str(), "time" | "level" | "cat" | "msg" | "session" | "module" | "audit") {
+            if matches!(k.as_str(), "time" | "level" | "cat" | "msg" | "session" | "module" | "request" | "audit") {
                 continue;
             }
             attrs.push((k.clone(), v.as_str().map_or_else(|| v.to_string(), str::to_string)));
@@ -102,6 +111,7 @@ impl Record {
             attrs,
             session: text("session"),
             module: text("module"),
+            request: text("request"),
             audit: m.get("audit").and_then(Value::as_bool).unwrap_or(false),
             seq: 0,
         })
@@ -138,6 +148,7 @@ mod tests {
         let mut r = Record::new(Level::Warn, "auth", "locked out");
         r.attrs.push(("user".into(), "ann".into()));
         r.session = Some("game-1".into());
+        r.request = Some("req-1".into());
         r.audit = true;
         r.time = Timestamp::new(1_800_000_000, 123_000_000).expect("time");
         let back = Record::parse(&r.to_line()).expect("parse");

@@ -63,6 +63,8 @@ pub(crate) struct Stream {
     /// The file it plays; its name stands in for a title, and its folder is never told.
     file: PathBuf,
     shown: OnceLock<Shown>,
+    /// A title that goes on changing, as a channel's does.
+    titled: Mutex<String>,
     used: Arc<Mutex<Instant>>,
     /// Answers being sent. One long answer counts as going on.
     open: AtomicU32,
@@ -87,6 +89,10 @@ impl Stream {
     /// What is known of it.
     pub(crate) fn shown(&self) -> Shown {
         let mut shown = self.shown.get().cloned().unwrap_or_default();
+        let titled = self.titled.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        if !titled.is_empty() {
+            shown.title = titled;
+        }
         if shown.title.is_empty() {
             shown.title = self.file.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         }
@@ -94,6 +100,15 @@ impl Stream {
             shown.method = self.method;
         }
         shown
+    }
+
+    /// Whether it was said what it is.
+    pub(crate) fn known(&self) -> bool {
+        self.shown.get().is_some()
+    }
+
+    pub(crate) fn retitle(&self, title: String) {
+        *self.titled.lock().unwrap_or_else(PoisonError::into_inner) = title;
     }
 
     pub(crate) fn bytes(&self) -> u64 {
@@ -197,6 +212,7 @@ impl Watching {
             method,
             file: file.to_path_buf(),
             shown: OnceLock::new(),
+            titled: Mutex::default(),
             used,
             open: AtomicU32::new(0),
             bytes: AtomicU64::new(0),

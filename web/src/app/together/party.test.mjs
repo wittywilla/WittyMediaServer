@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { added, allowed, correct, inviteIn, mayPlay, moved, queueWindow, removed, roomPlace, tidyCode, whole } from './party.ts'
+import { added, allowed, correct, inviteIn, mayPlay, moved, queueWindow, removed, roomPlace, tidyCode, whole, mayControl, maySeek, newSeekMemo, seekAim, seekLanded } from './party.ts'
 
 const limits = { driftStillSec: 0.1, driftSettledSec: 0.05, driftSeekSec: 2, driftRate: 0.05 }
 
@@ -45,4 +45,28 @@ test('codes and links', () => {
   assert.equal(tidyCode(' ab-c 12z'), 'ABC12Z')
   assert.equal(inviteIn('#invite=s3'), 's3')
   assert.equal(inviteIn(''), '')
+})
+
+test('who may play, pause and seek for everyone: only when the server says so outright and they may see it', () => {
+  const room = { canControl: true, blocked: false, timeUp: false, state: { itemId: '1' } }
+  assert.equal(mayControl(room), true)
+  for (const no of [{ canControl: false }, { canControl: undefined }, { blocked: true }, { blocked: undefined }, { timeUp: true }, { state: {} }]) {
+    assert.equal(mayControl({ ...room, ...no }), false)
+  }
+})
+
+test('one seek at a time, given its time, and its lag aimed ahead by', () => {
+  const m = newSeekMemo(), landed = { seeking: false, canPlay: true }, busy = { seeking: true, canPlay: false }
+  assert.equal(maySeek(m, 1000, 60, true, landed, false), true)
+  assert.equal(maySeek(m, 3000, 62, true, busy, false), false)
+  assert.equal(seekLanded(m, 4000, landed), true)
+  assert.equal(seekAim(m, 100, true, 0), 103)
+  assert.equal(seekAim(m, 100, false, 0), 100)
+})
+
+test('a held player is sent to one place twice at most', () => {
+  const m = newSeekMemo(), p = { seeking: false, canPlay: true }
+  assert.equal(maySeek(m, 1000, 5, false, p, true), true)
+  assert.equal(maySeek(m, 2000, 5, false, p, true), true)
+  assert.equal(maySeek(m, 3000, 5, false, p, true), false)
 })

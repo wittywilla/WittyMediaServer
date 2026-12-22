@@ -38,6 +38,8 @@ pub(crate) struct Given<'a> {
     /// Whether asking for one of the server's tools also lets it start the other programs installed on the system.
     /// Never for WittyTuner, which would run what an administrator typed, unless the owner allowed that at the server.
     pub(crate) others: bool,
+    /// Folders the server was started with for this module to read, and only read.
+    pub(crate) own_read: &'a [PathBuf],
 }
 
 /// The limits of a program that was granted `capabilities`.
@@ -71,6 +73,7 @@ pub(crate) fn policy(m: &Manifest, capabilities: &[String], platform: &str, give
     if granted("native.run").is_some() {
         p.run.extend(given.native.map(Path::to_owned));
     }
+    p.read.extend_from_slice(given.own_read);
     if granted("files.read").is_some() {
         p.read.extend_from_slice(&given.folders.read);
     }
@@ -145,6 +148,7 @@ mod tests {
             native: Some(Path::new("/n")),
             tools: &BTreeMap::from([("ffmpeg".to_owned(), PathBuf::from("/server/ffmpeg"))]),
             others,
+            own_read: &[],
         };
         policy(&m, &granted, "linux-x64", &given)
     }
@@ -190,6 +194,43 @@ mod tests {
             assert_eq!(crate::own_programs(other, true), None, "{other}");
         }
         assert!(!crate::Setup::default().tuner_commands, "off unless it is said");
+    }
+
+    #[test]
+    fn only_wittytuner_gets_the_folders_named_at_the_server_and_only_to_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let (server, lists) = (dir.path().join("outer/server"), dir.path().join("lists"));
+        std::fs::create_dir_all(server.join("module-data")).unwrap();
+        std::fs::create_dir_all(&lists).unwrap();
+        std::fs::write(dir.path().join("a-file"), "x").unwrap();
+        let kept = |named: PathBuf| crate::tuner_folders(&[named], &server);
+        assert_eq!(kept(lists.clone()), [lists.canonicalize().unwrap()]);
+        let root = dir.path().ancestors().last().unwrap().to_owned();
+        for (named, why) in [
+            (PathBuf::from("lists"), "relative"),
+            (dir.path().join("nowhere"), "not there"),
+            (dir.path().join("a-file"), "a file"),
+            (root, "a root"),
+            (server.clone(), "the server's data"),
+            (server.join("module-data"), "inside it"),
+            (dir.path().join("outer"), "above it"),
+        ] {
+            assert!(kept(named).is_empty(), "{why}");
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&server, lists.join("in")).unwrap();
+            assert!(kept(lists.join("in")).is_empty(), "a link to the server's data");
+        }
+        let folders = kept(lists.clone());
+        let told = crate::own_files("wittytuner", &folders).unwrap();
+        assert_eq!((told.0.as_str(), PathBuf::from(told.1)), ("WMS_TUNER_FILES", folders[0].clone()));
+        assert_eq!(crate::own_folders("wittytuner", &folders), folders);
+        for other in ["wittytv", "WittyTuner", "wittytuner2", ""] {
+            assert_eq!(crate::own_files(other, &folders), None, "{other}");
+            assert!(crate::own_folders(other, &folders).is_empty(), "{other}");
+        }
+        assert!(crate::own_files("wittytuner", &[]).is_none() && crate::Setup::default().tuner_files.is_empty());
     }
 
     #[test]

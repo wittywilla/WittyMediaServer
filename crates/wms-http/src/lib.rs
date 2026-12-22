@@ -6,6 +6,7 @@
 mod api;
 mod asks;
 mod brand;
+mod channel_rows;
 mod events;
 mod files;
 mod folders;
@@ -17,6 +18,7 @@ mod midi;
 pub mod module_jobs;
 mod module_watching;
 mod network;
+mod newer_notice;
 mod offline;
 mod page_sources;
 mod pages;
@@ -24,6 +26,7 @@ mod place;
 mod play;
 mod play_tasks;
 mod reach;
+mod request_id;
 mod scan;
 mod scan_modules;
 mod serve;
@@ -118,6 +121,8 @@ pub struct App {
     scan: Arc<Scan>,
     /// Looks for and installs new releases. Without it, the update operations answer 503.
     updater: Option<wms_update::Updater>,
+    /// The modules again, for the pages' own figures.
+    page_modules: Arc<std::sync::OnceLock<wms_modules::Modules>>,
     /// The same, for the pages' notices.
     page_updater: Arc<std::sync::OnceLock<wms_update::Updater>>,
     /// The rows of the pages about the server itself, for every set of screens built over it.
@@ -144,6 +149,8 @@ pub struct App {
     asks: std::sync::Arc<asks::Asks>,
     /// Files sent for pages' upload actions, waiting for their commands.
     uploads: uploads::Uploads,
+    /// The signed addresses of outside streams and books' files.
+    signed: std::sync::Arc<api::Signed>,
     /// Where the data is. Without it the operations that move it answer 503.
     place: Option<std::sync::Arc<KeptPlace>>,
     /// Whether an administrator on another device may name folders on other machines.
@@ -188,7 +195,13 @@ impl std::fmt::Debug for ManagerNet {
 
 /// What answers the pages about the server itself. One is shared by every set of screens built over the server.
 #[derive(Clone)]
-pub(crate) struct PageSources(pub(crate) Arc<page_sources::ServerSources>);
+pub(crate) struct PageSources(Arc<page_sources::ServerSources>, Arc<channel_rows::ChannelSources>);
+
+impl PageSources {
+    fn add_to(&self, screens: wms_screens::Builder) -> wms_screens::Builder {
+        screens.source(self.0.clone()).source(self.1.clone())
+    }
+}
 
 impl std::fmt::Debug for PageSources {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -272,7 +285,7 @@ fn library_screens(core: &Core, library: &Library, scan: &Arc<Scan>) -> wms_scre
 impl App {
     /// What every set of this server's screens starts from: the library's pages, and the rows about the server itself.
     pub(crate) fn page_screens(&self) -> wms_screens::Builder {
-        library_screens(&self.core, &self.library, &self.scan).source(self.page_sources.0.clone())
+        self.page_sources.add_to(library_screens(&self.core, &self.library, &self.scan))
     }
 
     /// A server over these rules and this library. Logos are kept in `logo_dir`.
@@ -281,8 +294,11 @@ impl App {
         let engine: Arc<std::sync::OnceLock<Arc<play::Engine>>> = Arc::default();
         let playbacks: Arc<play::Playbacks> = Arc::default();
         let page_updater = Arc::default();
+        let page_modules = Arc::default();
+        let module_watching: Arc<module_watching::ModuleWatching> = Arc::default();
         let canvases: Arc<api::Canvases> = Arc::default();
-        let page_sources = PageSources(Arc::new(page_sources::ServerSources {
+        let channels = Arc::new(channel_rows::ChannelSources::new(core.clone()));
+        let rows = Arc::new(page_sources::ServerSources {
             core: core.clone(),
             library: library.clone(),
             scan: Arc::clone(&scan),
@@ -290,14 +306,17 @@ impl App {
             engine: Arc::clone(&engine),
             canvases: Arc::clone(&canvases),
             updater: Arc::clone(&page_updater),
+            modules: Arc::clone(&page_modules),
+            module_watching: Arc::clone(&module_watching),
             started: std::time::Instant::now(),
-        }));
-        let screens = library_screens(&core, &library, &scan).source(page_sources.0.clone()).build();
+        });
+        let page_sources = PageSources(rows, channels);
+        let screens = page_sources.add_to(library_screens(&core, &library, &scan)).build();
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());
         let _ = scan.shared.playing.set(Arc::clone(&engine));
-        App {
+        let app = App {
             core,
             library,
             logos,
@@ -308,7 +327,7 @@ impl App {
             setup_from_home: false,
             scan,
             playbacks,
-            module_watching: Arc::default(),
+            module_watching,
             subtitle_cache: Arc::new(wms_scan::subtitles::SubtitleCache::new(64, 32 << 20)),
             engine,
             canvases,
@@ -320,6 +339,7 @@ impl App {
             karaoke: Arc::default(),
             updater: None,
             page_updater,
+            page_modules,
             page_sources,
             backup: None,
             diag: None,
@@ -332,6 +352,7 @@ impl App {
             p2p: None,
             asks: std::sync::Arc::default(),
             uploads: uploads::Uploads::default(),
+            signed: Arc::default(),
             place: None,
             allow_network_paths: false,
             picker: None,
@@ -342,7 +363,9 @@ impl App {
             shares: None,
             shared_streams: Arc::default(),
             figures: Arc::default(),
-        }
+        };
+        app.bring_newer_notice();
+        app
     }
 
     /// For tests: health checks started from now on wait until the returned gate is notified, so a test can hold one
@@ -401,9 +424,16 @@ impl App {
         App { manager_net: ManagerNet(transport), ..self }
     }
 
+    /// Lets Home tell administrators of a newer server. Every set of screens needs it, the first and one given later.
+    fn bring_newer_notice(&self) {
+        let newer = newer_notice::Newer { updater: Arc::clone(&self.page_updater), core: self.core.clone() };
+        self.screens.set_newer_server(Arc::new(newer));
+    }
+
     /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
     pub fn screens(self, screens: wms_screens::Screens) -> App {
         let app = App { screens, ..self };
+        app.bring_newer_notice();
         app.bring_module_pages();
         app
     }
@@ -421,6 +451,8 @@ impl App {
             });
         });
         self.scan.give_modules(modules.clone());
+        self.page_sources.1.give_modules(modules.clone());
+        let _ = self.page_modules.set(modules.clone());
         let app = App { modules: Some(modules), ..self };
         app.bring_module_pages();
         app
@@ -702,7 +734,7 @@ impl App {
             .layer(middleware::from_fn_with_state(gate::Rules::new(remote.clone()), gate::keep))
             .layer(middleware::from_fn_with_state(p2p, trust::device_key))
             .layer(middleware::from_fn_with_state(core, words::problems))
-            .layer(middleware::from_fn(every_answer))
+            .layer(middleware::from_fn(request_id::around))
             .layer(
                 CompressionLayer::new().compress_when(
                     tower_http::compression::DefaultPredicate::new()
@@ -743,7 +775,7 @@ impl Host for App {
             Method::GET | Method::HEAD if wms_core::media_path(path) => query_token(&request.uri),
             _ => None,
         };
-        let viewer = match (token.as_ref().map(Secret::expose).or(cookie), in_address) {
+        let mut viewer = match (token.as_ref().map(Secret::expose).or(cookie), in_address) {
             (Some(token), _) => self.core.viewer(token).await.map_err(api::problem)?,
             (None, Some(token)) if Core::is_stream_token(token) => {
                 self.core.stream_viewer(token, path).await.map_err(api::problem)?
@@ -761,6 +793,15 @@ impl Host for App {
                 && let Err(error) = self.core.mark_p2p_device(viewer.session, key).await
             {
                 tracing::warn!(%error, "a device of a sign-in couldn't be noted");
+            }
+        }
+        // Someone the server's rules ask for two-factor sign-in, and who hasn't set it up, may only do that. What is open
+        // to anyone is answered as to anyone.
+        if let Some(Err(owed)) = viewer.as_ref().map(|v| v.two_factor_met(&origin)) {
+            if operation.auth == Auth::Public {
+                viewer = None;
+            } else if !api::security::sets_up(operation, path) {
+                return Err(api::problem(owed));
             }
         }
         may_use(operation.auth, viewer.as_ref())?;

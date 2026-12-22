@@ -216,7 +216,7 @@ impl LooksApi for App {
             regions: &witty_screens::catalogue::catalogue().lists.regions,
             placements: &in_force.placements,
             own: &own,
-            editable: wms_core::may_arrange(viewer),
+            editable: wms_core::may_rearrange(viewer),
         };
         Ok(json_answer(&answer)?.into())
     }
@@ -245,7 +245,7 @@ impl LooksApi for App {
 }
 
 /// A theme, as the list says it.
-fn summary(t: wms_screens::ThemeInfo) -> Result<ThemeSummary, Problem> {
+pub(super) fn summary(t: wms_screens::ThemeInfo) -> Result<ThemeSummary, Problem> {
     let m = t.meta;
     let text = |s: String| Some(s).filter(|s| !s.is_empty());
     let design = Design {

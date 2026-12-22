@@ -135,9 +135,11 @@ components:
         notNow: { type: string }
     UpdateStatus:
       type: object
-      required: [current, phase, done, total, canApply, page]
+      required: [current, channel, channelChosen, phase, done, total, canApply, page]
       properties:
         current: { type: string, description: The running version. }
+        channel: { $ref: '#/components/schemas/ModuleChannel' }
+        channelChosen: { type: boolean, description: "Whether an administrator chose that channel. Until then it is the running version's own." }
         latest: { $ref: '#/components/schemas/UpdateRelease' }
         withdrawn: { type: string, description: Why the running version was taken back by the project's signed list. }
         checkedAt: { type: string, format: date-time, description: When the last check ended. }

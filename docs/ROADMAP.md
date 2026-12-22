@@ -14,7 +14,7 @@ a `witty` command-line tool and a simple app, Studio, plus an SDK for server-dri
 packaged as an app of its own. 0.10.x is alpha, so it makes no promise to keep older modules working: everything
 moves to the new way together. All of that is **one release, 0.10.0-alpha**: a huge shift that ships at once. It's
 also when everything moves to Rust: the server, every module, both SDKs and WittyMediaClient, which becomes its own
-app on every platform with no Electron. The 0.10.x releases after it bring other features. The plan is in the [roadmap for 0.10.x](plans/ROADMAP.md). The
+app on every platform with no Electron. The 0.10.x releases after it bring other features. The
 [CHANGELOG](../CHANGELOG.md) lists what has landed. Features wait as ideas in
 [Discussions](https://github.com/wittywilla/WittyMediaServer/discussions/categories/ideas) until work on them starts.
 
@@ -86,7 +86,7 @@ These are written and tested as far as this machine allows, and haven't been tri
 | **Screen readers** with real speech | A person |
 | **Real tuners** through a helper | Hardware |
 | **Retail Blu-rays,** with Java menus, UHD HDR and MVC 3D | Discs |
-| **A real game with a real GPU** on a game PC | A gaming PC: [the checklist](GAME-RIGS.md#a-checklist-for-the-first-real-test) |
+| **A real game with a real GPU** on a game PC | A gaming PC: [the checklist](GAME-RIGS.md) |
 | **Game delay on a real screen:** the figures are headless, on one machine | Someone playing, and a slow-motion camera |
 | **A real 3DS game:** the only file here is encrypted, so it's refused | An unencrypted dump |
 | **WittyMediaPlayer's release build** on GitHub's Windows machines | A fix: [WittyMediaPlayer#1](https://github.com/wittywilla/WittyMediaPlayer/issues/1) |

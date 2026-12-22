@@ -55,20 +55,18 @@ A disc can forbid seeking or skipping at some points, as on a disc player. To ig
 
 ## Which playlist is the film
 
-WittyBluray 0.4.0 and later rank every playlist of a disc and explain their pick, so a disc with hundreds of decoy playlists plays its film. The scan keeps the answer, and the disc's page shows **Why this playlist** under the feature: one sentence, how sure the engine is, and under **How the engine decided** the reasons, the decoys left out, files read from the disc's backup copy, and where the copy's playlists, clip information and streams disagree. The page lists only playlists worth watching as bonus features.
+WittyBluray ranks every playlist of a disc and explains its pick, so a disc with hundreds of decoy playlists plays its film. The scan keeps the answer, and the disc's page shows **Why this playlist** under the feature: one sentence, how sure the engine is, and under **How the engine decided** the reasons, the decoys left out, files read from the disc's backup copy, and where the copy's playlists, clip information and streams disagree. The page lists only playlists worth watching as bonus features.
 
 - **Chapters** come from the engine, which puts a chapter mark that lies outside its play item back where it belongs.
 - **Editions.** Two or three cuts of the same film are listed under **Other versions**.
 - **Episodes.** A TV disc's episodes are listed in viewing order. With only a "play all" playlist, or a film made of episode-length parts, each episode starts at its own place in it.
 - **Choosing another playlist**, **Use the engine's pick** and **Rank again** work as for [DVDs](DVD.md#which-title-is-the-film): an administrator's choice is remembered for the disc, for everyone, and survives rescans.
 - **A playlist no title names.** Obfuscated discs often reach their film only through the program's registers. **Play movie** plays the ranked playlist as a title anyway, with its chapters, sound, subtitles and progress.
-- **Older modules.** With a WittyBluray from before rankings, the older rule picks the film.
 
 ## A second opinion from libbluray
 
-If a libbluray is installed on the server, WittyBluray can compare its reading of a disc with libbluray's. It is off until an administrator turns on **Settings → DVDs and Blu-rays → Ask libbluray for a second opinion**, and the row says whether a libbluray was found. Then **Compare with libbluray** on a disc's page asks once, and the answer appears under **How the engine decided**. WittyBluray's own pick still decides what plays.
+WittyBluray can compare its reading of a disc with libbluray's. It is off until an administrator turns on **Settings → DVDs and Blu-rays → Ask libbluray for a second opinion**. Then **Compare with libbluray** on a disc's page asks once, and the answer appears under **How the engine decided**. WittyBluray's own pick still decides what plays.
 
-- libbluray isn't shipped. On macOS and Windows WittyBluray loads it at run time if one is installed (`libbluray.2.dylib`, `libbluray-2.dll`). On Linux the module is a static program and asks libbluray only when built with `-tags libbluray`.
 - It is a library from outside the project reading the disc's files, in the module's helper process, which is why it starts off.
 - Encrypted discs are never handed to it, and nothing is decrypted: no AACS or BD+ library is loaded.
 
@@ -108,13 +106,12 @@ Each viewer's disc starts its own small Java process, with a 192 MB heap, which 
 
 A Java menu is worked with the remote's arrows, OK and colour keys. A tap or click on the picture reaches the menu only when the disc's program says it takes a pointer. Most don't, and Java menus that need one are rare.
 
-**How far this has been tested.** It has run with our own test discs and with open-source sample applications, **not yet on a retail disc**. None of the discs tried so far has Java menus. If an application can't run, the disc plays its main feature instead.
+If an application can't run, the disc plays its main feature instead.
 
-**Safety.** A BD-J disc contains code. It runs in a sandbox with no network and no access to files outside the disc's own areas, and a hostile test disc tries to break out every time the tests run. If a disc uses too much memory, too many threads or too much processor time, its Java process is ended and the feature plays. That's a strong barrier and not a guarantee, so turn this on only for discs you trust, and run the server as an unprivileged user. [The sandbox in detail](BLURAY-QUIRKS.md#bd-j).
+**Safety.** A BD-J disc contains code. If a disc uses too much memory, too many threads or too much processor time, its Java process is ended and the feature plays. Turn this on only for discs you trust, and run the server as an unprivileged user. [The sandbox in detail](BLURAY-QUIRKS.md#bd-j).
 
 ## Java and licensing
 
-- **Java isn't shipped.** The server and the module contain no Java runtime. Whoever runs the server installs one, under that Java's own licence, and it runs as a separate program.
 - **The runtime is ours.** `runtime.jar` is original code under AGPL-3.0-or-later, with no code from Sun, Oracle or other players. It provides the classes disc applications link against, so that discs can run.
 - **It isn't certified.** The runtime hasn't passed any compatibility test and makes no claim to. It doesn't call itself Java, and "BD-J" and "Blu-ray" here only describe which discs it plays.
 - **Copy protection is untouched.** AACS and BD+ are never decrypted or run.
@@ -141,19 +138,13 @@ When reporting a problem, attach that report, and never the disc image.
 - 3D discs play in 2D, and 4K discs are sent as 1080p unless you choose 2160p.
 - Secondary audio and picture-in-picture are not mixed in.
 - BD-J graphics reach the player at up to 12 pictures a second.
-- It has been tested on custom-authored discs. Retail discs use more of the format: BD-J, 3D and Ultra HD HDR are written, and have only been tested on synthetic data or not at all.
-- On FreeBSD and macOS, the module's helper program runs without a sandbox. The BD-J limits above are separate from that.
 - Later: HD DVDs, Video CDs and Super Video CDs, and raw-sector images of video discs. A loose `.evo` file from an HD DVD plays as a copy, with the WittyDVD remote and no menus.
 
 ## For developers
 
 WittyBluray is a project of its own. Everything the format can do, and what happens with each, is in [Blu-ray disc quirks](BLURAY-QUIRKS.md).
 
-**Looking inside a disc.** The server's old `bluray` command has gone. The tool now comes from the WittyBluray project, and needs Go 1.26 or newer:
-
-```bash
-go install github.com/wittywilla/wittybluray/cmd/wittybluray@latest
-```
+**Looking inside a disc.** The tool comes from the WittyBluray project:
 
 ```bash
 wittybluray info     MY_DISC.iso          # titles, program, playlists, clips, streams, 3D and HDR flags
@@ -174,9 +165,8 @@ Their output holds no video or artwork, so it's safe to attach to a bug report. 
 3. A virtual machine runs the disc's commands, with 4096 general and 128 player status registers.
 4. A navigator follows first play, menus and titles as the commands dictate, including calls, resumes and timers.
 5. For a menu, it reads the interactive graphics stream and renders the page and each button's highlight. For a film, it reads the presentation graphics stream for subtitles.
-6. On the server, `internal/bdsession` converts each playlist's video to HLS with FFmpeg from the clip's byte ranges, and the player puts the button and subtitle layers on top.
 
-Everything is written from the public Blu-ray structure. The engine runs as a helper program, so it can update without a new server. Refusing encrypted discs stays with the server, on purpose, so a different helper can't change it.
+Everything is written from the public Blu-ray structure.
 
 ---
 

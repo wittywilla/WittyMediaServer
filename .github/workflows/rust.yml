@@ -170,3 +170,25 @@ jobs:
           name: app-shots
           path: ${{ runner.temp }}/app-shots
           if-no-files-found: ignore
+
+  # Started by hand: the live engine's tests with the pinned FFmpeg, where going without it is a failure.
+  live:
+    name: Live engine, with FFmpeg
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/smoke-ffmpeg
+          key: smoke-ffmpeg-${{ hashFiles('scripts/ffmpeg.lock') }}
+      - run: bash scripts/smoke/ffmpeg.sh "$RUNNER_TEMP/smoke-ffmpeg"
+      - run: cargo test --locked -p wms-live
+        env:
+          WMS_REQUIRE_FFMPEG: "1"
+          WITTY_FFMPEG: ${{ runner.temp }}/smoke-ffmpeg/bin/ffmpeg
+          WITTY_FFPROBE: ${{ runner.temp }}/smoke-ffmpeg/bin/ffprobe

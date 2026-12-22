@@ -258,7 +258,8 @@ function useLive(set: GuidePreview, rows: ViewOf<'TimeRow'>[], tell: { current: 
   const [live, setLive] = useState('')
   tell.current = (row) => setOn((was) => (row ? (was?.row === row && was.inside ? was : { row, inside: true }) : was && { ...was, inside: false }))
   const shown = rows.find((r) => r.id === on?.row) || rows[0]
-  const p: ChannelPreview = shown.node.props?.preview || { title: shown.node.props?.title || '' }
+  // description and rating: the server sends them; ../screens (generated from the SDK) does not name them yet.
+  const p: ChannelPreview & { description?: string; rating?: string } = shown.node.props?.preview || { title: shown.node.props?.title || '' }
   const stream = page.inert || page.reducedMotion || p.slate ? null : serverStream(p.live)
   const inside = !!on?.inside
   const keep = set.mode === 'last'
@@ -314,6 +315,8 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
         <b>{p.title}</b>
         {p.time && <p className="sdui-guide-small">{p.time}</p>}
         {p.text && <p className="sdui-guide-text">{p.text}</p>}
+        {p.rating && <p className="sdui-guide-small">{p.rating}</p>}
+        {p.description && <p className="sdui-guide-text sdui-guide-told" tabIndex={0}>{p.description}</p>}
         {p.next && <p className="sdui-guide-small">{p.next}</p>}
       </div>
     </div>

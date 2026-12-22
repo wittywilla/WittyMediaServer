@@ -49,7 +49,8 @@ async fn child() {
     /// What the module reads as its settings, for whoever asks.
     async fn kept(cx: Cx, _: SourceRequest) -> Result<SourceAnswer, Problem> {
         let s = cx.host().get_settings().await?;
-        let title = format!("port {} theme {}", s.values["port"], s.person["theme"]);
+        let off = cx.person().map(|p| p.limits.join(" ")).unwrap_or_default();
+        let title = format!("port {} theme {} off [{off}]", s.values["port"], s.person["theme"]);
         let item = json!({"id": "kept", "kind": "view", "title": title});
         Ok(SourceAnswer { items: vec![item.as_object().unwrap().clone().into_iter().collect()], ..Default::default() })
     }
@@ -94,6 +95,7 @@ fn package_about(dir: &Path, version: &str, step: u32, about: &[&str]) -> std::p
         "status": "stable", "summary": "Says hello.", "api": "7", "server": ">=0.10.0-alpha", "routes": "api.json", "categories": about,
         "processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}}}, "permissions": [],
         "settings": "settings.json", "ui": {"documents": ["screens.json"]},
+        "declares": {"parental": [{"id": "loud", "label": "Loud echoes"}, {"id": "far", "label": "Far echoes"}]},
         "extends": {"setup": [{"id": "first", "label": "Echoes", "run": {"page": "echo-setup"}, "version": step,
             "later": "It stays in Settings, under Echo."}]}});
     let settings = json!({"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object",
@@ -107,7 +109,7 @@ fn package_about(dir: &Path, version: &str, step: u32, about: &[&str]) -> std::p
     let list =
         |id: &str, source: Value| json!({"id": id, "component": "List", "props": {"title": id}, "source": source});
     let screens = json!({"sdui": witty_screens::VERSION, "module": "echo",
-        "sources": [{"type": "echo.rows", "label": "Rows", "yields": ["view"], "cardStyle": "tile", "paged": true},
+        "sources": [{"type": "echo.rows", "label": "Rows", "topShelf": true, "yields": ["view"], "cardStyle": "tile", "paged": true},
             {"type": "echo.kept", "label": "Kept", "yields": ["view"], "cardStyle": "tile"},
             {"type": "echo.broken", "label": "Broken", "yields": ["view"], "cardStyle": "tile"},
             {"type": "echo.mixed", "label": "Mixed", "yields": ["game", "movie", "person"], "cardStyle": "tile"}],
@@ -483,6 +485,17 @@ async fn a_module_that_is_off_slow_or_broken_is_said_in_plain_words() {
     assert_eq!(ask("rows").await, "This module is turned off.");
 }
 
+/// LAY-177: a source a module offers for the Top Shelf is a row of it while the module is on.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_top_shelf_has_a_modules_row() {
+    let (server, _dir) = started().await;
+    let sam = App::of(&server, "sam").await;
+    let auth = [("authorization", sam.auth.as_str())];
+    let (status, _, shelf) = server.send("GET", "/api/v2/topshelf", &auth).await;
+    assert_eq!(status.as_u16(), 200, "{shelf}");
+    assert!(shelf.contains(r#""Rows""#) && shelf.contains("Row 0 for sam"), "{shelf}");
+}
+
 /// The routes an app is told of: those of modules that are on, to pages this person may open.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_app_is_told_the_routes_of_the_pages_a_person_may_open() {
@@ -527,4 +540,48 @@ async fn an_app_is_told_the_routes_of_the_pages_a_person_may_open() {
 
     server.modules.set("echo", false, vec![], &by()).await.unwrap();
     assert_eq!(told(&owner).await, json!({"modules": []}));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_modules_own_switches_are_a_parents_to_turn_off() {
+    let (server, _dir) = started().await;
+    let owner = server.sign_in("owner").await;
+    let accounts = owner.list_accounts().await.unwrap().accounts;
+    let id = |name: &str| accounts.iter().find(|a| a.name == name).unwrap().id.clone();
+    let (me, sam_id) = (id("owner"), id("sam"));
+    let choose = |id: &str, off| ModuleSwitchesChange { switches: vec![ModuleSwitchChoice { id: id.into(), off }] };
+    let states = |s: &ModuleSwitches| {
+        let all = s.modules.iter().flat_map(|m| &m.switches);
+        all.map(|s| (s.id.clone(), s.off, s.new)).collect::<Vec<_>>()
+    };
+
+    // Never touched, each is on and new. They have the module's own words.
+    let seen = owner.get_module_switches(&sam_id).await.unwrap();
+    assert_eq!(states(&seen), [("echo.loud".into(), false, true), ("echo.far".into(), false, true)]);
+    assert_eq!((seen.modules[0].name.as_str(), seen.modules[0].switches[0].label.as_str()), ("Echo", "Loud echoes"));
+    let sam = App::of(&server, "sam").await;
+    assert!(sam.page("echo").await.1.to_string().contains("off []"));
+
+    let now = owner.set_module_switches(&sam_id, &choose("echo.loud", true)).await.unwrap();
+    assert_eq!(states(&now), [("echo.loud".into(), true, false), ("echo.far".into(), false, true)]);
+    assert!(sam.page("echo").await.1.to_string().contains("off [echo.loud]"), "the module is told at once");
+    // Another module's is kept, and is not this one's to hear of.
+    let now = owner.set_module_switches(&sam_id, &choose("other.thing", true)).await.unwrap();
+    assert_eq!(now.gone, ["other.thing"]);
+    // The other limits, saved without a word of the switches, turn none on.
+    owner.set_limits(&sam_id, &Limits::default()).await.unwrap();
+    assert!(sam.page("echo").await.1.to_string().contains("off [echo.loud]"));
+
+    // Not for the person themself, nor for an administrator, nor for a name that can't be one.
+    let own = server.sign_in("sam").await;
+    assert!(own.get_module_switches(&sam_id).await.is_err());
+    assert!(own.set_module_switches(&sam_id, &choose("echo.loud", false)).await.is_err());
+    assert!(owner.set_module_switches(&me, &choose("echo.loud", true)).await.is_err());
+    assert!(owner.set_module_switches(&sam_id, &choose("Echo loud", true)).await.is_err());
+
+    // The module goes: what is off stays off, and still is when it comes back.
+    server.modules.remove("echo", false, &by()).await.unwrap();
+    let now = owner.get_module_switches(&sam_id).await.unwrap();
+    assert!(now.modules.is_empty());
+    assert_eq!(now.gone, ["echo.loud", "other.thing"]);
 }

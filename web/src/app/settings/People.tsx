@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useState, type FormEvent, type ReactNode } from 'react'
 import { t, tk, tn, tx } from '../../i18n'
 import { IconPlus } from '../../icons'
 import { Button } from '../../ui/Button'
-import { Field, Input, Select, Switch, Textarea } from '../../ui/Field'
+import { Field, Input, Select, Switch } from '../../ui/Field'
 import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import {
-  createAccount, deleteAccount, getLimits, getRatings, getScreenTime, giveExtraTime, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, resetTwoFactor, setLimits, updateAccount,
-  type Account, type LimitFeature, type Limits, type Picture, type RatingGuide, type Role,
+  createAccount, deleteAccount, getLimits, getModuleSwitches, getRatings, getScreenTime, giveExtraTime, getBrowseFilters, getMyLimits, listGenres, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, resetTwoFactor, setLimits, setModuleSwitches, updateAccount,
+  type Account, type LimitFeature, type Limits, type ModuleSwitches, type Picture, type RatingGuide, type Role,
 } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useFormState, useReload } from '../forms'
@@ -23,6 +23,7 @@ import { ExceptionRows } from '../people/Exceptions'
 import { namesAny, type Exceptions } from '../people/titleRules'
 import { canLimit, canLimitStreaming, canManage, isGrownUp, passwordMin, rolesToAdd } from '../people/rules'
 import { StreamDialog } from '../people/StreamLimits'
+import { PickGrid } from '../people/PickGrid'
 import { AgeRows, ageName, AGE_LEVELS, ageOf, rulesOf, TimeRows, timeOf, type Age } from './limits'
 
 type Doing = { is: 'add' } | { is: 'edit' | 'password' | 'limits' | 'time' | 'activity' | 'stream'; account: Account }
@@ -67,7 +68,7 @@ function PeopleList() {
   return (
     <>
       <PageHead title={t('People')} desc={admin ? t('Everyone with an account on this server.') : t('The kids’ accounts you look after, and your own.')}
-        actions={<Button variant="primary" icon={<IconPlus />} onClick={() => setDoing({ is: 'add' })}>{t('Add a profile')}</Button>} />
+        actions={<Button variant="primary" icon={<IconPlus />} onClick={() => setDoing({ is: 'add' })}>{admin ? t('Add a profile') : t('Add a Kids profile')}</Button>} />
       {failed && !accounts ? <LoadFailed what={t('People')} why={why(failed)} retry={reload} />
         : !accounts ? <Spinner />
         : (
@@ -167,7 +168,7 @@ export function AddDialog({ close, done }: Close & { done: () => void }) {
     })
   }
   return (
-    <Dialog title={t('Add a profile')} size="sm" onClose={close}>
+    <Dialog title={me.role === 'admin' ? t('Add a profile') : t('Add a Kids profile')} size="sm" onClose={close}>
       <form ref={f.form} className="ui-dialog-form" noValidate onSubmit={submit}>
         <Field label={t('Name to sign in with')} required error={f.problems.name}>
           <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.NewAccount.name.maxLength} autoComplete="off" autoCapitalize="off" spellCheck={false} />
@@ -306,8 +307,6 @@ function TimeDialog({ account, close }: Close & { account: Account }) {
 
 // ---------------------------------------------------------------- limits
 
-const linesOf = (text: string) => [...new Set(text.split(/\r?\n|,/).map((line) => line.trim()).filter(Boolean))]
-
 const FEATURES: { feature: LimitFeature; title: () => string; text: () => string }[] = [
   { feature: 'games', title: () => t('Games'), text: () => t('Play games. Off hides them too.') },
   { feature: 'recordings', title: () => t('Recording'), text: () => t('Record live TV.') },
@@ -337,21 +336,29 @@ function LimitsDialog({ account, close }: Close & { account: Account }) {
   const { http } = useSession()
   const loaded = useReload(() => getLimits(http, account.id))
   const libraries = useReload(() => listLibraries(http))
+  const switches = useReload(() => getModuleSwitches(http, account.id))
   // Only explains the ages, so the page does without when it can't be read.
   const ratings = useReload(() => getRatings(http))
+  // The genres and tags there are, to tick. Without them they can still be typed.
+  const titled = useReload(() => listGenres(http))
+  const filters = useReload(() => getBrowseFilters(http))
+  // Whether there is a parents' PIN, which keeping an account on its devices goes by. Not known is as not set.
+  const mine = useReload(() => getMyLimits(http))
   const name = account.displayName || account.name
-  const ready = loaded.value && libraries.value
+  // The modules' switches are saved apart, so the other limits can be changed when those can't be read.
+  const ready = loaded.value && libraries.value && (switches.value || switches.failed)
   return (
     <Dialog title={t('Limits for {name}', { name })} size="wide" className="set-modal" onClose={close} description={t('What {name} can see. Anything outside these limits doesn’t exist for them: not in lists, searches or counts.', { name })}>
       {loaded.failed ? <LoadFailed what={t('Limits')} why={why(loaded.failed)} retry={loaded.reload} />
         : libraries.failed && !libraries.value ? <LoadFailed what={t('Your libraries')} why={why(libraries.failed)} retry={libraries.reload} />
         : !ready ? <Spinner />
-        : <LimitsForm account={account} guide={ratings.value ?? undefined} base={loaded.value!} libraries={libraries.value!.libraries.map((l) => ({ id: l.id, name: l.name }))} close={close} />}
+        : <LimitsForm account={account} guide={ratings.value ?? undefined} genres={(titled.value?.genres ?? []).map((g) => g.name)} tags={(filters.value?.tags ?? []).map((x) => x.value)} pinSet={mine.value?.parentsPinSet === true} base={loaded.value!} switches={switches.value ?? undefined} noSwitches={switches.value ? undefined : <LoadFailed what={t('The modules’ switches')} why={why(switches.failed)} retry={switches.reload} />} libraries={libraries.value!.libraries.map((l) => ({ id: l.id, name: l.name }))} close={close} />}
     </Dialog>
   )
 }
 
-function LimitsForm({ account, guide, base, libraries, close }: Close & { account: Account; guide?: RatingGuide; base: Limits; libraries: { id: string; name: string }[] }) {
+// `noSwitches` says why the modules' switches aren't here, when they couldn't be read: nothing is said of them to the server then.
+function LimitsForm({ account, guide, genres, tags: knownTags, pinSet, base, switches, noSwitches, libraries, close }: Close & { account: Account; guide?: RatingGuide; genres: string[]; tags: string[]; pinSet: boolean; base: Limits; switches?: ModuleSwitches; noSwitches?: ReactNode; libraries: { id: string; name: string }[] }) {
   const { http } = useSession()
   const [ages, setAges] = useState(ageOf(base.ages, false))
   // Songs have almost no rating, so a limit for music lets them through unless told not to.
@@ -359,14 +366,16 @@ function LimitsForm({ account, guide, base, libraries, close }: Close & { accoun
   const [only, setOnly] = useState(base.libraryIds !== undefined)
   const [chosen, setChosen] = useState(new Set(base.libraryIds ?? []))
   const [onlyGenres, setOnlyGenres] = useState(!!base.onlyGenres?.length)
-  const [onlyText, setOnlyText] = useState((base.onlyGenres ?? []).join('\n'))
+  const [wanted, setWanted] = useState(base.onlyGenres ?? [])
   const [blockedOn, setBlockedOn] = useState(!!base.blockedGenres?.length)
-  const [blockedText, setBlockedText] = useState((base.blockedGenres ?? []).join('\n'))
+  const [never, setNever] = useState(base.blockedGenres ?? [])
   const [tagsOn, setTagsOn] = useState(!!base.blockedTags?.length)
-  const [tagsText, setTagsText] = useState((base.blockedTags ?? []).join('\n'))
+  const [tags, setTags] = useState(base.blockedTags ?? [])
   const [kept, setKept] = useState(!!base.keptOnDevice)
   const [time, setTime] = useState(timeOf(base.time))
   const [off, setOff] = useState(new Set<LimitFeature>(base.off ?? []))
+  // Only what was changed here: the switches themselves may be read again while the form is open.
+  const [switched, setSwitched] = useState<Record<string, boolean>>({})
   const [channelsLimited, setChannelsLimited] = useState(!!base.channels)
   const [channels, setChannels] = useState(base.channels ?? { library: true, tuner: true })
   const [exceptions, setExceptions] = useState<Exceptions>({ allowed: base.allowed ?? {}, blocked: base.blocked ?? {} })
@@ -375,11 +384,10 @@ function LimitsForm({ account, guide, base, libraries, close }: Close & { accoun
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (f.busy) return
-    const wanted = linesOf(onlyText), never = linesOf(blockedText), tags = linesOf(tagsText)
     const found: { onlyGenres?: string; blockedGenres?: string; blockedTags?: string; time?: string } = {}
     const rules = rulesOf(time)
     if (!rules) found.time = t('Minutes a day are a whole number from 0 to 1440.')
-    if (onlyGenres && !wanted.length) found.onlyGenres = t('Type at least one genre, or turn this off.')
+    if (onlyGenres && !wanted.length) found.onlyGenres = t('Choose at least one genre, or turn this off.')
     else if (wanted.length > LIMITS.Limits.onlyGenres.maxItems) found.onlyGenres = tn('At most {count} genre.', 'At most {count} genres.', LIMITS.Limits.onlyGenres.maxItems)
     if (blockedOn && never.length > LIMITS.Limits.blockedGenres.maxItems) found.blockedGenres = tn('At most {count} genre.', 'At most {count} genres.', LIMITS.Limits.blockedGenres.maxItems)
     if (tagsOn && tags.length > LIMITS.Limits.blockedTags.maxItems) found.blockedTags = tn('At most {count} tag.', 'At most {count} tags.', LIMITS.Limits.blockedTags.maxItems)
@@ -403,6 +411,9 @@ function LimitsForm({ account, guide, base, libraries, close }: Close & { accoun
     if (namesAny(exceptions.allowed)) next.allowed = exceptions.allowed; else delete next.allowed
     if (namesAny(exceptions.blocked)) next.blocked = exceptions.blocked; else delete next.blocked
     void f.send(['onlyGenres', 'blockedGenres', 'blockedTags', 'libraryIds', 'time'], async () => {
+      // Every switch that was shown is named, so none of them is new the next time. First, so that a refusal leaves them as they were.
+      const chosen = (switches?.modules ?? []).flatMap((m) => m.switches).map((s) => ({ id: s.id, off: switched[s.id] ?? s.off }))
+      if (chosen.length) await setModuleSwitches(http, account.id, { switches: chosen })
       await setLimits(http, account.id, next)
       close(); toast(t('Limits saved'))
     })
@@ -426,11 +437,11 @@ function LimitsForm({ account, guide, base, libraries, close }: Close & { accoun
       </>)}
       {group(t('Genres and tags'), <>
         <Row label={t('Only these genres')} desc={t('Only titles with one of them can be seen.')}><Switch label={t('Only these genres')} checked={onlyGenres} onChange={setOnlyGenres} /></Row>
-        {onlyGenres && <Field label={t('Genres to allow')} hint={t('One on each line.')} error={f.problems.onlyGenres}><Textarea rows={3} value={onlyText} onChange={(e) => setOnlyText(e.target.value)} spellCheck={false} /></Field>}
+        {onlyGenres && <PickGrid label={t('Genres to allow')} addLabel={t('Another genre')} known={genres} chosen={wanted} set={setWanted} error={f.problems.onlyGenres} />}
         <Row label={t('Never these genres')} desc={t('Titles with any of them are hidden.')}><Switch label={t('Never these genres')} checked={blockedOn} onChange={setBlockedOn} /></Row>
-        {blockedOn && <Field label={t('Genres to hide')} hint={t('One on each line.')} error={f.problems.blockedGenres}><Textarea rows={3} value={blockedText} onChange={(e) => setBlockedText(e.target.value)} spellCheck={false} /></Field>}
+        {blockedOn && <PickGrid label={t('Genres to hide')} addLabel={t('Another genre')} known={genres} chosen={never} set={setNever} error={f.problems.blockedGenres} />}
         <Row label={t('Never these tags')} desc={t('Videos with any of these tags are hidden.')}><Switch label={t('Never these tags')} checked={tagsOn} onChange={setTagsOn} /></Row>
-        {tagsOn && <Field label={t('Tags to hide')} hint={t('One on each line.')} error={f.problems.blockedTags}><Textarea rows={3} value={tagsText} onChange={(e) => setTagsText(e.target.value)} spellCheck={false} /></Field>}
+        {tagsOn && <PickGrid label={t('Tags to hide')} addLabel={t('Another tag')} known={knownTags} chosen={tags} set={setTags} error={f.problems.blockedTags} />}
       </>)}
       {group(t('Exceptions'), <ExceptionRows value={exceptions} set={setExceptions} />)}
       {group(t('Screen time'), <TimeRows value={time} set={setTime} problem={f.problems.time} />)}
@@ -439,21 +450,34 @@ function LimitsForm({ account, guide, base, libraries, close }: Close & { accoun
           onChange={(on) => setOff((was) => { const now = new Set(was); if (on) now.delete(x.feature); else now.add(x.feature); return now })} />)}
       </div>)}
       {group(t('Live TV'), <>
-        <Row label={t('Only some channels')} desc={t('Off, every channel can be watched.')}>
-          <Switch label={t('Only some channels')} checked={channelsLimited} onChange={setChannelsLimited} />
+        <Row label={t('Live TV')} desc={t('Off, no channel can be watched.')}>
+          <Switch label={t('Live TV')} checked={!channelsLimited || channels.library || channels.tuner}
+            onChange={(on) => { setChannelsLimited(!on); setChannels(on ? { library: true, tuner: true } : { library: false, tuner: false }) }} />
         </Row>
-        {channelsLimited && <div className="app-ticks" role="group" aria-label={t('Channels this account may watch')}>
-          <Tick checked={channels.library} onChange={(library) => setChannels({ ...channels, library })} title={t('The server’s own channels')} text={t('Made from its libraries.')} />
-          <Tick checked={channels.tuner} onChange={(tuner) => setChannels({ ...channels, tuner })} title={t('Tuner and internet channels')} text={t('Broadcast and streamed TV.')} />
+        {(!channelsLimited || channels.library || channels.tuner) && <div className="app-ticks" role="group" aria-label={t('Channels this account may watch')}>
+          <Tick checked={!channelsLimited || channels.library} title={t('Channels made from libraries')} text={t('The server’s own channels.')}
+            onChange={(library) => { const next = { library, tuner: !channelsLimited || channels.tuner }; setChannels(next); setChannelsLimited(!(next.library && next.tuner)) }} />
+          <Tick checked={!channelsLimited || channels.tuner} title={t('Antenna, cable and IPTV channels')} text={t('Broadcast and streamed TV.')}
+            onChange={(tuner) => { const next = { library: !channelsLimited || channels.library, tuner }; setChannels(next); setChannelsLimited(!(next.library && next.tuner)) }} />
         </div>}
       </>)}
+      {switches?.modules.map((m) => <Fragment key={m.module}>{group(m.name, <>
+        {!m.enabled && <p className="muted">{t('This module is turned off now. What you choose holds once it is on.')}</p>}
+        <div className="app-ticks" role="group" aria-label={t('What this account can do in {module}', { module: m.name })}>
+          {m.switches.map((s) => <Tick key={s.id} checked={!(switched[s.id] ?? s.off)} title={s.label} text={s.new ? t('New. It is on until you turn it off.') : undefined}
+            onChange={(on) => setSwitched((was) => ({ ...was, [s.id]: !on }))} />)}
+        </div>
+      </>)}</Fragment>)}
+      {!!switches?.gone.length && group(t('Modules that aren’t installed'),
+        <p className="muted">{tn('{count} switch stays off for when its module is installed again.', '{count} switches stay off for when their modules are installed again.', switches.gone.length)}</p>)}
+      {noSwitches}
       {young(account.role) && group(t('Devices'), <>
-        <Row label={t('Kept on its devices')} desc={t('Signing out, or switching to another account, takes the parents’ PIN. Set the PIN in General.')}>
-          <Switch label={t('Kept on its devices')} checked={kept} onChange={setKept} />
+        <Row label={t('Ask for the parents’ PIN to leave this profile')} desc={pinSet ? t('Signing out, or switching to another account, takes the parents’ PIN.') : t('Set a parents’ PIN in General first.')}>
+          <Switch label={t('Ask for the parents’ PIN to leave this profile')} checked={kept} disabled={!pinSet && !kept} onChange={setKept} />
         </Row>
       </>)}
       {f.failure && <div className="error" role="alert">{f.failure}</div>}
-      <Actions close={close} busy={f.busy} submit={t('Save')} />
+      <Actions close={close} busy={f.busy} submit={t('Save limits')} />
     </form>
   )
 }

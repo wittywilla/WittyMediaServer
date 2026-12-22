@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# The places a profile marked in its books and comics.
+paths:
+  /items/{itemId}/bookmarks:
+    get:
+      operationId: listBookmarks
+      tags: [bookmarks]
+      summary: This profile's bookmarks in a book or comic, in the order of their places.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The bookmarks.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookmarkList' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: addBookmark
+      tags: [bookmarks]
+      summary: Mark a place. Tells this profile's other devices as saving progress does.
+      description: At most 500 in one book (409 after that).
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookmarkInput' }
+      responses:
+        '201':
+          description: The bookmark.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Bookmark' }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/bookmarks/{bookmarkId}:
+    put:
+      operationId: renameBookmark
+      tags: [bookmarks]
+      summary: Rename a bookmark.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: bookmarkId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookmarkName' }
+      responses:
+        '204': { description: Renamed. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteBookmark
+      tags: [bookmarks]
+      summary: Delete a bookmark.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: bookmarkId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Deleted. }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    Bookmark:
+      type: object
+      required: [id, name, positionMs, createdAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        positionMs: { type: integer, format: int64, description: 'The place, counted as saveProgress counts a book''s: the reader''s own number.' }
+        createdAt: { type: string, format: date-time }
+    BookmarkList:
+      type: object
+      required: [bookmarks]
+      properties:
+        bookmarks: { type: array, items: { $ref: '#/components/schemas/Bookmark' } }
+    BookmarkInput:
+      type: object
+      additionalProperties: false
+      required: [name, positionMs]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        positionMs: { type: integer, format: int64, minimum: 0 }
+    BookmarkName:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }

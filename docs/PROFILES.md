@@ -12,7 +12,6 @@ This guide is for a household sharing one server: a TV everyone uses, a tablet t
 - [What a parent can see](#what-a-parent-can-see)
 - [What a Kids or Guest profile is shown](#what-a-kids-or-guest-profile-is-shown)
 - [What limits can't do](#what-limits-cant-do)
-- [For app makers](#for-app-makers)
 - [Why it is built this way](#why-it-is-built-this-way)
 
 ## How profiles work
@@ -176,7 +175,7 @@ Once a parents' PIN is set, a Kids or Guest profile with **Ask for the parents' 
 
 ## What a new kids' profile starts with
 
-A kids' profile made now starts kid-safe, and whoever makes it can change any of it under **Limits**: the age chosen when it's made, with nothing unrated; songs with no rating allowed but no explicit ones; library channels but no antenna, cable or IPTV channels; at home only; no recording, downloads, share links, comments, watch parties or playing on other devices; two hours of screen time on school days and three at weekends, between 7:00 and bedtime at 19:30 (20:30 on Fridays and Saturdays); and the parents' PIN to leave it. Profiles made before keep the limits they had.
+A kids' profile made now starts kid-safe, and whoever makes it can change any of it under **Limits**: the age chosen when it's made, with nothing unrated; songs with no rating allowed but no explicit ones; library channels but no antenna, cable or IPTV channels; at home only; no recording, downloads, share links, comments, watch parties or playing on other devices; two hours of screen time on school days and three at weekends, between 7:00 and bedtime at 19:30 (20:30 on Fridays and Saturdays); and the parents' PIN to leave it.
 
 ## What a parent can see
 
@@ -200,7 +199,7 @@ Nothing that's for whoever runs the server. Its Settings has its own name and pi
 ## What limits can't do
 
 - **Ratings can be missing or wrong.** They come from your files and from outside services. Limits are a help, not a guarantee.
-- **Music is rarely rated.** Song files seldom say whether they're explicit; the server reads it from their tags when they're scanned, so songs scanned before 0.8.4 are read again only when they change or their metadata is refreshed. Under an age limit, unrated music is hidden unless you allow unrated titles, for everything or for **Music and audio** alone.
+- **Music is rarely rated.** Song files seldom say whether they're explicit; the server reads it from their tags when they're scanned. Under an age limit, unrated music is hidden unless you allow unrated titles, for everything or for **Music and audio** alone.
 - **Podcasts and radio stations** have no ratings of their own, and many TV guides give none. Limit them by library, with the Live TV switches, or by not allowing unrated titles for **TV**.
 - **A device that isn't signed in.** The parents' PIN keeps a kids' profile on a device that is signed in to it. A new browser window, or an app that is reinstalled, starts at the sign-in screen, where a profile with no password opens with a tap at home. Give the profiles you don't want picked that way a password or PIN.
 - **Downloads.** The switch stops the routes that hand over a file as a download. A file that an app plays directly is sent the same way whether the app plays it or keeps it, so an app that keeps files for watching offline has to honour the switch itself (`features.downloads` in `GET /me/limits`).
@@ -210,39 +209,9 @@ Nothing that's for whoever runs the server. Its Settings has its own name and pi
 - **A game in a standalone emulator** is looked at every 20 seconds, so it can run that long past the end of screen time.
 - **A device that is already playing** when its profile's limits change isn't sent a stop. Its next request for more of the video is refused, which ends it within seconds.
 
-## For app makers
-
-Everything is under `/api/v1`. [CLIENT-API.md](CLIENT-API.md#sign-in-and-accounts) lists each route, and `features` in `/capabilities` has `profiles`, `profile-switching`, `profile-avatars`, `parental-controls` and `screen-time`.
-
-| Route | For |
-|---|---|
-| `GET /profiles/household` | The profiles to offer for switching |
-| `POST /profiles/switch` | Switch: `{name, password, code, device}`, as `/login`. A new `token`; the old one ends |
-| `GET /me/limits` | What this profile may do, for hiding what's off, and its time rules. `features` includes `syncplay` and `remoteControl` |
-| `GET /me/screen-time` | Time left now. Ask once a minute while playing, and at `until` |
-| `POST /me/screen-time/extra` | Ask a parent: `{minutes, pin}` or `{minutes, name, password}` |
-| `GET /parental/ratings` | Rating systems, kinds, features and avatars, for a settings page |
-| `PUT /users/{id}/access` | Save limits. What isn't sent stays as it was, so an older app doesn't clear a newer limit |
-| `GET /users/{id}/activity` | The report |
-| `POST /users/{id}/screen-time/extra` | Give time from a parent's device |
-| `GET`, `PUT /parental/pin` | Whether the parents' PIN is set, and setting it. Administrators |
-
-**What an app has to handle:**
-
-- **403 with `"code": "screen-time"`** from anything that plays: stop, and show `error`. `screenTime` in the answer says why and until when. Every answer to a profile with time rules, from a route that plays, also has `X-WMS-Screen-Time-Left` in seconds.
-- **403 with `"code": "feature-off"`** and `feature`: that part is turned off for this profile. Use `/me/limits` to not offer it in the first place.
-- **A stream that ends early.** When time runs out, the server stops sending. Ask `/me/screen-time` before treating it as a network fault.
-- **401 away from home** for a profile kept to the home network.
-
-Limits in `access` beyond the older ones: `kinds` (`{"game": {"maxAge": 12, "allowUnrated": false}}`, for `film`, `tv`, `game`, `music`, `book`), `onlyGenres`, `blockTags`, `allowCollections`, `blockCollections`, `off` (any of `games`, `recordings`, `downloads`, `sharing`, `comments`, `syncplay`, `remoteControl`, `remote`, `editProfile`, and `editLayout`: rearranging server-driven pages for themselves, see [SDUI.md](SDUI.md#personalisation)), and `time` (`schoolDayMinutes`, `weekendMinutes`, `from`, `schoolNightUntil`, `weekendUntil`, with times as `"20:30"`).
-
 ## Why it is built this way
 
 **Profiles are accounts, not something inside an account.** The server already gave each person an account with their own progress, history, lists and saves, and every route already decides what to show by the account asking. Profiles under one shared sign-in would have needed all of that a second time, keyed by a profile inside the account, in every one of those routes, with a second set of rules for who may read whose. So a household is the accounts on a server, and what a shared screen needs is added on top: the list of them, and a way to change from one to another that is signing in as the other and signing out of the first in one step. Sign-ins, the list of signed-in devices, the log, and every "own data" rule keep meaning what they meant.
-
-**One place for each kind of limit.** Which titles an account sees is `library.Access`, which each list applies in its SQL and each single title checks in Go, as before; the newer limits were added to it, not beside it. What an account may do, and when it may play, is decided once, before any handler runs, from the route being called (`classify` in `internal/server/parental.go`). A handler can't forget a check it doesn't make.
-
-**Tests that walk the routes.** `TestLimitedProfilesNeverSeeHiddenTitles` makes a library where everything hidden has one made-up word in its name, genre, studio and file, gives a profile each kind of limit and a past with those titles, and calls every route a signed-in account can reach, with every hidden title's number and with the word searched for. The word must never come back. It takes its routes from the list every route has to be in, so a new route is walked without anyone remembering. `TestEveryRouteIsClassed` fails on a route nobody has classed as playing something, part of a feature, or neither.
 
 ---
 

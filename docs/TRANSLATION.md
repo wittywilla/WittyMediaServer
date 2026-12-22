@@ -77,27 +77,9 @@ it: a title, file name, artist or "2 hr 10 min" keeps its digits and dashes wher
 - What `t()` fills into a sentence is isolated (U+2068 … U+2069) in right-to-left languages, so `t('Open {name}')`
   needs nothing more.
 - A line put together from parts: `parts.map(bidi).join(' · ')` (`bidi` from `../i18n`).
-- `npm run test:rtl` (from `web/`, with `WMS_BIN` set to a built server) starts a server of its own with a small
-  library of Latin, Hebrew and mixed names, walks the pages in Arabic and Hebrew, saves a screenshot of each, and
-  fails when any text that starts left to right is shown reordered or cut at its start. CI runs it and keeps the
-  screenshots.
 
 The apps do the same for lines made of parts: `factsLine()` in the Android app (`ui/Bidi.kt`) and in the Apple apps
 (`WittyKit/Bidi.swift`).
-
-## Modules
-
-A module's web part gets the language from its host (web host API 5, `host.has('i18n')`):
-
-```ts
-host.i18n.language()        // 'de', or 'pt-BR' / 'pt-PT' (a BCP 47 tag)
-host.i18n.useLanguage()     // the same, as a React hook
-host.i18n.onLanguage(f)     // told when it changes
-host.i18n.rtl()             // true for Arabic and Hebrew
-host.i18n.number(n), host.i18n.date(d, opts), host.i18n.relative(v, unit), host.i18n.list(items)
-```
-
-Each module brings its own words; the app's catalogues are the app's.
 
 ---
 

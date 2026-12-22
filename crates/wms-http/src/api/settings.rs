@@ -27,11 +27,7 @@ fn zone_facts(chosen: &str) -> (String, String) {
 
 async fn table(core: &core::Core) -> Result<Table, core::Error> {
     let keys = wms_settings::TABLE.iter().map(|d| d.key.to_owned()).collect();
-    let (mut values, secrets_set) = wms_settings::show_all(&core.stored(keys).await?);
-    // Nobody has chosen a look for the server: it wears the default one.
-    if values.get("theme").and_then(Value::as_str) == Some("") {
-        values.insert("theme".into(), "default".into());
-    }
+    let (values, secrets_set) = wms_settings::show_all(&core.stored(keys).await?);
     Ok(Table { values, secrets_set })
 }
 

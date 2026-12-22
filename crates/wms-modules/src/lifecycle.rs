@@ -31,6 +31,7 @@ enum Step {
     Upgrade(Upgrade),
     Enable,
     Quiesce,
+    Restored,
     Disable,
     Uninstall(Uninstall),
 }
@@ -48,7 +49,8 @@ impl Inner {
         let Some((name, process)) = m.manifest.main().and_then(|n| m.processes.get(n).map(|p| (n, p))) else {
             return Ok(());
         };
-        let within = if matches!(step, Step::Install(_) | Step::Upgrade(_)) { SETTING_UP } else { TOLD };
+        let within =
+            if matches!(step, Step::Install(_) | Step::Upgrade(_) | Step::Restored) { SETTING_UP } else { TOLD };
         let asked = crate::asked(self, id, &m, None, None, name, within);
         let told = async {
             let lease = process.acquire().await?;
@@ -58,6 +60,7 @@ impl Inner {
                 Step::Upgrade(b) => client.lifecycle_upgrade(b).await,
                 Step::Enable => client.lifecycle_enable().await,
                 Step::Quiesce => client.lifecycle_quiesce().await,
+                Step::Restored => client.lifecycle_restore().await,
                 Step::Disable => client.lifecycle_disable().await,
                 Step::Uninstall(b) => client.lifecycle_uninstall(b).await,
             }
@@ -65,7 +68,7 @@ impl Inner {
         // Starting it counts too.
         tokio::time::timeout(within, told).await.unwrap_or_else(|_| {
             let why = format!("{id} took longer than {} seconds", within.as_secs());
-            Err(Problem::new(504, "WM5004", "The module didn't answer", why))
+            Err(Problem::unreachable(why))
         })
     }
 
@@ -84,11 +87,12 @@ impl Modules {
     pub(crate) async fn welcome(&self, id: &str, version: &str) -> Result<(), Error> {
         let asked = id.to_owned();
         let read = self.0.db.read(move |c| {
-            let sql = "SELECT version, is_on FROM module_told WHERE module = ?1";
-            let told = c.query_row(sql, [asked], |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?))).optional()?;
-            Ok::<_, Error>(told)
+            let sql = "SELECT version, is_on, restored FROM module_told WHERE module = ?1";
+            let row =
+                |r: &rusqlite::Row<'_>| Ok(((r.get::<_, String>(0)?, r.get::<_, bool>(1)?), r.get::<_, bool>(2)?));
+            Ok::<_, Error>(c.query_row(sql, [asked], row).optional()?)
         });
-        let told = read.await?;
+        let (told, restored) = read.await?.unzip();
         let step = match &told {
             None => Some(Step::Install(Install { version: version.into() })),
             // One that went back did this already, and doesn't know the version after it.
@@ -101,6 +105,9 @@ impl Modules {
                 let why = if p.detail.is_empty() { p.title } else { p.detail };
                 Error::Invalid(format!("{id} {version} couldn't set itself up: {why}"))
             })?;
+        }
+        if restored == Some(true) {
+            self.tell_restored(id).await?;
         }
         if told.as_ref().is_some_and(|(v, on)| v == version && *on) {
             return Ok(());
@@ -117,6 +124,31 @@ impl Modules {
             self.0.mention(id, Step::Enable).await;
         }
         Ok(())
+    }
+
+    /// Tells a module that what it keeps came back from a backup, so that it reads it again and puts right what it has
+    /// elsewhere. One that can't be told now is told the next time it starts.
+    async fn tell_restored(&self, id: &str) -> Result<(), Error> {
+        match self.0.take_step(id, Step::Restored).await {
+            Ok(()) => tracing::info!(module = id, "a module was told that its data was restored"),
+            // It has nothing to do for it.
+            Err(p) if p.code == "WM3001" => {}
+            Err(p) => {
+                tracing::warn!(
+                    module = id,
+                    code = p.code,
+                    why = p.detail,
+                    "a module couldn't be told that its data was restored"
+                );
+                return Ok(());
+            }
+        }
+        let row = id.to_owned();
+        let write = self.0.db.write(move |tx| {
+            tx.execute("UPDATE module_told SET restored = 0 WHERE module = ?1", [row])?;
+            Ok::<_, Error>(())
+        });
+        write.await
     }
 
     /// Tells a module that it's being turned off, before it stops, if it was told that it's on.

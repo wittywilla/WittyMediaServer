@@ -1152,6 +1152,8 @@ impl App {
         };
         // A title a module plays, such as a disc with its menus, is not played by the server: the app is sent to the module.
         if let Some(route) = self.library.item_modules(item.id).await.map_err(library_problem)?.play_route {
+            // The module plays it, so nothing is counted here; a person whose time is up is told now, as for a file.
+            self.core.may_play_for(viewer.account.id, &viewer.limits).await.map_err(problem)?;
             let saved = self.library.progress(viewer, item.id).await.map_err(library_problem)?;
             return Ok(Playback {
                 id: new_id()?,
@@ -1259,7 +1261,10 @@ impl App {
         let embedded: Vec<&StreamInfo> = info.subtitles().collect();
         let sides = beside(self.library.side_files(viewer, item.id, "subtitle").await.map_err(library_problem)?);
         let mut wished = body.subtitle_track;
-        let prefs = prefs.or_the_servers(&settings.playback, &body);
+        // The disc menus' language is the last word on sound and subtitles, once the owner has chosen one.
+        let mut chosen = self.core.stored(vec!["menuLanguage".to_owned()]).await.map_err(problem)?;
+        let menu = chosen.remove("menuLanguage").unwrap_or_default();
+        let prefs = prefs.or_the_servers(&settings.playback, &body).or_the_menus(menu, &body);
         let (wish, mut sidecar_chosen) = subtitle_wish(wished, embedded.len());
         let mut request = PlanRequest {
             // The first time, where the title's file says to start (past a studio logo).
@@ -1662,6 +1667,22 @@ impl FilePrefs {
         }
         if self.subtitle_language.is_empty() && self.subtitle_mode.is_empty() && !said(&body.subtitle_language) {
             self.foreign_subtitles.clone_from(&server.subtitle_language);
+        }
+        self
+    }
+
+    /// Where neither the viewer nor the server's playback settings named a language, the menu language is used.
+    fn or_the_menus(mut self, menu: String, body: &PlaybackRequest) -> Self {
+        let said = |l: &Option<String>| l.as_ref().is_some_and(|l| !l.is_empty());
+        if self.audio_language.is_empty() && !said(&body.audio_language) {
+            self.audio_language.clone_from(&menu);
+        }
+        if self.subtitle_language.is_empty()
+            && self.foreign_subtitles.is_empty()
+            && self.subtitle_mode.is_empty()
+            && !said(&body.subtitle_language)
+        {
+            self.foreign_subtitles = menu;
         }
         self
     }

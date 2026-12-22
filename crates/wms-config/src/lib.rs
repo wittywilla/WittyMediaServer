@@ -10,6 +10,7 @@
 //! Paths in the file are taken from the file's own folder; paths on the command line from the folder the server was
 //! started in.
 
+mod check;
 mod env;
 mod init;
 mod location;
@@ -26,6 +27,7 @@ use std::{
 use clap::builder::BoolishValueParser;
 use serde::Deserialize;
 
+pub use check::{FileCheck, Mistake, check_file};
 pub use env::{Environment, ids, puid_mismatch};
 pub use init::{init, starter};
 pub use location::{
@@ -234,6 +236,8 @@ pub struct Config {
     pub machine: Option<MachineClass>,
     /// How this run was started.
     pub started: Started,
+    /// The folders whoever started the server named for WittyTuner to read (`WMS_TUNER_FILES`), as named.
+    pub tuner_files: Vec<PathBuf>,
     /// Everything is beside the program: a config file there, or `portable = true`.
     pub portable: bool,
     /// The config file: the one that was asked for or found, else config.toml in the data folder, whether it's there
@@ -499,6 +503,7 @@ impl Config {
             memory_limit,
             machine: env.var("WITTY_MACHINE").and_then(|m| MachineClass::parse(&m)),
             started: Started::read(env).service(options.windows_service),
+            tuner_files: started::tuner_files(env),
             portable,
             file: path,
             file_exists,

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { countIn, goodPublicUrl, loosens, needsPassword, plainAwayChange, planFor, portOf, proves, whoCan } from './model.ts'
+import { countIn, goodPublicUrl, loosens, needsPassword, plainAwayChange, planFor, portOf, proves, whoCan, lockoutChoice } from './model.ts'
 
 const home = { enabled: false, method: '', publicUrl: '', trustedProxies: '', httpsMode: 'off', portMapping: false }
 
@@ -64,4 +64,10 @@ test('loosening sign-in is asked first, and an administrator’s device takes th
   assert.ok(needsPassword('admin', ''))
   assert.ok(!needsPassword('admin', 'a-kid'))
   assert.ok(!needsPassword('adult', ''))
+})
+
+test('one lockout is let go by name or by address, never both, and one with neither not at all', () => {
+  assert.deepEqual(lockoutChoice({ name: 'a', address: '192.0.2.1' }), { name: 'a' })
+  assert.deepEqual(lockoutChoice({ address: '192.0.2.1' }), { address: '192.0.2.1' })
+  assert.equal(lockoutChoice({}), null)
 })

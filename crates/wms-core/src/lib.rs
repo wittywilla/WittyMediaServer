@@ -27,6 +27,7 @@ mod preferences;
 mod prefs;
 pub mod ratings;
 mod screen_time;
+mod security;
 mod sessions;
 mod settings;
 mod setup;
@@ -34,6 +35,7 @@ mod stream;
 mod tasks;
 mod together;
 mod two_factor;
+mod update_channel;
 mod views;
 
 use std::{
@@ -50,24 +52,28 @@ pub use activity::{
     ACTIVITY_DAYS, Activity, DayTime, Refused, RefusedThen, StreamLimits, Watched, Watching, activity_area,
     history_watched_over,
 };
-pub use arrangements::{ArrangedFor, FORM_FACTORS, may_arrange};
+pub use arrangements::{ArrangedFor, FORM_FACTORS, may_arrange, may_rearrange};
 pub use consent::{Consent, MAX_ASKED_MINUTES, OwnLimitsChange};
 pub use episodes::EpisodeLayout;
 pub use events::{Change, Events, ServerWatch};
 pub use first_run::{FirstRun, SetupStep, StepOutcome};
 pub use happened::Happened;
 pub use libraries::{FoldersDraft, Library, LibraryDraft, LibraryGrouping, LibraryKind};
-pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
+pub use limits::{
+    AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MAX_MODULE_SWITCHES, MediaKind,
+    ModuleSwitches, Titles, UNKNOWN_AGE, is_module_switch, rated,
+};
 pub use looks::{Choice, Chosen, MOST_THEMES, ThemeKept};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
 pub use pagestore::{MOST_PAGE, NEVER_SAVED, PageHead, PageToSave, PageVersion};
-pub use pairing::{Answer, Asking, Challenge, Claim, Invite, InviteState, Pairing, Proof, code_keys, prove};
+pub use pairing::{Answer, Asking, Challenge, Claim, Invite, InviteState, Pairing, Pin, Proof, code_keys, prove};
 pub use play_settings::{
     EncoderPreset, PlaybackSettings, PlaybackSettingsChange, QualityMode, QualityProfile, SoundCodec,
 };
 pub use preferences::{AutoSkip, ContentAct, ContentChoices, GameTitles, Preferences, Strength};
 pub use prefs::{Acknowledged, INTERFACE, STREAMING, WHATS_NEW_HIDDEN};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
+pub use security::{Finding, TwoFactorRules, TwoFactorRulesChange, Waiting, lift_two_factor_rules};
 pub use sessions::{Origin, Security, Session, SignedIn, Switch, Viewer, WeakAccount, limits_of};
 pub use settings::{
     ActivityViewers, LyricsKeys, MetadataKeys, OFFLINE_CACHE_DEFAULT_GB, RemoteStreaming, Settings, SettingsChange,
@@ -78,7 +84,7 @@ pub use stream::{STREAM_LIFETIME, media_path};
 pub use tasks::{
     Again, HISTORY_PAGE, Job, Pauses, Progress, Showing, Task, TaskQuery, TaskSpec, TaskState, Unfinished,
 };
-pub use two_factor::{OwnProof, TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
+pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use views::{MOST_VIEWS, SavedView, VIEW_KEYS, ViewChange, ViewDraft};
 pub use wms_db::Db;
 
@@ -101,12 +107,24 @@ pub enum Error {
     /// The parents' PIN is wrong.
     #[error("That isn't the parents' PIN.")]
     WrongPin,
+    /// That isn't the PIN the device to approve shows.
+    #[error("That isn't the PIN the device is showing now.")]
+    WrongPairingPin {
+        /// How many more wrong ones it takes before approving that device has to wait.
+        left: u8,
+    },
     /// The account has two-factor sign-in, and no code was given.
     #[error("Enter the 6-digit code from your authenticator app, or a recovery code.")]
     CodeNeeded,
     /// The two-factor code is wrong, or was used already.
     #[error("That code isn't right, or it has been used already.")]
     CodeWrong,
+    /// The server asks this account for two-factor sign-in, and it isn't set up: until it is, nothing else can be done.
+    #[error("This server asks you to use two-factor sign-in. Set it up to go on.")]
+    TwoFactorSetup,
+    /// The server asks everyone away from home for two-factor sign-in, and this account can't have it.
+    #[error("This account can only be used at home.")]
+    TwoFactorAway,
     /// This takes the password again: confirm the session first.
     #[error("Enter your password again to do this.")]
     ConfirmNeeded,
@@ -226,6 +244,7 @@ impl Core {
             })
             .await?;
         let address_key = address::decode_key(&address_key)?;
+        db.read(settings::hide_kept).await?;
         let settings = db.read(settings::Settings::read).await?;
         follow_time_zone(&db).await?;
         Ok(Core {

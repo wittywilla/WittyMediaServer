@@ -8,7 +8,8 @@ import { Button, IconButton } from './Button'
 import { openBackEntry } from './backEntry'
 
 // Dialog and Sheet. Both render into <body>, so nothing around them can clip or
-// cover them. a11y.tsx gives every one of them, wherever it came from, the same
+// cover them (into the element the browser shows full screen, when there is one:
+// nothing outside it is drawn). a11y.tsx gives every one of them, wherever it came from, the same
 // keyboard behaviour: focus moves in, Tab stays in, Escape or Back closes, and
 // focus returns to what opened it.
 
@@ -27,12 +28,17 @@ type DialogProps = {
 function Layer({ onClose, alert, wrap, children }: { onClose: () => void; alert?: boolean; wrap?: string; children: ReactNode }) {
   // Pressing inside and letting go outside (selecting text) isn't a click outside.
   const pressedInside = useRef(false)
+  // Chosen once, as it opens: moving it later would draw the dialog afresh.
+  const [host] = useState(() => {
+    const full = document.fullscreenElement
+    return full && !(full instanceof HTMLMediaElement) && !(full instanceof HTMLIFrameElement) ? full : document.body
+  })
   return createPortal(
     <div className={'modal-backdrop' + (wrap ? ' ' + wrap : '')}
       onMouseDown={(e) => { pressedInside.current = e.target !== e.currentTarget }}
       onClick={(e) => { const inside = pressedInside.current; pressedInside.current = false; if (e.target === e.currentTarget && !inside && !alert) onClose() }}>
       {children}
-    </div>, document.body)
+    </div>, host)
 }
 
 export function Dialog({ title, onClose, children, actions, size = 'md', className, alert, hideClose, description }: DialogProps) {

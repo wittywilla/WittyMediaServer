@@ -9,8 +9,9 @@
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
+    pin::Pin,
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc, Mutex, OnceLock, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
@@ -20,8 +21,8 @@ use tokio::{io::AsyncWriteExt, sync::Notify};
 use wms_db::Db;
 
 use crate::{
-    Error, FolderRules, Folders, Hooks, Info, Inspection, Options, Part, PartSize, Request, RestoreResult, SafetyCopy,
-    StageOptions, Step,
+    Error, FolderRules, Folders, Hooks, Info, Inspection, ModuleFiles, ModulesTold, Options, Part, PartSize, Request,
+    RestoreResult, SafetyCopy, StageOptions, Step,
     schedule::{self, Change, Jobs, Ran, Schedule, Store},
 };
 
@@ -171,6 +172,7 @@ struct Inner {
     state: Mutex<State>,
     links: Mutex<HashMap<String, (String, Instant)>>,
     scheduled: Mutex<Option<Slot>>,
+    modules: OnceLock<Arc<dyn ModulesTold>>,
 }
 
 /// The backups of a running server. Cloning it is cheap.
@@ -292,8 +294,14 @@ impl Service {
                 state: Mutex::new(State::default()),
                 links: Mutex::new(HashMap::new()),
                 scheduled: Mutex::new(None),
+                modules: OnceLock::new(),
             }),
         })
+    }
+
+    /// The modules to tell before a backup is made. Given once, when they run.
+    pub fn tell_modules(&self, modules: Arc<dyn ModulesTold>) {
+        let _ = self.inner.modules.set(modules);
     }
 
     /// Where backups are, with the folder an administrator chose.
@@ -399,12 +407,14 @@ impl Service {
         observer: Option<Observer>,
     ) -> Result<String, Error> {
         let (folders, version, hooks) = (self.folders(), self.inner.version.clone(), slot.hooks(observer));
+        let module_files = self.inner.told(&request.parts).await;
         let work = tokio::task::spawn_blocking(move || {
             crate::create(Options {
                 folders: Some(folders),
                 parts: request.parts,
                 password: request.password,
                 server_version: version,
+                module_files,
                 hooks,
                 ..Options::default()
             })
@@ -630,6 +640,16 @@ impl Inner {
     }
 }
 
+impl Inner {
+    /// Tells the modules that a backup of these parts is about to be made, when it takes what they keep.
+    async fn told(&self, parts: &[String]) -> Vec<ModuleFiles> {
+        match self.modules.get() {
+            Some(m) if parts.iter().any(|p| p == crate::parts::MODULES) => m.before_backup().await,
+            _ => Vec::new(),
+        }
+    }
+}
+
 struct Scheduled(Arc<Inner>);
 
 impl Jobs for Scheduled {
@@ -639,6 +659,10 @@ impl Jobs for Scheduled {
         let hooks = slot.hooks(None);
         *lock(&self.0.scheduled) = Some(slot);
         Some(hooks)
+    }
+
+    fn prepare<'a>(&'a self, parts: &'a [String]) -> Pin<Box<dyn Future<Output = Vec<ModuleFiles>> + Send + 'a>> {
+        Box::pin(self.0.told(parts))
     }
 
     fn end(&self, outcome: Result<&Ran, &Error>) {

@@ -171,6 +171,8 @@ pub struct Item {
     pub module: Option<String>,
     /// That module's own word for what it is, such as `game` or `cd`. The kind stays the server's word.
     pub module_kind: Option<String>,
+    /// The kind of library it is in, in the core's word: what tells an audiobook (an album) from music.
+    pub library_kind: String,
 }
 
 /// How a list is sorted.
@@ -242,7 +244,8 @@ pub(crate) const COLUMNS: &str = "i.id, i.library_id, i.parent_id, i.kind, i.tit
     (SELECT group_concat(role) FROM item_pictures p WHERE p.item_id = i.id), \
     i.tagline, i.artist, i.album_artist, i.album, i.studios, i.disc_number, \
     CAST(json_extract(i.extra, '$.width') AS INTEGER), CAST(json_extract(i.extra, '$.height') AS INTEGER), json_extract(i.extra, '$.network'), \
-    json_extract(i.extra, '$.format'), i.identified_by, json_extract(i.extra, '$.moduleKind')";
+    json_extract(i.extra, '$.format'), i.identified_by, json_extract(i.extra, '$.moduleKind'), \
+    (SELECT l.kind FROM libraries l WHERE l.id = i.library_id) AS library_kind";
 
 fn json<T: for<'de> Deserialize<'de> + Default>(text: Option<String>) -> T {
     text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
@@ -265,7 +268,7 @@ pub(crate) fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
         genres: json(r.get(10)?),
         rating: r.get(11)?,
         content_rating: r.get(12)?,
-        min_age: r.get(13)?,
+        min_age: r.get::<_, Option<i64>>(13)?.filter(|a| *a < wms_core::UNKNOWN_AGE),
         runtime_ms: r.get(14)?,
         ids: json(r.get(15)?),
         added_at: r.get(16)?,
@@ -282,6 +285,7 @@ pub(crate) fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
         format: r.get(27)?,
         module: r.get(28)?,
         module_kind: r.get(29)?,
+        library_kind: r.get("library_kind")?,
     })
 }
 
@@ -296,9 +300,11 @@ pub(crate) const LIMIT_COLUMNS: Columns<'static> = Columns {
     show: "CASE WHEN i.kind = 'show' THEN i.id WHEN p.kind = 'show' THEN p.id WHEN g.kind = 'show' THEN g.id END",
     library: "i.library_id",
     // As MediaKind::of has it; an extra is of the kind of what holds it. A game is what a module calls one, and
-    // everything in a games library, so that what is left there when its module is off or gone stays a game.
+    // everything in a games library, so that what is left there when its module is off or gone stays a game. What a
+    // module put in its library with a rating is of the kind the rating is for.
     kind: "CASE WHEN json_extract(i.extra, '$.moduleKind') = 'game' \
              OR i.library_id IN (SELECT id FROM libraries WHERE kind = 'games') THEN 'game' \
+           WHEN json_extract(i.extra, '$.ratedAs') IN ('film', 'tv', 'game') THEN json_extract(i.extra, '$.ratedAs') \
            WHEN i.kind IN ('show', 'season', 'episode') \
              OR (i.kind = 'extra' AND p.kind IN ('show', 'season', 'episode')) THEN 'tv' \
            WHEN i.kind IN ('artist', 'album', 'track') \

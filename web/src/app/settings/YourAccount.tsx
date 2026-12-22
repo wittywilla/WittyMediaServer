@@ -4,16 +4,17 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { btnClass } from '../../ui/Button'
 import { ask, Dialog } from '../../ui/Overlay'
-import { date, t } from '../../i18n'
+import { date, t, tn } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Field, Input, Select, Switch } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
 import {
-  answerPairing, cancelDeviceInvite, changeMyPassword, deleteOtherSessions, deleteSession, findPairing, getDeviceInvite, inviteDevice, LIMITS, listAccounts, listSessions, setMyPicture, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type DeviceInvite, type PairingRequest, type Picture, getMyLimits, setMyCorner, updateAccount,
+  answerPairing, cancelDeviceInvite, clearWatchHistory, getWatchHistory, changeMyPassword, deleteOtherSessions, deleteSession, findPairing, getDeviceInvite, inviteDevice, LIMITS, listAccounts, listSessions, setMyPicture, getMySecurity, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type DeviceInvite, type PairingRequest, type Picture, getMyLimits, setMyCorner, updateAccount,
   type Session,
 } from '../api/client.generated'
 import { ownSessions } from './sessions'
-import { mayEditNames, mayEditSelf, passwordMin } from '../people/rules'
+import { mayEditNames, mayEditSelf, passwordMin, pinOf } from '../people/rules'
+import { useLockout } from '../people/Lockout'
 import { clock } from '../people/time'
 import { useCountdown } from '../people/useCountdown'
 import { copyText } from '../screens/files'
@@ -29,6 +30,8 @@ import { useMe, useSession } from '../session'
 import { LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
 import { OwnLimits } from './OwnLimits'
+import { WatchHistoryList } from './WatchHistory'
+import { mayForgetOwn } from './historyModel.ts'
 
 type Problems = { current?: string; password?: string; again?: string }
 
@@ -136,6 +139,9 @@ export function Approve({ code: first = '' }: { code?: string }) {
   const [as, setAs] = useState('')
   const [pin, setPin] = useState('')
   const [pinProblem, setPinProblem] = useState('')
+  // What the server said is left after the last wrong PIN, and the wait once none are.
+  const [tries, setTries] = useState<number>()
+  const lock = useLockout()
   const [busy, setBusy] = useState<'' | 'find' | 'approve' | 'refuse'>('')
   // What became of the last one, naming the device and whom it is signed in as.
   const [done, setDone] = useState('')
@@ -155,7 +161,7 @@ export function Approve({ code: first = '' }: { code?: string }) {
     setBusy('find')
     try {
       setFound(await findPairing(http, { code: typed }))
-      setAs(''); setPin(''); setPinProblem('')
+      setAs(''); setPin(''); setPinProblem(''); setTries(undefined); lock.clear()
     } catch (e) {
       setProblem(e instanceof Failed && e.status === 404 ? t('No device is showing that code. Check it, and that it hasn’t run out.') : why(e))
       focusInvalid(form.current)
@@ -172,17 +178,23 @@ export function Approve({ code: first = '' }: { code?: string }) {
   })
   const answer = async (approve: boolean) => {
     if (!found || busy) return
-    if (approve && found.pinNeeded && !pin.trim()) { setPinProblem(t('Type the PIN the device is showing.')); focusInvalid(form.current); return }
+    if (approve && found.pinNeeded && !pinOf(pin)) { setPinProblem(t('Type the six digits the device is showing as its PIN.')); focusInvalid(form.current); return }
     setPinProblem('')
     setBusy(approve ? 'approve' : 'refuse')
     try {
-      await answerPairing(http, found.id, { code: code.trim(), approve, ...(approve && found.pinNeeded ? { pin: pin.trim() } : {}), ...(approve && as ? { accountId: as } : {}) })
+      await answerPairing(http, found.id, { code: code.trim(), approve, ...(approve && found.pinNeeded ? { pin: pinOf(pin)! } : {}), ...(approve && as ? { accountId: as } : {}) })
       const whom = others.find((a) => a.id === as) ?? me
       setDone(approve ? t('{device} is signed in as {name}.', { device: found.device, name: whom.displayName || whom.name }) : t('{device} was refused.', { device: found.device }))
       setFound(null); setCode('')
       requestAnimationFrame(() => input.current?.focus())
     } catch (e) {
-      if (e instanceof Failed && e.code === 'invalid' && found.pinNeeded) { setPinProblem(t('That isn’t the PIN the device is showing now.')); focusInvalid(form.current) }
+      if (e instanceof Failed && e.code === 'pairing_pin') {
+        setPinProblem(t('That isn’t the PIN the device is showing now.'))
+        setTries(e.triesLeft)
+        focusInvalid(form.current)
+      }
+      // Too many wrong PINs: approving waits, refusing still works.
+      else if (lock.refused(e)) { setPinProblem(''); setTries(undefined) }
       else if (e instanceof Failed && e.status === 404) { setFound(null); setProblem(t('This sign-in has ended. Start again on the other device.')) }
       else toast(why(e), { tone: 'danger' })
     } finally {
@@ -215,13 +227,15 @@ export function Approve({ code: first = '' }: { code?: string }) {
                 <Input className="mono" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} maxLength={LIMITS.PairingAnswer.pin.maxLength} autoComplete="off" />
               </Field>
             )}
+            {found.pinNeeded && tries !== undefined && <p className="muted" role="status">{tn('{count} try left', '{count} tries left', tries)}</p>}
+            {lock.note}
             {others.length > 0 && (
               <Field label={t('Sign it in as')}>
                 <Select value={as} onChange={(e) => setAs(e.target.value)} options={[{ value: '', label: t('Me, {name}', { name: me.displayName || me.name }) }, ...others.map((a) => ({ value: a.id, label: `${a.displayName || a.name} (${roleName(a.role)})` }))]} />
               </Field>
             )}
             <div className="actions app-actions">
-              <Button variant="primary" busy={busy === 'approve'} disabled={!!busy} onClick={() => void answer(true)}>{t('Approve')}</Button>
+              <Button variant="primary" busy={busy === 'approve'} disabled={!!busy || lock.locked} onClick={() => void answer(true)}>{t('Approve')}</Button>
               <Button variant="danger" busy={busy === 'refuse'} disabled={!!busy} onClick={() => void answer(false)}>{t('Refuse')}</Button>
               <Button variant="ghost" disabled={!!busy} onClick={() => { setFound(null); requestAnimationFrame(() => input.current?.focus()) }}>{t('Cancel')}</Button>
             </div>
@@ -320,6 +334,7 @@ export function Invite() {
 export function TwoStep() {
   const { http, refresh } = useSession()
   const state = useReload(() => getTwoFactor(http))
+  const mine = useReload(() => getMySecurity(http))
   const [setup, setSetup] = useState<TwoFactorSetup | null>(null)
   const [codes, setCodes] = useState<string[] | null>(null)
   const [busy, setBusy] = useState(false)
@@ -331,7 +346,8 @@ export function TwoStep() {
     try { setSetup(await startTwoFactor(http)) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
   }
   const off = async () => {
-    if (!await ask({ title: t('Turn off two-factor sign-in?'), body: t('Your password alone signs in again, and your recovery codes stop working.'), confirm: t('Turn it off'), danger: true })) return
+    const body = mine.value?.twoFactorAsked ? t('This server asks your account for two-factor sign-in, so you have to set it up again at once. Your recovery codes stop working.') : t('Your password alone signs in again, and your recovery codes stop working.')
+    if (!await ask({ title: t('Turn off two-factor sign-in?'), body, confirm: t('Turn it off'), danger: true })) return
     try { await turnOffTwoFactor(http); state.reload(); await refresh(); toast(t('Two-factor sign-in is off')) } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
   return (
@@ -353,7 +369,7 @@ export function TwoStep() {
   )
 }
 
-function SetUpDialog({ setup, close, done }: { setup: TwoFactorSetup; close: () => void; done: (codes: string[]) => void }) {
+export function SetUpDialog({ setup, close, done }: { setup: TwoFactorSetup; close: () => void; done: (codes: string[]) => void }) {
   const { http } = useSession()
   const [code, setCode] = useState('')
   const [problem, setProblem] = useState<string | undefined>()
@@ -392,7 +408,7 @@ function SetUpDialog({ setup, close, done }: { setup: TwoFactorSetup; close: () 
   )
 }
 
-function CodesDialog({ codes, close }: { codes: string[]; close: () => void }) {
+export function CodesDialog({ codes, close }: { codes: string[]; close: () => void }) {
   const copy = () => { void navigator.clipboard?.writeText(codes.join('\n')).then(() => toast(t('Copied'))) }
   return (
     <Dialog title={t('Save these recovery codes')} size="sm" onClose={close} description={t('Each one signs you in once, if you lose your phone. They’re shown only now: keep them somewhere safe, like a password manager.')}
@@ -476,6 +492,18 @@ function YourPicture() {
   )
 }
 
+function YourHistory() {
+  const { http } = useSession()
+  const me = useMe()
+  return (
+    <Section title={t('Watch history')} desc={t('What you watched and listened to, and for how long, the newest first.')}>
+      <WatchHistoryList key={me.id} load={(cursor) => getWatchHistory(http, { cursor })}
+        forget={mayForgetOwn(me.role) ? () => clearWatchHistory(http) : undefined}
+        question={t('Clear your watch history?')} lost={t('What you watched and listened to is forgotten. Your places, likes and lists stay. This can’t be undone.')} />
+    </Section>
+  )
+}
+
 export function YourAccount() {
   const { http } = useSession()
   const me = useMe()
@@ -498,6 +526,7 @@ export function YourAccount() {
         ? <><Password onChanged={sessions.reload} /><TwoStep /></>
         : <Section title={t('Your password')}><p className="set-prose">{t('Ask whoever looks after your account to change your password.')}</p></Section>}
       {!adult && <OwnLimits />}
+      <YourHistory />
       <Devices sessions={sessions.value?.sessions} failed={sessions.failed} reload={sessions.reload} />
       <Section title={t('Other devices')} desc={t('See what plays on your other devices, steer it, or move it here.')}>
         <div className="app-pad"><Link className={btnClass(undefined, 'sm')} to="/remote">{t('Open the remote')}</Link></div>

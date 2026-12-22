@@ -5,6 +5,7 @@ import { BrowserRouter, useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../i18n'
 import { Button } from '../ui/Button'
 import { AskHost } from '../ui/Overlay'
+import { getFirstRun } from './api/client.generated'
 import { ConfirmHost } from './Confirm'
 import { ErrorBoundary } from './report/ErrorBoundary'
 import { Reporting } from './report/Reporting'
@@ -25,6 +26,8 @@ const AfterUpdate = lazy(() => import('./AfterUpdate'))
 // The guides, for anyone: signed in or not, set up or not.
 const PublicLegal = lazy(() => import('./Legal').then((m) => ({ default: m.PublicLegal })))
 const PublicAway = lazy(() => import('./Away').then((m) => ({ default: m.PublicAway })))
+// Only for someone the server holds back until two-step sign-in is seen to.
+const TwoFactorGate = lazy(() => import('./TwoFactorGate'))
 const PublicHelp = lazy(() => import('./help/Help').then((m) => ({ default: m.PublicHelp })))
 // What a share link opens, for whoever has it.
 const SharedPage = lazy(() => import('./share/SharedPage'))
@@ -55,12 +58,17 @@ function Waiting({ failed, retry }: { failed: unknown; retry: () => void }) {
 
 // Where the person is, once the server is known.
 function Root() {
-  const { server, me } = useSession()
+  const { server, me, held: kept, http } = useSession()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   // Setup carries on after the account exists, until the person finishes, also when the page is loaded again: the server stops asking for it
   // the moment the account is made, and the page would otherwise change under them.
   const [setup, setSetup] = useState(server.setupRequired || (me?.role === 'admin' && !!setupLeft()))
+  // Setup that was left unfinished opens again for an administrator in any browser, not only the one that began it.
+  useEffect(() => {
+    if (me?.role !== 'admin') return
+    getFirstRun(http).then((r) => { if (!r.complete) setSetup(true) }, () => {})
+  }, [http, me?.id, me?.role])
   // Whether the page came from signing in or setup: then it is the first of a new visit to the app, and takes the focus.
   const arrived = useRef(false)
   if (setup || !me) arrived.current = true
@@ -71,6 +79,8 @@ function Root() {
   useEffect(() => { if (first) navigate('/page/admin%2Fafter-update', { replace: true }) }, [first, navigate])
   const secret = secretIn(pathname)
   if (secret) return <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}><SharedPage key={secret} secret={secret} /></Suspense>
+  // Before setup, updates and every page: nothing else is usable until the server lets them on.
+  if (me && kept) return <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}><TwoFactorGate why={kept} /></Suspense>
   if ((setup || !me) && /^\/help(\/|$)/.test(pathname)) return <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}><PublicHelp /></Suspense>
   if ((setup || !me) && /^\/legal\/?$/.test(pathname)) return <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}><PublicLegal /></Suspense>
   if (!setup && !me && /^\/away\/?$/.test(pathname)) return <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}><PublicAway /></Suspense>

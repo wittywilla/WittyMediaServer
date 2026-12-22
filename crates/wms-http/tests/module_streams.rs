@@ -208,3 +208,65 @@ async fn a_day_that_cannot_be_read_gives_nothing() {
     }
     assert_eq!(file(&server, &free, "seg0.m4s", &adult).await.0, 200, "who has no time rules isn't held up");
 }
+
+/// Who is watching what, as this person may see it. None when the statistics are kept from them.
+async fn watched(server: &Server, name: &str) -> Option<Vec<StreamNow>> {
+    let ask = GetMetricsNowQuery { sections: Some("streams".into()) };
+    server.sign_in(name).await.get_metrics_now(&ask).await.ok().and_then(|now| now.streams)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_modules_stream_is_among_what_is_watched_until_it_ends() {
+    let Some(server) = start().await else { return };
+    let _owner = server.owner().await;
+    let adult = server.token("owner").await.expose().to_owned();
+    let (kid, token) = child_with(&server, "kid", minutes(60)).await;
+    let folder = stream(&server, &token, TranscodeRequest::default()).await;
+    // A playlist is no watching: nothing is there before a piece is sent.
+    assert_eq!(file(&server, &folder, "index.m3u8", &token).await.0, 200);
+    assert_eq!(watched(&server, "owner").await.unwrap().len(), 0);
+    assert_eq!(file(&server, &folder, "seg0.m4s", &token).await.0, 200);
+    let hers = stream(&server, &adult, TranscodeRequest::default()).await;
+    assert_eq!(file(&server, &hers, "seg0.m4s", &adult).await.0, 200);
+
+    let all = watched(&server, "owner").await.unwrap();
+    let row = all.iter().find(|s| s.account_id == kid.id).unwrap();
+    assert_eq!((all.len(), row.title.as_str()), (2, "Echo"), "named by the module, which plays a file of its own");
+    assert!(row.bytes > 0);
+    // Nobody else's watching is told to who may not see it.
+    assert!(watched(&server, "kid").await.is_none_or(|own| own.iter().all(|s| s.account_id == kid.id)));
+
+    // Ended: gone from the list at once.
+    let session = folder.trim_end_matches('/').rsplit('/').next().unwrap().to_owned();
+    let host = server.modules.host_client("tv", None).unwrap();
+    host.end_transcode(&session).await.unwrap();
+    let left = watched(&server, "owner").await.unwrap();
+    assert!(left.iter().all(|s| s.account_id != kid.id), "{left:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_disc_is_listed_once_and_leaves_with_its_person() {
+    let Some(server) = start().await else { return };
+    let _owner = server.owner().await;
+    let (kid, token) = child_with(&server, "kid", minutes(60)).await;
+    let rows = async || watched(&server, "owner").await.unwrap().iter().filter(|s| s.account_id == kid.id).count();
+
+    // A disc's menu: however many pieces, one row.
+    let menu = stream(&server, &token, TranscodeRequest::default()).await;
+    for name in ["seg0.m4s", "seg1.m4s", "seg0.m4s"] {
+        assert_eq!(file(&server, &menu, name, &token).await.0, 200, "{name}");
+    }
+    assert_eq!(rows().await, 1);
+
+    // On to its film: the module makes another stream and ends the one before, and it is still one row.
+    let film = stream(&server, &token, TranscodeRequest::default()).await;
+    assert_eq!(file(&server, &film, "seg0.m4s", &token).await.0, 200);
+    let before = menu.trim_end_matches('/').rsplit('/').next().unwrap().to_owned();
+    server.modules.host_client("tv", None).unwrap().end_transcode(&before).await.unwrap();
+    assert_eq!(rows().await, 1);
+
+    // They go: nothing more is asked for, and the row goes too.
+    server.core.turn_screen_clock(Duration::from_secs(100));
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(rows().await, 0);
+}

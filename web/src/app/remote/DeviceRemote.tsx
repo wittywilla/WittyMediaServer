@@ -9,7 +9,7 @@ import { Field, Select } from '../../ui/Field'
 import { getAppChoices, getItem, type RemoteCommand, type RemoteDevice, type RemoteTrack } from '../api/client.generated'
 import { clock } from '../player/media'
 import { useSession } from '../session'
-import { controls, placeNow } from './rules'
+import { controls, placeNow, playerOf } from './rules'
 
 export type Send = (command: RemoteCommand) => Promise<boolean>
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4]
@@ -107,14 +107,17 @@ export default function DeviceRemote({ d, serverNow, send }: { d: RemoteDevice; 
   const [fastest, setFastest] = useState(2)
   useEffect(() => { getAppChoices(http).then((c) => setFastest(c.maxSpeedPercent / 100), () => {}) }, [http])
   // What a step goes to, by what is playing.
-  const [before, after] = d.itemKind === 'track' ? [t('Previous track'), t('Next track')]
-    : d.itemKind === 'book' || d.itemKind === 'comic' ? [t('Previous page'), t('Next page')]
-      : d.itemKind === 'photo' ? [t('Previous picture'), t('Next picture')]
-        : (s.queue?.length ?? 0) > 1 ? [t('Previous'), t('Next')] : [t('Previous chapter'), t('Next chapter')]
+  const player = s.screen === 'tv' ? 'tv' : playerOf(d.itemKind)
+  const [before, after] = player === 'tv' ? [t('Channel down'), t('Channel up')]
+    : player === 'radio' ? [t('Previous station'), t('Next station')]
+      : player === 'audio' ? [t('Previous track'), t('Next track')]
+        : player === 'book' ? [t('Previous page'), t('Next page')]
+          : player === 'photo' ? [t('Previous picture'), t('Next picture')]
+            : (s.queue?.length ?? 0) > 1 ? [t('Previous'), t('Next')] : [t('Previous chapter'), t('Next chapter')]
   const [, tick] = useState(0)
   useEffect(() => {
     if (s.status !== 'playing') return
-    const id = setInterval(() => tick((n) => n + 1), 1_000)
+    const id = setInterval(() => { if (!document.hidden) tick((n) => n + 1) }, 1_000)
     return () => clearInterval(id)
   }, [s.status])
   const length = s.durationSec ?? 0
@@ -126,6 +129,7 @@ export default function DeviceRemote({ d, serverNow, send }: { d: RemoteDevice; 
   ]
   return (
     <div className="ro-remote" role="group" aria-label={t('Remote for {name}', { name: d.name })}>
+      {player === 'book' && (s.durationSec ?? 0) > 0 && <p>{t('{n}% through', { n: Math.round(100 * now / s.durationSec!) })}</p>}
       {can.seek && (
         <div className="ro-line">
           <span aria-hidden="true">{clock(now)}</span>

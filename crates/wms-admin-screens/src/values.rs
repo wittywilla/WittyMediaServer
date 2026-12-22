@@ -169,7 +169,7 @@ pub(crate) const SECTIONS: &[Section] = &[
 /// Settings that have a better place than a form of single values: the looks, the pages of the
 /// general settings and the Legal page.
 #[cfg(test)]
-const ELSEWHERE: &[&str] = &["theme", "lanDiscovery", "legalOwnerNotice", "legalOwnerContact"];
+const ELSEWHERE: &[&str] = &["lanDiscovery", "legalOwnerNotice", "legalOwnerContact"];
 
 /// What the words a choice is kept as are called.
 fn label(key: &str, word: &str) -> String {

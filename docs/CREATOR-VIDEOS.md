@@ -95,7 +95,7 @@ A recording of 20 minutes or more shows its chapters as a **Setlist** on its pag
 
 ## For developers
 
-The routes are the same as for [vertical videos](SHORTS.md#for-developers). To list concerts only: `GET /api/videos?library=&length=long`.
+The routes are the same as for [vertical videos](SHORTS.md#for-developers).
 
 ---
 

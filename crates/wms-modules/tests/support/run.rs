@@ -97,7 +97,8 @@ impl wms_modules::Server for House {
             |name: &str| Person { id: id.to_string(), name: name.into(), admin: id == 1, ..Default::default() };
         let answer = match id {
             1 => Ok(person("ada")),
-            2 => Ok(person("sam")),
+            // Sam has switches of two modules off.
+            2 => Ok(Person { limits: vec!["maths.add".into(), "tv.live".into()], limited: true, ..person("sam") }),
             _ => Err(Problem::new(404, "WM4001", "It isn't there", "there is no such person")),
         };
         Box::pin(async move { answer })
@@ -113,6 +114,13 @@ impl wms_modules::Server for House {
 
     fn channel_allowed(&self, person: i64, channel: ChannelKind) -> Answer<'_, bool> {
         Box::pin(async move { Ok(person == 1 || (person == 2 && channel == ChannelKind::Library)) })
+    }
+
+    fn time_left(&self, _: i64) -> Answer<'_, ()> {
+        let up = *self.no_play.lock().unwrap() == Some("WM4012");
+        let answer =
+            if up { Err(Problem::new(403, "WM4012", "Screen time is used up", "no time is left")) } else { Ok(()) };
+        Box::pin(async move { answer })
     }
 
     fn library_folders(&self) -> Answer<'_, Vec<String>> {

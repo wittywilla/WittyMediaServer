@@ -87,7 +87,7 @@ Every setting is optional. Most can be given three ways, and the strongest wins:
 | `log-level` | `--log` | `WITTY_LOG` | `error`, `warn`, `info`, `debug`, `off`, or a filter such as `info,wms_http=debug`. Default: `info` |
 | `ffmpeg` | `--ffmpeg` | `WITTY_FFMPEG` | Use this FFmpeg program. Default: the one that comes with the server, or the one on the path |
 | `ffprobe` | `--ffprobe` | `WITTY_FFPROBE` | The same, for ffprobe |
-| `max-transcodes` | `--max-transcodes` | `WITTY_MAX_TRANSCODES` | How many videos may be transcoded at once, 1 or more. Default: `4`. **Not used yet** |
+| `max-transcodes` | `--max-transcodes` | `WITTY_MAX_TRANSCODES` | How many videos may be transcoded at once, 1 or more. Default: `4`. |
 | `max-connections` | `--max-connections` | `WITTY_MAX_CONNECTIONS` | How many connections can be open at once, on every port together. One address can hold 128 of them, except this computer and trusted reverse proxies, and 64 more are kept for the home network. At least 16. Default: `2048` |
 | `p2p-port` | `--p2p-port` | `WITTY_P2P_PORT` | The port for private connections away from home (**Settings → Remote access**), UDP and TCP: 0, or 1024 to 65535. Set it when the port has to be known in advance, as in a container. It wins over the one in Settings. Default: `0`, chosen when they're first turned on |
 | `public-url` | `--public-url` | `WITTY_PUBLIC_URL` | The address people use from outside your home, with `http://` or `https://`. Naming it also lets devices away from home in. An address set in **Settings → Remote access** is used first |
@@ -121,7 +121,7 @@ These are here, and not only in Settings, on purpose. Each one changes what some
 | `remote-access` | `--remote-access` | `WITTY_REMOTE_ACCESS` | Allows connections from outside your home without using **Settings → Remote access**, for a server nobody can reach from a home network first. See [Remote access](REMOTE.md) |
 | `trusted-proxies` | `--trusted-proxies` | `WITTY_TRUSTED_PROXIES` | Reverse proxies whose forwarded address is believed: addresses or networks, separated by commas. Added to the ones in **Settings → Remote access** |
 | `gaming-custom-cores` | `--gaming-custom-cores` | `WITTY_GAMING_CUSTOM_CORES` | Lets custom game cores be turned on. **Not used yet** |
-| `stem-separator` | `--stem-separator` | `WITTY_STEM_SEPARATOR` | A program that splits a song into its parts for karaoke, with `{input}` and `{output}`. **Not used yet** |
+| `stem-separator` | `--stem-separator` | `WITTY_STEM_SEPARATOR` | A program that splits a song into its parts for karaoke, with `{input}` and `{output}`. |
 
 ## Variables with no setting
 
@@ -131,6 +131,7 @@ These have no key in the file. A switch here is on only when it's exactly `1`.
 |---|---|---|---|
 | | | `WITTY_NO_MODULE_FORKS` | Keeps modules from other publishers off, whatever an administrator asks |
 | | | `WMS_TUNER_COMMANDS` | `1` lets WittyTuner run a program of yours as a tuner. The program has to be where the system's programs are, such as `/usr/local/bin` or `/opt`: it runs in the module's box, which reaches no home folders. Off without it, and nothing in the web app turns it on |
+| | | `WMS_TUNER_FILES` | Folders WittyTuner may read playlists, guide files and demo clips in, separated as `PATH` is on this system. It only reads them. One that isn't an absolute path to a folder that is there, is the root of a disk, or holds or is in the server's data folder is left out, with a warning in the log |
 | | | `WITTY_MACHINE` | `tiny`, `small`, `roomy` or `large`: says how strong this computer is, in place of what the server works out. See [small machines](HARDWARE.md#small-machines) |
 | | | `WITTY_DOCKER` | Says this is a container, so the server doesn't try to replace its own files. The image sets it |
 | | | `WITTY_SUPERVISED` | Says a service manager starts the server again when it stops. The FreeBSD and Mac services set it; systemd and the Windows service are recognised by themselves |

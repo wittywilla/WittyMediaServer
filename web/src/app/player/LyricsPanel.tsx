@@ -116,6 +116,7 @@ export function LyricsPanel({ http, itemId, video, isVideo, close, takeFocus = t
           {moved !== 0 && <button type="button" className="ap-pill" onClick={() => move(start, undefined)}>{t('Reset')}</button>}
         </div>
       )}
+      {lyrics?.timing === 'set' && <p className="ap-none">{t('Timed by listening to the song')}</p>}
       {words && lyrics?.creditName && <p className="ap-none">{lyrics.creditUrl ? <a href={lyrics.creditUrl} target="_blank" rel="noreferrer">{lyrics.creditName}</a> : lyrics.creditName}</p>}
     </section>
   )

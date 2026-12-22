@@ -55,6 +55,10 @@ pub enum Command {
         /// The name the account signs in with.
         name: String,
     },
+    /// Stops asking anyone for two-factor sign-in, for an administrator the server's own rule keeps out. Accounts that
+    /// have it on keep it. It works on the server's own computer only, where its data is.
+    #[command(name = "reset-2fa-rule")]
+    ResetTwoFactorRule,
     /// A new password for an account that can't sign in, or the list of accounts' names. It works on the server's own
     /// computer only, where its data is, and signs the account out everywhere. The password is asked for twice, or
     /// made up (`--generate`) or read from input (`--password-stdin`), never taken from the command line.
@@ -225,15 +229,17 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
         };
     }
     // Not the usual open: that makes a new, empty database in a folder that was mistyped.
-    if matches!(command, Some(Command::ResetPassword(_) | Command::ResetTwoFactor { .. }))
-        && !config.data_dir.join(wms_db::FILE).exists()
-    {
+    let recovers = matches!(
+        command,
+        Some(Command::ResetPassword(_) | Command::ResetTwoFactor { .. } | Command::ResetTwoFactorRule)
+    );
+    if recovers && !config.data_dir.join(wms_db::FILE).exists() {
         let folder = config.data_dir.display();
         return Err(Error::Refused(format!(
             "There's no server database in {folder}. `wittymediaserver config path` shows the folder in use, and --data <folder> chooses another."
         )));
     }
-    if matches!(command, Some(Command::ResetPassword(_) | Command::ResetTwoFactor { .. })) {
+    if recovers {
         account::data_owner_ok(&config.data_dir)?;
     }
     // The server claims its data folder before anything else touches it, and applies a move waiting from last time.
@@ -267,6 +273,13 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
                 .enable_all()
                 .build()?
                 .block_on(account::reset_two_factor(db, name))?;
+            Ok(Outcome::Done)
+        }
+        Some(Command::ResetTwoFactorRule) => {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?
+                .block_on(account::reset_two_factor_rule(db))?;
             Ok(Outcome::Done)
         }
         Some(Command::ResetPassword(args)) => {

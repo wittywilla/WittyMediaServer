@@ -4,7 +4,6 @@ Look up every `wittymediaserver` command, and how to script the server through i
 
 - [Commands](#commands)
 - [Flags](#flags)
-- [Tools for looking inside discs](#tools-for-looking-inside-discs)
 - [HTTP API](#http-api)
 - [For developers](#for-developers)
 
@@ -69,6 +68,9 @@ wittymediaserver reset-password --list [--data <dir>]
 wittymediaserver reset-2fa [--data <dir>] <name>
                                         turn off an account's two-factor sign-in, when the phone
                                         and the recovery codes are both gone
+wittymediaserver reset-2fa-rule [--data <dir>]
+                                        stop asking anyone for two-factor sign-in, when the server's
+                                        own rule keeps its administrators out
 ```
 
 **Repair**, the same checks as **Settings → Repair**. See [Repair](REPAIR.md).
@@ -114,7 +116,7 @@ The password options are `--password-file <file>`, `--password-stdin` and `--ask
 **Logs,** with no server needed. See [Logs](LOGGING.md).
 
 ```text
-wittymediaserver logs zip [--data <dir>] [-o out.zip] [-days N] [--raw]
+wittymediaserver logs zip [--data <dir>] [-o out.zip] [--days N] [--raw]
                                         the logs as a ZIP, sanitized for sharing unless --raw
 wittymediaserver logs sanitize [--data <dir>] [-o out.txt] <file>
                                         a sanitized copy of any text log
@@ -149,43 +151,6 @@ Flags go after `wittymediaserver serve`. Each of them, with its variable and its
 The port is also in [config.toml](CONFIG.md#the-port), which **Settings → Network** and `config port` change; `--listen` wins over it.
 
 Everything else, such as API keys, metadata agents, transcoding, disc behaviour, themes and profiles, is set in the web app and kept in `server.db` in the data folder. [Back up](BACKUP.md) to keep your libraries, people and watch history.
-
-## Tools for looking inside discs
-
-These are for developers and bug reports, and playing a disc doesn't need them. They're in each disc module's project, not in the module you add from the store, so as not to make that download larger. They need Go 1.26 or newer:
-
-```bash
-go install github.com/wittywilla/wittydvd/cmd/wittydvd@latest
-```
-
-```bash
-go install github.com/wittywilla/wittybluray/cmd/wittybluray@latest
-```
-
-```bash
-go install github.com/wittywilla/wittycd/cmd/wittycd@latest
-```
-
-They never print video or artwork, so their output is safe to attach to a bug report.
-
-```text
-wittydvd info    <image>                titles, menus, languages, first-play program
-wittydvd walk    <image> [button...]    simulate inserting the disc and pressing buttons
-wittydvd crawl   <image>                press every button of every menu, and report dead ends
-wittydvd pgc     <image> <domain> <vts> <pgcn>
-                                        the commands of one program chain
-wittydvd render  <image> <out-dir>      save the first menu's highlight images
-wittydvd disc ls <image>                list the files inside a disc image
-wittybluray info     <disc>             titles, the disc's program, playlists, clips and streams
-wittybluray playlist <disc> <number>    every item, stream and chapter of one playlist
-wittybluray menu     <disc> <playlist>  a playlist's menu: pages, buttons and every command
-wittybluray walk     <disc> [button...] simulate inserting the disc, then pressing buttons by id
-wittybluray render   <disc> <out-dir>   save the first menu's pages as PNG files
-wittycd info  [-json] <image>           tracks, indexes, CD-TEXT, flags and disc ID
-wittycd check [-json] <image>           read the whole image and report what is wrong with it
-```
-
-Run one with no arguments for its full list. To go through what a disc does in the app, use **Settings → WittyDiagnoser**: see [WittyDiagnoser](DIAGNOSER.md).
 
 ## HTTP API
 

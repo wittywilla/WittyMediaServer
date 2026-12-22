@@ -22,10 +22,14 @@ html.tv-mode .who-card .avatar-tile { inline-size: calc(var(--tvu) * var(--tv-ca
   html[dir=rtl] .tv-back svg { transform: scaleX(-1); }
 }
 
+/* A settings page has no side menu on a television (Settings.tsx leaves it out), so it has one column, not the menu's. */
+html.tv-mode .app-settings { grid-template-columns: minmax(0, 1fr); max-width: calc(var(--tvu) * 1400); }
+
 /* You: the person in a third, the rows in the rest. */
 .tv-you { display: grid; grid-template-columns: 1fr 2fr; gap: calc(var(--tvu) * 64); align-items: start; }
 .tv-you-who { position: sticky; inset-block-start: calc(var(--tvu) * 24); display: grid; justify-items: center; gap: calc(var(--tvu) * 12); padding-block-start: calc(var(--tvu) * 120); text-align: center; }
 .tv-you-who .avatar-tile { inline-size: calc(var(--tvu) * 200); block-size: calc(var(--tvu) * 200); font-size: calc(var(--tvu) * 86); }
+.tv-you-who [data-nav-group] { display: flex; flex-direction: column; gap: calc(var(--tvu) * 16); margin-block-start: calc(var(--tvu) * 16); }
 .tv-you-who h1 { margin: 0; font-size: var(--tvm-title); overflow-wrap: anywhere; }
 .tv-you-who p { margin: 0; font-size: var(--tvm-caption); color: var(--fg-2); }
 

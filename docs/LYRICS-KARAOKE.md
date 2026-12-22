@@ -221,7 +221,7 @@ The parts are `vocals`, `instrumental` (also called `accompaniment` or `no_vocal
 
 With Demucs, for example, `demucs -n htdemucs "01 Song.flac"` writes `separated/htdemucs/01 Song/vocals.wav`, `drums.wav`, `bass.wav` and `other.wav`. Move that `01 Song` folder beside the song and rename it `01 Song.stems`.
 
-An administrator can also upload a part for a song, which is kept in the server's own folder and never beside your music. Apps see what a song has in `GET /api/v1/media/{id}/stems`, and get the list with the playback answer when a song starts. See [the client API](CLIENT-API.md#media-extras).
+An administrator can also upload a part for a song, which is kept in the server's own folder and never beside your music.
 
 The web app, the desktop app and the phone and TV apps all play them, with the **Vocals** slider [above](#karaoke-versions-made-for-you). With only an instrumental beside the song, the slider blends it against the song itself. In the web and desktop apps the parts play at any speed and for a song of any length: at normal speed and up to 15 minutes they are loaded whole and start on the same sample; faster, slower or longer, each part is streamed like the song and kept within a few hundredths of a second of it.
 
@@ -244,9 +244,7 @@ The server makes them by itself when someone opens karaoke ([Karaoke versions, m
 WITTY_STEM_SEPARATOR='demucs --two-stems vocals -o {output} {input}'
 ```
 
-or `--stem-separator '…'`, or `stem-separator = '…'` in the [config file](CONFIG.md). The server [doesn't use this setting yet](CONFIG.md#security-switches). The line is split into words (quotes keep spaces together) and run without a shell, so a song's name can never be read as a command. When it finishes, the server looks through the output folder, however deep the tool put its files, for audio named `vocals`, `no_vocals` or `accompaniment`, `drums`, `bass` and `other`, checks each really is audio, turns WAV and FLAC parts into AAC so they're quick to send, and keeps them in its own folder. One song may take 45 minutes at most. If the program fails, the task says what it printed.
-
-Apps ask one thing, `POST /api/v1/media/{id}/karaoke/prepare` when karaoke opens and `GET /api/v1/media/{id}/karaoke` after, and play what it says: see [the client API](CLIENT-API.md#karaoke-that-sets-itself-up). `GET /api/v1/media/{id}/stems` lists the parts a song has.
+or `--stem-separator '…'`, or `stem-separator = '…'` in the [config file](CONFIG.md). The line is split into words (quotes keep spaces together) and run without a shell, so a song's name can never be read as a command. When it finishes, the server looks through the output folder, however deep the tool put its files, for audio named `vocals`, `no_vocals` or `accompaniment`, `drums`, `bass` and `other`, checks each really is audio, turns WAV and FLAC parts into AAC so they're quick to send, and keeps them in its own folder. One song may take 45 minutes at most. If the program fails, the task says what it printed.
 
 ### Keys
 
@@ -309,11 +307,11 @@ A choice from **Other versions** counts as an online answer, so it stays in the 
 
 ## For developers
 
-The routes are under `/music/lyrics` in [Client API](CLIENT-API.md#every-route). `GET /music/lyrics/{id}` looks online only with `fetch=1`, and only if the owner has turned it on.
+The routes are under `/music/lyrics` in [Client API](CLIENT-API.md). `GET /music/lyrics/{id}` looks online only with `fetch=1`, and only if the owner has turned it on.
 
 ## Timing set by listening
 
-The first time a song's timed lyrics are asked for, the server listens to it once in the background (about half a second of FFmpeg at 8 kHz, then a few thousand sums) and moves the lines up to 2 seconds either way to meet the voice, only when one fit clearly stands out; otherwise they stay where they are. The separated voice is used when karaoke has made one. Anyone who moves the words themselves keeps their own timing; Reset goes back to the song's. Kept in the cache folder (`lyrics/timing-<id>.json`), and done again for new lyrics. `internal/lyrics/autosync.go`, `internal/server/lyrics_autosync.go`.
+The first time a song's timed lyrics are asked for, the server listens to it once in the background (about half a second of FFmpeg at 8 kHz, then a few thousand sums) and moves the lines up to 2 seconds either way to meet the voice, only when one fit clearly stands out; otherwise they stay where they are. The separated voice is used when karaoke has made one. Anyone who moves the words themselves keeps their own timing; Reset goes back to the song's. Kept in the cache folder (`lyrics/timing-<id>.json`), and done again for new lyrics.
 
 ---
 

@@ -1,12 +1,16 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Copyright (C) 2026 WittyWilla and contributors */
-.ap-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--sp-3); margin-block: var(--sp-3); }
+.ap-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(8.5rem, 100%), 1fr)); gap: var(--sp-3); margin-block: var(--sp-3); }
 .ap-pair, .ap-ticks { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; }
 .ap-colours { list-style: none; margin: 0 0 var(--sp-3); padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--sp-2); }
 .ap-colours li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: var(--control-h-sm, 2.25rem); }
 .ap-name-grid { list-style: none; margin: var(--sp-3) 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: var(--sp-3); }
 .ap-name-card { display: grid; gap: var(--sp-1); align-content: start; }
 .ap-name-shot { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-md); border: 1px solid var(--border-strong); background: var(--bg-2); color: var(--fg); font-weight: 700; overflow-wrap: anywhere; }
+/* The server's badge or logo beside its name: the size the app's own bars give it, never the picture's. */
+.ap-name-shot .brand-mark { flex: none; inline-size: 2rem; block-size: 2rem; object-fit: contain; border-radius: var(--r-sm); }
+.ap-name-shot .brand-badge { font-size: var(--text-sm); }
+.ap-name-shot .brand-name { min-inline-size: 0; }
 .ap-faint { color: var(--warn); font-size: var(--text-sm); }
 .ap-maker { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem); gap: var(--sp-6); align-items: start; }
 @media (max-width: 900px) { .ap-maker { grid-template-columns: minmax(0, 1fr); } }
@@ -22,6 +26,16 @@
 .ap-danger { color: var(--danger); }
 .ap-colour { display: inline-flex; gap: var(--sp-2); align-items: center; }
 .ap-colour .input { inline-size: 7rem; }
+/* The browser's colour wells, drawn as a square of the colour in the app's own frame. */
+.ap-colour input[type=color], input[type=color].theme-colour { appearance: none; -webkit-appearance: none; flex: none; inline-size: 2.75rem; block-size: 2.75rem; padding: 3px; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--bg-3); cursor: pointer; }
+:is(.ap-colour input[type=color], input[type=color].theme-colour)::-webkit-color-swatch-wrapper { padding: 0; }
+:is(.ap-colour input[type=color], input[type=color].theme-colour)::-webkit-color-swatch { border: 0; border-radius: var(--r-sm); }
+input[type=color].theme-colour::-moz-color-swatch { border: 0; border-radius: var(--r-sm); }
+.ap-colour input[type=color]::-moz-color-swatch { border: 0; border-radius: var(--r-sm); }
+.ap-maker input[type=checkbox] { inline-size: 1.25rem; block-size: 1.25rem; vertical-align: middle; accent-color: var(--accent); }
+/* The corner presets with the slider under them, so the row's words keep their room. */
+.ap-corners { display: grid; justify-items: end; gap: var(--sp-2); }
+.ap-corners input { inline-size: 100%; min-block-size: 2.75rem; accent-color: var(--accent); }
 .ap-plain { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
 .ap-toc { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin-block-end: var(--sp-4); }
 .ap-toc a { color: var(--accent-text); }
@@ -31,3 +45,31 @@
 .ap-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--sp-3); }
 .ap-cards article { background: var(--bg-3); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-3); }
 .ap-cards h3 { margin: 0 0 var(--sp-1); font-size: var(--text-md); }
+/* The layout editor's picture: grid columns follow the direction of the language. */
+.ap-screen { display: grid; gap: var(--sp-2); grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-areas: "start top centre end" "start floating center end" "side nav dock end" "side bottom bottom end" "look look look look"; background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--r-md); padding: var(--sp-3); margin-block-end: var(--sp-3); }
+.ap-place { display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; padding: var(--sp-2); border: 1px dashed var(--border); border-radius: var(--r-sm); font-size: var(--text-sm); }
+.ap-place.open { border-color: var(--accent); }
+.ap-place.over { background: var(--bg-3); border-style: solid; }
+.ap-place-top { grid-area: top; }
+.ap-place-centre { grid-area: centre; }
+.ap-place-center { grid-area: center; }
+.ap-place-floating { grid-area: floating; }
+.ap-place-start { grid-area: start; }
+.ap-place-end { grid-area: end; }
+.ap-place-side { grid-area: side; }
+.ap-place-nav { grid-area: nav; }
+.ap-place-dock { grid-area: dock; }
+.ap-place-bottom { grid-area: bottom; }
+.ap-place-look { grid-area: look; }
+@media (max-width: 700px) { .ap-screen { display: flex; flex-direction: column; } }
+.ap-tile { display: flex; align-items: center; gap: var(--sp-1); background: var(--bg-2); border: 1px solid var(--border-strong); border-radius: var(--r-sm); overflow-wrap: anywhere; }
+.ap-tile.on { border-color: var(--accent); }
+.ap-tile.held { outline: 2px solid var(--focus); }
+.ap-tile button { flex: 1; min-inline-size: 0; min-block-size: 2.75rem; background: none; border: 0; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.ap-grip { display: inline-flex; flex: none; inline-size: 2.75rem; justify-content: center; align-self: stretch; align-items: center; cursor: grab; touch-action: none; color: var(--fg-2); }
+.ap-grip.none { cursor: default; }
+/* The themes, as cards (ThemeSection.tsx; the card's own parts are in shell.css). */
+.theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: var(--sp-3); }
+.theme-card { display: grid; align-content: start; overflow: hidden; background: var(--bg-3); border: 1px solid var(--border); border-radius: var(--r-lg); transition: border-color var(--dur-2); }
+.theme-card:hover { border-color: var(--border-strong); }
+.theme-card.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }

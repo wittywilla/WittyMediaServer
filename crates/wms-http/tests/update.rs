@@ -106,6 +106,41 @@ async fn without_an_updater_the_update_answers_503() {
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
 }
 
+/// Only an administrator chooses where the server's new versions come from, and it's kept.
+#[tokio::test]
+async fn only_administrators_choose_the_servers_channel() {
+    let folder = tempfile::tempdir().unwrap();
+    let updater = updater(&github().await, folder.path()).await;
+    let server = Server::start_updating(updater.clone()).await;
+    let owner = server.owner().await;
+    for (name, role) in [("adult", Role::Adult), ("kid", Role::Kids)] {
+        let new = NewAccount { name: name.into(), password: Some(PASSWORD.into_secret()), role, picture: None };
+        owner.create_account(&new).await.unwrap();
+        let someone = server.sign_in(name).await;
+        let choice = UpdateChannelChoice { channel: Some(ModuleChannel::Nightly) };
+        assert_eq!(code(someone.set_update_channel(&choice).await), "forbidden", "{name}");
+    }
+    let body = ("application/json", r#"{"channel":"nightly"}"#);
+    let (status, _, _) = server.raw("PUT", "/api/v2/update/channel", None, Some(body)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(server.core.update_channel().await.unwrap(), None);
+    let now = owner.get_update().await.unwrap();
+    assert_eq!((now.channel, now.channel_chosen), (ModuleChannel::Stable, false), "the running version's own");
+
+    assert!(owner.check_for_update().await.unwrap().latest.is_some());
+    let choice = UpdateChannelChoice { channel: Some(ModuleChannel::Testing) };
+    let now = owner.set_update_channel(&choice).await.unwrap();
+    assert_eq!((now.channel, now.channel_chosen), (ModuleChannel::Testing, true));
+    assert!(now.latest.is_none(), "that was found on the other channel");
+    assert_eq!(code(owner.apply_update().await), "conflict");
+    assert!(owner.check_for_update().await.unwrap().latest.is_none(), "a numbered release isn't a testing build");
+    assert_eq!(server.core.update_channel().await.unwrap(), Some(updater.channel()));
+
+    let now = owner.set_update_channel(&UpdateChannelChoice { channel: None }).await.unwrap();
+    assert_eq!((now.channel, now.channel_chosen), (ModuleChannel::Stable, false));
+    assert_eq!(server.core.update_channel().await.unwrap(), None);
+}
+
 #[tokio::test]
 async fn only_administrators_use_the_update() {
     let folder = tempfile::tempdir().unwrap();

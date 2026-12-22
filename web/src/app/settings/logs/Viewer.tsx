@@ -17,7 +17,7 @@ import { copyText } from '../../screens/files'
 import { useSession } from '../../session'
 import { LoadFailed, Section, Spinner } from '../../ui/parts'
 import { why } from '../../words'
-import { attr, details, lastSeen, lineText, MOST, newerQuery, ofSession, plainName, sessionsIn, toQuery, withNewer, withOlder, type Filters, type Line } from './model'
+import { attr, details, lastSeen, lineText, MOST, newerQuery, ofRequest, ofSession, plainName, sessionsIn, toQuery, withNewer, withOlder, type Filters, type Line } from './model'
 import { levelName } from './words'
 
 // Reading the log, newest first, a page at a time. New lines are asked for only while the person follows it and looks.
@@ -65,6 +65,8 @@ export function Viewer({ view, onHealth }: { view: LogSettings; onHealth: (h: Lo
   const { http } = useSession()
   const [params, setParams] = useSearchParams()
   const named = (key: string) => { const v = params.get(key) ?? ''; return plainName(v) ? v : '' }
+  const asId = params.get('request') ?? ''
+  const request = /^[\w.:-]{1,64}$/.test(asId) ? asId : ''
   const session = named('session'), module = named('module').toLowerCase()
   const kind = view.kinds.some((k) => k.id === params.get('kind')) ? params.get('kind')! : ''
   const [level, setLevel] = useState('')
@@ -73,7 +75,7 @@ export function Viewer({ view, onHealth }: { view: LogSettings; onHealth: (h: Lo
   const [typed, setTyped] = useState('')
   const [text, setText] = useState('')
   useEffect(() => { const timer = window.setTimeout(() => setText(typed.trim()), 400); return () => window.clearTimeout(timer) }, [typed])
-  const filters: Filters = useMemo(() => ({ level, cats, session, module, kind, text, until }), [level, cats, session, module, kind, text, until])
+  const filters: Filters = useMemo(() => ({ level, cats, session, request, module, kind, text, until }), [level, cats, session, request, module, kind, text, until])
 
   const [shown, setShown] = useState<Line[] | null>(null)
   const [failed, setFailed] = useState<unknown>(null)
@@ -96,7 +98,7 @@ export function Viewer({ view, onHealth }: { view: LogSettings; onHealth: (h: Lo
       const page = await searchLogEntries(http, toQuery(filters, { limit: PAGE }))
       if (mine !== asked.current) return
       onHealth(page.health)
-      seen.current = lastSeen(page.entries, page.newest, 0, !!(filters.session || filters.until))
+      seen.current = lastSeen(page.entries, page.newest, 0, !!(filters.session || filters.request || filters.until))
       setShown(lines(page.entries))
     } catch (e) { if (mine === asked.current) setFailed(e) }
   }, [http, filters, onHealth])
@@ -120,7 +122,7 @@ export function Viewer({ view, onHealth }: { view: LogSettings; onHealth: (h: Lo
         if (page.newest < seen.current) { void load(); return }
         seen.current = lastSeen(page.entries, page.newest, seen.current, false)
         if (page.entries.length >= NEWER) setSkipped(true)
-        const added = lines(ofSession(page.entries, filters.session))
+        const added = lines(ofRequest(ofSession(page.entries, filters.session), filters.request))
         if (added.length) {
           setShown((was) => withNewer(was ?? [], added))
           setOlder((o) => (o === 'none' ? 'more' : o))
@@ -161,7 +163,7 @@ export function Viewer({ view, onHealth }: { view: LogSettings; onHealth: (h: Lo
   }, { replace }), [setParams])
 
   const reset = useCallback(() => { setLevel(''); setCats([]); setTyped(''); setText(''); setUntil('') }, [])
-  const clear = () => { reset(); address({ module: '', kind: '' }) }
+  const clear = () => { reset(); address({ module: '', kind: '', request: '' }) }
   const filtered = !!(level || cats.length || typed.trim() || module || kind || until)
 
   // Everything of one session: no other filter may hide a part of it. Focus was on a line that goes, so it moves to the way back.
@@ -170,11 +172,16 @@ export function Viewer({ view, onHealth }: { view: LogSettings; onHealth: (h: Lo
   const goSession = useCallback((id: string) => {
     jumped.current = true
     reset()
-    address({ session: id, module: '', kind: '', tab: '' }, false)
+    address({ session: id, request: '', module: '', kind: '', tab: '' }, false)
     announce(t('Showing everything from this session'))
   }, [address, reset])
-  useEffect(() => { if (session && jumped.current) { jumped.current = false; back.current?.focus() } }, [session])
-  const findText = useCallback((words: string) => { reset(); setTyped(words); setText(words); address({ session: '', module: '', kind: '' }, false) }, [address, reset])
+  useEffect(() => { if ((session || request) && jumped.current) { jumped.current = false; back.current?.focus() } }, [session, request])
+  const goRequest = useCallback((id: string) => {
+    jumped.current = true
+    reset()
+    address({ request: id, session: '', module: '', kind: '', tab: '' }, false)
+    announce(t('Showing everything from this request'))
+  }, [address, reset])
 
   const areas = useMemo(() => new Map(view.categories.map((c) => [c.id, c.label])), [view.categories])
   const modules = view.modules.map((m) => m.id)
@@ -228,15 +235,21 @@ export function Viewer({ view, onHealth }: { view: LogSettings; onHealth: (h: Lo
           <Button ref={back} size="sm" onClick={() => address({ session: '' }, false)}>{t('Back to all lines')}</Button>
         </div>
       )}
+      {request && (
+        <div className="lg-session">
+          <span>{t('Everything from request {request}, older log files too.', { request })}</span>
+          <Button ref={back} size="sm" onClick={() => address({ request: '' }, false)}>{t('Back to all lines')}</Button>
+        </div>
+      )}
       {lost && <Notice tone="warn">{t('The server isn’t answering. Still trying.')}</Notice>}
       {skipped && <Notice tone="warn">{t('Lines came faster than they could be shown, so some in between are missing. They are in the log files.')}</Notice>}
 
       {failed ? <LoadFailed what={t('The log')} why={why(failed)} retry={() => void load()} />
         : !shown ? <Spinner />
         : <>
-          {shown.length === 0 ? <EmptyState icon={<IconFile />} title={filtered || session ? t('No lines match') : t('Nothing logged yet')} text={older === 'more' ? t('Older lines may be in the log files.') : undefined} /> : (
+          {shown.length === 0 ? <EmptyState icon={<IconFile />} title={filtered || session || request ? t('No lines match') : t('Nothing logged yet')} text={older === 'more' ? t('Older lines may be in the log files.') : undefined} /> : (
             <ul className="lg-list" aria-label={t('Lines of the log')} onKeyDown={moveAlong}>
-              {shown.map((e) => <Entry key={e.key} e={e} area={tx(areas.get(e.cat)) || e.cat} goSession={goSession} find={findText} copy={copy} />)}
+              {shown.map((e) => <Entry key={e.key} e={e} area={tx(areas.get(e.cat)) || e.cat} goSession={goSession} goRequest={goRequest} copy={copy} />)}
             </ul>
           )}
           <div className="lg-foot">
@@ -271,7 +284,7 @@ function SessionField({ session, go }: { session: string; go: (id: string) => vo
 }
 
 // One line. Whether it's open is its own, so opening one doesn't draw the others again.
-const Entry = memo(function Entry({ e, area, goSession, find, copy }: { e: LogEntry; area: string; goSession: (id: string) => void; find: (words: string) => void; copy: (e: LogEntry) => void }) {
+const Entry = memo(function Entry({ e, area, goSession, goRequest, copy }: { e: LogEntry; area: string; goSession: (id: string) => void; goRequest: (id: string) => void; copy: (e: LogEntry) => void }) {
   const [open, setOpen] = useState(false)
   const id = useId()
   const times = Number(attr(e, 'count') || attr(e, 'repeated'))
@@ -283,15 +296,14 @@ const Entry = memo(function Entry({ e, area, goSession, find, copy }: { e: LogEn
         <span className="lg-cat">{area}</span>
         <span className="lg-msg">{e.module && <span className="lg-tag">{e.module}</span>}<bdi>{e.msg}</bdi>{times > 1 && <span className="lg-times"> ×{num(times)}</span>}</span>
       </button>
-      {open && <Details id={id} e={e} goSession={goSession} find={find} copy={copy} />}
+      {open && <Details id={id} e={e} goSession={goSession} goRequest={goRequest} copy={copy} />}
     </li>
   )
 })
 
-function Details({ id, e, goSession, find, copy }: { id: string; e: LogEntry; goSession: (id: string) => void; find: (words: string) => void; copy: (e: LogEntry) => void }) {
+function Details({ id, e, goSession, goRequest, copy }: { id: string; e: LogEntry; goSession: (id: string) => void; goRequest: (id: string) => void; copy: (e: LogEntry) => void }) {
   const { short, long } = details(e.attrs)
-  const request = attr(e, 'request')
-  const facts = [[t('Time'), e.time], ...(e.module ? [[t('Module'), e.module]] : []), ...(e.session ? [[t('Session'), e.session]] : []), ...(e.audit ? [[t('Audit record'), t('Yes')]] : []), ...short.map((a) => [a.key, a.value])]
+  const facts = [[t('Time'), e.time], ...(e.module ? [[t('Module'), e.module]] : []), ...(e.session ? [[t('Session'), e.session]] : []), ...(e.request ? [[t('Request'), e.request]] : []), ...(e.audit ? [[t('Audit record'), t('Yes')]] : []), ...short.map((a) => [a.key, a.value])]
   return (
     <div className="lg-detail" id={id}>
       <dl className="lg-attrs">{facts.map(([k, v], i) => <div key={i}><dt>{k}</dt><dd><bdi>{v}</bdi></dd></div>)}</dl>
@@ -303,7 +315,7 @@ function Details({ id, e, goSession, find, copy }: { id: string; e: LogEntry; go
       ))}
       <div className="lg-actions">
         {e.session && <Button size="sm" onClick={() => goSession(e.session!)}>{t('Show everything from this session')}</Button>}
-        {request && <Button size="sm" variant="ghost" onClick={() => find(request)}>{t('Show the request that failed')}</Button>}
+        {e.request && <Button size="sm" variant="ghost" onClick={() => goRequest(e.request!)}>{t('Show everything from this request')}</Button>}
         <Button size="sm" variant="ghost" onClick={() => copy(e)}>{t('Copy')}</Button>
       </div>
     </div>

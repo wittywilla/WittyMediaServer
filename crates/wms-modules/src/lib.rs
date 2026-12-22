@@ -26,8 +26,10 @@ mod after_update;
 mod audit;
 mod boxed;
 mod channels;
+mod copies;
 mod data;
 mod events;
+mod failure;
 mod features;
 mod fetch;
 mod folders;
@@ -42,10 +44,12 @@ mod native;
 mod plays;
 mod reader;
 mod registry;
+mod route_media;
 mod routes;
 mod said;
 mod scan;
 mod scan_files;
+mod scans;
 mod server_calls;
 mod setup_steps;
 mod stats;
@@ -58,6 +62,7 @@ mod wakes;
 
 pub use after_update::{AfterUpdate, Choice, Situation, Standing};
 pub use channels::{Channels, Due, Followed, Installs, Moved, Newest, Wait, WaitReason};
+pub use copies::Prepared;
 pub use jobs::ModuleJob;
 pub use manage::{
     Actor, Kind, Line, Managed, Offer, Offered, Pending, Plan, Refusal, Renewed, Report, Risk, Run as UpdateRun, Step,
@@ -103,14 +108,18 @@ use wms_sandbox::Layers;
 
 pub use activities::MOST_ACTIVITIES;
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
+pub use failure::Failure;
 pub use gathered::ItemChange;
-pub use library_calls::{Catalogue, ItemsAsked};
+pub use library_calls::{Catalogue, ItemsAsked, SortBy};
 pub use plays::{MOST_PLAYS, NowPlaying, Play};
 pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
 pub use scan_files::Folders;
+pub use scans::{ScanAsker, Scans};
 pub use server_calls::{Answer, Server, account};
-pub use setup_steps::DeclaredStep;
-pub use transcode::{ChannelKind, DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, WORK, Watcher};
+pub use setup_steps::{DeclaredStep, StepRun};
+pub use transcode::{
+    ChannelKind, DISC_PLAYBACK, Found, Library, PLAYLIST, Place, STILL, Served, Transcoding, WORK, Watcher,
+};
 pub use ui::{Asker, Brought, Found as SourceFound, ItemOffer, Unanswered};
 pub use uploads::{UploadMeta, UploadReader};
 pub use wakes::MOST_WAKES;
@@ -136,6 +145,8 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0007_module_notes.sql"),
     include_str!("../migrations/0008_module_libraries.sql"),
     include_str!("../migrations/0009_module_told.sql"),
+    include_str!("../migrations/0010_moving_asked.sql"),
+    include_str!("../migrations/0011_module_restored.sql"),
 ];
 
 /// The modules' area of the database.
@@ -159,6 +170,61 @@ const TUNER_COMMANDS: &str = "WMS_TUNER_COMMANDS";
 /// What tells WittyTuner that it may run the owner's own programs, when the owner allowed it. No other module hears it.
 fn own_programs(module: &str, allowed: bool) -> Option<(String, String)> {
     (allowed && module == TUNER).then(|| (TUNER_COMMANDS.to_owned(), "1".to_owned()))
+}
+
+const TUNER_FILES: &str = "WMS_TUNER_FILES";
+
+/// Which of the folders named at the server WittyTuner may read, as they really are once links are followed. Nothing
+/// that isn't an absolute path to a folder that is there, no file system's root, and nothing in, at or above the
+/// server's own data folder.
+fn tuner_folders(named: &[PathBuf], server: &Path) -> Vec<PathBuf> {
+    if named.is_empty() {
+        return Vec::new();
+    }
+    let Ok(server) = std::fs::canonicalize(server) else {
+        tracing::warn!("WMS_TUNER_FILES is left out: where the server's own data is can't be told");
+        return Vec::new();
+    };
+    let kept = |folder: &PathBuf| -> Result<PathBuf, &'static str> {
+        if !folder.is_absolute() {
+            return Err("it isn't an absolute path");
+        }
+        let real = std::fs::canonicalize(folder).map_err(|_| "there is no such folder")?;
+        if !real.is_dir() {
+            return Err("it isn't a folder");
+        }
+        if real.parent().is_none() {
+            return Err("it is the root of a file system");
+        }
+        if real.starts_with(&server) || server.starts_with(&real) {
+            return Err("it holds, or is in, the server's own data");
+        }
+        // It has to go into one variable with the others.
+        std::env::join_paths([&real]).map_err(|_| "its name can't be passed on")?;
+        Ok(real)
+    };
+    named
+        .iter()
+        .filter_map(|folder| {
+            kept(folder)
+                .inspect_err(|why| {
+                    tracing::warn!(folder = %folder.display(), why, "a folder of WMS_TUNER_FILES is left out");
+                })
+                .ok()
+        })
+        .collect()
+}
+
+/// The folders of `WMS_TUNER_FILES` that are a module's to read: WittyTuner's, and no other's.
+fn own_folders<'a>(module: &str, folders: &'a [PathBuf]) -> &'a [PathBuf] {
+    if module == TUNER { folders } else { &[] }
+}
+
+/// What tells WittyTuner which they are.
+fn own_files(module: &str, folders: &[PathBuf]) -> Option<(String, String)> {
+    let folders = own_folders(module, folders);
+    let all = std::env::join_paths(folders).ok()?.into_string().ok()?;
+    (!all.is_empty()).then(|| (TUNER_FILES.to_owned(), all))
 }
 
 /// The longest a job may run when its manifest says nothing.
@@ -286,6 +352,19 @@ pub struct Installed {
     pub state: Option<(State, String)>,
 }
 
+/// The parental switches an installed module, on or off, declares in its manifest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Switches {
+    /// The module's id.
+    pub module: String,
+    /// Its name.
+    pub name: String,
+    /// Whether an administrator turned it on.
+    pub enabled: bool,
+    /// Each switch: its name as limits keep it, `<module id>.<id>`, and its label.
+    pub switches: Vec<(String, String)>,
+}
+
 /// How the modules are run.
 #[derive(Debug, Clone, Default)]
 pub struct Setup {
@@ -301,6 +380,8 @@ pub struct Setup {
     pub tools: BTreeMap<String, PathBuf>,
     /// WittyTuner may run a program of the owner's as a tuner. Only the server's own environment says so.
     pub tuner_commands: bool,
+    /// The folders whoever started the server named for WittyTuner to read. Those that won't do are left out.
+    pub tuner_files: Vec<PathBuf>,
     /// Every process runs this in place of its package's program: for tests, which run themselves as the module.
     #[doc(hidden)]
     pub command: Option<Vec<String>>,
@@ -360,6 +441,7 @@ pub(crate) struct Inner {
     launcher: Option<Launcher>,
     /// Whether WittyTuner may run the owner's own programs.
     tuner_commands: bool,
+    tuner_files: Vec<PathBuf>,
     /// The server's own tools a module may ask to start, by name.
     tools: BTreeMap<String, PathBuf>,
     /// Only this project's own modules are used.
@@ -372,12 +454,16 @@ pub(crate) struct Inner {
     transcoding: OnceLock<Transcoding>,
     /// What makes live streams, with that FFmpeg.
     live: OnceLock<wms_live::Engine>,
+    /// The administrator's "low power" setting.
+    low_power: Arc<std::sync::atomic::AtomicBool>,
     /// This, for what outlives a call.
     me: std::sync::Weak<Inner>,
     /// The library, once the server gives it.
     library: OnceLock<Arc<dyn Library>>,
     /// The library as modules list and change it, once the server gives it.
     catalogue: OnceLock<Arc<dyn Catalogue>>,
+    /// Its scans.
+    scans: OnceLock<Arc<dyn Scans>>,
     /// The libraries being removed by the module that holds them, which isn't told of it.
     removing: Mutex<HashMap<String, String>>,
     /// The server, once it gives itself.
@@ -541,7 +627,9 @@ impl Modules {
 
     /// The same, set up as the server is.
     pub async fn open_with(db: Db, folder: &Path, version: &str, setup: Setup) -> Result<Modules, Error> {
-        let Setup { launcher, only_official, no_forks, still, command, tools, tuner_commands } = setup;
+        let Setup { launcher, only_official, no_forks, still, command, tools, tuner_commands, tuner_files } = setup;
+        std::fs::create_dir_all(folder)?;
+        let tuner_files = tuner_folders(&tuner_files, folder);
         db.area(wms_notify::area()).await?;
         db.area(area()).await?;
         let (root, data) = (folder.join("modules"), folder.join("module-data"));
@@ -594,6 +682,7 @@ impl Modules {
             no_forks,
             launcher,
             tuner_commands,
+            tuner_files,
             tools,
             only_official,
             layers: tokio::sync::OnceCell::new(),
@@ -608,9 +697,11 @@ impl Modules {
             turned: tokio::sync::watch::Sender::new(()),
             transcoding: OnceLock::new(),
             live: OnceLock::new(),
+            low_power: Arc::default(),
             me: me.clone(),
             library: OnceLock::new(),
             catalogue: OnceLock::new(),
+            scans: OnceLock::new(),
             removing: Mutex::default(),
             server: tokio::sync::SetOnce::new(),
             transcodes: Mutex::default(),
@@ -688,6 +779,23 @@ impl Modules {
     pub async fn list(&self) -> Result<Vec<Installed>, Error> {
         let rows = self.0.db.read(|c| rows(c, None)).await?;
         Ok(rows.into_iter().filter_map(|r| self.installed(r)).collect())
+    }
+
+    /// The parental switches of every installed module that has some, by the modules' ids. A module whose manifest can't
+    /// be read is left out: what is off of it stays off.
+    pub async fn parental_switches(&self) -> Result<Vec<Switches>, Error> {
+        let rows = self.0.db.read(|c| rows(c, None)).await?;
+        let one = |r: Row| {
+            let read = self.manifest(&r.id, &r.version);
+            let m = read
+                .inspect_err(
+                    |error| tracing::warn!(module = r.id, %error, "an installed module's manifest can't be read"),
+                )
+                .ok()?;
+            let named = m.declares.parental.iter().map(|s| (format!("{}.{}", r.id, s.id), s.label.clone())).collect();
+            Some(Switches { name: m.name, enabled: r.enabled, switches: named, module: r.id })
+        };
+        Ok(rows.into_iter().filter_map(one).filter(|m| !m.switches.is_empty()).collect())
     }
 
     /// One installed module.
@@ -870,6 +978,7 @@ impl Modules {
                 env.push((witty_api::wire::env::NATIVE.to_owned(), n.dir().to_string_lossy().into_owned()));
             }
             env.extend(own_programs(&row.id, self.0.tuner_commands));
+            env.extend(own_files(&row.id, &self.0.tuner_files));
             // No administrator can give a module a library of their own here yet, so a helper gets none.
             let helper = p.helper.then(|| Helper { dir: process::bundled_dir(&dir), user_library: None });
             let folder = helper.as_ref().map_or_else(|| dir.join("bin").join(&platform), |h| h.dir.clone());
@@ -914,6 +1023,7 @@ impl Modules {
                     native: native.as_ref().map(|n| n.dir()),
                     tools: &self.0.tools,
                     others: row.id != TUNER || self.0.tuner_commands,
+                    own_read: own_folders(&row.id, &self.0.tuner_files),
                 };
                 command = l.wrap(&boxed::policy(&manifest, &capabilities, &platform, &given), command);
             }
@@ -958,6 +1068,12 @@ impl Modules {
                         inner.end_plays(&module2, &process2);
                         let crashed = matches!(state, State::Waiting | State::Disabled).then_some(why.as_str());
                         inner.end_activities(&module2, &process2, crashed);
+                    }
+                    // The module manager shows that it stopped, and why.
+                    if matches!(state, State::Waiting | State::Disabled)
+                        && let Some(inner) = inner.upgrade()
+                    {
+                        inner.say(Changed::Module(module2.clone()));
                     }
                     if state == State::Disabled {
                         Modules::gave_up(&inner, module2.clone(), version.clone(), why);
@@ -1056,9 +1172,13 @@ impl Modules {
         let l = p.acquire().await?;
         let asked = asked(&self.0, id, &m, None, None, process, within);
         let c = witty_api::module::ModuleClient(l.client(&asked)?.0.within(within));
+        let began = std::time::Instant::now();
         let answer = c.run_job(job, &run).await;
         drop(held);
-        answer
+        match answer {
+            Ok(done) => Ok(done),
+            Err(e) => Err(failure::explain(p, began, within, e).await),
+        }
     }
 
     /// Asks a module that is on every check it declares, one after another: the questions an administrator's diagnostics
@@ -1075,10 +1195,15 @@ impl Modules {
                 })?;
                 let l = p.acquire().await?;
                 let asked = asked(&self.0, id, &m, None, None, process, CHECK_TIME);
-                witty_api::module::ModuleClient(l.client(&asked)?.0.within(CHECK_TIME)).run_check(&check.id).await
+                let client = witty_api::module::ModuleClient(l.client(&asked)?.0.within(CHECK_TIME));
+                let began = std::time::Instant::now();
+                match client.run_check(&check.id).await {
+                    Ok(found) => Ok(found),
+                    Err(e) => Err(failure::explain(p, began, CHECK_TIME, e).await),
+                }
             };
             let answer = tokio::time::timeout(CHECK_START_TIME + CHECK_TIME, ask).await.unwrap_or_else(|_| {
-                Err(Problem::new(504, "WM5001", "The process didn't start", format!("{id} didn't start in time")))
+                Err(Problem::new(503, "WM5001", "The process didn't start", format!("{id} didn't start in time")))
             });
             // A module that hangs or can't start does so for each of its checks: once is enough to wait for.
             let stuck = answer.as_ref().is_err_and(|problem| (502..=504).contains(&problem.status));
@@ -1179,7 +1304,10 @@ impl Modules {
         let asked = asked(&self.0, id, &m, person, came, name, within);
         // "Every call" in the log settings: without it, this line costs a level check.
         let (method, path, began) = (r.method().clone(), r.uri().path().to_owned(), std::time::Instant::now());
-        let answer = calls::forward(p.acquire().await?, &asked, r).await;
+        let answer = match calls::forward(p.acquire().await?, &asked, r).await {
+            Ok(answer) => Ok(answer),
+            Err(e) => Err(failure::explain(p, began, within, e).await),
+        };
         tracing::debug!(
             module = id,
             topic = "calls",
@@ -1235,12 +1363,30 @@ impl Modules {
             tools: t.tools.clone(),
             root: cfg.root.clone(),
             selector: cfg.selector.clone(),
-            small: cfg.small_machine.clone(),
+            small: {
+                let (low, small) = (self.0.low_power.clone(), cfg.small_machine.clone());
+                Arc::new(move || low.load(Ordering::Relaxed) || small())
+            },
             most: MOST_LIVE,
             idle: LIVE_IDLE,
         };
         let _ = self.0.live.set(wms_live::Engine::new(live));
         self.0.transcoding.set(t).map_err(|_| Error::Invalid("transcoding was given already".into()))
+    }
+
+    /// The administrator's "low power" setting: while it is on, live streams are made as on a small computer. Running
+    /// ones change over at once.
+    pub fn set_low_power(&self, on: bool) {
+        if self.0.low_power.swap(on, Ordering::Relaxed) != on
+            && let Some(live) = self.0.live.get()
+        {
+            live.retune();
+        }
+    }
+
+    /// What a module's stream is called now, and whether it is a live one: for the list of what is being watched.
+    pub fn stream_shown(&self, session: &str) -> Option<(String, bool)> {
+        self.0.stream_shown(session)
     }
 
     /// Lets modules read the library, for `getItem` and for transcoding its items. Given once.
@@ -1318,7 +1464,15 @@ fn both_may(p: &Person, capability: &str) -> bool {
     p.admin || !["library.write", "library.files.write", "users.read"].contains(&capability)
 }
 
-/// What a call for someone, or for nobody, says to the module, with a token to act for them.
+/// A person as one module is told of them: of the modules' own parental switches that are off, only its own.
+fn told_to(id: &str, mut p: Person) -> Person {
+    p.limits.retain(|l| l.strip_prefix(id).is_some_and(|rest| rest.starts_with('.')));
+    p
+}
+
+/// What a call for someone, or for nobody, says to the module, with a token to act for them. `person` is as the server
+/// told of them, or as this same module was told: the person of another module's call has only that one's switches, so
+/// they are asked for again first ([`Inner::person_now`]).
 fn asked(
     inner: &Inner,
     id: &str,
@@ -1329,6 +1483,7 @@ fn asked(
     within: Duration,
 ) -> Asked {
     let came = came.into();
+    let person = person.map(|p| told_to(id, p));
     let context = RequestContext {
         request: witty_hostkit::secret()[..12].to_owned(),
         person: person.clone(),
@@ -1428,4 +1583,19 @@ fn said(found: Vec<witty_diag::Diagnostic>) -> Error {
 /// What a process may do: what it asks for and was agreed to.
 fn granted(m: &Manifest, process: &str, grants: &[String]) -> Vec<String> {
     m.capabilities(process).into_iter().filter(|c| grants.contains(c)).collect()
+}
+
+#[cfg(test)]
+mod told {
+    use super::{Person, told_to};
+
+    #[test]
+    fn a_module_hears_of_its_own_switches_only() {
+        let limits = ["wittytv.live-tv", "wittytv.recordings", "wittytv2.live-tv", "wittyplay.shop", "wittytv", ""];
+        let kim = Person { limits: limits.map(Into::into).into(), limited: true, ..Default::default() };
+        let told = |id: &str| told_to(id, kim.clone());
+        assert_eq!(told("wittytv").limits, ["wittytv.live-tv", "wittytv.recordings"]);
+        assert_eq!(told("wittytv2").limits, ["wittytv2.live-tv"]);
+        assert!(told("wittydvd").limits.is_empty() && told("wittydvd").limited, "limited all the same");
+    }
 }

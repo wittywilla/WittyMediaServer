@@ -64,7 +64,7 @@ impl Media {
             needs: f.needs.clone(),
             notes: f.notes.clone(),
             folder: f.folder.then_some(true),
-            available: f.available(ffmpeg.map(|t| &t.demuxers), djvu),
+            available: f.available(ffmpeg.map(|t| (t.version.as_deref().unwrap_or_default(), &t.demuxers)), djvu),
         });
         let codecs = list.codecs.iter().map(|c| MediaCodec {
             id: c.id.clone(),

@@ -128,6 +128,7 @@ async fn only_administrators_are_told_which_ffmpeg() {
     let types = adult.get_media_types().await.unwrap();
     assert_eq!(types.ffmpeg, None);
     let of = |id: &str| types.formats.iter().find(|f| f.id == id).unwrap();
+    assert!(of("heic").available, "this one is new enough");
     assert!(of("mkv").available && of("spc").available && !of("xm").available && !of("midi").available);
     let told = owner.get_media_types().await.unwrap();
     assert_eq!(told.ffmpeg.as_deref(), Some("ffmpeg version 7.9-test"));

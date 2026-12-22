@@ -114,7 +114,7 @@
   {"id": "bmp", "name": "BMP", "category": "photo", "extensions": [".bmp", ".dib"], "mime": "image/bmp", "libraries": ["photos"], "plays": "image", "needs": "FFmpeg", "requires": "ffmpeg"},
   {"id": "ico", "name": "Icon", "category": "photo", "extensions": [".ico", ".cur"], "mime": "image/x-icon", "libraries": ["photos"], "plays": "image", "needs": "FFmpeg", "requires": "ffmpeg"},
   {"id": "svg", "name": "SVG", "category": "photo", "extensions": [".svg", ".svgz"], "mime": "image/svg+xml", "libraries": ["photos"], "plays": "image", "needs": "Nothing extra", "requires": "nothing"},
-  {"id": "heic", "name": "HEIC and HEIF", "category": "photo", "extensions": [".heic", ".heif", ".hif"], "mime": "image/heif", "libraries": ["photos"], "plays": "picture", "needs": "An FFmpeg of version 7 or later", "requires": "ffmpeg"},
+  {"id": "heic", "name": "HEIC and HEIF", "category": "photo", "extensions": [".heic", ".heif", ".hif"], "mime": "image/heif", "libraries": ["photos"], "plays": "picture", "needs": "An FFmpeg of version 7 or later", "requires": "ffmpeg:7"},
   {"id": "jxl", "name": "JPEG XL", "category": "photo", "extensions": [".jxl"], "mime": "image/jxl", "libraries": ["photos"], "plays": "picture", "needs": "An FFmpeg built with libjxl", "requires": "ffmpeg"},
   {"id": "tiff", "name": "TIFF", "category": "photo", "extensions": [".tif", ".tiff"], "mime": "image/tiff", "libraries": ["photos"], "plays": "picture", "needs": "FFmpeg", "requires": "ffmpeg"},
   {"id": "jp2", "name": "JPEG 2000", "category": "photo", "extensions": [".jp2", ".j2k", ".jpf", ".jpx"], "mime": "image/jp2", "libraries": ["photos"], "plays": "picture", "needs": "FFmpeg", "requires": "ffmpeg"},

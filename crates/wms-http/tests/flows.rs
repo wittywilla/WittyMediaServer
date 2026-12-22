@@ -1034,6 +1034,31 @@ async fn two_factor_sign_in() {
 }
 
 #[tokio::test]
+async fn time_that_runs_out_while_playing_is_counted_when_it_stops() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = add(&owner, "kid", Role::Kids).await;
+    let time = TimeRules { school_day_minutes: Some(1), weekend_minutes: Some(1), ..TimeRules::default() };
+    let limits = Limits { time: Some(time), ..owner.get_limits(&kid.id).await.unwrap() };
+    owner.set_limits(&kid.id, &limits).await.unwrap();
+    let token = server.token("kid").await;
+    let child = server.client().with_token(token.clone());
+    let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
+    // Midday, so the minute below never crosses into the next day.
+    let now = jiff::Zoned::now();
+    let to_noon = (12 * 3600 - i64::from(now.hour()) * 3600 - i64::from(now.minute()) * 60).rem_euclid(24 * 3600);
+    server.core.turn_screen_clock(Duration::from_secs(to_noon.unsigned_abs()));
+    let playing = server.core.start_playing(&viewer).await.unwrap();
+    // The player says nothing for the whole minute: only the stream's own stop knows of it.
+    server.core.turn_screen_clock(Duration::from_secs(61));
+    tokio::time::timeout(Duration::from_secs(5), playing.ended()).await.expect("playing stops");
+    assert!(playing.is_over());
+    let over = child.get_screen_time(&kid.id).await.unwrap();
+    assert_eq!((over.allowed, over.reason), (false, Some(ScreenTimeReason::Allowance)));
+    assert!((61..=65).contains(&over.used_seconds), "{}", over.used_seconds);
+}
+
+#[tokio::test]
 async fn screen_time_is_counted_and_runs_out() {
     let server = Server::start().await;
     let owner = server.owner().await;

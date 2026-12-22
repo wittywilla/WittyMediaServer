@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use notify::event::{EventKind, MetadataKind, ModifyKind};
+use notify::event::{CreateKind, EventKind, MetadataKind, ModifyKind};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use tokio::sync::Notify;
 
@@ -419,10 +419,13 @@ fn told(inner: &Inner, library: i64, held: &[(PathBuf, PathBuf)], event: notify:
             if event.need_rescan() {
                 whole = true;
             }
-            // A change inside a file: what it holds, or its size and time. Not a new name, which is a move.
+            // A change inside a file: what it holds, or its size and time. Not a new name, which is a move. A file
+            // said to be made counts too: macOS says so again with the next thing that happens to a file it was told of
+            // lately, and a file that really is new is not as the library has it, so it is scanned all the same.
             let inside = matches!(
                 event.kind,
                 EventKind::Modify(ModifyKind::Any | ModifyKind::Data(_) | ModifyKind::Metadata(_) | ModifyKind::Other)
+                    | EventKind::Create(CreateKind::File)
             );
             for path in &event.paths {
                 let path = as_written(path);

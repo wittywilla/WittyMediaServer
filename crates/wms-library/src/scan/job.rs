@@ -235,11 +235,19 @@ impl Scanner {
         });
         let (folders, files) = on_disk.await.map_err(|e| Error::invalid("path", e.to_string()))?;
         let keys: Vec<String> = files.iter().map(|(path, _)| path.to_string_lossy().into_owned()).collect();
-        let known = self.inner.library.db.read(move |c| store::known(c, &keys)).await?;
+        let (known, gone) = self
+            .inner
+            .library
+            .db
+            .read(move |c| Ok::<_, Error>((store::known(c, &keys)?, store::marked_missing(c, &keys)?)))
+            .await?;
+        // A file marked missing that is back has to be scanned to be found again, whatever its size and time.
         let same = files.into_iter().filter(|(path, stamp)| {
-            known
-                .get(path.to_string_lossy().as_ref())
-                .is_some_and(|k| k.read_at > 0 && k.size == stamp.size as i64 && k.modified == stamp.mtime_ns)
+            let key = path.to_string_lossy();
+            !gone.contains(key.as_ref())
+                && known
+                    .get(key.as_ref())
+                    .is_some_and(|k| k.read_at > 0 && k.size == stamp.size as i64 && k.modified == stamp.mtime_ns)
         });
         Ok(folders.into_iter().chain(same.map(|(path, _)| path)).collect())
     }

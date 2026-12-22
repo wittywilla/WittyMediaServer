@@ -97,6 +97,15 @@ impl Server for ForModules {
     fn activity(&self, module: &str, key: &str, now: Option<ActivityPut>) {
         self.core.show_task(&format!("module.{module}.{key}"), now.map(showing));
     }
+
+    fn activity_failed(&self, module: &str, key: &str, why: &str) {
+        let (core, kind, why) = (self.core.clone(), format!("module.{module}.{key}"), why.to_owned());
+        tokio::spawn(async move {
+            if let Err(error) = core.shown_task_failed(&kind, why).await {
+                tracing::error!(%error, kind, "that a module's work broke off couldn't be kept");
+            }
+        });
+    }
 }
 
 /// Whether limits allow a rating. A television rating is held to the limit for episodes, a film's to the one for films,

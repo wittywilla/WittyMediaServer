@@ -21,14 +21,13 @@ mod support;
 use run::{House, code, count, open, until};
 use support::{manifest, package};
 use witty::{
-    Cx, HostSockets, Module, Problem,
-    Message,
+    Cx, HostSockets, Message, Module, Problem,
     web::{Json, Router, get},
 };
 use witty_api::{
     host::{
-        ActivityPut, AuditEntry, HostClient, ListAuditParams, ListStoreParams, NativeFile, PutStoreParams,
-        StorePut, TicketRequest, WakePut,
+        ActivityPut, AuditEntry, HostClient, ListAuditParams, ListStoreParams, NativeFile, PutStoreParams, StorePut,
+        TicketRequest, WakePut,
     },
     module::{Event, Person},
 };
@@ -38,7 +37,11 @@ use wms_modules::Modules;
 #[tokio::test]
 async fn child() {
     let Ok(me) = std::env::var(witty_api::wire::env::PROCESS) else { return };
+    /// Says who asks; a person called crash ends the process.
     async fn hello(cx: Cx) -> Json<Value> {
+        if cx.person().is_some_and(|p| p.name == "crash") {
+            std::process::exit(3);
+        }
         let native = std::env::var(witty_api::wire::env::NATIVE).ok();
         Json(json!({ "person": cx.person().map(|p| p.name.clone()), "native": native,
             "process": std::env::var(witty_api::wire::env::PROCESS).ok() }))
@@ -204,8 +207,19 @@ async fn an_activity_is_shown_while_the_process_that_set_it_runs() {
     h.delete_activity("a-1").await.unwrap();
     h.delete_activity("a-1").await.unwrap();
     assert_eq!(house.shown.lock().unwrap().len(), 15);
+
+    // What it was doing when it crashed is kept as failed; what ends with a process that was stopped isn't.
+    let crash = Person { name: "crash".into(), ..sam() };
+    m.request("tv", Some(crash.clone()), None, hello(crash)).await.unwrap_err();
+    until("the crash", || async { house.shown.lock().unwrap().is_empty().then_some(()) }).await;
+    let failed = std::mem::take(&mut *house.failed.lock().unwrap());
+    assert_eq!(failed.len(), 15);
+    assert!(failed.iter().any(|(at, why)| at == "tv/a-0" && !why.is_empty()), "{failed:?}");
+    until("it runs again", || async { m.request("tv", Some(sam()), None, hello(sam())).await.ok() }).await;
+    h.put_activity("rec", &doing("Recording")).await.unwrap();
     m.set("tv", false, vec!["jobs".into()]).await.unwrap();
     assert!(house.shown.lock().unwrap().is_empty(), "gone with the process");
+    assert!(house.failed.lock().unwrap().is_empty());
     m.stop().await;
 }
 
@@ -221,7 +235,11 @@ async fn a_shared_feature_is_called_within_its_contract() {
         "examples": [{"request": {"a": 1, "b": 2}, "response": {"sum": 3}}]}]});
     let user = |id: &str, range: &str| {
         let permissions = [ask("features.use", json!({"features": ["maths.add"]}))];
-        manifest(id, &[], json!({"permissions": permissions, "uses": [{"name": "maths.add", "range": range}]}))
+        manifest(
+            id,
+            &[],
+            json!({"permissions": permissions, "uses": [{"name": "maths.add", "range": range, "optional": true}]}),
+        )
     };
     let tv = on(&m, dir.path(), &user("tv", "^1.0.0"), &[]).await;
     assert_eq!(code(tv.get_feature("maths.add").await), "WM4001", "nobody offers it yet");
@@ -246,6 +264,51 @@ async fn a_shared_feature_is_called_within_its_contract() {
     assert_eq!(code(newer.get_feature("maths.add").await), "WM4001", "a version it can't use");
     m.set("maths", false, vec!["features.provide".into()]).await.unwrap();
     assert_eq!(code(tv.get_feature("maths.add").await), "WM4001", "turned off");
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_waits_for_the_feature_it_needs_and_only_one_offers_it() {
+    use wms_modules::State;
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let object = json!({"type": "object"});
+    let contract = json!({"$schema": "https://schemas.wittymediaserver.com/module/7/feature.json",
+        "name": "maths.add", "title": "Adding", "version": "1.2.0", "calls": [{"name": "add",
+        "request": object, "response": object, "examples": [{"request": {}, "response": {}}]}]});
+    let gives = json!({"permissions": [ask("features.provide", json!({"features": ["maths.add"]}))],
+        "provides": [{"name": "maths.add", "version": "1.2.0", "contract": "add.json"}]});
+    let needs = json!({"permissions": [ask("features.use", json!({"features": ["maths.add"]}))],
+        "uses": [{"name": "maths.add", "range": "^1.0.0"}]});
+    let add = [("add.json", contract)];
+    for (manifest, files) in [
+        (manifest("tv", &[], needs), &[][..]),
+        (manifest("maths", &[], gives.clone()), &add),
+        (manifest("other", &[], gives), &add),
+    ] {
+        m.install(&package(dir.path(), &manifest, files)).await.unwrap();
+    }
+    let (uses, provides) = (vec!["features.use".to_owned()], vec!["features.provide".to_owned()]);
+    let waits = Some((State::Stopped, "needs maths.add ^1.0.0, which no module in use offers".to_owned()));
+
+    let tv = m.set("tv", true, uses).await.unwrap();
+    assert!(tv.enabled);
+    assert_eq!(tv.state, waits, "on, but nothing offers what it needs");
+    assert!(m.host_client("tv", None).is_err(), "it doesn't run");
+
+    m.set("maths", true, provides.clone()).await.unwrap();
+    assert_ne!(m.get("tv").await.unwrap().state, waits);
+    assert!(m.host_client("tv", None).is_ok(), "it started by itself");
+    let refused = m.set("other", true, provides.clone()).await.unwrap_err().to_string();
+    assert!(refused.contains("offers maths.add, and only one module can"), "{refused}");
+    assert!(!m.get("other").await.unwrap().enabled, "it stays off");
+
+    m.set("maths", false, provides.clone()).await.unwrap();
+    assert_eq!(m.get("tv").await.unwrap().state, waits, "stopped with what it needs");
+    m.set("other", true, provides).await.unwrap();
+    assert!(m.host_client("tv", None).is_ok(), "another may offer it now");
+    m.remove("other", false).await.unwrap();
+    assert_eq!(m.get("tv").await.unwrap().state, waits);
     m.stop().await;
 }
 
@@ -312,7 +375,9 @@ async fn only_listed_native_files_are_made_runnable_and_only_named_tools_are_tol
     // A version that doesn't list a file any more doesn't keep it.
     put("core", b"good");
     let kept = check("core").await.unwrap().path;
-    on(&m, dir.path(), &games, &[("native.json", json!([]))]).await;
+    let mut newer = games.clone();
+    newer["version"] = json!("1.0.1");
+    on(&m, dir.path(), &newer, &[("native.json", json!([]))]).await;
     assert!(!Path::new(&kept).exists(), "the new package doesn't list it");
     let bare = on(&m, dir.path(), &manifest("bare", &[("data", false)], json!({})), &[]).await;
     assert_eq!(code(bare.verify_native(&NativeFile { file: "x".into() }).await), "WM2003");

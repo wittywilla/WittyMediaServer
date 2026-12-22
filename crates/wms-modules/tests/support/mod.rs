@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{io::Write, path::Path};
 
-/// A package of a module, signed with a new key: its manifest, its routes and its other files.
+/// A package of a module, signed with the key of its folder (a new one the first time): its manifest, its routes and its other files.
 pub fn package(dir: &Path, manifest: &Value, more: &[(&str, Value)]) -> std::path::PathBuf {
     let op = |id: &str, auth: &str| {
         format!(r#"{{"operationId":"{id}","x-witty-auth":"{auth}","responses":{{"200":{{}}}}}}"#)
@@ -36,9 +36,10 @@ pub fn package(dir: &Path, manifest: &Value, more: &[(&str, Value)]) -> std::pat
         z.write_all(bytes).unwrap();
     }
     z.finish().unwrap();
-    let (private, _) = witty_engine::pack::keygen();
     let key = dir.join("key");
-    std::fs::write(&key, private).unwrap();
+    if !key.exists() {
+        std::fs::write(&key, witty_engine::pack::keygen().0).unwrap();
+    }
     witty_engine::pack::sign(&file, &key).unwrap();
     file
 }

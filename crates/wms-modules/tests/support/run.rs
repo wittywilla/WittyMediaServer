@@ -43,6 +43,8 @@ pub fn count(data: &Path, sql: &str) -> i64 {
 pub struct House {
     /// What the modules show on the Tasks page, by module and key.
     pub shown: Mutex<BTreeMap<String, ActivityPut>>,
+    /// What broke off there, and why.
+    pub failed: Mutex<Vec<(String, String)>>,
 }
 
 impl wms_modules::Server for House {
@@ -78,6 +80,11 @@ impl wms_modules::Server for House {
 
     fn playing(&self) -> usize {
         3
+    }
+
+    fn activity_failed(&self, module: &str, key: &str, why: &str) {
+        self.activity(module, key, None);
+        self.failed.lock().unwrap().push((format!("{module}/{key}"), why.to_owned()));
     }
 
     fn activity(&self, module: &str, key: &str, now: Option<ActivityPut>) {

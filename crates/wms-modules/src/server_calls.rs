@@ -39,6 +39,10 @@ pub trait Server: Send + Sync + 'static {
     /// Shows what a module is doing on the Tasks page, by a key of the module's own, or takes it away. It must not
     /// wait.
     fn activity(&self, module: &str, key: &str, now: Option<ActivityPut>);
+
+    /// What a module was doing broke off, as its process crashed: it goes from what is being done, and is kept as
+    /// failed, with why. It must not wait.
+    fn activity_failed(&self, module: &str, key: &str, why: &str);
 }
 
 /// How long a call waits for a server that is still starting: modules start before the server is all there.

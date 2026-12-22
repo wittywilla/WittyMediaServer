@@ -102,6 +102,8 @@ async fn authored(server: &Server, app: &App, token: &str, id: &str) -> Option<P
         capabilities: Vec::new(),
         native_views: Vec::new(),
         params: Default::default(),
+        away: None,
+        reached: None,
     };
     let backend = Arc::new(app.clone());
     let pages = if id.starts_with("you/") { PeoplePages::you(backend) } else { PeoplePages::profiles(backend) };

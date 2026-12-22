@@ -272,8 +272,7 @@ impl App {
         let viewer = self.holder(&pass).await?;
         self.may_use_module(&viewer, module).await?;
         self.modules_for(&viewer, module)?;
-        let away = self.came_from_away(&parts).await?;
-        let came = modules::Came { session: Some(pass.session), away: Some(away), confirmed: false };
+        let came = self.came_signed(&parts, pass.session).await?;
         if matches!(pass.what, Use::Media(_)) {
             if parts.method != http::Method::GET {
                 return Err(Problem::not_found());

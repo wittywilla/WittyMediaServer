@@ -181,6 +181,8 @@ impl ScreensApi for App {
             capabilities: Vec::new(),
             native_views: Vec::new(),
             params,
+            away: Some(caller.road.away),
+            reached: caller.road.reached.clone(),
         };
         let offset = usize::try_from(cursor.unwrap_or(0)).unwrap_or(0);
         let season = season.unwrap_or_default();
@@ -707,6 +709,8 @@ pub(crate) fn ask(caller: &Caller, body: ScreenRequest) -> Result<Ask, Problem> 
         capabilities: body.capabilities.unwrap_or_default(),
         native_views: body.native_views.unwrap_or_default(),
         params: body.params.map(params).unwrap_or_default(),
+        away: Some(caller.road.away),
+        reached: caller.road.reached.clone(),
     })
 }
 
@@ -839,6 +843,8 @@ impl App {
             capabilities: Vec::new(),
             native_views: Vec::new(),
             params: BTreeMap::new(),
+            away: Some(caller.road.away),
+            reached: caller.road.reached.clone(),
         };
         let all = self.screens.module_routes(&ask).await.map_err(screen_problem)?;
         let modules = all

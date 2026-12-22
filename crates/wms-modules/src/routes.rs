@@ -120,7 +120,7 @@ impl Inner {
         let person = self.person_now(c).await?;
         let slot = m.sockets.slot()?;
         let lease = m.processes.get(name).ok_or_else(|| gone(name))?.acquire().await?;
-        let mut asked = crate::asked(self, &c.module, &m, person, c.session, name, ROUTE_TIME);
+        let mut asked = crate::asked(self, &c.module, &m, person, c.came(), name, ROUTE_TIME);
         // It lasts for as long as the module keeps it open.
         asked.context.deadline = None;
         let opened = open(lease, slot, &asked, op, &w, m.sockets.limits()).await?;

@@ -231,7 +231,7 @@ async fn a_module_draws_its_page_and_answers_its_command_while_it_is_on() {
     // How the person chose to see them comes along.
     let who = wms_modules::Asker {
         person: witty_api::module::Person { id: "1".into(), name: "sam".into(), ..Default::default() },
-        session: 1,
+        came: Some(1).into(),
         locale: String::new(),
     };
     let found = server.modules.source("echo", "rows", &who, BTreeMap::new(), (2, 3)).await.unwrap();
@@ -470,7 +470,7 @@ async fn a_module_that_is_off_slow_or_broken_is_said_in_plain_words() {
     let (server, _dir) = started().await;
     let who = wms_modules::Asker {
         person: witty_api::module::Person { id: "1".into(), name: "sam".into(), ..Default::default() },
-        session: 1,
+        came: Some(1).into(),
         locale: String::new(),
     };
     let ask = async |name: &str| {

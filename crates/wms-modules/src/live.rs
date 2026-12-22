@@ -77,7 +77,7 @@ fn denied(why: String, fix: &str) -> Problem {
 
 /// A shared copy of the caller, for work that goes on after the call.
 fn keep(c: &Call) -> Call {
-    Call { claims: c.claims.clone(), session: c.session }
+    Call::of(c.claims.clone(), c.came())
 }
 
 impl Inner {

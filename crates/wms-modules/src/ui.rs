@@ -18,7 +18,7 @@ use witty_manifest::{Contribution, Manifest};
 use witty_screens as ws;
 
 use crate::{
-    Modules, ROUTE_TIME, Running, asked,
+    Came, Modules, ROUTE_TIME, Running, asked,
     failure::{Failure, explain},
 };
 
@@ -128,8 +128,8 @@ pub struct Found {
 pub struct Asker {
     /// The person.
     pub person: Person,
-    /// Their app session.
-    pub session: i64,
+    /// How their request came, their app session above all.
+    pub came: Came,
     /// Their app's language, a BCP 47 tag; "" when it didn't say.
     pub locale: String,
 }
@@ -283,7 +283,7 @@ impl Modules {
         let main = m.manifest.main().unwrap_or("main").to_owned();
         let p = m.processes.get(&main).ok_or_else(|| off(id))?;
         let l = p.acquire().await?;
-        let mut asked = asked(&self.0, id, m, Some(who.person.clone()), Some(who.session), &main, SOURCE_TIME);
+        let mut asked = asked(&self.0, id, m, Some(who.person.clone()), who.came.clone(), &main, SOURCE_TIME);
         if !who.locale.is_empty() {
             asked.context.locale = Some(who.locale.clone());
         }
@@ -337,7 +337,7 @@ impl Modules {
         let main = m.manifest.main().unwrap_or("main").to_owned();
         let p = m.processes.get(&main).ok_or_else(|| off(id))?;
         let l = p.acquire().await?;
-        let mut asked = asked(&self.0, id, &m, Some(who.person.clone()), Some(who.session), &main, ROUTE_TIME);
+        let mut asked = asked(&self.0, id, &m, Some(who.person.clone()), who.came.clone(), &main, ROUTE_TIME);
         if !who.locale.is_empty() {
             asked.context.locale = Some(who.locale.clone());
         }

@@ -233,8 +233,7 @@ impl App {
             let uri: Uri = format!("/{path}{query}").parse().map_err(|_| Problem::not_found())?;
             let mut request = Request::from_parts(parts, body);
             *request.uri_mut() = uri;
-            let session = caller.viewer.as_ref().map(|v| v.session);
-            let came = modules::Came { session, away: Some(!caller.origin.home), confirmed };
+            let came = modules::Came { confirmed, ..caller.came() };
             let mut answer = running.request(&id, person, came, request).await.map_err(said)?;
             only_data(answer.headers_mut());
             Ok(answer)
@@ -270,9 +269,13 @@ impl App {
         Ok(true)
     }
 
-    /// Whether a request that no app session is asked of came from outside the home network.
-    pub(super) async fn came_from_away(&self, parts: &http::request::Parts) -> Result<bool, Problem> {
-        Ok(!self.caller(parts, Auth::Public).await?.origin.home)
+    /// How a request came whose address was signed in the app session `session`.
+    pub(super) async fn came_signed(
+        &self,
+        parts: &http::request::Parts,
+        session: i64,
+    ) -> Result<modules::Came, Problem> {
+        Ok(modules::Came { session: Some(session), ..self.caller(parts, Auth::Public).await?.came() })
     }
 
     /// `GET /module-transcodes/{session}/{file}`: a stream a module started, only for the app session it was started

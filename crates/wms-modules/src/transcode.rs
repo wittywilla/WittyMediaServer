@@ -494,7 +494,7 @@ impl Inner {
         let proc = m.processes.get(process).ok_or_else(|| none(&format!("{id}'s process {process}")))?;
         let person = self.person_now(c).await?;
         let l = proc.acquire().await?;
-        let asked = crate::asked(self, &id, m, person, c.session, process, DISC_TIME);
+        let asked = crate::asked(self, &id, m, person, c.came(), process, DISC_TIME);
         l.client(&asked)?.answer_feature(DISC_PLAYBACK, call, body).await
     }
 

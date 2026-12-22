@@ -35,10 +35,15 @@ async fn child() {
         Ok(format!("{} {} {}", cx.confirmed(), cx.away(), cx.sign_in().is_some()))
     };
     let routes = axum::Router::new().route("/clips/{id}", get(clip)).route("/wipe", get(wipe));
-    let m = witty::Module::new().routes(routes).socket("live", |_, mut s: witty::Socket| async move {
+    let m = witty::Module::new().routes(routes).socket("live", |cx: witty::Cx, mut s: witty::Socket| async move {
         let room = s.path("id").unwrap_or_default().to_owned();
         while let Some(m) = s.recv().await {
             if let witty::Message::Text(t) = m {
+                if t == "how" {
+                    let at = cx.reached().map(|r| format!("{}:{}", r.host, r.port)).unwrap_or_default();
+                    s.send(witty::Message::Text(format!("{} {at}", cx.away()))).await?;
+                    continue;
+                }
                 s.send(witty::Message::Text(format!("{room}: {t}"))).await?;
             }
         }
@@ -241,15 +246,20 @@ async fn signed_media_and_sockets_reach_the_module_as_the_person() {
     sign(&owner, ViewSignKind::Media, Some("/admin")).await.unwrap();
 
     let url = format!("ws://{}{}", server.address, sign(&ada, ViewSignKind::Socket, live).await.unwrap());
-    let (mut socket, _) = tokio_tungstenite::connect_async(&url).await.unwrap();
-    socket.send(Message::text("hi")).await.unwrap();
-    let heard = loop {
-        match socket.next().await.unwrap().unwrap() {
-            Message::Text(t) => break t.to_string(),
-            _ => continue,
-        }
-    };
-    assert_eq!(heard, "4: hi");
+    // As a view's frame opens it: from no origin, on the home network all the same.
+    let mut request = tokio_tungstenite::tungstenite::client::IntoClientRequest::into_client_request(&url).unwrap();
+    request.headers_mut().insert(header::ORIGIN, http::HeaderValue::from_static("null"));
+    let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+    for (said, answer) in [("hi", "4: hi".to_owned()), ("how", format!("false {}", server.address))] {
+        socket.send(Message::text(said)).await.unwrap();
+        let heard = loop {
+            match socket.next().await.unwrap().unwrap() {
+                Message::Text(t) => break t.to_string(),
+                _ => continue,
+            }
+        };
+        assert_eq!(heard, answer);
+    }
     let again = tokio_tungstenite::connect_async(&url).await.unwrap_err();
     assert!(again.to_string().contains("403"), "a socket's address works once: {again}");
     // It closes when the person signs out.

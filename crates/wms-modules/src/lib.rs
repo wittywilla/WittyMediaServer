@@ -127,7 +127,7 @@ pub use witty_api::Problem as ModuleProblem;
 pub use witty_api::host as host_api;
 pub use witty_api::module::CommandRequest as ModuleCommand;
 pub use witty_api::module::{
-    CheckResult, Described, Identified, Identify, JobResult, JobRunWhy, Person, PersonKindsOff,
+    CheckResult, Described, Identified, Identify, JobResult, JobRunWhy, Person, PersonKindsOff, Reached,
 };
 pub use witty_hostkit::process::{State, platform};
 pub use wms_sandbox::{Launcher, run_if_asked};
@@ -470,9 +470,9 @@ pub(crate) struct Inner {
     server: tokio::sync::SetOnce<Arc<dyn Server>>,
     /// The modules' transcode sessions, by id.
     transcodes: Mutex<HashMap<String, transcode::Owned>>,
-    /// The app session each token made for a person's request was made in, and when, so what a module starts for
-    /// them is bound to that session.
-    tokens: Mutex<HashMap<String, (i64, std::time::Instant)>>,
+    /// How each request a person's token was made for came, and when: what a module starts for them is bound to its app
+    /// session, and what goes on to another process or module hears the same of it.
+    tokens: Mutex<HashMap<String, (Came, std::time::Instant)>>,
     /// The disc detail of items disc modules hold, by item, until the item changes.
     discs: Mutex<HashMap<String, witty_api::host::ItemDisc>>,
     /// Where the files sent for modules' commands are read from, once the server has given it.
@@ -725,8 +725,8 @@ impl Modules {
             let claims = signer.guard(op, p)?;
             let token = p.headers.get(axum::http::header::AUTHORIZATION).and_then(|v| v.to_str().ok());
             let token = token.and_then(|v| v.strip_prefix("Bearer "));
-            let session = token.zip(weak.upgrade()).and_then(|(t, i)| i.session_of(t));
-            Ok(host::Call { claims, session })
+            let came = token.zip(weak.upgrade()).map(|(t, i)| i.came_of(t)).unwrap_or_default();
+            Ok(host::Call::of(claims, came))
         };
         let router = api::router(Arc::new(host::Api(Arc::downgrade(&m.0))), guard);
         let serving = tokio::spawn(async move {
@@ -1238,10 +1238,16 @@ impl Modules {
     /// gets: for tests.
     #[doc(hidden)]
     pub fn host_client_in(&self, id: &str, person: Person, session: i64) -> Result<api::HostClient, Error> {
+        self.host_client_from(id, person, Some(session).into())
+    }
+
+    /// The same, for a request that came as `came` says: for tests.
+    #[doc(hidden)]
+    pub fn host_client_from(&self, id: &str, person: Person, came: Came) -> Result<api::HostClient, Error> {
         let m = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned();
         let m = m.ok_or_else(|| Error::NotFound(id.into()))?;
         let process = m.manifest.main().unwrap_or("main").to_owned();
-        let asked = asked(&self.0, id, &m, Some(person), Some(session), &process, ROUTE_TIME);
+        let asked = asked(&self.0, id, &m, Some(person), came, &process, ROUTE_TIME);
         let token = asked.token.unwrap_or_default();
         let headers = witty_api::rt::bearer(&token).map_err(|p| Error::Invalid(p.detail))?;
         Ok(api::HostClient(witty_api::Caller::new(witty_api::rt::Http::new(&self.0.host), headers)))
@@ -1319,7 +1325,7 @@ impl Modules {
     }
 }
 
-/// How long the host remembers which app session a person's token was made in: longer than such a token lasts.
+/// How long the host remembers how the request came that a person's token was made for: longer than such a token lasts.
 const TOKEN_SESSION: Duration = Duration::from_secs(2 * 3600);
 
 impl Inner {
@@ -1330,18 +1336,22 @@ impl Inner {
         }
     }
 
-    /// Remembers the app session a person's token was made in.
-    fn issued(&self, token: &str, session: Option<i64>) {
-        let Some(session) = session else { return };
+    /// Remembers how the request came that a person's token was made for. That its password was right isn't kept: that
+    /// was for the request alone.
+    fn issued(&self, token: &str, came: &Came) {
+        let came = Came { confirmed: false, ..came.clone() };
+        if came == Came::default() {
+            return;
+        }
         let mut all = self.tokens.lock().unwrap_or_else(PoisonError::into_inner);
         all.retain(|_, (_, at)| at.elapsed() < TOKEN_SESSION);
-        all.insert(token.to_owned(), (session, std::time::Instant::now()));
+        all.insert(token.to_owned(), (came, std::time::Instant::now()));
     }
 
-    /// The app session a token was made in.
-    fn session_of(&self, token: &str) -> Option<i64> {
+    /// How the request came that a token was made for, as far as it's known.
+    fn came_of(&self, token: &str) -> Came {
         let all = self.tokens.lock().unwrap_or_else(PoisonError::into_inner);
-        all.get(token).filter(|(_, at)| at.elapsed() < TOKEN_SESSION).map(|(s, _)| *s)
+        all.get(token).filter(|(_, at)| at.elapsed() < TOKEN_SESSION).map(|(c, _)| c.clone()).unwrap_or_default()
     }
 
     /// Stops a module that is going: its processes, and its transcode sessions.
@@ -1418,7 +1428,7 @@ impl Modules {
     /// An app session ended (its person signed out, or it was revoked): the streams modules started for it end, and
     /// their addresses stop working, and what modules play for it ends too.
     pub async fn session_ended(&self, session: i64) {
-        self.0.tokens.lock().unwrap_or_else(PoisonError::into_inner).retain(|_, (s, _)| *s != session);
+        self.0.tokens.lock().unwrap_or_else(PoisonError::into_inner).retain(|_, (c, _)| c.session != Some(session));
         self.0.end_plays_of(session);
         self.0.end_bound(session).await;
     }
@@ -1431,12 +1441,14 @@ impl Modules {
 }
 
 /// How a request to a module's route came, as far as the server knows.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Came {
     /// The app session it was made in. Streams the module starts for it are bound to that session.
     pub session: Option<i64>,
     /// Whether it came from outside the home network.
     pub away: Option<bool>,
+    /// Where the device reached this server. Only an address the server accepts itself; `None` when it isn't known.
+    pub reached: Option<Reached>,
     /// Whether the person's password came with it, and the server found it right.
     pub confirmed: bool,
 }
@@ -1492,6 +1504,7 @@ fn asked(
         kind: person.as_ref().map(kind),
         confirmed: came.confirmed.then_some(true),
         away: came.away,
+        reached: came.reached.clone(),
         sign_in: person.as_ref().and(came.session).map(|s| format!("signin-{s}")),
     };
     let token = person.map(|p| {
@@ -1500,7 +1513,7 @@ fn asked(
         capabilities.retain(|c| both_may(&p, c));
         let claims = Claims { module: id.into(), process: process.into(), person: Some(p), capabilities };
         let token = inner.signer.mint(claims, token::DELEGATED).0;
-        inner.issued(&token, came.session);
+        inner.issued(&token, &came);
         token
     });
     Asked { context, token }

@@ -246,6 +246,8 @@ fn ask_for(viewer: wms_core::Viewer, params: &[(&str, &str)]) -> Ask {
         capabilities: Vec::new(),
         native_views: Vec::new(),
         params: params.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect::<BTreeMap<_, _>>(),
+        away: None,
+        reached: None,
     }
 }
 

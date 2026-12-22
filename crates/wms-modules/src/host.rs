@@ -4,7 +4,7 @@
 //! The Host API, as modules call it. What isn't answered here yet answers that it isn't (RUST-SERVER.md, RS5).
 
 use crate::{
-    Actor, Inner, Running,
+    Actor, Came, Inner, Running,
     data::{self, Failed, Schema},
     events, folders, scan_files,
     server_calls::account,
@@ -45,6 +45,19 @@ pub(crate) struct Call {
     pub(crate) claims: Claims,
     /// The app session of the person the call acts for, when the host made the token for one of their requests.
     pub(crate) session: Option<i64>,
+    /// How that request came, for whatever hears of it next.
+    came: Came,
+}
+
+impl Call {
+    pub(crate) fn of(claims: Claims, came: Came) -> Call {
+        Call { claims, session: came.session, came }
+    }
+
+    /// How the request came that the call is made for: another process, or another module, is told the same.
+    pub(crate) fn came(&self) -> Came {
+        self.came.clone()
+    }
 }
 
 impl std::ops::Deref for Call {

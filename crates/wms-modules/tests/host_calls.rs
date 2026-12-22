@@ -33,7 +33,7 @@ use witty_api::{
     },
     module::{Event, Person},
 };
-use wms_modules::{Came, Modules};
+use wms_modules::{Came, Modules, Reached};
 
 /// Not a test: the module. Every module and every process of these tests runs it.
 #[tokio::test]
@@ -81,8 +81,9 @@ async fn child() {
     /// Says what it was told of the request, and whether a password came with it.
     async fn told(cx: Cx, headers: axum::http::HeaderMap) -> Json<Value> {
         let leaked = headers.keys().any(|k| k.as_str().starts_with("x-wms-confirm-"));
+        let reached = cx.reached().map(|r| json!([r.host, r.port]));
         Json(json!({ "kind": cx.kind(), "confirmed": cx.confirmed(), "away": cx.away(), "signIn": cx.sign_in(),
-            "leaked": leaked }))
+            "leaked": leaked, "reached": reached }))
     }
     let m = Module::new()
         .routes(
@@ -101,10 +102,15 @@ async fn child() {
         .event("wake.due", record)
         .event("session.stopped", record)
         .feature("maths.add", "add", add)
-        .socket("peer", move |_, mut s| {
+        .socket("peer", move |cx: Cx, mut s| {
             let me = me.clone();
             async move {
                 while let Some(Message::Text(t)) = s.recv().await {
+                    if t == "how" {
+                        let at = cx.reached().map(|r| format!("{}:{}", r.host, r.port)).unwrap_or_default();
+                        s.send(format!("{} {at}", cx.away())).await?;
+                        continue;
+                    }
                     s.send(format!("{me} heard {t} from {}", s.path("id").unwrap_or("nobody"))).await?;
                 }
                 Ok(())
@@ -544,6 +550,15 @@ async fn a_ticket_opens_the_routes_it_was_made_for_and_a_socket_joins_two_proces
         s.send(said).await.unwrap();
         assert_eq!(s.recv().await, Some(Message::Text(format!("helper heard {said} from main"))));
     }
+    // Opened for a person's request, the other process hears how that request came; opened for nobody, nothing.
+    s.send("how").await.unwrap();
+    assert_eq!(s.recv().await, Some(Message::Text("false ".into())));
+    let reached = Some(Reached { host: "fd00::2".into(), port: 9797 });
+    let far = Came { session: Some(7), away: Some(true), reached, confirmed: true };
+    let theirs = m.host_client_from("tv", sam(), far).unwrap();
+    let mut theirs = theirs.socket("peer", &[("id", "main")], &[]).await.unwrap();
+    theirs.send("how").await.unwrap();
+    assert_eq!(theirs.recv().await, Some(Message::Text("true fd00::2:9797".into())));
     assert_eq!(code(h.socket("self", &[], &[]).await.map(drop)), "WM3002", "to itself");
     assert_eq!(code(h.socket("hello", &[], &[]).await.map(drop)), "WM3002", "not a socket");
     assert_eq!(code(h.socket("nope", &[], &[]).await.map(drop)), "WM3007");
@@ -568,12 +583,15 @@ async fn a_route_hears_how_a_request_came() {
         assert_eq!(status, 200, "{told}");
         told
     };
-    let came = Came { session: Some(7), away: Some(true), confirmed: true };
+    let reached = Some(Reached { host: "nas".into(), port: 80 });
+    let came = Came { session: Some(7), away: Some(true), reached, confirmed: true };
     let kid = Person { profile: Some("kids".into()), ..sam() };
-    let all = json!({"kind": "kids", "confirmed": true, "away": true, "signIn": "signin-7", "leaked": false});
-    assert_eq!(ask("/told/confirm", kid.clone(), came).await, all);
+    let all = json!({"kind": "kids", "confirmed": true, "away": true, "signIn": "signin-7", "leaked": false,
+        "reached": ["nas", 80]});
+    assert_eq!(ask("/told/confirm", kid.clone(), came.clone()).await, all);
     assert_eq!(ask("/told", kid, came).await["confirmed"], false, "the route doesn't ask for a password");
-    let nothing = json!({"kind": "adult", "confirmed": false, "away": false, "signIn": null, "leaked": false});
+    let nothing = json!({"kind": "adult", "confirmed": false, "away": false, "signIn": null, "leaked": false,
+        "reached": null});
     assert_eq!(ask("/told/confirm", ada(), Came::default()).await, nothing, "a header alone says nothing");
     m.stop().await;
 }

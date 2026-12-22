@@ -175,6 +175,7 @@ impl HostApi for Api {
             hosts: p.hosts.clone(),
             programs: p.programs.clone(),
             devices: p.devices.clone(),
+            images: p.images.clone(),
             features: p.features.clone(),
             // The ports the manifest asked for; an administrator moving them comes with RS5d.
             ports: p
@@ -198,6 +199,10 @@ impl HostApi for Api {
         let server = self.inner()?.server().await?;
         let person = c.person.as_ref().map(|p| account(&p.id)).transpose()?;
         let mut libraries = server.libraries(person).await?;
+        // putLibraryFile isn't answered here, so nobody may add files by it.
+        if person.is_some() {
+            libraries.iter_mut().for_each(|l| l.may_add = Some(false));
+        }
         // Where they are is only for who may change them.
         if !c.capabilities.iter().any(|x| x == "library.write") {
             libraries.iter_mut().for_each(|l| l.paths.clear());

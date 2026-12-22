@@ -507,6 +507,9 @@ impl Inner {
         if found.holder.is_none() {
             found.holder = self.holder(&found.item.library).await?.or_else(|| found.identified_by.clone());
         }
+        if found.item.module.is_none() {
+            found.item.module.clone_from(&found.holder);
+        }
         Ok(found)
     }
 

@@ -25,6 +25,8 @@ pub struct ToDescribe {
     pub module: String,
     /// The item's kind.
     pub kind: String,
+    /// The module's own word for what it is, when it gave one.
+    pub module_kind: Option<String>,
     /// Its file, or the folder of an item of several files, relative to the library's folder, with `/` between names.
     pub path: String,
 }
@@ -60,19 +62,19 @@ impl Library {
         self.db
             .read(move |c| {
                 let mut taken = c.prepare_cached(
-                    "SELECT identified_by, kind FROM items
+                    "SELECT identified_by, kind, extra ->> '$.moduleWord' FROM items
                      WHERE id = ?1 AND library_id = ?2 AND missing = 0 AND identified_by IS NOT NULL",
                 )?;
                 let mut files =
                     c.prepare_cached("SELECT path FROM media_files WHERE item_id = ?1 ORDER BY part LIMIT 2")?;
                 let mut found = Vec::new();
                 for item in items {
-                    let row = taken.query_row(params![item, library], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
-                    let Some((module, kind)) = row else { continue };
+                    let row = taken.query_row(params![item, library], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)));
+                    let Some((module, kind, module_kind)) = row.optional()? else { continue };
                     let paths: Vec<String> = files.query_map([item], |r| r.get(0))?.collect::<Result<_, _>>()?;
                     let Some(first) = paths.first().map(Path::new) else { continue };
                     let at = if paths.len() > 1 { first.parent().unwrap_or(first) } else { first };
-                    found.push(ToDescribe { item, module, kind, path: under(&folders, at) });
+                    found.push(ToDescribe { item, module, kind, module_kind, path: under(&folders, at) });
                 }
                 Ok::<_, Error>(found)
             })

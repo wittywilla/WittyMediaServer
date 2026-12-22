@@ -389,8 +389,8 @@ mod tests {
     use wms_modules::{
         Transcoding, Watcher,
         host_api::{
-            AllowedRequest, GetItemParams, HistoryPut, ItemPatch, LibraryEntry, LibraryNew, LibraryRename,
-            ListItemsParams, PlayRoute, PlayStart, RatingsAllowedRequest, ReadItemFileParams, TranscodeRequest,
+            AllowedRequest, GetItemParams, HistoryPut, ItemPatch, ItemPatchKind, LibraryEntry, LibraryNew,
+            LibraryRename, ListItemsParams, PlayRoute, PlayStart, RatingsAllowedRequest, ReadItemFileParams, TranscodeRequest,
         },
     };
     use wms_play::hls;
@@ -629,6 +629,8 @@ mod tests {
         ] {
             assert_eq!(h.put_library_items(&made.id, &vec![wrong]).await.map_err(code).unwrap_err(), "WM3002");
         }
+        let filed = LibraryEntry { file: Some("a.bin".into()), ..entry(4, "Filed") };
+        assert_eq!(h.put_library_items(&made.id, &vec![filed]).await.map_err(code).unwrap_err(), "WM4059");
         assert_eq!(other.put_library_items(&made.id, &vec![]).await.map_err(code).unwrap_err(), "WM4009");
         assert_eq!(h.put_library_items("9999", &vec![]).await.map_err(code).unwrap_err(), "WM4001");
 
@@ -651,8 +653,18 @@ mod tests {
         let ids = Some(format!("{},9999,{}", again[0].id, again[1].id));
         assert_eq!(titles(ListItemsParams { ids, ..Default::default() }).await, ["Bread", "Green tea"]);
 
+        // Whose an item is, and only a module's own, by its own word for them.
+        assert_eq!(page.items[0].module.as_deref(), Some("shelf"));
+        let of = |m: &str| ListItemsParams { module: Some(m.into()), ..Default::default() };
+        assert_eq!(titles(of("shelf")).await, ["Green tea", "Bread"]);
+        assert!(titles(of("other")).await.is_empty());
+        assert!(titles(ListItemsParams { module_kind: Some("spot".into()), ..of("shelf") }).await.is_empty());
+
         // Changes, and a picture, which every reader gets by its id.
         let tea = again[1].id.clone();
+        let show = ItemPatch { kind: Some(ItemPatchKind::Show), ..Default::default() };
+        assert_eq!(other.update_item(&tea, &show).await.map_err(code).unwrap_err(), "WM4009");
+        assert_eq!(h.update_item(&tea, &show).await.map_err(code).unwrap_err(), "WM4064", "it never listed it");
         let patch = ItemPatch {
             year: Some(1999),
             fields: [("other.seen".to_owned(), json!(true))].into(),

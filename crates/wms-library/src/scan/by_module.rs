@@ -227,6 +227,7 @@ pub(super) fn draft(ready: &Ready, kind: &str) -> Draft {
     d.describe = true;
     d.pictures = Some(ready.pictures.clone());
     d.extra.insert("moduleKind".into(), json!(it.kind));
+    d.extra.insert(crate::for_modules::MODULE_WORD.into(), json!(it.word));
     d.extra.insert("moduleGroup".into(), json!(it.group));
     d.extra.insert("container".into(), json!(it.container.to_lowercase()));
     d.extra.insert("facets".into(), json!(it.facets));

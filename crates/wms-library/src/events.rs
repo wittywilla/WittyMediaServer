@@ -53,6 +53,8 @@ pub enum LibraryEvent {
         done: u64,
         /// How much there is to do, as far as is known.
         found: u64,
+        /// How many files the scan looks at, once that is known.
+        total: Option<u64>,
     },
     /// A scan ended, having got to the end. The counts are the titles the scan added, changed and took away, the
     /// same that were told as items.
@@ -148,10 +150,13 @@ impl LibraryEvent {
             LibraryEvent::ScanStarted { library, scan } => {
                 vec![("library.scan.started", json!({ "library": library.to_string(), "scan": scan }))]
             }
-            LibraryEvent::ScanProgress { library, scan, done, found } => vec![(
-                "library.scan.progress",
-                json!({ "library": library.to_string(), "scan": scan, "done": done, "found": found }),
-            )],
+            LibraryEvent::ScanProgress { library, scan, done, found, total } => {
+                let mut data = json!({ "library": library.to_string(), "scan": scan, "done": done, "found": found });
+                if let Some(total) = total {
+                    data["total"] = json!(total);
+                }
+                vec![("library.scan.progress", data)]
+            }
             LibraryEvent::ScanFinished { library, scan, added, changed, removed } => vec![(
                 "library.scan.finished",
                 json!({ "library": library.to_string(), "scan": scan, "added": added, "changed": changed, "removed": removed }),

@@ -129,7 +129,7 @@ pub use witty_api::Problem as ModuleProblem;
 pub use witty_api::host as host_api;
 pub use witty_api::module::CommandRequest as ModuleCommand;
 pub use witty_api::module::{
-    CheckResult, Described, Identified, Identify, JobResult, JobRunWhy, NowPlaying as PlayShows, Person,
+    CheckResult, Describe, Described, Identified, Identify, JobResult, JobRunWhy, NowPlaying as PlayShows, Person,
     PersonKindsOff, PlayRef, Reached,
 };
 pub use witty_hostkit::process::{State, platform};

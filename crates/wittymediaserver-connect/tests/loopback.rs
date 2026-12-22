@@ -29,7 +29,7 @@ use wms_connect::{
     client::{self, Joined},
     frame::{REGISTER, SMALL, read_message, write_message},
     joiner,
-    node::{Handle, Node, NodeConfig},
+    node::{Handle, Node, NodeConfig, RelayLimits},
     server,
     wire::{
         EnrolRequest, Offer, PROTO_HTTP, PROTO_REGISTER, PROTO_RELAY, PROTO_RELAY_INFO, RegisterRequest,
@@ -703,6 +703,51 @@ async fn a_server_that_lends_holds_places_and_says_what_it_allows() {
     assert_eq!((offer.access.as_str(), offer.kbps, offer.total_kbps, offer.max_height), ("open", 3000, 3000, 720));
     let marker = control.open_stream(server, StreamProtocol::new(PROTO_RELAY)).await;
     assert!(marker.is_ok(), "the relay marker is served");
+}
+
+/// What passes through a server that lends its connection keeps to the speed its owner chose.
+#[tokio::test]
+async fn what_a_server_lends_is_no_faster_than_its_owner_chose() {
+    const FILM: StreamProtocol = StreamProtocol::new("/wittytest/film/1.0.0");
+    const BYTES: usize = 300_000;
+    let listen = || vec!["/ip4/127.0.0.1/tcp/0".parse().expect("address")];
+    let node = |key: u8, config: fn(NodeConfig) -> NodeConfig| {
+        let keypair = Keypair::ed25519_from_bytes([key; 32]).expect("key");
+        let config = config(NodeConfig { local: true, ..NodeConfig::new(keypair, Layers { relay: true, ..off() }) });
+        Node::start(NodeConfig { listen: listen(), ..config }).expect("a node")
+    };
+    // 800 kbit/s is 100,000 bytes a second, two seconds of which go at once.
+    let lending = node(41, |c| NodeConfig { relay_service: Some(RelayLimits::lending(800, 0)), ..c });
+    let lender = lending.handle();
+    let relay = lender.peer_id;
+    let addr = loop {
+        if let Some(addr) = lender.status.read(|s| s.listen.first().cloned()) {
+            break addr.with(Protocol::P2p(relay));
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    let home_node = node(42, |c| c);
+    let home = home_node.handle();
+    home.reserve(addr.clone(), relay, Duration::from_secs(20)).await.expect("a place");
+    let mut incoming = home.control.clone().accept(FILM).expect("accepts");
+    tokio::spawn(async move {
+        while let Some((_, mut stream)) = incoming.next().await {
+            let _ = stream.write_all(&vec![7; BYTES]).await;
+            let _ = stream.close().await;
+        }
+    });
+
+    let device_node = node(43, |c| c);
+    let device = device_node.handle();
+    client::connect(&device, home.peer_id, &[addr.with(Protocol::P2pCircuit)], Duration::from_secs(20))
+        .await
+        .expect("connects");
+    let began = Instant::now();
+    let mut stream = device.control.clone().open_stream(home.peer_id, FILM).await.expect("a stream");
+    let mut film = Vec::new();
+    timeout(Duration::from_secs(20), stream.read_to_end(&mut film)).await.expect("in time").expect("read");
+    assert_eq!(film.len(), BYTES);
+    assert!(began.elapsed() >= Duration::from_millis(700), "{:?}", began.elapsed());
 }
 
 #[tokio::test]

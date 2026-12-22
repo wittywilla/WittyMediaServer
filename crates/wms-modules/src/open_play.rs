@@ -820,7 +820,7 @@ impl Inner {
     }
 
     /// Whether a play whose ticket names it still goes on.
-    pub(crate) fn plays_on(&self, session: &str) -> bool {
+    pub(crate) fn play_there(&self, session: &str) -> bool {
         self.plays.lock().unwrap_or_else(PoisonError::into_inner).contains_key(session)
     }
 }

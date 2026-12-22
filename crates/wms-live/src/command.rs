@@ -95,6 +95,21 @@ pub enum Work<'a> {
     },
 }
 
+impl Work<'_> {
+    /// The source's lines (0 when nothing told them) and whether it is HDR: how much converting it takes.
+    pub(crate) fn size(&self) -> (u32, bool) {
+        let facts = match self {
+            Work::File { facts, .. } | Work::Transport { facts, .. } | Work::Playlist { facts, .. } => facts,
+            Work::Still(_) | Work::Nothing => return (0, false),
+        };
+        let lines = match self {
+            Work::Transport { picture: Some(p), .. } => p.height,
+            _ => facts.height,
+        };
+        (lines, facts.range.is_some())
+    }
+}
+
 /// What matters of an input here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Facts {
@@ -108,12 +123,23 @@ pub struct Facts {
     height: u32,
     /// Every player shows it as it is.
     plain: bool,
+    /// Its bitrate, kbit/s, when the probe could tell.
+    kbps: Option<i64>,
 }
 
 impl Default for Facts {
     /// An input nothing is known of: it is taken to have a picture and sound.
     fn default() -> Facts {
-        Facts { video: Some(0), audio: true, interlaced: false, range: None, width: 0, height: 0, plain: false }
+        Facts {
+            video: Some(0),
+            audio: true,
+            interlaced: false,
+            range: None,
+            width: 0,
+            height: 0,
+            plain: false,
+            kbps: None,
+        }
     }
 }
 
@@ -172,6 +198,7 @@ impl From<&MediaInfo> for Facts {
             width: v.width,
             height: v.height,
             plain,
+            kbps: s.bitrate.or(info.bitrate).map(|b| b / 1000),
         }
     }
 }
@@ -195,17 +222,28 @@ impl Work<'_> {
     /// Whether the picture goes to the player as it is. A stretch of a file is copied only from the file's start: a
     /// copy can begin at a keyframe alone, which may be seconds before the place asked for.
     pub fn copies(&self, shape: Shape) -> bool {
-        if shape.convert || shape.max_kbps.is_some() {
+        if shape.convert {
             return false;
         }
+        // A limit is kept by copying only what is known to be under it.
+        let under = |kbps: Option<i64>| shape.max_kbps.is_none_or(|most| kbps.is_some_and(|k| k <= i64::from(most)));
         match self {
             Work::File { start, facts, deinterlace, squeeze, .. } => {
-                facts.plain && !deinterlace && squeeze.is_none() && *start <= 0.0 && facts.height <= shape.height()
+                facts.plain
+                    && !deinterlace
+                    && squeeze.is_none()
+                    && *start <= 0.0
+                    && facts.height <= shape.height()
+                    && under(facts.kbps)
             }
-            Work::Playlist { facts, .. } => facts.plain && facts.height <= shape.height(),
+            Work::Playlist { facts, .. } => facts.plain && facts.height <= shape.height() && under(facts.kbps),
             // The coded picture of 1080 lines has 1088.
             Work::Transport { picture: Some(p), .. } => {
-                p.progressive && p.plain && p.level <= 51 && p.height <= shape.height().next_multiple_of(16)
+                shape.max_kbps.is_none()
+                    && p.progressive
+                    && p.plain
+                    && p.level <= 51
+                    && p.height <= shape.height().next_multiple_of(16)
             }
             _ => false,
         }
@@ -539,6 +577,7 @@ mod tests {
         assert!(!file(0.0, facts, true).copies(any));
         assert!(!file(0.0, facts, false).copies(Shape { max_height: Some(720), ..any }));
         assert!(!file(0.0, facts, false).copies(Shape { max_kbps: Some(3000), ..any }));
+        assert!(file(0.0, facts, false).copies(Shape { max_kbps: Some(8000), ..any }), "it is under the limit");
         assert!(!file(0.0, facts, false).copies(Shape { convert: true, ..any }), "told to convert it");
         for bad in [
             info("hevc", 1080, |_| {}),

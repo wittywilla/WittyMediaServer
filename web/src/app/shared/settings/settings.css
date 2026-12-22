@@ -45,12 +45,13 @@
 .set-main .panel .form { max-width: none; }
 
 /* Rows: what a setting is on the left, its control on the right. */
-.set-row { display: flex; align-items: center; gap: var(--sp-6); padding: var(--sp-4) 0; border-top: 1px solid var(--border); }
+/* In a narrow card the control goes under the words, at its own size, rather than squeezing them to a word a line. */
+.set-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-6); padding: var(--sp-4) 0; border-top: 1px solid var(--border); }
 .set-card-body > .set-row:first-child { border-top: 0; }
-.set-row-text { flex: 1; min-width: 0; }
+.set-row-text { flex: 1 1 14rem; min-width: 0; }
 .set-row-label { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); font-weight: 600; font-size: var(--text-md); color: var(--fg); }
 .set-row-desc { margin-top: 2px; color: var(--fg-2); font-size: var(--text-sm); line-height: 1.5; max-width: 62ch; }
-.set-row-ctl { flex: none; display: flex; align-items: center; gap: 8px; }
+.set-row-ctl { flex: none; max-width: 100%; display: flex; align-items: center; gap: 8px; }
 .set-row-ctl .select { min-width: 220px; }
 .set-row.stack { flex-direction: column; align-items: stretch; gap: 12px; }
 .set-row.stack .set-row-ctl { display: block; }

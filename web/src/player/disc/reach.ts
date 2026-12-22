@@ -26,8 +26,9 @@ export function openFailure(e: unknown): OpenFailure {
     const status = (e as { status?: number }).status
     const code = (e as { code?: string }).code ?? ''
     if (code === 'unreachable' || status === 0) return 'unreachable'
-    // A disc module's own refusals carry its DISC codes; anything else at these statuses is the module missing.
-    if ((status === 404 || status === 502 || status === 503) && !code.startsWith('DISC')) return 'unreachable'
+    // A disc module's own refusals carry its DISC codes, and the server's "too much at once" says what to do itself;
+    // anything else at these statuses is the module missing.
+    if ((status === 404 || status === 502 || status === 503) && !code.startsWith('DISC') && code !== 'WM3005') return 'unreachable'
   }
   return 'said'
 }

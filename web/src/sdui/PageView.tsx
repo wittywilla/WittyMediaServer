@@ -116,8 +116,11 @@ export function PageView({ doc, device, handlers, width, headTools, children }: 
   useEffect(() => {
     const el = box.current
     if (!el || inert) return
-    const look = () => setBlank(!Array.from(el.querySelectorAll('section, .hub, a, button, img, canvas, video, input, select, [role], [aria-busy=true], .sdui-draft, .sdui-screentime, .ui-notice')).some((x) => !x.closest('.sdui-nothing')))
-    const t = window.setTimeout(look, 1500)
+    // The title row's own buttons (New collection, Customize this page) and a television's key hints are not the page's content: with them counted,
+    // a page the server sent no sections for (an empty Collections in Compact, Classic Cable, Retro) stayed blank.
+    const look = () => setBlank(!Array.from(el.querySelectorAll('section, .hub, a, button, img, canvas, video, input, select, [role], [aria-busy=true], .sdui-draft, .sdui-screentime, .ui-notice')).some((x) => !x.closest('.sdui-nothing, .sdui-title-row, .sdui-dock')))
+    // A page that came with no sections at all has nothing to wait for.
+    const t = window.setTimeout(look, doc.root.children?.length ? 1500 : 0)
     const mo = new MutationObserver(() => { window.clearTimeout(t); window.setTimeout(look, 600) })
     mo.observe(el, { childList: true, subtree: true })
     return () => { window.clearTimeout(t); mo.disconnect() }
@@ -165,8 +168,10 @@ export function PageView({ doc, device, handlers, width, headTools, children }: 
   const sameWords = (a?: string, b?: string) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase()
   const inSettings = useInSettings()
   const PageHead = slot('pageHead')
-  const ownHeading = !first || homeWithPicture || first.type === 'Hero' || first.type === 'DetailHeader' || drawsOwnHead(first) || (first.type === 'Text' && first.node.props?.role === 'pageTitle')
-    || ((first.type === 'Shelf' || first.type === 'Grid') && sameWords(first.text?.title, title))
+  // A page with no sections keeps its title in sight: nothing else on it says where you are (the empty state under it
+  // only says there is nothing yet).
+  const ownHeading = homeWithPicture || first?.type === 'Hero' || first?.type === 'DetailHeader' || drawsOwnHead(first) || (first?.type === 'Text' && first.node.props?.role === 'pageTitle')
+    || (!!first && (first.type === 'Shelf' || first.type === 'Grid') && sameWords(first.text?.title, title))
   const style = {
     '--sdui-gap': px(sectionGap(l), pt), '--sdui-card-gap': px(cardGap(l), pt), '--sdui-dock-h': px(l.dock.height, pt), '--sdui-text-hint': tv ? px(l.dock.hintSize, pt) : l.dock.hintSize / 16 + 'rem', '--section-gap': px(sectionGap(l), pt), '--sdui-pt': String(pt),
     '--sdui-xs': px(l.spacing.xs || 4, pt), '--sdui-s': px(l.spacing.s || 8, pt), '--sdui-m': px(l.spacing.m || 16, pt), '--sdui-l': px(l.spacing.l || 24, pt), '--sdui-xl': px(l.spacing.xl || 48, pt),

@@ -23,7 +23,7 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use witty_api::{
     Problem,
     host::{
-        HistoryPut, Item, ItemFacet, ItemFacetValue, ItemFacets, ItemPage, ItemPatch, ItemWatched, Library,
+        HistoryPut, Item, ItemFacet, ItemFacetValue, ItemFacets, ItemPage, ItemPatch, ItemPatchKind, ItemWatched, Library,
         LibraryEntry, LibraryItemId, LibraryNew, ListFacetsParams, ListItemsParams, PictureMade,
     },
 };
@@ -361,6 +361,21 @@ fn check_entries(module: &str, entries: &mut [LibraryEntry]) -> Result<(), Probl
         check_fields(module, &e.fields).map_err(|why| bad(&why))?;
     }
     Ok(())
+}
+
+/// A kind as the library writes it.
+pub fn kind_word(kind: ItemPatchKind) -> &'static str {
+    match kind {
+        ItemPatchKind::Movie => "movie",
+        ItemPatchKind::Show => "show",
+        ItemPatchKind::Season => "season",
+        ItemPatchKind::Episode => "episode",
+        ItemPatchKind::Video => "video",
+        ItemPatchKind::Extra => "extra",
+        ItemPatchKind::Artist => "artist",
+        ItemPatchKind::Album => "album",
+        ItemPatchKind::Track => "track",
+    }
 }
 
 /// Whether a module may say an item is `kind`: only its own items, and a kind its manifest lists for what it scans.
@@ -774,9 +789,6 @@ impl Inner {
 
     /// `updateItem`.
     pub(crate) async fn update_item(self: &Arc<Self>, c: &Call, id: &str, mut b: ItemPatch) -> Result<Item, Problem> {
-        if b.kind.is_some() {
-            return Err(Problem::not_answered("updateItem with a kind"));
-        }
         if let Some(t) = &mut b.title {
             *t = t.trim().to_owned();
             if t.is_empty() || t.chars().count() > 500 {
@@ -788,14 +800,13 @@ impl Inner {
         }
         check_fields(&c.module, &b.fields).map_err(Problem::mismatch)?;
         let found = self.found(c, id).await?;
-        if let Some(kind) = b.kind {
-            let kind = serde_json::to_value(kind).ok().and_then(|k| k.as_str().map(str::to_owned)).unwrap_or_default();
+        if let Some(kind) = b.kind.map(kind_word) {
             let held = found.identified_by.as_deref() == Some(&c.module)
                 || self.holder(&found.item.library).await?.as_deref() == Some(&c.module);
             let running = self.running.read().unwrap_or_else(PoisonError::into_inner).get(&c.module).cloned();
             let scan = running.as_ref().and_then(|m| m.manifest.extends.scan.as_ref());
             let declared: Vec<&str> = scan.iter().flat_map(|s| s.item_kinds.iter().map(String::as_str)).collect();
-            check_kind(held, &declared, &kind).map_err(|why| why.unwrap_or_else(|| not_held("item", id)))?;
+            check_kind(held, &declared, kind).map_err(|why| why.unwrap_or_else(|| not_held("item", id)))?;
         }
         let names: BTreeSet<&String> = found.item.fields.keys().chain(b.fields.keys()).collect();
         if names.len() > MOST_FIELDS {

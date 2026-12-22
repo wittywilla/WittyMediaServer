@@ -4,14 +4,15 @@
 //! Installed modules on the server's pages: what they bring, their data sources, their commands, their settings and
 //! their setup steps.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use http::StatusCode;
 use serde_json::{Map, Value, json};
 use witty_client_api::types::CommandRequest;
+use witty_screens::{Action, Programme};
 use wms_api::Problem;
 use wms_core::{Core, Limits, MediaKind, StepOutcome, Viewer, ratings::age_for};
-use wms_modules::{Asker, Came, ModuleCommand, Modules, Reached};
+use wms_modules::{Asker, Came, ModuleCommand, Modules, Reached, Want};
 use wms_screens::{
     Ask, BoxFuture, Brought, Item, ItemOffer, SetupStep, Sheet, SheetPage, SourceError, SourceRequest, SourceResult,
     kept_from_channels, kept_from_module, kept_from_views, views_for_grown_ups,
@@ -26,7 +27,7 @@ use crate::{
 };
 
 /// The modules, as the pages see them.
-pub(crate) struct ModulePages(pub Modules, pub Core);
+pub(crate) struct ModulePages(pub Modules, pub Core, pub wms_library::Library);
 
 /// Whoever asks for a page, as the modules on it are told of them.
 fn asker(ask: &Ask) -> Asker {
@@ -39,12 +40,75 @@ fn asker(ask: &Ask) -> Asker {
     Asker { person: acting(&ask.viewer), came, locale: ask.locale.clone() }
 }
 
+/// The library's title an address in the app leads to, or shows a picture of.
+fn title_at(address: &str) -> Option<i64> {
+    let path = address.split(['?', '#']).next()?;
+    let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+    let id = match parts.as_slice() {
+        ["play", "disc", _, id, ..] | ["api", "v2", "items", id, ..] => id,
+        ["api", "v2", "pictures", picture, ..] => picture.split('-').next()?,
+        ["item" | "show" | "play" | "read" | "listen" | "photo", id, ..] => id,
+        _ => return None,
+    };
+    id.parse().ok()
+}
+
+fn led_to(action: Option<&Action>) -> Option<i64> {
+    let a = action?;
+    if a.kind == "play" { a.item.parse().ok() } else { title_at(&a.to) }
+}
+
+/// The library's titles something in a list leads to: it names them, whatever kind it says it is.
+fn leads_to(item: &Item) -> Vec<i64> {
+    let ids = [&item.play_id, &item.next_id].into_iter().filter_map(|id| id.parse().ok());
+    let places = [&item.route, &item.play_route].into_iter().filter_map(|to| title_at(to));
+    let buttons = item.actions.iter().filter_map(|a| led_to(a.action.as_ref()));
+    ids.chain(places).chain(buttons).chain(led_to(item.action.as_ref())).collect()
+}
+
+fn programme_leads_to(p: &Programme) -> impl Iterator<Item = i64> {
+    p.actions.iter().map(|a| a.action.as_ref()).chain([p.action.as_ref()]).filter_map(led_to)
+}
+
+impl ModulePages {
+    /// Takes out what leads to a title of the library's that this person may not see, and what is on a channel when it
+    /// is one, and pictures of such titles. The module may have asked the host; this holds for one that didn't. A title
+    /// that isn't there counts as one they may not see.
+    async fn without_kept(&self, limits: &Limits, items: &mut Vec<Item>) -> Result<(), SourceError> {
+        if *limits == Limits::default() {
+            return Ok(());
+        }
+        let on = |i: &Item| i.now.iter().chain(&i.next).chain(&i.schedule).flat_map(programme_leads_to).collect();
+        let mut ids: BTreeSet<i64> = BTreeSet::new();
+        for i in &*items {
+            ids.extend(leads_to(i));
+            ids.extend::<Vec<i64>>(on(i));
+            ids.extend(i.images.values().filter_map(|at| title_at(at)));
+        }
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let ids: Vec<i64> = ids.into_iter().collect();
+        let allowed = self.2.allowed(limits, ids.clone()).await.map_err(|e| SourceError::Failed(e.to_string()))?;
+        let kept: BTreeSet<i64> = ids.into_iter().zip(allowed).filter(|(_, may)| !may).map(|(id, _)| id).collect();
+        items.retain(|i| !leads_to(i).iter().any(|id| kept.contains(id)));
+        let shown = |p: &Programme| !programme_leads_to(p).any(|id| kept.contains(&id));
+        for i in items {
+            i.now = i.now.take().filter(shown);
+            i.next = i.next.take().filter(shown);
+            i.schedule.retain(shown);
+            i.images.retain(|_, at| title_at(at).is_none_or(|id| !kept.contains(&id)));
+        }
+        Ok(())
+    }
+}
+
 impl wms_screens::Modules for ModulePages {
     fn generation(&self) -> u64 {
         self.0.generation()
     }
 
-    fn brought(&self) -> Vec<Brought> {
+    fn brought(&self, off: &[String]) -> Vec<Brought> {
         let offer = |o: wms_modules::ItemOffer, grown_ups: bool| ItemOffer {
             grown_ups: grown_ups && o.action.to.starts_with("/views/"),
             id: o.id,
@@ -66,7 +130,7 @@ impl wms_screens::Modules for ModulePages {
                 library_actions: b.library_actions.into_iter().map(|o| offer(o, grown_ups)).collect(),
             }
         };
-        self.0.brought().into_iter().map(one).collect()
+        self.0.brought(off).into_iter().map(one).collect()
     }
 
     fn items<'a>(
@@ -109,6 +173,7 @@ impl wms_screens::Modules for ModulePages {
             }
             let mut items = read;
             items.retain(|item| may_see(&ask.viewer.limits, item, country));
+            self.without_kept(&ask.viewer.limits, &mut items).await?;
             // How many there are counts the ones left out, so it isn't said once any were.
             let total = found.total.filter(|_| items.len() == sent);
             let total = total.and_then(|t| usize::try_from(t).ok()).unwrap_or(0);
@@ -160,7 +225,7 @@ impl wms_screens::Settings for ModulePages {
     fn sheet<'a>(&'a self, ask: &'a Ask, module: &'a str, own: bool) -> BoxFuture<'a, Result<Sheet, String>> {
         Box::pin(async move {
             let account = own.then_some(ask.viewer.account.id);
-            let s = self.0.sheet(module, account).await.map_err(|p| p.to_string())?;
+            let s = self.0.sheet(module, account, &acting(&ask.viewer)).await.map_err(|p| p.to_string())?;
             let page = |p: witty_manifest::SettingsPage| SheetPage {
                 id: p.id,
                 title: p.title,
@@ -187,8 +252,9 @@ fn media_kind(kind: &str) -> Option<MediaKind> {
 /// have asked the host what they allow; this holds for one that didn't.
 fn may_see(limits: &Limits, item: &Item, country: Option<&str>) -> bool {
     let genres: Vec<&str> = item.genres.iter().map(String::as_str).collect();
-    // A channel that says what is on it is rated is held to what a show of that rating is.
-    let rated = item.kind == "channel" && !item.content_rating.is_empty();
+    // A channel that says what is on it is rated is held to what a show of that rating is, and so is a collection or
+    // anything else that isn't a title itself.
+    let rated = !item.content_rating.is_empty();
     media_kind(&item.kind)
         .or_else(|| rated.then(|| MediaKind::of("show")))
         .is_none_or(|kind| limits.allows_outside(kind, age_for(&item.content_rating, country), &genres))
@@ -217,6 +283,14 @@ impl App {
             Some(c) if kept_from_module(viewer, &c) => Err(Problem::not_found()),
             _ => Ok(modules),
         }
+    }
+
+    /// Whether a person may run a module's command, `<module>:<name>`. Asked before anything of theirs, a file they sent
+    /// for it too, goes near the module.
+    pub(crate) async fn may_command(&self, viewer: &Viewer, op: &str) -> Result<(), Problem> {
+        let Some((module, name)) = op.split_once(':') else { return Ok(()) };
+        self.may_use_module(viewer, module).await?;
+        self.modules_for(viewer, module)?.may_use(module, &acting(viewer), Want::Command(name)).map_err(said)
     }
 
     /// The modules, for someone opening or signing a view of `module`: one they are kept from isn't there.
@@ -331,9 +405,10 @@ impl App {
                     .detail("params.scope is server or profile."));
             }
         };
-        let schema = modules.sheet(module, account).await.map_err(said)?.schema;
+        let schema = modules.sheet(module, account, &acting(viewer)).await.map_err(said)?.schema;
         let values = wms_screens::read_back(&schema, values);
-        match modules.change_sheet(module, account, values, super::store::actor(caller)?).await {
+        let by = super::store::actor(caller)?;
+        match modules.change_sheet(module, account, values, by, &acting(viewer)).await {
             Ok(_) => Ok(json!({"refresh": true})),
             // A value the module's schema refuses is told at its field, and the form stays open.
             Err(p) => match field(&p.detail, &names) {
@@ -353,7 +428,20 @@ fn field<'a>(why: &'a str, names: &[String]) -> Option<(String, &'a str)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Item, Limits, field, may_see};
+    use super::{Item, Limits, field, leads_to, may_see, title_at};
+
+    #[test]
+    fn what_leads_to_a_title_is_known_by_its_address() {
+        for at in ["/item/7", "/show/7?season=2", "/play/7", "/play/disc/discs/7?t=5", "/read/7/2"] {
+            assert_eq!(title_at(at), Some(7), "{at}");
+            assert_eq!(leads_to(&Item { route: at.into(), ..Item::default() }), [7], "{at}");
+        }
+        assert_eq!(title_at("/api/v2/pictures/7-poster?w=300"), Some(7));
+        for at in ["", "/", "/m/echo/7", "/person/7", "/api/v2/pictures/person-7", "https://media.invalid/item/7"] {
+            assert_eq!(title_at(at), None, "{at}");
+        }
+        assert_eq!(leads_to(&Item { next_id: "7".into(), play_id: "8".into(), ..Item::default() }), [8, 7]);
+    }
 
     #[test]
     fn a_child_sees_no_channel_rated_over_their_age() {

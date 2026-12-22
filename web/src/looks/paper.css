@@ -6,43 +6,51 @@
    html[data-fx-*], html[data-card-set], html[data-type], html[data-focus-style] (finish.css answers those for every look:
    put here only what the data cannot say). Tokens only (scripts/design-check.py); logical properties; no blur in lists. */
 
-/* ---- Pictures stay crisp (fault 8). The shared billboard lays three veils of the page's colour over its picture (one for
-   the bar, one across the left 80% for the words, one fading the lower half): right in a dark theme, fog in a light one.
-   Here the picture is shown as it is and the words get a ground of their own: a PLATE, the size of the words, in the
-   page's colour. Same in every theme; dark text on a light plate (or the reverse) reads whatever the picture is. ---- */
-.app[data-experience="paper"] :is(.hero, .detail-hero) .bg::after { content: none; }
-.app[data-experience="paper"] .hero { --hero-fade-from: 100%; --hero-plate-pad: min(var(--sp-5), calc(var(--gutter) - var(--sp-2))); }
-.app[data-experience="paper"] .hero .shade { background: none; }
-.app[data-experience="paper"] .hero :is(h1, .meta, p) { text-shadow: none; }
-.app[data-experience="paper"] .hero:not(.bare) .info { inline-size: fit-content; max-inline-size: min(620px, calc(100% - 2 * var(--hero-inset))); }
-html.tv-mode .app[data-experience="paper"] .hero:not(.bare) .info { max-inline-size: min(50vw, calc(100% - 2 * var(--tvm-gutter))); }
+/* ---- Pictures stay crisp (fault 8). The shared billboard lays three veils of the page's colour over its picture; a light
+   scheme shows the picture as it is and puts the words on a PLATE the size of the words (finish.css,
+   html[data-scheme="light"]: shared). Paper keeps the plate in EVERY scheme: in a light one the shared rules build it and only
+   its finish is set here; in a dark one the same structure is repeated below, since the shared rules give a dark scheme
+   the veils. Change the structure in finish.css first and keep the dark copy below in step with it. ---- */
+/* Paper's plate is a square card of the page's own paper under a rule in the accent, on a picture that is not faded at
+   its foot; the dots sit on a square of the same paper. A title's backdrop keeps more of its height clear (72%). */
+.app[data-experience="paper"] .hero { --hero-fade-from: 100%; }
+.app[data-experience="paper"] .hero:not(.bare) .info::before { background: var(--bg); border-block-start: 3px solid var(--accent); border-radius: var(--r-xs); }
+.app[data-experience="paper"] .hero:not(.bare) .dots { border-radius: var(--r-xs); background: var(--bg); border: 1px solid var(--border-strong); }
+.app[data-experience="paper"] .detail-hero { --hero-fade-from: 72%; }
+/* A dark scheme: the structure of the plate, which only the light scheme has from the shared rules. */
+html:not([data-scheme="light"]) .app[data-experience="paper"] :is(.hero, .detail-hero) .bg::after { content: none; }
+html:not([data-scheme="light"]) .app[data-experience="paper"] .hero { --hero-fade-from: 100%; --hero-plate-pad: min(var(--sp-5), calc(var(--gutter) - var(--sp-2))); }
+html:not([data-scheme="light"]) .app[data-experience="paper"] .hero .shade { background: none; }
+html:not([data-scheme="light"]) .app[data-experience="paper"] .hero :is(h1, .meta, p) { text-shadow: none; }
+html:not([data-scheme="light"]) .app[data-experience="paper"] .hero:not(.bare) .info { inline-size: fit-content; max-inline-size: min(620px, calc(100% - 2 * var(--hero-inset))); }
+html.tv-mode:not([data-scheme="light"]) .app[data-experience="paper"] .hero:not(.bare) .info { max-inline-size: min(50vw, calc(100% - 2 * var(--tvm-gutter))); }
 /* The words start at the reading edge and the dots end at the other, in either direction (the shared rule says left and right). */
-.app[data-experience="paper"] .hero .info { left: auto; right: auto; inset-inline-start: var(--hero-inset); }
-.app[data-experience="paper"] .hero .dots { left: auto; right: auto; inset-inline-end: var(--hero-inset); }
-html.tv-mode .app[data-experience="paper"] .hero .info { inset-inline-start: var(--tvm-gutter); }
-html.tv-mode .app[data-experience="paper"] .hero .dots { inset-inline-end: var(--tvm-gutter); }
-.app[data-experience="paper"] .hero:not(.bare) .info::before { inset: calc(-1 * var(--hero-plate-pad)); -webkit-mask-image: none; mask-image: none; background: var(--bg); border: 1px solid var(--border-strong); border-block-start: 3px solid var(--accent); border-radius: var(--r-xs); }
-.app[data-experience="paper"] .hero .info > :last-child { margin-block-end: 0; }
+html:not([data-scheme="light"]) .app[data-experience="paper"] .hero .info { left: auto; right: auto; inset-inline-start: var(--hero-inset); }
+html:not([data-scheme="light"]) .app[data-experience="paper"] .hero .dots { left: auto; right: auto; inset-inline-end: var(--hero-inset); }
+html.tv-mode:not([data-scheme="light"]) .app[data-experience="paper"] .hero .info { inset-inline-start: var(--tvm-gutter); }
+html.tv-mode:not([data-scheme="light"]) .app[data-experience="paper"] .hero .dots { inset-inline-end: var(--tvm-gutter); }
+html:not([data-scheme="light"]) .app[data-experience="paper"] .hero:not(.bare) .info::before { inset: calc(-1 * var(--hero-plate-pad)); -webkit-mask-image: none; mask-image: none; background: var(--bg); border: 1px solid var(--border-strong); border-block-start: 3px solid var(--accent); border-radius: var(--r-xs); }
+html:not([data-scheme="light"]) .app[data-experience="paper"] .hero .info > :last-child { margin-block-end: 0; }
 /* The dots are on the picture too: the same ground, as a pill. */
-.app[data-experience="paper"] .hero:not(.bare) .dots { padding-inline: var(--sp-2); border-radius: var(--r-xs); background: var(--bg); border: 1px solid var(--border-strong); }
+html:not([data-scheme="light"]) .app[data-experience="paper"] .hero:not(.bare) .dots { padding-inline: var(--sp-2); border-radius: var(--r-xs); background: var(--bg); border: 1px solid var(--border-strong); }
 /* A narrow window: the picture is too short to carry words (a 393px phone gave it 152px). The picture stands alone at 16:9
    and the words follow under it on the page, with no plate at all. */
 @media (max-width: 700px) {
-  html:not(.tv-mode) .app[data-experience="paper"] .hero.sdui-hero:not(.bare, .peek) { aspect-ratio: auto; }
-  html:not(.tv-mode) .app[data-experience="paper"] .hero.sdui-hero:not(.bare, .peek)::before { content: ''; display: block; aspect-ratio: 16 / 9; }
-  html:not(.tv-mode) .app[data-experience="paper"] .hero.sdui-hero:not(.bare, .peek) > :is(.bg, .shade) { inset-block-end: auto; aspect-ratio: 16 / 9; }
-  html:not(.tv-mode) .app[data-experience="paper"] .hero.sdui-hero:not(.bare, .peek) > .info { position: relative; inset: auto; inline-size: auto; max-inline-size: none; margin: var(--sp-4) var(--gutter) 0; }
-  html:not(.tv-mode) .app[data-experience="paper"] .hero.sdui-hero:not(.bare, .peek) > .info::before { content: none; }
+  html:not(.tv-mode, [data-scheme="light"]) .app[data-experience="paper"] .hero.sdui-hero:not(.bare, .peek) { aspect-ratio: auto; }
+  html:not(.tv-mode, [data-scheme="light"]) .app[data-experience="paper"] .hero.sdui-hero:not(.bare, .peek)::before { content: ''; display: block; aspect-ratio: 16 / 9; }
+  html:not(.tv-mode, [data-scheme="light"]) .app[data-experience="paper"] .hero.sdui-hero:not(.bare, .peek) > :is(.bg, .shade) { inset-block-end: auto; aspect-ratio: 16 / 9; }
+  html:not(.tv-mode, [data-scheme="light"]) .app[data-experience="paper"] .hero.sdui-hero:not(.bare, .peek) > .info { position: relative; inset: auto; inline-size: auto; max-inline-size: none; margin: var(--sp-4) var(--gutter) 0; }
+  html:not(.tv-mode, [data-scheme="light"]) .app[data-experience="paper"] .hero.sdui-hero:not(.bare, .peek) > .info::before { content: none; }
 }
 /* A title's page: the backdrop is shown clear and ends above the words instead of running, veiled, behind them. The cover
    still laps over its foot; the words start under it, on the page. */
-.app[data-experience="paper"] .detail-hero { --hero-fade-from: 72%; }
-.app[data-experience="paper"] .detail-hero .shade { background: none; }
-.app[data-experience="paper"] .sdui-detail { --detail-lap: clamp(120px, 16vh, 190px); }
-.app[data-experience="paper"] .detail h1 { text-shadow: none; }
+html:not([data-scheme="light"]) .app[data-experience="paper"] .detail-hero { --hero-fade-from: 72%; }
+html:not([data-scheme="light"]) .app[data-experience="paper"] .detail-hero .shade { background: none; }
+html:not([data-scheme="light"]) .app[data-experience="paper"] .sdui-detail { --detail-lap: clamp(120px, 16vh, 190px); }
+html:not([data-scheme="light"]) .app[data-experience="paper"] .detail h1 { text-shadow: none; }
 @media (min-width: 761px) {
-  .app[data-experience="paper"] .detail-hero:not(.bare) + .detail:not(.compact, .solo) > :last-child { padding-block-start: calc(var(--detail-lap) - var(--sp-2)); }
-  .app[data-experience="paper"] .detail-hero:not(.bare) + .detail.solo:not(.compact) { margin-block-start: var(--sp-2); }
+  html:not([data-scheme="light"]) .app[data-experience="paper"] .detail-hero:not(.bare) + .detail:not(.compact, .solo) > :last-child { padding-block-start: calc(var(--detail-lap) - var(--sp-2)); }
+  html:not([data-scheme="light"]) .app[data-experience="paper"] .detail-hero:not(.bare) + .detail.solo:not(.compact) { margin-block-start: var(--sp-2); }
 }
 
 /* The look's own face comes from html[data-type] (finish.css): the theme engine no longer outranks it. */
@@ -54,12 +62,11 @@ html.tv-mode .app[data-experience="paper"] .hero .dots { inset-inline-end: var(-
 .app[data-experience="paper"] .hub-head:not([data-heading]) { border-block-end: 2px solid var(--accent); padding-block-end: var(--sp-1); }
 .app[data-experience="paper"] .detail .poster { box-shadow: none; border: 1px solid var(--border-strong); }
 .app[data-experience="paper"] :is(.sdui-detail-actions, .sdui-item-actions) .btn { border-radius: var(--r-sm); }
+/* The sort direction beside the square fields of a filter line was the one round disc on the page. */
+.app[data-experience="paper"] .sdui-filters .btn.icon { border-radius: var(--r-sm); }
 /* The page's title is a headline. */
 .app[data-experience="paper"] :is(.sdui-page-title, .br-tools h1) { font-weight: 700; letter-spacing: var(--tracking-heading); }
 
-/* A library's shelves: "All titles" sat alone in the middle of the title's row, between two automatic margins. The row's
-   actions keep together at its end. */
-.app[data-experience="paper"] .br-tools > .screen-title-tools { margin-inline-start: 0; }
 /* A library's film series and studios: the tiles were the picture ground (black) under the page's text colour, which in
    a light theme is dark words on black (1.3:1). A tile is a surface of the theme. */
 .app[data-experience="paper"] .br-tiles a { background: var(--bg-2); border: 1px solid var(--border-strong); border-block-start: 3px solid var(--accent); color: var(--fg); }

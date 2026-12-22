@@ -504,8 +504,7 @@ impl Catalogue for Shelves {
     fn change_item(&self, id: String, change: ItemPatch) -> Answer<'_, ()> {
         Box::pin(async move {
             let n = number(&id).ok_or_else(|| missing("item", &id))?;
-            let kind = change.kind.map(serde_json::to_value).and_then(Result::ok);
-            let kind = kind.and_then(|k| k.as_str().map(str::to_owned));
+            let kind = change.kind.map(|k| wms_modules::kind_word(k).to_owned());
             let edit = Edit { title: change.title, year: change.year, fields: change.fields, kind };
             let rekinded = self.library.edit_for_module(n, edit).await.map_err(|e| match e {
                 wms_library::Error::Conflict(_) => {

@@ -20,6 +20,8 @@ use witty_screens as ws;
 use crate::{
     Came, Modules, ROUTE_TIME, Running, asked,
     failure::{Failure, explain},
+    guard,
+    guard::Want,
 };
 
 /// The most items one call asks a module's data source for, as the Module API says.
@@ -220,18 +222,17 @@ fn needs_password<'a>(id: &str, command: &str, files: impl IntoIterator<Item = O
     })
 }
 
-/// A module's screens files, with each command that names one of its operations given that operation's address, and the
-/// commands by the operation they call.
-pub(crate) fn screens(id: &str, m: &Running) -> (Vec<ws::ModuleUi>, BTreeMap<String, String>) {
-    let files = documents(m);
+/// A module's screens files as someone with these parental switches off gets them, with each command that names one of
+/// its operations given that operation's address, and the commands by the operation they call.
+pub(crate) fn screens(id: &str, m: &Running, off: &[String]) -> (Vec<ws::ModuleUi>, BTreeMap<String, String>) {
     let operation = |name: &str| {
         let op = m.routes.as_ref().map(Routes::all)?.iter().find(|o| o.id == name)?;
         Some((op.method.clone(), op.path.clone()))
     };
     let mut commands = BTreeMap::new();
-    let mut read = |file: &String| -> Result<ws::ModuleUi, String> {
-        let text = std::fs::read_to_string(m.dir.join(file)).map_err(|e| e.to_string())?;
-        let mut ui: ws::ModuleUi = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let mut read = |file: &str, screens: &Value| -> Result<ws::ModuleUi, String> {
+        let mut ui: ws::ModuleUi =
+            serde_json::from_value(m.guards.screens_for(screens, off)).map_err(|e| e.to_string())?;
         if ui.module != id {
             return Err(format!("it is for the module {:?}", ui.module));
         }
@@ -246,10 +247,10 @@ pub(crate) fn screens(id: &str, m: &Running) -> (Vec<ws::ModuleUi>, BTreeMap<Str
         }
         Ok(ui)
     };
-    let uis = files
+    let uis = guard::screens(&m.dir, &m.manifest)
         .iter()
-        .filter_map(|file| {
-            read(file)
+        .filter_map(|(file, screens)| {
+            read(file, screens)
                 .inspect_err(|error| tracing::warn!(module = id, file, error, "a module's screens can't be used"))
                 .ok()
         })
@@ -280,22 +281,24 @@ impl Modules {
         self.0.generation.load(Ordering::Acquire)
     }
 
-    /// What every module that is on brings to the pages. It reads their packages, so it belongs on a blocking thread.
-    pub fn brought(&self) -> Vec<Brought> {
+    /// What every module that is on brings to the pages, for someone with these parental switches off (each with its
+    /// module's id before it). It reads their packages, so it belongs on a blocking thread.
+    pub fn brought(&self, off: &[String]) -> Vec<Brought> {
         let on: Vec<(String, Arc<Running>)> = {
             let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
             running.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
         };
         on.into_iter()
             .map(|(id, m)| {
-                let (screens, commands) = screens(&id, &m);
+                let (screens, commands) = screens(&id, &m, off);
+                let manifest = m.guards.manifest_for(&m.manifest, off);
                 Brought {
                     screens,
-                    views: m.manifest.views.iter().map(|(name, v)| (name.clone(), v.title.clone())).collect(),
-                    library_kinds: library_kinds(&m.manifest),
-                    categories: m.manifest.categories.clone(),
-                    actions: item_offers(&id, &m.manifest, &commands),
-                    library_actions: offers(&id, &m.manifest, &commands, "library"),
+                    views: manifest.views.iter().map(|(name, v)| (name.clone(), v.title.clone())).collect(),
+                    actions: item_offers(&id, &manifest, &commands),
+                    library_actions: offers(&id, &manifest, &commands, "library"),
+                    library_kinds: library_kinds(&manifest),
+                    categories: manifest.categories,
                     module: id,
                 }
             })
@@ -319,6 +322,10 @@ impl Modules {
         (offset, limit): (usize, usize),
     ) -> Result<Found, Unanswered> {
         let m = self.on(id).map_err(|_| Unanswered::Off)?;
+        // A source that is off for this person answers as one with nothing in it, wherever its section is.
+        if !m.guards.allow(&who.person.limits, Want::Source(source)) {
+            return Ok(Found::default());
+        }
         let name = m.manifest.name.clone();
         match tokio::time::timeout(SOURCE_TIME, self.read_source(id, &m, source, who, params, (offset, limit))).await {
             Ok(found) => found.map_err(|p| {
@@ -345,6 +352,7 @@ impl Modules {
         let p = m.processes.get(&main).ok_or_else(|| off(id))?;
         let l = p.acquire().await?;
         let mut asked = asked(&self.0, id, m, Some(who.person.clone()), who.came.clone(), &main, SOURCE_TIME);
+        self.0.made_for(&asked, &m.guards, Want::Source(source));
         if !who.locale.is_empty() {
             asked.context.locale = Some(who.locale.clone());
         }
@@ -416,6 +424,7 @@ impl Modules {
         body: &CommandRequest,
     ) -> Result<ws::Answer, Problem> {
         let m = self.on(id)?;
+        self.may_use(id, &who.person, Want::Command(command))?;
         let needs = asks_password(id, &m, command);
         let confirmed = routes::confirmed(needs, who.came.confirmed.then_some(true))?;
         // The password goes no further than the server.
@@ -426,6 +435,7 @@ impl Modules {
         let l = p.acquire().await?;
         let came = Came { confirmed, ..who.came.clone() };
         let mut asked = asked(&self.0, id, &m, Some(who.person.clone()), came, &main, ROUTE_TIME);
+        self.0.made_for(&asked, &m.guards, Want::Command(command));
         if !who.locale.is_empty() {
             asked.context.locale = Some(who.locale.clone());
         }

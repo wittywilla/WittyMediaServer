@@ -17,6 +17,7 @@ test('a missing module, a dead network and a silent one are told apart from the 
   assert.equal(openFailure({ name: 'TimeoutError' }), 'timeout')
   // The module's own answers are shown as they are.
   assert.equal(openFailure({ name: 'Failed', code: 'DISC404', status: 404 }), 'said')
+  assert.equal(openFailure({ name: 'Failed', code: 'WM3005', status: 503 }), 'said', 'its own text says what to do')
   assert.equal(openFailure({ name: 'Failed', code: 'DISC403', status: 403 }), 'said')
   assert.equal(openFailure(new Error('x')), 'said')
 })

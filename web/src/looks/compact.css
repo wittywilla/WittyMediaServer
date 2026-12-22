@@ -36,7 +36,9 @@ html.tv-mode .app[data-experience="compact"] .sdui.ff-tv .sdui-list-section .sdu
 html.ten-foot .app[data-experience="compact"], html.using-controller .app[data-experience="compact"] { --card-w: 168px; --card-wide-w: 280px; }
 .app[data-experience="compact"] .br-page { gap: var(--section-gap); }
 .app[data-experience="compact"] :is(.br-page, .sdui) .hub-head :is(h2, h3) { color: var(--accent-text); letter-spacing: 0; }
-html:not(.tv-mode) .app[data-experience="compact"] :is(.br-page, .sdui) .hub-head :is(h2, h3) { font-size: var(--text-md); }
+html:not(.tv-mode) .app[data-experience="compact"] .br-page .hub-head :is(h2, h3) { font-size: var(--text-md); }
+/* A title page's cast heading is a section heading like the others, at the size the page sends (the shared rule, sdui.css, draws it a role larger). */
+html:not(.tv-mode) .app[data-experience="compact"] .sdui .sdui-credits .hub-head h2[data-part="title"] { font-size: var(--sdui-text-title); }
 .app[data-experience="compact"] .br-page .row { display: block; columns: 4 20rem; column-gap: var(--sp-6); margin: 0; padding: 0; overflow: visible; }
 .app[data-experience="compact"] .br-page .row > .card { display: grid; grid-template-columns: 2rem minmax(0, 1fr); grid-template-rows: 1fr 1fr; column-gap: var(--sp-2); row-gap: 2px; align-items: center; inline-size: auto; min-block-size: 3.5rem; padding: var(--sp-1) var(--sp-2); border-block-end: 1px solid var(--border); border-radius: var(--r-sm); break-inside: avoid; }
 .app[data-experience="compact"] .br-page .row > .card > .poster { grid-row: 1 / -1; inline-size: 2rem; block-size: 3rem; aspect-ratio: auto; border-radius: var(--r-sm); box-shadow: none; transform: none; }

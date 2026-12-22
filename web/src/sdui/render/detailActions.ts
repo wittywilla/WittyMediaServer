@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// A film's, a show's and an episode's actions, as the earlier app drew them: Play, at most three icon actions with
+// their names under them, and ONE "…" menu with all the rest, the app's own (Play on…, Watch party, managing) included.
+
+import { useSyncExternalStore, type ReactNode } from 'react'
+import type { ActionButton } from '../screens'
+
+/** The titles whose header is drawn this way. Albums, books, discs and people keep the page's own order (menuAfter). */
+const TITLE_KINDS = ['movie', 'show', 'season', 'episode', 'video']
+export const titleBar = (kind: string | undefined): boolean => TITLE_KINDS.includes(kind ?? '')
+
+/** The actions that stand beside Play, in this order, by the id the server gives them. Everything else is in "…". */
+export const BESIDE_PLAY = ['watchLater', 'watched', 'share']
+/** The order inside "…" of the ones known; the others follow in the page's order. */
+export const menuPlace = (id: string): number => { const n = MENU_FIRST.indexOf(id); return n < 0 ? MENU_FIRST.length : n }
+const MENU_FIRST = ['restart', 'playOn', 'watchParty', 'download']
+
+export function splitActions(buttons: ActionButton[]): { main: ActionButton | undefined; beside: ActionButton[]; rest: ActionButton[] } {
+  const main = buttons.find((b) => b.primary) ?? buttons.find((b) => b.id === 'play')
+  const others = buttons.filter((b) => b !== main)
+  const beside = BESIDE_PLAY.flatMap((id) => others.filter((b) => b.id === id))
+  const rest = others.filter((b) => !beside.includes(b))
+  return { main, beside, rest }
+}
+
+/** One of the app's own entries in a title's "…" menu. */
+export type OwnAction = { key: string; label: string; icon?: ReactNode; to?: string; onSelect?: () => void; danger?: boolean; dialog?: boolean }
+
+// What the app adds to the title on screen, by who adds it ("extras": Play on… and Watch party; "manage": the page's
+// administration). One title's header is on screen at a time; a part takes its entries away when it leaves.
+let own: Record<string, OwnAction[]> = {}
+let flat: OwnAction[] = []
+const heard = new Set<() => void>()
+export function offerTitleActions(from: string, list: OwnAction[]): void {
+  if (!list.length && !own[from]?.length) return
+  own = { ...own, [from]: list }
+  flat = Object.keys(own).sort().flatMap((k) => own[k])
+  heard.forEach((f) => f())
+}
+const listen = (f: () => void) => { heard.add(f); return () => { heard.delete(f) } }
+const none: OwnAction[] = []
+export const useTitleActions = (on: boolean): OwnAction[] => useSyncExternalStore(listen, () => (on ? flat : none), () => none)

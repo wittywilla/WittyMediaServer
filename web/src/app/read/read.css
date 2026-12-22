@@ -61,6 +61,12 @@
 
 .rd-controls { display: flex; flex-wrap: wrap; align-items: end; justify-content: center; gap: var(--sp-3); padding-block: var(--sp-2); }
 .rd-now { text-align: center; }
+.rd-cover { display: grid; inline-size: min(16rem, 60vw); aspect-ratio: 1; margin-inline: auto; object-fit: cover; border-radius: var(--r-md); background: var(--bg-2); }
+span.rd-cover { place-items: center; color: var(--fg-3); font-size: var(--text-xl); }
+.rd-transport { align-items: center; }
+.rd-transport .rd-play { min-inline-size: var(--control-h-lg); min-block-size: var(--control-h-lg); }
+/* One player on screen: on a book's own page, not the corner one too. It stays where it has something wrong to say. */
+:root:has(.rd-listen-live) .ap-docked.ap-sound:not(:has(.ap-failed)) { display: none; }
 /* The player in the corner stays reachable over a reader. */
 html:has(.rd-page) .ap-docked { z-index: calc(var(--z-fullscreen) + 1); }
 .rd-marks { display: grid; gap: var(--sp-2); overflow: auto; min-block-size: 0; }

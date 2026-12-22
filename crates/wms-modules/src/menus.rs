@@ -82,8 +82,9 @@ fn words(dir: &Path, locales: &str, language: &str) -> BTreeMap<String, String> 
 }
 
 impl Modules {
-    /// What every module that is on adds, in the order the modules were installed, with labels in `language`.
-    pub async fn entries(&self, language: &str) -> Result<Entries, crate::Error> {
+    /// What every module that is on adds, in the order the modules were installed, with labels in `language`, for
+    /// someone with these modules' parental switches off (none: all of it).
+    pub async fn entries(&self, language: &str, off: &[String]) -> Result<Entries, crate::Error> {
         let order = self.0.db.read(|c| {
             let mut q = c.prepare_cached("SELECT id FROM modules WHERE enabled = 1 ORDER BY installed_at, id")?;
             let ids = q.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?;
@@ -92,7 +93,7 @@ impl Modules {
         let order = order.await?;
         // The commands each module's screens files give its operations.
         let mut commands: BTreeMap<(String, String), String> = BTreeMap::new();
-        for brought in self.brought() {
+        for brought in self.brought(off) {
             for ui in &brought.screens {
                 for c in ui.commands.iter().filter(|c| !c.call.is_empty()) {
                     commands.entry((brought.module.clone(), c.call.clone())).or_insert_with(|| c.op.clone());
@@ -105,7 +106,7 @@ impl Modules {
         };
         let mut all = Entries::default();
         for (module, m) in on {
-            let manifest = &m.manifest;
+            let manifest = &m.guards.manifest_for(&m.manifest, off);
             let e = &manifest.extends;
             if e.menus.is_empty() && e.actions.is_empty() && e.player_controls.is_empty() {
                 continue;

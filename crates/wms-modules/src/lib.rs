@@ -36,6 +36,7 @@ mod fetch;
 mod files;
 mod folders;
 mod gathered;
+mod guard;
 mod host;
 mod jobs;
 mod library_calls;
@@ -123,7 +124,8 @@ pub use activities::MOST_ACTIVITIES;
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use failure::Failure;
 pub use gathered::ItemChange;
-pub use library_calls::{Catalogue, FacetCounts, ItemsAsked, LibraryPlace, SortBy};
+pub use guard::Want;
+pub use library_calls::{Catalogue, FacetCounts, ItemsAsked, LibraryPlace, SortBy, kind_word};
 pub use open_play::PlayReport;
 pub use plays::{MOST_PLAYS, NowPlaying, Play};
 pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
@@ -179,7 +181,7 @@ const ROUTE_TIME: Duration = Duration::from_secs(30);
 const MOST_LIVE: usize = 16;
 
 /// How long a live stream goes on once nobody asks for it: longer than a player in the background waits between looks.
-const LIVE_IDLE: Duration = Duration::from_secs(90);
+const LIVE_IDLE: Duration = Duration::from_secs(60);
 
 /// The one module that may run the owner's own programs, and the variable that tells it so.
 const TUNER: &str = "wittytuner";
@@ -408,9 +410,33 @@ pub struct Setup {
     pub tuner_commands: bool,
     /// The folders whoever started the server named for WittyTuner to read. Those that won't do are left out.
     pub tuner_files: Vec<PathBuf>,
+    /// Hears which parental switches a module has, before the module starts.
+    pub knows: Option<Knows>,
     /// Every process runs this in place of its package's program: for tests, which run themselves as the module.
     #[doc(hidden)]
     pub command: Option<Vec<String>>,
+}
+
+type Noted = std::pin::Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
+
+/// Notes the parental switches of a module, `<module id>.<id>`. A module whose switches can't be noted doesn't start.
+#[derive(Clone)]
+pub struct Knows(Arc<dyn Fn(Vec<String>) -> Noted + Send + Sync>);
+
+impl Knows {
+    /// Notes them with `f`, which says why when it can't.
+    pub fn new<F>(f: impl Fn(Vec<String>) -> F + Send + Sync + 'static) -> Knows
+    where
+        F: Future<Output = Result<(), String>> + Send + 'static,
+    {
+        Knows(Arc::new(move |switches| Box::pin(f(switches))))
+    }
+}
+
+impl std::fmt::Debug for Knows {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Knows")
+    }
 }
 
 /// The modules. Clones are the same ones.
@@ -498,13 +524,21 @@ pub(crate) struct Inner {
     topics: RwLock<BTreeMap<String, Vec<String>>>,
     /// The jobs a module was too busy for, by module and job, and when each runs again.
     put_off: Mutex<HashMap<(String, String), Timestamp>>,
+    /// Hears which parental switches a module has, before it starts.
+    knows: Option<Knows>,
     /// The server, once it gives itself.
     server: tokio::sync::SetOnce<Arc<dyn Server>>,
     /// The modules' transcode sessions, by id.
     transcodes: Mutex<HashMap<String, transcode::Owned>>,
-    /// How each request a person's token was made for came, and when: what a module starts for them is bound to its app
-    /// session, and what goes on to another process or module hears the same of it.
-    tokens: Mutex<HashMap<String, (Came, std::time::Instant)>>,
+    /// What is known of each token made for a person's request, so that what a module starts for them is bound to the
+    /// app session, and to the part of the module, it was made for, and what goes on to another process or module hears
+    /// the same of how the request came.
+    tokens: Mutex<HashMap<String, Issued>>,
+    /// What each stream was asked for with, by the stream's session and the app session it was asked in, while the
+    /// stream is there.
+    streams: Mutex<HashMap<String, HashMap<i64, AskedFor>>>,
+    /// Told when what someone may do changed.
+    people: tokio::sync::watch::Sender<()>,
     /// The disc detail of items disc modules hold, by item, until the item changes.
     discs: Mutex<HashMap<String, witty_api::host::ItemDisc>>,
     /// Where the files sent for modules' commands are read from, once the server has given it.
@@ -540,6 +574,27 @@ pub(crate) struct Inner {
     no_forks: bool,
 }
 
+/// A token made for a person's request.
+struct Issued {
+    /// How the request came, and so its app session.
+    came: Came,
+    at: Instant,
+    /// The module it asks, and the part of it.
+    part: Option<Part>,
+}
+
+/// A module, and one of its parts.
+type Part = (String, guard::Kept);
+
+/// How a stream was asked for.
+#[derive(Clone)]
+struct AskedFor {
+    /// Through which part of a module.
+    part: Option<Part>,
+    /// The items of the library it plays.
+    items: Vec<String>,
+}
+
 /// What a module answered to one of its own checks.
 #[derive(Debug, Clone)]
 pub struct Checked {
@@ -559,6 +614,8 @@ struct Running {
     /// The folder of the installed version.
     dir: PathBuf,
     routes: Option<Routes>,
+    /// Which of its parts are there for whom.
+    guards: guard::Guards,
     /// Its settings schema, when it has one.
     settings: Option<Arc<data::Schema>>,
     processes: BTreeMap<String, Process>,
@@ -673,6 +730,7 @@ impl Modules {
             tools,
             tuner_commands,
             tuner_files,
+            knows,
         } = setup;
         std::fs::create_dir_all(folder)?;
         let tuner_files = tuner_folders(&tuner_files, folder);
@@ -753,8 +811,11 @@ impl Modules {
             topics: RwLock::default(),
             put_off: Mutex::default(),
             server: tokio::sync::SetOnce::new(),
+            knows,
             transcodes: Mutex::default(),
             tokens: Mutex::default(),
+            streams: Mutex::default(),
+            people: tokio::sync::watch::Sender::new(()),
             discs: Mutex::default(),
             views: Signer::default(),
             used: views::Used::default(),
@@ -773,12 +834,11 @@ impl Modules {
         let weak = Arc::downgrade(&m.0);
         let guard = move |op: &'static Operation, p: &Parts| {
             let claims = signer.guard(op, p)?;
-            let token = p.headers.get(axum::http::header::AUTHORIZATION).and_then(|v| v.to_str().ok());
-            let token = token.and_then(|v| v.strip_prefix("Bearer "));
-            let came = token.zip(weak.upgrade()).map(|(t, i)| i.came_of(t)).unwrap_or_default();
+            let came = host::token_of(&p.headers).zip(weak.upgrade()).map(|(t, i)| i.came_of(t)).unwrap_or_default();
             Ok(host::Call::of(claims, came))
         };
         let router = api::router(Arc::new(host::Api(Arc::downgrade(&m.0))), guard);
+        let router = router.layer(axum::middleware::from_fn(host::with_token));
         let serving = tokio::spawn(async move {
             if let Err(error) = axum::serve(l, router).await {
                 tracing::error!(%error, "the Host API stopped");
@@ -834,18 +894,33 @@ impl Modules {
     /// The parental switches of every installed module that has some, by the modules' ids. A module whose manifest
     /// can't be read is left out: what is off of it stays off.
     pub async fn parental_switches(&self) -> Result<Vec<Switches>, Error> {
-        let rows = self.0.db.read(|c| rows(c, None)).await?;
-        let one = |r: Row| {
-            let read = self.manifest(&r.id, &r.version);
-            let m = read
-                .inspect_err(
-                    |error| tracing::warn!(module = r.id, %error, "an installed module's manifest can't be read"),
-                )
-                .ok()?;
-            let named = m.declares.parental.iter().map(|s| (format!("{}.{}", r.id, s.id), s.label.clone())).collect();
-            Some(Switches { name: m.name, enabled: r.enabled, switches: named, module: r.id })
+        let mut all = Vec::new();
+        for r in self.0.db.read(|c| rows(c, None)).await? {
+            let m = match self.manifest(&r.id, &r.version) {
+                Ok(m) => m,
+                Err(error) => {
+                    tracing::warn!(module = r.id, %error, "an installed module's manifest can't be read");
+                    continue;
+                }
+            };
+            // One that is off may never have started.
+            self.know_switches(r.id.clone(), &m).await?;
+            let named: Vec<_> =
+                m.declares.parental.iter().map(|s| (format!("{}.{}", r.id, s.id), s.label.clone())).collect();
+            if !named.is_empty() {
+                all.push(Switches { name: m.name, enabled: r.enabled, switches: named, module: r.id });
+            }
+        }
+        Ok(all)
+    }
+
+    /// Lets the server note a module's parental switches.
+    pub(crate) async fn know_switches(&self, id: String, m: &Manifest) -> Result<(), Error> {
+        let Some(Knows(note)) = self.0.knows.as_ref().filter(|_| !m.declares.parental.is_empty()) else {
+            return Ok(());
         };
-        Ok(rows.into_iter().filter_map(one).filter(|m| !m.switches.is_empty()).collect())
+        let named = m.declares.parental.iter().map(|s| format!("{id}.{}", s.id)).collect();
+        note(named).await.map_err(|why| Error::Invalid(format!("the parental switches of {id} can't be noted: {why}")))
     }
 
     /// One installed module.
@@ -966,15 +1041,9 @@ impl Modules {
         if self.0.running.read().unwrap_or_else(PoisonError::into_inner).contains_key(&row.id) {
             return Err(Error::Invalid(format!("{} runs already", row.id)));
         }
-        let routes = match manifest.routes.as_str() {
-            "" => None,
-            file => {
-                let text = std::fs::read_to_string(dir.join(file))?;
-                let doc =
-                    witty_doc::Doc::load(&text).map_err(|e| Error::Invalid(format!("{}'s routes: {e}", row.id)))?;
-                Some(Routes::new(doc))
-            }
-        };
+        let doc = guard::routes(&dir, &manifest)?;
+        let guards = guard::Guards::new(&manifest, doc.as_ref(), &guard::screens(&dir, &manifest));
+        let routes = doc.map(Routes::new);
         let settings = schema(&dir, &manifest)?.map(Arc::new);
         let (data, cache) = (self.0.data.join(&row.id), self.0.cache.join(&row.id));
         let may = |c: &str| manifest.permission(c).filter(|_| row.grants.iter().any(|g| g == c));
@@ -1160,6 +1229,7 @@ impl Modules {
             manifest,
             dir,
             routes,
+            guards,
             settings,
             processes,
             grants: row.grants.clone(),
@@ -1414,19 +1484,32 @@ impl Modules {
             (None, Some(p)) => Some(self.0.server().await?.person(account(&p.id)?).await?),
             (person, _) => person,
         };
+        // Looked at once it is known whom it is for: a ticket's person isn't signed in here.
+        if let Some(p) = &person {
+            self.may_use(id, p, Want::Operation(&op.id))?;
+        }
         let name = match calls::process(op) {
             "" => m.manifest.main().unwrap_or("main"),
             named => named,
         };
         let p = m.processes.get(name).ok_or_else(off)?;
         let within = calls::timeout(op).unwrap_or(ROUTE_TIME);
+        // An answer that goes on, such as a stream, ends once the route's switch goes off.
+        let guarded = m.guards.guarded(Want::Operation(&op.id)) || guard::about_games(&m.manifest);
+        let watched = person.clone().filter(|_| guarded);
+        let part = m.guards.keep(Want::Operation(&op.id));
         let asked = asked(&self.0, id, &m, person, came, name, within);
+        self.0.made_for(&asked, &m.guards, Want::Operation(&op.id));
         // "Every call" in the log settings: without it, this line costs a level check.
         let (method, path, began) = (r.method().clone(), r.uri().path().to_owned(), std::time::Instant::now());
-        let answer = match calls::forward(p.acquire().await?, &asked, r).await {
+        let mut answer = match calls::forward(p.acquire().await?, &asked, r).await {
             Ok(answer) => Ok(answer),
             Err(e) => Err(failure::explain(p, began, within, e).await),
         };
+        if let Some(who) = watched {
+            let over = Box::pin(routes::turned_off(Arc::downgrade(&self.0), Some(who), part));
+            answer = answer.map(|a| a.map(|body| calls::cut(body, over)));
+        }
         tracing::debug!(
             module = id,
             topic = "calls",
@@ -1464,14 +1547,55 @@ impl Inner {
             return;
         }
         let mut all = self.tokens.lock().unwrap_or_else(PoisonError::into_inner);
-        all.retain(|_, (_, at)| at.elapsed() < TOKEN_SESSION);
-        all.insert(token.to_owned(), (came, std::time::Instant::now()));
+        all.retain(|_, t| t.at.elapsed() < TOKEN_SESSION);
+        all.insert(token.to_owned(), Issued { came, at: Instant::now(), part: None });
+    }
+
+    /// Remembers which part of a module a call for someone asks, for the streams it starts.
+    fn made_for(&self, asked: &Asked, guards: &guard::Guards, part: Want<'_>) {
+        let mut all = self.tokens.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(t) = asked.token.as_ref().and_then(|t| all.get_mut(t)) {
+            t.part = Some(guards.keep(part));
+        }
+    }
+
+    /// The same, for a call one module makes of another while it answers `token`: it is for the part the first was
+    /// asked for.
+    fn made_on(&self, asked: &Asked, token: &str) {
+        let mut all = self.tokens.lock().unwrap_or_else(PoisonError::into_inner);
+        let part = all.get(token).and_then(|t| t.part.clone());
+        if let Some(t) = asked.token.as_ref().and_then(|t| all.get_mut(t)) {
+            t.part = part;
+        }
+    }
+
+    /// The app session and the part of a module a token was made for.
+    fn token_for(&self, token: &str) -> Option<(i64, Option<Part>)> {
+        let all = self.tokens.lock().unwrap_or_else(PoisonError::into_inner);
+        all.get(token).and_then(|t| Some((t.came.session?, t.part.clone())))
+    }
+
+    /// Whether a part of a module is there for someone still. A module that isn't on has none.
+    fn part_allowed(&self, (id, part): &Part, person: &Person) -> bool {
+        let m = self.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned();
+        m.is_some_and(|m| !guard::kept_out(&m.manifest, person) && m.guards.allow_kept(&person.limits, part))
+    }
+
+    /// Remembers how a stream was asked for: the items, and by the token of the call that started it, the part of the
+    /// module.
+    fn stream_made(&self, stream: &str, token: &str, items: Vec<String>) {
+        let Some((session, part)) = self.token_for(token) else { return };
+        let going: BTreeSet<String> =
+            self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).keys().cloned().collect();
+        let mut all = self.streams.lock().unwrap_or_else(PoisonError::into_inner);
+        all.retain(|id, _| going.contains(id));
+        all.entry(stream.to_owned()).or_default().insert(session, AskedFor { part, items });
     }
 
     /// How the request came that a token was made for, as far as it's known.
     fn came_of(&self, token: &str) -> Came {
         let all = self.tokens.lock().unwrap_or_else(PoisonError::into_inner);
-        all.get(token).filter(|(_, at)| at.elapsed() < TOKEN_SESSION).map(|(c, _)| c.clone()).unwrap_or_default()
+        all.get(token).filter(|t| t.at.elapsed() < TOKEN_SESSION).map(|t| t.came.clone()).unwrap_or_default()
     }
 
     /// Stops a module that is going: its processes, and its transcode sessions.
@@ -1497,6 +1621,10 @@ impl Modules {
             },
             most: MOST_LIVE,
             idle: LIVE_IDLE,
+            room: {
+                let sessions = t.sessions.clone();
+                Arc::new(move |load| sessions.slot(load).map(|s| Box::new(s) as wms_live::Slot))
+            },
         };
         let _ = self.0.live.set(wms_live::Engine::new(live));
         self.0.transcoding.set(t).map_err(|_| Error::Invalid("transcoding was given already".into()))
@@ -1570,10 +1698,22 @@ impl Modules {
         self.0.transcodes.lock().unwrap_or_else(PoisonError::into_inner).get(session).and_then(|o| o.channel)
     }
 
+    /// Whether a person may still watch a module's stream in their app session `came`: the part of the module it was
+    /// asked for through may have been turned off for them since. Asked for every file, so it holds from the next one.
+    pub fn stream_allowed(&self, stream: &str, came: i64, person: &Person) -> Result<(), Problem> {
+        let all = self.0.streams.lock().unwrap_or_else(PoisonError::into_inner);
+        let part = all.get(stream).and_then(|s| s.get(&came)).and_then(|a| a.part.clone());
+        drop(all);
+        match part {
+            Some(part) if !self.0.part_allowed(&part, person) => Err(transcode::none("the stream")),
+            _ => Ok(()),
+        }
+    }
+
     /// An app session ended (its person signed out, or it was revoked): the streams modules started for it end, and
     /// their addresses stop working, and what modules play for it ends too.
     pub async fn session_ended(&self, session: i64) {
-        self.0.tokens.lock().unwrap_or_else(PoisonError::into_inner).retain(|_, (c, _)| c.session != Some(session));
+        self.0.tokens.lock().unwrap_or_else(PoisonError::into_inner).retain(|_, t| t.came.session != Some(session));
         self.0.end_plays_of(session);
         self.0.end_bound(session).await;
     }
@@ -1620,7 +1760,7 @@ fn both_may(p: &Person, capability: &str) -> bool {
 }
 
 /// A person as one module is told of them: of the modules' own parental switches that are off, only its own.
-fn told_to(id: &str, mut p: Person) -> Person {
+pub(crate) fn told_to(id: &str, mut p: Person) -> Person {
     p.limits.retain(|l| l.strip_prefix(id).is_some_and(|rest| rest.starts_with('.')));
     p
 }

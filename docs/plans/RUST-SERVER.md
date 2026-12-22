@@ -410,7 +410,7 @@ CI holds the server to its share with a Linux control group. It can't imitate a 
 | Processor, 20 devices listening | 0.5% of one core | 0% |
 | Memory, eight people browsing at once (its own) | 20 MB | 11.8 MB |
 | Memory, 32 sign-ins at once | 80 MB | 49.9 MB |
-| Memory, idle again after those sign-ins (its own) | 8 MB | not measured then |
+| Memory, idle again after those sign-ins (its own) | 8 MB | 5.6 MB (2026-12-22, linux-box) |
 | Answer time while eight people browse, 95th percentile | 25 ms | 3.4 ms |
 
 The budgets count on Linux only. On macOS the same measurement gave anything from 1 to 30 MB, because the system moves an idle program's memory away, or leaves freed memory with it, as it sees fit.

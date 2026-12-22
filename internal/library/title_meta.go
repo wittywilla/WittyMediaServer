@@ -1119,7 +1119,7 @@ func (s *Store) AttachedTo(ctx context.Context, target string, id int64, link st
 	if len(idsOut) == 0 {
 		return []*Item{}, []ItemLink{}, nil
 	}
-	items, _, err := s.Items(ctx, ItemQuery{IDs: idsOut, IncludeAttached: true, Limit: len(idsOut), NoTotal: true, Brief: true})
+	items, _, err := s.Items(ctx, ItemQuery{IDs: idsOut, IncludeAttached: true, Limit: len(idsOut), NoTotal: true})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1186,7 +1186,7 @@ func (s *Store) MoveOptions(ctx context.Context, t *Title) MoveInfo {
 		out.Why = "This is an episode, so it stays with its show. Move the show instead."
 		return out
 	}
-	if t.Item != nil && (t.Item.Kind == "cd-image" || t.Item.Kind == "game" || isRemote(t.Item.Path)) {
+	if t.Item != nil && (t.Item.Kind == "game" || isRemote(t.Item.Path)) {
 		out.Why = "This kind of title stays in the library that found it."
 		return out
 	}
@@ -1211,10 +1211,6 @@ func (s *Store) MoveOptions(ctx context.Context, t *Title) MoveInfo {
 	}
 	for _, l := range libs {
 		if l.ID == cur.ID || !sameLibraryFamily(l.Type, cur.Type) {
-			continue
-		}
-		// A library of discs only holds discs.
-		if l.Type == "discs" && t.Item != nil && !IsDiscKind(t.Item.Kind) {
 			continue
 		}
 		out.Options = append(out.Options, MoveOption{ID: l.ID, Name: l.Name, Type: l.Type})

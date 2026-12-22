@@ -738,3 +738,9 @@ Covers the module SDK at the repository root and its packages: `manifest.go`, `m
 - `sdui/core/` is large (catalogue, stock pages, experiences, data); rows SDK-079 to SDK-081 summarise its files rather than each component and source.
 - `kit/` scripts (module-kit.sh, workflow.py, sync-sdui-core.sh, facade, web build) are included as SDK rows because they are part of the SDK's tooling; `.github/` workflows and `kit/templates/*.yml` content are not expanded.
 - `withdraw` and `restore` have no direct test by name in the CLI tests; SDK-010 and SDK-011 keep that noted.
+
+## Beyond Go
+
+What the Rust server offers that 0.9's Go never did. Each owner lists here what they are building, with an ID like `SDK-B001`; the counts sit beside the parity numbers in [PARITY.md](../PARITY.md).
+
+None listed yet.

@@ -15,7 +15,6 @@ import (
 	"strings"
 	"testing"
 
-	wittycd "github.com/wittywilla/wittymediaserver/internal/cd"
 	"github.com/wittywilla/wittymediaserver/internal/library"
 )
 
@@ -103,38 +102,12 @@ func TestStatisticsChoiceTakesWhatSettingsOffers(t *testing.T) {
 	}
 }
 
-// Settings' 2160p choice is one the server takes, and the 4K discs' rule depends on it.
+// Settings' 2160p choice is one the server takes.
 func TestMaximumResolutionTakes2160(t *testing.T) {
 	ts := newTestServer(t)
 	_, admin := ts.user(t, "owner", "adult", true, "")
 	if w := ts.do(t, "PUT", "/api/settings", admin, map[string]string{"maxHeight": "2160"}); w.Code != 200 {
 		t.Fatalf("%d %s", w.Code, w.Body)
-	}
-}
-
-// With no WittyCD to read it, nothing is wrong with the disc: the answer is a missing module,
-// which the page knows how to offer, not a claim that the disc may be damaged.
-func TestDiscWithoutWittyCDSaysTheModuleIsMissing(t *testing.T) {
-	ts := newContractServer(t)
-	_, session := ts.account(t, "listener", "adult", false)
-	dir := t.TempDir()
-	cue := filepath.Join(dir, "a.cue")
-	if err := os.WriteFile(cue, []byte("FILE \"a.bin\" BINARY\nTRACK 01 AUDIO\nINDEX 01 00:00:00\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	id := ts.item(t, "cd-image", cue)
-	saved := wittycd.Open
-	wittycd.Open = func(string) (*wittycd.Disc, error) { return nil, wittycd.ErrNoEngine }
-	t.Cleanup(func() { wittycd.Open = saved })
-	w := ts.do(t, "GET", fmt.Sprintf("/api/cd/%d", id), session, nil)
-	if w.Code != http.StatusFailedDependency || strings.Contains(w.Body.String(), "damaged") {
-		t.Fatalf("%d %s", w.Code, w.Body)
-	}
-	var got struct {
-		Module string `json:"module"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got.Module != "wittycd" {
-		t.Fatalf("%s %v", w.Body, err)
 	}
 }
 

@@ -639,7 +639,6 @@ func TestSessionFromPath(t *testing.T) {
 	for p, want := range map[string]string{
 		"/api/hls/abc123/seg/5":   "abc123",
 		"/api/hls/abc123":         "abc123",
-		"/api/dvd/sid9/menu/1/x":  "sid9",
 		"/api/items/5/play":       "",
 		"/api/share/token/hls/1":  "",
 		"/api/hls/bad%0Aname/seg": "",

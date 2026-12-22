@@ -67,10 +67,10 @@ func (s *Server) extrasItem(w http.ResponseWriter, r *http.Request) *library.Ite
 // beside the media.
 func (s *Server) extrasRoot() string { return filepath.Join(s.Cfg.ImagesDir, mediaextras.DirName) }
 
-// localFileItem says an item is a file in a library folder (not a web address, a CD track
+// localFileItem says an item is a file in a library folder (not a web address
 // or a stream), whose folder can hold files that go with it.
 func localFileItem(it *library.Item) bool {
-	return it.Path != "" && !isWeb(it.Path) && !it.IsCDTrack() && filepath.IsAbs(it.Path)
+	return it.Path != "" && !isWeb(it.Path) && filepath.IsAbs(it.Path)
 }
 
 // extraFile is a file found for an item: either uploaded (in the server's folder) or
@@ -142,7 +142,7 @@ type canvasInfo struct {
 
 // canvasKinds are the items a canvas can go with.
 func canvasKind(it *library.Item) bool {
-	return it.Kind == "audio" || it.Kind == "video" || library.IsDiscKind(it.Kind)
+	return it.Kind == "audio" || it.Kind == "video"
 }
 
 // findCanvas looks for an item's canvas: an upload, then beside the media, then in the
@@ -165,8 +165,7 @@ func (s *Server) findCanvas(ctx context.Context, it *library.Item) (extraFile, b
 				showDir = sh.Path
 			}
 		}
-		isDir := it.Kind == "dvd-folder" || it.Kind == "bluray-folder"
-		for _, p := range mediaextras.CanvasCandidates(it.Path, isDir, showDir) {
+		for _, p := range mediaextras.CanvasCandidates(it.Path, false, showDir) {
 			if s.Store.LibraryFile(ctx, p) {
 				return extraFile{path: p, source: "sidecar", library: true}, true
 			}
@@ -565,7 +564,7 @@ func (s *Server) mediaMarkersAndInfo(ctx context.Context, it *library.Item) (med
 	if stored.Manual != nil {
 		layers = append(layers, mediaextras.Layer{Source: mediaextras.SourceManual, Markers: *stored.Manual})
 	}
-	if localFileItem(it) && (it.Kind == "video" || library.IsDiscKind(it.Kind)) {
+	if localFileItem(it) && it.Kind == "video" {
 		for _, p := range sidecarNames(it.Path, ".skip.json") {
 			if b := s.readSidecar(ctx, p); b != nil {
 				if m, err := mediaextras.ParseSkipJSON(b, it.RuntimeSec); err == nil {

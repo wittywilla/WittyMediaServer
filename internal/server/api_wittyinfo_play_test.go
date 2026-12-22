@@ -119,7 +119,7 @@ func TestShowInfoDetails(t *testing.T) {
 	f := newExtrasFixture(t)
 	ts := f.ts
 	ctx := context.Background()
-	if err := ts.DB.SetSetting(ctx, "menuLanguage", "fr"); err != nil {
+	if err := ts.DB.SetSetting(ctx, "uiLanguage", "fr"); err != nil {
 		t.Fatal(err)
 	}
 	ts.library(t, "shows", filepath.Join(f.root, "tv"))

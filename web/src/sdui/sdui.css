@@ -475,7 +475,7 @@ html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 .sdui-guide-marks svg { width: 1em; height: 1em; font-size: var(--sdui-text-caption); }
 .sdui-guide-slot .progress { position: absolute; inset-inline: var(--sdui-s); inset-block-end: 3px; height: 3px; }
 /* The line at now, over every row and the times: --at is how far across the window it is. */
-.sdui-guide-now { position: absolute; inset-block: 0; inset-inline-start: calc(var(--guide-col) + (100% - var(--guide-col)) * var(--at)); width: 2px; margin-inline-start: -1px; border-radius: 1px; background: var(--accent); pointer-events: none; z-index: 1; }
+.sdui-guide-now { position: absolute; inset-block: 0; inset-inline-start: calc(var(--guide-col) + (100% - var(--guide-col)) * var(--at)); width: 2px; margin-inline-start: -1px; border-radius: var(--r-full); background: var(--accent); pointer-events: none; z-index: 1; }
 .sdui-guide-preview { --guide-screen: clamp(120px, 38vh, 540px); display: flex; gap: var(--sdui-l); height: var(--guide-screen); margin-bottom: var(--sdui-m); }
 .sdui-guide-preview[data-size=s] { --guide-screen: clamp(120px, 28vh, 540px); }
 .sdui-guide-preview[data-size=l] { --guide-screen: clamp(120px, 50vh, 540px); }
@@ -496,9 +496,10 @@ html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 .sdui-search:has(.sdui-clear) input { padding-inline-end: var(--sp-10); }
 .sdui-search:has(.sdui-clear):has(.sdui-voice) input { padding-inline-end: calc(2 * var(--sp-10)); }
 .sdui-search input::-webkit-search-cancel-button { display: none; }
-.sdui-sending { position: fixed; inset-inline: 0; inset-block-end: var(--sp-6); z-index: 50; display: flex; align-items: center; gap: var(--sp-3); width: fit-content; max-width: calc(100% - 2 * var(--sp-4)); margin-inline: auto; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-lg); background: var(--bg-3); color: var(--fg); }
+.sdui-sending { position: fixed; inset-inline: 0; inset-block-end: var(--sp-6); z-index: var(--z-toast); display: flex; align-items: center; gap: var(--sp-3); width: fit-content; max-width: calc(100% - 2 * var(--sp-4)); margin-inline: auto; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-lg); background: var(--bg-3); color: var(--fg); }
 .sdui-sending span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .sdui-control-error { color: var(--danger-text, var(--danger)); }
 .sdui-colour[data-none] { opacity: .4; }
 .sdui-layer .sdui-page-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.sdui-page .btn[aria-disabled="true"] { opacity: .5; cursor: default; }

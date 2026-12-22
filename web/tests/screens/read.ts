@@ -301,7 +301,7 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
     // Buttons, the main one with a star; those under More as well.
     const said1 = (b: Accessible) => (b.dataset.button === 'main' ? '*' : '') + (type === 'FilterBar' ? said(b.computedName) : words(b.querySelector('[data-part=title]') || b))
     // A search box's clear button is beside the field, which is what the box is drawn as.
-    for (const b of type === 'SearchBox' ? Array.from(el.closest('form')?.querySelectorAll<Accessible>('[data-button]') || []) : own(el, '[data-button]')) buttons.push(said1(b))
+    for (const b of type === 'SearchBox' ? Array.from(el.closest('form')?.querySelectorAll<Accessible>('[data-button]') || []) : own(el, '[data-button]').filter((x) => !x.classList.contains('sdui-clear'))) buttons.push(said1(b))
     // The rest are under More: open it, read them, close it.
     const pop = own(el, '[aria-haspopup=true]').find((b) => b.closest('.mp-pop'))
     if (pop) {
@@ -356,7 +356,9 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
           : type === 'Form' ? own(now, '[type=submit]')[0]
             : type === 'Notice' ? own(now, '[data-part=button]')[0]
               : now.matches('a, button, [tabindex]') ? now : own(now, '[data-press]')[0] || own(now, 'input, select, textarea, button, [role=switch]')[0]
-        const does = await press(target, type)
+        // A button that is off does nothing when pressed; what it is for is still said.
+        const pressed = await press(target, type)
+        const does = pressed || (target?.dataset.off ? `command ${target.dataset.off}` : '')
         if (does) e.action = does
       })
     }

@@ -226,6 +226,20 @@ function DirectPage({ doc, device }: { doc: Document; device: Device }) {
   return <PageView doc={doc} device={device} handlers={handlers} />
 }
 
+// The markup of a page drawn twice is compared, not how it came to be: React's own ids (useId) count up over a session,
+// so they are named by the order they first appear in, and an attribute set in a later update stands after the others.
+function plain(html: string): string {
+  const box = document.createElement('template')
+  box.innerHTML = html
+  for (const el of box.content.querySelectorAll('*')) {
+    const all = [...el.attributes].sort((a, b) => (a.name < b.name ? -1 : 1))
+    for (const a of all) el.removeAttribute(a.name)
+    for (const a of all) el.setAttribute(a.name, a.value)
+  }
+  const seen = new Map<string, string>()
+  return box.innerHTML.replace(/_r_[0-9a-z]+_/g, (id) => { if (!seen.has(id)) seen.set(id, `_r${seen.size}_`); return seen.get(id)! })
+}
+
 async function sduiAppCase(doc: Document) {
   const layout = buildPage(doc).layout
   localStorage.clear()
@@ -252,7 +266,7 @@ async function sduiAppCase(doc: Document) {
   await settle(() => !!document.querySelector('main') && !document.querySelector('main .spinner, main #fallback') && asked.length > 0 && markup().length > 0)
   const app = markup()
   appDoc = null
-  return { same: direct === app, direct, app, asked: asked.map((a) => ({ path: a.path, width: a.body.width, height: a.body.height })) }
+  return { same: plain(direct) === plain(app), direct: plain(direct), app: plain(app), asked: asked.map((a) => ({ path: a.path, width: a.body.width, height: a.body.height })) }
 }
 
 // sduiAppMenu: a menu with this shell drawn twice. Once straight, by useFrame and FrameView, and once by the app's
@@ -298,7 +312,7 @@ async function sduiAppMenu(shell: Shell, formFactor: string) {
   const app = frameMarkup()
   appMenu = null
   console.warn = warn
-  return { same: !!direct && direct === app, direct, app, asked: asked.map((a) => a.path), said }
+  return { same: !!direct && plain(direct) === plain(app), direct: plain(direct), app: plain(app), asked: asked.map((a) => a.path), said }
 }
 
 // A second of silence as a WAV file, made here: the player is tried with no real media, and never makes a sound
@@ -353,7 +367,7 @@ async function sduiPlay() {
   const first = posts()[0]?.body as { device?: { hls?: unknown; video?: unknown[] }; positionMs?: number } | undefined
   if (first && (typeof first.device?.hls !== 'boolean' || !Array.isArray(first.device?.video))) wrong.push(`the request to play had no device: ${JSON.stringify(first)}`)
   if (first && 'positionMs' in first) wrong.push('the request to play gave a place, where resume leaves it to the server')
-  if (!document.querySelector('.ap-full h1')?.textContent?.includes('Test film')) wrong.push('the title is not shown')
+  await until('the title is not shown', () => !!document.querySelector('.ap-full h1')?.textContent?.includes('Test film'))
   const media = document.querySelector<HTMLMediaElement>('.ap-video')
   if (media && !media.muted && !media.paused) wrong.push('the player made a sound')
   if (!document.querySelector('.ap-seek[aria-valuetext]')) wrong.push('the seek bar says nothing to a screen reader')

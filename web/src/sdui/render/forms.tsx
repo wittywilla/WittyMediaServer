@@ -16,7 +16,7 @@ import { drawn, focusOf, usePage } from './context'
 import { t, tx } from '../../i18n'
 
 // What a Form, or a List outside one, is holding.
-type Scope = { changes: Changes; set: (key: string, v: unknown) => void; forget: (key: string) => void; form: boolean; tried: boolean }
+type Scope = { changes: Changes; set: (key: string, v: unknown) => void; forget: (key: string) => void; form: boolean; tried: boolean; off: boolean }
 const ScopeCtx = createContext<Scope | null>(null)
 // The rows a control is one of, with what has been changed: what its conditions are about.
 const RowsCtx = createContext<Node[]>([])
@@ -51,7 +51,7 @@ function useScope(nodes: Node[] | undefined, form: boolean): Scope {
     if (mine.length) setChanges((c) => ({ ...c, ...Object.fromEntries(mine) }))
   }, [sets, nodes, form])
   return useMemo(() => ({
-    changes, form, tried: false,
+    changes, form, tried: false, off: false,
     set: (key, v) => setChanges((c) => ({ ...c, [key]: v })),
     forget: (key) => setChanges((c) => { const { [key]: _, ...rest } = c; return rest }),
   }), [changes, form])
@@ -118,7 +118,7 @@ export function ControlView({ control, label, about, action, focus }: { control:
   // Left, or Enter: what was typed is sent once it is something else than the server has.
   const send = () => { setLeft(true); if (value !== undefined && JSON.stringify(sent(control, value)) !== JSON.stringify(sent(control, control.value))) run(value) }
 
-  const can = enabled(control, rows)
+  const can = !scope?.off && enabled(control, rows)
   const off = !can || !!page.inert
   const id = useId()
   const why = shownError ? <span className="sdui-control-error" role="alert" id={id}>{shownError}</span>
@@ -189,7 +189,8 @@ function SecretInput({ common, control, value, typed, send }: { common: Common; 
 }
 
 // The Form: its children (Lists, Text, Notices), then Save and Cancel. Save is off until something has changed. With
-// something wrong it says what, beside each, and goes to the first instead of sending.
+// something wrong it says what, beside each, and goes to the first instead of sending. A Form with no action is only
+// shown: its controls are off, with no buttons.
 export function FormView({ view, children }: { view: ViewOf<'Form'>; children: ReactNode }) {
   const page = usePage()
   const { submitLabel, cancelLabel } = view.node.props || {}
@@ -199,7 +200,7 @@ export function FormView({ view, children }: { view: ViewOf<'Form'>; children: R
   const held = useScope(nodes, true)
   const [busy, setBusy] = useState(false)
   const [tried, setTried] = useState(false)
-  const scope = useMemo(() => ({ ...held, tried }), [held, tried])
+  const scope = useMemo(() => ({ ...held, tried, off: !action }), [held, tried, action])
   const box = useRef<HTMLFormElement | null>(null)
   const rows = useMemo(() => withChanges(nodes || [], scope.changes), [nodes, scope.changes])
   // A Form with nothing to fill in (a confirmation) can always be sent.
@@ -223,10 +224,10 @@ export function FormView({ view, children }: { view: ViewOf<'Form'>; children: R
         <form {...drawn(view)} ref={box} noValidate className="sdui-form" aria-labelledby={title ? id : undefined} aria-label={title ? undefined : view.label} onSubmit={(e) => { e.preventDefault(); void save() }}>
           {title && <h2 id={id} className="sdui-form-title" data-part="title">{title}</h2>}
           {children}
-          <div className="sdui-form-actions">
+          {action && <div className="sdui-form-actions">
             <Button type="submit" variant="primary" data-button="main" busy={busy} disabled={!ready || page.inert}>{tx(submitLabel) || t('Save')}</Button>
             {cancelLabel && <Button variant="ghost" data-button="" onClick={() => !page.inert && page.act({ type: 'back' })}>{tx(cancelLabel)}</Button>}
-          </div>
+          </div>}
         </form>
       </RowsCtx.Provider>
     </ScopeCtx.Provider>

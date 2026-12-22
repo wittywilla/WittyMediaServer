@@ -395,6 +395,8 @@ export interface Meta {
   ttlSeconds?: number;
   /** Something on it is in progress: ask again this many seconds after the last answer. */
   refreshSec?: number;
+  /** The language its words are in, when it is not English: the catalogue's `words` locale the app's own language was read as. What draws the page says its own words in it. */
+  language?: string;
 }
 
 /** The root of every rendered page. It scrolls down; nothing inside it scrolls down by itself. */
@@ -978,7 +980,7 @@ export interface NoticeProps {
   /** An http or https address, opened in the browser. Left out on a television. */
   url?: string;
   /** One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). */
-  op?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'rewind.open' | 'controller.remap' | 'refresh' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
+  op?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The item the command acts on, such as $item. */
   item?: number | string;
   /** The command's other values by name, each a text or a $variable. */
@@ -990,7 +992,7 @@ export interface NoticeProps {
   /** A second button beside the first, such as Dismiss: it runs dismissOp. Sent as dismiss {label, op, params}. */
   dismissLabel?: string;
   /** The command the dismiss button runs; the page is asked for again after it. The choices are the catalogue's commands (commands.json). */
-  dismissOp?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'rewind.open' | 'controller.remap' | 'refresh' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
+  dismissOp?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The dismiss command's values by name, each a text or a $variable. */
   dismissParams?: Record<string, unknown>;
   /** Dismiss button */
@@ -1046,7 +1048,7 @@ export interface ButtonProps {
   /** An http or https address, opened in the browser. Left out on a television. */
   url?: string;
   /** One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). */
-  op?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'rewind.open' | 'controller.remap' | 'refresh' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
+  op?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The item the command acts on, such as $item. */
   item?: number | string;
   /** The command's other values by name, each a text or a $variable. */
@@ -1067,6 +1069,8 @@ export interface ButtonProps {
   copy?: string;
   /** Closes the page: Back. */
   back?: boolean;
+  /** The button's command is not carried out by the server yet: it is drawn but cannot be pressed. */
+  disabled?: boolean;
 }
 
 /** A picture from this server, optionally a link. */
@@ -1144,7 +1148,7 @@ export interface ListItemProps {
   /** An http or https address, opened in the browser. Left out on a television. */
   url?: string;
   /** One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). */
-  op?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'rewind.open' | 'controller.remap' | 'refresh' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
+  op?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The item the command acts on, such as $item. */
   item?: number | string;
   /** The command's other values by name, each a text or a $variable. */
@@ -1169,9 +1173,11 @@ export interface ListItemProps {
   progress?: number;
   /** Its place in a numbered row, counted on across pages. */
   number?: string;
+  /** On a television, a row that is only shown is still a stop, so that a remote can read the page and move down it. */
+  focusable?: boolean;
 }
 
-/** A group of rows with controls (switches, choices, fields, sliders) saved together: Save runs one command with every named control's value, Cancel goes back. Settings itself stays hand-built; a Form is for a page the server or a module serves. */
+/** A group of rows with controls (switches, choices, fields, sliders) saved together: Save runs one command with every named control's value, Cancel goes back. One without an action is only shown: its controls are off and neither button is drawn. Settings itself stays hand-built; a Form is for a page the server or a module serves. */
 export interface FormProps {
   /** The heading above the items. Placeholders such as {library} and {each} are filled in. */
   title?: string;
@@ -1180,7 +1186,7 @@ export interface FormProps {
   /** Left out: no Cancel; Back still goes back. */
   cancelLabel?: string;
   /** The command Save runs, one of the catalogue's commands. The choices are the catalogue's commands (commands.json). */
-  op?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'rewind.open' | 'controller.remap' | 'refresh' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
+  op?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The command's item, such as $item. */
   item?: number | string;
   /** A yes or no question before it is sent. */

@@ -104,7 +104,7 @@ function Pressable({ view, className, children, label, style, first, title, part
   const route = useContext(CardRouteContext)
   const node = view.node
   const step = plan(node.action, { externalLinks: page.externalLinks })
-  const focusable = node.type === 'Card' && node.props?.focusable === true
+  const focusable = (node.type === 'Card' || node.type === 'ListItem') && node.props?.focusable === true
   const common = {
     ...(part ? { 'data-press': '' } : drawn(view)), className, style, title,
     'data-style': view.type === 'Card' ? view.node.props?.style : undefined,
@@ -120,8 +120,11 @@ function Pressable({ view, className, children, label, style, first, title, part
   // are what they say.
   if (step.do === 'nothing' || page.inert) {
     if (view.type === 'Card' && !page.inert) return <div {...common} role="button" aria-disabled="true" tabIndex={focusable || node.focus ? 0 : undefined}>{children}</div>
-    return <div {...common} role={view.type === 'ListItem' ? undefined : 'group'} tabIndex={focusable ? 0 : undefined}>{children}</div>
+    return <div {...common} role={view.type === 'ListItem' ? undefined : 'group'} tabIndex={focusable && !page.inert ? 0 : undefined}>{children}</div>
   }
+  // A button whose command the server doesn't carry out yet: still a stop, so that a remote can move past it and a
+  // screen reader says it is there and off.
+  if (node.type === 'Button' && node.props?.disabled === true) return <button type="button" {...common} aria-disabled="true" data-off={node.action?.op}>{children}</button>
   if (step.do === 'go') return <Link {...common} to={view.type === 'Card' ? route(step.to) : step.to}>{children}</Link>
   if (step.do === 'open') return <a {...common} href={safeHref(step.url) || undefined} target="_blank" rel="noopener noreferrer">{children}</a>
   return <button type="button" {...common} onClick={() => page.act(node.action, view)}>{children}</button>

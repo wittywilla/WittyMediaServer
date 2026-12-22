@@ -101,11 +101,12 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
   // The title and the first answer; when it goes, the server is told it stopped and where it got to.
   useEffect(() => {
     let on = true
+    // Held here: the ref is already empty when the player is taken down, and the place would be lost.
+    const v = video.current
     if (itemId) getItem(http, itemId).then((i) => { if (on) setItem(i) }, () => {})
     void start(atMs)
     return () => {
       on = false
-      const v = video.current
       if (v && itemId && current.current) void saveProgress(http, itemId, progressOf(v.currentTime, v.duration)).catch(() => {})
       if (current.current?.id) void stopPlayback(http, current.current.id).catch(() => {})
       current.current = null
@@ -213,7 +214,7 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
       if (step.skip) {
         seekBy(step.skip * SKIP_SECONDS)
         if (step.restoreHidden !== null) { if (step.restoreHidden) setShown(false); else wake() }
-        setSkipped((was) => ({ side: step.skip < 0 ? 'left' : 'right', total: step.total + SKIP_SECONDS, n: (was?.n ?? 0) + 1 }))
+        setSkipped((was) => ({ side: step.skip < 0 ? 'left' : 'right', total: step.total, n: (was?.n ?? 0) + 1 }))
         return
       }
     }

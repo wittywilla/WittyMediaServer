@@ -15,6 +15,7 @@
 mod ask;
 mod builtin;
 mod episodes;
+mod look_fit;
 mod looks;
 mod module_settings;
 mod modules;
@@ -309,6 +310,7 @@ impl Screens {
         let (mut page, vars, source) = self.choose(&ask, id).await?;
         self.lay_out_episodes(&ask, &mut page).await?;
         let setup = self.setup(&ask, id, vars, source).await?;
+        fit(&mut page, &ask, &setup);
         let (node, season) = (node.to_owned(), season.to_owned());
         let items = self
             .rendering(ask, setup, move |ctx, words| {
@@ -481,7 +483,7 @@ impl Screens {
         let form_factor = if form_factor.is_empty() { "web" } else { form_factor }.to_owned();
         let job = tokio::task::spawn_blocking(move || {
             let viewport = ws::Viewport { width: viewport.0, height: viewport.1 };
-            let ctx = ws::RenderContext {
+            let mut ctx = ws::RenderContext {
                 platform: "web".into(),
                 profile: ws::profile_for(&form_factor, "").with_viewport(&viewport),
                 viewport,
@@ -495,6 +497,7 @@ impl Screens {
                 resolver: Some(&sample::Sample),
                 ..ws::RenderContext::default()
             };
+            look_fit::sizes(&mut ctx.profile, &look.id);
             let home = ws::catalogue::stock_page("home").ok_or(Error::NotFound)?;
             let document = ws::render(home, &ctx).map_err(render_error)?;
             let libraries: Vec<ws::MenuLibrary> = sample::LIBRARIES
@@ -642,11 +645,13 @@ impl Screens {
     ) -> Result<(ws::Document, &'static str), Error> {
         self.lay_out_episodes(&ask, &mut page).await?;
         let setup = self.setup(&ask, id, vars, source).await?;
+        fit(&mut page, &ask, &setup);
         // Arrangements go through the API's own route.
         let url = format!("/api/v2/screens/{id}/personal");
         self.rendering(ask, setup, move |ctx, words| {
             words::page_texts(&mut page, &mut |s| words.put(s));
             let mut doc = ws::render(&page, ctx).map_err(render_error)?;
+            look_fit::document(&mut doc, &ctx.profile, ctx.experience.map_or("", |l| &l.id));
             if let Some(p) = doc.personal.as_mut() {
                 // Someone who only sees an arrangement (a guest gets what the owner arranged for everyone) isn't told
                 // what it hides.
@@ -785,6 +790,7 @@ impl Screens {
             ctx.resolver = Some(&bridge);
             ctx.source = setup.source.into();
             ctx.experience = Some(setup.looks.look);
+            look_fit::sizes(&mut ctx.profile, &setup.looks.look.id);
             ctx.placements = setup.looks.placements;
             ctx.scopes = setup.scopes;
             work(&ctx, &words)
@@ -952,6 +958,13 @@ impl Screens {
             builtin::as_shelves(page, library, &categories);
         }
         Ok(())
+    }
+}
+
+/// What a built-in page needs for the person's look. An administrator's own page is left as they made it.
+fn fit(page: &mut ws::Page, ask: &Ask, setup: &Setup) {
+    if setup.source == "builtin" {
+        look_fit::page(page, setup.looks.look, ask::profile_kind(&ask.viewer) == "adult");
     }
 }
 

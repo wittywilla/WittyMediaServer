@@ -6822,6 +6822,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "wittymediaserver-uninstall"
+version = "0.10.0-alpha"
+dependencies = [
+ "tempfile",
+ "thiserror 2.0.21",
+ "wittymediaserver-tray",
+ "wms-update",
+]
+
+[[package]]
 name = "wms-admin-screens"
 version = "0.10.0-alpha"
 dependencies = [

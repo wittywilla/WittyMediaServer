@@ -2,6 +2,7 @@
   "An update for {count} module": "Updates for {count} modules",
   "Signed out on {count} other device.": "Signed out on {count} other devices.",
   "{count} FFmpeg is running with this server's folders on the command line, and no server is running. They use the processor and hold files open.": "{count} FFmpegs are running with this server's folders on the command line, and no server is running. They use the processor and hold files open.",
+  "{count} administrator signs in with a password only": "{count} administrators sign in with a password only",
   "{count} album": "{count} albums",
   "{count} broken match was forgotten.": "{count} broken matches were forgotten.",
   "{count} broken reference was cleared. A refresh fetches new pictures.": "{count} broken references were cleared. A refresh fetches new pictures.",
@@ -43,5 +44,6 @@
   "{count} title was hidden until the files come back.": "{count} titles were hidden until the files come back.",
   "{count} track": "{count} tracks",
   "{count} unused picture was moved to the safety copy.": "{count} unused pictures were moved to the safety copy.",
+  "{count} wrong try": "{count} wrong tries",
   "{name} has {count} more minute today.": "{name} has {count} more minutes today."
 }

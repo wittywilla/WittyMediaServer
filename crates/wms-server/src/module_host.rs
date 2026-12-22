@@ -688,6 +688,12 @@ mod tests {
             as_kim.read_item_file(&film, 0, &whole, Default::default()).await.map_err(code).unwrap_err(),
             "WM4001"
         );
+        let named = ReadItemFileParams { path: Some("Film.mkv".into()), range: Some("bytes=0-1".into()) };
+        assert_eq!(
+            as_kim.read_item_file(&film, 0, &named, Default::default()).await.map_err(code).unwrap_err(),
+            "WM4001",
+            "nor by its name, nor a part of it"
+        );
         let asked = AllowedRequest { person: kim.id.to_string(), items: vec![film.clone(), tea.clone(), "x".into()] };
         assert_eq!(h.items_allowed(&asked).await.unwrap().allowed, [false, true, false]);
 

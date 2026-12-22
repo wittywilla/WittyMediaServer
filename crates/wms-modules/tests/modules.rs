@@ -1341,3 +1341,49 @@ async fn a_module_hears_of_the_kinds_it_names_and_of_many_changes_together() {
     }
     m.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_reads_an_items_bytes_a_range_at_a_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let asks = [("media.read", false)];
+    m.install(&package(dir.path(), &manifest("reads", &asks, json!({})), &[]), &Actor::default()).await.unwrap();
+    m.set("reads", true, vec!["media.read".into()], &Actor::default()).await.unwrap();
+    let file = dir.path().join("book.epub");
+    let bytes: Vec<u8> = (0..(5u32 << 20)).map(|n| (n % 251) as u8).collect();
+    std::fs::write(&file, &bytes).unwrap();
+    let book = found("9", None, &file, "book.epub");
+    m.set_library(std::sync::Arc::new(Shelf(BTreeMap::from([("9".to_owned(), book)])))).unwrap();
+    let c = m.host_client("reads", None).unwrap();
+
+    let read = async |index: i64, path: Option<&str>, range: Option<&str>| {
+        let q = witty_api::host::ReadItemFileParams { path: path.map(Into::into), ..Default::default() };
+        let mut h = axum::http::HeaderMap::new();
+        if let Some(r) = range {
+            h.insert("range", r.parse().unwrap());
+        }
+        match c.read_item_file("9", index, &q, h).await {
+            Ok(a) => {
+                let said = a.headers().get("content-range").map(|v| v.to_str().unwrap().to_owned());
+                let status = a.status().as_u16();
+                Ok((status, said, to_bytes(a.into_body(), 8 << 20).await.unwrap()))
+            }
+            Err(p) => Err((p.status, p.code)),
+        }
+    };
+    let (status, said, got) = read(0, None, Some("bytes=250-259")).await.unwrap();
+    assert_eq!((status, said.unwrap()), (206, "bytes 250-259/5242880".to_owned()));
+    assert_eq!(got[..], bytes[250..260]);
+    let (_, said, got) = read(0, Some("book.epub"), Some("bytes=10-")).await.unwrap();
+    assert_eq!((said.unwrap(), got.len()), ("bytes 10-4194313/5242880".to_owned(), 4 << 20), "4 MiB a call");
+    let (_, said, got) = read(0, None, Some("bytes=-10")).await.unwrap();
+    assert_eq!((said.unwrap(), &got[..]), ("bytes 5242870-5242879/5242880".to_owned(), &bytes[5_242_870..]));
+    let (status, said, got) = read(0, None, None).await.unwrap();
+    assert_eq!((status, said, got.len()), (200, None, 5 << 20));
+    assert_eq!(read(0, None, Some("bytes=5242880-")).await.unwrap_err().0, 416);
+    assert_eq!(read(3, None, None).await.unwrap_err().0, 404);
+    assert_eq!(read(0, Some("other.epub"), None).await.unwrap_err().0, 404);
+    assert_eq!(read(0, Some("../modules.rs"), None).await.unwrap_err(), (400, "WM4010".to_owned()));
+    assert_eq!(c.read_item_file("10", 0, &Default::default(), Default::default()).await.unwrap_err().status, 404);
+    m.stop().await;
+}

@@ -195,7 +195,12 @@ async fn start(
         module_host::transcoding(m.clone(), &config, kept.pace.clone());
     }
     let listen = |source| Error::Listen { address: config.listen, source };
-    let listener = wms_http::bind(config.listen).map_err(listen)?;
+    // After a move of the data folder, the port that answered while it was copied.
+    let listener = match started.take_port() {
+        Some(port) => tokio::net::TcpListener::from_std(port),
+        None => wms_http::bind(config.listen),
+    }
+    .map_err(listen)?;
     let address = listener.local_addr()?;
     if let Some(m) = &modules {
         m.set_server(module_host::server(core.clone(), address, config.public_url.clone()))

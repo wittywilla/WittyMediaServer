@@ -5,7 +5,7 @@ import { Link, Navigate, NavLink, useLocation } from 'react-router-dom'
 import '../../pages/settings/settings.css'
 import '../../pages/settings/menu/menu.css'
 import { t } from '../../i18n'
-import { IconActivity, IconFilm, IconInfo, IconGlobe, IconLeft, IconLibrary, IconPerson, IconRight, IconTune, IconUsers } from '../../icons'
+import { IconActivity, IconFilm, IconInfo, IconGlobe, IconLeft, IconLibrary, IconAudio, IconPerson, IconRight, IconTune, IconUsers } from '../../icons'
 import type { Account } from '../api/client.generated'
 import { useMe } from '../session'
 import { useTitle } from '../ui/a11y'
@@ -16,6 +16,7 @@ import { Formats } from './Formats'
 import { Language } from './Language'
 import { Licenses } from './Licenses'
 import { Libraries } from './Libraries'
+import { LyricsAndKaraoke } from './Lyrics'
 import { People } from './People'
 import { Quality } from './Quality'
 import { Tasks } from './Tasks'
@@ -30,6 +31,7 @@ const looksAfter = (me: Account) => me.role === 'admin' || me.role === 'adult'
 const PAGES: Page[] = [
   { slug: 'general', group: 'server', title: () => t('General'), icon: <IconTune />, shown: admin, page: General },
   { slug: 'libraries', group: 'server', title: () => t('Libraries'), icon: <IconLibrary />, shown: admin, page: Libraries },
+  { slug: 'lyrics', group: 'server', title: () => t('Lyrics and karaoke'), icon: <IconAudio />, shown: admin, page: LyricsAndKaraoke },
   { slug: 'tasks', group: 'server', title: () => t('Tasks'), icon: <IconActivity />, shown: admin, page: Tasks },
   { slug: 'people', group: 'people', title: () => t('People'), icon: <IconUsers />, shown: looksAfter, page: People },
   { slug: 'account', group: 'people', title: () => t('Your account'), icon: <IconPerson />, shown: () => true, page: YourAccount },

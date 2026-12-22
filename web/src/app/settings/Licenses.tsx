@@ -55,7 +55,8 @@ export function Licenses() {
   }, [all])
   const head = <PageHead title={t('Open-source licenses')} />
   if (!list.value) return <>{head}{list.failed ? <LoadFailed what={t('The list of licenses')} why={why(list.failed)} retry={list.reload} /> : <Spinner />}</>
-  const built = list.value.components.filter((c) => c.hasText).length
+  // What was installed for karaoke afterwards is listed too, but the server isn't built with it.
+  const built = list.value.components.filter((c) => c.hasText && c.group !== 'karaoke').length
   return (
     <>
       {head}

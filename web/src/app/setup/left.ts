@@ -5,7 +5,7 @@
 // page again carries on from there. Nothing is kept when setup isn't under way.
 
 const KEY = 'wms.setupStep'
-export const LATER = ['libraries', 'people', 'network', 'ready'] as const
+export const LATER = ['libraries', 'people', 'music', 'network', 'ready'] as const
 export type Later = (typeof LATER)[number]
 
 export function setupLeft(): Later | null {

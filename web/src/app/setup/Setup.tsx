@@ -18,9 +18,10 @@ import { useHeadingFocus, useTitle } from '../ui/a11y'
 import { Bar, Brand, BrandMark, LoadFailed, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
 import { keepStep, setupLeft, type Later } from './left'
+import { MusicStep } from './Music'
 import { NetworkStep, PeopleStep, ReadyStep } from './more'
 
-// First-time setup, in the old app's layout (oobe): welcome, the first account, the libraries, the people, the home network
+// First-time setup, in the old app's layout (oobe): welcome, the first account, the libraries, the people, music, the home network
 // and what was made. It carries on after the account exists: from then on the person is signed in, and what they add is
 // theirs to remove again. Where they were is kept in this browser, so loading the page again carries on from there.
 
@@ -30,6 +31,7 @@ const STEPS: { id: Step; label: string }[] = [
   { id: 'account', label: tk('Account') },
   { id: 'libraries', label: tk('Libraries') },
   { id: 'people', label: tk('People') },
+  { id: 'music', label: tk('Music') },
   { id: 'network', label: tk('Network') },
   { id: 'ready', label: tk('Ready') },
 ]
@@ -242,11 +244,15 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
               {step === 'libraries' && <Libraries next={() => setStep('people')} />}
               {step === 'people' && (
                 <PeopleStep head={<StepHead title={t('Who will use it?')} lead={t('Give everyone their own account, so what they watch and what they may see is theirs. You can add people later in Settings.')} />}
-                  actions={<StepActions back={() => setStep('libraries')}><Button variant="primary" size="big" onClick={() => setStep('network')}>{t('Continue')}</Button></StepActions>} />
+                  actions={<StepActions back={() => setStep('libraries')}><Button variant="primary" size="big" onClick={() => setStep('music')}>{t('Continue')}</Button></StepActions>} />
+              )}
+              {step === 'music' && (
+                <MusicStep head={<StepHead title={t('Lyrics and karaoke')} lead={t('Lyrics beside your songs work already. These find the rest online.')} />}
+                  actions={<StepActions back={() => setStep('people')}><Button variant="primary" size="big" onClick={() => setStep('network')}>{t('Continue')}</Button></StepActions>} />
               )}
               {step === 'network' && (
                 <NetworkStep head={<StepHead title={t('Your home network')} lead={t('How the other devices at home reach this server. It works as it is; change the port only if something else uses it.')} />}
-                  actions={<StepActions back={() => setStep('people')}><Button variant="primary" size="big" onClick={() => setStep('ready')}>{t('Continue')}</Button></StepActions>} />
+                  actions={<StepActions back={() => setStep('music')}><Button variant="primary" size="big" onClick={() => setStep('ready')}>{t('Continue')}</Button></StepActions>} />
               )}
               {step === 'ready' && (
                 <ReadyStep head={<StepHead title={t('You’re all set')} />}

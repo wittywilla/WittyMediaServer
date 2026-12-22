@@ -50,6 +50,8 @@ components:
           description: 'Every field of the request that is wrong, in the order they come, so a form can mark them all at once. Always there when field is.'
           items: { $ref: '#/components/schemas/FieldError' }
         current: { $ref: '#/components/schemas/Queue' }
+        triesLeft: { type: integer, format: int32, minimum: 0, description: 'With pairing_pin: how many more wrong PINs there are before approving the device has to wait.' }
+        retryAt: { type: string, format: date-time, description: 'With too_many_tries: when to try again. Retry-After says the same in seconds.' }
     FieldError:
       type: object
       description: One wrong field of a request.

@@ -218,8 +218,8 @@ impl Inner {
         data: Body,
     ) -> Result<(u16, LibraryFileWritten), Problem> {
         let length = headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
-        let length =
-            length.ok_or_else(|| Problem::new(411, "WM4047", "Say how long the file is", "Content-Length is needed"))?;
+        let length = length
+            .ok_or_else(|| Problem::new(411, "WM4047", "Say how long the file is", "Content-Length is needed"))?;
         let most = self.module_of(c)?.manifest.library_file_most();
         if length > most {
             let why = format!("a file of this module's is at most {most} bytes");

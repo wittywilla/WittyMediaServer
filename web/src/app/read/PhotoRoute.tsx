@@ -3,12 +3,14 @@
 // /photo/:item: one photo over the whole window, with the ones before and after it in its library, zoom, a slideshow and
 // what is known about it. The grids are the server's own pages.
 
-import { useCallback, useEffect, useState } from 'react'
+import { usePageTarget } from '../remote/RemoteProvider'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { date, t } from '../../i18n'
+import { date, num, t } from '../../i18n'
+import { fileSizeText } from '../../sizeText'
 import { Button, LinkButton } from '../../ui/Button'
 import { Sheet } from '../../ui/Overlay'
-import { getItem, getPicturePath, listItems, type Item } from '../api/client.generated'
+import { getItem, getPhotoDetails, getPicturePath, listItems, type Item, type PhotoDetails } from '../api/client.generated'
 import { BASE, type Http } from '../api/http'
 import { playPath } from '../player/media'
 import { useSession } from '../session'
@@ -51,6 +53,8 @@ export function PhotoRoute() {
   const [zoom, setZoom] = useState(1)
   const [playing, setPlaying] = useState(false)
   const [details, setDetails] = useState(false)
+  // What the camera noted, read when the details are opened.
+  const [shotFacts, setShotFacts] = useState<{ id: string; facts?: PhotoDetails; failed?: unknown } | null>(null)
   const [broken, setBroken] = useState(false)
 
   useEffect(() => {
@@ -73,11 +77,20 @@ export function PhotoRoute() {
   const open = useCallback((to: Item | undefined) => { if (to) nav(`/photo/${encodeURIComponent(to.id)}`, { replace: true }) }, [nav])
   const next = () => open(after)
   const previous = () => open(before)
+  usePageTarget('photo', id, { next, previous, stop: leave, playing, setPlaying })
   useReadingKeys({
     next, previous, first: () => open(roll?.items[0]), last: () => open(roll?.items[roll.items.length - 1]),
     leave: () => (details ? setDetails(false) : leave()),
   }, document.documentElement.dir === 'rtl', zoom > 1)
   const swipe = useSwipe(() => { if (zoom === 1) next() }, () => { if (zoom === 1) previous() }, document.documentElement.dir === 'rtl')
+
+  useEffect(() => {
+    if (!details) return
+    let on = true
+    getPhotoDetails(http, id).then((facts) => { if (on) setShotFacts({ id, facts }) }, (failed) => { if (on) setShotFacts({ id, failed }) })
+    return () => { on = false }
+  }, [http, id, details])
+  const noted = shotFacts?.id === id ? shotFacts : null
 
   // The slideshow goes round, and waits while its details are read or the window is out of sight.
   useEffect(() => {
@@ -120,10 +133,35 @@ export function PhotoRoute() {
             {here.year !== undefined && <><dt>{t('Year')}</dt><dd>{here.year}</dd></>}
             <dt>{t('Added')}</dt><dd>{date(new Date(here.addedAt))}</dd>
             {here.overview && <><dt>{t('Description')}</dt><dd>{here.overview}</dd></>}
+            {noted?.facts && <Camera facts={noted.facts} />}
           </dl>
+          {!!noted?.failed && <p className="error" role="alert">{why(noted.failed)}</p>}
           {!!here.runtimeMs && <LinkButton to={playPath(here.id)}>{t('Play video')}</LinkButton>}
         </Sheet>
       )}
     </Shell>
   )
+}
+
+// By the camera's own clock, so shown as noted and never moved to this device's time zone.
+function takenWords(at: string): string {
+  const when = new Date(at.slice(0, 19) + 'Z')
+  return Number.isNaN(when.getTime()) ? at : date(when, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
+}
+
+function Camera({ facts: f }: { facts: PhotoDetails }) {
+  const camera = [f.cameraMake, f.cameraModel].filter(Boolean).join(' ')
+  const rows: [string, string | undefined][] = [
+    [t('Taken'), f.takenAt && takenWords(f.takenAt)],
+    [t('Camera'), camera || undefined],
+    [t('Lens'), f.lens],
+    [t('Exposure'), f.exposureTime && t('{time} seconds', { time: f.exposureTime })],
+    [t('Aperture'), f.aperture === undefined ? undefined : `f/${num(f.aperture)}`],
+    [t('ISO'), f.iso === undefined ? undefined : String(f.iso)],
+    [t('Focal length'), f.focalLengthMm === undefined ? undefined : t('{n} mm', { n: num(f.focalLengthMm) })],
+    [t('Size in pixels'), f.width && f.height ? `${f.width} × ${f.height}` : undefined],
+    [t('File size'), fileSizeText(f.sizeBytes)],
+    [t('Place'), f.place && `${f.place.latitude.toFixed(5)}, ${f.place.longitude.toFixed(5)}`],
+  ]
+  return <>{rows.map(([name, value]) => value && <Fragment key={name}><dt>{name}</dt><dd dir="auto">{value}</dd></Fragment>)}</>
 }

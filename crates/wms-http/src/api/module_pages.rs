@@ -141,8 +141,8 @@ impl wms_screens::Settings for ModulePages {
         all.filter(|(id, _, categories)| {
             !kept_from_channels(&ask.viewer, id) && !kept_from_module(&ask.viewer, categories)
         })
-            .map(|(id, name, _)| (id, name))
-            .collect()
+        .map(|(id, name, _)| (id, name))
+        .collect()
     }
 
     fn sheet<'a>(&'a self, ask: &'a Ask, module: &'a str, own: bool) -> BoxFuture<'a, Result<Sheet, String>> {

@@ -7,10 +7,12 @@ import { Button } from '../../ui/Button'
 import { Field, Select } from '../../ui/Field'
 import { ask, Dialog } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
-import { clearActivity, getActivity, type Account, type RefusedRequest } from '../api/client.generated'
+import { clearAccountHistory, clearActivity, getAccountHistory, getActivity, type Account, type RefusedRequest } from '../api/client.generated'
 import { Failed } from '../api/http'
 import { useReload } from '../forms'
-import { useSession } from '../session'
+import { useMe, useSession } from '../session'
+import { WatchHistoryList } from '../settings/WatchHistory'
+import { mayReadTheirs } from '../settings/historyModel.ts'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 
@@ -34,7 +36,24 @@ export function ActivityDialog({ account, close }: { account: Account; close: ()
         <Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))} options={[7, 14, 30, 90].map((n) => ({ value: String(n), label: tn('{count} day', '{count} days', n) }))} />
       </Field>
       <Report key={days} account={account} days={days} />
+      <AllHistory account={account} />
     </Dialog>
+  )
+}
+
+/** Everything this profile watched, not only the days reported on. Asked for when opened. */
+function AllHistory({ account }: { account: Account }) {
+  const { http } = useSession()
+  const me = useMe()
+  const [open, setOpen] = useState(false)
+  if (!mayReadTheirs(me, account)) return null
+  const name = account.displayName || account.name
+  return (
+    <details className="lic-group" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{t('All watch history')}</summary>
+      {open && <WatchHistoryList key={account.id} load={(cursor) => getAccountHistory(http, account.id, { cursor })} forget={() => clearAccountHistory(http, account.id)}
+        question={t('Clear {name}’s watch history?', { name })} lost={t('What this profile watched and listened to is forgotten. Its places, likes and lists stay, and so does the report of recent days. This can’t be undone.')} />}
+    </details>
   )
 }
 

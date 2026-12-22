@@ -24,6 +24,7 @@ mod convert_store;
 mod creators;
 mod credits;
 mod describe;
+mod disc_titles;
 mod events;
 mod extras;
 mod facets;
@@ -54,6 +55,8 @@ mod rules;
 mod scan;
 mod search;
 mod songs;
+mod title_cast;
+mod title_reactions;
 mod told;
 mod upload;
 mod videos;
@@ -97,6 +100,7 @@ pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
 pub use describe::watching::{Here, NoOffers, OfferProvider, TmdbTitle, Watching};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
+pub use disc_titles::{DiscTitle, DiscTitleInput, MOST_TITLE_NUMBER, MOST_TITLES};
 pub use events::{ChangedItem, ItemChange, LibraryEvent};
 pub use facets::{Facet, Facets, ShelfCard, Shelves};
 pub use figures::{Amount, Duplicate, Duplicates, Figures, LibraryFigures};
@@ -106,7 +110,6 @@ pub use history::{History, HistoryQuery, WatchedEntry};
 pub use items::{Item, ItemKind, Page, Query, Size, Sort};
 pub use items::{ItemFile, ItemPicture, ItemSource};
 pub use links::{Attached, Link};
-pub use neighbours::{NeighbourOrder, NeighbourPlace};
 pub use logos::LogoRows;
 pub use matching::{
     EpisodeListing, EpisodeMap, EpisodeRow, FieldRow, MatchApplied, MatchPage, MatchQueue, QueueQuery, QueueRow,
@@ -116,23 +119,26 @@ pub use module_describe::{Description, ToDescribe};
 pub use modules::ItemModules;
 pub use music_files::{Extra, ExtraKind, ExtraOpened, Loudness, PictureData, song_cover};
 pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
+pub use neighbours::{NeighbourOrder, NeighbourPlace};
 pub use options::LibrarySwitches;
 pub use people::{CreditGroup, FoundPerson, PersonFacts, PersonPage, PersonTitle};
 pub use playing::{MediaFile, SideFile};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use queue::{
-    Advance, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, Queue, QueueCurrent, QueueEntry,
-    Reason, Repeat, Start as QueueStart,
+    Advance, CollectionPlay, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, Queue,
+    QueueCurrent, QueueEntry, Reason, Repeat, Start as QueueStart,
 };
 pub use repair::Repair;
 pub use rules::TRY_FILES;
 pub use scan::{
     Boxed, Claimer, DiscKind, Ending, HashKind, Hashes, HealthGuard, MAX_FOLDER_BATCH, ModuleArtwork, ModuleFile,
-    ModuleInfo, ModuleItem, NoHooks, OneAtATime, Phase, Problem, Progress as ScanProgress, Protection, RESCAN_EVERY,
-    STUCK_AFTER, ScanConfig, ScanHooks, ScanMode, ScanModules, ScanNotes, ScanNow, Scanner, Scope, Started, State,
-    Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
+    ModuleInfo, ModuleItem, NoHooks, OneAtATime, Phase, PhotoFacts, Problem, Progress as ScanProgress, Protection,
+    RESCAN_EVERY, STUCK_AFTER, ScanConfig, ScanHooks, ScanMode, ScanModules, ScanNotes, ScanNow, Scanner, Scope,
+    Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
 };
 pub use search::fts_query;
+pub use title_cast::{CastLine, CastRole, MAX_CAST};
+pub use title_reactions::MAX_REACTIONS;
 pub use told::{DescribedBy, Told as ItemTold};
 pub use upload::{Incoming, Sender as UploadSender, UploadError};
 pub use videos::{Video, VideoChange, VideoQuery, VideoSort};
@@ -279,6 +285,8 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0018_canvas_markers.sql"),
     include_str!("../migrations/0019_browse.sql"),
     include_str!("../migrations/0020_loudness.sql"),
+    include_str!("../migrations/0021_photos.sql"),
+    include_str!("../migrations/0022_disc_titles.sql"),
     include_str!("../migrations/0023_bookmarks.sql"),
     include_str!("../migrations/0024_album_lookups.sql"),
     include_str!("../migrations/0025_module_routes.sql"),

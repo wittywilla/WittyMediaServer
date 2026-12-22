@@ -16,7 +16,7 @@ How one WittyMedia client plays on, and steers, another: a phone choosing what t
 - [Settings](#settings)
 - [A device in forty lines](#a-device-in-forty-lines)
 
-For watching the same thing at the same moment on several screens, see [Watch parties](SYNCPLAY.md). For signing in and playing, see the [Client API](CLIENT-API.md).
+For watching the same thing at the same moment on several screens, see [Watch parties](SYNCPLAY.md).
 
 ## The idea
 
@@ -31,11 +31,11 @@ The server keeps devices in memory only. Nothing about them is written to disk, 
 
 ## Transport
 
-Ordinary requests to the server's API under `/api/v1`, signed in the way every other request is (`Authorization: Bearer <token>`), with JSON bodies. The two streams are server-sent events (`text/event-stream`), the same as [`/system/tasks/stream`](TASKS.md#the-api): each event is an `event:` line, a `data:` line holding one JSON object, and a blank line. The server writes a comment line (`: still here`) every 25 seconds so that proxies keep the stream open; a client that has heard nothing for 60 seconds should take the stream to be dead and open it again.
+Ordinary requests to the server's API under `/api/v2`, signed in the way every other request is (`Authorization: Bearer <token>`), with JSON bodies. The two streams are server-sent events (`text/event-stream`): each event is an `event:` line, a `data:` line holding one JSON object, and a blank line. The server writes a comment line (`: still here`) every 20 seconds so that proxies keep the stream open; a client that has heard nothing for 60 seconds should take the stream to be dead and open it again.
 
 A stream token (`st_…`) is for fetching media and is refused here. The device routes need a real sign-in, because a device belongs to its sign-in.
 
-Away from home, use HTTPS as for everything else. Nothing in this protocol carries media: a device told to play something fetches it itself through [`POST /items/{id}/playback`](CLIENT-API.md#playing-something), so the server's limits on quality away from home apply to it as they always do.
+Away from home, use HTTPS as for everything else. Nothing in this protocol carries media: a device told to play something fetches it itself through `POST /items/{id}/playback`, so the server's limits on quality away from home apply to it as they always do.
 
 ## Versions and unknown things
 
@@ -58,8 +58,6 @@ The rules that let old and new clients work together:
 - **A device announces the version it speaks.** A server that speaks a lower one answers with its own, and the device uses that from then on. A device older than `minV` is refused with code `version`, and should say it needs updating.
 - **Capabilities are negotiated, not assumed.** A device lists what it can do. The server answers with the part of that list it knows, and never sends the device a command needing a feature outside it: the controller is told `unsupported` instead. A controller reads each device's `capabilities` and offers only what's there.
 - **A device that receives a command type it doesn't know** answers it with `ok: false` and an `error`. It never ignores a command: every command gets an answer.
-
-A server that has this at all lists `remote-protocol` in the `features` of [`GET /capabilities`](CLIENT-API.md#start-here).
 
 ## Being a device
 
@@ -121,8 +119,7 @@ data: {"reason":"replaced"}
 | `replaced` | The same device opened another channel | Nothing: the newer channel is the one |
 | `removed` | The device said goodbye | Nothing |
 | `idle` | No state was reported for `idleSec` | Announce again |
-| `signed-out` | The sign-in ended, or remote control was turned off | Stop |
-| `server-stopping` | The server is shutting down or restarting | Try again after a few seconds, announcing again |
+| `signed-out` | The sign-in ended | Stop |
 
 One device has one channel. Opening a second for the same `deviceId` ends the first.
 
@@ -142,7 +139,7 @@ or, when it can't:
 
 `error` is shown to the person holding the controller, so write it for them: a short sentence, up to 200 characters. Answer when the command has been **accepted**, not when it has finished: for `play`, when the player has been told to open the item, not when the first frame shows. The state reports say how it's going after that. An answer must arrive within `ackTimeoutMs` (8 seconds), or the controller is told the device didn't answer.
 
-A `404` with code `no-command` means the command is no longer waiting: it timed out, or the channel was reopened meanwhile. Carry on.
+A `404` with code `no_command` means the command is no longer waiting: it timed out, or the channel was reopened meanwhile. Carry on.
 
 ### 4. Report state
 
@@ -169,10 +166,10 @@ If the channel drops, the device is **offline** at once: commands to it fail str
 ```json
 { "serverTimeMs": 1794000010000,
   "devices": [
-    { "id": "5b0c9d1e7a3f4c2288aa41d0", "name": "Living room TV", "kind": "tv", "userId": 2, "userName": "Sam",
+    { "id": "5b0c9d1e7a3f4c2288aa41d0", "name": "Living room TV", "kind": "tv", "userId": "2", "userName": "Sam",
       "v": 1, "capabilities": { "mediaKinds": ["video", "audio"], "features": ["seek", "volume", "queue"] },
       "online": true, "mine": true, "thisSession": false,
-      "state": { "v": 1, "status": "playing", "itemId": 812, "positionSec": 1312.4, "durationSec": 5400, "rate": 1, "volume": 0.6, "muted": false,
+      "state": { "v": 1, "status": "playing", "itemId": "812", "positionSec": 1312.4, "durationSec": 5400, "rate": 1, "volume": 0.6, "muted": false,
                  "audio": "1", "subtitle": "off", "audioTracks": [{ "id": "1", "label": "English · 5.1", "lang": "en" }] },
       "stateAt": 1794000008200, "title": "Puddle Day", "itemKind": "video" } ] }
 ```
@@ -194,11 +191,11 @@ Where a playing device is **now**: `positionSec + (serverNow - stateAt) / 1000 �
 
 | Event | Data | Meaning |
 |---|---|---|
-| `snapshot` | `{ "devices": [...], "serverTimeMs": ... }` | Everything you may control, as in the list. Sent first, and again every 25 seconds: replace what you had |
+| `snapshot` | `{ "devices": [...], "serverTimeMs": ... }` | Everything you may control, as in the list. Sent first, and again every 20 seconds: replace what you had |
 | `device` | one device | It appeared, or something about it changed |
 | `gone` | `{ "id": "..." }` | It left, or you may no longer control it |
 
-A last event, `bye` with `{ "reason": ... }`, says why the server is ending the stream: `signed-out` (the sign-in ended), `feature-off` (remote control was turned off, for the server or for this profile) or `server-stopping`. After `signed-out` or `feature-off`, don't reconnect.
+A last event, `bye` with `{ "reason": ... }`, says why the server is ending the stream: `signed-out` (the sign-in ended) or `disabled` (remote control was turned off on the server). After either, don't reconnect.
 
 Each `device` event is whole, never a difference. The server sends at most a few a second, and a controller that reads slowly gets fewer of them, each the latest: it never falls behind into a backlog. Keep this stream open only while a list of devices or a remote is on screen.
 
@@ -235,8 +232,8 @@ A command is one JSON object with `v` and `type`. The server adds `id`, `sender`
 Examples, as a controller sends them:
 
 ```json
-{ "v": 1, "type": "play", "itemId": 812, "positionSec": 0 }
-{ "v": 1, "type": "play", "queue": [812, 813, 814], "queueIndex": 0, "audio": "2", "subtitle": "off" }
+{ "v": 1, "type": "play", "itemId": "812", "positionSec": 0 }
+{ "v": 1, "type": "play", "queue": ["812", "813", "814"], "queueIndex": 0, "audio": "2", "subtitle": "off" }
 { "v": 1, "type": "pause" }
 { "v": 1, "type": "resume" }
 { "v": 1, "type": "stop" }
@@ -256,13 +253,13 @@ Examples, as a controller sends them:
 And as the device receives one:
 
 ```json
-{ "v": 1, "id": "c41f0a9e2b7d4e118c35a0f2", "type": "play", "itemId": 812, "positionSec": 0,
+{ "v": 1, "id": "c41f0a9e2b7d4e118c35a0f2", "type": "play", "itemId": "812", "positionSec": 0,
   "sender": { "userName": "Sam" }, "sentAt": 1794000004200 }
 ```
 
 **Queues.** With `queue`, `queueIndex` says which entry plays first, and `itemId`, if given too, must be that entry. A queue holds up to 200 items. The device keeps the queue and reports it in its state; `next` and `previous` move along it.
 
-**Track ids** are the ids the device lists in its own state (`audioTracks`, `subtitleTracks`), as text. So that a controller can choose a track before anything is playing, a device that plays through [`POST /items/{id}/playback`](CLIENT-API.md#playing-something) uses the `index` of that answer's `audio` and `subtitles` entries, written as text (`"1"`), and `"off"` for no subtitles.
+**Track ids** are the ids the device lists in its own state (`audioTracks`, `subtitleTracks`), as text. So that a controller can choose a track before anything is playing, a device that plays through `POST /items/{id}/playback` uses the `index` of that answer's `audio` and `subtitles` entries, written as text (`"1"`), and `"off"` for no subtitles.
 
 **`play` is checked by the server** before the device hears of it: see [who may control what](#who-may-control-what). A device may trust that an item it is told to play is one its own account may see. It still plays it through the ordinary playback routes, which check again.
 
@@ -290,11 +287,11 @@ A client that wants to hand over **its own** playback sends `cast` with its own 
 What a device reports, and what controllers are shown:
 
 ```json
-{ "v": 1, "status": "playing", "itemId": 812, "positionSec": 1312.4, "durationSec": 5400, "rate": 1,
+{ "v": 1, "status": "playing", "itemId": "812", "positionSec": 1312.4, "durationSec": 5400, "rate": 1,
   "volume": 0.6, "muted": false, "audio": "1", "subtitle": "off",
   "audioTracks": [{ "id": "1", "label": "English · 5.1", "lang": "en" }, { "id": "2", "label": "Commentary", "lang": "en" }],
   "subtitleTracks": [{ "id": "3", "label": "English", "lang": "en" }],
-  "queue": [812, 813, 814], "queueIndex": 0, "screen": "player" }
+  "queue": ["812", "813", "814"], "queueIndex": 0, "screen": "player" }
 ```
 
 | Field | Meaning |
@@ -342,11 +339,11 @@ State updates are different on purpose. They are **latest-wins**: a controller t
 - **A device belongs to the sign-in that announced it.** Only that sign-in opens its channel, reports its state, answers its commands or removes it. Any other sign-in, even of the same account, even an administrator's, gets `404` for those.
 - **An account controls its own devices**: every device signed in as that account.
 - **Other accounts' devices are off limits by default**, to see or to control, for administrators too. An administrator can allow particular accounts to control devices signed in as *any* account: in the web app under **Settings → Sharing & photos → Play on other devices**, or with `PUT /remote-control/accounts/{id}`. This is for households: a parent's phone steering the TV that is signed in as a Kids profile.
-- **Limits are never widened.** A `play` (or `cast`) is refused unless every item named is one the **caller** may see *and* one the **device's own account** may see. A Kids profile allowed to control the living room TV can't put on a film it couldn't open itself: to it the item doesn't exist (`404`, code `no-item`). A parent can't make a Kids profile's tablet play what that profile is limited from: `403`, code `not-allowed-there`. Queues are checked item by item, and one refusal refuses the whole command.
-- **What a device is playing is shown only to those who may see it.** A controller whose account may not see the item gets `hidden: true` and a state with no item, position, tracks or queue. Entries in a queue that the controller may not see are sent as `0`.
+- **Limits are never widened.** A `play` (or `cast`) is refused unless every item named is one the **caller** may see *and* one the **device's own account** may see. A Kids profile allowed to control the living room TV can't put on a film it couldn't open itself: to it the item doesn't exist (`404`, code `no_item`). A parent can't make a Kids profile's tablet play what that profile is limited from: `403`, code `not_allowed_there`. Queues are checked item by item, and one refusal refuses the whole command.
+- **What a device is playing is shown only to those who may see it.** A controller whose account may not see the item gets `hidden: true` and a state with no item, position, tracks or queue. Entries in a queue that the controller may not see are sent as `"0"`.
 - **A sign-in that ends takes its device with it, at once.** Signing out, switching to another profile on that device, being signed out from another device or by an administrator, a new password, the account being removed: the channel gets `bye` with `reason: "signed-out"`, the device leaves every controller's list, and a controller's own stream from that sign-in gets `bye` too. An app that switches profile announces itself again with its new sign-in, and is then a new device of the new profile.
 - **A change to who may control what shows at once.** When an administrator gives or takes away an account's leave to control other accounts' devices, or anyone's limits change, open event streams are sent a fresh `snapshot` straight away.
-- **Everything is looked at again as it runs** as well: a stream checks its sign-in and the server's switch every 25 seconds, which catches a sign-in that simply ran out.
+- **Everything is looked at again as it runs** as well: a stream checks its sign-in and the server's switch every 20 seconds, which catches a sign-in that simply ran out.
 - **A stream token is refused**, since it is for media and not for acting as a person.
 
 ## Parental controls
@@ -354,10 +351,9 @@ State updates are different on purpose. They are **latest-wins**: a controller t
 Profiles can have limits ([PROFILES.md](PROFILES.md)). Here is what they mean for remote control. The rule throughout: **the limits of the account a device is signed in as decide what plays on it, and the limits of the caller decide what the caller may ask for.** Both are checked on the server for every command; neither side's app is trusted with it.
 
 - **Every kind of limit on titles counts**, on both sides: libraries, an age for each kind of media, genres hidden or the only ones allowed, tags, collections, single titles, and games turned off. It's the same check the item routes make.
-- **Screen time.** `play`, `cast`, `resume`, `next` and `previous` start something, so they're refused when time is up: `403` with code `screen-time` when it's the caller's time, and `screen-time-there` when it's the time of the profile the device is signed in as. That holds for every caller, an administrator included. `pause`, `stop`, `seek`, volume, tracks and `navigate` are never refused for time. What a device plays is fetched by the device with its own sign-in, so it counts as its own profile's screen time whoever started it, and stops when that time runs out.
-- **The "Playing on other devices" switch** (`remoteControl` in a profile's limits). With it off, the controller's routes (`GET /remote-control/devices`, `GET /remote-control/events`, `POST …/commands`) answer `403` with `code: "feature-off"` and `feature: "remoteControl"`, for the profile's own devices too. The device's routes are not affected: the profile's devices announce themselves, report and obey as before, so a parent with leave can still play on and pause a child's TV. `GET /remote-control` stays open and says `canControl: false`; an app hides its remote and its **Play on…** then, and still announces itself.
+- **Screen time.** `play`, `cast`, `resume`, `next` and `previous` start something, so they're refused when time is up: `403` with code `screen_time` when it's the caller's time, and `screen_time_there` when it's the time of the profile the device is signed in as. That holds for every caller, an administrator included. `pause`, `stop`, `seek`, volume, tracks and `navigate` are never refused for time. What a device plays is fetched by the device with its own sign-in, so it counts as its own profile's screen time whoever started it, and stops when that time runs out.
+- **The "Playing on other devices" switch** (`remoteControl` in a profile's limits). With it off, the controller's routes (`GET /remote-control/events`, `POST …/commands`) answer `403` with `code: "feature_off"`, for the profile's own devices too. The device's routes are not affected: the profile's devices announce themselves, report and obey as before, so a parent with leave can still play on and pause a child's TV. `GET /remote-control` stays open and says `canControl: false`; an app hides its remote and its **Play on…** then, and still announces itself.
 - **What a device is playing** is hidden from a controller who may not see it by any of those limits (`hidden: true`).
-- **Turning the switch off** while a controller's stream is open ends it at once with `bye`, `reason: "feature-off"`.
 
 ## Limits
 
@@ -365,47 +361,44 @@ Chosen so that a small server stays small. `GET /remote-control` reports them, s
 
 | What | Limit | When it's reached |
 |---|---|---|
-| Devices announced by one account | 16 | `429`, code `too-many` |
-| Devices in all | 128 | `429`, code `too-many` |
-| Controllers watching `events`, one account | 8 | `429`, code `too-many` |
-| Controllers watching, in all | 64 | `429`, code `too-many` |
-| Open streams of both kinds, one account | 16 | `429`, code `too-many` |
+| Devices announced by one account | 16 | `429`, code `too_many` |
+| Devices in all | 128 | `429`, code `too_many` |
+| Controllers watching `events`, one account | 8 | `429`, code `too_many` |
+| Controllers watching, in all | 64 | `429`, code `too_many` |
+| Open streams of both kinds, one account | 16 | `429`, code `too_many` |
 | Commands waiting for one device | 16 | `503`, code `busy`, at once |
 | A command or an announcement | 8 KB | `413` |
 | A state report | 32 KB | `413` |
 | State reports from one device | one every 500 ms, after a burst of 6 | `429`, code `rate` |
 | Commands from one account | one every 200 ms, after a burst of 20 | `429`, code `rate` |
-| A queue | 200 items | `400`, code `bad-command` |
+| A queue | 200 items | `400`, code `bad_command` |
 | Waiting for a device to answer | 8 seconds | `504`, code `timeout` |
 | A device with no channel | 30 seconds | Forgotten |
 | An online device reporting nothing | 75 seconds | `bye` with `idle`, and forgotten |
-| Keep-alive on streams | every 25 seconds | |
+| Keep-alive on streams | every 20 seconds | |
 
 Each open channel costs the server one connection, one small queue and a timer. A device that isn't being controlled costs nothing more than its heartbeat.
 
 ## Errors
 
-Every refusal is `{ "error": "<a sentence fit to show>", "code": "<for programs>" }`.
-
 | Status | `code` | Meaning |
 |---|---|---|
-| 400 | `bad-command` | Unknown `type`, a missing field, a value out of range |
+| 400 | `bad_command` | Unknown `type`, a missing field, a value out of range |
 | 400 | `version` | This app speaks a protocol older than the server accepts |
 | 403 | `disabled` | Remote control is turned off on this server |
-| 403 | `no-session` | A device route was called with something that isn't a sign-in |
-| 403 | `not-allowed-there` | The account that device is signed in as may not play that |
-| 403 | `screen-time` | The caller's screen time is over: nothing can be started. The answer has `screenTime`, as from a playback route |
-| 403 | `screen-time-there` | Screen time is over for the profile the device is signed in as |
-| 403 | `feature-off` | Playing on other devices is turned off for this profile (`feature: "remoteControl"`) |
-| 404 | `no-device` | No such device, or not one you may control, or (on device routes) not yours |
-| 404 | `no-item` | No such item, or not one you may see |
-| 404 | `no-command` | The command being answered is no longer waiting |
+| 403 | `not_allowed_there` | The account that device is signed in as may not play that |
+| 403 | `screen_time` | The caller's screen time is over: nothing can be started |
+| 403 | `screen_time_there` | Screen time is over for the profile the device is signed in as |
+| 403 | `feature_off` | Playing on other devices is turned off for this profile |
+| 404 | `no_device` | No such device, or not one you may control, or (on device routes) not yours |
+| 404 | `no_item` | No such item, or not one you may see |
+| 404 | `no_command` | The command being answered is no longer waiting |
 | 409 | `offline` | The device isn't connected |
 | 409 | `unsupported` | The device never said it can do that, or doesn't play that kind of thing |
 | 409 | `refused` | The device answered `ok: false`; `error` is its reason |
-| 409 | `nothing-playing` | `cast` from a device that is idle |
-| 413 | | The message is too long |
-| 429 | `rate`, `too-many` | Slow down (`Retry-After` says how long), or too many devices or streams |
+| 409 | `nothing_playing` | `cast` from a device that is idle |
+| 413 | `too_large` | The message is too long |
+| 429 | `rate`, `too_many` | Slow down (`Retry-After` says how long), or too many devices or streams |
 | 503 | `busy` | Too many commands are already waiting for that device |
 | 504 | `timeout` | The device didn't answer in time |
 
@@ -421,7 +414,7 @@ Every refusal is `{ "error": "<a sentence fit to show>", "code": "<for programs>
 The whole of a device, in JavaScript, for a player object with `play`, `pause` and so on:
 
 ```js
-const api = (path, method = 'GET', body) => fetch(server + '/api/v1' + path, {
+const api = (path, method = 'GET', body) => fetch(server + '/api/v2' + path, {
   method, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
   body: body && JSON.stringify(body) })
 

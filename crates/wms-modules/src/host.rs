@@ -23,17 +23,17 @@ use std::{
 use witty_api::{
     Problem,
     host::{
-        ActivityPut, Allowed, AllowedRequest, AuditEntry, AuditPage, EmitEvent, Feature, FeatureAnswer, FeatureCall,
-        Folder, FolderSpace, GetItemParams, GetStatsHistoryParams, GetStatsNowParams, Grant, Grants, HistoryPut,
-        HostApi, HostInfo, Item, ItemFacets, ItemPage, ItemPatch, ItemReaction, Libraries, Library, LibraryEntries,
-        LibraryItemIds, LibraryNew, LibraryRename, LibraryScan, ListAuditParams, ListFacetsParams, ListFolderParams,
-        ListItemsParams, ListStoreParams, NativeFile, NativePath, Notification, OpenSocketParams, PersonSettings,
-        PictureMade, Places, PlayChange, PlayRoute, PlaySession, PlayStart, PlayingNow, Progress, PutStoreParams,
-        RatingsAllowed, RatingsAllowedRequest, ReadItemFileParams, ReadScanFileParams, RouteTicket, ScanStarted,
-        Secret, ServerInfo, Settings, SettingsPut, StatsCatalog, StatsDrives, StatsHistory, StatsNow, StatsReport,
-        StoreList, StorePut, StoreValue, TicketRequest, Token, Tools, TranscodeLimits, TranscodeRequest,
-        TranscodeStream, Users, WakePut,
-        EncoderList, ItemLocation, LibraryFileWritten, TaskMade, TaskNew, TaskPatch, VersionReport,
+        ActivityPut, Allowed, AllowedRequest, AuditEntry, AuditPage, EmitEvent, EncoderList, Feature, FeatureAnswer,
+        FeatureCall, Folder, FolderSpace, GetItemParams, GetStatsHistoryParams, GetStatsNowParams, Grant, Grants,
+        HistoryPut, HostApi, HostInfo, Item, ItemFacets, ItemLocation, ItemPage, ItemPatch, ItemReaction, Libraries,
+        Library, LibraryEntries, LibraryFileWritten, LibraryItemIds, LibraryNew, LibraryRename, LibraryScan,
+        ListAuditParams, ListFacetsParams, ListFolderParams, ListItemsParams, ListStoreParams, NativeFile, NativePath,
+        Notification, OpenSocketParams, PersonSettings, PictureMade, Places, PlayChange, PlayRoute, PlaySession,
+        PlayStart, PlayingNow, Progress, PutStoreParams, RatingsAllowed, RatingsAllowedRequest, ReadItemFileParams,
+        ReadScanFileParams, RouteTicket, ScanStarted, Secret, ServerInfo, Settings, SettingsPut, StatsCatalog,
+        StatsDrives, StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TaskMade, TaskNew,
+        TaskPatch, TicketRequest, Token, Tools, TranscodeLimits, TranscodeRequest, TranscodeStream, Users,
+        VersionReport, WakePut,
     },
 };
 use witty_hostkit::token::{self, Claims};
@@ -393,7 +393,7 @@ impl HostApi for Api {
     }
 
     async fn change_transcode(&self, c: Call, session: String, b: TranscodeLimits) -> Result<(), Problem> {
-        self.inner()?.change_transcode(&c, &session, &b).await
+        self.inner()?.change_transcode(&c, &session, &b)
     }
 
     async fn get_feature(&self, c: Call, name: String) -> Result<Feature, Problem> {

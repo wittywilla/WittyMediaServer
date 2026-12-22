@@ -25,7 +25,8 @@ const MOST_BESIDE: usize = 8 << 20;
 const FAILURES: i64 = 3;
 
 /// The software video encoders a module is told of when FFmpeg has them, best first.
-const SOFTWARE: [(&str, &str); 4] = [("libx264", "h264"), ("libx265", "hevc"), ("libsvtav1", "av1"), ("libopenh264", "h264")];
+const SOFTWARE: [(&str, &str); 4] =
+    [("libx264", "h264"), ("libx265", "hevc"), ("libsvtav1", "av1"), ("libopenh264", "h264")];
 
 /// Refuses a name that isn't a file's name alone.
 fn plain_name(name: &str) -> Result<(), Problem> {
@@ -115,9 +116,8 @@ impl Inner {
 
     /// `getEncoders`: what was found to work on this computer's graphics chip, then what FFmpeg does on the processor.
     pub(crate) fn encoders(&self) -> Result<EncoderList, Problem> {
-        let starting = |why: &str| {
-            Problem::new(503, "WM5004", "The server is starting", why).fix("Ask again in a little while.")
-        };
+        let starting =
+            |why: &str| Problem::new(503, "WM5004", "The server is starting", why).fix("Ask again in a little while.");
         let t = self.transcoding.get().ok_or_else(|| starting("it doesn't know its encoders yet"))?;
         let mut encoders = Vec::new();
         if let Some(report) = t.sessions.config().selector.report() {

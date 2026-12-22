@@ -344,10 +344,9 @@ impl Core {
         self.inner
             .db
             .write(move |tx| {
-                Ok::<_, Error>(tx.execute(
-                    "UPDATE themes SET scale = ?2, stamp = stamp + 1 WHERE id = ?1",
-                    params![id, scale],
-                )?)
+                Ok::<_, Error>(
+                    tx.execute("UPDATE themes SET scale = ?2, stamp = stamp + 1 WHERE id = ?1", params![id, scale])?,
+                )
             })
             .await?;
         self.tell(match owned {

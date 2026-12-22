@@ -8,14 +8,7 @@
 mod support;
 
 use support::{IntoSecret, PASSWORD, Server};
-use witty_client_api::{Error, types::*};
-
-fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
-    match result {
-        Err(Error::Problem(problem)) => problem.code,
-        other => panic!("expected a problem, not {other:?}"),
-    }
-}
+use witty_client_api::types::*;
 
 /// The refusal's code for taking a title's original. It is a file, so the typed client only gives its path.
 async fn original(server: &Server, token: Option<&str>, item: &str) -> String {
@@ -31,7 +24,6 @@ async fn the_original_takes_a_sign_in_the_downloads_feature_and_a_title_one_may_
     let owner = server.owner().await;
     assert_eq!(original(&server, None, "1").await, "signed_out");
     assert_eq!(original(&server, Some(server.token("owner").await.expose()), "999").await, "not_found");
-    assert_eq!(code(owner.get_item_credits("999").await), "not_found");
     let made = owner
         .create_account(&NewAccount {
             name: "Little".into(),

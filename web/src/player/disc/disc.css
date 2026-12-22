@@ -29,8 +29,8 @@
 .dp-sub-layer img { position: absolute; }
 .dp-stereo { position: absolute; z-index: 0; pointer-events: none; }
 .dp-stereo-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
-.dp-stage.stereo-ou .dp-sub-layer, .dp-stage.stereo-ou .dp-layer { transform-origin: 0 0; transform: scaleY(2); clip-path: inset(0 0 50% 0); }
-.dp-stage.stereo-sbs .dp-sub-layer, .dp-stage.stereo-sbs .dp-layer { transform-origin: 0 0; transform: scaleX(2); clip-path: inset(0 50% 0 0); }
+.dp-stage.stereo-ou .dp-sub-layer, .dp-stage.stereo-ou .dp-layer, .dp-stage.stereo-ou .dp-bdj { transform-origin: 0 0; transform: scaleY(2); clip-path: inset(0 0 50% 0); }
+.dp-stage.stereo-sbs .dp-sub-layer, .dp-stage.stereo-sbs .dp-layer, .dp-stage.stereo-sbs .dp-bdj { transform-origin: 0 0; transform: scaleX(2); clip-path: inset(0 50% 0 0); }
 
 /* Buttons */
 .dp-btn { font: inherit; font-size: var(--text-md); display: inline-flex; align-items: center; gap: var(--sp-2); padding: 8px var(--sp-4); min-height: 36px; border-radius: var(--r-sm); border: 1px solid var(--line-strong); background: var(--hover); color: var(--fg); cursor: pointer; white-space: nowrap; }
@@ -177,6 +177,29 @@
   .dp-remote .remote-colours { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-height: 560px) and (min-width: 701px) { .sheet-keys { grid-template-columns: 1fr auto; grid-template-areas: "menus dpad" "tracks dpad" "transport transport"; } }
+/* The number page: digits beside the colours where the sheet is wide enough. */
+.dp-remote.remote-sheet { container-type: inline-size; }
+.sheet-numbers { display: grid; gap: var(--sp-3); }
+@container (min-width: 560px) {
+  .sheet-numbers { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: center; }
+  .dp-remote .sheet-numbers .remote-colours { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Every key of the sheet is big enough for a finger. */
+.dp-remote :is(.sheet-menus, .sheet-tracks, .sheet-transport, .sheet-digits, .remote-colours) .rk { min-block-size: 2.75rem; }
+.dp-remote :is(.sheet-menus, .sheet-tracks, .remote-colours) .rk, .dp-remote.remote-sheet .rk.pill { min-inline-size: 2.75rem; }
+.dp-remote .sheet-head .rk.round { inline-size: 2.75rem; block-size: 2.75rem; }
+.dp-remote .remote-dpad .rk.d { min-inline-size: 2.75rem; min-block-size: 2.75rem; }
+/* TV mode: keys a remote can be aimed at from across the room. */
+html.tv-mode .dp-remote :is(.sheet-menus, .sheet-tracks, .sheet-transport, .sheet-digits, .remote-colours) .rk { block-size: 66px; min-block-size: 66px; font-size: var(--text-lg); }
+html.tv-mode .dp-remote .sheet-head .rk.round { inline-size: 66px; block-size: 66px; }
+html.tv-mode .dp-remote .sheet-page { min-block-size: 66px; min-inline-size: 66px; font-size: var(--text-md); }
+html.tv-mode .dp-remote .remote-dpad { inline-size: 240px; block-size: 240px; }
+html.tv-mode .dp-remote .remote-dpad .rk.d { inline-size: 66px; block-size: 66px; min-inline-size: 66px; min-block-size: 66px; }
+html.tv-mode .dp-remote .remote-dpad :is(.up, .down) { left: calc(50% - 33px); }
+html.tv-mode .dp-remote .remote-dpad :is(.left, .right) { top: calc(50% - 33px); }
+html.tv-mode .dp-remote .remote-dpad .rk.enter { inline-size: 88px; block-size: 88px; left: calc(50% - 44px); top: calc(50% - 44px); }
+html.tv-mode .dp-remote .sheet-keys { grid-template-columns: minmax(0, 1fr) 240px; }
+html.tv-mode .dp-remote .sheet-transport { grid-template-columns: repeat(4, minmax(66px, 1fr)); }
 
 .dp-remote-bar { position: absolute; left: 50%; transform: translateX(-50%); bottom: 110px; z-index: 6; display: flex; align-items: center; gap: 4px; width: max-content; max-width: calc(100% - 24px); overflow-x: auto; padding: var(--sp-2) 8px; border-radius: var(--r-md); background: rgb(var(--bg-rgb) / .9); transition: opacity .3s; scrollbar-width: none; }
 .dp.controls-hidden .dp-remote-bar { opacity: 0; pointer-events: none; }
@@ -273,3 +296,28 @@
 [dir="rtl"] .dp-settings .switch.on i { transform: translateX(-20px); }
 @media (prefers-reduced-motion: reduce) { .dp-settings .switch, .dp-settings .switch i { transition: none; } }
 @media (pointer: coarse) { .dp-settings .seg button { min-block-size: 44px; } .dp-settings .ibtn { inline-size: 44px; block-size: 44px; } }
+
+/* A double tap's skip, said over the side it was on. */
+.dp-skip { position: absolute; z-index: 7; inset-block-start: 50%; translate: 0 -50%; padding: var(--sp-2) var(--sp-4); border-radius: var(--r-full); background: var(--dp-c7); color: var(--on); font-weight: 600; pointer-events: none; }
+.dp-skip-left { inset-inline-start: 12%; }
+.dp-skip-right { inset-inline-end: 12%; }
+.dp { touch-action: manipulation; }
+.dp-msg .box h2 { margin: 0 0 var(--sp-2); font-size: var(--text-lg); }
+.dp-msg .box p { margin: 0 0 var(--sp-3); color: var(--fg-2); }
+
+@media (prefers-reduced-motion: reduce) { .dp-top, .dp-bottom, .dp-remote-bar, .dp-mini-bar, .dp-sub-layer { transition: none; } }
+
+/* More contrast asked for: solid bars in place of fades, and no dimmed words. */
+@media (prefers-contrast: more) {
+  .dp, .dp-remote { --fg-2: var(--fg); --fg-3: var(--fg); --line: var(--on); --line-strong: var(--on); }
+  .dp-top, .dp-bottom, .dp-mini-bar, .dp-msg { background: var(--dp-c1); }
+}
+/* The system's own colours: every button keeps an edge, and what is chosen is marked. */
+@media (forced-colors: active) {
+  .dp-ibtn, .dp-remote .rk, .dp-remote-bar .rb, .dp-bigplay button { border: 1px solid ButtonText; }
+  .dp-seek::before, .dp-seek-pos, .dp-seek-buf, .dp-mark { forced-color-adjust: none; }
+  .dp-seek::before { background: GrayText; }
+  .dp-seek-pos { background: Highlight; }
+  .dp-ibtn.on, .dp-tile.active, .dp-layer .hit.fallback.selected, .dp-layer .hit:focus-visible { outline: 3px solid Highlight; }
+  .dp-top, .dp-bottom, .dp-mini-bar { background: Canvas; }
+}

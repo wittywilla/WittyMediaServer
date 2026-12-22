@@ -15,6 +15,7 @@ import { getColours, resetColours, setColours, type ColoursSet } from '../api/cl
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { useSession } from '../session'
+import { TvPart } from '../tv/OnAComputer'
 import { LoadFailed, Row, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { paletteOf, SEEDS, WORKED, type Palette } from './model.ts'
@@ -24,7 +25,7 @@ export function ColoursCard({ modules, palette, admin }: { modules: string[]; pa
   const [who, setWho] = useState<'me' | 'everyone'>('me')
   const [module, setModule] = useState('')
   return (
-    <Section title={t('Colours over the theme')} desc={t('Change single colours of whatever theme is worn.')}>
+    <Section id="colours" title={t('Colours over the theme')} desc={t('Change single colours of whatever theme is worn.')}>
       {admin && (
         <Row label={t('For')}>
           <Segmented label={t('For')} value={who} onChange={setWho} options={[{ value: 'me', label: t('Me') }, { value: 'everyone', label: t('Everyone') }]} />
@@ -35,7 +36,9 @@ export function ColoursCard({ modules, palette, admin }: { modules: string[]; pa
           <Select value={module} onChange={(e) => setModule(e.target.value)} options={[{ value: '', label: t('The whole app') }, ...modules.map((m) => ({ value: m, label: m }))]} />
         </Row>
       )}
-      <Editor key={who + '/' + module} who={who} module={module} palette={palette} />
+      <TvPart id={who === 'me' ? 'appearance.personal-colours' : 'appearance.engine-colours'}>
+        <Editor key={who + '/' + module} who={who} module={module} palette={palette} />
+      </TvPart>
     </Section>
   )
 }

@@ -8,7 +8,7 @@ import { Button } from '../ui/Button'
 import { claimPairing, LIMITS, startPairing, type Pairing as Started } from './api/client.generated'
 import { Failed } from './api/http'
 import { deviceName } from './device'
-import { clock, nextPin } from './people/time'
+import { clock } from './people/time'
 import { useCountdown } from './people/useCountdown'
 import { useSession } from './session'
 import { useHeadingFocus, useTitle } from './ui/a11y'
@@ -34,10 +34,9 @@ export default function Pairing({ back }: { back: () => void }) {
   // Shown beside the code, when the server asks for one: each answer brings the one for now.
   const [pin, setPin] = useState('')
   const alive = useRef(true)
-  // When the PIN was last seen to change: from then on the next change can be counted down to.
-  const seen = useRef({ pin: '', at: 0 })
-  if (pin !== seen.current.pin) seen.current = { pin, at: seen.current.pin && pin ? Date.now() : 0 }
-  const pinLeft = useCountdown(pin ? nextPin(seen.current.at, Date.now()) : 0)
+  // When the PIN shown now ends, to count down to.
+  const [pinEnds, setPinEnds] = useState(0)
+  const pinLeft = useCountdown(pin ? pinEnds : 0)
   useTitle(t('Sign in with your phone'))
   useHeadingFocus(stage.is === 'ended' ? 'ended' : 'live', true)
 
@@ -46,7 +45,7 @@ export default function Pairing({ back }: { back: () => void }) {
     setTrouble('')
     try {
       const pairing = await startPairing(http, { device: deviceName(navigator.userAgent, LIMITS.NewPairing.device.maxLength), platform: 'web' })
-      if (alive.current) { setPin(pairing.pin ?? ''); setStage({ is: 'waiting', pairing }) }
+      if (alive.current) { setPin(pairing.pin ?? ''); setPinEnds(endOf(pairing)); setStage({ is: 'waiting', pairing }) }
     } catch (e) {
       if (alive.current) setStage({ is: 'ended', because: 'failed', detail: why(e) })
     }
@@ -73,6 +72,7 @@ export default function Pairing({ back }: { back: () => void }) {
         if (stopped) return
         setTrouble('')
         setPin(state.pin ?? '')
+        setPinEnds(endOf(state))
         if (state.signedIn) {
           stopped = true
           await keep(state.signedIn)
@@ -147,6 +147,12 @@ export default function Pairing({ back }: { back: () => void }) {
       <div className="sa-links"><button type="button" className="sa-text-btn" onClick={back}>{t('Back to the sign-in page')}</button><Link to="/help" className="sa-text-btn">{t('Help')}</Link><Link to="/legal" className="sa-text-btn">{t('Legal')}</Link></div>
     </StandaloneCard>
   )
+}
+
+/** When the PIN shown now ends (pinExpiresAt, there when the PIN is); 0 without one. */
+function endOf(said: { pinExpiresAt?: string }): number {
+  const at = Date.parse(said.pinExpiresAt ?? '')
+  return Number.isFinite(at) ? at : 0
 }
 
 // Said in the app's words, when it is shown.

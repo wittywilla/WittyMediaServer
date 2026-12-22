@@ -145,6 +145,8 @@ fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
         blocked: titles(l.blocked, "/blocked")?,
         channels: l.channels.map(|c| core::Channels { library: c.library, tuner: c.tuner }),
         off,
+        // The core keeps the ones there are: they are changed with setModuleSwitches.
+        modules_off: std::collections::BTreeSet::new(),
         time: time.filter(|t| !t.is_empty()),
         kept_on_device: l.kept_on_device.unwrap_or(false),
     })
@@ -218,7 +220,35 @@ fn preferences(kept: &wms_core::Preferences) -> Result<Preferences, Problem> {
     serde_json::to_value(kept).and_then(serde_json::from_value).map_err(|e| Problem::internal(&e))
 }
 
+/// The switches the installed modules declare, as they are for one profile, and the ones that are off that no installed
+/// module declares.
+fn shown_switches(kept: core::ModuleSwitches, all: Vec<wms_modules::Switches>) -> ModuleSwitches {
+    let core::ModuleSwitches { off, seen } = kept;
+    let declared: std::collections::BTreeSet<&String> =
+        all.iter().flat_map(|m| m.switches.iter().map(|(id, _)| id)).collect();
+    let gone = off.iter().filter(|id| !declared.contains(id)).cloned().collect();
+    let one = |(id, label): (String, String)| ModuleSwitch {
+        off: off.contains(&id),
+        // One that is off was decided on, however that came to be.
+        new: !seen.contains(&id) && !off.contains(&id),
+        id,
+        label,
+    };
+    let group = |m: wms_modules::Switches| ModuleSwitchGroup {
+        module: m.module,
+        name: m.name,
+        enabled: m.enabled,
+        switches: m.switches.into_iter().map(one).collect(),
+    };
+    ModuleSwitches { modules: all.into_iter().map(group).collect(), gone }
+}
+
 impl App {
+    async fn module_switches(&self, kept: core::ModuleSwitches) -> Result<ModuleSwitches, Problem> {
+        let all = self.running_modules()?.parental_switches().await.map_err(modules::trouble)?;
+        Ok(shown_switches(kept, all))
+    }
+
     /// Whether the first account can be made without the setup code: at the server's own computer, and on the home
     /// network when the config file says so.
     pub(super) fn sets_up_freely(&self, caller: &Caller) -> bool {
@@ -380,6 +410,7 @@ impl AccountsApi for App {
                 address: l.address.map(|a| a.to_string()),
                 name: l.name,
                 tries: count(l.tries),
+                since: now.checked_sub(l.since).unwrap_or(now).to_string(),
                 until: now.checked_add(l.wait).unwrap_or(now).to_string(),
             })
             .collect();
@@ -490,6 +521,22 @@ impl AccountsApi for App {
         Ok(shown_limits(limits.map_err(problem)?).into())
     }
 
+    async fn get_module_switches(&self, caller: Caller, account_id: String) -> Outcome<ModuleSwitches> {
+        let kept = self.core.module_switches(caller.viewer()?, number(&account_id)?).await.map_err(problem)?;
+        Ok(self.module_switches(kept).await?.into())
+    }
+
+    async fn set_module_switches(
+        &self,
+        caller: Caller,
+        account_id: String,
+        body: ModuleSwitchesChange,
+    ) -> Outcome<ModuleSwitches> {
+        let change = body.switches.into_iter().map(|s| (s.id, s.off)).collect();
+        let kept = self.core.set_module_switches(caller.viewer()?, number(&account_id)?, change).await;
+        Ok(self.module_switches(kept.map_err(problem)?).await?.into())
+    }
+
     async fn get_screen_time(&self, caller: Caller, account_id: String) -> Outcome<ScreenTime> {
         let verdict = self.core.screen_time(caller.viewer()?, number(&account_id)?).await;
         Ok(screen_time(verdict.map_err(problem)?).into())
@@ -527,14 +574,20 @@ impl AccountsApi for App {
     async fn start_pairing(&self, caller: Caller, body: NewPairing) -> Outcome<Pairing> {
         let made = self.core.start_pairing(&body.device, &body.platform, caller.origin.address).await;
         let core::Pairing { id, code, secret, pin, expires_at } = made.map_err(problem)?;
-        Ok(Pairing { id, code, secret: secret.into(), pin, expires_at: when(expires_at) }.into())
+        let (pin, pin_expires_at) = shown_pin(pin);
+        Ok(Pairing { id, code, secret: secret.into(), pin, pin_expires_at, expires_at: when(expires_at) }.into())
     }
 
     async fn claim_pairing(&self, _: Caller, pairing_id: String, body: PairingClaim) -> Outcome<PairingState> {
         let claimed = self.core.claim_pairing(&pairing_id, body.secret.expose()).await.map_err(problem)?;
         let state = match claimed {
-            core::Claim::Waiting(pin) => PairingState { approved: false, pin, signed_in: None },
-            core::Claim::SignedIn(s) => PairingState { approved: true, pin: None, signed_in: Some(signed_in(*s)) },
+            core::Claim::Waiting(pin) => {
+                let (pin, pin_expires_at) = shown_pin(pin);
+                PairingState { approved: false, pin, pin_expires_at, signed_in: None }
+            }
+            core::Claim::SignedIn(s) => {
+                PairingState { approved: true, pin: None, pin_expires_at: None, signed_in: Some(signed_in(*s)) }
+            }
         };
         Ok(state.into())
     }
@@ -595,6 +648,11 @@ impl AccountsApi for App {
     }
 }
 
+/// The PIN a device shows, and when the next one follows.
+fn shown_pin(pin: Option<core::Pin>) -> (Option<String>, Option<String>) {
+    pin.map(|p| (p.shown, when(p.ends_at))).unzip()
+}
+
 /// 32 bytes in hex, as a field has them.
 fn key(text: &str, field: &str) -> Result<[u8; 32], Problem> {
     let wrong =
@@ -611,4 +669,28 @@ fn key(text: &str, field: &str) -> Result<[u8; 32], Problem> {
 
 fn in_hex(bytes: &[u8; 32]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_profile_shows_what_is_off_what_is_new_and_what_is_gone() {
+        let kept = core::ModuleSwitches {
+            off: ["tv.live".to_owned(), "gone.shop".to_owned()].into(),
+            seen: ["tv.live".to_owned(), "tv.guide".to_owned()].into(),
+        };
+        let switch = |id: &str| (id.to_owned(), format!("About {id}"));
+        let all = vec![wms_modules::Switches {
+            module: "tv".into(),
+            name: "TV".into(),
+            enabled: false,
+            switches: vec![switch("tv.live"), switch("tv.guide"), switch("tv.dvr")],
+        }];
+        let shown = shown_switches(kept, all);
+        assert_eq!(shown.gone, ["gone.shop"], "off, though nothing here declares it");
+        let states: Vec<_> = shown.modules[0].switches.iter().map(|s| (s.id.as_str(), s.off, s.new)).collect();
+        assert_eq!(states, [("tv.live", true, false), ("tv.guide", false, false), ("tv.dvr", false, true)]);
+    }
 }

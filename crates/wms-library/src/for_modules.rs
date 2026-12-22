@@ -258,6 +258,8 @@ pub struct Edit {
     pub year: Option<i64>,
     /// Fields to set; a null takes one away.
     pub fields: BTreeMap<String, Value>,
+    /// What it is, `movie` or `show`: it's looked up again as that. A kind fixed by hand stays.
+    pub kind: Option<String>,
 }
 
 /// What someone watched of a title.
@@ -516,6 +518,35 @@ fn put(tx: &Connection, library: i64, entries: &[Entry], now: i64) -> Result<Put
     Ok(done)
 }
 
+/// Makes a film a show or a show a film, forgetting what it was matched as. False when nothing changed: it is that
+/// already, or someone fixed what it is.
+fn rekind(tx: &Connection, id: i64, kind: &str, now: i64) -> Result<bool, Error> {
+    if !["movie", "show"].contains(&kind) {
+        return Err(Error::invalid("kind", "A title is made a movie or a show."));
+    }
+    let sql = "SELECT kind, locks, EXISTS (SELECT 1 FROM items c WHERE c.parent_id = i.id), parent_id IS NOT NULL
+               FROM items i WHERE id = ?1";
+    let row = |r: &Row<'_>| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, bool>(2)?, r.get(3)?));
+    let found: Option<(String, String, bool, bool)> = tx.prepare_cached(sql)?.query_row([id], row).optional()?;
+    let (was, locks, holds, inside) = found.ok_or(Error::NotFound)?;
+    if was == kind || json::<Vec<String>>(&locks).iter().any(|l| l == "kind") {
+        return Ok(false);
+    }
+    if holds || inside {
+        return Err(Error::invalid("kind", "A title that holds others, or is part of one, keeps its kind."));
+    }
+    tx.execute(
+        "UPDATE items SET kind = ?2, match_state = 'auto', updated_at = ?3 WHERE id = ?1",
+        params![id, kind, now],
+    )?;
+    let mut title = crate::describe::store::load(tx, id)?;
+    title.state.provider = None;
+    let country = crate::describe::store::default_country(tx);
+    crate::describe::store::save(tx, &mut title, &country)?;
+    search::index(tx, id)?;
+    Ok(true)
+}
+
 /// Changes an item, and answers its library.
 fn edit(tx: &Connection, id: i64, e: &Edit, now: i64) -> Result<i64, Error> {
     let sql = "SELECT title, sort_title, year, extra, locks, library_id FROM items WHERE id = ?1";
@@ -702,12 +733,23 @@ impl Library {
         Ok(done.ids)
     }
 
-    /// Changes an item's name, year and module fields. Scans keep what was set here.
-    pub async fn edit_for_module(&self, id: i64, change: Edit) -> Result<(), Error> {
+    /// Changes an item's name, year, module fields and kind. Scans keep what was set here. Gives the item's library
+    /// when its kind changed, so that it is looked up again.
+    pub async fn edit_for_module(&self, id: i64, change: Edit) -> Result<Option<i64>, Error> {
         let now = crate::now();
-        let library = self.db.write(move |tx| edit(tx, id, &change, now)).await?;
+        let (library, rekinded) = self
+            .db
+            .write(move |tx| {
+                let library = edit(tx, id, &change, now)?;
+                let rekinded = match &change.kind {
+                    Some(kind) => rekind(tx, id, kind, now)?,
+                    None => false,
+                };
+                Ok::<_, Error>((library, rekinded))
+            })
+            .await?;
         self.items_changed(library, &[id]).await;
-        Ok(())
+        Ok(rekinded.then_some(library))
     }
 
     /// Takes one item out of its library, with what it holds. Files stay.

@@ -367,6 +367,9 @@ fn video(spec: &Spec, hc: &HwChoice, start: f64, read: f64, enc_threads: u32, a:
         a.all(["-vf".to_string(), vf.join(",")]);
     }
     a.all(["-c:v", &enc.codec]);
+    if spec.inline_headers {
+        a.all(["-bsf:v", "dump_extra=freq=keyframe"]);
+    }
     if enc.codec == "libx264" && enc_threads > 0 {
         a.all(["-threads".to_string(), enc_threads.to_string()]); // before the expert options, which may set their own
     }

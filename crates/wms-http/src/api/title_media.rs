@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! A title's cast and crew, a photo or a frame at a width, and the untouched file to keep.
+//! A photo or a frame at a width, and the untouched file to keep.
 
 use std::path::{Path, PathBuf};
 
 use axum::response::{IntoResponse, Response};
 use http::{HeaderMap, HeaderValue, StatusCode, header};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
-use witty_client_api::types::{GetItemImageQuery, ItemCredit, ItemCredits};
+use witty_client_api::types::GetItemImageQuery;
 use wms_api::{Outcome, Problem, server::TitlemediaApi};
 use wms_core::Feature;
 use wms_library::{self as lib, ItemKind, PictureStore, StillOf};
@@ -46,24 +46,6 @@ fn photo_type(path: &Path) -> &'static str {
 }
 
 impl TitlemediaApi for App {
-    async fn get_item_credits(&self, caller: Caller, item_id: String) -> Outcome<ItemCredits> {
-        let found = self.library.credits(caller.viewer()?, number(&item_id)?).await.map_err(library_problem)?;
-        let text = |s: String| Some(s).filter(|s| !s.is_empty());
-        let items = found
-            .into_iter()
-            .map(|c| ItemCredit {
-                person_id: c.person.to_string(),
-                name: c.name,
-                role: c.role,
-                department: text(c.department),
-                job: text(c.job),
-                character: text(c.character),
-                has_photo: c.photo,
-            })
-            .collect();
-        Ok(ItemCredits { items }.into())
-    }
-
     async fn get_item_image(&self, caller: Caller, item_id: String, query: GetItemImageQuery) -> Outcome<Response> {
         let viewer = caller.viewer()?;
         let id = number(&item_id)?;

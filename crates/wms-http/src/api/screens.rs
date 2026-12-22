@@ -118,10 +118,7 @@ impl ScreensApi for App {
         let device = device(query.form_factor);
         let mut personal = body.personal;
         let extras = super::menu_extras::take(&mut personal)?;
-        self.screens
-            .arrange(viewer, MENU_PAGE, whose(query.r#for), device, personal)
-            .await
-            .map_err(screen_problem)?;
+        self.screens.arrange(viewer, MENU_PAGE, whose(query.r#for), device, personal).await.map_err(screen_problem)?;
         self.keep_menu_extras(viewer, whose(query.r#for), device, extras).await?;
         Ok(().into())
     }

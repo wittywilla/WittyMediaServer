@@ -1,22 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
 paths:
-  /items/{itemId}/credits:
-    get:
-      operationId: getItemCredits
-      tags: [titlemedia]
-      summary: The cast and crew of a title, cast first.
-      description: 404 for a title this account may not see.
-      x-witty-auth: user
-      parameters:
-        - { name: itemId, in: path, required: true, schema: { type: string } }
-      responses:
-        '200':
-          description: Who is in it and who made it.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ItemCredits' }
-        default: { $ref: '#/components/responses/Problem' }
   /items/{itemId}/image:
     get:
       operationId: getItemImage
@@ -58,21 +42,3 @@ paths:
           content:
             application/octet-stream: {}
         default: { $ref: '#/components/responses/Problem' }
-components:
-  schemas:
-    ItemCredits:
-      type: object
-      required: [items]
-      properties:
-        items: { type: array, items: { $ref: '#/components/schemas/ItemCredit' } }
-    ItemCredit:
-      type: object
-      required: [personId, name, role, hasPhoto]
-      properties:
-        personId: { type: string, description: What getPerson takes. }
-        name: { type: string }
-        role: { type: string, description: 'cast, guest or crew.' }
-        department: { type: string, description: Crew. }
-        job: { type: string, description: Crew. }
-        character: { type: string, description: Who they play. }
-        hasPhoto: { type: boolean, description: 'getPicture takes person-{personId} when so.' }

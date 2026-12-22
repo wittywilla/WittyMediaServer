@@ -38,3 +38,6 @@ export function kbpsOf(text: string, max: number): number | undefined {
   const kbps = Math.round(Number(typed) * 1000)
   return kbps <= max ? kbps : undefined
 }
+
+/** A pairing PIN as typed: the six digits the other device shows. Spaces are left out. */
+export const pinOf = (typed: string): string | null => { const p = typed.replace(/\s/g, ''); return /^\d{6}$/.test(p) ? p : null }

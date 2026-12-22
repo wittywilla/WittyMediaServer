@@ -36,9 +36,7 @@ async fn a_page_is_sent_as_patches_from_the_render_the_app_has() {
     let device = json!({"platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100,
         "locale": "en-GB"})
     .to_string();
-    let ask = async |path: String| {
-        server.raw("POST", &path, Some(token), Some(("application/json", &device))).await
-    };
+    let ask = async |path: String| server.raw("POST", &path, Some(token), Some(("application/json", &device))).await;
     let (status, headers, _) = ask("/api/v2/screens/welcome".into()).await;
     assert_eq!(status, StatusCode::OK);
     let tag = headers["etag"].to_str().unwrap().to_owned();

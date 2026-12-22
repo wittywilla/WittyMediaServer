@@ -396,7 +396,7 @@ fn summarize(c: &Connection, viewer: &Viewer, found: &mut Collection) -> Result<
 
 /// A collection the viewer may see: their own, a shared one, or any for an administrator. A collection their limits
 /// hide isn't there for them.
-fn visible(c: &Connection, viewer: &Viewer, id: i64) -> Result<Collection, Error> {
+pub(crate) fn visible(c: &Connection, viewer: &Viewer, id: i64) -> Result<Collection, Error> {
     let sql = format!("SELECT {COLLECTION} FROM {COLLECTION_FROM} WHERE c.id = ?1");
     let found = c.prepare_cached(&sql)?.query_row([id], collection).optional()?.ok_or(Error::NotFound)?;
     let mine = found.owner_id == viewer.account.id;
@@ -797,7 +797,13 @@ pub(crate) fn all(c: &Connection, viewer: &Viewer, id: i64) -> Result<Vec<Item>,
 }
 
 /// A page of what a collection holds.
-fn page(c: &Connection, viewer: &Viewer, found: &Collection, limit: i64, offset: i64) -> Result<Vec<Item>, Error> {
+pub(crate) fn page(
+    c: &Connection,
+    viewer: &Viewer,
+    found: &Collection,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<Item>, Error> {
     match (&found.kind, &found.rule) {
         (CollectionKind::Smart, Some(rule)) => {
             // A smart playlist's own limit is part of the rule.

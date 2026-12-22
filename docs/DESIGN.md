@@ -21,7 +21,6 @@ administrator.
 - [Keeping it fast](#keeping-it-fast)
 - [Keeping to it](#keeping-to-it)
 - [Adding a page](#adding-a-page)
-- [Adding a step to first-time setup](#adding-a-step-to-first-time-setup)
 
 ## Principles
 
@@ -229,20 +228,16 @@ Every interactive part has these states, which come free:
 | `ask()` | "are you sure?" | Replaces `confirm()`, which a remote can't always answer. `await ask({ title, body, confirm: 'Remove', danger: true })` |
 | `Menu` | a short list of actions from a button | Arrows, Home, End, typing a letter, Enter, Escape or Back. Opens upward if it must |
 | `toast()` | a short note that something happened | `tone`: `ok`, `warn`, `danger`. `action` adds one button. Pauses under the pointer or focus |
-| `Card` | a surface holding related things | |
-| `PosterCard` | a title with artwork | `shape`: `wide`, `square`. The `ItemCard` and `ShowCard` the libraries use render the same classes |
-| `Shelf`, `CardRow` | a titled row of cards | The arrows are the mouse's extra way along; a remote moves card by card |
-| `Skeleton`, `SkeletonGrid`, `PageSkeleton`, `Spinner` | loading | They wait a moment, so a fast load shows nothing. `PageSkeleton` is a whole page's shapes on a phone (`home`, `library`, `item`, `search`), and a spinner on a wider screen; `shapeFor(path)` picks one for an address |
-| `RowSheet`, `Rows`, `SheetRow` | a phone's "⋯": a page's other actions, as a sheet of rows | Choosing a row closes it. Any `Button` or `LinkButton` put in `Rows` becomes a row, so a page can hand it the buttons it shows in a row on a wide screen |
+| `Shelf` | a titled row of cards | The arrows are the mouse's extra way along; a remote moves card by card |
+| `Spinner` | loading | |
 | `EmptyState` | nothing here | Says why, and what to do |
-| `LoadError` | it couldn't load | With a retry |
 | `Notice` | something to know, in the page | `tone` as for toasts |
-| `Progress`, `ProgressRing` | how far along | `label` required. No `value` means "working on it" |
+| `Progress` | how far along | `label` required. No `value` means "working on it" |
 | `DataTable` | sortable rows | Real table semantics, `aria-sort`, stacks into labelled rows on phones |
 
 Also: `.pill` (rating and small labels), `.meta` (a line of facts, dots between them automatically),
 `.badge` on artwork, `Placeholder` (art for something with no picture; on a phone, the title's own
-colour by the avatar rule in `ui/avatarColor.ts`, with the title in white over its lower third), `BackLink`, `ScanButton`, and
+colour by the avatar rule in `ui/avatarColor.ts`, with the title in white over its lower third), and
 in Settings `PageHead`, `Section`, `Row` and `SaveBar`.
 
 ## Patterns
@@ -268,9 +263,8 @@ One rule for every page, here and in the apps (WittyMediaClient's docs/APP-DESIG
 - **Every Settings page has the menu** (#763): beside it on a computer, a laptop and a tablet (wider than 760px), and on
   a phone the page alone with Back to the menu. A row whose page has an address elsewhere (Sign in a TV, Connect a
   device, Your year, Collections, a module's own page) opens inside Settings at `/settings/open/<its address>`
-  (`pages/settings/open.ts`), with Settings' head in place of its own. A module's section that opens a screen of its
+  with Settings' head in place of its own. A module's section that opens a screen of its
   own over the whole window (WittyPlay's console) is a Settings page saying so, with a button that opens it.
-  `npm run test:layout` fails a page that doesn't.
 - **A page inside the app reads from one edge too** (Help, Collections, a library, Games…): a spec page's head is
   centred only on a standalone page (`StandaloneCard`) or a page that is one centred card; otherwise it starts where its
   sections start.
@@ -290,12 +284,10 @@ One rule for every page, here and in the apps (WittyMediaClient's docs/APP-DESIG
 
 A page with no app around it: signing in, Who's watching, signing in with a phone, the two-step code, can't
 reach the server, choosing a server in the apps, Away from home when signed out, the last-resort error page, and the
-pages the apps' local connector answers a browser with. Every one is drawn the same way, with
-`components/StandaloneCard.tsx` (and `pkg/wittyconnect/page.go` for the connector, which has no web client):
+pages the apps' local connector answers a browser with. Every one is drawn the same way:
 
 1. **One card, centred both ways**, in the setup wizard's look (design tokens only, so it follows the theme).
-2. **The server's logo and name at the top**, small: the name its owner gave it in setup (`brandName` from
-   `GET /api/status`). A page that knows no server yet shows the app's own.
+2. **The server's logo and name at the top**, small: the name its owner gave it in setup. A page that knows no server yet shows the app's own.
 3. **No scrolling** at 1280×720, 1366×768, 1440×900 and 1920×1080 at 100% zoom, at phone sizes (360×640,
    390×844) where it can, and in TV mode. Use the wide card (`wide`) for two columns (a QR code beside its code
    and PIN, a row of profiles), and let short screens take the card's tighter spacing. Scrolling is only a
@@ -305,9 +297,7 @@ pages the apps' local connector answers a browser with. Every one is drawn the s
    buttons inside the card (`.sa-text-btn`), never a bar of their own.
 
 On an address only this device can use (127.0.0.1, localhost), leave out a QR code a phone would scan: lead with
-the code. `npm run test:standalone` (in CI) loads each page at those sizes and checks the card is there and
-centred, the logo and name show, and nothing scrolls at 720 pixels tall or more. A new standalone page goes in
-its list (`scripts/test-standalone.mjs`, `PAGES`).
+the code.
 
 ### Navigation
 
@@ -323,19 +313,10 @@ its list (`scripts/test-standalone.mjs`, `PAGES`).
   it (80% at the top, 70% behind the names, gone 32 below), not a halo round the words; once the page
   is scrolled under it, it gains the page's colour at 85% with a blur and a hairline. Below Home, a library or a
   tab's first page (an item, a show, an album, a settings page…) a round Back takes the row's place.
-  You opens the You page (`/you`, `pages/YouPage.tsx`): the person and Switch profile, then grouped
-  lists of everything about them, this device and, for an administrator, the server, each row
-  leading to the page for it, then this server and Sign out. It's a phone's only: a wider screen has
-  the account menu, and `/you` there goes to Profiles. A page's other actions go behind one "⋯"
-  (`RowSheet`): an item's beside Play and Save, a library's beside Filters. Loading shapes
-  (`PageSkeleton`) and placeholder art with the title on it are a phone's too. All of this is the
-  same phone design as the WittyMediaClient apps (their `docs/APP-DESIGN.md`, One mobile design
-  with the website, and You and settings); wider screens are as they were.
 - **Inside the app**: WittyMediaClient draws its own strip, Back, activity button and floating bar
   round the server's pages, and sets `<html data-app="wittymediaclient">` before a page loads. At
   phone width the website's own top bar and floating bar then step aside, so there's one of each;
   the room at the foot (`--tabbar-space`) stays for the app's bar.
-- **Activity**: `components/ActivitySlot.tsx`, left of the account menu, holds the activity button.
 
 ### Dialogs and sheets
 
@@ -505,7 +486,7 @@ chosen tab), and `data-keep-focus` on a bar keeps the focus on it when one of it
 - **Long lists use `content-visibility`**: `.grid` and `.album-grid` already do.
 - **Lazy images**: `loading="lazy"` on everything in a list.
 - **Lazy pages**: routes load when they're opened.
-- **Lists that can run to thousands are windowed**: `pages/games/VirtualGames.tsx` draws only the rows near the screen and asks for only the pages of results those rows need. The page itself still scrolls.
+- **Lists that can run to thousands are windowed.**
 - **No React state for scrolling or dragging.**
 - **No polling where an event will do.**
 - **No new UI libraries.** Every icon is a path in `icons.tsx`.
@@ -520,7 +501,6 @@ CI runs these, and fails on a problem. Run them from the repository root.
 | `python scripts/design-check.py` | raw colours, one-off font sizes and radii, z-index numbers, `transition: all`, blur, unnamed icon buttons, unlabelled fields, images without `alt`, click handlers on a `div`, `confirm()` |
 | `python scripts/theme-contrast.py` | every built-in theme against [Accessibility](#accessibility) |
 | `python scripts/design-tokens.py --check` | the data files match the CSS |
-| `node --experimental-strip-types --test web/src/ui/*.test.mjs web/src/shell/*.test.mjs web/src/pages/setup/*.test.mjs` | the navigation rule, the menu's arithmetic, the theme maker's colours, and which steps first-time setup shows |
 
 Older code that hasn't been moved over yet is listed file by file in
 `scripts/design-check-baseline.json`. Counts may go down, never up, and a file that isn't listed must be
@@ -549,47 +529,16 @@ than colours of their own.
 ## Adding a page
 
 1. **Start from the page's job.** What is the one main action? That gets the `primary` button.
-2. **Use the frame.** Routes in `App.tsx` already get the side menu, top bar and gutter.
-3. **Title it** with `.toolbar` and an `h1` (settings pages: `PageHead`; a library's page: `LibraryHeader`, which every library page has). Exactly one `h1`.
-4. **Build from [shared parts](#components).** A grid of things:
-
-   ```tsx
-   export default function GamesPage() {
-     const [games, setGames] = useState<Game[] | null>(null)
-     useEffect(() => { api.get<Game[]>('/games').then(setGames).catch(() => setGames([])) }, [])
-     return (
-       <>
-         <div className="toolbar"><h1>Games</h1><span className="count">{games?.length ?? ''}</span></div>
-         {!games ? <SkeletonGrid />
-           : games.length === 0 ? <EmptyState icon={<IconGame />} title="No games yet" text="Add a folder of games in Settings." />
-           : <div className="grid">{games.map((g) => <PosterCard key={g.id} to={`/game/${g.id}`} title={g.title} art={g.poster} />)}</div>}
-       </>
-     )
-   }
-   ```
-
+2. **Use the frame.** Routes already get the side menu, top bar and gutter.
+3. **Title it** with `.toolbar` and an `h1` (settings pages: `PageHead`). Exactly one `h1`.
+4. **Build from [shared parts](#components).**
 5. **Add CSS only for what's really new**, in a file of its own imported by the page, using tokens
    only. Name classes with a short prefix (`gm-row`).
 6. **Do the three page states** (loading, empty, error).
 7. **Name things**: icon buttons, fields, images.
-8. **Keep logic out of components.** Fetching and shaping data goes in `api.ts` or the server, so the
+8. **Keep logic out of components.** Fetching and shaping data goes in the server, so the
    native apps get the same behaviour.
 9. **Check it** at 390, 820, 1440 and 1920 wide, with the keyboard alone, and in a dark and a light theme.
-   `npm run test:keys` in `web` walks every page with Tab and with the arrows on a test server, and
-   names any control with no name, focus that doesn't show or can't get somewhere, and pages with no
-   heading. `WMS_PAGES=/your/page` walks just yours. Its first lines say what it needs.
-
-## Adding a step to first-time setup
-
-A step belongs to whatever needs it. `web/src/pages/setup/plan.ts` lists them, and each is a file beside it.
-
-1. **Add a line to `STEPS`:** its `id`, its `label`, what it `needs` (`'server'`, or the modules any one of which is enough), `later` (where in Settings the same choice is: a test checks that page exists and is called that), and `when` if it depends on anything else. A module's step is skipped when the module isn't there, so nothing else has to check.
-2. **Write the step** from the parts in `setup/parts.tsx`: `StepHead`, `LaterNote`, `StepActions`, `ChoiceCards`, `TickRow`. These already work with a remote, a keyboard, touch and a screen reader. A checkbox for what's saved with the step, a switch for what takes effect at once.
-3. **Read what's saved when it opens, and save when the choice is made.** Someone can come back to any step. Nothing goes online until they've agreed, and leaving something off is always the easy button.
-4. **Add it to `SetupWizard.tsx`**, and to `describeOutcome` if the last page should say what was chosen.
-5. **Run** `npm run test:setup` in `web`, which walks the whole of it with arrows and OK alone. Its first lines say what it needs.
-
-In `ChoiceCards`, the arrows move and OK chooses. They don't choose as they go, as a remote has to pass through the cards to reach what's below them.
 
 ---
 

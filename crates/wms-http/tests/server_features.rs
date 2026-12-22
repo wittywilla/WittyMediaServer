@@ -23,7 +23,8 @@ async fn the_features_follow_what_is_installed_and_switched_on() {
     // No module is installed.
     assert!(!has(&now, "liveTv") && !has(&now, "games") && !has(&now, "recordings"), "{now:?}");
 
-    let off = SettingsChange { share_links: Some(false), ..Default::default() };
+    let values = [("shareLinks".to_owned(), false.into())].into_iter().collect();
+    let off = SettingsChange { values: Some(values), ..Default::default() };
     owner.change_settings(&off).await.unwrap();
     assert!(!has(&anyone.get_server().await.unwrap().features, "sharing"));
 }

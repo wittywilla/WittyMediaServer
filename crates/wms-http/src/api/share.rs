@@ -32,7 +32,7 @@ const HLS_TYPE: &str = "application/vnd.apple.mpegurl";
 const UNPLAYABLE: &str = "This video can't be played from a share link.";
 
 /// An error from the share rules, as the contract says it.
-fn share_problem(error: wms_share::Error) -> Problem {
+pub(super) fn share_problem(error: wms_share::Error) -> Problem {
     match error {
         wms_share::Error::NotFound => Problem::not_found(),
         wms_share::Error::Core(error) => problem(error),
@@ -54,7 +54,7 @@ fn kind_of(kind: Kind) -> ShareKind {
     }
 }
 
-fn share(link: Link) -> Share {
+pub(super) fn share(link: Link) -> Share {
     Share {
         id: link.id.to_string(),
         kind: kind_of(link.kind),
@@ -80,7 +80,7 @@ fn file(path: PathBuf, size: u64, range: Option<&str>, content_type: &'static st
 }
 
 impl App {
-    fn share_links(&self) -> Result<&Shares, Problem> {
+    pub(super) fn share_links(&self) -> Result<&Shares, Problem> {
         self.shares.as_ref().ok_or_else(|| unavailable("Share links aren't available on this server"))
     }
 

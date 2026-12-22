@@ -13,7 +13,11 @@ use crate::{App, Caller};
 
 impl App {
     /// The songs, each with the video it is tied to when this person may see that video.
-    pub(super) async fn with_videos(&self, viewer: &Viewer, mut songs: Vec<MusicSong>) -> Result<Vec<MusicSong>, Problem> {
+    pub(super) async fn with_videos(
+        &self,
+        viewer: &Viewer,
+        mut songs: Vec<MusicSong>,
+    ) -> Result<Vec<MusicSong>, Problem> {
         let ids = songs.iter().filter_map(|s| s.id.parse().ok()).collect();
         let videos = self.library.videos_of(viewer, ids).await.map_err(library_problem)?;
         for song in &mut songs {

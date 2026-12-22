@@ -8,6 +8,8 @@
 //! is the same "nothing there" as a link that never was.
 
 mod clean;
+mod of_title;
+mod original;
 mod public;
 
 use std::path::PathBuf;

@@ -116,10 +116,9 @@ impl App {
         let own = self.core.arrangement(viewer, PAGE, whose, form_factor).await.map_err(problem)?;
         answer.extend(object(own).unwrap_or_default());
         if whose == ArrangedFor::Me {
-            let own = wms_core::may_arrange(viewer)
-                && self.core.settings().await.map_err(problem)?.page_personalisation;
-            let in_force =
-                self.core.arrangement_in_use(viewer, PAGE, form_factor, own).await.map_err(problem)?;
+            let own =
+                wms_core::may_arrange(viewer) && self.core.settings().await.map_err(problem)?.page_personalisation;
+            let in_force = self.core.arrangement_in_use(viewer, PAGE, form_factor, own).await.map_err(problem)?;
             if let Some(in_force) = object(in_force) {
                 answer.insert(IN_FORCE.into(), in_force.into());
             }
@@ -137,8 +136,10 @@ mod tests {
 
     #[test]
     fn the_apps_own_fields_are_taken_out_and_checked() {
-        let mut personal =
-            json!({"grouped": true, "menuStyle": "both", "sideFolded": true, "inForce": {}}).as_object().unwrap().clone();
+        let mut personal = json!({"grouped": true, "menuStyle": "both", "sideFolded": true, "inForce": {}})
+            .as_object()
+            .unwrap()
+            .clone();
         take(&mut personal).unwrap();
         assert_eq!(serde_json::Value::from(personal), json!({"grouped": true}));
         for bad in [json!({"menuStyle": "under"}), json!({"entryGroups": {"a": ""}}), json!({"sideFolded": "yes"})] {

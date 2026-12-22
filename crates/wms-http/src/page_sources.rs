@@ -49,6 +49,9 @@ pub(crate) struct ServerSources {
     pub(crate) canvases: Arc<crate::api::Canvases>,
     pub(crate) updater: Arc<OnceLock<wms_update::Updater>>,
     pub(crate) started: Instant,
+    /// The modules, once there are any, and who watches their streams.
+    pub(crate) modules: Arc<OnceLock<wms_modules::Modules>>,
+    pub(crate) module_watching: Arc<crate::module_watching::ModuleWatching>,
 }
 
 type Rows = Result<(Vec<ws::Item>, bool), ws::SourceError>;
@@ -379,7 +382,10 @@ impl ServerSources {
         Ok((
             vec![
                 fact("libraries", "Libraries", libraries.to_string()),
-                fact("playing", "Playing now", self.playbacks.playing().to_string()),
+                fact("playing", "Playing now", {
+                    let modules = self.modules.get().map_or(0, |m| self.module_watching.count(m));
+                    (self.playbacks.playing() + modules).to_string()
+                }),
                 fact("uptime", "Up for", up),
             ],
             false,

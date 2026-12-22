@@ -598,7 +598,7 @@ mod tests {
         };
         let kinds = |k: &[&str]| k.iter().map(|k| (*k).to_owned()).collect::<BTreeSet<_>>();
         assert_eq!(opened(all(), &kinds(&["discs"]), &BTreeSet::new(), &own), [discs.clone()]);
-        assert_eq!(opened(all(), &kinds(&[]), &BTreeSet::from([3]), &own), [mine]);
+        assert_eq!(opened(all(), &kinds(&[]), &BTreeSet::from([3]), &own), [mine.clone()]);
         assert!(opened(all(), &kinds(&[]), &BTreeSet::new(), &own).is_empty(), "no kind is none, not all");
         #[cfg(unix)]
         {

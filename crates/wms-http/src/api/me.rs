@@ -275,9 +275,12 @@ impl MeApi for App {
 fn stream_cap(home: wms_play::plan::Limits, away: wms_play::plan::Limits) -> Option<MyStreamCap> {
     let number = |n: u32| (n > 0).then(|| i64::from(n));
     let tighter = (away.max_height, away.max_kbps) != (home.max_height, home.max_kbps);
-    let away = tighter
-        .then(|| MyAwayCap { max_height: number(away.max_height), max_bitrate_kbps: number(away.max_kbps) });
+    let away =
+        tighter.then(|| MyAwayCap { max_height: number(away.max_height), max_bitrate_kbps: number(away.max_kbps) });
     let (max_height, max_bitrate_kbps) = (number(home.max_height), number(home.max_kbps));
-    (max_height.is_some() || max_bitrate_kbps.is_some() || away.is_some())
-        .then_some(MyStreamCap { max_height, max_bitrate_kbps, away })
+    (max_height.is_some() || max_bitrate_kbps.is_some() || away.is_some()).then_some(MyStreamCap {
+        max_height,
+        max_bitrate_kbps,
+        away,
+    })
 }

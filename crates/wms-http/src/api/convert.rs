@@ -40,6 +40,16 @@ impl Drop for Taken {
     }
 }
 
+/// The libraries a request names. One that isn't an id is wrong, and never the same as naming none.
+fn library_ids(asked: &[String]) -> Result<Vec<i64>, Problem> {
+    asked
+        .iter()
+        .map(|id| {
+            id.parse().map_err(|_| Problem::from(witty_client_api::Invalid::new("/libraries", "isn't a library's id")))
+        })
+        .collect()
+}
+
 impl App {
     /// The libraries a request names, or every one of films, shows, videos or music; ones that don't exist are left out.
     async fn convert_libraries(&self, asked: Option<Vec<i64>>) -> Result<Vec<i64>, Problem> {
@@ -156,7 +166,7 @@ impl App {
                 "Turn on saving metadata beside the media first: spreading writes there",
             ));
         }
-        let ids = self.convert_libraries(body.libraries).await?;
+        let ids = self.convert_libraries(body.libraries.map(|l| library_ids(&l)).transpose()?).await?;
         let sources = self.scan.sources().await.map_err(problem)?;
         let wanted: &[&'static str] = match format.as_deref() {
             Some("wittyinfo") => &["wittyinfo"],
@@ -232,7 +242,11 @@ impl App {
                 tracing::warn!(task = id, %error, "a conversion's report couldn't be kept");
             }
         });
-        Ok(api::ConvertStarted { task: id.to_string(), libraries: ids, format: format.unwrap_or_default() })
+        Ok(api::ConvertStarted {
+            task: id.to_string(),
+            libraries: ids.iter().map(i64::to_string).collect(),
+            format: format.unwrap_or_default(),
+        })
     }
 }
 

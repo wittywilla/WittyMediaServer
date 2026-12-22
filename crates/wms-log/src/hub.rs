@@ -24,6 +24,7 @@ use tracing_subscriber::{Layer, layer::Context, registry::LookupSpan};
 
 use crate::{
     level::{DEFAULT_CATEGORY, Level, default_levels, is_category},
+    limits::Limits,
     record::Record,
     redact::{HIDDEN, redact, secret_key},
     writer::{Health, Writer, day_of},
@@ -211,6 +212,10 @@ impl Shared {
         if !(written || flight && self.flight_room()) {
             return;
         }
+        // Only now, so a line nobody keeps costs nothing. One that names a request itself keeps that.
+        if rec.request.is_none() {
+            rec.request = crate::request::current().map(|id| id.as_str().to_owned());
+        }
         rec.msg = redact(&rec.msg);
         if flight {
             self.flight.lock().unwrap_or_else(PoisonError::into_inner).push(rec.clone());
@@ -313,6 +318,7 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for HubLayer {
         // An app report with no session or module still writes the field, empty.
         let session = take("session").filter(|v| !v.is_empty());
         let module = take("module").filter(|v| !v.is_empty());
+        let request = take("request").filter(|v| !v.is_empty());
         let rec = Record {
             time: Timestamp::now(),
             level,
@@ -321,6 +327,7 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for HubLayer {
             attrs: c.attrs,
             session,
             module,
+            request,
             audit: c.audit,
             seq: 0,
         };
@@ -571,6 +578,18 @@ impl Logger {
     /// The folder log files go in now.
     pub fn dir(&self) -> Option<std::path::PathBuf> {
         self.shared.writer.as_ref().map(|w| w.health.lock().unwrap_or_else(PoisonError::into_inner).dir.clone())
+    }
+
+    /// Changes how much of the log is kept, live. What is beyond it is deleted at once. Until this is called nothing is.
+    pub fn set_limits(&self, limits: Limits) {
+        if let Some(w) = &self.shared.writer {
+            w.set_limits(limits);
+        }
+    }
+
+    /// How much of the log is kept.
+    pub fn limits(&self) -> Limits {
+        self.health().limits
     }
 
     /// How to ask for the room on a drive. With it, a nearly full one gets only warnings and errors.

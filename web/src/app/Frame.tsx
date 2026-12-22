@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
+import { useLayoutShortcut } from './appearance/shortcut'
 import { AudioKeeper } from './audio/AudioKeeper'
 import { RestoreMusic } from './music/RestoreMusic'
 import { useAppliedTheme } from './appearance/apply'
@@ -19,7 +20,7 @@ import { ScreenRoute } from './screens/ScreenRoute'
 import { useHeadingFocus } from './ui/a11y'
 import { PlayerHost } from './player/PlayerHost'
 import { RemoteProvider } from './remote/RemoteProvider'
-import { NotFound, Spinner } from './ui/parts'
+import { Spinner } from './ui/parts'
 import { why } from './words'
 import { useTvMode } from '../tvmode/mode'
 
@@ -43,7 +44,10 @@ const ListenRoute = lazy(() => import('./read/ListenRoute').then((m) => ({ defau
 const PhotoRoute = lazy(() => import('./read/PhotoRoute').then((m) => ({ default: m.PhotoRoute })))
 const DesignPage = lazy(() => import('./appearance/DesignPage').then((m) => ({ default: m.DesignPage })))
 const ModulePageRoute = lazy(() => import('./modules/ModulePageRoute').then((m) => ({ default: m.ModulePageRoute })))
-const LiveTvAddress = lazy(() => import('./livetv/LiveTvAddress').then((m) => ({ default: m.LiveTvAddress })))
+// An address the server's table doesn't have: a module's own, or nobody's.
+const ModuleAddress = lazy(() => import('./modules/ModuleAddress').then((m) => ({ default: m.ModuleAddress })))
+const CanvasStudioPage = lazy(() => import('./canvas/CanvasStudio').then((m) => ({ default: m.CanvasStudioPage })))
+const MusicVideosPage = lazy(() => import('./music/MusicVideos').then((m) => ({ default: m.MusicVideosPage })))
 const PartyPage = lazy(() => import('./together/PartyPage').then((m) => ({ default: m.PartyPage })))
 const BrandPage = lazy(() => import('./edit/BrandPage').then((m) => ({ default: m.BrandPage })))
 // The server's menu around every page; loaded after the app's first paint, so the renderer and the frame stay out of it.
@@ -93,6 +97,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
   const tv = useTvMode()
   // The theme this person or the owner chose, on every page.
   useAppliedTheme()
+  useLayoutShortcut()
   const dialogs = useSyncExternalStore(onDialogs, openDialogs, openDialogs)
   // A page change moves focus to the new page's heading, as a full page load would start there.
   useHeadingFocus(here, arrived)
@@ -110,7 +115,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
         <PlayerHost>
           <RestoreMusic key={me.id} />
           <AudioKeeper key={me.id} />
-          {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><LegalBanner />{here !== '/settings/updates' && <UpdateBanner />}</Suspense>}
+          {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><LegalBanner />{here !== '/settings/updates' && here !== '/settings/about' && <UpdateBanner />}</Suspense>}
           <Suspense fallback={<Spinner />}>
             <Routes>
               <Route path="settings/*" element={<Settings />} />
@@ -127,8 +132,9 @@ export default function Frame({ arrived }: { arrived: boolean }) {
               <Route path="play/:item" element={<PlayRoute />} />
               <Route path="stream/:url" element={<StreamRoute />} />
               <Route path="m/:module/:page" element={<ModulePageRoute />} />
-              <Route path="tv/guide" element={<LiveTvAddress />} />
-              <Route path="tv/recordings" element={<LiveTvAddress />} />
+              <Route path="review" element={<Navigate to="/settings/year" replace />} />
+              <Route path="canvas/:item" element={<CanvasStudioPage />} />
+              <Route path="music/videos" element={<MusicVideosPage />} />
               <Route path="party" element={<PartyPage />} />
               <Route path="party/:code" element={<PartyPage />} />
               <Route path="design" element={<DesignPage />} />
@@ -138,7 +144,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
               <Route path="brand/:kind/:name" element={<BrandPage />} />
               <Route path="share/:items" element={<ShareRoute />} />
               <Route path="views/:module/:view" element={<ViewRoute />} />
-              <Route path="*" element={<ScreenRoute fallback={<NotFound />} />} />
+              <Route path="*" element={<ScreenRoute fallback={<ModuleAddress />} />} />
             </Routes>
           </Suspense>
           {(me.role === 'kids' || me.role === 'guest') && <Suspense fallback={null}><ScreenTime key={me.id} /></Suspense>}

@@ -8,6 +8,7 @@ use wms_db::rusqlite::{Connection, OptionalExtension, params};
 use crate::{
     Core, EpisodeLayout, Error, Turn, clean_name,
     events::Change,
+    happened::Happened,
     name::{self, MAX_NAME, Mark, Part, Span},
     play_settings::{PlaybackSettings, PlaybackSettingsChange},
     prefs::{self, AwayLimits},
@@ -804,6 +805,7 @@ impl Core {
         }
         self.inner.pairing_pin.store(settings.pairing_pin, Ordering::Relaxed);
         self.tell(Change::Server);
+        self.happened(Happened::LowPower(settings.playback.low_power));
         Ok(settings)
     }
 }

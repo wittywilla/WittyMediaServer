@@ -19,7 +19,7 @@ Account, Household, Yours, Modules, On this device, Server, Maintenance, Help an
 | `part` | an app's own editor in the TV table (Edit layout, Name and logo) |
 | `when` | conditions that must all hold; a condition a client doesn't know keeps the row out |
 | `value` | what the row shows on its right: the name, two-step on or off, how many devices, the theme, the version… |
-| `summary` | what a TV shows on a row it can't change (`GET /api/sdui/tv-summary/{id}`); else the page's in the TV table |
+| `summary` | what a TV shows on a row it can't change; else the page's in the TV table |
 
 A client shows a row when every condition holds and it can open the row. The web shows the rows that have a page; the
 desktop app adds its own (Servers on this device, Away from home, This app's log) through its bridge; the phone and TV apps
@@ -41,14 +41,6 @@ or `part`. A `desktopOnly` row stays in its place, shows what is set (its summar
 and opens the panel that says where to change it: on a TV device the setting's own address in words and as a QR code,
 with what is set now; on a computer in TV mode, Leave TV mode. A `view` row opens its page with the values shown and
 nothing to change.
-
-## Adding a setting
-
-Add the row to `settingsmenu.json` in its group, with its words in the apps' `strings.en.json`, then copy the file to
-the apps (`node shared/scripts/sync-settings-menu.mjs` in WittyMediaClient). If a TV shouldn't change it, give its page
-a level in `tvlevels.json`, and a summary in `internal/server/api_tv_levels.go` if a line of what is set helps.
-`go test ./pkg/sdui` checks the file; `web/src/pages/settings/menu/model.test.mjs`, the apps' `SettingsMenuTest` and
-`SettingsMenuTests`, and `npm run test:settings-menu` (against a running server) check the clients.
 
 ---
 

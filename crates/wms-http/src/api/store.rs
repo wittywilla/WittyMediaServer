@@ -193,7 +193,10 @@ impl StoreApi for App {
     }
 
     async fn roll_back_module(&self, caller: Caller, module_id: String) -> Outcome<Module> {
-        Ok(self.related_one(module(self.running_modules()?.go_back(&module_id, &actor(&caller)?).await.map_err(trouble)?)).await?.into())
+        Ok(self
+            .related_one(module(self.running_modules()?.go_back(&module_id, &actor(&caller)?).await.map_err(trouble)?))
+            .await?
+            .into())
     }
 
     async fn agree_to_update(&self, caller: Caller, module_id: String, body: UpdateAgreement) -> Outcome<Module> {
@@ -208,7 +211,12 @@ impl StoreApi for App {
 
     async fn take_back_acceptance(&self, caller: Caller, module_id: String) -> Outcome<Module> {
         caller.viewer()?.confirmed().map_err(problem)?;
-        Ok(self.related_one(module(self.running_modules()?.take_back(&module_id, &actor(&caller)?).await.map_err(trouble)?)).await?.into())
+        Ok(self
+            .related_one(module(
+                self.running_modules()?.take_back(&module_id, &actor(&caller)?).await.map_err(trouble)?,
+            ))
+            .await?
+            .into())
     }
 
     async fn report_module_page(&self, caller: Caller, module_id: String, body: PageFailure) -> Outcome<()> {

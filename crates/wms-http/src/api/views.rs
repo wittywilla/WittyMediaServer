@@ -268,7 +268,9 @@ impl App {
     ) -> Result<Response, Problem> {
         let modules = self.running_modules()?;
         let pass = modules.view_pass(module, ticket).map_err(said)?;
-        let (Use::Socket(made) | Use::Media(made) | Use::Image(made)) = &pass.what else { return Err(Problem::forbidden()) };
+        let (Use::Socket(made) | Use::Media(made) | Use::Image(made)) = &pass.what else {
+            return Err(Problem::forbidden());
+        };
         if made != target {
             return Err(Problem::forbidden());
         }
@@ -297,14 +299,20 @@ impl App {
             Ok(upgrade) => upgrade,
             Err(why) => return Ok(why.into_response()),
         };
-        let opened = modules.open_socket(module, acting(&viewer), came, &pass, ticket).await.map_err(said)?;
+        let then = acting(&viewer);
+        let opened = modules.open_socket(module, then.clone(), came, &pass, ticket).await.map_err(said)?;
         let (core, session) = (self.core.clone(), pass.session);
         let upgrade = witty_hostkit::socket::hold(upgrade, &witty_hostkit::socket::Limits::default());
         Ok(upgrade.on_upgrade(move |socket| async move {
-            // It ends with the sign-in it was opened in, and with the server.
+            // It ends with the sign-in it was opened in, and with the server. It ends too once the person's limits or
+            // role aren't what the module was told when it opened: the view opens another, which is told the new ones.
+            let changed = |v: &Viewer| {
+                let now = acting(v);
+                now != modules::Person { name: now.name.clone(), ..then.clone() }
+            };
             tokio::select! {
                 () = opened.relay(socket) => {}
-                () = core.session_over(session) => {}
+                () = core.session_over_or(session, changed) => {}
             }
         }))
     }

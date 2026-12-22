@@ -11,9 +11,3 @@ export function clock(seconds: number): string {
   const two = (n: number) => String(n).padStart(2, '0')
   return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`
 }
-
-/** When a PIN that lasts 30 seconds changes next, from when it was last seen to change. 0 while that isn't known. */
-export const nextPin = (changedAt: number, now: number) => {
-  if (!changedAt) return 0
-  return changedAt + (Math.floor(Math.max(0, now - changedAt) / 30_000) + 1) * 30_000
-}

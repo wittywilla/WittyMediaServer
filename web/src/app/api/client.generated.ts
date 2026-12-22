@@ -21,6 +21,10 @@ export interface Problem {
   /** Every field of the request that is wrong, in the order they come, so a form can mark them all at once. Always there when field is. */
   errors?: FieldError[]
   current?: Queue
+  /** With pairing_pin: how many more wrong PINs there are before approving the device has to wait. */
+  triesLeft?: number
+  /** With too_many_tries: when to try again. Retry-After says the same in seconds. */
+  retryAt?: string
 }
 
 /** One wrong field of a request. */
@@ -473,13 +477,15 @@ export interface WeakAccount {
   unknown: boolean
 }
 
-/** Someone who has to wait before signing in again: an address, or a name from every address. */
+/** Someone who has to wait before signing in again: an address, or an account from every address. With neither, it is a name that is no account's, which is never shown: people type passwords there. */
 export interface Lockout {
   /** An IPv6 one stands for the whole home it is in. */
   address?: string
   name?: string
   /** How many wrong tries. */
   tries: number
+  /** When it first had to wait. */
+  since: string
   until: string
 }
 
@@ -506,6 +512,8 @@ export interface Pairing {
   secret: string
   /** Show it beside the code, when it's there. It changes every 30 seconds: claimPairing gives the one for now. */
   pin?: string
+  /** When the PIN changes next. There when pin is. */
+  pinExpiresAt?: string
   expiresAt: string
 }
 
@@ -518,6 +526,8 @@ export interface PairingState {
   approved: boolean
   /** The PIN to show now, while nobody has answered and the settings ask for one. */
   pin?: string
+  /** When the PIN changes next. There when pin is. */
+  pinExpiresAt?: string
   signedIn?: SignedIn
 }
 
@@ -634,6 +644,42 @@ export interface Limits {
   time?: TimeRules
   /** Leaving the account on a device it's signed in on takes the parents' PIN, once one is set. */
   keptOnDevice?: boolean
+}
+
+export interface ModuleSwitches {
+  /** The installed modules that have switches, on or off. */
+  modules: ModuleSwitchGroup[]
+  /** Switches that are off and that no installed module has. They stay off, for when it is installed again. */
+  gone: string[]
+}
+
+export interface ModuleSwitchGroup {
+  /** The module's id. */
+  module: string
+  name: string
+  /** Whether the module is on for this server. */
+  enabled: boolean
+  switches: ModuleSwitch[]
+}
+
+export interface ModuleSwitch {
+  /** The module's id, a dot and the switch's own id, such as example.live. */
+  id: string
+  /** What it is called, in the module's words. Plain text. */
+  label: string
+  /** Whether it is turned off for this account. */
+  off: boolean
+  /** Nobody who looks after this account has decided on it yet. It is on until they do. */
+  new: boolean
+}
+
+export interface ModuleSwitchesChange {
+  switches: ModuleSwitchChoice[]
+}
+
+export interface ModuleSwitchChoice {
+  id: string
+  off: boolean
 }
 
 /** Age limits for one kind of title each, in place of ages. Most songs have no rating, so music often has its own. */
@@ -1560,9 +1606,13 @@ export interface DataMoveResult {
   error?: string
 }
 
+/** What decided the data folder: nothing (the system's usual place), the settings file, an environment variable, the command line, a choice made in setup or Settings, a portable server's own folder, data found in the install folder, a container's volume, or the folder of the package's service. */
+export type DataChosenBy = 'default' | 'file' | 'environment' | 'command' | 'moved' | 'portable' | 'install' | 'container' | 'service' | (string & {})
+
 export interface DataLocation {
   /** The data folder. */
   path: string
+  chosenBy?: DataChosenBy
   movable: boolean
   /** Why it can't be moved from here, in a sentence. */
   why?: string
@@ -1859,6 +1909,10 @@ export interface LogSettings {
   /** Whether the execution trace of the last seconds is kept. */
   trace: boolean
   kinds: SessionKind[]
+  /** The most bytes of log files kept. The oldest go first. */
+  maxSize?: number
+  /** How many days of log files are kept, today included. */
+  keepDays?: number
 }
 
 /** How to log one module. Both left out takes its own settings away. */
@@ -1886,6 +1940,10 @@ export interface LogSettingsChange {
   recordMinutes?: number
   flight?: boolean
   trace?: boolean
+  /** The most bytes of log files to keep. What is beyond it is deleted at once, oldest first. */
+  maxSize?: number
+  /** How many days of log files to keep, today included. Older ones are deleted at once. */
+  keepDays?: number
 }
 
 /** One detail of a log entry. */
@@ -1904,6 +1962,8 @@ export interface LogEntry {
   attrs: LogAttr[]
   session?: string
   module?: string
+  /** The request that was being handled: the X-Request-Id of its answer. On what an app reports, the request that failed. */
+  request?: string
   audit: boolean
   explain?: LogExplanation
 }
@@ -2656,6 +2716,31 @@ export interface ProgressInput {
   watched?: boolean
 }
 
+export interface DiscTitle {
+  /** Its number on the disc. */
+  title: number
+  /** Its place among the episodes, from 1. */
+  episode: number
+  positionMs: number
+  runtimeMs?: number
+  watched: boolean
+}
+
+export interface DiscTitles {
+  /** The disc's own page in the app; add ttn= (and t=, seconds) to play one title. */
+  route?: string
+  titles: DiscTitle[]
+}
+
+export interface DiscTitleInput {
+  positionMs: number
+  runtimeMs: number
+  /** Set it to mark the title by hand. */
+  watched?: boolean
+  /** The disc's episode-length titles, in viewing order. */
+  episodes: number[]
+}
+
 export interface Item {
   id: string
   libraryId: string
@@ -2665,6 +2750,7 @@ export interface Item {
   module?: string
   /** That module's own word for what the title is, such as game or cd. kind stays one of the server's own words, so this is what tells a game from a video. */
   moduleKind?: string
+  libraryKind?: LibraryKind
   title: string
   /** Its number inside its parent, such as an episode's. */
   index?: number
@@ -3513,7 +3599,8 @@ export interface WittyInfo {
 export interface ConvertStart {
   /** gather puts NFO files, pictures and skips in .wittyinfo files; spread writes them back out. */
   direction: string
-  libraries?: number[]
+  /** Their ids. Left out, every library of films, shows, videos and music. */
+  libraries?: string[]
   subtitles?: boolean
   /** Rename what was converted from to .bak. */
   retire?: boolean
@@ -3523,7 +3610,7 @@ export interface ConvertStart {
 
 export interface ConvertStarted {
   task: string
-  libraries: number[]
+  libraries: string[]
   format: string
 }
 
@@ -6182,6 +6269,58 @@ export interface PlayerSettingsInput {
   music?: Record<string, unknown>
 }
 
+/** replace starts the queue over with it; next and end add it. */
+export type QueueCollectionHow = 'replace' | 'next' | 'end' | (string & {})
+
+export interface QueueCollection {
+  collectionId: string
+  how: QueueCollectionHow
+  /** With replace: in a shuffled order. */
+  shuffle?: boolean
+  /** With replace: the title of the collection that plays first. Left out, the first, or any of them when shuffled. */
+  startItem?: string
+}
+
+export interface PhotoPlace {
+  /** Degrees north; below zero is south. */
+  latitude: number
+  /** Degrees east; below zero is west. */
+  longitude: number
+}
+
+export interface PhotoDetails {
+  /** By the camera's own clock: YYYY-MM-DDTHH:MM:SS, with +HH:MM behind it only when the camera noted that. Show it as it is, not moved to another time zone. */
+  takenAt?: string
+  cameraMake?: string
+  cameraModel?: string
+  lens?: string
+  /** In seconds, as photographers write it: 1/250 or 2.5. */
+  exposureTime?: string
+  /** The f-number. */
+  aperture?: number
+  iso?: number
+  focalLengthMm?: number
+  /** In pixels, as the photo is looked at (turned the way the camera says). */
+  width?: number
+  height?: number
+  /** The size of its file. */
+  sizeBytes: number
+  place?: PhotoPlace
+}
+
+export interface ThemeChange {
+  /** What to change, of WittyScreens' ThemeFile: name, description, scheme, seeds, overrides, radius, shape, type (display, body and mono families, and weights) and tvTheme. What is left out stays; in seeds, overrides, shape and type too. null takes a value out, so it is worked out again. Any other name is 422. */
+  theme: Record<string, unknown>
+  /** How big its writing is against the usual size, 0.8 to 1.5. It stays when left out. */
+  scale?: number
+}
+
+export interface EveryonePlacements {
+  look: string
+  /** As in PlacementsChange. */
+  placements: Record<string, unknown>
+}
+
 /** The kind of library an agent is asked for. */
 export type MetadataAgentKind = 'movies' | 'discs' | 'videos' | 'books' | (string & {})
 
@@ -6289,7 +6428,7 @@ export interface Queue {
 export interface QueueStart {
   /** The titles. */
   items?: string[]
-  /** Which of items plays first. Left out, the first. */
+  /** Which of items plays first. Left out, the first, or any title of them when shuffled. */
   start?: number
   /** Play in a shuffled order. */
   shuffle?: boolean
@@ -7130,6 +7269,46 @@ export interface ScreenRequest {
   /** The module views the app can draw. */
   nativeViews?: string[]
   params?: ScreenParams
+}
+
+export interface MySecurity {
+  /** This account has to set up two-factor sign-in before it can do anything else. */
+  setupNeeded: boolean
+  /** A rule asks this account for two-factor sign-in where it is now, whether it has it on or not. Turning it off means setting it up again at once. */
+  twoFactorAsked: boolean
+}
+
+export interface TwoFactorRules {
+  /** Every administrator has to use it. */
+  admins: boolean
+  /** Everyone away from home has to use it. Kids and guests can't have it, so they can only use the server at home. */
+  away: boolean
+}
+
+/** What is left out stays as it is. */
+export interface TwoFactorRulesChange {
+  admins?: boolean
+  away?: boolean
+}
+
+/** noPassword: an account that isn't a child's has no password, so anyone at home can sign in to it. adminWithoutTwoFactor: an administrator signs in with a password only. openAway: the server can be reached from away while there are accounts of those two kinds. noParentsPin: there are kids' accounts and no parents' PIN. */
+export type SecurityFindingKind = 'noPassword' | 'adminWithoutTwoFactor' | 'openAway' | 'noParentsPin' | (string & {})
+
+export interface SecurityFinding {
+  kind: SecurityFindingKind
+  /** For noPassword and adminWithoutTwoFactor. */
+  accountId?: string
+  /** The name it signs in with, for the same kinds. */
+  accountName?: string
+}
+
+export interface SecurityFindingList {
+  findings: SecurityFinding[]
+}
+
+export interface LockoutChoice {
+  address?: string
+  name?: string
 }
 
 export interface Health {
@@ -8105,7 +8284,7 @@ export interface SyncListing {
   invited?: boolean
 }
 
-/** Who may play, pause and seek: the host only, or everyone. */
+/** Who may play, pause and seek: the host only (a new room that doesn't say), or everyone. */
 export type SyncPolicy = 'host' | 'everyone' | (string & {})
 
 /** ready: loaded and able to play; loading: hasn't said it is ready since the last change; buffering: said it stalled; lagging: the room stopped waiting for it; away: not heard from lately; blocked: may not see what is playing; time-up: its screen time is over for now. */
@@ -8357,28 +8536,68 @@ export interface ModuleJobList {
   jobs: ModuleJob[]
 }
 
-export interface ItemCredits {
-  items: ItemCredit[]
-}
+/** cast and guest are in front of the camera, crew is behind it. */
+export type TitleCreditRole = 'cast' | 'guest' | 'crew' | (string & {})
 
-export interface ItemCredit {
-  /** What getPerson takes. */
+export interface TitleCredit {
   personId: string
   name: string
-  /** cast, guest or crew. */
-  role: string
-  /** Crew. */
-  department?: string
-  /** Crew. */
-  job?: string
-  /** Who they play. */
-  character?: string
-  /** getPicture takes person-{personId} when so. */
+  /** Whether they have a picture: person-{personId} for getPicture. */
   hasPhoto: boolean
+  role: TitleCreditRole
+  /** Cast and guests: who they played. */
+  character?: string
+  /** Crew: such as Directing. */
+  department?: string
+  /** Crew: such as Director. */
+  job?: string
+}
+
+export interface TitleCredits {
+  credits: TitleCredit[]
+  /** Edited by hand, and kept from every refresh. */
+  edited: boolean
+}
+
+export interface TitleCreditInput {
+  /** Who it is, as getTitleCredits gives it. Left out, the person is found by name, or made. */
+  personId?: string
+  /** Another name than the person's makes it the credit of whoever has that name. The person's other titles stay as they are. */
+  name: string
+  role: TitleCreditRole
+  /** Cast and guests only. */
+  character?: string
+  /** Crew only. Left out, it goes by the job. */
+  department?: string
+  /** Crew only. */
+  job?: string
+}
+
+export interface TitleCreditsInput {
+  /** In the order they are shown. The cast and the crew are ordered apart. */
+  credits: TitleCreditInput[]
+}
+
+export interface TitleCreditsSaved {
+  credits: TitleCredit[]
+  edited: boolean
+  /** The change, for undoMetaBatch. */
+  batch: string
+}
+
+export interface TitleReaction {
+  itemId: string
+  /** 1 liked, -1 disliked. */
+  value: number
+}
+
+export interface TitleReactions {
+  reactions: TitleReaction[]
 }
 
 export interface TranscodeManagerMapping {
-  libraryId: number
+  /** One of this server's libraries. */
+  libraryId: string
   /** Its library; empty for none yet. */
   managerId: string
   /** The folder here. */
@@ -8444,7 +8663,8 @@ export interface TranscodeManagerLook {
 }
 
 export interface TranscodeManagerSend {
-  libraryId: number
+  /** One of this server's libraries. */
+  libraryId: string
   /** The files (titles) to send; none asks the transcode manager to look through the library. */
   items: number[]
 }
@@ -8558,7 +8778,33 @@ export interface UpdateStatus {
   beforeUpdate?: BeforeUpdate
 }
 
+export interface SettingsFile {
+  /** The whole path. Without a file, where one would be read from. */
+  path: string
+  exists: boolean
+  /** Why it can't be read, when it can't. */
+  unreadable?: string
+  /** In the order of the file. */
+  mistakes: SettingsFileMistake[]
+}
+
+export interface SettingsFileMistake {
+  kind: SettingsFileMistakeKind
+  /** The line, from 1. */
+  line?: number
+  /** The setting as the file names it. */
+  key?: string
+  /** What is wrong, in a sentence. */
+  message: string
+}
+
+/** A name the server doesn't know, a value the setting can't have, or text that isn't a settings file. */
+export type SettingsFileMistakeKind = 'name' | 'value' | 'syntax' | (string & {})
+
 export const LIMITS = {
+  Problem: {
+    triesLeft: { minimum: 0 },
+  },
   OwnerNotice: {
     notice: { maxLength: 8000 },
     contact: { maxLength: 600 },
@@ -8658,6 +8904,12 @@ export const LIMITS = {
     blockedGenres: { maxItems: 200 },
     blockedTags: { maxItems: 200 },
     off: { maxItems: 20 },
+  },
+  ModuleSwitchesChange: {
+    switches: { minItems: 1, maxItems: 500 },
+  },
+  ModuleSwitchChoice: {
+    id: { minLength: 1, maxLength: 129 },
   },
   LimitTitles: {
     itemIds: { maxItems: 5000 },
@@ -8802,6 +9054,8 @@ export const LIMITS = {
     levels: { maxItems: 100 },
     modules: { maxItems: 1000 },
     recordMinutes: { minimum: 0, maximum: 240 },
+    maxSize: { minimum: 20971520, maximum: 1099511627776 },
+    keepDays: { minimum: 1, maximum: 3650 },
   },
   ClientReport: {
     events: { minItems: 1, maxItems: 25 },
@@ -8838,6 +9092,14 @@ export const LIMITS = {
   },
   ProgressInput: {
     positionMs: { minimum: 0 },
+  },
+  DiscTitle: {
+    positionMs: { minimum: 0 },
+  },
+  DiscTitleInput: {
+    positionMs: { minimum: 0, maximum: 172800000 },
+    runtimeMs: { minimum: 1, maximum: 172800000 },
+    episodes: { minItems: 1, maxItems: 99 },
   },
   Item: {
     reaction: { minimum: -1, maximum: 1 },
@@ -9329,6 +9591,10 @@ export const LIMITS = {
     capabilities: { maxItems: 50 },
     nativeViews: { maxItems: 100 },
   },
+  LockoutChoice: {
+    address: { minLength: 1, maxLength: 45 },
+    name: { minLength: 1, maxLength: 100 },
+  },
   IdentityChallenge: {
     nonce: { minLength: 22, maxLength: 88 },
   },
@@ -9468,8 +9734,17 @@ export const LIMITS = {
   Task: {
     percent: { minimum: 0, maximum: 100 },
   },
+  TitleCreditInput: {
+    personId: { maxLength: 20 },
+    name: { minLength: 1, maxLength: 160 },
+    character: { maxLength: 200 },
+    department: { maxLength: 100 },
+    job: { maxLength: 100 },
+  },
+  TitleCreditsInput: {
+    credits: { maxItems: 1000 },
+  },
   TranscodeManagerMapping: {
-    libraryId: { minimum: 1 },
     managerId: { maxLength: 256 },
     from: { maxLength: 2048 },
     to: { maxLength: 2048 },
@@ -9484,7 +9759,6 @@ export const LIMITS = {
     apiKey: { maxLength: 512 },
   },
   TranscodeManagerSend: {
-    libraryId: { minimum: 1 },
     items: { maxItems: 10000 },
   },
 } as const
@@ -9747,6 +10021,8 @@ export interface SearchLogEntriesQuery {
   /** Only this session. Looks in the files too. */
   session?: string
   module?: string
+  /** Only what was said while this request was handled: the X-Request-Id of its answer. Looks in the files too. */
+  request?: string
   /** A kind of work from LogSettings.kinds, or audit. */
   kind?: string
   /** Text to look for. */
@@ -10414,6 +10690,17 @@ export interface GetSpeedTestQuery {
   kb?: number
 }
 
+/** What `queueCollection` can be asked. */
+export interface QueueCollectionQuery {
+  /** The version this is based on. */
+  version?: number
+}
+
+/** What `getEveryonePlacements` can be asked. */
+export interface GetEveryonePlacementsQuery {
+  look: string
+}
+
 /** What `startQueue` can be asked. */
 export interface StartQueueQuery {
   /** The version this is based on. */
@@ -10620,6 +10907,12 @@ export interface GetItemImageQuery {
   w?: number
 }
 
+/** What `listMyReactions` can be asked. */
+export interface ListMyReactionsQuery {
+  /** Up to 1000 title ids separated by commas, such as those of a queue. */
+  ids: string
+}
+
 const search = (query: object | undefined): string => {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query ?? {})) {
@@ -10753,6 +11046,12 @@ export const getLimits = (http: Http, accountId: string, options?: Options): Pro
 
 /** Set an account's limits, in place of the ones it had. An administrator can't have any. */
 export const setLimits = (http: Http, accountId: string, body: Limits, options?: Options): Promise<Limits> => http.json('PUT', `/accounts/${segment(accountId)}/limits`, body, options)
+
+/** The parental switches the installed modules bring, as they are for an account you look after. */
+export const getModuleSwitches = (http: Http, accountId: string, options?: Options): Promise<ModuleSwitches> => http.json('GET', `/accounts/${segment(accountId)}/module-switches`, undefined, options)
+
+/** Turn modules' parental switches off or on for an account you look after. */
+export const setModuleSwitches = (http: Http, accountId: string, body: ModuleSwitchesChange, options?: Options): Promise<ModuleSwitches> => http.json('PUT', `/accounts/${segment(accountId)}/module-switches`, body, options)
 
 /** An account's screen time today, as its time rules count it. Anyone may see their own. */
 export const getScreenTime = (http: Http, accountId: string, options?: Options): Promise<ScreenTime> => http.json('GET', `/accounts/${segment(accountId)}/screen-time`, undefined, options)
@@ -11338,6 +11637,12 @@ export const getProgress = (http: Http, itemId: string, options?: Options): Prom
 /** Keep where this account got to. Send it every 10 seconds and when stopping. */
 export const saveProgress = (http: Http, itemId: string, body: ProgressInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/progress`, body, options)
 
+/** Where this account got to in each title of a disc that holds several episodes. */
+export const getDiscTitles = (http: Http, itemId: string, options?: Options): Promise<DiscTitles> => http.json('GET', `/items/${segment(itemId)}/disc-titles`, undefined, options)
+
+/** Keep where this account got to in one title of a disc. Send it as saveProgress is sent. */
+export const saveDiscTitle = (http: Http, itemId: string, title: string, body: DiscTitleInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/disc-titles/${segment(title)}`, body, options)
+
 /**
  * The sound of a song, as the file holds it, for a player that asks for pieces.
  *
@@ -11390,13 +11695,13 @@ export const searchReader = (http: Http, itemId: string, query: SearchReaderQuer
 export const searchItems = (http: Http, query: SearchItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/search${search(query)}`, undefined, options)
 
 /**
- * The file of a film, an episode, a video, a book or a comic itself. Range requests are answered.
+ * The file of a film, an episode, a video, a photo, a book or a comic itself. Range requests are answered.
  *
  * This only makes the address, without the base, for the app to open with its own reader.
  */
 export const getItemFilePath = (itemId: string): string => `/items/${segment(itemId)}/file`
 
-/** The file of a film, an episode, a video, a book or a comic itself. Range requests are answered. */
+/** The file of a film, an episode, a video, a photo, a book or a comic itself. Range requests are answered. */
 export const getItemFile = (http: Http, itemId: string, options?: Options): Promise<Response> => http.raw('GET', getItemFilePath(itemId), undefined, options)
 
 /** A song's karaoke: what there is to play, or why there is nothing. */
@@ -12376,6 +12681,18 @@ export const setPlayerSettings = (http: Http, body: PlayerSettingsInput, options
 /** Put this account's player and music settings back to the defaults. Sends the event me. */
 export const resetPlayerSettings = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/me/player-settings', undefined, options)
 
+/** Play a collection (a playlist), or put it in the queue. */
+export const queueCollection = (http: Http, body: QueueCollection, query?: QueueCollectionQuery, options?: Options): Promise<Queue> => http.json('POST', `/queue/collection${search(query)}`, body, options)
+
+/** What the camera noted in a photo, when, with what and where, and its size. */
+export const getPhotoDetails = (http: Http, itemId: string, options?: Options): Promise<PhotoDetails> => http.json('GET', `/items/${segment(itemId)}/photo`, undefined, options)
+
+/** Change a theme that was added, in place. */
+export const changeTheme = (http: Http, themeId: string, body: ThemeChange, options?: Options): Promise<ThemeSummary> => http.json('PATCH', `/themes/${segment(themeId)}/made`, body, options)
+
+/** What is saved for everyone about where a look's regions go. */
+export const getEveryonePlacements = (http: Http, query: GetEveryonePlacementsQuery, options?: Options): Promise<EveryonePlacements> => http.json('GET', `/placements/everyone${search(query)}`, undefined, options)
+
 /** Check a metadata provider's key before it is saved. The key is not kept. */
 export const testMetadataKey = (http: Http, body: ProviderKey, options?: Options): Promise<ProviderCheck> => http.json('POST', '/metadata/test', body, options)
 
@@ -12607,6 +12924,21 @@ export const runCommand = (http: Http, op: string, body: CommandRequest, options
 
 /** Send a file for a page's upload action, for its command to use. */
 export const uploadForCommand = (http: Http, query: UploadForCommandQuery, options?: Options): Promise<Response> => http.raw('POST', `/uploads${search(query)}`, undefined, options)
+
+/** What the server's rules about signing in ask of this account, where it is now. */
+export const getMySecurity = (http: Http, options?: Options): Promise<MySecurity> => http.json('GET', '/security/me', undefined, options)
+
+/** Who has to use two-factor sign-in on this server. */
+export const getTwoFactorRules = (http: Http, options?: Options): Promise<TwoFactorRules> => http.json('GET', '/security/rules', undefined, options)
+
+/** Change who has to use two-factor sign-in. Takes a confirmed session (confirm_needed, then confirmMe). */
+export const changeTwoFactorRules = (http: Http, body: TwoFactorRulesChange, options?: Options): Promise<TwoFactorRules> => http.json('PATCH', '/security/rules', body, options)
+
+/** What an administrator should do something about, beside the weak passwords getSecurity lists. */
+export const listSecurityFindings = (http: Http, options?: Options): Promise<SecurityFindingList> => http.json('GET', '/security/findings', undefined, options)
+
+/** Let one address or account try signing in again at once. clearRemoteLockouts does it for everyone. */
+export const clearLockout = (http: Http, body: LockoutChoice, options?: Options): Promise<void> => http.none('POST', '/security/lockouts/clear', body, options)
 
 /** Whether the server is up. */
 export const getHealth = (http: Http, options?: Options): Promise<Health> => http.json('GET', '/health', undefined, options)
@@ -12960,9 +13292,6 @@ export const resumeTask = (http: Http, taskId: string, options?: Options): Promi
 /** Do a task again that failed or was stopped. 409 when that can't be done. */
 export const retryTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('POST', `/tasks/${segment(taskId)}/retry`, undefined, options)
 
-/** The cast and crew of a title, cast first. */
-export const getItemCredits = (http: Http, itemId: string, options?: Options): Promise<ItemCredits> => http.json('GET', `/items/${segment(itemId)}/credits`, undefined, options)
-
 /**
  * A photo, or a frame of a video, no wider than asked.
  *
@@ -12982,6 +13311,21 @@ export const getItemOriginalPath = (itemId: string): string => `/items/${segment
 
 /** The untouched file of a photo or a video, to keep. Range requests are answered. */
 export const getItemOriginal = (http: Http, itemId: string, options?: Options): Promise<Response> => http.raw('GET', getItemOriginalPath(itemId), undefined, options)
+
+/** The cast and crew of a title, in order. */
+export const getTitleCredits = (http: Http, itemId: string, options?: Options): Promise<TitleCredits> => http.json('GET', `/items/${segment(itemId)}/credits`, undefined, options)
+
+/** Write the whole cast and crew of a title by hand, in this order. */
+export const setTitleCredits = (http: Http, itemId: string, body: TitleCreditsInput, options?: Options): Promise<TitleCreditsSaved> => http.json('PUT', `/items/${segment(itemId)}/credits`, body, options)
+
+/** Give a title's cast and crew back to its sources. */
+export const resetTitleCredits = (http: Http, itemId: string, options?: Options): Promise<TitleCreditsSaved> => http.json('DELETE', `/items/${segment(itemId)}/credits`, undefined, options)
+
+/** The share links that hold a title, newest first. */
+export const listTitleShares = (http: Http, itemId: string, options?: Options): Promise<ShareList> => http.json('GET', `/items/${segment(itemId)}/shares`, undefined, options)
+
+/** Which of these titles this account liked or disliked. */
+export const listMyReactions = (http: Http, query: ListMyReactionsQuery, options?: Options): Promise<TitleReactions> => http.json('GET', `/my-reactions${search(query)}`, undefined, options)
 
 /** The connection to a separately installed transcode manager. */
 export const getTranscodeManager = (http: Http, options?: Options): Promise<TranscodeManager> => http.json('GET', '/libtranscode/manager', undefined, options)
@@ -13019,3 +13363,6 @@ export const getUpdateInstallerPath = (): string => '/update/installer'
 
 /** The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked. */
 export const getUpdateInstaller = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getUpdateInstallerPath(), undefined, options)
+
+/** Where the server's settings file is, and what is wrong in it. */
+export const getSettingsFile = (http: Http, options?: Options): Promise<SettingsFile> => http.json('GET', '/settings-file', undefined, options)

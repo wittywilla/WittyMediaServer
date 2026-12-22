@@ -149,7 +149,7 @@ Dragging the app to the Trash only removes the app, and leaves the service and e
 | The service | `/Library/LaunchDaemons/com.wittywilla.wittymediaserver.plist` |
 | Starting at sign-in | `~/Library/LaunchAgents/com.wittywilla.wittymediaserver.tray.plist` |
 | The installer's record | `com.wittywilla.wittymediaserver.app` and `.service`, in `pkgutil` |
-| If you say yes: your data | `~/Library/Application Support/WittyMediaServer`, the folder the service names, or `WITTY_DATA_DIR`. Not the folder setup chose |
+| If you say yes: your data | `~/Library/Application Support/WittyMediaServer`, the folder the service names, or `WITTY_DATA_DIR` |
 | If you say yes: caches and preferences | In `~/Library`: `Caches/com.wittywilla.wittymediaserver`, `Preferences/com.wittywilla.wittymediaserver.plist`, `Saved Application State/com.wittywilla.wittymediaserver.savedState`, `Logs/WittyMediaServer`, `HTTPStorages/com.wittywilla.wittymediaserver`, `WebKit/com.wittywilla.wittymediaserver` |
 
 ## Linux
@@ -192,8 +192,6 @@ It always removes `~/.config/autostart/wittymediaserver.desktop` and `~/.local/s
 
 **What stays even so:**
 
-- `~/.config/wittymediaserver`, with your `config.toml` and `data-location.toml`.
-- The folder setup chose, such as `~/Documents/WittyMediaServer`.
 - Someone else's folders under their own `XDG_DATA_HOME`, because only they have those settings. Run the command as them, or name the data folder with `WITTY_DATA_DIR`.
 
 ## FreeBSD
@@ -393,7 +391,7 @@ Each app removes itself, and none of them touches your media or your server. On 
 | **Fedora and relatives** | `sudo dnf remove wittymediaclient` | Your own settings: see below |
 | **Arch and relatives** | `sudo pacman -R wittymediaclient` | Your own settings: see below |
 | **KDE Plasma Bigscreen** | The package manager for its distribution, as above. Bigscreen has no uninstall screen of its own, so this needs a keyboard, or KDE Connect from a phone | Your own settings: see below |
-| **FreeBSD** | `wittymediaclient --uninstall` lists what it found, and asks about the program and your settings separately. `sudo pkg delete wittymediaclient` removes the program alone | FreeBSD's Electron and a font, as other programs may use them: `sudo pkg autoremove` removes them if nothing does |
+| **FreeBSD** | `wittymediaclient --uninstall` lists what it found, and asks about the program and your settings separately. `sudo pkg delete wittymediaclient` removes the program alone | |
 | **AppImage** | Delete the file | Your own settings: see below |
 | **Flatpak** | `flatpak uninstall com.wittywilla.wittymediaclient`. Add `--delete-data` to take your settings too | Your settings, unless you added `--delete-data` |
 | **Snap** | `sudo snap remove wittymediaclient`. Add `--purge` to take your settings too | Snap keeps a snapshot of your settings for a while, unless you added `--purge` |

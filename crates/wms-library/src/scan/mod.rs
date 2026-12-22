@@ -19,6 +19,7 @@ pub(crate) mod index;
 mod job;
 mod modules;
 mod music;
+mod photo_facts;
 mod photos;
 mod schedule;
 mod sound;
@@ -37,5 +38,6 @@ pub use modules::{
     Boxed, Claimer, MAX_FOLDER_BATCH, ModuleArtwork, ModuleFile, ModuleInfo, ModuleItem, ScanModules, ScanNotes,
     own_scan,
 };
+pub use photo_facts::PhotoFacts;
 pub use schedule::{RESCAN_EVERY, rescan_due};
 pub use types::{Ending, Phase, Problem, Progress, STUCK_AFTER, ScanConfig, ScanMode, Scope, Started, State, Status};

@@ -188,9 +188,8 @@ impl FolderPictures {
     pub fn read(dir: &Path) -> FolderPictures {
         let mut by_name = HashMap::new();
         let mut videos = 0;
-        let sheets = dir
-            .file_name()
-            .is_some_and(|n| SHEET_FOLDERS.contains(&n.to_string_lossy().to_lowercase().as_str()));
+        let sheets =
+            dir.file_name().is_some_and(|n| SHEET_FOLDERS.contains(&n.to_string_lossy().to_lowercase().as_str()));
         if let Ok(entries) = std::fs::read_dir(dir) {
             for e in entries.flatten() {
                 let name = e.file_name().to_string_lossy().to_lowercase();

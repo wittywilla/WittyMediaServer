@@ -31,3 +31,19 @@ export function openFailure(e: unknown): OpenFailure {
   }
   return 'said'
 }
+
+/** What stands in the way, for the page that says it and what to do next. */
+export type Failure = 'protected' | 'gone' | 'ended' | 'denied' | 'time' | 'unreachable' | 'timeout' | 'other'
+
+/** `opening` is the disc being opened: only then does "not there" mean the disc itself. */
+export function failureOf(e: unknown, opening: boolean): Failure {
+  const code = (e as { code?: string } | null)?.code ?? ''
+  const status = (e as { status?: number } | null)?.status
+  if (code === 'screen_time') return 'time'
+  if (code === 'DISC403') return 'protected'
+  if (code === 'DISC410') return 'ended'
+  if (opening && code === 'DISC404') return 'gone'
+  if (status === 401 || status === 403) return 'denied'
+  const why = openFailure(e)
+  return why === 'said' ? 'other' : why
+}

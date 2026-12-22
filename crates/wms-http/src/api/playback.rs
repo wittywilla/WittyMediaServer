@@ -68,7 +68,9 @@ fn track(index: usize, s: &StreamInfo, url: Option<String>) -> Track {
 
 /// Whether a track's title says it is for the hard of hearing. Whole words: "access" is not "CC".
 fn says_sdh(title: &str) -> bool {
-    title.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| w.eq_ignore_ascii_case("sdh") || w.eq_ignore_ascii_case("cc"))
+    title
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|w| w.eq_ignore_ascii_case("sdh") || w.eq_ignore_ascii_case("cc"))
 }
 
 fn says_commentary(title: &str) -> bool {
@@ -1165,6 +1167,8 @@ impl App {
         };
         // A title a module plays, such as a disc with its menus, is not played by the server: the app is sent to the module.
         if let Some(route) = self.library.item_modules(item.id).await.map_err(library_problem)?.play_route {
+            // The module plays it, so nothing is counted here; a person whose time is up is told now, as for a file.
+            self.core.may_play_for(viewer.account.id, &viewer.limits).await.map_err(problem)?;
             let saved = self.library.progress(viewer, item.id).await.map_err(library_problem)?;
             return Ok(Playback {
                 id: new_id()?,

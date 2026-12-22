@@ -4,6 +4,19 @@
 .set-search:focus-within { outline: var(--focus-width) solid var(--focus); outline-offset: 1px; color: var(--fg); }
 .set-search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: var(--text-md); padding: var(--sp-2) 0; outline: none; }
 .set-search input::placeholder { color: var(--fg-3, var(--fg-2)); }
+.set-search input::-webkit-search-cancel-button { display: none; } /* the field has its own Clear button */
 .set-search-none { margin: var(--sp-4) var(--sp-2); overflow-wrap: anywhere; }
 .set-nav .set-search { margin-block: var(--sp-2); }
 @media (forced-colors: active) { .set-search { border-color: CanvasText; } }
+
+/* A crash not yet looked at, pointed out above a page. */
+.set-crash { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-block-end: var(--sp-4); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--danger); border-radius: var(--r-md); }
+.app-settings-title a { color: inherit; text-decoration: none; }
+
+/* The menu beside a settings page stays in the window as the page scrolls: it starts under whatever the look's frame
+   keeps at the top (a bar, or nothing with a side menu) and runs down to the window's foot, less one step; its own list
+   scrolls inside it and fades out at the foot, so it never ends on a hard cut through an item with an empty strip below. */
+@media (min-width: 761px) {
+  .app-settings .set-nav { --set-nav-top: calc(var(--frame-top, var(--bar-space)) + var(--sp-4)); --set-nav-end: calc(var(--sp-4) + var(--dock-space, 0px)); scrollbar-width: thin; padding-block-end: var(--sp-6);
+    -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - var(--sp-6)), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - var(--sp-6)), transparent); } /* design-ok: a mask takes only alpha; black is fully shown, not a colour */
+}

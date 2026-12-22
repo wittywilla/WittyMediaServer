@@ -193,7 +193,8 @@ impl LooksApi for App {
         let name_warnings = wms_screens::name_warnings(&theme, &parts);
         let scales = self.core.theme_scales(Some(viewer)).await.map_err(problem)?;
         let font_scale = scales.get(&theme.id).copied().unwrap_or(1.0);
-        let json = serde_json::to_vec(&Answer { theme, name_warnings, font_scale }).map_err(|e| Problem::internal(&e))?;
+        let json =
+            serde_json::to_vec(&Answer { theme, name_warnings, font_scale }).map_err(|e| Problem::internal(&e))?;
         Ok(tagged(&caller, "theme", json).into())
     }
 

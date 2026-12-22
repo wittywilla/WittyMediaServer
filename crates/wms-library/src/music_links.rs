@@ -449,7 +449,8 @@ impl Library {
                          ORDER BY by = '', created_at, video_id",
                         marks(some.len())
                     ))?;
-                    let rows = st.query_map(wms_db::rusqlite::params_from_iter(some), |r| Ok((r.get(0)?, r.get(1)?)))?;
+                    let rows =
+                        st.query_map(wms_db::rusqlite::params_from_iter(some), |r| Ok((r.get(0)?, r.get(1)?)))?;
                     for row in rows {
                         tied.push(row?);
                     }

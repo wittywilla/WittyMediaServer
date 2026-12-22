@@ -171,6 +171,8 @@ pub struct Item {
     pub module: Option<String>,
     /// That module's own word for what it is, such as `game` or `cd`. The kind stays the server's word.
     pub module_kind: Option<String>,
+    /// The kind of library it is in, in the core's word: what tells an audiobook (an album) from music.
+    pub library_kind: String,
 }
 
 /// How a list is sorted.
@@ -242,7 +244,8 @@ pub(crate) const COLUMNS: &str = "i.id, i.library_id, i.parent_id, i.kind, i.tit
     (SELECT group_concat(role) FROM item_pictures p WHERE p.item_id = i.id), \
     i.tagline, i.artist, i.album_artist, i.album, i.studios, i.disc_number, \
     CAST(json_extract(i.extra, '$.width') AS INTEGER), CAST(json_extract(i.extra, '$.height') AS INTEGER), json_extract(i.extra, '$.network'), \
-    json_extract(i.extra, '$.format'), i.identified_by, json_extract(i.extra, '$.moduleKind')";
+    json_extract(i.extra, '$.format'), i.identified_by, json_extract(i.extra, '$.moduleKind'), \
+    (SELECT l.kind FROM libraries l WHERE l.id = i.library_id) AS library_kind";
 
 fn json<T: for<'de> Deserialize<'de> + Default>(text: Option<String>) -> T {
     text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
@@ -282,6 +285,7 @@ pub(crate) fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
         format: r.get(27)?,
         module: r.get(28)?,
         module_kind: r.get(29)?,
+        library_kind: r.get("library_kind")?,
     })
 }
 

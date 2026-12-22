@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useEffect, useState, type ReactNode } from 'react'
-import { t } from '../../i18n'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { t, tn } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Select } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
-import { changeSettings, getModuleSettings, getSettings, setModuleStep } from '../api/client.generated'
+import { ask } from '../../ui/Overlay'
+import { changeSettings, checkStores, getModuleSettings, getSettings, installFromStore, listTasks, setModuleStep, type StoreInstall } from '../api/client.generated'
+import { Failed } from '../api/http'
 import { useReload } from '../forms'
 import { useSession } from '../session'
 import { DefaultChannel } from '../settings/modules/Channels'
@@ -14,10 +16,12 @@ import { mainOffer, pick } from '../settings/modules/list'
 import { ModuleIcon, OnOff, useInstall, Working } from '../settings/modules/parts'
 import { formOf } from '../settings/modules/schema.ts'
 import { SettingsForm } from '../settings/modules/SettingsForm'
-import { LoadFailed, Row, Section, Spinner } from '../ui/parts'
+import { LoadFailed, Row, Section, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
 import type { StepProps } from './more'
 import '../settings/modules/modules.css'
+
+type Outcome = { id: string; name: string; state: 'waiting' | 'working' | 'done' | 'failed'; why?: string }
 
 // Without it, choosing a folder from a TV or a phone means typing its path.
 const RECOMMENDED = ['wittyintegratedfilebrowser']
@@ -25,6 +29,7 @@ const RECOMMENDED = ['wittyintegratedfilebrowser']
 /** The official store's modules, on the chosen channel (stable unless changed), and whether they update by themselves. */
 export function ModulesStep({ head, actions, changed }: StepProps & { changed: () => void }) {
   const modules = useModules()
+  const { http } = useSession()
   const { install, busy, dialog, channelOf } = useInstall(modules)
   const { list, failed, reload, working } = modules
   const official = new Set(modules.stores.filter((s) => s.official && s.enabled).map((s) => s.id))
@@ -33,23 +38,76 @@ export function ModulesStep({ head, actions, changed }: StepProps & { changed: (
   // A module that arrived may bring a step of its own.
   const installed = list?.filter((i) => i.here).map((i) => i.id).join(',')
   useEffect(() => { if (installed !== undefined) changed() }, [installed]) // eslint-disable-line react-hooks/exhaustive-deps
+  // What can go in without anything to accept is ticked and installed together; anything with a warning keeps its own
+  // button, so that the warning is read and accepted for that module alone.
+  const tickable = (offered ?? []).filter((i) => { const v = !i.here && pick(mainOffer(i), channelOf(i.id)); return !!v && !v.warnings.length && !v.refused })
+  // The recommended ones start ticked; what the person chose stays.
+  const [chosen, setChosen] = useState<Record<string, boolean>>({})
+  const wanted = (id: string) => chosen[id] ?? RECOMMENDED.includes(id)
+  const picks = tickable.filter((i) => wanted(i.id))
+  const [going, setGoing] = useState<Outcome[]>([])
+  const running = going.some((g) => g.state === 'waiting' || g.state === 'working')
+  const [checking, setChecking] = useState(false)
+  const gone = useRef(false)
+  useEffect(() => { gone.current = false; return () => { gone.current = true } }, [])
+
+  // One at a time: the server does one change to modules at once.
+  const installChosen = async () => {
+    const todo = picks.map((i) => ({ id: i.id, name: i.name, offer: mainOffer(i)!, version: pick(mainOffer(i), channelOf(i.id))! }))
+    setGoing(todo.map((x) => ({ id: x.id, name: x.name, state: 'waiting' })))
+    const say = (id: string, part: Partial<Outcome>) => setGoing((was) => was.map((g) => (g.id === id ? { ...g, ...part } : g)))
+    for (const x of todo) {
+      if (gone.current) return
+      say(x.id, { state: 'working' })
+      const body: StoreInstall = { store: x.offer.store, version: x.version.version }
+      try {
+        const task = await installFromStore(http, x.id, body).catch(async (e) => {
+          if (!(e instanceof Failed) || e.code !== 'needs_modules') throw e
+          if (!await ask({ title: t('{name} needs other modules', { name: x.name }), body: why(e), confirm: t('Install them too') })) throw e
+          return installFromStore(http, x.id, { ...body, withNeeded: true })
+        })
+        modules.follow(task)
+        let now = task
+        while (now.state === 'running' && !gone.current) {
+          await new Promise((done) => window.setTimeout(done, 1000))
+          now = (await listTasks(http)).tasks.find((k) => k.id === task.id) ?? { ...task, state: 'done' }
+        }
+        say(x.id, now.state === 'done' ? { state: 'done' } : { state: 'failed', why: now.detail })
+      } catch (e) { say(x.id, { state: 'failed', why: why(e) }) }
+    }
+    if (!gone.current) reload()
+  }
+  const check = async () => {
+    setChecking(true)
+    try { await checkStores(http); reload() } catch (e) { toast(why(e), { tone: 'danger' }) }
+    setChecking(false)
+  }
   return (
     <section className="su-narrow">
       {head}
       <Working task={working} />
       {modules.channels && <DefaultChannel channels={modules.channels} off={!!working} changed={reload} follow={modules.follow} />}
       {!offered ? (failed ? <LoadFailed what={t('Modules')} why={why(failed)} retry={reload} /> : <Spinner />)
-        : !offered.length ? <p className="muted">{t('No modules can be had right now. You can add them later in Settings.')}</p>
+        : !offered.length ? <p className="muted">{t('No modules can be had right now. You can add them later in Settings.')} <Button size="sm" busy={checking} onClick={() => void check()}>{t('Check for modules')}</Button></p>
         : (
           <Section>
             {offered.map((i) => (
               <Row key={i.id} label={<><span className="mod-name"><ModuleIcon item={i} /><bdi>{i.name}</bdi></span>{RECOMMENDED.includes(i.id) && <span className="set-pill live">{t('Recommended')}</span>}</>} desc={i.summary}>
                 {i.here ? <OnOff m={i.here} modules={modules} />
+                  : tickable.includes(i) ? <Tick checked={wanted(i.id)} title={t('Install {name}', { name: i.name })} onChange={(on) => setChosen((was) => ({ ...was, [i.id]: on }))} />
                   : <Button size="sm" variant={RECOMMENDED.includes(i.id) ? 'primary' : undefined} busy={busy === i.id} disabled={!!working} aria-label={t('Install {name}', { name: i.name })} onClick={() => void install(mainOffer(i))}>{t('Install')}</Button>}
               </Row>
             ))}
           </Section>
         )}
+      {tickable.length > 0 && (
+        <p><Button variant="primary" busy={running} disabled={!picks.length || running || !!working} onClick={() => void installChosen()}>{tn('Install {count} module', 'Install {count} modules', picks.length)}</Button></p>
+      )}
+      {going.length > 0 && (
+        <ul className="app-setup-libs" role="status" aria-label={t('What is being installed')}>
+          {going.map((g) => <li key={g.id}><div><bdi>{g.name}</bdi> <span className="muted">{g.state === 'waiting' ? t('Waiting') : g.state === 'working' ? t('Installing…') : g.state === 'done' ? t('Installed') : t('It couldn’t be installed. {why}', { why: g.why ?? '' })}</span></div></li>)}
+        </ul>
+      )}
       <Updates />
       {dialog}
       {actions}

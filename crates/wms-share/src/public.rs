@@ -57,7 +57,7 @@ pub struct SharedItem {
     pub picture: bool,
 }
 
-/// A picture's own file.
+/// A picture's own file, cleaned of what the camera noted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Original {
     /// Where it is.
@@ -268,14 +268,13 @@ impl Shares {
             })
     }
 
-    /// The original file of a shared picture, when the link allows downloads and its maker still may download.
+    /// The original of a shared picture without the camera's notes, when the link allows downloads and its maker still may download.
     pub async fn original(&self, link: &Opened, id: i64) -> Result<Original, Error> {
         if !self.downloads(link) || self.item(link, id).await?.kind != ItemKind::Photo {
             return Err(Error::NotFound);
         }
         let file = self.library.item_file(&link.maker, id).await?.ok_or(Error::NotFound)?;
         let path = PathBuf::from(file.path);
-        let size = std::fs::metadata(&path).map_err(|_| Error::NotFound)?.len();
         let ending = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
         let content_type = picture_type(&ending);
         let ending = if !ending.is_empty() && ending.len() <= 5 && ending.chars().all(|c| c.is_ascii_alphanumeric()) {
@@ -283,6 +282,10 @@ impl Shares {
         } else {
             "bin".into()
         };
+        // Never the file itself: the camera notes where it was taken, and that is no stranger's business.
+        let (images, slots) = (self.images.clone(), self.slots.clone());
+        let made = tokio::task::spawn_blocking(move || crate::original::cleaned(&path, &images, &slots));
+        let (path, size) = made.await.map_err(|e| Error::Broken(e.to_string()))??;
         Ok(Original { path, size, content_type, file_name: format!("picture-{id}.{ending}") })
     }
 

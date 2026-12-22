@@ -263,3 +263,12 @@ html.tv-mode a[href]:not(.card, .sr-only, .skip, p a, li > p a) { min-height: ma
 html.tv-mode :is(h1, h2, h3, h4) > a[href] { display: inline-flex; align-items: center; }
 /* The live preview's corner handle resizes it by dragging, which a remote can't do: the preview keeps its size. */
 html.tv-mode .ctv-preview-handle { display: none; }
+
+/* The keys are drawn once: a page with a Dock has them in it, so the frame's own legend (painted at the same foot of
+   the screen) isn't shown over it, as in the apps. */
+html.tv-mode .app-framed:has(.sdui-dock) .sdui-frame-paint [data-node="frame.legend"] { display: none; }
+/* The Dock spans as far as the rows above it (which run into the gutter), and what takes focus scrolls clear of it. A
+   Dock with neither a button nor a key to show (a person hid the keys) isn't a bar at all. */
+html.tv-mode .dock.sdui-dock { margin-inline: calc(-1 * var(--tvm-gutter)); }
+html.tv-mode .dock.sdui-dock:not(:has(.dock-btn, .sdui-legend)) { display: none; }
+html.tv-mode:has(.sdui-dock) { scroll-padding-bottom: calc(var(--tvm-dock-h) + var(--tvu) * 24); }

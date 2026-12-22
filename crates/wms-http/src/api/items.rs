@@ -71,6 +71,7 @@ pub(super) fn item(i: lib::Item, progress: Option<Progress>) -> Item {
         kind: kind(i.kind),
         module: i.module,
         module_kind: i.module_kind,
+        library_kind: same(&i.library_kind),
         title: i.title,
         index: i.number.and_then(|n| i32::try_from(n).ok()),
         year: i.year.and_then(|y| i32::try_from(y).ok()),
@@ -138,6 +139,47 @@ fn sort(s: Option<ItemSort>) -> lib::Sort {
 }
 
 impl ItemsApi for App {
+    async fn get_disc_titles(&self, caller: Caller, item_id: String) -> Outcome<DiscTitles> {
+        let viewer = caller.viewer()?;
+        let id = number(&item_id)?;
+        let kept = self.library.disc_titles(viewer, id).await.map_err(library_problem)?;
+        let route = self.library.item_modules(id).await.map_err(library_problem)?.play_route;
+        let short = |n: i64| i32::try_from(n).unwrap_or(i32::MAX);
+        let titles = kept
+            .into_iter()
+            .map(|t| DiscTitle {
+                title: short(t.title),
+                episode: short(t.episode),
+                position_ms: t.position_ms,
+                runtime_ms: t.runtime_ms,
+                watched: t.watched,
+            })
+            .collect();
+        Ok(DiscTitles { route, titles }.into())
+    }
+
+    async fn save_disc_title(
+        &self,
+        caller: Caller,
+        item_id: String,
+        title: String,
+        body: DiscTitleInput,
+    ) -> Outcome<()> {
+        let viewer = caller.viewer()?;
+        let input = lib::DiscTitleInput {
+            title: number(&title)?,
+            position_ms: body.position_ms,
+            runtime_ms: body.runtime_ms,
+            watched: body.watched,
+            episodes: body.episodes.into_iter().map(i64::from).collect(),
+        };
+        self.library.save_disc_title(viewer, number(&item_id)?, input).await.map_err(library_problem)?;
+        // Counted as watching, and never refused, as a file's place is.
+        self.core.still_watching(viewer).await;
+        self.core.tell(Change::Progress { account: viewer.account.id });
+        Ok(().into())
+    }
+
     async fn list_items(&self, caller: Caller, query: ListItemsQuery) -> Outcome<ItemPage> {
         let wanted_kind = wanted(query.kind);
         let query = lib::Query {
@@ -202,6 +244,7 @@ impl ItemsApi for App {
         let path = format!("{API}/items/{id}/motion");
         let signed = format!("a={}&exp={}&sig={}", query.a, query.exp, query.sig);
         let viewer = self.core.address_viewer(&path, &signed).await.map_err(problem)?;
+        viewer.two_factor_met(&caller.origin).map_err(problem)?;
         let clip = self.library.item_motion(&viewer, id).await.map_err(library_problem)?;
         let clip = std::path::PathBuf::from(clip.ok_or_else(|| Problem::not_found().detail("There is no clip."))?);
         let size = std::fs::metadata(&clip).map_err(|_| Problem::not_found())?.len();

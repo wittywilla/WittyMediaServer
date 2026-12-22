@@ -12,7 +12,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use wms_log::{
-    Level, ModuleLog, Record, Settings, bundle, crashes, level, query,
+    Level, ModuleLog, Record, Settings, bundle, crashes, level, limits, query,
     sanitize::Known,
     writer::{self, Health},
 };
@@ -64,8 +64,8 @@ fn health(h: Health) -> HealthView {
         lost: h.lost,
         quieted: h.quieted,
         low_disk: h.low_disk,
-        max_size: writer::MAX_TOTAL,
-        keep_days: wms_log::KEPT,
+        max_size: h.limits.max_size,
+        keep_days: h.limits.keep_days,
     }
 }
 
@@ -325,6 +325,10 @@ pub struct LogView {
     pub flight: bool,
     /// Whether the execution trace of the last seconds is kept.
     pub trace: bool,
+    /// The most bytes of log files kept.
+    pub max_size: u64,
+    /// The most days of log files kept.
+    pub keep_days: usize,
     /// The kinds of work the viewer can follow from start to end.
     pub kinds: &'static [query::SessionKind],
 }
@@ -359,6 +363,10 @@ pub struct LogChange {
     pub flight: Option<bool>,
     /// Keep the execution trace.
     pub trace: Option<bool>,
+    /// The most bytes of log files to keep.
+    pub max_size: Option<u64>,
+    /// The most days of log files to keep.
+    pub keep_days: Option<usize>,
 }
 
 /// One line of the log, for the viewer.
@@ -382,6 +390,9 @@ pub struct Entry {
     /// The module that wrote it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub module: Option<String>,
+    /// The request it was said in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request: Option<String>,
     /// Whether it's an audit record.
     pub audit: bool,
     /// A known failure in plain words, on warnings and errors.
@@ -409,6 +420,8 @@ pub struct EntriesAsked {
     pub session: Option<String>,
     /// Only this module.
     pub module: Option<String>,
+    /// Only this request.
+    pub request: Option<String>,
     /// Only this kind of session.
     pub kind: Option<String>,
     /// Text anywhere in an entry.
@@ -544,6 +557,8 @@ impl Diag {
                 "logDir" => s.dir = v,
                 "logFlight" => s.flight = wms_log::settings::parse_flag(&v),
                 "logTrace" => s.trace = wms_log::settings::parse_flag(&v),
+                "logMaxSize" => s.max_size = v.parse().ok(),
+                "logKeepDays" => s.keep_days = v.parse().ok(),
                 "logModules" => saved.modules = serde_json::from_str(&v).unwrap_or_default(),
                 _ => {}
             }
@@ -661,6 +676,8 @@ impl Diag {
             recording_until: logger.recording_until().map(rfc3339),
             flight: logger.flight_on(),
             trace: logger.trace().on(),
+            max_size: logger.limits().max_size,
+            keep_days: logger.limits().keep_days,
             kinds: query::SESSION_KINDS,
         })
     }
@@ -782,6 +799,20 @@ impl Diag {
             saved.settings.trace = Some(on);
             rows.push(("logTrace", Some(if on { "1" } else { "0" }.into())));
         }
+        if let Some(size) = c.max_size {
+            if !(limits::LEAST_SIZE..=limits::MOST_SIZE).contains(&size) {
+                return Err(Error::invalid("/maxSize", "The log can take from 20 MB to 1 TB."));
+            }
+            saved.settings.max_size = Some(size);
+            rows.push(("logMaxSize", Some(size.to_string())));
+        }
+        if let Some(days) = c.keep_days {
+            if !(1..=limits::MOST_DAYS).contains(&days) {
+                return Err(Error::invalid("/keepDays", "The log can be kept for 1 to 3650 days."));
+            }
+            saved.settings.keep_days = Some(days);
+            rows.push(("logKeepDays", Some(days.to_string())));
+        }
         if let Some(m) = c.record_minutes
             && m > 240
         {
@@ -813,6 +844,8 @@ impl Diag {
             rows.push(("logModulesState", Some(text)));
         }
         if let Some((path, kept)) = dir {
+            // Logs already in the new folder are judged by the new limits, never by stricter ones that end now.
+            setup.logger.set_limits(setup.logger.limits().looser(saved.settings.limits()));
             setup
                 .logger
                 .set_dir(&path)
@@ -854,6 +887,7 @@ impl Diag {
             Some(n) if n > 0 => (n as usize).min(query::MAX_LIMIT - 1),
             _ => query::DEFAULT_LIMIT,
         };
+        let request = a.request.as_deref().map(|r| plain("/request", r)).transpose()?;
         let q = query::Query {
             min_level,
             cats: a.cat.iter().map(|c| level::normalize_category(c).to_owned()).collect(),
@@ -865,9 +899,10 @@ impl Diag {
             // One more than asked for, to say whether there were more.
             limit: asked_limit + 1,
             session: session.clone(),
+            request: request.clone(),
         };
         // What came after a number is in memory: lines read back from a file have none.
-        let mut records = if a.after.is_none() && (a.history || session.is_some()) {
+        let mut records = if a.after.is_none() && (a.history || session.is_some() || request.is_some()) {
             let _turn = self.inner().search.try_acquire().map_err(|_| Error::Busy)?;
             setup.logger.flush();
             let dir = self.log_dir();
@@ -1121,6 +1156,7 @@ fn entry(r: &Record) -> Entry {
         attrs: r.attrs.iter().map(|(k, v)| Attr { key: k.clone(), value: v.clone() }).collect(),
         session: r.session.clone(),
         module: r.module.clone(),
+        request: r.request.clone(),
         audit: r.audit,
         explain: (r.level >= Level::Warn).then(|| wms_log::explain::explain(r)).flatten(),
     }

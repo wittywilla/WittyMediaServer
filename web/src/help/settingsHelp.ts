@@ -16,6 +16,8 @@ export const settingsHelp: Record<string, string> = {
   'library-health': 'repair#library-health',
   tasks: 'tasks',
   updates: 'install#updating',
+  year: 'settings#account',
+  open: 'settings',
   formats: 'supported-formats',
   licenses: 'settings#about',
   pages: 'pages',

@@ -10,7 +10,7 @@ type Options = {
   /** Where the stream should start, in seconds, so the first picture shown is the right one. */
   startAt?: () => number | null | undefined
   onReady?: () => void
-  onError?: (message: string) => void
+  onError?: (message: string, status?: number) => void
 }
 
 /** Whether this browser takes HLS through Media Source (hls.js) rather than natively. */
@@ -39,7 +39,9 @@ export function useSource(video: React.RefObject<HTMLMediaElement | null>, url: 
       hls.on(Hls.Events.ERROR, (_e, data) => {
         if (!data.fatal) return
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          if (data.response?.code === 404 && ++gone >= 2) opts.current.onError?.(t('The stream has ended on the server. Start playback again.'))
+          if (data.response?.code === 404 && ++gone >= 2) opts.current.onError?.(t('The stream has ended on the server. Start playback again.'), 404)
+          // Refused is refused: asking again for ever would sit behind a spinner.
+          else if (data.response?.code === 401 || data.response?.code === 403) opts.current.onError?.('', data.response.code)
           else hls.startLoad()
         } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && ++mediaErrors <= 2) hls.recoverMediaError()
         else opts.current.onError?.(data.details || t('Playback failed'))

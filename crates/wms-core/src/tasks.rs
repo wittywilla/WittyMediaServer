@@ -692,7 +692,8 @@ impl Core {
                 }
                 (None, _) => {
                     shown.cancels.remove(kind);
-                    let done = |(task, _): (Task, Instant)| Task { state: TaskState::Done, ended_at: Some(now()), ..task };
+                    let done =
+                        |(task, _): (Task, Instant)| Task { state: TaskState::Done, ended_at: Some(now()), ..task };
                     shown.all.remove(kind).map(done)
                 }
             }
@@ -1511,5 +1512,4 @@ mod tests {
         let done = ended(&core, task.id).await;
         assert_eq!((done.fix.as_deref(), done.can_cancel, done.can_resume()), (Some("Make room."), false, false));
     }
-
 }

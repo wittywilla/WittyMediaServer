@@ -16,6 +16,7 @@ import { useSession } from './session'
 import { useHeadingFocus, useTitle } from './ui/a11y'
 import { Spinner, StandaloneCard } from './ui/parts'
 import { why } from './words'
+import './SignIn.css'
 
 const Pairing = lazy(() => import('./Pairing'))
 const TypeCode = lazy(() => import('./TypeCode'))
@@ -47,7 +48,7 @@ export default function SignIn() {
   const lock = useLockout()
   const picking = !!profiles && !other
   useTitle(picking ? t('Who’s watching?') : t('Sign in'))
-  useHeadingFocus(phone ? 'phone' : typing ? 'typing' : picking ? 'pick' : 'form')
+  useHeadingFocus(phone ? 'phone' : typing ? 'typing' : picking ? 'pick' : askCode ? 'code' : 'form')
   const device = () => deviceName(navigator.userAgent, LIMITS.Credentials.device.maxLength)
 
   const submit = async (e: FormEvent) => {
@@ -69,8 +70,12 @@ export default function SignIn() {
       await keep(signedIn)
     } catch (e) {
       // A wrong name or password is the password's to say, so a screen reader lands there and hears it.
-      if (e instanceof Failed && e.code === 'wrong_password') setProblems({ password: why(e) })
-      else if (codeAsked(e)) { setAskCode(true); setProblems({ code: codeProblem(e) }) }
+      if (e instanceof Failed && e.code === 'wrong_password') { setAskCode(false); setCode(''); setProblems({ password: why(e) }) }
+      else if (codeAsked(e)) {
+        // The first time, it is only asked for: nothing was typed yet.
+        setAskCode(true)
+        setProblems(askCode ? { code: codeProblem(e) } : {})
+      }
       else if (!lock.refused(e)) setFailure(why(e) || t('Sign-in failed'))
       focusInvalid(form.current)
       setBusy(false)
@@ -97,7 +102,23 @@ export default function SignIn() {
       <button type="button" className="sa-text-btn" onClick={() => setTyping(true)}>{t('Type a code')}</button>
     </>
   )
-  const foot = <><Link to="/away" className="sa-text-btn">{t('Connect a device')}</Link><Link to="/help" className="sa-text-btn">{t('Help')}</Link><Link to="/legal" className="sa-text-btn">{t('Legal')}</Link></>
+  const foot = <span className="sa-more"><Link to="/away" className="sa-text-btn">{t('Connect a device')}</Link><Link to="/help" className="sa-text-btn">{t('Help')}</Link><Link to="/legal" className="sa-text-btn">{t('Legal')}</Link></span>
+  // The second step: the code from the authenticator app. Back returns to the name and password.
+  if (askCode && !picking) {
+    const back = () => { setAskCode(false); setCode(''); setProblems({}); setFailure(''); lock.clear() }
+    return (
+      <StandaloneCard server={server}>
+        <h1>{t('Two-step sign-in')}</h1>
+        <form ref={form} className="sa-form" noValidate onSubmit={submit}>
+          <CodeField value={code} onChange={setCode} error={problems.code} autoFocus />
+          {failure && <div className="error" role="alert">{failure}</div>}
+          {lock.note}
+          <Button type="submit" variant="primary" size="big" busy={busy} disabled={lock.locked}>{busy ? t('Signing in…') : t('Sign in')}</Button>
+        </form>
+        <div className="sa-links"><button type="button" className="sa-text-btn" onClick={back}>{t('Back')}</button>{foot}</div>
+      </StandaloneCard>
+    )
+  }
   if (profiles === undefined) return <StandaloneCard server={server}><Spinner /></StandaloneCard>
   if (picking) {
     return (
@@ -123,7 +144,6 @@ export default function SignIn() {
         <Field label={t('Password')} required error={problems.password}>
           <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} maxLength={LIMITS.Credentials.password.maxLength} autoComplete="current-password" />
         </Field>
-        {askCode && <CodeField value={code} onChange={setCode} error={problems.code} autoFocus />}
         {failure && <div className="error" role="alert">{failure}</div>}
         {lock.note}
         <Button type="submit" variant="primary" size="big" busy={busy} disabled={lock.locked}>{busy ? t('Signing in…') : t('Sign in')}</Button>

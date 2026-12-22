@@ -787,7 +787,7 @@ components:
       required: [direction]
       properties:
         direction: { type: string, description: 'gather puts NFO files, pictures and skips in .wittyinfo files; spread writes them back out.' }
-        libraries: { type: array, items: { type: integer, format: int64 } }
+        libraries: { type: array, items: { type: string }, description: 'Their ids. Left out, every library of films, shows, videos and music.' }
         subtitles: { type: boolean }
         retire: { type: boolean, description: 'Rename what was converted from to .bak.' }
         format: { type: string, description: 'wittyinfo (films and shows) or wittyaudio (songs and albums); left out, both.' }
@@ -796,7 +796,7 @@ components:
       required: [task, libraries, format]
       properties:
         task: { type: string }
-        libraries: { type: array, items: { type: integer, format: int64 } }
+        libraries: { type: array, items: { type: string } }
         format: { type: string }
     ConvertCountsAnswer:
       type: object

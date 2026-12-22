@@ -26,10 +26,12 @@ function finish(): Plugin {
     configResolved(config) { out = path.resolve(config.root, config.build.outDir) },
     closeBundle() {
       for (const name of PUBLIC) cpSync(path.join(here, 'public', name), path.join(out, name), { recursive: true })
+      // This runs once for each bundle the build closes (a worklet makes a second): by then the assets may already be
+      // their compressed copies, which count.
       // Every file the page names (a preload, an icon, the manifest, a script) must be in what the server sends: a
       // missing one is a 404 and an error on every page load.
       const page = readFileSync(path.join(out, 'index.html'), 'utf8')
-      const missing = [...page.matchAll(/\b(?:href|src)="(\/[^"/][^"]*)"/g)].map((m) => m[1].split(/[?#]/)[0]).filter((p) => !existsSync(path.join(out, p)))
+      const missing = [...page.matchAll(/\b(?:href|src)="(\/[^"/][^"]*)"/g)].map((m) => m[1].split(/[?#]/)[0]).filter((p) => !existsSync(path.join(out, p)) && !existsSync(path.join(out, p) + '.gz'))
       if (missing.length) throw new Error(`app/index.html names files the build doesn't have: ${missing.join(', ')}`)
       // What every module's view may load from /api/kit/ (docs/plans/VIEW-HOST.md).
       const kit = path.join(out, 'kit')
@@ -80,6 +82,9 @@ export default defineConfig(({ command }) => ({
   publicDir: command === 'build' ? false : path.join(here, 'public'),
   plugins: [words(), react(), finish()],
   build: { outDir: path.join(here, 'dist-app'), emptyOutDir: true, target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'] },
+  // The page names ../src/app/main.tsx, outside the dev server's root (app/): the browser asks for /src/…, which is
+  // here. Only when serving; the build follows the path in the page itself.
+  resolve: command === 'serve' ? { alias: [{ find: /^\/src\//, replacement: path.join(here, 'src') + '/' }] } : undefined,
   server: {
     port: 5174,
     fs: { allow: [here] },

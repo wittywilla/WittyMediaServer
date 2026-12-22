@@ -125,6 +125,18 @@ pub fn concat_input(list: &Path) -> Vec<OsString> {
     a
 }
 
+/// The input arguments for an ffconcat list the server wrote of addresses of its own on this computer: a disc stream
+/// whose bytes a module hands over.
+pub fn served_input(list: &Path) -> Vec<OsString> {
+    let mut args = concat_input(list);
+    for a in &mut args {
+        if a == "file,subfile,concat,concatf" {
+            *a = "file,concat,http,tcp".into();
+        }
+    }
+    args
+}
+
 /// Takes the list out of what FFmpeg says about a file that isn't on it.
 pub fn short_formats(stderr: &str) -> String {
     stderr.replace(LIBRARY_FORMATS, "(media formats)")

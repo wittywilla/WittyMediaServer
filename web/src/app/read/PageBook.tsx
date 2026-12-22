@@ -3,6 +3,7 @@
 // A book of pages (a comic): one page, two side by side or one long strip, either way round. Only the pages on
 // show and the next two are fetched.
 
+import { usePageTarget } from '../remote/RemoteProvider'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { t } from '../../i18n'
 import { Button } from '../../ui/Button'
@@ -44,6 +45,7 @@ export function PageBook({ item, reading, start }: { item: string; reading: Read
   }
   const next = () => (strip ? go(page + 1) : go(turned(page, count, double, 1)))
   const previous = () => (strip ? go(page - 1) : go(turned(page, count, double, -1)))
+  usePageTarget('book', item, { next, previous, stop: leave })
   useReadingKeys({ next, previous, first: () => go(0), last: () => go(count - 1), leave }, rtl, strip)
   const swipe = useSwipe(() => { if (zoom === 100) next() }, () => { if (zoom === 100) previous() }, rtl)
 

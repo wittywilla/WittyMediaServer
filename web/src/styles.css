@@ -107,7 +107,8 @@
   --gutter: clamp(16px, 3vw, 40px);        /* the page's side margin */
   --page-max: 1600px;                      /* the widest a page's column gets; wider screens centre it. The top bar's contents follow the same edges (--page-inset) */
   --page-inset: max(var(--gutter), calc((100% - var(--page-max)) / 2)); /* the column's left and right edge, as padding or margin on a full-width bar */
-  --section-gap: clamp(28px, 3.4vw, 44px); /* between sections of a page */
+  --section-gap: var(--sp-8);              /* between sections of a page: 32 on a phone, 40 from 700px (below). One rhythm: a section's heading sits --head-gap over its content */
+  --head-gap: var(--sp-3);                 /* a section's heading to its cards, rows or list */
   --topbar-h: 64px;
   /* Every page starts the same distance below the bar (--page-top) and sits in one column (--page-max) whose left
      edge the bar's contents share: a library, Settings and You line up with each other and with the bar. */
@@ -219,6 +220,8 @@ html[data-density="spacious"] { --density-space: var(--density-spacious-space); 
 /* About a seventh of the window, however wide it is. */
 @media (min-width: 1100px) { :root { --card-w: clamp(180px, 13.8vw, 300px); --card-wide-w: clamp(260px, 21vw, 420px); } }
 @media (max-width: 520px) { :root { --card-w: 104px; --card-wide-w: 232px; } }
+@media (min-width: 700px) { :root { --section-gap: var(--sp-10); } }
+:root { --page-section-gap: var(--section-gap); } /* the same, under a name a server-drawn page (which sets its own --section-gap) doesn't replace */
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #root { height: 100%; }
@@ -303,6 +306,7 @@ input[type=range] { accent-color: var(--accent); }
 .brand span b { color: var(--brand-accent); font-weight: 700; }
 /* The words of the server's name in the theme colour, wherever the name is drawn. */
 .brand-name b { color: var(--brand-accent); font-weight: inherit; }
+.brand .brand-name { color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Its copy for screen readers isn't copied with the name. */
 .brand-name > .sr-only { user-select: none; }
 
@@ -471,6 +475,8 @@ html:not(.tv-mode) :is(.hero, .detail-hero) .bg::after { content: ''; position: 
 .hero .dots button { position: relative; display: grid; place-items: center; width: 24px; height: 24px; border: 0; background: none; padding: 0; color: inherit; border-radius: 50%; }
 .hero .dots button::before { content: ''; width: 8px; height: 8px; border-radius: var(--r-full); background: color-mix(in srgb, var(--fg) 45%, transparent); transition: width var(--dur-2), background var(--dur-2); }
 .hero .dots button:hover::before { background: var(--fg); }
+.hero .dots button:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: 0; }
+.hero .dots button:active::before { background: var(--fg); transform: scale(.85); }
 .hero .dots button.active::before { width: 18px; background: var(--fg); }
 .hero .dots button.hero-pause { color: var(--fg-2); margin-right: var(--sp-1); }
 .hero .dots button.hero-pause::before { content: none; }
@@ -482,20 +488,25 @@ html:not(.tv-mode) :is(.hero, .detail-hero) .bg::after { content: ''; position: 
   .hero .shade { background: linear-gradient(0deg, var(--bg) 0%, rgb(var(--bg-rgb) / .94) 34%, rgb(var(--bg-rgb) / .72) 56%, rgb(var(--bg-rgb) / .44) 66%, rgb(var(--bg-rgb) / .2) 75%, rgb(var(--bg-rgb) / .06) 83%, rgb(var(--bg-rgb) / 0) 90%); }
   .hero .info { bottom: var(--sp-6); }
   .hero p { -webkit-line-clamp: 2; }
-  .hero .dots { bottom: auto; top: calc(var(--bar-space) + var(--sp-2)); }
+  /* The dots sit in the picture's top corner, clear of the title (the bar takes its own room above the page). */
+  .hero .dots { bottom: auto; top: var(--sp-2); }
 }
 
 /* ---------------------------------------------------------------- hubs */
 .hub { margin-bottom: var(--section-gap); }
-.hub-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); margin-bottom: var(--sp-3); }
+.hub-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); margin-bottom: var(--head-gap); }
 .hub-head h2 { font-size: var(--text-xl); margin: 0; min-width: 0; }
 .hub-head a { flex: none; display: inline-flex; align-items: center; min-height: var(--sp-6); gap: 2px; color: var(--fg-2); font-size: var(--text-sm); font-weight: 500; }
 .hub-head a svg { width: 16px; height: 16px; margin-right: -4px; }
 .hub-head a:hover { color: var(--accent-text); }
-@media (pointer: coarse) { .hub-head a { min-height: 44px; } }
+/* Under a finger the link is 44 tall, but takes only its words' room in the line: the heading doesn't move down for it. */
+@media (pointer: coarse) { .hub-head a { min-height: 44px; margin-block: calc((var(--sp-6) - 44px) / 2); } }
 /* A row runs off both edges of the page, so the next card peeks in. */
 .row-wrap { position: relative; }
 .row { display: flex; gap: var(--sp-4); overflow-x: auto; margin: 0 calc(-1 * var(--gutter)); padding: var(--sp-3) var(--gutter) var(--sp-4); scroll-padding-inline: var(--gutter); scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: transparent transparent; overscroll-behavior-x: contain; }
+/* The room a row keeps above and below its cards (for a lifted card, a focus ring, its scrollbar) is the row's own: it
+   isn't added to the distance from its heading or to the next section. Not in TV mode, which has its own measures. */
+:where(html:not(.tv-mode)) .row { margin-block: calc(-1 * var(--sp-3)) calc(-1 * var(--sp-4)); }
 .row:hover { scrollbar-color: var(--bg-4) transparent; }
 .row > * { scroll-snap-align: start; flex: none; }
 .row::-webkit-scrollbar-thumb { background: transparent; }
@@ -539,8 +550,10 @@ html:not(.tv-mode) :is(.hero, .detail-hero) .bg::after { content: ''; position: 
    container, so art too small to read (a mini player's picture, a row's thumbnail) shows the
    colour alone. */
 .art-ph { position: absolute; inset: 0; display: flex !important; flex-direction: column; justify-content: center; align-items: center; gap: var(--sp-1);
-  padding: var(--sp-3) !important; text-align: left !important; color: var(--on-image) !important; font-size: initial; background: var(--ph-art); }
-.art-ph::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,255,255,.08), transparent 40%), radial-gradient(120% 60% at 0% 0%, rgba(255,255,255,.10), transparent 60%); pointer-events: none; }
+  padding: var(--sp-3) !important; text-align: start !important; color: var(--fg) !important; font-size: initial;
+  /* The theme's colours, tinted by the title's own (--ph, the same in every app): light or dark as the theme is. */
+  background: linear-gradient(160deg, color-mix(in srgb, var(--ph, var(--accent)) 32%, var(--bg-3)), var(--bg-2) 88%); }
+.art-ph::before { content: ''; position: absolute; inset: 0; background: radial-gradient(120% 60% at 0% 0%, color-mix(in srgb, var(--fg) 8%, transparent), transparent 60%); pointer-events: none; }
 .art-ph { container-type: size; }
 .art-ph b { position: relative; display: -webkit-box; max-inline-size: 100%; font-size: var(--text-lg); font-weight: var(--weight-heading); line-height: var(--leading-tight); overflow: hidden; overflow-wrap: anywhere; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
 /* A phone, as the apps: the title's colour (--ph) rising from the card's, with the title in
@@ -548,7 +561,7 @@ html:not(.tv-mode) :is(.hero, .detail-hero) .bg::after { content: ''; position: 
    white words, so it reads in every theme. Too small to read (a mini player's picture): the
    colour alone. */
 @media (max-width: 760px) {
-  .art-ph { justify-content: flex-end; align-items: flex-start; background: linear-gradient(180deg, var(--bg-3) 0%, var(--ph, var(--bg-4)) 64%); }
+  .art-ph { justify-content: flex-end; align-items: flex-start; color: var(--on-image) !important; background: linear-gradient(180deg, var(--bg-3) 0%, var(--ph, var(--bg-4)) 64%); }
   .art-ph::before { content: none; }
   .art-ph b { font-size: var(--text-base); font-weight: 600; line-height: var(--leading-snug); opacity: 1; hyphens: auto; -webkit-line-clamp: 3; }
 }
@@ -569,6 +582,8 @@ html:not(.tv-mode) :is(.hero, .detail-hero) .bg::after { content: ''; position: 
    the colour): looks like a sleeve, and costs no blur per card. */
 .poster.generated { background: linear-gradient(170deg, hsl(var(--art-hue, 230) 26% 26%), hsl(calc(var(--art-hue, 230) + 40) 34% 11%)); }
 .card .poster.generated img, .detail .poster.generated img { position: relative; height: auto; aspect-ratio: 16 / 9; top: 50%; transform: translateY(-50%); object-fit: cover; box-shadow: 0 6px 18px rgb(0 0 0 / .4); }
+/* Pressed: the picture dims a step, in every look (cheap: no layout, no shadow). */
+.card:active .poster { filter: brightness(.9); }
 .card .title { margin-top: var(--sp-2); font-weight: 600; font-size: var(--text-md); line-height: var(--leading-snug); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; transition: color var(--dur-2); }
 .card .sub { margin-top: 2px; color: var(--fg-3); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card.wide { width: var(--card-wide-w); }
@@ -600,11 +615,14 @@ html:not(.tv-mode) :is(.hero, .detail-hero) .bg::after { content: ''; position: 
 .select, .input {
   min-height: var(--control-h); background: var(--bg-3); border: 1px solid var(--control-line); color: var(--fg); border-radius: var(--r-md); padding: 0 var(--sp-3); outline: none; font-size: var(--text-md); max-width: 100%; transition: border-color var(--dur-2), box-shadow var(--dur-2);
 }
-.select { cursor: pointer; padding-right: var(--sp-8); -webkit-appearance: none; appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--fg-2) 50%), linear-gradient(135deg, var(--fg-2) 50%, transparent 50%); background-position: right 15px center, right 10px center; background-size: 5px 5px; background-repeat: no-repeat; }
-.select[multiple] { background-image: none; padding-right: var(--sp-3); }
+.select { cursor: pointer; padding-inline-end: var(--sp-8); -webkit-appearance: none; appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--fg-2) 50%), linear-gradient(135deg, var(--fg-2) 50%, transparent 50%); background-position: right 15px center, right 10px center; background-size: 5px 5px; background-repeat: no-repeat; }
+.select[multiple] { background-image: none; padding-inline-end: var(--sp-3); }
+[dir=rtl] .select { background-position: left 10px center, left 15px center; }
 @media (forced-colors: active) { .select { -webkit-appearance: auto; appearance: auto; background-image: none; } }
 textarea.input { padding: 10px var(--sp-3); line-height: var(--leading-body); resize: vertical; }
 .select:hover, .input:hover { border-color: var(--fg-3); }
+.select:disabled, .input:disabled { opacity: .45; cursor: default; }
+.select:disabled:hover, .input:disabled:hover { border-color: var(--control-line); }
 .select:focus, .input:focus, .select:focus-visible, .input:focus-visible { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); outline: none; }
 .chips { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; margin-bottom: var(--sp-5); font-size: var(--text-sm); }
 .chip { display: inline-flex; align-items: center; min-height: var(--control-h-sm); padding: 0 var(--sp-3); border-radius: var(--r-full); border: 1px solid var(--border-strong); background: transparent; color: var(--fg-2); font-size: var(--text-sm); font-weight: 500; white-space: nowrap; transition: background var(--dur-2), color var(--dur-2), border-color var(--dur-2); }
@@ -926,9 +944,7 @@ main.content:focus { outline: none; }
 .upd-dot { display: inline-block; width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / .25); flex: none; }
 
 /* A newer version, for admins, at the top of Home and Settings. */
-.upd-banner { margin: 0 0 var(--sp-4); }
-.home > .upd-banner { margin: var(--sp-3) var(--gutter) 0; }
-.upd-banner-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.upd-banner-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 
 /* People who ask their system for more contrast get stronger secondary
    text and borders. */

@@ -59,29 +59,40 @@ function OwnerForm({ owner, saved }: { owner: Owner; saved: () => void }) {
 }
 
 // An administrator reads what they take on, once for each version of the words: said at the top of Home and Settings until
-// they say they have. The server keeps when.
+// they say they have. The server keeps when. "Later" only puts it away until the app is next opened in this tab: it
+// records nothing.
+const LATER = 'wms.legalLater.'
+// Kept in memory too, for a browser that refuses storage.
+const putOff = new Set<string>()
+const isPutOff = (id: string) => { try { return putOff.has(id) || sessionStorage.getItem(LATER + id) === '1' } catch { return putOff.has(id) } }
+const putAway = (id: string) => { putOff.add(id); try { sessionStorage.setItem(LATER + id, '1') } catch { /* the set has it */ } }
+
 export function LegalBanner() {
-  const { http } = useSession()
+  const { http, me } = useSession()
+  const who = String(me?.id ?? '')
+  const [later, setLater] = useState(() => isPutOff(who))
   const [words, setWords] = useState<{ ack: string; page: string } | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
+    if (later) return
     let on = true
     getLegalAcknowledgement(http).then((a) => (a.needed ? getLegalNotices(http) : null)).then((n) => { if (on && n) setWords(n) }, () => { /* asked again on the next visit */ })
     return () => { on = false }
-  }, [http])
-  if (!words) return null
+  }, [http, later])
+  if (!words || later) return null
   const read = async () => {
     setBusy(true)
     try { await acknowledgeLegalNotice(http); setWords(null) } catch (e) { toast(why(e), { tone: 'danger' }); setBusy(false) }
   }
   return (
-    <div className="upd-banner">
+    <div className="upd-banner legal-banner">
       <Notice tone="info" title={t('Before you share this server')} action={
         <div className="upd-banner-actions">
           <Button variant="primary" size="sm" busy={busy} onClick={() => void read()}>{t('I’ve read this')}</Button>
           <LinkButton size="sm" to={words.page}>{t('Read the legal page')}</LinkButton>
+          <Button variant="ghost" size="sm" onClick={() => { putAway(who); setLater(true) }}>{t('Later')}</Button>
         </div>
-      }>{words.ack}</Notice>
+      }><span className="legal-banner-words">{words.ack}</span></Notice>
     </div>
   )
 }

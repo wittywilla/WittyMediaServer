@@ -4,9 +4,9 @@
 // Going somewhere, back, a link, playing and a section's further items are the app's to do here. A command is posted to
 // runCommand (POST /api/v2/commands/{op}) after what it asks first, and its Answer is carried out in order (commands.ts).
 
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
-import { t } from '../../i18n'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useLocation, useNavigate, useNavigationType } from 'react-router-dom'
+import { said, t } from '../../i18n'
 import { toast } from '../../ui/Toast'
 import { LinkButton } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
@@ -14,19 +14,23 @@ import { CollectionTools } from '../browse/CollectionTools'
 import { videoKind, videoPath } from '../browse/model.ts'
 import { mayManage } from '../edit/rules.ts'
 import { Customise } from './Customise'
-import { Greeting, ShuffleCard, Welcome } from './Home'
+import { withAddLibrary, EmptyHome, Greeting, ShufflePlace, Welcome } from './Home'
 import { AppLibraries } from './libraries'
+import { LibraryShelves, SHELVED } from '../browse/Shelves'
 import { LibraryViews } from './LibraryViews'
+import { MoreFilters } from './MoreFilters'
+import { emptyHome, emptyLibrary, noResults } from './outcome'
 import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
 import { SduiError } from '../../sdui/errors'
 import { act as actOn } from '../../sdui/frame/act'
+import { useFramePage } from '../../sdui/frame/pageDocument'
 import { applyItems, moreOf } from '../../sdui/model'
 import { findNode, PageView, replaceNode, type Handlers } from '../../sdui/PageView'
 import { firstOf } from '../../sdui/model'
 import { UpdateScreen } from '../../sdui/render/UpdateScreen'
 import { plan, withQuery } from '../../sdui/routes'
 import { ControlErrors, ControlSets } from '../../sdui/render/forms'
-import { startQueue, getItem, runCommand } from '../api/client.generated'
+import { addToQueue, startQueue, getItem, runCommand } from '../api/client.generated'
 import { mediaKind } from '../remote/rules'
 import { useRemote } from '../remote/RemoteProvider'
 import { Failed } from '../api/http'
@@ -50,6 +54,7 @@ import { nativeScreen, ownAddress } from './natives'
 import { missingWords } from './words'
 import { streamPath } from '../player/media'
 import { LoadFailed, Spinner } from '../ui/parts'
+import { useTitle } from '../ui/a11y'
 import { why } from '../words'
 
 type Problem = { status: number; message: string; older?: Older; error: unknown }
@@ -71,6 +76,12 @@ export type Place = {
   /** An Answer's `set` is for the page under it. */
   set: (values: Record<string, unknown>) => void
   title: (title: string) => void
+}
+
+// The window is named after the page once it is drawn. A page in a layer leaves the title to the one under it.
+function WindowTitle({ name }: { name: string }) {
+  useTitle(name)
+  return null
 }
 
 export default function ScreenPage({ page, params, place }: { page: string; params: Record<string, string>; place?: Place }) {
@@ -127,6 +138,10 @@ export default function ScreenPage({ page, params, place }: { page: string; para
   useEffect(() => { if (title) placeRef.current?.title(title) }, [title])
   const docRef = useRef(doc)
   docRef.current = doc
+  // What is drawn: for an administrator, Home's libraries end in a tile that adds one.
+  const adds = !place && page === 'home' && me?.role === 'admin'
+  const drawn = useMemo(() => (doc && adds ? withAddLibrary(doc) : doc), [doc, adds])
+  useFramePage(place ? undefined : doc, said)
 
   useEffect(() => onChange(() => setN((x) => x + 1)), [])
   useEffect(() => {
@@ -163,12 +178,25 @@ export default function ScreenPage({ page, params, place }: { page: string; para
     if (!titleId) return
     let on = true
     getItem(http, titleId).then((i) => {
-      const kind = videoKind(allLibraries?.find((l) => l.id === i.libraryId)?.kind)
+      const kind = videoKind(i.libraryKind ?? allLibraries?.find((l) => l.id === i.libraryId)?.kind)
       if (!on || !kind || i.kind === 'show') return
       void navigate(kind === 'shorts' ? `/library/${encodeURIComponent(i.libraryId)}?v=${encodeURIComponent(i.id)}` : videoPath(i.id), { replace: true })
     }, () => {})
     return () => { on = false }
   }, [titleId, http, navigate]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A book or comic opens its reader at once. Not when the address was put there (the reader closing with nothing to go
+  // back to), nor when it asks for the title's page (?edit=, ?details=).
+  const arrived = useNavigationType()
+  const asked = /[?&](edit|details)=/.test(loc.search)
+  const bookId = !place && !asked && arrived !== 'REPLACE' && doc?.page.kind === 'detail' && (header?.kind === 'book' || header?.kind === 'comic') && header.itemId === params.item ? header.itemId ?? '' : ''
+  useEffect(() => {
+    if (!bookId) return
+    let on = true
+    // One that can't be opened keeps its page.
+    openBook(http, bookId, true).then((to) => { if (on && to) void navigate(to, { replace: true }) }, () => {})
+    return () => { on = false }
+  }, [bookId, http, navigate])
 
   // A link with ?edit= (coming back from picking a time in the player) opens the editor, and the address loses it.
   const wantsEdit = !place && doc?.page.kind === 'detail' && new URLSearchParams(loc.search).has('edit')
@@ -283,6 +311,13 @@ export default function ScreenPage({ page, params, place }: { page: string; para
       return
     }
     const step = plan(a)
+    // Queued from an album's, artist's or show's own header: all of it, where the button names only one title of it.
+    const header = from?.type === 'DetailHeader' ? from.node.props as { itemId?: string; kind?: string } | undefined : undefined
+    if ((a?.op === 'queue.add' || a?.op === 'queue.next') && header?.itemId && WHOLE.includes(header.kind ?? '')) {
+      const at = a.op === 'queue.next' ? 'next' : 'end'
+      void addToQueue(http, { items: [header.itemId], at }).then(() => toast(at === 'next' ? t('Plays next') : t('Added to the queue'), { tone: 'ok' }), (e) => toast(why(e), { tone: 'danger' }))
+      return
+    }
     // Remote control of another device is a page here, not the administrators' switches for it.
     if (a?.type === 'native' && a.to === 'remote') { nav('/remote'); return }
     // Every command the server runs goes to it by its op (a module's as <module>:<name>); only the page's own (a tab, a
@@ -308,7 +343,10 @@ export default function ScreenPage({ page, params, place }: { page: string; para
       const about = docRef.current && firstOf(docRef.current.root, 'DetailHeader')?.props as { itemId?: string; kind?: string } | undefined
       const kind = typeof a?.params?.kind === 'string' ? a.params.kind : about && about.itemId === step.item ? about.kind : undefined
       // Shuffle of an album, artist or playlist: the server makes the shuffled queue, and the music player plays it.
-      if (step.shuffle) { void startQueue(http, { items: [step.item], shuffle: true }).then(() => nav('/play/now'), () => play(step.item, step.resume, kind)); return }
+      if (step.shuffle) {
+        // On an album's or artist's own page the button names its first song: the whole page's title is what is shuffled.
+        const whole = about?.itemId && WHOLE.includes(about.kind ?? '') ? about.itemId : step.item
+        void startQueue(http, { items: [whole], shuffle: true }).then(() => nav('/play/now'), () => play(step.item, step.resume, kind)); return }
       play(step.item, step.resume, kind)
       return
     }
@@ -358,31 +396,47 @@ export default function ScreenPage({ page, params, place }: { page: string; para
     const what = home ? t('Home') : page === 'search' ? t('The search') : t('This page')
     return <LoadFailed what={what} why={why(problem.error)} retry={reread} />
   }
-  if (!doc || photo) return <Spinner />
-  // The server's shuffle has no year, length or another go: the app's own card stands in for it.
+  if (!doc || !drawn || photo) return <Spinner />
+  // The server's shuffle has no year, length or another go: the app's own card takes its place.
   const shuffle = home && !!findNode(doc.root, 'shuffle')
-  const shown = shuffle ? { ...doc, root: replaceNode(doc.root, 'shuffle', () => null) } : doc
-  const personal = home && doc.personal?.editable && doc.personal.sections?.length ? doc.personal : null
+  const personal = !place && doc.personal?.editable && doc.personal.sections?.length ? doc.personal : null
   // A page in a layer is a follow-up form, with nothing of its own to manage.
   const about = place ? null : aboutPage(doc.page, header, libraries)
   const name = about?.page === 'library' ? libraries.find((l) => String(l.id) === about.id)?.name ?? '' : ''
+  const manage = about && <Manage key={about.page + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />
+  // A library's actions stand on its title's row.
+  const shelved = about?.page === 'library' && SHELVED.includes(about.kind)
+  const toolsWith = (first?: ReactNode) => about?.page === 'library' ? (
+    <div className="screen-title-tools">
+      {first}
+      <LibraryViews key={about.id} library={about.id} search={loc.search} go={nav} />
+      {shelved && <MoreFilters key={'more' + about.id} library={about.id} search={loc.search} go={nav} />}
+      {manage}
+    </div>
+  ) : !place && (page === 'collections' || params.collection) ? <div className="screen-title-tools"><CollectionTools key={params.collection} id={params.collection} onChanged={reread} go={nav} /></div> : undefined
+  const tools = toolsWith()
   return (
     <ControlErrors.Provider value={errors}>
+      {!place && <WindowTitle name={said(doc.page.title) || (firstOf(doc.root, 'DetailHeader')?.props as { title?: string } | undefined)?.title || ''} />}
       {failure && <div className="sdui-problem" role="alert">
         <strong>{failure.title}</strong>
         {failure.detail && <p>{failure.detail}</p>}
         {failure.fix && <p className="muted">{failure.fix}</p>}
       </div>}
-      {about && <Manage key={about.page + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />}
+      {about?.page !== 'library' && manage}
       {home && !firstOf(doc.root, 'Hero') && <Greeting />}
-      {!place && page === 'collections' && <CollectionTools onChanged={reread} go={nav} />}
-      {!place && params.collection && <CollectionTools key={params.collection} id={params.collection} onChanged={reread} go={nav} />}
-      {about?.page === 'library' && <LibraryViews key={about.id} library={about.id} search={loc.search} go={nav} />}
-      <ControlSets.Provider value={sets}><PageView doc={shown} device={device} handlers={handlers} /></ControlSets.Provider>
-      {shuffle && <ShuffleCard play={(item) => play(item, true)} />}
-      {home && (personal || me?.role === 'admin') && <div className="screen-bar">
-        {personal && <Customise page="home" info={personal} label={t('Customize home')} changed={reread} />}
-        {me?.role === 'admin' && <LinkButton size="sm" variant="ghost" to="/settings/libraries">{t('Manage libraries')}</LinkButton>}
+      <ControlSets.Provider value={sets}>
+        {about && shelved
+          ? <LibraryShelves key={about.id} library={about.id} name={name} search={loc.search} tools={tools}>{(back) => <PageView doc={drawn} device={device} handlers={handlers} headTools={toolsWith(back)} />}</LibraryShelves>
+          : <><PageView doc={drawn} device={device} handlers={handlers} headTools={tools} />{shuffle && <ShufflePlace changed={doc} play={(item) => play(item, true)} />}</>}
+      </ControlSets.Provider>
+      {home && !!allLibraries?.length && emptyHome(doc.root) && <EmptyHome libraries={allLibraries.map((l) => l.id)} />}
+      {!place && page === 'search' && noResults(doc.root, params.q) && <p className="screen-card" role="status">{t('No results')}</p>}
+      {about?.page === 'library' && me?.role === 'admin' && !loc.search && emptyLibrary(doc.root) && <div className="screen-bar"><LinkButton to="/settings/libraries">{t('Check its folders')}</LinkButton></div>}
+      {!place && me?.role === 'admin' && header?.kind === 'album' && header.itemId && <div className="screen-bar"><LinkButton size="sm" variant="ghost" to={'/canvas/' + encodeURIComponent(header.itemId)}>{t('Canvas')}</LinkButton></div>}
+      {(personal || (home && me?.role === 'admin')) && <div className="screen-bar">
+        {personal && <Customise key={page} page={page} info={personal} root={doc.root} label={home ? t('Customize home') : t('Customize this page')} changed={reread} />}
+        {home && me?.role === 'admin' && <LinkButton size="sm" variant="ghost" to="/settings/libraries">{t('Manage libraries')}</LinkButton>}
       </div>}
       {opened && <Dialogs opened={opened} close={closeDialog} onChanged={reread} />}
       {layer && <Layer to={layer} onClose={closeLayer} onSet={give} />}
@@ -396,5 +450,8 @@ export default function ScreenPage({ page, params, place }: { page: string; para
     </ControlErrors.Provider>
   )
 }
+
+/** Kinds that hold titles: the server queues or shuffles all of one from its id. */
+const WHOLE = ['album', 'artist', 'show', 'season']
 
 const TONE = { info: 'neutral', success: 'ok', warning: 'warn', error: 'danger' } as const

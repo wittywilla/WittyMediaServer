@@ -50,7 +50,11 @@ export function ServerKeyLegend({ entries, ...data }: { entries: { action: Serve
   return (
     <div className="key-legend sdui-legend" {...data}>
       <ul className="key-legend" aria-hidden="true">
-        {entries.map((e) => <li key={e.action}><kbd>{tx(keyGlyph(e.action, input, family))}</kbd><span data-key>{tx(e.label)}</span></li>)}
+        {entries.map((e) => {
+          // A key named for what it does (a remote's Back, for "Back") is said once, not "Back Back".
+          const key = tx(keyGlyph(e.action, input, family)), label = tx(e.label)
+          return <li key={e.action}><kbd>{key}</kbd>{key.trim().toLowerCase() !== label.trim().toLowerCase() && <span data-key>{label}</span>}</li>
+        })}
       </ul>
       {!tv && <HideKeys hide={() => hideKeys(setShown)} />}
     </div>

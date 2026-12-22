@@ -29,7 +29,7 @@ use wms_core::{Origin, Viewer};
 use wms_screens::BoxFuture;
 use wms_words::isolate;
 
-use super::{library_problem, problem};
+use super::library_problem;
 use crate::{App, Caller};
 
 /// What a command answers when it worked and the page should be read again.

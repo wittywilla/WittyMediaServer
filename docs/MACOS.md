@@ -82,10 +82,9 @@ gh auth login            # GitHub.com, HTTPS, log in with a web browser
 mkdir -p ~/projects && cd ~/projects
 for r in WittyModule WittyMediaServer; do gh repo clone wittywilla/$r; done
 cd WittyMediaServer
-node scripts/dev-modules.mjs
 ```
 
-`~/projects` plays the part `D:\projects` does on the Windows machine: every repository side by side, one folder each. Clone any module you're working on beside them too, and run `node scripts/dev-modules.mjs` again. [Repositories](REPOSITORIES.md) lists them all.
+`~/projects` plays the part `D:\projects` does on the Windows machine: every repository side by side, one folder each. [Repositories](REPOSITORIES.md) lists them all.
 
 ## Building and running the server
 

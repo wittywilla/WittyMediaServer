@@ -366,7 +366,7 @@ When one is built, give it a `covered-by` line in [go-inventory-map.json](go-inv
 
 ## Parity rows still open (1440)
 
-Rows of [parity/](parity/) marked todo or partial: each page says what is missing.
+Rows of the pages in `docs/plans/parity/` marked todo or partial: each page says what is missing.
 
 - BIM-022 (partial, [built-in-modules.md](parity/built-in-modules.md)): Show the channel's name under its logo, or the logo alone
 - BIM-127 (partial, [built-in-modules.md](parity/built-in-modules.md)): Make a clone with the Clone station wizard

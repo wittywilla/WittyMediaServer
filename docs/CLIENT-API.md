@@ -1383,26 +1383,19 @@ what keeps the sampling going.
 
 For anyone adding a feature (a new library, channels, games):
 
-1. **Register routes as usual**, with `m.Handle` in `internal/server`. Use `a(...)` or `s.requireAdmin(...)`,
-   since the tests read sign-in from those. Anything that changes data must not be a `GET`.
-2. **Document them**, or `go test ./internal/server` fails, and its message has a stub to paste: a block in
-   `docs/openapi.json` and a row in the right table here.
-3. **Schemas come from Go types.** Add the response type to `schemaTypes` in
-   `internal/server/contract_test.go`, then run
-   `WMS_UPDATE_OPENAPI=1 go test ./internal/server -run TestSchemasMatchGoTypes`.
-4. **Raise `apiRevision`** (and `info.version` in `openapi.json`, which a test compares). Add a name to
-   `serverFeatures` only for an optional part: one that comes with a module, the hardware or a switch.
-5. **Only add.** Don't rename or remove a field or route in v1, or change what a value means. New fields
+1. **Declare the route** in `api/client/*.yaml`, with its `x-witty-auth`, then run `cargo run -p wms-contract`
+   and write its handler in `crates/wms-http/src/api`. Anything that changes data must not be a `GET`.
+2. **Only add.** Don't rename or remove a field or route in v1, or change what a value means. New fields
    must be safe to ignore. Clients are told to ignore what they don't know.
-6. **Media and native players.** Anything a player fetches goes in `streamRoutes`
+3. **Media and native players.** Anything a player fetches goes in `streamRoutes`
    (`internal/server/stream_tokens.go`) with a check that the request is for the token's item, and only
    read-only routes go there. Name HLS streams `<kind>-<hls.Key(path)>-...`, as the token check reads the item
    from that. Give playback back through `/items/{id}/playback`: a new item kind gets a case there, not a
    route of its own the apps have to discover. Don't assume a browser.
-7. **Keep rules on the server.** If two clients would have to agree on it (what counts as finished, what's
+4. **Keep rules on the server.** If two clients would have to agree on it (what counts as finished, what's
    hidden, what comes next), compute it here and send the answer; if it's arranging a screen, it's the
    client's. Long lists take `limit` and `offset`. Errors are `{"error": "..."}` in plain words.
-8. **Think of a remote.** Web pages: everything clickable must be reachable with arrow keys. Use real buttons
+5. **Think of a remote.** Web pages: everything clickable must be reachable with arrow keys. Use real buttons
    and links; `web/src/tv.ts` does the rest.
 
 ## Every route

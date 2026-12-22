@@ -1,5 +1,7 @@
 # Measuring FFmpeg
 
+> The benchmark was a test of the Go server and left with it; the commands below no longer run. The figures and method are kept for the Rust server's.
+
 How to measure what FFmpeg costs the server when something plays, so that a change to how it's run can be judged by numbers before and after. This is for people working on the server; it changes nothing for someone using it.
 
 - [What it measures](#what-it-measures)

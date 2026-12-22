@@ -8,7 +8,7 @@ sound plays, and the player shows no error.
 The kinds came from a scan of a real library of 2,953 files (91 combinations of container, codec,
 profile, bit depth, HDR, GOP, frame rate, interlacing, sound and odd streams). Two forms:
 
-- **CI** (`internal/server/codec_matrix_test.go`, `TestCodecMatrix`): small samples FFmpeg makes, each
+- **CI** (a test of the Go server, gone with it): small samples FFmpeg makes, each
   scanned, played in normal playback as a browser with no HEVC takes it, and run through a real live
   channel from its start, joined part way and between runs of a host. Every live segment must decode as
   H.264 with stereo AAC at 48 kHz. `WMS_MATRIX=hevc` runs only some.

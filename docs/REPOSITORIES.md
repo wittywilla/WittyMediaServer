@@ -55,23 +55,9 @@ Each desktop product makes its own installers, with the same rules for names and
 
 ## Working on them
 
-### The server needs almost none of them
+### The server needs none of them
 
-A build of the server needs only WittyModule and the core libraries `go.mod` names (WittyDisc), never a module. Until a new version of one is published, point at a checkout of it, once in each checkout of the server. This writes a `go.work` that git ignores:
-
-```bash
-node scripts/dev-modules.mjs WittyModule=D:/projects/WittyModule
-```
-
-Once it's published, nothing needs setting up. To try real modules on a server, see [Developing a server and a module together](MODULES.md#developing-a-server-and-a-module-together).
-
-A module's own checkout that builds on another, such as WittyDVD on WittyDisc, uses the copy outside every repository:
-
-```bash
-node D:/projects/dev-modules.mjs
-```
-
-`D:\projects\go.work` covers the main checkout of every module repository, which Go finds by walking up. It can't cover worktrees: Go refuses the same module listed twice, and a checkout outside its `use` list won't build. So each worktree has its own `go.work`. **Never run `go work use`**: remake it with the command above.
+A build of the server needs no module. To try real modules, install them on the server you built.
 
 ### Changing a module
 
@@ -81,27 +67,21 @@ Use a `git worktree` under its repository, on a branch of its own. Never work on
 git -C D:/projects/WittyPlay worktree add .claude/worktrees/my-branch -b my-branch main
 ```
 
-```bash
-cd D:/projects/WittyPlay/.claude/worktrees/my-branch && node D:/projects/dev-modules.mjs
-```
-
-The module's tests run in its worktree with `go test ./...`. Commit there, on your branch, and report the branch.
+Run the module's tests in its worktree, as its own README says. Commit there, on your branch, and report the branch.
 
 A change to what the server calls, in WittyPlay and WittyCouch, means rerunning the generator, which writes the stubs on both sides. See [Developing a server and a module together](MODULES.md#developing-a-server-and-a-module-together).
 
 ### From WSL
 
-A worktree's git link is a Windows path that WSL can't follow, so WSL uses clones, on its own disk. Module repositories are read through `/mnt/d/projects`:
+A worktree's git link is a Windows path that WSL can't follow, so WSL uses clones, on its own disk:
 
 ```bash
 git clone /mnt/d/projects/WittyMediaServer ~/wms-my-branch
 ```
 
 ```bash
-cd ~/wms-my-branch && git fetch origin my-branch && git checkout FETCH_HEAD && node scripts/dev-modules.mjs --repos /mnt/d/projects
+cd ~/wms-my-branch && git fetch origin my-branch && git checkout FETCH_HEAD
 ```
-
-To test a module's branch from WSL, clone it the same way, and build a catalogue from the clones with `scripts/make-test-catalog.sh`.
 
 ---
 

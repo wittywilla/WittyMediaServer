@@ -11,6 +11,7 @@ use wms_core as core;
 
 pub(crate) use metafolder::Meta;
 
+mod about;
 mod accounts;
 mod activity;
 pub(crate) mod backup;
@@ -30,6 +31,7 @@ mod libraries;
 mod logos;
 mod looks;
 mod lyrics;
+mod me;
 mod meta;
 mod metafolder;
 mod modules;
@@ -41,6 +43,7 @@ mod player_settings;
 mod queue;
 pub use playback::StartedDisc;
 pub(crate) use playback::{address, protected};
+mod providers;
 mod ranged;
 mod saved_views;
 mod scan;

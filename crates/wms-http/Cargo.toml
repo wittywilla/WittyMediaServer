@@ -64,6 +64,9 @@ http-body-util.workspace = true
 jsonschema.workspace = true
 tempfile.workspace = true
 wms-db.workspace = true
+wms-net.workspace = true
+wms-media.workspace = true
+wms-metadata.workspace = true
 ed25519-dalek.workspace = true
 wms-update = { workspace = true, features = ["dev-feed"] }
 wms-diag.workspace = true

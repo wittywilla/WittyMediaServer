@@ -214,6 +214,16 @@ impl Server {
         Server::start_opts(Opts { diag: true, ..Opts::default() }).await
     }
 
+    /// Looking for FFmpeg there when asked what it plays.
+    pub async fn start_ffmpeg_at(locate: wms_media::Locate) -> Server {
+        Server::start_opts(Opts { ffmpeg: Some(locate), ..Opts::default() }).await
+    }
+
+    /// Trying metadata keys through `fetch`, at these addresses.
+    pub async fn start_metadata(fetch: std::sync::Arc<dyn wms_metadata::Fetch>, urls: wms_metadata::Urls) -> Server {
+        Server::start_opts(Opts { providers: Some((fetch, urls)), ..Opts::default() }).await
+    }
+
     async fn start_opts(opts: Opts) -> Server {
         let Opts {
             setup_from_home,
@@ -232,6 +242,8 @@ impl Server {
             module_command,
             sources,
             titles,
+            ffmpeg,
+            providers,
         } = opts;
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
@@ -275,6 +287,13 @@ impl Server {
                 .setup_from_home(setup_from_home)
                 .backup(backups)
                 .modules(modules.clone());
+        // A test never asks the internet.
+        let (ask, urls) = providers
+            .unwrap_or_else(|| (std::sync::Arc::new(wms_metadata::FixtureFetch::new()), wms_metadata::Urls::default()));
+        app = app.metadata(ask, urls);
+        if let Some(locate) = ffmpeg {
+            app = app.ffmpeg(locate);
+        }
         if let Some(updater) = updater {
             app = app.updater(updater);
         }
@@ -607,4 +626,8 @@ struct Opts {
     sources: Vec<std::sync::Arc<dyn wms_screens::Source>>,
     /// What the pages are about, with `sources`.
     titles: Option<std::sync::Arc<dyn wms_screens::Titles>>,
+    /// Where to look for FFmpeg when asked what it plays.
+    ffmpeg: Option<wms_media::Locate>,
+    /// Where a metadata key is tried. Without it every provider answers "not found".
+    providers: Option<(std::sync::Arc<dyn wms_metadata::Fetch>, wms_metadata::Urls)>,
 }

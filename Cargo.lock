@@ -5451,6 +5451,7 @@ name = "wms-diag"
 version = "0.10.0-alpha"
 dependencies = [
  "clap",
+ "flate2",
  "jiff",
  "regex-lite",
  "serde",
@@ -5522,6 +5523,7 @@ dependencies = [
  "wms-media",
  "wms-metadata",
  "wms-modules",
+ "wms-net",
  "wms-pictures",
  "wms-play",
  "wms-scan",

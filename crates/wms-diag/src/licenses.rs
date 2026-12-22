@@ -7,7 +7,9 @@
 //!
 //! To refresh the library list after dependencies change, run the generator described in the licenses test.
 
-use std::sync::LazyLock;
+use std::{collections::BTreeMap, io::Read, sync::LazyLock};
+
+use flate2::read::GzDecoder;
 
 use serde::{Deserialize, Serialize};
 
@@ -66,6 +68,40 @@ pub struct Component {
     /// Anything more a reader needs, such as an attribution a service asks for.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub note: String,
+    /// Whether [`text`] has its full licence.
+    #[serde(rename = "hasText")]
+    pub has_text: bool,
+}
+
+/// The full licence texts, as each package ships them. Many share one, so each is kept once.
+#[derive(Default, Deserialize)]
+struct Texts {
+    texts: Vec<String>,
+    /// Which texts belong to each `group/name/version`.
+    components: BTreeMap<String, Vec<usize>>,
+}
+
+/// Unpacked each time: it's asked for seldom, and isn't worth keeping in memory.
+fn texts() -> Texts {
+    let mut json = Vec::new();
+    let packed: &[u8] = include_bytes!("../data/license-texts.json.gz");
+    match GzDecoder::new(packed).read_to_end(&mut json) {
+        Ok(_) => serde_json::from_slice(&json).unwrap_or_default(),
+        Err(_) => Texts::default(),
+    }
+}
+
+fn key(c: &Component) -> String {
+    format!("{}/{}/{}", c.group, c.name, c.version)
+}
+
+/// A component's full licence text, when the server has it.
+pub fn text(id: usize) -> Option<String> {
+    let component = all().get(id)?;
+    let all = texts();
+    let parts: Vec<&str> =
+        all.components.get(&key(component))?.iter().filter_map(|&i| all.texts.get(i)).map(String::as_str).collect();
+    (!parts.is_empty()).then(|| parts.join("\n\n----------\n\n"))
 }
 
 #[derive(Deserialize)]
@@ -94,7 +130,16 @@ static LIST: LazyLock<Vec<Component>> = LazyLock::new(|| {
     let written: Vec<Written> = serde_json::from_str(include_str!("../data/written.json")).unwrap_or_default();
     let mut all: Vec<Component> = libs
         .into_iter()
-        .map(|l| Component { id: 0, group: l.g, name: l.n, version: l.v, license: l.l, url: l.u, note: String::new() })
+        .map(|l| Component {
+            id: 0,
+            group: l.g,
+            name: l.n,
+            version: l.v,
+            license: l.l,
+            url: l.u,
+            note: String::new(),
+            has_text: false,
+        })
         .chain(written.into_iter().map(|w| Component {
             id: 0,
             group: w.group,
@@ -103,12 +148,15 @@ static LIST: LazyLock<Vec<Component>> = LazyLock::new(|| {
             license: w.license,
             url: w.url,
             note: w.note,
+            has_text: false,
         }))
         .collect();
     // Stable: the order in the data is kept within a group.
     all.sort_by_key(|c| GROUPS.iter().position(|g| g.id == c.group).unwrap_or(GROUPS.len()));
+    let texts = texts();
     for (i, c) in all.iter_mut().enumerate() {
         c.id = i;
+        c.has_text = texts.components.contains_key(&key(c));
     }
     all
 });
@@ -136,6 +184,18 @@ mod tests {
             last = at;
         }
         assert!(all().iter().enumerate().all(|(i, c)| c.id == i));
+    }
+
+    #[test]
+    fn licence_texts_are_the_packages_own() {
+        let of = |name: &str| all().iter().find(|c| c.name == name).unwrap_or_else(|| panic!("{name}"));
+        for name in ["serde", "tokio", "react", "witty-doc"] {
+            assert!(of(name).has_text, "{name}");
+        }
+        assert!(text(of("tokio").id).is_some_and(|t| t.contains("Permission is hereby granted")));
+        // A service has terms, not a licence text to show.
+        assert!(!of("TheTVDB").has_text && text(of("TheTVDB").id).is_none());
+        assert_eq!(text(all().len()), None);
     }
 
     /// Every package in Cargo.lock that isn't one of ours is on the list (run `scripts/rust/libraries.py` when this

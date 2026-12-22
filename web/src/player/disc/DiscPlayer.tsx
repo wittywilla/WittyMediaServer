@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Failed, type Http } from '../../app/api/http'
 import { t, tn } from '../../i18n'
-import { IconBack, IconDevices, IconMenu, IconMini, IconPlay, IconSettings } from '../../icons'
+import { IconBack, IconDevices, IconFull, IconMenu, IconMini, IconPlay, IconSettings } from '../../icons'
 import { useRemote, useSteered } from '../../app/remote/RemoteProvider'
 import { stateOf, steer } from '../../app/remote/steer'
 import InsertDisc from '../InsertDisc'
@@ -816,7 +816,8 @@ export default function DiscPlayer(props: DiscPlayerProps) {
         }} />
         {prefs.stereo !== 'off' && rect && <StereoLayer video={video} rect={rect} mode={prefs.stereo} out={prefs.stereoOut} />}
         <audio ref={audio} hidden preload="auto" />
-        {frozen && source && <img className="dp-frozen" src={frozen} alt="" style={{ objectFit }} />}
+        {/* In 3D the drawn picture stays up by itself between clips; the held frame would show both views at once. */}
+        {frozen && source && prefs.stereo === 'off' && <img className="dp-frozen" src={frozen} alt="" style={{ objectFit }} />}
         {menu && sid && rect && scale && (pres?.kind !== 'title' || (hasPopup && popupOpen)) && (
           <div className="dp-layer" style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}>
             {effect ? <img src={effect} alt="" /> : menu.hasOverlay && <img src={artUrl(base, sid, menu.art, 'overlay', 0)} alt="" />}
@@ -916,7 +917,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
                   {/* A picture held until the viewer acts, with nothing to press: a player's Play key goes on. */}
                   {pres?.media?.type === 'none' && (pres.media.stillSec ?? 0) < 0 && buttons.length === 0 && <button type="button" className="dp-btn sm ghost" onClick={() => act({ type: 'ended' })}>{t('Continue')}</button>}
                   <button type="button" className={'dp-btn sm remote-toggle' + (remoteOn ? ' primary' : '')} onClick={() => setRemote(!remoteOn)} aria-pressed={remoteOn} title={t('Show or hide the on-screen remote (r)')}>{t('Remote')}</button>
-                  <button type="button" className="dp-ibtn" onClick={() => toggleFullscreen(root.current)} title={t('Full screen (f)')} aria-label={t('Full screen')}>⛶</button>
+                  <button type="button" className="dp-ibtn" onClick={() => toggleFullscreen(root.current)} title={t('Full screen (f)')} aria-label={t('Full screen')}><IconFull /></button>
                 </div>
               </div>
             </div>

@@ -3,7 +3,7 @@
 // The player's decisions that need no screen.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buttonsOn, commandFor, filmTitle, framePoint, javaKeyFor, neighbour, pictureRect, stepChapter, subWindow } from './plan.ts'
+import { buttonsOn, commandFor, eyeRects, filmTitle, framePoint, javaKeyFor, neighbour, pictureRect, stepChapter, subWindow } from './plan.ts'
 
 test('keys: play, menu, scenes, tracks, media keys and back', () => {
   for (const k of [' ', 'k', 'MediaPlayPause']) assert.equal(commandFor(k), 'toggle')
@@ -95,4 +95,9 @@ test('Play movie plays the main title, which may be playlist 0', () => {
   assert.equal(filmTitle(7), 7)
   assert.equal(filmTitle(undefined), 1)
   assert.equal(filmTitle(-1), 1)
+})
+
+test('3D: each eye is its half of the picture, the left eye first', () => {
+  assert.deepEqual(eyeRects('sbs', 1920, 1080), [{ left: 0, top: 0, width: 960, height: 1080 }, { left: 960, top: 0, width: 960, height: 1080 }])
+  assert.deepEqual(eyeRects('ou', 1920, 1080), [{ left: 0, top: 0, width: 1920, height: 540 }, { left: 0, top: 540, width: 1920, height: 540 }])
 })

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useRef, useState } from 'react'
 import type { Http } from '../../app/api/http'
-import { subWindow, SUB_WINDOW, type Rect } from './plan'
+import { eyeRects, subWindow, SUB_WINDOW, type Rect } from './plan'
 import type { SubEvent, TitleView } from './types'
 import { subpicUrl, subsPath } from './urls'
 
@@ -100,15 +100,14 @@ export function StereoLayer({ video, rect, mode, out }: { video: React.RefObject
       const W = v.videoWidth, H = v.videoHeight
       if (!W || !H) return
       if (c.width !== W || c.height !== H) { c.width = W; c.height = H }
-      const sbs = mode === 'sbs'
-      const w = sbs ? W / 2 : W, h = sbs ? H : H / 2
+      const [l, r] = eyeRects(mode, W, H)
       ctx.globalCompositeOperation = 'source-over'
       ctx.filter = anaglyph ? 'url(#dp-an-left)' : 'none'
-      ctx.drawImage(v, 0, 0, w, h, 0, 0, W, H)
+      ctx.drawImage(v, l.left, l.top, l.width, l.height, 0, 0, W, H)
       if (anaglyph) {
         ctx.globalCompositeOperation = 'lighter'
         ctx.filter = 'url(#dp-an-right)'
-        ctx.drawImage(v, sbs ? w : 0, sbs ? 0 : h, w, h, 0, 0, W, H)
+        ctx.drawImage(v, r.left, r.top, r.width, r.height, 0, 0, W, H)
         ctx.globalCompositeOperation = 'source-over'
         ctx.filter = 'none'
       }

@@ -95,3 +95,9 @@ export function subWindow(t: number): { w: number; prefetch: boolean } {
 
 /** The film a disc's Play movie plays: its main title, which on a Blu-ray may be playlist 0. */
 export const filmTitle = (main: number | undefined): number => (main != null && main >= 0 ? main : 1)
+
+/** The two views of a 3D picture of W by H, side by side or one over the other: where each is, the left eye's first. */
+export function eyeRects(mode: 'sbs' | 'ou', W: number, H: number): [Rect, Rect] {
+  const width = mode === 'sbs' ? W / 2 : W, height = mode === 'sbs' ? H : H / 2
+  return [{ left: 0, top: 0, width, height }, { left: W - width, top: H - height, width, height }]
+}

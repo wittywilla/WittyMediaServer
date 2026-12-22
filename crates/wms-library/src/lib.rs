@@ -71,7 +71,7 @@ pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal,
 pub use album_extras::AlbumExtraOpened;
 pub use artist_facts::{ArtistFacts, Online};
 pub use beside::{BesidePatterns, MAX_BESIDE_BYTES};
-pub use bookmarks::{Bookmark, Place};
+pub use bookmarks::{Bookmark, Place as BookmarkPlace};
 pub use browse::{
     Browse, BrowseSort, Counts, Credit, Found, Home, MAX_BROWSE, Marker, OnDisc, Person, SeasonRow, credit_group,
     credit_in_part,

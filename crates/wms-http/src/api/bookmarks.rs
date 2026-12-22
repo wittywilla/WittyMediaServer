@@ -13,8 +13,8 @@ use crate::{App, Caller};
 
 fn bookmark(b: lib::Bookmark) -> Bookmark {
     let (position_ms, seconds, track) = match b.place {
-        lib::Place::Locator(at) => (Some(at), None, None),
-        lib::Place::Time { seconds, track } => (None, Some(seconds), track),
+        lib::BookmarkPlace::Locator(at) => (Some(at), None, None),
+        lib::BookmarkPlace::Time { seconds, track } => (None, Some(seconds), track),
     };
     Bookmark { id: b.id.to_string(), name: b.name, position_ms, seconds, track, created_at: when(b.created_at) }
 }

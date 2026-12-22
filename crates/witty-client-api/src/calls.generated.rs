@@ -443,22 +443,16 @@ impl<T: Transport> Client<T> {
     }
 
     /// A page built for this person and this device, as an SDUI document. The first page is called home.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn render_screen(&self, screen_id: &str, body: &ScreenRequest) -> Result<bytes::Bytes, Error> {
         self.exchange(Method::POST, path(&["screens", screen_id])?, Some(body)).await
     }
 
     /// The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks).
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn render_menu(&self, body: &ScreenRequest) -> Result<bytes::Bytes, Error> {
         self.exchange(Method::POST, path(&["menu"])?, Some(body)).await
     }
 
     /// How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
-    ///
-    /// Planned: the server answers 501 for now.
     ///
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_page_personal_path(&self, screen_id: &str, query: &GetPagePersonalQuery) -> Result<String, Error> {
@@ -466,8 +460,6 @@ impl<T: Transport> Client<T> {
     }
 
     /// Arrange a page. Only what the page allows is kept, checked with the witty-screens crate.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn save_page_personal(
         &self,
         screen_id: &str,
@@ -478,8 +470,6 @@ impl<T: Transport> Client<T> {
     }
 
     /// Put a page back as it was, for me or (an administrator) for everyone.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn reset_page_personal(&self, screen_id: &str, query: &ResetPagePersonalQuery) -> Result<(), Error> {
         self.send_empty(Method::DELETE, with_query(path(&["screens", screen_id, "personal"])?, query)?, None::<&()>)
             .await
@@ -487,23 +477,17 @@ impl<T: Transport> Client<T> {
 
     /// How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
     ///
-    /// Planned: the server answers 501 for now.
-    ///
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_menu_personal_path(&self, query: &GetMenuPersonalQuery) -> Result<String, Error> {
         with_query(path(&["menu", "personal"])?, query)
     }
 
     /// Arrange the main menu. Only what the menu allows is kept.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn save_menu_personal(&self, query: &SaveMenuPersonalQuery, body: &PersonalChange) -> Result<(), Error> {
         self.send_empty(Method::PUT, with_query(path(&["menu", "personal"])?, query)?, Some(body)).await
     }
 
     /// Put the main menu back as it was, for me or (an administrator) for everyone.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn reset_menu_personal(&self, query: &ResetMenuPersonalQuery) -> Result<(), Error> {
         self.send_empty(Method::DELETE, with_query(path(&["menu", "personal"])?, query)?, None::<&()>).await
     }
@@ -525,8 +509,6 @@ impl<T: Transport> Client<T> {
     }
 
     /// Run a button's command from a page, and answer with what the app should do next.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn run_command(&self, op: &str, body: &CommandRequest) -> Result<bytes::Bytes, Error> {
         self.exchange(Method::POST, path(&["commands", op])?, Some(body)).await
     }

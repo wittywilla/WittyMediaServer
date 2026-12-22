@@ -1167,6 +1167,404 @@ export interface ModuleChange {
   grants: string[]
 }
 
+/** What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). */
+export type NotificationKind = 'episodes' | 'recordings' | 'scans' | 'modules' | 'server' | (string & {})
+
+export interface Notification {
+  id: string
+  kind: NotificationKind
+  /** The headline. */
+  title: string
+  /** More words, when there are any. */
+  body?: string
+  /** A path in the app, such as /show/12. */
+  link?: string
+  createdAt: string
+  read: boolean
+}
+
+export interface NotificationList {
+  notifications: Notification[]
+  /** How many you haven't read, on every page. */
+  unread: number
+  /** The id of your newest notification, 0 when there are none. */
+  latest: string
+}
+
+export interface NotificationCount {
+  unread: number
+  /** The id of your newest notification, 0 when there are none. */
+  latest: string
+}
+
+export interface NotificationsRead {
+  /** The notifications to mark. Empty or left out marks them all. */
+  ids?: string[]
+}
+
+export interface NotificationChoice {
+  kind: NotificationKind
+  on: boolean
+}
+
+export interface NotificationChoices {
+  choices: NotificationChoice[]
+}
+
+/** starttls starts encryption on the usual port, tls is encrypted from the first byte, none is only for a mail server on this computer. */
+export type MailSecurity = 'starttls' | 'tls' | 'none' | (string & {})
+
+export interface MailServer {
+  /** The mail server's name. Empty means there is none. */
+  host: string
+  port: number
+  security: MailSecurity
+  user: string
+  /** The address mail is sent from. The user is used when this is empty. */
+  from: string
+  /** Whether there is a password. It is never sent back. */
+  passwordSet: boolean
+}
+
+export interface MailServerSave {
+  /** The mail server's name. Empty means there is none, and nothing is checked. */
+  host: string
+  /** 0 or left out is the usual one: 587 for starttls, 465 for tls, 25 for none. */
+  port?: number
+  security?: MailSecurity
+  user?: string
+  from?: string
+  /** Left empty keeps the one there. */
+  password?: string
+  /** Takes the password away. */
+  clearPassword?: boolean
+}
+
+export interface NotificationChannel {
+  emailOn: boolean
+  emailTo: string
+  webhookOn: boolean
+  webhookUrl: string
+  /** Whether the webhook signs what it sends with a secret. The secret is never sent back. */
+  secretSet: boolean
+}
+
+export interface NotificationChannelSave {
+  emailOn?: boolean
+  emailTo?: string
+  webhookOn?: boolean
+  webhookUrl?: string
+  /** Left empty keeps the one there. */
+  webhookSecret?: string
+  /** Takes the secret away. */
+  clearSecret?: boolean
+}
+
+export interface NotificationChannels {
+  smtp: MailServer
+  channel: NotificationChannel
+}
+
+export interface NotificationChannelsSave {
+  smtp?: MailServerSave
+  channel: NotificationChannelSave
+}
+
+/** How a device was put on the list. signed-in means an app did it while signed in; invite means it showed an invite or a code. */
+export type P2pHow = 'signed-in' | 'invite' | (string & {})
+
+/** ok is fine, warn works but could be better or isn't known yet, fail doesn't work, off was turned off by the owner. */
+export type P2pCheckState = 'ok' | 'warn' | 'fail' | 'off' | (string & {})
+
+/** wait means it is too soon to say. */
+export type P2pVerdictState = 'ok' | 'warn' | 'fail' | 'wait' | (string & {})
+
+export type P2pTestState = 'ok' | 'warn' | 'fail' | (string & {})
+
+/** What the device was doing. connect is an ordinary connection from a device on the list. */
+export type P2pAttemptKind = 'invite' | 'code' | 'connect' | (string & {})
+
+/** Which routes a connection may take. With all off only addresses already known are tried. */
+export interface P2pLayers {
+  /** Look the server up on the public address book. The server announces its ID and IP address there. */
+  dht: boolean
+  /** Public relays may pass connections. */
+  relay: boolean
+  /** Turn a relayed connection into a direct one. Arranged through a relay, so off when relay is. */
+  holePunch: boolean
+  /** Ask the router to forward the port. */
+  portMap: boolean
+  /** Ask the router to let IPv6 in. */
+  ipv6: boolean
+}
+
+export interface P2pInfo {
+  enabled: boolean
+  /** The server's connection ID, which apps dial. */
+  serverId?: string
+  /** Where the server was last reachable. */
+  addrs?: string[]
+  devicesOnly?: boolean
+  layers?: P2pLayers
+  staticRelays?: string[]
+  serverName?: string
+  /** Whether the device asked about is on the list for this profile. Only with the device query. */
+  enrolled?: boolean
+}
+
+export interface P2pDevice {
+  /** The ID of its key. */
+  id: string
+  accountId: string
+  /** The profile's name. Only when an administrator lists everyone's. */
+  account?: string
+  name: string
+  platform: string
+  how: P2pHow
+  createdAt: string
+  /** Left out until its first request. */
+  lastSeen?: string
+  /** How it last connected: local, direct or relayed. */
+  lastPath?: string
+  /** Requests get through now. */
+  connected: boolean
+  /** How it is connected now: local, direct or relayed. */
+  path?: string
+  /** It has never made a request: showing an invite is not connecting. */
+  pending: boolean
+  /** Why it isn't connected, when there is something to say. */
+  why?: string
+  /** It belongs to whoever asked. */
+  mine: boolean
+}
+
+export interface P2pDeviceList {
+  devices: P2pDevice[]
+}
+
+export interface P2pDeviceNew {
+  /** The ID of the device's key. */
+  id: string
+  name?: string
+  platform?: string
+}
+
+export interface P2pInviteRequest {
+  /** The profile the device will sign in as. Left out for your own. */
+  userId?: string
+  /** Your password again, when the device will sign in as an administrator. */
+  password?: string
+  twoFactorCode?: string
+}
+
+export interface P2pInvite {
+  /** wittymedia://p2p/... For a QR code. It is a way in for fifteen minutes: keep it out of logs. */
+  link: string
+  expiresInSec: number
+  user: Account
+  /** The end of the server's ID, to compare by eye with what the device shows. */
+  idEnding: string
+}
+
+export interface P2pJoinRequest {
+  /** What the device shows: eight letters and digits, in either case, with or without the dash. */
+  code: string
+  userId?: string
+  password?: string
+  twoFactorCode?: string
+}
+
+export interface P2pJoin {
+  expiresInSec: number
+  user: Account
+}
+
+export interface P2pOwnRelay {
+  addr: string
+  /** Whether an access key is kept. It is never sent back. */
+  hasKey: boolean
+}
+
+export interface P2pOwnRelayChange {
+  addr: string
+  /** Left out or empty keeps the one saved for the same address. */
+  key?: string
+}
+
+export interface P2pSettings {
+  enabled: boolean
+  /** UDP and TCP. 0 until it is chosen, once, when this is first turned on. */
+  port: number
+  layers: P2pLayers
+  /** Only devices on the list may connect. Off, anyone who has the server's ID reaches the sign-in page. */
+  devicesOnly: boolean
+  /** The most sent through a relay, in kilobits a second. 0 for no limit. */
+  relayKbps: number
+  /** This server is offered as a relay to others while it can be reached from outside. */
+  relayForOthers: boolean
+  staticRelays: string[]
+  /** What is lent others as a relay, in kilobits a second. 0 for no limit. */
+  shareKbps: number
+  /** The picture size through this server's relay, in lines. 0 for any. */
+  shareMaxHeight: number
+  ownRelays: P2pOwnRelay[]
+}
+
+export interface P2pSettingsChange {
+  enabled?: boolean
+  /** 1024 to 65535, or 0 to keep the one chosen. */
+  port?: number
+  layers?: P2pLayers
+  devicesOnly?: boolean
+  /** 0, or 250 to 1000000. */
+  relayKbps?: number
+  relayForOthers?: boolean
+  /** Each ends in /p2p/ and the relay's ID. */
+  staticRelays?: string[]
+  /** 0, or 500 to 1000000. */
+  shareKbps?: number
+  /** 0, or 144 to 4320. */
+  shareMaxHeight?: number
+  ownRelays?: P2pOwnRelayChange[]
+  /** The owner read who is contacted. Needed to turn it on, and to let any device reach the sign-in page. */
+  accept?: boolean
+}
+
+/** One outside party the feature talks to, and which switch stops it. */
+export interface P2pThirdParty {
+  layer: string
+  who: string
+  sees: string
+}
+
+export interface P2pSettingsView {
+  settings: P2pSettings
+  running: boolean
+  serverId?: string
+  /** Why the helper couldn't be started or told, when it couldn't. */
+  error?: string
+  thirdParties: P2pThirdParty[]
+}
+
+export interface P2pCheck {
+  id: string
+  title: string
+  state: P2pCheckState
+  detail: string
+  /** What to do about it. */
+  next?: string
+}
+
+export interface P2pVerdict {
+  state: P2pVerdictState
+  title: string
+  detail: string
+  todo: string[]
+}
+
+/** What the node has done since it started. */
+export interface P2pCounters {
+  streamsDirect: number
+  streamsRelayed: number
+  refusedNotListed: number
+  refusedTooMany: number
+  enrols: number
+  enrolsRefused: number
+  pathChanges: number
+  relayedBytesSent: number
+  registrations: number
+  registrationsFailed: number
+}
+
+/** What the helper reported about the node. */
+export interface P2pNode {
+  /** unknown, public or private. */
+  reachability: string
+  /** open, strict or unknown. */
+  natUdp: string
+  natTcp: string
+  dhtPeers: number
+  /** How many relays hold a place for this server. */
+  relays: number
+  /** How many devices are connected now. */
+  connected: number
+  startedAt?: string
+}
+
+export interface P2pStatus {
+  running: boolean
+  serverId?: string
+  addrs: string[]
+  error?: string
+  node?: P2pNode
+  counters: P2pCounters
+  steps: P2pCheck[]
+  verdict?: P2pVerdict
+}
+
+export interface P2pCheckResult {
+  checks: P2pCheck[]
+  at: string
+  verdict?: P2pVerdict
+}
+
+export interface P2pTestStep {
+  name: string
+  state: P2pTestState
+  detail: string
+}
+
+export interface P2pTestResult {
+  steps: P2pTestStep[]
+  failed: number
+  verdict?: P2pVerdict
+}
+
+export interface P2pRelayCheck {
+  addr: string
+}
+
+export interface P2pRelayCheckResult {
+  ok: boolean
+  error?: string
+  /** What the relay allows, in words. */
+  allows?: string
+}
+
+export interface P2pStep {
+  id: string
+  title: string
+}
+
+export interface P2pAttempt {
+  /** The latest, when count is above 1. */
+  at: string
+  device: string
+  /** The end of its ID. */
+  short: string
+  /** What it is called on the list, or what it called itself. */
+  name?: string
+  /** It is on the list. */
+  listed: boolean
+  kind: P2pAttemptKind
+  ok: boolean
+  /** The step that failed. */
+  step?: string
+  /** The step that failed, in words. */
+  title?: string
+  /** A stable name for why. */
+  code?: string
+  reason?: string
+  path?: string
+  /** The same try repeated within a minute. */
+  count: number
+}
+
+export interface P2pAttemptList {
+  attempts: P2pAttempt[]
+  steps: P2pStep[]
+}
+
 export interface PlaybackRequest {
   device: PlaybackDevice
   /** Where to start. Left out, where this account got to. */
@@ -1303,6 +1701,448 @@ export interface Track {
   url?: string
 }
 
+export interface RemoteControlInfo {
+  /** Whether the server has remote control on. */
+  enabled: boolean
+  /** Whether this profile may play on and steer devices. False when the server has it off, or the profile's limits do. */
+  canControl: boolean
+  /** The protocol version the server speaks. */
+  v: number
+  /** The oldest it accepts. */
+  minV: number
+  /** Whether this account may control devices signed in as other accounts. */
+  controlOthers: boolean
+  /** The kinds of device. */
+  kinds: string[]
+  /** The features a device can say it has. */
+  features: string[]
+  /** The kinds of item a device can say it plays. */
+  mediaKinds: string[]
+  /** The keys a navigate command can press. */
+  navigateKeys: string[]
+  limits: RemoteLimits
+}
+
+export interface RemoteLimits {
+  devicesPerAccount: number
+  /** How many controllers an account may have watching. */
+  watchersPerAccount: number
+  /** How many commands may wait for one device. */
+  commandQueue: number
+  stateBytes: number
+  commandBytes: number
+  /** The shortest time between a device's reports, on average. */
+  stateEveryMs: number
+  /** The shortest time between an account's commands, on average. */
+  commandEveryMs: number
+  /** How often a device must report. */
+  heartbeatSec: number
+  /** How long a device may be quiet before it is forgotten. */
+  idleSec: number
+  /** How long a device has to open its channel, or to come back to it. */
+  reconnectSec: number
+  /** How long a command waits for the device's answer. */
+  ackTimeoutMs: number
+  /** The most items in a queue. */
+  queueItems: number
+}
+
+export interface RemoteAccount {
+  id: string
+  name: string
+  /** What other people are shown for it. */
+  displayName: string
+  role: Role
+  controlOthers: boolean
+}
+
+export interface RemoteAccountList {
+  enabled: boolean
+  accounts: RemoteAccount[]
+}
+
+export interface RemoteAccountChange {
+  controlOthers: boolean
+}
+
+/** What a device can do. A word the server doesn't know is left out of what is agreed. */
+export interface RemoteCapabilities {
+  mediaKinds?: string[]
+  features?: string[]
+}
+
+export interface RemoteAnnounce {
+  /** The protocol version it speaks. Left out means the server's. */
+  v?: number
+  /** The id it had before, to come back as the same device. */
+  deviceId?: string
+  /** What to call it. Left out means a name made from the request. */
+  name?: string
+  /** web, tv, phone, tablet, desktop or other. */
+  kind?: string
+  capabilities?: RemoteCapabilities
+}
+
+export interface RemoteAnnounced {
+  v: number
+  minV: number
+  deviceId: string
+  name: string
+  kind: string
+  capabilities: RemoteCapabilities
+  heartbeatSec: number
+  openWithinSec: number
+  serverTimeMs: number
+}
+
+export interface RemoteTrack {
+  id: string
+  label?: string
+  lang?: string
+}
+
+/** What a device is doing. A report is tidied, never refused for being a little wrong. A field a newer protocol adds is ignored. */
+export interface RemoteDeviceState {
+  v?: number
+  /** idle, playing, paused or buffering. */
+  status?: string
+  /** What it is playing. */
+  itemId?: string
+  positionSec?: number
+  durationSec?: number
+  rate?: number
+  /** 0 to 1, when it has a volume. */
+  volume?: number
+  muted?: boolean
+  /** The sound track in use. */
+  audio?: string
+  /** The subtitle track in use. */
+  subtitle?: string
+  audioTracks?: RemoteTrack[]
+  subtitleTracks?: RemoteTrack[]
+  queue?: string[]
+  queueIndex?: number
+  /** Where in its interface it is, when it isn't playing. */
+  screen?: string
+}
+
+export interface RemoteDevice {
+  id: string
+  name: string
+  kind: string
+  /** The account it is signed in as. */
+  userId: string
+  /** That account's name, as others are shown it. */
+  userName: string
+  v: number
+  capabilities: RemoteCapabilities
+  /** Its channel is open, so a command can reach it. */
+  online: boolean
+  state: RemoteDeviceState
+  /** When it reported, in server milliseconds. A controller works out where a playing device is now from this and the state. */
+  stateAt: number
+  /** It is signed in as the caller's own account. */
+  mine: boolean
+  /** And from this very sign-in, which is how an app finds itself in the list. */
+  thisSession: boolean
+  /** What it is playing, when the caller may see that. */
+  title?: string
+  itemKind?: string
+  /** It is playing something the caller may not see. The state then says only how it is. */
+  hidden?: boolean
+}
+
+export interface RemoteDeviceList {
+  devices: RemoteDevice[]
+  serverTimeMs: number
+}
+
+export interface RemoteStateTaken {
+  serverTimeMs: number
+}
+
+export interface RemoteAnswer {
+  /** The command's id, as the channel gave it. */
+  id: string
+  ok: boolean
+  /** Why it couldn't, when it couldn't. */
+  error?: string
+}
+
+/** One thing a device is asked to do. type is play, pause, resume, stop, seek, next, previous, volume, mute, audio, subtitle, rate, navigate or cast. Which other fields matter depends on it. The server fills in the rest. */
+export interface RemoteCommand {
+  v?: number
+  type: string
+  /** play: the item. */
+  itemId?: string
+  /** play: the queue. */
+  queue?: string[]
+  /** play: where in the queue to start. */
+  queueIndex?: number
+  /** play and seek: where, in seconds from the start. */
+  positionSec?: number
+  /** seek: this far from where it is now. */
+  bySec?: number
+  /** play and audio: a track's id. */
+  audio?: string
+  /** play and subtitle: a track's id, or off. */
+  subtitle?: string
+  /** volume: 0 to 1. */
+  level?: number
+  /** mute: on or off. */
+  muted?: boolean
+  /** rate: 1 is normal speed, 0.25 to 4. */
+  rate?: number
+  /** navigate: up, down, left, right, select, back, home, menu or playpause. */
+  key?: string
+  /** cast: the device to take over from. */
+  from?: string
+}
+
+export interface RemoteCommandDone {
+  /** cast: whether the device that was taken over from stopped. When it didn't, the hand-over still happened. */
+  sourceStopped?: boolean
+}
+
+/** off: no encrypted port. acme: a certificate from Let's Encrypt. cert: the certificate and key files you give. */
+export type HttpsMode = 'off' | 'acme' | 'cert' | (string & {})
+
+export interface RemoteSettings {
+  /** Devices away from home may connect. */
+  enabled: boolean
+  /** How the way in is made: tailscale or netbird (a VPN), router (a forwarded port), proxy (a reverse proxy), vps (a rented server in front). Empty means none is chosen. */
+  method: string
+  /** The address people use from away, https only, such as https://media.example.com. */
+  publicUrl: string
+  /** Reverse proxies whose forwarded addresses are believed: addresses or networks, separated by commas. */
+  trustedProxies: string
+  /** Extra networks that count as home, separated by commas. */
+  homeNets: string
+  /** Networks that count as away even when they look like home, separated by commas. */
+  awayNets: string
+  /** The tallest picture sent to devices away from home: 360, 480, 720, 1080, 1440 or 2160. 0 is no limit. */
+  maxHeight: number
+  /** The most sent to devices away from home, such as 4M. Empty is no limit. */
+  maxBitrate: string
+  httpsMode: HttpsMode
+  /** The port of the encrypted listener. */
+  httpsPort: number
+  /** The domain a Let's Encrypt certificate is for. */
+  domain: string
+  /** Where Let's Encrypt writes about the certificate. Optional. */
+  email: string
+  /** Whether Let's Encrypt's subscriber agreement is accepted. */
+  acceptTerms: boolean
+  /** The full path of your own certificate. */
+  certFile: string
+  /** The full path of its key. */
+  keyFile: string
+  /** Ask the home router to forward the encrypted port. */
+  portMapping: boolean
+  /** The port people use from outside. */
+  externalPort: number
+  /** Let the internet in without encryption. Anyone on the way can read passwords and what is watched. */
+  allowPlainAway: boolean
+}
+
+export interface RemoteChange {
+  enabled?: boolean
+  /** One of tailscale, netbird, router, proxy and vps, or empty for none. */
+  method?: string
+  publicUrl?: string
+  trustedProxies?: string
+  homeNets?: string
+  awayNets?: string
+  maxHeight?: number
+  maxBitrate?: string
+  httpsMode?: HttpsMode
+  /** 0 is the usual 9443. */
+  httpsPort?: number
+  domain?: string
+  email?: string
+  acceptTerms?: boolean
+  certFile?: string
+  keyFile?: string
+  portMapping?: boolean
+  /** 0 is the usual 443. */
+  externalPort?: number
+  /** Turning this on takes acceptPlainAway, and a session confirmed with the password a little while ago (confirmMe). Turning it off signs out the sessions made without encryption. */
+  allowPlainAway?: boolean
+  /** You accept what an unencrypted way in risks. Needed to turn allowPlainAway on. */
+  acceptPlainAway?: boolean
+}
+
+/** good is working as chosen, waiting is asked for and not working yet, fault is something broken. */
+export type StandingLevel = 'good' | 'waiting' | 'fault' | (string & {})
+
+export interface RemoteStanding {
+  level: StandingLevel
+  /** What it is about, with the short answer. */
+  subject: string
+  /** The whole answer, in a sentence or two. */
+  summary: string
+  /** Devices at home. */
+  home: string
+  /** Devices away from home. */
+  away: string
+  /** How that is known. */
+  checked: string
+  /** Stays while the internet is let in unencrypted. */
+  warning?: string
+}
+
+export interface RemoteStatus {
+  standing: RemoteStanding
+  /** Empty until there is one. */
+  publicUrl: string
+}
+
+export type RemoteRouteKind = 'home' | 'vpn' | 'https' | 'plain' | 'proxy' | (string & {})
+
+/** ok has been seen working or proven, waiting is set up and not seen yet, problem has a detail that says what is wrong. */
+export type RouteState = 'ok' | 'waiting' | 'problem' | (string & {})
+
+export interface RemoteRoute {
+  kind: RemoteRouteKind
+  label: string
+  state: RouteState
+  urls: string[]
+  detail?: string
+}
+
+export type NoticeLevel = 'warn' | 'info' | (string & {})
+
+export interface RemoteNotice {
+  level: NoticeLevel
+  text: string
+  /** A path in the app. */
+  link?: string
+}
+
+/** Where a request came from: machine is the server's own computer, home the home network, vpn a VPN, internet anywhere else. */
+export type ClientPlace = 'machine' | 'home' | 'vpn' | 'internet' | (string & {})
+
+export interface RemoteYou {
+  place: ClientPlace
+  /** http or https. */
+  via: string
+  ip: string
+}
+
+export interface RemoteVpn {
+  /** Tailscale, NetBird or VPN. */
+  kind: string
+  ip: string
+}
+
+export interface RemoteCertificate {
+  names: string[]
+  issuer: string
+  expiresAt: string
+  /** Whole days left. Negative once it has ended. */
+  daysLeft: number
+  selfSigned: boolean
+}
+
+export interface RemoteHttps {
+  mode: HttpsMode
+  /** The encrypted port is open. */
+  running: boolean
+  port: number
+  /** What is wrong, when something is. */
+  error?: string
+  /** A certificate is being asked for now. */
+  obtaining: boolean
+  certificate?: RemoteCertificate
+}
+
+export interface RemoteMapping {
+  /** The router is being asked to forward the port. */
+  on: boolean
+  protocol?: string
+  externalIp?: string
+  /** The router's outside address is shared with others, so nothing from the internet can reach it. */
+  shared: boolean
+  /** Every port is forwarded and the outside address is a public one. */
+  working: boolean
+  error?: string
+}
+
+export interface RemoteRouter {
+  /** A router answered. */
+  found: boolean
+  protocol?: string
+  externalIp?: string
+  shared: boolean
+  error?: string
+  checkedAt: string
+}
+
+export interface RemoteHit {
+  at: string
+  place: ClientPlace
+  via: string
+  ip: string
+  /** It really came from outside the house. */
+  proof: boolean
+}
+
+export interface RemoteTest {
+  /** The address to visit from outside. */
+  url: string
+  expiresAt: string
+  hit?: RemoteHit
+}
+
+export interface RemoteTestStart {
+  /** One of the status's addresses. */
+  address: string
+}
+
+export interface RemoteView {
+  settings: RemoteSettings
+  /** A flag, a variable or the config file turns remote access on, and outranks the settings. */
+  forced: boolean
+  standing: RemoteStanding
+  /** Where the server is reached from outside, as far as known. */
+  publicUrl: string
+  routes: RemoteRoute[]
+  notices: RemoteNotice[]
+  you: RemoteYou
+  /** The VPNs found on this computer. */
+  vpns: RemoteVpn[]
+  https: RemoteHttps
+  mapping: RemoteMapping
+  router?: RemoteRouter
+  test?: RemoteTest
+  lastProof?: RemoteHit
+  /** What an outside test can try. */
+  addresses: string[]
+  homePort: string
+  /** Why the saved settings could not be put to use, when they could not. */
+  error?: string
+  /** How many sessions were made without encryption from away. */
+  plainSessions: number
+  /** After a change: how many sessions it signed out. */
+  ended?: number
+}
+
+export type RemoteStepState = 'ok' | 'warn' | 'fail' | (string & {})
+
+export interface RemoteStep {
+  name: string
+  state: RemoteStepState
+  detail: string
+}
+
+export interface RemoteCheck {
+  steps: RemoteStep[]
+}
+
+export interface RemoteEnded {
+  ended: number
+}
+
 export interface CommandRequest {
   /** The id of the page the button was pressed on (home for the menu's own buttons). */
   screen: string
@@ -1369,6 +2209,22 @@ export interface Health {
   instance: string
 }
 
+export interface IdentityChallenge {
+  /** Base64 of 16 to 64 random bytes the app chose. */
+  nonce: string
+}
+
+export interface IdentityProof {
+  /** The server's ID. */
+  serverId: string
+  /** The Ed25519 key to pin, in base64. */
+  publicKey: string
+  /** The short form of the key, ABCD-EF01-2345, for people to compare by eye. */
+  fingerprint: string
+  /** The Ed25519 signature of the challenge, in base64. */
+  signature: string
+}
+
 export interface ServerInfo {
   /** Always WittyMediaServer. */
   product: string
@@ -1379,6 +2235,8 @@ export interface ServerInfo {
   mark: NameBadge
   /** Stays the same for as long as the server keeps its data. */
   id: string
+  /** The short form of the server's key, such as ABCD-EF01-2345, for people to compare by eye in the app's server details. Left out when the server has no key yet. */
+  fingerprint?: string
   /** The version of this contract. */
   api: string
   /** The server's version. Only for someone signed in. */
@@ -1511,6 +2369,11 @@ export interface NameMark {
   kind: NameMarkKind
   /** For text: one or two characters. */
   text?: string
+}
+
+export interface SyncSeat {
+  /** The caller's seat in the room, as joining gave it. */
+  member: string
 }
 
 /** The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself. */
@@ -1770,6 +2633,53 @@ export const LIMITS = {
   ModuleChange: {
     grants: { maxItems: 64 },
   },
+  NotificationsRead: {
+    ids: { maxItems: 200 },
+  },
+  NotificationChoices: {
+    choices: { maxItems: 5 },
+  },
+  MailServerSave: {
+    host: { maxLength: 253 },
+    port: { minimum: 0, maximum: 65535 },
+    user: { maxLength: 200 },
+    from: { maxLength: 254 },
+    password: { maxLength: 500 },
+  },
+  NotificationChannelSave: {
+    emailTo: { maxLength: 254 },
+    webhookUrl: { maxLength: 2000 },
+    webhookSecret: { maxLength: 200 },
+  },
+  P2pDeviceNew: {
+    id: { maxLength: 100 },
+    name: { maxLength: 200 },
+    platform: { maxLength: 100 },
+  },
+  P2pInviteRequest: {
+    password: { maxLength: 256 },
+    twoFactorCode: { maxLength: 32 },
+  },
+  P2pJoinRequest: {
+    code: { maxLength: 40 },
+    password: { maxLength: 256 },
+    twoFactorCode: { maxLength: 32 },
+  },
+  P2pOwnRelayChange: {
+    addr: { maxLength: 300 },
+    key: { maxLength: 200 },
+  },
+  P2pSettingsChange: {
+    port: { minimum: 0, maximum: 65535 },
+    relayKbps: { minimum: 0, maximum: 1000000 },
+    staticRelays: { maxItems: 8 },
+    shareKbps: { minimum: 0, maximum: 1000000 },
+    shareMaxHeight: { minimum: 0, maximum: 4320 },
+    ownRelays: { maxItems: 4 },
+  },
+  P2pRelayCheck: {
+    addr: { maxLength: 300 },
+  },
   PlaybackRequest: {
     positionMs: { minimum: 0 },
     maxBitrateKbps: { minimum: 64 },
@@ -1816,6 +2726,24 @@ export const LIMITS = {
     framesPerSecond: { minimum: 1 },
     hdr: { maxItems: 4 },
   },
+  RemoteChange: {
+    method: { maxLength: 20 },
+    publicUrl: { maxLength: 300 },
+    trustedProxies: { maxLength: 2000 },
+    homeNets: { maxLength: 2000 },
+    awayNets: { maxLength: 2000 },
+    maxHeight: { minimum: 0, maximum: 2160 },
+    maxBitrate: { maxLength: 20 },
+    httpsPort: { minimum: 0, maximum: 65535 },
+    domain: { maxLength: 253 },
+    email: { maxLength: 254 },
+    certFile: { maxLength: 1000 },
+    keyFile: { maxLength: 1000 },
+    externalPort: { minimum: 0, maximum: 65535 },
+  },
+  RemoteTestStart: {
+    address: { maxLength: 300 },
+  },
   CommandRequest: {
     screen: { minLength: 1, maxLength: 200 },
     section: { minLength: 1, maxLength: 100 },
@@ -1843,6 +2771,9 @@ export const LIMITS = {
     locale: { minLength: 2, maxLength: 35 },
     capabilities: { maxItems: 50 },
     nativeViews: { maxItems: 100 },
+  },
+  IdentityChallenge: {
+    nonce: { minLength: 22, maxLength: 88 },
   },
   PortChange: {
     port: { minimum: 1, maximum: 65535 },
@@ -1973,6 +2904,32 @@ export interface ListItemsQuery {
   cursor?: string
 }
 
+/** What `listNotifications` can be asked. */
+export interface ListNotificationsQuery {
+  /** The id of the oldest one you have, to get the ones before it. */
+  before?: string
+  /** 50 when left out. */
+  limit?: number
+}
+
+/** What `getP2p` can be asked. */
+export interface GetP2pQuery {
+  /** A device's connection ID. */
+  device?: string
+}
+
+/** What `listP2pDevices` can be asked. */
+export interface ListP2pDevicesQuery {
+  /** Every profile's devices. Administrators only. */
+  all?: boolean
+}
+
+/** What `listP2pAttempts` can be asked. */
+export interface ListP2pAttemptsQuery {
+  /** Only this device's tries. */
+  device?: string
+}
+
 /** What `getPagePersonal` can be asked. */
 export interface GetPagePersonalQuery {
   for: PersonalFor
@@ -2007,6 +2964,12 @@ export interface ResetMenuPersonalQuery {
 export interface GetPictureQuery {
   width: number
   height: number
+}
+
+/** What `closeSyncRoom` can be asked. */
+export interface CloseSyncRoomQuery {
+  /** The caller's seat in the room. An administrator needs none. */
+  member?: string
 }
 
 const search = (query: object | undefined): string => {
@@ -2318,6 +3281,86 @@ export const listModules = (http: Http, options?: Options): Promise<ModuleList> 
 /** Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to. */
 export const setModule = (http: Http, moduleId: string, body: ModuleChange, options?: Options): Promise<Module> => http.json('PUT', `/modules/${segment(moduleId)}`, body, options)
 
+/** Your notifications, the newest first, with how many you haven't read. */
+export const listNotifications = (http: Http, query?: ListNotificationsQuery, options?: Options): Promise<NotificationList> => http.json('GET', `/me/notifications${search(query)}`, undefined, options)
+
+/** Clear all your notifications. */
+export const clearNotifications = (http: Http, options?: Options): Promise<NotificationCount> => http.json('DELETE', '/me/notifications', undefined, options)
+
+/** How many notifications you haven't read, and the newest one's id. All a bell needs to ask for while it waits. */
+export const countNotifications = (http: Http, options?: Options): Promise<NotificationCount> => http.json('GET', '/me/notifications/count', undefined, options)
+
+/** Mark notifications as read. Without ids, all of yours. */
+export const readNotifications = (http: Http, body: NotificationsRead, options?: Options): Promise<NotificationCount> => http.json('POST', '/me/notifications/read', body, options)
+
+/** Which kinds of notification you get. Administrators' kinds are listed only to administrators. */
+export const getNotificationChoices = (http: Http, options?: Options): Promise<NotificationChoices> => http.json('GET', '/me/notifications/choices', undefined, options)
+
+/** Turn kinds of notification on or off. The kinds that aren't named stay as they are. 403 when a kind is for administrators only. */
+export const setNotificationChoices = (http: Http, body: NotificationChoices, options?: Options): Promise<NotificationChoices> => http.json('PUT', '/me/notifications/choices', body, options)
+
+/** Remove one of your notifications. */
+export const removeNotification = (http: Http, notificationId: string, options?: Options): Promise<NotificationCount> => http.json('DELETE', `/me/notifications/${segment(notificationId)}`, undefined, options)
+
+/** The server's mail server and your own channels, where your notifications are also sent. Passwords and secrets are never sent back. */
+export const getNotificationChannels = (http: Http, options?: Options): Promise<NotificationChannels> => http.json('GET', '/notifications/channels', undefined, options)
+
+/** Save the mail server, when it's given, and your own channels. They are checked first, and 400 says what to change. */
+export const saveNotificationChannels = (http: Http, body: NotificationChannelsSave, options?: Options): Promise<NotificationChannels> => http.json('PUT', '/notifications/channels', body, options)
+
+/** Send a test notification through your saved email and webhook, on or off. 400 when neither is saved, 502 when sending fails. */
+export const testNotificationChannels = (http: Http, options?: Options): Promise<void> => http.none('POST', '/notifications/channels/test', undefined, options)
+
+/** What an app needs to reach this server from away with a private connection, when that is on. */
+export const getP2p = (http: Http, query?: GetP2pQuery, options?: Options): Promise<P2pInfo> => http.json('GET', `/p2p${search(query)}`, undefined, options)
+
+/** The devices on the list that may connect with a private connection, with how each is connected now. */
+export const listP2pDevices = (http: Http, query?: ListP2pDevicesQuery, options?: Options): Promise<P2pDeviceList> => http.json('GET', `/p2p/devices${search(query)}`, undefined, options)
+
+/** Put the device you are signed in on onto the list, under your profile. */
+export const addP2pDevice = (http: Http, body: P2pDeviceNew, options?: Options): Promise<P2pDevice> => http.json('POST', '/p2p/devices', body, options)
+
+/** Take a device off the list. Its connections close at once. */
+export const removeP2pDevice = (http: Http, deviceId: string, options?: Options): Promise<void> => http.none('DELETE', `/p2p/devices/${segment(deviceId)}`, undefined, options)
+
+/** Make an invite, a link and so a QR code, that puts one device on the list and lets it sign in. */
+export const createP2pInvite = (http: Http, body: P2pInviteRequest, options?: Options): Promise<P2pInvite> => http.json('POST', '/p2p/invite', body, options)
+
+/** Type in the code a device away from home is showing, to sign that device in. */
+export const joinP2p = (http: Http, body: P2pJoinRequest, options?: Options): Promise<P2pJoin> => http.json('POST', '/p2p/join', body, options)
+
+/** The owner's choices for private connections. WittyRelay keys are never sent back. */
+export const getP2pSettings = (http: Http, options?: Options): Promise<P2pSettingsView> => http.json('GET', '/p2p/settings', undefined, options)
+
+/** Change the choices. What is left out stays. */
+export const updateP2pSettings = (http: Http, body: P2pSettingsChange, options?: Options): Promise<P2pSettingsView> => http.json('PUT', '/p2p/settings', body, options)
+
+/** How private connections are doing now, with a checklist in plain words and a verdict. */
+export const getP2pStatus = (http: Http, options?: Options): Promise<P2pStatus> => http.json('GET', '/p2p/status', undefined, options)
+
+/** Check whether a device away from home can reach this server, one thing at a time. */
+export const checkP2p = (http: Http, options?: Options): Promise<P2pCheckResult> => http.json('POST', '/p2p/check', undefined, options)
+
+/**
+ * Connect to this server the way an app away from home would, from a second node made for the test.
+ *
+ * Not built yet.
+ */
+export const testP2p = (http: Http, options?: Options): Promise<P2pTestResult> => http.json('POST', '/p2p/test', undefined, options)
+
+/** Give the server a new connection key, and so a new ID. */
+export const rotateP2p = (http: Http, body: Confirmation, options?: Options): Promise<P2pSettingsView> => http.json('POST', '/p2p/rotate', body, options)
+
+/**
+ * Ask one relay, a WittyRelay or a public one, what it allows, before it is added.
+ *
+ * Not built yet.
+ */
+export const checkP2pRelay = (http: Http, body: P2pRelayCheck, options?: Options): Promise<P2pRelayCheckResult> => http.json('POST', '/p2p/relay-check', body, options)
+
+/** The tries devices made at connecting from away, the newest first, with the step where each failed. */
+export const listP2pAttempts = (http: Http, query?: ListP2pAttemptsQuery, options?: Options): Promise<P2pAttemptList> => http.json('GET', `/p2p/attempts${search(query)}`, undefined, options)
+
 /**
  * Say what this device can play, and get the best way to play the title on it.
  *
@@ -2331,6 +3374,80 @@ export const startPlayback = (http: Http, itemId: string, body: PlaybackRequest,
  * Not built yet.
  */
 export const stopPlayback = (http: Http, playbackId: string, options?: Options): Promise<void> => http.none('DELETE', `/playbacks/${segment(playbackId)}`, undefined, options)
+
+/** What remote control offers this profile: the protocol's versions, its limits and what the profile may do. */
+export const getRemoteControl = (http: Http, options?: Options): Promise<RemoteControlInfo> => http.json('GET', '/remote-control', undefined, options)
+
+/** Every account, and whether it may control devices that are signed in as other accounts. */
+export const listRemoteControlAccounts = (http: Http, options?: Options): Promise<RemoteAccountList> => http.json('GET', '/remote-control/accounts', undefined, options)
+
+/** Allow or stop an account controlling other accounts' devices. Open streams of that account see it at once. */
+export const setRemoteControlAccount = (http: Http, accountId: string, body: RemoteAccountChange, options?: Options): Promise<RemoteAccount> => http.json('PUT', `/remote-control/accounts/${segment(accountId)}`, body, options)
+
+/** The devices this profile may see and control. */
+export const listRemoteDevices = (http: Http, options?: Options): Promise<RemoteDeviceList> => http.json('GET', '/remote-control/devices', undefined, options)
+
+/** A device says it can be controlled. Announcing again with the same deviceId comes back as the same device. */
+export const announceRemoteDevice = (http: Http, body: RemoteAnnounce, options?: Options): Promise<RemoteAnnounced> => http.json('POST', '/remote-control/devices', body, options)
+
+/** A device asks to be forgotten. A device of another sign-in answers like one that isn't there. */
+export const forgetRemoteDevice = (http: Http, deviceId: string, options?: Options): Promise<void> => http.none('DELETE', `/remote-control/devices/${segment(deviceId)}`, undefined, options)
+
+/**
+ * The channel a device keeps open to receive commands, as server-sent events.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const openRemoteChannelPath = (deviceId: string): string => `/remote-control/devices/${segment(deviceId)}/channel`
+
+/** The channel a device keeps open to receive commands, as server-sent events. */
+export const openRemoteChannel = (http: Http, deviceId: string, options?: Options): Promise<Response> => http.raw('GET', openRemoteChannelPath(deviceId), undefined, options)
+
+/** A device says what it is playing and how it is. It is also the device's heartbeat. */
+export const reportRemoteState = (http: Http, deviceId: string, body: RemoteDeviceState, options?: Options): Promise<RemoteStateTaken> => http.json('POST', `/remote-control/devices/${segment(deviceId)}/state`, body, options)
+
+/** A device answers a command it was sent, done or not. */
+export const answerRemoteCommand = (http: Http, deviceId: string, body: RemoteAnswer, options?: Options): Promise<void> => http.none('POST', `/remote-control/devices/${segment(deviceId)}/ack`, body, options)
+
+/** Ask a device to do something, and wait for its answer. 200 means the device said it did it. */
+export const sendRemoteCommand = (http: Http, deviceId: string, body: RemoteCommand, options?: Options): Promise<RemoteCommandDone> => http.json('POST', `/remote-control/devices/${segment(deviceId)}/commands`, body, options)
+
+/**
+ * For controllers: the devices this profile may control, as server-sent events.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const streamRemoteEventsPath = (): string => '/remote-control/events'
+
+/** For controllers: the devices this profile may control, as server-sent events. */
+export const streamRemoteEvents = (http: Http, options?: Options): Promise<Response> => http.raw('GET', streamRemoteEventsPath(), undefined, options)
+
+/** The remote access settings (the way in from away from home) and how they stand. */
+export const getRemote = (http: Http, options?: Options): Promise<RemoteView> => http.json('GET', '/remote', undefined, options)
+
+/** Change the remote access settings that are given, all or none of them, and leave the others. What can't be started right away (a certificate that doesn't fit its key, a port that's taken) is saved all the same, and the answer's error says what to change. */
+export const changeRemote = (http: Http, body: RemoteChange, options?: Options): Promise<RemoteView> => http.json('PATCH', '/remote', body, options)
+
+/** How remote access stands, in the words every app and the tray use. For anyone signed in, and for programs on the server's own computer, which need no account. 401 for anyone else. */
+export const getRemoteStatus = (http: Http, options?: Options): Promise<RemoteStatus> => http.json('GET', '/remote/status', undefined, options)
+
+/** Run the checklist from inside the house: the outside address, the domain name, the HTTPS port, and whether the address answers. Without an outside address it stops at the first step. */
+export const checkRemote = (http: Http, options?: Options): Promise<RemoteCheck> => http.json('POST', '/remote/check', undefined, options)
+
+/** Look for a router that can forward the port by itself. Takes up to 10 seconds, changes nothing on the router, and the finding is kept for the status. */
+export const lookForRouter = (http: Http, options?: Options): Promise<RemoteRouter> => http.json('POST', '/remote/router', undefined, options)
+
+/** Ask Let's Encrypt for the HTTPS certificate now. It goes on in the background, and the status follows it. 400 unless HTTPS is running with Let's Encrypt. */
+export const obtainCertificate = (http: Http, options?: Options): Promise<RemoteView> => http.json('POST', '/remote/certificate', undefined, options)
+
+/** Let everyone try signing in again, after wrong passwords made them wait. */
+export const clearRemoteLockouts = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/remote/lockouts', undefined, options)
+
+/** Sign out every device whose sign-in crossed the internet without encryption. */
+export const endPlainSessions = (http: Http, options?: Options): Promise<RemoteEnded> => http.json('DELETE', '/remote/plain-sessions', undefined, options)
+
+/** Start an outside test: a one-time address that something outside the house has to visit, such as a phone on mobile data. It lasts 15 minutes. 400 unless the address is one of the status's addresses. */
+export const startRemoteTest = (http: Http, body: RemoteTestStart, options?: Options): Promise<RemoteTest> => http.json('POST', '/remote/test', body, options)
 
 /**
  * A page built for this person and this device, as an SDUI document. The first page is called home.
@@ -2442,6 +3559,9 @@ export const getHealth = (http: Http, options?: Options): Promise<Health> => htt
 /** What this server is. The first thing an app asks. */
 export const getServer = (http: Http, options?: Options): Promise<ServerInfo> => http.json('GET', '/server', undefined, options)
 
+/** The server proves it holds its key, so an app can check it's the server it pinned before sending a kept sign-in. */
+export const proveIdentity = (http: Http, body: IdentityChallenge, options?: Options): Promise<IdentityProof> => http.json('POST', '/identity', body, options)
+
 /**
  * This contract, as one OpenAPI 3.1 document.
  *
@@ -2476,6 +3596,12 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
+
+/** End a watch party for everyone. The host may, and so may an administrator. */
+export const closeSyncRoom = (http: Http, roomId: string, query?: CloseSyncRoomQuery, options?: Options): Promise<void> => http.none('DELETE', `/syncplay/rooms/${segment(roomId)}${search(query)}`, undefined, options)
+
+/** Leave a watch party and give up the seat. The room goes on without you; it closes when it is empty. */
+export const leaveSyncRoom = (http: Http, roomId: string, body: SyncSeat, options?: Options): Promise<void> => http.none('POST', `/syncplay/rooms/${segment(roomId)}/leave`, body, options)
 
 /** The work the server is doing and has done lately, the newest first. */
 export const listTasks = (http: Http, options?: Options): Promise<TaskList> => http.json('GET', '/tasks', undefined, options)

@@ -4,11 +4,14 @@
 //! The server's HTTP side: the client API, and what applies to every request.
 
 mod api;
+mod asks;
 mod events;
 mod folders;
 mod network;
 mod pages;
+mod reach;
 mod serve;
+mod trust;
 
 use std::net::{IpAddr, SocketAddr};
 
@@ -28,6 +31,11 @@ use wms_core::{Core, Origin, Viewer};
 pub use network::Network;
 pub use serve::{MAX_CONNECTIONS, bind, open_port, serve};
 
+/// The number of this API's major version, which the server names itself with on the home network.
+pub fn api_number() -> u32 {
+    witty_client_api::types::CONTRACT_VERSION.split('.').next().and_then(|n| n.parse().ok()).unwrap_or(0)
+}
+
 /// The server, as its handlers see it.
 #[derive(Debug, Clone)]
 pub struct App {
@@ -43,8 +51,18 @@ pub struct App {
     backup: Option<wms_backup::Service>,
     /// Logs, crash reports, system facts and statistics, once the server has started them.
     diag: Option<wms_diag::service::Diag>,
+    /// Notifications. Without it their operations answer 503.
+    notify: Option<wms_notify::Service>,
+    /// Remote access. Without it its operations answer 503.
+    remote: Option<wms_remote::service::Service>,
+    /// Remote control and watch parties. Without it their operations answer 503.
+    together: Option<wms_together::Service>,
+    /// Private connections away from home. Without it their operations answer 503.
+    p2p: Option<wms_p2p::Service>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
+    /// Who asked the server to prove who it is lately: a few a minute for each address.
+    asks: std::sync::Arc<asks::Asks>,
 }
 
 /// What a handler is told about the caller.
@@ -64,6 +82,8 @@ pub struct Caller {
     range: Option<String>,
     /// What the program that asked calls itself.
     agent: Option<String>,
+    /// Whether the request came over the encrypted port.
+    secure: bool,
 }
 
 impl Caller {
@@ -74,6 +94,10 @@ impl Caller {
     }
 }
 
+/// Added to the requests that came over the encrypted port.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Secure;
+
 /// The address a connection came from. [`serve`] adds it to every request.
 #[derive(Debug, Clone, Copy)]
 pub struct Peer(pub SocketAddr);
@@ -81,12 +105,37 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules.
     pub fn new(core: Core, instance: String, network: Network) -> App {
-        App { core, instance, network, setup_from_home: false, modules: None, updater: None, backup: None, diag: None }
+        App {
+            core,
+            instance,
+            network,
+            setup_from_home: false,
+            updater: None,
+            backup: None,
+            diag: None,
+            notify: None,
+            remote: None,
+            together: None,
+            p2p: None,
+            modules: None,
+            asks: std::sync::Arc::default(),
+        }
     }
 
     /// Serves the installed modules: their routes, and installing and turning them on.
     pub fn modules(self, modules: wms_modules::Modules) -> App {
         App { modules: Some(modules), ..self }
+    }
+
+    /// Serves notifications from this service.
+    pub fn notify(self, service: wms_notify::Service) -> App {
+        App { notify: Some(service), ..self }
+    }
+
+    /// Serves remote access from this service. Its encrypted port, once the owner opens it, answers with this
+    /// server's routes.
+    pub fn remote(self, service: wms_remote::service::Service) -> App {
+        App { remote: Some(service), ..self }
     }
 
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
@@ -111,11 +160,30 @@ impl App {
         self
     }
 
+    /// Adds remote control and watch parties. The service's own tasks are started by whoever builds it.
+    pub fn together(self, service: wms_together::Service) -> App {
+        App { together: Some(service), ..self }
+    }
+
+    /// Adds private connections away from home. The service stays idle until the owner turns them on.
+    pub fn p2p(self, service: wms_p2p::Service) -> App {
+        App { p2p: Some(service), ..self }
+    }
+
     /// Everything the server answers.
     pub fn router(self) -> Router {
         // Two routes the contract can't describe: a package as the body, and a module's own routes (api/client/modules.yaml).
         let (install, route, upload) = (self.clone(), self.clone(), self.clone());
+        let remote = self.remote.clone();
+        let p2p = self.p2p.clone();
+        let reaching = self.clone();
         let api = wms_api::router(self)
+            .route(
+                "/reach/{nonce}",
+                axum::routing::get(move |axum::extract::Path(nonce): axum::extract::Path<String>, request: Request| {
+                    reach::answer(reaching.clone(), nonce, request)
+                }),
+            )
             .route("/modules/install", routing::post(move |r| install.clone().install_module(r)))
             .route("/modules/{moduleId}/{*path}", routing::any(move |p, r| route.clone().module_route(p, r)))
             .layer(middleware::from_fn_with_state(upload, api::backup::upload_before_router))
@@ -123,12 +191,22 @@ impl App {
             .method_not_allowed_fallback(async || {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
             });
-        Router::new().nest(BASE_PATH, api).fallback(pages::answer).layer(middleware::from_fn(every_answer)).layer(
-            CompressionLayer::new().compress_when(
-                tower_http::compression::DefaultPredicate::new()
-                    .and(tower_http::compression::predicate::NotForContentType::const_new("application/zip")),
-            ),
-        )
+        let router = Router::new()
+            .nest(BASE_PATH, api)
+            .fallback(pages::answer)
+            // Inside the answer headers, so a refusal gets them too.
+            .layer(middleware::from_fn_with_state(p2p, trust::device_key))
+            .layer(middleware::from_fn(every_answer))
+            .layer(
+                CompressionLayer::new().compress_when(
+                    tower_http::compression::DefaultPredicate::new()
+                        .and(tower_http::compression::predicate::NotForContentType::const_new("application/zip")),
+                ),
+            );
+        if let Some(remote) = remote {
+            remote.set_handler(serve::https_handler(router.clone()));
+        }
+        router
     }
 }
 
@@ -140,9 +218,13 @@ impl Host for App {
         let Some(Peer(peer)) = request.extensions.get::<Peer>() else {
             return Err(Problem::internal(&"a request came without the address it's from"));
         };
-        let address = peer.ip().to_canonical();
-        let here = is_here(address, &request.headers);
-        let origin = Origin { address, here, home: here || is_home(address, &request.headers) };
+        // A request that came through the connection helper comes from this computer's own port, whichever route the
+        // device took. Where it is from is never read off that: it is from away, always.
+        let origin = if request.extensions.get::<trust::DeviceKey>().is_some() {
+            Origin { address: wms_p2p::AWAY_ADDRESS, here: false, home: false }
+        } else {
+            origin_of(*peer, &request.headers)
+        };
         let page = own_page(&request.headers).map(str::to_owned);
         let token = bearer(&request.headers).map(Secret::new);
         let cookie = match token {
@@ -169,8 +251,16 @@ impl Host for App {
         let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let (setup_code, range) = (header("x-setup-code"), header("range"));
         let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent })
+        let secure = request.extensions.get::<Secure>().is_some();
+        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent, secure })
     }
+}
+
+/// Where a request came from, from the connection's address and what the request says.
+fn origin_of(peer: SocketAddr, headers: &HeaderMap) -> Origin {
+    let address = peer.ip().to_canonical();
+    let here = is_here(address, headers);
+    Origin { address, here, home: here || is_home(address, headers) }
 }
 
 fn bearer(headers: &HeaderMap) -> Option<&str> {

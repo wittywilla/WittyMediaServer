@@ -285,6 +285,10 @@ impl AccountsApi for App {
 
     async fn delete_account(&self, caller: Caller, account_id: String) -> Outcome<()> {
         self.core.delete_account(caller.viewer()?, number(&account_id)?).await.map_err(problem)?;
+        // Its devices went with it: private connections read their list again.
+        if let Some(p2p) = &self.p2p {
+            p2p.accounts_changed().await;
+        }
         Ok(().into())
     }
 

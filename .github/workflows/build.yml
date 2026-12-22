@@ -25,7 +25,7 @@ jobs:
   # What the pull request changes (scripts/ci/changes.sh): one that changes only documentation skips every build; ci.yml's
   # docs and summary jobs check it. Anything else, and every push, runs everything.
   changes:
-    runs-on: ubuntu-latest
+    runs-on: ${{ (vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -534,7 +534,7 @@ jobs:
   summary:
     needs: [changes, web, linux, linux-packages, windows, macos, freebsd, docker, docker-games]
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ (vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
     permissions: {}
     env:
       RESULT_WEB: ${{ needs.web.result }}

@@ -1,0 +1,704 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The Host API's calls that are about the module itself: wakes, activities, shared features, native files and tools,
+//! tickets, sockets between its processes and its audit notes. The module is this test program, started again.
+
+#![allow(clippy::unwrap_used)]
+
+use axum::{
+    body::{Body, to_bytes},
+    http::Request,
+};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{path::Path, sync::Arc, time::Duration};
+
+#[path = "support/run.rs"]
+mod run;
+mod support;
+
+use run::{House, code, count, open, until};
+use support::{manifest, package};
+use witty::{
+    Cx, HostSockets, Message, Module, Problem,
+    web::{Json, Router, get},
+};
+use witty_api::{
+    host::{
+        ActivityPut, AllowedRequest, AuditEntry, GetStatsHistoryParams, GetStatsNowParams, HostClient, ListAuditParams,
+        ListFolderParams, ListStoreParams, NativeFile, PlayChange, PlayChangeState, PlayStart, PlayStartKind,
+        PutStoreParams, RatingValue, RatingsAllowedRequest, SettingsPut, StorePut, TicketRequest, WakePut,
+    },
+    module::{Event, Person},
+};
+use wms_modules::Modules;
+
+/// Not a test: the module. Every module and every process of these tests runs it.
+#[tokio::test]
+async fn child() {
+    let Ok(me) = std::env::var(witty_api::wire::env::PROCESS) else { return };
+    /// Says who asks; a person called crash ends the process.
+    async fn hello(cx: Cx) -> Json<Value> {
+        if cx.person().is_some_and(|p| p.name == "crash") {
+            std::process::exit(3);
+        }
+        let native = std::env::var(witty_api::wire::env::NATIVE).ok();
+        Json(json!({ "person": cx.person().map(|p| p.name.clone()), "native": native,
+            "process": std::env::var(witty_api::wire::env::PROCESS).ok() }))
+    }
+    /// Keeps each event it hears in its store, as `got/<type>/<id>`.
+    async fn record(cx: Cx, e: Event) -> Result<(), Problem> {
+        let key = format!("got/{}/{}", e.r#type, e.id);
+        cx.host().put_store(&key, &PutStoreParams::default(), &StorePut { value: e.data }).await?;
+        Ok(())
+    }
+    /// Adds two numbers, and says whom for; it gives a wrong answer when asked to.
+    async fn add(cx: Cx, q: Value) -> Result<Value, Problem> {
+        if q["a"] == 13 {
+            return Ok(json!({ "sum": "thirteen" }));
+        }
+        let sum = q["a"].as_i64().unwrap_or(0) + q["b"].as_i64().unwrap_or(0);
+        Ok(json!({ "sum": sum, "for": cx.person().map_or(0, |p| p.id) }))
+    }
+    let m = Module::new()
+        .routes(Router::new().route("/hello", get(hello)).route("/hls/{*file}", get(hello)))
+        .event("wake.due", record)
+        .event("session.stopped", record)
+        .feature("maths.add", "add", add)
+        .socket("peer", move |_, mut s| {
+            let me = me.clone();
+            async move {
+                while let Some(Message::Text(t)) = s.recv().await {
+                    s.send(format!("{me} heard {t} from {}", s.path("id").unwrap_or("nobody"))).await?;
+                }
+                Ok(())
+            }
+        });
+    let _ = m.run().await;
+}
+
+/// Installs a module and turns it on, agreeing to all it asks for.
+async fn on(m: &Modules, dir: &Path, manifest: &Value, files: &[(&str, Value)]) -> HostClient {
+    m.install(&package(dir, manifest, files)).await.unwrap();
+    let id = manifest["id"].as_str().unwrap();
+    let asks = manifest["permissions"].as_array().unwrap();
+    let all = asks.iter().map(|p| p["capability"].as_str().unwrap().to_owned()).collect();
+    m.set(id, true, all).await.unwrap();
+    m.host_client(id, None).unwrap()
+}
+
+/// A permission with something of its own beside the capability.
+fn ask(capability: &str, more: Value) -> Value {
+    let mut p = json!({"capability": capability, "why": "The test needs it."});
+    p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    p
+}
+
+fn ada() -> Person {
+    Person { id: 1, name: "ada".into(), admin: true, ..Default::default() }
+}
+
+fn sam() -> Person {
+    Person { id: 2, name: "sam".into(), ..Default::default() }
+}
+
+fn people(dir: &Path) {
+    let c = rusqlite::Connection::open(dir.join("data").join(wms_db::FILE)).unwrap();
+    for (name, role) in [("ada", "admin"), ("sam", "adult")] {
+        let sql = "INSERT INTO accounts (name, name_key, role, password_hash, created_at) VALUES (?1, ?1, ?2, '', 1)";
+        c.execute(sql, [name, role]).unwrap();
+    }
+}
+
+fn now() -> i64 {
+    jiff::Timestamp::now().as_second()
+}
+
+/// The keys of the wakes the module heard, in the order of their time.
+async fn woken(h: &HostClient) -> Vec<(i64, String)> {
+    let q = ListStoreParams { prefix: Some("got/wake.due/".into()), cursor: None };
+    let all = h.list_store(&q).await.unwrap().entries;
+    let mut all: Vec<_> =
+        all.iter().map(|e| (e.value["at"].as_i64().unwrap(), e.value["key"].as_str().unwrap().to_owned())).collect();
+    all.sort_unstable();
+    all
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wake_starts_its_module_on_time_and_a_missed_one_at_the_next_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let hears = json!({"events": {"subscribe": [{"type": "wake.due", "wake": true}]}});
+    let h = on(&m, dir.path(), &manifest("tv", &[("jobs", false), ("store", false)], hears), &[]).await;
+    let at = |at: i64| WakePut { at, process: None };
+
+    for bad in [now() - 1, now() + 367 * 86_400] {
+        assert_eq!(code(h.put_wake("late", &at(bad)).await), "WM3002", "{bad}");
+    }
+    assert_eq!(code(h.put_wake("No_Such", &at(now() + 60)).await), "WM3002", "a key");
+    let elsewhere = WakePut { at: now() + 60, process: Some("tuner".into()) };
+    assert_eq!(code(h.put_wake("tuner", &elsewhere).await), "WM1005");
+    let ear = on(&m, dir.path(), &manifest("ear", &[("store", false)], json!({})), &[]).await;
+    assert_eq!(code(ear.put_wake("one", &at(now() + 60)).await), "WM2003", "without the capability");
+
+    // At most 64; one that is there already may still be moved.
+    for i in 0..64 {
+        h.put_wake(&format!("w-{i}"), &at(now() + 3600)).await.unwrap();
+    }
+    assert_eq!(code(h.put_wake("one-more", &at(now() + 60)).await), "WM4022");
+    h.put_wake("w-1", &at(now() + 7200)).await.unwrap();
+    for i in 0..64 {
+        h.delete_wake(&format!("w-{i}")).await.unwrap();
+    }
+    assert_eq!(code(h.delete_wake("w-1").await), "WM4001");
+
+    // The module isn't running, and is started for it. A later one doesn't hide a sooner one set after it.
+    let (soon, later) = (now() + 2, now() + 3600);
+    h.put_wake("later", &at(later)).await.unwrap();
+    h.put_wake("soon", &at(soon)).await.unwrap();
+    let got = until("the wake", || async { Some(woken(&h).await).filter(|w| !w.is_empty()) }).await;
+    assert_eq!(got, [(soon, "soon".to_owned())]);
+    assert!(now() >= soon);
+    assert_eq!(m.get("tv").await.unwrap().state.unwrap().0, wms_modules::State::Running);
+    until("its row to go", || async { (count(dir.path(), "SELECT count(*) FROM module_wakes") == 1).then_some(()) })
+        .await;
+
+    // Off while one comes due: it fires once the module is on again, and so after a restart of the server.
+    let missed = now() + 1;
+    h.put_wake("missed", &at(missed)).await.unwrap();
+    m.stop().await;
+    drop(m);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let (_, m) = open(dir.path()).await;
+    let h = m.host_client("tv", None).unwrap();
+    let got = until("the missed wake", || async { Some(woken(&h).await).filter(|w| w.len() > 1) }).await;
+    assert_eq!(got, [(soon, "soon".to_owned()), (missed, "missed".to_owned())]);
+    m.remove("tv", false).await.unwrap();
+    assert_eq!(count(dir.path(), "SELECT count(*) FROM module_wakes"), 0, "they go with the module");
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_activity_is_shown_while_the_process_that_set_it_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    on(&m, dir.path(), &manifest("tv", &[("jobs", false)], json!({})), &[]).await;
+    m.stop().await;
+    drop(m);
+    // Started again: it was turned on before, so nothing has started its process.
+    let (_, m) = open(dir.path()).await;
+    let house = Arc::new(House::default());
+    m.set_server(house.clone()).unwrap();
+    let h = m.host_client("tv", None).unwrap();
+    let doing = |title: &str| ActivityPut { title: title.into(), ..Default::default() };
+    assert_eq!(h.get_activity().await.unwrap().playing, 3, "which needs no capability");
+
+    assert_eq!(code(h.put_activity("rec", &doing("Recording")).await), "WM5004", "its process doesn't run");
+    let hello = |person: Person| Request::builder().uri("/hello").extension(person).body(Body::empty()).unwrap();
+    m.request("tv", Some(sam()), None, hello(sam())).await.unwrap();
+    for bad in [
+        doing(""),
+        doing(&"t".repeat(101)),
+        ActivityPut { progress: Some(1.5), ..doing("Recording") },
+        ActivityPut { detail: Some("d".repeat(201)), ..doing("Recording") },
+    ] {
+        assert_eq!(code(h.put_activity("rec", &bad).await), "WM3002", "{bad:?}");
+    }
+    for i in 0..16 {
+        h.put_activity(&format!("a-{i}"), &doing("Recording")).await.unwrap();
+    }
+    assert_eq!(code(h.put_activity("one-more", &doing("Recording")).await), "WM4023");
+    h.put_activity("a-0", &ActivityPut { progress: Some(0.5), ..doing("Half way") }).await.unwrap();
+    assert_eq!(house.shown.lock().unwrap()["tv/a-0"].title, "Half way");
+    h.delete_activity("a-1").await.unwrap();
+    h.delete_activity("a-1").await.unwrap();
+    assert_eq!(house.shown.lock().unwrap().len(), 15);
+
+    // What it was doing when it crashed is kept as failed; what ends with a process that was stopped isn't.
+    let crash = Person { name: "crash".into(), ..sam() };
+    m.request("tv", Some(crash.clone()), None, hello(crash)).await.unwrap_err();
+    until("the crash", || async { house.shown.lock().unwrap().is_empty().then_some(()) }).await;
+    let failed = std::mem::take(&mut *house.failed.lock().unwrap());
+    assert_eq!(failed.len(), 15);
+    assert!(failed.iter().any(|(at, why)| at == "tv/a-0" && !why.is_empty()), "{failed:?}");
+    until("it runs again", || async { m.request("tv", Some(sam()), None, hello(sam())).await.ok() }).await;
+    h.put_activity("rec", &doing("Recording")).await.unwrap();
+    m.set("tv", false, vec!["jobs".into()]).await.unwrap();
+    assert!(house.shown.lock().unwrap().is_empty(), "gone with the process");
+    assert!(house.failed.lock().unwrap().is_empty());
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shared_feature_is_called_within_its_contract() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let number = json!({"type": "integer"});
+    let contract = json!({"$schema": "https://schemas.wittymediaserver.com/module/7/feature.json",
+        "name": "maths.add", "title": "Adding", "version": "1.2.0", "calls": [{"name": "add",
+        "request": {"type": "object", "required": ["a", "b"], "properties": {"a": number, "b": number}},
+        "response": {"type": "object", "required": ["sum"], "properties": {"sum": number, "for": number}},
+        "examples": [{"request": {"a": 1, "b": 2}, "response": {"sum": 3}}]}]});
+    let user = |id: &str, range: &str| {
+        let permissions = [ask("features.use", json!({"features": ["maths.add"]}))];
+        manifest(
+            id,
+            &[],
+            json!({"permissions": permissions, "uses": [{"name": "maths.add", "range": range, "optional": true}]}),
+        )
+    };
+    let tv = on(&m, dir.path(), &user("tv", "^1.0.0"), &[]).await;
+    assert_eq!(code(tv.get_feature("maths.add").await), "WM4001", "nobody offers it yet");
+    let gives = json!({"permissions": [ask("features.provide", json!({"features": ["maths.add"]}))],
+        "provides": [{"name": "maths.add", "version": "1.2.0", "contract": "add.json"}]});
+    let maths = on(&m, dir.path(), &manifest("maths", &[], gives), &[("add.json", contract)]).await;
+
+    let f = tv.get_feature("maths.add").await.unwrap();
+    assert_eq!((f.name.as_str(), f.version.as_str(), f.provider.as_str()), ("maths.add", "1.2.0", "maths"));
+    let sum = |a: Value, b: Value| json!({"a": a, "b": b});
+    let got = tv.call_feature("maths.add", "add", &sum(json!(2), json!(3))).await.unwrap();
+    assert_eq!(got, json!({"sum": 5, "for": 0}));
+    let as_sam = m.host_client("tv", Some(sam())).unwrap();
+    let got = as_sam.call_feature("maths.add", "add", &sum(json!(2), json!(3))).await.unwrap();
+    assert_eq!(got["for"], 2, "the provider acts for whoever the caller does");
+    assert_eq!(code(tv.call_feature("maths.add", "add", &sum(json!("2"), json!(3))).await), "WM3002", "the request");
+    assert_eq!(code(tv.call_feature("maths.add", "add", &sum(json!(13), json!(0))).await), "WM3006", "the answer");
+    assert_eq!(code(tv.call_feature("maths.add", "minus", &sum(json!(1), json!(0))).await), "WM4001");
+    assert_eq!(code(tv.get_feature("maths.minus").await), "WM2003", "not one it says it uses");
+    assert_eq!(code(maths.get_feature("maths.add").await), "WM2003", "without the capability");
+    let newer = on(&m, dir.path(), &user("newer", "^2.0.0"), &[]).await;
+    assert_eq!(code(newer.get_feature("maths.add").await), "WM4001", "a version it can't use");
+    m.set("maths", false, vec!["features.provide".into()]).await.unwrap();
+    assert_eq!(code(tv.get_feature("maths.add").await), "WM4001", "turned off");
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_waits_for_the_feature_it_needs_and_only_one_offers_it() {
+    use wms_modules::State;
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let object = json!({"type": "object"});
+    let contract = json!({"$schema": "https://schemas.wittymediaserver.com/module/7/feature.json",
+        "name": "maths.add", "title": "Adding", "version": "1.2.0", "calls": [{"name": "add",
+        "request": object, "response": object, "examples": [{"request": {}, "response": {}}]}]});
+    let gives = json!({"permissions": [ask("features.provide", json!({"features": ["maths.add"]}))],
+        "provides": [{"name": "maths.add", "version": "1.2.0", "contract": "add.json"}]});
+    let needs = json!({"permissions": [ask("features.use", json!({"features": ["maths.add"]}))],
+        "uses": [{"name": "maths.add", "range": "^1.0.0"}]});
+    let add = [("add.json", contract)];
+    for (manifest, files) in [
+        (manifest("tv", &[], needs), &[][..]),
+        (manifest("maths", &[], gives.clone()), &add),
+        (manifest("other", &[], gives), &add),
+    ] {
+        m.install(&package(dir.path(), &manifest, files)).await.unwrap();
+    }
+    let (uses, provides) = (vec!["features.use".to_owned()], vec!["features.provide".to_owned()]);
+    let waits = Some((State::Stopped, "needs maths.add ^1.0.0, which no module in use offers".to_owned()));
+
+    let tv = m.set("tv", true, uses).await.unwrap();
+    assert!(tv.enabled);
+    assert_eq!(tv.state, waits, "on, but nothing offers what it needs");
+    assert!(m.host_client("tv", None).is_err(), "it doesn't run");
+
+    m.set("maths", true, provides.clone()).await.unwrap();
+    assert_ne!(m.get("tv").await.unwrap().state, waits);
+    assert!(m.host_client("tv", None).is_ok(), "it started by itself");
+    let refused = m.set("other", true, provides.clone()).await.unwrap_err().to_string();
+    assert!(refused.contains("offers maths.add, and only one module can"), "{refused}");
+    assert!(!m.get("other").await.unwrap().enabled, "it stays off");
+
+    m.set("maths", false, provides.clone()).await.unwrap();
+    assert_eq!(m.get("tv").await.unwrap().state, waits, "stopped with what it needs");
+    m.set("other", true, provides).await.unwrap();
+    assert!(m.host_client("tv", None).is_ok(), "another may offer it now");
+    m.remove("other", false).await.unwrap();
+    assert_eq!(m.get("tv").await.unwrap().state, waits);
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_listed_native_files_are_made_runnable_and_only_named_tools_are_told() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let sum = |b: &[u8]| Sha256::digest(b).iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let entry = |name: &str, os: &str, bytes: &[u8]| {
+        json!({"name": name, "sha256": sum(bytes), "os": os,
+        "arch": std::env::consts::ARCH, "kind": "program", "size": bytes.len()})
+    };
+    let here = std::env::consts::OS;
+    let list = json!([entry("core", here, b"good"), entry("other", here, b"good"), entry("alien", "plan9", b"good")]);
+    // The one tool every computer that runs these tests has on its path.
+    let tool = if cfg!(windows) { "cmd" } else { "sh" };
+    let programs = [format!("tool:{tool}"), "tool:no-such-tool-anywhere".into(), "bin/own".into()];
+    let more = json!({"native": "native.json", "permissions": [ask("native.run", json!({})), ask("data", json!({})),
+        ask("programs", json!({"programs": programs}))]});
+    let games = manifest("games", &[], more);
+    let h = on(&m, dir.path(), &games, &[("native.json", list)]).await;
+    let data = dir.path().join("data/module-data/games");
+    std::fs::create_dir_all(data.join("down")).unwrap();
+    let put = |name: &str, bytes: &[u8]| std::fs::write(data.join(name), bytes).unwrap();
+    let check = |file: &str| {
+        let (h, file) = (h.clone(), NativeFile { file: file.into() });
+        async move { h.verify_native(&file).await }
+    };
+
+    for (name, bytes) in [("down/core", b"good"), ("other", b"evil"), ("alien", b"good"), ("stray", b"good")] {
+        put(name, bytes);
+    }
+    let kept = check("down/core").await.unwrap().path;
+    assert_eq!(std::fs::read(&kept).unwrap(), b"good");
+    assert_eq!(Path::new(&kept), dir.path().join("data/module-native/games/core"));
+    assert!(!data.join("down/core").exists(), "it moved");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&kept).unwrap().permissions().mode() & 0o777, 0o755);
+    }
+    assert_eq!(code(check("other").await), "WM4031", "the hash");
+    put("other", b"longer than it says");
+    assert_eq!(code(check("other").await), "WM4031", "the size");
+    assert!(data.join("other").exists(), "a refused file stays");
+    assert_eq!(code(check("alien").await), "WM4030", "for another system");
+    assert_eq!(code(check("stray").await), "WM4030", "not listed");
+    for outside in ["", "/etc/passwd", "../games/other", "down", "nope", "a\\b"] {
+        assert_eq!(code(check(outside).await), "WM4032", "{outside}");
+    }
+    let r = Request::builder().uri("/hello").body(Body::empty()).unwrap();
+    let (_, seen) = read(m.request("games", Some(sam()), None, r).await).await;
+    // Compared as paths: Windows writes them with either slash.
+    assert_eq!(Path::new(seen["native"].as_str().unwrap()), dir.path().join("data/module-native/games"));
+
+    let tools = h.list_tools().await.unwrap().tools;
+    assert_eq!(tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), [tool]);
+    assert!(Path::new(&tools[0].path).is_file());
+
+    assert_eq!(code(h.remove_native("..").await), "WM3002");
+    h.remove_native("core").await.unwrap();
+    h.remove_native("core").await.unwrap();
+    assert!(!Path::new(&kept).exists());
+
+    // A version that doesn't list a file any more doesn't keep it.
+    put("core", b"good");
+    let kept = check("core").await.unwrap().path;
+    let mut newer = games.clone();
+    newer["version"] = json!("1.0.1");
+    on(&m, dir.path(), &newer, &[("native.json", json!([]))]).await;
+    assert!(!Path::new(&kept).exists(), "the new package doesn't list it");
+    let bare = on(&m, dir.path(), &manifest("bare", &[("data", false)], json!({})), &[]).await;
+    assert_eq!(code(bare.verify_native(&NativeFile { file: "x".into() }).await), "WM2003");
+    assert_eq!(code(bare.list_tools().await), "WM2003");
+    m.stop().await;
+}
+
+async fn read(a: Result<axum::response::Response, Problem>) -> (u16, Value) {
+    match a {
+        Ok(a) => {
+            let status = a.status().as_u16();
+            (status, serde_json::from_slice(&to_bytes(a.into_body(), 1 << 20).await.unwrap()).unwrap_or(Value::Null))
+        }
+        Err(p) => (p.status, json!(p.code)),
+    }
+}
+
+/// Routes that a ticket opens, one another process answers, and a socket to that process.
+fn routes() -> Value {
+    let named = |name: &str| json!([{"name": name, "in": "path", "required": true, "schema": {"type": "string"}}]);
+    let op = |id: &str, auth: &str, more: Value| {
+        let mut op = json!({"operationId": id, "x-witty-auth": auth, "responses": {"200": {}}});
+        op.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        json!({ "get": op })
+    };
+    json!({"openapi": "3.1.0", "info": {"title": "T", "version": "1"}, "paths": {
+        "/hello": op("hello", "user", json!({"x-witty-process": "helper"})),
+        "/hls/{file}": op("hls", "ticket", json!({"parameters": named("file")})),
+        "/peer/{id}": op("peer", "user", json!({"x-witty-socket": true, "x-witty-process": "helper", "parameters": named("id")})),
+        "/self": op("self", "user", json!({"x-witty-socket": true})),
+    }})
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ticket_opens_the_routes_it_was_made_for_and_a_socket_joins_two_processes() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    m.set_server(Arc::new(House::default())).unwrap();
+    let limits = json!({"memory": "100MB", "cpu": 1});
+    let more = json!({"processes": {"main": {"limits": limits}, "helper": {"entry": "main", "limits": limits}}});
+    let h = on(&m, dir.path(), &manifest("tv", &[], more), &[("api.json", routes())]).await;
+    let get = |path: String| {
+        let m = m.clone();
+        async move { read(m.request("tv", None, None, Request::get(path).body(Body::empty()).unwrap()).await).await }
+    };
+
+    let want = |path: &str, ttl, person| TicketRequest { path: path.into(), ttl, person };
+    for bad in [
+        want("hls", 60, None),
+        want("/hls/../x", 60, None),
+        want("/hls?x", 60, None),
+        want("/hls", 0, None),
+        want("/hls", 21_601, None),
+    ] {
+        assert_eq!(code(h.create_ticket(&bad).await), "WM3002", "{bad:?}");
+    }
+    let t = h.create_ticket(&want("/hls/news", 60, None)).await.unwrap();
+    assert_eq!(t.query, format!("ticket={}", t.ticket));
+    let (status, seen) = get(format!("/hls/news?{}", t.query)).await;
+    assert_eq!((status, &seen["person"], &seen["process"]), (200, &Value::Null, &json!("main")));
+    assert_eq!(get(format!("/hls/newsroom?{}", t.query)).await.0, 401, "not under the prefix");
+    assert_eq!(get("/hls/news".into()).await.0, 401, "without it");
+    assert_eq!(get(format!("/hello?{}", t.query)).await.0, 401, "a route for people");
+    // For a person: as they are now, and only for who the call may name.
+    let t = h.create_ticket(&want("/hls/", 60, Some(2))).await.unwrap();
+    assert_eq!(get(format!("/hls/x?{}", t.query)).await.1["person"], "sam");
+    assert_eq!(code(h.create_ticket(&want("/hls", 60, Some(9))).await), "WM4001");
+    let as_sam = m.host_client("tv", Some(sam())).unwrap();
+    assert_eq!(code(as_sam.create_ticket(&want("/hls", 60, Some(1))).await), "WM2003", "someone else");
+    let t = as_sam.create_ticket(&want("/hls", 60, None)).await.unwrap();
+    assert_eq!(get(format!("/hls/x?{}", t.query)).await.1["person"], "sam");
+    let ear = on(&m, dir.path(), &manifest("ear", &[], json!({})), &[]).await;
+    let t = ear.create_ticket(&want("/hls", 60, None)).await.unwrap();
+    assert_eq!(get(format!("/hls/x?{}", t.query)).await.0, 401, "another module's");
+
+    // A route another process answers, and a socket to it.
+    let r = Request::get("/hello").body(Body::empty()).unwrap();
+    assert_eq!(read(m.request("tv", Some(ada()), None, r).await).await.1["process"], "helper");
+    let mut s = h.socket("peer", &[("id", "main")], &[]).await.unwrap();
+    for said in ["hi", "again"] {
+        s.send(said).await.unwrap();
+        assert_eq!(s.recv().await, Some(Message::Text(format!("helper heard {said} from main"))));
+    }
+    assert_eq!(code(h.socket("self", &[], &[]).await.map(drop)), "WM3002", "to itself");
+    assert_eq!(code(h.socket("hello", &[], &[]).await.map(drop)), "WM3002", "not a socket");
+    assert_eq!(code(h.socket("nope", &[], &[]).await.map(drop)), "WM3007");
+    assert_eq!(code(h.socket("peer", &[], &[]).await.map(drop)), "WM3002", "id is missing");
+    drop(s);
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_notes_who_did_what_and_reads_only_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    people(dir.path());
+    m.set_server(Arc::new(House::default())).unwrap();
+    let h = on(&m, dir.path(), &manifest("tv", &[("audit", false)], json!({})), &[]).await;
+    let ear = on(&m, dir.path(), &manifest("ear", &[("audit", false)], json!({})), &[]).await;
+    let note = |action: &str| AuditEntry { action: action.into(), ..Default::default() };
+    for bad in [
+        note("Channel Record"),
+        AuditEntry { target: Some("t".repeat(257)), ..note("a") },
+        AuditEntry { detail: Some("d".repeat(2049)), ..note("a") },
+    ] {
+        assert_eq!(code(h.add_audit(&bad).await), "WM3002");
+    }
+    let as_sam = m.host_client("tv", Some(sam())).unwrap();
+    as_sam.add_audit(&AuditEntry { target: Some("news".into()), ..note("channel.record") }).await.unwrap();
+    assert_eq!(code(as_sam.add_audit(&AuditEntry { person: Some(1), ..note("a") }).await), "WM2003", "someone else");
+    h.add_audit(&AuditEntry { person: Some(1), ..note("channel.stop") }).await.unwrap();
+    assert_eq!(code(h.add_audit(&AuditEntry { person: Some(9), ..note("a") }).await), "WM4001");
+    h.add_audit(&note("tidy")).await.unwrap();
+
+    let page = |limit, cursor| ListAuditParams { limit: Some(limit), cursor };
+    let first = h.list_audit(&page(2, None)).await.unwrap();
+    let seen =
+        |rows: &[witty_api::host::AuditRow]| rows.iter().map(|r| (r.action.clone(), r.person)).collect::<Vec<_>>();
+    assert_eq!(seen(&first.rows), [("tidy".to_owned(), None), ("channel.stop".to_owned(), Some(1))]);
+    let rest = h.list_audit(&page(2, first.next)).await.unwrap();
+    assert_eq!(seen(&rest.rows), [("channel.record".to_owned(), Some(2))]);
+    assert_eq!((rest.rows[0].target.as_deref(), rest.next), (Some("news"), None));
+    assert_eq!(code(h.list_audit(&page(1, Some("x".into()))).await), "WM3002");
+    assert!(ear.list_audit(&page(50, None)).await.unwrap().rows.is_empty(), "each its own");
+
+    // What was done stays when who did it goes, and only the newest 10,000 are kept.
+    let c = rusqlite::Connection::open(dir.path().join("data").join(wms_db::FILE)).unwrap();
+    c.pragma_update(None, "foreign_keys", true).unwrap();
+    c.execute("DELETE FROM accounts WHERE id = 2", []).unwrap();
+    let last = h.list_audit(&page(50, None)).await.unwrap().rows.pop().unwrap();
+    assert_eq!((last.action.as_str(), last.person), ("channel.record", None));
+    c.execute(
+        "INSERT INTO module_audit (module, time, action) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n
+         WHERE i < 10050) SELECT 'tv', i, 'many' FROM n",
+        [],
+    )
+    .unwrap();
+    h.add_audit(&note("last")).await.unwrap();
+    assert_eq!(count(dir.path(), "SELECT count(*) FROM module_audit WHERE module = 'tv'"), 10_000);
+    assert_eq!(h.list_audit(&page(1, None)).await.unwrap().rows[0].action, "last");
+    m.stop().await;
+}
+
+/// The reasons the module heard its plays were ended for, by the play.
+async fn stopped(h: &HostClient) -> std::collections::BTreeMap<String, String> {
+    let q = ListStoreParams { prefix: Some("got/session.stopped/".into()), cursor: None };
+    let all = h.list_store(&q).await.unwrap().entries;
+    let word = |v: &Value| v.as_str().unwrap().to_owned();
+    all.iter().map(|e| (word(&e.value["session"]), word(&e.value["reason"]))).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_play_goes_on_only_while_its_person_may() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let hears = json!({"events": {"subscribe": [{"type": "session.stopped", "wake": true}]}});
+    let games = manifest("games", &[("sessions", false), ("store", false)], hears);
+    on(&m, dir.path(), &games, &[]).await;
+    m.stop().await;
+    drop(m);
+    // Started again: it was turned on before, so nothing has started its process.
+    let (_, m) = open(dir.path()).await;
+    let house = Arc::new(House::default());
+    m.set_server(house.clone()).unwrap();
+    let h = m.host_client("games", None).unwrap();
+    let play = |title: &str, person| PlayStart { kind: PlayStartKind::Game, item: None, title: title.into(), person };
+    assert_eq!(code(h.start_session(&play("Blocks", 2)).await), "WM5004", "its process doesn't run");
+    let hello = Request::get("/hello").body(Body::empty()).unwrap();
+    m.request("games", Some(sam()), None, hello).await.unwrap();
+
+    for title in ["", " ", &"t".repeat(201)] {
+        assert_eq!(code(h.start_session(&play(title, 2)).await), "WM3002");
+    }
+    assert_eq!(code(h.start_session(&play("Blocks", 9)).await), "WM4001", "nobody");
+    let as_sam = m.host_client("games", Some(sam())).unwrap();
+    assert_eq!(code(as_sam.start_session(&play("Blocks", 1)).await), "WM2003", "someone else");
+    for refused in ["WM4012", "WM4013", "WM4014"] {
+        *house.no_play.lock().unwrap() = Some(refused);
+        assert_eq!(code(h.start_session(&play("Blocks", 2)).await), refused);
+    }
+    *house.no_play.lock().unwrap() = None;
+
+    let first = as_sam.start_session(&play("Blocks", 2)).await.unwrap().session;
+    let adas = h.start_session(&play("Maze", 1)).await.unwrap().session;
+    let change = PlayChange { position: Some(12.5), state: Some(PlayChangeState::Paused) };
+    h.change_session(&first, &change).await.unwrap();
+    assert_eq!(code(as_sam.change_session(&adas, &change).await), "WM4001", "not theirs to change");
+    assert_eq!(code(as_sam.end_session(&adas).await), "WM4001", "nor to end");
+    let back = PlayChange { position: Some(-1.0), state: None };
+    assert_eq!(code(h.change_session(&first, &back).await), "WM3002");
+    let now = m.now_playing().into_iter().find(|p| p.session == first).unwrap();
+    assert_eq!((now.person, now.title.as_str(), now.position, now.paused), (2, "Blocks", Some(12.5), true));
+
+    // Someone changes what Sam may do: nothing against it, and it goes on; games are turned off, and it ends.
+    m.person_changed(2);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(m.now_playing().len(), 2);
+    *house.no_play.lock().unwrap() = Some("WM4013");
+    m.person_changed(2);
+    let got = until("it to stop", || async { Some(stopped(&h).await).filter(|s| !s.is_empty()) }).await;
+    assert_eq!(got, [(first.clone(), "kind-off".to_owned())].into());
+    assert_eq!(code(h.end_session(&first).await), "WM4001", "it's over");
+    assert_eq!(m.now_playing().len(), 1, "Ada's goes on");
+
+    // Time runs out.
+    *house.no_play.lock().unwrap() = Some("WM4012");
+    house.time_up.notify_waiters();
+    let got = until("the time", || async { Some(stopped(&h).await).filter(|s| s.len() == 2) }).await;
+    assert_eq!(got[&adas], "screen-time");
+
+    // What was started in an app session ends with it; what was ended by the module isn't told back to it.
+    *house.no_play.lock().unwrap() = None;
+    let on_tv = m.host_client_in("games", sam(), 7).unwrap();
+    let bound = on_tv.start_session(&play("Blocks", 2)).await.unwrap().session;
+    let own = h.start_session(&play("Blocks", 2)).await.unwrap().session;
+    m.session_ended(7).await;
+    let got = until("the sign-out", || async { Some(stopped(&h).await).filter(|s| s.len() == 3) }).await;
+    assert_eq!(got[&bound], "signed-out");
+    h.end_session(&own).await.unwrap();
+    assert!(m.now_playing().is_empty());
+
+    // And everything a process plays goes with the process.
+    h.start_session(&play("Blocks", 2)).await.unwrap();
+    m.set("games", false, vec!["sessions".into(), "store".into()]).await.unwrap();
+    assert!(m.now_playing().is_empty());
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_an_administrator_browses_and_a_module_writes_only_where_it_may() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    m.set_server(Arc::new(House::default())).unwrap();
+    let schema = json!({"type": "object", "additionalProperties": false, "properties": {
+        "into": {"type": "string", "format": "folder", "x-witty-access": "write"},
+        "from": {"type": "string", "format": "folder"}, "word": {"type": "string"}}});
+    let more = json!({"settings": "settings.json"});
+    let asks = [("files.browse", false), ("files.read", false), ("files.write", false)];
+    let h = on(&m, dir.path(), &manifest("tv", &asks, more), &[("settings.json", schema)]).await;
+    let kept = dir.path().join("kept");
+    std::fs::create_dir_all(kept.join("in")).unwrap();
+    let at = ListFolderParams { path: kept.to_string_lossy().into_owned(), ..Default::default() };
+
+    let as_ada = m.host_client("tv", Some(ada())).unwrap();
+    let as_sam = m.host_client("tv", Some(sam())).unwrap();
+    assert_eq!(as_ada.list_folder(&at).await.unwrap().entries[0].name, "in");
+    as_ada.list_places().await.unwrap();
+    for other in [&h, &as_sam] {
+        assert_eq!(code(other.list_folder(&at).await), "WM4004");
+        assert_eq!(code(other.list_places().await), "WM4004");
+    }
+    let bare = on(&m, dir.path(), &manifest("bare", &[("store", false)], json!({})), &[]).await;
+    assert_eq!(code(bare.list_places().await), "WM2003", "without the capability");
+    assert_eq!(code(bare.get_folder_space("into").await), "WM2003");
+
+    let set = |k: &str, v: String| SettingsPut { values: [(k.to_owned(), json!(v))].into() };
+    assert_eq!(code(h.get_folder_space("into").await), "WM4001", "not set yet");
+    assert_eq!(code(h.get_folder_space("word").await), "WM3002", "not a folder");
+    let own = dir.path().join("data/modules").to_string_lossy().into_owned();
+    for bad in ["/etc/tv", "/srv/films/tv", "/srv", &own] {
+        assert_eq!(code(h.put_settings(&set("into", bad.into())).await), "WM4020", "{bad}");
+    }
+    h.put_settings(&set("from", "/srv/films".into())).await.unwrap();
+    h.put_settings(&set("into", String::new())).await.unwrap();
+    h.put_settings(&set("into", kept.to_string_lossy().into_owned())).await.unwrap();
+    let room = h.get_folder_space("into").await.unwrap();
+    assert!(room.total > 0 && room.free <= room.total);
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn statistics_and_limits_are_told_only_to_who_may_know() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let house = Arc::new(House::default());
+    m.set_server(house.clone()).unwrap();
+    let asks = [("stats.read", false), ("users.read", false), ("library.read", false)];
+    let h = on(&m, dir.path(), &manifest("stats", &asks, json!({})), &[]).await;
+    let as_ada = m.host_client("stats", Some(ada())).unwrap();
+    let as_sam = m.host_client("stats", Some(sam())).unwrap();
+    let now = GetStatsNowParams { sections: Some("cpu, memory".into()) };
+    let past = GetStatsHistoryParams { range: "1h".into(), series: Some("cpu".into()) };
+
+    assert_eq!(code(h.get_stats_catalog().await), "WM4007", "for nobody");
+    assert_eq!(code(h.get_stats_now(&now).await), "WM4007");
+    let c = as_sam.get_stats_catalog().await.unwrap();
+    assert_eq!((c.access.visible, c.series.len()), (false, 0), "told that it's hidden, and nothing else");
+    assert_eq!(code(as_sam.get_stats_now(&now).await), "WM4007");
+    assert_eq!(code(as_sam.get_stats_drives().await), "WM4007");
+    *house.open_stats.lock().unwrap() = true;
+    assert!(as_sam.get_stats_catalog().await.unwrap().access.visible);
+    assert_eq!(as_sam.get_stats_now(&now).await.unwrap().server.unwrap().name, None);
+    assert_eq!(as_sam.get_stats_report().await.unwrap().generated_at, 2, "their own libraries");
+    assert_eq!(code(as_sam.get_stats_history(&past).await), "WM4004", "the whole machine");
+    assert_eq!(code(as_sam.get_stats_drives().await), "WM4004");
+    assert_eq!(as_ada.get_stats_now(&now).await.unwrap().server.unwrap().name.as_deref(), Some("cpu+memory"));
+    assert!(as_ada.get_stats_history(&past).await.unwrap().series.contains_key("cpu"));
+    as_ada.get_stats_drives().await.unwrap();
+
+    let rating = |value: &str| RatingValue { system: "mpaa".into(), value: value.into() };
+    let ask = |person, ratings| RatingsAllowedRequest { person, ratings };
+    let both = || vec![rating("PG"), rating("R")];
+    assert_eq!(h.ratings_allowed(&ask(2, both())).await.unwrap().allowed, [true, false]);
+    assert_eq!(as_ada.ratings_allowed(&ask(1, both())).await.unwrap().allowed, [true, true]);
+    assert_eq!(code(as_ada.ratings_allowed(&ask(2, both())).await), "WM2003", "someone else");
+    assert_eq!(code(h.ratings_allowed(&ask(9, both())).await), "WM4001");
+    for bad in [vec![], vec![rating("PG"); 201], vec![rating(&"P".repeat(33))]] {
+        assert_eq!(code(h.ratings_allowed(&ask(2, bad)).await), "WM3002");
+    }
+    let items = |person, items: Vec<String>| AllowedRequest { person, items };
+    let two = || vec!["1".to_owned(), "2".to_owned()];
+    assert_eq!(h.items_allowed(&items(2, two())).await.unwrap().allowed, [true, false]);
+    assert_eq!(code(as_sam.items_allowed(&items(1, two())).await), "WM2003");
+    assert_eq!(code(h.items_allowed(&items(2, vec!["1".into(); 501])).await), "WM3002");
+    m.stop().await;
+}

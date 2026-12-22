@@ -53,7 +53,7 @@ pub use settings::{
     LyricsKeys, MetadataKeys, OFFLINE_CACHE_DEFAULT_GB, RemoteStreaming, Settings, SettingsChange, SignInScreen,
     SyncplayCreate,
 };
-pub use tasks::{Job, Progress, Task, TaskSpec, TaskState, Unfinished};
+pub use tasks::{Job, Progress, Showing, Task, TaskSpec, TaskState, Unfinished};
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use wms_db::Db;
 

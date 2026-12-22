@@ -13,7 +13,9 @@ use witty_api::{
     Problem,
     module::{Identified, Identify, ModuleClient},
 };
-use witty_hostkit::process::{Process, State};
+use witty_hostkit::{
+    process::{Process, State},
+};
 
 /// The module that scans a kind of library.
 #[derive(Debug, Clone, PartialEq, Eq)]

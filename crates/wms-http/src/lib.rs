@@ -40,8 +40,7 @@ use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
 use wms_library::Library;
 
-pub use api::KaraokeSetup;
-pub use api::StartedDisc;
+pub use api::{KaraokeSetup, StartedDisc, module_person};
 pub use host_media::{
     Backoff, FileOptions, FileSource, LiveSource, ModuleBody, ModuleReader, PlayoutItem, ReadError, StartedStream,
 };

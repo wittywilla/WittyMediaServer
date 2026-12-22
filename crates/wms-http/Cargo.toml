@@ -23,6 +23,7 @@ hyper.workspace = true
 hyper-util.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 socket2.workspace = true
 jiff.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util"] }
@@ -73,5 +74,6 @@ wms-log.workspace = true
 sha2.workspace = true
 witty.workspace = true
 witty-engine.workspace = true
-zip.workspace = true
 wms-modules.workspace = true
+witty-api.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate"] }

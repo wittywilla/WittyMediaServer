@@ -12,7 +12,7 @@ use http_body_util::BodyExt;
 use std::io::Write;
 use witty_client_api::types::*;
 use wms_api::{Auth, Operation, Outcome, Problem, server::ModulesApi};
-use wms_core::{KindAges, Viewer};
+use wms_core::{Account, KindAges, Limits, Role};
 use wms_modules as modules;
 
 use crate::{App, Caller};
@@ -33,7 +33,7 @@ impl ModulesApi for App {
 }
 
 impl App {
-    fn running_modules(&self) -> Result<&modules::Modules, Problem> {
+    pub(super) fn running_modules(&self) -> Result<&modules::Modules, Problem> {
         self.modules.as_ref().ok_or_else(|| {
             Problem::new(StatusCode::SERVICE_UNAVAILABLE, "modules_off", "Modules aren't running on this server")
         })
@@ -101,7 +101,7 @@ impl App {
         let (parts, body) = request.into_parts();
         let answer = async {
             let caller = self.caller(&parts, Auth::Public).await?;
-            let person = caller.viewer.as_ref().map(person);
+            let person = caller.viewer.as_ref().map(|v| person(&v.account, &v.limits));
             let query = parts.uri.query().map(|q| format!("?{q}")).unwrap_or_default();
             let uri: Uri = format!("/{path}{query}").parse().map_err(|_| Problem::not_found())?;
             let mut request = Request::from_parts(parts, body);
@@ -141,17 +141,17 @@ impl App {
 }
 
 /// Who a module is told it acts for.
-fn person(v: &Viewer) -> modules::Person {
-    let limited = !v.account.role.is_adult();
+pub fn person(account: &Account, limits: &Limits) -> modules::Person {
+    let limited = !account.role.is_adult();
     modules::Person {
-        id: v.account.id,
-        name: v.account.display_name.clone().unwrap_or_else(|| v.account.name.clone()),
-        admin: v.is_admin(),
-        profile: limited.then(|| v.account.role.word().to_owned()),
+        id: account.id,
+        name: account.shown_name().to_owned(),
+        admin: account.role == Role::Admin,
+        profile: limited.then(|| account.role.word().to_owned()),
         // A module's own parental switches (`<module id>.<id>`) come with module settings (RS5c); the server's own
         // features aren't the module's to see.
         limits: Vec::new(),
-        limited: v.limits.ages.is_some() || v.limits.kinds != KindAges::default() || !v.limits.off.is_empty(),
+        limited: limits.ages.is_some() || limits.kinds != KindAges::default() || !limits.off.is_empty(),
     }
 }
 
@@ -193,7 +193,7 @@ fn trouble(e: modules::Error) -> Problem {
 }
 
 /// A module host's problem, as this server says one.
-fn said(p: modules::ModuleProblem) -> Problem {
+pub(super) fn said(p: modules::ModuleProblem) -> Problem {
     let status = StatusCode::from_u16(p.status).unwrap_or(StatusCode::BAD_GATEWAY);
     let problem = Problem::new(status, &p.code, &p.title);
     if p.detail.is_empty() { problem } else { problem.detail(p.detail) }

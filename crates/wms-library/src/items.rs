@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use wms_core::{Columns, Viewer};
+use wms_core::{Columns, Limits, Viewer};
 use wms_db::rusqlite::{Connection, OptionalExtension, Row, ToSql, params_from_iter, types::Value};
 
 use wms_scan::music::{MAX_CANVAS_SIDECAR, canvas_candidates};
@@ -89,6 +89,11 @@ impl ItemKind {
     /// Whether it is sound, so the music age limit applies.
     pub fn is_music(self) -> bool {
         matches!(self, ItemKind::Artist | ItemKind::Album | ItemKind::Track)
+    }
+
+    /// Whether it is read, a page or a chapter at a time, and so keeps a place as what is played does.
+    pub fn readable(self) -> bool {
+        matches!(self, ItemKind::Book | ItemKind::Comic)
     }
 
     /// Whether it has a file of its own to play.
@@ -300,9 +305,14 @@ const LIMIT_COLUMNS: Columns<'static> = Columns {
                      AND l.item_id IN (i.id, p.id, g.id))",
 };
 
-/// The viewer's limits as SQL over [`FROM`], with its values.
+/// [`limits_of`] the limits of the account looking.
 pub(crate) fn limits(viewer: &Viewer) -> (String, Vec<Value>) {
-    let clause = viewer.limits.clause(&LIMIT_COLUMNS);
+    limits_of(&viewer.limits)
+}
+
+/// Someone's limits as SQL over [`FROM`], with its values.
+pub(crate) fn limits_of(limits: &Limits) -> (String, Vec<Value>) {
+    let clause = limits.clause(&LIMIT_COLUMNS);
     (clause.sql, clause.args.into_iter().map(Value::Text).collect())
 }
 
@@ -445,6 +455,50 @@ impl Library {
         let viewer = viewer.clone();
         self.db.read(move |c| get(c, &viewer, id)).await
     }
+}
+
+impl Library {
+    /// Which of these titles someone with these limits may see, in the order asked: for the server's own work on that
+    /// person's behalf. One that isn't there isn't allowed.
+    pub async fn allowed(&self, may: &Limits, ids: Vec<i64>) -> Result<Vec<bool>, Error> {
+        let (sql, mut args) = limits_of(may);
+        args.push(Value::Text(serde_json::json!(ids).to_string()));
+        let read = move |c: &Connection| -> Result<Vec<bool>, Error> {
+            let sql = format!(
+                "SELECT i.id FROM {FROM} WHERE ({sql}) AND i.missing = 0 AND i.id IN (SELECT value FROM json_each(?))"
+            );
+            let mut q = c.prepare_cached(&sql)?;
+            let seen: std::collections::HashSet<i64> =
+                q.query_map(params_from_iter(&args), |r| r.get(0))?.collect::<Result<_, _>>()?;
+            Ok(ids.iter().map(|id| seen.contains(id)).collect())
+        };
+        self.db.read(read).await
+    }
+
+    /// How much each library holds, by its number. One with nothing in it isn't there.
+    pub async fn sizes(&self) -> Result<std::collections::HashMap<i64, Size>, Error> {
+        let read = |c: &Connection| -> Result<_, Error> {
+            let sql = "SELECT i.library_id, count(DISTINCT i.id) FILTER (WHERE i.missing = 0),
+                       coalesce(sum(f.size) FILTER (WHERE i.missing = 0 AND f.missing = 0), 0),
+                       count(DISTINCT i.id) FILTER (WHERE i.missing = 1)
+                       FROM items i JOIN media_files f ON f.item_id = i.id GROUP BY i.library_id";
+            let mut q = c.prepare_cached(sql)?;
+            let one = |r: &Row<'_>| Ok((r.get(0)?, Size { titles: r.get(1)?, bytes: r.get(2)?, missing: r.get(3)? }));
+            Ok(q.query_map([], one)?.collect::<Result<_, _>>()?)
+        };
+        self.db.read(read).await
+    }
+}
+
+/// How much a library holds.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Size {
+    /// Titles that play from a file.
+    pub titles: i64,
+    /// The bytes of their files.
+    pub bytes: i64,
+    /// Titles whose files are gone.
+    pub missing: i64,
 }
 
 /// Where a title's file comes from: a plain file, a disc image, or a disc's folder.

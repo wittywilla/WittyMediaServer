@@ -42,6 +42,7 @@ mod offline;
 mod playback;
 mod providers;
 mod queue;
+mod reader;
 pub use playback::StartedDisc;
 pub(crate) use playback::{address, protected};
 mod ranged;
@@ -54,6 +55,8 @@ mod tasks;
 mod transcode_manager;
 mod update;
 mod wittyinfo;
+
+pub use modules::person as module_person;
 
 /// An error from the rules, as the contract says it.
 pub(crate) fn problem(error: core::Error) -> Problem {

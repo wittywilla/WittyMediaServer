@@ -6,6 +6,8 @@
 use std::{net::SocketAddr, process::ExitCode};
 
 mod commands;
+mod library_host;
+mod module_host;
 #[cfg(windows)]
 mod service;
 
@@ -191,14 +193,11 @@ async fn start(
         }
     };
     let core = Core::new(db.clone()).await?;
-    if let Some(m) = &modules {
-        let m = m.clone();
-        core.listen(move |h| {
-            let (kind, data) = module_event(h);
-            m.publish(kind, data);
-        });
-    }
     let library = wms_library::Library::start(db.clone(), core.clone()).await?;
+    if let Some(m) = &modules {
+        module_host::listen(&core, m);
+        module_host::transcoding(m.clone(), &config, kept.pace.clone());
+    }
     // Without them the server still runs; the lyrics routes say they aren't available.
     let lyrics = match wms_http::lyrics_for_server(db).await {
         Ok(lyrics) => Some(lyrics),
@@ -215,6 +214,15 @@ async fn start(
     }
     .map_err(listen)?;
     let address = listener.local_addr()?;
+    if let Some(m) = &modules {
+        let pictures = config.data_dir.join("module-pictures");
+        let shelves = std::sync::Arc::new(library_host::Shelves::new(core.clone(), library.clone(), pictures));
+        let taken = m.set_library(shelves.clone()).and_then(|()| m.set_catalogue(shelves));
+        taken.map_err(|e| std::io::Error::other(e.to_string()))?;
+        let server =
+            module_host::server(core.clone(), library.clone(), address, config.public_url.clone(), diag.clone());
+        m.set_server(server).map_err(|e| std::io::Error::other(e.to_string()))?;
+    }
     tracing::info!(%address, data = %config.data_dir.display(), version = env!("CARGO_PKG_VERSION"), "the server is up");
     if let Some(by) = config.started.by() {
         tracing::info!(by = by.describe(), "started");
@@ -435,18 +443,6 @@ async fn tray_stop(watch: bool, recorder: wms_instance::RunRecorder) -> wms_inst
     match heard.await {
         Ok(reason) => reason,
         Err(_) => std::future::pending().await,
-    }
-}
-
-/// What the modules hear of something that happened in the core, as Module API 7's event and its data.
-fn module_event(h: &wms_core::Happened) -> (&'static str, serde_json::Value) {
-    use wms_core::Happened;
-    match h {
-        Happened::AccountDeleted(id) => ("user.deleted", serde_json::json!({ "user": id })),
-        Happened::LibraryRemoved { id, kind } => {
-            ("library.removed", serde_json::json!({ "library": id.to_string(), "kind": kind.word() }))
-        }
-        Happened::Playing(n) => ("activity.changed", serde_json::json!({ "playing": n })),
     }
 }
 

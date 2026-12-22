@@ -5868,6 +5868,121 @@ impl Validate for FolderPlace {
     }
 }
 
+/// `Reading`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Reading {
+    /// The file's ending, such as epub, pdf or cbz.
+    pub format: String,
+    /// `title`
+    pub title: String,
+    /// The id of the module that reads it.
+    pub module: String,
+    /// A comic's or a PDF's pages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pages: Option<i32>,
+    /// The chapters in reading order, as getReaderChapter takes them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spine: Option<Vec<String>>,
+    /// The table of contents.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub toc: Option<Vec<ReaderEntry>>,
+    /// The words of each chapter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<Vec<i64>>,
+    /// `author`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    /// `language`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// Which way it is read, when the book says: rtl, ltr or webtoon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<String>,
+}
+
+impl Validate for Reading {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.pages {
+            check::range(i64::from(*v), Some(0), None, &format!("{at}/pages"))?;
+        }
+        if let Some(v) = &self.toc {
+            {
+                let at = &format!("{at}/toc");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.words {
+            {
+                let at = &format!("{at}/words");
+                for (i, v) in v.iter().enumerate() {
+                    check::range(*v, Some(0), None, &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `ReaderEntry`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReaderEntry {
+    /// Indented by two spaces for each level.
+    pub title: String,
+    /// A chapter's path, with # and a place in it when the book names one.
+    pub href: String,
+}
+
+impl Validate for ReaderEntry {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ReaderHits`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReaderHits {
+    /// `hits`
+    pub hits: Vec<ReaderHit>,
+}
+
+impl Validate for ReaderHits {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.hits;
+        {
+            let at = &format!("{at}/hits");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ReaderHit`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReaderHit {
+    /// Which of the spine.
+    pub chapter: i32,
+    /// `snippet`
+    pub snippet: String,
+    /// The words as the book has them.
+    pub quote: String,
+    /// What comes just before them.
+    pub prefix: String,
+}
+
+impl Validate for ReaderHit {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.chapter;
+        check::range(i64::from(*v), Some(0), None, &format!("{at}/chapter"))?;
+
+        Ok(())
+    }
+}
+
 /// `ItemKind`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ItemKind {
@@ -20178,6 +20293,40 @@ pub struct GetItemMotionQuery {
 
 impl Validate for GetItemMotionQuery {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `getReaderChapter` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GetReaderChapterQuery {
+    /// `path`
+    pub path: String,
+}
+
+impl Validate for GetReaderChapterQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.path;
+        check::length(v, Some(1), Some(1000), &format!("{at}/path"))?;
+
+        Ok(())
+    }
+}
+
+/// What `searchReader` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SearchReaderQuery {
+    /// `q`
+    pub q: String,
+}
+
+impl Validate for SearchReaderQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.q;
+        check::length(v, Some(1), Some(200), &format!("{at}/q"))?;
+
         Ok(())
     }
 }

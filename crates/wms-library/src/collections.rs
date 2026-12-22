@@ -515,7 +515,7 @@ impl Library {
                         out.push(one);
                     }
                 }
-                Ok(out)
+                Ok::<_, Error>(out)
             })
             .await
     }

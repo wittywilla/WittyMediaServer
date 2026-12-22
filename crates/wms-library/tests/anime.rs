@@ -74,7 +74,8 @@ async fn listed(w: &World, library: i64) -> Vec<String> {
     let mut names: Vec<String> = page.items.iter().map(|i| i.title.clone()).collect();
     names.sort();
     assert_eq!(page.total, names.len() as i64);
-    let found = w.library.browse(&w.me, Browse { library: Some(library), ..Browse::default() }).await.unwrap();
+    let found =
+        w.library.browse(&w.me, Browse { library: Some(library), limit: 50, ..Browse::default() }).await.unwrap();
     let mut browsed: Vec<String> = found.items.iter().map(|i| i.title.clone()).collect();
     browsed.sort();
     assert_eq!(browsed, names);

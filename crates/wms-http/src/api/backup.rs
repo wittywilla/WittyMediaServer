@@ -176,7 +176,7 @@ impl App {
     }
 
     /// An administrator, or while there is no account someone allowed to make the first one. `None` is the second.
-    async fn admin_or_first_run<'a>(&self, caller: &'a Caller) -> Result<Option<&'a core::Viewer>, Problem> {
+    pub(crate) async fn admin_or_first_run<'a>(&self, caller: &'a Caller) -> Result<Option<&'a core::Viewer>, Problem> {
         if let Some(viewer) = &caller.viewer {
             return if viewer.is_admin() {
                 Ok(Some(viewer))

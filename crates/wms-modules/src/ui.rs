@@ -58,25 +58,6 @@ pub struct Asker {
     pub locale: String,
 }
 
-/// A step a module that is on adds to setting the server up, opened on its own page.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StepToShow {
-    /// The module's id.
-    pub module: String,
-    /// The module's name.
-    pub name: String,
-    /// The step's id.
-    pub id: String,
-    /// What it is called.
-    pub label: String,
-    /// The module's page that takes an administrator through it.
-    pub page: String,
-    /// Its version: a new one is to be gone through again.
-    pub version: u32,
-    /// What the module says to someone who puts it off.
-    pub later: String,
-}
-
 /// A module's screens files, with each command that names one of its operations given that operation's address.
 fn screens(id: &str, m: &Running) -> Vec<ws::ModuleUi> {
     let mut files = m.manifest.ui.documents.clone();
@@ -236,57 +217,5 @@ impl Modules {
             self.0.tell(id, SETTINGS_CHANGED, json!({ "keys": keys }));
         }
         Ok(())
-    }
-
-    /// The setup steps the modules that are on declare and open on a page of theirs. A step comes after the one it says
-    /// it does.
-    pub fn steps_to_show(&self) -> Vec<StepToShow> {
-        let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
-        let mut declared = Vec::new();
-        for (id, m) in running.iter() {
-            let steps = &m.manifest.extends.setup;
-            for at in in_order(&steps.iter().map(|s| (s.id.as_str(), s.after.as_str())).collect::<Vec<_>>()) {
-                let s = &steps[at];
-                let Some(page) = s.run.page.clone() else { continue };
-                declared.push(StepToShow {
-                    module: id.clone(),
-                    name: m.manifest.name.clone(),
-                    id: s.id.clone(),
-                    label: s.label.clone(),
-                    page,
-                    version: s.version.max(1),
-                    later: s.later.clone(),
-                });
-            }
-        }
-        declared
-    }
-}
-
-/// The places of these steps, `(id, after)`, each after the one it names. The rest stay as they were listed, and one
-/// that can't be placed goes last.
-fn in_order(steps: &[(&str, &str)]) -> Vec<usize> {
-    let mut out: Vec<usize> = Vec::new();
-    while out.len() < steps.len() {
-        let ready = |i: &usize| {
-            let (_, after) = steps[*i];
-            after.is_empty() || out.iter().any(|o| steps[*o].0 == after)
-        };
-        let waiting: Vec<usize> = (0..steps.len()).filter(|i| !out.contains(i)).collect();
-        out.push(waiting.iter().copied().find(ready).unwrap_or(waiting[0]));
-    }
-    out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::in_order;
-
-    #[test]
-    fn setup_steps_come_after_the_ones_they_name() {
-        assert_eq!(in_order(&[("c", "b"), ("a", ""), ("b", "a")]), [1, 2, 0]);
-        assert_eq!(in_order(&[("a", ""), ("b", "")]), [0, 1]);
-        // Two that wait for each other are still shown.
-        assert_eq!(in_order(&[("a", "b"), ("b", "a")]), [0, 1]);
     }
 }

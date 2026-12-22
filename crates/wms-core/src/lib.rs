@@ -36,7 +36,7 @@ pub use accounts::{Account, COLOURS, Role, SHAPES};
 pub use arrangements::{ArrangedFor, FORM_FACTORS, may_arrange};
 pub use episodes::EpisodeLayout;
 pub use events::{Change, Events};
-pub use first_run::StepOutcome;
+pub use first_run::{FirstRun, SetupStep, StepOutcome};
 pub use happened::Happened;
 pub use libraries::{Library, LibraryDraft, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};

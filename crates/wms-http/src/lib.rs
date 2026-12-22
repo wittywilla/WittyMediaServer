@@ -70,6 +70,8 @@ pub struct Caller {
     range: Option<String>,
     /// What the program that asked calls itself.
     agent: Option<String>,
+    /// The server's address as the request named it, such as `http://media-box.lan:9797`.
+    site: Option<String>,
 }
 
 impl Caller {
@@ -206,7 +208,8 @@ impl Host for App {
         let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let if_none_match = header("if-none-match");
         let home_host = if origin.home && !origin.here { header("host") } else { None };
-        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent, if_none_match, home_host })
+        let site = api::site(&request.headers);
+        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent, if_none_match, home_host, site })
     }
 }
 

@@ -56,7 +56,7 @@ This page is the index. The rows are on one page per area, listed under "The are
 | [HTTP routes, part 1](parity/routes-1.md) | 186 | 33 | 7 | 146 | 0 | 0 |
 | [HTTP routes, part 2](parity/routes-2.md) | 184 | 18 | 9 | 157 | 0 | 0 |
 | [HTTP routes, part 3](parity/routes-3.md) | 204 | 37 | 2 | 165 | 0 | 0 |
-| [HTTP routes, part 4](parity/routes-4.md) | 278 | 27 | 23 | 228 | 0 | 0 |
+| [HTTP routes, part 4](parity/routes-4.md) | 278 | 31 | 23 | 224 | 0 | 0 |
 | [Settings, preferences, flags and environment](parity/settings.md) | 280 | 93 | 27 | 157 | 3 | 0 |
 | [Library, background jobs and playing](parity/library.md) | 152 | 13 | 6 | 133 | 0 | 1 (0 done) |
 | [Playing, transcoding, notifications and storage](parity/playing.md) | 154 | 26 | 0 | 128 | 0 | 0 |
@@ -69,7 +69,7 @@ This page is the index. The rows are on one page per area, listed under "The are
 | [WittyTuner, WittyCouch, WittyCouchHost and WittyRelay](parity/tuner-couch-relay.md) | 240 | 213 | 24 | 3 | 0 | 0 |
 | [WittyBluray, WittyDVD, WittyCD, WittyDisc and WittyMediaPlayer](parity/discs-player.md) | 348 | 322 | 25 | 0 | 1 | 1 (0 done) |
 | [TypeScript modules and the module SDK](parity/modules-sdk.md) | 584 | 243 | 108 | 233 | 0 | 0 |
-| **All** | **5,050** | **1,901** | **468** | **2,672** | **9** | **3 (0 done)** |
+| **All** | **5,050** | **1,905** | **468** | **2,668** | **9** | **3 (0 done)** |
 <!-- /parity-counts -->
 
 The counts above are made by `scripts/rust/parity-counts.py` from the rows themselves, and checked on every pull request

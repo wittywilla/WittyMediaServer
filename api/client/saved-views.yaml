@@ -79,12 +79,6 @@ components:
         studio: { type: string, maxLength: 100 }
         network: { type: string, maxLength: 100 }
         tag: { type: string, maxLength: 100 }
-        audio: { type: string, maxLength: 100, description: 'A language spoken, by its code.' }
-        subtitle: { type: string, maxLength: 100, description: 'A language of subtitles, by its code.' }
-        audioFormat: { type: string, maxLength: 100, description: 'Such as AC-3 5.1.' }
-        edition: { type: string, maxLength: 100 }
-        series: { type: string, maxLength: 100, description: The film series it belongs to. }
-        kind: { type: string, maxLength: 100, description: 'The kind of title, such as movie.' }
         service: { type: string, maxLength: 100 }
         reading: { type: string, maxLength: 8, description: 'reading, finished or unread.' }
         format: { type: string, maxLength: 4, description: 'epub, pdf or cbz.' }

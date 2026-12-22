@@ -1804,14 +1804,15 @@ impl Modules {
                 "a module was taken back as unsafe, and is off now"
             );
             self.halt(&m.id).await;
+            let title = format!("{} was turned off", m.name);
+            let body = format!("Version {} was taken back as unsafe: {}", m.version, e.reason);
+            let about = format!("module-unsafe:{}@{}", m.id, m.version);
             let write = self.0.db.write(move |tx| {
                 tx.execute("UPDATE modules SET enabled = 0 WHERE id = ?1", [&m.id])?;
                 note(tx, &m.id, "unsafe", Some(&m.version), &Actor::default(), Some(&e.reason))
             });
             write.await?;
-            let about = format!("module-unsafe:{}@{}", m.id, m.version);
-            let body = format!("Version {} was taken back as unsafe: {}", m.version, e.reason);
-            self.tell(format!("{} was turned off", m.name), body, &about).await;
+            self.tell(title, body, &about).await;
         }
         Ok(())
     }

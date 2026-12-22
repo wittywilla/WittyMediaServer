@@ -53,8 +53,8 @@
     "differs": "WITTY_ prefix"
   },
   "env WMS_DEV": {
-    "covered-by": "wms-config variable WITTY_DEV (--dev) + crates/wms-config/src/tests.rs defaults_need_no_file",
-    "differs": "serves the web app from web/dist on disk"
+    "planned": "serving the web app from web/dist on disk: WITTY_DEV is accepted by wms-config but does nothing yet",
+    "by": "SET-046"
   },
   "env WMS_DOCUMENTS_DIR": {
     "covered-by": "wms-config variable WITTY_DOCUMENTS_DIR + crates/wms-config/src/location.rs documents_come_from_the_variable_or_the_desktop"
@@ -1928,5 +1928,7 @@
   "setting wittytvLookAsk": {
     "covered-by": "WittyTV setting tvLookAsked (renamed): the guide look is asked of an administrator once + crates/wittytv/src/tests/pages_notice.rs::the_guide_look_is_asked_once",
     "differs": "renamed to tvLookAsked"
-  }
+  },
+  "flag wittymediaserver --java": "dropped SET-036",
+  "flag wittymediaserver-tray --java": "dropped SET-036"
 }

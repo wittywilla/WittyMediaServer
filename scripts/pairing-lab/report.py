@@ -12,9 +12,8 @@ import json
 import os
 import sys
 
-# Networks with no WittyRelay of the owner's, and those where no way through can exist (see case()).
+# Networks with no WittyRelay of the owner's (see case()).
 NO_OWN_RELAY = {"direct", "public-cone", "public-sym", "docker-unpub"}  # docker-home: a code there is typed at home
-EXPLAINED = {"public-cone", "public-sym", "docker-unpub"}
 # Cases that fail some of the time for an open issue: (network, way) -> issue number (see case()). Empty
 # since #728 was fixed (#927). Add one only with its issue, and take it out in the PR that fixes it.
 KNOWN_ISSUES = {}
@@ -77,28 +76,6 @@ def case(folder, rc):
         r["knownIssue"] = known
         if os.environ.get("PL_SET", "fast") == "fast":
             r["outcome"], r["ok"] = "known-issue-%d" % known, True
-    if rc == 1 and net in EXPLAINED:
-        # No way through can exist here: only a public relay, which carries no requests, and no direct path (in
-        # the lab no hole punch can succeed; on real networks one often does). Pairing can't finish; what is
-        # checked is that the phone is told why, in the connector's own words (X-Witty-Connect-Error and its
-        # body), never a bare timeout, and in a container that the server names the port to publish.
-        # Every failed identity check (the first try, and a retry within 30 s) must carry the connector's named
-        # reason, public-relay-only, and its words; any failed check without them is a failure of this case.
-        failed_ids = [s for s in phone if s["step"] in ("identity", "reopen-identity") and s.get("ok") is False]
-        named = [s for s in failed_ids if s["detail"].get("connectorError")
-                 and "public-relay-only" in str(s["detail"].get("body", ""))
-                 and "only through a public relay" in str(s["detail"].get("body", ""))]
-        told = named if failed_ids and len(named) == len(failed_ids) else []
-        bare = [s for s in failed_ids if s not in named]
-        r["explainedTries"] = len(failed_ids)
-        if way == "retry" and len(failed_ids) < 2:
-            told = []  # a retry case must show the reason on both tries
-        hint = net != "docker-unpub" or any(
-            "isn't published from Docker" in str((s.get("detail") or {}).get("hint", ""))
-            for s in ss if s.get("step") == "connect-status")
-        r["explained"] = {"connectorWords": bool(told), "bareTimeout": bool(bare), "portHint": hint}
-        if told and not bare and hint:
-            r["outcome"], r["ok"] = "explained", True
     if rc == 0 and way == "three":
         # Three invites in 30 s: the relay never answered "busy", and the enrol says the relay had the device
         # listed before it answered (relayReady), so the first dial through it works.

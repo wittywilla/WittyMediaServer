@@ -48,7 +48,7 @@ symmetric-relay.settled.on.fresh.code"
 
 # Beyond the cross product: the ways in that only make sense on some networks. retry: the QR code, and a new one
 # within 30 s when the first try fails. paste: the link pasted rather than the QR code. newcode: a QR code shown,
-# Connect a device opened again, and the first QR code scanned.
+# another made, and the first QR code scanned. three: three made at once, and the last one scanned.
 EXTRA="$(for n in public-cone public-sym cone-relay symmetric-relay docker-away; do echo "$n.settled.on.fresh.retry"; done)
 $(for n in cone-relay symmetric-relay public-cone udp-blocked ipv6-only docker-away; do echo "$n.settled.on.fresh.paste"; done)
 $(for n in direct cone-relay docker-home docker-away; do echo "$n.settled.on.fresh.newcode"; done)
@@ -115,18 +115,16 @@ case "$cmd" in
     mkdir -p "$out/bin"; out=$(cd "$out" && pwd); srv=$(cd "$srv" && pwd)
     if [ -z "$relay" ]; then
       relay=$out/WittyRelay
-      [ -d "$relay/.git" ] || git clone -q --depth 1 ${PL_RELAY_REF:+--branch "$PL_RELAY_REF"} https://github.com/wittywilla/WittyRelay "$relay"
+      [ -d "$relay/.git" ] || git clone -q --depth 1 --branch "${PL_RELAY_REF:-rust-0.10}" https://github.com/wittywilla/WittyRelay "$relay"
     fi
     set -e
-    # The server needs its web app embedded only as files; an empty page will do for the lab.
-    if [ ! -f "$srv/web/dist/index.html" ]; then
-      mkdir -p "$srv/web/dist"; echo '<!doctype html><title>lab</title>' >"$srv/web/dist/index.html"
-    fi
-    (cd "$srv" && go build -o "$out/bin/wittymediaserver" ./cmd/wittymediaserver)
-    # The phone is built from this lab's own folder against that checkout's library: the one the app embeds.
-    rm -rf "$srv/.pl-labphone"; mkdir -p "$srv/.pl-labphone"; cp "$HERE"/labphone/*.go "$srv/.pl-labphone/"
-    (cd "$srv" && go build -o "$out/bin/labphone" ./.pl-labphone); rm -rf "$srv/.pl-labphone"
-    (cd "$relay" && GOWORK=off go build -o "$out/bin/wittyrelay" ./cmd/wittyrelay)
+    # The helper is the program the apps carry too, so it is the lab's phone as well as the server's.
+    (cd "$srv" && cargo build --locked -p wms-server -p wittymediaserver-connect &&
+      cargo build --locked -p wittymediaserver-connect --example public-relay)
+    st=${CARGO_TARGET_DIR:-$srv/target}/debug
+    cp "$st/wittymediaserver" "$st/wittymediaserver-connect" "$st/examples/public-relay" "$out/bin/"
+    (cd "$relay" && CARGO_TARGET_DIR="$relay/target" cargo build --locked --bin wittyrelay)
+    cp "$relay/target/debug/wittyrelay" "$out/bin/"
     { echo "server $(git -C "$srv" describe --tags --always 2>/dev/null)"; echo "relay $(git -C "$relay" describe --tags --always 2>/dev/null)"; } | tee "$out/versions.txt"
     ;;
   list) cases "$@" ;;

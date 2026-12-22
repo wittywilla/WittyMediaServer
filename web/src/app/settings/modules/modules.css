@@ -1,0 +1,27 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The module manager. */
+.mod-name { display: inline-flex; align-items: center; gap: var(--sp-2); vertical-align: middle; }
+.mod-icon { display: inline-grid; place-items: center; flex: none; inline-size: 2rem; block-size: 2rem; border-radius: var(--r-sm); background: var(--bg-3); color: var(--fg-2); font-weight: 700; object-fit: contain; }
+.mod-icon.big { inline-size: 4rem; block-size: 4rem; font-size: var(--text-2xl); }
+.mod-head { display: flex; align-items: center; gap: var(--sp-3); margin-block-end: var(--sp-4); }
+.mod-find { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-block: var(--sp-4) var(--sp-2); }
+.mod-find input { flex: 1 1 16rem; min-inline-size: 0; }
+.mod-count { display: flex; align-items: center; gap: var(--sp-2); min-block-size: 2.25rem; margin: 0; color: var(--fg-2); }
+.mod-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-block: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md, var(--radius)); background: var(--bg-2); overflow-wrap: anywhere; }
+.mod-note.warn, .mod-note.danger { background: var(--warn-soft); }
+.mod-note > :first-child { flex: 1 1 20rem; min-inline-size: 0; }
+.mod-note-act { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.mod-working { display: grid; gap: var(--sp-2); }
+.mod-why { color: var(--warn); }
+.mod-asks { display: grid; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.mod-asks li { display: grid; gap: 2px; justify-items: start; }
+.mod-asks li > button { inline-size: 100%; }
+.mod-tags { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
+.mod-notes { max-inline-size: 72ch; line-height: 1.5; overflow-wrap: anywhere; }
+.mod-notes h3 { margin-block: var(--sp-3) var(--sp-1); font-size: var(--text-base); }
+.mod-notes p { margin-block: 0 var(--sp-2); }
+.mod-notes .point { display: list-item; list-style: disc; margin-inline-start: 1.25rem; }
+.mod-key { font-family: var(--font-mono); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.mod-more { display: flex; flex-wrap: wrap; gap: var(--sp-4); margin-block-start: var(--sp-4); }
+.set-pill.warn { background: var(--warn-soft); }

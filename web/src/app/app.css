@@ -49,6 +49,7 @@
 .app-setup-libs li { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-3); }
 .app-setup-libs li > div { min-width: 0; overflow-wrap: anywhere; }
 .app-start { display: flex; justify-content: center; margin: var(--sp-4) 0 var(--sp-3); }
+.app-start-lang { display: flex; justify-content: center; margin-top: var(--sp-4); }
 .su-narrow .warn-box { margin-bottom: var(--sp-4); }
 
 /* ---------------------------------------------------------------- settings */

@@ -195,6 +195,10 @@ const a = await person()
 
 test('setup makes the first account, and says what is wrong beside each field', async () => {
   await a.go('/')
+  await a.see('Let’s set up your server')
+  await a.choose('Language of these pages', 'de')
+  await a.page.until(`document.documentElement.lang === 'de' && !window.see.has('Let’s set up your server')`)
+  await a.page.eval(`(() => { const s = document.querySelector('select'); s.value = 'en'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
   await a.press('Get started')
   await a.press('Create account')
   await a.see('Type a name to sign in with.')
@@ -505,6 +509,19 @@ test('an administrator is removed only with your own password again', async () =
   await a.confirm(ownWord)
   await a.told('jo removed')
   await a.gone('jo Administrator')
+})
+
+test('the app’s language is chosen for this device, and kept', async () => {
+  await a.go('/settings/language')
+  await a.see('Films, shows and their details keep their own languages.')
+  const all = await a.field('Language of these pages', 'options.length')
+  ok(all > 20, `only ${all} languages`)
+  await a.choose('Language of these pages', 'ar')
+  await a.page.until(`document.documentElement.dir === 'rtl'`, 15000, 'the page to run from right to left')
+  await a.go('/settings/language')
+  await a.page.until(`document.documentElement.lang === 'ar' && document.querySelector('select')?.value === 'ar'`, 15000, 'the language to be kept')
+  await a.page.eval(`(() => { const s = document.querySelector('select'); s.value = 'en'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+  await a.see('Films, shows and their details keep their own languages.')
 })
 
 test('the settings of the server name what it is', async () => {

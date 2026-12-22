@@ -10,6 +10,7 @@ import { changeSettings, createFirstAccount, createLibrary, deleteLibrary, LIMIT
 import { Failed } from '../api/http'
 import { deviceName } from '../device'
 import { focusInvalid, useReload, wrongField } from '../forms'
+import { LanguageSelect } from '../settings/Language'
 import { Folders, LibraryForm, NotScanned } from '../libraries'
 import { kindName } from '../roles'
 import { useSession } from '../session'
@@ -47,6 +48,7 @@ function Welcome({ next }: { next: () => void }) {
     <section className="oobe-welcome">
       <img className="oobe-welcome-logo" src="/icon.svg" alt="" />
       <StepHead title={t('Let’s set up your server')} lead={t('It takes a few minutes, and you can change everything later.')} />
+      <div className="app-start-lang"><LanguageSelect /></div>
       <div className="app-start"><Button variant="primary" size="big" onClick={next}>{t('Get started')}</Button></div>
     </section>
   )

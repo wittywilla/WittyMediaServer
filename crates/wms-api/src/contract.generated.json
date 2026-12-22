@@ -4106,6 +4106,362 @@
         }
       }
     },
+    "/items/{itemId}/karaoke": {
+      "get": {
+        "operationId": "getKaraoke",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "A song's karaoke: what there is to play, or why there is nothing.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeState"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "prepareKaraoke",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Start making what a song is missing, and say how it is now.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaraokePrepare"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeState"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/stems": {
+      "get": {
+        "operationId": "listStems",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "The separated parts a song has.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StemList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/stems/{stem}": {
+      "get": {
+        "operationId": "playStem",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "One part of a song, whole or the piece asked for.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stem",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "vocals, instrumental, drums, bass, other or multitrack; playing also takes full, the whole song."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sound.",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "uploadStem",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Upload a part of a song.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 209715200,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stem",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "vocals, instrumental, drums, bass, other or multitrack; playing also takes full, the whole song."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The part as kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteStem",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Remove an uploaded part of a song.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stem",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "vocals, instrumental, drums, bass, other or multitrack; playing also takes full, the whole song."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/karaoke/separator": {
+      "get": {
+        "operationId": "getKaraokeSeparator",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "The separator the server can install, and the one it has.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeSeparator"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeKaraokeSeparator",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Remove the installed separator, or stop installing it.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeSeparator"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/karaoke/separator/install": {
+      "post": {
+        "operationId": "installKaraokeSeparator",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Install Demucs into the server's own folder.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaraokeInstall"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Installing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeSeparator"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/karaoke/status": {
+      "get": {
+        "operationId": "getKaraokeStatus",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Which separator there is, and what the karaoke made takes.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "look",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Look for a separator again first."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/libraries": {
       "get": {
         "operationId": "listLibraries",
@@ -13792,6 +14148,408 @@
           }
         }
       },
+      "KaraokePart": {
+        "type": "object",
+        "description": "One thing to play.",
+        "required": [
+          "name",
+          "role",
+          "mime",
+          "version"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "vocals, instrumental, drums, bass, other or full."
+          },
+          "role": {
+            "type": "string",
+            "description": "vocals, music, or full (the whole song, in a blend)."
+          },
+          "mime": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string",
+            "description": "Changes when the file does."
+          }
+        }
+      },
+      "KaraokeState": {
+        "type": "object",
+        "description": "How far a song's karaoke is, and what there is to play.",
+        "required": [
+          "state",
+          "quality",
+          "mix",
+          "stems",
+          "version",
+          "improving",
+          "canImprove",
+          "separator",
+          "separatorNote",
+          "reason",
+          "message",
+          "pollSeconds"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "description": "ready, preparing or unavailable."
+          },
+          "quality": {
+            "type": "string",
+            "description": "stems or approximate; empty when nothing can be played."
+          },
+          "mix": {
+            "type": "string",
+            "description": "parts (each at its own loudness) or blend (the whole song against an instrumental)."
+          },
+          "stems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokePart"
+            }
+          },
+          "version": {
+            "type": "string"
+          },
+          "improving": {
+            "type": "boolean",
+            "description": "A really separated version is being made while this one plays."
+          },
+          "progress": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of what is being made, 0 to 100, when known."
+          },
+          "canImprove": {
+            "type": "boolean",
+            "description": "Asking to prepare would start a better version."
+          },
+          "separator": {
+            "type": "string",
+            "description": "installable, unsupported or empty."
+          },
+          "separatorNote": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why nothing can be played: not-a-file, off, admin-only, mono, no-ffmpeg, busy, rate-limited, failed or not-made."
+          },
+          "message": {
+            "type": "string"
+          },
+          "pollSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Ask again after this many seconds; 0 when nothing will change by itself."
+          }
+        }
+      },
+      "KaraokePrepare": {
+        "type": "object",
+        "description": "What to make.",
+        "additionalProperties": false,
+        "properties": {
+          "quick": {
+            "type": "boolean",
+            "description": "Whether the quick version is wanted too; false for an app that makes its own while the song plays. True when left out."
+          }
+        }
+      },
+      "Stem": {
+        "type": "object",
+        "description": "A separated part of a song.",
+        "required": [
+          "name",
+          "source",
+          "mime",
+          "size"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "upload, beside, separated or approximate."
+          },
+          "mime": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "StemList": {
+        "type": "object",
+        "description": "A song's parts.",
+        "required": [
+          "stems",
+          "names"
+        ],
+        "properties": {
+          "stems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Stem"
+            }
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names a part can have."
+          }
+        }
+      },
+      "KaraokeInstall": {
+        "type": "object",
+        "description": "What to install for.",
+        "additionalProperties": false,
+        "properties": {
+          "accel": {
+            "$ref": "#/components/schemas/KaraokeAccel"
+          }
+        }
+      },
+      "KaraokeInstallProgress": {
+        "type": "object",
+        "description": "An install running, or how the last one ended.",
+        "required": [
+          "running",
+          "phase",
+          "percent",
+          "failed"
+        ],
+        "properties": {
+          "running": {
+            "type": "boolean"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "percent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "string"
+          }
+        }
+      },
+      "KaraokeChoice": {
+        "type": "object",
+        "description": "What an install could be made for.",
+        "required": [
+          "accel",
+          "name",
+          "downloadMb"
+        ],
+        "properties": {
+          "accel": {
+            "type": "string",
+            "description": "cpu, cuda, rocm, mps or dml."
+          },
+          "name": {
+            "type": "string"
+          },
+          "downloadMb": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "KaraokeInstalled": {
+        "type": "object",
+        "description": "The installed Demucs.",
+        "required": [
+          "version",
+          "model",
+          "installedAt",
+          "sizeBytes",
+          "accel",
+          "auto",
+          "choices"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "installedAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds since 1970."
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "accel": {
+            "type": "string",
+            "description": "What songs run on now."
+          },
+          "auto": {
+            "type": "string",
+            "description": "What the install chose."
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "KaraokeSeparator": {
+        "type": "object",
+        "description": "The separator the server can install.",
+        "required": [
+          "supported",
+          "why",
+          "machine",
+          "install",
+          "demucs",
+          "model",
+          "uv",
+          "python",
+          "accel",
+          "whyProcessor",
+          "choices"
+        ],
+        "properties": {
+          "supported": {
+            "type": "boolean"
+          },
+          "why": {
+            "type": "string"
+          },
+          "machine": {
+            "type": "string",
+            "description": "tiny, small or roomy."
+          },
+          "install": {
+            "$ref": "#/components/schemas/KaraokeInstallProgress"
+          },
+          "demucs": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "uv": {
+            "type": "string"
+          },
+          "python": {
+            "type": "string"
+          },
+          "accel": {
+            "type": "string",
+            "description": "What an install would be made for unless told otherwise."
+          },
+          "whyProcessor": {
+            "type": "string"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeChoice"
+            }
+          },
+          "installed": {
+            "$ref": "#/components/schemas/KaraokeInstalled"
+          }
+        }
+      },
+      "KaraokeFound": {
+        "type": "object",
+        "description": "The separator there is.",
+        "required": [
+          "available",
+          "name",
+          "version",
+          "source",
+          "usable"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "config, installed, found, or empty."
+          },
+          "usable": {
+            "type": "boolean",
+            "description": "This machine is big enough to use it."
+          }
+        }
+      },
+      "KaraokeStatus": {
+        "type": "object",
+        "description": "What karaoke can be made, and what it takes.",
+        "required": [
+          "separator",
+          "approximate",
+          "machine",
+          "auto",
+          "cacheMb",
+          "usedBytes",
+          "songs"
+        ],
+        "properties": {
+          "separator": {
+            "$ref": "#/components/schemas/KaraokeFound"
+          },
+          "approximate": {
+            "type": "boolean",
+            "description": "The quick version can be made."
+          },
+          "machine": {
+            "type": "string"
+          },
+          "auto": {
+            "type": "string"
+          },
+          "cacheMb": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "usedBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "KaraokeAccel": {
+        "type": "string",
+        "description": "The graphics card to use, or cpu; the best there is when left out.",
+        "enum": [
+          "cpu",
+          "cuda",
+          "rocm",
+          "mps",
+          "dml"
+        ]
+      },
       "LibraryKind": {
         "type": "string",
         "description": "What a library holds. Books, photos and games are looked after by modules; radio and games aren't walked on disk, and podcasts, anime and radio may have no folder of their own.",
@@ -17981,6 +18739,35 @@
           }
         }
       },
+      "KaraokeAutoChoice": {
+        "type": "string",
+        "description": "Who may have karaoke made: anyone on first use, only an administrator, or nobody.",
+        "enum": [
+          "auto",
+          "admin",
+          "never"
+        ]
+      },
+      "KaraokeLibraryChoice": {
+        "type": "string",
+        "description": "idle makes karaoke for the whole library while nothing else is going on.",
+        "enum": [
+          "off",
+          "idle"
+        ]
+      },
+      "KaraokeDeviceChoice": {
+        "type": "string",
+        "description": "What songs are separated on.",
+        "enum": [
+          "auto",
+          "cuda",
+          "rocm",
+          "mps",
+          "dml",
+          "cpu"
+        ]
+      },
       "NoPosterChoice": {
         "type": "string",
         "description": "What a title with no poster gets: a frame of its video, its name made into a poster, or nothing (apps draw their own).",
@@ -18014,7 +18801,11 @@
           "hwEncoders",
           "remoteControl",
           "remoteStreaming",
-          "syncplayCreate"
+          "syncplayCreate",
+          "karaokeAuto",
+          "karaokeCacheMb",
+          "karaokeLibrary",
+          "karaokeDevice"
         ],
         "properties": {
           "serverName": {
@@ -18089,6 +18880,22 @@
           "guideKeySet": {
             "type": "boolean",
             "description": "Whether there is a programme guide key. The key itself is never shown."
+          },
+          "karaokeAuto": {
+            "$ref": "#/components/schemas/KaraokeAutoChoice"
+          },
+          "karaokeCacheMb": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 100,
+            "maximum": 1000000,
+            "description": "The most the karaoke the server made may take of the disk, in megabytes. 2048 when never set."
+          },
+          "karaokeLibrary": {
+            "$ref": "#/components/schemas/KaraokeLibraryChoice"
+          },
+          "karaokeDevice": {
+            "$ref": "#/components/schemas/KaraokeDeviceChoice"
           },
           "updateCheck": {
             "type": "boolean",
@@ -18221,6 +19028,22 @@
             "format": "password",
             "maxLength": 512,
             "description": "A programme guide key. Empty takes it away."
+          },
+          "karaokeAuto": {
+            "$ref": "#/components/schemas/KaraokeAutoChoice"
+          },
+          "karaokeCacheMb": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 100,
+            "maximum": 1000000,
+            "description": "The most the karaoke the server made may take of the disk, in megabytes. 2048 when never set."
+          },
+          "karaokeLibrary": {
+            "$ref": "#/components/schemas/KaraokeLibraryChoice"
+          },
+          "karaokeDevice": {
+            "$ref": "#/components/schemas/KaraokeDeviceChoice"
           },
           "updateCheck": {
             "type": "boolean"

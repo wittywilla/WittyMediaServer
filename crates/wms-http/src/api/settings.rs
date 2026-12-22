@@ -37,6 +37,10 @@ fn settings(s: core::Settings) -> Settings {
         tvdb_key_set: s.tvdb_key_set,
         tvdb_pin_set: s.tvdb_pin_set,
         guide_key_set: s.guide_key_set,
+        karaoke_auto: from_word(s.karaoke_auto, KaraokeAutoChoice::Auto),
+        karaoke_cache_mb: i32::try_from(s.karaoke_cache_mb).unwrap_or(i32::MAX),
+        karaoke_library: from_word(s.karaoke_library, KaraokeLibraryChoice::Off),
+        karaoke_device: from_word(s.karaoke_device, KaraokeDeviceChoice::Auto),
         update_check: s.update_check,
         hw_encoders: s.hw_encoders,
         remote_control: s.remote_control,
@@ -50,6 +54,16 @@ fn settings(s: core::Settings) -> Settings {
             core::SyncplayCreate::Admins => SyncplayCreate::Admins,
         },
     }
+}
+
+/// The contract's value for a word the rules keep.
+fn from_word<T: serde::de::DeserializeOwned>(word: &str, otherwise: T) -> T {
+    serde_json::from_value(word.into()).unwrap_or(otherwise)
+}
+
+/// The word the rules keep for a contract's value.
+fn to_word<T: serde::Serialize>(value: T) -> String {
+    serde_json::to_value(value).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default()
 }
 
 impl SettingsApi for App {
@@ -102,7 +116,13 @@ impl SettingsApi for App {
             remote_control: body.remote_control,
             remote_streaming,
             syncplay_create,
+            karaoke_auto: body.karaoke_auto.map(to_word),
+            karaoke_cache_mb: body.karaoke_cache_mb.and_then(|mb| u32::try_from(mb).ok()),
+            karaoke_library: body.karaoke_library.map(to_word),
+            karaoke_device: body.karaoke_device.map(to_word),
         };
-        Ok(settings(self.core.change_settings(change).await.map_err(problem)?).into())
+        let changed = self.core.change_settings(change).await.map_err(problem)?;
+        self.karaoke_settings_changed();
+        Ok(settings(changed).into())
     }
 }

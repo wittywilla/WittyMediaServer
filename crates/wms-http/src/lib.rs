@@ -37,6 +37,7 @@ use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
 use wms_library::Library;
 
+pub use api::KaraokeSetup;
 pub use api::StartedDisc;
 pub use host_media::{
     Backoff, FileOptions, FileSource, LiveSource, ModuleBody, ModuleReader, PlayoutItem, ReadError, StartedStream,
@@ -81,6 +82,8 @@ pub struct App {
     diag: Option<wms_diag::service::Diag>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
+    /// Karaoke, when the server has it.
+    karaoke: Arc<std::sync::OnceLock<Arc<api::Karaoke>>>,
 }
 
 /// What a handler is told about the caller.
@@ -143,6 +146,7 @@ impl App {
             engine: Arc::default(),
             module_reader: Arc::default(),
             modules: None,
+            karaoke: Arc::default(),
             updater: None,
             backup: None,
             diag: None,

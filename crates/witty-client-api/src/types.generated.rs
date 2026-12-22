@@ -5232,6 +5232,361 @@ impl Validate for ItemPage {
     }
 }
 
+/// One thing to play.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KaraokePart {
+    /// vocals, instrumental, drums, bass, other or full.
+    pub name: String,
+    /// vocals, music, or full (the whole song, in a blend).
+    pub role: String,
+    /// `mime`
+    pub mime: String,
+    /// Changes when the file does.
+    pub version: String,
+}
+
+impl Validate for KaraokePart {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// How far a song's karaoke is, and what there is to play.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KaraokeState {
+    /// ready, preparing or unavailable.
+    pub state: String,
+    /// stems or approximate; empty when nothing can be played.
+    pub quality: String,
+    /// parts (each at its own loudness) or blend (the whole song against an instrumental).
+    pub mix: String,
+    /// `stems`
+    pub stems: Vec<KaraokePart>,
+    /// `version`
+    pub version: String,
+    /// A really separated version is being made while this one plays.
+    pub improving: bool,
+    /// Of what is being made, 0 to 100, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<i32>,
+    /// Asking to prepare would start a better version.
+    #[serde(rename = "canImprove")]
+    pub can_improve: bool,
+    /// installable, unsupported or empty.
+    pub separator: String,
+    /// `separatorNote`
+    #[serde(rename = "separatorNote")]
+    pub separator_note: String,
+    /// Why nothing can be played: not-a-file, off, admin-only, mono, no-ffmpeg, busy, rate-limited, failed or not-made.
+    pub reason: String,
+    /// `message`
+    pub message: String,
+    /// Ask again after this many seconds; 0 when nothing will change by itself.
+    #[serde(rename = "pollSeconds")]
+    pub poll_seconds: i32,
+}
+
+impl Validate for KaraokeState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.stems;
+        {
+            let at = &format!("{at}/stems");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// What to make.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct KaraokePrepare {
+    /// Whether the quick version is wanted too; false for an app that makes its own while the song plays. True when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quick: Option<bool>,
+}
+
+impl Validate for KaraokePrepare {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// A separated part of a song.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Stem {
+    /// `name`
+    pub name: String,
+    /// upload, beside, separated or approximate.
+    pub source: String,
+    /// `mime`
+    pub mime: String,
+    /// `size`
+    pub size: i64,
+}
+
+impl Validate for Stem {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// A song's parts.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StemList {
+    /// `stems`
+    pub stems: Vec<Stem>,
+    /// The names a part can have.
+    pub names: Vec<String>,
+}
+
+impl Validate for StemList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.stems;
+        {
+            let at = &format!("{at}/stems");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// What to install for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct KaraokeInstall {
+    /// `accel`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accel: Option<KaraokeAccel>,
+}
+
+impl Validate for KaraokeInstall {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.accel {
+            v.validate(&format!("{at}/accel"))?;
+        }
+        Ok(())
+    }
+}
+
+/// An install running, or how the last one ended.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KaraokeInstallProgress {
+    /// `running`
+    pub running: bool,
+    /// `phase`
+    pub phase: String,
+    /// `percent`
+    pub percent: i32,
+    /// `failed`
+    pub failed: String,
+}
+
+impl Validate for KaraokeInstallProgress {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What an install could be made for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KaraokeChoice {
+    /// cpu, cuda, rocm, mps or dml.
+    pub accel: String,
+    /// `name`
+    pub name: String,
+    /// `downloadMb`
+    #[serde(rename = "downloadMb")]
+    pub download_mb: i32,
+}
+
+impl Validate for KaraokeChoice {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// The installed Demucs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KaraokeInstalled {
+    /// `version`
+    pub version: String,
+    /// `model`
+    pub model: String,
+    /// Seconds since 1970.
+    #[serde(rename = "installedAt")]
+    pub installed_at: i64,
+    /// `sizeBytes`
+    #[serde(rename = "sizeBytes")]
+    pub size_bytes: i64,
+    /// What songs run on now.
+    pub accel: String,
+    /// What the install chose.
+    pub auto: String,
+    /// `choices`
+    pub choices: Vec<String>,
+}
+
+impl Validate for KaraokeInstalled {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// The separator the server can install.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KaraokeSeparator {
+    /// `supported`
+    pub supported: bool,
+    /// `why`
+    pub why: String,
+    /// tiny, small or roomy.
+    pub machine: String,
+    /// `install`
+    pub install: KaraokeInstallProgress,
+    /// `demucs`
+    pub demucs: String,
+    /// `model`
+    pub model: String,
+    /// `uv`
+    pub uv: String,
+    /// `python`
+    pub python: String,
+    /// What an install would be made for unless told otherwise.
+    pub accel: String,
+    /// `whyProcessor`
+    #[serde(rename = "whyProcessor")]
+    pub why_processor: String,
+    /// `choices`
+    pub choices: Vec<KaraokeChoice>,
+    /// `installed`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed: Option<KaraokeInstalled>,
+}
+
+impl Validate for KaraokeSeparator {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.install;
+        v.validate(&format!("{at}/install"))?;
+
+        let v = &self.choices;
+        {
+            let at = &format!("{at}/choices");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.installed {
+            v.validate(&format!("{at}/installed"))?;
+        }
+        Ok(())
+    }
+}
+
+/// The separator there is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KaraokeFound {
+    /// `available`
+    pub available: bool,
+    /// `name`
+    pub name: String,
+    /// `version`
+    pub version: String,
+    /// config, installed, found, or empty.
+    pub source: String,
+    /// This machine is big enough to use it.
+    pub usable: bool,
+}
+
+impl Validate for KaraokeFound {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What karaoke can be made, and what it takes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KaraokeStatus {
+    /// `separator`
+    pub separator: KaraokeFound,
+    /// The quick version can be made.
+    pub approximate: bool,
+    /// `machine`
+    pub machine: String,
+    /// `auto`
+    pub auto: String,
+    /// `cacheMb`
+    #[serde(rename = "cacheMb")]
+    pub cache_mb: i64,
+    /// `usedBytes`
+    #[serde(rename = "usedBytes")]
+    pub used_bytes: i64,
+    /// `songs`
+    pub songs: i32,
+}
+
+impl Validate for KaraokeStatus {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.separator;
+        v.validate(&format!("{at}/separator"))?;
+
+        Ok(())
+    }
+}
+
+/// The graphics card to use, or cpu; the best there is when left out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum KaraokeAccel {
+    /// `cpu`
+    #[serde(rename = "cpu")]
+    Cpu,
+    /// `cuda`
+    #[serde(rename = "cuda")]
+    Cuda,
+    /// `rocm`
+    #[serde(rename = "rocm")]
+    Rocm,
+    /// `mps`
+    #[serde(rename = "mps")]
+    Mps,
+    /// `dml`
+    #[serde(rename = "dml")]
+    Dml,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl KaraokeAccel {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cpu => "cpu",
+            Self::Cuda => "cuda",
+            Self::Rocm => "rocm",
+            Self::Mps => "mps",
+            Self::Dml => "dml",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for KaraokeAccel {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of cpu, cuda, rocm, mps, dml")),
+            _ => Ok(()),
+        }
+    }
+}
+
 /// What a library holds. Books, photos and games are looked after by modules; radio and games aren't walked on disk, and podcasts, anime and radio may have no folder of their own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum LibraryKind {
@@ -10675,6 +11030,128 @@ impl Validate for PortChange {
     }
 }
 
+/// Who may have karaoke made: anyone on first use, only an administrator, or nobody.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum KaraokeAutoChoice {
+    /// `auto`
+    #[serde(rename = "auto")]
+    Auto,
+    /// `admin`
+    #[serde(rename = "admin")]
+    Admin,
+    /// `never`
+    #[serde(rename = "never")]
+    Never,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl KaraokeAutoChoice {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Admin => "admin",
+            Self::Never => "never",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for KaraokeAutoChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of auto, admin, never")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// idle makes karaoke for the whole library while nothing else is going on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum KaraokeLibraryChoice {
+    /// `off`
+    #[serde(rename = "off")]
+    Off,
+    /// `idle`
+    #[serde(rename = "idle")]
+    Idle,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl KaraokeLibraryChoice {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Idle => "idle",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for KaraokeLibraryChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of off, idle")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// What songs are separated on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum KaraokeDeviceChoice {
+    /// `auto`
+    #[serde(rename = "auto")]
+    Auto,
+    /// `cuda`
+    #[serde(rename = "cuda")]
+    Cuda,
+    /// `rocm`
+    #[serde(rename = "rocm")]
+    Rocm,
+    /// `mps`
+    #[serde(rename = "mps")]
+    Mps,
+    /// `dml`
+    #[serde(rename = "dml")]
+    Dml,
+    /// `cpu`
+    #[serde(rename = "cpu")]
+    Cpu,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl KaraokeDeviceChoice {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Cuda => "cuda",
+            Self::Rocm => "rocm",
+            Self::Mps => "mps",
+            Self::Dml => "dml",
+            Self::Cpu => "cpu",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for KaraokeDeviceChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of auto, cuda, rocm, mps, dml, cpu")),
+            _ => Ok(()),
+        }
+    }
+}
+
 /// What a title with no poster gets: a frame of its video, its name made into a poster, or nothing (apps draw their own).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum NoPosterChoice {
@@ -10767,6 +11244,18 @@ pub struct Settings {
     /// Whether there is a programme guide key. The key itself is never shown.
     #[serde(rename = "guideKeySet")]
     pub guide_key_set: bool,
+    /// `karaokeAuto`
+    #[serde(rename = "karaokeAuto")]
+    pub karaoke_auto: KaraokeAutoChoice,
+    /// The most the karaoke the server made may take of the disk, in megabytes. 2048 when never set.
+    #[serde(rename = "karaokeCacheMb")]
+    pub karaoke_cache_mb: i32,
+    /// `karaokeLibrary`
+    #[serde(rename = "karaokeLibrary")]
+    pub karaoke_library: KaraokeLibraryChoice,
+    /// `karaokeDevice`
+    #[serde(rename = "karaokeDevice")]
+    pub karaoke_device: KaraokeDeviceChoice,
     /// Whether the server looks for new releases by itself, twice a day. Checking by hand always works.
     #[serde(rename = "updateCheck")]
     pub update_check: bool,
@@ -10808,6 +11297,18 @@ impl Validate for Settings {
 
         let v = &self.offline_cache_gb;
         check::range(i64::from(*v), Some(1), Some(100000), &format!("{at}/offlineCacheGb"))?;
+
+        let v = &self.karaoke_auto;
+        v.validate(&format!("{at}/karaokeAuto"))?;
+
+        let v = &self.karaoke_cache_mb;
+        check::range(i64::from(*v), Some(100), Some(1000000), &format!("{at}/karaokeCacheMb"))?;
+
+        let v = &self.karaoke_library;
+        v.validate(&format!("{at}/karaokeLibrary"))?;
+
+        let v = &self.karaoke_device;
+        v.validate(&format!("{at}/karaokeDevice"))?;
 
         let v = &self.remote_streaming;
         v.validate(&format!("{at}/remoteStreaming"))?;
@@ -10997,6 +11498,22 @@ pub struct SettingsChange {
     #[serde(rename = "guideKey")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guide_key: Option<Secret>,
+    /// `karaokeAuto`
+    #[serde(rename = "karaokeAuto")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub karaoke_auto: Option<KaraokeAutoChoice>,
+    /// The most the karaoke the server made may take of the disk, in megabytes. 2048 when never set.
+    #[serde(rename = "karaokeCacheMb")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub karaoke_cache_mb: Option<i32>,
+    /// `karaokeLibrary`
+    #[serde(rename = "karaokeLibrary")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub karaoke_library: Option<KaraokeLibraryChoice>,
+    /// `karaokeDevice`
+    #[serde(rename = "karaokeDevice")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub karaoke_device: Option<KaraokeDeviceChoice>,
     /// `updateCheck`
     #[serde(rename = "updateCheck")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11065,6 +11582,18 @@ impl Validate for SettingsChange {
         }
         if let Some(v) = &self.guide_key {
             check::length(v.expose(), None, Some(512), &format!("{at}/guideKey"))?;
+        }
+        if let Some(v) = &self.karaoke_auto {
+            v.validate(&format!("{at}/karaokeAuto"))?;
+        }
+        if let Some(v) = &self.karaoke_cache_mb {
+            check::range(i64::from(*v), Some(100), Some(1000000), &format!("{at}/karaokeCacheMb"))?;
+        }
+        if let Some(v) = &self.karaoke_library {
+            v.validate(&format!("{at}/karaokeLibrary"))?;
+        }
+        if let Some(v) = &self.karaoke_device {
+            v.validate(&format!("{at}/karaokeDevice"))?;
         }
         if let Some(v) = &self.hw_encoders {
             check::length(v, None, Some(700), &format!("{at}/hwEncoders"))?;
@@ -12341,6 +12870,21 @@ impl Validate for SearchItemsQuery {
         if let Some(v) = &self.cursor {
             check::length(v, None, Some(500), &format!("{at}/cursor"))?;
         }
+        Ok(())
+    }
+}
+
+/// What `getKaraokeStatus` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetKaraokeStatusQuery {
+    /// Look for a separator again first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<bool>,
+}
+
+impl Validate for GetKaraokeStatusQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }

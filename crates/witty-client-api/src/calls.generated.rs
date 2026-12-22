@@ -603,6 +603,64 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["search"])?, query)?, None::<&()>).await
     }
 
+    /// A song's karaoke: what there is to play, or why there is nothing.
+    pub async fn get_karaoke(&self, item_id: &str) -> Result<KaraokeState, Error> {
+        self.send(Method::GET, path(&["items", item_id, "karaoke"])?, None::<&()>).await
+    }
+
+    /// Start making what a song is missing, and say how it is now.
+    pub async fn prepare_karaoke(&self, item_id: &str, body: &KaraokePrepare) -> Result<KaraokeState, Error> {
+        self.send(Method::POST, path(&["items", item_id, "karaoke"])?, Some(body)).await
+    }
+
+    /// The separated parts a song has.
+    pub async fn list_stems(&self, item_id: &str) -> Result<StemList, Error> {
+        self.send(Method::GET, path(&["items", item_id, "stems"])?, None::<&()>).await
+    }
+
+    /// One part of a song, whole or the piece asked for.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn play_stem_path(&self, item_id: &str, stem: &str) -> Result<String, Error> {
+        path(&["items", item_id, "stems", stem])
+    }
+
+    /// Upload a part of a song.
+    pub async fn upload_stem(
+        &self,
+        item_id: &str,
+        stem: &str,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<Stem, Error> {
+        self.upload(Method::PUT, path(&["items", item_id, "stems", stem])?, content_type, body).await
+    }
+
+    /// Remove an uploaded part of a song.
+    pub async fn delete_stem(&self, item_id: &str, stem: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["items", item_id, "stems", stem])?, None::<&()>).await
+    }
+
+    /// The separator the server can install, and the one it has.
+    pub async fn get_karaoke_separator(&self) -> Result<KaraokeSeparator, Error> {
+        self.send(Method::GET, path(&["karaoke", "separator"])?, None::<&()>).await
+    }
+
+    /// Remove the installed separator, or stop installing it.
+    pub async fn remove_karaoke_separator(&self) -> Result<KaraokeSeparator, Error> {
+        self.send(Method::DELETE, path(&["karaoke", "separator"])?, None::<&()>).await
+    }
+
+    /// Install Demucs into the server's own folder.
+    pub async fn install_karaoke_separator(&self, body: &KaraokeInstall) -> Result<KaraokeSeparator, Error> {
+        self.send(Method::POST, path(&["karaoke", "separator", "install"])?, Some(body)).await
+    }
+
+    /// Which separator there is, and what the karaoke made takes.
+    pub async fn get_karaoke_status(&self, query: &GetKaraokeStatusQuery) -> Result<KaraokeStatus, Error> {
+        self.send(Method::GET, with_query(path(&["karaoke", "status"])?, query)?, None::<&()>).await
+    }
+
     /// The libraries this account may open.
     pub async fn list_libraries(&self) -> Result<LibraryList, Error> {
         self.send(Method::GET, path(&["libraries"])?, None::<&()>).await

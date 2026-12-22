@@ -1451,6 +1451,144 @@ export interface ItemPage {
   nextCursor?: string
 }
 
+/** One thing to play. */
+export interface KaraokePart {
+  /** vocals, instrumental, drums, bass, other or full. */
+  name: string
+  /** vocals, music, or full (the whole song, in a blend). */
+  role: string
+  mime: string
+  /** Changes when the file does. */
+  version: string
+}
+
+/** How far a song's karaoke is, and what there is to play. */
+export interface KaraokeState {
+  /** ready, preparing or unavailable. */
+  state: string
+  /** stems or approximate; empty when nothing can be played. */
+  quality: string
+  /** parts (each at its own loudness) or blend (the whole song against an instrumental). */
+  mix: string
+  stems: KaraokePart[]
+  version: string
+  /** A really separated version is being made while this one plays. */
+  improving: boolean
+  /** Of what is being made, 0 to 100, when known. */
+  progress?: number
+  /** Asking to prepare would start a better version. */
+  canImprove: boolean
+  /** installable, unsupported or empty. */
+  separator: string
+  separatorNote: string
+  /** Why nothing can be played: not-a-file, off, admin-only, mono, no-ffmpeg, busy, rate-limited, failed or not-made. */
+  reason: string
+  message: string
+  /** Ask again after this many seconds; 0 when nothing will change by itself. */
+  pollSeconds: number
+}
+
+/** What to make. */
+export interface KaraokePrepare {
+  /** Whether the quick version is wanted too; false for an app that makes its own while the song plays. True when left out. */
+  quick?: boolean
+}
+
+/** A separated part of a song. */
+export interface Stem {
+  name: string
+  /** upload, beside, separated or approximate. */
+  source: string
+  mime: string
+  size: number
+}
+
+/** A song's parts. */
+export interface StemList {
+  stems: Stem[]
+  /** The names a part can have. */
+  names: string[]
+}
+
+/** What to install for. */
+export interface KaraokeInstall {
+  accel?: KaraokeAccel
+}
+
+/** An install running, or how the last one ended. */
+export interface KaraokeInstallProgress {
+  running: boolean
+  phase: string
+  percent: number
+  failed: string
+}
+
+/** What an install could be made for. */
+export interface KaraokeChoice {
+  /** cpu, cuda, rocm, mps or dml. */
+  accel: string
+  name: string
+  downloadMb: number
+}
+
+/** The installed Demucs. */
+export interface KaraokeInstalled {
+  version: string
+  model: string
+  /** Seconds since 1970. */
+  installedAt: number
+  sizeBytes: number
+  /** What songs run on now. */
+  accel: string
+  /** What the install chose. */
+  auto: string
+  choices: string[]
+}
+
+/** The separator the server can install. */
+export interface KaraokeSeparator {
+  supported: boolean
+  why: string
+  /** tiny, small or roomy. */
+  machine: string
+  install: KaraokeInstallProgress
+  demucs: string
+  model: string
+  uv: string
+  python: string
+  /** What an install would be made for unless told otherwise. */
+  accel: string
+  whyProcessor: string
+  choices: KaraokeChoice[]
+  installed?: KaraokeInstalled
+}
+
+/** The separator there is. */
+export interface KaraokeFound {
+  available: boolean
+  name: string
+  version: string
+  /** config, installed, found, or empty. */
+  source: string
+  /** This machine is big enough to use it. */
+  usable: boolean
+}
+
+/** What karaoke can be made, and what it takes. */
+export interface KaraokeStatus {
+  separator: KaraokeFound
+  /** The quick version can be made. */
+  approximate: boolean
+  machine: string
+  auto: string
+  cacheMb: number
+  usedBytes: number
+  songs: number
+}
+
+/** The graphics card to use, or cpu; the best there is when left out. */
+export type KaraokeAccel = 'cpu' | 'cuda' | 'rocm' | 'mps' | 'dml' | (string & {})
+
 /** What a library holds. Books, photos and games are looked after by modules; radio and games aren't walked on disk, and podcasts, anime and radio may have no folder of their own. */
 export type LibraryKind = 'movies' | 'discs' | 'shows' | 'anime' | 'videos' | 'commercials' | 'music' | 'audiobooks' | 'podcasts' | 'books' | 'photos' | 'shorts' | 'channels' | 'musicvideos' | 'radio' | 'games' | (string & {})
 
@@ -2753,6 +2891,15 @@ export interface PortChange {
   port: number
 }
 
+/** Who may have karaoke made: anyone on first use, only an administrator, or nobody. */
+export type KaraokeAutoChoice = 'auto' | 'admin' | 'never' | (string & {})
+
+/** idle makes karaoke for the whole library while nothing else is going on. */
+export type KaraokeLibraryChoice = 'off' | 'idle' | (string & {})
+
+/** What songs are separated on. */
+export type KaraokeDeviceChoice = 'auto' | 'cuda' | 'rocm' | 'mps' | 'dml' | 'cpu' | (string & {})
+
 /** What a title with no poster gets: a frame of its video, its name made into a poster, or nothing (apps draw their own). */
 export type NoPosterChoice = 'frame' | 'title' | 'none' | (string & {})
 
@@ -2788,6 +2935,11 @@ export interface Settings {
   tvdbPinSet: boolean
   /** Whether there is a programme guide key. The key itself is never shown. */
   guideKeySet: boolean
+  karaokeAuto: KaraokeAutoChoice
+  /** The most the karaoke the server made may take of the disk, in megabytes. 2048 when never set. */
+  karaokeCacheMb: number
+  karaokeLibrary: KaraokeLibraryChoice
+  karaokeDevice: KaraokeDeviceChoice
   /** Whether the server looks for new releases by itself, twice a day. Checking by hand always works. */
   updateCheck: boolean
   /** Which hardware encoders may be used: auto for every working one, encoder names with commas between them such as h264_nvenc,h264_qsv, or empty for none. */
@@ -2835,6 +2987,11 @@ export interface SettingsChange {
   tvdbPin?: string
   /** A programme guide key. Empty takes it away. */
   guideKey?: string
+  karaokeAuto?: KaraokeAutoChoice
+  /** The most the karaoke the server made may take of the disk, in megabytes. 2048 when never set. */
+  karaokeCacheMb?: number
+  karaokeLibrary?: KaraokeLibraryChoice
+  karaokeDevice?: KaraokeDeviceChoice
   updateCheck?: boolean
   /** auto, empty, or up to 16 encoder names with commas between them. */
   hwEncoders?: string
@@ -3373,6 +3530,7 @@ export const LIMITS = {
   Settings: {
     ratingCountry: { minLength: 2, maxLength: 2 },
     offlineCacheGb: { minimum: 1, maximum: 100000 },
+    karaokeCacheMb: { minimum: 100, maximum: 1000000 },
   },
   SettingsChange: {
     serverName: { minLength: 1, maxLength: 80 },
@@ -3385,6 +3543,7 @@ export const LIMITS = {
     tvdbKey: { maxLength: 512 },
     tvdbPin: { maxLength: 512 },
     guideKey: { maxLength: 512 },
+    karaokeCacheMb: { minimum: 100, maximum: 1000000 },
     hwEncoders: { maxLength: 700 },
   },
   NameColour: {
@@ -3612,6 +3771,12 @@ export interface SearchItemsQuery {
   limit?: number
   /** The last page's nextCursor. */
   cursor?: string
+}
+
+/** What `getKaraokeStatus` can be asked. */
+export interface GetKaraokeStatusQuery {
+  /** Look for a separator again first. */
+  look?: boolean
 }
 
 /** What `listMusicVideos` can be asked. */
@@ -4306,6 +4471,43 @@ export const clearWatched = (http: Http, itemId: string, options?: Options): Pro
 
 /** Find titles by words from their name or their people, while typing. The last word may be a start. */
 export const searchItems = (http: Http, query: SearchItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/search${search(query)}`, undefined, options)
+
+/** A song's karaoke: what there is to play, or why there is nothing. */
+export const getKaraoke = (http: Http, itemId: string, options?: Options): Promise<KaraokeState> => http.json('GET', `/items/${segment(itemId)}/karaoke`, undefined, options)
+
+/** Start making what a song is missing, and say how it is now. */
+export const prepareKaraoke = (http: Http, itemId: string, body: KaraokePrepare, options?: Options): Promise<KaraokeState> => http.json('POST', `/items/${segment(itemId)}/karaoke`, body, options)
+
+/** The separated parts a song has. */
+export const listStems = (http: Http, itemId: string, options?: Options): Promise<StemList> => http.json('GET', `/items/${segment(itemId)}/stems`, undefined, options)
+
+/**
+ * One part of a song, whole or the piece asked for.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const playStemPath = (itemId: string, stem: string): string => `/items/${segment(itemId)}/stems/${segment(stem)}`
+
+/** One part of a song, whole or the piece asked for. */
+export const playStem = (http: Http, itemId: string, stem: string, options?: Options): Promise<Response> => http.raw('GET', playStemPath(itemId, stem), undefined, options)
+
+/** Upload a part of a song. */
+export const uploadStem = (http: Http, itemId: string, stem: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', options?: Options): Promise<Stem> => http.upload('PUT', `/items/${segment(itemId)}/stems/${segment(stem)}`, body, contentType, options).then(async (r) => (await r.json()) as Stem)
+
+/** Remove an uploaded part of a song. */
+export const deleteStem = (http: Http, itemId: string, stem: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/stems/${segment(stem)}`, undefined, options)
+
+/** The separator the server can install, and the one it has. */
+export const getKaraokeSeparator = (http: Http, options?: Options): Promise<KaraokeSeparator> => http.json('GET', '/karaoke/separator', undefined, options)
+
+/** Remove the installed separator, or stop installing it. */
+export const removeKaraokeSeparator = (http: Http, options?: Options): Promise<KaraokeSeparator> => http.json('DELETE', '/karaoke/separator', undefined, options)
+
+/** Install Demucs into the server's own folder. */
+export const installKaraokeSeparator = (http: Http, body: KaraokeInstall, options?: Options): Promise<KaraokeSeparator> => http.json('POST', '/karaoke/separator/install', body, options)
+
+/** Which separator there is, and what the karaoke made takes. */
+export const getKaraokeStatus = (http: Http, query?: GetKaraokeStatusQuery, options?: Options): Promise<KaraokeStatus> => http.json('GET', `/karaoke/status${search(query)}`, undefined, options)
 
 /** The libraries this account may open. */
 export const listLibraries = (http: Http, options?: Options): Promise<LibraryList> => http.json('GET', '/libraries', undefined, options)

@@ -27,6 +27,7 @@ mod queue;
 mod rules;
 mod scan;
 mod search;
+mod songs;
 mod watch;
 mod wittyinfo;
 mod wittyinfo_play;

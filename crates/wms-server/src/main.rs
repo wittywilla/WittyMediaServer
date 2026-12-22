@@ -267,6 +267,7 @@ async fn start(
     let scan = wms_http::Scan::for_server(core.clone(), library.clone(), &config.metadata_dir).await;
     // On a small machine a scan gives way to a stream being converted.
     let pace = kept.pace.clone();
+    let kept_pace = kept.pace.clone();
     scan.give_busy(std::sync::Arc::new(move || pace.class() != wms_diag::pace::MachineClass::Roomy && pace.is_busy()));
     let mut app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan)
         .setup_from_home(config.setup_from_home)
@@ -279,16 +280,53 @@ async fn start(
     let mut find = wms_media::Locate::from_env();
     find.ffmpeg = config.ffmpeg.clone().or(find.ffmpeg);
     find.ffprobe = config.ffprobe.clone().or(find.ffprobe);
+    // Karaoke needs to know whether there is FFmpeg, so it is set up once that has been looked for.
+    let machine = wms_media::hw::Machine::current();
+    let karaoke = match wms_karaoke::download::HttpDownloader::new() {
+        Ok(downloader) => {
+            let pace = kept_pace.clone();
+            Some(wms_http::KaraokeSetup {
+                data_dir: config.data_dir.clone(),
+                extras_dir: config.data_dir.join("media-extras"),
+                work_dir: config.cache_dir.join("karaoke"),
+                command: config.stem_separator.clone(),
+                tools: None,
+                machine: config.machine.unwrap_or(match machine.class {
+                    wms_media::hw::Class::Tiny => wms_config::MachineClass::Tiny,
+                    wms_media::hw::Class::Small => wms_config::MachineClass::Small,
+                    wms_media::hw::Class::Roomy => wms_config::MachineClass::Roomy,
+                }),
+                memory_mb: u64::try_from(machine.memory_mb).unwrap_or(0),
+                busy: std::sync::Arc::new(move || pace.is_busy()),
+                search: wms_karaoke::Search::system(),
+                downloader: std::sync::Arc::new(downloader),
+            })
+        }
+        Err(error) => {
+            tracing::warn!(%error, "karaoke can't run");
+            None
+        }
+    };
     let converting = tokio::spawn({
         let app = app.clone();
         let (transcode_dir, max_transcodes) = (config.transcode_dir.clone(), config.max_transcodes as usize);
         async move {
-            match wms_media::Tools::locate(find).await {
-                Ok(tools) => app.enable_playback(wms_http::Playback::new(tools, transcode_dir, max_transcodes)),
-                Err(error) => tracing::warn!(
-                    %error,
-                    "FFmpeg wasn't found, so video that a device can't play as it is can't be converted"
-                ),
+            let found = match wms_media::Tools::locate(find).await {
+                Ok(tools) => {
+                    app.enable_playback(wms_http::Playback::new(tools.clone(), transcode_dir, max_transcodes));
+                    Some(tools)
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        %error,
+                        "FFmpeg wasn't found, so video that a device can't play as it is can't be converted"
+                    );
+                    None
+                }
+            };
+            if let Some(karaoke) = karaoke {
+                app.enable_karaoke(wms_http::KaraokeSetup { tools: found, ..karaoke });
+                app.karaoke_work().await;
             }
         }
     });
@@ -300,6 +338,7 @@ async fn start(
     }
     let scanning = app.keep_scanning();
     let looking_after = app.clone();
+    let looking_after_karaoke = app.clone();
     let stop = async move {
         stop.await;
         // A scan cut short by this carries on at the next start.
@@ -308,6 +347,7 @@ async fn start(
     wms_http::serve(listener, app.router(), stop).await;
     scanning.abort();
     converting.abort();
+    looking_after_karaoke.stop_karaoke().await;
     jobs.abort();
     if let Some(m) = modules {
         m.stop().await;

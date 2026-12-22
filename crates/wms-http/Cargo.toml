@@ -36,6 +36,7 @@ wms-backup.workspace = true
 wms-config.workspace = true
 wms-core.workspace = true
 wms-guard.workspace = true
+wms-karaoke.workspace = true
 wms-library.workspace = true
 wms-media.workspace = true
 wms-metadata.workspace = true

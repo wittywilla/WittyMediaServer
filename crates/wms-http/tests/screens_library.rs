@@ -1078,7 +1078,7 @@ async fn a_saved_view_is_a_row_of_what_it_finds_now() {
         w.server.core.save_view(&w.ask.viewer, draft).await.unwrap().id.to_string()
     };
     let dramas = save("Good dramas", 1, &[("genre", "Drama"), ("minRating", "7"), ("sort", "rating")], true).await;
-    let old = save("Oldest first", 1, &[("sort", "released"), ("desc", "1")], false).await;
+    let old = save("Oldest first", 1, &[("sort", "released"), ("desc", "0")], false).await;
     let comics = save("Comics", 4, &[("format", "cbz")], true).await;
     let shows = async |view: &str| ask_source(&w, &w.ask, json!({"type": "savedView", "view": view})).await;
     assert_eq!(names(&shows(&dramas).await), ["Night Heron", "Paper Lantern"], "its filter and its order");
@@ -1184,7 +1184,7 @@ async fn every_order_the_filter_bar_offers_is_followed() {
         assert_eq!(films(json!({"sort": sort})).await, expected, "{sort}");
         let mut turned = expected;
         turned.reverse();
-        assert_eq!(films(json!({"sort": sort, "desc": "1"})).await, turned, "{sort}, turned around");
+        assert_eq!(films(json!({"sort": sort, "desc": true})).await, turned, "{sort}, turned around");
     }
     assert_eq!(films(json!({"sort": "quality"})).await[2..], [kite, heron], "the biggest picture first");
     // From the page's address, 1 is always descending: the latest first, but Z before A.

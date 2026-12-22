@@ -26,7 +26,7 @@ export function useModules() {
     const [installed, store, channels] = await Promise.all([listModules(http), getStore(http),
       // A server that has no channels yet answers not found: the channel parts are then left out.
       channelRoutes.getModuleChannels?.(http).catch((e) => { if (e instanceof Failed && e.status === 404) return undefined; throw e })])
-    return { installed: installed.modules, store, channels }
+    return { installed: installed.modules, waived: installed.waived, store, channels }
   })
   const { reload } = all
   const work = useReload(async () => {
@@ -47,7 +47,7 @@ export function useModules() {
   const list = useMemo(() => all.value ? items(all.value.installed, all.value.store) : undefined, [all.value])
   const follow = useCallback((task: Task) => { mine.current.add(task.id); work.reload() }, [work.reload])
   return {
-    list, channels: all.value?.channels, stores: all.value?.store.stores ?? [], failed: all.failed, reload: again, follow,
+    list, waived: all.value?.waived ?? [], channels: all.value?.channels, stores: all.value?.store.stores ?? [], failed: all.failed, reload: again, follow,
     working: work.value?.find((x) => x.state === 'running'),
   }
 }

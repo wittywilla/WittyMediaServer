@@ -3,11 +3,10 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { num, t } from '../../../i18n'
 import { Button } from '../../../ui/Button'
-import { Switch } from '../../../ui/Field'
 import { ask, Dialog } from '../../../ui/Overlay'
 import { toast } from '../../../ui/Toast'
 import {
-  getModuleIconPath, installFromStore, removeModule, setModule,
+  getModuleIconPath, installFromStore, removeModule,
   type Module, type ModuleAsk, type ModuleWarning, type StoreInstall, type StoreModule, type StoreVersion, type Task,
 } from '../../api/client.generated'
 import { BASE, Failed } from '../../api/http'
@@ -100,11 +99,19 @@ export function AgreeDialog({ title, words, asks, granted, fresh, confirm, send,
   )
 }
 
+/** A warning's words in full. The key's fingerprint in them stands apart, to compare by eye; about a publisher it is always there. */
+function WarningWords({ warning: { risk, detail }, fingerprint }: { warning: ModuleWarning; fingerprint: string }) {
+  const key = fingerprint && <code dir="ltr" className="mod-fingerprint">{fingerprint}</code>
+  const at = fingerprint ? detail.indexOf(fingerprint) : -1
+  if (at < 0) return <>{detail}{risk === 'publisher' && key && <> {key}</>}</>
+  return <>{detail.slice(0, at)}{key}{detail.slice(at + fingerprint.length)}</>
+}
+
 /** What has to be accepted before something is installed. Each has its own tick, so none is passed over. */
-export function Warnings({ warnings, accepted, accept }: { warnings: ModuleWarning[]; accepted: string[]; accept: (now: string[]) => void }) {
+export function Warnings({ warnings, fingerprint, accepted, accept }: { warnings: ModuleWarning[]; fingerprint: string; accepted: string[]; accept: (now: string[]) => void }) {
   return (
     <div className="mod-asks">
-      {warnings.map((w) => <Tick key={w.risk} checked={accepted.includes(w.risk)} onChange={(on) => accept(on ? [...accepted, w.risk] : accepted.filter((r) => r !== w.risk))} title={w.detail} text={t('I understand, and want it anyway.')} />)}
+      {warnings.map((w) => <Tick key={w.risk} checked={accepted.includes(w.risk)} onChange={(on) => accept(on ? [...accepted, w.risk] : accepted.filter((r) => r !== w.risk))} title={<WarningWords warning={w} fingerprint={fingerprint} />} text={t('I understand, and want it anyway.')} />)}
     </div>
   )
 }
@@ -129,7 +136,8 @@ export function useInstall(modules: Modules) {
     if (!offer || !version) return
     if (version.warnings.length) { setAsking({ offer, version }); return }
     setBusy(offer.id)
-    await attempt(() => send({ offer, version }, {}))
+    // What has to be accepted may have changed since the list was read.
+    if (!await attempt(() => send({ offer, version }, {}))) modules.reload()
     setBusy('')
   }
   const dialog = asking && <RiskDialog choice={asking} send={(accept) => send(asking, { accept })} close={() => setAsking(null)} />
@@ -150,31 +158,10 @@ function RiskDialog({ choice: { offer, version }, send, close }: { choice: Choic
     <Dialog alert title={t('Install {name} {version}?', { name: offer.name, version: version.version })} onClose={close}
       description={t('There’s something to know first.')}
       actions={<><Button variant="ghost" onClick={close}>{t('Cancel')}</Button><Button variant="danger" busy={busy} disabled={all.some((r) => !accepted.includes(r))} onClick={() => void go()}>{t('Install anyway')}</Button></>}>
-      <Warnings warnings={version.warnings} accepted={accepted} accept={setAccepted} />
+      <Warnings warnings={version.warnings} fingerprint={offer.fingerprint} accepted={accepted} accept={setAccepted} />
       {version.warnings.some((w) => w.risk === 'key') && <p>{t('The key it’s signed with: {key}', { key: offer.fingerprint })}</p>}
       {failure && <div className="error" role="alert">{failure}</div>}
     </Dialog>
-  )
-}
-
-/** Turns a module on or off. Turning it on asks first, when it needs something nobody agreed to yet. */
-export function OnOff({ m, modules }: { m: Module; modules: Modules }) {
-  const { http } = useSession()
-  const [agreeing, setAgreeing] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const set = async (enabled: boolean, grants: string[]) => { await setModule(http, m.id, { enabled, grants }); modules.reload() }
-  const change = async (on: boolean) => {
-    if (on && m.asks.some((a) => !a.optional && !m.grants.includes(a.capability))) { setAgreeing(true); return }
-    setBusy(true)
-    await attempt(() => set(on, m.grants), on ? t('{name} is on', { name: m.name }) : t('{name} is off', { name: m.name }))
-    setBusy(false)
-  }
-  return (
-    <>
-      <Switch label={t('{name} is on', { name: m.name })} checked={m.enabled} disabled={busy || !!modules.working} onChange={(on) => void change(on)} />
-      {agreeing && <AgreeDialog title={t('Turn on {name}?', { name: m.name })} words={t('This is what it asks for. You can change it later on its page.')} asks={m.asks} granted={m.grants}
-        confirm={t('Turn on')} close={() => setAgreeing(false)} send={async (grants) => { await set(true, grants); toast(t('{name} is on', { name: m.name })) }} />}
-    </>
   )
 }
 

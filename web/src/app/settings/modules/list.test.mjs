@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { categoriesOf, hasUpdate, items, mainOffer, matching, NO_FILTER, notes, pick, risks } from './list.ts'
+import { again, categoriesOf, hasUpdate, items, mainOffer, matching, NO_FILTER, notes, pick, risks } from './list.ts'
 
 const version = (v, more = {}) => ({ version: v, status: 'stable', publishedAt: '', capabilities: [], warnings: [], ...more })
 const offer = (id, store, more = {}) => ({ id, store, name: id.toUpperCase(), summary: 'Does things', categories: ['tools'], repo: '', fingerprint: '', otherMaker: false, versions: [version('1.0.0')], ...more })
@@ -27,6 +27,16 @@ test('the version offered is the newest with nothing to accept, else the newest 
   assert.equal(pick(offer('a', 's', { versions: [version('3.0.0', { refused: 'no-build' }), version('2.0.0', warn), version('1.0.0')] })).version, '1.0.0')
   assert.equal(pick(offer('a', 's', { versions: [version('3.0.0', { refused: 'no-build' }), version('2.0.0', warn)] })).version, '2.0.0')
   assert.equal(pick(offer('a', 's', { versions: [version('3.0.0', { refused: 'no-build' })] })), undefined)
+})
+
+test('installing again takes the version that is there, and never another maker\'s', () => {
+  const both = [version('2.0.0'), version('1.0.0')]
+  const item = (offers, more = {}) => items([here('a')], { modules: offers, installed: [managed('a', more)], stores: [store('official', true), store('mine')] })[0]
+  const got = again(item([offer('a', 'official', { versions: both }), offer('a', 'mine', { versions: both })], { store: 'mine' }))
+  assert.deepEqual([got.offer.store, got.version.version], ['mine', '1.0.0'])
+  assert.equal(again(item([offer('a', 'official', { versions: [version('2.0.0')] })])).version.version, '2.0.0')
+  assert.equal(again(item([offer('a', 'official', { otherMaker: true, versions: both })])), undefined)
+  assert.equal(again(item([])), undefined)
 })
 
 test('a pinned module has no update, but one that waits to be agreed to still shows', () => {

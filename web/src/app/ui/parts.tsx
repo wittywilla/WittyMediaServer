@@ -129,7 +129,7 @@ export function SaveBar({ dirty, busy, save, discard }: { dirty: boolean; busy: 
 }
 
 /** A yes or no that is saved with the form: a whole row that can be pressed, as in the old app's setup. */
-export function Tick({ checked, onChange, title, text }: { checked: boolean; onChange: (v: boolean) => void; title: string; text?: string }) {
+export function Tick({ checked, onChange, title, text }: { checked: boolean; onChange: (v: boolean) => void; title: ReactNode; text?: string }) {
   return (
     <button type="button" role="checkbox" aria-checked={checked} className={'su-tick plain' + (checked ? ' on' : '')} onClick={() => onChange(!checked)}>
       <span className="su-tick-box" aria-hidden="true">{checked && <IconCheck size={16} />}</span>

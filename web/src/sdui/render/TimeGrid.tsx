@@ -22,6 +22,7 @@ import { across, gone, isOn, MARKS, place, samePage, shiftAction, shiftTo, windo
 import { ActionMenu } from './CardMenu'
 import { drawn, focusOf, usePage, usePress } from './context'
 import { sduiIcon } from './icons'
+import '../guide.css'
 
 type Draw = (image: PictureRef | undefined, title?: string, contain?: boolean) => ReactNode
 
@@ -130,7 +131,7 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
   }
   const rowOf = (e: { target: EventTarget | null }) => (e.target as Element | null)?.closest?.('[data-type="TimeRow"]')?.getAttribute('data-node') || null
   return (
-    <section ref={box} {...drawn(view)} className="sdui-guide" style={vars as CSSProperties | undefined} data-look={look?.shape.name} data-edges={look?.shape.edges} data-capitals={look?.shape.capitals ? '' : undefined}
+    <section ref={box} {...drawn(view)} className="sdui-guide" style={{ ...vars, '--g-halves': w ? Math.max(1, Math.round((w.end - w.start) / 1800)) : 4 } as CSSProperties} data-lines={second ? '2' : undefined} data-narrow={compact ? '' : undefined} data-look={look?.shape.name} data-edges={look?.shape.edges} data-capitals={look?.shape.capitals ? '' : undefined}
       data-row-highlight={look?.shape.rowHighlight ? '' : undefined} data-shifts={p.shift ? '' : undefined} data-sdui-section={view.id} aria-busy={waiting || undefined}>
       {(title || (p.shift && w)) && (
         <div className="hub-head" data-sdui-head>
@@ -185,7 +186,7 @@ const Row = memo(function Row({ view, w, now, picture, striped, logos, progress,
       <div role="rowheader" className="sdui-guide-channel">
         {p.number && <span className="sdui-guide-number">{p.number}</span>}
         {p.logo && logos && <span className="sdui-guide-logo">{picture(p.logo, undefined, true)}</span>}
-        <span className="sdui-guide-name" title={p.title}>{p.title}</span>
+        <span className="sdui-guide-name" dir="auto" title={p.title}>{p.title}</span>
       </div>
       <div role="presentation" className="sdui-guide-lane">
         {view.children.map((c) => (c.type === 'TimeSlot' ? <Slot key={c.id} view={c} w={w} now={isOn(c.node.props || {}, now) ? now : 0} past={(c.node.props?.end ?? 0) <= now} progress={progress} second={second} /> : null))}
@@ -236,10 +237,10 @@ const Slot = memo(function Slot({ view, w, now, past, progress, second }: { view
       onPointerDown={(e) => { held.current = false; if (more && e.pointerType === 'touch') { const { currentTarget: el, clientX: x, clientY: y } = e; hold.current = window.setTimeout(() => open(el, x, y), HOLD_MS) } }}
       onPointerUp={stopHold} onPointerCancel={stopHold} onPointerLeave={stopHold}>
       <span className="sdui-guide-words">
-        {view.text.title && <b data-part="title">{view.text.title}</b>}
+        {view.text.title && <b data-part="title" dir="auto">{view.text.title}</b>}
         {/* What this look doesn't show is there still, for what reads the page. */}
-        {view.text.subtitle && <span className="sdui-guide-sub" data-part="subtitle" hidden={second !== 'subtitle'}>{view.text.subtitle}</span>}
-        {second === 'details' ? (p.time || view.text.details) && <span className="sdui-guide-sub">{p.time}{p.time && view.text.details ? ' · ' : ''}{view.text.details && <span data-part="details">{view.text.details}</span>}</span>
+        {view.text.subtitle && <span className="sdui-guide-sub" data-part="subtitle" dir="auto" hidden={second !== 'subtitle'}>{view.text.subtitle}</span>}
+        {second === 'details' ? (p.time || view.text.details) && <span className="sdui-guide-sub" dir="auto">{p.time}{p.time && view.text.details ? ' · ' : ''}{view.text.details && <span data-part="details">{view.text.details}</span>}</span>
           : view.text.details && <span data-part="details" hidden>{view.text.details}</span>}
       </span>
       {!!p.flags?.length && <span className="sdui-guide-marks" aria-hidden="true">{p.flags.map((f) => MARKS[f] && <span key={f} data-flag={f}>{sduiIcon(MARKS[f])}</span>)}</span>}
@@ -285,8 +286,21 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
   const [sound, setSound] = useState(!!set.sound)
   const [width, setWidth] = useState(keptWidth)
   const screen = useRef<HTMLDivElement | null>(null)
+  const whole = useRef<HTMLDivElement | null>(null)
   const Live = slot('livePreview')
   const shape = look?.shape
+  // How high the preview is, told to the box it stands in: on a television it stays at the top while the rows scroll
+  // under it (guide.css), and the times and the highlighted row stop below it.
+  useLayoutEffect(() => {
+    const el = whole.current, box = el?.parentElement
+    if (!el || !box) return
+    const tell = () => box.style.setProperty('--g-preview-h', el.offsetHeight + 'px')
+    tell()
+    if (typeof ResizeObserver === 'undefined') return
+    const seen = new ResizeObserver(tell)
+    seen.observe(el)
+    return () => { seen.disconnect(); box.style.removeProperty('--g-preview-h') }
+  }, [])
   const resize = (by: number) => {
     const next = Math.round(Math.max(180, (screen.current?.offsetWidth || 0) / page.pt * by))
     setWidth(next)
@@ -295,7 +309,7 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
   const row = shown.node.props || {}
   const wide = previewWide(shape, { width: width || set.width }, compact)
   return (
-    <div className="sdui-guide-preview" data-side={previewLeft(shape, chosen) ? 'left' : 'right'} data-compact={compact ? '' : undefined} data-bar={set.bar} data-nav-skip style={{ '--g-wide': wide } as CSSProperties}>
+    <div ref={whole} className="sdui-guide-preview" data-side={previewLeft(shape, chosen) ? 'left' : 'right'} data-compact={compact ? '' : undefined} data-bar={set.bar} data-nav-skip style={{ '--g-wide': wide } as CSSProperties}>
       {shape?.art && chosen?.art !== false && p.picture && <div className="sdui-guide-art" aria-hidden="true">{picture(p.picture)}</div>}
       <div className="sdui-guide-box">
         <div className="sdui-guide-screen" ref={screen}>
@@ -311,13 +325,13 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
         )}
       </div>
       <div className="sdui-guide-about">
-        <p className="sdui-guide-of">{row.number && <span className="sdui-guide-number">{row.number}</span>}<span>{row.title}</span></p>
-        <b>{p.title}</b>
+        <p className="sdui-guide-of">{row.number && <span className="sdui-guide-number">{row.number}</span>}<span dir="auto">{row.title}</span></p>
+        <b dir="auto">{p.title}</b>
         {p.time && <p className="sdui-guide-small">{p.time}</p>}
-        {p.text && <p className="sdui-guide-text">{p.text}</p>}
+        {p.text && <p className="sdui-guide-text" dir="auto">{p.text}</p>}
         {p.rating && <p className="sdui-guide-small">{p.rating}</p>}
-        {p.description && <p className="sdui-guide-text sdui-guide-told" tabIndex={0}>{p.description}</p>}
-        {p.next && <p className="sdui-guide-small">{p.next}</p>}
+        {p.description && <p className="sdui-guide-text sdui-guide-told" dir="auto" tabIndex={0}>{p.description}</p>}
+        {p.next && <p className="sdui-guide-small" dir="auto">{p.next}</p>}
       </div>
     </div>
   )

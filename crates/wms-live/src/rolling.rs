@@ -14,6 +14,8 @@ use jiff::Timestamp;
 
 /// How long a segment that has left the playlist can still be fetched.
 const GRACE: Duration = Duration::from_secs(60);
+/// The most a window holds on disk, bytes, however long it is: six hours of a high bitrate would be many times this.
+const MOST_BYTES: u64 = 16 << 30;
 /// The least that is kept, seconds: a player holds back three segments from the end.
 const LEAST: f64 = 30.0;
 
@@ -27,6 +29,8 @@ struct Segment {
     at: Timestamp,
     /// The first of its run.
     first: bool,
+    /// Its file's size.
+    size: u64,
 }
 
 /// The segments that can be played, and those on their way out.
@@ -36,6 +40,9 @@ pub(crate) struct Rolling {
     window: f64,
     held: VecDeque<Segment>,
     length: f64,
+    /// What the segments held take on disk, and the most they may.
+    size: u64,
+    most: u64,
     /// Segments and runs that have left the front.
     sequence: u64,
     breaks: u64,
@@ -86,6 +93,8 @@ impl Rolling {
             window: window.max(LEAST),
             held: VecDeque::new(),
             length: 0.0,
+            size: 0,
+            most: MOST_BYTES,
             sequence: 0,
             breaks: 0,
             target,
@@ -107,12 +116,16 @@ impl Rolling {
         let first = self.held.back().is_none_or(|s| s.run != run);
         self.target = self.target.max(w.length.round() as u32);
         self.length += w.length;
-        self.held.push_back(Segment { run, n: w.n, length: w.length, at, first });
+        let size = std::fs::metadata(run_dir(&self.dir, run).join(segment_file(w.n))).map_or(0, |m| m.len());
+        self.size += size;
+        self.held.push_back(Segment { run, n: w.n, length: w.length, at, first, size });
+        // Past the window, or past what it may take on disk; the latter still leaves what a player holds back.
         while let Some(f) = self.held.front()
-            && self.length - f.length >= self.window
+            && (self.length - f.length >= self.window || self.size > self.most && self.length - f.length >= LEAST)
         {
             let Some(old) = self.held.pop_front() else { break };
             self.length -= old.length;
+            self.size -= old.size;
             self.sequence += 1;
             let folder = run_dir(&self.dir, old.run);
             if self.held.front().is_some_and(|n| n.run != old.run) {
@@ -186,6 +199,21 @@ mod tests {
         let l = "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:4.004000,\nseg00007.m4s\n#EXTINF:1.5,\n/t/r1/seg00008.m4s\n#EXTINF:2,\nother.ts\n#EXT-X-ENDLIST\n";
         assert_eq!(written(l), [Written { n: 7, length: 4.004 }, Written { n: 8, length: 1.5 }]);
         assert!(written("").is_empty());
+    }
+
+    #[test]
+    fn a_window_holds_only_so_many_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut r = Rolling::new(dir.path().into(), 3600.0, 4);
+        r.most = 250;
+        std::fs::create_dir_all(run_dir(dir.path(), 0)).unwrap();
+        for n in 0..20 {
+            std::fs::write(run_dir(dir.path(), 0).join(segment_file(n)), [0; 100]).unwrap();
+            r.push(0, Written { n, length: 10.0 }, at(i64::from(n) * 10));
+        }
+        // Over the size, but never less than a player holds back.
+        assert_eq!((r.held.len(), r.size), (3, 300));
+        assert!(r.text().contains("#EXT-X-MEDIA-SEQUENCE:17\n"));
     }
 
     #[test]

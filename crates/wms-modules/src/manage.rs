@@ -1494,6 +1494,8 @@ impl Modules {
             return Err(Error::Invalid(Refusal::Fork.words().into()));
         }
         let waived = self.may_start(row, &self.manifest(&row.id, &row.version)?).await?;
+        // Known before anything of it can be asked, so that a child's profile has none of them on by itself.
+        self.know_switches(row.id.clone(), &self.manifest(&row.id, &row.version)?).await?;
         let mut folders = self.picked(row).await?;
         if row.grants.iter().any(|g| g == crate::DIRECT) && self.0.server.get().is_some() {
             match self.0.opened_libraries(&row.id, &self.manifest(&row.id, &row.version)?).await {

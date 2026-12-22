@@ -10,24 +10,24 @@
    cards climbs onto the bottom of the art. A title's page opens the same way, its picture running up under the menu.
    Values this look sets (the apps copy them):
    - the spotlight starts at the window's top, under the menu (the frame draws the menu with no ground until the page
-     scrolls), and is 1600:740 on a computer (the page's 1600:620), 3:2 on a tablet, 4:5 on a phone, never over 82% of
+     scrolls); its shape comes with the server's page (1600:740 on a computer, 3:2 on a tablet, 4:5 on a phone), never over 82% of
      the window's height;
    - --stage-overlap, how far the first row lies over the art: 96 from a tablet up, 48 on a phone;
-   - the spotlight's title is the display size; a section's heading is --text-xl (20), --text-lg (17) on a phone. */
+   - the spotlight's title and a section's heading come with the server's page (title 30/40/48, heading 17 on a phone, 20
+     above); on the pages the app draws itself a section's heading is --text-xl (20), --text-lg (17) on a phone. */
 .app[data-experience="stage"] { --stage-overlap: calc(var(--sp-16) + var(--sp-8)); }
 @media (max-width: 700px) { .app[data-experience="stage"] { --stage-overlap: var(--sp-12); } }
-.app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero { aspect-ratio: 1600 / 740; max-block-size: 82vh; margin-block-start: calc(-1 * (var(--page-top) + var(--frame-top, 0px))); }
-.app[data-experience="stage"] .sdui.ff-tablet > .hero.sdui-hero { aspect-ratio: 3 / 2; }
-.app[data-experience="stage"] .sdui.ff-phone > .hero.sdui-hero { aspect-ratio: 4 / 5; }
+.app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero { max-block-size: 82vh; margin-block-start: calc(-1 * (var(--page-top) + var(--frame-top, 0px))); }
 .app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero .bg { background-position: center 15%; }
 .app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero:has(+ *) :is(.info, .dots) { inset-block-end: calc(var(--stage-overlap) + var(--sp-6)); }
 .app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero + * { position: relative; z-index: 1; margin-block-start: calc(-1 * (var(--sdui-sec) + var(--stage-overlap))); }
-.app[data-experience="stage"] .sdui:not(.ff-tv) .sdui-hero h1[data-part="title"] { font-size: var(--display); line-height: var(--leading-tight); text-wrap: balance; }
 .app[data-experience="stage"] .sdui:not(.ff-tv) .sdui-hero .meta { font-size: var(--text-base); }
-.app[data-experience="stage"] .sdui:not(.ff-tv) .hub-head h2[data-part="title"], html:not(.tv-mode) .app[data-experience="stage"] .br-page .hub-head h2 { font-size: var(--text-xl); letter-spacing: var(--tracking-heading); }
+html:not(.tv-mode) .app[data-experience="stage"] .br-page .hub-head h2 { font-size: var(--text-xl); letter-spacing: var(--tracking-heading); }
+/* A title page's cast heading is a section heading like the others, at the size the page sends (the shared rule, sdui.css, draws it a role larger). */
+.app[data-experience="stage"] .sdui:not(.ff-tv) .sdui-credits .hub-head h2[data-part="title"] { font-size: var(--sdui-text-title); }
 @media (max-width: 700px) {
   .app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero .dots { inset-block-end: auto; inset-block-start: calc(var(--frame-top, 0px) + var(--sp-2)); }
-  .app[data-experience="stage"] .sdui:not(.ff-tv) .hub-head h2[data-part="title"], html:not(.tv-mode) .app[data-experience="stage"] .br-page .hub-head h2 { font-size: var(--text-lg); }
+  html:not(.tv-mode) .app[data-experience="stage"] .br-page .hub-head h2 { font-size: var(--text-lg); }
 }
 /* A title's page: its picture runs up under the menu too, and is a step taller. */
 .app[data-experience="stage"] .sdui:not(.ff-tv) > .sdui-detail > .detail-hero:not(.bare) { margin-block-start: calc(-1 * (var(--page-top) + var(--frame-top, 0px))); block-size: calc(56vh + var(--frame-top, 0px)); max-block-size: none; }
@@ -56,3 +56,9 @@
 .app[data-experience="stage"] .sdui.kind-home:not(.ff-tv) > h1.sdui-text.role-pageTitle:has(+ .hero.sdui-hero) { position: absolute; max-inline-size: calc(100vw - 2 * var(--gutter)); margin: 0; font-size: var(--role-heading-size); border-radius: var(--r-lg); }
 /* A phone: the spotlight's dots stand at its top, where the greeting now is: they move under it. */
 @media (max-width: 700px) { .app[data-experience="stage"] .sdui.kind-home:not(.ff-tv) > h1.sdui-text.role-pageTitle + .hero.sdui-hero .dots { inset-block-start: calc(var(--frame-top, 0px) + var(--sp-2) + 3.5rem); } }
+
+/* A notice above the spotlight (the legal notice, an update): the art and its wash run up under the menu, over where the
+   notice stands, so it was washed out with its buttons. It stands above the art on an opaque ground of the theme, with
+   the look's radius; the art starts under the menu as before. */
+.app[data-experience="stage"] .upd-banner { position: relative; z-index: 2; }
+.app[data-experience="stage"] .upd-banner .ui-notice.info { background: var(--bg-2); border-color: var(--border-strong); border-radius: var(--r-lg); color: var(--fg); box-shadow: var(--e-2); }

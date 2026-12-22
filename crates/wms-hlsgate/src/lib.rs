@@ -18,6 +18,7 @@ mod guard;
 mod hls;
 mod names;
 mod open;
+mod picture;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

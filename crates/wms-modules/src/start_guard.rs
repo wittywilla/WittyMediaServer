@@ -32,7 +32,7 @@ const SLOWEST: u64 = 20 << 20;
 
 /// A part of the box around modules.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Part {
+pub struct BoxPart {
     /// Its name, which a waiver uses.
     pub name: &'static str,
     /// Whether this system has it.
@@ -47,7 +47,7 @@ pub struct Part {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BoxState {
     /// Every part.
-    pub parts: Vec<Part>,
+    pub parts: Vec<BoxPart>,
     /// Whether there is a box at all. Without one, only this project's own modules run, and only with every part waived.
     pub any: bool,
 }
@@ -122,7 +122,7 @@ impl Modules {
     /// The box around modules on this system, and what was waived of it.
     pub async fn box_state(&self) -> Result<BoxState, Error> {
         let (layers, waived) = (self.layers().await, self.waiver().await?);
-        let part = |(name, there, could)| Part { name, there, could, waived: waived.iter().any(|w| w == name) };
+        let part = |(name, there, could)| BoxPart { name, there, could, waived: waived.iter().any(|w| w == name) };
         Ok(BoxState { parts: layers.parts().into_iter().map(part).collect(), any: any_box(layers) })
     }
 

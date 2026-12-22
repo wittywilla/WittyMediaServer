@@ -23,8 +23,8 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use witty_api::{
     Problem,
     host::{
-        HistoryPut, Item, ItemFacet, ItemFacetValue, ItemFacets, ItemPage, ItemPatch, ItemWatched, Library,
-        LibraryEntry, LibraryItemId, LibraryNew, ListFacetsParams, ListItemsParams, PictureMade,
+        HistoryPut, Item, ItemFacet, ItemFacetValue, ItemFacets, ItemPage, ItemPatch, ItemPatchKind, ItemWatched,
+        Library, LibraryEntry, LibraryItemId, LibraryNew, ListFacetsParams, ListItemsParams, PictureMade,
     },
 };
 
@@ -354,6 +354,21 @@ fn check_entries(module: &str, entries: &mut [LibraryEntry]) -> Result<(), Probl
 
 /// Whether a module may say an item is `kind`: only its own items, a kind its manifest declares, and one the server
 /// knows. `None` is for an item that isn't the module's.
+/// A kind as the library writes it.
+pub fn kind_word(kind: ItemPatchKind) -> &'static str {
+    match kind {
+        ItemPatchKind::Movie => "movie",
+        ItemPatchKind::Show => "show",
+        ItemPatchKind::Season => "season",
+        ItemPatchKind::Episode => "episode",
+        ItemPatchKind::Video => "video",
+        ItemPatchKind::Extra => "extra",
+        ItemPatchKind::Artist => "artist",
+        ItemPatchKind::Album => "album",
+        ItemPatchKind::Track => "track",
+    }
+}
+
 fn check_kind(held: bool, declared: &[&str], kind: &str) -> Result<(), Option<Problem>> {
     if !held {
         return Err(None);
@@ -734,9 +749,6 @@ impl Inner {
 
     /// `updateItem`.
     pub(crate) async fn update_item(self: &Arc<Self>, c: &Call, id: &str, mut b: ItemPatch) -> Result<Item, Problem> {
-        if b.kind.is_some() {
-            return Err(Problem::not_answered("updateItem with a kind"));
-        }
         if let Some(t) = &mut b.title {
             *t = t.trim().to_owned();
             if t.is_empty() || t.chars().count() > 500 {
@@ -748,9 +760,7 @@ impl Inner {
         }
         check_fields(&c.module, &b.fields).map_err(Problem::mismatch)?;
         let found = self.found(c, id).await?;
-        // The kind asked for, if any. The request's field comes with the SDK's next pin.
-        let kind: Option<&str> = None;
-        if let Some(kind) = kind {
+        if let Some(kind) = b.kind.map(kind_word) {
             let held = found.identified_by.as_deref() == Some(&c.module)
                 || self.holder(&found.item.library).await?.as_deref() == Some(&c.module);
             let running = self.running.read().unwrap_or_else(PoisonError::into_inner).get(&c.module).cloned();

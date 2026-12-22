@@ -12,7 +12,7 @@ use crate::{App, Caller};
 
 fn state(s: BoxState) -> ModuleBox {
     let (starts, any) = (s.starts(), s.any);
-    let part = |p: wms_modules::Part| ModuleBoxPart {
+    let part = |p: wms_modules::BoxPart| ModuleBoxPart {
         name: p.name.into(),
         there: p.there,
         without: p.could.into(),

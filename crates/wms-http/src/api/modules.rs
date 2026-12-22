@@ -323,6 +323,7 @@ impl App {
             let who = modules::Watcher::Session { account: v.account.id, session: v.session };
             let modules = self.running_modules()?;
             modules.transcode_for(&stream, who).map_err(said)?;
+            modules.stream_allowed(&stream, v.session, &acting(v)).map_err(said)?;
             // Asked for every file, so a limit set while they watch holds from the next one.
             if modules.channel_of(&stream).is_some_and(|c| !v.limits.allows_channels(c == modules::ChannelKind::Tuner))
             {
@@ -419,6 +420,13 @@ pub fn person(account: &Account, limits: &Limits) -> modules::Person {
     if !limits.can(Feature::Games) {
         kinds_off.push(modules::PersonKindsOff::Game);
     }
+    let mut channels_off = Vec::new();
+    if !limits.allows_channels(false) {
+        channels_off.push(modules::PersonChannelsOff::Library);
+    }
+    if !limits.allows_channels(true) {
+        channels_off.push(modules::PersonChannelsOff::Tuner);
+    }
     modules::Person {
         id: account.id.to_string(),
         name: account.shown_name().to_owned(),
@@ -429,12 +437,7 @@ pub fn person(account: &Account, limits: &Limits) -> modules::Person {
         limited: limits.is_limited(),
         max_age: limits.ages.map(|a| i64::from(a.age)),
         kinds_off,
-        // Which kinds of channel are off isn't worked out for a module yet, so it is told both are for anyone limited.
-        channels_off: if limits.is_limited() {
-            vec![modules::PersonChannelsOff::Library, modules::PersonChannelsOff::Tuner]
-        } else {
-            Vec::new()
-        },
+        channels_off,
     }
 }
 

@@ -108,7 +108,12 @@ pub(crate) fn declaration() -> ws::ModuleUi {
             .iter()
             .map(|p| PropSpec {
                 name: (*p).into(),
-                kind: if matches!(*p, "filterable" | "desc") { "bool" } else { "string" }.into(),
+                kind: match *p {
+                    "filterable" | "desc" => "bool",
+                    "limit" => "int",
+                    _ => "string",
+                }
+                .into(),
                 label: (*p).into(),
                 ..PropSpec::default()
             })

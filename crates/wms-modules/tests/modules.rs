@@ -29,7 +29,7 @@ use witty_api::{
         SlateNext, StorePut, StreamSource, TranscodeLimits, TranscodeOutput, TranscodeOutputFormat, TranscodeRequest,
         TranscodeRequestProfile,
     },
-    module::{Event, JobRun, Person},
+    module::{Event, JobRun, Person, PersonKindsOff},
 };
 use wms_modules::{
     Actor, Answer, CheckResult, Error, Folders, Found, Identified, Identify, ItemChange, JobRunWhy, Library, Modules,
@@ -499,12 +499,18 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
     m.stop().await;
 }
 
+/// The film that is only for people without limits.
+const GROWN: &str = "film-2";
+
 /// The library of the transcode tests: a disc a module holds, and a film nobody does.
 struct Shelf(BTreeMap<String, Found>);
 
 impl Library for Shelf {
-    fn item<'a>(&'a self, id: &'a str, _: Option<&'a Person>) -> Answer<'a, Option<Found>> {
-        Box::pin(async move { Ok(self.0.get(id).cloned()) })
+    fn item<'a>(&'a self, id: &'a str, person: Option<&'a Person>) -> Answer<'a, Option<Found>> {
+        let kept = person.is_some_and(|p| p.kinds_off.contains(&PersonKindsOff::Video));
+        // One for grown-ups, which nobody with limits may have.
+        let kept = kept || (id == GROWN && person.is_some_and(|p| p.limited));
+        Box::pin(async move { Ok(self.0.get(id).filter(|_| !kept).cloned()) })
     }
 }
 
@@ -837,6 +843,42 @@ async fn a_stream_plays_only_for_the_session_it_was_made_for() {
     m.stop().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stream_ends_when_its_item_is_kept_from_whoever_watches() {
+    let Some(tools) = tools().await else {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (m, _, _, media) = discs(dir.path(), None).await;
+    let house = std::sync::Arc::new(House::default());
+    m.set_server(house.clone()).unwrap();
+    picture(&tools, &media.join("film.mkv"), 6, &[]);
+    let sessions = wms_play::hls::Sessions::new(wms_play::hls::Config::new(tools.ffmpeg.clone(), dir.path().join("t")));
+    m.set_transcoding(Transcoding { tools: tools.clone(), sessions }).unwrap();
+    let film = |still| TranscodeRequest { item: Some("film-1".into()), still, ..Default::default() };
+    let person = |id: &str| Person { id: id.into(), name: id.into(), ..Default::default() };
+    let sams = m.host_client_in("tv", person("2"), 8).unwrap();
+    let id = sams.transcode(&film(None)).await.unwrap().session.unwrap();
+    let still = sams.transcode(&film(Some(true))).await.unwrap().url;
+    let still = still.rsplit('/').nth(1).unwrap().to_owned();
+    let adas = m.host_client_in("tv", person("1"), 7).unwrap().transcode(&film(None)).await.unwrap().session.unwrap();
+    let sam = Watcher::Session { account: 2, session: 8 };
+
+    // Something else of Sam's changed: it goes on.
+    m.person_changed(2);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(m.transcode_for(&id, sam).is_ok() && m.transcode_for(&still, sam).is_ok());
+    house.kinds_off.lock().unwrap().push(PersonKindsOff::Video);
+    m.person_changed(2);
+    until("both to end", || async {
+        (m.transcode_for(&id, sam).is_err() && m.transcode_for(&still, sam).is_err()).then_some(())
+    })
+    .await;
+    assert!(m.transcode_for(&adas, Watcher::Session { account: 1, session: 7 }).is_ok(), "Ada's goes on");
+    m.stop().await;
+}
+
 /// FFmpeg run with these arguments, writing `file`.
 fn make(tools: &wms_media::Tools, args: &str, file: &Path) {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -867,7 +909,9 @@ async fn live_in(dir: &Path, tools: &wms_media::Tools, house: std::sync::Arc<Hou
     let routes = json!({"openapi": "3.1.0", "info": {"title": "T", "version": "1"}, "paths": {"/tune/{channel}": {"get": {
         "operationId": "tune", "x-witty-auth": "host", "responses": {"200": {"description": "The stream."}},
         "parameters": [{"name": "channel", "in": "path", "required": true, "schema": {"type": "string"}}]}}}});
-    let provides = json!({"provides": [{"name": "example.tuner", "version": "1.0.0", "contract": "tuner.json"}]});
+    // It counts as games, so that a test can turn all of it off for someone.
+    let provides = json!({"categories": ["games"],
+        "provides": [{"name": "example.tuner", "version": "1.0.0", "contract": "tuner.json"}]});
     let tuner = manifest("tuner", &[("features.provide", false), ("data", false)], provides);
     m.install_trusted(&package(dir, &tuner, &[("tuner.json", contract), ("api.json", routes)]), &Actor::default())
         .await
@@ -893,7 +937,7 @@ async fn live_in(dir: &Path, tools: &wms_media::Tools, house: std::sync::Arc<Hou
     make(tools, BROADCAST, &dir.join("data/module-data/tuner/7.ts"));
     let film = dir.join("media/film.mkv");
     picture(tools, &film, 6, &[]);
-    let shelf = [found("film-1", None, &film, "film.mkv")];
+    let shelf = [found("film-1", None, &film, "film.mkv"), found(GROWN, None, &film, "film.mkv")];
     m.set_library(std::sync::Arc::new(Shelf(shelf.into_iter().map(|f| (f.item.id.clone(), f)).collect()))).unwrap();
     let mut cfg = wms_play::hls::Config::new(tools.ffmpeg.clone(), dir.join("transcode"));
     cfg.max_transcodes = 2;
@@ -1098,6 +1142,28 @@ async fn a_modules_read_is_released_when_its_stream_stops() {
     m.stop().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_warm_stream_starts_at_once() {
+    let Some(tools) = tools().await else {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (m, tv) = live(dir.path(), &tools).await;
+    let film = |more: TranscodeRequest| TranscodeRequest { item: Some("film-1".into()), ..more };
+    let warm = tv.transcode(&film(TranscodeRequest { warm: Some(true), ..Default::default() })).await.unwrap();
+    let id = warm.session.unwrap();
+    // Nothing is asked of the stream: the segment is there all the same.
+    fn made(under: &Path) -> bool {
+        let Ok(entries) = std::fs::read_dir(under) else { return false };
+        entries.flatten().any(|e| e.file_name() == "seg0.m4s" || made(&e.path()))
+    }
+    assert!(m.transcode_spec(&id).is_some());
+    let root = dir.path().to_owned();
+    until("the first segment, unasked", || async { made(&root).then_some(()) }).await;
+    m.stop().await;
+}
+
 /// The playlist of a live stream, once it holds `text`.
 async fn listed(m: &Modules, id: &str, who: Watcher, text: &str) -> String {
     until(text, || async {
@@ -1172,8 +1238,10 @@ async fn a_channel_plays_slates_and_films_by_the_clock() {
     m.stop().await;
 }
 
+/// A channel nobody's request started, which several people came to watch: each entry is held to everyone's limits when it
+/// comes on, and so is whoever comes later.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_tuners_channel_is_shared_changed_and_ended() {
+async fn a_channel_goes_on_without_whoever_may_not_see_what_comes() {
     let Some(tools) = tools().await else {
         eprintln!("skipped: no FFmpeg here");
         return;
@@ -1182,23 +1250,107 @@ async fn a_tuners_channel_is_shared_changed_and_ended() {
     let (m, tv) = live(dir.path(), &tools).await;
     let person = |id: &str, name: &str| Person { id: id.into(), name: name.into(), ..Default::default() };
     let ada = m.host_client_in("tv", person("1", "Ada"), 7).unwrap();
-    let ben = m.host_client_in("tv", person("2", "Ben"), 8).unwrap();
-    let (ada_here, ben_here) =
+    let sam = m.host_client_in("tv", person("2", "Sam"), 8).unwrap();
+    let (ada_here, sam_here) =
         (Watcher::Session { account: 1, session: 7 }, Watcher::Session { account: 2, session: 8 });
+    let slate = |seconds| PlayoutEntry {
+        slate: Some(Slate { text: Some("Soon".into()), ..Default::default() }),
+        seconds: Some(seconds),
+        ..Default::default()
+    };
+    let film = |item: &str| entry(item, None, Some(0.0), Some(5.0)).playout.remove(0);
+    let channel = |list| TranscodeRequest {
+        playout: list,
+        live: Some(LiveWindow { window: 600.0, ..Default::default() }),
+        ..Default::default()
+    };
+    let limits = TranscodeLimits { max_height: Some(144), max_kbps: None };
+
+    // Long enough before the film that both are there when it is asked for.
+    let id = tv.transcode(&channel(vec![slate(30.0), film(GROWN), slate(30.0)])).await.unwrap().session.unwrap();
+    ada.change_transcode(&id, &limits).await.unwrap();
+    sam.change_transcode(&id, &limits).await.unwrap();
+    listed(&m, &id, sam_here, ".m4s").await;
+    until("Sam to be left out", || async { m.transcode_for(&id, sam_here).is_err().then_some(()) }).await;
+    assert_eq!(m.transcode_file(&id, "index.m3u8", sam_here).await.unwrap_err().status, 404);
+    assert!(m.transcode_for(&id, ada_here).is_ok(), "it goes on for whoever may see it");
+    assert_eq!(code(sam.change_transcode(&id, &limits).await), "WM2003", "nor may they come back while it is there");
+    tv.end_transcode(&id).await.unwrap();
+
+    // One that Sam's own request started has nobody left then: it ends, and the module hears it.
+    let id = sam.transcode(&channel(vec![slate(20.0), film(GROWN)])).await.unwrap().session.unwrap();
+    m.transcode_for(&id, sam_here).unwrap();
+    assert_eq!(why(&tv, &id).await, "stopped");
+    assert!(m.transcode_for(&id, sam_here).is_err());
+    m.stop().await;
+}
+
+/// The route a stream is read from may be turned off for someone: nothing starts then, and what plays ends.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_route_that_is_off_for_someone_plays_nothing_for_them() {
+    let Some(tools) = tools().await else {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let house = std::sync::Arc::new(House::default());
+    let (m, tv) = live_in(dir.path(), &tools, house.clone()).await;
+    let person = Person { id: "1".into(), name: "Ada".into(), ..Default::default() };
+    let ada = m.host_client_in("tv", person, 7).unwrap();
+    let ada_here = Watcher::Session { account: 1, session: 7 };
+    let id = ada.transcode(&tuned("/tune/7")).await.unwrap().session.unwrap();
+    m.transcode_for(&id, ada_here).unwrap();
+    *house.no_games.lock().unwrap() = true;
+    m.person_changed(1);
+    until("it to end", || async { m.transcode_for(&id, ada_here).is_err().then_some(()) }).await;
+    assert_eq!(code(ada.transcode(&tuned("/tune/7")).await), "WM2012");
+    *house.no_games.lock().unwrap() = false;
+    // So does a tuner's channel once those are off for them.
+    let id = ada.transcode(&tuned("/tune/7")).await.unwrap().session.unwrap();
+    m.transcode_for(&id, ada_here).unwrap();
+    *house.no_tuner.lock().unwrap() = true;
+    m.person_changed(1);
+    until("the tuner's stream to end", || async { m.transcode_for(&id, ada_here).is_err().then_some(()) }).await;
+    assert_eq!(code(ada.transcode(&tuned("/tune/7")).await), "WM4013");
+    *house.no_tuner.lock().unwrap() = false;
+    *house.no_games.lock().unwrap() = true;
+    // One that runs for nobody isn't theirs to join either.
+    let id = tv.transcode(&tuned("/tune/7")).await.unwrap().session.unwrap();
+    let limits = TranscodeLimits { max_height: Some(144), max_kbps: None };
+    assert_eq!(code(ada.change_transcode(&id, &limits).await), "WM2003");
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tuners_channel_is_handed_on_changed_and_ended() {
+    let Some(tools) = tools().await else {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (m, tv) = live(dir.path(), &tools).await;
+    let person = |id: &str, name: &str| Person { id: id.into(), name: name.into(), ..Default::default() };
+    let ada = m.host_client_in("tv", person("1", "Ada"), 7).unwrap();
+    // A tuner's channels are off for account 2, so the other one who watches is Ada too, on another device.
+    let ben = m.host_client_in("tv", person("2", "Ben"), 9).unwrap();
+    let there = m.host_client_in("tv", person("1", "Ada"), 8).unwrap();
+    let (ada_here, ada_there) =
+        (Watcher::Session { account: 1, session: 7 }, Watcher::Session { account: 1, session: 8 });
 
     let id = ada.transcode(&tuned("/tune/7")).await.unwrap().session.unwrap();
     listed(&m, &id, ada_here, ".m4s").await;
-    assert_eq!(m.transcode_file(&id, "index.m3u8", ben_here).await.unwrap_err().status, 404, "Ben didn't tune in yet");
+    assert_eq!(m.transcode_file(&id, "index.m3u8", ada_there).await.unwrap_err().status, 404, "not tuned in there yet");
     let limits = TranscodeLimits { max_height: Some(144), max_kbps: None };
-    ben.change_transcode(&id, &limits).await.unwrap();
-    listed(&m, &id, ben_here, ".m4s").await;
+    assert_eq!(code(ben.change_transcode(&id, &limits).await), "WM4013", "as when Ben asks for it");
+    there.change_transcode(&id, &limits).await.unwrap();
+    listed(&m, &id, ada_there, ".m4s").await;
     m.session_ended(7).await;
-    assert_eq!(m.transcode_file(&id, "index.m3u8", ada_here).await.unwrap_err().status, 404, "Ada signed out");
-    listed(&m, &id, ben_here, ".m4s").await;
+    assert_eq!(m.transcode_file(&id, "index.m3u8", ada_here).await.unwrap_err().status, 404, "signed out here");
+    listed(&m, &id, ada_there, ".m4s").await;
     tv.end_transcode(&id).await.unwrap();
     assert_eq!(why(&tv, &id).await, "stopped");
-    assert_eq!(code(ben.change_transcode(&id, &limits).await), "WM4001");
-    assert_eq!(code(ben.change_transcode(&id, &TranscodeLimits::default()).await), "WM3002");
+    assert_eq!(code(there.change_transcode(&id, &limits).await), "WM4001");
+    assert_eq!(code(there.change_transcode(&id, &TranscodeLimits::default()).await), "WM3002");
 
     let shut = tv.transcode(&tuned("/tune/9")).await.unwrap().session.unwrap();
     assert_eq!(why(&tv, &shut).await, "encrypted");

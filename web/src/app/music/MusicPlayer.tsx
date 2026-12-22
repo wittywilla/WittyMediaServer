@@ -5,22 +5,23 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
-import { IconClose, IconDevices, IconDown, IconExpand, IconFull, IconMenu, IconMute, IconNext, IconPause, IconPlay, IconPrev, IconVolume } from '../../icons'
+import { IconClose, IconDown, IconExpand, IconFull, IconMenu, IconMute, IconNext, IconPause, IconPlay, IconPrev, IconStack, IconVolume } from '../../icons'
 import { Button, IconButton } from '../../ui/Button'
 import { isBackKey } from '../../ui/spatial'
 import { useTvMode } from '../../tvmode/mode'
 import { Menu, type MenuEntry } from '../../ui/Menu'
 import { toast } from '../../ui/Toast'
-import { PartyButton } from '../together/PartyButton'
-import { getItem, getLyrics, getMusicLinks, getPicturePath, prepareKaraoke, type Lyrics, type MusicLinks, startStation } from '../api/client.generated'
-import { BASE, type Http } from '../api/http'
+import { allowed } from '../together/party'
+import { useMedia } from '../../ui/useMedia'
+import { getItem, getLyrics, getMusicLinks, getSyncplay, prepareKaraoke, type Lyrics, type MusicLinks, startStation } from '../api/client.generated'
+import type { Http } from '../api/http'
 import { clock, playPath } from '../player/media'
 import type { PlayerView } from '../player/PlayerHost'
 import { CanvasManager } from '../canvas/CanvasStudio'
 import { CanvasVideo } from '../canvas/CanvasVideo'
 import { useCanvas } from '../canvas/useCanvas'
 import { useMe } from '../session'
-import { useRemote, useSteered } from '../remote/RemoteProvider'
+import { openWatchParty, useRemote, useSteered } from '../remote/RemoteProvider'
 import { stateOf, steer } from '../remote/steer'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
@@ -31,6 +32,7 @@ import { FixLyrics } from './FixLyrics'
 import { mayTie, placeIn } from './linkModel'
 import { TieDialog } from './TieDialog'
 import { useIdle } from './idle'
+import { Cover, coverUrl } from './cover'
 import { useMusicPrefs } from './look'
 import { LookPanel } from './LookPanel'
 import { ReadPanel } from './ReadPanel'
@@ -112,6 +114,17 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const navigate = useNavigate()
 
   const tv = useTvMode()
+  const narrow = useMedia('(max-width: 600px)')
+  const touch = useMedia('(hover: none) and (pointer: coarse)')
+  const keyHint = (k: string) => (touch ? undefined : k)
+  // Listening parties, where this profile may use them; not known is no.
+  const [party, setParty] = useState(false)
+  useEffect(() => {
+    if (view.docked) return
+    let on = true
+    getSyncplay(http).then((i) => { const can = allowed(i); if (on) setParty(can.start || can.join) }, () => {})
+    return () => { on = false }
+  }, [http, view.docked])
   const like = useLike(http, song ? itemId : null)
   const [prefs, change] = useMusicPrefs(http)
   const look = { ...prefs.look, ...(itemId ? prefs.songLooks[itemId] : undefined) }
@@ -125,7 +138,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     else change({ look: { ...prefs.look, backdrop } })
   }
   useVisualizerWithPlayer(http, canVisual && !view.docked, () => { if (!visual) setVisual(true) })
-  const picture = entry?.picture ? BASE + getPicturePath(entry.picture, { w: 720 }) : ''
+  const picture = entry?.picture ? coverUrl(entry.picture, { w: 720 }) : ''
   const colour = useArtColour(view.docked ? '' : picture)
   const wantsCanvas = !view.docked && (panel === 'karaoke' ? prefs.karBehind === 'canvas' : look.backdrop === 'canvas' || (visualizing && prefs.vizArt === 'canvas'))
   const canvas = useCanvas(http, wantsCanvas ? itemId : null)
@@ -201,7 +214,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     if (!navigator.mediaSession || typeof MediaMetadata === 'undefined' || !entry) return
     navigator.mediaSession.metadata = new MediaMetadata({
       title: entry.title, artist: entry.subtitle ?? '',
-      artwork: entry.picture ? [256, 512].map((w) => ({ src: BASE + getPicturePath(entry.picture!, { w }), sizes: w + 'x' + w })) : [],
+      artwork: entry.picture ? [256, 512].map((w) => ({ src: coverUrl(entry.picture!, { w }), sizes: w + 'x' + w })) : [],
     })
   }, [entry])
   useEffect(() => { if (navigator.mediaSession) navigator.mediaSession.playbackState = time.paused ? 'paused' : 'playing' }, [time.paused])
@@ -277,9 +290,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   }
 
   const title = entry?.title ?? (q && !q.items.length ? t('Nothing is queued.') : t('Now playing'))
-  const art = (w: number) => entry?.picture
-    ? <img className="mu-art" src={BASE + getPicturePath(entry.picture, { w })} alt="" />
-    : <span className="mu-art mu-noart" aria-hidden="true">♪</span>
+  const art = (w: number) => <Cover className="mu-art" src={entry?.picture ? coverUrl(entry.picture, { w }) : undefined} />
   const cover = (inPlace?: boolean) => <ArtView src={picture} look={look} playing={!time.paused} title={title} graph={engine.graph.current}
     canvas={inPlace && moving ? canvasHere('mu-art') : undefined} />
   const listening = (el: 'first' | 'second') => {
@@ -312,9 +323,9 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   ]
   const asleep = engine.sleep.kind === 'time' ? String(engine.sleep.minutes) : engine.sleep.kind
   const barMore: MenuEntry[] = [
-    ...(hasWords ? [{ key: 'lyrics', label: t('Lyrics'), hint: 'L', onSelect: () => show('lyrics') }] : []),
-    ...(song && karaoke.state ? [{ key: 'karaoke', label: t('Karaoke'), hint: 'K', onSelect: () => { view.expand(); startKaraoke() } }] : []),
-    ...(canVisual ? [{ key: 'visualizer', label: t('Visualizer'), hint: 'V', onSelect: () => { setVisual(true); view.expand() } }] : []),
+    ...(hasWords ? [{ key: 'lyrics', label: t('Lyrics'), hint: keyHint('L'), onSelect: () => show('lyrics') }] : []),
+    ...(song && karaoke.state ? [{ key: 'karaoke', label: t('Karaoke'), hint: keyHint('K'), onSelect: () => { view.expand(); startKaraoke() } }] : []),
+    ...(canVisual ? [{ key: 'visualizer', label: t('Visualizer'), hint: keyHint('V'), onSelect: () => { setVisual(true); view.expand() } }] : []),
     ...(entry && song ? [{ key: 'playlist', label: t('Add to a playlist'), onSelect: () => setDialog('playlist') }] : []),
   ]
   const fullMore: MenuEntry[] = [
@@ -323,6 +334,12 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     ...(!song ? [{ kind: 'heading' as const, key: 'speed', label: t('Speed') },
       ...speeds.map((x) => ({ key: 'speed-' + x, label: x === 1 ? t('Normal') : x + '×', checked: engine.speed === x, onSelect: () => engine.setSpeed(x) }))] : []),
     { kind: 'separator', key: 'a' },
+    ...(entry && song ? [{ key: 'playlist', label: t('Add to a playlist'), onSelect: () => over('playlist') }] : []),
+    ...(party && entry ? [{ key: 'party', label: t('Listening party'), onSelect: () => openWatchParty(entry.itemId, engine.media.current?.currentTime ?? 0) }] : []),
+    ...(entry && remote.allowed ? [{ key: 'devices', label: t('Play on another device'),
+      onSelect: () => remote.open({ item: entry.itemId, title: entry.title, kind: 'audio', stop: view.close, now: () => ({ positionSec: engine.media.current?.currentTime ?? 0 }) }) }] : []),
+    // A phone's top row has no room for the volume, and its own buttons set it.
+    ...(narrow ? [{ key: 'mute', label: engine.muted ? t('Unmute') : t('Mute'), onSelect: engine.toggleMute }] : []),
     { key: 'sound', label: t('Sound settings'), onSelect: () => show('sound') },
     { key: 'look', label: t('Look'), onSelect: () => show('look') },
     ...(song ? [
@@ -397,24 +414,15 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
         </div>
       ) : (
         <>
-          {(look.backdrop === 'blur' || look.backdrop === 'cover') && picture && <img className="mu-behind" src={look.backdrop === 'blur' ? BASE + getPicturePath(entry!.picture!, { w: 24 }) : picture} alt="" />}
+          {(look.backdrop === 'blur' || look.backdrop === 'cover') && picture && <img key={picture} className="mu-behind" src={look.backdrop === 'blur' ? coverUrl(entry!.picture!, { w: 24 }) : picture} alt="" onError={(e) => { e.currentTarget.hidden = true }} />}
           {look.backdrop === 'canvas' && !inArt && panel !== 'karaoke' && canvasHere('mu-behind')}
           {visualizing && <div className="mu-behind-viz"><VisualizerSlot http={http} engine={engine} person={me.id} off={() => setVisual(false)} /></div>}
           <header className="mu-top mu-fades">
             <IconButton label={t('Back')} hideTip onClick={view.dock}><IconDown /></IconButton>
             <p>{t('Now playing')}</p>
-            {sound}
-            {entry && song && <Button size="sm" variant="ghost" onClick={() => over('playlist')}>{t('Add to a playlist')}</Button>}
-            <label className="mu-pick mu-wide"><span>{t('Sleep timer')}</span>
-              <select className="input" value={asleep} onChange={(e) => engine.setSleep(e.target.value)}>
-                {asleep === 'chapter' && !sleeps.some(([v]) => v === 'chapter') && <option value="chapter">{t('End of this chapter')}</option>}
-                {sleeps.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-              </select></label>
-            <Button size="sm" variant="ghost" aria-expanded={panel === 'queue'} onClick={() => show('queue')}>{t('Queue')}</Button>
+            {!narrow && sound}
+            <IconButton label={t('Queue')} hideTip aria-expanded={panel === 'queue'} onClick={() => show('queue')}><IconStack /></IconButton>
             {liked}
-            {entry && <PartyButton item={entry.itemId} at={() => engine.media.current?.currentTime ?? 0} />}
-            {entry && remote.allowed && <IconButton label={t('Play on another device')} hideTip
-              onClick={() => remote.open({ item: entry.itemId, title: entry.title, kind: 'audio', stop: view.close, now: () => ({ positionSec: engine.media.current?.currentTime ?? 0 }) })}><IconDevices /></IconButton>}
             {document.fullscreenEnabled && <IconButton label={t('Fill the screen')} hideTip onClick={fill}><IconFull /></IconButton>}
             <Menu label={t('More')} items={fullMore} trigger={(p) => <IconButton {...p} label={t('More')} hideTip><IconMenu /></IconButton>} />
           </header>

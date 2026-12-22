@@ -18,7 +18,7 @@ use std::{
 use bytes::Bytes;
 use futures_util::Stream;
 use http_body_util::BodyExt;
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 use url::Url;
 use wms_hlsgate::{
     Body, GateOptions, HlsGate, NetClient, Reach, SCRAMBLED_REASON, Upstream, UpstreamRequest, looks_like_hls,
@@ -248,21 +248,25 @@ pub(crate) async fn gated(
     address: &str,
     home: bool,
     dash: bool,
-) -> Result<(Option<HlsGate>, Vec<String>, watch::Sender<Option<End>>), End> {
+) -> Result<(Option<HlsGate>, Vec<String>, watch::Sender<Option<End>>, Arc<Notify>), End> {
     let refused = watch::Sender::new(None);
+    // Told when the picture's codec changes.
+    let switched = Arc::new(Notify::new());
     if dash {
         let input = ["-protocol_whitelist", "http,https,tcp,tls,crypto", "-f", "dash", "-i", address];
-        return Ok((None, input.map(String::from).to_vec(), refused));
+        return Ok((None, input.map(String::from).to_vec(), refused, switched));
     }
     let tell = refused.clone();
     let options = GateOptions::new(home, move |why| {
         let encrypted = why == SCRAMBLED_REASON || why.contains("encrypted") || why.contains("DRM");
         tell.send_replace(Some(if encrypted { End::Encrypted } else { End::Refused }));
     });
+    let changed = switched.clone();
+    let options = options.changed(move || changed.notify_one());
     let input = ["-protocol_whitelist", "http,tcp", "-allowed_extensions", "ALL", "-i", address].map(String::from);
     let gate = HlsGate::start(address, &input, options).await.map_err(|_| End::Unreachable)?;
     let input = gate.args(&input);
-    Ok((Some(gate), input, refused))
+    Ok((Some(gate), input, refused, switched))
 }
 
 #[cfg(test)]

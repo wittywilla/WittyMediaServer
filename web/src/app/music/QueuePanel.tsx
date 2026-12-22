@@ -7,12 +7,13 @@ import { IconClose, IconDown, IconGrip, IconUp } from '../../icons'
 import { IconButton } from '../../ui/Button'
 import { toast } from '../../ui/Toast'
 import {
-  getPicturePath, listQueues, moveInQueue, removeFromQueue, startQueue, type QueueEntry, type QueueSummary,
+  listQueues, moveInQueue, removeFromQueue, startQueue, type QueueEntry, type QueueSummary,
 } from '../api/client.generated'
-import { BASE, type Http } from '../api/http'
+import type { Http } from '../api/http'
 import { clock } from '../player/media'
 import { Spinner } from '../ui/parts'
 import { why } from '../words'
+import { Cover, coverUrl } from './cover'
 import { afterCurrent, movedTo } from './model'
 import type { Engine } from './useEngine'
 
@@ -79,7 +80,7 @@ export function QueuePanel({ http, engine, close }: { http: Http; engine: Engine
               onDrop={(ev) => { ev.preventDefault(); const one = q.items.find((x) => x.entryId === dragged); setDragged(''); if (one) void move(one, () => i) }}>
               <span className="mu-grip" aria-hidden="true"><IconGrip /></span>
               <button type="button" className="mu-entry" onClick={() => void engine.jump(e)} aria-label={t('Play {title}', { title: e.title })}>
-                {e.picture ? <img src={BASE + getPicturePath(e.picture, { w: 96 })} alt="" loading="lazy" /> : <span className="mu-noart" aria-hidden="true">♪</span>}
+                <Cover src={e.picture ? coverUrl(e.picture, { w: 96 }) : undefined} lazy />
                 <span className="mu-words"><bdi className="mu-title">{e.title}</bdi>{e.subtitle && <bdi className="mu-sub">{e.subtitle}</bdi>}</span>
                 <span className="mu-len">{e.runtimeMs ? clock(e.runtimeMs / 1000) : ''}</span>
               </button>

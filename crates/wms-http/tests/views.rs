@@ -356,11 +356,49 @@ async fn settings_are_the_servers_or_a_persons_and_secrets_stay() {
     assert_eq!(said(1), ("secret-set", Some("key"), Some("owner")));
 }
 
+/// Opens a socket of the module's as a view does.
+async fn open_socket(
+    server: &Server,
+    who: &Client<Wire>,
+) -> tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>> {
+    let url = sign(who, ViewSignKind::Socket, Some("/rooms/4/live")).await.unwrap();
+    tokio_tungstenite::connect_async(format!("ws://{}{url}", server.address)).await.unwrap().0
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_open_view_hears_that_limits_changed_and_opens_again() {
+    use futures_util::StreamExt;
+    let (server, owner, ada) = start().await;
+    let accounts = owner.list_accounts().await.unwrap().accounts;
+    let id = accounts.iter().find(|a| a.name == "ada").unwrap().id.clone();
+    let mark = ada.list_views().await.unwrap().mark;
+    assert_eq!(ada.list_views().await.unwrap().mark, mark, "nothing changed");
+    let mut socket = open_socket(&server, &ada).await;
+
+    // A module hears of an age, so its sockets end. The list has another mark: the app opens the view again by it.
+    let ages = Some(AgeLimit { age: 13, unrated: false });
+    owner.set_limits(&id, &Limits { ages, ..Limits::default() }).await.unwrap();
+    let closed = async { while let Some(Ok(_)) = socket.next().await {} };
+    tokio::time::timeout(std::time::Duration::from_secs(10), closed).await.expect("the socket stayed open");
+    let list = ada.list_views().await.unwrap();
+    assert_ne!(list.mark, mark);
+    assert_eq!(list.modules[0].views[0].name, "player", "the view is there still");
+    let url = sign(&ada, ViewSignKind::Files, None).await.unwrap();
+    assert_eq!(get(&server, &url).await.0, StatusCode::OK);
+    drop(open_socket(&server, &ada).await);
+    // Another's list says nothing of it.
+    let others = owner.list_views().await.unwrap().mark;
+    owner.set_limits(&id, &Limits::default()).await.unwrap();
+    assert_eq!(owner.list_views().await.unwrap().mark, others);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_child_has_no_view_of_a_disc_module_and_no_grown_ups_address_opens_for_them() {
     let (server, owner, ada) = start().await;
     let file = server.data.join("echo.wmod");
-    pack(&file, &module("echo", json!({"version": "1.0.1", "categories": ["discs"]})));
+    let extends = json!({"menus": [{"id": "open", "label": "Echo", "menu": "add", "run": {"view": "player"}}]});
+    let more = json!({"version": "1.0.1", "categories": ["discs"], "extends": extends});
+    pack(&file, &module("echo", more));
     server.modules.install_trusted(&file, &wms_modules::Actor::default()).await.unwrap();
     let tot =
         NewAccount { name: "tot".into(), password: Some(PASSWORD.into_secret()), role: Role::Kids, picture: None };
@@ -370,6 +408,9 @@ async fn a_child_has_no_view_of_a_disc_module_and_no_grown_ups_address_opens_for
 
     assert!(tot.list_views().await.unwrap().modules.is_empty());
     assert_eq!(ada.list_views().await.unwrap().modules.len(), 1);
+    // Nor an entry in a menu that opens one.
+    assert!(tot.list_module_menus().await.unwrap().menus.is_empty());
+    assert_eq!(ada.list_module_menus().await.unwrap().menus.len(), 1);
     assert_eq!(code(sign(&tot, ViewSignKind::Files, None).await), "not_found");
     assert_eq!(code(sign(&tot, ViewSignKind::Media, Some("/clips/1")).await), "not_found");
 

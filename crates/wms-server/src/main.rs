@@ -191,8 +191,14 @@ async fn start(
     let diag = commands::diag::start(&config, &db, kept).await;
     let diagnoser = commands::diag::diagnoser(&config, &db);
     // Without them the server still runs: Settings says why modules aren't.
+    let noted = db.clone();
+    let knows = wms_modules::Knows::new(move |switches| {
+        let db = noted.clone();
+        async move { wms_core::know_module_switches(&db, switches).await.map_err(|e| e.to_string()) }
+    });
     let setup = |launcher| wms_modules::Setup {
         launcher,
+        knows: Some(knows),
         only_official: config.only_official_modules,
         local_store: config
             .local_module_store

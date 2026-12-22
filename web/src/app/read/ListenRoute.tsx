@@ -6,16 +6,19 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { useParams } from 'react-router-dom'
 import { t } from '../../i18n'
-import { Button } from '../../ui/Button'
+import { IconBack15, IconForward30, IconPause, IconPlay } from '../../icons'
+import { IconButton } from '../../ui/Button'
 import { Field, Select } from '../../ui/Field'
 import { getAppChoices, getItem, listItems, startPlayback, stopPlayback, type Item, type PlaybackChapter } from '../api/client.generated'
 import type { Http } from '../api/http'
 import { chooseSpeed, listening, onListening, setBook, setSleep, speedNow } from '../audio/book'
 import { playerMedia } from '../audio/handle'
 import { useChanges } from '../events'
+import { Cover, coverUrl } from '../music/cover'
 import { useReload } from '../forms'
 import { thisDevice } from '../player/device'
 import { clock } from '../player/media'
+import { TimedBookmarks, type Place } from '../player/TimedBookmarks'
 import { mediaSpec } from '../player/mediaSpec'
 import { usePlayerHost } from '../player/PlayerHost'
 import { useSession } from '../session'
@@ -25,7 +28,7 @@ import './read.css'
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 
-type Book = { title: string; tracks: Item[]; chapters: PlaybackChapter[] }
+type Book = { id: string; title: string; author?: string; picture?: string; tracks: Item[]; chapters: PlaybackChapter[] }
 
 async function loadBook(http: Http, id: string): Promise<Book> {
   let item = await getItem(http, id)
@@ -51,8 +54,17 @@ async function loadBook(http: Http, id: string): Promise<Book> {
       if (p.id) await stopPlayback(http, p.id)
     } catch { /* no chapters to show; playing says what is wrong */ }
   }
-  return { title: item.title, tracks, chapters }
+  const author = item.parentId ? (await getItem(http, item.parentId).catch(() => null))?.title : undefined
+  return { id: item.id, title: item.title, author, picture: item.pictures?.poster, tracks, chapters }
 }
+
+// The two jumps the app's icons have none of, drawn as its 15 back and 30 forward are.
+const Jump = ({ back, n }: { back: boolean; n: number }) => (
+  <svg viewBox="0 0 24 24" width={24} height={24} fill="currentColor" aria-hidden="true">
+    <path transform={back ? undefined : 'matrix(-1 0 0 1 24 0)'} d="M12 4V1L7 5l5 4V6a7.5 7.5 0 11-7.5 7.5h-2A9.5 9.5 0 1012 4z" />
+    <text x="12" y="16.6" textAnchor="middle" fontSize="7.4" fontWeight="700" fontFamily="inherit">{n}</text>
+  </svg>
+)
 
 export function ListenRoute() {
   const { item = '' } = useParams()
@@ -118,23 +130,35 @@ function Listen({ id }: { id: string }) {
   const here = now ? now.at * 1000 : resumeAt
   const chapter = inside.findIndex((c) => here >= c.startMs && here < c.endMs)
   const skip = (by: number) => { const m = playerMedia(); if (m) m.currentTime = Math.max(0, Math.min(m.duration || Infinity, m.currentTime + by)) }
+  // Where a new bookmark goes: what is playing, else where to carry on. Named by its chapter's file, with its number.
+  const marked = () => {
+    const file = track ?? resume
+    const at = track ? playerMedia()?.currentTime ?? now?.at ?? 0 : resumeAt / 1000
+    return { item: file.id, seconds: Math.floor(at), ...(book.tracks.length > 1 ? { track: book.tracks.indexOf(file) } : {}) }
+  }
+  const goTo = (p: Place) => { const file = book.tracks[p.track ?? 0] ?? book.tracks[0]; start(file.id, p.seconds * 1000) }
   const toggle = () => { const m = playerMedia(); if (!track || !m) return start(resume.id, resumeAt || 0); if (m.paused) void m.play().catch(() => {}); else m.pause() }
 
   return (
     <>
-      <PageHead title={book.title} />
-      <Section title={t('Player')}>
+      <PageHead title={book.title} desc={book.author && <bdi>{book.author}</bdi>} />
+      {/* While this page plays the book it is the player: the one in the corner steps aside (read.css). */}
+      <div className={track ? 'rd-listen rd-listen-live' : 'rd-listen'}>
+      <Section>
+        <Cover className="rd-cover" src={book.picture ? coverUrl(book.picture, { w: 480 }) : undefined} />
         <p role="status" className="rd-now">
           {track ? <>{inside[chapter]?.title ?? track.title} · {clock(now?.at ?? 0)} / {clock(now?.duration ?? 0)}</>
             : resumeAt ? t('Stopped at {time} in {chapter}', { time: clock(resumeAt / 1000), chapter: resume.title }) : resume.title}
         </p>
         {sleep.until && <p className="muted" role="status">{t('Playback stops at {time}', { time: new Date(sleep.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) })}</p>}
-        <div className="rd-controls">
-          {track && <Button onClick={() => skip(-30)}>{t('Back {n} seconds', { n: 30 })}</Button>}
-          {track && <Button onClick={() => skip(-15)}>{t('Back {n} seconds', { n: 15 })}</Button>}
-          <Button variant="primary" size="big" onClick={toggle}>{!track ? (resumeAt ? t('Resume') : t('Play')) : now?.paused ? t('Play') : t('Pause')}</Button>
-          {track && <Button onClick={() => skip(15)}>{t('Forward {n} seconds', { n: 15 })}</Button>}
-          {track && <Button onClick={() => skip(30)}>{t('Forward {n} seconds', { n: 30 })}</Button>}
+        <div className="rd-controls rd-transport">
+          {track && <IconButton label={t('Back {n} seconds', { n: 30 })} onClick={() => skip(-30)}><Jump back n={30} /></IconButton>}
+          {track && <IconButton label={t('Back {n} seconds', { n: 15 })} onClick={() => skip(-15)}><IconBack15 /></IconButton>}
+          <IconButton label={!track ? (resumeAt ? t('Resume') : t('Play')) : now?.paused ? t('Play') : t('Pause')} variant="primary" round className="rd-play" onClick={toggle}>
+            {!track || now?.paused ? <IconPlay /> : <IconPause />}
+          </IconButton>
+          {track && <IconButton label={t('Forward {n} seconds', { n: 15 })} onClick={() => skip(15)}><Jump back={false} n={15} /></IconButton>}
+          {track && <IconButton label={t('Forward {n} seconds', { n: 30 })} onClick={() => skip(30)}><IconForward30 /></IconButton>}
         </div>
         <div className="rd-controls">
           <Field label={t('Speed')}>
@@ -147,6 +171,9 @@ function Listen({ id }: { id: string }) {
           </Field>
         </div>
       </Section>
+      <Section title={t('Bookmarks')}>
+        <TimedBookmarks key={book.id} item={book.id} here={marked} go={goTo} chapter={book.tracks.length > 1 ? (n) => book.tracks[n]?.title ?? t('Chapter {n}', { n: n + 1 }) : undefined} />
+      </Section>
       <Section title={t('Chapters')}>
         <ol className="rd-chapters">
           {inside.length
@@ -157,6 +184,7 @@ function Listen({ id }: { id: string }) {
                 <span>{x.title}</span><span className="muted">{x.progress?.watched ? t('Finished') : x.runtimeMs ? clock(x.runtimeMs / 1000) : ''}</span></button></li>)}
         </ol>
       </Section>
+      </div>
     </>
   )
 }

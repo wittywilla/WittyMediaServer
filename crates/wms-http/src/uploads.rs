@@ -414,6 +414,7 @@ impl App {
             return Err(Problem::new(StatusCode::FORBIDDEN, "not_offered", "That page didn't offer this upload")
                 .detail("Ask for the page again: the upload has to be on the page this device was last sent."));
         };
+        self.may_command(viewer, &offered.op).await?;
         if !offered.takes(&upload.kind) {
             return Err(Problem::new(
                 StatusCode::UNSUPPORTED_MEDIA_TYPE,

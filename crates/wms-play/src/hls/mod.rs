@@ -13,6 +13,7 @@ pub mod disc;
 mod encoder;
 mod error;
 pub mod filters;
+mod limit;
 mod names;
 pub mod pace;
 pub mod playlist;
@@ -28,11 +29,12 @@ pub use encoder::{
     stream_threads, why_processor,
 };
 pub use error::{HlsError, Meaning};
+pub use limit::{Load, places};
 pub use names::{clean_root, is_session_dir, session_dir_name, valid_id};
 pub use pace::Pace;
 pub use playlist::{LadderEntry, rewrite_growing};
 pub use session::{
-    Config, DEFAULT_MAX_TRANSCODES, MAX_GROWING, MAX_SESSIONS, News, Session, Sessions, StillAllowed, Timings,
+    Config, DEFAULT_MAX_TRANSCODES, MAX_GROWING, MAX_SESSIONS, News, Session, Sessions, Slot, StillAllowed, Timings,
     max_transcodes, readrate_burst_supported,
 };
 pub use spec::{AudioCodec, AudioSpec, Burn, HdrRange, Hole, Input, InputKind, Quality, Rendition, Spec, Variant};

@@ -7,7 +7,7 @@
 //! signed out.
 
 use crate::{
-    Inner, Modules,
+    Inner, Modules, guard,
     host::Call,
     server_calls::{Server, account},
 };
@@ -67,6 +67,8 @@ pub(crate) struct Kept {
     process: String,
     /// The app session of the person's request it was started in.
     session: Option<i64>,
+    /// The part of a module it was started through.
+    part: Option<crate::Part>,
     /// Rings when what the person may do changed.
     bell: Arc<Notify>,
     task: AbortHandle,
@@ -96,6 +98,10 @@ fn reason(p: &Problem) -> &'static str {
     }
 }
 
+fn kind_off() -> Problem {
+    Problem::new(403, "WM4013", "This is turned off for them", "the person's limits don't let them play this")
+}
+
 impl Inner {
     fn plays(&self) -> MutexGuard<'_, Plays> {
         self.plays.lock().unwrap_or_else(PoisonError::into_inner)
@@ -108,6 +114,10 @@ impl Inner {
         if b.title.trim().is_empty() || b.title.chars().count() > 200 {
             return Err(Problem::mismatch("title is 1 to 200 characters"));
         }
+        // What it says it plays doesn't matter: a module about games is one to play games with.
+        if self.module_of(c).is_ok_and(|m| guard::kept_out(&m.manifest, &person)) {
+            return Err(kind_off());
+        }
         if let Some(item) = &b.item {
             let library = self.library.get().ok_or_else(|| Problem::not_answered("startSession with an item"))?;
             if library.item(item, Some(&person)).await?.is_none() {
@@ -116,6 +126,7 @@ impl Inner {
         }
         let server = self.server().await?;
         let play = server.play(account, b.kind).await?;
+        let part = crate::host::token_now().and_then(|t| self.token_for(&t)).and_then(|(_, part)| part);
         let id = format!("play-{}", &witty_hostkit::secret()[..16]);
         let now = NowPlaying {
             session: id.clone(),
@@ -138,7 +149,8 @@ impl Inner {
         let bell = Arc::new(Notify::new());
         // It takes the list to end a play, so it can't get ahead of its own entry.
         let task = tokio::spawn(follow(Arc::downgrade(&self), server, id.clone(), account, b.kind, play, bell.clone()));
-        let kept = Kept { now, process: c.process.clone(), session: c.session, bell, task: task.abort_handle() };
+        let (process, session) = (c.process.clone(), c.session);
+        let kept = Kept { now, process, session, part, bell, task: task.abort_handle() };
         plays.insert(id.clone(), kept);
         Ok(PlaySession { session: id })
     }
@@ -202,6 +214,19 @@ impl Inner {
         over.iter().for_each(|id| self.stop_play(id, "signed-out"));
     }
 
+    /// Whether the person of a play may go on with what they play: the item, and the part of the module they started it
+    /// through. Whether they may play at all is [`Server::play`]'s to say.
+    async fn plays_on(&self, id: &str) -> Result<(), Problem> {
+        let asked = self.plays().get(id).map(|p| (p.now.clone(), p.part.clone()));
+        let Some((now, part)) = asked else { return Ok(()) };
+        let person = self.server().await?.person(now.person).await?;
+        let m = self.running.read().unwrap_or_else(PoisonError::into_inner).get(&now.module).cloned();
+        let may = m.is_some_and(|m| !guard::kept_out(&m.manifest, &person))
+            && part.is_none_or(|part| self.part_allowed(&part, &person))
+            && self.item_allowed(now.item.as_deref(), &person).await;
+        if may { Ok(()) } else { Err(kind_off()) }
+    }
+
     fn paused(&self, id: &str) -> bool {
         self.plays().get(id).is_none_or(|p| p.now.paused)
     }
@@ -234,7 +259,15 @@ async fn follow(
         }
         // What they may do changed, or their time seems to be up: ask again. The old one is let go only then, so that
         // nobody hears that playing stopped in between.
-        match server.play(person, kind).await {
+        let may = match inner.upgrade() {
+            Some(i) => i.plays_on(&id).await,
+            None => return,
+        };
+        let next = match may {
+            Ok(()) => server.play(person, kind).await,
+            Err(p) => Err(p),
+        };
+        match next {
             Ok(next) => play = next,
             Err(p) => {
                 if let Some(i) = inner.upgrade() {
@@ -247,8 +280,12 @@ async fn follow(
 }
 
 impl Modules {
-    /// What a person may do changed: what modules play for them goes on only if they still may.
+    /// What a person may do changed: what modules play and stream for them, and the sockets open for them, go on only if
+    /// they still may.
     pub fn person_changed(&self, person: i64) {
+        self.0.people.send_replace(());
+        let inner = Arc::clone(&self.0);
+        tokio::spawn(async move { inner.end_refused(person).await });
         self.0.plays().values().filter(|p| p.now.person == person).for_each(|p| p.bell.notify_one());
     }
 

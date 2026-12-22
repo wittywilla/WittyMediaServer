@@ -13,7 +13,7 @@ import { LinkButton } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { CollectionTools } from '../browse/CollectionTools'
 import { videoKind, videoPath } from '../browse/model.ts'
-import { mayManage } from '../edit/rules.ts'
+import { mayMakeCollection, mayManage } from '../edit/rules.ts'
 import { Customise } from './Customise'
 import { withAddLibrary, EmptyHome, Greeting, saysTitle, ShufflePlace, Welcome } from './Home'
 import { AppLibraries } from './libraries'
@@ -31,7 +31,7 @@ import { firstOf } from '../../sdui/model'
 import { UpdateScreen } from '../../sdui/render/UpdateScreen'
 import { plan, withQuery } from '../../sdui/routes'
 import { ControlErrors, ControlSets } from '../../sdui/render/forms'
-import { addToQueue, startQueue, getItem, runCommand } from '../api/client.generated'
+import { addToQueue, startQueue, getAppChoices, getItem, getMyLimits, runCommand } from '../api/client.generated'
 import { mediaKind } from '../remote/rules'
 import { useRemote } from '../remote/RemoteProvider'
 import { Failed } from '../api/http'
@@ -50,13 +50,19 @@ import { VersionError, type Older } from '../../sdui/version'
 import { openBook, playFor } from '../views/catalog'
 import Dialogs, { type Opened } from './Dialogs'
 import { Manage } from './ManageMenu'
-import { aboutPage, type ManageKey } from './manage'
+import { aboutPage, manageEntries, type About, type ManageKey, type Sharing } from './manage'
 import { ModuleActions } from '../settings/ModuleActions'
+import { actionsFor } from '../settings/actionModel.ts'
+import { readModuleActions } from '../settings/moduleMenus'
+import { useModuleRun } from '../settings/moduleRun'
+import { offerTitleActions, titleBar, type OwnAction } from '../../sdui/render/detailActions'
+import { useChanges } from '../events'
+import { useReload } from '../forms'
 import { nativeScreen, ownAddress } from './natives'
 import { missingWords } from './words'
 import { streamPath } from '../player/media'
 import { LoadFailed, Spinner } from '../ui/parts'
-import { IconInfo, IconSearch } from '../../icons'
+import { IconBrush, IconEdit, IconHistory, IconImage, IconInfo, IconLink, IconPlug, IconPlus, IconRefresh, IconSearch, IconStack, IconWand } from '../../icons'
 import { useTvMode } from '../../tvmode/mode'
 import { useTitle } from '../ui/a11y'
 import { why } from '../words'
@@ -154,8 +160,8 @@ export default function ScreenPage({ page, params, place }: { page: string; para
     fetchPage(page, device, params, { signal: stop.signal }).then((d) => { setDoc(d); setProblem(null) }, (e) => {
       if (stop.signal.aborted) return
       const found = problemOf(e)
-      // What is gone (a title taken out of its library) isn't left standing.
-      if (found.status === 404) setDoc(null)
+      // What is gone (a title taken out of its library), or turned off for this person, isn't left standing.
+      if (found.status === 404 || found.status === 403) setDoc(null)
       setProblem(found)
     })
     return () => stop.abort()
@@ -415,7 +421,9 @@ export default function ScreenPage({ page, params, place }: { page: string; para
   // A page in a layer is a follow-up form, with nothing of its own to manage.
   const about = place ? null : aboutPage(doc.page, header, libraries)
   const name = about?.page === 'library' ? libraries.find((l) => String(l.id) === about.id)?.name ?? '' : ''
-  const manage = about && <><Manage key={about.page + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />
+  // A film's, a show's, an episode's: all of it is in the header's one "…" menu (TitleManage below), with no button here.
+  const inMenu = about?.page === 'title' && titleBar(about.kind)
+  const manage = about && !inMenu && <><Manage key={about.page + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />
     <ModuleActions key={'mod' + about.page + about.id} about={{ on: about.page === 'title' ? 'item' : 'library', id: about.id, mediaKind: about.page === 'title' ? about.kind : undefined, libraryKind: about.page === 'library' ? about.kind : undefined }} /></>
   // A library's actions stand on its title's row.
   const shelved = about?.page === 'library' && SHELVED.includes(about.kind)
@@ -443,6 +451,7 @@ export default function ScreenPage({ page, params, place }: { page: string; para
         {failure.fix && <p className="muted">{failure.fix}</p>}
       </div>}
       {about?.page !== 'library' && (manageAt ? createPortal(manage, manageAt) : manage)}
+      {about && inMenu && <TitleManage key={about.kind + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />}
       {home && !firstOf(doc.root, 'Hero') && !saysTitle(doc.root) && <Greeting />}
       <ControlSets.Provider value={sets}>
         {about && shelved
@@ -468,6 +477,48 @@ export default function ScreenPage({ page, params, place }: { page: string; para
       </div>}
     </ControlErrors.Provider>
   )
+}
+
+// What Manage holds on a title's page, as entries of the header's "…" menu; the words are ManageMenu.tsx's.
+const MANAGE: Partial<Record<ManageKey, { label: () => string; icon: ReactNode }>> = {
+  save: { label: () => t('Save to collection or playlist'), icon: <IconPlus /> },
+  share: { label: () => t('Share'), icon: <IconLink /> },
+  extras: { label: () => t('Extras and versions'), icon: <IconStack /> },
+  edit: { label: () => t('Edit details'), icon: <IconEdit /> },
+  match: { label: () => t('Choose the match'), icon: <IconSearch /> },
+  refresh: { label: () => t('Check for new details'), icon: <IconRefresh /> },
+  artwork: { label: () => t('Artwork'), icon: <IconImage /> },
+  canvas: { label: () => t('Canvas'), icon: <IconBrush /> },
+  markers: { label: () => t('Skip times'), icon: <IconHistory /> },
+  intros: { label: () => t('Find intros and credits'), icon: <IconWand /> },
+}
+
+/** A film's, a show's or an episode's Manage and module actions, offered to its header's "…" menu
+ *  (sdui/render/detailActions.ts) in Manage's own order, the modules' last. It draws only a module's own dialog. */
+function TitleManage({ about, open }: { about: About; open: (what: ManageKey) => void }) {
+  const { http } = useSession()
+  const me = useMe()
+  // As ManageMenu: only who may make a link is asked about it. Not known is may not.
+  const sharing = useReload(async (): Promise<Sharing> => {
+    if (!mayMakeCollection(me)) return {}
+    const [choices, limits] = await Promise.all([getAppChoices(http), getMyLimits(http)])
+    return { linksOn: choices.shareLinks, limits }
+  })
+  const keys = manageEntries(about, me, sharing.value ?? {}).flat()
+  const all = useReload(() => readModuleActions(http))
+  useChanges(['module'], all.reload)
+  const { run, dialog } = useModuleRun(t('A module'))
+  const modules = actionsFor(all.value ?? [], { on: 'item', id: about.id, mediaKind: about.kind }, me.role)
+  const now = useRef({ open, run, modules })
+  now.current = { open, run, modules }
+  const which = keys.join(' ') + '\n' + modules.map((a) => a.module + '.' + a.id + ' ' + a.label).join('\n')
+  useEffect(() => {
+    const list: OwnAction[] = keys.flatMap((key) => { const e = MANAGE[key]; return e ? [{ key: 'manage-' + key, label: e.label(), icon: e.icon, dialog: true, onSelect: () => now.current.open(key) }] : [] })
+    now.current.modules.forEach((a, n) => list.push({ key: 'module-' + a.module + '.' + a.id, label: a.label, icon: <IconPlug />, onSelect: () => { const at = now.current.modules[n]; if (at) void now.current.run(at, { item: about.id }) } }))
+    offerTitleActions('manage', list)
+    return () => offerTitleActions('manage', [])
+  }, [which, about.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  return <>{dialog}</>
 }
 
 /** Kinds that hold titles: the server queues or shuffles all of one from its id. */

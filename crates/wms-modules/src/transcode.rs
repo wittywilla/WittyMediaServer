@@ -14,11 +14,11 @@
 //! A session is the module's: only it may end it, and it ends when the module stops.
 
 use crate::route_media::{self, Feed, OwnRoute, Span};
-use crate::{Answer, Inner, Running, host::Call, server_calls::account};
+use crate::{Answer, Inner, Running, guard, guard::Want, host::Call, server_calls::account};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     path::{Path, PathBuf},
     process::Stdio,
     sync::{Arc, Mutex, PoisonError},
@@ -36,7 +36,7 @@ use witty_api::{
 };
 use wms_guard::Range;
 use wms_play::hls::{
-    Input, Session, Sessions, Spec,
+    Input, Load, Session, Sessions, Spec,
     disc::{Stretch, write_list},
 };
 
@@ -60,6 +60,9 @@ pub const WORK: &str = "work.json";
 
 /// The name of a still picture.
 pub const STILL: &str = "still.jpg";
+
+/// How long before it is due the next entry of a playout is asked for, at most.
+const EARLY: Duration = Duration::from_secs(120);
 
 /// How long a still is kept, and how many of a module's at once.
 const STILL_KEPT: Duration = Duration::from_secs(10 * 60);
@@ -165,10 +168,52 @@ pub(crate) struct Owned {
     pub(crate) channel: Option<ChannelKind>,
     /// What it is called, for the list of what is being watched.
     pub(crate) title: Title,
+    /// What is in it now, for the limits of everyone who watches.
+    pub(crate) shown: Shown,
 }
 
 /// A stream's name, which goes on changing while a playout does.
 pub(crate) type Title = Arc<Mutex<String>>;
+
+/// What is in a stream now, which goes on changing too.
+pub(crate) type Shown = Arc<Mutex<InStream>>;
+
+/// The items of the library and the parts of modules a stream is made of: whoever watches has to be allowed each.
+#[derive(Debug, Default)]
+pub(crate) struct InStream {
+    /// The stream's id, once it has one.
+    pub(crate) id: String,
+    /// Each item, and when the last of it leaves the stream, once something else came after it.
+    items: Vec<(String, Option<Instant>)>,
+    /// The routes it reads.
+    pub(crate) parts: Vec<crate::Part>,
+    /// How long what was played can still be watched.
+    pub(crate) window: Duration,
+}
+
+impl InStream {
+    pub(crate) fn of(item: Option<&str>) -> InStream {
+        InStream { items: item.map(|i| (i.to_owned(), None)).into_iter().collect(), ..InStream::default() }
+    }
+
+    /// Something else comes on: an item, or nothing of the library's.
+    pub(crate) fn next(&mut self, item: Option<&str>) {
+        let now = Instant::now();
+        self.items.retain(|(_, until)| until.is_none_or(|u| u > now));
+        // It is said a little before it is due, and what is on now goes on until then.
+        let leaves = now + self.window + EARLY;
+        for (_, until) in &mut self.items {
+            until.get_or_insert(leaves);
+        }
+        self.items.extend(item.map(|i| (i.to_owned(), None)));
+    }
+
+    /// The items that can be watched in it now.
+    pub(crate) fn items(&self) -> Vec<String> {
+        let now = Instant::now();
+        self.items.iter().filter(|(_, until)| until.is_none_or(|u| u > now)).map(|(i, _)| i.clone()).collect()
+    }
+}
 
 /// A channel, as the limits of an account tell them apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -228,6 +273,8 @@ pub(crate) struct Source {
     pub(crate) deinterlace: bool,
     /// What hands a module's own bytes to FFmpeg.
     pub(crate) feed: Option<Feed>,
+    /// The route those bytes come from.
+    pub(crate) part: Option<crate::Part>,
 }
 
 /// The largest picture kept, in bytes, and the most pictures a module's data folder may hold before no more are made.
@@ -298,6 +345,17 @@ pub(crate) fn mismatch(why: impl Into<String>) -> Problem {
 
 pub(crate) fn none(what: &str) -> Problem {
     Problem::new(404, "WM4001", "It isn't there", what.to_owned())
+}
+
+/// The computer converts as much as it may.
+pub(crate) fn busy() -> Problem {
+    Problem::new(
+        503,
+        "WM3005",
+        "Too much at once",
+        "this server converts as many streams as it can. Try again when another has finished; the server's owner can \
+         raise the limit (max-transcodes)",
+    )
 }
 
 pub(crate) fn later(what: &str) -> Problem {
@@ -676,6 +734,7 @@ impl Inner {
             lists: Some(dir),
             deinterlace: media.deinterlace == Some(true),
             feed: None,
+            part: None,
         })
     }
 
@@ -735,8 +794,13 @@ impl Inner {
         self.found(c, item).await?;
         let running = self.running.read().unwrap_or_else(PoisonError::into_inner).get(&c.module).cloned();
         let running = running.ok_or_else(|| none("the module"))?;
+        let person = self.person_now(c).await?.ok_or_else(|| mismatch("media.route plays an item for a person"))?;
         let bare = path.split('?').next().unwrap_or_default();
         let op = running.routes.as_ref().and_then(|r| r.find("GET", bare)).ok_or_else(|| none("the route"))?;
+        let part = running.guards.keep(Want::Operation(&op.id));
+        if !self.part_allowed(&part, &person) {
+            return Err(guard::refused(Want::Operation(&op.id)));
+        }
         let process = match witty_hostkit::routes::process(op) {
             "" => running.manifest.main().unwrap_or("main"),
             p => p,
@@ -754,7 +818,8 @@ impl Inner {
             running,
             process,
             path: path.to_owned(),
-            person: c.person.clone(),
+            part: part.clone(),
+            person: account(&person.id)?,
             session: c.session,
         };
         let source = route_media::Source::open(Box::new(ask), &spans, transport).await?;
@@ -785,6 +850,7 @@ impl Inner {
             lists: Some(dir),
             deinterlace: media.deinterlace == Some(true),
             feed: Some(feed),
+            part: Some(part),
         })
     }
 
@@ -815,7 +881,15 @@ impl Inner {
         if length.is_nan() || length <= 0.0 || (total > 0.0 && start >= total) {
             return Err(Problem::new(422, "WM3002", "Nothing is left to play", "start is at or past the end"));
         }
-        Ok(Source { input: Input::file(checked), start, length, lists: None, deinterlace: false, feed: None })
+        Ok(Source {
+            input: Input::file(checked),
+            start,
+            length,
+            lists: None,
+            deinterlace: false,
+            feed: None,
+            part: None,
+        })
     }
 
     /// The input of an item's file: `which` is its index or path, the first when null.
@@ -946,7 +1020,7 @@ impl Inner {
             }
         };
         if still {
-            return self.still(c, source, b.max_height, file, b.copy_video == Some(true)).await;
+            return self.still(c, source, b.item.as_deref(), b.max_height, file, b.copy_video == Some(true)).await;
         }
         self.begin(c, source, &b).await
     }
@@ -956,11 +1030,18 @@ impl Inner {
         &self,
         c: &Call,
         s: Source,
+        item: Option<&str>,
         max_height: Option<i64>,
         to: Option<PathBuf>,
         copy: bool,
     ) -> Result<TranscodeStream, Problem> {
         let t = self.transcoding()?;
+        let Some(_slot) = t.sessions.slot(Load { light: true, ..Load::default() }) else {
+            if let Some(lists) = &s.lists {
+                let _ = std::fs::remove_dir_all(lists);
+            }
+            return Err(busy());
+        };
         let id = session_id();
         let dir = t.sessions.config().root.join(format!("{id}-still"));
         let png = to.as_ref().is_some_and(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")));
@@ -1019,6 +1100,7 @@ impl Inner {
             kind: Kind::Still { made: Instant::now() },
             channel: None,
             title: Title::default(),
+            shown: Arc::new(Mutex::new(InStream::of(item))),
         };
         let mut all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
         forget_stills(&mut all, &c.module);
@@ -1148,25 +1230,33 @@ impl Inner {
         }
         t.sessions.cap_for_machine(&mut spec);
         let passed = spec.copy_video;
-        // Whether the first segment is made at once, before anyone asks. The request's field comes with the SDK's
-        // next pin.
-        let warm = false;
-        let started = t.sessions.ensure(spec).await;
-        if let Ok(session) = &started
-            && warm
-        {
-            let session = session.clone();
-            tokio::spawn(async move { session.warm().await });
-        }
-        if let Err(e) = started {
+        // Whether the first segment is made at once, before anyone asks. It counts among the sessions, and one nobody
+        // asks for ends as any idle one does.
+        let warm = b.warm == Some(true);
+        let session = match t.sessions.ensure(spec).await {
+            Ok(session) => session,
+            Err(e) => {
+                if let Some(d) = &s.lists {
+                    let _ = std::fs::remove_dir_all(d);
+                }
+                return Err(failed("the transcode couldn't start", e));
+            }
+        };
+        // Its place is taken now: two asked for at once can't both be promised the last one.
+        if !t.sessions.hold(&session) {
+            t.sessions.stop(&id).await;
             if let Some(d) = &s.lists {
                 let _ = std::fs::remove_dir_all(d);
             }
-            return Err(failed("the transcode couldn't start", e));
+            return Err(busy());
+        }
+        if warm {
+            tokio::spawn(async move { session.warm().await });
         }
         let bound = Self::bound(c)?;
         let item = b.item.as_deref().or_else(|| b.playout.first().and_then(|e| e.item.as_deref()));
         let title = Arc::new(Mutex::new(self.title_of(c, item).await));
+        let shown = InStream { id: id.clone(), parts: s.part.into_iter().collect(), ..InStream::of(item) };
         let broke = s.feed.as_ref().map(|f| f.source.watch());
         let owned = Owned {
             module: c.module.clone(),
@@ -1176,6 +1266,7 @@ impl Inner {
             kind: Kind::Film,
             channel: None,
             title,
+            shown: Arc::new(Mutex::new(shown)),
         };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         tracing::info!(module = c.module, session = id, "a module's transcode started");
@@ -1303,6 +1394,154 @@ impl Inner {
         };
         for (id, owned) in gone {
             self.end(&id, owned).await;
+        }
+    }
+
+    /// Ends a person's streams they may not have any more, once what they may do changed: those of an item their limits
+    /// keep from them, and those asked for through a part of a module that is off now. When it can't be told who they
+    /// are now, all of them.
+    pub(crate) async fn end_refused(&self, account: i64) {
+        let theirs = |b: &Bound| match b {
+            Bound::Person { account: a, session } if *a == account => *session,
+            _ => None,
+        };
+        let watched: Vec<(String, i64)> = {
+            let all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
+            all.iter().flat_map(|(id, o)| o.bound.iter().filter_map(theirs).map(|s| (id.clone(), s))).collect()
+        };
+        if watched.is_empty() {
+            return;
+        }
+        let person = match self.server().await {
+            Ok(server) => server.person(account).await.ok(),
+            Err(_) => None,
+        };
+        for (id, session) in watched {
+            let asked = {
+                let all = self.streams.lock().unwrap_or_else(PoisonError::into_inner);
+                all.get(&id).and_then(|s| s.get(&session)).cloned()
+            };
+            let shown = {
+                let all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
+                all.get(&id).map(|o| (o.shown.clone(), o.channel))
+            };
+            let may = match (&person, shown) {
+                (None, _) => false,
+                (Some(_), None) => continue,
+                (Some(p), Some((shown, channel))) => {
+                    let (part, items) = asked.map(|a| (a.part, a.items)).unwrap_or_default();
+                    let mut may = part.is_none_or(|part| self.part_allowed(&part, p));
+                    for item in &items {
+                        may = may && self.item_allowed(Some(item), p).await;
+                    }
+                    may && self.channel_allowed(account, channel).await && self.shown_allowed(&shown, p).await
+                }
+            };
+            if !may && let Some(owned) = self.keep_from(&id, |b| theirs(b) == Some(session)) {
+                let module = owned.module.clone();
+                self.end(&id, owned).await;
+                self.tell_ended(&module, &id, wms_live::End::Stopped);
+            }
+        }
+    }
+
+    /// Whether someone may still watch the kind of channel a stream is. Off when it can't be told.
+    async fn channel_allowed(&self, account: i64, channel: Option<ChannelKind>) -> bool {
+        let Some(channel) = channel else { return true };
+        match self.server().await {
+            Ok(server) => server.channel_allowed(account, channel).await.unwrap_or(false),
+            Err(_) => false,
+        }
+    }
+
+    /// Asked once a stream is served to whoever a call is for: whether they still may have it. What they may do can have
+    /// changed after it was looked at and before this, when there was nothing of theirs to end yet.
+    pub(crate) async fn judged(&self, c: &Call, id: &str) -> Result<(), Problem> {
+        let Some(person) = c.person.as_ref().filter(|_| self.server.get().is_some()) else { return Ok(()) };
+        let account = account(&person.id)?;
+        self.end_refused(account).await;
+        if self.watching(id).contains(&account) {
+            return Ok(());
+        }
+        Err(Problem::new(403, "WM4013", "This is turned off for them", "what this person may have has just changed"))
+    }
+
+    /// Whether someone may see everything that is in a stream now.
+    pub(crate) async fn shown_allowed(&self, shown: &Shown, person: &Person) -> bool {
+        let (items, parts) = {
+            let s = shown.lock().unwrap_or_else(PoisonError::into_inner);
+            (s.items(), s.parts.clone())
+        };
+        if !parts.iter().all(|p| self.part_allowed(p, person)) {
+            return false;
+        }
+        for item in &items {
+            if !self.item_allowed(Some(item), person).await {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Serves a stream no longer to those `who` names. Gives it back when that leaves it nobody: it is to be ended.
+    fn keep_from(&self, id: &str, who: impl Fn(&Bound) -> bool) -> Option<Owned> {
+        let mut all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
+        let o = all.get_mut(id)?;
+        let before = o.bound.len();
+        o.bound.retain(|b| !who(b));
+        if o.bound.is_empty() && before > 0 { all.remove(id) } else { None }
+    }
+
+    /// An item comes on in a stream that is being watched: whoever may not see it, or can't be asked about, gets no more
+    /// of the stream. It ends when nobody is left.
+    pub(crate) async fn show_only_to_those_allowed(self: &Arc<Self>, id: &str, item: &str) {
+        for account in self.watching(id) {
+            if self.may_have(account, item).await {
+                continue;
+            }
+            tracing::info!(session = id, account, "a stream goes on without someone who may not see what comes");
+            let theirs = |b: &Bound| matches!(b, Bound::Person { account: a, .. } if *a == account);
+            if let Some(owned) = self.keep_from(id, theirs) {
+                // Not waited for: it is the stream itself that asks what comes next.
+                let (inner, id) = (self.clone(), id.to_owned());
+                tokio::spawn(async move {
+                    let module = owned.module.clone();
+                    inner.end(&id, owned).await;
+                    inner.tell_ended(&module, &id, wms_live::End::Stopped);
+                });
+                return;
+            }
+        }
+    }
+
+    /// Everyone a stream is served to, by their accounts.
+    pub(crate) fn watching(&self, id: &str) -> BTreeSet<i64> {
+        let all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
+        let of = |b: &Bound| match b {
+            Bound::Person { account, .. } => Some(*account),
+            Bound::Module => None,
+        };
+        all.get(id).map(|o| o.bound.iter().filter_map(of).collect()).unwrap_or_default()
+    }
+
+    /// Whether an account may see an item, by its limits as they are now. What can't be told is no.
+    pub(crate) async fn may_have(&self, account: i64, item: &str) -> bool {
+        let person = match self.server().await {
+            Ok(server) => server.person(account).await.ok(),
+            Err(_) => None,
+        };
+        match person {
+            Some(p) => self.item_allowed(Some(item), &p).await,
+            None => false,
+        }
+    }
+
+    /// Whether a person's limits let them have an item. No item is allowed; what can't be told isn't.
+    pub(crate) async fn item_allowed(&self, item: Option<&str>, person: &Person) -> bool {
+        let Some(item) = item else { return true };
+        match self.library.get() {
+            Some(library) => matches!(library.item(item, Some(person)).await, Ok(Some(_))),
+            None => false,
         }
     }
 

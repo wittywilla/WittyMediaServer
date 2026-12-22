@@ -50,7 +50,7 @@ export function DeviceList({ handed, onDone }: { handed?: Handed; onDone?: () =>
   const { http } = useSession()
   const { device, allowed, target, setTarget, queueItems } = useRemote()
   const navigate = useNavigate()
-  const { devices, failed, serverNow } = useDevices()
+  const { devices, failed, refused: hidden, serverNow } = useDevices(allowed)
   const [open, setOpen] = useState('')
   const [busy, setBusy] = useState('')
   // What was last refused stays on screen, for a screen reader and for anyone who missed the toast.
@@ -102,6 +102,7 @@ export function DeviceList({ handed, onDone }: { handed?: Handed; onDone?: () =>
   return (
     <div className="ro">
       {!allowed ? <p>{t('This profile can’t play on other devices here.')}</p>
+        : hidden ? null
         : !others ? (failed ? <LoadFailed what={t('Devices')} why={why(failed)} /> : <Spinner />)
           : !others.length ? <p>{t('No other devices right now. Open this server on another device, and it shows here.')}</p>
             : (

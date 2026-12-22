@@ -10,10 +10,8 @@ mod support;
 
 use std::{fs, time::Duration};
 
-use bytes::Bytes;
-use http::StatusCode;
 use support::{IntoSecret, PASSWORD, Server, Wire};
-use witty_client_api::{BASE_PATH, Client, Error, types::*};
+use witty_client_api::{Client, Error, types::*};
 use wms_diag::doctor::Doing;
 
 fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {

@@ -23,6 +23,18 @@ export function loadViews(http: Http, again = false): Promise<ViewList> {
   return now
 }
 
+/**
+ * A module's `world` is a whole interface of its own, such as WittyPlay's games: it stands in for the page it names as its
+ * fallback, and for a library of the kind its module plays. `page` is the page asked for, `kind` a library's kind.
+ */
+export function worldFor(list: ViewList, page: string, kind = ''): string | null {
+  for (const m of list.modules) {
+    const world = m.views.find((v) => v.name === 'world' && v.display === 'page')
+    if (world && (world.fallback === page || (kind === 'games' && m.players.some((p) => p.mediaKinds.includes('game'))))) return viewPath(m.module, world.name)
+  }
+  return null
+}
+
 /** Forgets the kept list, after a module was installed, removed, turned on or off or updated (the module event). */
 export function forgetViews(http: Http): void { kept.delete(http) }
 

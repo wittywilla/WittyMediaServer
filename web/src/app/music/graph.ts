@@ -4,19 +4,26 @@
 // here runs until something wants it: an element plays straight to the speakers until then. An element routed through
 // Web Audio can't leave again, so the context has to be running before one is taken.
 //
-//   elements → deckOut → (hushed by a live karaoke set) → stemIn → [key] → preamp → bands → [limiter] → output
+//   elements → deckOut → (hushed by a live karaoke set) → stemIn → [key] → preamp → bands → [limiter] → output → loudness
+//
+// The person's volume is the last thing before the speakers, so what only listens (the light show, the cover's pulse)
+// hears a song played softly, or muted, as it is.
 import pitchWorklet from './pitch-worklet.js?url&no-inline'
 import { EQ_FREQS, isAppleMobile, type Sound } from './sound'
 
 export type Graph = {
   ctx: AudioContext
-  /** What goes to the speakers, for something that only listens. */
+  /** The finished sound before the volume, for something that only listens. */
   output: AudioNode
   /** What the player's own elements play, hushed or not. */
   deckOut: AudioNode
   /** Where karaoke's parts come in: before the key change and the equaliser, as a song does. */
   stemIn: AudioNode
   route: (el: HTMLMediaElement) => void
+  /** Whether this element plays through here: then its volume is `loudness`, not its own. */
+  has: (el: HTMLMediaElement) => boolean
+  /** The person's volume, 0 to 1; 0 when muted. */
+  loudness: (volume: number) => void
   set: (s: Sound) => void
   /** Silences the song's own sound while its parts are played in its place. */
   hush: (on: boolean) => void
@@ -49,7 +56,9 @@ export async function openGraph(): Promise<Graph | null> {
   preamp.connect(filters[0])
   const last = filters[filters.length - 1]
   last.connect(output)
-  output.connect(ctx.destination)
+  const speaker = ctx.createGain()
+  speaker.gain.value = 0
+  output.connect(speaker).connect(ctx.destination)
   let limited = false
   let pitch: AudioWorkletNode | null = null
   let loading: Promise<void> | null = null
@@ -64,6 +73,8 @@ export async function openGraph(): Promise<Graph | null> {
       if (taken.has(el)) return
       try { ctx.createMediaElementSource(el).connect(deckOut); taken.add(el) } catch { /* something else already listens through this element */ }
     },
+    has: (el) => taken.has(el),
+    loudness: (v) => { speaker.gain.setTargetAtTime(v, ctx.currentTime, 0.015) },
     set: (s) => {
       const at = ctx.currentTime
       filters.forEach((f, i) => f.gain.setTargetAtTime(s.eqOn ? s.eqGains[i] : 0, at, 0.02))

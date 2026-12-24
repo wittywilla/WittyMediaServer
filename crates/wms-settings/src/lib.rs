@@ -99,7 +99,6 @@ pub const TABLE: &[Def] = &[
     def("maxSpeed", Kind::Number(1.0, 16.0), "4"),
     def("directPlay", Kind::Flag, "1"),
     def("lowPower", Kind::Flag, "0"),
-    def("audioCodec", Kind::Choice(&["", "aac", "mp3"]), "aac"),
     def("qualityMode", Kind::Choice(&["easy", "advanced", "expert"]), "easy"),
     def("qualityProfile", Kind::Choice(&["speed", "balanced", "quality"]), "balanced"),
     def("x264Preset", Kind::Choice(PRESETS), "veryfast"),

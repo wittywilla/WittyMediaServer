@@ -1377,7 +1377,6 @@ impl App {
             // A file that can't be handed over is played as a remux: picture and sound alone.
             allow_direct: rules.allow_direct && !matches!(held, wms_media::places::Found::Withheld(_)),
             server_stream_mode: Some(rules.stream_mode),
-            mp3_sound: rules.mp3_sound,
             audio_kbps: rules.audio_kbps,
             flatten_3d: body.flatten3d.unwrap_or(false),
             keep_styling: body.keep_styling.unwrap_or(false),

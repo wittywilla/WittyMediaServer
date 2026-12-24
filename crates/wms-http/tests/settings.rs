@@ -78,7 +78,6 @@ fn samples() -> Vec<(&'static str, Value, Value)> {
         ("maxSpeed", json!(8), json!(17)),
         ("directPlay", json!(false), json!("off")),
         ("lowPower", json!(true), json!("1")),
-        ("audioCodec", json!("mp3"), json!("flac")),
         ("qualityMode", json!("expert"), json!("hard")),
         ("qualityProfile", json!("quality"), json!("fast")),
         ("x264Preset", json!("slow"), json!("placebo")),
@@ -144,7 +143,6 @@ async fn every_setting_is_served_with_its_default() {
         ("crf", json!(21)),
         ("maxSpeed", json!(4)),
         ("x264Preset", json!("veryfast")),
-        ("audioCodec", json!("aac")),
         ("uploadMaxMb", json!(4096)),
         ("uploadAccountMb", json!(102_400)),
         ("activityKeepCount", json!(500)),
@@ -325,7 +323,6 @@ async fn the_playing_settings_saved_by_name_are_the_ones_playing_goes_by() {
     for (key, value) in [
         ("directPlay", json!(false)),
         ("maxHeight", json!(720)),
-        ("audioCodec", json!("mp3")),
         ("qualityMode", json!("expert")),
         ("qualityProfile", json!("quality")),
         ("x264Preset", json!("slow")),

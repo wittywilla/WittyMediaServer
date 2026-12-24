@@ -70,16 +70,6 @@ impl Input {
     }
 }
 
-/// The sound codec of converted sound.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum AudioCodec {
-    /// AAC (the default).
-    #[default]
-    Aac,
-    /// MP3, always stereo.
-    Mp3,
-}
-
 /// What happens to the sound.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AudioSpec {
@@ -90,8 +80,6 @@ pub struct AudioSpec {
     pub index: u32,
     /// Channels wanted; 0 means keep (stereo, up to 6 otherwise).
     pub channels: u32,
-    /// The codec of converted sound.
-    pub codec: AudioCodec,
     /// Extra `-af` chain placed before the output's own.
     pub filter: Option<String>,
     /// The sound goes through unchanged (with a copied picture).
@@ -103,7 +91,7 @@ pub struct AudioSpec {
 impl AudioSpec {
     /// Converted AAC from the first input's track `index`, 5.1 kept when the source has it.
     pub fn new(index: u32) -> AudioSpec {
-        AudioSpec { input: 0, index, channels: 0, codec: AudioCodec::Aac, filter: None, copy: false, aac: false }
+        AudioSpec { input: 0, index, channels: 0, filter: None, copy: false, aac: false }
     }
 }
 
@@ -320,7 +308,7 @@ impl Spec {
         match &plan.video {
             None => s.no_video = true,
             Some(v) => {
-                s.video_index = v.track.stream_index;
+                s.video_index = v.track.ordinal;
                 s.copy_video = v.action == VideoAction::Copy;
                 if s.copy_video && v.source_codec == "hevc" {
                     s.video_tag = Some("hvc1".to_string());
@@ -341,7 +329,6 @@ impl Spec {
                 au.copy = a.action == AudioAction::Copy && s.copy_video;
                 au.aac = au.copy && a.codec.eq_ignore_ascii_case("aac");
                 au.channels = a.channels;
-                au.codec = if a.codec == "mp3" { AudioCodec::Mp3 } else { AudioCodec::Aac };
                 if let Some(k) = a.bitrate_kbps {
                     s.quality.audio_rate = Some(format!("{k}k"));
                 }

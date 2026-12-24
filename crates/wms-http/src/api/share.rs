@@ -151,7 +151,6 @@ impl App {
             limits: rules.limits,
             remote_limits: rules.remote_limits,
             file_parts: u32::try_from(files.len()).unwrap_or(1),
-            mp3_sound: rules.mp3_sound,
             audio_kbps: rules.audio_kbps,
             ..PlanRequest::default()
         };

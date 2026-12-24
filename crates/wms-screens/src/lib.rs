@@ -744,7 +744,7 @@ impl Screens {
     /// The menu, the stored one or the built-in one, rendered for this person: its JSON, its entity tag and the
     /// language its words are in.
     async fn render_menu(&self, ask: Ask, nav: Option<ws::Navigation>) -> Result<(Value, String, &'static str), Error> {
-        let nav = nav.unwrap_or_else(|| ws::Navigation::clone(&ws::catalogue::catalogue().stock_navigation));
+        let nav = modules::menu_for(nav, &ask.form_factor);
         let ui = self.ui_for(&ask.viewer).await?;
         let nav = modules::with_entries(nav, &ui, &*self.ui().await?, &ask);
         let named: Vec<String> = nav.items.iter().filter(|i| !i.page.is_empty()).map(|i| i.page.clone()).collect();
@@ -767,6 +767,7 @@ impl Screens {
                 own.iter().find(|p| p.id == id).or_else(|| ws::catalogue::stock_page(id)).or_else(|| ui.page(id))
             };
             let mut menu = ws::render_navigation(&nav, &page, &menu_libraries, ctx);
+            modules::one_of_each(&mut menu, &ui, &menu_libraries, words);
             let mut shell = ws::shell_for(look, &form_factor);
             shell.placements = placements;
             menu.shell = Some(shell);

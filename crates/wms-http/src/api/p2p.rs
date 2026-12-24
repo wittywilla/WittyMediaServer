@@ -142,9 +142,11 @@ fn device(d: p2p::DeviceView, names: &[(i64, String)], with_account: bool) -> P2
         last_seen: (id.last_seen > 0).then(|| seconds_since(id.last_seen)),
         last_path: Some(id.last_path).filter(|p| !p.is_empty()),
         connected: d.connected,
-        path: Some(d.path).filter(|p| !p.is_empty()),
+        path: Some(d.way.to_owned()),
         pending: d.pending,
-        why: Some(d.why).filter(|w| !w.is_empty()),
+        why: Some(d.why).filter(|w| !w.is_empty()).or_else(|| {
+            (d.way == "offline" && !d.pending).then(|| "Its app isn't connected from away just now.".into())
+        }),
         mine: d.mine,
     }
 }

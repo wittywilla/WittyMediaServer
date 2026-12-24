@@ -481,11 +481,16 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                 .iter()
                 .map(|d| {
                     let mut bits = vec![isolate(&d.platform)];
-                    bits.push(if d.connected {
-                        d.path.as_deref().map_or_else(|| "connected".into(), |p| format!("connected ({})", isolate(p)))
-                    } else {
-                        "not connected".into()
-                    });
+                    bits.push(
+                        match d.path.as_deref() {
+                            Some("local") => "connected on the same network",
+                            Some("direct") => "connected directly",
+                            Some("relayed") => "connected through a relay",
+                            Some("trying") => "trying to connect",
+                            _ => "offline",
+                        }
+                        .into(),
+                    );
                     if let Some(a) = &d.account {
                         bits.push(format!("signs in as {}", isolate(a)));
                     }

@@ -165,8 +165,8 @@ impl ComingPages {
             let missing = json!({"label": "Missing episodes", "to": "/page/coming%2Fmissing", "variant": "secondary"});
             buttons.push(button("missing", missing));
         }
-        s.push(side_by_side("more", buttons));
-        Some(page(id, "Coming up", "calendar", s))
+        // In the title's row, so that a long list doesn't push them out of reach.
+        Some(ws::Page { actions: buttons, ..page(id, "Coming up", "calendar", s) })
     }
 
     async fn calendar(&self, ask: &Ask, id: &str) -> Option<ws::Page> {
@@ -222,28 +222,18 @@ impl ComingPages {
             lacking.iter().map(|n| season("missing.skip", "I don't collect season {season}", *n)).collect();
         seasons.extend(of.skipped.iter().map(|n| season("missing.collect", "Collect season {season} again", *n)));
         let mut s = vec![
-            section("title", "Text", json!({"text": isolate(&of.title), "role": "heading", "format": "plain"})),
-            words("source", &source),
-            words("count", &here_of(&of)),
+            crate::notes::the_title(show),
+            words("count", &format!("{}. {source}", here_of(&of))),
             list("episodes", "", "server.missingEpisodes", json!({"item": show.to_string()}), "Nothing is missing."),
-            side_by_side(
-                "about",
-                vec![
-                    button(
-                        "show",
-                        json!({"label": "Go to the show", "to": format!("/show/{show}"), "variant": "secondary"}),
-                    ),
-                    button(
-                        "hush",
-                        json!({"label": label, "op": op, "params": {"item": show.to_string()}, "variant": "secondary"}),
-                    ),
-                ],
-            ),
         ];
         if !seasons.is_empty() {
             s.push(side_by_side("seasons", seasons));
         }
-        Some(page(id, "Missing episodes", "calendar", s))
+        let actions = vec![button(
+            "hush",
+            json!({"label": label, "op": op, "params": {"item": show.to_string()}, "variant": "secondary"}),
+        )];
+        Some(ws::Page { actions, ..page(id, "Missing episodes", "calendar", s) })
     }
 }
 
@@ -291,7 +281,7 @@ impl LibrarySources {
                             id: format!("missing-{show}-{}-{}", e.season, e.number),
                             kind: "view".into(),
                             title: numbers(e.season, e.number, &e.title),
-                            subtitle: day(e.day),
+                            trailing: day(e.day),
                             ..ws::Item::default()
                         })
                         .collect()
@@ -313,7 +303,8 @@ fn comes(c: &Coming, dated: bool) -> ws::Item {
     }
     ws::Item {
         id: format!("coming-{}-{}-{}", c.show, c.season, c.number),
-        kind: "view".into(),
+        // A show's own kind keeps its poster upright.
+        kind: "show".into(),
         title: isolate(&c.show_title),
         subtitle,
         images: poster(c.show),
@@ -332,7 +323,7 @@ fn lacks(m: &MissingOf) -> ws::Item {
     let count = here_of(m);
     ws::Item {
         id: format!("lacks-{}", m.show),
-        kind: "view".into(),
+        kind: "show".into(),
         title: isolate(&m.title),
         subtitle: if m.quiet { format!("{count} \u{b7} Not collected") } else { count },
         images: poster(m.show),

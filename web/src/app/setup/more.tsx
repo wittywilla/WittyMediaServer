@@ -10,7 +10,7 @@ import { toast } from '../../ui/Toast'
 import { changeRemote, changeSettings, getRemote, getSettings, listAccounts, listLibraries, listModules } from '../api/client.generated'
 import { useLooks } from '../appearance/data'
 import { NameSection } from '../appearance/NameSection'
-import { PolicyCard } from '../appearance/PolicyCard'
+import { PolicyCard, RequiredCard } from '../appearance/PolicyCard'
 import { useReload } from '../forms'
 import { roleName } from '../roles'
 import { useMe, useSession } from '../session'
@@ -59,7 +59,7 @@ export function PeopleStep({ head, actions, advanced }: StepProps & { advanced: 
           <Button onClick={() => setAdding(true)}>{t('Add a person')}</Button>
         </>
       )}
-      {advanced && looks.value && <PolicyCard looks={looks.value.looks.looks} themes={looks.value.themes} />}
+      {advanced && looks.value && <><RequiredCard looks={looks.value.looks.looks} themes={looks.value.themes} /><PolicyCard looks={looks.value.looks.looks} /></>}
       {adding && <AddDialog close={() => setAdding(false)} done={people.reload} />}
       {actions}
     </section>

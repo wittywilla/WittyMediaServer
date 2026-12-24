@@ -83,8 +83,10 @@ const COMING_UP: &str = "Coming up";
 const LEFT_FOR_YOU: &str = "Left for you";
 /// Asking for a title the search didn't find.
 const ASK_FOR_IT: &str = "Not here? Ask for it";
+/// What Home's greeting is called where its sections are arranged.
+pub(crate) const GREETING_NAME: &str = "Greeting";
 /// Finding something for everyone on the sofa.
-const WHAT_TO_WATCH: &str = "What shall we watch?";
+pub(crate) const WHAT_TO_WATCH: &str = "What shall we watch?";
 const EMPTY_MUSIC: &str = "No music yet.";
 const EMPTY_BOOKS: &str = "No audiobooks yet.";
 const EMPTY_PODCASTS: &str = "Your podcasts will live here.";
@@ -146,6 +148,7 @@ pub(crate) const WORDS: &[&str] = &[
     HOME_TAB,
     GO_TO_SONG,
     GO_TO_ALBUM,
+    GREETING_NAME,
     WHAT_TO_WATCH,
     ASK_FOR_IT,
     COMING_UP,

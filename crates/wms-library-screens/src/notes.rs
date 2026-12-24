@@ -17,7 +17,13 @@ use crate::{Answer, LibrarySources, failed};
 
 const PREFIX: &str = "note/";
 /// The source types answered here.
-pub(crate) const TYPES: &[&str] = &["server.notesForMe", "server.noteAsk"];
+pub(crate) const TYPES: &[&str] = &["server.notesForMe", "server.noteAsk", "server.theTitle"];
+
+/// The title a page is about, with its picture and what is known of it, at the top of that page.
+pub(crate) fn the_title(item: i64) -> ws::Section {
+    let row = section("the-title", "List", json!({"headingStyle": "plain"}));
+    asks(row, "server.theTitle", json!({"item": item.to_string()}))
+}
 
 pub(crate) struct NotePages(pub(crate) Arc<LibrarySources>);
 
@@ -33,10 +39,8 @@ impl Pages for NotePages {
             if self.0.library.note_people(&ask.viewer, item).await.map_or(true, |p| p.is_empty()) {
                 return Ok(None);
             }
-            let Ok(title) = self.0.library.item(&ask.viewer, item).await else { return Ok(None) };
+            let about = the_title(item);
             let item = item.to_string();
-            let about =
-                section("about", "Text", json!({"text": isolate(&title.title), "role": "heading", "format": "plain"}));
             let mut form = section("note", "Form", json!({"op": "note.send", "item": item, "submitLabel": "Send"}));
             let rows = section("note-rows", "List", json!({"headingStyle": "plain"}));
             form.children = vec![asks(rows, "server.noteAsk", json!({"item": item}))];
@@ -48,7 +52,12 @@ impl Pages for NotePages {
 impl LibrarySources {
     pub(crate) fn notes_rows<'a>(&'a self, ask: &'a Ask, req: ws::SourceRequest) -> Answer<'a> {
         Box::pin(async move {
-            let items = if req.source.text("type") == "server.noteAsk" {
+            let kind = req.source.text("type");
+            let items = if kind == "server.theTitle" {
+                let item = req.source.id("item").parse::<i64>().map_err(|_| SourceError::NotFound)?;
+                let title = self.library.item(&ask.viewer, item).await.map_err(failed)?;
+                self.shown(ask).items(vec![title]).await.map_err(failed)?
+            } else if kind == "server.noteAsk" {
                 let item = req.source.id("item").parse::<i64>().map_err(|_| SourceError::NotFound)?;
                 let people = self.library.note_people(&ask.viewer, item).await.map_err(failed)?;
                 let ids: Vec<(String, String)> = people.iter().map(|p| (p.id.to_string(), isolate(&p.name))).collect();
@@ -109,14 +118,24 @@ pub(crate) fn declaration() -> ws::ModuleUi {
     ws::ModuleUi {
         sdui: ws::VERSION,
         module: wms_screens::SERVER.into(),
-        sources: vec![SourceSpec {
-            kind: "server.noteAsk".into(),
-            label: "Who a title is for".into(),
-            yields: vec!["view".into()],
-            card_style: "tile".into(),
-            params: crate::sofa::params(&["item"]),
-            ..SourceSpec::default()
-        }],
+        sources: vec![
+            SourceSpec {
+                kind: "server.noteAsk".into(),
+                label: "Who a title is for".into(),
+                yields: vec!["view".into()],
+                card_style: "tile".into(),
+                params: crate::sofa::params(&["item"]),
+                ..SourceSpec::default()
+            },
+            SourceSpec {
+                kind: "server.theTitle".into(),
+                label: "The title a page is about".into(),
+                yields: vec!["movie".into(), "show".into()],
+                card_style: "tile".into(),
+                params: crate::sofa::params(&["item"]),
+                ..SourceSpec::default()
+            },
+        ],
         commands: vec![
             command("note.send", "Send", "Leaves a title for someone here (item, to, line)."),
             command("note.dismiss", "Dismiss", "Takes a title left for you off your Home (item)."),

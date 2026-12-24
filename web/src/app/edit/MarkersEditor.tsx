@@ -107,14 +107,18 @@ function MarksForm({ title, marks, replaced, close, onChanged }: TitleProps & { 
                 <Field label={t('What it is')}>
                   <Select value={r.kind} onChange={(e) => change(i, { kind: e.target.value })} options={[...new Set([...MARK_KINDS, r.kind])].map((k) => ({ value: k, label: kindName(k) }))} />
                 </Field>
-                <Field label={t('Starts')} error={wrong === 'start' ? t('Type a time as minutes and seconds, such as 1:05.') : undefined}>
-                  <Input inputMode="numeric" placeholder="0:00" value={r.start} onChange={(e) => change(i, { start: e.target.value })} />
-                </Field>
-                <Button size="sm" aria-label={t('Start {part} at the preview’s time', { part: name })} onClick={() => { const v = now(); if (v !== null) change(i, { start: v }) }}>{t('Use preview time')}</Button>
-                <Field label={t('Ends')} error={wrong === 'end' ? t('Type a time as minutes and seconds, such as 1:05.') : wrong === 'order' ? t('It has to end after it starts.') : undefined}>
-                  <Input inputMode="numeric" placeholder={t('End')} value={r.end} onChange={(e) => change(i, { end: e.target.value })} />
-                </Field>
-                <Button size="sm" aria-label={t('End {part} at the preview’s time', { part: name })} onClick={() => { const v = now(); if (v !== null) change(i, { end: v }) }}>{t('Use preview time')}</Button>
+                <div className="te-row">
+                  <Field label={t('Starts')} error={wrong === 'start' && r.start !== '' ? t('Type a time as minutes and seconds, such as 1:05.') : undefined}>
+                    <Input inputMode="numeric" placeholder="0:00" value={r.start} onChange={(e) => change(i, { start: e.target.value })} />
+                  </Field>
+                  <Button size="sm" aria-label={t('Start {part} at the preview’s time', { part: name })} onClick={() => { const v = now(); if (v !== null) change(i, { start: v }) }}>{t('Use preview time')}</Button>
+                </div>
+                <div className="te-row">
+                  <Field label={t('Ends')} error={wrong === 'end' ? t('Type a time as minutes and seconds, such as 1:05.') : wrong === 'order' ? t('It has to end after it starts.') : undefined}>
+                    <Input inputMode="numeric" placeholder={t('End')} value={r.end} onChange={(e) => change(i, { end: e.target.value })} />
+                  </Field>
+                  <Button size="sm" aria-label={t('End {part} at the preview’s time', { part: name })} onClick={() => { const v = now(); if (v !== null) change(i, { end: v }) }}>{t('Use preview time')}</Button>
+                </div>
                 <Field label={t('While it plays')}>
                   <Select value={r.action} onChange={(e) => change(i, { action: e.target.value })} options={[{ value: '', label: t('The usual') }, { value: 'button', label: t('Offer a skip button') }, { value: 'auto', label: t('Skip it by itself') }, { value: 'mark', label: t('Only show where it is') }]} />
                 </Field>

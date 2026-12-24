@@ -2253,5 +2253,9 @@
   },
   "All settings and API keys, Remote access, TV tuners, channels and scheduled recordings.": "Kaikki asetukset ja API-avaimet, etäkäyttö, TV-virittimet, kanavat ja ajastetut tallennukset.",
   "Remote access": "Etäkäyttö",
-  "Signing in also asks for a 6-digit code from an app on your phone, so a stolen password isn't enough. It is optional, and worth having if you use Remote access. Any authenticator app works.": "Kirjautuminen kysyy myös 6-numeroista koodia puhelimesi sovelluksesta, joten varastettu salasana ei riitä. Se on valinnainen ja kannattaa, jos käytät etäkäyttöä. Mikä tahansa todennussovellus toimii."
+  "Signing in also asks for a 6-digit code from an app on your phone, so a stolen password isn't enough. It is optional, and worth having if you use Remote access. Any authenticator app works.": "Kirjautuminen kysyy myös 6-numeroista koodia puhelimesi sovelluksesta, joten varastettu salasana ei riitä. Se on valinnainen ja kannattaa, jos käytät etäkäyttöä. Mikä tahansa todennussovellus toimii.",
+  "A profile’s own rule wins over the rule for its kind, and that wins over the rule for everyone. Look and theme are decided separately.": "Profiilin oma sääntö voittaa sen tyypin säännön, ja se voittaa kaikkien säännön. Ulkoasu ja teema ratkaistaan erikseen.",
+  "Required by {name} for adults": "{name} vaatii tätä aikuisilta",
+  "Required by {name} for guest profiles": "{name} vaatii tätä vierasprofiileilta",
+  "Guests": "Vieraat"
 }

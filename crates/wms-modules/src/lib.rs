@@ -87,7 +87,7 @@ pub use reader::{BookAnswer, BookReader};
 pub use relations::{Related, Shot};
 pub use said::{Talks, Topic};
 pub use stores::{NewStore, OFFICIAL, Preview, Store, fingerprint, trusts_test_key};
-pub use views::{Address, BOOKS, BookPart, Changed, Pass, STREAMS, Sheet, Use, Views};
+pub use views::{Address, BOOKS, BookPart, Changed, PICTURES, Pass, STREAMS, Sheet, Use, Views};
 
 use axum::{
     body::Body,

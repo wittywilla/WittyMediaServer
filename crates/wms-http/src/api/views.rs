@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use tower_http::services::ServeFile;
 use witty_client_api::{BASE_PATH, Secret, types::*};
-use wms_api::{Auth, Outcome, Problem};
+use wms_api::{Auth, Outcome, Problem, server::ScreensApi};
 use wms_core::Viewer;
 use wms_modules::{self as modules, BookPart, Pass, Use, Want};
 
@@ -144,11 +144,27 @@ impl App {
             ViewSignKind::Page | ViewSignKind::Chapter | ViewSignKind::File => {
                 self.book_use(v, module, view, &body).await?
             }
-            _ => {
-                let words = "This version of the server has no pictures of items to give to a view yet.";
-                let title = "There's no picture to show";
-                return Err(Problem::new(StatusCode::SERVICE_UNAVAILABLE, "no_pictures", title).detail(words));
+            ViewSignKind::Image => {
+                let item = body.item.as_deref().ok_or_else(|| bad("item says whose picture."))?;
+                let item = super::number(item)?;
+                // Only of a title this person may see.
+                self.library.item(v, item).await.map_err(super::library_problem)?;
+                let role = match body.picture.unwrap_or(ViewPicture::Poster) {
+                    ViewPicture::Backdrop => "backdrop",
+                    ViewPicture::Logo => "logo",
+                    ViewPicture::Thumbnail => "thumbnail",
+                    ViewPicture::Motion => {
+                        if self.library.item_motion(v, item).await.map_err(super::library_problem)?.is_none() {
+                            let title = "It has no motion clip";
+                            return Err(Problem::new(StatusCode::NOT_FOUND, "WM4008", title));
+                        }
+                        "motion"
+                    }
+                    _ => "poster",
+                };
+                Use::Picture { item, role: role.into(), width: body.width.unwrap_or(0) }
             }
+            _ => return Err(bad("This server doesn't make that kind of address.")),
         };
         let made = self.views_for(v, module)?.sign_view(module, view, v.session, &acting(v), &what).map_err(said)?;
         let url = Secret::new(format!("{BASE_PATH}/modules/{module}{}", made.path));
@@ -225,6 +241,36 @@ impl App {
         open_to_frames(headers);
         let read = HeaderValue::from_static("content-range, accept-ranges, content-length, etag");
         headers.insert(header::ACCESS_CONTROL_EXPOSE_HEADERS, read);
+        Ok(answer)
+    }
+
+    /// `views/~picture/{signed}` of a module: a title's picture or motion clip, for the person it was made for, whose
+    /// right to the title is looked at again.
+    pub(super) async fn picture_address(
+        &self,
+        module: &str,
+        ticket: &str,
+        request: Request,
+    ) -> Result<Response, Problem> {
+        if !matches!(*request.method(), http::Method::GET | http::Method::HEAD) {
+            return Err(Problem::not_found());
+        }
+        let pass = self.running_modules()?.view_pass(module, ticket).map_err(said)?;
+        let Use::Picture { item, role, width } = &pass.what else { return Err(Problem::forbidden()) };
+        let viewer = self.holder(&pass).await?;
+        self.may_view(&viewer, module, &pass.view).await?;
+        let (parts, _) = request.into_parts();
+        self.presented_by(&parts, module, &pass.view).await?;
+        let mut caller = self.caller(&parts, Auth::Public).await?;
+        let answer = if role == "motion" {
+            self.motion_clip(&viewer, *item, caller.range.as_deref()).await?
+        } else {
+            caller.viewer = Some(viewer);
+            let asked = GetPictureQuery { w: Some(*width).filter(|w| *w > 0), h: None, strict: None };
+            self.get_picture(caller, format!("{item}-{role}"), asked).await?
+        };
+        let mut answer = answer.into_value();
+        open_to_frames(answer.headers_mut());
         Ok(answer)
     }
 

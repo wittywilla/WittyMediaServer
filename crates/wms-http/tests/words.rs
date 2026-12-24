@@ -182,6 +182,7 @@ async fn a_browse_page_says_its_own_words_and_leaves_titles_alone() {
         params: [("library".to_owned(), library.to_string())].into(),
         away: None,
         reached: None,
+        server: wms_screens::ServerCan::default(),
     };
     for (page, english, german) in [("home", "Recently added", "Zuletzt hinzugefügt"), ("library", "Music", "Music")] {
         let shown = String::from_utf8(screens.page(ask("en"), page).await.unwrap().json).unwrap();

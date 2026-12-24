@@ -36,6 +36,17 @@ pub struct Ask {
     /// Where the app reached this server, a name or address and a port, for the modules too. Only one the server
     /// accepts itself.
     pub reached: Option<(String, u16)>,
+    /// What the server can do now.
+    pub server: ServerCan,
+}
+
+/// What the server can do now, which pages show or leave out sections by.
+#[derive(Debug, Clone, Default)]
+pub struct ServerCan {
+    /// Its features, in the words of its description: liveTv, games, sharing, karaoke.
+    pub features: Vec<String>,
+    /// The programs it can start for its modules: ffmpeg.
+    pub tools: Vec<String>,
 }
 
 /// Every feature a profile can be kept from.
@@ -94,6 +105,8 @@ pub(crate) fn context<'a>(ask: &Ask, settings: &Settings, libraries: &[Library])
         native_views: ask.native_views.clone(),
         profile_kind: profile_kind(&ask.viewer).into(),
         admin: ask.viewer.is_admin(),
+        features: ask.server.features.clone(),
+        tools: ask.server.tools.clone(),
         user_name: account.display_name.clone().unwrap_or_else(|| account.name.clone()),
         server_name: settings.server_name.clone(),
         cannot: FEATURES.into_iter().filter(|f| !ask.viewer.limits.can(*f)).map(|f| f.word().to_owned()).collect(),

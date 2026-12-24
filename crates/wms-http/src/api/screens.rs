@@ -21,7 +21,7 @@ use wms_api::{Outcome, Problem};
 use wms_core::ArrangedFor;
 use wms_library::{self as lib, ItemKind, PictureStore, StillOf};
 use wms_pictures::{Rounding, SmallCopy, fit_width, read_header, snap_width, sniff};
-use wms_screens::{Ask, Error, MENU_PAGE, Rendered, words::answer_texts};
+use wms_screens::{Ask, Error, MENU_PAGE, Rendered, ServerCan, words::answer_texts};
 use wms_words::counted;
 
 use crate::api::{library_problem, number, problem, signed::Holder};
@@ -61,7 +61,7 @@ impl ScreensApi for App {
     }
 
     async fn render_menu(&self, caller: Caller, body: ScreenRequest) -> Outcome<Response> {
-        let menu = self.screens.menu(ask(&caller, body)?).await.map_err(screen_problem)?;
+        let menu = self.screens.menu(ask(&caller, body, self.server_can().await?)?).await.map_err(screen_problem)?;
         Ok(answer(&caller, menu).into())
     }
 
@@ -195,6 +195,7 @@ impl ScreensApi for App {
             params,
             away: Some(caller.road.away),
             reached: caller.road.reached.clone(),
+            server: self.server_can().await?,
         };
         let offset = usize::try_from(cursor.unwrap_or(0)).unwrap_or(0);
         let season = season.unwrap_or_default();
@@ -768,7 +769,7 @@ fn device(f: Option<FormFactor>) -> &'static str {
 }
 
 /// Who asks, from the session, and on what, from the request.
-pub(crate) fn ask(caller: &Caller, body: ScreenRequest) -> Result<Ask, Problem> {
+pub(crate) fn ask(caller: &Caller, body: ScreenRequest, server: ServerCan) -> Result<Ask, Problem> {
     let viewer = caller.viewer()?.clone();
     Ok(Ask {
         viewer,
@@ -783,6 +784,7 @@ pub(crate) fn ask(caller: &Caller, body: ScreenRequest) -> Result<Ask, Problem> 
         params: body.params.map(params).unwrap_or_default(),
         away: Some(caller.road.away),
         reached: caller.road.reached.clone(),
+        server,
     })
 }
 
@@ -909,7 +911,7 @@ impl App {
         screen_id: &str,
         body: ScreenRequest,
     ) -> Result<Rendered, Problem> {
-        let ask = ask(caller, body)?;
+        let ask = ask(caller, body, self.server_can().await?)?;
         let (holder, asked) = (Holder::of(&ask.viewer), ask.params.values().cloned().collect::<Vec<_>>());
         let mut page = self.screens.page(ask, screen_id).await.map_err(screen_problem)?;
         if self.sign_outside(holder, &mut page.json, &asked) {
@@ -937,6 +939,7 @@ impl App {
             params: BTreeMap::new(),
             away: Some(caller.road.away),
             reached: caller.road.reached.clone(),
+            server: self.server_can().await?,
         };
         let all = self.screens.module_routes(&ask).await.map_err(screen_problem)?;
         let modules = all

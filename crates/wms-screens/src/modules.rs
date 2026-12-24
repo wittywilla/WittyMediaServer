@@ -203,6 +203,14 @@ fn gives(brought: &[Brought]) -> BTreeSet<String> {
     kinds
 }
 
+/// The parental switches that these modules' sources are behind, as `<module>.<switch>`, less the ones that are `off`.
+fn switches_on(brought: &[Brought], off: &[String]) -> Vec<String> {
+    let screens = brought.iter().flat_map(|b| b.screens.iter().filter(|ui| ui.module == b.module));
+    let behind = screens.flat_map(|ui| ui.sources.iter().map(move |s| (&ui.module, &s.parental)));
+    let named = behind.filter(|(_, switch)| !switch.is_empty()).map(|(module, switch)| format!("{module}.{switch}"));
+    named.filter(|s| !off.contains(s)).collect::<BTreeSet<_>>().into_iter().collect()
+}
+
 /// Whether a module's views, and the buttons that open them, are for grown-ups alone: the dialogs of a module about
 /// discs, such as a disc's settings.
 pub fn views_for_grown_ups(categories: &[String]) -> bool {
@@ -259,6 +267,8 @@ pub(crate) struct InUse {
     pub set: ws::ModuleSet,
     /// The modules that are on, whatever they bring.
     pub on: Vec<String>,
+    /// The modules' own parental switches that are on for whoever this was made for, each as `<module>.<switch>`.
+    pub switches_on: Vec<String>,
     /// What modules add to titles' pages, by module.
     pub actions: Vec<ItemOffer>,
     /// The kinds of item the modules say they give.
@@ -387,9 +397,10 @@ impl Screens {
             }
             let actions = brought.iter().flat_map(|b| b.actions.clone()).collect();
             let gives = gives(&brought);
+            let switches_on = switches_on(&brought, &off.switches);
             let library_actions = brought.iter().flat_map(|b| b.library_actions.clone()).collect();
             let on = brought.into_iter().map(|b| b.module).collect();
-            let set = Arc::new(InUse { set, on, actions, gives, library_actions });
+            let set = Arc::new(InUse { set, on, switches_on, actions, gives, library_actions });
             let mut made = inner.made.lock().unwrap_or_else(PoisonError::into_inner);
             if made.generation != generation {
                 *made = Made { generation, sets: HashMap::new() };
@@ -591,6 +602,22 @@ mod tests {
         assert!(gives(&[]).is_empty());
         let all = gives(&[brings("aerial", &["channel"], &["tv"]), brings("arcade", &["movie"], &["games"])]);
         assert_eq!(all.iter().map(String::as_str).collect::<Vec<_>>(), ["channel", "game", "movie"]);
+    }
+
+    #[test]
+    fn a_switch_is_on_only_when_it_is_not_off() {
+        let ui = json!({"sdui": ws::VERSION, "module": "aerial", "sources": [
+            {"type": "aerial.now", "label": "Now", "yields": ["channel"], "parental": "live"},
+            {"type": "aerial.kept", "label": "Kept", "yields": ["recording"], "parental": "keep"},
+            {"type": "aerial.all", "label": "All", "yields": ["channel"]}]});
+        let brought = Brought {
+            module: "aerial".into(),
+            screens: vec![serde_json::from_value(ui).expect("a module's screens")],
+            ..Brought::default()
+        };
+        let brought = [brought];
+        assert_eq!(switches_on(&brought, &[]), ["aerial.keep", "aerial.live"]);
+        assert_eq!(switches_on(&brought, &["aerial.live".to_owned()]), ["aerial.keep"]);
     }
 
     #[test]

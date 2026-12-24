@@ -42,7 +42,7 @@ use witty_screens as ws;
 use wms_core::{Core, Viewer};
 use wms_words::{Words, isolate};
 
-pub use ask::Ask;
+pub use ask::{Ask, ServerCan};
 pub use looks::{InForce, LookChoice};
 pub use module_settings::{Settings, Sheet, SheetPage, read_back};
 pub use modules::{
@@ -449,6 +449,7 @@ impl Screens {
             params: BTreeMap::new(),
             away: None,
             reached: None,
+            server: ServerCan::default(),
         };
         // The shelf's own words are said in the server's language: tvOS asks for it without saying one.
         let words = Words::of(wms_words::chosen(self.0.core.settings().await?.ui_language, &ask.locale));
@@ -861,6 +862,7 @@ impl Screens {
             }
             ctx.vars = vars;
             ctx.modules = setup.ui.on.clone();
+            ctx.switches_on = setup.ui.switches_on.clone();
             ctx.ui = Some(&setup.ui.set);
             ctx.personal = setup.personal;
             ctx.resolver = Some(&bridge);

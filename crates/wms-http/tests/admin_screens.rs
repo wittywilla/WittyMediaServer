@@ -105,6 +105,7 @@ async fn authored(server: &Server, app: &App, token: &str, id: &str) -> Option<w
         params: Default::default(),
         away: None,
         reached: None,
+        server: wms_screens::ServerCan::default(),
     };
     Admin::new(Arc::new(app.clone())).page(&ask, id).await.unwrap()
 }

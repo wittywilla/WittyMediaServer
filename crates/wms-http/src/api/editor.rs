@@ -111,7 +111,11 @@ impl EditorApi for App {
 
     async fn preview_screen_draft(&self, caller: Caller, page_id: String, body: ScreenRequest) -> Outcome<Response> {
         let page = inward(&page_id)?;
-        let shown = self.screens.preview_draft(ask(&caller, body)?, page).await.map_err(screen_problem)?;
+        let shown = self
+            .screens
+            .preview_draft(ask(&caller, body, self.server_can().await?)?, page)
+            .await
+            .map_err(screen_problem)?;
         let private = (header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
         let json = (header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
         Ok(([private, json], shown.json).into_response().into())
@@ -120,7 +124,11 @@ impl EditorApi for App {
     async fn diff_screen(&self, caller: Caller, page_id: String, body: ScreenDiff) -> Outcome<Response> {
         let page = inward(&page_id)?;
         let ScreenDiff { from, to, device } = body;
-        let patches = self.screens.diff_page(ask(&caller, device)?, page, from, to).await.map_err(screen_problem)?;
+        let patches = self
+            .screens
+            .diff_page(ask(&caller, device, self.server_can().await?)?, page, from, to)
+            .await
+            .map_err(screen_problem)?;
         Ok(json_answer(&patches)?.into())
     }
 

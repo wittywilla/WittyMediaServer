@@ -248,6 +248,7 @@ fn ask_for(viewer: wms_core::Viewer, params: &[(&str, &str)]) -> Ask {
         params: params.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect::<BTreeMap<_, _>>(),
         away: None,
         reached: None,
+        server: wms_screens::ServerCan::default(),
     }
 }
 

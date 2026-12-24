@@ -597,8 +597,7 @@ impl Catalogue for Shelves {
             }
             let before = set.map_err(|e| match e {
                 wms_library::Error::Fixed(why) => {
-                    ModuleProblem::new(409, "WM4065", "An administrator chose the picture", why)
-                        .fix("Leave it as it is.")
+                    ModuleProblem::new(409, "WM4025", "An administrator's picture stays", why).fix("Leave it as it is.")
                 }
                 other => of("item", &item)(other),
             })?;

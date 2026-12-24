@@ -124,6 +124,15 @@ html.tv-mode .app-connect { max-width: calc(var(--tvu) * 1500); }
 
 /* One choice of a few, each with a sentence of its own. */
 .app-radios { display: grid; gap: var(--sp-3); }
+.app-radio-more { display: block; margin-block-start: 2px; color: var(--fg-2); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.lib-line { display: block; }
+.set-card-body > .su-tick + .su-tick { margin-block-start: var(--sp-2); }
+.tabs :is(a, button) > .set-pill { margin-inline-start: var(--sp-2); vertical-align: middle; }
+/* A menu that didn't load says so in one row: the page under it still works. */
+.main > .empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2) var(--sp-4); min-block-size: 0; margin: var(--sp-4); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--bg-2); }
+.main > .empty > * { margin: 0; }
+.main > .empty > .empty-title { font-size: var(--text-md); }
+.main > .empty > .empty-ic { display: none; }
 .app-radios label { display: flex; align-items: flex-start; gap: var(--sp-3); cursor: pointer; }
 .app-radios input { flex: none; inline-size: 1.25rem; block-size: 1.25rem; margin: 0.1rem 0 0; accent-color: var(--accent); }
 /* Choosing a folder, and more time for today. */

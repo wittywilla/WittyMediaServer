@@ -12,6 +12,7 @@ use http::{HeaderMap, HeaderValue, StatusCode, header};
 use wms_api::{Outcome, Problem, server::OfflineApi};
 use wms_core::Feature;
 use wms_library::ItemFile;
+use wms_media::places::Patches;
 use wms_play::plan::presets_for_source;
 
 use super::*;
@@ -190,6 +191,8 @@ impl OfflineApi for App {
                 let sent = self.picture_file_for(viewer, PathBuf::from(&file.path)).await?;
                 std::fs::metadata(sent).map_err(|_| Problem::not_found())?.len()
             } else {
+                let may_see = viewer.limits.can(Feature::SeePlaces);
+                super::places::download_of(may_see, std::path::Path::new(&file.path)).await?;
                 file.size
             };
             return Ok(copy(Where::Ready(size), url).into());
@@ -240,6 +243,9 @@ impl OfflineApi for App {
             kbps,
             sound,
         };
+        if !viewer.limits.can(Feature::SeePlaces) {
+            offline.drop_placed(id);
+        }
         let here = offline.ask(job);
         Ok(copy(here, url_of(id, &body.quality)).into())
     }
@@ -251,6 +257,8 @@ impl OfflineApi for App {
             (true, false) => "audio/mp4",
             (true, true) => super::stream::sound_type(std::path::Path::new(&file.path)),
         };
+        let may_see = caller.viewer()?.limits.can(Feature::SeePlaces);
+        let mut written = None;
         let path = if quality == "original" && wms_midi::is_midi_name(std::path::Path::new(&file.path)) {
             mime = "audio/wav";
             self.midi_wav(std::path::Path::new(&file.path)).await?
@@ -258,7 +266,9 @@ impl OfflineApi for App {
             mime = super::playing_extra::photo_type(std::path::Path::new(&file.path));
             self.picture_file_for(caller.viewer()?, PathBuf::from(&file.path)).await?
         } else if quality == "original" {
-            PathBuf::from(&file.path)
+            let path = PathBuf::from(&file.path);
+            written = super::places::download_of(may_see, &path).await?;
+            path
         } else {
             let offline = self.scan()?.offline();
             if !quality.chars().all(|c| c.is_ascii_alphanumeric())
@@ -266,15 +276,18 @@ impl OfflineApi for App {
             {
                 return Err(Problem::not_found().detail("That copy isn't made."));
             }
-            offline.path(id, &quality)
+            let path = offline.path(id, &quality);
+            written = super::places::download_of(may_see, &path).await?;
+            path
         };
         let size = std::fs::metadata(&path).map_err(|_| Problem::not_found())?.len();
-        send_range(path, size, caller.range.as_deref(), mime)
+        send_range_written(path, size, caller.range.as_deref(), mime, written)
     }
 
     async fn renew_offline(&self, caller: Caller, body: RenewOffline) -> Outcome<OfflineRenewals> {
         let viewer = caller.viewer()?;
         let allowed = viewer.limits.can(Feature::Downloads);
+        let may_see = viewer.limits.can(Feature::SeePlaces);
         let mut items = Vec::with_capacity(body.items.len());
         for text in body.items {
             let kept = match (allowed, number(&text)) {
@@ -284,6 +297,10 @@ impl OfflineApi for App {
                 }
                 _ => false,
             };
+            // A copy made before places were left out of them is made again when it is next asked for.
+            if let (false, Ok(id), Ok(scan)) = (may_see, number(&text), self.scan()) {
+                scan.offline().drop_placed(id);
+            }
             items.push(OfflineRenewal { licence_ends_at: kept.then(licence_ends), revoked: !kept, item_id: text });
         }
         Ok(OfflineRenewals { items }.into())
@@ -292,6 +309,17 @@ impl OfflineApi for App {
 
 /// Sends a file, or the part of it a `Range` asked for, reading it a piece at a time so a film is never held whole.
 pub(super) fn send_range(path: PathBuf, size: u64, range: Option<&str>, mime: &'static str) -> Outcome<Response> {
+    send_range_written(path, size, range, mime, None)
+}
+
+/// [`send_range`], with `written` standing in for some of the file's bytes.
+pub(super) fn send_range_written(
+    path: PathBuf,
+    size: u64,
+    range: Option<&str>,
+    mime: &'static str,
+    written: Option<Arc<Patches>>,
+) -> Outcome<Response> {
     let mut headers = HeaderMap::new();
     headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
@@ -329,9 +357,15 @@ pub(super) fn send_range(path: PathBuf, size: u64, range: Option<&str>, mime: &'
     {
         headers.insert(header::CONTENT_RANGE, v);
     }
+    if written.is_some()
+        && let Ok(v) = HeaderValue::from_str(&format!("\"{size:x}-noplace\""))
+    {
+        headers.insert(header::ETAG, v);
+    }
     let path = Arc::new(path);
     let stream = futures_util::stream::unfold((start, length), move |(at, left)| {
         let path = Arc::clone(&path);
+        let written = written.clone();
         async move {
             if left == 0 {
                 return None;
@@ -339,7 +373,10 @@ pub(super) fn send_range(path: PathBuf, size: u64, range: Option<&str>, mime: &'
             let want = left.min(CHUNK) as usize;
             let read = tokio::task::spawn_blocking(move || read_part(&path, at, want)).await;
             match read {
-                Ok(Ok(bytes)) if !bytes.is_empty() => {
+                Ok(Ok(mut bytes)) if !bytes.is_empty() => {
+                    if let Some(written) = &written {
+                        written.apply(at, &mut bytes);
+                    }
                     let n = bytes.len() as u64;
                     Some((Ok::<_, std::io::Error>(Bytes::from(bytes)), (at + n, left - n)))
                 }

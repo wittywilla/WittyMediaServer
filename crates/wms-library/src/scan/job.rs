@@ -536,6 +536,8 @@ pub(crate) struct Runner {
     pub(crate) rules: RuleSet,
     pub(crate) opts: Options,
     pub(crate) budget: Budget,
+    /// Files handed to ffprobe to find out what they are.
+    pub(crate) probes: usize,
     /// How many files are read ahead: one on a server that spares its processor.
     pub(crate) lookahead: usize,
     pub(crate) offline: Vec<PathBuf>,
@@ -576,6 +578,7 @@ impl Runner {
             run,
             opts: Options::default(),
             budget: Budget::default(),
+            probes: 0,
             lookahead,
             offline: Vec::new(),
             cache: HashMap::new(),
@@ -1101,6 +1104,7 @@ impl Runner {
 
     /// Walks each folder of the library, one directory at a time, so what is in memory is a folder, never a library.
     async fn walk_roots(&mut self) -> R<()> {
+        self.learn_endings(self.inner.cfg.tools.clone()).await?;
         let targets = self.targets();
         let mut reachable: HashMap<PathBuf, bool> = HashMap::new();
         for (root, start, files_only) in targets {

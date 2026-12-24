@@ -329,21 +329,26 @@ pub enum FileClass {
 }
 
 const VIDEO: &[&str] = &[
-    ".264", ".265", ".266", ".3g2", ".3gp", ".3gp2", ".3gpp", ".amv", ".asf", ".avc", ".avi", ".bik", ".bk2", ".dat",
-    ".dif", ".divx", ".dv", ".evo", ".f4v", ".flc", ".fli", ".flv", ".gxf", ".h264", ".h265", ".h266", ".hevc", ".ivf",
-    ".m1v", ".m2p", ".m2t", ".m2ts", ".m2v", ".m4v", ".mjpeg", ".mjpg", ".mk3d", ".mkv", ".mod", ".mov", ".mp4",
-    ".mp4v", ".mpe", ".mpeg", ".mpg", ".mpv", ".mts", ".mxf", ".nsv", ".nut", ".obu", ".ogm", ".ogv", ".ogx", ".qt",
-    ".rm", ".rmvb", ".rv", ".smk", ".tod", ".tp", ".trp", ".ts", ".ty", ".vob", ".vro", ".vvc", ".webm", ".wmv",
-    ".wtv", ".xvid", ".y4m",
+    ".264", ".265", ".266", ".3g2", ".3gp", ".3gp2", ".3gpp", ".amv", ".anm", ".apv", ".asf", ".avc", ".avi", ".bik",
+    ".bk2", ".c93", ".cavs", ".cdxl", ".dat", ".dav", ".dhav", ".dif", ".divx", ".dv", ".dxa", ".evc", ".evo", ".f4v",
+    ".flc", ".fli", ".flv", ".gxf", ".h261", ".h263", ".h264", ".h265", ".h266", ".hevc", ".ifv", ".ipu", ".ivf",
+    ".jv", ".kux", ".lvf", ".m1v", ".m2p", ".m2t", ".m2ts", ".m2v", ".m4v", ".mjpeg", ".mjpg", ".mk3d", ".mkv", ".mod",
+    ".moflex", ".mov", ".mp4", ".mp4v", ".mpe", ".mpeg", ".mpg", ".mpv", ".mts", ".mv", ".mvi", ".mxf", ".mxg", ".nsv",
+    ".nut", ".obu", ".ogm", ".ogv", ".ogx", ".paf", ".qt", ".rcv", ".rl2", ".rm", ".rmvb", ".roq", ".rv", ".sga",
+    ".smk", ".thp", ".tod", ".tp", ".trp", ".ts", ".ty", ".usm", ".vc1", ".viv", ".vmd", ".vob", ".vro", ".vvc",
+    ".webm", ".wmv", ".wtv", ".xmv", ".xvid", ".y4m", ".yop",
 ];
 const AUDIO: &[&str] = &[
-    ".669", ".aac", ".ac3", ".adts", ".aif", ".aifc", ".aiff", ".alac", ".amr", ".ams", ".ape", ".au", ".awb", ".ay",
-    ".bwf", ".caf", ".dbm", ".dff", ".dmf", ".dsf", ".dts", ".dtshd", ".dtsma", ".eac3", ".ec3", ".far", ".fla",
-    ".flac", ".gbs", ".gdm", ".gsm", ".gym", ".hes", ".it", ".j2b", ".kar", ".kss", ".m2a", ".m4a", ".m4b", ".m4r",
-    ".mdl", ".med", ".mid", ".midi", ".mka", ".mlp", ".mod", ".mp2", ".mp3", ".mpa", ".mpc", ".mpp", ".mptm", ".mtm",
-    ".nsf", ".nsfe", ".oga", ".ogg", ".okt", ".opus", ".psm", ".ptm", ".ra", ".rf64", ".rmi", ".s3m", ".sap", ".shn",
-    ".snd", ".spc", ".spx", ".stm", ".tak", ".thd", ".truehd", ".tta", ".ult", ".umx", ".vgm", ".vgz", ".voc", ".w64",
-    ".wav", ".wave", ".weba", ".wma", ".wv", ".xm",
+    ".669", ".aa", ".aa3", ".aac", ".aax", ".ac3", ".ac4", ".act", ".adp", ".adts", ".adx", ".afc", ".aif", ".aifc",
+    ".aiff", ".aix", ".alac", ".amr", ".ams", ".apc", ".ape", ".aptx", ".aptxhd", ".ast", ".au", ".awb", ".ay",
+    ".bfstm", ".binka", ".brstm", ".bwf", ".caf", ".dbm", ".dff", ".dmf", ".dsf", ".dss", ".dtk", ".dts", ".dtshd",
+    ".dtsma", ".eac3", ".ec3", ".far", ".fla", ".flac", ".fsb", ".g722", ".g723_1", ".g728", ".g729", ".gbs", ".gdm",
+    ".gsm", ".gym", ".hca", ".hes", ".iamf", ".it", ".j2b", ".kar", ".kss", ".lc3", ".m2a", ".m4a", ".m4b", ".m4r",
+    ".mca", ".mdl", ".med", ".mid", ".midi", ".mka", ".mlp", ".mod", ".mp2", ".mp3", ".mpa", ".mpc", ".mpp", ".mptm",
+    ".msbc", ".mtm", ".nist", ".nsf", ".nsfe", ".oga", ".ogg", ".okt", ".omg", ".opus", ".osq", ".psm", ".ptm", ".qoa",
+    ".ra", ".rco", ".rf64", ".rka", ".rmi", ".s3m", ".sap", ".sbc", ".shn", ".sln", ".snd", ".spc", ".sph", ".spx",
+    ".stm", ".tak", ".tco", ".thd", ".truehd", ".tta", ".ult", ".umx", ".vag", ".vgm", ".vgz", ".voc", ".vqf", ".w64",
+    ".wa", ".wav", ".wave", ".weba", ".wma", ".wsd", ".wv", ".xm",
 ];
 const PHOTO: &[&str] = &[
     ".3fr", ".apng", ".arw", ".avif", ".bmp", ".cr2", ".cr3", ".crw", ".cur", ".dcr", ".dds", ".dib", ".dng", ".erf",
@@ -433,6 +438,27 @@ const NEVER_SNIFFED: &[&str] = &[
     ".xlsx",
     ".ppt",
     ".pptx",
+    ".zip",
+    ".rar",
+    ".7z",
+    ".tar",
+    ".gz",
+    ".bz2",
+    ".xz",
+    ".apk",
+    ".deb",
+    ".rpm",
+    ".dmg",
+    ".jar",
+    ".sqlite",
+    ".m3u",
+    ".m3u8",
+    ".pls",
+    ".xspf",
+    ".asx",
+    ".ffconcat",
+    ".sdp",
+    ".mpd",
 ];
 /// Extensions of subtitle, artwork and sidecar files, which are never titles.
 const SIDECAR: &[&str] = &[".srt", ".ass", ".ssa", ".vtt", ".sub", ".idx", ".sup", ".jpg", ".jpeg", ".png", ".nfo"];
@@ -463,6 +489,8 @@ pub fn classify(name: &str) -> FileClass {
         ".nrg" | ".mdf" | ".bin" | ".chd" | ".cue" | ".ccd" | ".toc" => return FileClass::MaybeDiscImage,
         _ => {}
     }
+    // The fixed lists first, then what is plainly something else, and only then what FFmpeg named: it can add to
+    // what a scan takes and never takes away.
     if VIDEO.contains(&e) {
         FileClass::Video
     } else if AUDIO.contains(&e) {
@@ -473,6 +501,10 @@ pub fn classify(name: &str) -> FileClass {
         FileClass::Book
     } else if NEVER_SNIFFED.contains(&e) || SIDECAR.contains(&e) || name.starts_with('.') {
         FileClass::Other
+    } else if super::endings::learned_video(e) {
+        FileClass::Video
+    } else if super::endings::learned_sound(e) {
+        FileClass::Audio
     } else {
         FileClass::Unnamed
     }

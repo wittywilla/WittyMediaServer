@@ -644,7 +644,7 @@ impl Screens {
             return Err(Error::NotFound);
         }
         let mut allow: Vec<String> = Vec::new();
-        for p in pages.iter().filter(|p| p.kind != "livetv") {
+        for p in pages.iter().filter(|p| p.kind != "livetv" && builtin::arrangeable(p)) {
             match &p.personal {
                 None => return Ok(every()),
                 Some(policy) => allow.extend(policy.allow.iter().cloned()),
@@ -721,6 +721,10 @@ impl Screens {
             let mut doc = ws::render(&page, ctx).map_err(render_error)?;
             header::in_page(&mut doc.root, ctx.resolver);
             list_home_rows(&mut doc, home, words);
+            // An app offers to arrange a page only when it is told of an arrangement.
+            if !builtin::arrangeable(&page) {
+                doc.personal = None;
+            }
             if let Some(p) = doc.personal.as_mut() {
                 // Someone who only sees an arrangement (a guest gets what the owner arranged for everyone) isn't told
                 // what it hides.

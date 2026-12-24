@@ -152,6 +152,18 @@ pub(crate) fn declaration() -> ws::ModuleUi {
     }
 }
 
+/// Whether there is anything on a page for a person to arrange. A page that states what may be changed is taken at its
+/// word; Home and a library's page are the person's own; any other needs two rows of what it shows, as a form and the
+/// words around it stay where they are.
+pub(crate) fn arrangeable(page: &ws::Page) -> bool {
+    if let Some(policy) = &page.personal {
+        return !policy.allow.is_empty();
+    }
+    let shown = page.sections.iter().filter(|s| !s.locked && !s.source.is_empty());
+    let rows: usize = shown.map(|s| if s.repeat.is_some() { 2 } else { 1 }).sum();
+    matches!(page.kind.as_str(), "home" | "library") || rows > 1
+}
+
 /// An arrangement as the renderer's checker knows it: the choice of shelves for a library is this server's own, which
 /// is checked as a grid.
 pub(crate) fn checkable(page: &str, personal: &ws::Personal) -> ws::Personal {
@@ -653,6 +665,21 @@ mod tests {
                 ws::validate_page(&page, &ui).into_iter().filter(|i| i.severity == ws::Severity::Error).collect();
             assert!(wrong.is_empty(), "{wrong:?}");
         }
+    }
+
+    #[test]
+    fn only_a_page_with_something_to_arrange_offers_it() {
+        let page = |id: &str| finished(stock_page(id).expect("a built-in page"));
+        for id in ["smart-list", "devices", "creators"] {
+            assert!(!arrangeable(&page(id)), "{id}");
+        }
+        for id in ["home", "library-movies"] {
+            assert!(arrangeable(&page(id)), "{id}");
+        }
+        let mut two = page("smart-list");
+        let row = |id: &str| section(id, "Shelf", json!({}), json!({"type": "collections"}));
+        two.sections = vec![row("one"), row("two")];
+        assert!(arrangeable(&two));
     }
 
     #[test]

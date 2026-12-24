@@ -2898,7 +2898,7 @@ export interface KaraokeState {
   message: string
   /** Ask again after this many seconds; 0 when nothing will change by itself. */
   pollSeconds: number
-  /** The ways of taking the voice out, the default first. */
+  /** The ways of taking the voice out, the default first. Draw whatever comes, in the order it comes: more are added over time. */
   ways: KaraokeWay[]
 }
 
@@ -2924,7 +2924,7 @@ export interface StemList {
   names: string[]
 }
 
-/** One way of taking the voice out of a song. */
+/** One way of taking the voice out of a song. Apps draw every entry of a list of these, in order, with its name; they never expect a fixed set. */
 export interface KaraokeWay {
   /** quick or ai. */
   id: string

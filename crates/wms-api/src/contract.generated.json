@@ -34563,7 +34563,7 @@
             "items": {
               "$ref": "#/components/schemas/KaraokeWay"
             },
-            "description": "The ways of taking the voice out, the default first."
+            "description": "The ways of taking the voice out, the default first. Draw whatever comes, in the order it comes: more are added over time."
           }
         }
       },
@@ -34629,7 +34629,7 @@
       },
       "KaraokeWay": {
         "type": "object",
-        "description": "One way of taking the voice out of a song.",
+        "description": "One way of taking the voice out of a song. Apps draw every entry of a list of these, in order, with its name; they never expect a fixed set.",
         "required": [
           "id",
           "name",

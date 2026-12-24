@@ -11,7 +11,6 @@ mod common;
 
 use common::{Rig, fake_separator, ffmpeg, no_ffmpeg, rig, runs, script, seconds};
 use wms_karaoke::service::Song;
-use wms_karaoke::service::Mode;
 use wms_karaoke::{Ask, Error, Source};
 
 const ANYONE: Ask = Ask { account: 2, admin: false };

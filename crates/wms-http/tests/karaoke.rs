@@ -242,11 +242,9 @@ async fn who_may_what_and_the_settings() {
     assert_eq!(rig.call("GET", "/items/999999/karaoke", &kid, None).await.0, StatusCode::NOT_FOUND);
 
     let change = |values: Value| rig.call("PATCH", "/settings", &rig.token, Some(json!({ "values": values })));
-    for bad in [
-        json!({ "karaokeAuto": "sometimes" }),
-        json!({ "karaokeCacheMB": 99 }),
-        json!({ "karaokeCacheMB": 1000001 }),
-    ] {
+    for bad in
+        [json!({ "karaokeAuto": "sometimes" }), json!({ "karaokeCacheMB": 99 }), json!({ "karaokeCacheMB": 1000001 })]
+    {
         assert_eq!(change(bad.clone()).await.0, StatusCode::BAD_REQUEST, "{bad}");
     }
     let (status, settings) = change(json!({ "karaokeAuto": "admin", "karaokeCacheMB": 100 })).await;

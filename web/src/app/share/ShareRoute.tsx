@@ -72,7 +72,7 @@ function Share({ ids }: { ids: string[] }) {
               <Field label={t('Ends after')}>
                 <Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))} options={DAYS.map((d) => ({ value: String(d), label: dayWords(d) }))} />
               </Field>
-              <Tick checked={download} onChange={setDownload} title={t('Allow downloading the original files')} text={t('An original picture keeps what the camera noted in it, such as where it was taken.')} />
+              <Tick checked={download} onChange={setDownload} title={t('Allow downloading the original files')} text={t('The full-size picture, with what the camera noted beside it left out, such as where it was taken.')} />
               {f.failure && <div className="error" role="alert">{f.failure}</div>}
               <div className="actions"><Button type="submit" variant="primary" busy={f.busy}>{t('Make a link')}</Button></div>
             </form>

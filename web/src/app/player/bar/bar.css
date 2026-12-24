@@ -274,3 +274,10 @@
 .pbn-wrap.pb-aside .pbn, .pbk.pb-aside .pbk-btn { opacity: 0; pointer-events: none; }
 @media (max-width: 900px) { .pbk, .pbn-wrap { inset-block-end: calc(8.5rem + env(safe-area-inset-bottom)); } .pbk-raised { inset-block-end: calc(18rem + env(safe-area-inset-bottom)); } .pbn-pic { inline-size: 5rem; } }
 @media (prefers-reduced-motion: reduce) { .pbk-btn, .pbn-btn { transition: none; } .pbn-ring { display: none; } }
+/* A forced palette takes the backgrounds, and with them the seek line. */
+@media (forced-colors: active) {
+  .pb-track { background: CanvasText; }
+  .pb-buf { background: GrayText; }
+  .pb-fill, .pb-knob { background: Highlight; }
+  .pb-vol { appearance: auto; }
+}

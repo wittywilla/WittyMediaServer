@@ -47,7 +47,7 @@ impl AlbumExtrasApi for App {
         Ok(AlbumExtraList { files }.into())
     }
 
-    async fn get_album_extra(&self, _: Caller, album_id: String, query: GetAlbumExtraQuery) -> Outcome<Response> {
+    async fn get_album_extra(&self, caller: Caller, album_id: String, query: GetAlbumExtraQuery) -> Outcome<Response> {
         // Not signed in: the address is what says who is asking, and for how long.
         let album = number(&album_id)?;
         let signed = format!("a={}&exp={}&sig={}", query.a, query.exp, query.sig);

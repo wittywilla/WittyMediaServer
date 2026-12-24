@@ -985,7 +985,14 @@ async fn a_free_commons_poster_is_fetched_and_credited() {
 
 /// A stand-in for FFmpeg that writes a picture where it was told.
 fn fake_ffmpeg() -> wms_library::Ffmpeg {
-    let bytes = png();
+    // A frame worth showing: blocks of many colours.
+    let img = image::RgbImage::from_fn(320, 180, |x, y| {
+        let v = (x / 13 * 79 + y / 11 * 37) % 200;
+        image::Rgb([(40 + v) as u8, (40 + (v * 3) % 200) as u8, (60 + (v * 7) % 150) as u8])
+    });
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Jpeg).unwrap();
+    let bytes = out.into_inner();
     Arc::new(move |args: &[String]| {
         let out = args.last().ok_or("no output")?;
         std::fs::write(out, &bytes).map_err(|e| e.to_string())
@@ -1237,7 +1244,7 @@ async fn a_real_ffmpeg_makes_a_video_still_and_a_frame_poster() {
             "-f",
             "lavfi",
             "-i",
-            "testsrc=duration=3:size=320x240:rate=10",
+            "testsrc2=duration=3:size=320x240:rate=10",
         ])
         .arg(&media);
     let made = timed(command, 60);
@@ -1859,4 +1866,115 @@ async fn the_next_scan_takes_a_sheet_of_scenes_off_an_unchanged_title_and_gives_
     older("you").await;
     scan().await;
     assert_eq!(pictures().await, [("poster".into(), "you".into(), art), ("backdrop".into(), "you".into(), back)]);
+}
+
+/// A scan that describes and makes posters, as the server does, with whatever keys and FFmpeg it is given.
+struct Served(Library, Sources, Option<wms_library::Ffmpeg>);
+
+impl wms_library::ScanHooks for Served {
+    async fn describe(&self, library: i64, items: Vec<i64>, full: bool) {
+        self.0.describe_items(library, &items, full, &self.1).await.unwrap();
+    }
+    async fn pictures(&self, library: i64, _items: Vec<i64>) {
+        self.0.make_posters(library, &self.1, self.2.clone()).await.unwrap();
+    }
+}
+
+async fn poster_of(w: &World) -> (String, String) {
+    w.db.read(|c| {
+        let sql = "SELECT source, location FROM item_pictures WHERE role = 'poster'";
+        Ok::<_, wms_library::Error>(c.query_row(sql, [], |r| Ok((r.get(0)?, r.get(1)?)))?)
+    })
+    .await
+    .unwrap()
+}
+
+async fn scanned(scanner: &wms_library::Scanner, library: i64) {
+    scanner.start(library, wms_library::ScanMode::Changes).await.unwrap();
+    for _ in 0..1500 {
+        if !scanner.running(library) {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("the scan never ended");
+}
+
+/// A frame nobody should be shown: nearly black, with bars.
+fn dark_ffmpeg() -> wms_library::Ffmpeg {
+    Arc::new(|args: &[String]| {
+        let img = image::RgbImage::from_pixel(320, 180, image::Rgb([9, 9, 9]));
+        img.save(args.last().ok_or("no output")?).map_err(|e| e.to_string())
+    })
+}
+
+#[tokio::test]
+async fn a_bad_frame_is_replaced_by_the_next_scan_and_the_wide_picture_stands_in() {
+    let w = world().await;
+    let dir = w.media.join("Night Crossing (2001)");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::File::create(dir.join("Night Crossing (2001).mkv")).unwrap().set_len(6 << 20).unwrap();
+    let wide = image::RgbImage::from_fn(640, 360, |x, y| image::Rgb([(x % 251) as u8, (y % 241) as u8, 120]));
+    wide.save(dir.join("backdrop.png")).unwrap();
+    let folders = vec![w.media.to_string_lossy().into_owned()];
+    let draft = wms_core::LibraryDraft { name: "Films".into(), kind: wms_core::LibraryKind::Movies, folders };
+    let library = w.core.create_library(draft).await.unwrap().id;
+    let (s, _) = sources(&w, FixtureFetch::new(), Config { tmdb_key: None, ..config() });
+    let hooks = Served(w.library.clone(), s.clone(), Some(dark_ffmpeg()));
+    let scanner = wms_library::Scanner::new(w.library.clone(), hooks, wms_library::ScanConfig::default());
+    scanned(&scanner, library).await;
+    let (source, made) = poster_of(&w).await;
+    assert_eq!(source, "made", "every frame is dark, so the wide picture stands in");
+    let at = s.images.path_of(made.trim_start_matches("cache:")).unwrap();
+    assert_eq!(image::image_dimensions(at).unwrap(), (1000, 1500));
+    let report =
+        w.library.health(HealthQuery { limit: 25, no_film_key: true, ..HealthQuery::default() }).await.unwrap();
+    let artwork = section(&report, "artwork");
+    assert!(artwork.rows[0].detail.contains("The Movie Database"), "{artwork:?}");
+
+    // As an older build left it: one dark frame as the poster.
+    let older = async |source: &'static str| {
+        w.db.write(move |tx| {
+            tx.execute(
+                "UPDATE item_pictures SET source = ?1, location = 'cache:thumb-0123456789.jpg' WHERE role = 'poster'",
+                [source],
+            )?;
+            tx.execute("DELETE FROM library_artwork_rules", [])?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap()
+    };
+    older("frame").await;
+    scanned(&scanner, library).await;
+    assert_eq!(poster_of(&w).await, ("made".into(), made));
+    // A person's choice stays.
+    older("you").await;
+    scanned(&scanner, library).await;
+    assert_eq!(poster_of(&w).await.0, "you");
+}
+
+#[tokio::test]
+async fn a_key_added_later_gets_a_matched_film_its_poster_on_the_next_scan() {
+    let w = world().await;
+    let dir = w.media.join("The Paper Lantern (2011)");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::File::create(dir.join("The Paper Lantern (2011).mkv")).unwrap().set_len(6 << 20).unwrap();
+    let folders = vec![w.media.to_string_lossy().into_owned()];
+    let draft = wms_core::LibraryDraft { name: "Films".into(), kind: wms_core::LibraryKind::Movies, folders };
+    let library = w.core.create_library(draft).await.unwrap().id;
+    let (bare, _) = sources(&w, FixtureFetch::new(), Config { tmdb_key: None, ..config() });
+    let hooks = Served(w.library.clone(), bare, Some(fake_ffmpeg()));
+    let scanner = wms_library::Scanner::new(w.library.clone(), hooks, wms_library::ScanConfig::default());
+    scanned(&scanner, library).await;
+    assert_eq!(poster_of(&w).await.0, "frame");
+
+    let change = wms_core::SettingsChange { tmdb_key: Some("tmdbsecretkey".into()), ..Default::default() };
+    w.core.change_settings(change).await.unwrap();
+    let (keyed, _) = sources(&w, lantern_fetch(), config());
+    let hooks = Served(w.library.clone(), keyed, Some(fake_ffmpeg()));
+    let scanner = wms_library::Scanner::new(w.library.clone(), hooks, wms_library::ScanConfig::default());
+    scanned(&scanner, library).await;
+    let (source, location) = poster_of(&w).await;
+    assert!(source != "frame" && source != "made" && location.starts_with("cache:"), "{source} {location}");
 }

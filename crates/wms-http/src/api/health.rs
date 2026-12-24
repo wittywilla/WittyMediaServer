@@ -113,7 +113,8 @@ impl HealthApi for App {
         let limit = query.limit.map_or(ROWS, |n| usize::try_from(n).unwrap_or(ROWS)).clamp(1, 500);
         let scanning = self.scanning().await?;
         let unscanned = self.unscanned().await?;
-        let asked = lib::HealthQuery { library, limit, only, scanning, unscanned };
+        let no_film_key = !self.core.settings().await.map_err(super::problem)?.tmdb_key_set;
+        let asked = lib::HealthQuery { library, limit, only, scanning, unscanned, no_film_key };
         let found = self.library.health(asked).await.map_err(library_problem)?;
         let mut sections: Vec<HealthSection> = found
             .sections

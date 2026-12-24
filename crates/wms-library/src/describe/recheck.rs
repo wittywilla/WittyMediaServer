@@ -5,6 +5,8 @@
 //! it has seen keep what was chosen before. This makes the scan's choice again for every poster and backdrop that
 //! came from a file beside the media. A picture a person chose is left alone, and so is one listed under another name,
 //! unless it is a grid of scenes. A title left without a picture is described again, so that it gets the service's.
+//! A single frame taken as a poster by older rules is let go too, and when a key for The Movie Database has been added,
+//! titles with no real poster are asked about again.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -17,7 +19,7 @@ use wms_scan::sidecars::pictures::{FolderPictures, Role, names_for};
 use crate::{Error, Library};
 
 /// The scan's rules for local pictures. Raised when they change: every library's next scan then looks again.
-const ARTWORK_RULES: i64 = 2;
+const ARTWORK_RULES: i64 = 3;
 
 /// A stored picture: the title, its role, where the picture is, the title's kind and its first file.
 type Row = (i64, String, String, String, String);
@@ -92,6 +94,7 @@ impl Library {
             return Ok(0);
         }
         let (changed, all) = self.recheck_art(library, move |_, _| go_on()).await?;
+        let changed = changed + self.drop_old_frames(library).await?;
         if all {
             self.db
                 .write(move |tx| {
@@ -105,6 +108,56 @@ impl Library {
                 .await?;
         }
         Ok(changed)
+    }
+
+    /// Takes away the posters that were one frame of the film, taken without looking at it, so that a real one is
+    /// asked for and a better one made. A poster a person chose or locked stays.
+    async fn drop_old_frames(&self, library: i64) -> Result<usize, Error> {
+        let items = self
+            .db
+            .write(move |tx| {
+                let sql = "SELECT p.item_id FROM item_pictures p JOIN items i ON i.id = p.item_id
+                           WHERE i.library_id = ?1 AND i.missing = 0 AND p.role = 'poster' AND p.source = 'frame' AND p.location NOT LIKE 'cache:thumb-f1-%'
+                             AND i.kind IN ('movie', 'video')
+                             AND NOT EXISTS (SELECT 1 FROM json_each(i.locks) WHERE value = 'poster')";
+                let items: Vec<i64> = tx.prepare(sql)?.query_map([library], |r| r.get(0))?.collect::<Result<_, _>>()?;
+                for &item in &items {
+                    tx.execute("DELETE FROM item_pictures WHERE item_id = ?1 AND role = 'poster'", [item])?;
+                    ask_again(tx, item, "poster")?;
+                }
+                Ok::<_, Error>(items)
+            })
+            .await?;
+        if !items.is_empty() {
+            self.items_changed(library, &items).await;
+        }
+        Ok(items.len())
+    }
+
+    /// Once after a key for The Movie Database is there, queues the films and shows with no real poster to be described
+    /// again. Without a key that is forgotten, so that adding one again asks again.
+    pub(crate) async fn ask_with_new_key(&self, library: i64) -> Result<(), Error> {
+        let keyed = self.core.settings().await.map_err(|e| Error::invalid("library", e.to_string()))?.tmdb_key_set;
+        self.db
+            .write(move |tx| {
+                let mark = format!("postersAsked:{library}");
+                if !keyed {
+                    tx.execute("DELETE FROM describe_kv WHERE key = ?1", [mark])?;
+                    return Ok(());
+                }
+                let first = tx.execute("INSERT OR IGNORE INTO describe_kv (key, value) VALUES (?1, '1')", [&mark])? > 0;
+                if first {
+                    tx.execute(
+                        "UPDATE items SET describe = 1, extra = json_set(extra, '$.artRefill', json('true'))
+                         WHERE library_id = ?1 AND missing = 0 AND kind IN ('movie', 'show')
+                           AND NOT EXISTS (SELECT 1 FROM item_pictures p WHERE p.item_id = items.id
+                                           AND p.role = 'poster' AND p.source NOT IN ('frame', 'made'))",
+                        [library],
+                    )?;
+                }
+                Ok::<_, Error>(())
+            })
+            .await
     }
 
     /// How many pictures changed, and whether every one was looked at.

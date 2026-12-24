@@ -71,6 +71,7 @@ span.rd-cover { place-items: center; color: var(--fg-3); font-size: var(--text-x
 .rd-listen { display: grid; gap: var(--sp-8); inline-size: 100%; max-inline-size: 80rem; margin-inline: auto; }
 .rd-deck { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); min-inline-size: 0; }
 .rd-deck > .set-head { align-items: center; margin: var(--sp-2) 0 0; text-align: center; }
+.rd-deck > .set-head > div:first-child { flex: none; inline-size: fit-content; max-inline-size: 100%; margin-inline: auto; }
 .rd-deck > .set-head h1 { font-size: var(--page-title); text-wrap: balance; }
 .rd-deck > .set-head p { display: grid; gap: var(--sp-1); margin: 0; }
 .rd-author { color: var(--fg); font-size: var(--text-lg); }

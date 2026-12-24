@@ -42,7 +42,10 @@
 /* The year: its numbers as tiles, its months as bars, and its lists two beside two. */
 .br-year { max-inline-size: 72rem; }
 .br-year > .set-head { flex-direction: column; align-items: center; margin: 0; text-align: center; }
+.br-year > .set-head > div:first-child { flex: none; inline-size: fit-content; max-inline-size: 100%; margin-inline: auto; }
 .br-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(calc(50% - var(--sp-3)), 11rem), 1fr)); gap: var(--sp-3); margin: 0; }
+@media (min-width: 601px) { .br-totals { grid-template-columns: repeat(6, minmax(0, 1fr)); } .br-totals > div { grid-column: span 2; } .br-totals > :nth-child(n + 4) { grid-column: span 3; } }
+@media (min-width: 1000px) { .br-totals { grid-template-columns: repeat(5, minmax(0, 1fr)); } .br-totals > div, .br-totals > :nth-child(n + 4) { grid-column: auto; } }
 .br-totals > div { display: grid; align-content: start; gap: var(--sp-1); padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); text-align: center; }
 .br-totals dt { color: var(--fg-2); font-size: var(--text-sm); }
 .br-totals dd { margin: 0; font-size: var(--text-2xl); font-weight: 700; line-height: var(--leading-tight); display: flex; flex-direction: column; gap: var(--sp-1); }
@@ -95,6 +98,8 @@
 .br-next .br-video > b { font-size: var(--text-sm); }
 /* The video's own page: what sets the picture close under it, its title, one row of who made it and what to do with it,
    then its facts and words in one box. */
+.br-stage { position: relative; }
+.br-screen { position: absolute; inset-block-start: 0; inset-inline: 0; aspect-ratio: 16 / 9; border-radius: var(--r-lg); }
 .br-tune { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2) var(--sp-4); margin-block-start: var(--sp-2); }
 .br-tune:empty { display: none; }
 .br-tune .ui-field { display: flex; flex-direction: row; align-items: center; gap: var(--sp-2); margin: 0; }

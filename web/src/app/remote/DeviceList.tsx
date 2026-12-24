@@ -104,7 +104,7 @@ export function DeviceList({ handed, onDone }: { handed?: Handed; onDone?: () =>
       {!allowed ? <p>{t('This profile can’t play on other devices here.')}</p>
         : hidden ? null
         : !others ? (failed ? <LoadFailed what={t('Devices')} why={why(failed)} /> : <Spinner />)
-          : !others.length ? <p>{t('No other devices right now. Open this server on another device, and it shows here.')}</p>
+          : !others.length ? <p className="ro-none">{t('No other devices right now. Open this server on another device, and it shows here.')}</p>
             : (
               <ul className="ro-list">
                 {others.map((d) => {

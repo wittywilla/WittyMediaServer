@@ -4,6 +4,7 @@
 /* The page of its own: one readable column in the middle, not rows as wide as the window. */
 .ro-page { inline-size: 100%; max-inline-size: 48rem; margin-inline: auto; }
 .ro-page > .set-head { align-items: center; text-align: center; }
+.ro-page > .set-head > div:first-child { flex: none; inline-size: fit-content; max-inline-size: 100%; margin-inline: auto; }
 .ro { display: grid; gap: var(--sp-4); }
 .ro p { margin: 0; }
 .ro-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
@@ -25,3 +26,4 @@
 .ro-entry:disabled { cursor: default; }
 .ro-pad { display: grid; grid-template-columns: repeat(3, 56px); justify-content: center; gap: var(--sp-2); }
 .ro-pad > * { width: 56px; height: 48px; }
+.ro-page .ro-none { text-align: center; }

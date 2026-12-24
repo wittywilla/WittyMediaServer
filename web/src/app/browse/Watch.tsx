@@ -11,6 +11,7 @@ import { Dialog } from '../../ui/Overlay'
 import { editVideo, getVideo, listRelatedVideos, type Playback, type Video } from '../api/client.generated'
 import { useMe, useSession } from '../session'
 import { LoadFailed, Spinner } from '../ui/parts'
+import { useTvMode } from '../../tvmode/mode'
 import { useTitle } from '../ui/a11y'
 import { why } from '../words'
 import { trackName } from '../player/media'
@@ -30,6 +31,7 @@ export function Watch({ id }: { id: string }) {
   const { http } = useSession()
   const me = useMe()
   const go = useNavigate()
+  const tv = useTvMode()
   const [video, setVideo] = useState<Video | null>(null)
   const [next, setNext] = useState<Video[]>([])
   const [failed, setFailed] = useState<unknown>(null)
@@ -65,7 +67,9 @@ export function Watch({ id }: { id: string }) {
   return (
     <div className={'br-watch' + (wide ? ' theatre' : '')}>
       <div className="br-stage">
-        <Clip key={id} id={id} label={video.item.title} controls subtitle={subtitle} quality={asks} onPlayback={setPlayback} onEnded={() => { if (next[0]) go('/video/' + encodeURIComponent(next[0].item.id)) }} />
+        <Clip key={id} id={id} label={video.item.title} controls={!tv} subtitle={subtitle} quality={asks} onPlayback={setPlayback} onEnded={() => { if (next[0]) go('/video/' + encodeURIComponent(next[0].item.id)) }} />
+        {/* A remote can't work a video's own controls: here the picture is one stop, which opens the full player. */}
+        {tv && <Link className="br-screen" data-tv-first to={'/play/' + encodeURIComponent(id)} aria-label={t('Full screen')} />}
         <div className="br-tune">
           {!!playback?.subtitleTracks.length && (
             <Field label={t('Subtitles')}><Select value={String(subtitle === undefined ? playback.subtitleTrack ?? playback.subtitleTracks.find((s) => s.default && s.url)?.index ?? '' : subtitle ?? '')}
@@ -82,7 +86,7 @@ export function Watch({ id }: { id: string }) {
           <span className="br-by"><Link className="br-by" to={creatorPath(video.creatorId)}><Avatar id={video.creatorId} has={video.hasAvatar} name={video.creator} /> <b><bdi>{video.creator}</bdi></b></Link><Subscribed key={video.creatorId} id={video.creatorId} /></span>
           <Reactions video={video} />
           {mayCreate(me) && <Button size="sm" onClick={() => setDialog('share')}>{t('Share')}</Button>}
-          <Button size="sm" className="br-wide" aria-pressed={wide} onClick={() => setWide((x) => !x)}>{t('Theatre mode')}</Button>
+          {!tv && <Button size="sm" className="br-wide" aria-pressed={wide} onClick={() => setWide((x) => !x)}>{t('Theatre mode')}</Button>}
           {me?.role === 'admin' && <>
             <Button size="sm" onClick={() => setDialog('edit')}>{t('Edit details')}</Button>
             <Button size="sm" onClick={() => setDialog('video')}>{t('Source and tags')}</Button>
@@ -97,7 +101,7 @@ export function Watch({ id }: { id: string }) {
         </div>
         <Comments id={id} />
       </div>
-      <aside className="br-next" aria-label={t('Up next')}>
+      <aside className="br-next" data-nav-column aria-label={t('Up next')}>
         <h2>{t('Up next')}</h2>
         <ul className="br-videos">{next.map((v) => <VideoCard key={v.item.id} v={v} />)}</ul>
       </aside>

@@ -166,7 +166,7 @@ function Listen({ id }: { id: string }) {
         <div className="rd-controls rd-transport">
           {track && <IconButton label={t('Back {n} seconds', { n: 30 })} onClick={() => skip(-30)}><Jump back n={30} /></IconButton>}
           {track && <IconButton label={t('Back {n} seconds', { n: 15 })} onClick={() => skip(-15)}><IconBack15 /></IconButton>}
-          <IconButton label={!track ? (resumeAt ? t('Resume') : t('Play')) : now?.paused ? t('Play') : t('Pause')} variant="primary" round className="rd-play" onClick={toggle}>
+          <IconButton label={!track ? (resumeAt ? t('Resume') : t('Play')) : now?.paused ? t('Play') : t('Pause')} variant="primary" round hideTip className="rd-play" onClick={toggle}>
             {!track || now?.paused ? <IconPlay /> : <IconPause />}
           </IconButton>
           {track && <IconButton label={t('Forward {n} seconds', { n: 15 })} onClick={() => skip(15)}><Jump back={false} n={15} /></IconButton>}

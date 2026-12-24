@@ -680,8 +680,10 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   }, [inMenu, pres?.serial, pres?.kind, rect === null, mini, stopped, prefs.stereo])
   const title = pres?.title
   const chapters = title?.chapters || []
-  const form = discForm({ kind: info?.kind ?? props.kind ?? 'dvd' })
-  const discName = form === 'bluray' ? 'Blu-ray' : 'DVD'
+  const known = info?.kind ?? props.kind
+  const form = discForm({ kind: known ?? 'dvd' })
+  // Until the disc has said what it is (or when it never opens), it isn't called either.
+  const discName = !known ? t('Disc') : form === 'bluray' ? 'Blu-ray' : 'DVD'
   const heading = props.title || info?.label || discName
   const main = info?.mainTitle
   const isFeature = !!title && (main != null ? main === title.ttn : !!info?.titles?.find((x) => x.n === title.ttn)?.main)

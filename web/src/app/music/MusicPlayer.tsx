@@ -156,9 +156,9 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const picture = entry?.picture ? coverUrl(entry.picture, { w: 720 }) : ''
   const colour = useArtColour(view.docked ? '' : picture)
   const wantsCanvas = !view.docked && (panel === 'karaoke' ? prefs.karBehind === 'canvas' : look.backdrop === 'canvas' || (visualizing && prefs.vizArt === 'canvas'))
-  const canvas = useCanvas(http, wantsCanvas ? itemId : null)
-  const moving = wantsCanvas && itemId && canvas.info?.available && !canvas.info.refused && !canvas.blocked ? canvas.info : null
-  const canvasHere = (className: string) => (moving ? <CanvasVideo itemId={itemId!} info={moving} stamp={canvas.stamp} paused={time.paused} className={className} /> : null)
+  const canvas = useCanvas(http, wantsCanvas ? itemId : null, false, true)
+  const moving = wantsCanvas && canvas.item && canvas.info?.available && !canvas.info.refused && !canvas.blocked ? canvas.info : null
+  const canvasHere = (className: string) => (moving ? <CanvasVideo itemId={canvas.item!} info={moving} small={canvas.small} stamp={canvas.stamp} paused={time.paused} className={className} /> : null)
   // One decoder: with "both" the cover's place is what moves.
   // A big cover hides what is behind it, so a canvas video moves in its place there.
   const inArt = look.backdrop === 'canvas' && (look.canvasPlace !== 'behind' || big)

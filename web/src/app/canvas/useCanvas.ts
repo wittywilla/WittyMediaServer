@@ -3,7 +3,7 @@
 // A title's canvas, and whether this device should show it (rules.ts).
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useUserPref } from '../../ui/userPrefs'
-import { getCanvas, type Canvas } from '../api/client.generated'
+import { getCanvas, getItem, type Canvas, type ItemCanvas } from '../api/client.generated'
 import type { Http } from '../api/http'
 import { ALBUM_SAMPLE, albumPick, canvasBlocked, wantsListing, type Device } from './rules'
 
@@ -37,24 +37,34 @@ function onCanvasChanged(itemId: string, f: () => void) {
   return () => { set.delete(f); if (!set.size) changed.delete(itemId) }
 }
 
-/** The canvas of one title. Nothing is asked when this device wouldn't show one, unless an administrator is looking. */
-export function useCanvas(http: Http, itemId: string | null | undefined, admin = false) {
+/**
+ * The canvas of one title. Nothing is asked when this device wouldn't show one, unless an administrator is looking.
+ * going: for a player. The last song's canvas is kept until the next one's is known, so songs that share one don't start
+ * it over, and the server's small ready copy is asked for too.
+ */
+export function useCanvas(http: Http, itemId: string | null | undefined, admin = false, going = false) {
   const device = useDevice()
   const ask = !!itemId && wantsListing(device, admin)
-  const [got, setGot] = useState<{ item: string; canvas: Canvas | null; stamp: number; failed?: unknown } | null>(null)
+  const [got, setGot] = useState<{ item: string; canvas: Canvas | null; small?: ItemCanvas; stamp: number; failed?: unknown } | null>(null)
   const [asks, setAsks] = useState(0)
   const reload = useCallback(() => setAsks((n) => n + 1), [])
   useEffect(() => (itemId ? onCanvasChanged(itemId, reload) : undefined), [itemId, reload])
   useEffect(() => {
     if (!ask || !itemId) return
     let on = true
-    getCanvas(http, itemId).then((canvas) => { if (on) setGot({ item: itemId, canvas, stamp: asks }) },
+    const both = async () => {
+      const canvas = await getCanvas(http, itemId)
+      // Without the small copy the clip itself is played.
+      const small = going && canvas.available && !canvas.refused ? (await getItem(http, itemId).catch(() => null))?.canvas : undefined
+      return { canvas, small }
+    }
+    both().then(({ canvas, small }) => { if (on) setGot({ item: itemId, canvas, small, stamp: asks }) },
       (failed) => { if (on) setGot({ item: itemId, canvas: null, stamp: asks, failed }) })
     return () => { on = false }
-  }, [http, itemId, ask, asks])
-  const mine = got && got.item === itemId ? got : null
+  }, [http, itemId, ask, asks, going])
+  const mine = got && (got.item === itemId || (going && itemId)) ? got : null
   const info = mine?.canvas ?? null
-  return { info, failed: mine?.failed, stamp: mine?.stamp ?? 0, blocked: canvasBlocked(device, info), reload, device }
+  return { info, item: mine?.item, small: mine?.small?.ready ? mine.small : undefined, failed: mine?.failed, stamp: mine?.stamp ?? 0, blocked: canvasBlocked(device, info), reload, device }
 }
 
 /** An album's canvas: the one most of its first few songs share. */

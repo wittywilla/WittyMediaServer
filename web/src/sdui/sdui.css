@@ -867,3 +867,10 @@ html.tv-mode .sdui.kind-home > .sdui-text.role-pageTitle { font-size: var(--sdui
 :root .app[data-experience] .sdui.kind-search.ff-tv .hub-head:not([data-heading="underline"]) { margin-inline-start: 0; padding-inline-start: var(--sp-3); }
 /* The menu draws its own focus, in backgrounds a forced palette takes away. */
 @media (forced-colors: active) { .sdui-frame-stop:focus-visible { outline: 3px solid Highlight; outline-offset: 0; } }
+
+/* A row of one with its details under it (a station's or an episode's page): the card's caption would repeat the details.
+   Read out still, as the card's name. */
+.sdui-shelf.one-detail .card :is(.title, .sub) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A search that found nothing: what it says, and the way to ask for it, stand in the middle. */
+.sdui.found-nothing > section :is(.hub-head, .sdui-empty-state) { justify-content: center; justify-items: center; text-align: center; }
+.sdui.found-nothing > [data-node="ask-for-it"] { align-self: center; justify-self: center; display: flex; width: fit-content; margin-inline: auto; }

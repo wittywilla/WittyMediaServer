@@ -14,7 +14,7 @@
      the window's height;
    - --stage-overlap, how far the first row lies over the art: 96 from a tablet up, 48 on a phone;
    - the spotlight's title and a section's heading come with the server's page (title 30/40/48, heading 17 on a phone, 20
-     above); on the pages the app draws itself a section's heading is --text-xl (20), --text-lg (17) on a phone. */
+     above). */
 .app[data-experience="stage"] { --stage-overlap: calc(var(--sp-16) + var(--sp-8)); }
 @media (max-width: 700px) { .app[data-experience="stage"] { --stage-overlap: var(--sp-12); } }
 .app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero { max-block-size: 82vh; margin-block-start: calc(-1 * (var(--page-top) + var(--frame-top, 0px))); }
@@ -22,12 +22,10 @@
 .app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero:has(+ *) :is(.info, .dots) { inset-block-end: calc(var(--stage-overlap) + var(--sp-6)); }
 .app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero + * { position: relative; z-index: 1; margin-block-start: calc(-1 * (var(--sdui-sec) + var(--stage-overlap))); }
 .app[data-experience="stage"] .sdui:not(.ff-tv) .sdui-hero .meta { font-size: var(--text-base); }
-html:not(.tv-mode) .app[data-experience="stage"] .br-page .hub-head h2 { font-size: var(--text-xl); letter-spacing: var(--tracking-heading); }
 /* A title page's cast heading is a section heading like the others, at the size the page sends (the shared rule, sdui.css, draws it a role larger). */
 .app[data-experience="stage"] .sdui:not(.ff-tv) .sdui-credits .hub-head h2[data-part="title"] { font-size: var(--sdui-text-title); }
 @media (max-width: 700px) {
   .app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero .dots { inset-block-end: auto; inset-block-start: calc(var(--frame-top, 0px) + var(--sp-2)); }
-  html:not(.tv-mode) .app[data-experience="stage"] .br-page .hub-head h2 { font-size: var(--text-lg); }
 }
 /* A title's page: its picture runs up under the menu too, and is a step taller. */
 .app[data-experience="stage"] .sdui:not(.ff-tv) > .sdui-detail > .detail-hero:not(.bare) { margin-block-start: calc(-1 * (var(--page-top) + var(--frame-top, 0px))); block-size: calc(56vh + var(--frame-top, 0px)); max-block-size: none; }

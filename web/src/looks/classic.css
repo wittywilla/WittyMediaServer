@@ -13,7 +13,7 @@
    - a phone's spotlight is 3:2 (at least 15rem tall) and a tablet's 2:1, not the wide 1600:620 strip that hid the picture behind its words;
    - the greeting over the spotlight is --text-xl (20) on a phone and --text-2xl (24) on a tablet (the page title's 28 and 34 stood level with the spotlight's own title beside the menu). */
 .app[data-experience="classic"] .sdui:not(.ff-tv) .sdui-hero h1[data-part="title"] { font-size: var(--text-4xl); line-height: var(--leading-tight); text-wrap: balance; }
-.app[data-experience="classic"] .sdui:not(.ff-tv) .hub-head h2[data-part="title"], html:not(.tv-mode) .app[data-experience="classic"] .br-page .hub-head h2 { font-size: var(--text-lg); letter-spacing: var(--tracking-heading); }
+.app[data-experience="classic"] .sdui:not(.ff-tv) .hub-head h2[data-part="title"] { font-size: var(--text-lg); letter-spacing: var(--tracking-heading); }
 .app[data-experience="classic"] .sdui.ff-tablet .hero.sdui-hero { aspect-ratio: 2 / 1; }
 .app[data-experience="classic"] .sdui.ff-phone .hero.sdui-hero { aspect-ratio: 3 / 2; min-height: 15rem; }
 .app[data-experience="classic"] .sdui.ff-phone .sdui-hero h1[data-part="title"] { font-size: var(--text-2xl); }

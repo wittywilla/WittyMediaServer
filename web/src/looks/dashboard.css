@@ -30,7 +30,7 @@
 .app[data-experience="dashboard"] .sdui-banner-section > div { flex: 1; }
 .app[data-experience="dashboard"] .sdui-banner-section .hub { flex: 1; margin: 0; padding: var(--dash-pad); border: 1px solid var(--elev-1-line); border-radius: var(--r-lg); background: var(--dash-fill); box-shadow: var(--e-1); }
 .app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle { align-items: center; }
-.app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle img { inline-size: 6rem; flex: none; }
+.app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle img { inline-size: clamp(6rem, 11vw, 10rem); flex: none; }
 .app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle > div { flex: 1 1 12rem; min-inline-size: 0; overflow-wrap: anywhere; }
 .app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle .screen-bar { justify-content: flex-start; margin-block: var(--sp-3) 0; }
 /* From a tablet up, "Can't decide?" and one or two widgets share a line; with more widgets it has a line of its own.
@@ -42,15 +42,15 @@
 }
 
 /* ---- every section of every page is a tile: a panel with its name as a tile's label ---- */
-.app[data-experience="dashboard"] :is(.br-page .hub, .sdui :is(.hub.sdui-shelf, .hub.sdui-credits, .sdui-list-section, .sdui-seasons, .sdui-tracks)) { margin: 0; padding: var(--dash-pad); border: 1px solid var(--elev-1-line); border-radius: var(--r-lg); background: var(--dash-fill); min-inline-size: 0; }
-.app[data-experience="dashboard"] :is(.br-page, .sdui) .hub-head :is(h2, h3) { font-size: var(--text-sm); font-weight: 700; letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--fg-2); }
+.app[data-experience="dashboard"] .sdui :is(.hub.sdui-shelf, .hub.sdui-credits, .sdui-list-section, .sdui-seasons, .sdui-tracks) { margin: 0; padding: var(--dash-pad); border: 1px solid var(--elev-1-line); border-radius: var(--r-lg); background: var(--dash-fill); min-inline-size: 0; }
+.app[data-experience="dashboard"] .sdui .hub-head :is(h2, h3) { font-size: var(--text-sm); font-weight: 700; letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--fg-2); }
 /* A row of cards runs to the tile's own edges, not the page's. */
-.app[data-experience="dashboard"] :is(.br-page .hub, .sdui .hub.sdui-shelf) .row { margin-inline: calc(-1 * var(--dash-pad)); padding-inline: var(--dash-pad); padding-block-end: 0; scroll-padding-inline: var(--dash-pad); }
+.app[data-experience="dashboard"] .sdui .hub.sdui-shelf .row { margin-inline: calc(-1 * var(--dash-pad)); padding-inline: var(--dash-pad); padding-block-end: 0; scroll-padding-inline: var(--dash-pad); }
 .app[data-experience="dashboard"] .br-page { gap: var(--section-gap); }
 /* A library's filters are a tile too. */
 .app[data-experience="dashboard"] .sdui.kind-library .sdui-filters { padding: var(--sp-3) var(--dash-pad); border: 1px solid var(--elev-1-line); border-radius: var(--r-lg); background: var(--dash-fill); }
 /* A television: a tile's label reads from across the room (it was the desk's 12 to 14px beside 26px words). */
-html.tv-mode .app[data-experience="dashboard"] :is(.br-page, .sdui) .hub-head :is(h2, h3), html.tv-mode .app[data-experience="dashboard"] .sdui-widget-title { font-size: var(--tvm-caption); }
+html.tv-mode .app[data-experience="dashboard"] .sdui .hub-head :is(h2, h3), html.tv-mode .app[data-experience="dashboard"] .sdui-widget-title { font-size: var(--tvm-caption); }
 html.tv-mode .app[data-experience="dashboard"] { --dash-pad: calc(var(--tvu) * 32); }
 html.tv-mode .app[data-experience="dashboard"] .sdui-widget-ic { inline-size: calc(var(--tvu) * 48); block-size: calc(var(--tvu) * 48); }
 html.tv-mode .app[data-experience="dashboard"] .sdui-widget-ic svg { inline-size: calc(var(--tvu) * 28); block-size: calc(var(--tvu) * 28); }

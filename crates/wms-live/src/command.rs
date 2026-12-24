@@ -486,6 +486,10 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
     let hls = |a: &mut Args, dir: &Path| {
         a.add(["-f".to_owned(), "hls".into(), "-hls_time".into(), format!("{}", r.segment)]);
         a.add(["-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", "init.mp4", "-hls_list_size", LISTED]);
+        // The stream's own clock is written into the segments themselves. FFmpeg would otherwise start every run at 0
+        // and put where it is into an edit list of the init segment, which a browser adds to what its player has
+        // placed: the picture lands far past the playhead, and the channel stands still.
+        a.add(["-hls_segment_options", "movflags=+frag_discont"]);
         a.add(["-hls_flags", "temp_file+independent_segments", "-hls_segment_filename"]);
         a.add([dir.join("seg%05d.m4s"), dir.join("list.m3u8")]);
     };

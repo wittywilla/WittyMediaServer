@@ -118,7 +118,7 @@ fn join(live: &Live, list: &str, run: usize, to: &Path) -> PathBuf {
 async fn span(t: &Tools, file: &Path, kind: &str) -> (f64, f64) {
     let o = tokio::process::Command::new(&t.ffprobe)
         .args(["-v", "error", "-select_streams", kind, "-show_entries", "packet=pts_time,duration_time"])
-        .args(["-of", "csv=p=0"])
+        .args(["-of", "csv=p=0", "-ignore_editlist", "1"])
         .arg(file)
         .output()
         .await
@@ -198,6 +198,9 @@ async fn a_playout_plays_its_pieces_one_after_another() {
     for run in runs {
         let joined = join(&live, &list, run, dir.path());
         let ((v0, v1), (a0, a1)) = (span(&t, &joined, "v").await, span(&t, &joined, "a").await);
+        // Each run starts where the one before it ended, on the stream's own clock.
+        let before = seconds(list.split_once(&format!("r{run}-")).unwrap().0.rsplit_once("#EXTINF:").unwrap().0);
+        assert!((v0 - before).abs() < 0.25, "run {run} starts at {v0}, not {before}");
         assert!((v0 - a0).abs() < 0.15 && (v1 - a1).abs() < 0.25, "run {run}: {v0}-{v1} and {a0}-{a1}");
     }
     let folder = dir.path().join("transcode/clip-a-r1");

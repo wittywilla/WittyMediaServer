@@ -100,7 +100,14 @@ pub(super) fn hls_problem(error: HlsError) -> Problem {
             }
             _ => Problem::not_found(),
         },
-        Meaning::Failure => Problem::internal(&words),
+        Meaning::Failure => match error {
+            HlsError::Failed { .. } => {
+                tracing::warn!(target: "transcode", err = %words, "a stream couldn't be made");
+                Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "unplayable", "This couldn't be played")
+                    .detail("The server couldn't prepare this file for your device. The file may be damaged.")
+            }
+            _ => Problem::internal(&words),
+        },
     }
 }
 

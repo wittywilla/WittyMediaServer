@@ -243,6 +243,11 @@ impl Job {
         *self.done.borrow()
     }
 
+    /// It ended in failure, and wasn't stopped on purpose.
+    fn broke(&self) -> bool {
+        self.failed.load(Ordering::Relaxed) && !self.stopped.load(Ordering::Relaxed)
+    }
+
     fn last(&self) -> i64 {
         self.last_seg.load(Ordering::Relaxed)
     }
@@ -679,6 +684,10 @@ impl Session {
         loop {
             let job = self.st().job.clone();
             let done = job.as_ref().is_some_and(|j| j.finished());
+            // The list of a job that failed never grows again and has no end: a player would wait at it for good.
+            if let Some(j) = job.as_ref().filter(|j| done && j.broke()) {
+                return Err(HlsError::Failed { segment: 0, said: j.said(2000) });
+            }
             let text = tokio::fs::read_to_string(&p).await.ok();
             if let Some(t) = text.as_deref().filter(|t| t.matches("#EXTINF").count() >= 3 || done) {
                 return Ok(rewrite_growing(t, seg_url));
@@ -1090,7 +1099,7 @@ impl Session {
     /// [`step_down`]), and when the job failed before it made anything, for a reason other than the chip being full, other
     /// streams of the same kind don't try that either.
     fn hw_exit(&self, mgr: &Manager, j: &Job) {
-        if !j.failed.load(Ordering::Relaxed) || j.stopped.load(Ordering::Relaxed) {
+        if !j.broke() {
             return;
         }
         // A picture that is copied, or left out, never came near the chip.

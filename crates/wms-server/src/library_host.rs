@@ -143,6 +143,21 @@ fn inside(folder: &Path) -> Vec<(String, PathBuf, i64, Option<Timestamp>)> {
     found
 }
 
+/// A camera's clock as a moment: by what it noted of its zone, or by the server's.
+fn moment(taken: &str) -> Option<Timestamp> {
+    let clock = || taken.parse::<jiff::civil::DateTime>().ok()?.to_zoned(jiff::tz::TimeZone::system()).ok();
+    taken.parse().ok().or_else(|| clock().map(|z| z.timestamp()))
+}
+
+/// The folder a file is in, by its path in the library's folder that holds it, with `/` between names; empty at the top.
+/// None when it is in none of them.
+fn folder_in(folders: &[PathBuf], file: &Path) -> Option<String> {
+    let inside = |f: &PathBuf| file.parent()?.strip_prefix(f).ok().map(Path::to_owned);
+    // Of two folders of a library, one in the other, the nearest is the one it was found under.
+    let shortest = folders.iter().filter_map(inside).min_by_key(|p| p.components().count())?;
+    Some(shortest.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/"))
+}
+
 /// Whether what the scan found may be a disc's folder: the disk is only asked about what isn't plainly a file.
 fn may_be_folder(path: &Path) -> bool {
     let plain = |e: &std::ffi::OsStr| {
@@ -159,7 +174,7 @@ fn files(of: Vec<(String, i64, i64)>) -> (Vec<ItemFile>, Vec<Place>, Option<Item
     let mut add = |path: String, at: PathBuf, size: i64, modified: Option<Timestamp>| {
         let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
         let index = i64::try_from(told.len()).unwrap_or(i64::MAX);
-        told.push(ItemFile { index, mime: mime(&name), name, path, size, modified });
+        told.push(ItemFile { index, mime: mime(&name), name, path, folder: None, size, modified });
         places.push(Place { path: at, offset: 0 });
     };
     // The folder that holds all of an item of several files: each is told by its path in it.
@@ -228,6 +243,7 @@ impl Beside {
             network: t.network.clone().or_else(|| show.as_ref().and_then(|s| s.network.clone())),
             studio: t.studio.clone(),
             overview: t.overview.as_ref().map(|o| o.chars().take(MOST_OVERVIEW).collect()),
+            taken: t.taken.as_deref().and_then(moment),
             aired: t.released.clone(),
             year: t.year,
             certificate: t.certificate.clone(),
@@ -388,9 +404,19 @@ impl Shelves {
         let on_disk = tokio::task::spawn_blocking(move || on_disk.into_iter().map(files).collect::<Vec<_>>())
             .await
             .map_err(|e| ModuleProblem::new(500, "WM3004", "Something went wrong inside", e.to_string()))?;
+        let mut folders: HashMap<i64, Vec<PathBuf>> = HashMap::new();
+        for library in all.iter().map(|t| t.library) {
+            if let std::collections::hash_map::Entry::Vacant(unknown) = folders.entry(library) {
+                let held = self.core.library_for_server(library).await.map(|l| l.folders).unwrap_or_default();
+                unknown.insert(held.into_iter().map(PathBuf::from).collect());
+            }
+        }
         let mut out = Vec::with_capacity(all.len());
-        for (t, (files, places, source)) in all.iter().zip(on_disk) {
+        for (t, (mut files, places, source)) in all.iter().zip(on_disk) {
             let mut item = item(t);
+            for (file, place) in files.iter_mut().zip(&places) {
+                file.folder = folders.get(&t.library).and_then(|of| folder_in(of, &place.path));
+            }
             item.files = files;
             item.detail = beside.as_ref().map(|b| ItemDetail { source, ..b.detail(t) });
             out.push((item, places));
@@ -834,6 +860,13 @@ mod tests {
         assert_eq!((told[0].path.as_str(), told[0].name.as_str(), told[0].size), ("Sample.mkv", "Sample.mkv", 9));
         assert_eq!(source, Some(ItemDetailSource::File));
         assert_eq!(told[0].modified, Timestamp::from_millisecond(2500).ok(), "from what the scan kept");
+        let folders = ["/srv/photos", "/srv/photos/2019"].map(PathBuf::from);
+        let folder = |file: &str| folder_in(&folders, Path::new(file));
+        assert_eq!(folder("/srv/photos/2018/Summer/a.jpg").as_deref(), Some("2018/Summer"));
+        assert_eq!(folder("/srv/photos/2019/a.jpg").as_deref(), Some(""), "the nearest of its library's folders");
+        assert_eq!(folder("/srv/other/a.jpg"), None, "never a folder outside the library");
+        assert_eq!(moment("2024-05-06T07:08:09-03:30"), "2024-05-06T10:38:09Z".parse().ok());
+        assert!(moment("2024-05-06T07:08:09").is_some() && moment("yesterday").is_none());
         assert_eq!(files(vec![("/srv/discs/Sample.ISO".into(), 9, 0)]).2, Some(ItemDetailSource::DiscImage));
         let several = ["/srv/g/one/a.cue", "/srv/g/one/a.bin", "/srv/g/two/a.cue"].map(|p| (p.to_owned(), 1, 0));
         let told = files(several.into()).0;

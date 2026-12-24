@@ -91,6 +91,8 @@ pub struct Told {
     pub rating: Option<f64>,
     /// What it is about, in plain text.
     pub overview: Option<String>,
+    /// When a photo was taken, by the camera's clock: YYYY-MM-DDTHH:MM:SS, with +HH:MM behind it where that is known.
+    pub taken: Option<String>,
     /// Its length.
     pub runtime_ms: Option<i64>,
     /// Service ids.
@@ -354,7 +356,8 @@ const COLUMNS: &str = "i.id, i.library_id, {TOLD_KIND}, i.title, i.sort_title, i
     i.content_rating, i.min_age, i.rating, i.runtime_ms, i.ids, i.number, i.number_end, \
     CASE WHEN p.kind = 'season' THEN p.number END, \
     CASE WHEN p.kind = 'show' THEN p.id WHEN g.kind = 'show' THEN g.id END, \
-    (SELECT group_concat(role) FROM item_pictures x WHERE x.item_id = i.id), i.kind, i.overview";
+    (SELECT group_concat(role) FROM item_pictures x WHERE x.item_id = i.id), i.kind, i.overview, \
+    (SELECT taken_at FROM photo_facts f WHERE f.item_id = i.id)";
 
 fn told(r: &Row<'_>) -> rusqlite::Result<Told> {
     let text = |n| r.get::<_, String>(n);
@@ -398,6 +401,7 @@ fn told(r: &Row<'_>) -> rusqlite::Result<Told> {
         min_age: r.get::<_, Option<i64>>(18)?.filter(|a| *a < wms_core::UNKNOWN_AGE),
         rating: r.get(19)?,
         overview: r.get::<_, Option<String>>(28)?.filter(|o| !o.trim().is_empty()),
+        taken: r.get(29)?,
         runtime_ms: r.get(20)?,
         ids: json(&text(21)?),
         number: r.get(22)?,

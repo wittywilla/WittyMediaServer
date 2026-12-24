@@ -367,6 +367,16 @@ export default function Settings() {
   const open = PAGES.find((p) => p.slug === slug)
   useTitle(open ? open.title() : t('Settings'))
 
+  // The open page's row is in sight in the list beside it, however long the list is. Only the list moves, not the page.
+  const side = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const row = side.current?.querySelector<HTMLElement>('.sm-row.on')
+    if (!side.current || !row) return
+    const list = side.current.getBoundingClientRect(), at = row.getBoundingClientRect()
+    const room = at.height * 1.5 // clear of the list's faded end
+    if (at.bottom + room > list.bottom || at.top < list.top) side.current.scrollTop += at.top - list.top - list.height / 2
+  }, [slug, menu])
+
   if (!slug) {
     // The menu as a page: who is signed in and every group, one column on a phone, two on a computer and a television.
     const wide = !small || tv
@@ -390,7 +400,7 @@ export default function Settings() {
   return (
     <div className="app-settings">
       {!narrow && (
-        <nav className="set-nav" aria-label={t('Settings')}>
+        <nav className="set-nav" ref={side} aria-label={t('Settings')}>
           <p className="app-settings-title"><Link to="/settings">{t('Settings')}</Link></p>
           <Menu menu={menu} me={me} variant="nav" />
         </nav>

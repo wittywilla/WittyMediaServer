@@ -130,7 +130,7 @@ html.tv-mode .detail .tagline { font-size: var(--tvm-body); }
 html.tv-mode .detail .overview, html.tv-mode .sdui-overview .overview { font-size: var(--tvm-body); line-height: 1.4; max-width: 60ch; }
 html.tv-mode .screen-way nav { font-size: var(--tvm-caption); gap: calc(var(--tvu) * 8) calc(var(--tvu) * 24); }
 /* A library's grid says which library it is (PageView keeps that title in sight on a television): in the TV's size. */
-html.tv-mode .sdui.kind-library > .sdui-title-row > .sdui-page-title { font-size: var(--tvm-pagetitle); line-height: var(--leading-tight); }
+html.tv-mode .sdui > .sdui-page-title, html.tv-mode .sdui > .sdui-title-row > .sdui-page-title { font-size: var(--tvm-pagetitle); line-height: var(--leading-tight); }
 html.tv-mode .br-tools > h1 { font-size: var(--tvm-pagetitle); }
 /* Home: the spotlight leaves room for the first row's heading and pictures above the key hints (the bar cut the row's
    pictures in half): never taller than the screen less the menu, the hints and 460 for the row. */
@@ -264,6 +264,9 @@ html.tv-mode .player .time, html.tv-mode .player .title { font-size: var(--tvm-b
 /* ---- the Dock on a television: 112 high, hints at 25 */
 html.tv-mode .dock { min-height: var(--tvm-dock-h); padding-inline: var(--tvm-gutter); }
 html.tv-mode .dock .key-legend { font-size: var(--tvm-label); }
+/* Room enough between the hints to see across a room which word belongs to which key. */
+html.tv-mode .dock .key-legend.key-legend:not([data-tight]) { column-gap: calc(var(--tvu) * 40); }
+html.tv-mode .dock .key-legend.key-legend:not([data-tight]) li { gap: calc(var(--tvu) * 14); }
 html.tv-mode .dock .key-legend kbd { font-size: var(--tvm-label); padding: 0 calc(var(--tvu) * 12); }
 html.tv-mode .dock:not(.ctv-dock) .dock-btn { min-height: var(--tvm-pill-h); font-size: var(--tvm-body); padding: 0 calc(var(--tvu) * 32); gap: calc(var(--tvu) * 12); }
 /* A card lifts as it takes focus (tv.focus lift 6), on top of the 1.06 scale. */
@@ -297,6 +300,13 @@ html.tv-mode .app-framed:has(.sdui-dock) .sdui-frame-paint [data-node="frame.leg
 /* The Dock spans as far as the rows above it (which run into the gutter), and what takes focus scrolls clear of it. A
    Dock with neither a button nor a key to show (a person hid the keys) isn't a bar at all. */
 html.tv-mode .dock.sdui-dock { margin-inline: calc(-1 * var(--tvm-gutter)); }
+/* It takes the place of the frame's own legend, so it stands at the screen's foot, not above the room kept for that. */
+html.tv-mode .dock.sticky.sdui-dock { inset-block-end: var(--dock-space); }
+html.tv-mode .app-framed:has(.sdui-dock) :is(.main, .content) { padding-block-end: 0; }
+html.tv-mode .content > .sdui:has(> .sdui-dock) { min-block-size: calc(100vh - var(--frame-top, 0px) - var(--page-top, 0px)); }
+/* Music's greeting starts on the line of everything under it, and its first row's name stands clear of the tiles. */
+html.tv-mode .sdui-greet { padding-inline: 0; }
+html.tv-mode .sdui-mh-quick > :first-child { margin-block-end: calc(var(--tvu) * 20); }
 html.tv-mode .dock.sdui-dock:not(:has(.dock-btn, .sdui-legend)) { display: none; }
 html.tv-mode:has(.sdui-dock) { scroll-padding-bottom: calc(var(--tvm-dock-h) + var(--tvu) * 24); }
 

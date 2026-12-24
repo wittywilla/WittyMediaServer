@@ -42,3 +42,6 @@ div.app-settings { --set-nav-w: calc(14.5rem + var(--sp-5) + var(--sp-2)); }
 /* A page shown inside the preview dialog stays inside it: its hero reaches above its own top. */
 .set-preview { position: relative; isolation: isolate; overflow: hidden; }
 .set-preview .sdui { --page-top: 0px; }
+
+/* The search stays at the top of the list as it scrolls: the way to any other page is always at hand. */
+@media (min-width: 761px) { .app-settings .set-nav > .set-search { position: sticky; inset-block-start: 0; z-index: 1; box-shadow: 0 0 0 var(--sp-1) var(--bg); } }

@@ -72,7 +72,7 @@
 /* TV mode: the card is read from the sofa, so the type is larger (ten-foot) and the card wider, still on one
    screen. No keyboard words here: a remote's OK and Back reach everything. */
 html.tv-mode .sa-card { width: min(100%, 40rem); }
-html.tv-mode .sa-card.wide { width: min(100%, 64rem); }
+html.tv-mode .sa-card.wide { width: min(100%, calc(var(--tvu) * 1680)); }
 html.tv-mode .sa-brand .brand-mark { width: 36px; height: 36px; }
 html.tv-mode .sa-card .spec-dock { min-height: 0; padding: 0; }
 html.tv-mode .sa-card .spec-dock .dock-btn { min-height: 56px; }
@@ -83,6 +83,11 @@ html.tv-mode .sa-card .spec-dock .dock-btn { min-height: 56px; }
 
 /* Who's watching: the profiles in a row (or rows) across the wide card. */
 .who-card .who-grid { max-width: none; gap: clamp(var(--sp-2), 2vw, var(--sp-6)); }
+/* Even columns, whatever the names' lengths; a last row that isn't full stands in the middle. */
+html:not(.tv-mode) .who-card .who-grid > li { flex: 0 0 clamp(5.5rem, 17%, 8.75rem); display: grid; }
+html:not(.tv-mode) .who-card .who-tile { align-content: start; grid-template-columns: minmax(0, 1fr); padding-inline: 0; }
+@media (max-width: 599px) { html:not(.tv-mode) .who-card .who-grid > li { flex-basis: calc((100% - 2 * var(--sp-2)) / 3); } }
+.who-card .who-name { white-space: normal; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; max-inline-size: 100%; }
 .who-card .avatar-tile.big { width: clamp(72px, 11vw, 112px); height: clamp(72px, 11vw, 112px); font-size: clamp(30px, 4.5vw, 48px); }
 .who-card .who-name { font-size: var(--text-md); max-width: 8.75rem; }
 @media (max-height: 820px) { .who-card .avatar-tile.big { width: clamp(64px, 9vw, 96px); height: clamp(64px, 9vw, 96px); } }

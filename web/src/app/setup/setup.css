@@ -1,7 +1,30 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Copyright (C) 2026 WittyWilla and contributors */
 /* First-time setup: what the shared setup styles don't have. */
-.su-does { text-align: start; color: var(--fg-2); }
+/* The welcome: what the server does in three tiles side by side, under one another on a phone; then the one next step,
+   the longer way beside it, and a backup as the quiet third. */
+.su-does { list-style: none; inline-size: 100%; margin: var(--sp-5) 0 var(--sp-3); padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--sp-3); color: var(--fg-2); font-size: var(--text-md); line-height: var(--leading-snug); text-align: center; }
+.su-does li { display: grid; justify-items: center; align-content: start; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-3); text-wrap: pretty; }
+.su-does svg { inline-size: 1.75rem; block-size: 1.75rem; color: var(--accent-text); }
+.oobe-welcome > .app-start { flex-wrap: wrap; gap: var(--sp-3); }
+.oobe-welcome > .app-start-lang { margin-block-start: 0; max-inline-size: 100%; }
+.oobe-welcome { grid-template-columns: minmax(0, 1fr); }
+.oobe-welcome > p { margin: 0; }
+@media (max-width: 599px) {
+  .su-does li { grid-template-columns: auto minmax(0, 1fr); align-items: center; text-align: start; padding: var(--sp-3); }
+  .oobe-welcome > .app-start { inline-size: 100%; }
+  .oobe-welcome > .app-start > .btn { flex: 1 1 100%; justify-content: center; }
+}
+/* On a television: its own sizes, and the room it has. */
+html.tv-mode .oobe {
+  --text-2xs: var(--tvm-caption); --text-xs: var(--tvm-caption); --text-sm: var(--tvm-secondary); --text-md: var(--tvm-secondary); --text-base: var(--tvm-secondary); --text-lg: var(--tvm-body); --text-xl: var(--tvm-body); --page-title: var(--tvm-pagetitle);
+}
+html.tv-mode .oobe-shell { inline-size: calc(var(--tvu) * 1560); max-inline-size: 100%; padding: calc(var(--tvu) * 54) 0; }
+html.tv-mode .oobe-head .brand { font-size: var(--tvm-title); }
+html.tv-mode .oobe-body { grid-template-columns: calc(var(--tvu) * 320) minmax(0, 1fr); }
+html.tv-mode .oobe-step > :is(span, button) { min-block-size: calc(var(--tvu) * 60); }
+html.tv-mode .oobe-step i { inline-size: calc(var(--tvu) * 36); block-size: calc(var(--tvu) * 36); }
+html.tv-mode .oobe-form { max-inline-size: calc(var(--tvu) * 760); }
 .su-themes { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 .su-themes label { display: flex; align-items: center; gap: var(--sp-2); }
 .help-inline { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }

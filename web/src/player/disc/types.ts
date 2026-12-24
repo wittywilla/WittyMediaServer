@@ -18,6 +18,8 @@ export type OpenRequest = {
   wide?: boolean
   angle?: number
   parental?: number
+  /** The viewer turned the disc's restrictions off. */
+  ignoreLocks?: boolean
 }
 
 export type Stream = { url: string; token: string }
@@ -25,6 +27,7 @@ export type Stream = { url: string; token: string }
 export type Track = { n: number; language?: string; codec?: string; channels?: number; purpose?: string; id?: number; external?: boolean }
 
 export type Lock = 'seek' | 'chapter' | 'skip' | 'pause' | 'audio' | 'subtitle' | 'angle'
+  | 'secondaryAudio' | 'secondaryVideo' | 'secondaryAudioChange' | 'secondaryVideoChange'
 
 export type TitleView = {
   ttn: number
@@ -44,6 +47,11 @@ export type TitleView = {
   angles?: number
   locks?: Lock[]
   palette?: string[]
+  /** A Blu-ray's second sounds (a commentary to mix in) and second pictures, and which is on; none for off. */
+  secondaryAudio?: Track[]
+  secondaryAudioStream?: number
+  secondaryVideo?: Track[]
+  secondaryVideoStream?: number
 }
 
 export type MenuButton = {
@@ -123,7 +131,7 @@ export type Answer = { sessionId: string; presentation: Presentation; stream?: S
 export type ActionKey = '' | 'up' | 'down' | 'left' | 'right' | 'enter' | 'menu' | 'title' | 'resume' | 'return' | 'next' | 'prev'
 
 export type Action = {
-  type: 'press' | 'select' | 'key' | 'ended' | 'title' | 'menu' | 'resume' | 'chapter' | 'audio' | 'subtitle' | 'angle' | 'tick' | 'pointer'
+  type: 'press' | 'select' | 'key' | 'ended' | 'title' | 'menu' | 'resume' | 'chapter' | 'audio' | 'subtitle' | 'angle' | 'secondaryAudio' | 'secondaryVideo' | 'tick' | 'pointer'
   button?: number
   key?: ActionKey | string
   ttn?: number

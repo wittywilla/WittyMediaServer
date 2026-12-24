@@ -11,6 +11,23 @@
 .br-tools > h1 { margin-block: 0; font-size: var(--page-title); line-height: var(--leading-tight); letter-spacing: var(--tracking-display); overflow-wrap: anywhere; min-inline-size: 0; }
 .br-tools > :is(h1, div:has(> h1)) { margin-inline-end: auto; }
 .br-tools > .screen-title-tools { margin-inline-start: 0; }
+/* A library's head: its name, its views in the middle, finding and doing at the end. On a phone each has its line, and
+   the views scroll sideways in theirs. */
+.br-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--sp-3) var(--sp-4); }
+.br-head > .seg { inline-size: auto; max-inline-size: 100%; }
+.br-head-end { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-2); min-inline-size: 0; }
+.br-find { position: relative; flex: 0 1 18rem; min-inline-size: 0; }
+.br-find .input { inline-size: 100%; padding-inline-end: 2.75rem; }
+.br-find .ibtn { color: var(--fg-2); position: absolute; inset-block: 0; inset-inline-end: 0; margin-block: auto; }
+@media (max-width: 1100px) {
+  .br-head { grid-template-columns: minmax(0, 1fr) auto; }
+  .br-head > .seg { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
+}
+@media (max-width: 600px) {
+  .br-head:has(.br-find) { grid-template-columns: minmax(0, 1fr); }
+  .br-head:has(.br-find) > .seg { grid-row: auto; }
+  .br-find { flex: 1 1 100%; }
+}
 /* A shelf's own foot margin and the page's gap were added together (80 between shelves): the page's gap alone. */
 .br-page .hub { margin-block-end: 0; }
 .br-comments .br-tools { justify-content: flex-start; }
@@ -32,6 +49,11 @@
 .br-top li > span { margin-inline-end: var(--sp-3); }
 .br-videos { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--sp-5) var(--sp-4); list-style: none; padding: 0; margin: 0; }
 .br-video { display: flex; flex-direction: column; gap: var(--sp-1); text-align: start; }
+/* One line each: the maker, then how often and when. A date is never cut in two. */
+.br-line { font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.br-video > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* A television centres what is in a link; a card's words stay at its start. */
+.br-videos .br-video { align-items: stretch; }
 .br-shot { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: var(--r-md); overflow: hidden; background: var(--picture-bg); }
 .br-shot.tall { aspect-ratio: 9 / 12; }
 .br-shot img { inline-size: 100%; block-size: 100%; object-fit: cover; }
@@ -58,7 +80,34 @@
 .br-comments li ul { padding-inline-start: var(--sp-5); }
 .br-comments form { display: flex; flex-direction: column; gap: var(--sp-2); align-items: flex-start; }
 .br-comments textarea { inline-size: 100%; }
-.br-feed { display: flex; gap: var(--sp-4); justify-content: center; align-items: flex-end; flex-wrap: wrap; }
-.br-short { block-size: min(75vh, 48rem); aspect-ratio: 9 / 16; max-inline-size: 100%; background: var(--picture-bg); border-radius: var(--r-md); overflow: hidden; touch-action: none; }
+/* Upright videos: the video in the middle with its words over its foot, what to do with it in a column at its side, and
+   up and down at the other. A phone lays the column over the video's edge, and swipes instead of stepping. */
+.br-feed { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--sp-4); align-items: end; }
+.br-short { position: relative; grid-column: 2; block-size: clamp(20rem, calc(100vh - var(--frame-top, 0px) - var(--frame-bottom, 0px) - 11rem), 56rem); aspect-ratio: 9 / 16; max-inline-size: 100%; background: var(--picture-bg); border-radius: var(--r-lg); overflow: hidden; touch-action: none; }
 .br-short video { inline-size: 100%; block-size: 100%; object-fit: contain; }
-.br-rail { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); max-inline-size: 16rem; }
+.br-cap { position: absolute; inset-inline: 0; inset-block-end: 0; display: grid; gap: var(--sp-2); padding: var(--sp-10) var(--sp-4) var(--sp-4); background: linear-gradient(transparent, var(--scrim) 40%); color: var(--on-image); }
+.br-cap a { color: inherit; font-weight: 600; }
+.br-cap .br-by { flex-wrap: wrap; }
+.br-rail, .br-steps { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); }
+.br-rail { grid-column: 3; grid-row: 1; justify-self: start; }
+.br-rate { display: contents; }
+.br-feed > [role="status"] { grid-column: 1 / -1; margin: 0; text-align: center; }
+.br-steps { grid-column: 1; grid-row: 1; justify-self: end; align-self: center; }
+.br-act { display: grid; justify-items: center; gap: var(--sp-1); min-inline-size: 3.5rem; padding: 0; border: 0; background: none; color: var(--fg-2); font: inherit; font-size: var(--text-xs); text-align: center; text-decoration: none; cursor: pointer; }
+.br-act i { display: grid; place-items: center; inline-size: 3rem; block-size: 3rem; border: 1px solid var(--border); border-radius: var(--r-full); background: var(--bg-2); color: var(--fg); transition: background var(--dur-1); }
+.br-act svg { inline-size: 1.375rem; block-size: 1.375rem; fill: currentColor; }
+.br-act:hover:not(:disabled) i { background: var(--bg-3); }
+.br-act[aria-pressed="true"] i { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.br-act:disabled { opacity: .45; cursor: default; }
+.br-act:focus-visible { outline: none; }
+.br-act:focus-visible i { outline: var(--focus-width-keys, 3px) solid var(--focus); outline-offset: var(--focus-offset-keys, 3px); }
+@media (max-width: 600px) {
+  .br-feed { position: relative; display: block; }
+  .br-short { inline-size: 100%; block-size: clamp(22rem, calc(100dvh - var(--frame-top, 0px) - var(--frame-bottom, 0px) - 10rem), 178vw); aspect-ratio: auto; }
+  .br-rail { position: absolute; inset-block-end: var(--sp-4); inset-inline-end: var(--sp-2); gap: var(--sp-2); }
+  .br-cap { padding-inline-end: 5rem; }
+  .br-rail .br-act i { inline-size: 2.75rem; block-size: 2.75rem; }
+  .br-rail .br-act { gap: 0; color: var(--on-image); text-shadow: 0 0 .2em var(--picture-bg), 0 .06em .15em var(--picture-bg); }
+  .br-rail .br-act:not([aria-pressed="true"]) i { border-color: transparent; background: var(--scrim); color: var(--on-image); }
+  .br-steps .br-act { display: none; }
+}

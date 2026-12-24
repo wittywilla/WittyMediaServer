@@ -254,8 +254,8 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
       case 'storage': return <StorageStep head={head(t('Where your data is kept'), t('Your libraries’ details, accounts, settings and artwork. Your media stays where it is.'))} actions={actions} />
       case 'name': return <NameStep head={head(t('Name your server'), t('Everyone sees it at the top of every page, in every app.'))} actions={actions} />
       case 'people': return <PeopleStep advanced={advanced} head={head(t('Who will use it?'), t('Give everyone their own account, so what they watch and what they may see is theirs. You can add people later in Settings.'))} actions={actions} />
-      case 'modules': return <ModulesStep head={head(t('Add modules'), t('Each one adds something. You can add and remove them later in Settings.'))} actions={actions} changed={facts.reload} />
-      case 'media': return <MediaStep head={head(t('Add your media'), t('A library is a name and the folders it comes from. You can skip this and add them later in Settings.'))} actions={actions} />
+      case 'modules': return <ModulesStep advanced={advanced} head={head(t('Add modules'), t('Each one adds something. You can add and remove them later in Settings.'))} actions={actions} changed={facts.reload} />
+      case 'media': return <MediaStep advanced={advanced} head={head(t('Add your media'), t('A library is a name and the folders it comes from. You can skip this and add them later in Settings.'))} actions={actions} />
       case 'details': return <DetailsStep head={head(t('Posters and details'), t('Where the server looks up what your files are.'))} actions={actions} />
       case 'logos': return <LogosStep head={head(t('Logos'))} actions={actions} />
       case 'music': return <MusicStep head={head(t('Lyrics and karaoke'), t('Lyrics beside your songs work already. These find the rest online.'))} actions={actions} />

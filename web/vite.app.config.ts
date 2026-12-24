@@ -17,7 +17,7 @@ import { keysIn } from './src/i18n/extract.ts'
 const here = path.dirname(fileURLToPath(import.meta.url))
 
 // What of web/public goes into the build: add a new file or folder here, or the built app doesn't have it.
-const PUBLIC = ['apple-touch-icon.png', 'favicon.ico', 'fonts', 'help-images', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'icon.svg', 'manifest.webmanifest']
+const PUBLIC = ['apple-touch-icon.png', 'favicon.ico', 'fonts', 'help-images', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'icon.svg', 'manifest.webmanifest', 'sw.js']
 
 function finish(): Plugin {
   // Where this build goes: dist-app, unless --outDir says elsewhere (scripts/bundle-budget.mjs).

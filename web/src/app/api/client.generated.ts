@@ -3949,7 +3949,7 @@ export interface ForgetResult {
 export type HealthSectionId = 'missing' | 'unmatched' | 'ratings' | 'duplicates' | 'names' | 'nfo' | 'artwork' | 'unreadable' | 'endsearly' | 'modules' | (string & {})
 
 /** The fixes a row offers. */
-export type HealthFixKind = 'forget' | 'scan' | 'match' | 'leave' | 'versions' | 'open' | 'rules' | 'refresh' | 'probe' | 'setaside' | 'update' | (string & {})
+export type HealthFixKind = 'forget' | 'scan' | 'match' | 'leave' | 'versions' | 'open' | 'rules' | 'refresh' | 'probe' | 'setaside' | 'update' | 'allow' | (string & {})
 
 export interface HealthMember {
   id: string
@@ -3998,8 +3998,8 @@ export interface LibraryHealth {
   check: HealthCheckState
 }
 
-/** versions makes the listed copies versions of the first; forget removes a title whose file is gone; probe reads a file's details again; setaside stops showing a problem; bringback shows one again. */
-export type HealthFixAction = 'versions' | 'forget' | 'probe' | 'setaside' | 'bringback' | (string & {})
+/** versions makes the listed copies versions of the first; forget removes a title whose file is gone; probe reads a file's details again; setaside stops showing a problem; bringback shows one again; allow rates a title whose age rating isn't known as one for all ages. */
+export type HealthFixAction = 'versions' | 'forget' | 'probe' | 'setaside' | 'bringback' | 'allow' | (string & {})
 
 export interface HealthFix {
   action: HealthFixAction

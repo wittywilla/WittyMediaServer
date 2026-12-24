@@ -1174,6 +1174,10 @@ impl Library {
             if tx.execute("UPDATE items SET updated_at = ?2 WHERE id = ?1", [item, now])? == 0 {
                 return Err(Error::NotFound);
             }
+            let chosen = "SELECT 1 FROM item_pictures WHERE item_id = ?1 AND role = ?2 AND source = 'you'";
+            if tx.prepare_cached(chosen)?.exists(params![item, role])? {
+                return Err(Error::Fixed("Someone chose this title's picture."));
+            }
             let sql = "DELETE FROM item_pictures WHERE item_id = ?1 AND role = ?2 RETURNING location";
             let before = tx.prepare_cached(sql)?.query_row(params![item, role], |r| r.get(0)).optional()?;
             if let Some(location) = &location {

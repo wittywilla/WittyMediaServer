@@ -5,7 +5,7 @@
 //! wrote down about it (where, when, with what) goes with it.
 
 use std::fs::{self, File};
-use std::io::{BufReader, Seek, SeekFrom};
+use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -96,8 +96,14 @@ pub fn turned_copy(
 }
 
 /// The picture of a file, the right way up as the camera noted it. Too big is refused before a pixel is read.
-fn upright(readable: &Path) -> Result<DynamicImage, PictureError> {
-    let mut file = BufReader::new(File::open(readable)?);
+pub(crate) fn upright(readable: &Path) -> Result<DynamicImage, PictureError> {
+    Ok(upright_from(BufReader::new(File::open(readable)?))?.0)
+}
+
+/// The same from anything that can be read, with how the picture itself said it was held.
+pub(crate) fn upright_from<R: BufRead + Seek>(
+    mut file: R,
+) -> Result<(DynamicImage, image::metadata::Orientation), PictureError> {
     // By the bytes, never the name.
     let header = read_header(&mut file)?;
     if header.pixels() > MAX_SHARED_SOURCE_PIXELS {
@@ -115,10 +121,10 @@ fn upright(readable: &Path) -> Result<DynamicImage, PictureError> {
     let orientation = decoder.orientation().map_err(damaged)?;
     let mut picture = DynamicImage::from_decoder(decoder).map_err(damaged)?;
     picture.apply_orientation(orientation);
-    Ok(picture)
+    Ok((picture, orientation))
 }
 
-fn turned(picture: DynamicImage, turn: u32) -> DynamicImage {
+pub(crate) fn turned(picture: DynamicImage, turn: u32) -> DynamicImage {
     match turn % 360 {
         90 => picture.rotate90(),
         180 => picture.rotate180(),
@@ -127,7 +133,7 @@ fn turned(picture: DynamicImage, turn: u32) -> DynamicImage {
     }
 }
 
-fn write_jpeg(out: &Path, picture: DynamicImage, width: u32) -> Result<(), PictureError> {
+pub(crate) fn write_jpeg(out: &Path, picture: DynamicImage, width: u32) -> Result<(), PictureError> {
     let small = shrink(picture, width);
     let mut jpeg = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, QUALITY)

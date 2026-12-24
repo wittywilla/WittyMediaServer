@@ -269,7 +269,7 @@ pub fn read_back(schema: &Value, values: BTreeMap<String, Value>) -> BTreeMap<St
     values.into_iter().map(|(name, value)| one(name, value)).collect()
 }
 
-fn section(id: String, component: &str, props: Value) -> ws::Section {
+pub(crate) fn section(id: String, component: &str, props: Value) -> ws::Section {
     let props = props.as_object().cloned().unwrap_or_default();
     ws::Section { id, component: component.into(), props, ..ws::Section::default() }
 }

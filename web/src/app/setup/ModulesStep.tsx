@@ -29,7 +29,7 @@ type Outcome = { id: string; name: string; state: 'waiting' | 'working' | 'done'
 const RECOMMENDED = ['wittyintegratedfilebrowser']
 
 /** The official store's modules, on the chosen channel (stable unless changed), and whether they update by themselves. */
-export function ModulesStep({ head, actions, changed }: StepProps & { changed: () => void }) {
+export function ModulesStep({ head, actions, changed, advanced }: StepProps & { changed: () => void; advanced: boolean }) {
   const modules = useModules()
   const { http } = useSession()
   const { install, busy, dialog, channelOf } = useInstall(modules)
@@ -88,9 +88,8 @@ export function ModulesStep({ head, actions, changed }: StepProps & { changed: (
     <section className="su-narrow">
       {head}
       <Working task={working} />
-      {modules.channels && <DefaultChannel channels={modules.channels} off={!!working} changed={reload} follow={modules.follow} />}
       {!offered ? (failed ? <LoadFailed what={t('Modules')} why={why(failed)} retry={reload} /> : <Spinner />)
-        : !offered.length ? <p className="muted">{t('No modules can be had right now. You can add them later in Settings.')} <Button size="sm" busy={checking} onClick={() => void check()}>{t('Check for modules')}</Button></p>
+        : !offered.length ? <><p className="muted">{t('No modules can be had right now. You can add them later in Settings.')}</p><p><Button size="sm" busy={checking} onClick={() => void check()}>{t('Check for modules')}</Button></p></>
         : (
           <Section>
             {offered.map((i) => (
@@ -110,7 +109,8 @@ export function ModulesStep({ head, actions, changed }: StepProps & { changed: (
           {going.map((g) => <li key={g.id}><div><bdi>{g.name}</bdi> <span className="muted">{g.state === 'waiting' ? t('Waiting') : g.state === 'working' ? t('Installing…') : g.state === 'done' ? t('Installed') : t('It couldn’t be installed. {why}', { why: g.why ?? '' })}</span></div></li>)}
         </ul>
       )}
-      <Updates />
+      {advanced && modules.channels && <DefaultChannel channels={modules.channels} off={!!working} changed={reload} follow={modules.follow} />}
+      {advanced && <Updates />}
       {dialog}
       {actions}
     </section>

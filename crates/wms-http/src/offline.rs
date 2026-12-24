@@ -153,6 +153,21 @@ impl Offline {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Removes the made copies of a title that still say where it was recorded: they are made again when asked for.
+    pub fn drop_placed(&self, item: i64) {
+        let Ok(entries) = std::fs::read_dir(&self.dir) else { return };
+        let start = format!("{item}-");
+        for path in entries.flatten().map(|e| e.path()) {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            if name.starts_with(&start)
+                && name.ends_with(".mp4")
+                && !matches!(wms_media::places::find(&path, 0, None), wms_media::places::Found::Nowhere)
+            {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
+
     /// Where a copy is now. A copy that is made counts as used: it is kept longer.
     pub fn status(&self, item: i64, quality: &str) -> Where {
         let file = self.path(item, quality);
@@ -411,6 +426,7 @@ fn sound_args(job: &Job, sound: &Sound, out: &Path) -> Vec<OsString> {
         push(&["-map", &format!("0:{stream}"), "-c:v", codec, "-disposition:v:0", "attached_pic"]);
     }
     push(&["-dn", "-sn", "-map_metadata", if sound.tags_on_stream { "0:s:a:0" } else { "0" }]);
+    push(&["-metadata", "location=", "-metadata", "location-eng="]);
     push(&["-c:a", "aac", "-b:a", &format!("{}k", job.kbps)]);
     if sound.down_mix {
         push(&["-ac", "2"]);

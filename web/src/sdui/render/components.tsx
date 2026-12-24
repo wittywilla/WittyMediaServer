@@ -266,7 +266,7 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
     ? gameArt.art({ itemId: p.itemId, console: p.console || '', image: coverOf(p), title: p.title || '' })
     : null
   return (
-    <Pressable view={view} className={'card' + (SHAPE_CLASS[shape] ?? '') + (channel ? ' sdui-channel' : '') + (style === 'plate' || style === 'block' || style === 'logo' ? ' sdui-' + style : '')} title={(gameName ? gameTitleLabel({ title: text.title, titles: p.titles }, titlePref) : p.title) || undefined}>
+    <Pressable view={view} className={'card' + (SHAPE_CLASS[shape] ?? '') + (channel ? ' sdui-channel' : '') + (style === 'plate' || style === 'block' || style === 'logo' || style === 'book' ? ' sdui-' + style : '')} title={(gameName ? gameTitleLabel({ title: text.title, titles: p.titles }, titlePref) : p.title) || undefined}>
       {text.rank && <span className="sdui-rank" aria-hidden="true" data-part="rank">{text.rank}</span>}
       <div className="poster">
         {art ?? <Picture image={p.image} kind={p.kind} icon={p.icon} contain={p.image?.kind === 'logo'} title={channel ? undefined : gameName?.main || p.title} />}
@@ -608,7 +608,7 @@ function GridView({ view, depth }: { view: ViewOf<'Grid'>; depth: number }) {
   const cards = cardsOf(view)
   const shown = useNearCards(box, cards.map((c) => c.id), cols, !waiting && !failed)
   return (
-    <section className="sdui-grid-section" {...drawn(view)} data-columns={cols || undefined} style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
+    <section id={'sdui-in-' + view.id} className="sdui-grid-section" {...drawn(view)} data-columns={cols || undefined} style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
       <Heading view={view} id={id} />
       {view.state === 'deferred' && !failed && <Near onNear={() => page.more(view.id)} />}
       {failed || view.state === 'empty' ? <StateLine view={view} /> : (
@@ -669,7 +669,7 @@ export function ActionButtons({ buttons, view, className }: { buttons: ActionBut
         const body = <>{glyph || sduiIcon(b.icon)} <span>{b.label}</span></>
         if (step.do === 'nothing') return null
         if (step.do === 'go' && !page.inert) return <Link key={b.id} className={cls} to={step.to} data-button={b.primary ? 'main' : ''} data-tv-first={b.primary || undefined}>{body}</Link>
-        return <button key={b.id} type="button" className={cls} data-button={b.primary ? 'main' : ''} data-tv-first={b.primary || undefined} onClick={() => !page.inert && page.act(b.action, view)}>{body}</button>
+        return <button key={b.id} type="button" className={cls} data-icon={b.icon || undefined} title={b.icon?.startsWith('heart') ? b.label : undefined} data-button={b.primary ? 'main' : ''} data-tv-first={b.primary || undefined} onClick={() => !page.inert && page.act(b.action, view)}>{body}</button>
       })}
     </div>
   )
@@ -1607,7 +1607,7 @@ function ListView({ view, depth }: { view: ViewOf<'List' | 'NumberedRow'>; depth
   // Numbered by the number each title carries (its place, counted on across pages), or by its place in the list.
   const numberOf = (c: (typeof rows)[number], i: number) => (view.type === 'NumberedRow' ? c.node.props?.number || String(i + 1) : undefined)
   return (
-    <section {...drawn(view)} className={'sdui-list-section' + (p.dense === true ? ' dense' : '')} data-sdui-section={depth === 1 ? view.id : undefined} style={scopeStyle(view.node)}>
+    <section id={'sdui-in-' + view.id} {...drawn(view)} className={'sdui-list-section' + (p.dense === true ? ' dense' : '')} data-sdui-section={depth === 1 ? view.id : undefined} style={scopeStyle(view.node)}>
       <Heading view={view} id={id} />
       {view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}
       <StateLine view={view} />

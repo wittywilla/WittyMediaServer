@@ -874,6 +874,15 @@ fn formats_of(c: &Connection, viewer: &Viewer, item: i64) -> Result<Vec<(String,
         .collect())
 }
 
+/// The one kind of reading a books library holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnlyBooks {
+    /// Comics, some of which may be documents: many comics are PDFs.
+    Comics,
+    /// Documents of fixed pages: PDF, DjVu and XPS.
+    Documents,
+}
+
 impl Library {
     /// Titles by what they are about and how they sort, a page at a time.
     pub async fn browse(&self, viewer: &Viewer, query: Browse) -> Result<Found, Error> {
@@ -1191,8 +1200,8 @@ impl Library {
             .await
     }
 
-    /// Whether what the viewer may see of a library is comics and no other books.
-    pub async fn comics_only(&self, viewer: &Viewer, library: i64) -> Result<bool, Error> {
+    /// What the viewer may see of a books library, when all of it is of one kind. Nothing for an empty or a mixed one.
+    pub async fn only_books(&self, viewer: &Viewer, library: i64) -> Result<Option<OnlyBooks>, Error> {
         let viewer = viewer.clone();
         self.db
             .read(move |c| {
@@ -1200,12 +1209,22 @@ impl Library {
                 args.push(Value::Integer(library));
                 let n = args.len();
                 let sql = format!(
-                    "SELECT DISTINCT i.kind FROM {FROM} WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql})
-                       AND i.library_id = ?{n}"
+                    "SELECT DISTINCT CASE
+                       WHEN i.kind = 'comic' THEN 'comic'
+                       WHEN i.kind = 'book' AND EXISTS (SELECT 1 FROM media_files d WHERE d.item_id = i.id)
+                         AND NOT EXISTS (SELECT 1 FROM media_files d WHERE d.item_id = i.id AND lower(d.path) NOT LIKE '%.pdf'
+                           AND lower(d.path) NOT LIKE '%.djvu' AND lower(d.path) NOT LIKE '%.xps') THEN 'document'
+                       ELSE 'other' END
+                     FROM {FROM} WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) AND i.library_id = ?{n}"
                 );
                 let kinds: Vec<String> =
                     c.prepare(&sql)?.query_map(params_from_iter(&args), |r| r.get(0))?.collect::<Result<_, _>>()?;
-                Ok(kinds == ["comic"])
+                let has = |kind: &str| kinds.iter().any(|k| k == kind);
+                Ok(match (has("comic"), has("document"), has("other")) {
+                    (true, _, false) => Some(OnlyBooks::Comics),
+                    (false, true, false) => Some(OnlyBooks::Documents),
+                    _ => None,
+                })
             })
             .await
     }

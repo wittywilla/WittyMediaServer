@@ -1,17 +1,31 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Copyright (C) 2026 WittyWilla and contributors */
 /* The bell's list: one column in the middle of the page. */
-.nl-page { inline-size: 100%; max-inline-size: 760px; margin-inline: auto; }
-.nl-list { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
-.nl-item { display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-2); }
-.nl-item.unread { border-color: var(--accent); }
-.nl-picture { flex: none; inline-size: 56px; max-block-size: 84px; object-fit: cover; border-radius: var(--r-sm); }
-.nl-main { flex: 1; min-inline-size: 0; display: grid; gap: var(--sp-2); }
-.nl-words { display: grid; gap: var(--sp-1); min-block-size: 44px; align-content: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; }
-button.nl-words { cursor: pointer; }
-.nl-words span { color: var(--fg-2); font-size: var(--text-sm); }
-.nl-when { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0; color: var(--fg-2); font-size: var(--text-sm); }
+.nl-page { inline-size: 100%; max-inline-size: 54rem; margin-inline: auto; }
+.nl-page > .set-head { display: flex; flex-flow: row wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); margin: var(--sp-1) 0 var(--sp-5); }
+.nl-page > .set-head h1 { margin: 0; font-size: var(--page-title); letter-spacing: var(--tracking-display); }
+.nl-page > .set-head .set-head-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.nl-list { display: grid; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); list-style: none; overflow: clip; }
+.nl-list > li + li { border-block-start: 1px solid var(--border); }
+.nl-item { position: relative; display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-4); }
+/* Not read yet: a bar at its start and a stronger ground, beside the word in its line. */
+.nl-item.unread { background: var(--accent-soft); }
+.nl-item.unread::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 4px; background: var(--accent); }
+.nl-picture { flex: none; align-self: start; inline-size: 72px; max-block-size: 108px; object-fit: cover; border-radius: var(--r-sm); }
+/* What it says, what can be done beside it, and under it where there is no room. */
+.nl-main { flex: 1; min-inline-size: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
+.nl-words { flex: 1 1 18rem; min-inline-size: 0; display: grid; gap: var(--sp-1); min-block-size: 44px; align-content: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; }
+button.nl-words { cursor: pointer; border-radius: var(--r-sm); }
+.nl-words strong { font-size: var(--text-md); }
+.nl-words span { color: var(--fg-2); font-size: var(--text-md); line-height: var(--leading-body); }
+.nl-when { order: 1; flex-basis: 100%; display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0; color: var(--fg-2); font-size: var(--text-sm); }
+.nl-when b { color: var(--accent-text); }
 .nl-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .nl-actions .btn, .nl-remove.btn, .nl-page .set-head-actions .btn, .nl-more .btn { min-block-size: 44px; }
 .nl-remove.btn { flex: none; min-inline-size: 44px; }
 .nl-more { display: flex; justify-content: center; margin-block-start: var(--sp-4); }
+html.tv-mode .nl-page { max-inline-size: calc(var(--tvu) * 1400); }
+html.tv-mode .nl-page > .set-head h1 { font-size: var(--tvm-pagetitle); }
+html.tv-mode .nl-words strong { font-size: var(--tvm-body); }
+html.tv-mode .nl-words span, html.tv-mode .nl-when { font-size: var(--tvm-secondary); }
+@media (forced-colors: active) { .nl-item.unread::before { background: Highlight; } }

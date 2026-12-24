@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { t } from '../../../i18n'
-import { IconPlug } from '../../../icons'
+import { IconPlug, IconRight } from '../../../icons'
 import { Button } from '../../../ui/Button'
 import { EmptyState } from '../../../ui/EmptyState'
 import { exportModuleData, getModuleSettings, listModules, listViews, type ModuleSettings as Sheet, type ModuleSettingsScope } from '../../api/client.generated'
@@ -14,8 +14,10 @@ import { useMe, useSession } from '../../session'
 import { LoadFailed, NotFound, PageHead, Row, Section, Spinner } from '../../ui/parts'
 import { why } from '../../words'
 import { exportName } from './exportName.ts'
+import { ModuleIcon } from './parts'
 import { formOf } from './schema.ts'
 import { SettingsForm } from './SettingsForm'
+import './modules.css'
 
 const BASE = '/settings/module-settings'
 
@@ -26,21 +28,24 @@ export function ModuleSettings() {
   return below[0] ? <One key={below[0]} id={decodeURIComponent(below[0])} /> : <All />
 }
 
-type Found = { id: string; name: string }
+type Found = { id: string; name: string; here?: { version: string } }
+// How many of a module's settings its card names.
+const NAMED = 5
 
 function All() {
   const { http } = useSession()
   const admin = useMe().role === 'admin'
   const { value, failed, reload } = useReload(async () => {
     // Only administrators may list every module; everyone else learns of the ones that bring views.
-    const modules: Found[] = admin ? (await listModules(http)).modules.filter((m) => m.enabled)
+    const modules: Found[] = admin ? (await listModules(http)).modules.filter((m) => m.enabled).map((m) => ({ id: m.id, name: m.name, here: m }))
       : (await listViews(http)).modules.map((m) => ({ id: m.module, name: m.name }))
     const scopes: ModuleSettingsScope[] = admin ? ['server', 'person'] : ['person']
-    const has = await Promise.all(modules.map(async (m) => {
+    const sets = await Promise.all(modules.map(async (m) => {
       const sheets = await Promise.all(scopes.map((scope) => getModuleSettings(http, m.id, { scope }).catch(() => undefined)))
-      return sheets.some((s) => s && formOf(s.page).length > 0)
+      const names = sheets.flatMap((s) => (s ? formOf(s.page) : [])).flatMap((p) => p.groups).flatMap((g) => g.rows).map((row) => row.title)
+      return [...new Set(names)]
     }))
-    return modules.filter((_, i) => has[i]).sort((a, b) => a.name.localeCompare(b.name))
+    return modules.map((m, i) => ({ ...m, sets: sets[i] })).filter((m) => m.sets.length).sort((a, b) => a.name.localeCompare(b.name))
   })
   return (
     <>
@@ -48,7 +53,13 @@ function All() {
         actions={admin && <Link to="/settings/modules">{t('Add, remove or update modules')}</Link>} />
       {!value ? (failed ? <LoadFailed what={t('Module settings')} why={why(failed)} retry={reload} /> : <Spinner />)
         : !value.length ? <EmptyState icon={<IconPlug />} title={t('No module settings')} text={t('None of the modules in use has settings for you.')} />
-        : <Section>{value.map((m) => <Row key={m.id} label={<Link to={BASE + '/' + encodeURIComponent(m.id)}><bdi>{m.name}</bdi></Link>} />)}</Section>}
+        : <ul className="mod-sets">{value.map((m) => (
+          <li key={m.id}><Link className="mod-set" to={BASE + '/' + encodeURIComponent(m.id)}>
+            <ModuleIcon item={m} />
+            <span><b dir="auto">{m.name}</b><small dir="auto">{m.sets.slice(0, NAMED).join(' · ')}{m.sets.length > NAMED && ' · …'}</small></span>
+            <IconRight size={18} />
+          </Link></li>
+        ))}</ul>}
     </>
   )
 }

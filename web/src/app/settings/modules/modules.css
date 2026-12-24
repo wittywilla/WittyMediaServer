@@ -40,3 +40,14 @@
 .mod-box-could { color: var(--fg); font-weight: 600; }
 .mod-box-list { margin-block: var(--sp-1) 0; padding-inline-start: 1.25rem; list-style: disc; }
 .mod-shot-step:dir(rtl) svg { transform: scaleX(-1); }
+/* Module settings: each module with what it lets you set, two beside each other where there is room. */
+.mod-sets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.mod-set { display: flex; align-items: center; gap: var(--sp-3); block-size: 100%; min-block-size: 4.5rem; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); color: var(--fg); text-decoration: none; }
+.mod-set:hover { border-color: var(--fg-3); background: var(--bg-3); }
+.mod-set > span:not(.mod-icon) { flex: 1; min-inline-size: 0; display: grid; gap: 2px; }
+.mod-set small { color: var(--fg-2); font-size: var(--text-sm); line-height: var(--leading-body); overflow-wrap: anywhere; }
+.mod-set > svg { flex: none; color: var(--fg-2); }
+.mod-set:dir(rtl) > svg { transform: scaleX(-1); }
+html.tv-mode .mod-sets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html.tv-mode .mod-set b { font-size: var(--tvm-body); }
+html.tv-mode .mod-set small { font-size: var(--tvm-secondary); }

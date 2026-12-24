@@ -25,6 +25,7 @@ import { why } from '../words'
 import { thisDevice } from './device'
 import { clock, isHls, outsideTicket, ownHlsWhole, playedElsewhere, playPath, progressOf, SAVE_EVERY_MS, plainAudio, plainSubtitle, soundOnly, streamPlayback, titleLength, trackName } from './media'
 import type { PlayerView } from './PlayerHost'
+import { useStreamTracks, type TrackSource } from './streamTracks'
 import { asked, deviceChoice, deviceStreaming, deviceSwitch, holds, qualityAsked, setDeviceChoice, setDeviceStreaming, streamingAsked, type DeviceStreaming, type Where } from './quality'
 import type { PartyLink } from './party'
 import { ladderOptions, streamingSoon, trackWords } from './streaming'
@@ -172,6 +173,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   const [failed, setFailed] = useState<unknown>(null)
   const [time, setTime] = useState({ now: 0, duration: 0, paused: true, waiting: true })
   const [shownSub, setShownSub] = useState<number | null>(null)
+  const streamed = useStreamTracks()
   const [speed, setSpeed] = useState(1)
   const [shown, setShown] = useState(true)
   // This device's choices for the picture and the controls over it: for every video, or for this one, which then wins.
@@ -351,8 +353,10 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       // A module's stream held at its best quality needs hls.js too, where it works: the browser's own picks for itself.
       const native = isHls(p) && !!v.canPlayType('application/vnd.apple.mpegurl') && ownHlsWhole()
       const Lib = isHls(p) && (!native || (!!session.current && !deviceSwitch('autoQuality'))) ? (await import('hls.js')).default : null
+      streamed.follow(null)
       if (Lib && (!native || Lib.isSupported())) {
         const h = new Lib() as unknown as Hls
+        if (session.current) streamed.follow(h as unknown as TrackSource)
         // Levels come lowest first.
         if (!deviceSwitch('autoQuality')) h.on('hlsManifestParsed', () => { const n = h.levels?.length ?? 0; if (n > 1) h.currentLevel = n - 1 })
         let first = true
@@ -546,7 +550,8 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   // Subtitles the browser draws (a sidecar WebVTT): shown or hidden here, with no new request.
   useEffect(() => {
     const v = video.current
-    if (!v) return
+    // A module's stream brings its own, chosen through hls.js.
+    if (!v || module) return
     for (let i = 0; i < v.textTracks.length; i++) {
       const tt = v.textTracks[i]
       tt.mode = String(shownSub) === tt.id ? 'showing' : 'disabled'
@@ -676,8 +681,9 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   // A mouse's double click on the picture; a finger's double tap skips and never goes full screen.
   const lastPointer = useRef('mouse')
   const here = () => { const m = v(); return m && m.readyState > 0 ? Math.round(placeOf(m) * 1000) : Math.round(time.now * 1000) }
-  const chooseAudio = (index: number) => void start(here(), { audioTrack: index, subtitleTrack: playback?.subtitleTrack })
+  const chooseAudio = (index: number) => { if (module) streamed.chooseAudio(index); else void start(here(), { audioTrack: index, subtitleTrack: playback?.subtitleTrack }) }
   const chooseSubtitle = (index: number | null) => {
+    if (module) { streamed.chooseSubtitle(index); return }
     said.forget()
     const track = playback?.subtitleTracks.find((s) => s.index === index)
     const burned = playback?.subtitleTrack !== undefined
@@ -829,8 +835,9 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   const sound = soundOnly(item?.kind)
   const words = trackWords()
   const left = Math.max(0, time.duration - time.now)
-  const audio = playback?.audioTracks.map((a, n) => ({ id: a.index, label: trackName(a, n, words), on: a.index === (playback.audioTrack ?? plainAudio(playback.audioTracks)) })) ?? []
-  const subtitles = playback ? [{ id: -1, label: t('Off'), on: shownSub === null && playback.subtitleTrack === undefined },
+  const own = (list: typeof streamed.audio) => list.map((a, n) => ({ id: a.index, label: a.title || trackName({ index: a.index, language: a.language, codec: '', default: false, forced: false, sdh: false, commentary: false }, n, words), on: a.on }))
+  const audio = module ? own(streamed.audio) : playback?.audioTracks.map((a, n) => ({ id: a.index, label: trackName(a, n, words), on: a.index === (playback.audioTrack ?? plainAudio(playback.audioTracks)) })) ?? []
+  const subtitles = module ? (streamed.subtitles.length ? [{ id: -1, label: t('Off'), on: !streamed.subtitles.some((s) => s.on) }, ...own(streamed.subtitles)] : []) : playback ? [{ id: -1, label: t('Off'), on: shownSub === null && playback.subtitleTrack === undefined },
     ...playback.subtitleTracks.map((s, n) => ({ id: s.index, label: trackName(s, n, words), on: s.index === (shownSub ?? playback.subtitleTrack) }))] : []
   const speedNow = party?.rate ?? speed
   const speeds = [...new Set([...SPEEDS, speedNow])].sort((a, b) => a - b).map((x) => ({ id: x, label: x === 1 ? t('Normal') : `${x}×`, on: x === speedNow }))

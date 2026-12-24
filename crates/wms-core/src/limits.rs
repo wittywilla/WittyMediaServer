@@ -195,6 +195,10 @@ impl Titles {
     }
 }
 
+/// The modules that are about channels, and whether those come from tuners: WittyTuner's do, WittyTV's are made from the
+/// libraries.
+const CHANNEL_MODULES: [(&str, bool); 2] = [("wittytuner", true), ("wittytv", false)];
+
 /// Which channels an account may watch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -409,6 +413,20 @@ impl Limits {
     /// Whether it may watch the server's own channels (`tuner` false) or those from tuners.
     pub fn allows_channels(&self, tuner: bool) -> bool {
         self.channels.is_none_or(|c| if tuner { c.tuner } else { c.library })
+    }
+
+    /// The one rule for whether this person is kept from a module: something the module is about (its categories, and
+    /// `games` when it scans games) is a feature that is off for them, or it lists or plays channels that are.
+    /// Everything else asks this: the pages and menus, the addresses of its views, its routes, and what is told of its
+    /// items.
+    pub fn keeps_from(&self, module: &str, about: &[String]) -> bool {
+        Feature::ALL.into_iter().any(|f| !self.can(f) && about.iter().any(|a| a == f.word()))
+            || CHANNEL_MODULES.iter().any(|(m, tuner)| *m == module && !self.allows_channels(*tuner))
+    }
+
+    /// Whether [`Limits::keeps_from`] could keep them from any module at all.
+    pub fn keeps_from_some(&self) -> bool {
+        !Feature::ALL.into_iter().all(|f| self.can(f)) || !self.allows_channels(true) || !self.allows_channels(false)
     }
 
     /// Whether a library may be opened.
@@ -860,6 +878,26 @@ mod tests {
         assert!(!channels(true, true).is_limited() && !Limits::default().is_limited());
         let off = Limits { modules_off: ["wittytv.live-tv".into()].into(), ..Limits::default() };
         assert!(off.is_limited() && !off.is_none(), "nor may an adult with it look after a child");
+    }
+
+    #[test]
+    fn a_profile_is_kept_from_modules_about_what_is_off_for_it() {
+        let kept = |l: &Limits| -> Vec<&str> {
+            [("fetch", "downloads"), ("play", "games"), ("wittytuner", "tv"), ("wittytv", "tv"), ("shelf", "books")]
+                .into_iter()
+                .filter(|(id, about)| l.keeps_from(id, &["tools".to_owned(), (*about).to_owned()]))
+                .map(|(id, _)| id)
+                .collect()
+        };
+        assert!(kept(&Limits::default()).is_empty() && !Limits::default().keeps_from_some());
+        let off = |f: Feature| Limits { off: [f].into(), ..Limits::default() };
+        assert_eq!(kept(&off(Feature::Downloads)), ["fetch"]);
+        assert_eq!(kept(&off(Feature::Games)), ["play"]);
+        let channels = |library, tuner| Limits { channels: Some(Channels { library, tuner }), ..Limits::default() };
+        assert_eq!(kept(&channels(true, false)), ["wittytuner"]);
+        assert_eq!(kept(&channels(false, true)), ["wittytv"]);
+        assert!(channels(false, true).keeps_from_some() && off(Feature::Comments).keeps_from_some());
+        assert!(!channels(true, true).keeps_from_some());
     }
 
     #[test]

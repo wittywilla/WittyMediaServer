@@ -297,7 +297,7 @@ impl Modules {
                     actions: item_offers(&id, &manifest, &commands),
                     library_actions: offers(&id, &manifest, &commands, "library"),
                     library_kinds: library_kinds(&manifest),
-                    categories: manifest.categories,
+                    categories: crate::guard::about(&m.manifest),
                     module: id,
                 }
             })
@@ -447,16 +447,16 @@ impl Modules {
             .map_err(|e| wrong(&format!("the command {command:?}"), &e))
     }
 
-    /// The modules that are on: each one's id, name and categories.
+    /// The modules that are on: each one's id, name and what it is about ([`Modules::categories`]).
     pub fn named(&self) -> Vec<(String, String, Vec<String>)> {
         let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
-        running.iter().map(|(id, m)| (id.clone(), m.manifest.name.clone(), m.manifest.categories.clone())).collect()
+        running.iter().map(|(id, m)| (id.clone(), m.manifest.name.clone(), crate::guard::about(&m.manifest))).collect()
     }
 
-    /// The categories of a module that is on.
+    /// What a module that is on is about: its categories, and `games` when it scans games.
     pub fn categories(&self, id: &str) -> Option<Vec<String>> {
         let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
-        running.get(id).map(|m| m.manifest.categories.clone())
+        running.get(id).map(|m| crate::guard::about(&m.manifest))
     }
 }
 

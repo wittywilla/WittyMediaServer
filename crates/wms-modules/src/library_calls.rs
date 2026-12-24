@@ -24,7 +24,7 @@ use witty_api::{
     Problem,
     host::{
         HistoryPut, Item, ItemFacet, ItemFacetValue, ItemFacets, ItemPage, ItemPatch, ItemPatchKind, ItemWatched,
-        Library, LibraryEntry, LibraryItemId, LibraryNew, ListFacetsParams, ListItemsParams, PictureMade,
+        Library, LibraryEntry, LibraryItemId, LibraryNew, ListFacetsParams, ListItemsParams, PictureMade, RatingValue,
     },
 };
 
@@ -97,10 +97,6 @@ pub struct ItemsAsked {
     pub kind: Option<String>,
     /// Only what is in libraries of this kind.
     pub library_kind: Option<String>,
-    /// Only this module's: what its scan hook identified, and what is in these libraries, which it holds.
-    pub module: Option<(String, Vec<i64>)>,
-    /// Only what a module calls by this word of its own.
-    pub module_kind: Option<String>,
     /// Only what has at least this score, out of 10.
     pub min_score: Option<f64>,
     /// What to put them in order by. None: the server's own order.
@@ -123,6 +119,14 @@ pub struct ItemsAsked {
     pub reaction: Option<i64>,
     /// Only what has, for each of these facets, one of its values. The names have been checked.
     pub wanted: Vec<(String, Vec<String>)>,
+    /// Only the items of this module.
+    pub module: Option<String>,
+    /// The libraries `module` holds: what is in them is its too.
+    pub held: Vec<String>,
+    /// Only the items with this word of their module.
+    pub module_kind: Option<String>,
+    /// The modules `person` may be told of: nothing is found or counted by another one. None: every module.
+    pub told_of: Option<Vec<String>>,
 }
 
 /// How many items fit, and for each facet asked for, in that order, its values with how many items have each.
@@ -251,6 +255,10 @@ pub trait Catalogue: Send + Sync + 'static {
     /// The item made of the file at this path, if a scan has made one.
     fn item_at(&self, file: PathBuf) -> Answer<'_, Option<String>>;
 
+    /// Keeps the rating of a file that is about to be written, which the item a scan makes of it has from its first
+    /// moment. None: it has none.
+    fn rate_file(&self, file: PathBuf, rating: Option<RatingValue>) -> Answer<'_, ()>;
+
     /// Takes out the item that was made of a file which is gone.
     fn take_out_at(&self, file: PathBuf) -> Answer<'_, ()>;
 
@@ -281,7 +289,7 @@ pub trait Catalogue: Send + Sync + 'static {
 
     /// Makes these entries all that a library holds: each stays the item it was, by its path. Gives their ids, in the
     /// same order.
-    fn put_items(&self, library: String, entries: Vec<LibraryEntry>) -> Answer<'_, Vec<String>>;
+    fn put_items(&self, module: String, library: String, entries: Vec<LibraryEntry>) -> Answer<'_, Vec<String>>;
 }
 
 fn missing(what: &str, id: &str) -> Problem {
@@ -292,6 +300,18 @@ fn not_held(what: &str, id: &str) -> Problem {
     let why = format!("the {what} {id:?} isn't in a library this module holds");
     Problem::new(403, "WM4009", "The module doesn't hold it", why)
         .fix("A module changes only the libraries it made with createLibrary.")
+}
+
+/// A rating as it is kept: its system and its value, 1 to 32 characters each. Whether the server knows it isn't asked:
+/// one it doesn't know keeps the item from everyone with an age limit.
+pub(crate) fn check_rating(r: &mut RatingValue) -> Result<(), String> {
+    for (name, word) in [("system", &mut r.system), ("value", &mut r.value)] {
+        *word = word.trim().to_owned();
+        if word.is_empty() || word.chars().count() > 32 {
+            return Err(format!("rating.{name} is 1 to 32 characters"));
+        }
+    }
+    Ok(())
 }
 
 /// A kind of library or item: a lowercase word.
@@ -359,6 +379,7 @@ fn check_entries(module: &str, entries: &mut [LibraryEntry]) -> Result<(), Probl
             return Err(Problem::not_answered("putLibraryItems with a file"));
         }
         check_fields(module, &e.fields).map_err(|why| bad(&why))?;
+        e.rating.as_mut().map_or(Ok(()), check_rating).map_err(|why| bad(&why))?;
     }
     Ok(())
 }
@@ -396,6 +417,11 @@ fn check_kind(held: bool, declared: &[&str], kind: &str) -> Result<(), Option<Pr
         return Err(Some(Problem::not_answered("updateItem with a kind but movie and show")));
     }
     Ok(())
+}
+
+/// The module whose player a play route is: `/play/<kind>/<module>/…`. None: it names none.
+pub fn route_module(route: &str) -> Option<&str> {
+    route.strip_prefix("/play/")?.split('/').nth(1).filter(|m| !m.is_empty())
 }
 
 /// A play route: `/play/<kind>/<module>/…`, inside the app.
@@ -534,24 +560,52 @@ impl Inner {
         Ok(read.await?)
     }
 
-    /// The libraries a module holds.
-    async fn holds(&self, module: &str) -> Result<Vec<i64>, Problem> {
-        let module = module.to_owned();
+    /// The libraries a module holds, by their numbers in text.
+    async fn held_by(&self, module: Option<&str>) -> Result<Vec<String>, Problem> {
+        let Some(module) = module.map(str::to_owned) else { return Ok(vec![]) };
         let read = self.db.read(move |c| {
             let mut q = c.prepare_cached("SELECT library FROM module_libraries WHERE module = ?1")?;
-            Ok::<_, Failed>(q.query_map([module], |r| r.get(0))?.collect::<Result<Vec<i64>, _>>()?)
+            let all = q.query_map([module], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?;
+            Ok::<_, Failed>(all)
         });
-        Ok(read.await?)
+        Ok(read.await?.into_iter().map(|l| l.to_string()).collect())
     }
 
-    /// Says of items in libraries that modules hold which module that is. Of the rest the library knows it.
-    async fn say_whose(&self, items: &mut [Item]) -> Result<(), Problem> {
-        let mut known: BTreeMap<String, Option<String>> = BTreeMap::new();
-        for i in items.iter_mut().filter(|i| i.module.is_none()) {
-            if !known.contains_key(&i.library) {
-                known.insert(i.library.clone(), self.holder(&i.library).await?);
+    /// The modules the person a call acts for may be told of by name ([`Inner::told`]). None: every module, as when the
+    /// module asks for itself. When it can't be worked out, none is.
+    pub(crate) async fn told_of(&self, c: &Call) -> Option<Vec<String>> {
+        match self.person_now(c).await {
+            Ok(person) => self.told(&person?),
+            Err(problem) => {
+                tracing::warn!(module = c.module, %problem, "which modules a person may be told of can't be worked out");
+                Some(Vec::new())
             }
-            i.module = known.get(&i.library).cloned().flatten();
+        }
+    }
+
+    /// An item no module claimed is the module's that holds its library. A module that isn't among `told_of` is left
+    /// out of its items, with its word for them, its player and its fields ([`Inner::told_of`]).
+    pub(crate) async fn add_holders(&self, items: &mut [Item], told_of: Option<&[String]>) -> Result<(), Problem> {
+        let mut holders: BTreeMap<String, Option<String>> = BTreeMap::new();
+        for item in items.iter_mut().filter(|i| i.module.is_none()) {
+            if !holders.contains_key(&item.library) {
+                let holder = self.holder(&item.library).await?;
+                holders.insert(item.library.clone(), holder);
+            }
+            item.module = holders.get(&item.library).cloned().flatten();
+        }
+        if let Some(told) = told_of {
+            let is_told = |m: Option<&str>| m.is_some_and(|m| told.iter().any(|t| t == m));
+            for item in items {
+                if !is_told(item.module.as_deref()) {
+                    (item.module, item.module_kind) = (None, None);
+                }
+                // What names a module names it here too: its player, and what it keeps in the item.
+                if !item.play_route.as_deref().is_none_or(|r| is_told(route_module(r))) {
+                    item.play_route = None;
+                }
+                item.fields.retain(|name, _| is_told(name.split_once('.').map(|(m, _)| m)));
+            }
         }
         Ok(())
     }
@@ -656,16 +710,17 @@ impl Inner {
         let limit = usize::try_from(q.limit.unwrap_or(50).clamp(1, 500)).unwrap_or(50);
         let wrong = || Problem::mismatch("cursor isn't one of the host's");
         let detail = q.detail == Some(true);
+        let held = self.held_by(q.module.as_deref()).await?;
+        let told_of = self.told_of(c).await;
         let mut asked = ItemsAsked {
+            told_of: told_of.clone(),
+            module: q.module,
+            held,
+            module_kind: q.module_kind,
             person: c.person.as_ref().map(|p| account(&p.id)).transpose()?,
             library: q.library,
             kind: q.kind,
             library_kind: q.library_kind,
-            module: match q.module {
-                Some(m) => Some((m.clone(), self.holds(&m).await?)),
-                None => None,
-            },
-            module_kind: q.module_kind,
             min_score: q.min_score,
             sort,
             desc: q.desc == Some(true),
@@ -726,7 +781,7 @@ impl Inner {
                 }
             }
         }
-        self.say_whose(&mut items).await?;
+        self.add_holders(&mut items, told_of.as_deref()).await?;
         self.add_watched(&mut items, people).await?;
         self.add_reactions(c, &mut items).await?;
         Ok(ItemPage { items, next })
@@ -757,16 +812,16 @@ impl Inner {
         if q.min_score.is_some_and(|s| !(0.0..=10.0).contains(&s)) {
             return Err(Problem::mismatch("minScore is 0 to 10"));
         }
+        let held = self.held_by(q.module.as_deref()).await?;
         let asked = ItemsAsked {
+            told_of: self.told_of(c).await,
+            module: q.module,
+            held,
+            module_kind: q.module_kind,
             person: c.person.as_ref().map(|p| account(&p.id)).transpose()?,
             library: q.library,
             kind: q.kind,
             library_kind: q.library_kind,
-            module: match q.module {
-                Some(m) => Some((m.clone(), self.holds(&m).await?)),
-                None => None,
-            },
-            module_kind: q.module_kind,
             min_score: q.min_score,
             words: q.q,
             wanted: wanted(q.r#where.as_deref())?,
@@ -802,15 +857,16 @@ impl Inner {
         if b.year.is_some_and(|y| !(0..=9999).contains(&y)) {
             return Err(Problem::mismatch("year is 1 to 9999, or 0 for none"));
         }
-        if b.rating.is_some() {
-            // Said to be kept when it isn't, it would leave the item there for people it isn't for.
-            return Err(Problem::not_answered("updateItem with a rating"));
-        }
+        b.rating.as_mut().map_or(Ok(()), check_rating).map_err(Problem::mismatch)?;
         check_fields(&c.module, &b.fields).map_err(Problem::mismatch)?;
         let found = self.found(c, id).await?;
+        let held = (b.kind.is_some() || b.rating.is_some())
+            && (found.identified_by.as_deref() == Some(&c.module)
+                || self.holder(&found.item.library).await?.as_deref() == Some(&c.module));
+        if b.rating.is_some() && !held {
+            return Err(not_held("item", id));
+        }
         if let Some(kind) = b.kind.map(kind_word) {
-            let held = found.identified_by.as_deref() == Some(&c.module)
-                || self.holder(&found.item.library).await?.as_deref() == Some(&c.module);
             let running = self.running.read().unwrap_or_else(PoisonError::into_inner).get(&c.module).cloned();
             let scan = running.as_ref().and_then(|m| m.manifest.extends.scan.as_ref());
             let declared: Vec<&str> = scan.iter().flat_map(|s| s.item_kinds.iter().map(String::as_str)).collect();
@@ -950,7 +1006,7 @@ impl Inner {
         self.check_holds(c, &id).await?;
         check_entries(&c.module, &mut entries)?;
         let paths: Vec<String> = entries.iter().map(|e| e.path.clone()).collect();
-        let ids = self.catalogue()?.put_items(id, entries).await?;
+        let ids = self.catalogue()?.put_items(c.module.clone(), id, entries).await?;
         Ok(paths.into_iter().zip(ids).map(|(path, id)| LibraryItemId { path, id }).collect())
     }
 

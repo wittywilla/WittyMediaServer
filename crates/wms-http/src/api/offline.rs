@@ -113,6 +113,7 @@ impl App {
         viewer.may(Feature::Downloads).map_err(problem)?;
         let id = number(item)?;
         let file = self.library.item_file(viewer, id).await.map_err(library_problem)?.ok_or_else(Problem::not_found)?;
+        self.check_player(viewer, id).await?;
         Ok((id, file))
     }
 }
@@ -271,7 +272,10 @@ impl OfflineApi for App {
         let mut items = Vec::with_capacity(body.items.len());
         for text in body.items {
             let kept = match (allowed, number(&text)) {
-                (true, Ok(id)) => matches!(self.library.item_file(viewer, id).await, Ok(Some(_))),
+                (true, Ok(id)) => {
+                    matches!(self.library.item_file(viewer, id).await, Ok(Some(_)))
+                        && self.check_player(viewer, id).await.is_ok()
+                }
                 _ => false,
             };
             items.push(OfflineRenewal { licence_ends_at: kept.then(licence_ends), revoked: !kept, item_id: text });

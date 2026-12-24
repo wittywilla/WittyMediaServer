@@ -14,11 +14,14 @@ use serde_json::{Map, Value, json};
 use witty_client_api::types::CommandRequest;
 use witty_screens::{Action, Programme};
 use wms_api::Problem;
-use wms_core::{Core, Feature, Limits, MediaKind, StepOutcome, Viewer, ratings::age_for};
+use wms_core::{
+    Core, Feature, Limits, MediaKind, StepOutcome, Viewer,
+    ratings::{age_for, is_unrated},
+};
 use wms_modules::{Asker, Came, ModuleCommand, Modules, PartsOff, Reached, Want};
 use wms_screens::{
     Ask, BoxFuture, Brought, Item, ItemOffer, SetupStep, Sheet, SheetPage, SourceError, SourceRequest, SourceResult,
-    kept_from_channels, kept_from_module, kept_from_views, views_for_grown_ups,
+    kept_from_module, kept_from_views, views_for_grown_ups,
 };
 
 use crate::{
@@ -190,9 +193,7 @@ impl wms_screens::Modules for ModulePages {
     ) -> BoxFuture<'a, Result<SourceResult, SourceError>> {
         Box::pin(async move {
             // A section of a module this person is kept from, on another page, stays empty.
-            if kept_from_channels(&ask.viewer, module)
-                || self.0.categories(module).is_some_and(|c| kept_from_module(&ask.viewer, &c))
-            {
+            if kept_from_module(&ask.viewer, module, &self.0.categories(module).unwrap_or_default()) {
                 return Ok(SourceResult::default());
             }
             // What the page's source asks for, and the filters it follows. Its own values come first.
@@ -263,11 +264,7 @@ impl wms_screens::Modules for ModulePages {
 impl wms_screens::Settings for ModulePages {
     fn named(&self, ask: &Ask) -> Vec<(String, String)> {
         let all = self.0.named().into_iter();
-        all.filter(|(id, _, categories)| {
-            !kept_from_channels(&ask.viewer, id) && !kept_from_module(&ask.viewer, categories)
-        })
-        .map(|(id, name, _)| (id, name))
-        .collect()
+        all.filter(|(id, _, about)| !kept_from_module(&ask.viewer, id, about)).map(|(id, name, _)| (id, name)).collect()
     }
 
     fn sheet<'a>(&'a self, ask: &'a Ask, module: &'a str, own: bool) -> BoxFuture<'a, Result<Sheet, String>> {
@@ -303,9 +300,12 @@ fn may_see(limits: &Limits, item: &Item, country: Option<&str>) -> bool {
     // A channel that says what is on it is rated is held to what a show of that rating is, and so is a collection or
     // anything else that isn't a title itself.
     let rated = !item.content_rating.is_empty();
+    let age = age_for(&item.content_rating, country);
+    // A rating nobody here knows isn't the same as none: a limit keeps it out.
+    let unknown = age.is_none() && !is_unrated(&item.content_rating);
     media_kind(&item.kind)
         .or_else(|| rated.then(|| MediaKind::of("show")))
-        .is_none_or(|kind| limits.allows_outside(kind, age_for(&item.content_rating, country), &genres))
+        .is_none_or(|kind| limits.allows_outside(kind, age, &genres) && !(unknown && limits.ages_for(kind).is_some()))
 }
 
 /// A text a command has to be given.
@@ -324,13 +324,8 @@ impl App {
     /// The modules, to answer this person about one of them. A module they are kept from isn't there.
     pub(super) fn modules_for(&self, viewer: &Viewer, module: &str) -> Result<&Modules, Problem> {
         let modules = self.running_modules()?;
-        if kept_from_channels(viewer, module) {
-            return Err(Problem::not_found());
-        }
-        match modules.categories(module) {
-            Some(c) if kept_from_module(viewer, &c) => Err(Problem::not_found()),
-            _ => Ok(modules),
-        }
+        let about = modules.categories(module).unwrap_or_default();
+        if kept_from_module(viewer, module, &about) { Err(Problem::not_found()) } else { Ok(modules) }
     }
 
     /// Whether a person may run a module's command, `<module>:<name>`. Asked before anything of theirs, a file they sent
@@ -344,13 +339,8 @@ impl App {
     /// The modules, for someone opening or signing a view of `module`: one they are kept from isn't there.
     pub(super) fn views_for(&self, viewer: &Viewer, module: &str) -> Result<&Modules, Problem> {
         let modules = self.running_modules()?;
-        if kept_from_channels(viewer, module) {
-            return Err(Problem::not_found());
-        }
-        match modules.categories(module) {
-            Some(c) if kept_from_views(viewer, &c) => Err(Problem::not_found()),
-            _ => Ok(modules),
-        }
+        let about = modules.categories(module).unwrap_or_default();
+        if kept_from_views(viewer, module, &about) { Err(Problem::not_found()) } else { Ok(modules) }
     }
 
     /// The name a module knows a command of its by, when this person may run it.
@@ -564,6 +554,9 @@ mod tests {
         assert!(may_see(&limits, &channel(""), Some("US")));
         assert!(may_see(&limits, &channel("TV-Y"), Some("US")));
         assert!(!may_see(&limits, &channel("TV-MA"), Some("US")));
+        assert!(may_see(&limits, &channel("Not Rated"), Some("US")), "that is no rating");
+        assert!(!may_see(&limits, &channel("Moonlight"), Some("US")), "one nobody knows");
+        assert!(may_see(&Limits::default(), &channel("Moonlight"), Some("US")));
     }
 
     #[test]

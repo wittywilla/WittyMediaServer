@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::ModuleMenusApi};
 use wms_modules::{Entries, Entry, EntryRuns};
-use wms_screens::{ModuleList, kept_from_channels, kept_from_module, kept_from_views};
+use wms_screens::{ModuleList, kept_from_module, kept_from_views};
 
 use super::{modules::trouble, problem};
 use crate::{App, Caller};
@@ -47,11 +47,11 @@ impl App {
         let mut all = modules.entries(language, &off).await.map_err(trouble)?;
         let admin = viewer.is_admin();
         let may = |e: &Entry, administrators: bool| {
-            let of_module = |c: Vec<String>| match e.run {
-                EntryRuns::View(_) => kept_from_views(&viewer, &c),
-                _ => kept_from_module(&viewer, &c),
+            let about = modules.categories(&e.module).unwrap_or_default();
+            let kept = match e.run {
+                EntryRuns::View(_) => kept_from_views(&viewer, &e.module, &about),
+                _ => kept_from_module(&viewer, &e.module, &about),
             };
-            let kept = kept_from_channels(&viewer, &e.module) || modules.categories(&e.module).is_some_and(of_module);
             goes_to(admin, administrators, kept)
         };
         all.menus.retain(|e| may(e, e.admin || e.menu == "admin"));

@@ -220,6 +220,8 @@ pub struct Query {
     pub module: Option<String>,
     /// Only what a module calls this, such as `game`.
     pub module_kind: Option<String>,
+    /// The modules the viewer may be told of: the two above find nothing by another one. None: every module.
+    pub told_of: Option<Vec<String>>,
     /// The order.
     pub sort: Sort,
     /// Reversed.
@@ -345,8 +347,8 @@ pub(crate) fn limits(viewer: &Viewer) -> (String, Vec<Value>) {
     limits_of(&viewer.limits)
 }
 
-/// An item's kind as modules are told it, over an `items` called `i`: the word of the module that identified it when it
-/// has one, so that a module meets its own kinds, and else the server's.
+/// An item's kind as modules are told it, over an `items` called `i`: the one the module that identified it gave, so that
+/// a module meets its own kinds, and else the server's.
 pub(crate) const TOLD_KIND: &str = "coalesce(nullif(json_extract(i.extra, '$.moduleKind'), ''), i.kind)";
 
 /// Someone's limits as SQL over [`FROM`], with its values.
@@ -455,6 +457,10 @@ pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Pag
     if let Some(word) = &query.module_kind {
         filters.push("json_extract(i.extra, '$.moduleKind') = ?".into());
         args.push(Value::Text(word.clone()));
+    }
+    if let Some(told) = query.told_of.as_ref().filter(|_| query.module.is_some() || query.module_kind.is_some()) {
+        filters.push("i.identified_by IN (SELECT value FROM json_each(?))".into());
+        args.push(Value::Text(serde_json::json!(told).to_string()));
     }
     let base = filters.join(" AND ");
     let total: i64 =
@@ -974,6 +980,7 @@ mod tests {
         for (library, extra, kind) in [
             (1, r#"{"moduleKind":"game"}"#, MediaKind::Game),
             (1, r#"{"moduleKind":"dvd-iso"}"#, MediaKind::Film),
+            (1, r#"{"moduleKind":"game","moduleWord":"rom"}"#, MediaKind::Game),
             (2, r#"{"moduleKind":"rom"}"#, MediaKind::Game),
             (2, "{}", MediaKind::Game),
         ] {

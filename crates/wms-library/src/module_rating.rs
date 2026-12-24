@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The content ratings modules give their items. One is kept as a film's is, in `content_rating` and `min_age`, which
+//! every age limit looks at, and beside them as the module said it, so that nothing that writes the title again loses
+//! it. A rating an administrator chose stands over it.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use wms_core::{MediaKind, UNKNOWN_AGE};
+use wms_db::rusqlite::{Connection, OptionalExtension, params};
+
+use crate::{Error, Library};
+
+type Sql<T> = wms_db::rusqlite::Result<T>;
+
+/// Where an item keeps the rating its module gave it.
+pub(crate) const MODULE_RATING: &str = "moduleRating";
+
+/// The name the certificate has among a title's fields, their sources and their locks.
+pub(crate) const FIELD: &str = "contentRating";
+
+/// A rating as a module gave it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct ModuleRating {
+    /// The system, such as `us-tv`, `pegi` or `age`.
+    pub system: String,
+    /// The rating in it.
+    pub value: String,
+    /// Whether it was given to the item itself, or to its file. One given with the whole set of a library's entries
+    /// goes when the next set has none.
+    #[serde(default)]
+    pub own: bool,
+}
+
+impl ModuleRating {
+    /// The rating an item keeps. One that can't be read is one nobody knows, never none.
+    pub(crate) fn of(extra: &Map<String, Value>) -> Option<ModuleRating> {
+        let kept = extra.get(MODULE_RATING).filter(|v| !v.is_null())?;
+        Some(serde_json::from_value(kept.clone()).unwrap_or_default())
+    }
+
+    /// The youngest age it is for, as `min_age` keeps it: [`UNKNOWN_AGE`] for one we don't know.
+    pub(crate) fn age(&self) -> i64 {
+        wms_core::rated(&self.system, &self.value).1.map_or(UNKNOWN_AGE, i64::from)
+    }
+
+    /// The kind of title whose limit it is held to, when it says one.
+    pub(crate) fn kind(&self) -> Option<&'static str> {
+        let (kind, _) = wms_core::rated(&self.system, &self.value);
+        (kind != MediaKind::Other).then(|| kind.as_str())
+    }
+
+    /// Writes it as an item's rating.
+    fn give(&self, c: &Connection, id: i64) -> Sql<()> {
+        c.prepare_cached(
+            "UPDATE items SET content_rating = ?2, min_age = ?3, updated_at = ?6,
+               extra = json_patch(extra, json_object('ratedAs', ?4, 'moduleRating', json(?5))) WHERE id = ?1",
+        )?
+        .execute(params![
+            id,
+            self.value,
+            self.age(),
+            self.kind(),
+            serde_json::json!(self).to_string(),
+            crate::now()
+        ])?;
+        Ok(())
+    }
+}
+
+/// Whether an administrator chose the rating of an item with these sources and locks, or fixed the one it had.
+pub(crate) fn chosen(sources: &str, locks: &str) -> bool {
+    let sources: BTreeMap<String, String> = serde_json::from_str(sources).unwrap_or_default();
+    let locks: Vec<String> = serde_json::from_str(locks).unwrap_or_default();
+    sources.get(FIELD).is_some_and(|s| s == "you") || locks.iter().any(|l| l == FIELD)
+}
+
+/// What an item has of a rating.
+struct Has {
+    rating: Option<ModuleRating>,
+    chosen: bool,
+    words: Option<String>,
+    age: Option<i64>,
+}
+
+fn has(c: &Connection, id: i64) -> Sql<Option<Has>> {
+    let sql = "SELECT extra, sources, locks, content_rating, min_age FROM items WHERE id = ?1";
+    let row = |r: &wms_db::rusqlite::Row<'_>| {
+        let extra: Map<String, Value> = serde_json::from_str(&r.get::<_, String>(0)?).unwrap_or_default();
+        Ok(Has {
+            rating: ModuleRating::of(&extra),
+            chosen: chosen(&r.get::<_, String>(1)?, &r.get::<_, String>(2)?),
+            words: r.get(3)?,
+            age: r.get(4)?,
+        })
+    };
+    c.prepare_cached(sql)?.query_row([id], row).optional()
+}
+
+/// Rates an item as its module says.
+///
+/// # Errors
+/// [`Error::Fixed`] when an administrator chose the rating.
+pub(crate) fn rate(c: &Connection, id: i64, system: &str, value: &str) -> Result<(), Error> {
+    let now = has(c, id)?.ok_or(Error::NotFound)?;
+    if now.chosen {
+        return Err(Error::Fixed("Someone chose this title's rating."));
+    }
+    ModuleRating { system: system.to_owned(), value: value.to_owned(), own: true }.give(c, id)?;
+    // An item made again of the same file is rated as it was last.
+    c.prepare_cached(
+        "UPDATE file_ratings SET system = ?2, value = ?3
+         WHERE path IN (SELECT path FROM media_files WHERE item_id = ?1)",
+    )?
+    .execute(params![id, system, value])?;
+    Ok(())
+}
+
+/// Gives an item the ratings of its files that it wasn't given yet, and puts back the rating its module gave it when
+/// what was written since changed it. Of several the strictest holds, and none makes an item less strict.
+pub(crate) fn keep(c: &Connection, id: i64) -> Result<(), Error> {
+    let of_files: Vec<(ModuleRating, bool)> = c
+        .prepare_cached(
+            "SELECT r.system, r.value, r.item_id IS ?1 FROM file_ratings r JOIN media_files m ON m.path = r.path
+             WHERE m.item_id = ?1",
+        )?
+        .query_map([id], |r| Ok((ModuleRating { system: r.get(0)?, value: r.get(1)?, own: true }, r.get(2)?)))?
+        .collect::<Result<_, _>>()?;
+    let Some(now) = has(c, id)? else { return Ok(()) };
+    if of_files.is_empty() && now.rating.is_none() {
+        return Ok(());
+    }
+    if !now.chosen {
+        let is_rated = now.rating.is_some();
+        let least = if is_rated { None } else { now.age };
+        let new = of_files.into_iter().filter(|(_, given)| !is_rated || !given).map(|(r, _)| r);
+        let strictest = new.chain(now.rating).max_by_key(ModuleRating::age).filter(|r| Some(r.age()) >= least);
+        if let Some(r) = strictest.filter(|r| now.words.as_ref() != Some(&r.value) || now.age != Some(r.age())) {
+            r.give(c, id)?;
+        }
+    }
+    c.prepare_cached(
+        "UPDATE file_ratings SET item_id = ?1 WHERE path IN (SELECT path FROM media_files WHERE item_id = ?1)",
+    )?
+    .execute([id])?;
+    Ok(())
+}
+
+/// Gives an item the rating of another that becomes part of it, when that is stricter.
+pub(crate) fn take_over(c: &Connection, id: i64, other: i64) -> Sql<()> {
+    let (Some(now), Some(other)) = (has(c, id)?, has(c, other)?) else { return Ok(()) };
+    match other.rating.filter(|r| !now.chosen && Some(r.age()) > now.age) {
+        Some(r) => r.give(c, id),
+        None => Ok(()),
+    }
+}
+
+impl Library {
+    /// Keeps the rating a module gives a file it is about to write, for the item a scan will make of it. None: it has
+    /// none, whatever a file of this name had before.
+    pub async fn rate_file(&self, path: String, rating: Option<(String, String)>) -> Result<(), Error> {
+        self.db
+            .write(move |tx| {
+                match rating {
+                    Some((system, value)) => tx.execute(
+                        "INSERT INTO file_ratings (path, system, value) VALUES (?1, ?2, ?3)
+                         ON CONFLICT (path) DO UPDATE SET system = ?2, value = ?3, item_id = NULL",
+                        params![path, system, value],
+                    )?,
+                    None => tx.execute("DELETE FROM file_ratings WHERE path = ?1", [path])?,
+                };
+                Ok(())
+            })
+            .await
+    }
+}

@@ -1,0 +1,15 @@
+{
+  "End program": "Programı sonlandır",
+  "End this program?": "Bu programı sonlandırılsın mı?",
+  "End {name}": "{name} sonlandır",
+  "Modules can’t run programs here": "Modüller burada program çalıştıramaz",
+  "No programs are running": "Çalışan program yok",
+  "Programs that modules have running on this server now. Each one is kept apart from the rest of the server.": "Modüllerin bu sunucuda şu anda çalıştırdığı programlar. Her biri sunucunun geri kalanından ayrı tutulur.",
+  "Running programs": "Çalışan programlar",
+  "Since {time}": "{time} itibarıyla",
+  "This server can’t keep a program apart from the rest, so it starts none.": "Bu sunucu bir programı diğerlerinden ayrı tutamaz, bu yüzden hiçbirini başlatmaz.",
+  "What {module} is doing with it stops, and unfinished work may be lost. The module may start it again.": "{module} ile yaptığı iş durur ve tamamlanmamış işler kaybolabilir. Modül onu yeniden başlatabilir.",
+  "at most {time}": "en fazla {time}",
+  "up to {n} MB of memory": "en fazla {n} MB bellek",
+  "uses the graphics card": "grafik kartını kullanıyor"
+}

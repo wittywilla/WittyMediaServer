@@ -1,0 +1,15 @@
+{
+  "End program": "结束程序",
+  "End this program?": "结束此程序？",
+  "End {name}": "结束 {name}",
+  "Modules can’t run programs here": "模块无法在此运行程序",
+  "No programs are running": "没有正在运行的程序",
+  "Programs that modules have running on this server now. Each one is kept apart from the rest of the server.": "模块目前在此服务器上运行的程序。每个程序都与服务器其他部分分开保存。",
+  "Running programs": "正在运行的程序",
+  "Since {time}": "自 {time} 起",
+  "This server can’t keep a program apart from the rest, so it starts none.": "此服务器无法将程序与其他部分分开，因此不会启动任何程序。",
+  "What {module} is doing with it stops, and unfinished work may be lost. The module may start it again.": "{module} 对它进行的操作将停止，未完成的工作可能丢失。模块可以再次启动它。",
+  "at most {time}": "最长 {time}",
+  "up to {n} MB of memory": "最多 {n} MB 内存",
+  "uses the graphics card": "使用显卡"
+}

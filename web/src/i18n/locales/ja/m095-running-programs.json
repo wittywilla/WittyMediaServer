@@ -1,0 +1,15 @@
+{
+  "End program": "プログラムを終了",
+  "End this program?": "このプログラムを終了しますか？",
+  "End {name}": "{name} を終了",
+  "Modules can’t run programs here": "ここではモジュールはプログラムを実行できません",
+  "No programs are running": "実行中のプログラムはありません",
+  "Programs that modules have running on this server now. Each one is kept apart from the rest of the server.": "モジュールがこのサーバーで現在実行しているプログラムです。それぞれ、サーバーの他の部分から切り離して保持されます。",
+  "Running programs": "実行中のプログラム",
+  "Since {time}": "{time} から",
+  "This server can’t keep a program apart from the rest, so it starts none.": "このサーバーはプログラムを他から切り離しておけないため、一つも開始しません。",
+  "What {module} is doing with it stops, and unfinished work may be lost. The module may start it again.": "{module} がそれで行っていることは停止し、完了していない作業は失われるかもしれません。モジュールは再び開始できます。",
+  "at most {time}": "最長 {time}",
+  "up to {n} MB of memory": "メモリを最大 {n} MB",
+  "uses the graphics card": "グラフィックカードを使用"
+}

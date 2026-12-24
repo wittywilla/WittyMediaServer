@@ -1,0 +1,15 @@
+{
+  "End program": "จบโปรแกรม",
+  "End this program?": "จะจบโปรแกรมนี้หรือไม่",
+  "End {name}": "จบ {name}",
+  "Modules can’t run programs here": "โมดูลรันโปรแกรมที่นี่ไม่ได้",
+  "No programs are running": "ไม่มีโปรแกรมที่กำลังทำงาน",
+  "Programs that modules have running on this server now. Each one is kept apart from the rest of the server.": "โปรแกรมที่โมดูลกำลังรันอยู่บนเซิร์ฟเวอร์นี้ตอนนี้ แต่ละโปรแกรมจะถูกแยกออกจากส่วนอื่นของเซิร์ฟเวอร์",
+  "Running programs": "โปรแกรมที่กำลังทำงาน",
+  "Since {time}": "ตั้งแต่ {time}",
+  "This server can’t keep a program apart from the rest, so it starts none.": "เซิร์ฟเวอร์นี้แยกโปรแกรมออกจากส่วนอื่นไม่ได้ จึงไม่เริ่มโปรแกรมใดเลย",
+  "What {module} is doing with it stops, and unfinished work may be lost. The module may start it again.": "สิ่งที่ {module} กำลังทำกับโปรแกรมนี้จะหยุดลง และงานที่ยังไม่เสร็จอาจสูญหาย โมดูลอาจเริ่มโปรแกรมนี้อีกครั้ง",
+  "at most {time}": "นานที่สุด {time}",
+  "up to {n} MB of memory": "ใช้หน่วยความจำได้สูงสุด {n} MB",
+  "uses the graphics card": "ใช้การ์ดจอ"
+}

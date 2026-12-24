@@ -12,7 +12,6 @@ import { IconClose, IconInfo, IconLeft, IconLogout, IconRight, IconSearch, IconU
 import { resolve } from '../../sdui/routes'
 import type { MenuRow } from '../../sdui/settingsMenu'
 import { Button, IconButton, LinkButton } from '../../ui/Button'
-import { useMedia } from '../../ui/useMedia'
 import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import { getAppChoices, getMyLimits, getServer, getSettings, listCrashes, listModules, listViews, markCrashSeen, type Account, type Settings as ServerSettings } from '../api/client.generated'
@@ -100,22 +99,31 @@ const useNarrow = () => useSyncExternalStore(watchNarrow, () => matchMedia(NARRO
 // which is before the first paint.
 const ROOM = 640
 const roomOf = (box: HTMLElement) => { const cs = getComputedStyle(box); return box.clientWidth - parseFloat(cs.paddingInlineStart) - parseFloat(cs.paddingInlineEnd) }
-function useSmall() {
-  const narrow = useNarrow()
+function useRoomUnder(px: number) {
   const [tight, setTight] = useState(false)
   useLayoutEffect(() => {
     const box = document.getElementById('main')
     if (!box) return
-    setTight(roomOf(box) < ROOM)
+    setTight(roomOf(box) < px)
     if (typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver((seen) => {
       const at = seen[seen.length - 1]
-      setTight((at?.contentBoxSize?.[0]?.inlineSize ?? roomOf(box)) < ROOM)
+      setTight((at?.contentBoxSize?.[0]?.inlineSize ?? roomOf(box)) < px)
     })
     watch.observe(box)
     return () => watch.disconnect()
-  }, [])
+  }, [px])
+  return tight
+}
+function useSmall() {
+  const narrow = useNarrow(), tight = useRoomUnder(ROOM)
   return narrow || tight
+}
+
+// Two columns of groups when both fit at the text's own size (menu.css .two: 21rem each, and the gap between them).
+function useTwoColumns() {
+  const text = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+  return !useRoomUnder(43.5 * text)
 }
 
 const inRow = (r: MenuLine) => (
@@ -152,7 +160,7 @@ function Rows({ menu, variant }: { menu: MenuPart[]; variant: 'nav' | 'list' }) 
   // One row is lit: two of them may lead to the same part of a page (Layout, Edit layout).
   const open = menu.flatMap((g) => g.rows).find((r) => !r.command && isOpen(r.to, pathname, hash, every))
   const tv = useTvMode()
-  const wide = useMedia('(min-width: 1000px)') && !tv
+  const wide = useTwoColumns() && !tv
   const group = (g: MenuPart) => (
     <section key={g.id} className="sm-group" aria-label={g.title}>
       <h2 className="sm-group-h" aria-hidden="true">{g.title}</h2>

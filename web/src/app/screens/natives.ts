@@ -37,6 +37,9 @@ export function nativeScreen(screen: string, item?: string): Native {
 /** An address as this app answers it: fixing matches is a settings page here, and the player has one address. */
 export function ownAddress(to: string): string {
   if (/^\/(manage\/(matches|match\/[^/?#]+)|fix-matches)\/?([?#]|$)/.test(to)) return '/settings/matches'
+  // A live channel's own address plays it, as the guide's Watch does.
+  const live = /^\/tv\/watch\/([^/?#]+)/.exec(to)
+  if (live) return '/play-module/wittytv?' + new URLSearchParams({ key: decodeURIComponent(live[1]) })
   const play = /^\/(?:watch|game)\/([^/?#]+)((?:[?#].*)?)$/.exec(to)
   return play ? '/play/' + play[1] + play[2] : to
 }

@@ -21,8 +21,9 @@
   .card .title, .card .sub, .sdui-chip .sdui-clamp, .sdui-tile-txt b, .sdui-person-text b, .sdui-person-text > span, .mus-quick-tile b, .list-item .title, .list-item .sub, .list-item b, .sdui-synopsis, .sdui-next,
   .game-title-sub, .sdui-detail-title, .sdui-detail-line, .ep-title, .episode .title, .episode .sub,
   /* a title's page */
-  .detail h1, .detail .tagline, .meta > *, .info > h1, .sdui-detail h1, .hero h1,
+  .detail h1, .detail .tagline, .meta > *, .info > h1, .sdui-detail h1, .hero h1, .hero p, .overview,
   /* music */
+  .mu-title, .mu-sub, .mu-queue b, .mu-queue small,
   .album-card b, .album-card .muted, .album-title, .album-artist, .album-meta, .ab-title, .ab-sub, .tl-t b, .tl-t .muted,
   .mus-card-link > b, .mus-card-link .mus-muted, .mus-title, .mus-byline > span, .mus-actions-title, .mus-tr-title, .mus-tr-sub, .mus-tr-album a, .mus-side-words b, .mus-side-words small,
   .mus-shelf-head h2, .mh-artist b, .mh-song-text b, .mh-song-text small, .mh-list b, .mh-list small, .mh-video-song span,

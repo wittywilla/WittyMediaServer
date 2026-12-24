@@ -73,11 +73,23 @@ export async function lettersReady(): Promise<void> {
   try { await Promise.all([400, 500, 600, 650, 700].map((w) => document.fonts.load(`${w} 16px Inter`))) } catch { /* measured with what there is */ }
 }
 
+// How much larger than usual the person reads: the browser's own text size, as the page's own words grow with it. A
+// television's text is sized for the screen (tvmode.css), so there it is always 1.
+export function textScale(): number {
+  const root = document.documentElement
+  if (root.classList.contains('tv-mode')) return 1
+  const size = parseFloat(getComputedStyle(root).fontSize)
+  return size > 0 ? Math.round((size / 16) * 100) / 100 : 1
+}
+
 // The person's own settings, as the frame lays out for them.
 export function windowJson(rightToLeft: boolean, textScale = 1): string {
   const m = (q: string) => typeof matchMedia === 'function' && matchMedia(q).matches
+  // Something wider than a phone's screen makes the browser count a wider window for as long as it is there.
+  const screen = document.documentElement.clientWidth
+  const part = navigator.maxTouchPoints > 0 && screen > 0 && innerWidth > screen ? screen / innerWidth : 1
   return JSON.stringify({
-    width: innerWidth, height: innerHeight, insets: [0, 0, 0, 0], textScale, rightToLeft,
+    width: Math.round(innerWidth * part), height: Math.round(innerHeight * part), insets: [0, 0, 0, 0], textScale, rightToLeft,
     reduceMotion: m('(prefers-reduced-motion: reduce)'), highContrast: m('(prefers-contrast: more)'), boldText: false,
   })
 }

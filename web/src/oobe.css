@@ -29,7 +29,7 @@
 .oobe-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--sp-3); }
 .oobe-type { display: grid; gap: 6px; justify-items: start; align-content: start; text-align: left; padding: var(--sp-4); border-radius: var(--r-lg); border: 1px solid var(--border); background: var(--bg-3); color: var(--fg); transition: border-color var(--dur-2), background var(--dur-2); }
 .oobe-type:hover { border-color: var(--border-strong); background: var(--bg-4); }
-.oobe-type .ic svg, .oobe-lib-head .ic svg { width: 24px; height: 24px; color: var(--accent-text); }
+.oobe-type .ic svg, .oobe-lib-head .ic svg { width: 1.5rem; height: 1.5rem; color: var(--accent-text); }
 .oobe-type b { font-size: var(--text-base); }
 .oobe-type .muted { font-size: var(--text-sm); line-height: 1.4; }
 .oobe-lib { border: 1px solid var(--border); border-radius: var(--r-lg); padding: 16px; background: var(--bg-3); }
@@ -37,7 +37,7 @@
 .oobe-lib-head .linkish { margin-left: auto; }
 .oobe-paths { display: grid; gap: 6px; margin-bottom: 10px; }
 .oobe-path { display: flex; align-items: center; gap: 8px; background: var(--bg-2); border-radius: var(--r-md); padding: 8px 10px; font-size: var(--text-md); word-break: break-all; }
-.oobe-path svg { flex: none; width: 18px; height: 18px; color: var(--accent-text); }
+.oobe-path svg { flex: none; width: 1.125rem; height: 1.125rem; color: var(--accent-text); }
 .oobe-path span { flex: 1; }
 .oobe-providers { display: grid; gap: 14px; }
 .oobe-provider { border: 1px solid var(--border); border-radius: var(--r-lg); padding: 16px; background: var(--bg-3); transition: border-color var(--dur-3); }
@@ -144,7 +144,7 @@
 .oobe-perks { list-style: none; padding: 0; margin: 4px 0 26px; width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; text-align: left; }
 .oobe-perks li { display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3) 2px; border-top: 1px solid var(--border); font-size: var(--text-md); line-height: 1.45; }
 .oobe-perks .ic { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-top: 1px; }
-.oobe-perks .ic svg { width: 20px; height: 20px; color: var(--accent-text); }
+.oobe-perks .ic svg { width: 1.25rem; height: 1.25rem; color: var(--accent-text); }
 .oobe-perks b { display: block; color: var(--fg); margin-bottom: 1px; }
 .oobe-perks .muted { color: var(--fg-2); font-size: var(--text-sm); }
 .oobe-welcome .oobe-name { max-width: 460px; }
@@ -168,7 +168,7 @@
 .lib-summary-head b { font-size: var(--text-base); }
 .lib-summary-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 .lib-summary-list li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--border); min-width: 0; }
-.lib-summary-list .ic svg { width: 20px; height: 20px; color: var(--accent-text); }
+.lib-summary-list .ic svg { width: 1.25rem; height: 1.25rem; color: var(--accent-text); }
 .lib-summary-list li > span:last-child { display: grid; min-width: 0; }
 .lib-summary-list b, .lib-summary-list .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lib-summary-list .muted { font-size: var(--text-xs); }
@@ -182,7 +182,7 @@
 .oobe-locked .error { margin-bottom: var(--sp-3); }
 .oobe-locked-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
 .oobe-locked-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-lg); border: 1px dashed var(--border-strong); }
-.oobe-locked-item .ic svg { display: block; width: 24px; height: 24px; color: var(--fg-3); }
+.oobe-locked-item .ic svg { display: block; width: 1.5rem; height: 1.5rem; color: var(--fg-3); }
 .oobe-locked-text { flex: 1 1 180px; min-width: 0; display: grid; gap: 2px; color: var(--fg-2); }
 .oobe-locked-text b { font-size: var(--text-md); font-weight: 600; }
 .oobe-locked-text .muted { font-size: var(--text-sm); }

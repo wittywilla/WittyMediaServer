@@ -143,6 +143,8 @@ pub struct Browse {
     pub search: Option<String>,
     /// Only titles with a backdrop.
     pub with_backdrop: bool,
+    /// Only titles with a poster or a cover.
+    pub with_poster: bool,
     /// Without this title.
     pub exclude: Option<i64>,
     /// The order.
@@ -522,6 +524,11 @@ fn clauses(viewer: &Viewer, b: &Browse, c: &Connection) -> Result<(String, Vec<V
     }
     if b.with_backdrop {
         filters.push("EXISTS (SELECT 1 FROM item_pictures bp WHERE bp.item_id = i.id AND bp.role = 'backdrop')".into());
+    }
+    if b.with_poster {
+        filters.push(
+            "EXISTS (SELECT 1 FROM item_pictures pp WHERE pp.item_id = i.id AND pp.role IN ('poster', 'cover'))".into(),
+        );
     }
     if let Some(id) = b.exclude {
         let n = a.push(id);

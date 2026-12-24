@@ -72,7 +72,8 @@ RUN set -eu; \
     done
 
 # FFmpeg from the shared recipe (scripts/ffmpeg/recipe.lock says for which images; an empty folder for the others,
-# which then take Debian's). Built on the image's own Debian, so it needs nothing newer than the image has.
+# which then take Debian's). Built on the image's own Debian, so it needs nothing newer than the image has. The recipe
+# brings its own Meson, as Debian's is too old for its libraries.
 FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS ffmpeg
 ARG TARGETARCH
 COPY scripts/ffmpeg/ /src/scripts/ffmpeg/
@@ -80,7 +81,7 @@ RUN set -eux; \
     if grep '^RECIPE_FOR=' /src/scripts/ffmpeg/recipe.lock | grep -q "docker-linux-$TARGETARCH[ \"]"; then \
       apt-get update; \
       apt-get install -y --no-install-recommends build-essential clang nasm git curl ca-certificates xz-utils \
-        pkg-config python3 cmake ninja-build meson autoconf automake libtool gperf m4; \
+        pkg-config python3 cmake ninja-build autoconf automake libtool gperf m4; \
     fi; \
     FFMPEG_WORK=/tmp/ffmpeg /src/scripts/ffmpeg/recipe.sh /out --for "docker-linux-$TARGETARCH"
 

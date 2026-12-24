@@ -90,6 +90,6 @@ impl PeopleApi for App {
     ) -> Outcome<Response> {
         let (scan, id) = (self.scan()?, number(&person_id)?);
         let found = self.library.person_picture(caller.viewer()?, id, scan.online()).await;
-        Ok(self.sized_picture(found.map_err(|e| not_found(e, "no photo"))?, query.w).await?.into())
+        Ok(self.sized_picture(&caller, found.map_err(|e| not_found(e, "no photo"))?, query.w).await?.into())
     }
 }

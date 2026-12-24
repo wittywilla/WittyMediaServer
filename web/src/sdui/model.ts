@@ -151,7 +151,7 @@ export function cardLabel(p: CardProps): string {
       case 'progress': if (p.progress !== undefined && !p.now) parts.push(t('{percent} percent watched', { percent: String(percent(p.progress)) })); break
       case 'watched': if (p.watched) parts.push(t('Watched')); break
       case 'unwatched': if (p.unwatched !== undefined) parts.push(tn('{count} unwatched', '{count} unwatched', p.unwatched, { count: String(p.unwatched) })); break
-      case 'count': if (p.count !== undefined) parts.push(tn('{count} items', '{count} items', p.count, { count: String(p.count) })); break
+      case 'count': if (p.count !== undefined) parts.push(tn('{count} item', '{count} items', p.count, { count: String(p.count) })); break
       case 'badges': parts.push(...(p.badges || []).map((b) => tx(b))); break
     }
   }

@@ -4259,7 +4259,7 @@ export interface LookInfo {
 /** What an administrator requires of this person. */
 export interface RequiredChoice {
   value: string
-  /** Of whom: profile, kids or everyone. */
+  /** Of whom: profile, adults, kids, guests or everyone. */
   scope: string
   by?: string
   at?: string
@@ -4269,10 +4269,29 @@ export interface LookPolicy {
   /** The look each form factor starts with. */
   default?: Record<string, unknown>
   allowed?: string[]
-  /** everyone, kids and profiles, each {experience, theme}. */
-  required?: Record<string, unknown>
+  required?: LookRules
   /** Profiles may bring themes of their own. */
   profileThemes?: boolean
+}
+
+/** What is required of whom. The most specific wins. */
+export interface LookRules {
+  everyone?: LookRule
+  adults?: LookRule
+  kids?: LookRule
+  guests?: LookRule
+  /** By account ID, each {experience, theme}. */
+  profiles?: Record<string, unknown>
+}
+
+/** A look, a theme or both that are required. */
+export interface LookRule {
+  experience?: string
+  theme?: string
+  /** Who required it; the server fills it in. */
+  by?: string
+  /** When; the server fills it in. */
+  at?: string
 }
 
 export interface LookChosen {
@@ -10008,7 +10027,7 @@ export const LIMITS = {
   CommandRequest: {
     screen: { minLength: 1, maxLength: 200 },
     section: { minLength: 1, maxLength: 100 },
-    item: { minLength: 1, maxLength: 40 },
+    item: { minLength: 1, maxLength: 200 },
   },
   ScreenParams: {
     item: { minLength: 1, maxLength: 40 },

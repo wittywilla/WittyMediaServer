@@ -9,7 +9,9 @@
 # and source) and ffmpeg-sources.txt (the source archives to publish beside what ships them). With --for, the folder
 # is made empty when recipe.lock doesn't name <what>. Linux x86_64 and aarch64.
 #
-# Needs: a C and C++ compiler, clang, make, nasm (x86_64), git, curl, xz, python3, pkg-config.
+# For the packages it is built inside an image with an old glibc (the recipe's build-ffmpeg-glibc228.sh), so it runs on
+# old systems too. Needs git, curl and podman or docker. For a Docker image (--for docker-...) it is built on the image's
+# own system: that needs a C and C++ compiler, clang, make, nasm (x86_64), git, curl, xz, python3, pkg-config.
 # FFMPEG_WORK is where it is built and kept between runs (default .tools/ffmpeg-recipe).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -21,7 +23,7 @@ OUT="$(cd "$OUT" && pwd)"
 if [ "${2:-}" = --for ]; then
   case " $RECIPE_FOR " in *" ${3:?--for what} "*) ;; *) echo "recipe.lock: ${3} keeps its own FFmpeg"; exit 0 ;; esac
 fi
-for tool in git clang; do command -v "$tool" >/dev/null || { echo "$tool is missing: see the top of this script." >&2; exit 1; }; done
+command -v git >/dev/null || { echo "git is missing: see the top of this script." >&2; exit 1; }
 WORK="${FFMPEG_WORK:-$HERE/../../.tools/ffmpeg-recipe}"
 mkdir -p "$WORK/recipe"
 WORK="$(cd "$WORK" && pwd)"
@@ -31,24 +33,34 @@ git -C "$R" cat-file -e "$RECIPE_COMMIT^{commit}" 2>/dev/null || git -C "$R" fet
 git -C "$R" checkout -qf "$RECIPE_COMMIT"
 [ "$(git -C "$R" rev-parse HEAD)" = "$RECIPE_COMMIT" ] || { echo "The recipe isn't at the pinned commit." >&2; exit 1; }
 
-# What the server needs that the recipe doesn't have yet. Take each out when the recipe has it.
-need() { # <file> <sed expression>: the recipe's file is changed, or this stops.
-  sed -i "$2" "$R/$1"
-  ! git -C "$R" diff --quiet -- "$1" || { echo "recipe.sh: $1 no longer looks as expected: see 'need' here." >&2; exit 1; }
-}
-# Disc playback joins parts of files with these protocols.
-need scripts/ffmpeg-components.sh 's/^SERVER_PROTOCOLS="/SERVER_PROTOCOLS="subfile,concat,concatf,/'
-# The filters that keep a converted picture on an NVIDIA card (scale_cuda, bwdif_cuda), compiled by clang.
-need scripts/build-ffmpeg.sh 's/--enable-nvdec --enable-cuvid)/--enable-nvdec --enable-cuvid --enable-cuda-llvm)/'
+case "${3:-}" in
+  docker-*)
+    T="$WORK/toolchain" P="$WORK/toolchain/ffmpeg-server"
+    WMP_FFMPEG_KIND=server WMP_FFMPEG_PROFILE=desktop WMP_TOOLCHAIN="$T" WMP_FFMPEG_PREFIX="$P" \
+      bash "$R/scripts/build-ffmpeg.sh"
+    ;;
+  *)
+    T="$WORK/toolchain-glibc228" P="$WORK/toolchain-glibc228/ffmpeg-server"
+    WMP_TOOLCHAIN="$T" WMP_FFMPEG_PREFIX="$P" bash "$R/scripts/build-ffmpeg-glibc228.sh"
+    ;;
+esac
 
-P="$WORK/toolchain/ffmpeg-server"
-WMP_FFMPEG_KIND=server WMP_FFMPEG_PROFILE=desktop WMP_TOOLCHAIN="$WORK/toolchain" WMP_FFMPEG_PREFIX="$P" \
-  bash "$R/scripts/build-ffmpeg.sh"
-
+# What the server counts on: disc playback joins parts of files with these protocols, photos may be JPEG XL, and these
+# filters map HDR and keep a converted picture on the graphics card.
 protocols="$("$P/bin/ffmpeg" -hide_banner -protocols)"
-for p in subfile concat concatf; do
-  grep -qw "$p" <<<"$protocols" || { echo "The FFmpeg built has no $p protocol." >&2; exit 1; }
-done
+decoders="$("$P/bin/ffmpeg" -hide_banner -decoders)"
+filters="$("$P/bin/ffmpeg" -hide_banner -filters)"
+has() { # <what kind> <the list> <names...>
+  local kind="$1" list="$2" n
+  shift 2
+  for n in "$@"; do
+    grep -qw "$n" <<<"$list" || { echo "The FFmpeg built has no $n $kind." >&2; exit 1; }
+  done
+}
+has protocol "$protocols" subfile concat concatf
+has decoder "$decoders" libjxl libdav1d
+has filter "$filters" zscale libplacebo
+[ "$(uname -m)" != x86_64 ] || has filter "$filters" scale_cuda bwdif_cuda
 cp "$P/bin/ffmpeg" "$P/bin/ffprobe" "$OUT/"
 mkdir -p "$OUT/lib"
 cp "$P"/bin/lib/* "$OUT/lib/"

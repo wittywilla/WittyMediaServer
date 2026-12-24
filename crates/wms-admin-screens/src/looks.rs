@@ -244,7 +244,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
 }
 
 fn policy_rows(looks: &LookList, themes: &ThemeList, policy: &LookPolicy) -> Vec<Item> {
-    let required = policy.required.clone().unwrap_or_default();
+    let required = serde_json::to_value(&policy.required).unwrap_or_default();
     let now = |who: &str, what: &str| -> String {
         required.get(who).and_then(|r| r.get(what)).and_then(Value::as_str).unwrap_or("").to_owned()
     };
@@ -253,7 +253,7 @@ fn policy_rows(looks: &LookList, themes: &ThemeList, policy: &LookPolicy) -> Vec
     let mut look: Vec<(&str, &str)> = vec![("", "Not required")];
     look.extend(looks.looks.iter().map(|l| (&*l.id, &*l.name)));
     let mut rows = Vec::new();
-    for (who, of) in [("everyone", "everyone"), ("kids", "Kids profiles")] {
+    for (who, of) in REQUIRED_KINDS {
         let name = format!("{who}-theme");
         rows.push(with_control(item(&name, &format!("Theme for {of}"), ""), select(&name, &now(who, "theme"), &theme)));
         let name = format!("{who}-look");
@@ -268,6 +268,10 @@ fn policy_rows(looks: &LookList, themes: &ThemeList, policy: &LookPolicy) -> Vec
     ));
     rows
 }
+
+/// Whom a look or theme can be required of besides one profile: the key in the policy, and the words for it.
+pub const REQUIRED_KINDS: [(&str, &str); 4] =
+    [("everyone", "everyone"), ("adults", "adult profiles"), ("kids", "Kids profiles"), ("guests", "guest profiles")];
 
 /// A requirement in the policy as a form left it: nothing when neither is chosen.
 pub fn requirement(look: &str, theme: &str) -> Option<Map<String, Value>> {

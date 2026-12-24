@@ -15928,7 +15928,7 @@ impl Validate for LookInfo {
 pub struct RequiredChoice {
     /// `value`
     pub value: String,
-    /// Of whom: profile, kids or everyone.
+    /// Of whom: profile, adults, kids, guests or everyone.
     pub scope: String,
     /// `by`
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15954,9 +15954,9 @@ pub struct LookPolicy {
     /// `allowed`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allowed: Option<Vec<String>>,
-    /// everyone, kids and profiles, each {experience, theme}.
+    /// `required`
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub required: Option<serde_json::Map<String, serde_json::Value>>,
+    pub required: Option<LookRules>,
     /// Profiles may bring themes of their own.
     #[serde(rename = "profileThemes")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15968,6 +15968,72 @@ impl Validate for LookPolicy {
         if let Some(v) = &self.allowed {
             check::count(v.len(), None, Some(64), &format!("{at}/allowed"))?;
         }
+        if let Some(v) = &self.required {
+            v.validate(&format!("{at}/required"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What is required of whom. The most specific wins.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct LookRules {
+    /// `everyone`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub everyone: Option<LookRule>,
+    /// `adults`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adults: Option<LookRule>,
+    /// `kids`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kids: Option<LookRule>,
+    /// `guests`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guests: Option<LookRule>,
+    /// By account ID, each {experience, theme}.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profiles: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
+impl Validate for LookRules {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.everyone {
+            v.validate(&format!("{at}/everyone"))?;
+        }
+        if let Some(v) = &self.adults {
+            v.validate(&format!("{at}/adults"))?;
+        }
+        if let Some(v) = &self.kids {
+            v.validate(&format!("{at}/kids"))?;
+        }
+        if let Some(v) = &self.guests {
+            v.validate(&format!("{at}/guests"))?;
+        }
+        Ok(())
+    }
+}
+
+/// A look, a theme or both that are required.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct LookRule {
+    /// `experience`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub experience: Option<String>,
+    /// `theme`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
+    /// Who required it; the server fills it in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    /// When; the server fills it in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+}
+
+impl Validate for LookRule {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -28367,7 +28433,7 @@ impl Validate for CommandRequest {
             check::length(v, Some(1), Some(100), &format!("{at}/section"))?;
         }
         if let Some(v) = &self.item {
-            check::length(v, Some(1), Some(40), &format!("{at}/item"))?;
+            check::length(v, Some(1), Some(200), &format!("{at}/item"))?;
         }
         Ok(())
     }

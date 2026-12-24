@@ -137,7 +137,7 @@ async fn the_tag_and_caching_let_apps_ask_again_cheaply() {
     let token = server.token("owner").await;
     let id = format!("{}-poster", s.open);
     let (_, headers, _) = server.fetch_bytes("GET", &asked(&id, 320, 320), token.expose()).await;
-    assert_eq!(headers["cache-control"], "private, max-age=86400");
+    assert_eq!(headers["cache-control"], "private, no-cache");
     let tag = headers["etag"].to_str().unwrap().to_owned();
     let auth = format!("Bearer {}", token.expose());
     let held = [("authorization", auth.as_str()), ("if-none-match", tag.as_str())];

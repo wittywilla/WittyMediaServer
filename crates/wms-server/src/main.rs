@@ -254,8 +254,7 @@ async fn start(
         }
     });
     let library = wms_library::Library::start(db.clone(), core.clone()).await?;
-    let images = config.metadata_dir.join("images");
-    let shares = wms_share::Shares::start(db.clone(), core.clone(), library.clone(), images)
+    let shares = wms_share::Shares::start(db.clone(), core.clone(), library.clone(), config.metadata_dir.clone())
         .await
         .map_err(|e| std::io::Error::other(e.to_string()))?;
     // Without them the server still runs; the lyrics routes say they aren't available.

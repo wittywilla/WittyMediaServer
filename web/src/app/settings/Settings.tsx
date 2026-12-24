@@ -12,6 +12,7 @@ import { IconClose, IconInfo, IconLeft, IconLogout, IconRight, IconSearch, IconU
 import { resolve } from '../../sdui/routes'
 import type { MenuRow } from '../../sdui/settingsMenu'
 import { Button, IconButton, LinkButton } from '../../ui/Button'
+import { useMedia } from '../../ui/useMedia'
 import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import { getAppChoices, getMyLimits, getServer, getSettings, listCrashes, listModules, listViews, markCrashSeen, type Account, type Settings as ServerSettings } from '../api/client.generated'
@@ -148,16 +149,30 @@ function RowLink({ r, on, picked }: { r: MenuLine; on: boolean; picked?: () => v
 function Rows({ menu, variant }: { menu: MenuPart[]; variant: 'nav' | 'list' }) {
   const { pathname, hash } = useLocation()
   const every = menu.flatMap((g) => g.rows.flatMap((r) => (r.command ? [] : [r.to])))
+  const tv = useTvMode()
+  const wide = useMedia('(min-width: 1000px)') && !tv
+  const group = (g: MenuPart) => (
+    <section key={g.id} className="sm-group" aria-label={g.title}>
+      <h2 className="sm-group-h" aria-hidden="true">{g.title}</h2>
+      <div className="sm-rows">{g.rows.map((r) => <RowLink key={r.id} r={r} on={isOpen(r.to, pathname, hash, every)} />)}</div>
+    </section>
+  )
   return (
-    <div className={'sm-groups sm-' + variant}>
-      {menu.map((g) => (
-        <section key={g.id} className="sm-group" aria-label={g.title}>
-          <h2 className="sm-group-h" aria-hidden="true">{g.title}</h2>
-          <div className="sm-rows">{g.rows.map((r) => <RowLink key={r.id} r={r} on={isOpen(r.to, pathname, hash, every)} />)}</div>
-        </section>
-      ))}
+    <div className={'sm-groups sm-' + variant + (variant === 'list' && wide ? ' two' : '')}>
+      {variant === 'list' && wide ? twoColumns(menu).map((side, i) => <div key={i} className="sm-side">{side.map(group)}</div>) : menu.map(group)}
     </div>
   )
+}
+
+/** The groups in two columns of about the same height, each group whole: the next one goes under the shorter column. */
+function twoColumns(menu: MenuPart[]): [MenuPart[], MenuPart[]] {
+  const sides: [MenuPart[], MenuPart[]] = [[], []], tall = [0, 0]
+  for (const g of menu) {
+    const to = tall[0] <= tall[1] ? 0 : 1
+    sides[to].push(g)
+    tall[to] += g.rows.length + 1 // its heading and the gap are about one row
+  }
+  return sides
 }
 
 // The menu as it is now: what the owner turned off or this profile may not do hides its rows, and a module's rows are

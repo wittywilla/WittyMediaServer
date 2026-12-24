@@ -40,6 +40,8 @@ html.tv-mode {
   /* The rest of the website, at the same scale: a quarter larger than a desktop at 1080p. */
   font-size: calc(var(--tvu) * 20);
   --gutter: var(--tvm-gutter);
+  /* Clear of the bar and its soft edge. A spotlight still starts right under the bar. */
+  --page-top: calc(var(--tvu) * 40);
   --card-w: calc(var(--tvu) * var(--tv-card-poster-w));
   --card-wide-w: calc(var(--tvu) * var(--tv-card-wide-w));
   --section-gap: var(--tvm-row-gap);

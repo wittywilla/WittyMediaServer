@@ -4,7 +4,7 @@
 // the channels seen lately, and what is on. Pure.
 
 export type Channel = { key: string; number: string; name: string; logo?: string; /** The logo the guide draws for a channel without one. */ made?: string; favourite?: boolean; encrypted?: boolean }
-export type Programme = { start: number; end: number; title: string; sub?: string; desc?: string; rating?: string; genre?: string; year?: number; kind?: string; itemId?: number; season?: number; episode?: number; /** The profile may not watch it. */ locked?: boolean; picture?: string }
+export type Programme = { start: number; end: number; title: string; sub?: string; desc?: string; rating?: string; genre?: string; year?: number; kind?: string; itemId?: number; season?: number; episode?: number; /** The profile may not watch it. */ locked?: boolean; picture?: string; /** In a break: the programme it comes back with. */ back?: Programme }
 export type Row = Channel & { hd?: boolean; description?: string; notices?: string[]; canRecord?: boolean; programmes: Programme[] }
 
 /** What the player is given to change channel with: the one asked for, and where that has got to. */
@@ -56,12 +56,23 @@ const MOST_RECENT = 8
 /** The channels watched lately, newest first, with `key` now at the front. */
 export const watched = (recent: string[], key: string) => [key, ...recent.filter((k) => k !== key)].slice(0, MOST_RECENT)
 
-/** What is on at `at`, and what comes after it. */
+/** A gap between programmes (filler or a slate), never named as a programme of its own. */
+const isBreak = (p: Programme) => p.kind === 'filler' || p.kind === 'slate'
+
+/** What is on at a time and the two programmes after it. In a break, `now` stands for the programme it comes
+ * back with (`back`), and runs until that starts. */
 export function onAt(row: Row | undefined, at: number): { now?: Programme; next?: Programme; later?: Programme } {
   const list = row?.programmes ?? []
   const i = list.findIndex((p) => p.end > at)
   if (i < 0) return {}
-  return list[i].start > at ? { next: list[i], later: list[i + 1] } : { now: list[i], next: list[i + 1], later: list[i + 2] }
+  const real = list.slice(i).filter((p) => !isBreak(p))
+  const current = list[i]
+  if (current.start > at) return { next: real[0], later: real[1] }
+  if (!isBreak(current)) return { now: current, next: real[1], later: real[2] }
+  const back = real[0]
+  // Nothing to come back to: the break is all there is to say.
+  if (!back) return { now: current }
+  return { now: { ...current, end: back.start, sub: undefined, rating: back.rating, locked: back.locked, back }, next: real[1], later: real[2] }
 }
 
 /** How far through a programme is, 0 to 1. */

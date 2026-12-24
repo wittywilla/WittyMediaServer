@@ -277,8 +277,9 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
         {p.playId && <div className="play"><span><IconPlay /></span></div>}
         {view.progress !== undefined && <div className="progress" data-part="progress"><i style={{ width: Math.min(100, view.progress) + '%' }} /></div>}
       </div>
+      {/* A long name gets a second line: names that begin alike are told apart by their ends. */}
       {(text.title || text.number) && (
-        <div className="title sdui-clamp" style={clamp(lines.title)} lang={gameName ? titleLang(gameName.main) : undefined}>
+        <div className="title sdui-clamp" style={clamp(lines.title && (text.title?.length ?? 0) > 22 ? Math.max(2, lines.title) : lines.title)} lang={gameName ? titleLang(gameName.main) : undefined}>
           {text.number && <span className="sdui-ch-no" data-part="number">{text.number}</span>}{text.title && <span data-part="title">{gameName ? gameName.main : text.title}</span>}
         </div>
       )}

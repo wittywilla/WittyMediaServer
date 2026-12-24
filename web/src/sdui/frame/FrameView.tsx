@@ -20,7 +20,11 @@ type Props = {
   // The frame's regions and where they are (Frame::parts): the status bar, the brand's row, the menu, a floating
   // search, the key legend and the system dock. Each is a box of its own, which a region's own content can fill.
   parts?: { id: string; rect: number[] }[]
+  // A number on an entry, by its node: how it is drawn, and the entry's name with the number said.
+  badges?: Record<string, Badge | undefined>
 }
+
+export type Badge = { count: string; name: string }
 
 const at = (r: Rect, from?: Rect): CSSProperties => ({ position: 'absolute', left: r.x - (from?.x || 0), top: r.y - (from?.y || 0), width: r.w, height: r.h })
 
@@ -48,7 +52,7 @@ function PieceView({ p, rightToLeft }: { p: Piece; rightToLeft?: boolean }) {
   }
 }
 
-export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = [] }: Props) {
+export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = [], badges }: Props) {
   // What the pointer and the keys are on now. The pieces that show only then are turned on and off in place (a class),
   // not by drawing the frame again: a pointer moving over the menu costs a weak computer nothing.
   const paint = useRef<HTMLDivElement>(null)
@@ -159,9 +163,10 @@ export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = 
     const common = { style: box, 'data-frame-node': a.node, 'data-frame-part': a.part || undefined }
     if (s !== undefined) {
       const stop = scene.stops[s]
+      const badge = badges?.[a.node]
       const events = {
         'data-frame-group': stop.focus.group.replace(/^frame\./, ''),
-        'aria-label': a.label || undefined,
+        'aria-label': badge?.name || a.label || undefined,
         'aria-current': a.selected ? (a.role === 'link' ? ('page' as const) : true) : undefined,
         'aria-expanded': a.expanded ?? undefined,
         onFocus: () => { show('focused', k); reveal(a) }, onBlur: () => off('focused', k),
@@ -171,9 +176,10 @@ export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = 
       }
       const href = a.role === 'link' ? hrefOf?.(stop) : undefined
       // A link that goes somewhere is a link; one with nowhere to go (an action the app carries out) is a button.
+      const mark = badge && <span className="sdui-frame-badge" aria-hidden="true">{badge.count}</span>
       return a.role === 'link' && href
-        ? <a key={i} {...common} {...events} href={href} className="sdui-frame-stop">{under}</a>
-        : <button key={i} {...common} {...events} type="button" className="sdui-frame-stop" role={a.role === 'button' || a.role === 'link' ? undefined : a.role}>{under}</button>
+        ? <a key={i} {...common} {...events} href={href} className="sdui-frame-stop">{under}{mark}</a>
+        : <button key={i} {...common} {...events} type="button" className="sdui-frame-stop" role={a.role === 'button' || a.role === 'link' ? undefined : a.role}>{under}{mark}</button>
     }
     switch (a.role) {
       // The arrows enter it on the entry the page belongs to (tv.ts). One that stands down a side is left and entered sideways.

@@ -1,0 +1,14 @@
+{
+  "Notification settings": "إعدادات الإشعارات",
+  "Mark all read": "تعليم الكل كمقروء",
+  "Nothing new": "لا جديد",
+  "New episodes, finished recordings, invitations and sign-ins show up here.": "تظهر هنا الحلقات الجديدة والتسجيلات المكتملة والدعوات وتسجيلات الدخول.",
+  "Unread": "غير مقروءة",
+  "{name}, {n} unread notifications": {
+    "one": "{name}، إشعار غير مقروء واحد",
+    "two": "{name}، إشعاران غير مقروءين",
+    "few": "{name}، {n} إشعارات غير مقروءة",
+    "many": "{name}، {n} إشعارًا غير مقروء",
+    "other": "{name}، {n} إشعار غير مقروء"
+  }
+}

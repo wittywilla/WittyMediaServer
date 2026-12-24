@@ -1,0 +1,13 @@
+{
+  "Notification settings": "Настройки уведомлений",
+  "Mark all read": "Отметить все как прочитанные",
+  "Nothing new": "Ничего нового",
+  "New episodes, finished recordings, invitations and sign-ins show up here.": "Здесь появляются новые серии, готовые записи, приглашения и входы.",
+  "Unread": "Непрочитанные",
+  "{name}, {n} unread notifications": {
+    "one": "{name}, {n} непрочитанное уведомление",
+    "few": "{name}, {n} непрочитанных уведомления",
+    "many": "{name}, {n} непрочитанных уведомлений",
+    "other": "{name}, {n} непрочитанного уведомления"
+  }
+}

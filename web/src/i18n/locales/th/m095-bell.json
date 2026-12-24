@@ -1,0 +1,10 @@
+{
+  "Notification settings": "ตั้งค่าการแจ้งเตือน",
+  "Mark all read": "ทำเครื่องหมายอ่านทั้งหมด",
+  "Nothing new": "ไม่มีรายการใหม่",
+  "New episodes, finished recordings, invitations and sign-ins show up here.": "ตอนใหม่ การบันทึกที่เสร็จแล้ว คำเชิญ และการลงชื่อเข้าใช้จะแสดงที่นี่",
+  "Unread": "ยังไม่อ่าน",
+  "{name}, {n} unread notifications": {
+    "other": "{name}, การแจ้งเตือนที่ยังไม่อ่าน {n} รายการ"
+  }
+}

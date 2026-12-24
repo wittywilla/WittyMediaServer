@@ -1,0 +1,11 @@
+{
+  "Notification settings": "Meldingsinstellingen",
+  "Mark all read": "Alles als gelezen markeren",
+  "Nothing new": "Niets nieuws",
+  "New episodes, finished recordings, invitations and sign-ins show up here.": "Nieuwe afleveringen, voltooide opnames, uitnodigingen en aanmeldingen verschijnen hier.",
+  "Unread": "Ongelezen",
+  "{name}, {n} unread notifications": {
+    "one": "{name}, {n} ongelezen melding",
+    "other": "{name}, {n} ongelezen meldingen"
+  }
+}

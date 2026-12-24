@@ -1,0 +1,12 @@
+{
+  "Notification settings": "הגדרות התראות",
+  "Mark all read": "סמן הכול כנקרא",
+  "Nothing new": "אין חדש",
+  "New episodes, finished recordings, invitations and sign-ins show up here.": "פרקים חדשים, הקלטות שהסתיימו, הזמנות וכניסות מופיעים כאן.",
+  "Unread": "לא נקרא",
+  "{name}, {n} unread notifications": {
+    "one": "{name}, התראה אחת שלא נקראה",
+    "two": "{name}, שתי התראות שלא נקראו",
+    "other": "{name}, {n} התראות שלא נקראו"
+  }
+}

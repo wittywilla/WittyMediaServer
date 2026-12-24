@@ -9,7 +9,7 @@ const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 // The settings menu names its icons for each platform; one the web lacks was drawn as a plain "i" and nobody noticed.
 test('every icon the settings menu asks the web for is one it has', () => {
   const have = new Set([...read('../../icons.tsx').matchAll(/export (?:const|function) Icon(\w+)/g)].map((m) => m[1]))
-  const asked = [...read('../../sdui/settingsMenu.ts').matchAll(/["']?web["']?:\s*["'](\w+)["']/g)].map((m) => m[1])
+  const asked = [...read('../../sdui/settingsMenu.ts').matchAll(/"icon":"(\w+)"/g)].map((m) => m[1])
   assert.ok(asked.length > 20, 'the menu was read')
   assert.deepEqual([...new Set(asked)].filter((n) => !have.has(n)), [])
 })

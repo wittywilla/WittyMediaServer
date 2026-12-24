@@ -484,11 +484,7 @@ impl MetaApi for App {
         };
         let bytes = tokio::fs::read(path).await.map_err(|_| Problem::not_found())?;
         let kind = wms_pictures::sniff(&bytes).ok_or_else(Problem::not_found)?;
-        let mut response = axum::response::IntoResponse::into_response(bytes);
-        let headers = response.headers_mut();
-        headers.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static(kind.mime()));
-        headers.insert(http::header::CACHE_CONTROL, http::HeaderValue::from_static("private, max-age=300"));
-        Ok(response.into())
+        Ok(super::screens::kept_picture(&caller, kind.mime(), bytes).into())
     }
 
     async fn grab_title_frame(&self, _: Caller, target: String, id: String) -> Outcome<StagedPicture> {

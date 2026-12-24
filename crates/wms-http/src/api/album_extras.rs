@@ -54,7 +54,7 @@ impl AlbumExtrasApi for App {
         let viewer = self.core.address_viewer(&path(album), &signed).await.map_err(problem)?;
         let opened = self.library.open_album_extra(&viewer, album, query.name).await.map_err(library_problem)?;
         let mut answer = match opened {
-            AlbumExtraOpened::Picture(found) => picture(found),
+            AlbumExtraOpened::Picture(found) => picture(&caller, found),
             // It sets its own rules, so that a browser's PDF viewer can show it.
             AlbumExtraOpened::Read(ExtraOpened::Pdf(file, size)) => return Ok(booklet(file, size)?.into()),
             AlbumExtraOpened::Read(ExtraOpened::Text(text)) => {

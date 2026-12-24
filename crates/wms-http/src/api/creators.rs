@@ -197,11 +197,7 @@ impl CreatorsApi for App {
             self.library.creator_art(caller.viewer()?, id, banner).await.map_err(|_| none())?.ok_or_else(none)?;
         let content_type = image_type(&path).ok_or_else(none)?;
         let bytes = tokio::fs::read(&path).await.map_err(|_| none())?;
-        let mut response = bytes.into_response();
-        let headers = response.headers_mut();
-        headers.insert(header::CONTENT_TYPE, http::HeaderValue::from_static(content_type));
-        headers.insert(header::CACHE_CONTROL, http::HeaderValue::from_static("private, max-age=300"));
-        Ok(response.into())
+        Ok(super::screens::kept_picture(&caller, content_type, bytes).into())
     }
 
     async fn subscribe_to_creator(

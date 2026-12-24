@@ -1013,5 +1013,8 @@
   "It has changed meanwhile": "其间已经发生了变化。",
   "The box is another by now. Look at what modules could do.": "隔离环境现在已经不同了。看看模块能做什么。",
   "Version {waiting} is waiting by now. Look at what it asks for.": "版本 {waiting} 现在正在等待。看看它要求什么。",
-  "{name} is version {version} by now. Look at what it asks for.": "{name} 现在是版本 {version}。看看它要求什么。"
+  "{name} is version {version} by now. Look at what it asks for.": "{name} 现在是版本 {version}。看看它要求什么。",
+  "This server has no FFmpeg, so it can't make a karaoke version.": "此服务器没有 FFmpeg，因此无法制作卡拉OK版本。",
+  "This server has no FFmpeg.": "此服务器没有 FFmpeg。",
+  "This song is mono, so the quick version has nothing to work with.": "这首歌是单声道，所以快速版本无可处理。"
 }

@@ -1013,5 +1013,8 @@
   "It has changed meanwhile": "Тим часом це змінилося.",
   "The box is another by now. Look at what modules could do.": "Ізольоване середовище тепер інше. Подивіться, що можуть модулі.",
   "Version {waiting} is waiting by now. Look at what it asks for.": "Версія {waiting} тепер очікує. Подивіться, чого вона потребує.",
-  "{name} is version {version} by now. Look at what it asks for.": "{name} тепер має версію {version}. Подивіться, чого вона потребує."
+  "{name} is version {version} by now. Look at what it asks for.": "{name} тепер має версію {version}. Подивіться, чого вона потребує.",
+  "This server has no FFmpeg, so it can't make a karaoke version.": "На цьому сервері немає FFmpeg, тож він не може створити караоке-версію.",
+  "This server has no FFmpeg.": "На цьому сервері немає FFmpeg.",
+  "This song is mono, so the quick version has nothing to work with.": "Ця пісня моно, тож у швидкій версії немає з чим працювати."
 }

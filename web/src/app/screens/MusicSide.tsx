@@ -45,8 +45,16 @@ async function chunk(http: Http, tab: Tab, search: string, cursor: string | unde
   return { rows: all.collections.filter((c) => c.kind === 'manual' && !c.system).map((c) => ({ id: c.id, to: '/collections/' + encodeURIComponent(c.id), name: c.name, second: tn('{count} song', '{count} songs', c.count), picture: c.coverId ? picture(c.coverId) : undefined })) }
 }
 
+/** Whether a row is the page shown. An album's page is also addressed by its names: /album/<library>?artist=&album=. */
+function isHere(r: Row, tab: Tab, here: string, search: string) {
+  if (here === r.to) return true
+  if (tab !== 'albums' || !here.startsWith('/album/')) return false
+  const named = new URLSearchParams(search)
+  return named.get('album') === r.name && (named.get('artist') ?? '') === r.second
+}
+
 /** One tab's list, a chunk at a time as its end comes into sight. */
-function List({ tab, words, here }: { tab: Tab; words: string; here: string }) {
+function List({ tab, words, here, query }: { tab: Tab; words: string; here: string; query: string }) {
   const { http } = useSession()
   // Only albums are searched by the server; the other two are narrowed here.
   const search = tab === 'albums' ? words : ''
@@ -84,7 +92,7 @@ function List({ tab, words, here }: { tab: Tab; words: string; here: string }) {
       <ul className="ms-list">
         {rows.map((r) => (
           <li key={r.id}>
-            <Link to={r.to} className="ms-row" aria-current={here === r.to ? 'page' : undefined}>
+            <Link to={r.to} className="ms-row" aria-current={isHere(r, tab, here, query) ? 'page' : undefined}>
               <Cover className={r.round ? 'ms-art round' : 'ms-art'} src={r.picture} lazy />
               <span className="ms-words"><bdi className="ms-name">{r.name}</bdi>{r.second && <span className="ms-second"><bdi>{r.second}</bdi></span>}</span>
             </Link>
@@ -100,7 +108,7 @@ function List({ tab, words, here }: { tab: Tab; words: string; here: string }) {
 }
 
 function Column({ library }: { library: string }) {
-  const { pathname } = useLocation()
+  const { pathname, search: query } = useLocation()
   const here = pathname.replace(/(.)\/+$/, '$1')
   const [tab, setTab] = useState<Tab>(lastTab)
   const [typed, setTyped] = useState('')
@@ -123,7 +131,7 @@ function Column({ library }: { library: string }) {
           items={[{ value: 'playlists', label: t('Playlists') }, { value: 'artists', label: t('Artists') }, { value: 'albums', label: t('Albums') }]} />
         <input type="search" className="ms-search" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t('Search your library')} aria-label={t('Search your library')} />
         <div className="ms-scroll" id={panel} role="tabpanel" aria-label={tab === 'playlists' ? t('Playlists') : tab === 'artists' ? t('Artists') : t('Albums')}>
-          <List key={tab + (tab === 'albums' ? '\n' + words : '')} tab={tab} words={words} here={here} />
+          <List key={tab + (tab === 'albums' ? '\n' + words : '')} tab={tab} words={words} here={here} query={query} />
         </div>
       </nav>
     </aside>

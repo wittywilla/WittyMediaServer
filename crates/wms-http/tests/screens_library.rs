@@ -1881,21 +1881,21 @@ async fn music_has_its_own_orders_and_views_of_the_songs() {
 
     // The page: a tab of songs with the views in it, each with its own list.
     let page = async |params: Value| page_on(&w, "web", "library", params).await;
-    let albums = page(json!({"library": "3"})).await;
-    assert_eq!(orders(&albums, "albums-filters").0, ["title", "artist", "year", "added", "plays"]);
+    let albums = page(json!({"library": "3", "tab": "albums"})).await;
+    assert_eq!(orders(&albums, "albums-filters").0, ["title", "year", "added", "artist", "plays"]);
     let artists = page(json!({"library": "3", "tab": "artists"})).await;
     assert_eq!(orders(&artists, "artists-filters").0, ["title", "albums"]);
     let all = page(json!({"library": "3", "tab": "songs"})).await;
-    assert_eq!(orders(&all, "all-songs-filters").0, ["added", "title", "artist", "album", "year", "length"]);
+    assert_eq!(orders(&all, "all-songs-filters").0, ["added", "title", "year", "artist", "album", "length"]);
     assert_eq!(orders(&all, "all-songs-filters").1, "added");
     // A view is opened by its own name, and the tab that holds it opens with it.
-    let most = page(json!({"library": "3", "tab": "most-played"})).await.to_string();
+    let most = page(json!({"library": "3", "tab": "most-played-songs"})).await.to_string();
     assert!(most.contains("most-played-list") && most.contains("Slow Kites"), "{most}");
     assert!(!most.contains("albums-grid"), "only the open tab is sent");
     // An order of another tab's does nothing here.
-    let kept = page(json!({"library": "3", "tab": "albums", "sort": "length", "desc": "1"})).await;
+    let kept = page(json!({"library": "3", "tab": "albums", "query": {"sort": "length", "desc": "1"}})).await;
     assert!(outline(&kept).iter().any(|l| l.ends_with("Loud Rooms, Quiet Rooms")), "{:?}", outline(&kept));
-    let found = page(json!({"library": "3", "tab": "songs", "search": "kites"})).await.to_string();
+    let found = page(json!({"library": "3", "tab": "songs", "query": {"search": "kites"}})).await.to_string();
     assert!(found.contains("Slow Kites") && !found.contains("Soft Lamps"));
 }
 
@@ -1909,19 +1909,19 @@ async fn a_pages_first_tab_opens_and_so_does_the_one_a_person_chose() {
 
     // With nothing chosen, the first tab is open, and what's in it is there.
     let first = opened(&songs).await;
-    assert!(first.contains("albums-grid") && !first.contains("all-songs-filters"), "{first}");
+    assert!(first.contains("\"quick\"") && !first.contains("albums-grid"), "{first}");
 
     // A person's own first tab opens in its place, until they ask for another.
     let own = json!({"personal": {"defaultTab": {"views": "songs"}}}).to_string();
     let (status, _, said) = w.server.raw("PUT", path, Some(token.expose()), Some(("application/json", &own))).await;
-    assert_eq!(status, http::StatusCode::OK, "{said}");
+    assert!(status.is_success(), "{status}: {said}");
     let chosen = opened(&songs).await;
     assert!(chosen.contains("all-songs-filters") && !chosen.contains("albums-grid"), "{chosen}");
     let asked = opened(&json!({"library": "3", "tab": "albums"})).await;
     assert!(asked.contains("albums-grid") && !asked.contains("all-songs-filters"), "{asked}");
     let (status, _, said) = w.server.raw("DELETE", path, Some(token.expose()), None).await;
     assert!(status.is_success(), "{status}: {said}");
-    assert!(opened(&songs).await.contains("albums-grid"));
+    assert!(opened(&songs).await.contains("\"quick\""));
 }
 
 #[tokio::test]
@@ -2371,7 +2371,7 @@ async fn every_music_tab_is_searched_and_words_hold_together_with_filters() {
     assert!(found(dramas).await.is_empty());
     for (tab, grid) in [("albums", "albums-grid"), ("artists", "artists-grid"), ("playlists", "playlists-grid")] {
         let page = page_on(&w, "web", "library", json!({"library": "3", "tab": tab})).await.to_string();
-        assert!(page.contains(&format!("{grid}-find")), "{tab}: {page}");
+        assert!(page.contains(&format!("{tab}-find")) && page.contains(grid), "{tab}: {page}");
     }
 }
 
@@ -2663,4 +2663,222 @@ async fn a_scenes_card_has_the_still_the_picture_route_serves() {
     let first = &found.items[0];
     let at = first.id.strip_prefix("scene-").unwrap();
     assert_eq!(first.images["backdrop"], format!("/api/v2/pictures/{film}-scene-{at}"));
+}
+
+/// More music beside the seeded artist: two artists with an album each and five songs, one with a cover, and an artist
+/// whose songs are all past a child's age. Gives their songs, the grown-up's last.
+async fn more_artists(w: &World) -> Vec<i64> {
+    w.server
+        .db
+        .write(|tx| {
+            let mut songs = Vec::new();
+            for (artist, album, genre, year, age, added) in [
+                ("Night Owls", "Deep Hours", "[\"Jazz\"]", 1975, 0, 100),
+                ("Tin Robots", "Gear Songs", "[\"Electro\"]", 1984, 0, 110),
+                ("Loud Uncles", "Grown Ups", "[\"Metal\"]", 1996, 18, 120),
+            ] {
+                let add = |parent: Option<i64>, kind: &str, title: &str, age: i64| -> i64 {
+                    tx.execute(
+                        "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, year, genres, min_age,
+                           artist, album_artist, album, added_at, updated_at)
+                         VALUES (3, ?1, ?2, ?3, ?3, lower(?3), ?4, ?5, ?6, ?7, ?7, ?8, ?9, 0)",
+                        wms_db::rusqlite::params![parent, kind, title, year, genre, age, artist, album, added],
+                    )
+                    .unwrap();
+                    tx.last_insert_rowid()
+                };
+                let by = add(None, "artist", artist, 0);
+                let held = add(Some(by), "album", album, 0);
+                for n in 1..=5 {
+                    songs.push(add(Some(held), "track", &format!("{album} {n}"), age));
+                }
+                if artist == "Night Owls" {
+                    tx.execute(
+                        "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, 'cover', 'beside', '/c.jpg')",
+                        [held],
+                    )?;
+                }
+            }
+            Ok::<_, wms_db::Error>(songs)
+        })
+        .await
+        .unwrap()
+}
+
+/// The section with this ID, anywhere in a page.
+fn node<'a>(page: &'a Value, id: &str) -> Option<&'a Value> {
+    fn find<'a>(node: &'a Value, id: &str) -> Option<&'a Value> {
+        if node["id"] == id {
+            return Some(node);
+        }
+        node["children"].as_array()?.iter().find_map(|c| find(c, id))
+    }
+    find(page.pointer("/document/root").unwrap_or(&page["root"]), id)
+}
+
+/// The titles of a row's cards, or nothing when the page has no such row.
+fn cards(page: &Value, id: &str) -> Vec<String> {
+    let children = node(page, id).and_then(|n| n["children"].as_array());
+    children.into_iter().flatten().map(|c| c["props"]["title"].as_str().unwrap_or_default().to_owned()).collect()
+}
+
+async fn music_page(w: &World, who: &str, params: Value) -> Value {
+    let token = format!("Bearer {}", w.server.token(who).await.expose());
+    let body = json!({"platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100,
+        "locale": "en-GB", "params": params});
+    let (status, _, body) =
+        w.server.json("/api/v2/screens/library", &[("authorization", token.as_str())], &body.to_string()).await;
+    assert_eq!(status, http::StatusCode::OK, "{body}");
+    serde_json::from_str(&body).unwrap()
+}
+
+#[tokio::test]
+async fn the_music_librarys_home_is_its_first_tab_and_full_without_a_history() {
+    let w = world().await;
+    more_artists(&w).await;
+    let home = music_page(&w, "owner", json!({"library": "3"})).await;
+    // The tab strip and the rows; no find field, filters or grid.
+    let views = node(&home, "views").expect("tabs");
+    assert_eq!(views["props"]["selected"], "home", "{views}");
+    assert_eq!(views["children"][0]["props"]["label"], "Home");
+    assert!(node(&home, "albums-grid").is_none() && node(&home, "albums-find").is_none(), "{home}");
+    assert!(node(&home, "played").is_none());
+    // Newest albums first, then, with fewer than eight, the artists with the most songs.
+    let quick = cards(&home, "quick");
+    assert_eq!(quick[..3], ["Grown Ups", "Gear Songs", "Deep Hours"], "{quick:?}");
+    assert_eq!(quick.len(), 8, "{quick:?}");
+    assert_eq!(quick.iter().collect::<std::collections::BTreeSet<_>>().len(), 8, "{quick:?}");
+    assert!(quick.iter().any(|t| t == "Night Owls"), "{quick:?}");
+    let artists = node(&home, "your-artists").expect("artists");
+    assert_eq!(artists["props"]["title"], "Artists");
+    assert_eq!(artists["props"]["cardStyle"], "circle");
+    assert_eq!(artists["props"]["seeAll"]["route"], "/library/3?tab=artists");
+    assert_eq!(node(&home, "newest").unwrap()["props"]["seeAll"]["route"], "/library/3?tab=albums&sort=added");
+    for empty in ["made-for-you", "most-played", "played-lately", "liked"] {
+        assert!(node(&home, empty).is_none(), "{empty}: {home}");
+    }
+    // Genres and decades with four songs make a mix each, with a play action on the card and in its menu.
+    let mixes = node(&home, "mixes").expect("mixes");
+    let titles = cards(&home, "mixes");
+    for want in ["Jazz", "Electro", "Metal", "1970s", "1980s", "1990s"] {
+        assert!(titles.iter().any(|t| t == want), "{want}: {titles:?}");
+    }
+    for card in mixes["children"].as_array().unwrap() {
+        assert_eq!(card["props"]["kind"], "mix");
+        assert_eq!(card["action"], card["props"]["actions"][0]["action"], "{card}");
+        assert_eq!(card["action"]["params"]["radio"], true);
+        assert!(!card["props"]["subtitle"].as_str().unwrap_or_default().is_empty(), "{card}");
+    }
+    assert_eq!(cards(&home, "rediscover").len(), 4);
+    assert_eq!(
+        cards(&home, "rediscover"),
+        cards(&music_page(&w, "owner", json!({"library": "3"})).await, "rediscover")
+    );
+    // One tab's grid and none of the rows.
+    let albums = music_page(&w, "owner", json!({"library": "3", "tab": "albums", "query": {"sort": "added"}})).await;
+    assert!(node(&albums, "albums-grid").is_some() && node(&albums, "quick").is_none(), "{albums}");
+    // An album with no songs isn't new music.
+    assert!(!cards(&home, "newest").iter().any(|t| t == "Loud Rooms"), "{home}");
+    // Only the artist with a cover has a picture; the others carry no address for one.
+    let pictured = |title: &str| {
+        let card = mixes["children"].as_array().unwrap().iter().find(|c| c["props"]["title"] == title).unwrap();
+        card.to_string().contains("/api/v2/pictures/")
+    };
+    assert!(pictured("Jazz") && !pictured("Electro"), "{mixes}");
+}
+
+#[tokio::test]
+async fn songs_on_home_play_and_lead_to_their_song_and_album() {
+    let w = world().await;
+    let songs = more_artists(&w).await;
+    let me = w.ask.viewer.clone();
+    let played = ProgressInput { position_ms: 0, watched: Some(true) };
+    for song in [songs[0], w.ids.tracks[0]] {
+        w.library.save_progress(&me, song, played.clone()).await.unwrap();
+        w.library.set_reaction(&me, song, 1).await.unwrap();
+    }
+    let home = music_page(&w, "owner", json!({"library": "3"})).await;
+    for (row, tab) in
+        [("most-played", "most-played-songs"), ("played-lately", "played-lately-songs"), ("liked", "liked-songs")]
+    {
+        let row = node(&home, row).unwrap_or_else(|| panic!("{row}: {home}"));
+        let cards = row["children"].as_array().unwrap();
+        assert_eq!(cards.len(), 2, "{tab}: {row}");
+        let covered = cards.iter().find(|c| c["props"]["title"] == "Deep Hours 1").expect("the song with a cover");
+        assert_eq!(covered["action"]["type"], "play", "{covered}");
+        let labels: Vec<_> =
+            covered["props"]["actions"].as_array().unwrap().iter().map(|a| a["label"].as_str().unwrap()).collect();
+        assert!(labels.contains(&"Go to song") && labels.contains(&"Go to album"), "{labels:?}");
+        assert!(covered.to_string().contains("/api/v2/pictures/"), "{covered}");
+        let bare = cards.iter().find(|c| c["props"]["title"] == "Soft Lamps").expect("the song without one");
+        assert!(!bare.to_string().contains("/api/v2/pictures/"), "{bare}");
+    }
+    assert_eq!(node(&home, "your-artists").unwrap()["props"]["title"], "Your artists");
+    let made = node(&home, "made-for-you").expect("mixes of their own");
+    assert_eq!(made["children"][0]["action"], made["children"][0]["props"]["actions"][0]["action"]);
+    assert!(!made["children"][0]["props"]["subtitle"].as_str().unwrap().is_empty(), "{made}");
+    // What was just played isn't one to come back to.
+    let back = cards(&home, "rediscover");
+    assert!(!back.iter().any(|t| t == "Deep Hours" || t == "Quiet Rooms"), "{back:?}");
+}
+
+#[tokio::test]
+async fn the_music_home_keeps_to_a_childs_limits_and_screen_time() {
+    let w = world().await;
+    more_artists(&w).await;
+    let kid = little(&w).await;
+    let home = music_page(&w, "Little", json!({"library": "3"})).await;
+    let all = home.to_string();
+    for hidden in ["Grown Ups", "Loud Uncles", "Metal", "1990s"] {
+        assert!(!all.contains(hidden), "{hidden}: {all}");
+    }
+    assert!(cards(&home, "quick").iter().any(|t| t == "Gear Songs"), "{all}");
+    // A mix's station holds only what they may hear.
+    let mixes = w.library.music_library_mixes(&kid.viewer, Some(3)).await.unwrap();
+    assert!(mixes.iter().any(|m| m.title == "Jazz"), "{mixes:?}");
+    for mix in mixes {
+        let station = w.library.radio(&kid.viewer, mix.seed, 50).await.unwrap();
+        assert!(station.iter().all(|s| !s.title.starts_with("Grown Ups")), "{}", mix.title);
+    }
+    // Over their screen time nothing offers to play.
+    let owner = w.server.sign_in("owner").await;
+    let accounts = w.server.core.viewer(w.server.token("Little").await.expose()).await.unwrap().unwrap().account.id;
+    // Not before noon, and the server's clock is turned on to three in the night.
+    let time = witty_client_api::types::TimeRules { from: Some("12:00".into()), ..Default::default() };
+    let limits = Limits { ages: Some(AgeLimit { age: 7, unrated: true }), time: Some(time), ..Limits::default() };
+    owner.set_limits(&accounts.to_string(), &limits).await.unwrap();
+    let now = jiff::ZonedDateTime::now();
+    let to_three = (3 * 3600 - i64::from(now.hour()) * 3600 - i64::from(now.minute()) * 60).rem_euclid(24 * 3600);
+    w.server.core.turn_screen_clock(std::time::Duration::from_secs(to_three.unsigned_abs()));
+    let home = music_page(&w, "Little", json!({"library": "3"})).await;
+    let mixes = node(&home, "mixes").expect("mixes");
+    for card in mixes["children"].as_array().unwrap() {
+        assert!(card["action"].is_null() && card["props"]["actions"].is_null(), "{card}");
+    }
+}
+
+#[tokio::test]
+async fn a_person_hides_and_orders_the_rows_of_the_music_home() {
+    let w = world().await;
+    more_artists(&w).await;
+    let token = w.server.token("owner").await;
+    let own = json!({"personal": {"hidden": ["newest"], "order": ["rediscover", "quick"]}}).to_string();
+    let path = "/api/v2/screens/library/personal?for=me";
+    let (status, _, said) = w.server.raw("PUT", path, Some(token.expose()), Some(("application/json", &own))).await;
+    assert!(status.is_success(), "{status}: {said}");
+    let home = music_page(&w, "owner", json!({"library": "3"})).await;
+    assert!(node(&home, "newest").is_none(), "{home}");
+    let rows: Vec<_> = node(&home, "home").unwrap()["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(rows[..2], ["rediscover", "quick"], "{rows:?}");
+    // The list of what can be customised has every row, the hidden one said to be so.
+    let listed = home.pointer("/document/personal/sections").or_else(|| home.pointer("/personal/sections"));
+    let listed = listed.and_then(Value::as_array).expect("a list");
+    let newest = listed.iter().find(|s| s["id"] == "newest").expect("the hidden row");
+    assert_eq!(newest["hidden"], true, "{listed:?}");
+    assert!(listed.iter().any(|s| s["id"] == "views"), "{listed:?}");
 }

@@ -1329,6 +1329,8 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
 
 // ---------------------------------------------------------------- tabs, filters, search
 
+const BesideTabs = createContext<View | null>(null)
+
 function TabsView({ view, depth }: { view: ViewOf<'Tabs' | 'CrossBar'>; depth: number }) {
   const page = usePage()
   const tabs = view.children.filter((c): c is ViewOf<'Tab'> => c.type === 'Tab')
@@ -1355,6 +1357,7 @@ function TabsView({ view, depth }: { view: ViewOf<'Tabs' | 'CrossBar'>; depth: n
   const icon = (t: ViewOf<'Tab'>) => sduiIcon(t.node.props?.icon)
   // A shell's own tabs beside the page's (WittyPlay's Consoles), after the tab each names, unless the page has that tab itself.
   const extra = useContext(TabsContext)
+  const button = useContext(BesideTabs)
   const mine = !!extra && extra.page === page.doc.page.id && depth === 1
   const withExtra = <T extends { value: string; label: ReactNode; to?: string }>(items: T[]): T[] => {
     if (!mine || !extra) return items
@@ -1373,6 +1376,7 @@ function TabsView({ view, depth }: { view: ViewOf<'Tabs' | 'CrossBar'>; depth: n
           items={withExtra(tabs.map((t) => ({ value: t.id, label: <>{icon(t)}<span className="sdui-clamp" data-part="title" style={clamp(t.lines.title)}>{t.text.title}</span></>,
             data: { ...drawn(t), ...focusOf(t.node) } })))} />
         {mine && extra?.end}
+        {depth === 1 && button && <Draw view={button} depth={2} />}
       </div>
       <div id={panel} role="tabpanel" aria-label={selected.text.title} className="sdui-stack" aria-busy={page.busy('page') || undefined}
         onFocus={cross ? aim : undefined} onMouseOver={cross ? aim : undefined}>
@@ -1771,5 +1775,11 @@ export function Draw({ view, depth }: { view: View; depth: number }): ReactNode 
 }
 
 export function Sections({ views }: { views: View[] }) {
-  return <>{views.map((v) => <Fragment key={v.id}><Draw view={v} depth={1} /></Fragment>)}</>
+  const page = usePage()
+  // A library's button right before its tabs (Coming up, over the shows) stands at the end of their row, not on one of
+  // its own. A television keeps the order the server gave, which its arrows follow.
+  const beside = (i: number) => !page.tv && page.doc.page.kind === 'library' && views[i]?.type === 'Button' && views[i + 1]?.type === 'Tabs'
+  return <>{views.map((v, i) => beside(i) ? null : (
+    <Fragment key={v.id}>{beside(i - 1) ? <BesideTabs.Provider value={views[i - 1]}><Draw view={v} depth={1} /></BesideTabs.Provider> : <Draw view={v} depth={1} />}</Fragment>
+  ))}</>
 }

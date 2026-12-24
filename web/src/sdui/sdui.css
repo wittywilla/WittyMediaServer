@@ -864,7 +864,11 @@ html.tv-mode .sdui.kind-home > .sdui-text.role-pageTitle { font-size: var(--sdui
   html:not(.tv-mode) .sdui.kind-library:not(.ff-tv) > .sdui-title-row:not(:has(> .sr-only:first-child)):has(+ .sdui-tabs > [data-sdui-head] > .seg):not(:has(+ .sdui-tabs > [data-sdui-head] > .seg > :nth-child(4))) > :is(h1, .sdui-page-title) { flex: 0 1 auto; max-inline-size: 28%; }
   html:not(.tv-mode) .sdui.kind-library:not(.ff-tv) > .sdui-title-row:not(:has(> .sr-only:first-child)) + .sdui-tabs:has(> [data-sdui-head] > .seg):not(:has(> [data-sdui-head] > .seg > :nth-child(4))) { margin-block-start: calc(var(--sp-1) - var(--sdui-sec) - var(--control-h)); }
   html:not(.tv-mode) .sdui.kind-library:not(.ff-tv) > .sdui-title-row:not(:has(> .sr-only:first-child)) + .sdui-tabs:not(:has(> [data-sdui-head] > .seg > :nth-child(4))) > [data-sdui-head]:has(> .seg) { inline-size: fit-content; max-inline-size: 44%; min-block-size: var(--control-h); display: flex; align-items: center; margin-inline: auto; }
+  html:not(.tv-mode) .sdui.kind-library:not(.ff-tv) > .sdui-tabs > [data-sdui-head]:has(> .seg) > .btn { align-self: stretch; font-size: var(--text-sm); }
 }
+.sdui:not(.ff-tv) > .sdui-tabs > [data-sdui-head]:has(> .btn) { display: flex; flex-wrap: wrap; align-items: stretch; align-content: center; gap: var(--sp-2) var(--sp-3); }
+/* As high as the tabs beside it. */
+.sdui:not(.ff-tv) > .sdui-tabs > [data-sdui-head]:has(> .seg) > .btn { block-size: auto; min-block-size: 0; padding-block: 0; }
 /* A title's description uses the room beside its poster. */
 .sdui .sdui-detail .overview { max-inline-size: 96ch; }
 /* A look whose headings are bands across the page stops them at the keyboard. */

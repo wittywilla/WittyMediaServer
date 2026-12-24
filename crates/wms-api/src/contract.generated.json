@@ -18269,6 +18269,79 @@
         }
       }
     },
+    "/p2p/relay/codes/{codeId}/file": {
+      "post": {
+        "operationId": "createP2pRelayCodeFile",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "The relay code as a .wittyrelay file, locked with words the server makes.",
+        "description": "A relay code works until it is taken back, so its file is always locked. The file and its password are kept nowhere.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "codeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pRelayFile"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/relays/file": {
+      "post": {
+        "operationId": "openP2pRelayFile",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Read a .wittyrelay file that lets this server use a relay. Nothing is contacted and nothing changes.",
+        "description": "400 with field /filePassword when it is locked and the password is missing or wrong, and with field /file when it can't be used.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/P2pRelayFileOpen"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What is in it. Show whose it is, and pass the code to addP2pRelay once the person agrees.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pRelayFileContents"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/p2p/attempts": {
       "get": {
         "operationId": "listP2pAttempts",
@@ -45013,6 +45086,71 @@
           "until": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "P2pRelayFile": {
+        "type": "object",
+        "required": [
+          "fileName",
+          "file",
+          "filePassword"
+        ],
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string",
+            "format": "password",
+            "description": "The file, base64."
+          },
+          "filePassword": {
+            "type": "string",
+            "format": "password",
+            "description": "The words that were made for it. Shown once."
+          }
+        }
+      },
+      "P2pRelayFileOpen": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 180000,
+            "description": "The file, base64."
+          },
+          "filePassword": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 256
+          }
+        }
+      },
+      "P2pRelayFileContents": {
+        "type": "object",
+        "required": [
+          "code",
+          "server",
+          "from"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "format": "password"
+          },
+          "server": {
+            "type": "string",
+            "description": "The name of the server it is from."
+          },
+          "from": {
+            "type": "string",
+            "description": "Who made it; may be empty."
           }
         }
       },

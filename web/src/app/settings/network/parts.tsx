@@ -30,6 +30,16 @@ export function CopyLine({ value, block, copyWord = t('Copy the code') }: { valu
   )
 }
 
+/** Saves base64 as a file on this computer. */
+export function saveBytes(base64: string, fileName: string) {
+  const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: 'application/vnd.wittyrelay' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = fileName
+  a.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
 export type OwnerAsk = { title: string; body: ReactNode; action: string; run: (password: string, code: string | undefined) => Promise<void> }
 
 export function OwnerDialog({ ask, close }: { ask: OwnerAsk; close: () => void }) {

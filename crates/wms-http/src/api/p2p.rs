@@ -779,6 +779,31 @@ impl P2pApi for App {
         Ok(P2pRelayCodeText { id: code_id, code }.into())
     }
 
+    async fn create_p2p_relay_code_file(&self, caller: Caller, code_id: String) -> Outcome<P2pRelayFile> {
+        let viewer = caller.viewer()?;
+        let from = viewer.account.display_name.clone().unwrap_or_else(|| viewer.account.name.clone());
+        let made = self.p2p_service()?.relay_file(&code_id, &from).await.map_err(failed)?;
+        tracing::info!(target: "p2p", audit = true, by = viewer.account.id, "a relay code was put in a file");
+        Ok(P2pRelayFile {
+            file_name: file_name(&format!("{} relay", self.server_name().await?)),
+            file: STANDARD.encode(made.bytes).into(),
+            file_password: made.password.unwrap_or_default().into(),
+        }
+        .into())
+    }
+
+    async fn open_p2p_relay_file(&self, _: Caller, body: P2pRelayFileOpen) -> Outcome<P2pRelayFileContents> {
+        let not_one = || {
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                .detail("That isn't a .wittyrelay file.")
+                .field("/file")
+        };
+        let bytes = STANDARD.decode(body.file.expose()).map_err(|_| not_one())?;
+        let password = body.file_password.map(text).unwrap_or_default();
+        let (code, server, from) = self.p2p_service()?.open_relay_file(bytes, password).await.map_err(failed)?;
+        Ok(P2pRelayFileContents { code: code.into(), server, from }.into())
+    }
+
     async fn take_back_p2p_relay_code(&self, caller: Caller, code_id: String) -> Outcome<()> {
         self.p2p_service()?.take_back_relay_code(&code_id).await.map_err(failed)?;
         tracing::info!(target: "p2p", audit = true, by = caller.viewer()?.account.id, "a relay code was taken back");

@@ -6,12 +6,12 @@ import { Children, useCallback, useEffect, useRef, useState, type FormEvent, typ
 import { t } from '../../../i18n'
 import { IconCamera, IconCheck, IconClock, IconClose, IconHome, IconInfo, IconPlus } from '../../../icons'
 import { Button, LinkButton } from '../../../ui/Button'
-import { Field, Textarea } from '../../../ui/Field'
+import { Field, Input, Textarea } from '../../../ui/Field'
 import { ask, Dialog } from '../../../ui/Overlay'
 import { toast } from '../../../ui/Toast'
 import {
-  addP2pRelay, getP2pStatus, listP2pRelays, removeP2pRelay, testP2p, LIMITS,
-  type P2pOwnRelay, type P2pSettingsChange, type P2pSettingsView, type P2pStatus, type P2pTestResult, type P2pThirdParty,
+  addP2pRelay, getP2pStatus, listP2pRelays, openP2pRelayFile, removeP2pRelay, testP2p, LIMITS,
+  type P2pOwnRelay, type P2pRelayFileContents, type P2pSettingsChange, type P2pSettingsView, type P2pStatus, type P2pTestResult, type P2pThirdParty,
 } from '../../api/client.generated'
 import { Failed } from '../../api/http'
 import { useFormState, useReload } from '../../forms'
@@ -152,6 +152,7 @@ const relayWord = (r: P2pOwnRelay) => r.state === 'ok' ? t('Working') : r.state 
 const placeOf = (r: P2pOwnRelay) => r.port === 443 ? r.places.join(', ') : r.places.map((p) => (p.includes(':') ? `[${p}]` : p) + ':' + r.port).join(', ')
 
 const MOST = 4
+const MOST_BYTES = 128 * 1024
 const INSTALL = 'curl -fsSL https://raw.githubusercontent.com/wittywilla/WittyRelay/main/install.sh | sudo sh'
 
 function Relays({ needed, relays, failed, reload, add }: { needed: boolean; relays?: P2pOwnRelay[]; failed: unknown; reload: () => void; add: () => void }) {
@@ -193,15 +194,39 @@ export function AddRelay({ who, close, added }: { who: P2pThirdParty[] | null; c
   const [done, setDone] = useState<P2pOwnRelay | null>(null)
   const [scanning, setScanning] = useState(false)
   const [failure, setFailure] = useState('')
-  const { form, problems, check } = useFormState<'code'>()
+  const [file, setFile] = useState('')
+  const [password, setPassword] = useState('')
+  const [from, setFrom] = useState<P2pRelayFileContents | null>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const { form, problems, check } = useFormState<'code' | 'password'>()
+  const read = async (bytes: string, words: string) => {
+    setBusy(true); setFailure(''); setDone(null)
+    try {
+      const got = await openP2pRelayFile(http, { file: bytes, filePassword: words || undefined })
+      setFrom(got); setCode(got.code); setFile(''); setPassword('')
+    } catch (e) {
+      if (e instanceof Failed && e.field === '/filePassword') { setFile(bytes); if (words) check({ password: why(e) }) } else { setFile(''); setFailure(why(e)) }
+    } finally { setBusy(false) }
+  }
+  const take = async (f: File | undefined) => {
+    if (!f || busy) return
+    if (f.size > MOST_BYTES) { setFailure(t('That isn’t a .wittyrelay file.')); return }
+    let raw = ''
+    for (const b of new Uint8Array(await f.arrayBuffer())) raw += String.fromCharCode(b)
+    void read(btoa(raw), '')
+  }
   const add = async (text: string) => {
     if (busy || !check(text.trim() ? {} : { code: t('Paste the relay’s code here.') })) return
     setBusy(true); setFailure(''); setDone(null)
     try { setDone(await addP2pRelay(http, { code: text.trim(), accept: accept || undefined })); added() } catch (e) {
-      if (e instanceof Failed && e.code === 'invalid') check({ code: why(e) }); else setFailure(why(e))
+      if (!from && e instanceof Failed && e.code === 'invalid') check({ code: why(e) }); else setFailure(why(e))
     } finally { setBusy(false) }
   }
-  const submit = (e: FormEvent) => { e.preventDefault(); void add(code) }
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (!file) void add(code)
+    else if (!busy && check(password.trim() ? {} : { password: t('Type the file’s password.') })) void read(file, password)
+  }
   const works = done?.state === 'ok'
   return (
     <Dialog title={works ? t('Your relay works') : t('Add a relay')} onClose={close}>
@@ -211,29 +236,42 @@ export function AddRelay({ who, close, added }: { who: P2pThirdParty[] | null; c
           <div className="actions"><Button variant="primary" autoFocus onClick={close}>{t('Done')}</Button></div>
         </>
       ) : (
-        <form ref={form} className="ui-dialog-form" noValidate onSubmit={submit}>
-          <p>{t('A friend whose server can be reached makes a code for you: Settings, Relay.')}</p>
+        <form ref={form} className="ui-dialog-form" noValidate onSubmit={submit} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void take(e.dataTransfer.files[0]) }}>
+          {!file && !from && <>
+          <p>{t('A friend whose server can be reached makes a code or a file for you: Settings, Relay.')}</p>
           <details className="away-own">
             <summary>{t('Or run a relay of your own')}</summary>
             <p>{t('On a small rented computer with Linux, paste this line. It asks nothing and ends by showing the code.')}</p>
             <CopyLine block value={INSTALL} copyWord={t('Copy the line')} />
             <p className="muted">{t('Many providers have a box for a start-up script: the line works there too. The smallest computer they offer is enough.')}</p>
           </details>
-          {scanning ? <Scanner found={(text) => { setScanning(false); setCode(text); void add(text) }} close={() => setScanning(false)} /> : (
-            <Field label={t('Relay code')} error={problems.code} hint={t('It begins with wittyrelay: and lets servers use the relay, so treat it like a password.')}>
-              <Textarea rows={3} value={code} onChange={(e) => setCode(e.target.value)} maxLength={LIMITS.P2pRelayNew.code.maxLength} spellCheck={false} autoComplete="off" autoCapitalize="none" dir="ltr" autoFocus />
+          </>}
+          <input ref={picker} type="file" accept=".wittyrelay" hidden onChange={(e) => { void take(e.target.files?.[0]); e.target.value = '' }} />
+          {from && <p className="inv-warn" role="status">{from.from ? t('This file is from {server}, sent by {person}. Only go on if you know them.', { server: from.server, person: from.from }) : t('This file is from {server}. Only go on if you know whose it is.', { server: from.server })}</p>}
+          {file ? (
+            <Field label={t('The file’s password')} error={problems.password} hint={t('Whoever sent you the file has it.')}>
+              <Input value={password} onChange={(e) => setPassword(e.target.value)} maxLength={LIMITS.P2pRelayFileOpen.filePassword.maxLength} autoComplete="off" autoCapitalize="none" spellCheck={false} dir="ltr" autoFocus />
             </Field>
+          ) : from ? null : scanning ? <Scanner found={(text) => { setScanning(false); setCode(text); void add(text) }} close={() => setScanning(false)} /> : (
+            <>
+              <Field label={t('Relay code')} error={problems.code} hint={t('It begins with wittyrelay: and lets servers use the relay, so treat it like a password.')}>
+                <Textarea rows={3} value={code} onChange={(e) => { setCode(e.target.value); setFrom(null) }} maxLength={LIMITS.P2pRelayNew.code.maxLength} spellCheck={false} autoComplete="off" autoCapitalize="none" dir="ltr" autoFocus />
+              </Field>
+              <div className="away-other">
+                <Button size="sm" onClick={() => picker.current?.click()}>{t('Open a file')}</Button>
+                {canScan() && <Button size="sm" onClick={() => setScanning(true)}><IconCamera size={18} />{t('Scan it')}</Button>}
+              </div>
+            </>
           )}
           {who && <Contacted who={who} accept={accept} setAccept={setAccept} />}
           <div role="status">
-            {busy && <p>{t('Trying the relay…')}</p>}
+            {busy && <p>{file ? t('Opening the file…') : t('Trying the relay…')}</p>}
             {done && !works && <p className="error">{done.error || t('The relay hasn’t answered yet. It is kept, and this server goes on trying.')}</p>}
           </div>
           {failure && <div className="error" role="alert">{failure}</div>}
           <div className="actions app-actions">
-            {!scanning && canScan() && <Button onClick={() => setScanning(true)}><IconCamera size={18} />{t('Scan it')}</Button>}
             <Button variant="ghost" onClick={close}>{done ? t('Close') : t('Cancel')}</Button>
-            <Button type="submit" variant="primary" busy={busy} disabled={!!who && !accept}>{done ? t('Try again') : t('Add it')}</Button>
+            <Button type="submit" variant="primary" busy={busy} disabled={!file && !!who && !accept}>{file ? t('Open') : done ? t('Try again') : t('Add it')}</Button>
           </div>
         </form>
       )}

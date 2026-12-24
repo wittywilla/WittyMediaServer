@@ -14,10 +14,11 @@ use serde_json::{Value, json};
 use witty_format::fit::{Media, Medium, Outcome, Use, fit};
 use witty_format::{Package, audio, info as views};
 
-const DOCS: [&str; 3] = [
+const DOCS: [&str; 4] = [
     include_str!("../../../docs/formats/container-2.md"),
     include_str!("../../../docs/formats/wittyinfo-2.md"),
     include_str!("../../../docs/formats/wittyaudio-2.md"),
+    include_str!("../../../docs/formats/wittyplay-2.md"),
 ];
 
 /// The whole files among the documents' examples.
@@ -33,7 +34,7 @@ fn examples() -> Vec<Value> {
 #[test]
 fn the_examples_of_the_documents_have_nothing_wrong_in_them() {
     let examples = examples();
-    assert_eq!(examples.len(), 3, "a small film, a disc and a song");
+    assert_eq!(examples.len(), 4, "a small film, a disc, a song and a game");
     for example in examples {
         let mut members = Vec::new();
         for p in example["pictures"].as_array().into_iter().flatten() {
@@ -99,7 +100,15 @@ fn the_two_schemas_share_their_parts() {
     let parse = |s: &str| serde_json::from_str::<Value>(s).unwrap();
     let (a, b) = (parse(witty_format::WITTYINFO.schema), parse(witty_format::WITTYAUDIO.schema));
     // These differ on purpose: each format has its own words or fields.
-    let own = BTreeSet::from(["work", "related", "details", "loudness", "playback"]);
+    let own = BTreeSet::from(["work", "related", "details", "loudness", "playback", "disc"]);
+    let play = parse(witty_format::WITTYPLAY.schema);
+    for (name, def) in play["$defs"].as_object().unwrap() {
+        if let Some(other) = a["$defs"].get(name)
+            && !own.contains(name.as_str())
+        {
+            assert_eq!(strip(def), strip(other), "{name}");
+        }
+    }
     for (name, def) in a["$defs"].as_object().unwrap() {
         if let Some(other) = b["$defs"].get(name)
             && !own.contains(name.as_str())
@@ -252,4 +261,33 @@ fn the_fingerprint_of_a_file() {
         Sha256::digest(b"3\nabc").iter().map(|b| format!("{b:02x}")).collect::<String>()
     };
     assert_eq!(small.0, expected);
+}
+
+#[test]
+fn a_game_file_fits_by_its_fingerprint_or_id_and_takes_only_saves() {
+    let text = json!({
+        "format": "wittyplay", "version": 2,
+        "work": { "ids": { "igdb": "7" } },
+        "versions": [ { "id": "v1", "fingerprints": [ { "kind": "sha256-headtail-v1", "value": "abc" } ] } ],
+        "cheats": [ { "code": "AAAA", "version": "v1" } ]
+    })
+    .to_string();
+    let game = Package::load(text.as_bytes()).unwrap();
+    assert!(game.doc.report.problems.is_empty() && game.doc.report.hints.is_empty(), "{:?}", game.doc.report);
+    let of = |fingerprint: Option<&str>, ids: &[(&str, &str)]| {
+        let media = Media {
+            medium: Medium::Video,
+            duration: 0.0,
+            fingerprint: fingerprint.map(str::to_owned),
+            ids: ids.iter().map(|(a, b)| ((*a).to_owned(), (*b).to_owned())).collect(),
+            beside: false,
+        };
+        fit(&game.doc, &media).outcome
+    };
+    assert_eq!(of(Some("abc"), &[]), Outcome::Exact);
+    assert_eq!(of(None, &[("igdb", "7")]), Outcome::SameId);
+    assert_eq!(of(None, &[("igdb", "8")]), Outcome::NotThis);
+    assert_eq!(of(None, &[]), Outcome::Unchecked);
+    assert!(Package::load(common::zip_with(&text, &[("saves/v1.srm", b"save")]).as_slice()).is_ok());
+    assert!(Package::load(common::zip_with(&text, &[("mytool/thing.bin", b"x")]).as_slice()).is_err());
 }

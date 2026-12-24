@@ -60,7 +60,7 @@ struct Deep<'a> {
 pub const HIDDEN_TITLES: [&str; 4] = ["menu", "decoy", "duplicate", "stub"];
 
 /// Fields that name another entry by its id.
-const REFS: [&str; 8] = ["picture", "person", "of", "by", "source", "cut", "style", "still"];
+const REFS: [&str; 9] = ["picture", "person", "of", "by", "source", "cut", "style", "still", "version"];
 
 impl Deep<'_> {
     fn say(&mut self, weight: Weight, what: impl Into<String>) {

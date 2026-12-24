@@ -64,6 +64,8 @@ pub struct Media {
 pub enum Outcome {
     /// The fingerprint is the same.
     Exact,
+    /// A game's file: an id of the same system agrees.
+    SameId,
     /// The length fits, and an id agrees or the file lies beside the media.
     SameLength,
     /// The length fits, nothing else is known.
@@ -149,6 +151,23 @@ fn ids_agree(doc: &Document, ids: &[(String, String)]) -> Option<bool> {
     agree
 }
 
+/// A game has no length: one of its versions' files is the same, or an id says which game it is.
+fn fit_game(doc: &Document, media: &Media) -> Fit {
+    let versions = doc.get("/versions").and_then(Value::as_array);
+    let same_file = media.fingerprint.as_deref().is_some_and(|have| {
+        versions.into_iter().flatten().flat_map(|v| v.get("fingerprints").and_then(Value::as_array)).flatten().any(|p| {
+            p.get("kind").and_then(Value::as_str) == Some(HEADTAIL)
+                && p.get("value").and_then(Value::as_str) == Some(have)
+        })
+    });
+    match (same_file, ids_agree(doc, &media.ids)) {
+        (true, _) => of(Outcome::Exact, 1.0, 1.0, media.beside),
+        (false, Some(true)) => of(Outcome::SameId, 0.8, 1.0, media.beside),
+        (false, Some(false)) => of(Outcome::NotThis, 0.0, 1.0, media.beside),
+        (false, None) => of(Outcome::Unchecked, 0.3, 1.0, media.beside),
+    }
+}
+
 fn of(outcome: Outcome, certainty: f64, rate: f64, beside: bool) -> Fit {
     // A file beside the media under its name is used even when nothing could be checked.
     let usable = if certainty >= 0.8 || (outcome == Outcome::Unchecked && beside) {
@@ -163,6 +182,9 @@ fn of(outcome: Outcome, certainty: f64, rate: f64, beside: bool) -> Fit {
 
 /// Compares a file with the media it is about to be used on.
 pub fn fit(doc: &Document, media: &Media) -> Fit {
+    if doc.format.version_list == "versions" {
+        return fit_game(doc, media);
+    }
     let scope = doc.get("/scope").and_then(Value::as_str).unwrap_or("");
     let cut = base_cut(doc);
     if cut.is_none() && matches!(scope, "season" | "show" | "album" | "artist" | "podcast") {

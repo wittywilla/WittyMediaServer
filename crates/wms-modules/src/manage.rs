@@ -41,6 +41,8 @@ const KEPT_LINES: i64 = 5000;
 const LARGEST: u64 = 2 << 30;
 /// The largest icon that is served.
 const LARGEST_ICON: u64 = 1 << 20;
+/// The biggest picture of a module's package that is sent.
+const LARGEST_PICTURE: u64 = 16 << 20;
 /// How many files sent for review wait at once, and for how long.
 const MOST_UPLOADS: usize = 4;
 const UPLOAD_WAIT: Duration = Duration::from_secs(3600);
@@ -916,6 +918,19 @@ impl Modules {
             _ => return Ok(None),
         };
         Ok(self.file(id, &m.version, &icon, LARGEST_ICON)?.map(|b| (kind, b)))
+    }
+
+    /// A picture of a module's package, by the name of its file. Nothing for a file that is no picture by its ending.
+    pub async fn picture(&self, id: &str, file: &str) -> Result<Option<(&'static str, Vec<u8>)>, Error> {
+        let m = self.get(id).await?;
+        let kind = match Path::new(file).extension().and_then(|e| e.to_str()) {
+            Some("png") => "image/png",
+            Some("webp") => "image/webp",
+            Some("avif") => "image/avif",
+            Some("jpg" | "jpeg") => "image/jpeg",
+            _ => return Ok(None),
+        };
+        Ok(self.file(id, &m.version, file, LARGEST_PICTURE)?.map(|b| (kind, b)))
     }
 
     /// The licences of what a module is made of, as text. Nothing when it has none.

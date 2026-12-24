@@ -510,6 +510,14 @@ impl Screens {
         self.ui_without(Off { features: limits.off.clone(), channels, switches }).await
     }
 
+    /// Whether a theme of one of a module's worlds has this picture behind it, for a person the module is on for.
+    pub async fn names_world_picture(&self, viewer: &Viewer, module: &str, file: &str) -> Result<bool, crate::Error> {
+        let ui = self.ui_for(viewer).await?;
+        let of = ui.set.modules().iter().filter(|u| u.module == module);
+        let mut themes = of.flat_map(|u| &u.worlds).flat_map(|w| &w.themes);
+        Ok(!file.is_empty() && themes.any(|t| t.background.picture == file))
+    }
+
     /// It is made when a page first needs it, and again once a module was turned on or off.
     async fn ui_without(&self, off: Off) -> Result<Arc<InUse>, crate::Error> {
         let generation = self.0.modules.get().map_or(0, |m| m.generation());

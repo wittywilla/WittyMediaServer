@@ -4,11 +4,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { lookVars, previewLeft, previewWide, secondLine } from './guideLook.ts'
 
-const shape = { name: 'listings', rows: [60, 62, 72], column: [64, 200, 280], preview: 0.34, tall: 0.46, left: false, art: false, details: false, rowHighlight: false, family: 'serif', numbers: 'serif', capitals: false, weight: 700, corner: '', edges: 'rules', rule: 1, stripes: false, title: 'pageTitle' }
+const shape = { name: 'newspaper', rows: [60, 62, 72], column: [64, 200, 280], preview: 0.34, tall: 0.46, left: false, art: false, details: false, rowHighlight: false, family: 'serif', numbers: 'serif', capitals: false, weight: 700, corner: '', edges: 'rules', rule: 1, stripes: false, title: 'pageTitle' }
 const tones = { background: '#f5f0e4ff', text: '#1b1813ff', soft: '#4d463aff', cellText: '#000000ff', cellSoft: '#333333ff', liveText: '#111111ff', liveSoft: '#444444ff', secondPanel: '#eae3d2ff' }
 
 test('a look becomes the variables a guide is drawn with', () => {
-  const v = lookVars({ shape, tones }, { name: 'listings', density: 'large' }, 1, false)
+  const v = lookVars({ shape, tones }, { name: 'newspaper', density: 'large' }, 1, false)
   assert.equal(v['--g-second-panel'], '#eae3d2ff')
   assert.equal(v['--g-row'], '78px')
   assert.equal(v['--g-column'], '200px')
@@ -17,10 +17,10 @@ test('a look becomes the variables a guide is drawn with', () => {
 })
 
 test('a typeface chosen is used for the words and the numbers', () => {
-  const v = lookVars({ shape, tones }, { name: 'listings', typeface: 'mono' }, 1, false)
+  const v = lookVars({ shape, tones }, { name: 'newspaper', typeface: 'mono' }, 1, false)
   assert.match(v['--g-family'], /Witty Mono/)
   assert.match(v['--g-numbers'], /Witty Mono/)
-  assert.equal(lookVars({ shape, tones }, { name: 'listings', typeface: 'plain' }, 1, false)['--g-family'], 'inherit')
+  assert.equal(lookVars({ shape, tones }, { name: 'newspaper', typeface: 'plain' }, 1, false)['--g-family'], 'inherit')
 })
 
 test('softer words are the full colour for a person who asked for more contrast', () => {

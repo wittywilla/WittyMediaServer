@@ -11347,6 +11347,11 @@ export interface RemoveModuleQuery {
   keepData?: boolean
 }
 
+/** What `getModuleWorldPicture` can be asked. */
+export interface GetModuleWorldPictureQuery {
+  file: string
+}
+
 /** What `listModuleEvents` can be asked. */
 export interface ListModuleEventsQuery {
   /** Only this module. */
@@ -13791,6 +13796,16 @@ export const getModuleIconPath = (moduleId: string): string => `/store/installed
 
 /** A module's icon. */
 export const getModuleIcon = (http: Http, moduleId: string, options?: Options): Promise<Response> => http.raw('GET', getModuleIconPath(moduleId), undefined, options)
+
+/**
+ * A picture behind the pages of a world of a module's.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getModuleWorldPicturePath = (moduleId: string, query: GetModuleWorldPictureQuery): string => `/store/installed/${segment(moduleId)}/world-picture${search(query)}`
+
+/** A picture behind the pages of a world of a module's. */
+export const getModuleWorldPicture = (http: Http, moduleId: string, query: GetModuleWorldPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getModuleWorldPicturePath(moduleId, query), undefined, options)
 
 /** The licences of a module, and of what it is made of. */
 export const getModuleNotices = (http: Http, moduleId: string, options?: Options): Promise<ModuleNotices> => http.json('GET', `/store/installed/${segment(moduleId)}/notices`, undefined, options)

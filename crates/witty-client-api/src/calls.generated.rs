@@ -3636,6 +3636,17 @@ impl<T: Transport> Client<T> {
         path(&["store", "installed", module_id, "icon"])
     }
 
+    /// A picture behind the pages of a world of a module's.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_module_world_picture_path(
+        &self,
+        module_id: &str,
+        query: &GetModuleWorldPictureQuery,
+    ) -> Result<String, Error> {
+        with_query(path(&["store", "installed", module_id, "world-picture"])?, query)
+    }
+
     /// The licences of a module, and of what it is made of.
     pub async fn get_module_notices(&self, module_id: &str) -> Result<ModuleNotices, Error> {
         self.send(Method::GET, path(&["store", "installed", module_id, "notices"])?, None::<&()>).await

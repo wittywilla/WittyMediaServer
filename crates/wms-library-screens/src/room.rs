@@ -88,23 +88,20 @@ impl RoomPages {
             "about",
             "Pick what may go. Nothing is moved until you say so, and what you move can be put back for thirty days.",
         )];
+        // What is picked, and what to do with it, in one bar. It stays in reach while the lists scroll.
         if !picked.is_empty() {
             let sum = size(picked.iter().map(|t| t.size).sum());
-            let count = counted("{count} title picked", "{count} titles picked", picked.len() as u64);
-            s.push(section(
-                "sum",
-                "Text",
-                json!({"text": format!("{count} \u{b7} {sum}"), "role": "heading", "format": "plain"}),
-            ));
+            let count = counted("{count} picked", "{count} picked", picked.len() as u64);
             let ask_first = "The picked titles leave their libraries. After thirty days in the holding folder their files \
                              are deleted. The room is free then, or when you delete them sooner. Move them?";
             let hold = json!({"label": "Move to the holding folder", "icon": "folder", "op": "room.hold", "confirm": ask_first, "reauth": "password"});
-            s.push(section("hold", "Button", hold));
-            s.push(section(
-                "none",
-                "Button",
-                json!({"label": "Pick nothing", "op": "room.none", "variant": "secondary"}),
-            ));
+            let words = format!("{count}, {sum}");
+            let bar = vec![
+                section("sum", "Text", json!({"text": words, "role": "heading", "format": "plain"})),
+                section("none", "Button", json!({"label": "Clear", "op": "room.none", "variant": "secondary"})),
+                section("hold", "Button", hold),
+            ];
+            s.push(crate::sofa::side_by_side("room-bar", bar));
         }
         if !held.is_empty() {
             let sum = size(held.iter().map(|t| t.size).sum());
@@ -115,7 +112,7 @@ impl RoomPages {
         let tabs = VIEWS
             .iter()
             .map(|(view, _, label, empty)| ws::Section {
-                children: vec![list(&format!("{view}-list"), "server.roomTitles", json!({"view": view}), empty)],
+                children: vec![list(&format!("room-{view}-list"), "server.roomTitles", json!({"view": view}), empty)],
                 ..section(view, "Tab", json!({"label": label}))
             })
             .collect();

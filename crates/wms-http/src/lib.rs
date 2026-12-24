@@ -36,6 +36,7 @@ mod to_do;
 mod trust;
 mod uploads;
 mod watching;
+mod wish_lookup;
 mod words;
 
 use std::{
@@ -305,6 +306,7 @@ fn library_screens(core: &Core, library: &Library, scan: &Arc<Scan>) -> wms_scre
         .with_watch(Arc::new(scan::WatchOffers(Arc::clone(scan))))
         .with_scanning(Arc::new(scan::Scans(Arc::clone(scan))))
         .with_art(Arc::new(scan::PageArt(Arc::clone(scan))))
+        .with_lookup(Arc::new(wish_lookup::Lookups(Arc::clone(scan))))
         .register(wms_screens::Screens::builder(core.clone()))
 }
 

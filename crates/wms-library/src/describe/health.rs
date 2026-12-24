@@ -54,7 +54,7 @@ fn key_rows(c: &Connection) -> Result<Vec<health::Row>, Error> {
 /// A row for each title whose age rating isn't known, but not for what is in a show that is listed itself.
 fn rating_rows(c: &Connection) -> Result<Vec<health::Row>, Error> {
     let mut q = c.prepare(
-        "SELECT i.id, i.kind = 'show', i.library_id, i.title, i.year, i.content_rating FROM items i
+        "SELECT i.id, i.kind, i.library_id, i.title, i.year, i.content_rating FROM items i
          LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id
          WHERE i.min_age = ?1 AND i.missing = 0 AND i.hidden = 0 AND i.content_rating <> ''
            AND IFNULL(p.min_age, 0) <> ?1 AND IFNULL(g.min_age, 0) <> ?1
@@ -62,7 +62,7 @@ fn rating_rows(c: &Connection) -> Result<Vec<health::Row>, Error> {
     )?;
     let rows = q.query_map([wms_core::UNKNOWN_AGE], |r| {
         let (title, rating): (String, String) = (r.get(3)?, r.get(5)?);
-        Ok(health::rating_row(r.get(0)?, r.get(1)?, r.get(2)?, &title, r.get(4)?, &rating))
+        Ok(health::rating_row(r.get(0)?, &r.get::<_, String>(1)?, r.get(2)?, &title, r.get(4)?, &rating))
     })?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }

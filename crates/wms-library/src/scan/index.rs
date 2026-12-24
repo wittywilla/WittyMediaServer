@@ -230,7 +230,7 @@ impl Runner {
             let tools = tools.clone();
             async move {
                 match tokio::time::timeout(timeout, tools.probe(&path)).await {
-                    Ok(Ok(info)) => Ok(info),
+                    Ok(Ok(info)) => Ok(tools.with_length(&path, info).await),
                     Ok(Err(e)) => Err(e.to_string()),
                     Err(_) => Err("it took too long to read".to_owned()),
                 }

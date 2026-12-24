@@ -1426,6 +1426,14 @@ impl App {
             runtime.or(info.duration_ms)
         }
         .unwrap_or(0);
+        // A file that doesn't say how long it is is read through for it, before it is converted.
+        let duration_ms = match duration_ms {
+            0 if chosen.method != Method::Direct => {
+                let engine = self.engine()?;
+                engine.tools.with_length(&file.path, info.clone()).await.duration_ms.unwrap_or(0)
+            }
+            known => known,
+        };
 
         let (how, url, mime) = if chosen.method == Method::Direct {
             let mime = video_type(&file.path);

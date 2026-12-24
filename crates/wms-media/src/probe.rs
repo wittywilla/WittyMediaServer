@@ -21,6 +21,9 @@ use crate::info::{AudioFacts, Chapter, Hdr, MediaInfo, Stereo3d, StreamInfo, Str
 use crate::proc::{self, RunOptions, args, run_checked};
 use crate::tools::Tools;
 
+/// The longest a file without a length is read to find it.
+const MEASURE_TIME: Duration = Duration::from_secs(60);
+
 /// What ffprobe is asked for. Side data (HDR, Dolby Vision, display matrix) comes with the streams.
 const PROBE_ARGS: &[&str] =
     &["-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-show_chapters"];
@@ -452,6 +455,24 @@ impl Tools {
     pub async fn probe(&self, path: &Path) -> Result<MediaInfo> {
         let json = self.probe_json(&file_input(path)).await?;
         parse_ffprobe(&json, Some(path))
+    }
+
+    /// Gives a file that doesn't say how long it is its length, by reading it through without decoding: a bare
+    /// stream, a recording that was never finished. A picture has no length, and is left as it is.
+    pub async fn with_length(&self, path: &Path, mut info: MediaInfo) -> MediaInfo {
+        let picture = info.container.split(',').any(|c| c.ends_with("_pipe") || c == "image2");
+        let timed = info.streams.iter().any(|s| match s.kind {
+            StreamKind::Video => !s.video.as_ref().is_some_and(|v| v.still),
+            StreamKind::Audio => true,
+            _ => false,
+        });
+        if picture || !timed || info.duration_ms.is_some_and(|ms| ms > 0) {
+            return info;
+        }
+        let _slot = self.probe_slots.acquire().await;
+        let read = tokio::time::timeout(MEASURE_TIME, self.measure_duration_seconds(path)).await;
+        info.duration_ms = read.ok().flatten().map(|s| (s * 1000.0).round() as i64);
+        info
     }
 
     /// Reads input options built by the caller (a TV stream, a disc's list).

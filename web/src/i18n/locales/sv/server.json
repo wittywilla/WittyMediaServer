@@ -1013,5 +1013,8 @@
   "It has changed meanwhile": "Det har ändrats under tiden.",
   "The box is another by now. Look at what modules could do.": "Lådan är nu en annan. Se vad moduler kan göra.",
   "Version {waiting} is waiting by now. Look at what it asks for.": "Version {waiting} väntar nu. Se vad den kräver.",
-  "{name} is version {version} by now. Look at what it asks for.": "{name} är nu version {version}. Se vad den kräver."
+  "{name} is version {version} by now. Look at what it asks for.": "{name} är nu version {version}. Se vad den kräver.",
+  "This server has no FFmpeg, so it can't make a karaoke version.": "Den här servern har ingen FFmpeg, så den kan inte skapa en karaokeversion.",
+  "This server has no FFmpeg.": "Den här servern har ingen FFmpeg.",
+  "This song is mono, so the quick version has nothing to work with.": "Den här låten är mono, så snabbversionen har inget att arbeta med."
 }

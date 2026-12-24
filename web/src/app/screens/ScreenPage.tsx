@@ -193,10 +193,11 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   // A photo has no page of the server's worth showing: the app's viewer is it.
   const header = doc ? firstOf(doc.root, 'DetailHeader')?.props as { itemId?: string; kind?: string } | undefined : undefined
   // Whether this is a music page: a music library's, or an album's, artist's or playlist's. Not known yet keeps what
-  // was there, so the column doesn't go and come back between two of them.
+  // was there, so the column doesn't go and come back between two of them. A playlist's page keeps it too: the column
+  // lists the playlists, and theirs is a collection's page, which says nothing of music.
   const musicHome = allLibraries?.find((l) => l.kind === 'music')?.id
   const musicLibrary = page === 'library' ? allLibraries?.find((l) => l.kind === 'music' && String(l.id) === params.library)?.id : undefined
-  const known = page === 'library' ? !!allLibraries : drawnFor === page + key || !!problem
+  const known = !params.collection && (page === 'library' ? !!allLibraries : drawnFor === page + key || !!problem)
   const musicTitle = doc?.page.kind === 'detail' && drawnFor === page + key && ['album', 'artist', 'playlist'].includes(header?.kind ?? '')
   const musicOf = musicLibrary ?? (musicTitle ? musicHome : undefined)
   useEffect(() => { if (known) onMusic(musicOf === undefined ? '' : String(musicOf)) }, [known, musicOf, onMusic])

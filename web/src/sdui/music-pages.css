@@ -22,7 +22,9 @@ html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail[data-kind="artist"] > .detail 
 /* The words stand at the cover's foot while they are shorter than it, and run on under it when they are longer. */
 html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) > .detail:not(.compact, .solo) > :last-child { display: flex; flex-direction: column; justify-content: flex-end; min-block-size: var(--mp-cover); }
 html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail .sdui-kind-label { display: block; margin: 0 0 var(--sp-1); color: var(--fg); font-size: var(--text-sm); font-weight: 700; }
-html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) h1[data-part="title"] { margin: 0 0 var(--sp-3); font-size: clamp(2rem, 1.1rem + 4.6cqi, 5rem); font-weight: 800; line-height: 1.05; letter-spacing: var(--tracking-display); text-wrap: balance; text-shadow: none; }
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) h1[data-part="title"] { margin: 0 0 var(--sp-3); font-size: clamp(2rem, 1.1rem + 4.6cqi, 5rem); font-weight: 800; line-height: 1.15; letter-spacing: var(--tracking-display); text-wrap: balance; text-shadow: none; }
+/* A long name takes a third line before it is cut (a phone, very large text). */
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) h1[data-part="title"].sdui-clamp { -webkit-line-clamp: 3 !important; /* the page writes its line count inline */ }
 html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .meta { margin-block-end: var(--sp-5); color: var(--fg); font-size: var(--text-sm); font-weight: 500; }
 html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .meta > :first-child { font-weight: 700; }
 html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .meta > *::before { color: var(--fg); }
@@ -40,7 +42,24 @@ html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-
   html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) > .detail > :first-child:not(:last-child) { inline-size: min(64vw, 16rem); margin-inline: auto; }
   html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) > .detail:not(.compact, .solo) > :last-child { min-block-size: 0; }
   html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail > .sdui-music-tint { block-size: calc(min(64vw, 16rem) + var(--page-top) + var(--sp-16)); }
+  /* The cover fills its centred column (the general sheet holds a phone's poster small, which left it off centre). */
+  html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) > .detail .poster { inline-size: 100%; }
 }
+/* The ways out of the page (to the artist, to the library) are links, not actions: one matching pair of quiet text
+   links, whichever of them the page marked as its main button and whether or not it has an icon. Same size, same
+   height, on Play's centre line; on a phone side by side after the actions, never a full-width button over small print. */
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .sdui-detail-actions, html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .sdui-detail-actions > .sdui-detail-more { align-items: center; }
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .sdui-detail-actions :is(a.btn.primary[data-button], a.sdui-action[data-button]) { flex: 0 0 auto; display: inline-flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 0; inline-size: auto; block-size: auto; min-inline-size: 0; min-block-size: 2.75rem; padding: 0 var(--sp-2); border: 0; border-radius: var(--r-sm); background: none; box-shadow: none; color: var(--fg); font-size: var(--text-sm); font-weight: 600; line-height: 1.3; text-align: start; text-decoration: underline transparent; text-underline-offset: .2em; }
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .sdui-detail-actions :is(a.btn.primary[data-button], a.sdui-action[data-button]):is(:hover, :focus-visible) { background: var(--hover); color: var(--fg); text-decoration-color: currentColor; }
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .sdui-detail-actions :is(a.btn.primary[data-button], a.sdui-action[data-button]):active { background: var(--pressed); }
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .sdui-detail-actions :is(a.btn.primary[data-button], a.sdui-action[data-button]) > :is(svg, .sdui-action-icon, .sdui-glyph) { display: none; }
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .sdui-detail-actions :is(a.btn.primary[data-button], a.sdui-action[data-button]) > :is(span, .sdui-action-label) { position: static; inline-size: auto; block-size: auto; overflow: visible; clip-path: none; font: inherit; white-space: normal; text-align: start; hyphens: manual; }
+@media (max-width: 760px) {
+  html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .sdui-detail-actions :is(a.btn.primary[data-button], a.sdui-action[data-button]) { order: 1; grid-column: span 2; justify-self: start; }
+  html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .sdui-detail-actions > a.btn.primary[data-button] { grid-column: 1 / span 2; }
+}
+/* Where the header has only those links: one row, close together, their words on the title's edge. */
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .sdui-detail-actions:not(:has(button)) { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin-inline-start: calc(-1 * var(--sp-2)); }
 
 /* ---------------------------------------------------------------- the songs: dense, numbered lines */
 html:not(.tv-mode) .sdui:not(.ff-tv):is(:has(.sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"])), [data-sdui-page^="library-music"]) .sdui-tracks { max-width: none; }

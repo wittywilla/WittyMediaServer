@@ -1,0 +1,46 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* Ultrawide monitors, 21:9 and 32:9, in every look. What is read and used stays in one centred column, wider than an
+   ordinary screen's; only backgrounds and rows of pictures run on to the edges of the screen. */
+@media (min-width: 2200px) and (min-aspect-ratio: 2 / 1) {
+  html:not(.tv-mode) {
+    --page-max: clamp(1600px, 62vw, 2400px);
+    --display: clamp(3.25rem, 2.2vw, 4.75rem);
+    --bar-room: max(var(--sp-4), calc((100% - 2400px) / 2));
+  }
+
+  /* The billboard is as high as it must be for its picture to be seen, not a band cut out of its middle. */
+  html:not(.tv-mode) .hero:not(.banner, .bare, .peek) { height: 62vh; max-height: 960px; }
+  html:not(.tv-mode) .hero:not(.bare) .info { width: min(56rem, calc(100% - 2 * var(--hero-inset))); }
+  html:not(.tv-mode) .hero:not(.bare) p { font-size: var(--text-lg); max-width: 72ch; }
+
+  /* A row of pictures starts on the column's edge and runs out to the screen's, so none is cut in the middle of nothing. */
+  html:not(.tv-mode) .app:not([data-experience="dashboard"]) .sdui:not(.kind-custom) > .sdui-shelf:not(.sdui-carousel) > .row-wrap > .row {
+    margin-inline: var(--hero-bleed);
+    padding-inline: var(--hero-inset);
+    scroll-padding-inline: var(--hero-inset);
+  }
+
+  /* The turning pictures use the whole width too, from the middle out. */
+  html:not(.tv-mode) .sdui:not(.kind-custom) > .sdui-carousel > .row-wrap > .row { margin-inline: var(--hero-bleed); }
+  html:not(.tv-mode) .app:not([data-experience="dashboard"]) .sdui:not(.kind-custom) > .sdui-shelf > .row-wrap > .row-arrow.prev { left: calc(var(--hero-bleed) + var(--sp-3)); }
+  html:not(.tv-mode) .app:not([data-experience="dashboard"]) .sdui:not(.kind-custom) > .sdui-shelf > .row-wrap > .row-arrow.next { right: calc(var(--hero-bleed) + var(--sp-3)); }
+
+  /* The player's buttons and its line keep to the middle, over the picture, and what opens from them stands with them. */
+  html:not(.tv-mode) .pb :is(.pb-top, .pb-bottom) { padding-inline: var(--bar-room); }
+  html:not(.tv-mode) .pb .pb-pop { inset-inline-end: var(--bar-room); }
+
+  /* A maker's video: as wide as lets its title and buttons stay in sight, with what comes next beside it. */
+  .br-watch:not(.theatre) { inline-size: 100%; max-inline-size: calc(68vh * 16 / 9 + 24rem + var(--sp-6)); margin-inline: auto; }
+}
+
+/* 32:9: the picture keeps a shape it was made for, in the middle, and melts into the page at its sides. */
+@media (min-width: 3000px) and (min-aspect-ratio: 3 / 1) {
+  html:not(.tv-mode) :is(.hero:not(.bare, .peek), .detail-hero:not(.bare)) .bg {
+    inset-inline: max(0px, calc((100% - 3400px) / 2));
+    -webkit-mask-image: var(--hero-fade), linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); /* design-ok: a mask takes only alpha */
+    mask-image: var(--hero-fade), linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); /* design-ok: a mask takes only alpha */
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+}

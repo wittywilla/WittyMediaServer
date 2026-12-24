@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* Now playing's layouts (look.ts, LAYOUTS): one block each, by data-layout. The numbers come from the layout's data as
+   --lay-art, --lay-under and --lay-title; music.css sizes the cover and the title from them. */
+
+/* Classic: the cover over the words and controls, as music.css has it. */
+
+/* Side by side: the cover at the start; the title, the controls and, when open, the words at the end. */
+.mu-full[data-layout="side"] .mu-main { flex-flow: row wrap; align-content: safe center; column-gap: var(--sp-6); }
+.mu-full[data-layout="side"] .mu-cover { --room: clamp(8rem, 100cqb / (1 + var(--mirror, 0)), var(--lay-art)); --size: min(var(--room), 46cqi); }
+.mu-full[data-layout="side"] .mu-cover.ar { --size: min(var(--room) * var(--ar-wide), 48cqi); }
+.mu-full[data-layout="side"] .mu-cover.mu-cover-polaroid { --size: min(var(--room) - 4rem, 44cqi); }
+.mu-full[data-layout="side"] .mu-under { flex: 1 1 20rem; max-inline-size: 36rem; align-items: stretch; text-align: start; }
+.mu-full[data-layout="side"] .mu-under > :is(h1, p) { text-align: start; }
+.mu-full[data-layout="side"] .mu-deck { justify-content: flex-start; }
+.mu-full[data-layout="side"] .mu-under:has(> .mu-lyrics) { block-size: 100%; justify-content: flex-start; }
+.mu-full .mu-under > .mu-lyrics { flex: 1 1 0; min-block-size: 14rem; margin: 0; padding: 0; border: 0; background: transparent; }
+
+/* Big cover: the cover fills the view from edge to edge, under the top row too; the words and controls stand over its
+   foot on a shade. A cover in a shape of its own (round, a record) stands whole above them instead. */
+.mu-full[data-layout="big"] > .mu-top { grid-row: 1; z-index: 2; background: linear-gradient(color-mix(in srgb, var(--picture-bg) 80%, transparent), color-mix(in srgb, var(--picture-bg) 64%, transparent) 70%, transparent); }
+.mu-full[data-layout="big"] > .mu-main { grid-row: 1 / -1; justify-content: safe flex-end; gap: 0; padding: 4.5rem 0 0; }
+.mu-full[data-layout="big"] .mu-cover:is(.mu-cover-square, .mu-cover-drift, .mu-cover-tilt) { position: absolute; inset: 0; display: block; }
+.mu-full[data-layout="big"] .mu-cover:is(.mu-cover-square, .mu-cover-drift, .mu-cover-tilt) .mu-cover-in { inline-size: 100%; block-size: 100%; border-radius: 0; box-shadow: none; transform: none; scale: none; }
+.mu-full[data-layout="big"] .mu-cover:is(.mu-cover-square, .mu-cover-drift, .mu-cover-tilt) .mu-art { border-radius: 0; object-position: 50% 20%; }
+.mu-full[data-layout="big"] .mu-under { position: relative; inline-size: 100%; padding: 6rem var(--sp-4) var(--sp-4); background: linear-gradient(transparent, color-mix(in srgb, var(--picture-bg) 76%, transparent) 6rem, color-mix(in srgb, var(--picture-bg) 92%, transparent)); }
+.mu-full[data-layout="big"] .mu-under > * { inline-size: min(100%, 36rem); }
+.mu-full[data-layout="big"] .mu-under > .mu-chip { inline-size: auto; }
+
+/* Minimal: a small cover, very large words. */
+.mu-full[data-layout="minimal"] .mu-main { gap: var(--sp-6); }
+.mu-full[data-layout="minimal"] .mu-cover { --room: clamp(6rem, 26cqb, var(--lay-art)); }
+.mu-full[data-layout="minimal"] .mu-under { inline-size: min(100%, 60rem); gap: var(--sp-3); }
+.mu-full[data-layout="minimal"] .mu-under h1 { font-size: clamp(var(--text-4xl), 9vmin, var(--lay-title)); }
+.mu-full[data-layout="minimal"] .mu-under > .mu-controls { inline-size: min(100%, 36rem); margin-block-start: var(--sp-4); }

@@ -3,8 +3,8 @@
 /* The cover looks made of parts (look.ts, ART_PARTS): a platter that turns and, for some, the sleeve it stands out
    of. Sizes come from the look's data as --ar-* on the box; this file gives the places and the materials. Motion is
    transform only, on one layer; grooves and light are drawn once and never repainted. */
-.mu-cover.ar .mu-cover-in { block-size: auto; aspect-ratio: calc(1 + var(--ar-out) * var(--ar-size)); overflow: visible; border-radius: 0; box-shadow: none; background: none; }
-.mu-cover.ar-look-sleeve { --size: min(30rem, 86vw, 58vh); }
+.mu-cover.ar .mu-cover-in { block-size: auto; aspect-ratio: var(--ar-wide); overflow: visible; border-radius: 0; box-shadow: none; background: none; }
+.mu-cover.ar { --size: min(var(--room) * var(--ar-wide), 100cqi); }
 .ar { --ar-dir: 1; }
 .ar:dir(rtl) { --ar-dir: -1; }
 /* The platter's place: at the inline-end side, as far out as the look says; slid back by that much it is in the sleeve. */
@@ -20,7 +20,42 @@
 .ar-sleeve-face { position: absolute; inset-block: 0; inset-inline-start: 0; aspect-ratio: 1; overflow: hidden; border-radius: var(--r-sm); }
 .ar-sleeve-face::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
 
-/* design-ok-begin: a record, a disc and a card sleeve keep their own materials in every theme */
+/* Record player: the deck is the box, the record sits towards its start, the arm hangs from the far top corner. */
+.ar-look-deck .ar-slide { inset-inline: 4.8% auto; transform: none; }
+.ar-arm { position: absolute; inset-block-start: 14%; inset-inline-start: 87.9%; inline-size: 1.6%; block-size: 68%; border-radius: var(--r-full); transform-origin: 50% 0; transform: rotate(calc(var(--ar-arm, 0deg) * var(--ar-dir))); }
+.ar-arm::before { content: ''; position: absolute; inset-block-start: 0; inset-inline-start: 50%; inline-size: 600%; aspect-ratio: 1; border-radius: var(--r-full); translate: calc(-50% * var(--ar-dir)) -50%; }
+.ar-arm::after { content: ''; position: absolute; inset-block-end: -3%; inset-inline: -90%; block-size: 11%; border-radius: var(--r-xs); }
+/* Cassette: a shell with the cover as its label and a window in it on the two reels. Places are parts of the shell. */
+.ar-shell { position: absolute; inset: 0; padding: 4% 4% 13%; overflow: hidden; border-radius: var(--r-md); }
+.ar-shell > * { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: var(--r-sm); }
+.ar-window { position: absolute; inset-inline: 13%; inset-block: 29% 31%; overflow: hidden; border-radius: var(--r-full); direction: ltr; }
+.ar-reel { position: absolute; inset-block-start: 50%; inline-size: calc(var(--ar-full) * 2 / .74 * 100%); aspect-ratio: 1; translate: -50% -50%; }
+.ar-reel-left { left: 24.5%; }
+.ar-reel-right { left: 75.5%; }
+.ar-tape, .ar-hub { position: absolute; border-radius: var(--r-full); }
+.ar-tape { inset: 0; transform: scale(var(--ar-left)); }
+.ar-reel-right .ar-tape { transform: scale(var(--ar-right)); }
+.ar-hub { inset: 27%; }
+/* The foot of the shell, where the tape runs past the head. */
+.ar-look-cassette .mu-cover-in::after { content: ''; position: absolute; inset-inline: 22%; inset-block-end: 0; block-size: 10%; clip-path: polygon(6% 0, 94% 0, 100% 100%, 0 100%); }
+/* Stack: the cover in front, the next songs' covers behind it, each a little further and turned. */
+.ar-card { position: absolute; inset-block-end: 0; inset-inline-start: 0; block-size: calc(var(--ar-size) * var(--ar-wide) * 100%); aspect-ratio: 1; overflow: hidden; border-radius: var(--r-md); }
+.ar-card > * { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: 0; }
+.ar-card.ar-behind { transform: translate(calc(var(--ar-n) * 7.5% * var(--ar-dir)), calc(var(--ar-n) * -5%)) rotate(calc(var(--ar-n) * 4deg * var(--ar-dir))); }
+.ar-gone { opacity: 0; }
+
+/* design-ok-begin: a record, a disc, a card sleeve, a deck and a tape keep their own materials in every theme */
+.mu-cover.ar.ar-look-deck .mu-cover-in { border-radius: var(--r-md); background: linear-gradient(160deg, #3a342f, #1c1a19); box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 .8rem 2rem rgb(0 0 0 / .45); }
+.ar-arm { background: linear-gradient(to right, #8d9298, #eef0f2, #8d9298); box-shadow: .3rem .5rem .8rem rgb(0 0 0 / .4); }
+.ar-arm::before { background: radial-gradient(circle, #eef0f2 0 22%, #6b7077 24% 58%, #2c2e32 60%); }
+.ar-arm::after { background: #2c2e32; border: 1px solid #8d9298; }
+.ar-look-cassette .mu-cover-in::after { background: rgb(255 255 255 / .09); }
+.ar-shell { background: #2a2c31; box-shadow: inset 0 0 0 2px rgb(255 255 255 / .12), 0 .8rem 2rem rgb(0 0 0 / .45); }
+.ar-window { background: #17181b; box-shadow: 0 0 0 .3rem rgb(0 0 0 / .65), inset 0 2px 6px rgb(0 0 0 / .7); }
+.ar-tape { background: repeating-radial-gradient(circle, #3b2a20 0 1.5px, #2b1e17 1.5px 3px); }
+.ar-hub { background: radial-gradient(circle, #17181b 0 34%, transparent 35%), conic-gradient(#e9e9ec 0 12%, #55585e 0 33%, #e9e9ec 0 45%, #55585e 0 66%, #e9e9ec 0 78%, #55585e 0); box-shadow: 0 0 0 3px #e9e9ec; }
+.ar-card { box-shadow: 0 .6rem 1.6rem rgb(0 0 0 / .45); }
+.ar-card.ar-behind::after { content: ''; position: absolute; inset: 0; background: rgb(0 0 0 / calc(var(--ar-n) * .22)); }
 .ar-slide { box-shadow: 0 .6rem 1.6rem rgb(0 0 0 / .5); }
 /* Record: black vinyl, fine grooves, two faint bands that turn with it, the cover as its label, a spindle hole. */
 .ar-vinyl { background:
@@ -50,8 +85,8 @@
 /* The reflection, for every cover shape, stays in the art's own box: the box is longer by the mirror's length
    (--mirror of the art's height, --tall), the mirror fades to nothing within that, and the box's foot cuts off
    whatever is left, so nothing of it is under the words below. The sides and the top stay open for the shadows. */
-.mu-cover.mu-reflect { --mirror: .2; --tall: var(--size); padding-block-end: calc(var(--tall) * var(--mirror) + var(--sp-1)); clip-path: inset(-4rem -4rem 0 -4rem); }
-.mu-cover.ar.mu-reflect { --tall: calc(var(--size) / (1 + var(--ar-out) * var(--ar-size))); }
+.mu-cover.mu-reflect { --mirror: .1; --tall: var(--size); padding-block-end: calc(var(--tall) * var(--mirror) + var(--sp-1)); clip-path: inset(-4rem -4rem 0 -4rem); }
+.mu-cover.ar.mu-reflect { --tall: calc(var(--size) / var(--ar-wide)); }
 .mu-over-corner .mu-cover.mu-reflect { --size: 7rem; }
 .mu-cover.mu-reflect .mu-cover-in { -webkit-box-reflect: below var(--sp-1) linear-gradient(transparent calc((1 - var(--mirror)) * 100%), color-mix(in srgb, var(--picture-bg) 30%, transparent)); }
 /* A snapshot is one card, caption and all: the card is what mirrors, and the room for it is outside the card. */
@@ -60,8 +95,7 @@
 .mu-cover.mu-cover-polaroid.mu-reflect .mu-cover-in { -webkit-box-reflect: unset; }
 /* A short screen has less room for it. */
 @media (max-height: 700px) {
-  .mu-cover.mu-reflect { --mirror: .12; }
-  .mu-full .mu-cover.ar-look-sleeve { --size: min(30rem, 86vw, 48vh); }
+  .mu-cover.mu-reflect { --mirror: .06; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -73,5 +107,13 @@
   .ar:not(.ar-out):has(> .mu-cover-in > .ar-sleeve-face) .ar-slide { transform: translateX(calc(var(--ar-out) * -50% * var(--ar-dir))); }
   .ar-platter { animation: ar-spin var(--ar-turn) linear infinite paused; }
   .ar.mu-turning .ar-platter { animation-play-state: running; will-change: transform; }
+  .ar-hub { animation: ar-spin var(--ar-turn) linear infinite paused; }
+  .ar.mu-turning .ar-hub { animation-play-state: running; will-change: transform; }
+  .ar-arm, .ar-tape { transition: transform var(--dur-4) var(--ease-standard); }
+  .ar-card { transition: transform var(--dur-4) var(--ease-standard); }
+  .ar-gone { animation: ar-leave var(--dur-4) var(--ease-standard) both; }
+  /* Under karaoke the cover is out of sight: nothing turns. */
+  .mu-full:has(> .kar) .ar :is(.ar-platter, .ar-hub) { animation-play-state: paused; }
 }
+@keyframes ar-leave { from { opacity: 1; } to { opacity: 0; transform: translate(calc(-30% * var(--ar-dir)), 4%) rotate(calc(-10deg * var(--ar-dir))); } }
 @keyframes ar-spin { to { transform: rotate(1turn); } }

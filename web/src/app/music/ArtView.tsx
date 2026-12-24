@@ -46,12 +46,16 @@ export function useArtColour(url: string) {
   return colour
 }
 
-export function ArtView({ src, look, playing, title, graph, canvas, songKey }: {
+export function ArtView({ src, look, playing, title, graph, canvas, songKey, progress = 0, next }: {
   src: string; look: Look; playing: boolean; title: string; graph: Graph | null
   /** Which song this is: a change of it slides the record in and out, also between songs with one cover. */
   songKey?: string
   /** A canvas in the cover's place. */
   canvas?: ReactNode
+  /** How far the song is, 0 to 1, in whole seconds: an arm and a tape's reels follow it. */
+  progress?: number
+  /** The covers of the songs to come, the soonest first. */
+  next?: string[]
 }) {
   const box = useRef<HTMLDivElement>(null)
   const still = useMedia('(prefers-reduced-motion: reduce)')
@@ -94,22 +98,49 @@ export function ArtView({ src, look, playing, title, graph, canvas, songKey }: {
     const timer = window.setTimeout(() => setSeated({ song, src }), 420)
     return () => window.clearTimeout(timer)
   }, [song, src, seated, slides])
+  // In a stack the cover in front leaves when another song comes.
+  const [gone, setGone] = useState('')
+  const front = useRef({ song, src })
+  const leaves = !!parts?.behind && !still
+  useEffect(() => {
+    const was = front.current
+    front.current = { song, src }
+    if (was.song !== song) setGone(leaves ? was.src : '')
+  }, [song, src, leaves])
   if (parts) {
     const shown = slides ? seated.src : src
     const out = !slides || (started && seated.song === song)
-    const sizes = { '--ar-out': parts.out, '--ar-size': parts.size, '--ar-label': parts.label, '--ar-hole': parts.hole, '--ar-turn': parts.turn + 's' } as CSSProperties
-    const onPlatter = parts.sleeve ? <Cover className="mu-art" src={shown || undefined} /> : canvas ?? <Cover className="mu-art" src={src || undefined} />
+    const at = Math.max(0, Math.min(1, progress))
+    const sizes = { '--ar-out': parts.out, '--ar-size': parts.size, '--ar-label': parts.label, '--ar-hole': parts.hole, '--ar-turn': parts.turn + 's', '--ar-wide': parts.wide ?? 1 + parts.out * parts.size,
+      // The arm lies on the record while it plays, further in as the song goes, and goes back to its rest on pause.
+      ...(parts.arm && { '--ar-arm': (playing ? parts.arm[1] + (parts.arm[2] - parts.arm[1]) * at : parts.arm[0]) + 'deg' }),
+      ...(parts.reels && { '--ar-full': parts.reels.full, '--ar-left': 1 - (1 - parts.reels.empty / parts.reels.full) * at, '--ar-right': parts.reels.empty / parts.reels.full + (1 - parts.reels.empty / parts.reels.full) * at }),
+    } as CSSProperties
+    const onPlatter = parts.sleeve ? <Cover className="mu-art" src={shown || undefined} /> : canvas ?? <Cover key={src} className="mu-art" src={src || undefined} />
+    const picture = (url: string) => <Cover key={url} className="mu-art" src={url || undefined} />
     return (
       <div ref={box} style={sizes} className={'mu-cover ar ar-look-' + look.art + (out ? ' ar-out' : '') + (look.reflection ? ' mu-reflect' : '') + (playing ? ' mu-turning' : '') + (pulse ? ' mu-pulse' : '')}>
         <div className="mu-cover-in">
-          <div className="ar-slide" aria-hidden={parts.sleeve || undefined}>
+          {parts.platter && <div className="ar-slide" aria-hidden={parts.sleeve || undefined}>
             <div className={'ar-platter ar-' + parts.platter}>
               <div className="ar-label">{onPlatter}</div>
               <span className="ar-hole" aria-hidden="true" />
             </div>
             <span className="ar-sheen" aria-hidden="true" />
-          </div>
-          {parts.sleeve && <div className="ar-sleeve-face">{canvas ?? <Cover className="mu-art" src={shown || undefined} />}</div>}
+          </div>}
+          {parts.sleeve && <div className="ar-sleeve-face">{canvas ?? picture(shown)}</div>}
+          {parts.arm && <span className="ar-arm" aria-hidden="true" />}
+          {parts.reels && <>
+            <div className="ar-shell">{canvas ?? picture(src)}</div>
+            <div className="ar-window" aria-hidden="true">
+              {['left', 'right'].map((side) => <span key={side} className={'ar-reel ar-reel-' + side}><span className="ar-tape" /><span className="ar-hub" /></span>)}
+            </div>
+          </>}
+          {!!parts.behind && <>
+            {(next ?? []).slice(0, parts.behind).map((url, i) => <div key={i} className="ar-card ar-behind" style={{ '--ar-n': i + 1 } as CSSProperties} aria-hidden="true">{picture(url)}</div>).reverse()}
+            <div className="ar-card">{canvas ?? picture(src)}</div>
+            {!!gone && <div key={'gone' + song} className="ar-card ar-gone" aria-hidden="true" onAnimationEnd={() => setGone('')}>{picture(gone)}</div>}
+          </>}
         </div>
       </div>
     )
@@ -118,7 +149,7 @@ export function ArtView({ src, look, playing, title, graph, canvas, songKey }: {
     <div ref={box} className={'mu-cover mu-cover-' + look.art + (look.reflection ? ' mu-reflect' : '') + (playing ? ' mu-turning' : '') + (pulse ? ' mu-pulse' : '')}
       onPointerMove={tilt} onPointerLeave={rest}>
       <div className="mu-cover-in">
-        {canvas ?? <Cover className="mu-art" src={src || undefined} />}
+        {canvas ?? <Cover key={src} className="mu-art" src={src || undefined} />}
       </div>
       {look.art === 'polaroid' && <bdi className="mu-caption" aria-hidden="true">{title}</bdi>}
     </div>

@@ -943,6 +943,13 @@ h3.section-title { font-size: var(--text-lg); margin-top: var(--sp-6); }
 }
 @media (forced-colors: active) {
   .switch.on, .seg button.active, .picker-tile.active, .chip.active { outline: 2px solid CanvasText; }
+  /* A forced palette takes every background away, so what is chosen, where you are and how far along something is are
+     drawn again in the palette's own colours. A ring for what has the focus stays the focus's. */
+  :is([aria-current]:not([aria-current="false"]), [aria-checked="true"], [aria-selected="true"], [aria-pressed="true"]):not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
+  :is(.progress, .book-progress, .sdui-detail-progress, .sdui-row-progress) { background: Canvas; outline: 1px solid CanvasText; }
+  :is(.progress, .sdui-detail-progress, .sdui-row-progress) > i, .book-progress > span, .book-prog { background: Highlight; }
+  .hero .dots button::before { background: CanvasText; outline: 1px solid Canvas; }
+  .hero .dots button.active::before { background: Highlight; }
 }
 main.content:focus { outline: none; }
 

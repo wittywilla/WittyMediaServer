@@ -139,3 +139,4 @@
 .ap-live-mark { background: #c4121a; color: #fff; font-weight: 700; padding: 0.2rem 0.6rem; border-radius: var(--r-sm); text-transform: uppercase; font-size: 0.8rem; } /* design-ok: the live mark is red on a picture in every theme */
 .ap-live-mark.ap-behind { background: var(--scrim); color: var(--on-image); }
 .ap-step-box { position: absolute; inset-block-start: 5rem; inset-inline-end: 1rem; display: flex; gap: 0.5rem; z-index: 2; }
+@media (forced-colors: active) { .ap-seek { appearance: auto; } }

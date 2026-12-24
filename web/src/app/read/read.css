@@ -96,3 +96,4 @@ span.rd-cover { place-items: center; color: var(--fg-3); font-size: var(--text-x
 /* The player in the corner stays reachable over a reader. */
 html:has(.rd-page) .ap-docked { z-index: calc(var(--z-fullscreen) + 1); }
 .rd-marks { display: grid; gap: var(--sp-2); overflow: auto; min-block-size: 0; }
+@media (forced-colors: active) { .rd-chapters .rd-entry { border: 0; } .rd-part { background: Highlight; } }

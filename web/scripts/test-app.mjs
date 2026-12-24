@@ -1221,23 +1221,14 @@ test('lyrics from online and karaoke are set up, and nothing is asked for until 
   await a.press('Forget them')
   await a.told('Lyrics from online forgotten')
   await a.choose('Make karaoke versions automatically', 'never')
-  ok(await off('Separate the whole library ahead of time'), 'nothing is separated ahead of time when karaoke is never made')
   await a.press('Discard')
   same(await a.field('Make karaoke versions automatically', 'value'), 'admin', 'the choice after Discard')
 })
 
-test('installing the separator says first what is downloaded and from where, and starts nothing by itself', async () => {
+test('the ways karaoke removes the voice are listed, with nothing to install', async () => {
   await a.go('/settings/lyrics')
-  await a.see('Demucs for karaoke')
-  await a.press('Look again')
-  // A machine that can't run it is told so in place of the button.
-  if (await a.has('Not available here')) return
-  await a.press('Install Demucs…')
-  await a.see('Your server will download about')
-  await a.see('Nothing about you or your music is sent.')
-  await a.press('Cancel')
-  await a.gone('Your server will download about')
-  ok(await a.offers('Install Demucs…'), 'nothing was installed')
+  await a.see('Ways to remove the voice')
+  await a.see('Coming later')
 })
 
 // Half a minute of nothing, as a player hears it: made here, so no test ever makes a sound.

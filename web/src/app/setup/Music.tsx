@@ -3,25 +3,37 @@
 import type { ReactNode } from 'react'
 import { t } from '../../i18n'
 import { toast } from '../../ui/Toast'
-import { changeSettings, getSettings } from '../api/client.generated'
+import { changeSettings, getKaraokeStatus, getSettings } from '../api/client.generated'
 import { useReload } from '../forms'
+import { waysOf } from '../music/ways'
 import { useSession } from '../session'
-import { Demucs } from '../settings/Lyrics'
+import { VoiceWays } from '../settings/Lyrics'
 import { Tick } from '../ui/parts'
 import { why } from '../words'
 
-/** Setup's step about music: lyrics from online, and the same one-press separator as in Settings. */
+/** Setup's step about music: lyrics from online, and the ways karaoke removes the voice. */
 export function MusicStep({ head, actions }: { head: ReactNode; actions: ReactNode }) {
   return (
     <section className="su-narrow">
       {head}
       <LyricsQuestion />
-      <h2 className="su-gap">{t('Karaoke voices')}</h2>
-      <p className="muted">{t('Karaoke works already. This takes the singer out more cleanly.')}</p>
-      {/* It goes on in the background, so setup doesn't wait for it. */}
-      <div className="set-card su-separator"><Demucs /></div>
+      <KaraokeVoices />
       {actions}
     </section>
+  )
+}
+
+// What the server says it can do with a song's singer; nothing is shown until it has said.
+function KaraokeVoices() {
+  const { http } = useSession()
+  const { value, failed } = useReload(() => getKaraokeStatus(http))
+  const ways = waysOf(value)
+  if (!ways.length && !failed) return null
+  return (
+    <>
+      <h2 className="su-gap">{t('Karaoke voices')}</h2>
+      {ways.length ? <div className="set-card su-ways"><VoiceWays ways={ways} /></div> : <p className="muted">{why(failed)}</p>}
+    </>
   )
 }
 

@@ -23,5 +23,7 @@
   "Now: {name}": "अभी: {name}",
   "Advanced voice settings": "उन्नत आवाज़ सेटिंग्स",
   "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "गायक की आवाज़ हटी हुई है, इसलिए ये सिर्फ़ उसके नीचे के संगीत को बदलती हैं। इन्हें सुनने के लिए आवाज़ वापस लाएँ।",
-  "Hear the voice": "आवाज़ सुनें"
+  "Hear the voice": "आवाज़ सुनें",
+  "Ways to remove the voice": "आवाज़ हटाने के तरीके",
+  "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "जब कोई किसी गाने पर कराओके खोलता है, तो सर्वर ऐसा संस्करण बनाता है जिसमें गायक की आवाज़ धीमी होती है। आपके संगीत के पास कुछ नहीं लिखा जाता।"
 }

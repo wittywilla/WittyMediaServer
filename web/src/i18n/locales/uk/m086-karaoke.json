@@ -23,5 +23,7 @@
   "Now: {name}": "Зараз: {name}",
   "Advanced voice settings": "Додаткові налаштування голосу",
   "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "Голос виконавця прибрано, тож ці налаштування змінюють лише музику під ним. Поверніть голос, щоб їх почути.",
-  "Hear the voice": "Увімкнути голос"
+  "Hear the voice": "Увімкнути голос",
+  "Ways to remove the voice": "Способи прибрати вокал",
+  "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "Коли хтось відкриває караоке для пісні, сервер робить версію з приглушеним вокалом. Поруч із вашою музикою нічого не записується."
 }

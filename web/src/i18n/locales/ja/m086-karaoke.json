@@ -23,5 +23,7 @@
   "Now: {name}": "現在: {name}",
   "Advanced voice settings": "声の詳細設定",
   "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "歌い手の声はオフなので、ここでの変更は伴奏にだけかかります。聞くには声を戻してください。",
-  "Hear the voice": "声を戻す"
+  "Hear the voice": "声を戻す",
+  "Ways to remove the voice": "ボーカルを除く方法",
+  "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "誰かが曲のカラオケを開くと、サーバーが歌声を小さくしたバージョンを作ります。音楽ファイルの横には何も書き込まれません。"
 }

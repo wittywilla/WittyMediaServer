@@ -23,5 +23,7 @@
   "Now: {name}": "ตอนนี้: {name}",
   "Advanced voice settings": "การตั้งค่าเสียงร้องขั้นสูง",
   "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "เสียงของนักร้องถูกปิดอยู่ ค่าเหล่านี้จึงเปลี่ยนแค่ดนตรีด้านล่าง เปิดเสียงร้องกลับมาเพื่อฟัง",
-  "Hear the voice": "ฟังเสียงร้อง"
+  "Hear the voice": "ฟังเสียงร้อง",
+  "Ways to remove the voice": "วิธีตัดเสียงร้อง",
+  "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "เมื่อมีคนเปิดคาราโอเกะของเพลง เซิร์ฟเวอร์จะสร้างเวอร์ชันที่เบาเสียงนักร้องลง และจะไม่เขียนสิ่งใดไว้ข้างไฟล์เพลงของคุณ"
 }

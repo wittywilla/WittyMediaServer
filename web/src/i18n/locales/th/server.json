@@ -1006,5 +1006,9 @@
   "the copy didn't match, so nothing was changed: {reason}": "สำเนาไม่ตรงกัน จึงไม่มีการเปลี่ยนแปลงใด ๆ: {reason}",
   "the choice couldn't be saved: {reason}": "บันทึกตัวเลือกไม่ได้: {reason}",
   "the new place couldn't be saved in {file}: {reason}": "บันทึกตำแหน่งใหม่ใน {file} ไม่ได้: {reason}",
-  "Can't reach your server. Check that WittyMediaServer is running and that this device can reach it: on the same network, or through Remote access.": "เชื่อมต่อกับเซิร์ฟเวอร์ของคุณไม่ได้ โปรดตรวจสอบว่า WittyMediaServer ทำงานอยู่ และอุปกรณ์เครื่องนี้เข้าถึงได้ ไม่ว่าจะอยู่ในเครือข่ายเดียวกันหรือผ่านการเข้าถึงจากระยะไกล"
+  "Can't reach your server. Check that WittyMediaServer is running and that this device can reach it: on the same network, or through Remote access.": "เชื่อมต่อกับเซิร์ฟเวอร์ของคุณไม่ได้ โปรดตรวจสอบว่า WittyMediaServer ทำงานอยู่ และอุปกรณ์เครื่องนี้เข้าถึงได้ ไม่ว่าจะอยู่ในเครือข่ายเดียวกันหรือผ่านการเข้าถึงจากระยะไกล",
+  "Quick": "แบบเร็ว",
+  "Quick, stronger": "แบบเร็ว แรงขึ้น",
+  "Your own parts": "แทร็กแยกของคุณเอง",
+  "AI voice removal": "การลบเสียงร้องด้วย AI"
 }

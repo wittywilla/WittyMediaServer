@@ -23,5 +23,7 @@
   "Now: {name}": "Most: {name}",
   "Advanced voice settings": "Speciális énekbeállítások",
   "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "Az énekes hangja ki van véve, így ezek csak az alatta szóló zenét változtatják. Hozd vissza a hangot, hogy halld őket.",
-  "Hear the voice": "Ének visszakapcsolása"
+  "Hear the voice": "Ének visszakapcsolása",
+  "Ways to remove the voice": "Az ének eltávolításának módjai",
+  "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "Ha valaki megnyitja egy dal karaokéját, a szerver lehalkított énekű változatot készít. A zenéd mellé semmi sem íródik."
 }

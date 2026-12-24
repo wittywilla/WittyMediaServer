@@ -23,5 +23,7 @@
   "Now: {name}": "Hiện tại: {name}",
   "Advanced voice settings": "Cài đặt giọng hát nâng cao",
   "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "Giọng ca sĩ đang tắt, nên các mục này chỉ đổi phần nhạc bên dưới. Bật lại giọng để nghe.",
-  "Hear the voice": "Nghe giọng hát"
+  "Hear the voice": "Nghe giọng hát",
+  "Ways to remove the voice": "Các cách xóa giọng hát",
+  "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "Khi ai đó mở karaoke cho một bài hát, máy chủ sẽ tạo một bản có giọng ca sĩ được giảm nhỏ. Không có gì được ghi cạnh nhạc của bạn."
 }

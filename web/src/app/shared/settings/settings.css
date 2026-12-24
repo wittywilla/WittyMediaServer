@@ -171,15 +171,11 @@ html:has(.set-main) { scroll-padding-top: var(--set-toc-room); }
    content at the same place, instead of 5px apart as the centred column moved with the bar (#763). */
 html:has(.set-shell) { scrollbar-gutter: stable; }
 
-/* Demucs for karaoke: the install's confirmation and progress (MusicOnline). */
-.sep-confirm { display: grid; gap: 8px; max-width: 640px; }
-.sep-confirm p, .sep-confirm ul { margin: 0; }
-.sep-confirm ul { padding-left: 1.2em; display: grid; gap: 4px; color: var(--fg-2); }
-.sep-buttons, .sep-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.sep-progress progress { flex: 1; min-width: 160px; height: 10px; accent-color: var(--accent); }
-.sep-card { display: flex; align-items: flex-start; gap: 8px; font-weight: 600; }
-.sep-card input { margin-top: 3px; }
-.sep-card small { display: block; font-weight: 400; color: var(--fg-2); }
+/* The ways karaoke removes the voice (settings/Lyrics, VoiceWays); one that can't be used is greyed. */
+.voice-ways { display: grid; gap: var(--sp-2); margin: 0; padding: var(--sp-3) 0; list-style: none; }
+.voice-ways li { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-lg); }
+.voice-ways .voice-way-off { color: var(--fg-2); border-style: dashed; }
+.voice-ways small { display: block; }
 
 /* A key's field and its buttons (components/SavedKey, in setup and Settings, #534). */
 .set-key { display: flex; gap: 8px; flex-wrap: wrap; }

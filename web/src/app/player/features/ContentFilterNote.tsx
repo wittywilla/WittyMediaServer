@@ -54,7 +54,11 @@ export function ContentFilterNote({ http, filters, now, duration, live, docked, 
     }
     const step = contentStep(filters, prefs.contentFilters, { now, duration, maySteer })
     const element = video.current
-    if (!step.mute) letGo()
+    if (!step.mute) {
+      // "Part muted" goes soon after the sound is back.
+      if (held.current) setDone((d) => (d?.words === 'muted' ? { words: 'muted', at: Math.min(d.at, Date.now() - NOTE_MS + 2000) } : d))
+      letGo()
+    }
     else if (element && !held.current) {
       held.current = { element, before: element.muted, kept: mutedKept() }
       element.muted = true
@@ -72,7 +76,7 @@ export function ContentFilterNote({ http, filters, now, duration, live, docked, 
 
   useEffect(() => {
     if (!done) return
-    const id = setTimeout(() => setDone(null), NOTE_MS)
+    const id = setTimeout(() => setDone(null), Math.max(0, done.at + NOTE_MS - Date.now()))
     return () => clearTimeout(id)
   }, [done])
 

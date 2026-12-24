@@ -268,12 +268,12 @@ html.tv-mode .mu-bar :is(.mu-title, .mu-sub) { font-size: var(--tvm-label); }
 html.tv-mode .mu-bar .mu-bar-what > :first-child { inline-size: calc(var(--tvu) * 68); block-size: calc(var(--tvu) * 68); }
 html.tv-mode .mu-bar .btn, html.tv-mode .mu-bar button:not(.mu-bar-what) { inline-size: calc(var(--tvu) * 60); block-size: calc(var(--tvu) * 60); min-inline-size: 0; min-block-size: 0; }
 html.tv-mode .mu-bar button:not(.mu-bar-what) svg { inline-size: calc(var(--tvu) * 30); block-size: calc(var(--tvu) * 30); }
-html.tv-mode:has(.mu-bar) .dock.sdui-dock { padding-inline-start: calc(max(var(--tvm-gutter), var(--mu-side)) + var(--mu-tv) + var(--tvu) * 24); }
+html.tv-mode:has(.mu-bar) .app:not([data-r-dock]) .dock.sdui-dock { padding-inline-start: calc(max(var(--tvm-gutter), var(--mu-side)) + var(--mu-tv) + var(--tvu) * 24); }
 /* Beside a side menu, which stands at the start of the lines. */
 html.tv-mode .app-framed { --mu-side: var(--frame-left, 0px); }
 html.tv-mode[dir=rtl] .app-framed { --mu-side: var(--frame-right, 0px); }
 /* A look without that row: the page goes out under the bar. */
-html.tv-mode:has(.mu-bar):not(:has(.sdui-dock)) .app-framed::after { content: ""; position: fixed; inset-inline: 0; inset-block-end: 0; z-index: calc(var(--z-dock) - 1); pointer-events: none; block-size: calc(var(--tvm-foot, 0px) + var(--tvu) * 170); background: linear-gradient(0deg, var(--bg) 62%, transparent); }
+html.tv-mode:has(.mu-bar):not(:has(.app:not([data-r-dock]) .sdui-dock)) .app-framed::after { content: ""; position: fixed; inset-inline: 0; inset-block-end: 0; z-index: calc(var(--z-dock) - 1); pointer-events: none; block-size: calc(var(--tvm-foot, 0px) + var(--tvu) * 170); background: linear-gradient(0deg, var(--bg) 62%, transparent); }
 /* A page with buttons of its own in that row has them above the bar. */
-html.tv-mode:has(.mu-bar):has(.dock-btn) { --dock-space: calc(var(--tvu) * 104); }
-html.tv-mode:has(.mu-bar) .dock.sdui-dock:has(.dock-btn) { padding-inline-start: var(--tvm-gutter); }
+html.tv-mode:has(.mu-bar):has(.app:not([data-r-dock]) .dock-btn) { --dock-space: calc(var(--tvu) * 104); }
+html.tv-mode:has(.mu-bar) .app:not([data-r-dock]) .dock.sdui-dock:has(.dock-btn) { padding-inline-start: var(--tvm-gutter); }

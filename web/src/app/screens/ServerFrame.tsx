@@ -82,8 +82,8 @@ function MenuFrame({ children }: { children: ReactNode }) {
   }
   const hrefOf = (s: Stop) => hrefFor(s.action as Action | undefined)
   return (
-    <div className="app app-framed" data-experience={experience || undefined} data-nav-style={menu?.shell?.nav || undefined}
-      style={{ '--frame-top': top + 'px', '--frame-right': right + 'px', '--frame-bottom': bottom + 'px', '--frame-left': left + 'px' } as CSSProperties}>
+    <div className="app app-framed" data-experience={experience || undefined} data-nav-style={menu?.shell?.nav || undefined} data-r-dock={frame.dockAt.at === 'bottom' ? undefined : frame.dockAt.at}
+      style={{ '--frame-top': top + 'px', '--frame-right': right + 'px', '--frame-bottom': bottom + 'px', '--frame-left': left + 'px', '--dock-side': frame.dockAt.side + 'px' } as CSSProperties}>
       <a className="skip-link" data-nav-skip={tv ? '' : undefined} href="#main">{t('Skip to content')}</a>
       {frame.scene && <FrameView scene={frame.scene} rightToLeft={frame.rightToLeft} onPick={(i) => run(frame.pick(i) as Action | null)} hrefOf={hrefOf} />}
       {/* For a pointer: a remote has its own Back, and the arrows pass over this one. */}

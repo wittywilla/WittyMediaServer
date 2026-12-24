@@ -11,10 +11,11 @@ import { Segmented } from '../../ui/Choice'
 import { DENSITIES, setDensity, useDensity, type Density } from '../../ui/density'
 import { Select, Switch } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
-import { changeMyInterface, getMyInterface, getPlayerSettings, setPlayerSettings, type InterfaceChange } from '../api/client.generated'
+import { changeMyInterface, getMyInterface, type InterfaceChange } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { useSession } from '../session'
+import { changeLook, readLook } from './accountLook'
 import { LoadFailed, Row, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
 
@@ -62,24 +63,17 @@ export function PlayerSection() {
   )
 }
 
-type Kept = { player?: PlayerLook; music?: Record<string, unknown> }
-
 // How videos look while they play. Kept with the account (PUT replaces the whole, so what is kept is read first).
 function PlayerChoices() {
   const { http } = useSession()
-  const { value, failed, reload, set } = useReload(async () => (await (await getPlayerSettings(http)).json()) as Kept)
+  const { value, failed, reload, set } = useReload(() => readLook(http))
   useChanges(['me'], reload)
   if (failed && !value) return <LoadFailed what={t('Your player choices')} why={why(failed)} retry={reload} />
   if (!value) return <Spinner />
   const p = value.player ?? {}
   const change = async (patch: PlayerLook) => {
     set({ ...value, player: { ...p, ...patch } })
-    try {
-      const now = (await (await getPlayerSettings(http)).json()) as Kept
-      const next = { ...now, player: { ...now.player, ...patch } }
-      await setPlayerSettings(http, next as Parameters<typeof setPlayerSettings>[1])
-      set(next)
-    } catch (e) { toast(why(e), { tone: 'danger' }); reload() }
+    try { set(await changeLook(http, patch)) } catch (e) { toast(why(e), { tone: 'danger' }); reload() }
   }
   const pick = <T extends string | number>(label: string, v: T, options: [T, string][], on: (v: T) => void, desc?: string) => (
     <Row label={label} desc={desc}>

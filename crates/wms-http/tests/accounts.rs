@@ -143,15 +143,12 @@ async fn choices_about_playing_are_each_accounts_own_and_change_one_at_a_time() 
     let child = sign_in_with(&server, "kid", "1234").await;
     let first = child.get_my_preferences().await.unwrap();
     assert!(!first.auto_skip.intros && first.auto_skip.as_file_says && first.canvases && first.legal_notes);
-    assert_eq!(first.content.violence, ContentAct::Play);
+    assert_eq!((first.content_filters.violence.action, first.content_filters.violence.from), (ContentAct::Off, 1));
     let change = |text: &str| -> PreferencesChange { serde_json::from_str(text).unwrap() };
-    child.change_my_preferences(&change(r#"{"content":{"violence":"skip"},"canvases":false}"#)).await.unwrap();
+    child.change_my_preferences(&change(r#"{"autoSkip":{"intros":true},"canvases":false}"#)).await.unwrap();
     // Another device changes something else: both stay.
-    let now = child
-        .change_my_preferences(&change(r#"{"content":{"atLeast":"strong"},"gameTitles":"both","updateLater":"9.9.9"}"#))
-        .await
-        .unwrap();
-    assert_eq!((now.content.violence, now.content.at_least), (ContentAct::Skip, ContentStrength::Strong));
+    let now = child.change_my_preferences(&change(r#"{"gameTitles":"both","updateLater":"9.9.9"}"#)).await.unwrap();
+    assert!(now.auto_skip.intros);
     assert!(!now.canvases && now.game_titles == GameTitleChoice::Both && now.update_later == "9.9.9");
     assert_eq!(child.get_my_preferences().await.unwrap(), now);
     assert_eq!(owner.get_my_preferences().await.unwrap(), first, "nobody else's changed");
@@ -159,6 +156,44 @@ async fn choices_about_playing_are_each_accounts_own_and_change_one_at_a_time() 
     let doc = UiDocument { document: serde_json::from_str(r#"{"preferences":{"canvases":true},"x":1}"#).unwrap() };
     child.set_my_ui(&doc).await.unwrap();
     assert_eq!(child.get_my_preferences().await.unwrap(), now);
+}
+
+#[tokio::test]
+async fn content_filters_of_kids_and_guests_are_chosen_only_by_who_looks_after_them() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let adult = owner.create_account(&new("adult", Some(PASSWORD), Role::Adult)).await.unwrap();
+    let kid = owner.create_account(&new("kid", Some("1234"), Role::Kids)).await.unwrap();
+    let guest = owner.create_account(&new("guest", Some("abcd"), Role::Guest)).await.unwrap();
+    let child = sign_in_with(&server, "kid", "1234").await;
+    let visitor = sign_in_with(&server, "guest", "abcd").await;
+    let grown = sign_in_with(&server, "adult", PASSWORD).await;
+    let mine = |text: &str| -> PreferencesChange { serde_json::from_str(text).unwrap() };
+    let theirs = |text: &str| -> ContentFiltersChange { serde_json::from_str(text).unwrap() };
+
+    let skip = theirs(r#"{"violence":{"action":"skip","from":2}}"#);
+    let set = grown.set_content_filters(&kid.id, &skip).await.unwrap();
+    assert_eq!((set.violence.action, set.violence.from), (ContentAct::Skip, 2));
+    assert_eq!(child.get_my_preferences().await.unwrap().content_filters, set);
+    // Not the child's to undo, by any change that names them, even one that changes nothing.
+    for off in [r#"{"contentFilters":{"violence":{"action":"off"}}}"#, r#"{"contentFilters":{},"canvases":false}"#] {
+        assert_eq!(code(child.change_my_preferences(&mine(off)).await), "not_allowed");
+        assert_eq!(code(visitor.change_my_preferences(&mine(off)).await), "not_allowed");
+    }
+    assert_eq!(child.get_my_preferences().await.unwrap().content_filters, set);
+    assert!(child.get_my_preferences().await.unwrap().canvases, "a refused change keeps nothing of itself");
+    for account in [&kid.id, &guest.id, &adult.id] {
+        assert!(child.set_content_filters(account, &skip).await.is_err());
+        assert!(child.get_content_filters(account).await.is_err());
+        assert!(visitor.set_content_filters(account, &skip).await.is_err());
+    }
+    // An adult looks after kids, not guests or other adults; nobody chooses for an adult.
+    assert!(grown.set_content_filters(&guest.id, &skip).await.is_err());
+    assert!(owner.set_content_filters(&adult.id, &skip).await.is_err());
+    owner.set_content_filters(&guest.id, &skip).await.unwrap();
+    // An adult chooses their own.
+    let own = grown.change_my_preferences(&mine(r#"{"contentFilters":{"sex":{"action":"mute"}}}"#)).await.unwrap();
+    assert_eq!((own.content_filters.sex.action, own.content_filters.sex.from), (ContentAct::Mute, 1));
 }
 
 #[tokio::test]

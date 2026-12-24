@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { t } from '../../../i18n'
-import type { AutoSkip, ContentChoices } from '../../api/client.generated'
+import type { AutoSkip, ContentFilters } from '../../api/client.generated'
 import type { SearchEntry } from '../form'
 
 export const SKIPS: { key: keyof AutoSkip; id: string; title: () => string; desc: () => string }[] = [
@@ -14,7 +14,7 @@ export const SKIPS: { key: keyof AutoSkip; id: string; title: () => string; desc
   { key: 'asFileSays', id: 'playback-skip-file', title: () => t('Do as the video’s file says'), desc: () => t('A video can say to skip a part by itself. Off, you are offered a button instead.') },
 ]
 
-export const CATEGORIES: { key: Exclude<keyof ContentChoices, 'atLeast'>; id: string; title: () => string }[] = [
+export const CATEGORIES: { key: keyof ContentFilters; id: string; title: () => string }[] = [
   { key: 'violence', id: 'playback-content-violence', title: () => t('Violence') },
   { key: 'language', id: 'playback-content-language', title: () => t('Strong language') },
   { key: 'nudity', id: 'playback-content-nudity', title: () => t('Nudity') },
@@ -29,6 +29,5 @@ export const CATEGORIES: { key: Exclude<keyof ContentChoices, 'atLeast'>; id: st
 export const skipEntries: SearchEntry[] = [
   ...SKIPS.map((s) => ({ page: 'autoskip', id: s.id, title: s.title, desc: s.desc })),
   ...CATEGORIES.map((c) => ({ page: 'autoskip', id: c.id, title: c.title })),
-  { page: 'autoskip', id: 'playback-content-strength', title: () => t('Only when it is at least') },
   { page: 'playback', id: 'playback-whats-new', title: () => t('Show what’s new after updates') },
 ]

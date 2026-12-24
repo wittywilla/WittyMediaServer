@@ -226,6 +226,10 @@ fn preferences(kept: &wms_core::Preferences) -> Result<Preferences, Problem> {
     serde_json::to_value(kept).and_then(serde_json::from_value).map_err(|e| Problem::internal(&e))
 }
 
+fn filters(kept: &wms_core::ContentFilters) -> Result<ContentFilters, Problem> {
+    serde_json::to_value(kept).and_then(serde_json::from_value).map_err(|e| Problem::internal(&e))
+}
+
 /// The switches the installed modules declare, as they are for one profile, and the ones that are off that no installed
 /// module declares.
 fn shown_switches(kept: core::ModuleSwitches, all: Vec<wms_modules::Switches>) -> ModuleSwitches {
@@ -520,6 +524,26 @@ impl AccountsApi for App {
     async fn reset_two_factor(&self, caller: Caller, account_id: String) -> Outcome<()> {
         self.core.reset_two_factor(caller.viewer()?, number(&account_id)?).await.map_err(problem)?;
         Ok(().into())
+    }
+
+    async fn get_content_filters(&self, caller: Caller, account_id: String) -> Outcome<ContentFilters> {
+        let kept = self.core.content_filters_of(caller.viewer()?, number(&account_id)?).await;
+        Ok(filters(&kept.map_err(problem)?)?.into())
+    }
+
+    async fn set_content_filters(
+        &self,
+        caller: Caller,
+        account_id: String,
+        body: ContentFiltersChange,
+    ) -> Outcome<ContentFilters> {
+        let account = number(&account_id)?;
+        let change = match serde_json::to_value(&body) {
+            Ok(serde_json::Value::Object(change)) => change,
+            _ => serde_json::Map::new(),
+        };
+        let now = self.core.set_content_filters(caller.viewer()?, account, change).await;
+        Ok(filters(&now.map_err(problem)?)?.into())
     }
 
     async fn get_limits(&self, caller: Caller, account_id: String) -> Outcome<Limits> {

@@ -42,6 +42,22 @@ pub struct BookAnswer {
     pub body: Vec<u8>,
 }
 
+/// What to tell someone who opens a book that nothing reads: which module to add, or whom to ask.
+fn add_a_reader(format: &str, may_install: bool) -> String {
+    let format = format.to_ascii_lowercase();
+    let module = match format.as_str() {
+        "epub" => "WittyEbook",
+        "cbz" | "cbr" => "WittyComics",
+        "pdf" => "WittyPDF",
+        _ => return format!("no installed module reads .{format} books"),
+    };
+    if may_install {
+        format!("Add {module} from the module store to read .{format} books.")
+    } else {
+        format!("Ask whoever runs this server to add {module}.")
+    }
+}
+
 fn reads(m: &Manifest, format: &str) -> bool {
     m.extends.readers.iter().any(|r| r.formats.iter().any(|f| f.eq_ignore_ascii_case(format)))
 }
@@ -84,8 +100,7 @@ impl Modules {
                 return Err(Problem::new(404, "WM5004", "The module is off", why));
             }
         }
-        let why = format!("no installed module reads .{format} books");
-        Err(Problem::new(404, "WM4019", "Nothing here reads this book", why))
+        Err(Problem::new(404, "WM4019", "Nothing here reads this book", add_a_reader(format, person.admin)))
     }
 
     /// Asks `module` the reader route it declares as `operation`, for `person`. `fill` gives the values of the

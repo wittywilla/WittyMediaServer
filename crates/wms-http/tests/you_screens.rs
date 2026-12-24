@@ -701,13 +701,16 @@ async fn each_person_chooses_what_the_player_does_for_them() {
     assert_eq!(status, StatusCode::OK, "{answer}");
     // The next tab changes its own things, and leaves the first one's as they were.
     let (_, body) = page_on_tab(&server, &owner, "you/playing", "content").await;
-    assert!(body.contains("Strong language") && body.contains("Warn me"), "{body}");
-    let form = json!({"language": "mute", "atLeast": "moderate"});
+    assert!(
+        body.contains("Strong language") && body.contains("Content filters") && body.contains("how strong"),
+        "{body}"
+    );
+    let form = json!({"language": "mute", "from-language": "2"});
     let (status, answer) = command(&server, &owner, "you.playing", "you/playing", None, form).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
     let now = server.sign_in("owner").await.get_my_preferences().await.unwrap();
     assert!(now.auto_skip.intros && !now.auto_skip.as_file_says);
-    assert_eq!((now.content.language.as_str(), now.content.at_least.as_str()), ("mute", "moderate"));
+    assert_eq!((now.content_filters.language.action.as_str(), now.content_filters.language.from), ("mute", 2));
     let (_, body) = page_on_tab(&server, &owner, "you/playing", "shown").await;
     assert!(body.contains("Names of games"), "{body}");
 }

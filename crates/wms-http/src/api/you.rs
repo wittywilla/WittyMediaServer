@@ -215,19 +215,10 @@ impl App {
                 }
                 let skips = ["intros", "recaps", "credits", "adverts", "previews", "others", "asFileSays"];
                 change.insert("autoSkip".into(), flags(&skips).into());
-                let content = [
-                    "violence",
-                    "language",
-                    "nudity",
-                    "sex",
-                    "drugs",
-                    "frightening",
-                    "flashing",
-                    "discrimination",
-                    "other",
-                    "atLeast",
-                ];
-                change.insert("content".into(), typed(&content).into());
+                let content = content_filters(&form);
+                if !content.is_empty() {
+                    change.insert("contentFilters".into(), content.into());
+                }
                 let change: PreferencesChange = body(change.into())?;
                 self.change_my_preferences(c, change).await?;
                 Ok(done("Saved."))
@@ -505,6 +496,11 @@ impl App {
                 self.clear_activity(c, id).await?;
                 Ok(done("Forgotten."))
             }
+            "profiles.content" => {
+                let change: ContentFiltersChange = body(content_filters(form).into())?;
+                self.set_content_filters(c, id, change).await?;
+                Ok(done("Saved."))
+            }
             "profiles.genre" | "profiles.title" => {
                 let mut l = self.get_limits(c.clone(), id.clone()).await?.into_value();
                 let rule = form.text("rule").unwrap_or_default();
@@ -547,6 +543,25 @@ impl App {
             _ => Err(Problem::not_found().detail("There's no such command.")),
         }
     }
+}
+
+/// The content filters a form was sent with: only the kinds it holds.
+fn content_filters(form: &Form<'_>) -> Map<String, Value> {
+    let mut all = Map::new();
+    for kind in ["violence", "language", "nudity", "sex", "drugs", "frightening", "flashing", "discrimination", "other"]
+    {
+        let mut one = Map::new();
+        if let Some(act) = form.typed(kind) {
+            one.insert("action".into(), act.into());
+        }
+        if let Some(from) = form.int(&format!("from-{kind}")) {
+            one.insert("from".into(), from.into());
+        }
+        if !one.is_empty() {
+            all.insert(kind.into(), one.into());
+        }
+    }
+    all
 }
 
 /// Hides a genre, shows only the ones chosen so, or lets it go.

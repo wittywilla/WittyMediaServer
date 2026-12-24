@@ -52,7 +52,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, id: &str) -> Option<P
     Some(match id {
         ACCOUNT => account(backend, ask).await,
         DEVICES => devices(backend, ask).await,
-        PLAYING => playing(),
+        PLAYING => playing(ask),
         crate::looks::MINE => crate::looks::mine(backend, ask).await,
         NOTIFICATIONS => notifications(backend, ask).await,
         ACTIVITY => crate::tasks::activity(backend, ask).await,
@@ -388,7 +388,7 @@ async fn away(backend: &dyn Backend, ask: &Ask) -> Vec<Section> {
 }
 
 /// Notifications: the bell's list, and the kinds this person is told about.
-fn playing() -> Page {
+fn playing(ask: &Ask) -> Page {
     let part = |id: &str, about: &str, kind: &str| {
         vec![
             text(&format!("{id}-about"), "body", about),
@@ -402,7 +402,7 @@ fn playing() -> Page {
             ),
         ]
     };
-    let parts = vec![
+    let mut parts = vec![
         (
             "skips",
             "Skipping",
@@ -412,18 +412,33 @@ fn playing() -> Page {
                 "server.youSkips",
             ),
         ),
-        (
-            "content",
-            "Content",
-            part(
-                "content",
-                "What to do about parts of a video someone marked. Videos without such marks play as they are.",
-                "server.youContent",
-            ),
-        ),
         ("shown", "What's shown", part("shown", "How things look for you, on every device.", "server.youShown")),
     ];
+    // A Kids or Guest profile's content filters are chosen on its profile, by whoever looks after it.
+    if ask.viewer.account.role.is_adult() {
+        let about = "What to do about parts of a video. Titles only have these when their .wittyinfo file marks them.";
+        parts.insert(1, ("content", "Content filters", part("content", about, "server.youContent")));
+    }
     document("you-playing", "Watching and playing", "play", vec![tabs("parts", parts)])
+}
+
+/// Two rows for each kind of content: what to do, and from how strong a mark.
+pub(crate) fn content_rows(chosen: &serde_json::Value) -> Vec<Item> {
+    let acts = [("off", "Off"), ("warn", "Warn"), ("mute", "Mute"), ("skip", "Skip")];
+    let strengths = [("1", "Mild and stronger"), ("2", "Moderate and stronger"), ("3", "Strong only")];
+    let mut rows = Vec::new();
+    for (id, title) in CONTENT {
+        let kind = chosen.get(id);
+        let act = kind.and_then(|k| k.get("action")).and_then(serde_json::Value::as_str).unwrap_or("off");
+        let from = kind.and_then(|k| k.get("from")).and_then(serde_json::Value::as_i64).unwrap_or(1);
+        rows.push(with_control(item(id, title, ""), select(id, act, &acts)));
+        let strength = format!("from-{id}");
+        rows.push(with_control(
+            item(&strength, &format!("{title}: how strong"), ""),
+            select(&strength, &from.to_string(), &strengths),
+        ));
+    }
+    rows
 }
 
 /// What can be marked in a video, and its words.
@@ -793,29 +808,11 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
             .into()
         }
         "server.youContent" => {
+            if !v.account.role.is_adult() {
+                return Ok(Vec::new().into());
+            }
             let p: Preferences = get(backend, v, Read::Preferences).await?;
-            let chosen = serde_json::to_value(&p.content).unwrap_or_default();
-            let mut rows: Vec<Item> = CONTENT
-                .iter()
-                .map(|(id, title)| {
-                    let now = chosen.get(id).and_then(serde_json::Value::as_str).unwrap_or("play");
-                    let acts = [("play", "Play it"), ("warn", "Warn me"), ("mute", "Mute it"), ("skip", "Skip it")];
-                    with_control(item(id, title, ""), select(id, now, &acts))
-                })
-                .collect();
-            rows.push(with_control(
-                item(
-                    "atLeast",
-                    "Only when it is at least",
-                    "Parts that say how strong something is: milder ones play as they are.",
-                ),
-                select(
-                    "atLeast",
-                    &word(&p.content.at_least),
-                    &[("any", "Any strength"), ("moderate", "Moderate"), ("strong", "Strong")],
-                ),
-            ));
-            rows.into()
+            content_rows(&serde_json::to_value(&p.content_filters).unwrap_or_default()).into()
         }
         "server.youShown" => {
             let p: Preferences = get(backend, v, Read::Preferences).await?;

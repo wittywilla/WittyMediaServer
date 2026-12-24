@@ -14,7 +14,10 @@ use std::{
 use axum::{body::Body, http::Request};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use tokio::sync::Semaphore;
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    sync::Semaphore,
+};
 
 #[allow(dead_code, reason = "each test program uses what it needs")]
 #[path = "support/run.rs"]
@@ -53,12 +56,32 @@ async fn child() {
         Ok(())
     }
     async fn hello(cx: Cx) -> Json<Value> {
-        if cx.person().is_some_and(|p| p.name == "crash") {
+        let name = cx.person().map(|p| p.name.clone()).unwrap_or_default();
+        if name == "crash" {
             std::process::exit(3);
         }
-        Json(json!({}))
+        Json(match name.strip_prefix("open ") {
+            Some(channel) => json!(talk(channel).await),
+            None => json!({}),
+        })
     }
     let _ = Module::new().routes(Router::new().route("/hello", get(hello))).event("room.ended", record).run().await;
+}
+
+/// What a room answers to `hello` on its channel, and whether anything can be made beside the channel.
+async fn talk(channel: &str) -> (String, bool) {
+    let beside = Path::new(channel).with_extension("other");
+    let made = std::fs::write(&beside, "x").is_ok();
+    #[cfg(unix)]
+    let made = made || std::os::unix::net::UnixListener::bind(&beside).is_ok();
+    let said = async {
+        let mut c = witty_api::socket::connect(channel).await?;
+        c.write_all(b"hello").await?;
+        c.shutdown().await?;
+        let mut said = String::new();
+        c.read_to_string(&mut said).await.map(|_| said)
+    };
+    (said.await.unwrap_or_else(|e| format!("{e}")), made)
 }
 
 /// Rooms that only say they are there. Each start looks for what it names, and waits for a turn.
@@ -170,17 +193,23 @@ async fn open(dir: &Path, turns: usize) -> (Modules, Arc<Fake>) {
     (m, fake)
 }
 
-const ASKS: [(&str, bool); 4] = [("rooms.run", true), ("data", true), ("media.read", true), ("native.run", true)];
+const ASKS: [(&str, bool); 5] =
+    [("store", true), ("rooms.run", true), ("data", true), ("media.read", true), ("native.run", true)];
 
 /// A module with a room, on and running, with these permissions.
 async fn on(m: &Modules, dir: &Path, id: &str, grants: &[&str], native: &[u8]) -> HostClient {
+    with(m, dir, id, grants, native, json!({"package": "main"})).await
+}
+
+/// The same, with this program in the room.
+async fn with(m: &Modules, dir: &Path, id: &str, grants: &[&str], native: &[u8], program: Value) -> HostClient {
     let sum: String = Sha256::digest(native).iter().map(|b| format!("{b:02x}")).collect();
     let list = json!([{"name": "core", "sha256": sum, "os": std::env::consts::OS, "arch": std::env::consts::ARCH,
-        "kind": "library", "size": native.len()}]);
-    let room = json!({"program": {"package": "main"}, "atOnce": 16, "memoryMb": 512, "seconds": 60,
+        "kind": "program", "size": native.len()}]);
+    let room = json!({"program": program, "atOnce": 16, "memoryMb": 512, "seconds": 60,
         "why": "It reads files nobody can vouch for."});
     let more = json!({"rooms": {"decoder": room}, "native": "native.json",
-        "events": {"subscribe": [{"type": "room.ended"}]}, "extends": {"scan": {"libraryKinds": ["movies"]}}});
+        "events": {"subscribe": [{"type": "room.ended"}]}, "extends": {"scan": {"libraryKinds": ["movies"], "process": "main"}}});
     m.install_trusted(&package(dir, &manifest(id, &ASKS, more), &[("native.json", list)]), &Actor::default())
         .await
         .unwrap();
@@ -226,7 +255,7 @@ fn pair(id: &str, why: &str) -> (String, String) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn without_the_permission_or_without_rooms_nothing_starts() {
+async fn without_the_permission_nothing_starts() {
     let dir = tempfile::tempdir().unwrap();
     let (m, fake) = open(dir.path(), 100).await;
     let h = on(&m, dir.path(), "player", &["data"], b"core").await;
@@ -235,15 +264,43 @@ async fn without_the_permission_or_without_rooms_nothing_starts() {
     assert_eq!(code(h.stop_room("room-1").await), "WM2003");
     assert!(fake.there().is_empty());
     m.stop().await;
+}
 
+/// The host kit's own rooms, and a module in its box: it talks to a program of its native files through the channel, and
+/// has no other way into the folder that is in.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_in_its_box_talks_to_a_program_in_a_closed_room() {
     let dir = tempfile::tempdir().unwrap();
-    let (_, m) = run::open(dir.path()).await;
-    let h = on(&m, dir.path(), "player", &["rooms.run"], b"core").await;
-    let said = h.get_room_support().await.unwrap();
-    assert!(!said.available && said.missing.len() == 1);
-    let refused = h.start_room(&start()).await.unwrap_err();
-    assert_eq!((refused.status, refused.code.as_str()), (501, "WM4066"));
-    assert!(m.rooms().is_empty());
+    let base = dunce::canonicalize(dir.path()).unwrap();
+    let (_, m) = run::open(&base).await;
+    let cat = std::fs::read("/bin/cat").unwrap();
+    let program = json!({"native": "core"});
+    let h = with(&m, &base, "player", &["rooms.run", "store", "data", "native.run"], &cat, program).await;
+    let support = h.get_room_support().await.unwrap();
+    assert_eq!(support.available, support.missing.is_empty());
+    assert_eq!(code(h.start_room(&start()).await), "WM4067", "not accepted yet");
+    let folder = base.join("data/module-data/player");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("core"), &cat).unwrap();
+    h.verify_native(&NativeFile { file: "core".into() }).await.unwrap();
+    let started = h.start_room(&start()).await;
+    // Where a part is missing nothing starts. A Mac ends a copy of its own programs, so only Linux has one that runs.
+    if !support.available {
+        assert_eq!(code(started), "WM4066");
+        assert!(m.rooms().is_empty());
+    } else if cfg!(target_os = "linux") {
+        let room = started.unwrap();
+        assert_eq!(m.rooms().len(), 1);
+        let who = Person { id: "2".into(), name: format!("open {}", room.channel), ..Default::default() };
+        let asked = Request::get("/hello").body(Body::empty()).unwrap();
+        let answer = m.request("player", Some(who), None, asked).await.unwrap();
+        let body = axum::body::to_bytes(Body::new(answer.into_body()), 4096).await.unwrap();
+        let (said, made): (String, bool) = serde_json::from_slice(&body).unwrap();
+        assert_eq!((said.as_str(), made), ("hello", false));
+        assert_eq!(hears(&h, 1).await, [pair(&room.id, "ended")]);
+        assert!(m.rooms().is_empty());
+    }
     m.stop().await;
 }
 
@@ -251,8 +308,8 @@ async fn without_the_permission_or_without_rooms_nothing_starts() {
 async fn a_module_stops_only_its_own_rooms_and_hears_of_each_end_once() {
     let dir = tempfile::tempdir().unwrap();
     let (m, fake) = open(dir.path(), 100).await;
-    let one = on(&m, dir.path(), "one", &["rooms.run"], b"core").await;
-    let two = on(&m, dir.path(), "two", &["rooms.run"], b"core").await;
+    let one = on(&m, dir.path(), "one", &["rooms.run", "store"], b"core").await;
+    let two = on(&m, dir.path(), "two", &["rooms.run", "store"], b"core").await;
     let first = one.start_room(&RoomStart { seconds: Some(5), ..start() }).await.unwrap().id;
     let second = two.start_room(&start()).await.unwrap().id;
     let seen: Vec<_> = m.rooms().into_iter().map(|r| (r.module, r.room, r.memory_mb, r.seconds)).collect();
@@ -282,8 +339,8 @@ async fn a_module_stops_only_its_own_rooms_and_hears_of_each_end_once() {
 async fn rooms_end_with_the_module_its_process_and_the_permission() {
     let dir = tempfile::tempdir().unwrap();
     let (m, fake) = open(dir.path(), 100).await;
-    let h = on(&m, dir.path(), "player", &["rooms.run"], b"core").await;
-    let other = on(&m, dir.path(), "other", &["rooms.run"], b"core").await;
+    let h = on(&m, dir.path(), "player", &["rooms.run", "store"], b"core").await;
+    let other = on(&m, dir.path(), "other", &["rooms.run", "store"], b"core").await;
     let stays = other.start_room(&start()).await.unwrap().id;
 
     // Turned off.
@@ -292,7 +349,7 @@ async fn rooms_end_with_the_module_its_process_and_the_permission() {
     assert_eq!(fake.there(), [stays.clone()], "gone before the module counts as off");
     assert_eq!(m.rooms().len(), 1);
     // It hears of it when it is on again.
-    let h = grant(&m, "player", &["rooms.run"]).await;
+    let h = grant(&m, "player", &["rooms.run", "store"]).await;
     assert_eq!(hears(&h, 1).await, [pair(&first, "module")]);
 
     // Its process stops by itself.
@@ -317,7 +374,7 @@ async fn rooms_end_with_the_module_its_process_and_the_permission() {
 async fn a_room_begun_for_a_module_that_stops_meanwhile_is_ended() {
     let dir = tempfile::tempdir().unwrap();
     let (m, fake) = open(dir.path(), 0).await;
-    let h = on(&m, dir.path(), "player", &["rooms.run"], b"core").await;
+    let h = on(&m, dir.path(), "player", &["rooms.run", "store"], b"core").await;
     let starting = tokio::spawn(async move { h.start_room(&start()).await });
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     let (off, by) = (m.clone(), Actor::default());
@@ -335,8 +392,8 @@ async fn a_room_begun_for_a_module_that_stops_meanwhile_is_ended() {
 async fn all_modules_share_one_most_and_a_failed_start_gives_its_place_back() {
     let dir = tempfile::tempdir().unwrap();
     let (m, fake) = open(dir.path(), 1000).await;
-    let one = on(&m, dir.path(), "one", &["rooms.run"], b"core").await;
-    let two = on(&m, dir.path(), "two", &["rooms.run"], b"core").await;
+    let one = on(&m, dir.path(), "one", &["rooms.run", "store"], b"core").await;
+    let two = on(&m, dir.path(), "two", &["rooms.run", "store"], b"core").await;
     for _ in 0..MOST_ROOMS + 1 {
         let bad = reads(RoomRead { item: Some("1".into()), ..Default::default() });
         assert_eq!(code(one.start_room(&bad).await), "WM4067", "without media.read");
@@ -414,7 +471,7 @@ async fn a_room_gets_only_files_the_module_may_have_itself() {
     h.start_room(&data()).await.unwrap();
 
     // Without the permissions for them, none of it, whatever is still there.
-    let h = grant(&m, "player", &["rooms.run"]).await;
+    let h = grant(&m, "player", &["rooms.run", "store"]).await;
     let write = RoomStart { write: Some(RoomWrite { data: "a".into() }), ..start() };
     for bad in [item("1", None), native("core"), data(), write] {
         assert_eq!(code(h.start_room(&bad).await), "WM4067");

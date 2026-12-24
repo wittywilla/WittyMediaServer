@@ -275,8 +275,21 @@ async fn start(
     .map_err(listen)?;
     let address = listener.local_addr()?;
     let mut looks_up = None;
+    let pictures = config.data_dir.join("module-pictures");
+    // Their covers are shown whether or not the modules themselves run.
+    library.keep_module_pictures_in(pictures.clone());
+    tokio::spawn({
+        let library = library.clone();
+        async move {
+            loop {
+                if let Err(error) = library.sweep_module_pictures().await {
+                    tracing::warn!(%error, "old pictures of modules couldn't be looked over");
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(24 * 60 * 60)).await;
+            }
+        }
+    });
     if let Some(m) = &modules {
-        let pictures = config.data_dir.join("module-pictures");
         let shelves =
             std::sync::Arc::new(library_host::Shelves::new(core.clone(), db.clone(), library.clone(), pictures));
         looks_up = Some(shelves.clone());

@@ -1163,6 +1163,9 @@ impl Library {
 
     /// Where the picture of an item is, by its role: a path, or a name in the picture cache (`cache:`).
     pub async fn picture_at(&self, item: i64, role: String) -> Result<Option<String>, Error> {
+        if let Some(given) = self.module_picture_at(item, role.clone()).await? {
+            return Ok(Some(given.to_string_lossy().into_owned()));
+        }
         let read = move |c: &Connection| -> Result<_, Error> {
             let sql = "SELECT location FROM item_pictures WHERE item_id = ?1 AND role = ?2";
             Ok(c.prepare_cached(sql)?.query_row(params![item, role], |r| r.get(0)).optional()?)

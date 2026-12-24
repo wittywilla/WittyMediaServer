@@ -65,7 +65,7 @@ export const PAGES: Page[] = [
   { slug: 'data-folder', title: () => t('Data folder'), shown: admin, page: named(() => import('./DataFolder'), 'DataFolder') },
   { slug: 'network', title: () => t('Network'), shown: admin, page: named(() => import('./network/Network'), 'NetworkSettings'), words: () => t('port address home network discovery') },
   { slug: 'remote', title: () => t('Remote access'), shown: admin, page: named(() => import('./network/Remote'), 'RemoteSettingsPage'), words: () => t('away from home domain certificate port forwarding VPN') },
-  { slug: 'p2p', title: () => t('Private connections'), shown: all, page: named(() => import('./network/P2p'), 'PrivateConnections'), group: 'household', icon: 'Network', words: () => t('away from home peer to peer code') },
+  { slug: 'p2p', title: () => t('Away from home'), shown: all, page: named(() => import('./network/P2p'), 'PrivateConnections'), group: 'household', icon: 'Network', words: () => t('away from home private connections peer to peer relay code invite') },
   { slug: 'remote-control', title: () => t('Remote control and watch parties'), shown: admin, page: named(() => import('./network/RemoteControl'), 'RemoteControlSettings'), group: 'server', icon: 'Devices' },
   { slug: 'metadata', title: () => t('Metadata and artwork'), shown: admin, page: named(() => import('./server/Metadata'), 'Metadata'), words: () => t('posters details sources keys metadata folder anime titles') },
   { slug: 'playback', title: () => t('Playback'), shown: admin, page: named(() => import('./server/Playback'), 'Playback'), words: () => t('resume next episode auto skip intros credits content filters') },

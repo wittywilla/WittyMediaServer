@@ -15,6 +15,8 @@ pub const PROTO_HTTP: &str = "/wittymedia/http/1.0.0";
 pub const PROTO_ENROL: &str = "/wittymedia/enrol/1.0.0";
 /// How a device showing a code gets its key onto the list.
 pub const PROTO_JOIN: &str = "/wittymedia/join/1.0.0";
+/// How a connected device asks the server where it can be found now.
+pub const PROTO_WHERE: &str = "/wittymedia/where/1.0.0";
 /// How a server registers with a WittyRelay.
 pub const PROTO_REGISTER: &str = "/wittyrelay/register/1.0.0";
 /// Marks a server that lends its connection as a relay: one that carries whole connections, not only introductions.
@@ -26,6 +28,16 @@ pub const PROTO_RELAY_INFO: &str = "/wittymedia/relay-info/1.0.0";
 pub const RELAY_NAMESPACE: &str = "wittymedia-community-relay-v1";
 /// What other nodes are told this is.
 pub const USER_AGENT: &str = "wittymedia/1";
+
+/// Where the server can be found, best first: straight addresses and those through its relays.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Where {
+    /// The version of this message: 1.
+    pub v: u32,
+    /// The addresses.
+    pub addrs: Vec<String>,
+}
 
 /// What a device shows to put itself on the list with an invite.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

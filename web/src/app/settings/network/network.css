@@ -10,3 +10,30 @@
 .net-choice:disabled { opacity: 0.6; cursor: default; }
 .net-choice b, .net-choice span { display: block; }
 .net-pill { font-size: 0.85em; font-weight: 600; margin-inline-start: 0.5rem; }
+.away-state { display: grid; justify-items: center; gap: var(--sp-3); margin-block: 0 var(--sp-5); padding: var(--sp-6) var(--sp-5); text-align: center; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-lg); --tone: var(--fg-2); }
+.away-state.ok { --tone: var(--ok); }
+.away-state.warn { --tone: var(--warn); }
+.away-state.fail { --tone: var(--danger); }
+.away-state-mark { display: grid; place-items: center; inline-size: 4.5rem; block-size: 4.5rem; border-radius: 50%; color: var(--tone); background: color-mix(in srgb, var(--tone) 16%, transparent); }
+.away-state h2 { margin: 0; font-size: var(--text-xl); font-weight: var(--weight-heading); text-wrap: balance; }
+.away-state p { margin: var(--sp-2) auto 0; max-inline-size: 54ch; color: var(--fg-2); line-height: 1.55; text-wrap: pretty; }
+.away-state-do { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); margin-block-start: var(--sp-2); }
+.ui-dialog .away-state { margin: 0; border: 0; background: none; }
+.away-state.wait .away-state-mark { animation: away-wait 1.6s ease-in-out infinite; }
+@keyframes away-wait { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .away-state.wait .away-state-mark { animation: none; } }
+.away-dot { display: inline-block; inline-size: 0.65rem; block-size: 0.65rem; margin-inline-end: 0.6rem; border-radius: 50%; background: var(--fg-2); }
+.away-dot.ok { background: var(--ok); }
+.away-dot.fail { background: var(--danger); }
+.away-dot.wait { background: var(--warn); }
+.away-empty { display: grid; justify-items: center; gap: var(--sp-3); padding-block: var(--sp-4); text-align: center; color: var(--fg-2); }
+.away-empty p { margin: 0; }
+.away-command { margin: 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--bg-3); font-size: var(--text-md); user-select: all; overflow-x: auto; }
+.away-scan { display: grid; justify-items: center; gap: var(--sp-3); }
+.away-scan video { inline-size: min(100%, 22rem); aspect-ratio: 1; object-fit: cover; border-radius: var(--r-lg); background: var(--bg-3); }
+.away-more { padding: 0 var(--sp-6); }
+.away-more > summary { min-block-size: 3rem; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.away-more > .app-actions { padding-block: var(--sp-4); justify-content: flex-start; }
+.net-pill.ok { color: var(--ok); }
+.net-pill.fail { color: var(--danger); }
+.net-pill.warn { color: var(--warn); }

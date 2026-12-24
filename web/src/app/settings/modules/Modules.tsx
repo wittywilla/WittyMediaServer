@@ -132,6 +132,9 @@ function Browse({ list, modules }: { list: Item[]; modules: Everything }) {
   const categories = useMemo(() => categoriesOf(list), [list])
   const filtered = !!filter.find.trim() || filter.shown !== 'all' || !!filter.category || !!filter.store
   const stores = modules.stores.filter((s) => s.enabled)
+  const { http } = useSession()
+  const [reading, setReading] = useState(false)
+  const read = async () => { setReading(true); await attempt(() => checkStores(http)); setReading(false); modules.reload() }
   return (
     <>
       <Problems stores={modules.stores} reload={modules.reload} />
@@ -144,7 +147,8 @@ function Browse({ list, modules }: { list: Item[]; modules: Everything }) {
       </div>
       <p className="mod-count"><span role="status">{tn('{count} module', '{count} modules', shown.length)}</span>
         {filtered && <Button size="sm" variant="ghost" onClick={() => setFilter(NO_FILTER)}>{t('Clear search and filters')}</Button>}</p>
-      {!shown.length ? <EmptyState icon={<IconSearch />} title={filtered ? t('No modules match') : t('Nothing to show yet')} text={filtered ? t('Try other words, or fewer filters.') : t('The store hasn’t been read yet. Check for updates to read it now.')} />
+      {!shown.length ? <EmptyState icon={<IconSearch />} title={filtered ? t('No modules match') : t('Nothing to show yet')} text={filtered ? t('Try other words, or fewer filters.') : t('The store hasn’t been read yet. Check for updates to read it now.')}
+        action={filtered ? undefined : <Button variant="primary" icon={<IconRefresh />} busy={reading} onClick={() => void read()}>{t('Check for updates')}</Button>} />
         : (
           <Section>
             {shown.map((i) => {
@@ -193,7 +197,7 @@ function Updates({ list, modules }: { list: Item[]; modules: Everything }) {
   return (
     <>
       <Problems stores={modules.stores} reload={modules.reload} />
-      <Section title={due.length ? tn('{count} update is ready', '{count} updates are ready', due.length) : t('Everything is up to date')} desc={looked && t('Last checked {time}', { time: date(looked, { dateStyle: 'medium', timeStyle: 'short' }) })}
+      <Section title={due.length ? tn('{count} update is ready', '{count} updates are ready', due.length) : looked ? t('Everything is up to date') : t('The store hasn’t been read yet')} desc={looked && t('Last checked {time}', { time: date(looked, { dateStyle: 'medium', timeStyle: 'short' }) })}
         actions={<>
           <Button icon={<IconRefresh />} busy={doing === 'check'} onClick={() => void act('check', () => checkStores(http))}>{t('Check for updates')}</Button>
           {due.length > 1 && <Button variant="primary" busy={doing === 'all'} disabled={!!modules.working} onClick={() => void act('all', async () => modules.follow(await updateAllModules(http)))}>{t('Update all')}</Button>}

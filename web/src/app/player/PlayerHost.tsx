@@ -4,7 +4,7 @@
 // docked as a small bar in the corner, and it is the SAME element throughout: it sits at a fixed place in the tree,
 // after the page, so a page change never remounts it (a remount would end what it is playing). Players are not known
 // here: a page hands over what to draw (register) and the host draws it, full or docked.
-import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
 import { setPlayerLayer } from '../audio/handle'
@@ -43,9 +43,12 @@ export type PlayerHostState = { kind: string; id: string; docked: boolean } | nu
 const noop = () => {}
 const ActionsContext = createContext<PlayerHostActions>({ register: noop, dock: noop, expand: noop, close: noop, handOver: noop })
 const StateContext = createContext<PlayerHostState>(null)
+const RunningContext = createContext(false)
 
 /** The host's actions alone: a page that registers a player uses these, and is not drawn again as the host changes. */
 export const usePlayerHostActions = () => useContext(ActionsContext)
+/** Whether sound or picture is running in the held player: false while it is paused, ended or not yet started. */
+export const usePlayerRunning = () => useContext(RunningContext)
 /** Actions and state: what is playing, and whether it is docked. */
 export function usePlayerHost(): PlayerHostActions & { playing: PlayerHostState } {
   const actions = useContext(ActionsContext)
@@ -111,6 +114,21 @@ export function PlayerHost({ children }: { children: ReactNode }) {
   const view = useMemo<PlayerView>(() => ({ docked: state.docked, dock: actions.dock, expand: actions.expand, close: actions.close, handOver: actions.handOver }), [state.docked, actions])
   const playing = useMemo<PlayerHostState>(() => (state.held ? { kind: state.held.kind, id: state.held.id, docked: state.docked } : null), [state.held, state.docked])
 
+  // Media events don't bubble, so they are heard on the way down. Looked at again when the player changes: an element
+  // taken out of the page says nothing here.
+  const [layer, setLayer] = useState<HTMLDivElement | null>(null)
+  const takeLayer = useCallback((el: HTMLDivElement | null) => { setPlayerLayer(el); setLayer(el) }, [])
+  const [running, setRunning] = useState(false)
+  const mounted = state.held ? heldKey(state.held) : ''
+  useEffect(() => {
+    if (!layer) { setRunning(false); return }
+    const look = () => setRunning(Array.from(layer.querySelectorAll<HTMLMediaElement>('video, audio')).some((m) => !m.paused && !m.ended))
+    const events = ['play', 'pause', 'ended', 'emptied']
+    events.forEach((e) => layer.addEventListener(e, look, true))
+    look()
+    return () => events.forEach((e) => layer.removeEventListener(e, look, true))
+  }, [layer, mounted])
+
   // The docked bar is a landmark: Escape from inside it hands the keys back to the page.
   const escape = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || !state.docked || e.defaultPrevented) return
@@ -121,9 +139,11 @@ export function PlayerHost({ children }: { children: ReactNode }) {
   return (
     <ActionsContext.Provider value={actions}>
       <StateContext.Provider value={playing}>
+        <RunningContext.Provider value={running}>
         {children}
+        </RunningContext.Provider>
         {state.held && render.current && (
-          <div ref={setPlayerLayer} className="player-host" role={state.docked ? 'region' : undefined} aria-label={state.docked ? t('Mini player') : undefined} onKeyDown={escape}>
+          <div ref={takeLayer} className="player-host" role={state.docked ? 'region' : undefined} aria-label={state.docked ? t('Mini player') : undefined} onKeyDown={escape}>
             <Slot key={heldKey(state.held)}>{render.current(view)}</Slot>
           </div>
         )}

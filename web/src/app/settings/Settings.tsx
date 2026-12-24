@@ -94,10 +94,11 @@ const watchNarrow = (changed: () => void) => { const q = matchMedia(NARROW); q.a
 const useNarrow = () => useSyncExternalStore(watchNarrow, () => matchMedia(NARROW).matches)
 
 // The room Settings has is what counts, not the window: beside a look's side column, or at larger text, the frame's
-// content box can be narrow in a wide window. Under this many CSS px of it the menu is a page of its own too (shell.css
+// content box can be narrow in a wide window. Under this many times the text's own size the menu is a page of its own too (shell.css
 // folds the columns at the same width of the same box). The window's width answers until the box has been measured,
 // which is before the first paint.
-const ROOM = 640
+const ROOM = 40 // rem: 640 px at the usual text size
+const textSize = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
 const roomOf = (box: HTMLElement) => { const cs = getComputedStyle(box); return box.clientWidth - parseFloat(cs.paddingInlineStart) - parseFloat(cs.paddingInlineEnd) }
 function useRoomUnder(px: number) {
   const [tight, setTight] = useState(false)
@@ -116,14 +117,13 @@ function useRoomUnder(px: number) {
   return tight
 }
 function useSmall() {
-  const narrow = useNarrow(), tight = useRoomUnder(ROOM)
+  const narrow = useNarrow(), tight = useRoomUnder(ROOM * textSize())
   return narrow || tight
 }
 
 // Two columns of groups when both fit at the text's own size (menu.css .two: 21rem each, and the gap between them).
 function useTwoColumns() {
-  const text = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
-  return !useRoomUnder(43.5 * text)
+  return !useRoomUnder(43.5 * textSize())
 }
 
 const inRow = (r: MenuLine) => (

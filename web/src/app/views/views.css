@@ -27,3 +27,6 @@ html:has(.view-page) .ap-docked { z-index: calc(var(--z-fullscreen) + 1); }
 .sdui-over-end:empty { min-block-size: 0; }
 .sdui.ff-phone .sdui-over-end button { min-inline-size: 44px; min-block-size: 44px; }
 .screen-bar:empty { display: none; }
+/* The loading sign lies over the top of the frame, which is not seen until the view has said hello. */
+.view-waiting { position: relative; z-index: 1; block-size: 0; }
+.view-waiting > .loading-box { position: absolute; inset-inline: 0; inset-block-start: 0; }

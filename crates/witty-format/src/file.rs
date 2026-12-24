@@ -35,7 +35,7 @@ fn format_of(manifest: &Map<String, Value>) -> Result<&'static Format, Error> {
         // Version 1 said what it was in other words; anything without `format` is refused all the same.
         return Err(Error::one(
             "format",
-            "This isn't a .wittyinfo or .wittyaudio file of version 2: it doesn't say what it is (\"format\" is missing).",
+            "This isn't a .wittyinfo, .wittyaudio or .wittyplay file of version 2: it doesn't say what it is (\"format\" is missing).",
         ));
     };
     match manifest.get("version").and_then(Value::as_u64) {

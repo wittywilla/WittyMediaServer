@@ -1982,8 +1982,10 @@ export interface PlayerLook {
   chapterMarks?: boolean;
   /** Seconds before the controls hide: 0 (never), 2, 3.5 or 6. */
   hideAfter?: 0 | 2 | 3.5 | 6;
-  /** A disc's subtitle scale, 0.75 to 1.5. */
+  /** The subtitles' scale, 0.75 to 1.5: a disc's, a film's and live television's. */
   subtitleSize?: number;
+  /** How subtitles stand out from the picture: shaded (white on a see-through black), box (white on solid black), outline (white with a black edge) or yellow (yellow on solid black). A disc's own drawn subtitles keep their look. */
+  subtitleStyle?: 'shaded' | 'box' | 'outline' | 'yellow';
   /** fit (black bars) or fill (zoom to fill the screen). */
   picture?: 'fit' | 'fill';
   /** A disc's remote is shown. */

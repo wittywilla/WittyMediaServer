@@ -1,0 +1,11 @@
+{
+  "Notification settings": "Bildirim ayarları",
+  "Mark all read": "Tümünü okundu işaretle",
+  "Nothing new": "Yeni bir şey yok",
+  "New episodes, finished recordings, invitations and sign-ins show up here.": "Yeni bölümler, tamamlanmış kayıtlar, davetler ve oturum açmalar burada görünür.",
+  "Unread": "Okunmamış",
+  "{name}, {n} unread notifications": {
+    "one": "{name}, {n} okunmamış bildirim",
+    "other": "{name}, {n} okunmamış bildirim"
+  }
+}

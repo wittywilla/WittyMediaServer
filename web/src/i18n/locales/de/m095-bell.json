@@ -1,0 +1,11 @@
+{
+  "Notification settings": "Benachrichtigungseinstellungen",
+  "Mark all read": "Alle als gelesen markieren",
+  "Nothing new": "Nichts Neues",
+  "New episodes, finished recordings, invitations and sign-ins show up here.": "Neue Folgen, fertige Aufnahmen, Einladungen und Anmeldungen erscheinen hier.",
+  "Unread": "Ungelesen",
+  "{name}, {n} unread notifications": {
+    "one": "{name}, {n} ungelesene Benachrichtigung",
+    "other": "{name}, {n} ungelesene Benachrichtigungen"
+  }
+}

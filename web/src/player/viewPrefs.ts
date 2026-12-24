@@ -71,7 +71,7 @@ export const setGlobalView = (patch: Partial<ViewPrefs>) => write(GLOBAL, split(
 
 // The account's part of the global preferences: what it says replaces the copy here, and what is changed here for every
 // video is told to it. The disc choices it doesn't hold (HERE) stay this browser's.
-const HERE = ['discStart', 'insertAnimation', 'driveSounds', 'subtitleStyle'] as const
+const HERE = ['discStart', 'insertAnimation', 'driveSounds'] as const
 const CAME = 'wms-view-global'
 let tell: ((patch: Partial<ViewPrefs>) => void) | null = null
 export function takeGlobalView(prefs: Partial<ViewPrefs>) {

@@ -1,0 +1,10 @@
+{
+  "Notification settings": "알림 설정",
+  "Mark all read": "모두 읽음으로 표시",
+  "Nothing new": "새 알림 없음",
+  "New episodes, finished recordings, invitations and sign-ins show up here.": "새 에피소드, 완료된 녹화, 초대, 로그인이 여기에 표시됩니다.",
+  "Unread": "읽지 않음",
+  "{name}, {n} unread notifications": {
+    "other": "{name}, 읽지 않은 알림 {n}개"
+  }
+}

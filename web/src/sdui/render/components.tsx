@@ -277,8 +277,9 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
         {p.playId && <div className="play"><span><IconPlay /></span></div>}
         {view.progress !== undefined && <div className="progress" data-part="progress"><i style={{ width: Math.min(100, view.progress) + '%' }} /></div>}
       </div>
+      {/* A long name gets a second line: names that begin alike are told apart by their ends. */}
       {(text.title || text.number) && (
-        <div className="title sdui-clamp" style={clamp(lines.title)} lang={gameName ? titleLang(gameName.main) : undefined}>
+        <div className="title sdui-clamp" style={clamp(lines.title && (text.title?.length ?? 0) > 22 ? Math.max(2, lines.title) : lines.title)} lang={gameName ? titleLang(gameName.main) : undefined}>
           {text.number && <span className="sdui-ch-no" data-part="number">{text.number}</span>}{text.title && <span data-part="title">{gameName ? gameName.main : text.title}</span>}
         </div>
       )}
@@ -720,7 +721,8 @@ function HeroView({ view }: { view: ViewOf<'Hero'> }) {
       {peek > 0 && <button type="button" className="sdui-hero-next" tabIndex={-1} aria-hidden="true" aria-label={t('Next')} title={t('Next')} data-nav-skip onClick={() => step(1)} style={{ backgroundImage: upNext.node.props?.image ? `url("${wide(upNext.node.props.image)}")` : undefined }} />}
       <div className="shade" />
       <div className="info" {...drawn(slide)} role="group" aria-label={slide.label} aria-live={hold ? undefined : 'polite'}>
-        {logo ? <h1 className="sdui-logo" data-part="title"><img src={logo} alt={slide.text.title || ''} /></h1> : <h1 className="sdui-clamp" data-part="title" style={clamp(slide.lines.title)}>{slide.text.title}</h1>}
+        {/* The page has its own main heading: a title on show is one below it. */}
+        {logo ? <h1 aria-level={2} className="sdui-logo" data-part="title"><img src={logo} alt={slide.text.title || ''} /></h1> : <h1 aria-level={2} className="sdui-clamp" data-part="title" style={clamp(slide.lines.title)}>{slide.text.title}</h1>}
         <Facts facts={p.facts} />
         {slide.text.synopsis && <p className="sdui-clamp" data-part="synopsis" style={clamp(slide.lines.synopsis)}>{slide.text.synopsis}</p>}
         <ActionButtons buttons={buttonsOf(p.actions)} view={slide} />
@@ -1546,7 +1548,8 @@ function TextView({ view }: { view: ViewOf<'Text'> }) {
   const common = { ...drawn(view), className: cls, style: { ...clamp(view.lines.text), ...scopeStyle(view.node) }, 'data-sdui-section': view.id }
   if (format === 'markdown') return <div {...common} className={cls + ' sdui-md'} data-text={text}><Markdown text={text} externalLinks={page.layout.externalLinks !== false} inert={page.inert} /></div>
   const Tag = TEXT_TAG[role] || 'p'
-  return <Tag {...common} data-part="text">{text}</Tag>
+  // Home is called Home; the greeting drawn as its title is not a second main heading.
+  return <Tag {...common} aria-level={Tag === 'h1' && page.doc.page.kind === 'home' ? 2 : undefined} data-part="text">{text}</Tag>
 }
 
 const TONE: Record<string, string> = { info: 'info', success: 'ok', warning: 'warn', danger: 'danger' }

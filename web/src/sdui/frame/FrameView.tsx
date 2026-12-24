@@ -20,9 +20,16 @@ type Props = {
   // The frame's regions and where they are (Frame::parts): the status bar, the brand's row, the menu, a floating
   // search, the key legend and the system dock. Each is a box of its own, which a region's own content can fill.
   parts?: { id: string; rect: number[] }[]
+  // A number on an entry, by its node: how it is drawn, and the entry's name with the number said.
+  badges?: Record<string, Badge | undefined>
 }
 
+export type Badge = { count: string; name: string }
+
 const at = (r: Rect, from?: Rect): CSSProperties => ({ position: 'absolute', left: r.x - (from?.x || 0), top: r.y - (from?.y || 0), width: r.w, height: r.h })
+
+// The app's bell, which the shared icon catalogue doesn't have.
+const OWN_ICONS: Record<string, string> = { notifications: 'M12 22c1.1 0 2-.9 2-2h-4a2 2 0 002 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4a1.5 1.5 0 00-3 0v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1z' }
 
 function PieceView({ p, rightToLeft }: { p: Piece; rightToLeft?: boolean }) {
   const q = p.paint
@@ -40,7 +47,7 @@ function PieceView({ p, rightToLeft }: { p: Piece; rightToLeft?: boolean }) {
         unicodeBidi: 'plaintext', textAlign: q.align === 'centre' ? 'center' : (q.align === 'end') === !!rightToLeft ? 'left' : 'right' }}>{q.text}</div>
     )
     case 'icon': {
-      const d = (ICON_PATHS as Record<string, string>)[q.name]
+      const d = (ICON_PATHS as Record<string, string>)[q.name] ?? OWN_ICONS[q.name]
       return d ? <svg data-node={p.node} {...only} style={box} viewBox="0 0 24 24" fill={q.colour}><path d={d} /></svg> : null
     }
     case 'picture': return <img data-node={p.node} {...only} alt="" src={q.url} style={{ ...box, objectFit: q.fill ? 'cover' : 'contain', borderRadius: q.corner, background: q.before }} />
@@ -48,7 +55,7 @@ function PieceView({ p, rightToLeft }: { p: Piece; rightToLeft?: boolean }) {
   }
 }
 
-export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = [] }: Props) {
+export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = [], badges }: Props) {
   // What the pointer and the keys are on now. The pieces that show only then are turned on and off in place (a class),
   // not by drawing the frame again: a pointer moving over the menu costs a weak computer nothing.
   const paint = useRef<HTMLDivElement>(null)
@@ -159,9 +166,10 @@ export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = 
     const common = { style: box, 'data-frame-node': a.node, 'data-frame-part': a.part || undefined }
     if (s !== undefined) {
       const stop = scene.stops[s]
+      const badge = badges?.[a.node]
       const events = {
         'data-frame-group': stop.focus.group.replace(/^frame\./, ''),
-        'aria-label': a.label || undefined,
+        'aria-label': badge?.name || a.label || undefined,
         'aria-current': a.selected ? (a.role === 'link' ? ('page' as const) : true) : undefined,
         'aria-expanded': a.expanded ?? undefined,
         onFocus: () => { show('focused', k); reveal(a) }, onBlur: () => off('focused', k),
@@ -171,9 +179,10 @@ export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = 
       }
       const href = a.role === 'link' ? hrefOf?.(stop) : undefined
       // A link that goes somewhere is a link; one with nowhere to go (an action the app carries out) is a button.
+      const mark = badge && <span className="sdui-frame-badge" aria-hidden="true">{badge.count}</span>
       return a.role === 'link' && href
-        ? <a key={i} {...common} {...events} href={href} className="sdui-frame-stop">{under}</a>
-        : <button key={i} {...common} {...events} type="button" className="sdui-frame-stop" role={a.role === 'button' || a.role === 'link' ? undefined : a.role}>{under}</button>
+        ? <a key={i} {...common} {...events} href={href} className="sdui-frame-stop">{under}{mark}</a>
+        : <button key={i} {...common} {...events} type="button" className="sdui-frame-stop" role={a.role === 'button' || a.role === 'link' ? undefined : a.role}>{under}{mark}</button>
     }
     switch (a.role) {
       // The arrows enter it on the entry the page belongs to (tv.ts). One that stands down a side is left and entered sideways.

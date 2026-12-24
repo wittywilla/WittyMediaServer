@@ -10,30 +10,21 @@ import { t } from '../../i18n'
 import { announce } from '../../announce'
 import { IconClose } from '../../icons'
 import { Button } from '../../ui/Button'
-import { toast } from '../../ui/Toast'
 import {
-  getItem, getPicturePath, listNotificationChanges, readNotifications, remindNotificationLater, removeNotification,
+  getPicturePath, listNotificationChanges,
   type Notification as Notice, type NotificationAction,
 } from '../api/client.generated'
 import { BASE } from '../api/http'
 import { useChanges } from '../events'
 import { usePlayerHost } from '../player/PlayerHost'
-import { ownAddress } from '../screens/natives'
 import { useMe, useSession } from '../session'
-import { declinedBy, keepDeclined } from '../together/declined'
-import { partyChanged } from '../together/seat'
-import { playFor } from '../views/catalog'
-import { why } from '../words'
 import { clearNotices, pushSupported, syncDevice } from './push'
-import { apply, dropExpired, hide, partyRoom, reset, useCards } from './store'
+import { apply, dropExpired, hide, reset, useCards } from './store'
+import { useNoticeActions, type Pressed } from './press'
 import './notify.css'
 
-// "Remind me later" from a card or a system notice: the server takes five minutes to a week.
-const LATER_MIN = 60
 const SHOWN_MS = 12_000
 const AT_ONCE = 3
-
-type Pressed = { id: string; kind?: string; link?: string; item?: string }
 
 export default function Notices() {
   const { http, server } = useSession()
@@ -83,31 +74,9 @@ export default function Notices() {
     return () => { document.removeEventListener('visibilitychange', woke); window.removeEventListener('online', woke) }
   }, [http, look])
 
-  const open = (link: string) => {
-    // Only places in this app.
-    if (!link.startsWith('/') || link.startsWith('//')) return
-    const room = partyRoom(link)
-    // The press was made here: the party page joins without asking again.
-    if (room) void navigate('/party', { state: { accept: room } })
-    else void navigate(ownAddress(link))
-  }
-  const press = async (n: Pressed, action: string, link = n.link, item = n.item) => {
-    hide(n.id)
-    try {
-      if (action === 'later') await remindNotificationLater(http, n.id, { minutes: LATER_MIN })
-      else if (action === 'dismiss') {
-        const room = partyRoom(n.link)
-        if (room) { keepDeclined(me.id, [...declinedBy(me.id), room]); partyChanged() }
-        await removeNotification(http, n.id)
-      } else {
-        if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
-        if (action === 'play' && item) {
-          const to = await playFor(http, item, true, (await getItem(http, item)).kind)
-          if (to) void navigate(to)
-        } else if (link) open(link)
-        await readNotifications(http, { ids: [n.id] })
-      }
-    } catch (e) { toast(why(e), { tone: 'danger' }) }
+  const act = useNoticeActions()
+  const press = async (n: Pressed, action: string, link?: string, item?: string) => {
+    await act(n, action, link, item)
     void look()
   }
 

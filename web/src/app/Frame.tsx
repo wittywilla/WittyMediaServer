@@ -34,6 +34,8 @@ const Switch = lazy(() => import('./Switch'))
 const DiscRoute = lazy(() => import('../player/disc/DiscRoute'))
 // Notification cards, and what follows them.
 const Notices = lazy(() => import('./notify/Notices'))
+// The bell's list.
+const NotificationsPage = lazy(() => import('./notify/NotificationsPage'))
 // The guides.
 const Help = lazy(() => import('./help/Help'))
 const UpdateBanner = lazy(() => import('./UpdateBanner').then((m) => ({ default: m.UpdateBanner })))
@@ -145,6 +147,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
           <Suspense fallback={<Spinner />}>
             <Routes>
               <Route path="settings/*" element={<Settings />} />
+              <Route path="notifications" element={<NotificationsPage />} />
               <Route path="you" element={tv ? <You /> : <Navigate to="/settings/account" replace />} />
               <Route path="legal" element={<Navigate to="/settings/legal" replace />} />
               <Route path="help" element={<Help />} />

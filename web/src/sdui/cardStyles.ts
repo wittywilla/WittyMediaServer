@@ -8,12 +8,12 @@
 export type CardStyle = { shape: string; shows: string[]; titleLines: number; subtitleLines: number; badgeTones?: Record<string, string> }
 
 export const CARD_STYLES: Record<string, CardStyle> = {
-  poster: {"shape":"poster","shows":["title","subtitle","progress","watched","unwatched","badges"],"titleLines":1,"subtitleLines":1},
+  poster: {"shape":"poster","shows":["title","subtitle","progress","watched","unwatched","badges"],"titleLines":2,"subtitleLines":1},
   landscape: {"shape":"landscape","shows":["title","subtitle","badges"],"titleLines":1,"subtitleLines":1},
   progress: {"shape":"landscape","shows":["title","subtitle","progress","remaining"],"titleLines":1,"subtitleLines":1},
   episode: {"shape":"landscape","shows":["title","subtitle","synopsis","progress","watched"],"titleLines":1,"subtitleLines":1},
-  square: {"shape":"square","shows":["title","subtitle"],"titleLines":1,"subtitleLines":1},
-  album: {"shape":"square","shows":["title","subtitle"],"titleLines":1,"subtitleLines":1},
+  square: {"shape":"square","shows":["title","subtitle"],"titleLines":2,"subtitleLines":1},
+  album: {"shape":"square","shows":["title","subtitle"],"titleLines":2,"subtitleLines":1},
   circle: {"shape":"circle","shows":["title"],"titleLines":2,"subtitleLines":0},
   person: {"shape":"circle","shows":["title","subtitle","badges"],"titleLines":1,"subtitleLines":1,"badgeTones":{"Away":"warn","Offline":"muted","Online":"ok","Playing":"ok"}},
   book: {"shape":"poster","shows":["title","subtitle","progress"],"titleLines":2,"subtitleLines":1},

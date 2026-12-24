@@ -1,0 +1,11 @@
+{
+  "Notification settings": "Értesítési beállítások",
+  "Mark all read": "Összes megjelölése olvasottként",
+  "Nothing new": "Nincs új",
+  "New episodes, finished recordings, invitations and sign-ins show up here.": "Itt jelennek meg az új epizódok, a kész felvételek, a meghívók és a bejelentkezések.",
+  "Unread": "Olvasatlan",
+  "{name}, {n} unread notifications": {
+    "one": "{name}, {n} olvasatlan értesítés",
+    "other": "{name}, {n} olvasatlan értesítés"
+  }
+}

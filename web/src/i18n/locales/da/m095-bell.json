@@ -1,0 +1,11 @@
+{
+  "Notification settings": "Notifikationsindstillinger",
+  "Mark all read": "Markér alle som læst",
+  "Nothing new": "Intet nyt",
+  "New episodes, finished recordings, invitations and sign-ins show up here.": "Nye afsnit, færdige optagelser, invitationer og log ind vises her.",
+  "Unread": "Ulæst",
+  "{name}, {n} unread notifications": {
+    "one": "{name}, {n} ulæst notifikation",
+    "other": "{name}, {n} ulæste notifikationer"
+  }
+}

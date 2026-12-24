@@ -1,0 +1,11 @@
+{
+  "Notification settings": "Ilmoitusasetukset",
+  "Mark all read": "Merkitse kaikki luetuiksi",
+  "Nothing new": "Ei uutta",
+  "New episodes, finished recordings, invitations and sign-ins show up here.": "Uudet jaksot, valmiit tallenteet, kutsut ja kirjautumiset näkyvät täällä.",
+  "Unread": "Lukematon",
+  "{name}, {n} unread notifications": {
+    "one": "{name}, {n} lukematon ilmoitus",
+    "other": "{name}, {n} lukematonta ilmoitusta"
+  }
+}

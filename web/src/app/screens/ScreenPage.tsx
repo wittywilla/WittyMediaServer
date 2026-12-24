@@ -6,7 +6,7 @@
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { useLocation, useNavigate, useNavigationType } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { said, t } from '../../i18n'
 import { toast } from '../../ui/Toast'
 import { LinkButton } from '../../ui/Button'
@@ -51,7 +51,7 @@ import { VersionError, type Older } from '../../sdui/version'
 import { openBook, playFor } from '../views/catalog'
 import Dialogs, { type Opened } from './Dialogs'
 import { Manage } from './ManageMenu'
-import { aboutPage, manageEntries, type About, type ManageKey, type Sharing } from './manage'
+import { aboutPage, bookOf, manageEntries, type About, type ManageKey, type Sharing } from './manage'
 import { ModuleActions } from '../settings/ModuleActions'
 import { actionsFor } from '../settings/actionModel.ts'
 import { useModuleKind } from '../settings/useModuleKind'
@@ -463,6 +463,10 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   const personal = !place && doc.personal?.editable && doc.personal.sections?.length ? doc.personal : null
   // A page in a layer is a follow-up form, with nothing of its own to manage.
   const about = place ? null : aboutPage(doc.page, header, libraries)
+  // An audiobook the server keeps as an album: its own page has chapters, bookmarks, speed and a sleep timer, where the
+  // album's has "tracks" and Shuffle.
+  const book = place ? null : bookOf(doc, libraries)
+  if (book) return <Navigate to={book} replace />
   const name = about?.page === 'library' ? libraries.find((l) => String(l.id) === about.id)?.name ?? '' : ''
   // A film's, a show's, an episode's: all of it is in the header's one "…" menu (TitleManage below), with no button here.
   const inMenu = about?.page === 'title' && titleBar(about.kind)

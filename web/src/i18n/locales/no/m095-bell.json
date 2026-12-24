@@ -1,0 +1,11 @@
+{
+  "Notification settings": "Varselinnstillinger",
+  "Mark all read": "Merk alle som lest",
+  "Nothing new": "Ingenting nytt",
+  "New episodes, finished recordings, invitations and sign-ins show up here.": "Nye episoder, ferdige opptak, invitasjoner og innlogginger vises her.",
+  "Unread": "Ulest",
+  "{name}, {n} unread notifications": {
+    "one": "{name}, {n} ulest varsel",
+    "other": "{name}, {n} uleste varsler"
+  }
+}

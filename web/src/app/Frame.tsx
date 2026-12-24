@@ -21,6 +21,7 @@ import { ScreenRoute } from './screens/ScreenRoute'
 import { useHeadingFocus } from './ui/a11y'
 import { usePlace } from './ui/place'
 import { PlayerHost } from './player/PlayerHost'
+import { useAccountLook } from './appearance/accountLook'
 import { RemoteProvider } from './remote/RemoteProvider'
 import { Spinner } from './ui/parts'
 import { why } from './words'
@@ -115,6 +116,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
   const tv = useTvMode()
   // The theme this person or the owner chose, on every page.
   useAppliedTheme()
+  useAccountLook()
   useLayoutShortcut()
   const dialogs = useSyncExternalStore(onDialogs, openDialogs, openDialogs)
   // A page change moves focus to the new page's heading, as a full page load would start there.

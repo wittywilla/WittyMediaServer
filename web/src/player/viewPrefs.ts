@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
-// Viewing preferences for the player. Stored per browser, either for all
-// videos ("global") or for one item (a disc), which then wins.
+// Viewing preferences for the player. Those for all videos ("global") follow the person: the account keeps them
+// (app/appearance/accountLook.ts), and this browser's copy is what a player reads at once. One item's (a disc's) are
+// this browser's alone, and win.
 //
 // 3D is the exception: it's only ever kept for one item, whatever Apply to says.
 // Saved for everything, it once turned 3D on for every disc, and a 2D picture
@@ -65,6 +66,22 @@ function write(key: string, v: object | null) {
 export const globalView = (): ViewPrefs => ({ ...DEFAULT_VIEW, ...split(read(GLOBAL) || {})[0] })
 export const setGlobalView = (patch: Partial<ViewPrefs>) => write(GLOBAL, split({ ...(read(GLOBAL) || {}), ...patch })[0])
 
+// The account's part of the global preferences: what it says replaces the copy here, and what is changed here for every
+// video is told to it. The disc choices it doesn't hold (HERE) stay this browser's.
+const HERE = ['discStart', 'insertAnimation', 'driveSounds'] as const
+const CAME = 'wms-view-global'
+let tell: ((patch: Partial<ViewPrefs>) => void) | null = null
+export function takeGlobalView(prefs: Partial<ViewPrefs>) {
+  const was: Partial<ViewPrefs> = read(GLOBAL) || {}
+  const here = Object.fromEntries(HERE.filter((k) => was[k] !== undefined).map((k) => [k, was[k]]))
+  write(GLOBAL, { ...split(prefs)[0], ...here })
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(CAME))
+}
+export function onGlobalView(told: (patch: Partial<ViewPrefs>) => void): () => void {
+  tell = told
+  return () => { if (tell === told) tell = null }
+}
+
 export type Scope = 'item' | 'global'
 
 // upgradeStored brings what versions before 0.9 kept in this browser up to date, once (the
@@ -104,7 +121,7 @@ export function saveView(itemId: number, cur: ViewPrefs, patch: Partial<ViewPref
     write(stereoKey(itemId), prefs.stereo === 'off' && prefs.stereoOut === DEFAULT_VIEW.stereoOut ? null : { stereo: prefs.stereo, stereoOut: prefs.stereoOut })
   }
   if (scope === 'item') write(itemKey(itemId), split(prefs)[0])
-  else if (Object.keys(shared).length) { write(GLOBAL, { ...(read(GLOBAL) || {}), ...shared }); write(itemKey(itemId), null) }
+  else if (Object.keys(shared).length) { write(GLOBAL, { ...(read(GLOBAL) || {}), ...shared }); write(itemKey(itemId), null); tell?.(shared) }
   return prefs
 }
 
@@ -112,13 +129,18 @@ export function saveView(itemId: number, cur: ViewPrefs, patch: Partial<ViewPref
 export function saveScope(itemId: number, prefs: ViewPrefs, scope: Scope) {
   const [shared] = split(prefs)
   if (scope === 'item') write(itemKey(itemId), shared)
-  else { write(itemKey(itemId), null); write(GLOBAL, shared) }
+  else { write(itemKey(itemId), null); write(GLOBAL, shared); tell?.(shared) }
 }
 
 // useViewPrefs returns the effective preferences for an item, which scope
 // they come from, and a setter that writes to the chosen scope.
 export function useViewPrefs(itemId: number) {
   const [state, setState] = useState(() => loadView(itemId))
+  useEffect(() => {
+    const again = () => setState(loadView(itemId))
+    window.addEventListener(CAME, again)
+    return () => window.removeEventListener(CAME, again)
+  }, [itemId])
   const update = useCallback((patch: Partial<ViewPrefs>, scope: Scope) => {
     setState((cur) => ({ prefs: saveView(itemId, cur.prefs, patch, scope), scope }))
   }, [itemId])

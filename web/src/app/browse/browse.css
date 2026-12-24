@@ -155,3 +155,4 @@
   .br-rail .br-act:not([aria-pressed="true"]) i { border-color: transparent; background: var(--scrim); color: var(--on-image); }
   .br-steps .br-act { display: none; }
 }
+@media (forced-colors: active) { .br-bar { border: 1px solid CanvasText; } .br-bar i, .br-top li > i { background: Highlight; } }

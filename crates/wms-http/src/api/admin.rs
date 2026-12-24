@@ -169,6 +169,7 @@ impl App {
                 proxied: false,
             },
             home_host: None,
+            device_key: None,
             token: None,
             page: None,
             last_event: None,

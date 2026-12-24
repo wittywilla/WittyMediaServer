@@ -7,7 +7,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 
 use super::*;
 use crate::{
-    control::{Addrs, Connected, Failure, Ready, RelayChecked, TestStep, Tested},
+    control::{Addrs, Connected, Failure, Ready, TestStep, Tested},
     helper::FakeHelper,
 };
 
@@ -233,23 +233,30 @@ async fn a_helper_that_cannot_start_is_reported_and_the_setting_is_kept() {
 async fn the_settings_are_kept_changed_and_checked() {
     let rig = rig().await;
     let relay = "/ip4/203.0.113.7/tcp/4001/p2p/12D3KooWQK1wnefoLrcVHbbnf5tLzbopUd3K3bFAoJpA7YJgL5pV";
-    let own = |key: Option<&str>| OwnRelayChange { addr: relay.into(), key: key.map(str::to_owned) };
+    let code = |key: u8, place: &str| {
+        let places = vec![wittyrelay_code::Place::read(place).unwrap()];
+        wittyrelay_code::RelayCode { relay: [5; 32], key: [key; 16], port: 443, places }.text()
+    };
     let first = SettingsChange {
         layers: Some(Layers { dht: false, ..Layers::default() }),
         relay_kbps: Some(0),
         share_kbps: Some(1000),
         static_relays: Some(vec![relay.into()]),
-        own_relays: Some(vec![own(Some("the-key"))]),
         ..Default::default()
     };
     let done = rig.service.change_settings(first, "Home").await.unwrap();
     assert!(!done.settings.layers.dht && done.settings.relay_kbps == 0 && done.settings.share_kbps == 1000);
-    assert_eq!(done.settings.own_relays[0].key, "the-key");
-    // The key isn't sent to a page, so a change that leaves it out keeps the one saved.
-    let again = SettingsChange { own_relays: Some(vec![own(None)]), ..Default::default() };
-    assert_eq!(rig.service.change_settings(again, "Home").await.unwrap().settings.own_relays[0].key, "the-key");
-    let emptied = SettingsChange { own_relays: Some(vec![own(Some(" "))]), ..Default::default() };
-    assert_eq!(rig.service.change_settings(emptied, "Home").await.unwrap().settings.own_relays[0].key, "the-key");
+    // A relay is added by its code; a new code of the same relay takes the old one's place; it is taken away by its ID.
+    assert!(matches!(rig.service.add_relay(&code(1, "203.0.113.7"), false, "Home").await, Err(Error::NeedsAccept(_))));
+    let added = rig.service.add_relay(&code(1, "203.0.113.7"), true, "Home").await.unwrap();
+    // The helper of this test says nothing about it.
+    assert_eq!((added.state.as_str(), rig.service.settings().await.unwrap().enabled), ("wait", true));
+    rig.service.add_relay(&code(2, "relay.example.com"), false, "Home").await.unwrap();
+    let relays = rig.service.relays().await.unwrap();
+    assert_eq!((relays.len(), relays[0].relay.places[0].as_str()), (1, "relay.example.com"));
+    assert!(matches!(rig.service.add_relay("nonsense", false, "Home").await, Err(Error::Invalid { .. })));
+    rig.service.remove_relay(&added.relay.id, "Home").await.unwrap();
+    assert!(matches!(rig.service.remove_relay(&added.relay.id, "Home").await, Err(Error::NotFound)));
     // A port of 0 keeps the one chosen.
     let port = SettingsChange { port: Some(30000), ..Default::default() };
     assert_eq!(rig.service.change_settings(port, "Home").await.unwrap().settings.port, 30000);
@@ -837,39 +844,9 @@ async fn only_one_connection_test_runs_at_a_time() {
 }
 
 #[tokio::test]
-async fn the_relay_check_gives_what_the_relay_said() {
-    let rig = rig().await;
-    turn_on(&rig).await;
-    let addr = "/dns4/relay.example/udp/4001/quic-v1/p2p/x";
-    let feed = async {
-        let (reference, asked) =
-            sent(&rig, |c| if let Command::RelayCheck(a) = c { Some((a.reference, a.addr.clone())) } else { None })
-                .await;
-        assert_eq!(asked, addr);
-        let said = RelayChecked { reference, ok: true, error: String::new(), allows: "A film at 720 lines.".into() };
-        rig.service.event(Event::RelayChecked(said)).await;
-    };
-    let pasted = format!(" {addr} ");
-    let (checked, ()) = tokio::join!(rig.service.relay_check(&pasted), feed);
-    let checked = checked.unwrap();
-    assert!(checked.ok && checked.allows == "A film at 720 lines.");
-    assert!(matches!(rig.service.relay_check("  ").await, Err(Error::Invalid { .. })));
-}
-
-#[tokio::test]
-async fn a_relay_check_that_gets_no_answer_gives_up() {
-    let rig = rig().await;
-    turn_on(&rig).await;
-    let result = rig.service.relay_check_within("/ip4/203.0.113.7/tcp/4001/p2p/x", Duration::from_millis(30)).await;
-    assert!(matches!(result, Err(Error::Helper(_))), "{result:?}");
-    assert!(lock(&rig.service.inner.run).waiting.is_empty());
-}
-
-#[tokio::test]
 async fn the_tests_are_off_while_peer_to_peer_is_off_and_end_when_it_stops() {
     let rig = rig().await;
     assert!(matches!(rig.service.connection_test().await, Err(Error::Off)));
-    assert!(matches!(rig.service.relay_check("/ip4/203.0.113.7/tcp/4001/p2p/x").await, Err(Error::Off)));
     turn_on(&rig).await;
     let stop = async {
         sent(&rig, |c| matches!(c, Command::Test(_)).then_some(())).await;

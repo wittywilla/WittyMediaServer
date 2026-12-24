@@ -222,6 +222,8 @@ struct Invited {
     approval: Approval,
     /// Without the dash.
     code: String,
+    /// The connection ID of the one device it is for, when it was sent to that device alone.
+    only: Option<String>,
     keys: Keys,
     ends: Instant,
     expires_at: i64,
@@ -483,7 +485,17 @@ impl Core {
             }
             let ends = Instant::now() + LIFETIME;
             let code = code.clone();
-            let made = Invited { approval, code, keys, ends, expires_at, asked: Vec::new(), wrong: 0, used_by: None };
+            let made = Invited {
+                approval,
+                code,
+                only: None,
+                keys,
+                ends,
+                expires_at,
+                asked: Vec::new(),
+                wrong: 0,
+                used_by: None,
+            };
             invites.insert(id.clone(), made);
             Ok(())
         })?;
@@ -493,7 +505,7 @@ impl Core {
 
     /// A code that signs in a device somebody's invite just put on the list of private connections, sent to that device
     /// alone and used by its app. Whether `by` may let it in was asked when the invite was made and when it was shown.
-    pub fn invite_listed_device(&self, account: i64, by: i64) -> Result<String, Error> {
+    pub fn invite_listed_device(&self, account: i64, by: i64, device: &str) -> Result<String, Error> {
         let mut keys = Keys { find: [0; 32], proof: [0; 32] };
         // Nobody types it, so nothing is derived from it: these match no code.
         for key in [&mut keys.find, &mut keys.proof] {
@@ -504,6 +516,7 @@ impl Core {
             // No session made it: it ends with either account's password or removal, or by itself.
             approval: Approval { account, by, session: 0 },
             code: code.clone(),
+            only: Some(device.to_owned()),
             keys,
             ends: Instant::now() + LISTED_LIFETIME,
             expires_at: now() + LISTED_LIFETIME.as_secs() as i64,
@@ -537,10 +550,12 @@ impl Core {
         })
     }
 
-    /// Signs a device in with a code that was made for it, once.
+    /// Signs a device in with a code that was made for it, once. `from` is the connection ID the request came through the
+    /// helper with, if it did: a code made for one listed device is no use to any other.
     pub async fn redeem_invite(
         &self,
         code: &str,
+        from: Option<&str>,
         device: &str,
         platform: &str,
         address: IpAddr,
@@ -549,7 +564,9 @@ impl Core {
         self.inner.guessing.begin(address, None)?;
         let code = tidy(code);
         let approval = self.inner.pairings.invites(|invites| {
-            let made = invites.values_mut().find(|i| i.open() && i.code == code);
+            let made = invites
+                .values_mut()
+                .find(|i| i.open() && i.code == code && i.only.as_deref().is_none_or(|only| from == Some(only)));
             made.map(|i| i.use_up(&device)).ok_or(Error::NotFound)
         })?;
         self.inner.guessing.right(address, None);

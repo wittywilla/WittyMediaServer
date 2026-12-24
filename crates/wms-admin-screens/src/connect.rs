@@ -653,11 +653,15 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                         "code" => "a code",
                         _ => "a connection",
                     };
-                    let mut it = item(
-                        &format!("try-{n}"),
-                        &format!("{who} tried {how}"),
-                        &t.reason.clone().or_else(|| t.title.clone()).unwrap_or_default(),
-                    );
+                    let mut bits = vec![when(&t.at)];
+                    if t.count > 1 {
+                        bits.push(format!("{} times", t.count));
+                    }
+                    if !t.ok {
+                        bits.extend(t.title.clone().filter(|_| t.reason.is_some()).map(|s| format!("Stopped at: {s}")));
+                        bits.extend(t.reason.clone().or_else(|| t.title.clone()));
+                    }
+                    let mut it = item(&format!("try-{n}"), &format!("{who} tried {how}"), &bits.join(" · "));
                     it.trailing = if t.ok { "Worked".into() } else { "Failed".into() };
                     it
                 })

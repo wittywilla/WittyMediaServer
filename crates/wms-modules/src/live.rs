@@ -16,7 +16,7 @@ use crate::{
     host::Call,
     server_calls::account,
     transcode::{
-        Also, Bound, ChannelKind, DiscAsk, Kind, Owned, PLAYLIST, SERVED_AT, Shown, Title, WORK, busy,
+        Also, Bound, ChannelKind, DiscAsk, Kind, MASTER, Owned, PLAYLIST, SERVED_AT, Shown, Title, WORK, busy,
         check_disc_choices, failed, fixed, inside, mismatch, none, not_offered, relative, session_id,
     },
 };
@@ -760,11 +760,30 @@ impl Inner {
     /// The playlist or a file of a live stream.
     pub(crate) async fn live_file(&self, id: &str, name: &str) -> Result<crate::Served, Problem> {
         let s = self.engine()?.get(id).ok_or_else(|| none("the stream"))?;
-        if name == PLAYLIST {
-            return s.playlist().await.map(crate::Served::Playlist).map_err(|e| match e {
+        let listed = |made: Result<String, NotYet>| {
+            made.map(crate::Served::Playlist).map_err(|e| match e {
                 NotYet::Starting => Problem::new(503, "WM3005", "Not ready yet", e.to_string()),
                 NotYet::Over => none("the stream"),
-            });
+            })
+        };
+        if name == PLAYLIST {
+            let made = s.playlist().await;
+            // With a choice of sound the picture has none of its own: whoever asks here is given the list of both.
+            if made.is_ok() && s.sound_apart() {
+                return listed(s.master().await);
+            }
+            return listed(made);
+        }
+        // The picture's playlist, as that list names it.
+        if name == "v.m3u8" {
+            return listed(s.playlist().await);
+        }
+        // The same stream with its sound tracks and subtitles named, for a player that lets a person choose.
+        if name == MASTER {
+            return listed(s.master().await);
+        }
+        if let Some(made) = s.track(name).await {
+            return listed(made);
         }
         if name == WORK {
             return Ok(crate::Served::Work(s.making()));

@@ -2583,7 +2583,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["p2p", "join"])?, Some(body)).await
     }
 
-    /// The owner's choices for private connections. WittyRelay keys are never sent back.
+    /// The owner's choices for private connections.
     pub async fn get_p2p_settings(&self) -> Result<P2pSettingsView, Error> {
         self.send(Method::GET, path(&["p2p", "settings"])?, None::<&()>).await
     }
@@ -2613,9 +2613,19 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["p2p", "rotate"])?, Some(body)).await
     }
 
-    /// Ask one relay, a WittyRelay or a public one, what it allows, before it is added.
-    pub async fn check_p2p_relay(&self, body: &P2pRelayCheck) -> Result<P2pRelayCheckResult, Error> {
-        self.send(Method::POST, path(&["p2p", "relay-check"])?, Some(body)).await
+    /// The owner's WittyRelays and how each is doing. Their codes are never sent back.
+    pub async fn list_p2p_relays(&self) -> Result<P2pRelayList, Error> {
+        self.send(Method::GET, path(&["p2p", "relays"])?, None::<&()>).await
+    }
+
+    /// Add a WittyRelay by its code, and check it.
+    pub async fn add_p2p_relay(&self, body: &P2pRelayNew) -> Result<P2pOwnRelay, Error> {
+        self.send(Method::POST, path(&["p2p", "relays"])?, Some(body)).await
+    }
+
+    /// Stop using one of the owner's WittyRelays.
+    pub async fn remove_p2p_relay(&self, relay_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["p2p", "relays", relay_id])?, None::<&()>).await
     }
 
     /// The tries devices made at connecting from away, the newest first, with the step where each failed.

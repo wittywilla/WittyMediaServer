@@ -164,14 +164,9 @@ impl Pages for WishPages {
                     }
                     s.push(asked);
                     s.push(list("mine", "Your wishes", "server.wishesMine", json!({}), "Nothing asked for yet."));
-                    if admin {
-                        s.push(section(
-                            "all",
-                            "Button",
-                            json!({"label": "Everyone's wishes", "to": "/page/wishes%2Fall"}),
-                        ));
-                    }
-                    Some(page(id, "Wishes", "star", s))
+                    let all = json!({"label": "Everyone's wishes", "to": "/page/wishes%2Fall", "variant": "secondary"});
+                    let actions = if admin { vec![section("all", "Button", all)] } else { Vec::new() };
+                    Some(ws::Page { actions, ..page(id, "Wishes", "star", s) })
                 }
                 "all" if admin => {
                     let allow = json!({"part": "allow"});

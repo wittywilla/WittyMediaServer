@@ -41,9 +41,7 @@ use wms_connect::{
 };
 use wms_p2p::{
     Layers, Seed, codes,
-    control::{
-        Ask, Command, EnrolAnswer, Event, HelperSettings, Limits, RelayAsk, RelayKey, read_event, write_command,
-    },
+    control::{Ask, Command, EnrolAnswer, Event, HelperSettings, Limits, read_event, write_command},
 };
 
 fn off() -> Layers {
@@ -288,6 +286,26 @@ async fn a_device_that_is_not_listed_is_refused() {
 }
 
 #[tokio::test]
+async fn a_device_taken_off_the_list_is_cut_off_at_once() {
+    let (http, _seen) = tiny_http().await;
+    let server_seed = seed_of(1);
+    let server = server_seed.id().parse::<PeerId>().expect("an id");
+    let (_node, device, device_id) = device_node(2);
+    let mut helper = start_helper("s", true).await;
+    let addr = helper.up(settings(&server_seed, http, vec![device_id.to_string()])).await;
+    client::connect(&device, server, &[addr], Duration::from_secs(10)).await.expect("connects");
+    assert!(device.status.path_of(&server).is_some());
+    helper.send(&Command::Settings(Box::new(settings(&server_seed, http, Vec::new())))).await;
+    timeout(Duration::from_secs(3), async {
+        while device.status.path_of(&server).is_some() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the connection was closed");
+}
+
+#[tokio::test]
 async fn a_device_that_sends_nothing_is_cut_off() {
     let (http, _seen) = tiny_http().await;
     let server_seed = seed_of(1);
@@ -485,8 +503,8 @@ async fn relay_double(answer: RegisterResponse) -> (Multiaddr, PeerId, mpsc::Unb
     let public = keypair.public();
     let mut swarm = SwarmBuilder::with_existing_identity(keypair)
         .with_tokio()
-        .with_tcp(tcp::Config::default(), noise::Config::new, yamux::Config::default)
-        .expect("tcp")
+        .with_other_transport(wittyrelay::quic::transport)
+        .expect("quic")
         .with_behaviour(|_| Double {
             relay: relay::Behaviour::new(id, relay::Config::default()),
             stream: streams,
@@ -495,7 +513,7 @@ async fn relay_double(answer: RegisterResponse) -> (Multiaddr, PeerId, mpsc::Unb
         .expect("behaviour")
         .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(60)))
         .build();
-    swarm.listen_on("/ip4/127.0.0.1/tcp/0".parse().expect("address")).expect("listens");
+    swarm.listen_on("/ip4/127.0.0.1/udp/0/quic-v1".parse().expect("address")).expect("listens");
     let (tx, rx) = mpsc::unbounded_channel();
     let mut registrations = control.accept(StreamProtocol::new(PROTO_REGISTER)).expect("accepts");
     tokio::spawn(async move {
@@ -531,11 +549,22 @@ async fn relay_double(answer: RegisterResponse) -> (Multiaddr, PeerId, mpsc::Unb
     (address, id, rx)
 }
 
+/// The key in the codes these tests make, and the code of a relay on this computer.
+const RELAY_KEY: [u8; 16] = [7; 16];
+fn relay_code(addr: &Multiaddr, id: PeerId) -> String {
+    use wittyrelay::code::{Place, RelayCode, relay_of};
+    let port =
+        addr.iter().find_map(|p| if let Protocol::Tcp(port) | Protocol::Udp(port) = p { Some(port) } else { None });
+    let places = vec![Place::read("127.0.0.1").expect("an address")];
+    let relay = relay_of(&id.to_string()).expect("an Ed25519 key");
+    RelayCode { relay, key: RELAY_KEY, port: port.expect("a port"), places }.text()
+}
+
 #[tokio::test]
 async fn the_owners_relay_is_registered_with_first() {
     let (http, _seen) = tiny_http().await;
     let server_seed = seed_of(1);
-    let (relay_addr, _relay_id, mut registered) = relay_double(RegisterResponse {
+    let (relay_addr, relay_id, mut registered) = relay_double(RegisterResponse {
         ok: true,
         ttl_sec: 900,
         offer: Offer { v: 1, access: "key".into(), kbps: 4000, ..Offer::default() },
@@ -546,11 +575,14 @@ async fn the_owners_relay_is_registered_with_first() {
     let mut s = settings(&server_seed, http, vec![seed_of(2).id()]);
     s.layers.relay = true;
     s.enrol_ids = vec![seed_of(3).id()];
-    s.own_relays = vec![RelayKey { addr: relay_addr.to_string(), key: "the-operators-key".into() }];
+    s.own_relays = vec![relay_code(&relay_addr, relay_id)];
     let _addr = helper.up(s).await;
 
     let request = timeout(Duration::from_secs(20), registered.recv()).await.expect("in time").expect("a registration");
-    assert_eq!((request.v, request.key.as_str(), request.name.as_str()), (1, "the-operators-key", "Home"));
+    assert_eq!(
+        (request.v, request.key.as_str(), request.name.as_str()),
+        (1, wittyrelay::code::key_text(&RELAY_KEY).as_str(), "Home")
+    );
     assert!(request.devices.contains(&seed_of(2).id()) && request.devices.contains(&seed_of(3).id()), "{request:?}");
 
     let state = helper
@@ -558,7 +590,7 @@ async fn the_owners_relay_is_registered_with_first() {
             if let Event::State(s) = e { s.own_relays.iter().any(|r| r.state == "ok").then(|| s.clone()) } else { None }
         })
         .await;
-    assert_eq!(state.own_relays[0].addr, relay_addr.to_string());
+    assert_eq!(state.own_relays[0].id, relay_id.to_string());
     assert!(state.relays.iter().any(|r| r.community), "{state:?}");
     helper
         .wait_for(10, |e| {
@@ -574,7 +606,7 @@ async fn the_owners_relay_is_registered_with_first() {
 #[tokio::test]
 async fn a_relay_that_refuses_is_said_so() {
     let (http, _seen) = tiny_http().await;
-    let (relay_addr, _, _registered) = relay_double(RegisterResponse {
+    let (relay_addr, relay_id, _registered) = relay_double(RegisterResponse {
         ok: false,
         reason: "key".into(),
         error: "This relay needs an access key from whoever runs it.".into(),
@@ -583,7 +615,7 @@ async fn a_relay_that_refuses_is_said_so() {
     .await;
     let mut helper = start_helper("s", true).await;
     let mut s = settings(&seed_of(1), http, Vec::new());
-    s.own_relays = vec![RelayKey { addr: relay_addr.to_string(), key: String::new() }];
+    s.own_relays = vec![relay_code(&relay_addr, relay_id)];
     helper.up(s).await;
     let state = helper
         .wait_for(30, |e| {
@@ -598,22 +630,10 @@ async fn a_relay_that_refuses_is_said_so() {
 }
 
 #[tokio::test]
-async fn the_relay_check_and_the_connection_test_answer() {
+async fn the_connection_test_answers() {
     let (http, _seen) = tiny_http().await;
-    let (relay_addr, _, _registered) = relay_double(RegisterResponse { ok: true, ..RegisterResponse::default() }).await;
     let mut helper = start_helper("s", true).await;
     helper.up(settings(&seed_of(1), http, Vec::new())).await;
-
-    helper.send(&Command::RelayCheck(RelayAsk { reference: 11, addr: format!("wittyrelay://{relay_addr}") })).await;
-    let checked = helper.wait_for(30, |e| if let Event::RelayChecked(c) = e { Some(c.clone()) } else { None }).await;
-    assert!(checked.ok && checked.reference == 11, "{checked:?}");
-    assert!(checked.allows.contains("4 Mbit/s") && checked.allows.contains("720p"), "{checked:?}");
-
-    helper.send(&Command::RelayCheck(RelayAsk { reference: 12, addr: "nonsense".into() })).await;
-    let bad = helper
-        .wait_for(10, |e| if let Event::RelayChecked(c) = e { (c.reference == 12).then(|| c.clone()) } else { None })
-        .await;
-    assert!(!bad.ok && !bad.error.is_empty());
 
     helper.send(&Command::Test(Ask { reference: 21 })).await;
     let tested = helper.wait_for(90, |e| if let Event::Tested(t) = e { Some(t.clone()) } else { None }).await;
@@ -629,11 +649,11 @@ async fn an_answer_waits_until_the_owners_relays_have_the_new_list() {
     let (http, _seen) = tiny_http().await;
     let server_seed = seed_of(1);
     let server = server_seed.id().parse::<PeerId>().expect("an id");
-    let (relay_addr, _, mut registered) =
+    let (relay_addr, relay_id, mut registered) =
         relay_double(RegisterResponse { ok: true, ttl_sec: 900, ..RegisterResponse::default() }).await;
     let mut helper = start_helper("s", true).await;
     let mut s = settings(&server_seed, http, Vec::new());
-    s.own_relays = vec![RelayKey { addr: relay_addr.to_string(), key: String::new() }];
+    s.own_relays = vec![relay_code(&relay_addr, relay_id)];
     let addr = helper.up(s.clone()).await;
     timeout(Duration::from_secs(20), registered.recv()).await.expect("in time").expect("a registration");
     helper
@@ -1155,7 +1175,7 @@ async fn community_relays_are_left_alone_while_the_owners_own_relay_works() {
     let (http, _seen) = tiny_http().await;
     let mut s = settings(&seed_of(55), http, Vec::new());
     s.layers = Layers { dht: true, relay: true, ..off() };
-    s.own_relays = vec![RelayKey { addr: own.to_string(), key: "k".into() }];
+    s.own_relays = vec![relay_code(&own, own_id)];
     let mut helper = helper_in_the_book(&book, s).await;
     helper
         .wait_for(30, |e| {

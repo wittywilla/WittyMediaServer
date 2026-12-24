@@ -37,10 +37,10 @@ pub use identity::Seed;
 pub use invites::{Invite, invite_addrs};
 pub use process::ProcessHelper;
 pub use service::{
-    Admit, Changed, Counts, DEVICES_ALL, DEVICES_EACH, DeviceView, Info, Offer, OwnRelayChange, STREAMS_PER_DEVICE,
-    Service, SettingsChange, SignInCode, Status,
+    Admit, Changed, Counts, DEVICES_ALL, DEVICES_EACH, DeviceView, Info, Offer, RelayView, STREAMS_PER_DEVICE, Service,
+    SettingsChange, SignInCode, Status,
 };
-pub use settings::{Layers, OwnRelay, Settings};
+pub use settings::{Layers, OwnRelay, Settings, own_relay};
 pub use store::{Device, clean_name};
 pub use tries::TryLimit;
 

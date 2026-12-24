@@ -161,6 +161,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
               <Route path="stream/:url" element={<StreamRoute />} />
               <Route path="play-module/:module" element={<ModuleRoute />} />
               <Route path="tv/watch/:key" element={<Navigate to={ownAddress(here)} replace />} />
+              <Route path="modules/:module/tv/watch/:key" element={<Navigate to={ownAddress(here)} replace />} />
               <Route path="m/:module/:page" element={<ModulePageRoute />} />
               <Route path="review" element={<Navigate to="/settings/year" replace />} />
               <Route path="canvas/:item" element={<CanvasStudioPage />} />

@@ -1,0 +1,1397 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:witty:format:wittyplay:2",
+  "$comment": "CC0-1.0. x-status: \"used\" means our server or players act on it today, \"kept\" means it is only stored. x-known: the words known today; other words are allowed and ignored. Unknown keys are allowed everywhere.",
+  "title": "A .wittyplay, version 2",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "wittyplay",
+      "description": "Always the first key.",
+      "x-status": "used"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 2,
+      "description": "The version of the format: 2.",
+      "x-status": "used"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+      "description": "A random id of this file (UUID), kept when it is edited.",
+      "x-status": "kept"
+    },
+    "language": {
+      "$ref": "#/$defs/language",
+      "description": "The language of the file's own words.",
+      "x-status": "kept"
+    },
+    "work": {
+      "$ref": "#/$defs/gameWork",
+      "description": "Which game.",
+      "x-status": "kept"
+    },
+    "versions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/version"
+      },
+      "maxItems": 64,
+      "description": "The versions it knows.",
+      "x-status": "used"
+    },
+    "record": {
+      "$ref": "#/$defs/record",
+      "description": "Who made it, from what.",
+      "x-status": "kept"
+    },
+    "origins": {
+      "type": "object",
+      "maxProperties": 1000,
+      "additionalProperties": {
+        "$ref": "#/$defs/origin"
+      },
+      "description": "Who says so, for single fields: by JSON Pointer, such as \"/details/overview\".",
+      "x-status": "kept"
+    },
+    "details": {
+      "$ref": "#/$defs/gameDetails",
+      "description": "The facts.",
+      "x-status": "used"
+    },
+    "pictures": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/art"
+      },
+      "maxItems": 128,
+      "description": "Pictures.",
+      "x-status": "used"
+    },
+    "look": {
+      "$ref": "#/$defs/look",
+      "description": "For a game's file: how it is pictured. For a console or library: the default.",
+      "x-status": "used"
+    },
+    "consoles": {
+      "type": "object",
+      "maxProperties": 200,
+      "additionalProperties": {
+        "$ref": "#/$defs/look"
+      },
+      "description": "A look per console, by console id.",
+      "x-status": "used"
+    },
+    "play": {
+      "$ref": "#/$defs/play",
+      "description": "How it plays.",
+      "x-status": "used"
+    },
+    "controls": {
+      "type": "object",
+      "properties": {
+        "default": {
+          "$ref": "#/$defs/controlSet",
+          "description": "For every console, or this game.",
+          "x-status": "used"
+        },
+        "consoles": {
+          "type": "object",
+          "maxProperties": 200,
+          "additionalProperties": {
+            "$ref": "#/$defs/controlSet"
+          },
+          "description": "Per console id.",
+          "x-status": "used"
+        }
+      },
+      "description": "Buttons.",
+      "x-status": "used"
+    },
+    "cheats": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/cheat"
+      },
+      "maxItems": 500,
+      "description": "Cheat codes.",
+      "x-status": "used"
+    },
+    "patches": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/patch"
+      },
+      "maxItems": 32,
+      "description": "Translations and fixes.",
+      "x-status": "kept"
+    },
+    "saveInfo": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "battery",
+            "memory-card",
+            "password",
+            "none"
+          ],
+          "description": "How it saves.",
+          "x-status": "used"
+        },
+        "memoryCard": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "shared",
+            "game"
+          ],
+          "description": "Which card.",
+          "x-status": "used"
+        },
+        "blocks": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Blocks taken.",
+          "x-status": "used"
+        },
+        "notes": {
+          "$ref": "#/$defs/longText",
+          "description": "Notes.",
+          "x-status": "used"
+        }
+      },
+      "description": "About the game's saving.",
+      "x-status": "used"
+    },
+    "saves": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/save"
+      },
+      "maxItems": 32,
+      "description": "Saves of the game itself.",
+      "x-status": "kept"
+    },
+    "notes": {
+      "$ref": "#/$defs/longText",
+      "description": "Free text.",
+      "x-status": "kept"
+    },
+    "translations": {
+      "type": "object",
+      "maxProperties": 200,
+      "additionalProperties": {
+        "type": "object"
+      },
+      "description": "The words in other languages.",
+      "x-status": "kept"
+    },
+    "extensions": {
+      "type": "object",
+      "maxProperties": 50,
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+$"
+      },
+      "description": "A tool's own data under its own name (`tool.key`). Kept, never used, left out of a copy to share.",
+      "x-status": "kept"
+    }
+  },
+  "required": [
+    "format",
+    "version"
+  ],
+  "$defs": {
+    "colour": {
+      "type": "string",
+      "pattern": "^#[0-9a-f]{6}$"
+    },
+    "fingerprint": {
+      "type": "object",
+      "description": "One fingerprint. A reader skips kinds it does not know.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "sha256-headtail-v1",
+            "sha256",
+            "sha1",
+            "md5",
+            "crc32",
+            "flac-md5",
+            "sound-bands-v1",
+            "disc-structure-v1"
+          ],
+          "description": "How it was made. Used today: `sha256-headtail-v1` only.",
+          "x-status": "used"
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The value, for kinds that are short.",
+          "x-status": "used"
+        },
+        "file": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^fingerprints/([A-Za-z0-9_][A-Za-z0-9 ._-]{0,99}/){0,2}[A-Za-z0-9_][A-Za-z0-9 ._-]{0,99}$",
+          "description": "The member that holds it, for kinds that are long.",
+          "x-status": "kept"
+        },
+        "of": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "file",
+            "without-header",
+            "track",
+            "disc-data"
+          ],
+          "description": "What a checksum is of. Left out: the whole file.",
+          "x-status": "kept"
+        },
+        "track": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999,
+          "description": "With `of` track: the track's number.",
+          "x-status": "kept"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1099511627776,
+          "description": "The size in bytes of what the checksum is of.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    "word": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+      "description": "An open word: small letters, digits and hyphens. A reader ignores one it does not know. Words of one tool start with \"x-\"."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,63}$"
+    },
+    "ids": {
+      "type": "object",
+      "description": "Ids by system. One id, or a list.",
+      "maxProperties": 50,
+      "propertyNames": {
+        "$ref": "#/$defs/word"
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ]
+      }
+    },
+    "language": {
+      "type": "string",
+      "maxLength": 35,
+      "pattern": "^[A-Za-z]{2,8}([-_][A-Za-z0-9]{1,8})*$",
+      "description": "A language tag (BCP 47). Writers use the usual form."
+    },
+    "longText": {
+      "type": "string",
+      "maxLength": 20000
+    },
+    "origin": {
+      "type": "object",
+      "description": "Who or what says so, for one entry or one field.",
+      "properties": {
+        "how": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "person",
+            "program",
+            "checked",
+            "disc"
+          ],
+          "description": "Set by a person, found by a program, looked at again and confirmed by a person, or read from the disc.",
+          "x-status": "kept"
+        },
+        "by": {
+          "$ref": "#/$defs/id",
+          "description": "A maker in `record.makers`.",
+          "x-status": "kept"
+        },
+        "source": {
+          "$ref": "#/$defs/id",
+          "description": "A source in `record.sources`.",
+          "x-status": "kept"
+        },
+        "certainty": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How sure a program is.",
+          "x-status": "kept"
+        },
+        "at": {
+          "$ref": "#/$defs/moment",
+          "description": "When.",
+          "x-status": "kept"
+        }
+      }
+    },
+    "moment": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$",
+      "description": "A moment (RFC 3339). Writers use UTC and whole seconds."
+    },
+    "record": {
+      "type": "object",
+      "description": "Who made the file, when, from what, and under which licence.",
+      "properties": {
+        "created": {
+          "$ref": "#/$defs/moment",
+          "description": "When it was made.",
+          "x-status": "kept"
+        },
+        "updated": {
+          "$ref": "#/$defs/moment",
+          "description": "When it was last saved.",
+          "x-status": "kept"
+        },
+        "license": {
+          "$ref": "#/$defs/text",
+          "description": "The licence of what the makers added, an SPDX id.",
+          "x-status": "kept"
+        },
+        "makers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/maker"
+          },
+          "maxItems": 100,
+          "description": "Who and what worked on it.",
+          "x-status": "kept"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/source"
+          },
+          "maxItems": 100,
+          "description": "Where things come from.",
+          "x-status": "kept"
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/change"
+          },
+          "maxItems": 200,
+          "description": "The history, the newest last. The oldest go first when it is full.",
+          "x-status": "kept"
+        },
+        "removed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/removed"
+          },
+          "maxItems": 1000,
+          "description": "Entries taken out.",
+          "x-status": "kept"
+        },
+        "basedOn": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256 of the manifest this one was edited from.",
+          "x-status": "kept"
+        }
+      }
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "maker": {
+      "type": "object",
+      "description": "Someone or something that worked on the file.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id.",
+          "x-status": "kept"
+        },
+        "kind": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "person",
+            "program"
+          ],
+          "description": "Which.",
+          "x-status": "kept"
+        },
+        "name": {
+          "$ref": "#/$defs/text",
+          "description": "A name the person chose, or the program.",
+          "x-status": "kept"
+        },
+        "version": {
+          "$ref": "#/$defs/text",
+          "description": "The program's version.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ]
+    },
+    "source": {
+      "type": "object",
+      "description": "Where something comes from.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id.",
+          "x-status": "kept"
+        },
+        "kind": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "disc",
+            "broadcast",
+            "download",
+            "service",
+            "file",
+            "person",
+            "measured"
+          ],
+          "description": "What sort.",
+          "x-status": "kept"
+        },
+        "label": {
+          "$ref": "#/$defs/text",
+          "description": "In words.",
+          "x-status": "kept"
+        },
+        "link": {
+          "$ref": "#/$defs/link",
+          "description": "Where to read more.",
+          "x-status": "kept"
+        },
+        "license": {
+          "$ref": "#/$defs/text",
+          "description": "Its licence, an SPDX id where there is one.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "link": {
+      "type": "object",
+      "description": "An address for a person to press. Nothing opens or fetches it by itself.",
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/text",
+          "description": "What to call it.",
+          "x-status": "kept"
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 2000,
+          "pattern": "^https://",
+          "description": "The address, https only.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "url"
+      ]
+    },
+    "change": {
+      "type": "object",
+      "description": "One step in the history.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/moment",
+          "description": "When.",
+          "x-status": "kept"
+        },
+        "by": {
+          "$ref": "#/$defs/id",
+          "description": "A maker.",
+          "x-status": "kept"
+        },
+        "what": {
+          "$ref": "#/$defs/text",
+          "description": "What was done, in a few words.",
+          "x-status": "kept"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "maxItems": 200,
+          "description": "The ids touched.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "at"
+      ]
+    },
+    "removed": {
+      "type": "object",
+      "description": "An entry someone took out, so that a merge does not bring it back.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "The id it had.",
+          "x-status": "kept"
+        },
+        "at": {
+          "$ref": "#/$defs/moment",
+          "description": "When.",
+          "x-status": "kept"
+        },
+        "by": {
+          "$ref": "#/$defs/id",
+          "description": "A maker.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "id",
+        "at"
+      ]
+    },
+    "disc": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/text",
+          "description": "What to call it.",
+          "x-status": "kept"
+        },
+        "fingerprints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fingerprint"
+          },
+          "maxItems": 8,
+          "description": "Its checksums.",
+          "x-status": "kept"
+        }
+      },
+      "description": "One disc of a version, in order."
+    },
+    "version": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id.",
+          "x-status": "used"
+        },
+        "label": {
+          "$ref": "#/$defs/text",
+          "description": "What to call it.",
+          "x-status": "kept"
+        },
+        "region": {
+          "$ref": "#/$defs/text",
+          "description": "Where it was sold, as dump names write it.",
+          "x-status": "kept"
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/language"
+          },
+          "maxItems": 100,
+          "description": "Languages the game can be played in.",
+          "x-status": "kept"
+        },
+        "revision": {
+          "$ref": "#/$defs/text",
+          "description": "Its revision.",
+          "x-status": "kept"
+        },
+        "serial": {
+          "$ref": "#/$defs/text",
+          "description": "The code on the disc or cartridge.",
+          "x-status": "kept"
+        },
+        "fingerprints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fingerprint"
+          },
+          "maxItems": 16,
+          "description": "Checksums of the game file. Used today: `sha256-headtail-v1`.",
+          "x-status": "used"
+        },
+        "discs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/disc"
+          },
+          "maxItems": 32,
+          "description": "A set of discs, in order.",
+          "x-status": "kept"
+        }
+      },
+      "description": "One version of the game."
+    },
+    "look": {
+      "type": "object",
+      "properties": {
+        "display": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "fitted",
+            "filled",
+            "case"
+          ],
+          "description": "How the box art is shown.",
+          "x-status": "used"
+        },
+        "case": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "auto"
+          ],
+          "description": "The case drawing, when `display` is `case`.",
+          "x-status": "used"
+        },
+        "cases": {
+          "type": "object",
+          "maxProperties": 64,
+          "additionalProperties": {
+            "$ref": "#/$defs/word"
+          },
+          "description": "A case drawing per kind of medium.",
+          "x-status": "used"
+        },
+        "label": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "boxart",
+            "logo",
+            "title"
+          ],
+          "description": "What goes on the case's label.",
+          "x-status": "used"
+        },
+        "colour": {
+          "$ref": "#/$defs/colour",
+          "description": "The colour of the case and the page behind the game.",
+          "x-status": "kept"
+        },
+        "coverFit": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "whole",
+            "fill"
+          ],
+          "description": "A wide picture shown whole, or filling.",
+          "x-status": "kept"
+        }
+      },
+      "description": "How games are pictured."
+    },
+    "play": {
+      "type": "object",
+      "properties": {
+        "emulator": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "libretro"
+          ],
+          "description": "`libretro` or a standalone emulator.",
+          "x-status": "used"
+        },
+        "core": {
+          "$ref": "#/$defs/text",
+          "description": "A core's id.",
+          "x-status": "used"
+        },
+        "coreOptions": {
+          "type": "object",
+          "maxProperties": 300,
+          "additionalProperties": {
+            "$ref": "#/$defs/text"
+          },
+          "description": "A core option's value, by its name.",
+          "x-status": "used"
+        },
+        "shader": {
+          "$ref": "#/$defs/text",
+          "description": "A shader preset.",
+          "x-status": "used"
+        },
+        "aspectRatio": {
+          "$ref": "#/$defs/text",
+          "description": "`4:3`, `8:7`, `core`, `stretch` or `square`.",
+          "x-status": "used"
+        },
+        "integerScaling": {
+          "type": "boolean",
+          "description": "Whole-number scaling.",
+          "x-status": "used"
+        },
+        "rotation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 270,
+          "description": "0, 90, 180 or 270.",
+          "x-status": "used"
+        },
+        "videoStandard": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "ntsc",
+            "pal"
+          ],
+          "description": "Which television.",
+          "x-status": "used"
+        },
+        "disc": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32,
+          "description": "Which disc starts.",
+          "x-status": "used"
+        },
+        "remote": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "enough",
+            "partly",
+            "no"
+          ],
+          "description": "Whether a TV remote alone (arrows, OK, Back) can play it.",
+          "x-status": "kept"
+        },
+        "needs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/word",
+            "x-known": [
+              "controller",
+              "two-sticks",
+              "pointer",
+              "keyboard",
+              "two-screens"
+            ]
+          },
+          "maxItems": 16,
+          "description": "What it takes to play.",
+          "x-status": "kept"
+        },
+        "startButton": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "start",
+            "a",
+            "any"
+          ],
+          "description": "The button that begins the game.",
+          "x-status": "kept"
+        }
+      },
+      "description": "How the game is best played."
+    },
+    "placement": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Across, as a part of the free width.",
+          "x-status": "kept"
+        },
+        "y": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Down, as a part of the free height.",
+          "x-status": "kept"
+        },
+        "size": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1,
+          "description": "As a share of the shorter side, no further than 520 px.",
+          "x-status": "kept"
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How solid.",
+          "x-status": "kept"
+        },
+        "hidden": {
+          "type": "boolean",
+          "description": "Not drawn.",
+          "x-status": "kept"
+        }
+      },
+      "description": "Where one control on the screen goes."
+    },
+    "touch": {
+      "type": "object",
+      "properties": {
+        "hand": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "both",
+            "left",
+            "right"
+          ],
+          "description": "Which hands it is for.",
+          "x-status": "kept"
+        },
+        "controls": {
+          "type": "object",
+          "maxProperties": 64,
+          "additionalProperties": {
+            "$ref": "#/$defs/placement"
+          },
+          "description": "By the control's key.",
+          "x-status": "kept"
+        }
+      },
+      "description": "On-screen controls for one shape of screen."
+    },
+    "player": {
+      "type": "object",
+      "properties": {
+        "player": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "description": "Which port.",
+          "x-status": "used"
+        },
+        "device": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "gamepad",
+            "analog",
+            "mouse",
+            "lightgun",
+            "keyboard",
+            "multitap",
+            "none"
+          ],
+          "description": "What is plugged in.",
+          "x-status": "used"
+        },
+        "gamepad": {
+          "type": "object",
+          "maxProperties": 64,
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "description": "A binding per button, in standard gamepad numbering.",
+          "x-status": "used"
+        },
+        "keyboard": {
+          "type": "object",
+          "maxProperties": 64,
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "description": "A key per button.",
+          "x-status": "used"
+        },
+        "mouse": {
+          "type": "object",
+          "maxProperties": 64,
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "description": "A mouse button per game button.",
+          "x-status": "used"
+        },
+        "remap": {
+          "type": "object",
+          "maxProperties": 64,
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "description": "What the game sees for a press.",
+          "x-status": "used"
+        },
+        "turbo": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "maxItems": 32,
+          "description": "Buttons that repeat.",
+          "x-status": "used"
+        },
+        "analog": {
+          "type": "object",
+          "description": "Stick settings.",
+          "x-status": "used"
+        }
+      },
+      "description": "One player's buttons.",
+      "required": [
+        "player"
+      ]
+    },
+    "controlSet": {
+      "type": "object",
+      "properties": {
+        "players": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/player"
+          },
+          "maxItems": 8,
+          "description": "Per player.",
+          "x-status": "used"
+        },
+        "hotkeys": {
+          "type": "object",
+          "description": "Shortcuts.",
+          "x-status": "used"
+        },
+        "turbo": {
+          "type": "object",
+          "description": "`rate` and `mode`.",
+          "x-status": "used"
+        },
+        "analog": {
+          "type": "object",
+          "description": "Dead zone and sensitivity.",
+          "x-status": "used"
+        },
+        "rumble": {
+          "type": "boolean",
+          "description": "Shaking.",
+          "x-status": "used"
+        },
+        "names": {
+          "type": "object",
+          "maxProperties": 64,
+          "additionalProperties": {
+            "$ref": "#/$defs/text"
+          },
+          "description": "What a button does in this game, by button: `{\"a\": \"Jump\"}`.",
+          "x-status": "kept"
+        },
+        "touch": {
+          "type": "object",
+          "properties": {
+            "phone-portrait": {
+              "$ref": "#/$defs/touch",
+              "description": "This shape.",
+              "x-status": "kept"
+            },
+            "phone-landscape": {
+              "$ref": "#/$defs/touch",
+              "description": "This shape.",
+              "x-status": "kept"
+            },
+            "tablet-portrait": {
+              "$ref": "#/$defs/touch",
+              "description": "This shape.",
+              "x-status": "kept"
+            },
+            "tablet-landscape": {
+              "$ref": "#/$defs/touch",
+              "description": "This shape.",
+              "x-status": "kept"
+            }
+          },
+          "description": "On-screen controls per shape of screen.",
+          "x-status": "kept"
+        }
+      },
+      "description": "Buttons for one game or console."
+    },
+    "cheat": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id.",
+          "x-status": "kept"
+        },
+        "label": {
+          "$ref": "#/$defs/text",
+          "description": "What it does.",
+          "x-status": "used"
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "The code.",
+          "x-status": "used"
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "On.",
+          "x-status": "used"
+        },
+        "version": {
+          "$ref": "#/$defs/id",
+          "description": "The version it is for.",
+          "x-status": "kept"
+        }
+      },
+      "description": "A cheat code.",
+      "required": [
+        "code"
+      ]
+    },
+    "patch": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id.",
+          "x-status": "kept"
+        },
+        "label": {
+          "$ref": "#/$defs/text",
+          "description": "What it changes.",
+          "x-status": "kept"
+        },
+        "beside": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "The patch file, beside this one.",
+          "x-status": "kept"
+        },
+        "checksum": {
+          "$ref": "#/$defs/fingerprint",
+          "description": "Of the patch.",
+          "x-status": "kept"
+        },
+        "base": {
+          "$ref": "#/$defs/fingerprint",
+          "description": "Of the game it goes on.",
+          "x-status": "kept"
+        },
+        "result": {
+          "$ref": "#/$defs/fingerprint",
+          "description": "Of the outcome, if known.",
+          "x-status": "kept"
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999,
+          "description": "Which goes first.",
+          "x-status": "kept"
+        },
+        "version": {
+          "$ref": "#/$defs/id",
+          "description": "The version it is for.",
+          "x-status": "kept"
+        }
+      },
+      "description": "A patch. It is never inside the file.",
+      "required": [
+        "beside",
+        "checksum",
+        "base"
+      ]
+    },
+    "save": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id.",
+          "x-status": "kept"
+        },
+        "kind": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "battery",
+            "memory-card"
+          ],
+          "description": "The game's own memory. Never a save state.",
+          "x-status": "kept"
+        },
+        "file": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^saves/([A-Za-z0-9_][A-Za-z0-9 ._-]{0,99}/){0,2}[A-Za-z0-9_][A-Za-z0-9 ._-]{0,99}$",
+          "description": "The member.",
+          "x-status": "kept"
+        },
+        "version": {
+          "$ref": "#/$defs/id",
+          "description": "The version it was made with.",
+          "x-status": "kept"
+        },
+        "label": {
+          "$ref": "#/$defs/text",
+          "description": "What it holds.",
+          "x-status": "kept"
+        }
+      },
+      "description": "A save the person added.",
+      "required": [
+        "file",
+        "version"
+      ]
+    },
+    "art": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id.",
+          "x-status": "kept"
+        },
+        "role": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "boxfront",
+            "boxback",
+            "boxspine",
+            "boxfull",
+            "media",
+            "logo",
+            "marquee",
+            "banner",
+            "titlescreen",
+            "fanart",
+            "snapshot",
+            "screenshot",
+            "icon",
+            "background"
+          ],
+          "description": "What it is for.",
+          "x-status": "used"
+        },
+        "file": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^images/([A-Za-z0-9_][A-Za-z0-9 ._-]{0,99}/){0,2}[A-Za-z0-9_][A-Za-z0-9 ._-]{0,99}$",
+          "description": "The member.",
+          "x-status": "used"
+        },
+        "license": {
+          "$ref": "#/$defs/text",
+          "description": "Its licence.",
+          "x-status": "kept"
+        },
+        "source": {
+          "$ref": "#/$defs/id",
+          "description": "Where it is from.",
+          "x-status": "kept"
+        },
+        "language": {
+          "$ref": "#/$defs/language",
+          "description": "Of the words in it.",
+          "x-status": "kept"
+        }
+      },
+      "description": "A picture. The first of a role is the one shown.",
+      "required": [
+        "role",
+        "file"
+      ]
+    },
+    "gameDetails": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/text",
+          "description": "Words.",
+          "x-status": "used"
+        },
+        "sortTitle": {
+          "$ref": "#/$defs/text",
+          "description": "Words.",
+          "x-status": "used"
+        },
+        "originalTitle": {
+          "$ref": "#/$defs/text",
+          "description": "Words.",
+          "x-status": "used"
+        },
+        "console": {
+          "$ref": "#/$defs/text",
+          "description": "Words.",
+          "x-status": "used"
+        },
+        "developer": {
+          "$ref": "#/$defs/text",
+          "description": "Words.",
+          "x-status": "used"
+        },
+        "publisher": {
+          "$ref": "#/$defs/text",
+          "description": "Words.",
+          "x-status": "used"
+        },
+        "series": {
+          "$ref": "#/$defs/text",
+          "description": "Words.",
+          "x-status": "used"
+        },
+        "releaseDate": {
+          "$ref": "#/$defs/text",
+          "description": "Words.",
+          "x-status": "used"
+        },
+        "year": {
+          "type": "integer",
+          "minimum": 1950,
+          "maximum": 3000,
+          "description": "Year.",
+          "x-status": "used"
+        },
+        "overview": {
+          "$ref": "#/$defs/longText",
+          "description": "What it is about.",
+          "x-status": "used"
+        },
+        "genres": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "maxItems": 50,
+          "description": "Genres.",
+          "x-status": "used"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "maxItems": 50,
+          "description": "Tags.",
+          "x-status": "used"
+        },
+        "players": {
+          "type": "object",
+          "properties": {
+            "min": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 64,
+              "description": "Fewest.",
+              "x-status": "used"
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 64,
+              "description": "Most.",
+              "x-status": "used"
+            },
+            "coop": {
+              "type": "boolean",
+              "description": "Together.",
+              "x-status": "used"
+            },
+            "versus": {
+              "type": "boolean",
+              "description": "Against.",
+              "x-status": "used"
+            },
+            "online": {
+              "type": "boolean",
+              "description": "Over a network.",
+              "x-status": "used"
+            }
+          },
+          "description": "How many play.",
+          "x-status": "used"
+        },
+        "rating": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "A score.",
+          "x-status": "used"
+        },
+        "ageRatings": {
+          "type": "object",
+          "maxProperties": 20,
+          "additionalProperties": {
+            "$ref": "#/$defs/text"
+          },
+          "description": "A rating per board.",
+          "x-status": "used"
+        }
+      },
+      "description": "The game's facts."
+    },
+    "gameWork": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "game",
+            "hack",
+            "homebrew",
+            "collection",
+            "console",
+            "library"
+          ],
+          "description": "What the file is for. Default `game`.",
+          "x-status": "kept"
+        },
+        "title": {
+          "$ref": "#/$defs/text",
+          "description": "To recognise it by.",
+          "x-status": "kept"
+        },
+        "year": {
+          "type": "integer",
+          "minimum": 1950,
+          "maximum": 3000,
+          "description": "Year.",
+          "x-status": "kept"
+        },
+        "ids": {
+          "$ref": "#/$defs/ids",
+          "description": "Ids, such as `igdb`, `mobygames`, `retroachievements`, `serial`.",
+          "x-status": "used"
+        }
+      },
+      "description": "Which game it belongs to."
+    }
+  }
+}

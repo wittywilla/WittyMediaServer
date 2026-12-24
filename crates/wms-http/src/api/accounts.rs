@@ -706,7 +706,8 @@ impl AccountsApi for App {
 
     async fn redeem_invite(&self, caller: Caller, body: InviteCode) -> Outcome<SignedIn> {
         let InviteCode { code, device, platform } = body;
-        let made = self.core.redeem_invite(&code, &device, &platform, caller.origin.address);
+        let made =
+            self.core.redeem_invite(&code, caller.device_key.as_deref(), &device, &platform, caller.origin.address);
         let made = made.await.map_err(problem)?;
         self.tell_of_sign_in(&made).await;
         Ok(signed_in(made).into())

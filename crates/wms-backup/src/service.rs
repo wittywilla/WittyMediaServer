@@ -173,7 +173,11 @@ struct Inner {
     links: Mutex<HashMap<String, (String, Instant)>>,
     scheduled: Mutex<Option<Slot>>,
     modules: OnceLock<Arc<dyn ModulesTold>>,
+    failing: OnceLock<Failing>,
 }
+
+/// Hears when scheduled backups begin to fail, with why, and when one worked again.
+pub type Failing = Box<dyn Fn(Option<&str>) + Send + Sync>;
 
 /// The backups of a running server. Cloning it is cheap.
 #[derive(Clone)]
@@ -295,6 +299,7 @@ impl Service {
                 links: Mutex::new(HashMap::new()),
                 scheduled: Mutex::new(None),
                 modules: OnceLock::new(),
+                failing: OnceLock::new(),
             }),
         })
     }
@@ -302,6 +307,11 @@ impl Service {
     /// The modules to tell before a backup is made. Given once, when they run.
     pub fn tell_modules(&self, modules: Arc<dyn ModulesTold>) {
         let _ = self.inner.modules.set(modules);
+    }
+
+    /// Who hears when scheduled backups begin to fail, and when one worked again. Given once.
+    pub fn on_failing(&self, hears: impl Fn(Option<&str>) + Send + Sync + 'static) {
+        let _ = self.inner.failing.set(Box::new(hears));
     }
 
     /// Where backups are, with the folder an administrator chose.
@@ -699,6 +709,12 @@ impl Jobs for Scheduled {
 
     fn finished<'a>(&'a self, parts: &'a [String], worked: bool) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
         Box::pin(self.0.told_after(parts, worked))
+    }
+
+    fn failing(&self, why: Option<&str>) {
+        if let Some(hears) = self.0.failing.get() {
+            hears(why);
+        }
     }
 
     fn end(&self, outcome: Result<&Ran, &Error>) {

@@ -570,7 +570,6 @@ async fn devices_away_from_home_are_invited_listed_and_removed() {
         static_relays: None,
         share_kbps: None,
         share_max_height: None,
-        own_relays: None,
     };
     assert!(client.update_p2p_settings(&on).await.unwrap().running);
     let key = wms_p2p::Seed::generate().unwrap().id();

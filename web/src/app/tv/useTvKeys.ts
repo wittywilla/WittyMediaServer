@@ -98,6 +98,8 @@ export function useTvKeys(on: boolean, menu: Menu | null, frame: MenuFrame): { t
       if (e.key === into && menuHas && !frame.listOpen) { if (intoPage()) stop(); return }
       const key = keyOf(e, typing(target))
       if (!key) return
+      // A guide with the bar put away brings it back first (sdui/render/TimeGrid).
+      if (key === 'back' && document.documentElement.hasAttribute('data-guide-full')) return
       if (key !== 'back') {
         // In the page these keys page its list (ui/shortcuts.ts); they step between tabs only from the menu.
         if (!tab || !menuHas) return

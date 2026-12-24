@@ -4,7 +4,7 @@
 // numbers, the last channel, the mini guide, Info, recent channels and options. It draws over the player's picture
 // and takes its keys first; the player plays. One thing is over the picture at a time.
 
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { t } from '../../../i18n'
 import { isBackKey } from '../../../ui/spatial'
@@ -15,6 +15,7 @@ import { StillWatching } from '../features/stillWatching'
 import { pictureRect, type Rect } from '../stereo'
 import { channelKey, numbered, onAt, stepTo, through, watched, type Channel, type ChannelLink, type Command, type Programme, type Row } from './channel'
 import * as tv from './data'
+import { IconBack, IconDown, IconFull, IconHistory, IconInfo, IconLock, IconMore, IconMute, IconPause, IconPlay, IconTv, IconUp, IconVolume } from '../../../icons'
 import './cable.css'
 
 export type CableProps = {
@@ -67,6 +68,16 @@ const keep = (name: string, value: unknown) => { try { localStorage.setItem('wms
 const clockOf = (at: number) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(at * 1000))
 const span = (p: Programme) => `${clockOf(p.start)} – ${clockOf(p.end)}`
 
+/** A control under the banner: its picture with its word. */
+function Key({ icon, word, label, onClick, main, wide, info }: { icon: ReactNode; word: string; label?: string; onClick: () => void; main?: boolean; wide?: boolean; info?: boolean }) {
+  return <button type="button" className={'cb-key' + (main ? ' cb-main' : '') + (wide ? ' cb-wide' : '') + (info ? ' cb-info-key' : '')} aria-label={label} onClick={onClick}><span aria-hidden="true">{icon}</span><small>{word}</small></button>
+}
+
+/** A row of the options. */
+function Item({ label, value, onClick, first }: { label: string; value?: string; onClick: () => void; first?: boolean }) {
+  return <button type="button" className="cb-item" data-first={first || undefined} onClick={onClick}><span>{label}</span>{value && <small>{value}</small>}</button>
+}
+
 export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p, ref) {
   const { http, link, video, root } = p
   const navigate = useNavigate()
@@ -78,6 +89,10 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
   const [info, setInfo] = useState<tv.Info | null>(null)
   const [recording, setRecording] = useState(false)
   const [picked, setPicked] = useState<Channel | null>(null)
+  const [view, setView] = useState<'main' | 'sleep' | 'settings' | 'pad' | 'tracks'>('main')
+  const [recentRows, setRecentRows] = useState<Record<string, Row>>({})
+  // A phone held upright: the picture at the top, and everything else under it.
+  const [under, setUnder] = useState<number | null>(null)
   const [typed, setTyped] = useState('')
   // This device's own choice, else what the guide says.
   const [chosenS, setBannerS] = useState<number | null>(() => kept<number | null>('banner', null))
@@ -171,13 +186,20 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
   }, [bar, panel, stirred])
 
   const shut = useCallback(() => { setPanel('none'); requestAnimationFrame(() => root.current?.focus({ preventScroll: true })) }, [root])
-  const open = (next: Panel) => { setPanel(next); if (next !== 'banner') setBar(false) }
+  const open = (next: Panel) => { setPanel(next); if (next !== 'banner') setBar(false); if (next === 'options') { setView('main'); ask() } if (next === 'recent') looked() }
+  const ask = () => {
+    setInfo(null)
+    tv.programme(http, link.module, key, on.now?.start !== undefined ? Math.max(on.now.start + 1, now) : now).then(setInfo, () => {})
+  }
+  const looked = () => {
+    for (const k of recent.filter((x) => x !== key).slice(0, 5)) tv.rows(http, link.module, { key: k }).then((g) => { const r = g.channels[0]; if (r) setRecentRows((was) => ({ ...was, [k]: r })) }, () => {})
+  }
   // A panel that opens takes the focus: the channel that plays, or its first button.
   useEffect(() => {
     if (panel === 'none' || panel === 'banner') return
     const id = requestAnimationFrame(() => (panelEl.current?.querySelector<HTMLElement>('[data-first]') ?? panelEl.current?.querySelector<HTMLElement>('button:not([disabled])'))?.focus({ preventScroll: true }))
     return () => cancelAnimationFrame(id)
-  }, [panel, around, info])
+  }, [panel, view, around, info])
 
   // To another channel: the banner says it at once; the stream starts when the pressing stops.
   const go = useCallback((c: Channel, wait = SETTLE_MS) => {
@@ -206,7 +228,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
 
   const openMini = () => {
     const i = Math.max(0, list.findIndex((c) => c.key === key))
-    const many = window.matchMedia('(max-width: 600px), (max-height: 520px)').matches ? 4 : 7
+    const many = window.matchMedia('(max-width: 600px), (max-height: 520px)').matches || p.tvMode ? 4 : 5
     setAround(null)
     open('mini')
     const offset = Math.max(0, Math.min(i - (many >> 1), list.length - many))
@@ -244,6 +266,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
       const eat = () => { e.preventDefault(); e.stopPropagation(); return true }
       if (e.key === 'Escape' || e.key === 'BrowserBack' || isBackKey(e)) {
         if (typed) { setTyped(''); return eat() }
+        if (panel === 'options' && view !== 'main') { setView('main'); return eat() }
         if (panel !== 'none' && panel !== 'banner') { shut(); return eat() }
         if (panel === 'banner' || bar) { setBar(false); shut(); return eat() }
         if (p.full?.on && e.key === 'Escape') return false
@@ -260,7 +283,8 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
         // Inside a list the arrows move in it; the mini guide's own arrow again is the full guide.
         const all = [...(panelEl.current?.querySelectorAll<HTMLElement>('button:not([disabled]), select') ?? [])]
         const i = all.indexOf(target)
-        const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : panel === 'info' && e.key === 'ArrowRight' ? 1 : panel === 'info' && e.key === 'ArrowLeft' ? -1 : 0
+        const across = panel === 'info' || panel === 'options' || panel === 'recent'
+        const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : !across ? 0 : (e.key === 'ArrowRight') === (document.dir !== 'rtl') && e.key.startsWith('Arrow') ? 1 : e.key.startsWith('Arrow') ? -1 : 0
         if (by && target.tagName !== 'SELECT') { all[(i + by + all.length) % all.length]?.focus(); return eat() }
         if (panel === 'mini' && ask?.do === 'mini') { fullGuide(); return eat() }
         if (panel === 'recent' && ask?.do === 'recent') { shut(); return eat() }
@@ -390,7 +414,6 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
   const setFavourite = () => tv.favourite(http, link.module, key, !faves).then(() => listed(), (e) => toast(why(e), { tone: 'danger' }))
   const doRecord = (x: Programme) => tv.record(http, link.module, key, x.title, x.sub ?? '', x.start, x.end).then(() => { toast(t('Recording is set')); setRecording(true) }, (e) => toast(why(e), { tone: 'danger' }))
 
-  const logo = (c: Channel | undefined) => (c?.logo || c?.made ? <img src={c.logo || c.made + '&variant=white'} alt="" onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} /> : <span aria-hidden="true">{(c?.name ?? p.title).slice(0, 2)}</span>)
   const name = shown?.name ?? p.title
   // Today needs no day, and the same channel no number.
   const again = (info?.schedule ?? []).filter((s) => !s.this && s.start > now).slice(0, 3).map((s) => {
@@ -399,7 +422,18 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
     return String(s.number) === String(shown?.number) ? when : `${when} (${t('channel {number}', { number: s.number })})`
   })
   const controls = bar && (panel === 'none' || panel === 'banner')
-  const style = box ? { left: box.left, top: box.top, width: box.width, height: box.height } : undefined
+  const style = under === null && box ? { left: box.left, top: box.top, width: box.width, height: box.height } : undefined
+  useEffect(() => {
+    const el = video.current
+    const upright = window.matchMedia('(max-width: 700px) and (orientation: portrait)')
+    const place = () => {
+      root.current?.classList.toggle('cb-upright', upright.matches)
+      setUnder(upright.matches ? Math.round(window.innerWidth * (el?.videoWidth ? el.videoHeight / el.videoWidth : 9 / 16)) : null)
+    }
+    place()
+    window.addEventListener('resize', place); el?.addEventListener('resize', place); el?.addEventListener('loadedmetadata', place)
+    return () => { window.removeEventListener('resize', place); el?.removeEventListener('resize', place); el?.removeEventListener('loadedmetadata', place) }
+  }, [video, root])
   const hits = typed ? numbered(list, typed) : []
 
   return (
@@ -407,34 +441,61 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
       {typed && <div className="cb-dial" role="status"><strong>{typed}</strong>{hits.length ? <ul>{hits.map((c) => <li key={c.key}><b>{c.number}</b> <bdi>{c.name}</bdi></li>)}</ul> : <p>{t('No channel {number}', { number: typed })}</p>}</div>}
       {note && !typed && <div className="cb-dial" role="status"><p>{note}</p></div>}
       {sleepAt && panel === 'banner' && <div className="cb-sleep" role="status">{t('Sleep timer: {time}', { time: sleepAt.label })}</div>}
-      <div className="cb-low">
-        {panel === 'banner' && (
-          <div className="cb-panel cb-banner" role="region" aria-label={t('Channel')}>
-            <div className="cb-logo">{logo(shown)}</div>
-            <div className="cb-what" aria-live="polite">
-              <p className="cb-channel"><b>{shown?.number}</b> <bdi>{name}</bdi></p>
-              {failed ? <p className="cb-failed" role="alert">{failed}</p> : <>
-                <p className="cb-title"><bdi>{on.now?.title ?? (loading ? t('Tuning…') : '')}</bdi>{on.now?.rating && <span className="cb-badge">{on.now.rating}</span>}{on.now?.sub && <bdi className="cb-sub">{on.now.sub}</bdi>}</p>
-                {on.now && <p className="cb-times"><span>{clockOf(on.now.start)}</span><span className="cb-line"><span style={{ inlineSize: through(on.now, now) * 100 + '%' }} /></span><span>{clockOf(on.now.end)}</span></p>}
-                {on.next && <p className="cb-next">{t('Next: {title} · {time}', { title: on.next.title, time: span(on.next) })}</p>}
-                {link.past && <p className="cb-next">{t('From the start')}</p>}
-                {shown?.notices?.map((n) => <p key={n} className="cb-next">{n}</p>)}
-              </>}
-            </div>
-            <div className="cb-side">
-              <span className="cb-clock">{clockOf(now)}</span>
-              <span className="cb-badges">
-                {shown?.hd && <span className="cb-badge">{t('HD')}</span>}
-                {p.sound && <span className="cb-badge">{p.sound}</span>}
-                {p.captions && <span className="cb-badge">{t('Captions')}</span>}
-                {recording && <span className="cb-badge cb-rec">{t('Recording')}</span>}
-                {behind && <span className="cb-badge">{t('Behind live')}</span>}
-              </span>
-              {failed ? <span className="cb-acts">
-                <button type="button" className="ap-pill ap-accent" data-retry onClick={link.failed ? link.retry : p.retry}>{t('Try again')}</button>
-                <button type="button" className="ap-pill" data-first onClick={() => step(1)}>{t('Next channel')}</button>
-              </span> : !p.tvMode && <button type="button" className="ap-pill cb-more" onClick={openInfo}>{t('More info')}</button>}
-            </div>
+      <div className="cb-low" style={under === null ? undefined : { insetBlockStart: `calc(env(safe-area-inset-top) + ${under}px)` }}>
+        {(panel === 'banner' || controls) && (
+          <div className="cb-panel cb-dock">
+            {panel === 'banner' && (
+              <div className="cb-banner" role="region" aria-label={t('Channel')}>
+                <div className="cb-tile">{shown?.logo ? <img src={shown.logo} alt="" onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} /> : <b aria-hidden="true">{shown?.number}</b>}</div>
+                <div className="cb-what" aria-live="polite">
+                  <p className="cb-channel">{shown?.logo ? <b>{shown.number}</b> : <span className="sr-only">{shown?.number}</span>} <bdi>{name}</bdi></p>
+                  {failed ? <p className="cb-failed" role="alert">{failed}</p> : <>
+                    <p className="cb-title">{on.now?.locked && <IconLock aria-label={t('Locked')} />}<bdi>{on.now?.title ?? (loading ? t('Tuning…') : '')}</bdi>{on.now?.rating && <span className="cb-badge">{on.now.rating}</span>}{on.now?.sub && <bdi className="cb-sub">{on.now.sub}</bdi>}</p>
+                    {on.now && <p className="cb-times"><span>{clockOf(on.now.start)}</span><span className="cb-line"><span style={{ inlineSize: through(on.now, now) * 100 + '%' }} /></span><span>{clockOf(on.now.end)}</span></p>}
+                    {on.next && <p className="cb-next">{t('Next: {title}', { title: on.next.title })}</p>}
+                    {link.past && <p className="cb-next">{t('From the start')}</p>}
+                    {shown?.notices?.map((n) => <p key={n} className="cb-next">{n}</p>)}
+                  </>}
+                </div>
+                <div className="cb-side">
+                  <span className="cb-clock">{clockOf(now)}</span>
+                  <span className="cb-badges">
+                    {shown?.hd && <span className="cb-badge">{t('HD')}</span>}
+                    {p.sound && <span className="cb-badge">{p.sound}</span>}
+                    {p.captions && <span className="cb-badge">{t('Captions')}</span>}
+                    {recording && <span className="cb-badge cb-rec">{t('Recording')}</span>}
+                    {behind && <span className="cb-badge">{t('Behind live')}</span>}
+                  </span>
+                  {failed && <span className="cb-acts">
+                    <button type="button" className="ap-pill ap-accent" data-retry onClick={link.failed ? link.retry : p.retry}>{t('Try again')}</button>
+                    <button type="button" className="ap-pill" data-first onClick={() => step(1)}>{t('Next channel')}</button>
+                    <button type="button" className="ap-pill" onClick={p.dock}>{t('Back')}</button>
+                  </span>}
+                </div>
+              </div>
+            )}
+            {controls && behind && p.time.duration > 0 && <input type="range" className="ap-seek cb-seek" min={0} max={Math.round(p.time.duration)} value={Math.round(p.time.now)} aria-label={t('Seek')} onChange={(e) => p.seek(Number(e.target.value))} />}
+            {controls && (
+              <div className="cb-bar" role="toolbar" aria-label={t('Channel controls')}>
+                <div className="cb-side-a">
+                  <Key icon={<IconBack />} word={t('Back')} onClick={p.dock} />
+                  <Key icon={<IconTv />} word={t('Guide')} onClick={openMini} />
+                  <span className="cb-pair">
+                    <Key icon={<IconDown />} word="CH −" label={t('Channel down')} onClick={() => step(-1)} />
+                    <Key icon={<IconUp />} word="CH +" label={t('Channel up')} onClick={() => step(1)} />
+                  </span>
+                </div>
+                <Key main icon={p.paused ? <IconPlay /> : <IconPause />} word={p.paused ? t('Play') : t('Pause')} onClick={() => { stir(); p.toggle() }} />
+                <div className="cb-side-b">
+                  {behind && <Key icon={<IconUp />} word={t('Live')} label={t('Back to live')} onClick={toLive} />}
+                  <Key info icon={<IconInfo />} word={t('Info')} onClick={openInfo} />
+                  <Key wide icon={<IconHistory />} word={t('Recent')} onClick={() => open('recent')} />
+                  <Key icon={<IconMore />} word={t('Options')} onClick={() => open('options')} />
+                  {p.volume && <Key wide={!p.volume.muted} icon={p.volume.muted ? <IconMute /> : <IconVolume />} word={p.volume.muted ? t('Unmute') : t('Mute')} onClick={p.volume.toggle} />}
+                  {p.full && <Key wide icon={<IconFull />} word={t('Full screen')} label={p.full.on ? t('Leave full screen') : t('Full screen')} onClick={p.full.toggle} />}
+                </div>
+              </div>
+            )}
           </div>
         )}
         {panel === 'mini' && (
@@ -445,7 +506,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
               return (
                 <button key={c.key} type="button" data-first={c.key === key || undefined} aria-current={c.key === link.channel || undefined} className="cb-row" onClick={() => { shut(); go(c, 0) }}>
                   <span className="cb-ch"><b>{c.number}</b><bdi>{c.name}</bdi></span>
-                  <span className="cb-now"><bdi>{at.now?.title ?? '—'}</bdi>{at.now && <small>{t('{n} min left', { n: Math.max(1, Math.round((at.now.end - now) / 60)) })}</small>}<span className="cb-line"><span style={{ inlineSize: through(at.now, now) * 100 + '%' }} /></span></span>
+                  <span className="cb-now"><bdi>{at.now?.locked && <IconLock aria-hidden />} {at.now?.title ?? '—'}</bdi>{at.now && <small>{at.now.locked ? t('Locked') : t('{n} min left', { n: Math.max(1, Math.round((at.now.end - now) / 60)) })}</small>}<span className="cb-line"><span style={{ inlineSize: through(at.now, now) * 100 + '%' }} /></span></span>
                   <span className="cb-then">{at.next && <><bdi>{at.next.title}</bdi><small>{clockOf(at.next.start)}</small></>}</span>
                   <span className="cb-later">{at.later && <><bdi>{at.later.title}</bdi><small>{clockOf(at.later.start)}</small></>}</span>
                 </button>
@@ -457,9 +518,16 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
         {panel === 'recent' && (
           <div ref={panelEl} className="cb-panel cb-recent" role="dialog" aria-label={t('Recent channels')}>
             <h2>{t('Recent channels')}</h2>
-            {recent.map((k) => list.find((c) => c.key === k)).filter((c): c is Channel => !!c && c.key !== key).map((c) => (
-              <button key={c.key} type="button" className="cb-card" onClick={() => { shut(); go(c, 0) }}><b className="cb-num">{c.number}</b><bdi>{c.name}</bdi></button>
-            ))}
+            {recent.filter((k) => k !== key).slice(0, 5).map((k) => list.find((c) => c.key === k)).filter((c): c is Channel => !!c).map((c) => {
+              const at = onAt(recentRows[c.key], now).now
+              return (
+                <button key={c.key} type="button" className="cb-card" onClick={() => { shut(); go(c, 0) }}>
+                  <span className="cb-shot">{at?.picture ? <img src={at.picture} alt="" /> : at?.locked ? <IconLock aria-hidden /> : <b aria-hidden="true">{c.number}</b>}</span>
+                  <span className="cb-ch2"><b>{c.number}</b> <bdi>{c.name}</bdi></span>
+                  <bdi className="cb-on">{at ? (at.locked ? t('Locked') : at.title) : '…'}</bdi>
+                </button>
+              )
+            })}
             {recent.filter((k) => k !== key).length === 0 && <p className="cb-wait">{t('Nothing here yet.')}</p>}
             <div className="cb-foot"><button type="button" className="ap-pill" onClick={shut}>{t('Close')}</button></div>
           </div>
@@ -480,68 +548,52 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
               {info?.actions.record && <button type="button" className="ap-pill" onClick={() => void doRecord(info.programme as Programme)}>{t('Record')}</button>}
               {info?.actions.remind && <button type="button" className="ap-pill" disabled={info.actions.reminded} onClick={() => void tv.remind(http, link.module, key, info.programme.title, info.programme.start).then(() => { toast(t('Reminder set')); shut() }, (e) => toast(why(e), { tone: 'danger' }))}>{info.actions.reminded ? t('Reminder set') : t('Remind me')}</button>}
               {info?.actions.fromStart && <button type="button" className="ap-pill" onClick={() => { shut(); link.tune(`${key}@${info.programme.start}-${info.programme.end}`) }}>{t('Start over')}</button>}
-              {!!info?.library?.itemId && <button type="button" className="ap-pill" onClick={() => navigate('/item/' + info.library!.itemId)}>{t('Open the title')}</button>}
-              <button type="button" className="ap-pill" data-first onClick={shut}>{t('Close')}</button>
+              {!!info?.library?.itemId && <button type="button" className="ap-pill" data-first onClick={() => navigate('/item/' + info.library!.itemId)}>{t('Open the title')}</button>}
+              <button type="button" className="ap-pill" data-first={!info?.library?.itemId || undefined} onClick={shut}>{t('Close')}</button>
             </div>
           </div>
         )}
         {panel === 'options' && (
           <div ref={panelEl} className="cb-panel cb-options" role="dialog" aria-label={t('Options')}>
-            <div className="cb-groups">
-              <section><h2>{t('Playing')}</h2><div className="cb-grid">
-                <button type="button" className="ap-pill" data-first onClick={() => { p.toggle(); shut() }}>{p.paused ? t('Play') : t('Pause')}</button>
-                <button type="button" className="ap-pill" onClick={() => p.seekBy(-10)}>{t('Back {n} seconds', { n: 10 })}</button>
-                {behind && <button type="button" className="ap-pill" onClick={() => p.seekBy(30)}>{t('Forward {n} seconds', { n: 30 })}</button>}
-                {behind && <button type="button" className="ap-pill" onClick={() => { toLive(); shut() }}>{t('Back to live')}</button>}
-                {p.onAudio && <button type="button" className="ap-pill" onClick={() => { shut(); p.onAudio!() }}>{t('Audio & language')}</button>}
-                {p.onSubtitles && <button type="button" className="ap-pill" onClick={() => { shut(); p.onSubtitles!() }}>{t('Subtitles')}</button>}
-                <button type="button" className="ap-pill" aria-pressed={p.fill} onClick={() => p.setFill(!p.fill)}>{p.fill ? t('Picture: fill the screen') : t('Picture: fit')}</button>
-              </div></section>
-              <section><h2>{t('Channels')}</h2><div className="cb-grid">
-                <button type="button" className="ap-pill" onClick={openInfo}>{t('Info, record and start over')}</button>
-                <button type="button" className="ap-pill" aria-pressed={faves} onClick={setFavourite}>{faves ? t('Remove from favourites') : t('Add to favourites')}</button>
-                <button type="button" className="ap-pill" onClick={openMini}>{t('Mini guide')}</button>
-                <button type="button" className="ap-pill" onClick={() => open('recent')}>{t('Recent channels')}</button>
-                <button type="button" className="ap-pill" onClick={fullGuide}>{t('Full guide')}</button>
-              </div></section>
-              <section><h2>{t('Settings')}</h2><div className="cb-grid">
-                <button type="button" className="ap-pill" aria-pressed={favOnly} onClick={() => { keep('favourites', !favOnly); setFavOnly(!favOnly) }}>{favOnly ? t('Channels: favourites only') : t('Channels: all')}</button>
-                <button type="button" className="ap-pill" onClick={() => { const v = BANNER_CHOICES[(BANNER_CHOICES.indexOf(bannerS) + 1) % BANNER_CHOICES.length]; keep('banner', v); setBannerS(v) }}>{bannerS ? t('Banner stays {n} seconds', { n: bannerS }) : t('Banner stays until dismissed')}</button>
-              </div></section>
-              <div className="cb-acts cb-ends">
-                <button type="button" className="ap-pill" onClick={p.close}>{t('Stop watching')}</button>
-                <button type="button" className="ap-pill" onClick={shut}>{t('Close')}</button>
+            {view === 'main' && <div className="cb-menu">
+              {info?.actions.record && <Item first label={t('Record')} onClick={() => { void doRecord(info.programme as Programme); shut() }} />}
+              {info?.actions.fromStart && <Item label={t('Start over')} onClick={() => { shut(); link.tune(`${key}@${info.programme.start}-${info.programme.end}`) }} />}
+              <Item first={!info?.actions.record} label={t('Subtitles and sound')} onClick={() => { if (p.onAudio || p.onSubtitles) setView('tracks'); else setNote(t('One sound track and no subtitles here.')) }} />
+              <Item label={t('Sleep timer')} value={sleepAt?.label ?? t('Off')} onClick={() => setView('sleep')} />
+              <Item label={t('Info')} onClick={openInfo} />
+              <Item label={t('Go to channel')} onClick={() => setView('pad')} />
+              <Item label={t('Recent channels')} onClick={() => open('recent')} />
+              <Item label={faves ? t('Remove from favourites') : t('Add to favourites')} onClick={setFavourite} />
+              <Item label={t('Channel settings')} onClick={() => setView('settings')} />
+              {p.tvMode && <Item label={p.paused ? t('Play') : t('Pause')} onClick={() => { p.toggle(); shut() }} />}
+              {p.tvMode && <Item label={t('Back {n} seconds', { n: 10 })} onClick={() => p.seekBy(-10)} />}
+              {behind && <Item label={t('Back to live')} onClick={() => { toLive(); shut() }} />}
+              <hr />
+              <Item label={t('Stop watching')} onClick={p.close} />
+              <Item label={t('Close')} onClick={shut} />
+            </div>}
+            {view === 'tracks' && <div className="cb-menu">
+              {p.onAudio && <Item first label={t('Audio & language')} onClick={() => { shut(); p.onAudio!() }} />}
+              {p.onSubtitles && <Item first={!p.onAudio} label={t('Subtitles')} onClick={() => { shut(); p.onSubtitles!() }} />}
+              <Item label={t('Back')} onClick={() => setView('main')} />
+            </div>}
+            {view === 'sleep' && <div className="cb-menu" role="group" aria-label={t('Sleep timer')}>
+              {[0, 15, 30, 60, 90, -1].map((n) => <Item key={n} first={n === 0} label={n === 0 ? t('Off') : n < 0 ? t('End of this programme') : t('{n} minutes', { n })} onClick={() => { sleep(n, n === 0 ? t('Off') : n < 0 ? t('End of this programme') : t('{n} minutes', { n })); setView('main') }} />)}
+              <Item label={t('Back')} onClick={() => setView('main')} />
+            </div>}
+            {view === 'settings' && <div className="cb-menu">
+              <Item first label={t('Channel up and down')} value={favOnly ? t('Favourites only') : t('All channels')} onClick={() => { keep('favourites', !favOnly); setFavOnly(!favOnly) }} />
+              <Item label={t('Banner stays')} value={bannerS ? t('{n} seconds', { n: bannerS }) : t('Until dismissed')} onClick={() => { const v = BANNER_CHOICES[(BANNER_CHOICES.indexOf(bannerS) + 1) % BANNER_CHOICES.length]; keep('banner', v); setBannerS(v) }} />
+              <Item label={t('Picture')} value={p.fill ? t('Fill the screen') : t('Fit')} onClick={() => p.setFill(!p.fill)} />
+              <Item label={t('Back')} onClick={() => setView('main')} />
+            </div>}
+            {view === 'pad' && <>
+              <div className="cb-pad" role="group" aria-label={t('Channel number')}>
+                {['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0'].map((d) => <button key={d} type="button" data-first={d === '1' || undefined} className="ap-pill" onClick={() => { stir(); setTyped((was) => (was + d).slice(0, 8)) }}>{d}</button>)}
+                <button type="button" className="ap-pill" onClick={last}>{t('Last')}</button>
               </div>
-            </div>
-            <div className="cb-tools">
-            <label className="cb-set"><span>{t('Sleep timer')}</span>
-              <select className="input" value="" onChange={(e) => { if (e.target.value !== '') sleep(Number(e.target.value), e.target.selectedOptions[0].text) }}>
-                <option value="">{sleepAt?.label ?? t('Off')}</option>
-                <option value="0">{t('Off')}</option>
-                {[15, 30, 60, 90].map((n) => <option key={n} value={n}>{t('{n} minutes', { n })}</option>)}
-                <option value="-1">{t('End of this programme')}</option>
-              </select></label>
-            <div className="cb-pad" role="group" aria-label={t('Channel number')}>
-              {['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0'].map((d) => <button key={d} type="button" className="ap-pill" onClick={() => { stir(); setTyped((was) => (was + d).slice(0, 8)) }}>{d}</button>)}
-              <button type="button" className="ap-pill" onClick={last}>{t('Last')}</button>
-            </div>
-            </div>
-          </div>
-        )}
-        {controls && (
-          <div className="cb-bar" role="toolbar" aria-label={t('Channel controls')}>
-            <button type="button" className="ap-pill" onClick={p.dock}>{t('Back')}</button>
-            <button type="button" className="ap-pill" onClick={() => step(-1)} aria-label={t('Channel down')}>CH −</button>
-            <button type="button" className="ap-pill" onClick={() => step(1)} aria-label={t('Channel up')}>CH +</button>
-            <button type="button" className="ap-pill ap-accent" onClick={() => { stir(); p.toggle() }}>{p.paused ? t('Play') : t('Pause')}</button>
-            {behind && <button type="button" className="ap-pill" onClick={toLive}>{t('Back to live')}</button>}
-            {behind && p.time.duration > 0 && <input type="range" className="ap-seek cb-seek" min={0} max={Math.round(p.time.duration)} value={Math.round(p.time.now)} aria-label={t('Seek')} onChange={(e) => p.seek(Number(e.target.value))} />}
-            <button type="button" className="ap-pill" onClick={openMini}>{t('Guide')}</button>
-            <button type="button" className="ap-pill" onClick={openInfo}>{t('Info')}</button>
-            <button type="button" className="ap-pill cb-wide" onClick={() => open('recent')}>{t('Recent')}</button>
-                        <button type="button" className="ap-pill" onClick={() => open('options')}>{t('Options')}</button>
-            {p.volume && <button type="button" className={p.volume.muted ? 'ap-pill' : 'ap-pill cb-wide'} aria-pressed={p.volume.muted} onClick={p.volume.toggle}>{p.volume.muted ? t('Unmute') : t('Mute')}</button>}
-            {p.full && <button type="button" className="ap-pill cb-wide" aria-pressed={p.full.on} onClick={p.full.toggle}>{p.full.on ? t('Leave full screen') : t('Full screen')}</button>}
+              <div className="cb-menu"><Item label={t('Back')} onClick={() => setView('main')} /></div>
+            </>}
           </div>
         )}
       </div>

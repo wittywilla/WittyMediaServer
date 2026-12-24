@@ -7,6 +7,7 @@ import zipfile
 
 from harness.api import Pending
 from harness.scenario import scenario
+from scenarios.accounts import PASSWORD
 
 
 def packages(t):
@@ -71,9 +72,12 @@ def modules(t):
         p = packages(t)
         t.need(p["built"], "no module package was built")
         problems = []
+        # Taking a publisher the server doesn't know asks for the password again.
+        t.admin.post("/me/confirm", {"password": PASSWORD}, expect=(200, 204))
         for b in p["built"]:
             path = p["folder"] / b["file"]
-            a = t.admin.raw("POST", "/modules/install", path.read_bytes(),
+            # Each run signs with a key of its own, so its publisher is never one the server knows.
+            a = t.admin.raw("POST", "/modules/install?accept=publisher", path.read_bytes(),
                             headers={"Content-Type": "application/octet-stream"})
             if a.status not in (200, 201):
                 problems.append(f"{b['id']} ({b['repo']}@{b['rev'][:9]}): {a!r}")
@@ -93,10 +97,11 @@ def modules(t):
         for mid, (m, man, _) in installed.items():
             needed = [a["capability"] for a in m["asks"] if not a["optional"]]
             if needed:
-                a = t.admin.raw("PUT", f"/modules/{mid}", {"enabled": True, "grants": []})
+                a = t.admin.raw("PUT", f"/modules/{mid}", {"enabled": True, "grants": [], "version": m["version"]})
                 if a.status != 400:
                     problems.append(f"{mid} turned on without {needed}: {a!r}")
-            a = t.admin.raw("PUT", f"/modules/{mid}", {"enabled": True, "grants": [x["capability"] for x in m["asks"]]})
+            a = t.admin.raw("PUT", f"/modules/{mid}", {"enabled": True, "grants": [x["capability"] for x in m["asks"]],
+                                                         "version": m["version"]})
             if a.status != 200 or not (a.json or {}).get("enabled"):
                 problems.append(f"{mid} didn't turn on: {a!r}")
         assert not problems, "\n".join(problems)
@@ -182,10 +187,10 @@ def modules(t):
         t.need(installed, "no module installed")
         mid, (m, man, routes) = next(iter(installed.items()))
         grants = [x["capability"] for x in m["asks"]]
-        t.admin.put(f"/modules/{mid}", {"enabled": False, "grants": grants})
+        t.admin.put(f"/modules/{mid}", {"enabled": False, "grants": grants, "version": m["version"]})
         a = t.admin.raw("GET", f"/modules/{mid}/anything")
         assert a.status == 404 and a.code == "WM5004", a
-        t.admin.put(f"/modules/{mid}", {"enabled": True, "grants": grants})
+        t.admin.put(f"/modules/{mid}", {"enabled": True, "grants": grants, "version": m["version"]})
         assert any(x["id"] == mid and x["enabled"] for x in t.admin.get("/modules").json["modules"])
 
     for x in (t.ctx.packages or {}).get("failed", []):

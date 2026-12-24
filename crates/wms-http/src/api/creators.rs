@@ -3,8 +3,7 @@
 
 //! Creators of short videos, channel videos and music videos.
 
-use axum::response::{IntoResponse, Response};
-use http::header;
+use axum::response::Response;
 use wms_api::{Outcome, Problem, server::CreatorsApi};
 use wms_library as lib;
 

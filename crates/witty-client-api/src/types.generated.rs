@@ -20455,7 +20455,7 @@ impl Validate for MusicSongList {
     }
 }
 
-/// What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares.
+/// What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum NotificationKind {
     /// `titles`
@@ -20473,6 +20473,12 @@ pub enum NotificationKind {
     /// `invites`
     #[serde(rename = "invites")]
     Invites,
+    /// `requests`
+    #[serde(rename = "requests")]
+    Requests,
+    /// `people`
+    #[serde(rename = "people")]
+    People,
     /// `signins`
     #[serde(rename = "signins")]
     Signins,
@@ -20502,6 +20508,8 @@ impl NotificationKind {
             Self::Recordings => "recordings",
             Self::Downloads => "downloads",
             Self::Invites => "invites",
+            Self::Requests => "requests",
+            Self::People => "people",
             Self::Signins => "signins",
             Self::Scans => "scans",
             Self::Modules => "modules",
@@ -20517,7 +20525,7 @@ impl Validate for NotificationKind {
         match self {
             Self::Unknown => Err(Invalid::new(
                 at,
-                "must be one of titles, episodes, recordings, downloads, invites, signins, scans, modules, server, messages",
+                "must be one of titles, episodes, recordings, downloads, invites, requests, people, signins, scans, modules, server, messages",
             )),
             _ => Ok(()),
         }

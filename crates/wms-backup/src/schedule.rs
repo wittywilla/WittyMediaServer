@@ -204,6 +204,18 @@ pub trait Jobs: Send + Sync {
     }
     /// Gives the slot back, with how it went.
     fn end(&self, outcome: Result<&Ran, &Error>);
+
+    /// Hears when scheduled backups begin to fail, with why, and when one worked again: once each, not at every try.
+    fn failing(&self, _why: Option<&str>) {}
+}
+
+/// Keeps how a scheduled backup went, and says so when that changed.
+fn went(store: &dyn Store, jobs: &dyn Jobs, error: Option<&str>) {
+    let failed_before = store.get(LAST_ERROR_SETTING).is_some_and(|e| !e.is_empty());
+    let _ = store.set(LAST_ERROR_SETTING, error.unwrap_or_default());
+    if error.is_some() != failed_before {
+        jobs.failing(error);
+    }
 }
 
 /// Runs the schedule for as long as it is awaited. It sleeps until a backup is due; `poke` wakes it when the schedule
@@ -247,7 +259,7 @@ pub async fn serve(
         let key = store.get(KEY_SETTING).and_then(|t| Key::from_text(&t));
         if schedule.protected && key.is_none() {
             tracing::warn!("the backup key can't be read, so no scheduled backup was made");
-            let _ = store.set(LAST_ERROR_SETTING, "The saved password can't be read. Set it again.");
+            went(store.as_ref(), jobs.as_ref(), Some("The saved password can't be read. Set it again."));
             let _ = store.set(LAST_SETTING, &now().to_string());
             continue;
         }
@@ -272,11 +284,11 @@ pub async fn serve(
             Ok(ran) => {
                 tracing::info!(file = %ran.path.display(), pruned = ran.pruned.len(), "a scheduled backup was made");
                 let _ = store.set(LAST_SETTING, &now().to_string());
-                let _ = store.set(LAST_ERROR_SETTING, "");
+                went(store.as_ref(), jobs.as_ref(), None);
             }
             Err(error) => {
                 tracing::warn!(%error, "a scheduled backup failed");
-                let _ = store.set(LAST_ERROR_SETTING, &error.to_string());
+                went(store.as_ref(), jobs.as_ref(), Some(&error.to_string()));
                 tokio::time::sleep(Duration::from_secs(3600)).await;
             }
         }

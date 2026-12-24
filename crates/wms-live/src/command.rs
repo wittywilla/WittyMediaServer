@@ -300,6 +300,8 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
     let live = matches!(r.work, Work::Transport { .. } | Work::Playlist { .. });
     let sound = r.work.sound_alone(r.shape);
     let copy = !sound && r.work.copies(r.shape);
+    // A tuner gives a second in a second, so shorter ones would only leave a player with nothing after the first.
+    let quick = !sound && !copy && !matches!(r.work, Work::Transport { .. });
     let enc = &r.hw.encoder;
     a.add(["-hide_banner", "-loglevel", "error", "-y", "-max_error_rate", "1"]);
     if !matches!(r.work, Work::Transport { .. }) {
@@ -446,7 +448,13 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
         }
         a.add([
             "-force_key_frames".to_owned(),
-            format!("expr:gte(t,n_forced*{})", r.segment),
+            // A second each at first, so that there is something to show at once, then as long as the others.
+            if quick {
+                let s = r.segment;
+                format!("expr:gte(t,if(lt(n_forced,{s}),n_forced,(n_forced-{s}+1)*{s}))")
+            } else {
+                format!("expr:gte(t,n_forced*{})", r.segment)
+            },
             "-g".into(),
             ((r.segment * 60.0) as u32).to_string(),
         ]);
@@ -483,8 +491,10 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
         a.add(["-t".to_owned(), format!("{l:.3}")]);
     }
     let offset = ["-output_ts_offset".to_owned(), format!("{:.3}", r.offset)];
-    let hls = |a: &mut Args, dir: &Path| {
-        a.add(["-f".to_owned(), "hls".into(), "-hls_time".into(), format!("{}", r.segment)]);
+    // One ends at every keyframe that far on, and those are where they were asked for.
+    let least = if quick { 1.0 } else { r.segment };
+    let hls = |a: &mut Args, dir: &Path, long: f64| {
+        a.add(["-f".to_owned(), "hls".into(), "-hls_time".into(), format!("{long}")]);
         a.add(["-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", "init.mp4", "-hls_list_size", LISTED]);
         // The stream's own clock is written into the segments themselves. FFmpeg would otherwise start every run at 0
         // and put where it is into an edit list of the init segment, which a browser adds to what its player has
@@ -494,7 +504,7 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
         a.add([dir.join("seg%05d.m4s"), dir.join("list.m3u8")]);
     };
     a.add(&offset);
-    hls(&mut a, r.dir);
+    hls(&mut a, r.dir, least);
     // The tracks to choose from, each an output of its own of the same run.
     if let Some(extra) = r.extra {
         for (n, pick) in extra.audio.iter().enumerate() {
@@ -510,7 +520,11 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
                 a.add(["-t".to_owned(), format!("{l:.3}")]);
             }
             a.add(&offset);
-            hls(&mut a, &sound_dir(r.dir, n));
+            if quick {
+                // Sound can be cut anywhere, so its first ones are told to be as short as the picture's.
+                a.add(["-hls_init_time", "1"]);
+            }
+            hls(&mut a, &sound_dir(r.dir, n), r.segment);
         }
         for (n, pick) in extra.subtitles.iter().enumerate() {
             let Some(at) = pick else { continue };
@@ -664,8 +678,18 @@ mod tests {
 
     fn line_on(work: Work<'_>, shape: Shape, length: Option<f64>, small: bool) -> String {
         let hw = HwChoice::software(EncoderChoice::software("h264", &Quality::default(), None, false));
-        let r =
-            Run { work, length, offset: 12.0, burst: 12.0, dir: Path::new("/t"), hw: &hw, shape, segment: 4.0, small, extra: None };
+        let r = Run {
+            work,
+            length,
+            offset: 12.0,
+            burst: 12.0,
+            dir: Path::new("/t"),
+            hw: &hw,
+            shape,
+            segment: 4.0,
+            small,
+            extra: None,
+        };
         let l: Vec<String> = command_line(&r).iter().map(|a| a.to_string_lossy().into_owned()).collect();
         l.join(" ")
     }

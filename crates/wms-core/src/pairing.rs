@@ -485,7 +485,17 @@ impl Core {
             }
             let ends = Instant::now() + LIFETIME;
             let code = code.clone();
-            let made = Invited { approval, code, only: None, keys, ends, expires_at, asked: Vec::new(), wrong: 0, used_by: None };
+            let made = Invited {
+                approval,
+                code,
+                only: None,
+                keys,
+                ends,
+                expires_at,
+                asked: Vec::new(),
+                wrong: 0,
+                used_by: None,
+            };
             invites.insert(id.clone(), made);
             Ok(())
         })?;
@@ -554,9 +564,9 @@ impl Core {
         self.inner.guessing.begin(address, None)?;
         let code = tidy(code);
         let approval = self.inner.pairings.invites(|invites| {
-            let made = invites.values_mut().find(|i| {
-                i.open() && i.code == code && i.only.as_deref().is_none_or(|only| from == Some(only))
-            });
+            let made = invites
+                .values_mut()
+                .find(|i| i.open() && i.code == code && i.only.as_deref().is_none_or(|only| from == Some(only)));
             made.map(|i| i.use_up(&device)).ok_or(Error::NotFound)
         })?;
         self.inner.guessing.right(address, None);

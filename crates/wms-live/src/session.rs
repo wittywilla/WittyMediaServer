@@ -32,6 +32,16 @@ use crate::{
 
 /// How often a run's new segments are looked for.
 const LOOK: Duration = Duration::from_millis(400);
+/// The same until its first one is there, which someone is waiting for.
+const FIRST_LOOK: Duration = Duration::from_millis(80);
+/// How many seconds a player is given to begin with, so that it doesn't stop again at once, and how long it waits for
+/// them once there is something.
+const BEGIN_WITH: f64 = 2.0;
+const BEGIN_WAIT: Duration = Duration::from_millis(600);
+/// How long what a probe found of a source is remembered: someone who goes through the channels comes back to one.
+const REMEMBER: Duration = Duration::from_secs(600);
+/// The most sources remembered.
+const REMEMBERED: usize = 200;
 /// How far behind the clock a playout may fall before it skips ahead to where it should be, seconds.
 const LATE: f64 = 10.0;
 /// How far ahead of the clock a playout is made: what a player holds back from the end of the playlist.
@@ -92,6 +102,30 @@ pub struct Engine(Arc<Inner>);
 struct Inner {
     cfg: Config,
     all: Mutex<HashMap<String, Arc<Live>>>,
+    known: Known,
+}
+
+/// What probes found of sources lately, by how they are opened.
+#[derive(Clone, Default)]
+struct Known(Arc<Mutex<HashMap<Vec<std::ffi::OsString>, (Instant, (Facts, Tracks))>>>);
+
+impl Known {
+    fn get(&self, of: &[std::ffi::OsString]) -> Option<(Facts, Tracks)> {
+        lock(&self.0).get(of).filter(|(at, _)| at.elapsed() < REMEMBER).map(|(_, found)| found.clone())
+    }
+
+    fn keep(&self, of: Vec<std::ffi::OsString>, found: (Facts, Tracks)) {
+        let mut all = lock(&self.0);
+        all.retain(|_, (at, _)| at.elapsed() < REMEMBER);
+        if all.len() >= REMEMBERED {
+            all.clear();
+        }
+        all.insert(of, (Instant::now(), found));
+    }
+
+    fn forget(&self, of: &[std::ffi::OsString]) {
+        lock(&self.0).remove(of);
+    }
 }
 
 /// What to change of a running stream.
@@ -211,15 +245,27 @@ impl Live {
     async fn once(&self, read: impl Fn(&Rolling) -> Option<String>) -> Result<String, NotYet> {
         self.see();
         let wait = async {
+            let mut began = None;
             loop {
                 let news = self.news.notified();
-                if let Some(made) = read(&lock(&self.rolling)) {
-                    return Ok(made);
+                let over = self.end.borrow().is_some();
+                {
+                    let r = lock(&self.rolling);
+                    if let Some(made) = read(&r) {
+                        let left = BEGIN_WAIT.saturating_sub(began.get_or_insert_with(Instant::now).elapsed());
+                        if over || r.length() >= BEGIN_WITH || left.is_zero() {
+                            return Ok(made);
+                        }
+                    }
                 }
-                if self.end.borrow().is_some() {
+                if over {
                     return Err(NotYet::Over);
                 }
-                news.await;
+                if began.is_some() {
+                    let _ = tokio::time::timeout(BEGIN_WAIT, news).await;
+                } else {
+                    news.await;
+                }
             }
         };
         tokio::time::timeout(FIRST_SEGMENT, wait).await.unwrap_or(Err(NotYet::Starting))
@@ -251,7 +297,7 @@ impl Live {
 impl Engine {
     /// An engine with no streams.
     pub fn new(cfg: Config) -> Engine {
-        Engine(Arc::new(Inner { cfg, all: Mutex::default() }))
+        Engine(Arc::new(Inner { cfg, all: Mutex::default(), known: Known::default() }))
     }
 
     /// The stream `id`, while it can be played.
@@ -285,6 +331,7 @@ impl Engine {
         tokio::spawn(async move {
             let mut maker = Maker {
                 cfg: inner.cfg.clone(),
+                known: inner.known.clone(),
                 live: live.clone(),
                 dir: dir.clone(),
                 low_power: s.low_power,
@@ -299,6 +346,7 @@ impl Engine {
                 radio: false,
                 slot: s.place,
                 switched: None,
+                shown: false,
             };
             let why = maker.play(s.origin).await;
             maker.slot = None;
@@ -364,6 +412,7 @@ enum Ran {
 /// What makes a stream.
 struct Maker {
     cfg: Config,
+    known: Known,
     live: Arc<Live>,
     dir: PathBuf,
     low_power: bool,
@@ -385,6 +434,8 @@ struct Maker {
     switched: Option<Arc<Notify>>,
     /// Its place among this computer's conversions, while its picture is converted.
     slot: Option<Slot>,
+    /// There was something to show already.
+    shown: bool,
 }
 
 impl Maker {
@@ -450,9 +501,19 @@ impl Maker {
                     let facts = match facts {
                         Some(f) => f,
                         None => {
-                            let probed = self.cfg.tools.probe_input(&input.args()).await;
-                            let f = probed.as_ref().map(Facts::from).unwrap_or_default();
-                            tracks = probed.as_ref().map(Tracks::of).unwrap_or_default();
+                            let args = input.args();
+                            let (f, t) = match self.known.get(&args) {
+                                Some(known) => known,
+                                None => match self.cfg.tools.probe_input(&args).await {
+                                    Ok(info) => {
+                                        let found = (Facts::from(&info), Tracks::of(&info));
+                                        self.known.keep(args, found.clone());
+                                        found
+                                    }
+                                    Err(_) => Default::default(),
+                                },
+                            };
+                            tracks = t;
                             *facts.insert(f)
                         }
                     };
@@ -577,26 +638,31 @@ impl Maker {
     async fn playlist(&mut self, address: &str, home: bool, dash: bool) -> Result<(), End> {
         let (_gate, input, refused, switched) = gated(address, home, dash).await?;
         self.switched = Some(switched);
+        // The gate has another address each time.
+        let source = vec![std::ffi::OsString::from(address)];
         let mut tries = 0;
         let mut lost = None;
         loop {
             let mut said_no = refused.subscribe();
             let options: Vec<std::ffi::OsString> = input.iter().map(Into::into).collect();
-            let tools = self.cfg.tools.clone();
+            let (tools, known) = (self.cfg.tools.clone(), self.known.get(&source));
             let opening = async move {
                 tokio::time::sleep(lost.unwrap_or_default()).await;
+                if let Some(found) = known {
+                    return Ok(found);
+                }
                 tokio::select! {
                     biased;
                     why = no(&mut said_no) => Err(why),
                     p = tokio::time::timeout(FIRST_SEGMENT, tools.probe_input(&options)) => {
-                        p.ok().and_then(Result::ok).ok_or(End::Unreachable)
+                        p.ok().and_then(Result::ok).map(|i| (Facts::from(&i), Tracks::of(&i))).ok_or(End::Unreachable)
                     }
                 }
             };
-            let info = self.opened(lost.is_some(), opening).await?;
+            let found = self.opened(lost.is_some(), opening).await?;
             lost = None;
-            let info = match info {
-                Ok(i) => i,
+            let (facts, have) = match found {
+                Ok(f) => f,
                 Err(End::Unreachable) => {
                     lost = Some(self.again(&mut tries, End::Unreachable)?);
                     continue;
@@ -605,10 +671,15 @@ impl Maker {
             };
             self.at = self.at.max(self.elapsed());
             let before = self.at;
-            let work = Work::Playlist { input: &input, facts: Facts::from(&info) };
+            let work = Work::Playlist { input: &input, facts };
             self.radio = work.sound_alone(Shape::default());
-            let have = Tracks::of(&info);
-            match self.run(work, Some(&have), None, None, Some(&refused), None).await? {
+            self.known.keep(source.clone(), (facts, have.clone()));
+            let ran = self.run(work, Some(&have), None, None, Some(&refused), None).await;
+            // Something may be different about it now, unless it was simply left: the next time it is looked at anew.
+            if self.at <= before || !matches!(ran, Err(End::Stopped)) {
+                self.known.forget(&source);
+            }
+            match ran? {
                 Ran::Changed => {}
                 Ran::Finished | Ran::Dropped | Ran::Failed(_) => {
                     if self.at - before > 20.0 {
@@ -715,9 +786,14 @@ impl Maker {
         self.run += 1;
         let dir = run_dir(&self.dir, run);
         tokio::fs::create_dir_all(&dir).await.map_err(|_| End::Disk)?;
+        // Short ones are ready sooner, which a small computer needs.
+        let segment = if paced && !small && enough.is_none() { 4.0 } else { 2.0 };
         let picks = {
             let mut offer = lock(&self.live.offer);
-            if offer.is_none() && !work.sound_alone(shape) && let Some(have) = have {
+            if offer.is_none()
+                && !work.sound_alone(shape)
+                && let Some(have) = have
+            {
                 let tracks = have.clone().offered();
                 let sound = (0..tracks.audio.len())
                     .map(|n| {
@@ -726,6 +802,10 @@ impl Maker {
                     })
                     .collect();
                 *offer = Some(Offer { tracks, sound });
+            }
+            if !copies {
+                lock(&self.live.rolling).expect(segment);
+                offer.iter_mut().flat_map(|o| &mut o.sound).for_each(|r| r.expect(segment));
             }
             let none = Tracks::default();
             offer.as_ref().filter(|o| o.tracks.choice()).map(|o| o.tracks.picks(have.unwrap_or(&none)))
@@ -747,8 +827,7 @@ impl Maker {
             dir: &dir,
             hw: &hw,
             shape,
-            // Short ones are ready sooner, which a small computer needs.
-            segment: if paced && !small && enough.is_none() { 4.0 } else { 2.0 },
+            segment,
             small,
         });
         tracing::debug!(args = ?wms_media::redact_args(&args), "a live run starts");
@@ -772,7 +851,7 @@ impl Maker {
         let mut heard = vec![(None, 0.0); sounds];
         let started = self.at;
         let mut fresh = Instant::now();
-        let mut look = tokio::time::interval(LOOK);
+        let mut look = tokio::time::interval(FIRST_LOOK);
         look.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut dropped = false;
         let mut stop = self.stop.clone();
@@ -806,9 +885,15 @@ impl Maker {
                     break Ran::Changed;
                 }
                 _ = look.tick() => {
+                    let first = taken.is_none();
                     self.take_sound(run, started, &mut heard).await;
                     if self.take(run, &dir, &mut taken).await {
                         fresh = Instant::now();
+                        // The next few come quickly too, and are waited for as well.
+                        if first {
+                            look = tokio::time::interval_at((fresh + FIRST_LOOK).into(), LOOK);
+                            look.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                        }
                     }
                     if enough.is_some_and(|e| e()) {
                         let _ = child.kill().await;
@@ -906,6 +991,12 @@ impl Maker {
         }
         if any {
             self.live.news.notify_waiters();
+            if !self.shown {
+                self.shown = true;
+                let session = self.dir.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+                let ms = self.began.elapsed().as_millis();
+                tracing::info!(session = %session, ms = %ms, "a live stream's first pictures are ready");
+            }
         }
         any
     }

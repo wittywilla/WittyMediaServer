@@ -78,7 +78,7 @@
 /* ---- The band over the grid: the picture, what is on, and the tools ----
    The rows are what a guide is for, so the band is a quarter of the screen at most, until the person makes the
    picture larger themselves (data-own). */
-.sdui-guide .sdui-guide-preview:not([data-own], [data-compact]) { --g-most: min(100%, max(180px, min(35%, 12.5vh * 16 / 9))); }
+.sdui-guide .sdui-guide-preview:not([data-own], [data-compact]) { --g-most: min(100%, max(180px, min(35%, 11.5vh * 16 / 9))); }
 html.tv-mode .sdui-guide.sdui-guide { --guide-row: max(calc(var(--g-row) * var(--sdui-pt, 1)), calc(var(--guide-text-h) + 2 * var(--sdui-xs, .25rem))); }
 html.tv-mode .sdui-guide .sdui-guide-lanes span { padding-block: var(--sdui-xs, .25rem); }
 html.tv-mode .sdui-guide .sdui-guide-times { block-size: calc(1.5 * var(--guide-small) + 2 * var(--sdui-xs, .25rem)); }
@@ -112,7 +112,8 @@ html.tv-mode .sdui-guide .sdui-guide-preview:not([data-own]) { --g-most: calc(va
 .content:has(> .sdui > .sdui-guide[data-whole]) { padding-block: var(--sp-2); }
 /* The guide ends above the music bar by itself, so the page keeps no room for one. */
 html .content.content:has(> .sdui > .sdui-guide[data-whole]) { padding-block-end: var(--sp-2); }
-html .sdui.sdui:has(> .sdui-guide[data-whole]) { min-block-size: 0; }
+html .sdui.sdui:has(> .sdui-guide[data-whole]) { min-block-size: 0; row-gap: var(--sp-2); }
+html:not(.tv-mode) .sdui-guide.sdui-guide[data-whole] { margin-block-start: 0; }
 .sdui-guide[data-tight] .sdui-guide-preview { display: none; }
 /* The words stand on the guide: at the foot of the picture's height, with no empty band under them. */
 .sdui-guide[data-whole] .sdui-guide-preview:not([data-compact]) .sdui-guide-side { justify-content: flex-end; contain: size; }
@@ -126,7 +127,7 @@ body:has(.sdui-guide[data-whole]) [data-customise], body:has(.sdui-guide[data-wh
 .sdui-guide[data-whole] .sdui-guide-sheet { flex: 1; min-block-size: 0; }
 /* Ultrawide: what is on is one group in the middle; the hours use the whole width. */
 /* Very wide: the words start where the times do and the picture ends where the grid does. */
-@media (min-aspect-ratio: 11/5) { .sdui-guide .sdui-guide-preview[data-side=right]:not([data-compact]) { margin-inline-start: var(--guide-col); } }
+@media (min-aspect-ratio: 11/5) { .sdui-guide .sdui-guide-preview[data-side=right]:not([data-compact]) { margin-inline-start: var(--guide-col); } html:not(.tv-mode) .sdui-guide .sdui-guide-preview:not([data-own], [data-compact]) { --g-most: min(35%, 9.5vh * 16 / 9); } }
 
 .sdui-guide { --guide-head: max(2.5rem, calc(1.5 * var(--guide-small) + 2 * var(--sdui-s, .5rem))); }
 @media (pointer: coarse) { html:not(.tv-mode) .sdui-guide { --guide-head: max(2.75rem, calc(1.5 * var(--guide-small) + 2 * var(--sdui-s, .5rem))); } }

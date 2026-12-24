@@ -38,7 +38,7 @@ use witty_api::{
 };
 use wms_guard::Range;
 use wms_play::hls::{
-    Burn, HdrRange, HlsError, Input, Load, Second, SecondPicture, SecondSound, Session, Sessions, Spec, Timed,
+    Burn, HdrRange, HlsError, Input, Load, Move, Second, SecondPicture, SecondSound, Session, Sessions, Spec, Timed,
     disc::{Listed, Stretch, write_list},
 };
 
@@ -492,6 +492,9 @@ pub(crate) fn not_offered(what: &str) -> Problem {
         .fix("Ask again without it, and say what is missing.")
 }
 
+/// The most times a second picture moves.
+const MOST_MOVES: usize = 32;
+
 /// Whether what is said of a second sound or picture can be done at all.
 fn check_seconds(b: &TranscodeRequest) -> Result<(), Problem> {
     let (sound, picture) = (b.second_audio.as_ref(), b.second_video.as_ref());
@@ -514,8 +517,21 @@ fn check_seconds(b: &TranscodeRequest) -> Result<(), Problem> {
     }
     if let Some(p) = picture {
         let share = 0.0..=1.0;
-        if !(share.contains(&p.x) && share.contains(&p.y) && p.width > 0.0 && p.x + p.width <= 1.0) {
+        let inside =
+            |x: f64, y: f64, width: f64| share.contains(&x) && share.contains(&y) && width > 0.0 && x + width <= 1.0;
+        if !(inside(p.x, p.y, p.width) && p.moves.iter().all(|m| inside(m.x, m.y, m.width))) {
             return Err(mismatch("secondVideo lies within the first: x, y and width are shares of it"));
+        }
+        // Each move is weighed for every frame, which a small computer has to keep up with.
+        if p.moves.len() > MOST_MOVES {
+            return Err(mismatch(format!("secondVideo.moves holds at most {MOST_MOVES}")));
+        }
+        let ordered = p.moves.windows(2).all(|w| w[0].at <= w[1].at);
+        if !ordered || p.moves.iter().any(|m| !(m.at >= 0.0 && m.at.is_finite())) {
+            return Err(mismatch("secondVideo.moves go by at, from 0 on"));
+        }
+        if p.see_through.is_some_and(|s| !(0..=255).contains(&s)) {
+            return Err(mismatch("secondVideo.seeThrough is 0 to 255"));
         }
         if matches!(b.profile, TranscodeRequestProfile::AudioHls | TranscodeRequestProfile::AudioFile) {
             return Err(mismatch("secondVideo needs a profile with a picture"));
@@ -963,7 +979,9 @@ impl Inner {
             let input = self.second_stream(c, b, item, other, &mut s.also, |m| m.video = Some(v.video)).await?;
             let skip = if other.is_none() { s.start } else { 0.0 };
             let timed = Timed { input, skip, at: v.at.unwrap_or(0.0) };
-            s.second.picture = Some(SecondPicture { timed, x: v.x, y: v.y, width: v.width });
+            let moves = v.moves.iter().map(|m| Move { at: m.at, x: m.x, y: m.y, width: m.width }).collect();
+            let see_through = v.see_through.and_then(|s| u8::try_from(s).ok()).unwrap_or(0);
+            s.second.picture = Some(SecondPicture { timed, x: v.x, y: v.y, width: v.width, moves, see_through });
         }
         Ok(())
     }

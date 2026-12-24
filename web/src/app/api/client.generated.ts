@@ -7680,6 +7680,8 @@ export interface Settings {
   offlineCacheGb: number
   /** Whether there is a TMDB key. The key itself is never shown. */
   tmdbKeySet: boolean
+  /** Set while there is no TMDB key: what that means for film posters and how to add one, to show where posters are set up. */
+  filmPosterNote?: string
   /** Whether there is a TheTVDB key. The key itself is never shown. */
   tvdbKeySet: boolean
   /** Whether there is a TheTVDB PIN. The PIN itself is never shown. */

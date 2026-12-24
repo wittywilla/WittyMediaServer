@@ -48,6 +48,8 @@ fn view(v: core::SavedView) -> Result<SavedView, Problem> {
         name: v.name,
         filter: serde_json::from_value(Value::Object(fields)).map_err(|e| Problem::internal(&e))?,
         pinned: v.pinned,
+        season_from: Some(v.season_from).filter(|d| !d.is_empty()),
+        season_to: Some(v.season_to).filter(|d| !d.is_empty()),
         position: i32::try_from(v.position).unwrap_or(i32::MAX),
         link,
     })
@@ -71,6 +73,8 @@ impl SavedViewsApi for App {
             library: library(&body.library_id)?,
             filter: words(body.filter)?,
             pinned: body.pinned.unwrap_or(false),
+            season_from: body.season_from.unwrap_or_default(),
+            season_to: body.season_to.unwrap_or_default(),
         };
         Ok(view(self.core.save_view(caller.viewer()?, draft).await.map_err(problem)?)?.into())
     }
@@ -81,6 +85,8 @@ impl SavedViewsApi for App {
             library: body.library_id.as_deref().map(library).transpose()?,
             filter: body.filter.map(words).transpose()?,
             pinned: body.pinned,
+            season: (body.season_from.is_some() || body.season_to.is_some())
+                .then(|| (body.season_from.unwrap_or_default(), body.season_to.unwrap_or_default())),
             position: body.position.map(|p| usize::try_from(p).unwrap_or(0)),
         };
         let changed = self.core.change_view(caller.viewer()?, number(&view_id)?, change).await;

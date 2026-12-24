@@ -37,6 +37,8 @@ const MAX_TRACKED: usize = 512;
 const KEPT_DAYS: i32 = 400;
 /// A whole day: an allowance can't be more.
 pub const MAX_DAY_MINUTES: u16 = 24 * 60;
+/// The most episodes a day a limit can be set to.
+pub const MAX_DAY_EPISODES: u16 = 100;
 /// When the day starts for an account with a bedtime and no earliest time. Without it, bedtime would end at midnight.
 const DEFAULT_FROM: u16 = 6 * 60;
 
@@ -56,6 +58,9 @@ pub struct TimeRules {
     pub school_night_until: Option<String>,
     /// Bedtime on Friday and Saturday.
     pub weekend_until: Option<String>,
+    /// How many different episodes may be started a day. 0 is no limit.
+    #[serde(default)]
+    pub episodes_a_day: u16,
 }
 
 /// Minutes into the day of a time written `HH:MM`.
@@ -94,6 +99,7 @@ impl TimeRules {
             from: Some("07:00".into()),
             school_night_until: Some("19:30".into()),
             weekend_until: Some("20:30".into()),
+            episodes_a_day: 0,
         }
     }
 
@@ -104,6 +110,7 @@ impl TimeRules {
             && self.from.is_none()
             && self.school_night_until.is_none()
             && self.weekend_until.is_none()
+            && self.episodes_a_day == 0
     }
 
     /// What's wrong with rules someone typed. `field` is where they are in the request.
@@ -113,6 +120,9 @@ impl TimeRules {
             if minutes > MAX_DAY_MINUTES {
                 return Err(Error::invalid(format!("{field}/{name}"), "Minutes a day must be between 0 and 1440."));
             }
+        }
+        if self.episodes_a_day > MAX_DAY_EPISODES {
+            return Err(Error::invalid(format!("{field}/episodesADay"), "Episodes a day must be between 0 and 100."));
         }
         let from = match &self.from {
             None => DEFAULT_FROM,
@@ -236,6 +246,8 @@ pub enum Reason {
     Bedtime,
     /// It's before the first hour.
     Early,
+    /// Today's episodes are used up.
+    Episodes,
 }
 
 /// What an account has had today.
@@ -272,7 +284,7 @@ pub struct Verdict {
 
 impl Reason {
     /// Every reason.
-    pub const ALL: [Reason; 3] = [Reason::Allowance, Reason::Bedtime, Reason::Early];
+    pub const ALL: [Reason; 4] = [Reason::Allowance, Reason::Bedtime, Reason::Early, Reason::Episodes];
 
     /// Its word, as the contract says it.
     pub fn word(self) -> &'static str {
@@ -280,6 +292,7 @@ impl Reason {
             Reason::Allowance => "allowance",
             Reason::Bedtime => "bedtime",
             Reason::Early => "early",
+            Reason::Episodes => "episodes",
         }
     }
 }
@@ -293,6 +306,7 @@ impl Verdict {
                 "It's past the time this profile can watch tonight. A parent can allow a little longer."
             }
             Some(Reason::Early) => "It's too early for this profile to watch. A parent can allow it.",
+            Some(Reason::Episodes) => "That's all the episodes for today. Good night.",
             None => "",
         }
     }
@@ -542,6 +556,52 @@ impl Core {
         Ok(Playing::new(self, account, Some(rules), verdict.until))
     }
 
+    /// Notes that an account starts the episode `item`, and refuses when its rules allow no more episodes today. An
+    /// episode already started today goes on, and while a parent's extra time runs the number doesn't apply (what is
+    /// started then still counts). Checked and written in one step, and refused when it can't be told.
+    pub async fn start_episode(&self, account: i64, limits: &Limits, item: i64) -> Result<(), Error> {
+        let most = limits.time.as_ref().map_or(0, |r| r.episodes_a_day);
+        if most == 0 {
+            return Ok(());
+        }
+        let (now, usage) = self.known_usage(account).await?;
+        let day = day_number(now.date());
+        let past = usage.extra_until > now.timestamp();
+        let write = self.inner.db.write(move |tx| {
+            let old = "DELETE FROM profile_episodes WHERE account_id = ?1 AND day < ?2";
+            tx.execute(old, params![account, day])?;
+            let sql = "SELECT COUNT(*), IFNULL(SUM(item_id = ?3), 0) FROM profile_episodes
+                       WHERE account_id = ?1 AND day = ?2";
+            let (count, seen): (i64, i64) =
+                tx.query_row(sql, params![account, day, item], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            if seen > 0 {
+                return Ok(true);
+            }
+            if count >= i64::from(most) && !past {
+                return Ok(false);
+            }
+            let sql = "INSERT INTO profile_episodes (account_id, day, item_id) VALUES (?1, ?2, ?3)";
+            tx.execute(sql, params![account, day, item])?;
+            Ok::<_, Error>(true)
+        });
+        if write.await? {
+            return Ok(());
+        }
+        tracing::info!(account, "playing refused: the account has had its episodes for today");
+        self.note_refused(account, limits, crate::Refused::Time(Reason::Episodes));
+        let tomorrow = now.date().tomorrow().unwrap_or(now.date());
+        Err(Error::ScreenTime(Box::new(Verdict {
+            allowed: false,
+            reason: Some(Reason::Episodes),
+            allowance: None,
+            used: usage.used,
+            extra: usage.extra,
+            remaining: Some(0),
+            until: None,
+            next_at: Some(midnight(tomorrow, now.time_zone())),
+        })))
+    }
+
     /// Whether an account may play now, by the same rules as [`Core::start_playing_for`], without starting or counting
     /// anything.
     pub async fn may_play_for(&self, account: i64, limits: &Limits) -> Result<(), Error> {
@@ -777,6 +837,7 @@ mod tests {
             from: Some("08:00".into()),
             school_night_until: Some("20:00".into()),
             weekend_until: Some("21:30".into()),
+            episodes_a_day: 0,
         }
     }
 
@@ -985,6 +1046,41 @@ mod tests {
         assert!(playing.is_over() && !playing.sent());
         assert!(core.may_play_for(1, &Limits::default()).await.is_ok());
         assert!(core.start_playing_for(1, &Limits::default()).await.is_ok(), "no rules, no limits");
+    }
+
+    /// Only so many episodes a day: the same one goes on, another is refused, the limited account can't lift that, and a
+    /// parent's extra time does.
+    #[tokio::test]
+    async fn only_so_many_episodes_a_day() {
+        let (_folder, core) = with_accounts(1).await;
+        let time = TimeRules { episodes_a_day: 2, ..TimeRules::default() };
+        let limits = Limits { time: Some(time), ..Limits::default() };
+        let json = limits.to_keep().expect("limits");
+        let set = core.inner.db.write(move |tx| {
+            tx.execute("UPDATE accounts SET limits = ?1 WHERE id = 1", params![json]).map_err(Error::from)
+        });
+        set.await.expect("set");
+        // Midday, so nothing below crosses into the next day.
+        let now = core.inner.screen.now();
+        let to_noon = (12 * 3600 - i64::from(now.hour()) * 3600 - i64::from(now.minute()) * 60).rem_euclid(24 * 3600);
+        core.turn_screen_clock(Duration::from_secs(to_noon.unsigned_abs()));
+        for item in [10, 11, 10, 11] {
+            core.start_episode(1, &limits, item).await.expect("within the limit");
+        }
+        let refused = core.start_episode(1, &limits, 12).await;
+        let Err(Error::ScreenTime(verdict)) = refused else { panic!("{refused:?}") };
+        assert_eq!(verdict.message(), "That's all the episodes for today. Good night.");
+        let kid = core.viewer_for(1).await.expect("read").expect("the account");
+        assert!(core.give_extra_time(&kid, 1, 30).await.is_err(), "not by the limited account");
+        assert!(core.set_limits(&kid, 1, Limits::default()).await.is_err(), "nor by dropping the rules");
+        assert!(core.start_episode(1, &limits, 12).await.is_err());
+        core.add_time(1, 30).await.expect("a parent's extra time");
+        core.start_episode(1, &limits, 12).await.expect("a little longer");
+        core.turn_screen_clock(Duration::from_secs(31 * 60));
+        assert!(core.start_episode(1, &limits, 13).await.is_err(), "and then no more");
+        core.start_episode(1, &limits, 12).await.expect("one that was started goes on");
+        core.turn_screen_clock(Duration::from_secs(24 * 3600));
+        core.start_episode(1, &limits, 13).await.expect("a new day");
     }
 
     /// Asking whether someone may play counts nothing, and is refused as starting is.

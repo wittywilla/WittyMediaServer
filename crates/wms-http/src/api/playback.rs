@@ -1185,6 +1185,11 @@ impl App {
             }
         };
         self.check_player(viewer, item.id).await?;
+        // Only so many episodes a day, where the profile's rules say so. One refused for the time doesn't count.
+        if item.kind == lib::ItemKind::Episode {
+            self.core.may_play_for(viewer.account.id, &viewer.limits).await.map_err(problem)?;
+            self.core.start_episode(viewer.account.id, &viewer.limits, item.id).await.map_err(problem)?;
+        }
         // A title a module plays, such as a disc with its menus, is not played by the server: the app is sent to the module.
         if let Some(route) = self.library.item_modules(item.id).await.map_err(library_problem)?.play_route {
             // The module plays it, so nothing is counted here; a person whose time is up is told now, as for a file.

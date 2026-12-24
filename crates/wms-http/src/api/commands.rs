@@ -213,10 +213,11 @@ impl App {
             "room.pick" | "room.leave" | "room.none" | "room.hold" | "room.back" | "room.delete" => {
                 self.room_command(me, op, &said).await
             }
-            "calendar.make" | "calendar.end" | "missing.hush" | "missing.tell" => {
+            "calendar.make" | "calendar.end" | "missing.hush" | "missing.tell" | "missing.skip" | "missing.collect" => {
                 self.coming_command(me, op, &said).await
             }
             "wish.ask" | "wish.drop" | "wish.answer" | "wish.allow" => self.wish_command(me, op, &said).await,
+            "note.send" | "note.dismiss" => self.note_command(viewer, op, &said).await,
             "song.like" | "song.unlike" => {
                 let value = i32::from(op == "song.like");
                 self.set_reaction(me, said.title()?, checked(Reaction { value })?).await?;
@@ -525,6 +526,15 @@ impl App {
                 self.library.end_calendar(&viewer).await.map_err(super::library_problem)?;
                 Ok(done("The address no longer works"))
             }
+            "missing.skip" | "missing.collect" => {
+                let season = number(&said.text("season"))?;
+                let collect = op == "missing.collect";
+                self.library
+                    .collect_season(&viewer, number(said.item)?, season, collect)
+                    .await
+                    .map_err(super::library_problem)?;
+                Ok(done("Saved"))
+            }
             _ => {
                 let quiet = op == "missing.hush";
                 self.library.hush_missing(&viewer, number(said.item)?, quiet).await.map_err(super::library_problem)?;
@@ -593,6 +603,26 @@ impl App {
                 at_control(asked, &controls, |_| done("It is on the list"))
             }
         }
+    }
+
+    /// A title left for someone, and taking one off one's own Home. The library checks who may.
+    async fn note_command(&self, viewer: &Viewer, op: &str, said: &Said<'_>) -> Result<Value, Problem> {
+        if op == "note.dismiss" {
+            self.library.dismiss_note(viewer, number(said.item)?).await.map_err(super::library_problem)?;
+            return Ok(json!({"refresh": true}));
+        }
+        let item = number(said.item)?;
+        let Ok(to) = said.text("to").parse::<i64>() else {
+            return Ok(json!({"errors": {"to": "Choose someone."}}));
+        };
+        let title = self.library.item(viewer, item).await.map_err(super::library_problem)?;
+        let sent = self.library.send_note(viewer, to, item, &said.text("line")).await.map_err(super::library_problem);
+        let page = if title.kind == wms_library::ItemKind::Show { "show" } else { "item" };
+        at_control(
+            sent,
+            &[("line", "line")],
+            |()| json!({"go": ws::Action::navigate(format!("/{page}/{item}")), "message": "Sent", "tone": "success"}),
+        )
     }
 
     async fn tell_of_wish(&self, to: &[i64], title: String, body: &str, link: &str, dedupe: &str) {

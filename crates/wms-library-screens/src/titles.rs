@@ -566,7 +566,10 @@ impl LibrarySources {
             }
             "pinnedViews" => {
                 let views = self.core.saved_views(viewer).await.map_err(|e| SourceError::Failed(e.to_string()))?;
-                views.into_iter().filter(|v| v.pinned).map(|v| each(&v.id.to_string(), &v.name)).collect()
+                // A row with a season is there only between its two days.
+                let today = jiff::ZonedDateTime::now().date();
+                let shown = views.into_iter().filter(|v| v.pinned && v.in_season(today.month(), today.day()));
+                shown.map(|v| each(&v.id.to_string(), &v.name)).collect()
             }
             "searchGroups" => self.search_groups(ask, &kinds).await?,
             _ => {

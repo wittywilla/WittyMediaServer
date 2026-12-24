@@ -191,6 +191,11 @@ pub enum DiskError {
 
 /// The room on the disk that holds `path`.
 pub fn disk_usage(path: &Path) -> Result<DiskSpace, DiskError> {
+    disk_at(path).map(|(_, space)| space)
+}
+
+/// The disk that holds `path`, by where it is mounted, and the room on it.
+pub fn disk_at(path: &Path) -> Result<(std::path::PathBuf, DiskSpace), DiskError> {
     let real = plain(std::fs::canonicalize(path).map_err(|e| DiskError::Folder(path.display().to_string(), e))?);
     let disks = sysinfo::Disks::new_with_refreshed_list_specifics(sysinfo::DiskRefreshKind::nothing().with_storage())
         .map_err(|_| DiskError::Unknown(path.display().to_string()))?;
@@ -198,7 +203,7 @@ pub fn disk_usage(path: &Path) -> Result<DiskSpace, DiskError> {
         .iter()
         .filter(|d| real.starts_with(d.mount_point()))
         .max_by_key(|d| d.mount_point().as_os_str().len())
-        .map(|d| DiskSpace { free: d.available_space(), total: d.total_space() })
+        .map(|d| (d.mount_point().to_owned(), DiskSpace { free: d.available_space(), total: d.total_space() }))
         .ok_or_else(|| DiskError::Unknown(path.display().to_string()))
 }
 

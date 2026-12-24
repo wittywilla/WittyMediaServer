@@ -66,6 +66,7 @@ pub(super) fn shown_limits(l: core::Limits) -> Limits {
             from: t.from,
             school_night_until: t.school_night_until,
             weekend_until: t.weekend_until,
+            episodes_a_day: (t.episodes_a_day > 0).then(|| t.episodes_a_day.into()),
         }),
         kept_on_device: l.kept_on_device.then_some(true),
         last_day: l.last_day,
@@ -90,6 +91,7 @@ pub(super) fn time_rules(t: TimeRules) -> Result<core::TimeRules, Problem> {
         from: t.from,
         school_night_until: t.school_night_until,
         weekend_until: t.weekend_until,
+        episodes_a_day: minutes(t.episodes_a_day)?,
     })
 }
 
@@ -161,6 +163,7 @@ fn reason(r: core::Reason) -> ScreenTimeReason {
         core::Reason::Allowance => ScreenTimeReason::Allowance,
         core::Reason::Bedtime => ScreenTimeReason::Bedtime,
         core::Reason::Early => ScreenTimeReason::Early,
+        core::Reason::Episodes => ScreenTimeReason::Episodes,
     }
 }
 

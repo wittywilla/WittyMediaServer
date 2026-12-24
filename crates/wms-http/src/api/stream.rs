@@ -99,6 +99,10 @@ impl App {
         };
         // Watching counts, and is refused when the account's time is up. Reading a book or looking at a photo here doesn't.
         let playing = if video { Some(self.core.start_playing(viewer).await.map_err(problem)?) } else { None };
+        // The file itself starts an episode as playing it does.
+        if file.kind == K::Episode {
+            self.core.start_episode(viewer.account.id, &viewer.limits, id).await.map_err(problem)?;
+        }
         let mime = match file.kind {
             K::Photo => super::playing_extra::photo_type(&path),
             _ if video => super::playback::video_type(&path),

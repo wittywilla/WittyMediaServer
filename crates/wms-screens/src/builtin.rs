@@ -68,6 +68,8 @@ const GO_TO_SONG: &str = "Go to song";
 const GO_TO_ALBUM: &str = "Go to album";
 /// The page of new episodes.
 const COMING_UP: &str = "Coming up";
+/// The row of what others here left for this person.
+const LEFT_FOR_YOU: &str = "Left for you";
 /// Asking for a title the search didn't find.
 const ASK_FOR_IT: &str = "Not here? Ask for it";
 /// Finding something for everyone on the sofa.
@@ -215,6 +217,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
             ),
             source("albumVersions", OTHER_VERSIONS, "album", "album", &["library", "artist", "album"]),
             source("titleLinks", "Where a title leads", "view", "tile", &["item"]),
+            source("notesForMe", LEFT_FOR_YOU, "view", "tile", &[]),
         ],
         ..ws::ModuleUi::default()
     }
@@ -324,6 +327,20 @@ fn greets(page: &mut ws::Page) {
         variant.sections.insert(0, hello.clone());
     }
     page.sections.insert(0, hello);
+}
+
+/// Under Home's greeting, what others here left for this person. Nothing is shown when there is nothing.
+fn left_for_you(page: &mut ws::Page) {
+    if has(page, "left-for-you") {
+        return;
+    }
+    let props = json!({"title": LEFT_FOR_YOU, "headingStyle": "plain", "empty": "hide"});
+    let source = json!({"type": "server.notesForMe"});
+    let row = section("left-for-you", "List", props, source);
+    for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
+        let at = sections.iter().position(|s| s.id == "greeting").map_or(0, |n| n + 1);
+        sections.insert(at, row.clone());
+    }
 }
 
 /// Home with no library: an administrator is taken to where one is added, and anyone else is told whom to ask.
@@ -772,6 +789,7 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
             }
         }
         "detail-show" => {
+            title_links(&mut page, "$show");
             where_to_watch(&mut page, "$show");
             opens_on_the_season(&mut page);
         }
@@ -782,6 +800,7 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
             greets(&mut page);
             welcomes(&mut page);
             newest_music_videos(&mut page);
+            left_for_you(&mut page);
         }
         "library-shows" | "library-anime" => coming_up(&mut page),
         "library-games" => games_in_order(&mut page),

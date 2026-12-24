@@ -1193,7 +1193,7 @@ async fn a_saved_view_is_a_row_of_what_it_finds_now() {
     let w = world().await;
     let save = async |name: &str, library: i64, filter: &[(&str, &str)], pinned: bool| {
         let filter = filter.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
-        let draft = wms_core::ViewDraft { name: name.into(), library, filter, pinned };
+        let draft = wms_core::ViewDraft { name: name.into(), library, filter, pinned, ..Default::default() };
         w.server.core.save_view(&w.ask.viewer, draft).await.unwrap().id.to_string()
     };
     let dramas = save("Good dramas", 1, &[("genre", "Drama"), ("minRating", "7"), ("sort", "rating")], true).await;
@@ -2419,10 +2419,12 @@ async fn the_stock_pages_sources_keep_to_a_childs_limits() {
     let got = w.sources.about(&kid, request(open)).await.unwrap();
     assert!(got.items.iter().any(|i| i.id == "studio"), "{:?}", names(&got));
     assert!(!got.items.iter().any(|i| i.id == "file"), "where a file is, is for administrators");
-    for kind in ["itemTask", "server.titleLinks"] {
-        let source = json!({"type": kind, "item": w.ids.lantern.to_string()});
-        assert!(w.sources.about(&kid, request(source)).await.unwrap().items.is_empty(), "{kind}");
-    }
+    let source = json!({"type": "itemTask", "item": w.ids.lantern.to_string()});
+    assert!(w.sources.about(&kid, request(source)).await.unwrap().items.is_empty(), "no task is a child's");
+    // A title's links are at most the way to send it to someone at home.
+    let source = json!({"type": "server.titleLinks", "item": w.ids.lantern.to_string()});
+    let links = w.sources.about(&kid, request(source)).await.unwrap().items;
+    assert!(links.iter().all(|i| i.id == "note"), "a child gets no other link");
     // The editor is one of an administrator's entries in the film's menu.
     let film = page_on(&w, "web", "detail", json!({"item": w.ids.lantern.to_string()})).await.to_string();
     assert_eq!(film.matches("Edit details").count(), 1, "{film}");

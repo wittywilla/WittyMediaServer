@@ -62,6 +62,9 @@ import { AutoSkip } from './bar/SkipNote'
 import { UpNext, upNextAt } from './bar/UpNext'
 import { MiniChrome } from './bar/MiniChrome'
 import { methodWords, qualityChip, qualityRows } from './bar/words'
+import { pressed, StillWatching, useStillWatching } from './features/stillWatching'
+import { useSleepTimer } from './features/sleepTimer'
+import { useWhatSaid } from './features/whatSaid'
 import './player.css'
 
 // Only for who opens the words.
@@ -613,6 +616,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   const here = () => { const m = v(); return m && m.readyState > 0 ? Math.round(placeOf(m) * 1000) : Math.round(time.now * 1000) }
   const chooseAudio = (index: number) => void start(here(), { audioTrack: index, subtitleTrack: playback?.subtitleTrack })
   const chooseSubtitle = (index: number | null) => {
+    said.forget()
     const track = playback?.subtitleTracks.find((s) => s.index === index)
     const burned = playback?.subtitleTrack !== undefined
     // Drawn by the browser: only shown. Burned into the picture: asked for again with it, or without it to take it away.
@@ -710,6 +714,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
     else if (onPicture && showVolume && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); changeVolume((v()?.volume ?? volume) + (e.key === 'ArrowUp' ? VOLUME_STEP : -VOLUME_STEP)) }
     else if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return
     else if (e.key === 'm' || e.key === 'M') { e.preventDefault(); toggleMute() }
+    else if ((e.key === 'w' || e.key === 'W') && saidHere) { e.preventDefault(); said.ask() }
     else if ((e.key === 'f' || e.key === 'F') && fullSupported) { e.preventDefault(); toggleFull() }
     // R, WittyRemote, where the simple bar is drawn (the bar of a computer has it in bar/keys.ts).
     else if (simple && !tv && !sound && (e.key === 'r' || e.key === 'R')) { e.preventDefault(); setRemoteUp((on) => !on) }
@@ -783,6 +788,15 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
     else return false
     return true
   }
+  // Are you still watching?, the sleep timer and "What did they say?" (features/).
+  const still = useStillWatching(http, playing, video)
+  const sleep = useSleepTimer(playing, video, !live && time.duration > 0 ? time.duration - time.now : null, () => setUpNextGone(playback?.next?.itemId ?? null))
+  const autoNext = nextEpisode && (() => { if (!sleep.atEnd) still.auto(nextEpisode) })
+  const sleepable = !!itemId && !party && !sound && !live
+  const said = useWhatSaid({ playing, playback, shownSub, setShownSub, now: time.now, here: () => here() / 1000, seek: seekPlace,
+    restart: (positionMs, chosen) => void start(positionMs, chosen) })
+  const saidHere = !!itemId && !party && !sound && !live && said.available
+  const saidButton = saidHere ? <button type="button" className="pb-chip" onClick={said.ask}>{t('What did they say?')}</button> : null
   // Steered from another device, and handed over to one.
   const length = () => { const m = v(); return m && m.readyState > 0 ? lengthOf(m) : 0 }
   const tracksNow = () => ({
@@ -797,6 +811,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       subtitleTracks: subtitles.filter((s) => s.id >= 0).map((s) => ({ id: String(s.id), label: s.label })),
     }),
     command: (c) => {
+      pressed()
       const m = v()
       const pick = (list: { id: number }[], id: string | undefined) => { const one = list.find((x) => x.id >= 0 && String(x.id) === id); if (!one) throw new Error(t('That track isn’t here.')); return one.id }
       const p = joined.current
@@ -869,9 +884,10 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       {!view.docked && !tv && !sound && !failed && playback && <SkipButton segments={playback.segments ?? []} now={time.now} duration={time.duration} onSeek={seekPlace} aside={previewing}
         raised={!!nextEpisode && !!playback.next && upNextGone !== playback.next.itemId && time.duration > 0 && time.now >= upNextAt(playback.next, time.duration, creditsStart(playback.segments ?? []))} />}
       {!sound && !failed && playback && <AutoSkip key={playing} http={http} segments={playback.segments ?? []} now={time.now} duration={time.duration} live={!time.paused && !time.waiting && scrub === null} rate={speed}
-        docked={view.docked} party={!party ? 'none' : party.canControl ? 'control' : 'follow'} seek={seekPlace} onNext={nextEpisode} onCountdown={() => setUpNextGone(playback.next?.itemId ?? null)} />}
-      {!view.docked && !tv && !sound && !failed && playback?.next && nextEpisode && <UpNext key={playback.next.itemId} next={playback.next} now={time.now} duration={time.duration} credits={creditsStart(playback.segments ?? [])} paused={time.paused} held={!!sheet || !!picker || !!chrome.current?.menuOpen()} aside={previewing}
-        gone={upNextGone === playback.next.itemId} onGone={() => setUpNextGone(playback.next!.itemId)} onPlay={nextEpisode} />}
+        docked={view.docked} party={!party ? 'none' : party.canControl ? 'control' : 'follow'} seek={seekPlace} onNext={autoNext} onCountdown={() => setUpNextGone(playback.next?.itemId ?? null)} />}
+      {!view.docked && !tv && !sound && !failed && playback?.next && nextEpisode && <UpNext key={playback.next.itemId} next={playback.next} now={time.now} duration={time.duration} credits={creditsStart(playback.segments ?? [])} paused={time.paused} held={!!sheet || !!picker || !!chrome.current?.menuOpen() || still.asking || sleep.atEnd} aside={previewing}
+        gone={upNextGone === playback.next.itemId} onGone={() => setUpNextGone(playback.next!.itemId)} onPlay={nextEpisode} onAuto={autoNext} />}
+      {still.asking && <StillWatching onGoOn={() => still.answer(true)} onStop={() => { still.answer(false); setUpNextGone(playback?.next?.itemId ?? null); root.current?.focus({ preventScroll: true }) }} />}
       {live && !failed && (
         <div className="ap-live-box">
           <span className={behind ? 'ap-live-mark ap-behind' : 'ap-live-mark'} role="status">{t('Live')}</span>
@@ -903,7 +919,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
         <VideoChrome ref={chrome} holdFilm={scenes.hold} shown={shown} title={title} sub={sub}
           onBack={view.dock} onMini={view.dock} party={party?.buttons} onNextEpisode={nextEpisode}
           panel={panel}
-          topExtra={canSing ? <button ref={lyricsButton} type="button" className="pb-chip" aria-expanded={lyrics} onClick={() => (lyrics ? closeLyrics() : setLyrics(true))}>{lyrics ? t('Hide the lyrics') : t('Lyrics')}</button> : undefined}
+          topExtra={canSing ? <button ref={lyricsButton} type="button" className="pb-chip" aria-expanded={lyrics} onClick={() => (lyrics ? closeLyrics() : setLyrics(true))}>{lyrics ? t('Hide the lyrics') : t('Lyrics')}</button> : saidButton ?? undefined}
           onPlayOn={itemId && remote.allowed ? () => remote.open({ item: itemId, title, kind: mediaKind(item?.kind), stop: view.close, now: () => ({ positionSec: here() / 1000, ...tracksNow() }) }) : undefined}
           now={time.now} duration={time.duration} buffered={buffered} marks={marks} seekBar={view_.seekBar} chapterMarks={view_.chapterMarks}
           locked={!!party && !party.canControl} lockedNote={t('Only the host controls this watch party.')}
@@ -918,6 +934,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
           onBookmarks={itemId && item && item.libraryKind !== 'audiobooks' && (item.kind === 'movie' || item.kind === 'episode' || item.kind === 'video') ? () => openSheet('marks') : undefined}
           switches={[{ key: 'marks', label: t('Chapter marks'), on: view_.chapterMarks, set: (chapterMarks) => changeView({ chapterMarks }) }]}
           picks={itemId ? [
+            ...(sleepable ? [sleep.pick] : []),
             { key: 'streaming', label: t('Streaming on this device'), value: streaming, options: [['auto', t('Follow the server')], ['standard', t('Standard')], ['robust', t('Robust')]], set: (x) => chooseStreaming(x as DeviceStreaming) },
             { key: '3d', label: t('3D video'), value: view_.stereo, options: [['off', t('Off')], ['sbs', t('Side by side')], ['ou', t('Over-under')]], set: (x) => changeView({ stereo: x as ViewPrefs['stereo'] }) },
           ] : []}
@@ -925,7 +942,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
         ) : simple && !tv && !sound ? (
         <SimpleChrome ref={chrome} holdFilm={scenes.hold} shown={shown} title={title} sub={sub}
           onBack={view.dock} onMini={view.dock} party={party?.buttons} onNextEpisode={nextEpisode}
-          topExtra={canSing ? <button ref={lyricsButton} type="button" className="pb-chip" aria-expanded={lyrics} onClick={() => (lyrics ? closeLyrics() : setLyrics(true))}>{lyrics ? t('Hide the lyrics') : t('Lyrics')}</button> : undefined}
+          topExtra={canSing ? <button ref={lyricsButton} type="button" className="pb-chip" aria-expanded={lyrics} onClick={() => (lyrics ? closeLyrics() : setLyrics(true))}>{lyrics ? t('Hide the lyrics') : t('Lyrics')}</button> : saidButton ?? undefined}
           onPlayOn={itemId && remote.allowed ? () => remote.open({ item: itemId, title, kind: mediaKind(item?.kind), stop: view.close, now: () => ({ positionSec: here() / 1000, ...tracksNow() }) }) : undefined}
           now={time.now} duration={time.duration} buffered={buffered} marks={marks} seekBar={view_.seekBar} chapterMarks={view_.chapterMarks}
           locked={!!party && !party.canControl} lockedNote={t('Only the host controls this watch party.')}
@@ -939,6 +956,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
           onBookmarks={itemId && item && item.libraryKind !== 'audiobooks' && (item.kind === 'movie' || item.kind === 'episode' || item.kind === 'video') ? () => openSheet('marks') : undefined}
           switches={[{ key: 'marks', label: t('Chapter marks'), on: view_.chapterMarks, set: (chapterMarks) => changeView({ chapterMarks }) }]}
           picks={itemId ? [
+            ...(sleepable ? [sleep.pick] : []),
             { key: 'streaming', label: t('Streaming on this device'), value: streaming, options: [['auto', t('Follow the server')], ['standard', t('Standard')], ['robust', t('Robust')]], set: (x) => chooseStreaming(x as DeviceStreaming) },
             { key: '3d', label: t('3D video'), value: view_.stereo, options: [['off', t('Off')], ['sbs', t('Side by side')], ['ou', t('Over-under')]], set: (x) => changeView({ stereo: x as ViewPrefs['stereo'] }) },
           ] : []}
@@ -949,6 +967,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
             <button type="button" className="ap-pill" onClick={view.dock}>{t('Back')}</button>
             <h1 className="ap-title">{title}</h1>
             {party?.buttons}
+            {saidHere && <button type="button" className="ap-pill" onClick={said.ask}>{t('What did they say?')}</button>}
             {canSing && <button ref={lyricsButton} type="button" className="ap-pill" aria-expanded={lyrics} onClick={() => (lyrics ? closeLyrics() : setLyrics(true))}>{lyrics ? t('Hide the lyrics') : t('Lyrics')}</button>}
             {itemId && remote.allowed && <button type="button" className="ap-pill" aria-label={t('Play on another device')}
               onClick={() => remote.open({ item: itemId, title, kind: mediaKind(item?.kind), stop: view.close, now: () => ({ positionSec: here() / 1000, ...tracksNow() }) })}><IconDevices /></button>}
@@ -1018,7 +1037,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       {sheet && !detailed && !view.docked && (
         <Sheet tab={sheet} onTab={setSheet} onClose={closeSheet} view={view_} changeView={changeView} scope={prefs.scope} setScope={itemId ? prefs.setScope : undefined}
           streaming={itemId ? { value: streaming, set: chooseStreaming } : undefined}
-          marks={sheetMarks} extras={sheetExtras} busy={modules.busy} lists={sheetLists} />
+          marks={sheetMarks} extras={sheetExtras} busy={modules.busy} lists={sheetLists} sleep={sleepable ? sleep : undefined} />
       )}
     </div>
     {/* Outside the player's element, so its keys don't steer the video. */}
@@ -1060,7 +1079,8 @@ type Choice = { id: number; label: string; on: boolean }
 const TABS: [Tab, string][] = [['audio', 'Audio'], ['subtitles', 'Subtitles'], ['speed', 'Speed'], ['quality', 'Quality'], ['view', 'Controls']]
 
 // Audio, subtitles and speed, in a panel down the right with the picture still going behind it (the Rust client's sheet).
-function Sheet({ tab, onTab, onClose, lists, view, changeView, scope, setScope, streaming, marks, extras, busy }: {
+function Sheet({ tab, onTab, onClose, lists, view, changeView, scope, setScope, streaming, marks, extras, busy, sleep }: {
+  sleep?: Body['sleep']
   tab: Tab; onTab: (t: Tab) => void; onClose: () => void; lists: Record<Exclude<Tab, 'view' | 'marks' | 'more'>, [Choice[], (id: number) => void]>; view: ViewPrefs; changeView: (p: Partial<ViewPrefs>) => void
   scope: Scope; setScope?: (s: Scope) => void
   /** How videos travel to this browser; none for a stream, which plays as it is. */
@@ -1092,7 +1112,7 @@ function Sheet({ tab, onTab, onClose, lists, view, changeView, scope, setScope, 
             <button key={k} type="button" role="tab" aria-selected={k === tab} className={'ap-tab' + (k === tab ? ' on' : '')} onClick={() => onTab(k)}>{label}</button>
           ))}
         </div>
-        <SheetBody tab={tab} list={list} pick={pick} view={view} changeView={changeView} scope={scope} setScope={setScope} streaming={streaming} marks={marks} extras={extras} busy={busy} />
+        <SheetBody tab={tab} list={list} pick={pick} view={view} changeView={changeView} scope={scope} setScope={setScope} streaming={streaming} marks={marks} extras={extras} busy={busy} sleep={sleep} />
       </div>
     </>
   )
@@ -1102,9 +1122,10 @@ type Body = {
   tab: Tab; list: Choice[]; pick: (id: number) => void; view: ViewPrefs; changeView: (p: Partial<ViewPrefs>) => void
   scope: Scope; setScope?: (s: Scope) => void; streaming?: { value: DeviceStreaming; set: (v: DeviceStreaming) => void }
   marks?: ReactNode; extras: { key: string; label: string; run: () => void }[]; busy: boolean
+  sleep?: ReturnType<typeof useSleepTimer>
 }
 // What one tab holds: in the sheet (phone, TV), or alone in the bar's panel on a computer.
-function SheetBody({ tab, list, pick, view, changeView, scope, setScope, streaming, marks, extras, busy }: Body) {
+function SheetBody({ tab, list, pick, view, changeView, scope, setScope, streaming, marks, extras, busy, sleep }: Body) {
   return (
     <>
         {tab === 'view' ? <ViewChoices view={view} change={changeView} scope={scope} setScope={setScope} /> : tab === 'marks' ? marks : tab === 'more' ? <div className="ap-list" role="menu" aria-label={t('More')}>
@@ -1116,6 +1137,11 @@ function SheetBody({ tab, list, pick, view, changeView, scope, setScope, streami
             </button>
           )) : <p className="ap-none">{t('Nothing here to choose from.')}</p>}
         </div>}
+        {tab === 'speed' && sleep && <>
+          <label className="ap-set"><span>{sleep.pick.label}</span>
+            <select className="input" value={sleep.pick.value} onChange={(e) => sleep.pick.set(e.target.value)}>{sleep.pick.options.map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select></label>
+          {sleep.stopsAt && <p className="ap-none" role="status">{sleep.stopsAt}</p>}
+        </>}
         {tab === 'quality' && streaming && (
           <label className="ap-set"><span>{t('Streaming on this device')}</span>
             <select className="input" value={streaming.value} onChange={(e) => streaming.set(e.target.value as DeviceStreaming)}>

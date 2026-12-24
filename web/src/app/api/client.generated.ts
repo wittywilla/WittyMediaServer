@@ -382,6 +382,8 @@ export interface Preferences {
   together: boolean
   /** The version of a server update to say nothing more about. Empty: none. */
   updateLater: string
+  /** After how many episodes played by themselves, with nothing pressed, the player asks whether anyone is still watching. 0 for never; apps offer 0, 2, 3 and 5. 3 until chosen. */
+  stillWatching: number
 }
 
 /** The choices to change. What is left out stays as it is. */
@@ -404,6 +406,8 @@ export interface PreferencesChange {
   together?: boolean
   /** The version of a server update to say nothing more about. Empty: none. */
   updateLater?: string
+  /** After how many episodes played by themselves, with nothing pressed, the player asks whether anyone is still watching. 0 for never; apps offer 0, 2, 3 and 5. 3 until chosen. */
+  stillWatching?: number
 }
 
 /** What is shown of an episode someone hasn't started - shown: everything. hidden: no picture of it and no summary. namesToo: nor its name. */
@@ -736,6 +740,8 @@ export interface TimeRules {
   schoolNightUntil?: string
   /** Bedtime on Friday and Saturday. */
   weekendUntil?: string
+  /** How many different episodes may be started a day. 0 for no limit. */
+  episodesADay?: number
 }
 
 /** Whether an account may play now, and its screen time today. */
@@ -811,8 +817,8 @@ export interface StreamLimits {
   maxKbps: number
 }
 
-/** allowance is today's time used up, bedtime past the last hour, and early before the first. */
-export type ScreenTimeReason = 'allowance' | 'bedtime' | 'early' | (string & {})
+/** allowance is today's time used up, bedtime past the last hour, early before the first, and episodes today's episodes used up. */
+export type ScreenTimeReason = 'allowance' | 'bedtime' | 'early' | 'episodes' | (string & {})
 
 export interface ExtraTime {
   minutes: number
@@ -7453,6 +7459,10 @@ export interface SavedView {
   pinned: boolean
   /** Its place among the views, from 0. */
   position: number
+  /** The first day of each year (MM-DD) it is a row on Home. Left out: all year. */
+  seasonFrom?: string
+  /** The last such day (MM-DD). Before the first when it runs over New Year. */
+  seasonTo?: string
   /** The library page it opens, with the filter as parameters. */
   link: string
 }
@@ -7466,6 +7476,9 @@ export interface SavedViewInput {
   libraryId: string
   filter: ViewFilter
   pinned?: boolean
+  /** MM-DD, given with seasonTo. */
+  seasonFrom?: string
+  seasonTo?: string
 }
 
 export interface SavedViewChange {
@@ -7473,6 +7486,9 @@ export interface SavedViewChange {
   libraryId?: string
   filter?: ViewFilter
   pinned?: boolean
+  /** MM-DD, given with seasonTo. Both empty: all year. */
+  seasonFrom?: string
+  seasonTo?: string
   /** Its new place, from 0. Past the end is the end. */
   position?: number
 }
@@ -9136,9 +9152,11 @@ export const LIMITS = {
   },
   Preferences: {
     updateLater: { maxLength: 60 },
+    stillWatching: { minimum: 0, maximum: 5 },
   },
   PreferencesChange: {
     updateLater: { maxLength: 60 },
+    stillWatching: { minimum: 0, maximum: 5 },
   },
   SecurityReport: {
     adminsWithoutTwoFactor: { minimum: 0 },
@@ -9208,6 +9226,7 @@ export const LIMITS = {
     from: { minLength: 5, maxLength: 5 },
     schoolNightUntil: { minLength: 5, maxLength: 5 },
     weekendUntil: { minLength: 5, maxLength: 5 },
+    episodesADay: { minimum: 0, maximum: 100 },
   },
   StreamLimits: {
     maxHeight: { minimum: 0, maximum: 8640 },
@@ -9900,9 +9919,13 @@ export const LIMITS = {
   },
   SavedViewInput: {
     name: { minLength: 1, maxLength: 60 },
+    seasonFrom: { maxLength: 5 },
+    seasonTo: { maxLength: 5 },
   },
   SavedViewChange: {
     name: { minLength: 1, maxLength: 60 },
+    seasonFrom: { maxLength: 5 },
+    seasonTo: { maxLength: 5 },
     position: { minimum: 0, maximum: 1000 },
   },
   UploadMade: {

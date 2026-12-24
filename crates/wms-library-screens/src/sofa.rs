@@ -131,31 +131,29 @@ impl Pages for SofaPages {
             let looking = Looking::read(rest);
             let alone = self.0.core.watches_with(&ask.viewer).await?.is_empty();
             let mut s = Vec::new();
-            let found = match looking.draw {
-                0 => Vec::new(),
-                _ => self.0.sofa_titles(&ask.viewer, &looking, OFFERED).await.unwrap_or_default(),
-            };
-            if looking.draw > 0 && found.is_empty() {
-                s.push(section(
-                    "none",
-                    "Text",
-                    json!({"text": if looking.people.is_empty() { NOTHING } else { NOTHING_FOR_ALL }, "role": "body", "format": "plain"}),
-                ));
-            }
-            if !found.is_empty() {
-                let shelf = json!({"title": "How about one of these?"});
+            // Three are shown at once, for anything and any length; the choices below only narrow them.
+            let found = self.0.sofa_titles(&ask.viewer, &looking, OFFERED).await.unwrap_or_default();
+            if found.is_empty() {
+                let text = match (looking.draw, looking.people.is_empty()) {
+                    (0, _) => "There is nothing to suggest yet.",
+                    (_, true) => NOTHING,
+                    (_, false) => NOTHING_FOR_ALL,
+                };
+                s.push(section("none", "Text", json!({"text": text, "role": "body", "format": "plain"})));
+            } else {
+                let shelf = json!({"title": "How about one of these?", "cardStyle": "landscape"});
                 s.push(asks(section("picks", "Shelf", shelf), "server.sofaPicks", looking.props()));
                 let again = Looking { draw: looking.draw % 1_000_000 + 1, ..looking.clone() };
                 let buttons = vec![
                     section(
-                        "others",
-                        "Button",
-                        json!({"label": "Three others", "icon": "shuffle", "to": again.page()}),
-                    ),
-                    section(
                         "chance",
                         "Button",
-                        json!({"label": "Let chance decide", "op": "sofa.chance", "params": looking.props()}),
+                        json!({"label": "One by chance", "icon": "shuffle", "op": "sofa.chance", "params": looking.props()}),
+                    ),
+                    section(
+                        "others",
+                        "Button",
+                        json!({"label": "Three others", "variant": "secondary", "to": again.page()}),
                     ),
                 ];
                 s.push(side_by_side("buttons", buttons));

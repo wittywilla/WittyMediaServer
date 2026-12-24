@@ -55,6 +55,7 @@ mod playing;
 mod progress;
 mod queue;
 mod repair;
+mod notes;
 mod room;
 mod rules;
 mod scan;
@@ -141,6 +142,7 @@ pub use queue::{
     QueueCurrent, QueueEntry, Reason, Repeat, Start as QueueStart,
 };
 pub use repair::Repair;
+pub use notes::{MAX_NOTE_LINE, MOST_WAITING, NotePerson, TitleNote};
 pub use room::{HELD_FOR, HeldTitle, Moved, RoomTitle, RoomView};
 pub use rules::TRY_FILES;
 pub use scan::{
@@ -321,6 +323,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0033_wishes.sql"),
     include_str!("../migrations/0034_coming.sql"),
     include_str!("../migrations/0035_room.sql"),
+    include_str!("../migrations/0036_title_notes.sql"),
 ];
 
 /// Seconds since 1970.

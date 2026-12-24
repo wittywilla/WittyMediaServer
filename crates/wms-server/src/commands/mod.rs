@@ -9,6 +9,7 @@ mod account;
 pub mod areas;
 mod config;
 pub mod diag;
+pub mod drives;
 pub mod features;
 mod metadata;
 mod update;

@@ -12,7 +12,8 @@ import { media, origin, poster, slot, useHost, type SongTools } from '../host'
 import { Placeholder } from '../../ui/Placeholder'
 import { QrCode } from '../../components/QrCode'
 import { countWords } from '../../libraryNouns'
-import { IconCheck, IconClose, IconDown, IconInfo, IconLeft, IconMic, IconMore, IconPause, IconPlay, IconRight, IconSearch, IconStar } from '../../icons'
+import { IconCheck, IconClose, IconDown, IconInfo, IconLeft, IconMic, IconMore, IconPause, IconPlay, IconRadio, IconRight, IconSearch, IconStar } from '../../icons'
+import { IconButton } from '../../ui/Button'
 import { listen, voiceSearchAvailable } from '../../voice'
 import { Menu, type MenuEntry } from '../../ui/Menu'
 import { Pop } from '../../ui/Pop'
@@ -678,6 +679,9 @@ function HeaderCanvas({ header, doc }: { header: ViewOf<'DetailHeader'>['node'];
 
 // Titles whose cover is square: what stands in for a missing one is square too.
 const SQUARE_KINDS = ['album', 'podcast', 'audiobook']
+// The titles whose page has the music look (music-pages.css): a header tinted by the cover, and the kind over the title.
+const MUSIC_KINDS = ['album', 'playlist', 'artist']
+const musicKind = (kind: string | undefined) => (kind === 'album' ? t('Album') : kind === 'playlist' ? t('Playlist') : kind === 'artist' ? t('Artist') : '')
 
 function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   const page = usePage()
@@ -710,6 +714,8 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   // With no backdrop the header is short, and a title with no poster stands a placeholder of its own in the poster's
   // place. Without either column the words have the whole width, never the narrow poster column.
   const stands = !poster && (layout === 'poster' || (!backdrop && layout !== 'compact'))
+  const music = MUSIC_KINDS.includes(p.kind || '')
+  const cover = music ? picture(poster) : ''
   const button = (b: (typeof buttons)[number]) => {
     const step = plan(b.action, { externalLinks: page.layout.externalLinks })
     if (step.do === 'nothing') return null
@@ -722,7 +728,9 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
     return <button key={b.id} type="button" className={cls} aria-pressed={on} data-button={b.primary ? 'main' : ''} data-tv-first={b === primary || undefined} onClick={() => !page.inert && page.act(b.action, view)}>{body}</button>
   }
   return (
-    <div {...drawn(view)} {...stop(view)} className={'sdui-detail layout-' + layout} role="region" aria-label={view.label} style={scopeStyle(view.node)}>
+    <div {...drawn(view)} {...stop(view)} className={'sdui-detail layout-' + layout} data-kind={p.kind || undefined} role="region" aria-label={view.label} style={scopeStyle(view.node)}>
+      {/* The cover once more, large and out of focus, as the header's colour: one still layer (music-pages.css). */}
+      {music && cover && !backdrop && <div className="sdui-music-tint" aria-hidden="true" style={{ '--cover': `url("${cover}")` } as CSSProperties} />}
       {layout !== 'compact' && (
         <div className={'detail-hero' + (backdrop ? '' : ' bare')}>
           <div className="bg" style={backdrop ? { backgroundImage: `url("${backdrop}")` } : undefined} />
@@ -734,6 +742,7 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
         {poster && <div><div className={'poster' + (poster.aspect === '1/1' ? ' square' : '')}><Picture image={poster} kind={p.kind} title={p.title} /></div></div>}
         {stands && <div><div className={'poster' + (SQUARE_KINDS.includes(p.kind || '') ? ' square' : '')}><Picture image={undefined} kind={p.kind} title={p.title} /></div></div>}
         <div>
+          {music && <p className="sdui-kind-label">{musicKind(p.kind)}</p>}
           {logo ? <h1 className="sdui-logo" data-part="title"><img src={logo} alt={view.text.title || ''} /></h1> : <h1 className="sdui-clamp" data-part="title" style={clamp(view.lines.title)}>{view.text.title}</h1>}
           {view.text.tagline && <div className="tagline" data-part="tagline">{view.text.tagline}</div>}
           <Facts facts={p.facts} detail={!!slot('detailExtras')} />
@@ -1136,8 +1145,10 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
       {(own || (album && tools)) && <div className="actions tl-tools">
         {own && first && <button type="button" className="btn sm primary" onClick={() => void page.act(first.node.action, first)}>{t('Play')}</button>}
         {own && tools && <button type="button" className="btn sm" onClick={() => tools.shuffle(ids)}>{t('Shuffle')}</button>}
-        {album && tools?.liked && <button type="button" className="btn sm" aria-pressed={allLiked} onClick={() => tools.like(ids, !allLiked)}>{allLiked ? t('Unlike all') : t('Like all')}</button>}
-        {album && tools && music && <button type="button" className="btn sm" onClick={() => tools.station(ids[0])}>{t('Station')}</button>}
+        {album && tools?.liked && <IconButton size="sm" className="tl-tool" label={allLiked ? t('Unlike all') : t('Like all')} aria-pressed={allLiked} onClick={() => tools.like(ids, !allLiked)}>
+          <svg viewBox="0 0 24 24" width="1.2em" height="1.2em" aria-hidden="true" fill={allLiked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2"><path d="M12 20.5C4.5 15.5 3 12 3 8.8A4.8 4.8 0 0112 6.5a4.8 4.8 0 019 2.3c0 3.2-1.5 6.7-9 11.7z" /></svg>
+        </IconButton>}
+        {album && tools && music && <IconButton size="sm" className="tl-tool" label={t('Station')} onClick={() => tools.station(ids[0])}><IconRadio /></IconButton>}
       </div>}
       {tickAll && ticks.length > 0 && !waiting && <label className="tl-all">
         <input type="checkbox" className="sdui-tick" checked={ticked === ticks.length} ref={(el) => { if (el) el.indeterminate = ticked > 0 && ticked < ticks.length }}

@@ -1,0 +1,90 @@
+/* The music pages' own look: an album's, a playlist's or an artist's header in the colour of its cover, a dense
+   numbered list of songs under it, and the music library with its views in a column at the side. Everything here is
+   scoped to those pages (a title of a music kind, or the music library's page), so a film's page is as it was; a
+   television keeps its own rules. Colours, radii and shadows are the look's tokens: no look has a rule of its own. */
+
+/* ---------------------------------------------------------------- 1. the header of an album, a playlist, an artist */
+.sdui-music-tint { display: none; }
+.sdui-kind-label { display: none; }
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) { --mp-cover: clamp(11rem, 24cqi, 17rem); position: relative; isolation: isolate; }
+/* The cover again, scaled up and out of focus, under a fade to the page: one still layer, drawn once. */
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail > .sdui-music-tint { display: block; position: absolute; z-index: -1; inset-block-start: calc(-1 * var(--page-top)); inset-inline: var(--hero-bleed, 0); block-size: calc(var(--mp-cover) + var(--page-top) + var(--sp-16)); max-block-size: calc(100% + var(--page-top)); overflow: hidden; pointer-events: none; }
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail > .sdui-music-tint::before { content: ''; position: absolute; inset: 0; background: var(--cover) center / cover no-repeat; filter: blur(48px) saturate(1.4); transform: scale(1.5); opacity: .5; } /* design-ok: one still layer per page, never in a list, nothing moves over it */
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail > .sdui-music-tint::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(var(--bg-rgb) / .35) 0%, rgb(var(--bg-rgb) / .6) 55%, var(--bg) 100%); }
+@media (forced-colors: active) { html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail > .sdui-music-tint { display: none; } }
+
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) > .detail:not(.compact, .solo) { grid-template-columns: var(--mp-cover) minmax(0, 1fr); gap: clamp(var(--sp-4), 2.5cqi, var(--sp-8)); align-items: start; }
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:has(> .sdui-music-tint) > .detail { margin-block-start: var(--sp-6); }
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) > .detail .poster { aspect-ratio: 1; border-radius: var(--r-lg); box-shadow: var(--e-3); }
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail[data-kind="artist"] > .detail .poster { border-radius: 50%; }
+/* The words stand at the cover's foot while they are shorter than it, and run on under it when they are longer. */
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) > .detail:not(.compact, .solo) > :last-child { display: flex; flex-direction: column; justify-content: flex-end; min-block-size: var(--mp-cover); }
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail .sdui-kind-label { display: block; margin: 0 0 var(--sp-1); color: var(--fg); font-size: var(--text-sm); font-weight: 700; }
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) h1[data-part="title"] { margin: 0 0 var(--sp-3); font-size: clamp(2rem, 1.1rem + 4.6cqi, 5rem); font-weight: 800; line-height: 1.05; letter-spacing: var(--tracking-display); text-wrap: balance; text-shadow: none; }
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .meta { margin-block-end: var(--sp-5); color: var(--fg); font-size: var(--text-sm); font-weight: 500; }
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .meta > :first-child { font-weight: 700; }
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .meta > *::before { color: var(--fg); }
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .sdui-detail-actions { margin-block-end: var(--sp-4); gap: var(--sp-2) var(--sp-4); }
+
+@media (min-width: 761px) {
+  /* Play is a round button in the accent; its name stays for a screen reader. Only where it has a picture to show. */
+  html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .sdui-detail-actions > .btn.primary:has(> svg) { flex: none; inline-size: 3.5rem; block-size: 3.5rem; min-inline-size: 0; padding: 0; justify-content: center; gap: 0; border-radius: 50%; box-shadow: var(--e-2); }
+  html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .sdui-detail-actions > .btn.primary:has(> svg) > svg { inline-size: 1.5rem; block-size: 1.5rem; }
+  html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .sdui-detail-actions > .btn.primary:has(> svg) > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (max-width: 760px) {
+  /* On a phone the cover is centred over the title. */
+  html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) > .detail:not(.compact, .solo) { grid-template-columns: minmax(0, 1fr); }
+  html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) > .detail > :first-child:not(:last-child) { inline-size: min(64vw, 16rem); margin-inline: auto; }
+  html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) > .detail:not(.compact, .solo) > :last-child { min-block-size: 0; }
+  html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail > .sdui-music-tint { block-size: calc(min(64vw, 16rem) + var(--page-top) + var(--sp-16)); }
+}
+
+/* ---------------------------------------------------------------- the songs: dense, numbered lines */
+html:not(.tv-mode) .sdui:not(.ff-tv):is(:has(.sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"])), [data-sdui-page^="library-music"]) .sdui-tracks { max-width: none; }
+html:not(.tv-mode) .sdui:not(.ff-tv):is(:has(.sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"])), [data-sdui-page^="library-music"]) .track-list li + li { box-shadow: none; }
+html:not(.tv-mode) .sdui:not(.ff-tv):is(:has(.sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"])), [data-sdui-page^="library-music"]) .track-list li > button:not(.btn) { grid-template-columns: 2.25rem minmax(0, 1fr); min-block-size: 2.75rem; padding-block: var(--sp-1); border-radius: var(--r-sm); }
+html:not(.tv-mode) .sdui:not(.ff-tv):is(:has(.sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"])), [data-sdui-page^="library-music"]) .track-list .tl-n { position: relative; min-block-size: 1.25rem; }
+html:not(.tv-mode) .sdui:not(.ff-tv):is(:has(.sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"])), [data-sdui-page^="library-music"]) .track-list .tl-d { font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+/* The song playing: the moving bars in the number's place (the renderer's own mark), and a ground in the accent. */
+html:not(.tv-mode) .sdui:not(.ff-tv):is(:has(.sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"])), [data-sdui-page^="library-music"]) .track-list li.on > button:not(.btn) { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+html:not(.tv-mode) .sdui:not(.ff-tv):is(:has(.sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"])), [data-sdui-page^="library-music"]) .track-list li.on .tl-t b { font-weight: 700; }
+/* Pointed at or focused, the number gives way to a play mark: drawn here, the number is still what is read. */
+html:not(.tv-mode) .sdui:not(.ff-tv):is(:has(.sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"])), [data-sdui-page^="library-music"]) .track-list li:not(.on, .ticks) > button:not(.btn):focus-visible .tl-n { font-size: 0; }
+html:not(.tv-mode) .sdui:not(.ff-tv):is(:has(.sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"])), [data-sdui-page^="library-music"]) .track-list li:not(.on, .ticks) > button:not(.btn):focus-visible .tl-n::after { content: ''; position: absolute; inset: 0; margin: auto; inline-size: .75rem; block-size: .875rem; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+@media (hover: hover) {
+  html:not(.tv-mode) .sdui:not(.ff-tv):is(:has(.sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"])), [data-sdui-page^="library-music"]) .track-list li:not(.on, .ticks) > button:not(.btn):hover .tl-n { font-size: 0; }
+  html:not(.tv-mode) .sdui:not(.ff-tv):is(:has(.sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"])), [data-sdui-page^="library-music"]) .track-list li:not(.on, .ticks) > button:not(.btn):hover .tl-n::after { content: ''; position: absolute; inset: 0; margin: auto; inline-size: .75rem; block-size: .875rem; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+}
+
+/* ---------------------------------------------------------------- 2. the music library */
+/* Headings larger and closer to what they head. */
+html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] .sdui-head-text h2 { font-size: var(--text-2xl); font-weight: 800; line-height: 1.15; letter-spacing: var(--tracking-display); }
+html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] .hub-head { margin-block-end: var(--sp-2); }
+/* Covers are square, with the name under them. */
+html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] .card.square .poster { border-radius: var(--r-md); box-shadow: var(--e-1, none); }
+html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] .card.square .title { font-weight: 700; }
+/* Artists are round pictures, their names centred under them. */
+html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] [data-node*="artist"] .card .poster { aspect-ratio: 1; border-radius: 50%; }
+html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] [data-node*="artist"] .card .poster::after { border-radius: 50%; }
+html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] [data-node*="artist"] .card :is(.title, .sub) { text-align: center; }
+/* Playlists are quick tiles: wide and low, a small square cover and the name beside it. */
+html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] [data-node*="playlist"] .sdui-tile { flex-direction: row; justify-content: flex-start; align-items: center; gap: var(--sp-3); aspect-ratio: auto; min-block-size: 4rem; padding: 0; padding-inline-end: var(--sp-3); border-radius: var(--r-sm); background: var(--bg-3); }
+html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] [data-node*="playlist"] .sdui-tile:is(:hover, :focus-visible) { background: var(--bg-4); }
+html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] [data-node*="playlist"] .sdui-tile .sdui-tile-art { position: relative; inset: auto; flex: none; align-self: stretch; inline-size: 4rem; min-block-size: 4rem; margin: 0; background: var(--bg-4); }
+html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] [data-node*="playlist"] .sdui-tile .sdui-tile-art svg { inline-size: 1.5rem; block-size: 1.5rem; }
+html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] [data-node*="playlist"] .sdui-tile .sdui-tile-txt { flex: 1 1 0; min-inline-size: 0; margin: 0; padding: var(--sp-1) 0; background: none; color: var(--fg); }
+html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] [data-node*="playlist"] .sdui-tile .sdui-tile-txt .muted { color: var(--fg-2); }
+
+/* ---------------------------------------------------------------- 3. the library's views in a column at the side */
+/* On a wide screen the music library's own tabs (Albums, Artists, Songs, Playlists) stand in a column at the start
+   edge that stays put while the view beside it scrolls. The same tablist, the same buttons: only where they stand. */
+@media (min-width: 1100px) {
+  html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] .sdui-tabs[data-sdui-section]:not(.sdui-crossbar) { display: grid; grid-template-columns: minmax(11rem, 14rem) minmax(0, 1fr); column-gap: var(--sp-6); align-items: start; }
+  html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] .sdui-tabs[data-sdui-section]:not(.sdui-crossbar) > [data-sdui-tabs] { position: sticky; inset-block-start: calc(var(--bar-space) + var(--sp-3)); max-block-size: calc(100vh - var(--bar-space) - var(--sp-8)); overflow-y: auto; padding: var(--sp-2); border-radius: var(--r-lg); background: var(--bg-2); }
+  html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] .sdui-tabs[data-sdui-section]:not(.sdui-crossbar) > [data-sdui-tabs] > [role="tablist"] { display: flex; flex-direction: column; align-items: stretch; gap: 2px; margin: 0; box-shadow: none; overflow: visible; background: none; border: 0; padding: 0; }
+  html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] .sdui-tabs[data-sdui-section]:not(.sdui-crossbar) > [data-sdui-tabs] > [role="tablist"] > [role="tab"] { display: flex; align-items: center; justify-content: flex-start; gap: var(--sp-3); inline-size: 100%; min-block-size: 2.75rem; padding: var(--sp-2) var(--sp-3); border: 0; border-inline-start: 3px solid transparent; border-radius: var(--r-sm); white-space: normal; text-align: start; font-size: var(--text-base); font-weight: 700; }
+  html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] .sdui-tabs[data-sdui-section]:not(.sdui-crossbar) > [data-sdui-tabs] > [role="tablist"] > [role="tab"]:hover { background: var(--hover); }
+  html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] .sdui-tabs[data-sdui-section]:not(.sdui-crossbar) > [data-sdui-tabs] > [role="tablist"] > [role="tab"][aria-selected="true"] { border-inline-start-color: var(--accent); background: var(--bg-3); color: var(--fg); }
+  html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] .sdui-tabs[data-sdui-section]:not(.sdui-crossbar) > [role="tabpanel"] { min-inline-size: 0; }
+}

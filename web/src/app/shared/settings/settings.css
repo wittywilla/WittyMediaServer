@@ -49,6 +49,7 @@
 .set-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-6); padding: var(--sp-4) 0; border-top: 1px solid var(--border); }
 .set-card-body > .set-row:first-child { border-top: 0; }
 .set-row-text { flex: 1 1 14rem; min-width: 0; }
+.set-row.stack > .set-row-text { flex: none; } /* in a column the basis would be a height */
 .set-row-label { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); font-weight: 600; font-size: var(--text-md); color: var(--fg); }
 .set-row-desc { margin-top: 2px; color: var(--fg-2); font-size: var(--text-sm); line-height: 1.5; max-width: 62ch; }
 .set-row-ctl { flex: none; max-width: 100%; display: flex; align-items: center; gap: 8px; }
@@ -120,6 +121,7 @@
   .set-card-head > :first-child { flex: none; }
   .set-card-body, .set-main .panel { padding-left: 16px; padding-right: 16px; }
   .set-row { flex-direction: column; align-items: stretch; gap: 10px; }
+  .set-row > .set-row-text { flex: none; }
   .set-row-ctl .select { min-width: 0; width: 100%; }
   .set-row-ctl { justify-content: flex-start; }
 
@@ -183,3 +185,6 @@ html:has(.set-shell) { scrollbar-gutter: stable; }
 .set-key { display: flex; gap: 8px; flex-wrap: wrap; }
 .set-key .input { flex: 1 1 260px; min-width: 0; font-family: var(--font-mono); font-size: var(--text-sm); }
 .set-key .input.pin { flex: 0 1 200px; font-family: inherit; }
+
+/* A choice of a few in a settings row, on a phone: every one is a full touch target. */
+@media (max-width: 600px) { .set-row .seg button { min-height: 44px; } }

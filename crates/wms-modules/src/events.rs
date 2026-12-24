@@ -238,6 +238,12 @@ pub(crate) async fn deliver(inner: Weak<Inner>, module: String, process: String,
                 l.client(&asked)?.deliver_event(&e).await
             }
             .await;
+            // One that is busy says until when: the event waits, and nothing of the module is held meanwhile.
+            if let Some(wait) = answer.as_ref().err().and_then(crate::failure::busy_for) {
+                drop((m, inner));
+                tokio::time::sleep(wait).await;
+                return Sent::Unreachable;
+            }
             match answer {
                 Ok(()) => Sent::Yes,
                 // The supervisor's problems and no answer at all are about the process, not the event; so is one that

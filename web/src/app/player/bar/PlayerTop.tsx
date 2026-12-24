@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 import { t } from '../../../i18n'
 import { IconBack, IconDevices, IconMini, IconNext } from '../../../icons'
 
-export function PlayerTop({ title, sub, onBack, party, onPlayOn, onNextEpisode, onMini, extra }: {
+export function PlayerTop({ title, sub, onBack, party, onPlayOn, onNextEpisode, onMini, extra, onHow, howOpen }: {
   title: string
   /** The year, how it plays: the parts that are known, in order. */
   sub: string[]
@@ -17,13 +17,18 @@ export function PlayerTop({ title, sub, onBack, party, onPlayOn, onNextEpisode, 
   onNextEpisode?: () => void
   onMini?: () => void
   extra?: ReactNode
+  /** Given, the last part of `sub` is how it plays, and a button that opens How this is playing. */
+  onHow?: () => void
+  howOpen?: boolean
 }) {
   return (
     <div className="pb-top">
       <button type="button" className="pb-ibtn" onClick={onBack} aria-label={t('Back')} title={t('Back (keeps playing in the mini player)')}><IconBack /></button>
       <div className="pb-head">
         <h1 className="pb-title"><bdi>{title}</bdi></h1>
-        {sub.length > 0 && <p className="pb-sub">{sub.join(' · ')}</p>}
+        {sub.length > 0 && (onHow
+          ? <p className="pb-sub">{sub.slice(0, -1).map((s) => s + ' · ').join('')}<button type="button" className="pb-sub-how" data-menu="info" aria-haspopup="dialog" aria-expanded={!!howOpen} title={t('How this is playing')} onClick={onHow}>{sub[sub.length - 1]}</button></p>
+          : <p className="pb-sub">{sub.join(' · ')}</p>)}
       </div>
       {extra}
       {party}

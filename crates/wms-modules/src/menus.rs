@@ -83,8 +83,8 @@ fn words(dir: &Path, locales: &str, language: &str) -> BTreeMap<String, String> 
 
 impl Modules {
     /// What every module that is on adds, in the order the modules were installed, with labels in `language`, for
-    /// someone with these modules' parental switches off (none: all of it).
-    pub async fn entries(&self, language: &str, off: &[String]) -> Result<Entries, crate::Error> {
+    /// someone with this off.
+    pub async fn entries(&self, language: &str, off: &crate::PartsOff) -> Result<Entries, crate::Error> {
         let order = self.0.db.read(|c| {
             let mut q = c.prepare_cached("SELECT id FROM modules WHERE enabled = 1 ORDER BY installed_at, id")?;
             let ids = q.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?;

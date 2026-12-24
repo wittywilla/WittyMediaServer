@@ -259,7 +259,7 @@ components:
         exportsData: { type: boolean, description: 'Whether exportModuleData would give its data as a file now: it is on, and can.' }
     ModuleList:
       type: object
-      required: [modules, unprotected]
+      required: [modules, unprotected, waived]
       properties:
         modules: { type: array, items: { $ref: '#/components/schemas/Module' } }
         unprotected:
@@ -267,6 +267,12 @@ components:
           description: >-
             What a module could still do on this system that it was not allowed, in plain words, because the system
             lacks a part of the box modules run in. Empty when it has all of it.
+          items: { type: string }
+        waived:
+          type: array
+          description: >-
+            Which of those an administrator lets modules run without, in the same words. While something is unprotected
+            and not here, no module with programs starts.
           items: { type: string }
     ModuleChange:
       type: object
@@ -299,10 +305,11 @@ components:
         features: { type: array, items: { $ref: '#/components/schemas/ViewFeature' } }
     ViewPlayer:
       type: object
-      description: 'From extends.players: Play of an item of one of these kinds opens the view with params {item}.'
+      description: 'From extends.players: Play of an item of one of these kinds opens the view with params {item}, or with open is asked for with openModulePlay.'
       required: [view, mediaKinds]
       properties:
-        view: { type: string }
+        view: { type: string, description: 'Empty for a player that has no view.' }
+        open: { type: boolean, description: 'The app''s own player plays what openModulePlay answers.' }
         mediaKinds: { type: array, items: { type: string } }
         stream: { type: string, description: 'The operation the app''s own player plays the item from, so playback goes on when the view closes. Left out, playback ends with the view.' }
     ViewReader:
@@ -324,11 +331,12 @@ components:
         socket: { type: boolean, description: 'Whether it is a socket route (x-witty-socket).' }
     ModuleViews:
       type: object
-      required: [module, name, api, views, players, readers, operations]
+      required: [module, name, api, can, views, players, readers, operations]
       properties:
         module: { type: string, description: The module's id. }
         name: { type: string }
         api: { type: string, description: 'The bridge version its views speak, for hello.' }
+        can: { type: array, items: { type: string }, description: 'What the server can do, for hello: people when there is more than one person. The app adds what it can do itself, such as cast and share.' }
         views: { type: array, items: { $ref: '#/components/schemas/View' } }
         players: { type: array, items: { $ref: '#/components/schemas/ViewPlayer' } }
         readers: { type: array, items: { $ref: '#/components/schemas/ViewReader' } }

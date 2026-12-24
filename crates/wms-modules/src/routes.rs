@@ -23,15 +23,42 @@ use witty_hostkit::{
 };
 
 /// What a ticket's one capability starts with, before the prefix it is good for.
-const TICKET: &str = "ticket:";
+pub(crate) const TICKET: &str = "ticket:";
+
+/// What the second capability of a player's ticket starts with, before the play it ends with.
+pub(crate) const PLAY: &str = "play:";
 
 /// The longest a ticket lasts, in seconds: 6 hours.
 const LONGEST_TICKET: i64 = 21_600;
 
-/// Whether a path has a step up in it, plain or escaped, which could lead out of a prefix once the module reads it.
-fn climbs(path: &str) -> bool {
-    let plain = path.to_ascii_lowercase().replace("%2e", ".").replace("%2f", "/").replace("%5c", "/");
+/// Whether a path has a step up in it, plain or escaped however often, which could lead out of a prefix once the module
+/// reads it.
+pub(crate) fn climbs(path: &str) -> bool {
+    let plain = once_escaped(path).replace("%2e", ".").replace("%2f", "/").replace("%5c", "/");
     plain.split(['/', '\\']).any(|p| matches!(p, "." | ".."))
+}
+
+/// Whether a path would have other parts once its escapes are read: it [`climbs`], or a slash of either kind is
+/// escaped in it, however often.
+pub(crate) fn hides_parts(path: &str) -> bool {
+    let plain = once_escaped(path);
+    climbs(path) || plain.contains("%2f") || plain.contains("%5c")
+}
+
+/// A path in lower case, with what was escaped more than once escaped only once.
+fn once_escaped(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    let lower = path.to_ascii_lowercase();
+    let mut rest = lower.as_str();
+    while let Some((before, after)) = rest.split_once('%') {
+        out.push_str(before);
+        out.push('%');
+        rest = after;
+        while let Some(more) = rest.strip_prefix("25") {
+            rest = more;
+        }
+    }
+    out + rest
 }
 
 /// Waits until a part of a module is off for the person a socket is for, or it can't be told any more. Never, for a
@@ -86,13 +113,18 @@ impl Inner {
         let c = self.signer.verify(ticket).ok().filter(|c| c.module == module)?;
         let prefix = c.capabilities.first()?.strip_prefix(TICKET)?;
         let rest = path.strip_prefix(prefix)?;
+        // A player's ends with what it plays: once the person's time is up, nothing more is read of it.
+        let over = |s: &str| !self.play_there(s);
+        if c.capabilities.iter().filter_map(|x| x.strip_prefix(PLAY)).any(over) {
+            return None;
+        }
         let under = rest.is_empty() || prefix.ends_with('/') || rest.starts_with('/');
         (under && !climbs(path)).then_some(c.person)
     }
 
-    /// Whoever a call acts for, as the server tells of them now, to go on to another module or another process: what the
-    /// calling module was told leaves out the other modules' switches, and may be from before a change. When the server
-    /// can't tell, neither is the other one asked.
+    /// Whoever a call acts for, as the server tells of them now, to go on to another module or another process: what
+    /// the calling module was told leaves out the other modules' switches, and may be from before a change. When the
+    /// server can't tell, neither is the other one asked.
     pub(crate) async fn person_now(&self, c: &Call) -> Result<Option<Person>, Problem> {
         match &c.person {
             Some(p) => Ok(Some(self.server().await?.person(account(&p.id)?).await?)),
@@ -127,6 +159,8 @@ impl Inner {
             let why = format!("{} isn't a socket: its route doesn't say x-witty-socket, or isn't GET", op.id);
             return Err(Problem::mismatch(why));
         }
+        // No person is asked for their password here.
+        routes::confirmed(routes::confirms(op), None)?;
         let name = match routes::process(op) {
             "" => m.manifest.main().unwrap_or("main"),
             n => n,
@@ -145,12 +179,12 @@ impl Inner {
         Sockets::address(op, &w)?;
         let person = self.person_now(c).await?;
         let want = Want::Operation(&op.id);
-        if person.as_ref().is_some_and(|p| !m.guards.allow(&p.limits, want)) {
+        if person.as_ref().is_some_and(|p| !m.guards.allow(&guard::parts_off(p), want)) {
             return Err(guard::refused(want));
         }
         let slot = m.sockets.slot()?;
         let lease = m.processes.get(name).ok_or_else(|| gone(name))?.acquire().await?;
-        let mut asked = crate::asked(self, &c.module, &m, person.clone(), c.session, name, ROUTE_TIME);
+        let mut asked = crate::asked(self, &c.module, &m, person.clone(), c.came(), name, ROUTE_TIME);
         self.made_for(&asked, &m.guards, want);
         // It lasts for as long as the module keeps it open.
         asked.context.deadline = None;
@@ -163,15 +197,36 @@ impl Inner {
 
 #[cfg(test)]
 mod tests {
-    use super::climbs;
+    use super::{climbs, hides_parts};
 
     #[test]
     fn a_step_up_is_seen_however_it_is_written() {
-        for bad in ["/a/../b", "/a/%2e%2E/b", "/a/.%2e", "/..", "/a/./b", "/%2e", "/a%2F..%2fb", "/a%5c.."] {
-            assert!(climbs(bad), "{bad}");
+        for bad in [
+            "/a/../b",
+            "/a/%2e%2E/b",
+            "/a/.%2e",
+            "/..",
+            "/a/./b",
+            "/%2e",
+            "/a%2F..%2fb",
+            "/a%5c..",
+            "/a/%252e%252E/b",
+            "/%25252e./b",
+        ] {
+            assert!(climbs(bad) && hides_parts(bad), "{bad}");
         }
         for fine in ["/a/b", "/a..b/c", "/...", "/", "/a/b.m3u8"] {
-            assert!(!climbs(fine), "{fine}");
+            assert!(!climbs(fine) && !hides_parts(fine), "{fine}");
+        }
+    }
+
+    #[test]
+    fn an_escaped_slash_is_seen_however_often_it_is_escaped() {
+        for bad in ["/a%2Fb", "/a%2fb", "/a%5Cb", "/a%252fb", "/a%25255cb"] {
+            assert!(hides_parts(bad) && !climbs(bad), "{bad}");
+        }
+        for fine in ["/a%20b", "/100%25", "/100%25/b", "/a%252b", "/caf%C3%A9", "/a%"] {
+            assert!(!hides_parts(fine), "{fine}");
         }
     }
 }

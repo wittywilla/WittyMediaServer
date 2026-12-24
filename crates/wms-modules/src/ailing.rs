@@ -45,7 +45,7 @@ impl Modules {
             }
             let why = if !self.runs_here(&manifest, &self.accepted(&row.id).await?) {
                 Some(format!("Version {} isn't made for this server. It needs an update to run.", row.version))
-            } else if let Some(why) = self.held(&row.id) {
+            } else if let Some(why) = self.held(&row.id).or_else(|| self.refused(&row.id)) {
                 Some(why)
             } else {
                 let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);

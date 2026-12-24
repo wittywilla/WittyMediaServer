@@ -156,6 +156,10 @@ impl wms_modules::Server for People {
         Box::pin(async { Err(not_here()) })
     }
 
+    fn unrated_allowed(&self, _: i64, _: host::PlayStartKind) -> Answer<'_, bool> {
+        Box::pin(async { Err(not_here()) })
+    }
+
     fn channel_allowed(&self, _: i64, _: wms_modules::ChannelKind) -> Answer<'_, bool> {
         Box::pin(async { Err(not_here()) })
     }
@@ -225,7 +229,7 @@ impl Home {
         let sam_id = owner.create_account(&new).await.unwrap().id;
         let dir = tempfile::tempdir().unwrap();
         let by = wms_modules::Actor::default();
-        server.modules.install(&module(dir.path()), &by).await.unwrap();
+        server.modules.install_trusted(&module(dir.path()), &by).await.unwrap();
         server.modules.set("tv", true, vec![], &by).await.unwrap();
         let (sam, token) = (server.sign_in("sam").await, server.token("sam").await.expose().to_owned());
         Home { server, owner, sam, sam_id, token, _dir: dir }
@@ -333,7 +337,7 @@ async fn a_page_an_entry_and_a_section_that_are_off_are_nowhere() {
     let sam = home.server.core.viewer(&home.token).await.unwrap().unwrap();
     let who = wms_modules::Asker {
         person: wms_http::module_person(&sam.account, &sam.limits),
-        session: 1,
+        came: Some(1).into(),
         locale: String::new(),
     };
     for (source, rows) in [("shows", 0), ("nothing", 0), ("calm", 1)] {

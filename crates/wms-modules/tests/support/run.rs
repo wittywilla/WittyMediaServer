@@ -34,7 +34,13 @@ pub async fn open(dir: &Path) -> (wms_db::Db, Modules) {
     let launcher = cfg!(unix).then(|| Launcher::new(env!("CARGO_BIN_EXE_wms-modules-launcher").into()));
     let setup = Setup { launcher, command: Some(command), ..Setup::default() };
     let m = Modules::open_with(db.clone(), &data, "0.10.0-alpha", setup).await.unwrap();
+    waive(&m).await;
     (db, m)
+}
+
+/// Lets the modules run without whatever this system lacks of their box: these tests are about something else.
+pub async fn waive(m: &Modules) {
+    m.waive(&wms_modules::Layers::NAMES.map(Into::into), &wms_modules::Actor::default()).await.unwrap();
 }
 
 /// Waits until `f` answers something, for up to 30 seconds.
@@ -129,6 +135,10 @@ impl wms_modules::Server for House {
 
     fn ratings_allowed(&self, person: i64, ratings: Vec<RatingValue>) -> Answer<'_, Vec<bool>> {
         Box::pin(async move { Ok(ratings.iter().map(|r| person == 1 || r.value == "PG").collect()) })
+    }
+
+    fn unrated_allowed(&self, person: i64, _: PlayStartKind) -> Answer<'_, bool> {
+        Box::pin(async move { Ok(person == 1) })
     }
 
     fn channel_allowed(&self, person: i64, channel: ChannelKind) -> Answer<'_, bool> {

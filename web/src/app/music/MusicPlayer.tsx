@@ -5,7 +5,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
-import { IconClose, IconDown, IconExpand, IconFull, IconMenu, IconMute, IconNext, IconPause, IconPlay, IconPrev, IconStack, IconVolume } from '../../icons'
+import { IconClose, IconDown, IconExpand, IconFf, IconFull, IconMenu, IconMute, IconNext, IconPause, IconPlay, IconPrev, IconRew, IconStack, IconVolume } from '../../icons'
 import { Button, IconButton } from '../../ui/Button'
 import { isBackKey } from '../../ui/spatial'
 import { useTvMode } from '../../tvmode/mode'
@@ -115,6 +115,8 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
 
   const tv = useTvMode()
   const narrow = useMedia('(max-width: 600px)')
+  // The bar on a phone is one row; what it drops is in its "...". The same width as music.css.
+  const compact = useMedia('(max-width: 760px)')
   const touch = useMedia('(hover: none) and (pointer: coarse)')
   const keyHint = (k: string) => (touch ? undefined : k)
   // Listening parties, where this profile may use them; not known is no.
@@ -291,7 +293,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
 
   const title = entry?.title ?? (q && !q.items.length ? t('Nothing is queued.') : t('Now playing'))
   const art = (w: number) => <Cover className="mu-art" src={entry?.picture ? coverUrl(entry.picture, { w }) : undefined} />
-  const cover = (inPlace?: boolean) => <ArtView src={picture} look={look} playing={!time.paused} title={title} graph={engine.graph.current}
+  const cover = (inPlace?: boolean) => <ArtView src={picture} songKey={entry?.itemId} look={look} playing={!time.paused} title={title} graph={engine.graph.current}
     canvas={inPlace && moving ? canvasHere('mu-art') : undefined} />
   const listening = (el: 'first' | 'second') => {
     const on = (what: string) => (e: { currentTarget: HTMLAudioElement }) => engine.heard(e.currentTarget, what)
@@ -304,16 +306,16 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const seekBar = <SeekBar engine={engine} />
   const transport = (
     <div className="mu-transport">
-      <IconButton label={t('Previous')} hideTip disabled={!entry} onClick={engine.previous}><IconPrev /></IconButton>
-      <IconButton label={time.paused ? t('Play') : t('Pause')} hideTip variant="primary" round className="mu-play" disabled={!q?.items.length} onClick={engine.toggle}>
+      <IconButton label={t('Previous')} hideTip={!view.docked} className="mu-prev" disabled={!entry} onClick={engine.previous}><IconPrev /></IconButton>
+      <IconButton label={time.paused ? t('Play') : t('Pause')} hideTip={!view.docked} variant="primary" round className="mu-play" disabled={!q?.items.length} onClick={engine.toggle}>
         {time.paused ? <IconPlay /> : <IconPause />}
       </IconButton>
-      <IconButton label={t('Next')} hideTip disabled={!entry} onClick={engine.next}><IconNext /></IconButton>
+      <IconButton label={t('Next')} hideTip={!view.docked} disabled={!entry} onClick={engine.next}><IconNext /></IconButton>
     </div>
   )
-  const sound = <Volume engine={engine} />
+  const sound = <Volume engine={engine} tip={view.docked} />
   const liked = like.liked !== null && (
-    <IconButton label={like.liked ? t('Remove the like') : t('Like')} hideTip aria-pressed={like.liked} onClick={like.toggle}><Heart on={like.liked} /></IconButton>
+    <IconButton label={like.liked ? t('Remove the like') : t('Like')} hideTip={!view.docked} className="mu-like" aria-pressed={like.liked} onClick={like.toggle}><Heart on={like.liked} /></IconButton>
   )
   const speeds = SPEEDS.filter((x) => x <= 1 || x <= engine.maxSpeed)
   const sleeps: [string, string][] = [
@@ -322,11 +324,24 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     ...(!song && engine.chapters.length > 1 ? [['chapter', t('End of this chapter')] as [string, string]] : []),
   ]
   const asleep = engine.sleep.kind === 'time' ? String(engine.sleep.minutes) : engine.sleep.kind
+  const repeatLabel = q?.repeat === 'one' ? t('Repeat: one') : q?.repeat === 'all' ? t('Repeat: all') : t('Repeat: off')
   const barMore: MenuEntry[] = [
     ...(hasWords ? [{ key: 'lyrics', label: t('Lyrics'), hint: keyHint('L'), onSelect: () => show('lyrics') }] : []),
     ...(song && karaoke.state ? [{ key: 'karaoke', label: t('Karaoke'), hint: keyHint('K'), onSelect: () => { view.expand(); startKaraoke() } }] : []),
     ...(canVisual ? [{ key: 'visualizer', label: t('Visualizer'), hint: keyHint('V'), onSelect: () => { setVisual(true); view.expand() } }] : []),
     ...(entry && song ? [{ key: 'playlist', label: t('Add to a playlist'), onSelect: () => setDialog('playlist') }] : []),
+    // A phone's bar is one row: what it has no room for is here.
+    ...(compact ? [
+      { key: 'queue', label: t('Queue'), hint: keyHint('Q'), onSelect: () => show('queue') },
+      ...(like.liked !== null ? [{ key: 'like', label: like.liked ? t('Remove the like') : t('Like'), onSelect: like.toggle }] : []),
+      ...(q ? [
+        { key: 'shuffle', label: t('Shuffle'), checked: q.shuffle, onSelect: () => void engine.changeSettings({ shuffle: !q.shuffle }) },
+        { key: 'repeat', label: repeatLabel, onSelect: () => void engine.changeSettings({ repeat: nextRepeat(q.repeat) }) },
+      ] : []),
+      { key: 'mute', label: engine.muted ? t('Unmute') : t('Mute'), onSelect: engine.toggleMute },
+      { key: 'small', label: t('Make the player small'), onSelect: () => collapse(true) },
+      { key: 'stop', label: t('Stop and close the player'), onSelect: view.close },
+    ] : []),
   ]
   const fullMore: MenuEntry[] = [
     { kind: 'heading', key: 'sleep', label: t('Sleep timer') },
@@ -374,6 +389,14 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     </>
   )
 
+  // The bar's own: the same two as icons.
+  const barModes = q && (
+    <>
+      <IconButton label={t('Shuffle')} className={'mu-bar-x' + (q.shuffle ? ' mu-on' : '')} aria-pressed={q.shuffle} onClick={() => void engine.changeSettings({ shuffle: !q.shuffle })}><Shuffle /></IconButton>
+      <IconButton label={repeatLabel} className={'mu-bar-x' + (q.repeat === 'off' ? '' : ' mu-on')} aria-pressed={q.repeat !== 'off'} onClick={() => void engine.changeSettings({ repeat: nextRepeat(q.repeat) })}><Repeat one={q.repeat === 'one'} /></IconButton>
+    </>
+  )
+
   return (
     <div ref={root} className={view.docked ? 'mu mu-bar' : 'mu mu-full mu-back-' + look.backdrop + (visualizing ? ' mu-viz-on mu-text-' + prefs.vizText : '') + (idle ? ' mu-idle' : '')}
       style={!view.docked && colour ? { '--cover': colour } as CSSProperties : undefined} tabIndex={view.docked ? undefined : -1}
@@ -391,25 +414,26 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
             {art(96)}
             <span className="mu-words"><bdi className="mu-title">{title}</bdi>{entry?.subtitle && <bdi className="mu-sub">{entry.subtitle}</bdi>}</span>
           </button>
+          <span className="mu-bar-line" aria-hidden="true" style={{ '--done': (time.duration > 0 ? (time.now / time.duration) * 100 : 0) + '%' } as CSSProperties} />
           <div className="mu-bar-mid">
             <div className="mu-row">
-              {entry && !song && <Button size="sm" variant="ghost" onClick={() => engine.seekBy(-SKIP_S)}>{t('Back {n} seconds', { n: SKIP_S })}</Button>}
+              {entry && !song && <IconButton label={t('Back {n} seconds', { n: SKIP_S })} className="mu-bar-x" onClick={() => engine.seekBy(-SKIP_S)}><IconRew /></IconButton>}
               {transport}
-              {entry && !song && <Button size="sm" variant="ghost" onClick={() => engine.seekBy(SKIP_AHEAD_S)}>{t('Forward {n} seconds', { n: SKIP_AHEAD_S })}</Button>}
-              {modes}
+              {entry && !song && <IconButton label={t('Forward {n} seconds', { n: SKIP_AHEAD_S })} className="mu-bar-x" onClick={() => engine.seekBy(SKIP_AHEAD_S)}><IconFf /></IconButton>}
+              {barModes}
             </div>
             {seekBar}
           </div>
           <div className="mu-bar-end">
             {!!engine.failed && <span className="error" role="alert">{why(engine.failed)}</span>}
             {liked}
+            <IconButton label={t('Queue')} className="mu-bar-x" onClick={() => show('queue')}><IconStack /></IconButton>
             {sound}
-            <Button size="sm" variant="ghost" onClick={() => show('queue')}>{t('Queue')}</Button>
-            {!!barMore.length && <Menu label={t('More')} items={barMore} trigger={(p) => <IconButton {...p} label={t('More')} hideTip><IconMenu /></IconButton>} />}
-            {document.fullscreenEnabled && <IconButton label={t('Fill the screen')} hideTip onClick={() => { view.expand(); fill() }}><IconFull /></IconButton>}
-            <IconButton label={t('Make the player small')} hideTip onClick={() => collapse(true)}><IconDown /></IconButton>
-            <IconButton label={t('Open Now playing')} hideTip onClick={view.expand}><IconExpand /></IconButton>
-            <IconButton label={t('Stop and close the player')} hideTip onClick={view.close}><IconClose /></IconButton>
+            {!!barMore.length && <Menu label={t('More')} items={barMore} trigger={(p) => <IconButton {...p} label={t('More')} hideTip className="mu-bar-more"><IconMenu /></IconButton>} />}
+            {document.fullscreenEnabled && <IconButton label={t('Fill the screen')} className="mu-bar-x mu-bar-extra" onClick={() => { view.expand(); fill() }}><IconFull /></IconButton>}
+            <IconButton label={t('Make the player small')} className="mu-bar-x" onClick={() => collapse(true)}><IconDown /></IconButton>
+            <IconButton label={t('Open Now playing')} className="mu-bar-x mu-bar-extra" onClick={view.expand}><IconExpand /></IconButton>
+            <IconButton label={t('Stop and close the player')} className="mu-bar-x" onClick={view.close}><IconClose /></IconButton>
           </div>
         </div>
       ) : (
@@ -452,7 +476,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
           </div>
           {panel === 'sound' && <SoundPanel engine={engine} close={() => setPanel('none')} />}
           {panel === 'queue' && <QueuePanel http={http} engine={engine} close={() => setPanel('none')} />}
-          {panel === 'look' && <LookPanel prefs={prefs} change={change} songId={song ? itemId : null} visualizer={canVisual} close={() => setPanel('none')} />}
+          {panel === 'look' && <LookPanel prefs={prefs} change={change} songId={song ? itemId : null} visualizer={canVisual} close={() => setPanel('none')} cover={picture} smallCover={entry?.picture ? coverUrl(entry.picture, { w: 24 }) : ''} />}
           {panel === 'read' && itemId && <ReadPanel key={itemId} http={http} songId={itemId} close={() => setPanel('none')} />}
           {panel === 'lyrics' && itemId && <div className="mu-panel mu-lyrics">
             <Suspense fallback={<Spinner />}><LyricsPanel key={itemId + ':' + fixed} http={http} itemId={itemId} video={engine.media} isVideo={false} takeFocus={false} close={() => setPanel('none')} /></Suspense>
@@ -500,11 +524,24 @@ function Heart({ on }: { on: boolean }) {
   </svg>
 }
 
-function Volume({ engine }: { engine: Engine }) {
+function Shuffle() {
+  return <svg viewBox="0 0 24 24" width="1.2em" height="1.2em" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3 7h3.5c5 0 6 10 11 10H21M3 17h3.5c1.6 0 2.8-1 3.8-2.4M21 7h-3.5c-1.6 0-2.8 1-3.8 2.4M18 4l3 3-3 3M18 14l3 3-3 3" />
+  </svg>
+}
+
+function Repeat({ one }: { one: boolean }) {
+  return <svg viewBox="0 0 24 24" width="1.2em" height="1.2em" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M17 2l4 4-4 4M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 01-3 3H3" />
+    {one && <path d="M11 10.5l1.5-1v5" />}
+  </svg>
+}
+
+function Volume({ engine, tip }: { engine: Engine; tip?: boolean }) {
   const percent = Math.round((engine.muted ? 0 : engine.volume) * 100)
   return (
     <div className="mu-volume">
-      <IconButton label={engine.muted ? t('Unmute') : t('Mute')} hideTip aria-pressed={engine.muted} onClick={engine.toggleMute}>{engine.muted ? <IconMute /> : <IconVolume />}</IconButton>
+      <IconButton label={engine.muted ? t('Unmute') : t('Mute')} hideTip={!tip} aria-pressed={engine.muted} onClick={engine.toggleMute}>{engine.muted ? <IconMute /> : <IconVolume />}</IconButton>
       <input type="range" min={0} max={100} step={2} value={percent} aria-label={t('Volume')} aria-valuetext={t('{n}%', { n: percent })}
         style={{ '--done': percent + '%' } as CSSProperties} onChange={(e) => engine.setVolume(Number(e.target.value) / 100)} />
     </div>

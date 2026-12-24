@@ -34,6 +34,7 @@ use crate::{
     Actor, Came, Modules, ROUTE_TIME, Running, Want, asked, data,
     guard::{self, Guards},
     library_calls::picture_type,
+    routes::hides_parts,
     rows, schema,
 };
 
@@ -200,7 +201,7 @@ fn wanted(view: &str, op: &Op, target: &str) -> Result<Wanted, Problem> {
 fn target_fits(target: &str) -> Result<&str, Problem> {
     let path = target.split('?').next().unwrap_or_default();
     let odd = target.chars().any(|c| c.is_control() || c.is_whitespace() || matches!(c, '#' | '\\'))
-        || path.split('/').any(|s| matches!(s, "." | ".."))
+        || hides_parts(path)
         || path.contains("//")
         || target.contains("signed=");
     if !path.starts_with('/') || odd || target.parse::<axum::http::Uri>().is_err() {
@@ -236,9 +237,9 @@ impl Modules {
         };
         let theirs = |m: &Arc<Running>| {
             let all = m.routes.iter().flat_map(|r| r.all()).filter(has);
-            let there = |op: &&Op| m.guards.allow(&person.limits, Want::Operation(&op.id));
+            let there = |op: &&Op| m.guards.allow(&crate::guard::parts_off(person), Want::Operation(&op.id));
             Views {
-                manifest: m.guards.manifest_for(&m.manifest, &person.limits),
+                manifest: m.guards.manifest_for(&m.manifest, &crate::guard::parts_off(person)),
                 operations: all.filter(there).cloned().collect(),
             }
         };
@@ -278,7 +279,7 @@ impl Modules {
                 (kind, book.as_str(), BOOK)
             }
         };
-        if matches!(what, Use::Socket(_) | Use::Media(_)) {
+        if matches!(what, Use::Socket(_) | Use::Media(_) | Use::Image(_)) {
             let path = target_fits(target)?;
             let none = || Problem::new(404, "WM3007", "There is no such operation", format!("GET {path}"));
             let op = m.routes.as_ref().ok_or_else(none)?.allow("GET", path, Some(person), |_| true)?;
@@ -287,6 +288,8 @@ impl Modules {
                 let why = if kind == "socket" { "isn't a socket" } else { "is a socket, not media" };
                 return Err(Problem::mismatch(format!("{} {why}", op.id)));
             }
+            // An address says who asked, never that they just gave their password.
+            routes::confirmed(routes::confirms(op), None)?;
         }
         let made = [kind, target, &session.to_string(), &witty_hostkit::secret()[..12]].map(str::to_owned);
         let lasts = if matches!(what, Use::Book { .. }) { *self.0.book_lasts.get().unwrap_or(&lasts) } else { lasts };
@@ -345,7 +348,7 @@ impl Modules {
     /// Whether a view of a module that is on is a reader of books of this format, for this person.
     pub fn reads_format(&self, id: &str, view: &str, format: &str, person: &Person) -> bool {
         self.module_on(id).is_ok_and(|m| {
-            let theirs = m.guards.manifest_for(&m.manifest, &person.limits);
+            let theirs = m.guards.manifest_for(&m.manifest, &crate::guard::parts_off(person));
             let mut entries = theirs.extends.readers.iter().filter(|r| r.view == view);
             entries.any(|r| r.formats.iter().any(|f| f.trim_start_matches('.').eq_ignore_ascii_case(format)))
         })
@@ -361,12 +364,38 @@ impl Modules {
         let _ = self.0.book_lasts.set(lasts);
     }
 
-    /// The folder of a view's files, and the origins outside it may show pictures from, for a person who may open it.
-    pub fn view_folder(&self, id: &str, view: &str, person: &Person) -> Result<(PathBuf, Vec<String>), Problem> {
+    /// The folder of a view's files, for a person who may open it.
+    pub fn view_folder(&self, id: &str, view: &str, person: &Person) -> Result<PathBuf, Problem> {
         let m = self.module_on(id)?;
         let v = m.manifest.views.get(view).ok_or_else(|| off(id))?;
         self.may_use(id, person, Want::View(view))?;
-        Ok((m.dir.join(&v.root), v.images.clone()))
+        Ok(m.dir.join(&v.root))
+    }
+
+    /// The origins outside a view may show pictures from, as they are now: the manifest's, and those of the addresses
+    /// an administrator saved in its `imageSettings`. An address that isn't fine to load from is left out.
+    pub async fn view_pictures(&self, id: &str, view: &str) -> Result<Vec<String>, Problem> {
+        let m = self.module_on(id)?;
+        let v = m.manifest.views.get(view).ok_or_else(|| off(id))?;
+        let mut from = v.images.clone();
+        let Some(schema) = m.settings.clone().filter(|_| !v.image_settings.is_empty()) else { return Ok(from) };
+        let (module, asked) = (id.to_owned(), Arc::clone(&schema));
+        let now = self.0.db.read(move |c| data::settings(c, &module, Some(&*asked), None)).await?;
+        for k in &v.image_settings {
+            let Some(address) = now.values.get(k).and_then(Value::as_str) else { continue };
+            let template = crate::host::is_template(&schema, k);
+            for o in witty_manifest::picture_origins(address, template).unwrap_or_default() {
+                if !from.contains(&o) {
+                    from.push(o);
+                }
+            }
+        }
+        Ok(from)
+    }
+
+    /// What this server can do that not every one can, for the views' `hello`.
+    pub async fn can(&self) -> Vec<String> {
+        self.0.can().await
     }
 
     /// Answers a request that came with an address signed for media, whose route may be one for tickets.
@@ -421,6 +450,7 @@ impl Modules {
         if !socket::is_socket(op) {
             return Err(refused("the route isn't a socket any more"));
         }
+        routes::confirmed(routes::confirms(op), None)?;
         self.may_use(id, &person, Want::View(&pass.view))?;
         self.may_use(id, &person, Want::Operation(&op.id))?;
         let wanted = wanted(&pass.view, op, target)?;
@@ -479,7 +509,7 @@ impl Modules {
         let s = schema(&dir, &m).map_err(db)?;
         let routes = guard::routes(&dir, &m).map_err(db)?;
         let guards = Guards::new(&m, routes.as_ref(), &guard::screens(&dir, &m));
-        let theirs = guards.manifest_for(&m, &person.limits).settings_pages;
+        let theirs = guards.manifest_for(&m, &crate::guard::parts_off(person)).settings_pages;
         Ok((s.map(Arc::new), Pages { all: m.settings_pages, theirs }))
     }
 
@@ -535,10 +565,31 @@ mod tests {
 
     #[test]
     fn only_a_plain_route_is_one() {
-        for good in ["/rooms/4", "/rooms/a%20b/live?since=x&n=1", "/"] {
+        for good in ["/rooms/4", "/rooms/a%20b/live?since=x&n=1", "/", "/rooms/a..b/100%25?at=%2Fa%2F..", "/rooms/..."]
+        {
             target_fits(good).expect(good);
         }
         for bad in ["", "rooms", "//evil.example/x", "/a/../b", "/a b", "/a#b", "/a\\b", "/a?signed=x", "/a\n"] {
+            assert_eq!(target_fits(bad).expect_err(bad).code, "WM3002", "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_route_that_reads_as_another_isnt_one() {
+        for bad in [
+            "/a/./b",
+            "/a/%2e%2e/b",
+            "/a/%2E%2e/b",
+            "/a/.%2E/b?n=1",
+            "/a/%2e",
+            "/a/%252e%252E/b",
+            "/a/%25252e./b",
+            "/a%2Fb",
+            "/a%2f..%2fb",
+            "/a%5Cb",
+            "/a%252fb",
+            "/a%255cb",
+        ] {
             assert_eq!(target_fits(bad).expect_err(bad).code, "WM3002", "{bad:?}");
         }
     }

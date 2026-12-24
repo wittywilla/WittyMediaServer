@@ -33,7 +33,7 @@ use witty_api::{
     },
     module::{Event, Person, PersonKindsOff},
 };
-use wms_modules::{Came, Modules};
+use wms_modules::{Came, Modules, Reached};
 
 /// Not a test: the module. Every module and every process of these tests runs it.
 #[tokio::test]
@@ -81,8 +81,9 @@ async fn child() {
     /// Says what it was told of the request, and whether a password came with it.
     async fn told(cx: Cx, headers: axum::http::HeaderMap) -> Json<Value> {
         let leaked = headers.keys().any(|k| k.as_str().starts_with("x-wms-confirm-"));
+        let reached = cx.reached().map(|r| json!([r.host, r.port]));
         Json(json!({ "kind": cx.kind(), "confirmed": cx.confirmed(), "away": cx.away(), "signIn": cx.sign_in(),
-            "leaked": leaked }))
+            "leaked": leaked, "reached": reached }))
     }
     let m = Module::new()
         .routes(
@@ -93,6 +94,18 @@ async fn child() {
                 .route("/hls/{*file}", get(hello)),
         )
         .backup(|_| async { Ok(witty_api::module::BackupPrepared { extra: vec!["named".into()] }) })
+        .backed_up(|cx, over| async move {
+            let kept = StorePut { value: json!(over.worked) };
+            cx.host().put_store("backed-up", &PutStoreParams::default(), &kept).await?;
+            Ok(())
+        })
+        .restoring(|cx| async move {
+            // One that was told that a backup failed isn't ready.
+            if cx.host().get_store("backed-up").await.is_ok_and(|e| e.value == json!(false)) {
+                return Err(witty_api::rt::Failure::Off.into());
+            }
+            Ok(())
+        })
         .restore(|cx| async move {
             cx.host().put_store("restored", &PutStoreParams::default(), &StorePut { value: json!(true) }).await?;
             Ok(())
@@ -101,10 +114,15 @@ async fn child() {
         .event("wake.due", record)
         .event("session.stopped", record)
         .feature("maths.add", "add", add)
-        .socket("peer", move |_, mut s| {
+        .socket("peer", move |cx: Cx, mut s| {
             let me = me.clone();
             async move {
                 while let Some(Message::Text(t)) = s.recv().await {
+                    if t == "how" {
+                        let at = cx.reached().map(|r| format!("{}:{}", r.host, r.port)).unwrap_or_default();
+                        s.send(format!("{} {at}", cx.away())).await?;
+                        continue;
+                    }
                     s.send(format!("{me} heard {t} from {}", s.path("id").unwrap_or("nobody"))).await?;
                 }
                 Ok(())
@@ -115,7 +133,7 @@ async fn child() {
 
 /// Installs a module and turns it on, agreeing to all it asks for.
 async fn on(m: &Modules, dir: &Path, manifest: &Value, files: &[(&str, Value)]) -> HostClient {
-    m.install(&package(dir, manifest, files), &wms_modules::Actor::default()).await.unwrap();
+    m.install_trusted(&package(dir, manifest, files), &wms_modules::Actor::default()).await.unwrap();
     let id = manifest["id"].as_str().unwrap();
     let asks = manifest["permissions"].as_array().unwrap();
     let all = asks.iter().map(|p| p["capability"].as_str().unwrap().to_owned()).collect();
@@ -335,7 +353,7 @@ async fn a_module_waits_for_the_feature_it_needs_and_only_one_offers_it() {
         (manifest("maths", &[], gives.clone()), &add),
         (manifest("other", &[], gives), &add),
     ] {
-        m.install(&package(dir.path(), &manifest, files), &wms_modules::Actor::default()).await.unwrap();
+        m.install_trusted(&package(dir.path(), &manifest, files), &wms_modules::Actor::default()).await.unwrap();
     }
     let (uses, provides) = (vec!["features.use".to_owned()], vec!["features.provide".to_owned()]);
     let waits = Some((State::Stopped, "needs maths.add ^1.0.0, which no module in use offers".to_owned()));
@@ -544,6 +562,15 @@ async fn a_ticket_opens_the_routes_it_was_made_for_and_a_socket_joins_two_proces
         s.send(said).await.unwrap();
         assert_eq!(s.recv().await, Some(Message::Text(format!("helper heard {said} from main"))));
     }
+    // Opened for a person's request, the other process hears how that request came; opened for nobody, nothing.
+    s.send("how").await.unwrap();
+    assert_eq!(s.recv().await, Some(Message::Text("false ".into())));
+    let reached = Some(Reached { host: "fd00::2".into(), port: 9797 });
+    let far = Came { session: Some(7), away: Some(true), reached, confirmed: true };
+    let theirs = m.host_client_from("tv", sam(), far).unwrap();
+    let mut theirs = theirs.socket("peer", &[("id", "main")], &[]).await.unwrap();
+    theirs.send("how").await.unwrap();
+    assert_eq!(theirs.recv().await, Some(Message::Text("true fd00::2:9797".into())));
     assert_eq!(code(h.socket("self", &[], &[]).await.map(drop)), "WM3002", "to itself");
     assert_eq!(code(h.socket("hello", &[], &[]).await.map(drop)), "WM3002", "not a socket");
     assert_eq!(code(h.socket("nope", &[], &[]).await.map(drop)), "WM3007");
@@ -615,24 +642,31 @@ async fn a_route_hears_how_a_request_came() {
     let limits = json!({"memory": "100MB", "cpu": 1});
     let more = json!({"processes": {"main": {"limits": limits}, "helper": {"entry": "main", "limits": limits}}});
     on(&m, dir.path(), &manifest("tv", &[], more), &[("api.json", routes())]).await;
-    assert!(m.asks_password("tv", "GET", "/told/confirm"));
-    assert!(!m.asks_password("tv", "GET", "/told") && !m.asks_password("nope", "GET", "/told/confirm"));
+    let asks = |id: &str, who: Option<Person>, path: &str| {
+        m.asks_password(id, who.as_ref(), "GET", &path.parse().unwrap()).map_err(|p| p.code)
+    };
+    assert_eq!(asks("tv", Some(ada()), "/told/confirm"), Ok(true));
+    assert_eq!(asks("tv", Some(ada()), "/told"), Ok(false));
+    assert_eq!(asks("tv", None, "/told/confirm"), Err("WM2006".into()), "who may call it comes first");
+    assert_eq!(asks("nope", Some(ada()), "/told/confirm"), Err("WM5004".into()));
     let ask = async |path: &str, person: Person, came: Came| {
         let r = Request::get(path).header("x-wms-confirm-password", "x").body(Body::empty()).unwrap();
         let (status, told) = read(m.request("tv", Some(person), came, r).await).await;
-        assert_eq!(status, 200, "{told}");
+        assert!([200, 403].contains(&status), "{told}");
         told
     };
-    let came = Came { session: Some(7), away: Some(true), confirmed: true };
+    let reached = Some(Reached { host: "nas".into(), port: 80 });
+    let came = Came { session: Some(7), away: Some(true), reached, confirmed: true };
     let kid = Person { profile: Some("kids".into()), ..sam() };
-    let all = json!({"kind": "kids", "confirmed": true, "away": true, "signIn": "signin-7", "leaked": false});
-    assert_eq!(ask("/told/confirm", kid.clone(), came).await, all);
+    let all = json!({"kind": "kids", "confirmed": true, "away": true, "signIn": "signin-7", "leaked": false,
+        "reached": ["nas", 80]});
+    assert_eq!(ask("/told/confirm", kid.clone(), came.clone()).await, all);
     assert_eq!(ask("/told", kid, came).await["confirmed"], false, "the route doesn't ask for a password");
-    let nothing = json!({"kind": "adult", "confirmed": false, "away": false, "signIn": null, "leaked": false});
+    let nothing = json!({"kind": "adult", "confirmed": false, "away": false, "signIn": null, "leaked": false,
+        "reached": null});
     assert_eq!(ask("/told", ada(), Came::default()).await, nothing);
-    let r = Request::get("/told/confirm").header("x-wms-confirm-password", "x").body(Body::empty()).unwrap();
-    let alone = m.request("tv", Some(ada()), Came::default(), r).await.unwrap_err();
-    assert_eq!((alone.status, alone.code.as_str()), (403, "WM4062"), "a header alone says nothing");
+    let refused = ask("/told/confirm", ada(), Came::default()).await;
+    assert_eq!(refused["code"], "WM4062", "a header alone says nothing, and the module isn't called: {refused}");
     m.stop().await;
 }
 
@@ -646,6 +680,13 @@ async fn a_module_is_told_of_backups_and_restores_and_gives_what_it_keeps() {
     let told = m.before_backup().await;
     let told: Vec<_> = told.iter().map(|p| (p.module.as_str(), p.also.clone())).collect();
     assert_eq!(told, [("tv", vec!["named".to_owned()])], "the other's data is not for backups");
+
+    m.after_backup(true).await;
+    assert_eq!(h.get_store("backed-up").await.unwrap().value, json!(true));
+    assert_eq!(m.before_restore().await, Ok(()));
+    m.after_backup(false).await;
+    let no = m.before_restore().await.unwrap_err();
+    assert!(no.contains("turned off"), "in the server's own words: {no}");
 
     let zip = to_bytes(m.export("tv").await.unwrap().into_body(), 1 << 20).await.unwrap();
     assert_eq!(&zip[..], b"all it keeps");
@@ -667,6 +708,22 @@ async fn a_module_is_told_of_backups_and_restores_and_gives_what_it_keeps() {
         (count(dir.path(), "SELECT count(*) FROM module_told WHERE restored = 1") == 0).then_some(())
     })
     .await;
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_container_engine_is_looked_for_only_with_the_permission() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_db, m) = open(dir.path()).await;
+    let mut may = manifest("tv", &[("store", false)], json!({}));
+    let asks = ask("containers", json!({"images": ["registry.example.org/a:1.0.0"], "engines": ["podman"]}));
+    may["permissions"].as_array_mut().unwrap().push(asks);
+    let h = on(&m, dir.path(), &may, &[]).await;
+    let other = on(&m, dir.path(), &manifest("ear", &[("store", false)], json!({})), &[]).await;
+    assert_eq!(code(other.get_container_engine().await), "WM2003");
+    // This computer may have one or not; either way the module hears which, or why not.
+    let found = h.get_container_engine().await.unwrap();
+    assert_eq!((found.address.is_some(), found.why.is_some()), (found.there, !found.there), "{found:?}");
     m.stop().await;
 }
 
@@ -835,12 +892,19 @@ async fn a_play_goes_on_only_while_its_person_may() {
 
     let first = as_sam.start_session(&play("Blocks", 2)).await.unwrap().session;
     let adas = h.start_session(&play("Maze", 1)).await.unwrap().session;
-    let change = PlayChange { position: Some(12.5), state: Some(PlayChangeState::Paused), ..PlayChange::default() };
+    let change = PlayChange { position: Some(12.5), state: Some(PlayChangeState::Paused), ..Default::default() };
     h.change_session(&first, &change).await.unwrap();
     assert_eq!(code(as_sam.change_session(&adas, &change).await), "WM4001", "not theirs to change");
     assert_eq!(code(as_sam.end_session(&adas).await), "WM4001", "nor to end");
-    let back = PlayChange { position: Some(-1.0), ..PlayChange::default() };
-    assert_eq!(code(h.change_session(&first, &back).await), "WM3002");
+    let long = "t".repeat(201);
+    for bad in [
+        PlayChange { position: Some(-1.0), ..Default::default() },
+        PlayChange { title: Some(" ".into()), ..Default::default() },
+        PlayChange { subtitle: Some(long), ..Default::default() },
+        PlayChange { picture: Some("https://elsewhere.example/a.png".into()), ..Default::default() },
+    ] {
+        assert_eq!(code(h.change_session(&first, &bad).await), "WM3002", "{bad:?}");
+    }
     let now = m.now_playing().into_iter().find(|p| p.session == first).unwrap();
     assert_eq!((now.person, now.title.as_str(), now.position, now.paused), (2, "Blocks", Some(12.5), true));
     let named = |title: &str| PlayChange { title: Some(title.into()), ..PlayChange::default() };

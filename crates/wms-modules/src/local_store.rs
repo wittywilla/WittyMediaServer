@@ -136,10 +136,14 @@ impl Modules {
         let folder = std::path::absolute(&local.folder)?.to_string_lossy().into_owned();
         let key = local.key.map(|k| k.trim().to_owned()).filter(|k| !k.is_empty());
         let key = key.unwrap_or_else(|| OFFICIAL_KEY.to_owned());
+        // Another folder with the same key goes on from the last catalogue: an older one isn't taken. With another key it
+        // is somebody else's, whose numbers and dates say nothing about the ones before.
         let write = self.0.db.write(move |tx| {
             tx.execute(
                 "INSERT INTO module_stores (id, name, url, keys) VALUES (?1, ?2, ?3, ?4)
-                 ON CONFLICT (id) DO UPDATE SET name = ?2, url = ?3, keys = ?4",
+                 ON CONFLICT (id) DO UPDATE SET name = ?2, url = ?3, keys = ?4,
+                 catalog_number = CASE WHEN keys = ?4 THEN catalog_number END,
+                 catalog_date = CASE WHEN keys = ?4 THEN catalog_date END",
                 params![LOCAL, LOCAL_NAME, folder, key],
             )?;
             Ok::<_, Error>(())

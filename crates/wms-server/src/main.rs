@@ -213,7 +213,7 @@ async fn start(
     // Without the program that puts them in their boxes they don't run at all, rather than outside.
     let opened = match wms_modules::Launcher::here() {
         Ok(launcher) => {
-            let (version, setup) = (env!("CARGO_PKG_VERSION"), setup(launcher));
+            let (version, setup) = (env!("CARGO_PKG_VERSION"), setup(Some(launcher)));
             wms_modules::Modules::open_with(db.clone(), &config.data_dir, version, setup).await
         }
         Err(error) => Err(error.into()),
@@ -461,6 +461,12 @@ async fn start(
         app = app.updater(updater);
     }
     if let Some(diag) = diag {
+        if let Some(m) = &modules {
+            match diag.module_topics().await {
+                Ok(on) => m.set_log_topics(on),
+                Err(error) => tracing::warn!(%error, "which log topics of modules are on couldn't be read"),
+            }
+        }
         app = app.diag(diag);
     }
     let together = wms_together::Service::new(

@@ -22,8 +22,8 @@ use witty_screens::{Action, Answer};
 use wms_admin_screens::{Admin, Backend, Fault, People, PeoplePages, Read};
 use wms_api::server::{
     AccountsApi, AfterUpdateApi, BackupApi, CollectionsApi, DataLocationApi, ItemsApi, LibrariesApi, LogsApi, LooksApi,
-    MetaApi, NotificationsApi, P2pApi, ProvidersApi, RemoteApi, SettingsApi, StoreApi, SystemApi, TasksApi, UpdateApi,
-    UpdateChannelApi,
+    MetaApi, ModuleBoxApi, NotificationsApi, P2pApi, ProvidersApi, RemoteApi, SettingsApi, StoreApi, SystemApi,
+    TasksApi, UpdateApi, UpdateChannelApi,
 };
 use wms_api::{Outcome, Problem};
 use wms_core::{Origin, Viewer};
@@ -179,6 +179,7 @@ impl App {
             languages: None,
             secure: false,
             site: None,
+            road: crate::gate::Road::default(),
         }
     }
 
@@ -238,6 +239,7 @@ impl App {
                 value(self.list_task_history(c, query).await)
             }
             Read::ModuleJobs => value(self.list_module_jobs(c).await),
+            Read::ModuleBox => value(self.get_module_box(c).await),
             Read::Remote => value(self.get_remote(c).await),
             Read::Security => value(self.get_security(c).await),
             Read::P2pSettings => value(self.get_p2p_settings(c).await),

@@ -61,7 +61,7 @@ impl Modules {
             let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
             running
                 .iter()
-                .filter(|(_, m)| reads(&m.guards.manifest_for(&m.manifest, &person.limits), format))
+                .filter(|(_, m)| reads(&m.guards.manifest_for(&m.manifest, &crate::guard::parts_off(person)), format))
                 .map(|(id, m)| BookReader {
                     module: id.clone(),
                     version: m.manifest.version.to_string(),

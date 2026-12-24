@@ -9,6 +9,9 @@
 //! action's command is then run with that ticket as `params.upload`: the ticket is checked before the command runs,
 //! and works once, within an hour, for the same account and the same command. The file is deleted when the command is
 //! done with it, or after the hour.
+//!
+//! An upload takes its place when it starts, so files still arriving count like the ones waiting, for their account and
+//! in all, and it is taken only while the disk has room for it.
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -35,21 +38,37 @@ pub(crate) const KEPT: Duration = Duration::from_secs(3600);
 /// How long a file a module's command was given stays readable to the module after the command answered. Never past
 /// [`KEPT`] from when it was sent.
 const AFTER_ANSWER: Duration = Duration::from_secs(600);
-/// How many files one account can have waiting.
+/// How many files one account can have arriving and waiting.
 const PER_ACCOUNT: usize = 4;
-/// How many files can wait in all.
+/// How many it can have in all, with those kept for a module whose command took them. A part of [`IN_ALL`], so that no
+/// account has every place.
+const PER_ACCOUNT_KEPT: usize = 16;
+/// How many files can arrive and be kept in all.
 const IN_ALL: usize = 64;
+/// How much of the disk stays free, whatever is sent. The system's place for temporary files may be a small one in
+/// memory, so it isn't much.
+const FREE_LEFT: u64 = 256 << 20;
+/// How often, in bytes, the room is looked at while a file arrives.
+const LOOK_EVERY: u64 = 8 << 20;
 /// How long a sender may go without sending anything.
 const SILENT: Duration = Duration::from_secs(60);
 /// The longest a file's name is kept.
 const NAME_MOST: usize = 200;
 
 /// The files waiting, each under a ticket that only its account can take it with, for the command it was sent for.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub(crate) struct Uploads {
     store: Arc<Mutex<Store>>,
+    /// Asks how many bytes are free on the disk of a folder. `None` when that can't be told.
+    free: fn(&Path) -> Option<u64>,
     /// Seconds the clock is ahead, for tests to pass time without waiting. Nothing but a test changes it.
     skew: Arc<AtomicU64>,
+}
+
+impl Default for Uploads {
+    fn default() -> Self {
+        Self { store: Arc::default(), free: wms_diag::machine::free_bytes, skew: Arc::default() }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -57,6 +76,8 @@ struct Store {
     /// Made when the first file comes, in the system's place for temporary files, and gone with the server.
     dir: Option<TempDir>,
     waiting: HashMap<String, Waiting>,
+    /// How many are arriving, by account.
+    arriving: HashMap<i64, usize>,
 }
 
 #[derive(Debug)]
@@ -100,12 +121,74 @@ impl Drop for Taken {
     }
 }
 
+/// The place of a file that is arriving, free again when this is dropped.
+#[derive(Debug)]
+struct Place {
+    store: Arc<Mutex<Store>>,
+    account: i64,
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.store.lock().unwrap_or_else(PoisonError::into_inner).left(self.account);
+    }
+}
+
+/// A file on its way in. Dropped before [`Uploads::keep`], nothing of it stays, and its place is free.
+#[derive(Debug)]
+pub(crate) struct Arriving {
+    file: NamedTempFile,
+    place: Place,
+    free: fn(&Path) -> Option<u64>,
+    /// The size it was said to have, when it was.
+    declared: Option<u64>,
+    written: u64,
+    /// What was written when the room was last looked at.
+    looked: u64,
+}
+
+impl Arriving {
+    /// The file, to write to.
+    fn file(&self) -> std::io::Result<File> {
+        self.file.reopen()
+    }
+
+    /// Counts what is about to be written, and looks at the room now and then.
+    fn grows(&mut self, by: usize) -> Result<(), Refused> {
+        self.written += by as u64;
+        if self.written - self.looked >= LOOK_EVERY {
+            self.looked = self.written;
+            // What was written already is off the free space.
+            let left = self.declared.unwrap_or(0).saturating_sub(self.written);
+            return room(self.free, self.file.path(), left);
+        }
+        Ok(())
+    }
+}
+
+/// Whether the disk of `at` has room for this many bytes more, with some left over.
+fn room(free: fn(&Path) -> Option<u64>, at: &Path, more: u64) -> Result<(), Refused> {
+    let full = free(at).is_some_and(|free| free <= FREE_LEFT.saturating_add(more));
+    if full { Err(Refused::NoRoom) } else { Ok(()) }
+}
+
 /// Why a file can't be kept.
 #[derive(Debug)]
 pub(crate) enum Refused {
-    /// This account already has as many waiting as it may, or too many wait in all.
+    /// This account already has as many arriving and waiting as it may, or there are too many in all.
     TooMany,
+    /// The disk hasn't the room.
+    NoRoom,
     Io(std::io::Error),
+}
+
+impl From<std::io::Error> for Refused {
+    fn from(e: std::io::Error) -> Self {
+        match e.kind() {
+            std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded => Self::NoRoom,
+            _ => Self::Io(e),
+        }
+    }
 }
 
 impl Uploads {
@@ -118,25 +201,33 @@ impl Uploads {
         self.skew.fetch_add(time.as_secs(), Ordering::Relaxed);
     }
 
-    /// A new empty file to write an upload into, in the uploads folder. Old files go first, and an account with too
-    /// many waiting (or a server with too many) is refused.
-    pub fn file(&self, account: i64) -> Result<NamedTempFile, Refused> {
+    /// A place for an upload that starts, with a new empty file to write it into, in the uploads folder. `declared` is
+    /// how big its sender says it is. Old files go first, and an account with too many (or a server with too many), or
+    /// a file there is no room for, is refused.
+    pub fn begin(&self, account: i64, declared: Option<u64>) -> Result<Arriving, Refused> {
         let mut s = self.store.lock().unwrap_or_else(PoisonError::into_inner);
         let now = self.now();
         s.waiting.retain(|_, w| w.until > now);
-        if crowded(&s, account) {
+        if s.crowded(account) {
             return Err(Refused::TooMany);
         }
         if s.dir.is_none() {
-            s.dir = Some(tempfile::Builder::new().prefix("wms-uploads-").tempdir().map_err(Refused::Io)?);
+            s.dir = Some(tempfile::Builder::new().prefix("wms-uploads-").tempdir()?);
         }
         let dir: PathBuf = s.dir.as_ref().map(|d| d.path().to_owned()).unwrap_or_default();
+        *s.arriving.entry(account).or_default() += 1;
         drop(s);
-        NamedTempFile::new_in(dir).map_err(Refused::Io)
+        let place = Place { store: Arc::clone(&self.store), account };
+        room(self.free, &dir, declared.unwrap_or(0))?;
+        let file = NamedTempFile::new_in(dir)?;
+        Ok(Arriving { file, place, free: self.free, declared, written: 0, looked: 0 })
     }
 
-    /// Keeps a written file for its command, and answers its ticket. `meta`'s size is what the file holds.
-    pub fn keep(&self, account: i64, op: &str, file: NamedTempFile, mut meta: UploadMeta) -> Result<String, Refused> {
+    /// Keeps a written file for its command, in the place it arrived in, and answers its ticket. `meta`'s size is what
+    /// the file holds.
+    pub fn keep(&self, op: &str, arrived: Arriving, mut meta: UploadMeta) -> Result<String, Refused> {
+        let Arriving { file, place, .. } = arrived;
+        let account = place.account;
         let mut bytes = [0u8; 24];
         getrandom::fill(&mut bytes).map_err(|e| Refused::Io(std::io::Error::other(e.to_string())))?;
         let ticket: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
@@ -144,12 +235,11 @@ impl Uploads {
         let mut s = self.store.lock().unwrap_or_else(PoisonError::into_inner);
         let now = self.now();
         s.waiting.retain(|_, w| w.until > now);
-        if crowded(&s, account) {
-            return Err(Refused::TooMany);
-        }
         let waiting = Waiting { account, op: op.to_owned(), file, meta, until: now + KEPT, module: None, taken: false };
         s.waiting.insert(ticket.clone(), waiting);
         drop(s);
+        // From here on it counts as waiting. For a moment it counted twice, which can only refuse.
+        drop(place);
         self.sweep_in(KEPT);
         Ok(ticket)
     }
@@ -219,10 +309,26 @@ impl UploadReader for Uploads {
     }
 }
 
-/// Whether this account, or the server, has as many as it may take: files already used by a module's command don't
-/// count against the account.
-fn crowded(s: &Store, account: i64) -> bool {
-    s.waiting.values().filter(|w| !w.taken && w.account == account).count() >= PER_ACCOUNT || s.waiting.len() >= IN_ALL
+impl Store {
+    /// Whether this account, or the server, has as many as it may. Files a module's command took count only for what the
+    /// account has in all.
+    fn crowded(&self, account: i64) -> bool {
+        let arriving = self.arriving.get(&account).copied().unwrap_or(0);
+        let own = || self.waiting.values().filter(|w| w.account == account);
+        arriving + own().filter(|w| !w.taken).count() >= PER_ACCOUNT
+            || arriving + own().count() >= PER_ACCOUNT_KEPT
+            || self.arriving.values().sum::<usize>() + self.waiting.len() >= IN_ALL
+    }
+
+    /// One of an account's files isn't arriving any more.
+    fn left(&mut self, account: i64) {
+        if let Some(n) = self.arriving.get_mut(&account) {
+            *n = n.saturating_sub(1);
+            if *n == 0 {
+                self.arriving.remove(&account);
+            }
+        }
+    }
 }
 
 /// A name a sender gave a file, as it is kept: no folders, no control characters, not long.
@@ -256,6 +362,8 @@ fn too_many() -> Problem {
 fn refused(r: Refused) -> Problem {
     match r {
         Refused::TooMany => too_many(),
+        Refused::NoRoom => Problem::new(StatusCode::INSUFFICIENT_STORAGE, "no_room", "There isn't room for this file")
+            .detail("The disk the server keeps temporary files on is almost full."),
         Refused::Io(e) => Problem::internal(&e),
     }
 }
@@ -274,7 +382,7 @@ pub(crate) async fn before_router(State(app): State<App>, request: Request, next
     let kind = parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
     let kind = kind.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
     let mut upload = Upload::of(kind, body, length, SILENT);
-    match app.receive(&parts, &mut upload).await {
+    match app.receive(&parts, length, &mut upload).await {
         Ok(answer) => answer,
         Err(problem) => {
             // Whatever the reason, what is left of the body is read first, or the connection is closed after the answer.
@@ -284,7 +392,12 @@ pub(crate) async fn before_router(State(app): State<App>, request: Request, next
 }
 
 impl App {
-    async fn receive(&self, parts: &http::request::Parts, upload: &mut Upload) -> Result<Response, Problem> {
+    async fn receive(
+        &self,
+        parts: &http::request::Parts,
+        length: Option<u64>,
+        upload: &mut Upload,
+    ) -> Result<Response, Problem> {
         let operation = OPERATIONS
             .iter()
             .find(|o| o.id == "uploadForCommand")
@@ -314,17 +427,19 @@ impl App {
         let most = usize::try_from(offered.max_bytes).unwrap_or(usize::MAX);
         upload.at_most(most).map_err(|_| too_large(offered.max_mb()))?;
         let account = viewer.account.id;
-        let file = self.uploads.file(account).map_err(refused)?;
-        let mut out = tokio::fs::File::from_std(file.reopen().map_err(|e| Problem::internal(&e))?);
+        let mut file = self.uploads.begin(account, length).map_err(refused)?;
+        let failed = |e: std::io::Error| refused(e.into());
+        let mut out = tokio::fs::File::from_std(file.file().map_err(failed)?);
         let big = |p: Problem| if p.status() == 413 { too_large(offered.max_mb()) } else { p };
         while let Some(piece) = upload.chunk().await.map_err(big)? {
-            out.write_all(&piece).await.map_err(|e| Problem::internal(&e))?;
+            file.grows(piece.len()).map_err(refused)?;
+            out.write_all(&piece).await.map_err(failed)?;
         }
-        out.flush().await.map_err(|e| Problem::internal(&e))?;
+        out.flush().await.map_err(failed)?;
         drop(out);
         let name = parts.headers.get(header::CONTENT_DISPOSITION).and_then(|v| v.to_str().ok()).map(name_in);
         let meta = UploadMeta { content_type: upload.kind.clone(), size: 0, name: name.unwrap_or_default() };
-        let ticket = self.uploads.keep(account, &offered.op, file, meta).map_err(refused)?;
+        let ticket = self.uploads.keep(&offered.op, file, meta).map_err(refused)?;
         let json = serde_json::json!({ "upload": ticket });
         let mut answer = (StatusCode::CREATED, json.to_string()).into_response();
         answer.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
@@ -379,10 +494,10 @@ mod tests {
 
     /// A sent file with `text` in it, kept for `op`.
     fn sent(uploads: &Uploads, op: &str, text: &str) -> (String, PathBuf) {
-        let mut file = uploads.file(1).unwrap();
-        file.write_all(text.as_bytes()).unwrap();
-        let path = file.path().to_owned();
-        (uploads.keep(1, op, file, meta()).unwrap(), path)
+        let mut file = uploads.begin(1, None).unwrap();
+        file.file.write_all(text.as_bytes()).unwrap();
+        let path = file.file.path().to_owned();
+        (uploads.keep(op, file, meta()).unwrap(), path)
     }
 
     fn read(mut file: File) -> String {
@@ -472,10 +587,10 @@ mod tests {
     #[test]
     fn a_file_is_taken_once_by_its_account_for_its_command() {
         let uploads = Uploads::default();
-        let mut file = uploads.file(1).unwrap();
-        file.write_all(b"hello").unwrap();
-        let path = file.path().to_owned();
-        let ticket = uploads.keep(1, "backup.restore", file, meta()).unwrap();
+        let mut file = uploads.begin(1, None).unwrap();
+        file.file.write_all(b"hello").unwrap();
+        let path = file.file.path().to_owned();
+        let ticket = uploads.keep("backup.restore", file, meta()).unwrap();
         assert!(uploads.take(2, "backup.restore", &ticket).is_none(), "another account can't");
         assert!(uploads.take(1, "other.op", &ticket).is_none(), "another command can't");
         let taken = uploads.take(1, "backup.restore", &ticket).unwrap();
@@ -489,29 +604,87 @@ mod tests {
     fn an_account_has_only_a_few_waiting() {
         let uploads = Uploads::default();
         for _ in 0..PER_ACCOUNT {
-            let file = uploads.file(1).unwrap();
-            uploads.keep(1, "x", file, meta()).unwrap();
+            let file = uploads.begin(1, None).unwrap();
+            uploads.keep("x", file, meta()).unwrap();
         }
-        assert!(matches!(uploads.file(1), Err(Refused::TooMany)));
-        assert!(uploads.file(2).is_ok());
+        assert!(matches!(uploads.begin(1, None), Err(Refused::TooMany)));
+        assert!(uploads.begin(2, None).is_ok());
+    }
+
+    #[test]
+    fn files_still_arriving_count_against_their_account() {
+        let uploads = Uploads::default();
+        let mut arriving: Vec<_> = (0..PER_ACCOUNT - 1).map(|_| uploads.begin(1, None).unwrap()).collect();
+        let ticket = uploads.keep("x", uploads.begin(1, None).unwrap(), meta()).unwrap();
+        assert!(matches!(uploads.begin(1, None), Err(Refused::TooMany)), "arriving and waiting are one count");
+        let other = uploads.begin(2, None).unwrap();
+        uploads.keep("x", other, meta()).unwrap();
+        // One that stops part way gives its place back, and its file goes.
+        let path = arriving.last().unwrap().file.path().to_owned();
+        arriving.pop();
+        assert!(!path.exists());
+        arriving.push(uploads.begin(1, None).unwrap());
+        assert!(matches!(uploads.begin(1, None), Err(Refused::TooMany)));
+        // One that arrived has its place until it is used.
+        uploads.keep("x", arriving.pop().unwrap(), meta()).unwrap();
+        assert!(matches!(uploads.begin(1, None), Err(Refused::TooMany)));
+        drop(uploads.take(1, "x", &ticket).unwrap());
+        assert!(uploads.begin(1, None).is_ok());
+        arriving.clear();
+        assert!(uploads.store.lock().unwrap().arriving.is_empty());
+    }
+
+    #[test]
+    fn no_account_has_every_place() {
+        let uploads = Uploads::default();
+        for _ in 0..PER_ACCOUNT_KEPT {
+            let ticket = uploads.keep("pics:add", uploads.begin(1, None).unwrap(), meta()).unwrap();
+            drop(uploads.take(1, "pics:add", &ticket).unwrap());
+        }
+        assert!(matches!(uploads.begin(1, None), Err(Refused::TooMany)), "those its module still reads count");
+        assert!(uploads.begin(2, None).is_ok());
+        uploads.pass(AFTER_ANSWER + Duration::from_secs(1));
+        assert!(uploads.begin(1, None).is_ok());
+    }
+
+    #[test]
+    fn a_file_there_is_no_room_for_is_refused() {
+        let uploads = Uploads { free: |_| Some(FREE_LEFT + 100), ..Uploads::default() };
+        assert!(matches!(uploads.begin(1, Some(100)), Err(Refused::NoRoom)));
+        assert!(uploads.store.lock().unwrap().arriving.is_empty(), "a refused one has no place");
+        assert!(uploads.begin(1, Some(99)).is_ok() && uploads.begin(1, None).is_ok());
+        let full = Uploads { free: |_| Some(FREE_LEFT), ..Uploads::default() };
+        assert!(matches!(full.begin(1, None), Err(Refused::NoRoom)));
+        let unknown = Uploads { free: |_| None, ..Uploads::default() };
+        assert!(unknown.begin(1, Some(u64::MAX)).is_ok(), "a disk that says nothing isn't taken for a full one");
+        assert_eq!(refused(Refused::NoRoom).status(), 507);
+    }
+
+    #[test]
+    fn the_room_is_looked_at_again_while_a_file_arrives() {
+        let uploads = Uploads::default();
+        let mut file = uploads.begin(1, None).unwrap();
+        file.free = |_| Some(FREE_LEFT);
+        file.grows(LOOK_EVERY as usize - 1).unwrap();
+        assert!(matches!(file.grows(1), Err(Refused::NoRoom)));
     }
 
     #[test]
     fn only_so_many_wait_in_all() {
         let uploads = Uploads::default();
         for account in 0..IN_ALL as i64 {
-            let file = uploads.file(account).unwrap();
-            uploads.keep(account, "x", file, meta()).unwrap();
+            let file = uploads.begin(account, None).unwrap();
+            uploads.keep("x", file, meta()).unwrap();
         }
-        assert!(matches!(uploads.file(1000), Err(Refused::TooMany)));
+        assert!(matches!(uploads.begin(1000, None), Err(Refused::TooMany)));
     }
 
     #[test]
     fn a_file_waits_an_hour_and_is_then_deleted() {
         let uploads = Uploads::default();
-        let file = uploads.file(1).unwrap();
-        let path = file.path().to_owned();
-        let ticket = uploads.keep(1, "x", file, meta()).unwrap();
+        let file = uploads.begin(1, None).unwrap();
+        let path = file.file.path().to_owned();
+        let ticket = uploads.keep("x", file, meta()).unwrap();
         uploads.pass(KEPT + Duration::from_secs(1));
         assert!(uploads.take(1, "x", &ticket).is_none(), "too late");
         assert!(!path.exists(), "an old file is deleted");
@@ -520,8 +693,8 @@ mod tests {
     #[test]
     fn files_sit_in_a_temporary_folder_of_their_own() {
         let uploads = Uploads::default();
-        let file = uploads.file(1).unwrap();
-        let parent = file.path().parent().unwrap().to_owned();
+        let file = uploads.begin(1, None).unwrap();
+        let parent = file.file.path().parent().unwrap().to_owned();
         drop(file);
         assert!(parent.file_name().unwrap().to_string_lossy().starts_with("wms-uploads-"));
         drop(uploads);

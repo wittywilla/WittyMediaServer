@@ -29,14 +29,15 @@ use tokio::sync::watch;
 use witty_api::{
     Problem,
     host::{
-        DiscMedia, DiscTitle, Item, ItemDisc, ItemDiscFormat, PlayoutEntry, TranscodeOutput, TranscodeOutputFormat,
-        TranscodeRequest, TranscodeRequestProfile, TranscodeStream,
+        DiscMedia, DiscTitle, Item, ItemDisc, ItemDiscFormat, PlayoutEntry, RouteSource, TranscodeOutput,
+        TranscodeOutputFormat, TranscodeRequest, TranscodeRequestHdr, TranscodeRequestProfile, TranscodeStream,
     },
     module::Person,
+    rt::Failure,
 };
 use wms_guard::Range;
 use wms_play::hls::{
-    Input, Load, Session, Sessions, Spec,
+    HdrRange, HlsError, Input, Load, Session, Sessions, Spec,
     disc::{Stretch, write_list},
 };
 
@@ -362,23 +363,35 @@ pub(crate) fn later(what: &str) -> Problem {
     Problem::new(501, "WM3001", "Not answered here", format!("this server doesn't play {what} yet"))
 }
 
-/// Refuses what this server can't do to a picture or a sound yet, which a module must hear of rather than miss.
-fn not_offered(b: &TranscodeRequest) -> Result<(), Problem> {
-    let seconds = b.second_audio.is_some() || b.second_video.is_some();
-    if seconds && (b.media.is_none() || b.still == Some(true)) {
+/// What a module must hear of rather than miss: this server doesn't do it to a picture or a sound.
+pub(crate) fn not_offered(what: &str) -> Problem {
+    Problem::new(501, "WM4061", "This server doesn't offer that", format!("this server can't do {what} yet"))
+        .fix("Ask again without it, and say what is missing.")
+}
+
+/// Refuses the second streams of a disc, which aren't mixed here: the first alone would be less than was asked for.
+fn check_seconds(b: &TranscodeRequest) -> Result<(), Problem> {
+    let what = match (&b.second_audio, &b.second_video) {
+        (None, None) => return Ok(()),
+        (Some(_), _) => "secondAudio",
+        (None, Some(_)) => "secondVideo",
+    };
+    if b.media.is_none() || b.still == Some(true) {
         return Err(mismatch("secondAudio and secondVideo go with media, and not with still"));
     }
-    let what = if b.second_audio.is_some() {
-        "secondAudio"
-    } else if b.second_video.is_some() {
-        "secondVideo"
-    } else if b.hdr.is_some() {
-        "hdr"
-    } else {
-        return Ok(());
-    };
-    Err(Problem::new(501, "WM4061", "This server doesn't offer that", format!("this server can't do {what} yet"))
-        .fix("Ask again without it, and tell the person what is missing."))
+    Err(not_offered(what))
+}
+
+/// The range to map to the normal one, for what was asked of a picture in high dynamic range.
+fn tone(b: &TranscodeRequest, facts: Option<&wms_live::Facts>) -> Result<Option<HdrRange>, Problem> {
+    let Some(asked) = b.hdr else { return Ok(None) };
+    let facts = facts.ok_or_else(|| not_offered("hdr with a picture it can't look at first"))?;
+    match (facts.range(), asked) {
+        (None, _) => Ok(None),
+        (Some(_), TranscodeRequestHdr::Keep) => Err(not_offered("hdr keep: it makes pictures in the normal range")),
+        (Some(_), _) if b.still == Some(true) => Err(not_offered("hdr with still")),
+        (range, TranscodeRequestHdr::Normal) => Ok(range),
+    }
 }
 
 /// A running stream can't be changed this way.
@@ -616,6 +629,9 @@ impl Inner {
         if found.holder.is_none() {
             found.holder = self.holder(&found.item.library).await?.or_else(|| found.identified_by.clone());
         }
+        if found.item.module.is_none() {
+            found.item.module.clone_from(&found.holder);
+        }
         Ok(found)
     }
 
@@ -634,7 +650,7 @@ impl Inner {
         let proc = m.processes.get(process).ok_or_else(|| none(&format!("{id}'s process {process}")))?;
         let person = self.person_now(c).await?;
         let l = proc.acquire().await?;
-        let asked = crate::asked(self, &id, m, person, c.session, process, DISC_TIME);
+        let asked = crate::asked(self, &id, m, person, c.came(), process, DISC_TIME);
         l.client(&asked)?.answer_feature(DISC_PLAYBACK, call, body).await
     }
 
@@ -771,19 +787,18 @@ impl Inner {
         self.disc_source(&found, &a.media, a.start, a.length)
     }
 
-    /// A disc stream whose bytes come from a GET route of the calling module, `path`, in place of files. The extents
-    /// count in the route's bytes, as file 0.
-    #[allow(dead_code, reason = "the SDK's field that names the route comes with its next pin")]
+    /// A disc stream whose bytes come from a GET route of the calling module, in place of files. The extents count in
+    /// the route's bytes, as file 0.
     pub(crate) async fn route_source(
-        self: &Arc<Self>,
+        &self,
         c: &Call,
         item: &str,
         media: &DiscMedia,
-        path: &str,
+        route: &RouteSource,
         start: f64,
         length: f64,
     ) -> Result<Source, Problem> {
-        route_media::check_path(path)?;
+        let path = self.own_route(c, route)?.0.path;
         if !media.files.is_empty() {
             return Err(mismatch("give media.files or media.route, not both"));
         }
@@ -813,14 +828,14 @@ impl Inner {
             return Err(mismatch("give length, or media with the durations of its segments"));
         }
         let ask = OwnRoute {
-            inner: Arc::downgrade(self),
+            inner: self.me.clone(),
             module: c.module.clone(),
             running,
             process,
-            path: path.to_owned(),
+            path,
             part: part.clone(),
             person: account(&person.id)?,
-            session: c.session,
+            came: c.came(),
         };
         let source = route_media::Source::open(Box::new(ask), &spans, transport).await?;
         let parts = stretches.iter().map(|s| s.1.clone()).collect();
@@ -941,16 +956,20 @@ impl Inner {
             !b.playout.is_empty(),
             b.stream.is_some(),
             b.feature.is_some(),
-            b.route.is_some(),
+            // With media it is where the item's bytes are.
+            b.route.is_some() && b.media.is_none(),
         ];
         if sources.iter().filter(|x| **x).count() != 1 {
             return Err(mismatch("give exactly one of item, input, route, playout, stream or feature"));
         }
-        not_offered(&b)?;
+        check_seconds(&b)?;
         if crate::live::is_live(&b) {
             return self.go_live(c, b).await;
         }
         let still = b.still == Some(true);
+        if b.warm == Some(true) && (still || b.profile == TranscodeRequestProfile::AudioFile) {
+            return Err(mismatch("warm is for a stream"));
+        }
         let picture =
             |o: &&TranscodeOutput| matches!(o.format, TranscodeOutputFormat::Jpeg | TranscodeOutputFormat::Png);
         let picture = b.output.as_ref().filter(picture);
@@ -997,9 +1016,13 @@ impl Inner {
             (Some(item), _) => match (&b.media, b.title) {
                 (Some(_), Some(_)) => return Err(mismatch("give media or title, not both")),
                 (Some(media), None) => {
-                    let found = self.found(c, item).await?;
                     let start = if b.start.is_some() { start } else { media.start_sec.unwrap_or(0.0) };
-                    self.disc_source(&found, media, start, length.unwrap_or(0.0))?
+                    let length = length.unwrap_or(0.0);
+                    if let Some(route) = &b.route {
+                        self.route_source(c, item, media, route, start, length).await?
+                    } else {
+                        self.disc_source(&self.found(c, item).await?, media, start, length)?
+                    }
                 }
                 (None, Some(title)) => self.title_source(c, item, title, b.start, to).await?,
                 (None, None) => {
@@ -1019,10 +1042,17 @@ impl Inner {
                 self.playout_source(c, e).await?
             }
         };
+        let look = b.hdr.is_some() || (b.copy_video == Some(true) && !still);
+        let facts = if look { self.facts(&source).await } else { None };
+        let range = tone(&b, facts.as_ref()).inspect_err(|_| {
+            if let Some(d) = &source.lists {
+                let _ = std::fs::remove_dir_all(d);
+            }
+        })?;
         if still {
             return self.still(c, source, b.item.as_deref(), b.max_height, file, b.copy_video == Some(true)).await;
         }
-        self.begin(c, source, &b).await
+        self.begin(c, source, &b, facts, range).await
     }
 
     /// One frame as a picture, for whoever asked. It is kept for a little while.
@@ -1180,26 +1210,54 @@ impl Inner {
         }
     }
 
-    /// Whether a stream's picture can be passed through: `copyVideo` asks for it, and the server converts it when it
-    /// can't. It can when every player shows it as it is and nothing has to be done to it, for a file from its start: a
-    /// copy begins at a keyframe alone, which may be seconds before the place asked for.
-    async fn copied(&self, s: &Source, b: &TranscodeRequest) -> Option<wms_live::Facts> {
-        let changed = s.deinterlace || b.deinterlace == Some(true) || b.profile == TranscodeRequestProfile::AudioHls;
-        if b.copy_video != Some(true) || s.lists.is_some() || s.start > 0.0 || changed {
-            return None;
-        }
+    /// What a source's picture and sound are.
+    async fn facts(&self, s: &Source) -> Option<wms_live::Facts> {
         let info = self.transcoding.get()?.tools.probe_input(&s.input.args()).await.ok()?;
-        let facts = wms_live::Facts::from(&info);
-        let tall = b.max_height.and_then(|h| u32::try_from(h).ok()).is_some_and(|h| h < facts.height());
-        facts.copyable().filter(|_| !tall).map(|_| facts)
+        Some(wms_live::Facts::from(&info))
     }
 
-    async fn begin(&self, c: &Call, s: Source, b: &TranscodeRequest) -> Result<TranscodeStream, Problem> {
+    /// Whether a stream's picture can be passed through: `copyVideo` asks for it, and the server converts it when it
+    /// can't, for the reason answered. It can when every player shows it as it is and nothing has to be done to it, for
+    /// a file from its start: a copy begins at a keyframe alone, which may be seconds before the place asked for.
+    fn copied(
+        s: &Source,
+        b: &TranscodeRequest,
+        facts: Option<wms_live::Facts>,
+    ) -> Result<(wms_live::Facts, u32), &'static str> {
+        if b.profile == TranscodeRequestProfile::AudioHls {
+            return Err("only the sound was asked for");
+        }
+        if s.deinterlace || b.deinterlace == Some(true) {
+            return Err("the picture is deinterlaced");
+        }
+        if s.lists.is_some() {
+            return Err("a disc's picture is made anew");
+        }
+        if s.start > 0.0 {
+            return Err("a copy can only begin where the file does");
+        }
+        let facts = facts.ok_or("the picture couldn't be looked at")?;
+        if b.max_height.and_then(|h| u32::try_from(h).ok()).is_some_and(|h| h < facts.height()) {
+            return Err("the picture is taller than maxHeight");
+        }
+        let index = facts.copyable().ok_or("not every player shows this picture as it is")?;
+        Ok((facts, index))
+    }
+
+    async fn begin(
+        &self,
+        c: &Call,
+        s: Source,
+        b: &TranscodeRequest,
+        facts: Option<wms_live::Facts>,
+        range: Option<HdrRange>,
+    ) -> Result<TranscodeStream, Problem> {
         let t = self.transcoding()?;
         let id = session_id();
-        let copied = self.copied(&s, b).await;
+        let copied = (b.copy_video == Some(true)).then(|| Self::copied(&s, b, facts));
         let mut spec = Spec::new(id.clone(), s.input, s.length);
-        if let Some((facts, index)) = copied.and_then(|f| Some((f, f.copyable()?))) {
+        spec.tone_map = range;
+        if let Some(Ok((facts, index))) = copied {
             // Its playlist grows as the picture is copied: where its segments begin is where the keyframes are.
             spec.video_index = index;
             spec.height = Some(facts.height());
@@ -1211,12 +1269,8 @@ impl Inner {
         } else {
             // Its limits may change while it plays.
             spec.inline_headers = true;
-            if b.copy_video == Some(true) {
-                tracing::debug!(
-                    module = c.module,
-                    session = id,
-                    "the picture can't be passed through, so it's converted"
-                );
+            if let Some(Err(why)) = copied {
+                tracing::debug!(module = c.module, session = id, why, "the picture can't be passed through");
             }
         }
         spec.stretch = Some(s.start);
@@ -1229,35 +1283,34 @@ impl Inner {
             spec.preset = Some("ultrafast".into());
         }
         t.sessions.cap_for_machine(&mut spec);
-        let passed = spec.copy_video;
-        // Whether the first segment is made at once, before anyone asks. It counts among the sessions, and one nobody
-        // asks for ends as any idle one does.
+        // Warm: the first segment is made at once, before anyone asks.
         let warm = b.warm == Some(true);
-        let session = match t.sessions.ensure(spec).await {
+        let started = if warm { t.sessions.ensure_ahead(spec).await } else { t.sessions.ensure(spec).await };
+        let session = match started {
             Ok(session) => session,
             Err(e) => {
                 if let Some(d) = &s.lists {
                     let _ = std::fs::remove_dir_all(d);
                 }
+                if warm && matches!(e, HlsError::Busy) {
+                    return Err(Problem::from(Failure::Busy(Duration::from_secs(60)))
+                        .detail("there is no room to make a stream ahead now"));
+                }
                 return Err(failed("the transcode couldn't start", e));
             }
         };
-        // Its place is taken now: two asked for at once can't both be promised the last one.
-        if !t.sessions.hold(&session) {
+        // Its place is taken now: two asked for at once can't both be promised the last one. One made ahead runs already.
+        if !warm && !t.sessions.hold(&session) {
             t.sessions.stop(&id).await;
             if let Some(d) = &s.lists {
                 let _ = std::fs::remove_dir_all(d);
             }
             return Err(busy());
         }
-        if warm {
-            tokio::spawn(async move { session.warm().await });
-        }
         let bound = Self::bound(c)?;
         let item = b.item.as_deref().or_else(|| b.playout.first().and_then(|e| e.item.as_deref()));
         let title = Arc::new(Mutex::new(self.title_of(c, item).await));
         let shown = InStream { id: id.clone(), parts: s.part.into_iter().collect(), ..InStream::of(item) };
-        let broke = s.feed.as_ref().map(|f| f.source.watch());
         let owned = Owned {
             module: c.module.clone(),
             bound: vec![bound],
@@ -1268,19 +1321,45 @@ impl Inner {
             title,
             shown: Arc::new(Mutex::new(shown)),
         };
+        let bytes = owned.feed.as_ref().map(|f| f.source.clone());
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
+        self.see_out(t.sessions.clone(), id.clone(), bytes);
         tracing::info!(module = c.module, session = id, "a module's transcode started");
-        if let (Some(broke), Some(me)) = (broke, self.me.upgrade()) {
-            me.watch_broken(id.clone(), broke);
-        }
-        let asked = b.copy_video == Some(true);
         Ok(TranscodeStream {
             url: format!("{SERVED_AT}/{id}/{PLAYLIST}"),
             session: Some(id),
-            video_copied: asked.then_some(passed),
-            video_not_copied: (asked && !passed)
-                .then(|| "the picture can't be passed through as it is, so it is made anew".into()),
+            video_copied: copied.as_ref().map(Result::is_ok),
+            video_not_copied: copied.and_then(Result::err).map(Into::into),
         })
+    }
+
+    /// Clears up after a film's stream once it is over, and tells its module: when the engine let go of it, or when the
+    /// module's own `bytes` stopped being usable. One that was ended here is gone from the list already.
+    fn see_out(&self, sessions: Sessions, id: String, bytes: Option<Arc<route_media::Source>>) {
+        let me = self.me.clone();
+        tokio::spawn(async move {
+            let why = loop {
+                // New limits put another stream under the same id.
+                let Some(mut over) = sessions.get(&id).map(|s| s.over()) else { break "stopped" };
+                let breaks = async {
+                    match &bytes {
+                        Some(b) => b.breaks().await,
+                        None => std::future::pending().await,
+                    }
+                };
+                tokio::select! {
+                    _ = over.wait_for(|over| *over) => {}
+                    why = breaks => break why,
+                }
+            };
+            let Some(inner) = me.upgrade() else { return };
+            let owned = inner.transcodes.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
+            if let Some(owned) = owned {
+                let module = owned.module.clone();
+                inner.end(&id, owned).await;
+                inner.tell_ended(&module, &id, why);
+            }
+        });
     }
 
     /// Whom a stream started by this call is for.
@@ -1322,7 +1401,7 @@ impl Inner {
             let Some(owned) = owned else { return };
             let module = owned.module.clone();
             inner.end(&id, owned).await;
-            let reason = if why.code == "DISC403" { wms_live::End::Encrypted } else { wms_live::End::Unreachable };
+            let reason = if why.code == "DISC403" { "encrypted" } else { "source" };
             inner.tell_ended(&module, &id, reason);
         });
     }
@@ -1351,6 +1430,21 @@ impl Inner {
         }
     }
 
+    /// `getTranscode`: whether a session this module started runs. Asking doesn't keep it going.
+    pub(crate) fn runs(&self, c: &Call, id: &str) -> Result<(), Problem> {
+        let runs = {
+            let all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
+            all.get(id).filter(|o| o.module == c.module).is_some_and(|o| match &o.kind {
+                Kind::Film => self.transcoding.get().is_some_and(|t| t.sessions.get(id).is_some()),
+                Kind::Live => self.live.get().and_then(|l| l.get(id)).is_some_and(|l| l.ended().is_none()),
+                Kind::Still { .. } => false,
+                Kind::Recording { done, .. } => !*done.borrow(),
+            })
+        };
+        // Another module's is as one that isn't there.
+        if runs { Ok(()) } else { Err(none(&format!("the session {id}"))) }
+    }
+
     /// `endTranscode`: the module ends a session of its own, and hears that it ended.
     pub(crate) async fn end_transcode(&self, c: &Call, id: &str) -> Result<(), Problem> {
         let owned = {
@@ -1362,7 +1456,7 @@ impl Inner {
         };
         let owned = owned.ok_or_else(|| none(&format!("the session {id}")))?;
         self.end(id, owned).await;
-        self.tell_ended(&c.module, id, wms_live::End::Stopped);
+        self.tell_ended(&c.module, id, "stopped");
         Ok(())
     }
 
@@ -1393,7 +1487,9 @@ impl Inner {
             ids.into_iter().filter_map(|k| all.remove(&k).map(|o| (k, o))).collect()
         };
         for (id, owned) in gone {
+            let module = owned.module.clone();
             self.end(&id, owned).await;
+            self.tell_ended(&module, &id, "stopped");
         }
     }
 
@@ -1440,7 +1536,7 @@ impl Inner {
             if !may && let Some(owned) = self.keep_from(&id, |b| theirs(b) == Some(session)) {
                 let module = owned.module.clone();
                 self.end(&id, owned).await;
-                self.tell_ended(&module, &id, wms_live::End::Stopped);
+                self.tell_ended(&module, &id, "stopped");
             }
         }
     }
@@ -1507,7 +1603,7 @@ impl Inner {
                 tokio::spawn(async move {
                     let module = owned.module.clone();
                     inner.end(&id, owned).await;
-                    inner.tell_ended(&module, &id, wms_live::End::Stopped);
+                    inner.tell_ended(&module, &id, "stopped");
                 });
                 return;
             }
@@ -1545,8 +1641,7 @@ impl Inner {
         }
     }
 
-    /// A session of a module's, while it runs, for `who` (anyone, when None). One the HLS engine let go of for sitting
-    /// idle is gone here too.
+    /// A session of a module's, while it runs, for `who` (anyone, when None).
     fn session(&self, id: &str, who: Option<Watcher>) -> Option<Arc<Session>> {
         {
             let all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1555,14 +1650,7 @@ impl Inner {
                 return None;
             }
         }
-        let s = self.transcoding.get()?.sessions.get(id);
-        if s.is_none() {
-            let owned = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).remove(id);
-            if let Some(d) = owned.and_then(|o| o.lists) {
-                let _ = std::fs::remove_dir_all(d);
-            }
-        }
-        s
+        self.transcoding.get()?.sessions.get(id)
     }
 
     /// Whether a stream is there for `who`. A recording is nobody's to watch.

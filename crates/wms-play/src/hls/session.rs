@@ -63,6 +63,8 @@ pub struct Timings {
     pub burst_gap: Duration,
     /// ... and waits this long before starting, which lets a newer seek take its place.
     pub burst_settle: Duration,
+    /// A stream made ahead of its viewer ends when nobody has asked for it by then.
+    pub unasked_after: Duration,
     /// How long a place taken for a stream is kept while nobody has asked for its first segment.
     pub claim: Duration,
     /// How long a page that went away waits before its stream stops (leave-soon).
@@ -84,6 +86,7 @@ impl Default for Timings {
             exit_wait: Duration::from_secs(3),
             burst_gap: Duration::from_secs(1),
             burst_settle: Duration::from_millis(250),
+            unasked_after: Duration::from_secs(60),
             claim: Duration::from_secs(30),
             gone_grace: Duration::from_secs(3),
             sibling_rest: Duration::from_secs(6),
@@ -355,6 +358,10 @@ pub struct Session {
     bitrate: Mutex<Option<String>>,
     allowed: Mutex<Option<StillAllowed>>,
     news: watch::Sender<News>,
+    /// It was made ahead of its viewer, and nobody has asked for anything of it yet.
+    unasked: AtomicBool,
+    /// Whether it is over for good.
+    over: watch::Sender<bool>,
 }
 
 fn level_from(n: u32) -> Level {
@@ -453,7 +460,13 @@ impl Session {
         self.news.subscribe()
     }
 
+    /// Turns true when the stream is over for good: it was stopped, forgotten, or another took its place.
+    pub fn over(&self) -> watch::Receiver<bool> {
+        self.over.subscribe()
+    }
+
     fn touch(&self) {
+        self.unasked.store(false, Ordering::Relaxed);
         let mut st = self.st();
         st.last_used = Instant::now();
         st.cleaned = false;
@@ -461,6 +474,7 @@ impl Session {
 
     /// Records who is using a stream.
     pub fn see(&self, viewer: &str) {
+        self.unasked.store(false, Ordering::Relaxed);
         let now = Instant::now();
         let mut st = self.st();
         st.viewers.insert(viewer.to_string(), now);
@@ -1022,6 +1036,7 @@ impl Session {
     fn end(&self) {
         self.st().ended = true;
         self.news.send_modify(|n| n.over = true);
+        self.over.send_replace(true);
     }
 
     // --- FFmpeg -----------------------------------------------------------------------------------------------------
@@ -1427,8 +1442,8 @@ impl Sessions {
     /// A place for a conversion outside the sessions, such as a live stream or a still: they count against the same
     /// limit. None when there is no room.
     pub fn slot(&self, load: Load) -> Option<Slot> {
-        let map = lock(&self.inner.map);
-        self.inner.room(&map, None, load).then(|| {
+        let mut map = lock(&self.inner.map);
+        self.inner.room(&mut map, None, load).then(|| {
             let units = self.inner.cost(load);
             self.inner.outside.fetch_add(units, Ordering::SeqCst);
             Slot { outside: self.inner.outside.clone(), units }
@@ -1443,11 +1458,11 @@ impl Sessions {
             return true;
         }
         let load = Load { chip: chip_of(&s.work()), ..s.load() };
-        let map = lock(&self.inner.map);
+        let mut map = lock(&self.inner.map);
         if s.active() || s.held() {
             return true;
         }
-        let fits = self.inner.room(&map, Some(s), load);
+        let fits = self.inner.room(&mut map, Some(s), load);
         if fits {
             s.st().held = Some(Instant::now() + self.inner.cfg.timings.claim);
         }
@@ -1470,6 +1485,29 @@ impl Sessions {
         let (s, created) = self.inner.ensure(spec)?;
         if created && s.spec.growing {
             s.warm().await; // without the manager's lock: starting FFmpeg takes time, and other streams wait on it
+        }
+        Ok(s)
+    }
+
+    /// As [`Sessions::ensure`], for a stream somebody is likely to play next: its first segment is made at once. Until
+    /// it is asked for it takes nobody's place, gives way to a stream that is, and ends after
+    /// [`Timings::unasked_after`].
+    ///
+    /// # Errors
+    /// [`HlsError::Busy`] when there is no room for it, and otherwise whatever kept it from starting. It is gone then.
+    pub async fn ensure_ahead(&self, spec: Spec) -> Result<Arc<Session>, HlsError> {
+        if self.len() >= self.inner.cfg.max_sessions {
+            return Err(HlsError::Busy);
+        }
+        let (s, created) = self.inner.ensure(spec)?;
+        if !created {
+            return Ok(s);
+        }
+        s.unasked.store(true, Ordering::Relaxed);
+        self.inner.sweep_wake.notify_one();
+        if let Err(e) = s.start_for(0, 0).await {
+            self.stop(&s.spec.id).await;
+            return Err(e);
         }
         Ok(s)
     }
@@ -1673,6 +1711,8 @@ impl Manager {
             bitrate: Mutex::new(None),
             allowed: Mutex::new(None),
             news: watch::channel(News::default()).0,
+            unasked: AtomicBool::new(false),
+            over: watch::channel(false).0,
         });
         if growing {
             self.evict_growing(map, self.cfg.max_growing.saturating_sub(1));
@@ -1730,14 +1770,15 @@ impl Manager {
     }
 
     /// Called before starting FFmpeg for session `s`. When the limit is reached, the transcode nobody has asked anything of
-    /// for the longest time gives way; if everyone is watching, `s` has to wait ([`HlsError::Busy`]) (LIB2-035).
+    /// for the longest time gives way; if everyone is watching, `s` has to wait ([`HlsError::Busy`]) (LIB2-035). One made
+    /// ahead of its viewer ends before that, and takes no place itself.
     fn make_room(&self, s: &Arc<Session>) -> Result<(), HlsError> {
         if s.spec.growing {
             return Ok(()); // growing streams copy, and have their own limit
         }
         let load = Load { chip: chip_of(&s.work()), ..s.load() };
-        let map = lock(&self.map);
-        if s.held() || self.room(&map, Some(s), load) { Ok(()) } else { Err(HlsError::Busy) }
+        let mut map = lock(&self.map);
+        if s.held() || self.room(&mut map, Some(s), load) { Ok(()) } else { Err(HlsError::Busy) }
     }
 
     /// What `load` takes of the limit: one of so many, or its size when the limit grows with the computer.
@@ -1745,12 +1786,13 @@ impl Manager {
         self.cfg.grows.as_ref().map_or(1, |m| need(m, load))
     }
 
-    /// Whether one more conversion fits, for session `s` or for something outside the sessions, making room when an idle
-    /// stream can give way. Call with the map locked.
-    fn room(&self, map: &HashMap<String, Arc<Session>>, s: Option<&Arc<Session>>, load: Load) -> bool {
+    /// Whether one more conversion fits, for session `s` or for something outside the sessions, making room when streams
+    /// made ahead of their viewers or an idle one can give way. Call with the map locked.
+    fn room(&self, map: &mut HashMap<String, Arc<Session>>, s: Option<&Arc<Session>>, load: Load) -> bool {
         let group = s.and_then(|s| s.spec.group.as_ref());
         let mut used = self.outside.load(Ordering::SeqCst);
         let mut oldest: Option<(Arc<Session>, Instant)> = None;
+        let mut unasked: Vec<(Arc<Session>, Instant)> = Vec::new(); // made ahead of their viewers
         let mut siblings: Vec<Arc<Session>> = Vec::new(); // other rungs of s's ladder
         let mut theirs = 0;
         for o in map.values() {
@@ -1769,7 +1811,9 @@ impl Manager {
             if active || o.held() {
                 used += self.cost(o.load());
             }
-            if active && oldest.as_ref().is_none_or(|(_, t)| last_used < *t) {
+            if active && o.unasked.load(Ordering::Relaxed) {
+                unasked.push((o.clone(), last_used));
+            } else if active && oldest.as_ref().is_none_or(|(_, t)| last_used < *t) {
                 oldest = Some((o.clone(), last_used));
             }
         }
@@ -1786,17 +1830,37 @@ impl Manager {
         if fits(used, more, most) {
             return true;
         }
-        if let Some((o, last_used)) = oldest
-            && fits(used.saturating_sub(self.cost(o.load())), more, most)
-        {
-            let idle = Instant::now().saturating_duration_since(last_used);
-            if idle > self.cfg.timings.yield_after {
-                tracing::info!(target: "transcode", session = %o.log_session(), idle_s = idle.as_secs(), "transcode limit reached: pausing an idle stream");
-                o.stop_run();
+        // One made ahead of its viewer takes nobody else's place.
+        if s.is_some_and(|s| s.unasked.load(Ordering::Relaxed)) {
+            return false;
+        }
+        let idle_for = |t: Instant| Instant::now().saturating_duration_since(t);
+        let idle = oldest.filter(|(_, t)| idle_for(*t) > self.cfg.timings.yield_after);
+        let ahead: usize = unasked.iter().map(|(o, _)| self.cost(o.load())).sum();
+        let frees = ahead + idle.as_ref().map_or(0, |(o, _)| self.cost(o.load()));
+        // None gives way when that still leaves no room.
+        if !fits(used.saturating_sub(frees), more, most) {
+            return false;
+        }
+        unasked.sort_by_key(|(_, t)| *t);
+        for (o, _) in unasked {
+            if fits(used, more, most) {
                 return true;
             }
+            tracing::info!(target: "transcode", session = %o.log_session(), "transcode limit reached: ending a stream made ahead of its viewer");
+            used = used.saturating_sub(self.cost(o.load()));
+            map.remove(&o.spec.id);
+            o.end();
+            o.stop_run();
+            let _ = std::fs::remove_dir_all(&o.dir);
         }
-        false
+        if !fits(used, more, most)
+            && let Some((o, last_used)) = idle
+        {
+            tracing::info!(target: "transcode", session = %o.log_session(), idle_s = idle_for(last_used).as_secs(), "transcode limit reached: pausing an idle stream");
+            o.stop_run();
+        }
+        true
     }
 
     async fn sweep_once(&self) {
@@ -1815,7 +1879,8 @@ impl Manager {
                 let growing = s.spec.growing;
                 // A growing stream can't continue where it was stopped; it is paced, so it may run on until its session
                 // expires, and then it is opened again.
-                if idle > t.forget_after || (idle > t.clean_after && growing) {
+                let unasked = s.unasked.load(Ordering::Relaxed) && idle > t.unasked_after;
+                if unasked || idle > t.forget_after || (idle > t.clean_after && growing) {
                     s.end();
                     map.remove(&id);
                     clean.push(s);
@@ -1845,7 +1910,9 @@ impl Manager {
             let st = s.st();
             let lu = st.last_used;
             let mut due = Vec::new();
-            if s.spec.growing {
+            if s.unasked.load(Ordering::Relaxed) {
+                due.push(lu + t.unasked_after);
+            } else if s.spec.growing {
                 due.push(lu + t.clean_after);
             } else {
                 if st.job.is_some() {

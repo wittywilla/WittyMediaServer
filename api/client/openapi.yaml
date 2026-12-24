@@ -52,6 +52,7 @@ components:
         current: { $ref: '#/components/schemas/Queue' }
         triesLeft: { type: integer, format: int32, minimum: 0, description: 'With pairing_pin: how many more wrong PINs there are before approving the device has to wait.' }
         retryAt: { type: string, format: date-time, description: 'With too_many_tries: when to try again. Retry-After says the same in seconds.' }
+        retryAfter: { type: integer, format: int32, minimum: 1, description: 'How many seconds to wait before trying again, when waiting helps. Retry-After says the same.' }
     FieldError:
       type: object
       description: One wrong field of a request.

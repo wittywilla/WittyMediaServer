@@ -25,6 +25,8 @@ export interface Problem {
   triesLeft?: number
   /** With too_many_tries: when to try again. Retry-After says the same in seconds. */
   retryAt?: string
+  /** How many seconds to wait before trying again, when waiting helps. Retry-After says the same. */
+  retryAfter?: number
 }
 
 /** One wrong field of a request. */
@@ -4899,6 +4901,30 @@ export interface MatchQueue {
   counts: QueueCount[]
 }
 
+export interface ModuleBox {
+  parts: ModuleBoxPart[]
+  /** Whether this system has a box at all. */
+  any: boolean
+  /** Whether modules start: no part is missing that wasn't let go. */
+  starts: boolean
+}
+
+export interface ModuleBoxPart {
+  /** What the waiver calls it, such as files. */
+  name: string
+  /** Whether this system has it. */
+  there: boolean
+  /** What a module could do without it, in plain words. */
+  without: string
+  /** Whether modules may run without it. */
+  waived: boolean
+}
+
+export interface ModuleBoxWaiver {
+  /** The names of the parts. */
+  without: string[]
+}
+
 /** What picking an entry does. Exactly one of the three is given. */
 export interface ModuleEntryRun {
   /** Open this view of the module. */
@@ -4964,6 +4990,26 @@ export interface ModuleActionList {
   playerControls: ModulePlayerControl[]
 }
 
+/** Exactly one of item and key. */
+export interface ModulePlay {
+  module: string
+  item?: string
+  /** The module's own name of it, such as station/7. */
+  key?: string
+  /** Seconds in to begin at, 0 or more. Left out, where the person stopped. */
+  at?: number
+}
+
+export interface ModulePlayProgress {
+  /** Seconds in, 0 or more. */
+  position: number
+  /** Whether it was played to the end, when that is known. */
+  watched?: boolean
+  paused?: boolean
+  /** Which of the queue plays now, from 0, when the player went on by itself. */
+  place?: number
+}
+
 export interface ModuleStepRan {
   /** The route of the app to open, such as /page/x or /views/module/view. */
   to?: string
@@ -5009,6 +5055,8 @@ export interface ModuleList {
   modules: Module[]
   /** What a module could still do on this system that it was not allowed, in plain words, because the system lacks a part of the box modules run in. Empty when it has all of it. */
   unprotected: string[]
+  /** Which of those an administrator lets modules run without, in the same words. While something is unprotected and not here, no module with programs starts. */
+  waived: string[]
 }
 
 export interface ModuleChange {
@@ -5036,9 +5084,12 @@ export interface View {
   features: ViewFeature[]
 }
 
-/** From extends.players: Play of an item of one of these kinds opens the view with params {item}. */
+/** From extends.players: Play of an item of one of these kinds opens the view with params {item}, or with open is asked for with openModulePlay. */
 export interface ViewPlayer {
+  /** Empty for a player that has no view. */
   view: string
+  /** The app's own player plays what openModulePlay answers. */
+  open?: boolean
   mediaKinds: string[]
   /** The operation the app's own player plays the item from, so playback goes on when the view closes. Left out, playback ends with the view. */
   stream?: string
@@ -5071,6 +5122,8 @@ export interface ModuleViews {
   name: string
   /** The bridge version its views speak, for hello. */
   api: string
+  /** What the server can do, for hello: people when there is more than one person. The app adds what it can do itself, such as cast and share. */
+  can: string[]
   views: View[]
   players: ViewPlayer[]
   readers: ViewReader[]
@@ -7860,8 +7913,8 @@ export interface StationStart {
   limit?: number
 }
 
-/** What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed. */
-export type ModuleRisk = 'unfinished' | 'broken' | 'failed' | 'older' | 'server' | 'key' | (string & {})
+/** What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed. publisher: it's new here, and signed with a key this server hasn't seen before, which its detail tells to compare by eye. */
+export type ModuleRisk = 'unfinished' | 'broken' | 'failed' | 'older' | 'server' | 'key' | 'publisher' | (string & {})
 
 /** Why a version can't be installed here at all. */
 export type ModuleRefusal = 'no-build' | 'newer-server' | 'older-server' | 'withdrawn' | 'fork' | (string & {})
@@ -7952,6 +8005,8 @@ export interface ManagedModule {
   withdrawn?: string
   /** Versions that kept failing here. */
   failed: FailedVersion[]
+  /** What is wrong with its files, when they aren't the ones that were installed. It stays stopped until it is installed again. */
+  damaged?: string
 }
 
 export interface ModuleStore {
@@ -7965,7 +8020,7 @@ export interface ModuleStore {
   enabled: boolean
   fingerprint: string
   checkedAt?: string
-  /** Why the last look failed. What it said before is still used. */
+  /** Why the last look failed, such as a catalogue older than the last one. What it said before is still used. */
   problem?: string
 }
 
@@ -8766,6 +8821,7 @@ export type SettingsFileMistakeKind = 'name' | 'value' | 'syntax' | (string & {}
 export const LIMITS = {
   Problem: {
     triesLeft: { minimum: 0 },
+    retryAfter: { minimum: 1 },
   },
   OwnerNotice: {
     notice: { maxLength: 8000 },
@@ -9282,6 +9338,17 @@ export const LIMITS = {
   },
   EpisodeRemap: {
     episodes: { minItems: 1, maxItems: 5000 },
+  },
+  ModuleBoxWaiver: {
+    without: { maxItems: 16 },
+  },
+  ModulePlay: {
+    module: { minLength: 1, maxLength: 64 },
+    item: { minLength: 1, maxLength: 200 },
+    key: { minLength: 1, maxLength: 200 },
+  },
+  ModulePlayProgress: {
+    place: { minimum: 0 },
   },
   ModuleChange: {
     grants: { maxItems: 64 },
@@ -12297,6 +12364,12 @@ export const previewArtwork = (http: Http, query: PreviewArtworkQuery, options?:
 /** The titles that need a match decision, the least sure first, with the counts for each tab. */
 export const getMatchQueue = (http: Http, query?: GetMatchQueueQuery, options?: Options): Promise<MatchQueue> => http.json('GET', `/match/queue${search(query)}`, undefined, options)
 
+/** Which parts of the box this system has, and which modules may run without. */
+export const getModuleBox = (http: Http, options?: Options): Promise<ModuleBox> => http.json('GET', '/store/box', undefined, options)
+
+/** Let modules run without the parts named, and no others. An empty list takes it back. Letting go of more takes a session whose password was given lately (403 confirm_needed). Modules that are on start again, or stop. */
+export const setModuleBoxWaiver = (http: Http, body: ModuleBoxWaiver, options?: Options): Promise<ModuleBox> => http.json('PUT', '/store/box', body, options)
+
 /**
  * Everything a module keeps, as the ZIP the module makes of it.
  *
@@ -12312,6 +12385,31 @@ export const listModuleMenus = (http: Http, options?: Options): Promise<ModuleMe
 
 /** The buttons modules add to titles and libraries, and the controls they add to the player, for this person. */
 export const listModuleActions = (http: Http, options?: Options): Promise<ModuleActionList> => http.json('GET', '/modules/actions', undefined, options)
+
+/** Play something of a module's in the app's own player. */
+export const openModulePlay = (http: Http, body: ModulePlay, options?: Options): Promise<Response> => http.raw('POST', '/module-plays', body, options)
+
+/** Fresh addresses for what a module plays. Ask 60 seconds before ttl runs out. */
+export const renewModulePlay = (http: Http, playbackId: string, options?: Options): Promise<Response> => http.raw('POST', `/playbacks/${segment(playbackId)}/renew`, undefined, options)
+
+/**
+ * What is on now, such as a station's song. Ask every 15 seconds while it plays, when the stream says nowPlaying.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getModulePlayNowPath = (playbackId: string): string => `/playbacks/${segment(playbackId)}/now`
+
+/** What is on now, such as a station's song. Ask every 15 seconds while it plays, when the stream says nowPlaying. */
+export const getModulePlayNow = (http: Http, playbackId: string, options?: Options): Promise<Response> => http.raw('GET', getModulePlayNowPath(playbackId), undefined, options)
+
+/** Go on with what comes next. */
+export const nextModulePlay = (http: Http, playbackId: string, options?: Options): Promise<Response> => http.raw('POST', `/playbacks/${segment(playbackId)}/next`, undefined, options)
+
+/** Go back to what came before, as nextModulePlay goes on. */
+export const previousModulePlay = (http: Http, playbackId: string, options?: Options): Promise<Response> => http.raw('POST', `/playbacks/${segment(playbackId)}/previous`, undefined, options)
+
+/** How far the player is. Send it every 10 seconds, when it is paused or goes on, and when stopping. */
+export const saveModulePlayProgress = (http: Http, playbackId: string, body: ModulePlayProgress, options?: Options): Promise<void> => http.none('PUT', `/playbacks/${segment(playbackId)}/progress`, body, options)
 
 /** Run a module's setup step. 404 for a step no installed module declares; 409 while the module is off. */
 export const runModuleStep = (http: Http, moduleId: string, stepId: string, options?: Options): Promise<ModuleStepRan> => http.json('POST', `/setup/module-steps/${segment(moduleId)}/${segment(stepId)}/run`, undefined, options)

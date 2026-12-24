@@ -59,7 +59,8 @@ fn pack(to: &Path, key: &Path, version: &str, status: &str) {
 struct Shop {
     dir: TempDir,
     base: String,
-    public: String,
+    /// Whoever signs the modules, which is the store itself but for `open_for`.
+    maker: (std::path::PathBuf, String),
 }
 
 impl Shop {
@@ -74,7 +75,17 @@ impl Shop {
         };
         let app = Router::new().fallback(file).with_state(dir.path().to_owned());
         tokio::spawn(async move { axum::serve(l, app).await });
-        Shop { dir, base, public }
+        let maker = (dir.path().join("key"), public);
+        Shop { dir, base, maker }
+    }
+
+    /// One that offers someone else's modules.
+    async fn open_for() -> Shop {
+        let shop = Shop::open().await;
+        let (private, public) = witty_engine::pack::keygen();
+        let key = shop.dir.path().join("maker");
+        std::fs::write(&key, private).unwrap();
+        Shop { maker: (key, public), ..shop }
     }
 
     fn key(&self) -> std::path::PathBuf {
@@ -85,7 +96,7 @@ impl Shop {
         let version = |(version, status): &(&str, &str)| -> Value {
             let name = format!("{version}.wmod");
             let file = self.dir.path().join(&name);
-            pack(&file, &self.key(), version, status);
+            pack(&file, &self.maker.0, version, status);
             let bytes = std::fs::read(&file).unwrap();
             let release: witty_manifest::release::Release = version.parse().unwrap();
             json!({"version": version, "channel": release.channel(), "api": "7", "server": ">=0.10.0-alpha", "status": status,
@@ -95,7 +106,7 @@ impl Shop {
         };
         let versions: Vec<_> = versions.iter().map(version).collect();
         let text = json!({"format": 7, "modules": [{"id": "one", "name": "One", "summary": "Does something.",
-            "publisher": self.public, "repo": "someone/one", "categories": [], "versions": versions}]})
+            "publisher": self.maker.1, "repo": "someone/one", "categories": [], "versions": versions}]})
         .to_string();
         let file = self.dir.path().join("catalog.json");
         std::fs::write(&file, &text).unwrap();
@@ -123,6 +134,112 @@ fn wanted(version: Option<&str>, accept: &[ModuleRisk]) -> StoreInstall {
         accept: Some(accept.to_vec()),
         with_needed: None,
     }
+}
+
+/// Marks the sessions of a server as confirmed with a password lately, or not.
+async fn set_confirmed(server: &Server, until: i64) {
+    let sql = "UPDATE sessions SET confirmed_until = ?1";
+    server.db.write(move |tx| Ok::<_, wms_db::Error>(tx.execute(sql, [until])?)).await.unwrap();
+}
+
+async fn confirm(server: &Server) {
+    set_confirmed(server, i64::from(i32::MAX) * 1000).await;
+}
+
+async fn unconfirm(server: &Server) {
+    set_confirmed(server, 0).await;
+}
+
+/// `install` is refused with no password, and still is after wrong ones, which are counted until none is heard.
+async fn refused_without_the_password<T: std::fmt::Debug>(
+    owner: &Client<Wire>,
+    install: impl AsyncFn() -> Result<T, Error>,
+) {
+    assert_eq!(code(install().await), "confirm_needed");
+    let mut said = Vec::new();
+    for _ in 0..20 {
+        let wrong = Confirmation { password: "not it".into_secret(), code: None };
+        said.push(code(owner.confirm_me(&wrong).await));
+        if said.last().unwrap() == "too_many_tries" {
+            break;
+        }
+    }
+    assert_eq!((said[0].as_str(), said.last().unwrap().as_str()), ("wrong_password", "too_many_tries"));
+    assert_eq!(code(install().await), "confirm_needed");
+}
+
+#[tokio::test]
+async fn a_publisher_nobody_knows_takes_the_password_from_a_store() {
+    let (server, shop) = (Server::start().await, Shop::open_for().await);
+    let owner = server.owner().await;
+    shop.offer(&[("1.0.0", "stable")]);
+    let at = ModuleStoreAddress { url: format!("{}/catalog.json", shop.base), private: Some(true) };
+    confirm(&server).await;
+    let seen = owner.preview_module_store(&at).await.unwrap();
+    let new = NewModuleStore { name: "Shop".into(), url: at.url, key: seen.key, private: Some(true) };
+    owner.add_module_store(&new).await.unwrap();
+    unconfirm(&server).await;
+
+    let refused = owner.install_from_store("one", &wanted(None, &[])).await;
+    let Err(Error::Problem(p)) = &refused else { panic!("{refused:?}") };
+    assert!(p.detail.as_ref().unwrap().contains(&wms_modules::fingerprint(&shop.maker.1)), "{p:?}");
+    assert_eq!(asked(refused), ["/accept/publisher"]);
+    let accepted = wanted(None, &[ModuleRisk::Publisher]);
+    let try_it = async || owner.install_from_store("one", &accepted).await;
+    refused_without_the_password(&owner, try_it).await;
+    confirm(&server).await;
+    assert_eq!(done(&owner, try_it().await.unwrap()).await.state, TaskState::Done);
+    unconfirm(&server).await;
+
+    // Known from now on, even once the module is gone, for as long as its data is kept.
+    owner.remove_module("one", &RemoveModuleQuery { keep_data: Some(true) }).await.unwrap();
+    let again = owner.install_from_store("one", &wanted(None, &[])).await.unwrap();
+    assert_eq!(done(&owner, again).await.state, TaskState::Done);
+}
+
+#[tokio::test]
+async fn a_package_as_the_body_asks_about_its_publisher_too() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (key, file) = (dir.path().join("key"), dir.path().join("package"));
+    std::fs::write(&key, witty_engine::pack::keygen().0).unwrap();
+    pack(&file, &key, "1.0.0", "stable");
+    let bytes = Bytes::from(std::fs::read(&file).unwrap());
+    let token = server.token("owner").await;
+    let send = async |query: &str| {
+        let path = format!("/api/v2/modules/install{query}");
+        let (status, _, body) = server.bytes("POST", &path, Some(token.expose()), &[], bytes.clone()).await;
+        (status.as_u16(), serde_json::from_slice::<Value>(&body).unwrap()["code"].as_str().map(str::to_owned))
+    };
+    assert_eq!(send("").await, (409, Some("risky".into())));
+    assert_eq!(send("?accept=publisher").await, (403, Some("confirm_needed".into())));
+    confirm(&server).await;
+    assert_eq!(send("").await, (409, Some("risky".into())), "the password alone accepts nothing");
+    assert_eq!(send("?accept=publisher").await, (200, None));
+    assert_eq!(owner.list_modules().await.unwrap().modules.len(), 1);
+}
+
+#[tokio::test]
+async fn letting_go_of_a_part_of_the_box_takes_the_password() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let now = owner.get_module_box().await.unwrap();
+    assert!(now.starts && now.any && now.parts.iter().all(|p| p.there && !p.waived && !p.without.is_empty()));
+    let without = |names: &[&str]| ModuleBoxWaiver { without: names.iter().map(|n| (*n).into()).collect() };
+    assert_eq!(code(owner.set_module_box_waiver(&without(&["sockets"])).await), "confirm_needed");
+    confirm(&server).await;
+    assert_eq!(code(owner.set_module_box_waiver(&without(&["everything"])).await), "invalid");
+    let now = owner.set_module_box_waiver(&without(&["sockets"])).await.unwrap();
+    let waived: Vec<_> = now.parts.iter().filter(|p| p.waived).map(|p| p.name.as_str()).collect();
+    assert_eq!(waived, ["sockets"]);
+    assert!(owner.list_modules().await.unwrap().waived.is_empty(), "this system has it");
+    let query = ListModuleEventsQuery { module: None, before: None, limit: None };
+    let line = owner.list_module_events(&query).await.unwrap().events.remove(0);
+    assert_eq!((line.what.as_str(), line.actor.as_deref()), ("box-waived", Some("owner")));
+    // To take it back needs no password.
+    unconfirm(&server).await;
+    assert!(owner.set_module_box_waiver(&without(&[])).await.unwrap().parts.iter().all(|p| !p.waived));
 }
 
 #[tokio::test]
@@ -205,13 +322,13 @@ async fn the_folder_store_is_only_turned_on_and_off_through_the_api() {
     let url = format!("{}/catalog.json", shop.base);
 
     // What would change it, or give another store its id, isn't something these calls take.
-    let whole = json!({"name": "Shop", "url": url, "key": shop.public, "private": true});
+    let whole = json!({"name": "Shop", "url": url, "key": shop.maker.1, "private": true});
     for (method, path, more) in [
         ("POST", at, json!({"id": "local"})),
         ("POST", at, json!({"storeId": "local"})),
         ("PUT", &one, json!({"enabled": true, "url": url})),
-        ("PUT", &one, json!({"enabled": true, "key": shop.public})),
-        ("PUT", &one, json!({"enabled": true, "keys": [shop.public]})),
+        ("PUT", &one, json!({"enabled": true, "key": shop.maker.1})),
+        ("PUT", &one, json!({"enabled": true, "keys": [shop.maker.1]})),
         ("PUT", &one, json!({"enabled": true, "name": "Shop"})),
     ] {
         let mut body = if method == "POST" { whole.clone() } else { json!({}) };
@@ -226,10 +343,10 @@ async fn the_folder_store_is_only_turned_on_and_off_through_the_api() {
     for folder in [shop.dir.path().to_string_lossy().into_owned(), format!("file://{}", shop.dir.path().display())] {
         let asked = ModuleStoreAddress { url: folder.clone(), private: Some(true) };
         assert_eq!(code(owner.preview_module_store(&asked).await), "invalid");
-        let new = NewModuleStore { name: "local".into(), url: folder, key: shop.public.clone(), private: Some(true) };
+        let new = NewModuleStore { name: "local".into(), url: folder, key: shop.maker.1.clone(), private: Some(true) };
         assert_eq!(code(owner.add_module_store(&new).await), "invalid");
     }
-    let new = NewModuleStore { name: "local".into(), url, key: shop.public.clone(), private: Some(true) };
+    let new = NewModuleStore { name: "local".into(), url, key: shop.maker.1.clone(), private: Some(true) };
     let added = owner.add_module_store(&new).await.unwrap();
     assert!(added.id != wms_modules::LOCAL && !added.official);
     assert_eq!(local().await, before);
@@ -264,16 +381,29 @@ async fn a_package_is_sent_looked_at_and_installed() {
 
     let install = |accept: &[ModuleRisk]| UploadInstall { accept: Some(accept.to_vec()) };
     let (status, held) = send(Some(token.expose()), make("1.0.0", "a")).await;
-    assert_eq!((status, held["warnings"].as_array().unwrap().len()), (StatusCode::CREATED, 0));
+    assert_eq!((status, held["warnings"].as_array().unwrap().len()), (StatusCode::CREATED, 1));
     let held: ModuleUpload = serde_json::from_value(held).unwrap();
-    assert_eq!(owner.install_upload(&held.token, &install(&[])).await.unwrap().version, "1.0.0");
+    // Nobody here knows who made it: that takes the right password.
+    let publisher = install(&[ModuleRisk::Publisher]);
+    let try_it = async || owner.install_upload(&held.token, &publisher).await;
+    assert_eq!(asked(owner.install_upload(&held.token, &install(&[])).await), ["/accept/publisher"]);
+    refused_without_the_password(&owner, try_it).await;
+    assert!(owner.list_modules().await.unwrap().modules.is_empty());
+    confirm(&server).await;
+    assert_eq!(try_it().await.unwrap().version, "1.0.0");
     assert_eq!(code(owner.discard_upload(&held.token).await), "not_found", "it's used");
 
+    // Known now, so nothing is asked, for this module or another one.
+    let held: ModuleUpload = serde_json::from_value(send(Some(token.expose()), make("1.0.1", "a")).await.1).unwrap();
+    assert!(held.warnings.is_empty());
+    assert_eq!(owner.install_upload(&held.token, &install(&[])).await.unwrap().version, "1.0.1");
+
     // Someone else's version of it takes the password again.
+    unconfirm(&server).await;
     let held: ModuleUpload = serde_json::from_value(send(Some(token.expose()), make("1.1.0", "b")).await.1).unwrap();
     assert_eq!(asked(owner.install_upload(&held.token, &install(&[])).await), ["/accept/key"]);
     assert_eq!(code(owner.install_upload(&held.token, &install(&[ModuleRisk::Key])).await), "confirm_needed");
-    owner.confirm_me(&Confirmation { password: PASSWORD.into_secret(), code: None }).await.unwrap();
+    confirm(&server).await;
     let now = owner.install_upload(&held.token, &install(&[ModuleRisk::Key])).await.unwrap();
     assert_eq!((now.version.as_str(), now.enabled), ("1.1.0", false));
 
@@ -307,7 +437,8 @@ async fn only_administrators_see_and_choose_module_channels_on_the_pages() {
     let bytes = Bytes::from(std::fs::read(&file).unwrap());
     let (_, _, held) = server.bytes("POST", "/api/v2/store/uploads", Some(token.expose()), &[], bytes).await;
     let held: ModuleUpload = serde_json::from_slice(&held).unwrap();
-    owner.install_upload(&held.token, &UploadInstall { accept: None }).await.unwrap();
+    confirm(&server).await;
+    owner.install_upload(&held.token, &UploadInstall { accept: Some(vec![ModuleRisk::Publisher]) }).await.unwrap();
     let new =
         NewAccount { name: "Aunt".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
     owner.create_account(&new).await.unwrap();

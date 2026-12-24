@@ -8,7 +8,7 @@ import { tk } from '../../i18n'
 import { getMyUi, setMyUi } from '../api/client.generated'
 import type { Http } from '../api/http'
 
-export type ArtStyle = 'square' | 'circle' | 'vinyl' | 'cd' | 'polaroid' | 'tilt' | 'drift'
+export type ArtStyle = 'square' | 'circle' | 'vinyl' | 'cd' | 'sleeve' | 'polaroid' | 'tilt' | 'drift'
 export type Backdrop = 'glow' | 'blur' | 'cover' | 'plain' | 'canvas' | 'visualizer'
 export type CanvasPlace = 'behind' | 'art' | 'both'
 export type Look = { art: ArtStyle; backdrop: Backdrop; canvasPlace: CanvasPlace; reflection: boolean; pulse: boolean }
@@ -22,7 +22,32 @@ export type MusicPrefs = {
   karBehind: Behind; karArt: boolean; karHide: KarPart[]
 }
 
-export const ART_STYLES: [ArtStyle, string][] = [['square', tk('Cover')], ['circle', tk('Round')], ['vinyl', tk('Record')], ['cd', tk('Disc')], ['polaroid', tk('Snapshot')], ['tilt', tk('Float')], ['drift', tk('Drift')]]
+export const ART_STYLES: [ArtStyle, string][] = [['square', tk('Cover')], ['circle', tk('Round')], ['vinyl', tk('Record')], ['cd', tk('Disc')], ['sleeve', tk('Record in its sleeve')], ['polaroid', tk('Snapshot')], ['tilt', tk('Float')], ['drift', tk('Drift')]]
+
+/** What a cover look is made of, where it is more than the cover in a shape. A look is one record here and nothing
+ *  else: ArtView draws any of them with the same few parts and art.css gives the materials, so one more look is one
+ *  more entry. Sizes are parts of a whole (0 to 1), so the apps can draw from the same numbers. */
+export type ArtParts = {
+  /** What turns, and what it is made of. */
+  platter: 'vinyl' | 'disc'
+  /** The cover as a square sleeve, the platter standing out of its inline-end side. */
+  sleeve: boolean
+  /** How much of the platter's width stands out of the sleeve. */
+  out: number
+  /** The platter's width against the sleeve's side, or against the whole where there is no sleeve. */
+  size: number
+  /** The cover on the platter, against the platter: a label in the middle, or 1 for printed all over. */
+  label: number
+  /** The hole in the middle, against the platter. */
+  hole: number
+  /** Seconds for one turn. 1.8 is 33 and a third turns a minute. */
+  turn: number
+}
+export const ART_PARTS: Partial<Record<ArtStyle, ArtParts>> = {
+  vinyl: { platter: 'vinyl', sleeve: false, out: 0, size: 1, label: 0.38, hole: 0.032, turn: 1.8 },
+  cd: { platter: 'disc', sleeve: false, out: 0, size: 1, label: 1, hole: 0.26, turn: 3.2 },
+  sleeve: { platter: 'vinyl', sleeve: true, out: 0.5, size: 0.94, label: 0.38, hole: 0.032, turn: 1.8 },
+}
 export const BACKDROPS: [Backdrop, string][] = [['glow', tk('Glow')], ['blur', tk('Blurred cover')], ['cover', tk('Whole cover')], ['plain', tk('Plain')], ['canvas', tk('Canvas video')], ['visualizer', tk('Visualizer')]]
 export const CANVAS_PLACES: [CanvasPlace, string][] = [['behind', tk('Behind everything')], ['art', tk('In the cover’s place')], ['both', tk('Both')]]
 export const VIZ_ART: [VizArt, string][] = [['off', tk('Hidden')], ['centre', tk('In the middle')], ['left', tk('On the left')], ['right', tk('On the right')], ['corner', tk('Small, in the corner')], ['canvas', tk('Canvas video, in the middle')]]

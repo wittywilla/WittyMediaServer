@@ -11,9 +11,12 @@
 //!   and for the calls that reach into the system.
 //! - **macOS:** the system's own sandbox (Seatbelt), with a profile made for each program.
 //! - **FreeBSD:** only limits: no core files, and no programs of its own unless it may start some.
-//! - **Windows:** nothing here. The module's supervisor (`witty-hostkit`) keeps its programs in a job.
+//! - **Windows:** no box. The module's supervisor (`witty-hostkit`) keeps its programs in a job, and this program stays
+//!   between them to check the files first.
 //!
-//! [`Launcher::check`] tries the box out and says which parts of it this system has.
+//! [`Launcher::check`] tries the box out and says which parts of it this system has. A program is started only with all
+//! of them, but for those its policy names as waived. Before that, the files it was installed with are checked
+//! ([`Files`]).
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -23,15 +26,23 @@ use std::{
     time::Duration,
 };
 
+mod files;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(any(target_os = "macos", test))]
 mod macos;
 
+pub use files::{DIGESTS, Files, NativeFiles, SIGNATURE, Unfit, digest};
+
 /// The first argument that asks for a program in the box.
 pub const FLAG: &str = "__module-sandbox";
 /// The first argument that asks which parts of the box this system has.
 pub const CHECK: &str = "__module-sandbox-check";
+/// How the box ends when the files of the module aren't those that were signed.
+pub const DAMAGED: i32 = 125;
+/// The first argument that asks whether the socket of another program can be reached, which the check asks in a box.
+#[cfg(target_os = "macos")]
+const REACH: &str = "__module-sandbox-reach";
 
 /// The network a program may use.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,6 +53,16 @@ pub enum Network {
     None,
     /// Only this port of this computer, where the server's way out for the module answers.
     Proxy(u16),
+    /// TCP only to the server's way out, when there is one, and packets to any address. It takes TCP connections and
+    /// packets only on these ports.
+    Listen {
+        /// The port of this computer where the way out answers.
+        proxy: Option<u16>,
+        /// The first and last port of each range.
+        tcp: Vec<(u16, u16)>,
+        /// The first and last port of each range. Without any, there are no packets at all.
+        udp: Vec<(u16, u16)>,
+    },
     /// Any address. It takes TCP connections only on `tcp`; when `udp` lists ports, it takes packets only on those. A
     /// port the system picks is always allowed.
     Open {
@@ -73,6 +94,11 @@ pub struct Policy {
     /// The folder of the libraries it brings, where Linux looks for them first. Only the program itself gets it: what
     /// puts it in the box never loads them.
     pub libraries: Option<PathBuf>,
+    /// The parts of the box an administrator lets it do without here, by [`Layers::NAMES`]. Without any other part that
+    /// is missing it isn't started.
+    pub waived: Vec<String>,
+    /// The files that have to be as they were signed.
+    pub files: Option<Files>,
 }
 
 impl Policy {
@@ -98,26 +124,42 @@ pub struct Layers {
     pub others: bool,
     /// It can't use the sockets of other programs.
     pub sockets: bool,
+    /// It takes packets only on the ports it may.
+    pub packets: bool,
 }
 
 impl Layers {
     /// Every part.
     pub const ALL: Layers =
-        Layers { files: true, network: true, ports: true, programs: true, others: true, sockets: true };
+        Layers { files: true, network: true, ports: true, programs: true, others: true, sockets: true, packets: true };
+
+    /// The name of each part, in the order [`Layers::parts`] gives them.
+    pub const NAMES: [&str; 7] = ["files", "network", "ports", "programs", "others", "sockets", "packets"];
+
+    /// Each part: its name, whether it is there, and what a module could do without it.
+    pub fn parts(&self) -> [(&'static str, bool, &'static str); 7] {
+        let has = [self.files, self.network, self.ports, self.programs, self.others, self.sockets, self.packets];
+        let could = [
+            "read and change the files this server's account can",
+            "use the network without asking",
+            "reach addresses it didn't list",
+            "start other programs",
+            "stop other programs of this account",
+            "talk to other programs of this computer through their sockets",
+            "take packets from the network on ports it didn't list",
+        ];
+        std::array::from_fn(|i| (Self::NAMES[i], has[i], could[i]))
+    }
 
     /// What a module could still do here, in plain words. Empty when the box is whole.
     pub fn missing(&self) -> Vec<&'static str> {
-        [
-            (self.files, "read and change the files this server's account can"),
-            (self.network, "use the network without asking"),
-            (self.ports, "reach addresses it didn't list"),
-            (self.programs, "start other programs"),
-            (self.others, "stop other programs of this account"),
-            (self.sockets, "talk to other programs of this computer through their sockets"),
-        ]
-        .into_iter()
-        .filter_map(|(has, words)| (!has).then_some(words))
-        .collect()
+        self.parts().into_iter().filter(|(_, has, _)| !has).map(|(.., could)| could).collect()
+    }
+
+    /// The parts that are missing and that nobody waived, by name. A waiver counts only for the parts it names.
+    pub fn lacking(&self, waived: &[String]) -> Vec<&'static str> {
+        let open = |(name, has, _): &(&str, bool, &str)| !has && !waived.iter().any(|w| w == name);
+        self.parts().into_iter().filter(open).map(|(name, ..)| name).collect()
     }
 }
 
@@ -126,13 +168,9 @@ impl Layers {
 pub struct Launcher(PathBuf);
 
 impl Launcher {
-    /// This program, which must call [`run_if_asked`] first thing in `main`. `None` where there is no box to start
-    /// programs in.
-    pub fn here() -> std::io::Result<Option<Self>> {
-        if cfg!(not(unix)) {
-            return Ok(None);
-        }
-        Ok(Some(Self(std::env::current_exe()?)))
+    /// This program, which must call [`run_if_asked`] first thing in `main`.
+    pub fn here() -> std::io::Result<Self> {
+        Ok(Self(std::env::current_exe()?))
     }
 
     /// Another program that calls [`run_if_asked`] first thing.
@@ -164,6 +202,11 @@ enum Error {
     Usage,
     #[error("the limits can't be read: {0}")]
     Policy(#[from] serde_json::Error),
+    #[cfg(not(target_os = "macos"))]
+    #[error("this system lacks a part of it: {0}")]
+    Lacks(String),
+    #[error("its files aren't as they were signed: {0}")]
+    Files(#[from] Unfit),
     #[cfg(target_os = "linux")]
     #[error("the files and ports it may use can't be limited: {0}")]
     Landlock(#[from] landlock::RulesetError),
@@ -188,7 +231,12 @@ pub fn run_if_asked() {
         Some(a) if a == FLAG => {
             let e = become_it(args.collect()).err().unwrap_or(Error::Usage);
             eprintln!("The module's program couldn't be put in its box: {e}");
-            std::process::exit(126);
+            std::process::exit(if matches!(e, Error::Files(Unfit::Damaged(_))) { DAMAGED } else { 126 });
+        }
+        #[cfg(target_os = "macos")]
+        Some(a) if a == REACH => {
+            let at = args.next().unwrap_or_default();
+            std::process::exit(if refused(Path::new(&at)) { macos::REFUSED } else { macos::REACHED });
         }
         Some(a) if a == CHECK => {
             println!("{}", serde_json::to_string(&layers()).expect("they are plain data"));
@@ -203,6 +251,9 @@ fn become_it(args: Vec<OsString>) -> Result<(), Error> {
     let (Some(policy), Some(program)) = (args.next(), args.next()) else { return Err(Error::Usage) };
     let policy: Policy = serde_json::from_str(&policy.to_string_lossy())?;
     let args: Vec<OsString> = args.collect();
+    if let Some(files) = &policy.files {
+        files.check()?;
+    }
     #[cfg(unix)]
     {
         use rustix::process::{Resource, Rlimit, setrlimit};
@@ -229,12 +280,20 @@ fn exec(program: &Path, args: impl IntoIterator<Item = OsString>, libraries: Opt
     Error::Start(program.to_string_lossy().into_owned(), e)
 }
 
+/// Fails when a part of the box is missing that wasn't waived.
+#[cfg(not(target_os = "macos"))]
+fn whole(has: Layers, policy: &Policy) -> Result<(), Error> {
+    let lacking = has.lacking(&policy.waived);
+    if lacking.is_empty() { Ok(()) } else { Err(Error::Lacks(lacking.join(", "))) }
+}
+
 #[cfg(target_os = "linux")]
 fn start(policy: &Policy, program: &Path, args: &[OsString]) -> Result<(), Error> {
-    linux::limit(policy, program)?;
+    whole(linux::limit(policy, program)?, policy)?;
     Err(exec(program, args.iter().cloned(), policy.libraries.as_deref()))
 }
 
+/// The system's sandbox starts nothing when it can't hold it to the whole profile.
 #[cfg(target_os = "macos")]
 fn start(policy: &Policy, program: &Path, args: &[OsString]) -> Result<(), Error> {
     let profile = macos::profile(policy, program, macos::real);
@@ -244,13 +303,53 @@ fn start(policy: &Policy, program: &Path, args: &[OsString]) -> Result<(), Error
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-fn start(_: &Policy, program: &Path, args: &[OsString]) -> Result<(), Error> {
+fn start(policy: &Policy, program: &Path, args: &[OsString]) -> Result<(), Error> {
+    whole(layers(), policy)?;
     #[cfg(unix)]
     return Err(exec(program, args.iter().cloned(), None));
     #[cfg(not(unix))]
     {
-        let _ = (program, args);
-        Err(Error::Usage)
+        // It has this process's input and output, and ends with it: both are in the supervisor's job.
+        let ended = std::process::Command::new(program).args(args).status();
+        let ended = ended.map_err(|e| Error::Start(program.to_string_lossy().into_owned(), e))?;
+        std::process::exit(ended.code().unwrap_or(1))
+    }
+}
+
+/// Whether this process is kept from a socket that is there.
+#[cfg(unix)]
+fn refused(at: &Path) -> bool {
+    std::os::unix::net::UnixStream::connect(at).is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied)
+}
+
+/// A socket like another program's, to try whether the box keeps from it. Its folder goes with it.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+struct Other {
+    folder: PathBuf,
+    at: PathBuf,
+    _listening: std::os::unix::net::UnixListener,
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+impl Other {
+    fn new() -> std::io::Result<Self> {
+        use std::os::unix::fs::DirBuilderExt;
+        let when = std::time::UNIX_EPOCH.elapsed().map_or(0, |t| t.subsec_nanos());
+        // The address of a socket must be short, and the system's folder for temporary files may not be.
+        let folder = PathBuf::from(format!("/tmp/wms-box-{}-{when}", std::process::id()));
+        std::fs::DirBuilder::new().mode(0o700).create(&folder)?;
+        let at = folder.join("other");
+        let listening = std::os::unix::net::UnixListener::bind(&at).inspect_err(|_| {
+            let _ = std::fs::remove_dir(&folder);
+        })?;
+        Ok(Self { folder, at, _listening: listening })
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+impl Drop for Other {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.folder);
     }
 }
 
@@ -285,6 +384,27 @@ mod tests {
     fn what_is_missing_is_said() {
         assert!(Layers::ALL.missing().is_empty());
         assert_eq!(Layers { sockets: false, ..Layers::ALL }.missing().len(), 1);
-        assert_eq!(Layers::default().missing().len(), 6);
+        assert_eq!(Layers::default().missing().len(), Layers::NAMES.len());
+    }
+
+    #[test]
+    fn a_waiver_counts_only_for_what_it_names() {
+        let has = Layers { sockets: false, packets: false, ..Layers::ALL };
+        let waived = |names: &[&str]| has.lacking(&names.iter().map(ToString::to_string).collect::<Vec<_>>());
+        assert_eq!(waived(&[]), ["sockets", "packets"]);
+        assert_eq!(waived(&["sockets"]), ["packets"]);
+        assert_eq!(waived(&["files", "all", "*", ""]), ["sockets", "packets"]);
+        assert!(waived(&["packets", "sockets"]).is_empty());
+        assert!(Layers::ALL.lacking(&[]).is_empty());
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_program_isnt_started_without_a_part_nobody_waived() {
+        let has = Layers { sockets: false, ..Layers::ALL };
+        let policy =
+            |waived: &[&str]| Policy { waived: waived.iter().map(ToString::to_string).collect(), ..Policy::default() };
+        assert!(whole(has, &policy(&["ports"])).is_err_and(|e| e.to_string().contains("sockets")));
+        assert!(whole(has, &policy(&["sockets"])).is_ok() && whole(Layers::ALL, &policy(&[])).is_ok());
     }
 }

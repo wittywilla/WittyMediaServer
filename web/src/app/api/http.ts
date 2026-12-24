@@ -8,6 +8,12 @@ export type Options = {
   signal?: AbortSignal
   /** More request headers, such as If-None-Match. */
   headers?: Record<string, string>
+  /**
+   * For a call whose body may be out of date by the time the password was given (confirm_needed): asked then, once, for
+   * the body to send instead. When it rejects, nothing more is sent and the call fails with that. Without it, the same
+   * body is sent again.
+   */
+  renew?: () => Promise<unknown>
 }
 
 export interface Http {
@@ -103,7 +109,7 @@ export function connect(settings: Settings = {}): Http {
     // Never asked again: the refusal stands, and the whole app is told.
     noteRefusal(answer.status, said?.code)
     if (answer.status === 403 && said?.code === 'confirm_needed' && !again && settings.confirm && await settings.confirm()) {
-      return raw(method, path, body, options, true, contentType)
+      return raw(method, path, options?.renew ? await options.renew() : body, options, true, contentType)
     }
     const wait = Number(answer.headers.get('Retry-After')) || undefined
     const failed = new Failed(said?.code ?? 'unknown', answer.status, said?.detail ?? said?.title ?? '', {

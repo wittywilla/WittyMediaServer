@@ -104,6 +104,8 @@ async fn authored(server: &Server, app: &App, token: &str, id: &str) -> Option<P
         capabilities: Vec::new(),
         native_views: Vec::new(),
         params: Default::default(),
+        away: None,
+        reached: None,
     };
     let backend = Arc::new(app.clone());
     let pages = if id.starts_with("you/") { PeoplePages::you(backend) } else { PeoplePages::profiles(backend) };
@@ -881,7 +883,7 @@ async fn a_profiles_page_has_the_modules_switches_and_starts_unreadable_limits_a
     let dir = tempfile::tempdir().unwrap();
     let declared = json!({"declares": {"parental": [{"id": "loud", "label": "Loud echoes"}, {"id": "far", "label": "Far echoes"}]}});
     let file = package::package(dir.path(), &package::manifest("echo", &[], declared), &[]);
-    server.modules.install(&file, &wms_modules::Actor::default()).await.unwrap();
+    server.modules.install_trusted(&file, &wms_modules::Actor::default()).await.unwrap();
     let id = id_of(&server, "kid").await;
     let screen = format!("profiles/{id}");
     let states = async || {
@@ -954,7 +956,7 @@ async fn a_profiles_page_has_the_modules_switches_and_starts_unreadable_limits_a
     let more = json!({"version": "1.1.0", "declares": {"parental": [{"id": "loud", "label": "Loud echoes"},
         {"id": "far", "label": "Far echoes"}, {"id": "shop", "label": "Shop"}]}});
     let file = package::package(dir.path(), &package::manifest("echo", &[], more), &[]);
-    server.modules.install(&file, &wms_modules::Actor::default()).await.unwrap();
+    server.modules.install_trusted(&file, &wms_modules::Actor::default()).await.unwrap();
     assert_eq!(of("lea").await, [(false, false), (true, false), (true, true)]);
     assert_eq!(of("max").await, [(false, true), (false, true), (false, true)]);
 }

@@ -3,12 +3,10 @@
 # The shared FFmpeg recipe (WittyMediaPlayer, scripts/build-ffmpeg.sh: every library pinned by version and SHA-256),
 # and which of the server's packages are built with it. A shell file: scripts/ffmpeg/recipe.sh reads it.
 RECIPE_REPO=https://github.com/wittywilla/WittyMediaPlayer.git
-RECIPE_COMMIT=d789776e293d927c322b707f9dc0d7a71ca85cf4
-# THE SWITCH. What takes its FFmpeg from the recipe: docker-linux-amd64, linux-amd64 (the packages). Everything not
-# named keeps the ready-made builds of scripts/ffmpeg.lock (packages) or Debian's ffmpeg (Docker): ARM64, 32-bit,
-# Windows, macOS and FreeBSD until the recipe is ready there. linux-amd64 waits until the recipe can be built on a
-# system old enough for the packages (glibc 2.28): add it to this line then. The Docker image waits until the
-# recipe has libplacebo, so that nobody loses tone mapping on the graphics chip.
-RECIPE_FOR=""
+RECIPE_COMMIT=7a36f1fb29736510a4332707a43f2aa2bc6462d7
+# What takes its FFmpeg from the recipe: the Docker image (docker-linux-amd64) and the packages (linux-amd64).
+# Everything not named keeps the ready-made builds of scripts/ffmpeg.lock (packages) or Debian's ffmpeg (Docker):
+# ARM64, 32-bit, Windows, macOS and FreeBSD, until the recipe is proven there.
+RECIPE_FOR="docker-linux-amd64 linux-amd64"
 # The oldest glibc a package's programs may need.
 PACKAGE_GLIBC=2.28

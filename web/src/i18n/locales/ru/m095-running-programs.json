@@ -1,0 +1,15 @@
+{
+  "End program": "Завершить программу",
+  "End this program?": "Завершить эту программу?",
+  "End {name}": "Завершить {name}",
+  "Modules can’t run programs here": "Модули здесь не могут запускать программы",
+  "No programs are running": "Программы не запущены",
+  "Programs that modules have running on this server now. Each one is kept apart from the rest of the server.": "Программы, которые модули сейчас запустили на этом сервере. Каждая хранится отдельно от остального сервера.",
+  "Running programs": "Запущенные программы",
+  "Since {time}": "С {time}",
+  "This server can’t keep a program apart from the rest, so it starts none.": "Этот сервер не может держать программу отдельно от остальных, поэтому не запускает ни одной.",
+  "What {module} is doing with it stops, and unfinished work may be lost. The module may start it again.": "То, что {module} с ней делает, остановится, и незавершённая работа может пропасть. Модуль может запустить её снова.",
+  "at most {time}": "не дольше {time}",
+  "up to {n} MB of memory": "до {n} МБ памяти",
+  "uses the graphics card": "использует видеокарту"
+}

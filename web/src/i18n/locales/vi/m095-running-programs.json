@@ -1,0 +1,15 @@
+{
+  "End program": "Kết thúc chương trình",
+  "End this program?": "Kết thúc chương trình này?",
+  "End {name}": "Kết thúc {name}",
+  "Modules can’t run programs here": "Mô-đun không thể chạy chương trình ở đây",
+  "No programs are running": "Không có chương trình nào đang chạy",
+  "Programs that modules have running on this server now. Each one is kept apart from the rest of the server.": "Các chương trình mà mô-đun đang chạy trên máy chủ này. Mỗi chương trình được tách riêng khỏi phần còn lại của máy chủ.",
+  "Running programs": "Chương trình đang chạy",
+  "Since {time}": "Từ {time}",
+  "This server can’t keep a program apart from the rest, so it starts none.": "Máy chủ này không thể tách một chương trình khỏi phần còn lại, nên không khởi động chương trình nào.",
+  "What {module} is doing with it stops, and unfinished work may be lost. The module may start it again.": "Việc {module} đang làm với chương trình sẽ dừng lại, và công việc chưa xong có thể mất. Mô-đun có thể khởi động lại nó.",
+  "at most {time}": "tối đa {time}",
+  "up to {n} MB of memory": "tối đa {n} MB bộ nhớ",
+  "uses the graphics card": "dùng card đồ họa"
+}

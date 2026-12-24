@@ -98,6 +98,8 @@
   .mu-bar-in { grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--sp-2); }
   .mu-bar .mu-bar-x, .mu-bar .mu-prev, .mu-bar .mu-like, .mu-bar .mu-volume, .mu-bar-mid .mu-seek { display: none; }
   .mu-bar-line { display: block; }
+  /* There is no room beside the buttons for what went wrong: it stands above the bar. */
+  .mu-bar-end > .error { position: absolute; inset-inline: 0; inset-block-end: calc(100% + var(--sp-2)); margin: 0; background: var(--bg-2); box-shadow: var(--shadow); }
   /* Over the phone's tab bar, in the room the frame keeps for it. */
   .mu-bar { inset-block-end: calc(var(--sp-2) + var(--frame-bottom, var(--tabbar-space, 0px)) + env(safe-area-inset-bottom)); }
   :root:has(.mu-bar) #main { padding-block-end: 6rem; }

@@ -1,0 +1,15 @@
+{
+  "End program": "Afslut program",
+  "End this program?": "Afslut dette program?",
+  "End {name}": "Afslut {name}",
+  "Modules can’t run programs here": "Moduler kan ikke køre programmer her",
+  "No programs are running": "Ingen programmer kører",
+  "Programs that modules have running on this server now. Each one is kept apart from the rest of the server.": "Programmer, moduler har kørende på denne server nu. Hvert enkelt holdes adskilt fra resten af serveren.",
+  "Running programs": "Kørende programmer",
+  "Since {time}": "Siden {time}",
+  "This server can’t keep a program apart from the rest, so it starts none.": "Denne server kan ikke holde et program adskilt fra resten, så den starter ingen.",
+  "What {module} is doing with it stops, and unfinished work may be lost. The module may start it again.": "Det {module} laver med det, stopper, og uafsluttet arbejde kan gå tabt. Modulet kan starte det igen.",
+  "at most {time}": "højst {time}",
+  "up to {n} MB of memory": "op til {n} MB hukommelse",
+  "uses the graphics card": "bruger grafikkortet"
+}

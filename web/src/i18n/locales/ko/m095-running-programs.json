@@ -1,0 +1,15 @@
+{
+  "End program": "프로그램 종료",
+  "End this program?": "이 프로그램을 종료할까요?",
+  "End {name}": "{name} 종료",
+  "Modules can’t run programs here": "모듈은 여기서 프로그램을 실행할 수 없습니다",
+  "No programs are running": "실행 중인 프로그램이 없습니다",
+  "Programs that modules have running on this server now. Each one is kept apart from the rest of the server.": "지금 모듈이 이 서버에서 실행 중인 프로그램입니다. 각 프로그램은 서버의 나머지 부분과 분리되어 유지됩니다.",
+  "Running programs": "실행 중인 프로그램",
+  "Since {time}": "{time}부터",
+  "This server can’t keep a program apart from the rest, so it starts none.": "이 서버는 프로그램을 나머지와 분리해 둘 수 없으므로 아무것도 시작하지 않습니다.",
+  "What {module} is doing with it stops, and unfinished work may be lost. The module may start it again.": "{module}이(가) 하던 작업이 중지되며, 완료되지 않은 작업은 잃을 수 있습니다. 모듈은 다시 시작할 수 있습니다.",
+  "at most {time}": "최대 {time}",
+  "up to {n} MB of memory": "메모리 최대 {n} MB",
+  "uses the graphics card": "그래픽 카드를 사용함"
+}

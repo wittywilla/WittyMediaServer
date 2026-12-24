@@ -1,0 +1,15 @@
+{
+  "End program": "Mettre fin au programme",
+  "End this program?": "Mettre fin à ce programme ?",
+  "End {name}": "Mettre fin à {name}",
+  "Modules can’t run programs here": "Les modules ne peuvent pas exécuter de programmes ici",
+  "No programs are running": "Aucun programme en cours d’exécution",
+  "Programs that modules have running on this server now. Each one is kept apart from the rest of the server.": "Programmes que des modules exécutent actuellement sur ce serveur. Chacun est isolé du reste du serveur.",
+  "Running programs": "Programmes en cours d’exécution",
+  "Since {time}": "depuis {time}",
+  "This server can’t keep a program apart from the rest, so it starts none.": "Ce serveur ne peut pas isoler un programme du reste, donc il n’en démarre aucun.",
+  "What {module} is doing with it stops, and unfinished work may be lost. The module may start it again.": "Ce que fait {module} avec lui s’arrête, et le travail inachevé peut être perdu. Le module pourra le redémarrer.",
+  "at most {time}": "au plus {time}",
+  "up to {n} MB of memory": "jusqu’à {n} Mo de mémoire",
+  "uses the graphics card": "utilise la carte graphique"
+}

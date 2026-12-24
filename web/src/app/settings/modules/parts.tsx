@@ -14,7 +14,7 @@ import { useSession } from '../../session'
 import { Bar, Tick } from '../../ui/parts'
 import { why } from '../../words'
 import { attempt, type Modules } from './data'
-import { notes, pick, risks, type Item } from './list'
+import { notes, pick, risks } from './list'
 
 /** A module's picture, or a letter when it isn't installed or has none: the first after the name so many of them begin with. */
 export function ModuleIcon({ item, big }: { item: { id: string; name: string; here?: { version: string } }; big?: boolean }) {

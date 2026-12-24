@@ -590,6 +590,8 @@ impl Screens {
         form_factor: &str,
         personal: serde_json::Map<String, serde_json::Value>,
     ) -> Result<(), Error> {
+        // Who may is settled before what was sent is looked at.
+        wms_core::allowed_to_rearrange(viewer, whose)?;
         let personal: ws::Personal = serde_json::from_value(serde_json::Value::Object(personal))
             .map_err(|e| Error::Invalid(vec![("/personal".into(), format!("isn't an arrangement: {e}"))]))?;
         let wrong: Vec<(String, String)> = ws::validate_personal(&builtin::checkable(page, &personal))

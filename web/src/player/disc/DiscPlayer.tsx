@@ -26,7 +26,7 @@ import { actionPath, analysisPath, artUrl, chapterPicUrl, bdjFrameUrl, bdjPath, 
 import './disc.css'
 import { getMyLimits } from '../../app/api/client.generated'
 import { tellTimeOver } from '../../app/timeover'
-import { isFinger, pictureTap, sideOf, SKIP_SECONDS, tapRun, type TapRun } from '../gestures'
+import { isFinger, pictureTap, sideOf, tapRun, type TapRun } from '../gestures'
 import { SkipMark, useSkipMark } from '../SkipMark'
 
 /** Choices of tracks the viewer made for this disc earlier, so a disc opens as it was left. */
@@ -974,7 +974,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     if (step.skip) {
       if (step.begins && !v.paused) hide()
       if (locked('seek')) return
-      v.currentTime = Math.max(0, v.currentTime + step.skip * SKIP_SECONDS)
+      v.currentTime = Math.max(0, v.currentTime + step.by)
       skips.show({ side: step.skip < 0 ? 'left' : 'right', total: step.total, x, y: (e.clientY - box.top) / Math.max(1, box.height) })
     } else if (pictureTap({ pointerType: press.current.type, hidden: press.current.hidden, paused: v.paused, menuOpen: !!picker || settingsOpen }) === 'hide') hide()
   }

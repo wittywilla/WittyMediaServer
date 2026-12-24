@@ -39,7 +39,7 @@ import { useViewPrefs, type Scope, type ViewPrefs } from '../../player/viewPrefs
 import { StereoLayer } from '../../player/disc/Layers'
 import { pictureRect, useViewKey, type Rect } from './stereo'
 import { useMedia } from '../../ui/useMedia'
-import { DOUBLE_TAP_MS, isFinger, pictureTap, sideOf, SKIP_SECONDS, tapRun, type TapRun } from '../../player/gestures'
+import { DOUBLE_TAP_MS, isFinger, pictureTap, sideOf, tapRun, type TapRun } from '../../player/gestures'
 import { SkipMark, useSkipMark } from '../../player/SkipMark'
 import { useTvMode } from '../../tvmode/mode'
 import { keepMuted, keepVolume, mutedKept, volumeKept } from '../music/prefs'
@@ -530,7 +530,7 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
       const step = tapRun(run.current, { at: e.timeStamp, side: sideOf(document.dir === 'rtl' ? 1 - x : x) })
       run.current = step.run
       if (step.skip) {
-        seekBy(step.skip * SKIP_SECONDS)
+        seekBy(step.by)
         if (step.begins && !time.paused) setShown(false)
         skips.show({ side: step.skip < 0 ? 'left' : 'right', total: step.total, x, y: (e.clientY - box.top) / Math.max(1, box.height) })
         return

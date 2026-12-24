@@ -1,0 +1,12 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* Notification cards, at the top on the end side: the foot belongs to invitations, messages and the small player. */
+.nt-host { position: fixed; z-index: var(--z-modal); inset-block-start: calc(72px + env(safe-area-inset-top, 0px)); inset-inline-end: var(--sp-4); inline-size: min(380px, calc(100vw - 2 * var(--sp-4))); display: grid; gap: var(--sp-2); }
+.nt-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--sp-2) var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-2); color: var(--fg); box-shadow: var(--e-3); }
+.nt-card.urgent { border-color: var(--accent); }
+.nt-picture { grid-column: 1; inline-size: 48px; max-block-size: 72px; object-fit: cover; border-radius: var(--r-sm); }
+.nt-words { grid-column: 2; display: grid; gap: var(--sp-1); min-block-size: 44px; align-content: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; }
+button.nt-words { cursor: pointer; }
+.nt-words span { color: var(--fg-2); font-size: var(--text-sm); }
+.nt-close { grid-column: 3; display: grid; place-items: center; inline-size: 44px; block-size: 44px; margin: calc(-1 * var(--sp-2)); border: 0; border-radius: var(--r-sm); background: none; color: var(--fg-2); cursor: pointer; }
+.nt-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); }

@@ -8,7 +8,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { applyItems, buildPage, cardGap, cardLabel, contentWidth, creditGroups, creditLines, creditMatches, gridColumns, initials, moreOf, plainText, sectionGap } from './model.ts'
+import { applyItems, buildPage, cardGap, cardLabel, contentWidth, creditGroups, creditLines, creditMatches, gridColumns, initials, moreOf, plainText, sectionGap, buttonsOf, withoutLaunch } from './model.ts'
 
 const dir = fileURLToPath(new URL('./fixtures/', import.meta.url))
 const files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort()
@@ -125,4 +125,17 @@ test('cast and crew: the find box matches names and parts, any case or accent, e
   assert.equal(creditMatches('Aaron Baiers', 'Producer', 'producer aaron'), true)
   assert.equal(creditMatches('Aaron Baiers', 'Producer', 'producer kim'), false)
   assert.equal(creditMatches('Ann Kim', 'Producer', '   '), true)
+})
+
+test('launch is left out: its button, its row, and the action of anything else', () => {
+  const launch = { type: 'launch', params: { android: { package: 'com.example.one' } } }
+  const go = { type: 'navigate', to: '/' }
+  const card = { id: 'c', type: 'Card', action: launch }
+  const root = { id: 'p', type: 'Page', children: [{ id: 'b', type: 'Button', action: launch }, { id: 'r', type: 'ListItem', action: launch }, { id: 'k', type: 'Button', action: go }, card] }
+  const got = withoutLaunch(root)
+  assert.deepEqual(got.children.map((c) => c.id), ['k', 'c'])
+  assert.equal(got.children[1].action, undefined)
+  assert.equal(card.action, launch)
+  assert.equal(withoutLaunch(got), got)
+  assert.deepEqual(buttonsOf([{ id: 'a', label: 'A', action: launch }, { id: 'z', label: 'Z', action: go }]).map((b) => b.id), ['z'])
 })

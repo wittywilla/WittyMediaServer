@@ -10,9 +10,9 @@ import { slot } from './host'
 import { IconInfo } from '../icons'
 import { type Device } from './device'
 import { focusMap, next as nextFocus, timeAt, type Dir } from './focus'
-import { buildPage, cardGap, moreOf, sectionGap } from './model'
-import { Ctx, PressContext, px, type PageCtx, type PressCtx } from './render/context'
-import { scopeStyle, Sections } from './render/components'
+import { buildPage, buttonsOf, cardGap, moreOf, sectionGap, withoutLaunch } from './model'
+import { Ctx, PressContext, px, stop, type PageCtx, type PressCtx } from './render/context'
+import { ActionButtons, scopeStyle, Sections } from './render/components'
 import { setPageMove } from '../tv'
 import type { Document, Node } from './screens'
 import { setPageDock, setPageDocument, setPageRegions } from './regions'
@@ -75,7 +75,9 @@ export type Handlers = Pick<PageCtx, 'act' | 'more' | 'busy' | 'failed' | 'setQu
 const NOTHING: Handlers = { act: () => {}, more: () => {}, busy: () => false, failed: () => false, setQuery: () => {}, menu: () => {} }
 
 // PageView: a document, drawn. With no handlers it is a still drawing (the editor's preview).
-export function PageView({ doc, device, handlers, width, headTools, children }: { doc: Document; device: Device; handlers?: Handlers; width?: number; headTools?: ReactNode; children?: ReactNode }) {
+export function PageView({ doc: sent, device, handlers, width, headTools, children }: { doc: Document; device: Device; handlers?: Handlers; width?: number; headTools?: ReactNode; children?: ReactNode }) {
+  // What a browser can't do is left out before anything is drawn or given focus.
+  const doc = useMemo(() => { const root = withoutLaunch(sent.root); return root === sent.root ? sent : { ...sent, root } }, [sent])
   const model = useMemo(() => buildPage(doc), [doc])
   const l = model.layout
   const tv = l.formFactor === 'tv'
@@ -183,13 +185,17 @@ export function PageView({ doc, device, handlers, width, headTools, children }: 
   // Opened inside Settings (pages/settings/open.ts), the page has Settings' head, as every Settings page does.
   // A television's menu names the page, so its title is only read out; a library's page keeps its title in sight (its tools sit beside it).
   const head = title && (inSettings && !tv && PageHead ? <PageHead title={title} /> : <h1 className={(tv && doc.page.kind !== 'library') || ownHeading ? 'sr-only' : 'sdui-page-title'}>{title}</h1>)
+  // The page's own buttons stand in its title's row, before the app's.
+  const actions = buttonsOf(model.root.type === 'Page' ? model.root.node.props?.actions : undefined)
   return (
     <Ctx.Provider value={ctx}>
       <PressContext.Provider value={press}>
       <div ref={box} className={`sdui ff-${l.formFactor} bp-${l.breakpoint} density-${l.density || 'comfortable'} kind-${doc.page.kind}` + (inert ? ' inert' : '')} style={style}
         data-sdui-page={doc.page.id} data-node={model.root.id} data-type="Page" data-scope={model.root.scope || doc.theme?.scope || undefined} data-root-scope={model.root.scope} data-focus-engine={l.focusEngine ? '' : undefined} data-page-scope={doc.theme?.scope || undefined} data-source={doc.meta?.source === 'draft' ? 'draft' : undefined}>
         {/* Opened inside Settings (pages/settings/open.ts), the page has Settings' head, as every Settings page does. */}
-        {headTools ? <div className="sdui-title-row">{head}{headTools}</div> : head}
+        {actions.length ? (
+          <div className="sdui-title-row">{head}<div className="sdui-title-end" {...stop(model.root)}><ActionButtons buttons={actions} view={model.root} className="screen-title-tools" />{headTools}</div></div>
+        ) : headTools ? <div className="sdui-title-row">{head}{headTools}</div> : head}
         {children}
         <Sections views={model.root.children} />
         {/* A title's own facts, where else it is listed and the small print go here, after its episodes, cast and more like it (DetailExtras). */}

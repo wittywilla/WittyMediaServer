@@ -103,6 +103,8 @@
   /* Over the phone's tab bar, in the room the frame keeps for it. */
   .mu-bar { inset-block-end: calc(var(--sp-2) + var(--frame-bottom, var(--tabbar-space, 0px)) + env(safe-area-inset-bottom)); }
   :root:has(.mu-bar) #main { padding-block-end: 6rem; }
+  /* The page goes out under the two bars instead of showing in strips between and beside them. */
+  html:not(.tv-mode):has(.mu-bar) .app-framed::after { content: ""; position: fixed; inset-inline: 0; inset-block-end: 0; z-index: calc(var(--z-dock) - 1); pointer-events: none; block-size: calc(var(--frame-bottom, 0px) + env(safe-area-inset-bottom) + 5rem); background: linear-gradient(0deg, var(--bg) 70%, transparent); }
   .mu-full:has(> .mu-panel) { grid-template-columns: minmax(0, 1fr); }
   .mu-full:has(> .mu-panel) .mu-main { display: none; }
   .mu-panel { grid-column: 1; }

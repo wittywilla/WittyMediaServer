@@ -37,7 +37,7 @@ import { mediaKind } from '../remote/rules'
 import { useRemote } from '../remote/RemoteProvider'
 import { Failed } from '../api/http'
 import { useMe, useSession } from '../session'
-import { asksFirst, commandRequest, readReply, refreshSections, sectionOf, setControls, stepsOf, type Failure } from './commands'
+import { asksFirst, commandRequest, readReply, refreshSections, sectionOf, setControls, stepsOf, type Failure, playsQueue } from './commands'
 import { CommandAsk, type Given } from './CommandAsk'
 import { CopyByHand } from './CopyByHand'
 import { Layer } from './Layer'
@@ -300,13 +300,14 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
             )
           }
           break
-        case 'go': actRef.current(step.action); break
+        // queue.play's answer: the music player plays what is queued (playing the named title would queue it alone).
+        case 'go': if (playsQueue(a, step.action)) nav('/play/now'); else actRef.current(step.action); break
         case 'close': if (placeRef.current) placeRef.current.close(); else back(); break
         case 'message': toast(step.text, { tone: TONE[step.tone] }); break
       }
     }
     return true
-  }, [http, page, back, give, device, key, me]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [http, page, back, give, device, key, me, nav]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // An action with a file: it is asked for and sent, showing how far it has got, and its command then runs with its ID.
   const begin = useCallback(async (a: Action, from: View | undefined, given: Given = {}) => {

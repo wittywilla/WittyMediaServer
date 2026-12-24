@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
 import { IconDevices, IconUsers } from '../../icons'
+import { offerTitleActions, titleBar, type OwnAction } from '../../sdui/render/detailActions'
 import type { NodeOf } from '../../sdui/screens'
 import { toast } from '../../ui/Toast'
 import { getItem, getMyLimits, getSyncplay, type Item } from '../api/client.generated'
@@ -42,9 +43,23 @@ function Actions({ header }: { header: Props['header'] }) {
   })
   const add = addedButtons(kind, actions, { playOn: remote.allowed, party: party.value === true })
   const send = () => { void getItem(http, add.plays).then((i) => remote.open({ item: i.id, title: i.title, kind: mediaKind(i.kind) }), (e) => toast(why(e), { tone: 'danger' })) }
+  const goParty = () => void navigate('/party?item=' + encodeURIComponent(add.plays))
+  // A film, a show, an episode: both go into the header's one "…" menu (sdui/render/detailActions.ts).
+  const inMenu = titleBar(kind)
+  const act = useRef({ send, goParty })
+  act.current = { send, goParty }
+  useEffect(() => {
+    if (!inMenu) return
+    const list: OwnAction[] = []
+    if (add.playOn) list.push({ key: 'playOn', label: t('Play on…'), icon: <IconDevices />, onSelect: () => act.current.send() })
+    if (add.party) list.push({ key: 'watchParty', label: t('Watch party'), icon: <IconUsers />, onSelect: () => act.current.goParty() })
+    offerTitleActions('extras', list)
+    return () => offerTitleActions('extras', [])
+  }, [inMenu, add.playOn, add.party, add.plays])
+  if (inMenu) return null
   return (<>
     {add.playOn && <button type="button" className="sdui-action" aria-haspopup="dialog" onClick={send}><span className="sdui-action-icon"><IconDevices /></span><span className="sdui-action-label">{t('Play on…')}</span></button>}
-    {add.party && <button type="button" className="sdui-action" onClick={() => void navigate('/party?item=' + encodeURIComponent(add.plays))}><span className="sdui-action-icon"><IconUsers /></span><span className="sdui-action-label">{t('Watch party')}</span></button>}
+    {add.party && <button type="button" className="sdui-action" onClick={goParty}><span className="sdui-action-icon"><IconUsers /></span><span className="sdui-action-label">{t('Watch party')}</span></button>}
   </>)
 }
 

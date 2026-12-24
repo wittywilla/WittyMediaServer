@@ -11,7 +11,11 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-use witty_api::{Problem, host::*, module::Person};
+use witty_api::{
+    Problem,
+    host::*,
+    module::{Person, PersonKindsOff},
+};
 use wms_modules::{Answer, ChannelKind, Launcher, Modules, Play, Setup};
 
 /// Modules that run this test program, each in its box as on the server.
@@ -30,7 +34,13 @@ pub async fn open(dir: &Path) -> (wms_db::Db, Modules) {
     let launcher = cfg!(unix).then(|| Launcher::new(env!("CARGO_BIN_EXE_wms-modules-launcher").into()));
     let setup = Setup { launcher, command: Some(command), ..Setup::default() };
     let m = Modules::open_with(db.clone(), &data, "0.10.0-alpha", setup).await.unwrap();
+    waive(&m).await;
     (db, m)
+}
+
+/// Lets the modules run without whatever this system lacks of their box: these tests are about something else.
+pub async fn waive(m: &Modules) {
+    m.waive(&wms_modules::Layers::NAMES.map(Into::into), &wms_modules::Actor::default()).await.unwrap();
 }
 
 /// Waits until `f` answers something, for up to 30 seconds.
@@ -65,6 +75,12 @@ pub struct House {
     pub time_up: Arc<tokio::sync::Notify>,
     /// Whether people who aren't administrators may see statistics.
     pub open_stats: Mutex<bool>,
+    /// The kinds that are off for account 2.
+    pub kinds_off: Mutex<Vec<PersonKindsOff>>,
+    /// Whether a tuner's channels are off for account 1.
+    pub no_tuner: Mutex<bool>,
+    /// Whether games are off for account 1.
+    pub no_games: Mutex<bool>,
     /// What broke off there, and why.
     pub failed: Mutex<Vec<(String, String)>>,
 }
@@ -95,10 +111,19 @@ impl wms_modules::Server for House {
     fn person(&self, id: i64) -> Answer<'_, Person> {
         let person =
             |name: &str| Person { id: id.to_string(), name: name.into(), admin: id == 1, ..Default::default() };
+        let kinds_off = self.kinds_off.lock().unwrap().clone();
         let answer = match id {
-            1 => Ok(person("ada")),
+            1 => {
+                let off = *self.no_games.lock().unwrap();
+                Ok(Person { kinds_off: off.then_some(PersonKindsOff::Game).into_iter().collect(), ..person("ada") })
+            }
             // Sam has switches of two modules off.
-            2 => Ok(Person { limits: vec!["maths.add".into(), "tv.live".into()], limited: true, ..person("sam") }),
+            2 => Ok(Person {
+                limits: vec!["maths.add".into(), "tv.live".into()],
+                limited: true,
+                kinds_off,
+                ..person("sam")
+            }),
             _ => Err(Problem::new(404, "WM4001", "It isn't there", "there is no such person")),
         };
         Box::pin(async move { answer })
@@ -112,8 +137,13 @@ impl wms_modules::Server for House {
         Box::pin(async move { Ok(ratings.iter().map(|r| person == 1 || r.value == "PG").collect()) })
     }
 
+    fn unrated_allowed(&self, person: i64, _: PlayStartKind) -> Answer<'_, bool> {
+        Box::pin(async move { Ok(person == 1) })
+    }
+
     fn channel_allowed(&self, person: i64, channel: ChannelKind) -> Answer<'_, bool> {
-        Box::pin(async move { Ok(person == 1 || (person == 2 && channel == ChannelKind::Library)) })
+        let tuner = person == 1 && !*self.no_tuner.lock().unwrap();
+        Box::pin(async move { Ok(matches!(person, 1 | 2) && (tuner || channel == ChannelKind::Library)) })
     }
 
     fn time_left(&self, _: i64) -> Answer<'_, ()> {

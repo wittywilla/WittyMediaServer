@@ -14,11 +14,12 @@ use axum::{
 };
 use http::{HeaderMap, HeaderValue, StatusCode, Uri, header, request::Parts};
 use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
 use tower_http::services::ServeFile;
 use witty_client_api::{BASE_PATH, Secret, types::*};
 use wms_api::{Auth, Outcome, Problem};
 use wms_core::Viewer;
-use wms_modules::{self as modules, BookPart, Pass, Use};
+use wms_modules::{self as modules, BookPart, Pass, Use, Want};
 
 use super::{
     modules::{acting, said, trouble},
@@ -45,11 +46,12 @@ fn view(name: String, v: witty_manifest::View) -> View {
     }
 }
 
-fn module_views(v: modules::Views) -> ModuleViews {
+fn module_views(v: modules::Views, can: &[String]) -> ModuleViews {
     let m = v.manifest;
     let player = |o: witty_manifest::Opens| ViewPlayer {
         view: o.view,
         media_kinds: o.media_kinds,
+        open: o.open.then_some(true),
         stream: Some(o.stream).filter(|s| !s.is_empty()),
     };
     let reader = |o: witty_manifest::Opens| ViewReader {
@@ -67,6 +69,7 @@ fn module_views(v: modules::Views) -> ModuleViews {
         module: m.id,
         name: m.name,
         api: m.api,
+        can: can.to_vec(),
         views: m.views.into_iter().map(|(name, v)| view(name, v)).collect(),
         players: m.extends.players.into_iter().map(player).collect(),
         readers: m.extends.readers.into_iter().map(reader).collect(),
@@ -78,6 +81,18 @@ fn sheet(s: modules::Sheet) -> Result<ModuleSettings, Problem> {
     let pages = serde_json::to_value(s.pages).map_err(|e| Problem::internal(&e))?;
     let page = Map::from_iter([("schema".to_owned(), s.schema), ("pages".to_owned(), pages)]);
     Ok(ModuleSettings { page, values: s.values.into_iter().collect(), set: s.set })
+}
+
+/// Changes when a person's limits or role do, so also whenever the sockets of their open views end ([`told_else`]).
+fn mark(v: &Viewer) -> Result<String, Problem> {
+    let told = modules::Person { name: String::new(), ..acting(v) };
+    let sum = Sha256::digest(serde_json::to_vec(&(told, &v.limits)).map_err(|e| Problem::internal(&e))?);
+    Ok(sum.iter().take(12).map(|b| format!("{b:02x}")).collect())
+}
+
+/// Whether modules are told something else of a person than they were, their name apart.
+fn told_else(now: &modules::Person, was: &modules::Person) -> bool {
+    *now != modules::Person { name: now.name.clone(), ..was.clone() }
 }
 
 /// Whose settings are meant. The server's are for administrators.
@@ -92,12 +107,15 @@ fn whose(v: &Viewer, scope: ModuleSettingsScope) -> Result<Option<i64>, Problem>
 impl App {
     pub(super) async fn views(&self, caller: &Caller) -> Outcome<ViewList> {
         let viewer = caller.viewer()?;
-        let mut all = self.running_modules()?.views(&acting(viewer)).await.map_err(trouble)?;
+        let modules = self.running_modules()?;
+        let mut all = modules.views(&acting(viewer)).await.map_err(trouble)?;
+        // One that is no longer on by now isn't listed: nobody can tell what it is about.
         all.retain(|m| {
-            !wms_screens::kept_from_channels(viewer, &m.manifest.id)
-                && !wms_screens::kept_from_views(viewer, &m.manifest.categories)
+            let about = modules.categories(&m.manifest.id);
+            about.is_some_and(|about| !wms_screens::kept_from_views(viewer, &m.manifest.id, &about))
         });
-        Ok(ViewList { modules: all.into_iter().map(module_views).collect() }.into())
+        let can = self.running_modules()?.can().await;
+        Ok(ViewList { modules: all.into_iter().map(|v| module_views(v, &can)).collect(), mark: mark(viewer)? }.into())
     }
 
     pub(super) async fn sign_view(
@@ -108,6 +126,7 @@ impl App {
         body: ViewSignRequest,
     ) -> Outcome<SignedAddress> {
         let v = caller.viewer()?;
+        self.may_use_module(v, module).await?;
         let path = || body.path.clone().ok_or_else(|| bad("path says which of the module's routes."));
         let what = match body.kind {
             ViewSignKind::Files => Use::Files,
@@ -154,7 +173,9 @@ impl App {
 
     /// Only the module that reads a book is given it, and only its view that lists the format.
     fn reads_it(&self, book: &reader::Book<'_>, module: &str, view: &str) -> Result<(), Problem> {
-        if book.reader.module == module && self.running_modules()?.reads_format(module, view, &book.format) {
+        if book.reader.module == module
+            && self.running_modules()?.reads_format(module, view, &book.format, &book.person)
+        {
             return Ok(());
         }
         let why = format!("This view doesn't read .{} books", book.format);
@@ -171,7 +192,10 @@ impl App {
         let pass = self.running_modules()?.view_pass(module, ticket).map_err(said)?;
         let Use::Book { item, part } = &pass.what else { return Err(Problem::forbidden()) };
         let viewer = self.holder(&pass).await?;
-        self.views_for(&viewer, module)?;
+        self.may_view(&viewer, module, &pass.view).await?;
+        let (parts, body) = request.into_parts();
+        self.presented_by(&parts, module, &pass.view).await?;
+        let request = Request::from_parts(parts, body);
         let book = self.book(&viewer, &item.to_string()).await?;
         self.reads_it(&book, module, &pass.view)?;
         let tag = request.headers().get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).map(str::to_owned);
@@ -198,7 +222,7 @@ impl App {
     pub(super) async fn module_sheet(&self, c: &Caller, id: &str, of: ModuleSettingsScope) -> Outcome<ModuleSettings> {
         let viewer = c.viewer()?;
         let account = whose(viewer, of)?;
-        Ok(sheet(self.modules_for(viewer, id)?.sheet(id, account).await.map_err(said)?)?.into())
+        Ok(sheet(self.modules_for(viewer, id)?.sheet(id, account, &acting(viewer)).await.map_err(said)?)?.into())
     }
 
     pub(super) async fn change_module_sheet(
@@ -215,7 +239,10 @@ impl App {
             return Err(Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", title));
         }
         let (values, by) = (change.values.into_iter().collect(), super::store::actor(caller)?);
-        Ok(sheet(self.modules_for(viewer, id)?.change_sheet(id, account, values, by).await.map_err(said)?)?.into())
+        Ok(sheet(
+            self.modules_for(viewer, id)?.change_sheet(id, account, values, by, &acting(viewer)).await.map_err(said)?,
+        )?
+        .into())
     }
 
     /// Who an address was made for, as they are now.
@@ -223,13 +250,20 @@ impl App {
         self.core.viewer_of(pass.session).await.map_err(problem)?.ok_or_else(Problem::signed_out)
     }
 
+    /// Whether a person may have a view now: nothing keeps them from the module or from its views, and this one isn't
+    /// turned off for them.
+    async fn may_view(&self, viewer: &Viewer, module: &str, view: &str) -> Result<(), Problem> {
+        self.may_use_module(viewer, module).await?;
+        self.views_for(viewer, module)?.may_use(module, &acting(viewer), Want::View(view)).map_err(said)
+    }
+
     /// A frame sends no sign-in. When a signed address comes with one all the same, that person has to be allowed the
     /// view too, so an address made for a grown-up opens nothing from a child's sign-in.
-    async fn presented_by(&self, parts: &Parts, module: &str) -> Result<(), Problem> {
+    async fn presented_by(&self, parts: &Parts, module: &str, view: &str) -> Result<(), Problem> {
         if let Ok(caller) = self.caller(parts, Auth::Public).await
             && let Some(viewer) = &caller.viewer
         {
-            self.views_for(viewer, module)?;
+            self.may_view(viewer, module, view).await?;
         }
         Ok(())
     }
@@ -248,14 +282,17 @@ impl App {
         if pass.what != Use::Files || pass.view != view {
             return Err(Problem::forbidden());
         }
-        self.views_for(&self.holder(&pass).await?, module)?;
+        // Looked at again for every file: the view may have been turned off since the address was made.
+        let viewer = self.holder(&pass).await?;
+        self.may_view(&viewer, module, view).await?;
         let (parts, body) = request.into_parts();
-        self.presented_by(&parts, module).await?;
+        self.presented_by(&parts, module, view).await?;
         let request = Request::from_parts(parts, body);
-        let (folder, images) = modules.view_folder(module, view).map_err(said)?;
+        let folder = modules.view_folder(module, view, &acting(&viewer)).map_err(said)?;
         let file = if file.is_empty() { "index.html" } else { file };
         let name = plain(file).ok_or_else(Problem::not_found)?;
         let reader = modules.is_reader(module, view);
+        let images = modules.view_pictures(module, view).await.map_err(said)?;
         let rules = rules(&authority(request.uri(), request.headers())?, module, view, ticket, &images, reader)?;
         // A package holds no links, but what's opened is still looked at: it has to be in the view's folder.
         let inside = tokio::task::spawn_blocking(move || {
@@ -290,11 +327,9 @@ impl App {
             return Err(Problem::forbidden());
         }
         let viewer = self.holder(&pass).await?;
-        self.may_use_module(&viewer, module).await?;
-        self.views_for(&viewer, module)?;
-        self.presented_by(&parts, module).await?;
-        let away = self.came_from_away(&parts).await?;
-        let came = modules::Came { session: Some(pass.session), away: Some(away), confirmed: false };
+        self.may_view(&viewer, module, &pass.view).await?;
+        self.presented_by(&parts, module, &pass.view).await?;
+        let came = self.came_signed(&parts, pass.session).await?;
         if matches!(pass.what, Use::Media(_) | Use::Image(_)) {
             if parts.method != http::Method::GET {
                 return Err(Problem::not_found());
@@ -321,11 +356,9 @@ impl App {
         let upgrade = witty_hostkit::socket::hold(upgrade, &witty_hostkit::socket::Limits::default());
         Ok(upgrade.on_upgrade(move |socket| async move {
             // It ends with the sign-in it was opened in, and with the server. It ends too once the person's limits or
-            // role aren't what the module was told when it opened: the view opens another, which is told the new ones.
-            let changed = |v: &Viewer| {
-                let now = acting(v);
-                now != modules::Person { name: now.name.clone(), ..then.clone() }
-            };
+            // role aren't what the module was told when it opened: the app sees another mark in the list of views, and
+            // opens the view again, whose sockets are told the new ones.
+            let changed = |v: &Viewer| told_else(&acting(v), &then);
             tokio::select! {
                 () = opened.relay(socket) => {}
                 () = core.session_over_or(session, changed) => {}

@@ -16,6 +16,7 @@ function watch(changed: () => void) {
 export const useCardSet = () => useSyncExternalStore(watch, read, () => 'poster')
 
 /** Card sets whose cards lie on their side, as the server's own grid draws them in those looks (Stage's landscape,
- *  Big picture's tiles, Classic Cable's listings, Retro's blocks): a shelf shows the title's wide picture in them. */
-const WIDE = ['landscape', 'tile', 'list', 'block']
+ *  Big picture's tiles, Retro's blocks): a shelf shows the title's wide picture in them. */
+// Not 'list' (Compact's shelves): its small upright thumbnail is the title's poster; the backdrop was cut to a sliver in it.
+const WIDE = ['landscape', 'tile', 'block']
 export const wideCards = (set: string) => WIDE.includes(set)

@@ -4,13 +4,26 @@
 
 .mu { position: fixed; color: var(--fg); background: var(--bg-2); }
 .mu audio { display: none; }
-.mu-bar { inset-inline: var(--sp-2); inset-block-end: calc(var(--sp-2) + env(safe-area-inset-bottom)); z-index: var(--z-dock); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow); }
+.mu-bar { inset-inline: var(--sp-2); inset-block-end: calc(var(--sp-2) + var(--tabbar-space, 0px) + env(safe-area-inset-bottom)); z-index: var(--z-dock); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow); }
 :root:has(.mu-bar) #main { padding-block-end: 8rem; }
-.mu-bar-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; align-items: center; gap: var(--sp-3); padding: var(--sp-2); }
+.mu-bar-in { position: relative; container: mu-bar / inline-size; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; align-items: center; gap: var(--sp-3); padding: var(--sp-2); }
+/* How far the song is, as a thin line along the bar's top edge: a phone's bar has no timeline. It grows from the start side. */
+.mu-bar-line { display: none; position: absolute; inset-block-start: 0; inset-inline: var(--r-lg); block-size: 2px; border-radius: var(--r-pill, 1px); background: var(--border); overflow: hidden; pointer-events: none; }
+.mu-bar-line::before { content: ""; display: block; block-size: 100%; inline-size: var(--done, 0%); background: var(--accent); }
+.mu-bar .mu-on { color: var(--accent-text); }
+.mu-bar .mu-row { flex-wrap: nowrap; }
+.mu-bar-what { min-block-size: 2.75rem; border-radius: var(--r-md); }
+@media (pointer: coarse) { .mu-bar-in button { min-inline-size: 2.75rem; min-block-size: 2.75rem; } }
+@media (forced-colors: active) { .mu-bar-line::before { background: Highlight; } .mu-bar .mu-on { outline: 1px solid Highlight; } }
+/* Little room, as at large text: the extras go first, in this order. */
+@container mu-bar (max-width: 62rem) { .mu-bar-in .mu-bar-extra, .mu-bar-end .mu-volume input { display: none; } }
+@container mu-bar (max-width: 50rem) { .mu-bar-mid .mu-num { display: none; } }
+@container mu-bar (max-width: 20rem) { .mu-bar-in .mu-bar-more { display: none; } }
+@container mu-bar (max-width: 15rem) { .mu-bar-what .mu-art { display: none; } }
 .mu-bar-what { display: flex; align-items: center; gap: var(--sp-2); min-inline-size: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .mu-bar .mu-art { inline-size: 3.5rem; block-size: 3.5rem; flex: none; }
 .mu-bar-mid { display: grid; gap: var(--sp-1); min-inline-size: 0; }
-.mu-bar-end { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-1); }
+.mu-bar-end { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); }
 .mu-art { object-fit: cover; border-radius: var(--r-md); background: var(--bg); }
 .mu-noart { display: grid; place-items: center; color: var(--fg-3); font-size: var(--text-xl); }
 .mu-words { display: grid; min-inline-size: 0; }
@@ -32,7 +45,7 @@
 .mu-full:focus { outline: none; }
 .mu-full:has(.mu-panel) { grid-template-columns: minmax(0, 1fr) minmax(18rem, 30rem); }
 .mu-top { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3); }
-.mu-top p { flex: 1; margin: 0; text-align: center; font-weight: 600; }
+.mu-top p { flex: 1; min-inline-size: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-weight: 600; }
 .mu-main { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); overflow: auto; padding: var(--sp-3) var(--sp-4) var(--sp-6); text-align: center; }
 .mu-main > * { flex: none; }
 .mu-main h1 { margin: 0; font-size: var(--text-xl); }
@@ -71,9 +84,13 @@
 .mu-big-plain { flex: 1; margin: 0; overflow: auto; white-space: pre-wrap; font: inherit; font-size: var(--text-lg); }
 
 @media (max-width: 760px) {
-  .mu-bar-in { grid-template-columns: minmax(0, 1fr) auto; }
-  .mu-bar-mid { grid-column: 1 / -1; grid-row: 2; }
-  .mu-bar-end .mu-volume input { display: none; }
+  /* One row on a phone: cover, title, play or pause, next, and "..." for the rest. */
+  .mu-bar-in { grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--sp-2); }
+  .mu-bar .mu-bar-x, .mu-bar .mu-prev, .mu-bar .mu-like, .mu-bar .mu-volume, .mu-bar-mid .mu-seek { display: none; }
+  .mu-bar-line { display: block; }
+  /* Over the phone's tab bar, in the room the frame keeps for it. */
+  .mu-bar { inset-block-end: calc(var(--sp-2) + var(--frame-bottom, var(--tabbar-space, 0px)) + env(safe-area-inset-bottom)); }
+  :root:has(.mu-bar) #main { padding-block-end: 6rem; }
   .mu-full:has(.mu-panel) { grid-template-columns: minmax(0, 1fr); }
   .mu-full:has(.mu-panel) .mu-main { display: none; }
   .mu-panel { grid-column: 1; }
@@ -115,7 +132,7 @@ img.mu-behind { object-fit: cover; opacity: .25; }
 .mu-over-corner { position: absolute; inset-block-end: var(--sp-3); inset-inline-end: var(--sp-3); }
 .mu-over-corner .mu-cover-in { inline-size: 7rem; block-size: 7rem; }
 .mu-controls { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); inline-size: 100%; }
-.mu-top { flex-wrap: wrap; }
+@media (max-width: 600px) { .mu-top { gap: var(--sp-1); padding: var(--sp-2); } }
 .mu-idle .mu-fades { opacity: 0; }
 .mu-idle .mu-fades:focus-within { opacity: 1; }
 
@@ -124,11 +141,8 @@ img.mu-behind { object-fit: cover; opacity: .25; }
 .mu-cover-in { inline-size: var(--size); block-size: var(--size); overflow: hidden; border-radius: var(--r-md); box-shadow: var(--shadow); position: relative; }
 .mu-cover .mu-art { inline-size: 100%; block-size: 100%; }
 .mu-reflect .mu-cover-in { -webkit-box-reflect: below 4px linear-gradient(transparent 75%, color-mix(in srgb, var(--picture-bg) 25%, transparent)); margin-block-end: var(--sp-4); }
-.mu-cover-circle .mu-cover-in, .mu-cover-vinyl .mu-cover-in, .mu-cover-cd .mu-cover-in { border-radius: var(--r-full); }
-.mu-cover-circle .mu-art, .mu-cover-vinyl .mu-art, .mu-cover-cd .mu-art { border-radius: var(--r-full); }
-.mu-cover-vinyl .mu-cover-in { background: repeating-radial-gradient(circle, var(--picture-bg) 0 3px, var(--bg-3) 3px 4px); }
-.mu-cover-vinyl .mu-art { position: absolute; inset: 22%; inline-size: 56%; block-size: 56%; }
-.mu-cover-cd .mu-cover-in::after { content: ''; position: absolute; inset: 43%; border-radius: var(--r-full); background: var(--bg-2); border: 2px solid var(--border); }
+.mu-cover-circle .mu-cover-in { border-radius: var(--r-full); }
+.mu-cover-circle .mu-art { border-radius: var(--r-full); }
 .mu-cover-polaroid { padding: var(--sp-3) var(--sp-3) var(--sp-4); background: var(--on-image); color: var(--picture-bg); border-radius: var(--r-sm); box-shadow: var(--shadow); }
 .mu-cover-polaroid .mu-cover-in { box-shadow: none; border-radius: 0; }
 .mu-caption { font-weight: 600; max-inline-size: var(--size); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -137,12 +151,9 @@ img.mu-behind { object-fit: cover; opacity: .25; }
 @media (prefers-reduced-motion: no-preference) {
   .mu-fades { transition: opacity var(--dur-3) var(--ease-standard); }
   .mu-pulse .mu-cover-in { transition: scale var(--dur-2) linear; }
-  .mu-cover-vinyl .mu-art, .mu-cover-cd .mu-art { animation: mu-spin 8s linear infinite paused; }
-  .mu-cover-vinyl.mu-turning .mu-art, .mu-cover-cd.mu-turning .mu-art { animation-play-state: running; }
   .mu-cover-drift .mu-art { animation: mu-drift 30s ease-in-out infinite alternate paused; }
   .mu-cover-drift.mu-turning .mu-art { animation-play-state: running; }
 }
-@keyframes mu-spin { to { rotate: 1turn; } }
 @keyframes mu-drift { from { scale: 1.02; translate: -1% -1%; } to { scale: 1.15; translate: 3% 2%; } }
 
 /* Karaoke, over the whole player. */
@@ -157,7 +168,7 @@ img.mu-behind { object-fit: cover; opacity: .25; }
 .mu-fx { display: grid; gap: var(--sp-2); }
 .mu-fx fieldset { display: grid; gap: var(--sp-1); border: 1px solid var(--border); border-radius: var(--r-md); }
 .mu-fxrow { display: grid; grid-template-columns: 8em minmax(0, 1fr) 5em; align-items: center; gap: var(--sp-2); }
-@media (max-width: 760px) { .mu-wide { display: none; } .mu-kara-art { display: none; } }
+@media (max-width: 760px) { .mu-kara-art { display: none; } }
 .mu-videos { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
 .mu-videos-shelf { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 14rem; overflow-x: auto; padding-block-end: var(--sp-2); }
 .mu-videos li { display: grid; gap: var(--sp-1); justify-items: start; align-content: start; }
@@ -166,5 +177,7 @@ img.mu-behind { object-fit: cover; opacity: .25; }
 .mu-ties { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-2); }
 .mu-ties li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .mu-hint { color: var(--fg-3); font-size: var(--text-sm); }
+/* Keys are no use to a finger. */
+@media (hover: none) and (pointer: coarse) { .mu-hint { display: none; } }
 .mu-info { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-3); margin: 0; }
 .mu-info dd { margin: 0; }

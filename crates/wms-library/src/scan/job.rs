@@ -463,6 +463,7 @@ impl Scanner {
         match status.progress.filter(|_| running) {
             Some(p) => ScanNow {
                 running: true,
+                total: p.counted(),
                 scan: Some(p.scan),
                 done: p.looked,
                 found: p.found,
@@ -516,6 +517,8 @@ pub struct ScanNow {
     pub done: u64,
     /// How many of them it has taken in as items.
     pub found: u64,
+    /// How many files it looks at, once that is known.
+    pub total: Option<u64>,
     /// When it began, Unix seconds.
     pub started_at: Option<i64>,
 }
@@ -671,6 +674,7 @@ impl Runner {
             scan: p.scan.clone(),
             done: p.looked,
             found: p.found,
+            total: p.counted(),
         });
     }
 

@@ -45,7 +45,7 @@ pub use ask::Ask;
 pub use looks::{InForce, LookChoice};
 pub use module_settings::{Settings, Sheet, SheetPage, read_back};
 pub use modules::{
-    Brought, ItemOffer, Modules, NewerServer, SetupStep, kept_from_channels, kept_from_module, kept_from_views,
+    Brought, ItemOffer, Modules, NewerServer, SetupStep, kept_from_module, kept_from_views,
     views_for_grown_ups,
 };
 pub use resolver::OutsideStreams;
@@ -293,6 +293,8 @@ struct Setup {
     looks: InForce,
     /// The look of live TV the theme suggests.
     tv_theme: String,
+    /// Whether confirming with the password takes a code too.
+    second_factor: bool,
     /// The colours of each module's pages, by module.
     scopes: BTreeMap<String, BTreeMap<String, String>>,
     /// The conditions' flags that hold.
@@ -391,7 +393,9 @@ impl Screens {
             return Ok(Rendered { json: serde_json::to_vec(&json).map_err(looks::failed)?, etag, language });
         }
         let vars = ask.params.clone();
-        let (doc, language) = self.document(ask, page, page_of(doc)?, vars, "draft").await?;
+        let mut draft = page_of(doc)?;
+        modules::without_kept(&mut draft, &*self.ui_for(&ask.viewer).await?, &*self.ui().await?);
+        let (doc, language) = self.document(ask, page, draft, vars, "draft").await?;
         Ok(Rendered { json: serde_json::to_vec(&doc).map_err(looks::failed)?, etag: doc.meta.etag, language })
     }
 
@@ -440,6 +444,8 @@ impl Screens {
             capabilities: Vec::new(),
             native_views: Vec::new(),
             params: BTreeMap::new(),
+            away: None,
+            reached: None,
         };
         // The shelf's own words are said in the server's language: tvOS asks for it without saying one.
         let words = Words::of(wms_words::chosen(self.0.core.settings().await?.ui_language, &ask.locale));
@@ -714,7 +720,7 @@ impl Screens {
     async fn render_menu(&self, ask: Ask, nav: Option<ws::Navigation>) -> Result<(Value, String, &'static str), Error> {
         let nav = nav.unwrap_or_else(|| ws::Navigation::clone(&ws::catalogue::catalogue().stock_navigation));
         let ui = self.ui_for(&ask.viewer).await?;
-        let nav = modules::with_entries(nav, &ui, &ask);
+        let nav = modules::with_entries(nav, &ui, &*self.ui().await?, &ask);
         let named: Vec<String> = nav.items.iter().filter(|i| !i.page.is_empty()).map(|i| i.page.clone()).collect();
         let own: Vec<ws::Page> = read_pages(self.0.core.published_named(named).await?);
         let setup = self.setup(&ask, MENU_PAGE, BTreeMap::new(), "builtin").await?;
@@ -762,6 +768,7 @@ impl Screens {
         let personal = self.arranged(ask, id).await?;
         let looks = self.in_force(&ask.viewer, &ask.form_factor).await?;
         let tv_theme = self.tv_theme(&ask.viewer, &looks).await?;
+        let second_factor = self.0.core.two_factor(&ask.viewer).await?.on;
         let ui = self.ui_for(&ask.viewer).await?;
         let mut scopes = self.scopes(&ask.viewer, &looks).await?;
         // A module's own colours, where nobody chose others.
@@ -783,7 +790,7 @@ impl Screens {
         if vars.get("query").is_some_and(|q| q.trim().chars().count() >= 2) {
             flags.push("hasQuery");
         }
-        Ok(Setup { ui, vars, personal, source, looks, tv_theme, scopes, flags })
+        Ok(Setup { ui, vars, personal, source, looks, tv_theme, second_factor, scopes, flags })
     }
 
     /// Runs `work` on a blocking thread with the render context for this person, its sources answered, and the words
@@ -834,6 +841,7 @@ impl Screens {
             ctx.experience = Some(setup.looks.look);
             look_fit::sizes(&mut ctx.profile, &setup.looks.look.id);
             ctx.tv_theme = setup.tv_theme;
+            ctx.second_factor = setup.second_factor;
             ctx.placements = setup.looks.placements;
             ctx.scopes = setup.scopes;
             work(&ctx, &words)
@@ -896,7 +904,10 @@ impl Screens {
         let brought: Vec<ws::Page> = ui.pages().filter(|p| !stock.iter().any(|s| s.id == p.id)).cloned().collect();
         let theirs = &brought;
         let kind = if matches!(id, "library" | "detail") { id } else { "" };
-        let own = self.published(id, kind).await?;
+        let mut own = self.published(id, kind).await?;
+        // A module's page this person is kept from isn't there, nor what an administrator made of it.
+        let whole = self.ui().await?;
+        own.retain(|p| !ui.keeps_from(&whole, &p.id));
         // An administrator's page comes before the built-in one it replaces.
         let mine = &own;
         let all = move || {
@@ -968,7 +979,9 @@ impl Screens {
             }
             page
         } else {
-            page.clone()
+            let mut page = page.clone();
+            modules::without_kept(&mut page, &ui, &whole);
+            page
         };
         Ok((page, vars, source))
     }

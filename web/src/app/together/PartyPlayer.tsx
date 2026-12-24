@@ -149,11 +149,11 @@ export default function PartyPlayer({ first, held, limits, offered, onOffered, v
     needsPress,
     join: () => wants(false),
     send: steer,
-    follow: (video, playback) => keepInStep(video, playback, {
+    follow: (video, playback, clock) => keepInStep(video, playback, {
       http, limits, serverNow, room: () => now.current,
       needsPress: () => press.current, refused: () => wants(true),
       next: (seq) => void command({ type: 'next', ifSeq: seq }, true),
-    }),
+    }, clock),
     waiting,
     buttons,
     aside: panelBody,

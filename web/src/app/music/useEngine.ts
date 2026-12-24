@@ -9,7 +9,7 @@ import { t } from '../../i18n'
 import { toast } from '../../ui/Toast'
 import {
   advanceQueue, changeQueue, getAppChoices, getItem, getSongLoudness, listItems, recordView, saveProgress, setPlaybackRate, setQueueCurrent, startPlayback, startQueue,
-  stopPlayback, type Playback, type PlaybackRequest, type QueueDirection, type QueueEntry, type RepeatMode,
+  stopPlayback, type Item, type Playback, type PlaybackRequest, type QueueDirection, type QueueEntry, type RepeatMode,
 } from '../api/client.generated'
 import type { Http } from '../api/http'
 import { useChanges } from '../events'
@@ -52,6 +52,18 @@ async function attach(el: HTMLAudioElement, p: Playback, atSec: number): Promise
   el.addEventListener('loadedmetadata', at, { once: true })
   el.src = p.url
   return () => { el.removeEventListener('loadedmetadata', at); el.removeAttribute('src'); el.load() }
+}
+
+/** Every song of an album: the list gives at most 200 at a time. */
+async function songsOf(http: Http, album: string): Promise<Item[]> {
+  const all: Item[] = []
+  let cursor: string | undefined
+  do {
+    const got = await listItems(http, { parent: album, kind: 'track', limit: 200, ...(cursor ? { cursor } : {}) })
+    all.push(...got.items)
+    cursor = got.nextCursor
+  } while (cursor && all.length < 2000)
+  return all
 }
 
 export type Engine = ReturnType<typeof useEngine>
@@ -98,6 +110,8 @@ export function useEngine(http: Http, silenced: boolean) {
   const [info, setInfo] = useState<{ method: Playback['method']; source: Playback['source'] } | null>(null)
   const tellInfo = useCallback((p: Playback) => setInfo({ method: p.method, source: p.source }), [])
   const loading = useRef(0)
+  // The entry last asked for. It has no slot until the server answers, and must not be loaded again meanwhile.
+  const coming = useRef('')
   const busy = useRef(0)
   const preparing = useRef('')
   const lastSave = useRef(0)
@@ -218,6 +232,7 @@ export function useEngine(http: Http, silenced: boolean) {
   /** Loads an entry: from the place asked, else a song from its start and anything spoken from where it was left. */
   const load = useCallback(async (e: QueueEntry, o: { play: boolean; atMs?: number }) => {
     const token = ++loading.current
+    coming.current = e.entryId
     endFade()
     save(true)
     element()?.pause()
@@ -234,6 +249,7 @@ export function useEngine(http: Http, silenced: boolean) {
 
   const stop = useCallback(() => {
     loading.current++
+    coming.current = ''
     endFade()
     save(true)
     element()?.pause()
@@ -247,7 +263,7 @@ export function useEngine(http: Http, silenced: boolean) {
   const settle = useCallback((play?: boolean) => {
     if (busy.current) return
     const want = currentEntry(store.now())
-    const have = slots.current[active.current]?.entry.entryId
+    const have = slots.current[active.current]?.entry.entryId ?? coming.current
     const m = element()
     if (!want) { if (have) stop(); return }
     const standby = slots.current[active.current ? 0 : 1]
@@ -492,8 +508,8 @@ export function useEngine(http: Http, silenced: boolean) {
         let items = [item.id], start = 0
         // A song of an album plays the album from there.
         if (item.kind === 'track' && item.parentId) {
-          const around = await listItems(http, { parent: item.parentId, kind: 'track', limit: 500 }).catch(() => null)
-          const ids = around?.items.slice().sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((x) => x.id) ?? []
+          const around = await songsOf(http, item.parentId).catch(() => [])
+          const ids = around.sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((x) => x.id)
           if (ids.includes(item.id)) { items = ids; start = ids.indexOf(item.id) }
         }
         q = await store.change(async (version) => store.take(await startQueue(http, { items, start }, { version })))

@@ -198,6 +198,10 @@ pub trait Jobs: Send + Sync {
     fn prepare<'a>(&'a self, _parts: &'a [String]) -> Pin<Box<dyn Future<Output = Vec<ModuleFiles>> + Send + 'a>> {
         Box::pin(async { Vec::new() })
     }
+    /// Hears that the backup it prepared for is over, and whether it worked.
+    fn finished<'a>(&'a self, _parts: &'a [String], _worked: bool) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(async {})
+    }
     /// Gives the slot back, with how it went.
     fn end(&self, outcome: Result<&Ran, &Error>);
 }
@@ -262,6 +266,7 @@ pub async fn serve(
             tracing::error!(%error, "a scheduled backup broke off");
             Err(Error::Failed("The scheduled backup broke off. The server's log has the details.".into()))
         });
+        jobs.finished(&schedule.parts, made.is_ok()).await;
         jobs.end(made.as_ref());
         match made {
             Ok(ran) => {

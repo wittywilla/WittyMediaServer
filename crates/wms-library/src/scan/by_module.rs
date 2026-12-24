@@ -226,8 +226,8 @@ pub(super) fn draft(ready: &Ready, kind: &str) -> Draft {
     d.year = it.year.filter(|y| *y > 0 && *y < 3000).map(i64::from);
     d.describe = true;
     d.pictures = Some(ready.pictures.clone());
-    d.extra.insert("moduleKind".into(), json!(it.module_kind.as_ref().unwrap_or(&it.kind)));
-    d.extra.insert("toldKind".into(), json!(it.module_kind.as_ref().map(|_| &it.kind)));
+    d.extra.insert("moduleKind".into(), json!(it.kind));
+    d.extra.insert(crate::for_modules::MODULE_WORD.into(), json!(it.word));
     d.extra.insert("moduleGroup".into(), json!(it.group));
     d.extra.insert("container".into(), json!(it.container.to_lowercase()));
     d.extra.insert("facets".into(), json!(it.facets));

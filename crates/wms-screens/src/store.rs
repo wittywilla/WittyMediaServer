@@ -271,7 +271,7 @@ impl Screens {
         let inner = self.0.clone();
         let make = move || -> Result<Value, serde_json::Error> {
             let mut all = serde_json::to_value(ui.catalogue())?;
-            let brought = inner.modules.get().map(|m| m.brought()).unwrap_or_default();
+            let brought = inner.modules.get().map(|m| m.brought(&[], &[])).unwrap_or_default();
             let modules: Vec<ws::ModuleUi> = brought.into_iter().flat_map(|b| b.screens).collect();
             all["modules"] = serde_json::to_value(modules)?;
             Ok(all)

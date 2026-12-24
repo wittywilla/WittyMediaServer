@@ -199,7 +199,10 @@ async fn seed() -> Seeded {
     for (id, formats, routes) in
         [("texts", &["epub"][..], true), ("pictures", &["cbz", "cb7"], true), ("plain", &["pdf"], false)]
     {
-        modules.install(&package(folder.path(), id, formats, routes), &wms_modules::Actor::default()).await.unwrap();
+        modules
+            .install_trusted(&package(folder.path(), id, formats, routes), &wms_modules::Actor::default())
+            .await
+            .unwrap();
         modules.set(id, true, Vec::new(), &wms_modules::Actor::default()).await.unwrap();
     }
     Seeded { server, ids, child, owner: owner_token, _folder: folder }

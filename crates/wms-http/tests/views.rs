@@ -14,7 +14,7 @@ use http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use serde_json::{Map, Value, json};
 use support::{IntoSecret, PASSWORD, Server, Wire};
-use witty_client_api::{BASE_PATH, Client, Error, types::*};
+use witty_client_api::{BASE_PATH, Client, Error, Secret, types::*};
 
 const PAGE: &str = "<!doctype html><script type=module src=./app.js></script>";
 
@@ -35,10 +35,15 @@ async fn child() {
         Ok(format!("{} {} {}", cx.confirmed(), cx.away(), cx.sign_in().is_some()))
     };
     let routes = axum::Router::new().route("/clips/{id}", get(clip)).route("/wipe", get(wipe));
-    let m = witty::Module::new().routes(routes).socket("live", |_, mut s: witty::Socket| async move {
+    let m = witty::Module::new().routes(routes).socket("live", |cx: witty::Cx, mut s: witty::Socket| async move {
         let room = s.path("id").unwrap_or_default().to_owned();
         while let Some(m) = s.recv().await {
             if let witty::Message::Text(t) = m {
+                if t == "how" {
+                    let at = cx.reached().map(|r| format!("{}:{}", r.host, r.port)).unwrap_or_default();
+                    s.send(witty::Message::Text(format!("{} {at}", cx.away()))).await?;
+                    continue;
+                }
                 s.send(witty::Message::Text(format!("{room}: {t}"))).await?;
             }
         }
@@ -62,6 +67,7 @@ fn module(id: &str, more: Value) -> Vec<(String, Vec<u8>)> {
     );
     let settings = json!({"type": "object", "additionalProperties": false, "properties": {
         "folder": {"type": "string", "default": "/x"},
+        "maps": {"type": "string", "format": "uri", "default": ""},
         "key": {"type": "string", "x-witty-secret": true},
         "speed": {"type": "number", "default": 1, "maximum": 4, "x-witty-scope": "person", "x-witty-page": "play"},
     }});
@@ -71,7 +77,7 @@ fn module(id: &str, more: Value) -> Vec<(String, Vec<u8>)> {
         "settingsPages": [{"id": "main", "title": "Echo"}, {"id": "play", "title": "Playing"}],
         "processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}}}, "permissions": [],
         "views": {"player": {"root": "web", "title": "Player", "fallback": false, "features": ["fullscreen"],
-            "images": ["https://tiles.example.org"]}},
+            "images": ["https://tiles.example.org"], "imageSettings": ["maps"]}},
         "extends": {"players": [{"mediaKinds": ["clip"], "view": "player"}]}});
     manifest.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     let program = format!("bin/{}/main{}", wms_modules::platform(), if cfg!(windows) { ".exe" } else { "" });
@@ -110,7 +116,7 @@ async fn start() -> (Server, Client<Wire>, Client<Wire>) {
     let file = server.data.join("echo.wmod");
     pack(&file, &module("echo", json!({})));
     let by = wms_modules::Actor::default();
-    server.modules.install(&file, &by).await.unwrap();
+    server.modules.install_trusted(&file, &by).await.unwrap();
     owner.set_module("echo", &ModuleChange { enabled: true, grants: vec![] }).await.unwrap();
     let ada =
         NewAccount { name: "ada".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
@@ -154,6 +160,7 @@ async fn a_view_is_listed_and_its_files_load_without_a_session() {
     assert_eq!((m.module.as_str(), m.api.as_str(), m.views[0].name.as_str()), ("echo", "7", "player"));
     assert_eq!((m.views[0].fallback.as_deref(), &m.views[0].features[..]), (None, &[ViewFeature::Fullscreen][..]));
     assert_eq!(m.players[0].media_kinds, ["clip"]);
+    assert_eq!(m.can, ["people"], "there is more than one person, and nothing else is promised");
     assert!(!ids(&all).contains(&"admin".to_owned()), "an administrator's route isn't for everyone");
     assert!(ids(&owner.list_views().await.unwrap()).contains(&"admin".to_owned()));
     assert!(m.operations.iter().any(|o| o.id == "live" && o.socket));
@@ -166,6 +173,20 @@ async fn a_view_is_listed_and_its_files_load_without_a_session() {
     assert!(rules.starts_with("sandbox allow-scripts; default-src 'none'"), "{rules}");
     assert!(rules.contains(&format!("script-src http://{}{url} ", server.address)), "{rules}");
     assert!(rules.contains("https://tiles.example.org"), "{rules}");
+
+    // An administrator says where else pictures come from: only from the internet, and at once.
+    let everyone = SaveModuleSettingsQuery { scope: ModuleSettingsScope::Server };
+    let maps = |to: &str| ModuleSettingsChange { values: Map::from_iter([("maps".to_owned(), json!(to))]) };
+    let refused =
+        ["http://maps.example.net/x", "https://127.0.0.1/x", "https://localhost/x", "https://a@maps.example.net/"];
+    for bad in refused {
+        assert_eq!(code(owner.save_module_settings("echo", &everyone, &maps(bad)).await), "WM4057", "{bad}");
+    }
+    owner.save_module_settings("echo", &everyone, &maps("https://maps.example.net/a/b.png")).await.unwrap();
+    let (_, headers, _) = get(&server, &url).await;
+    let rules = headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
+    assert!(rules.contains("https://tiles.example.org https://maps.example.net;"), "{rules}");
+
     let (status, headers, _) = get(&server, &format!("{url}app.js")).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers[header::CONTENT_TYPE], "text/javascript");
@@ -203,7 +224,7 @@ async fn a_view_that_was_open_before_an_update_loads_the_version_in_use() {
     files.iter_mut().find(|(n, _)| n == "web/app.js").unwrap().1 = b"export const newer = 1".to_vec();
     let file = server.data.join("echo.wmod");
     pack(&file, &files);
-    server.modules.install(&file, &wms_modules::Actor::default()).await.unwrap();
+    server.modules.install_trusted(&file, &wms_modules::Actor::default()).await.unwrap();
     let (status, _, body) = get(&server, &format!("{url}app.js")).await;
     assert_eq!((status, body.as_str()), (StatusCode::OK, "export const newer = 1"), "the address it has still works");
 }
@@ -241,15 +262,20 @@ async fn signed_media_and_sockets_reach_the_module_as_the_person() {
     sign(&owner, ViewSignKind::Media, Some("/admin")).await.unwrap();
 
     let url = format!("ws://{}{}", server.address, sign(&ada, ViewSignKind::Socket, live).await.unwrap());
-    let (mut socket, _) = tokio_tungstenite::connect_async(&url).await.unwrap();
-    socket.send(Message::text("hi")).await.unwrap();
-    let heard = loop {
-        match socket.next().await.unwrap().unwrap() {
-            Message::Text(t) => break t.to_string(),
-            _ => continue,
-        }
-    };
-    assert_eq!(heard, "4: hi");
+    // As a view's frame opens it: from no origin, on the home network all the same.
+    let mut request = tokio_tungstenite::tungstenite::client::IntoClientRequest::into_client_request(&url).unwrap();
+    request.headers_mut().insert(header::ORIGIN, http::HeaderValue::from_static("null"));
+    let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+    for (said, answer) in [("hi", "4: hi".to_owned()), ("how", format!("false {}", server.address))] {
+        socket.send(Message::text(said)).await.unwrap();
+        let heard = loop {
+            match socket.next().await.unwrap().unwrap() {
+                Message::Text(t) => break t.to_string(),
+                _ => continue,
+            }
+        };
+        assert_eq!(heard, answer);
+    }
     let again = tokio_tungstenite::connect_async(&url).await.unwrap_err();
     assert!(again.to_string().contains("403"), "a socket's address works once: {again}");
     // It closes when the person signs out.
@@ -282,10 +308,123 @@ async fn a_route_that_asks_for_the_password_hears_only_that_it_was_right() {
     let (status, said) = call(None, false).await;
     assert!(status == StatusCode::FORBIDDEN && said.contains("WM4062"), "{status} {said}");
     assert_eq!(call(Some(PASSWORD), false).await, (StatusCode::OK, "true false true".into()));
+    assert_eq!(call(Some(PASSWORD), true).await, (StatusCode::OK, "true true true".into()), "from somewhere else");
     let (status, said) = call(Some("not the password"), false).await;
     assert!(status == StatusCode::FORBIDDEN && said.contains("WM2011"), "{status} {said}");
-    assert_eq!(call(Some(PASSWORD), true).await, (StatusCode::OK, "true true true".into()), "from somewhere else");
-    assert_eq!(call(None, false).await.0, StatusCode::FORBIDDEN, "it was for that request alone");
+    assert!(call(None, false).await.1.contains("WM4062"), "it was for that request alone");
+    // An address signed for it would run it without a password.
+    let signed = sign(&server.client().with_token(ada), ViewSignKind::Media, Some("/wipe")).await;
+    assert_eq!(code(signed), "WM4062");
+}
+
+/// Calls the route that asks for the password, with one and perhaps a code. Answers the status and what was said.
+async fn wipe(server: &Server, token: &Secret, password: &str, code: Option<&str>, away: bool) -> (StatusCode, String) {
+    let mut r = Request::get(format!("{BASE_PATH}/modules/echo/wipe"))
+        .header(header::AUTHORIZATION, format!("Bearer {}", token.expose()))
+        .header("x-wms-confirm-password", password);
+    if let Some(code) = code {
+        r = r.header("x-wms-confirm-code", code);
+    }
+    if away {
+        r = r.header("x-forwarded-for", "192.0.2.1");
+    }
+    let (parts, body) = server.wire().open(r.body(Bytes::new()).unwrap()).await.unwrap().into_parts();
+    let body = body.collect().await.unwrap().to_bytes();
+    (parts.status, String::from_utf8_lossy(&body).into_owned())
+}
+
+/// How long an answer says to wait. Fails when it isn't one that does.
+fn told_to_wait((status, said): (StatusCode, String)) -> std::time::Duration {
+    let said: Value = serde_json::from_str(&said).unwrap();
+    assert_eq!((status, &said["code"]), (StatusCode::TOO_MANY_REQUESTS, &json!("WM2013")), "{said}");
+    std::time::Duration::from_secs(said["retryAfter"].as_u64().unwrap() + 1)
+}
+
+fn was_wrong((status, said): (StatusCode, String)) {
+    assert!(status == StatusCode::FORBIDDEN && said.contains("WM2011"), "{status} {said}");
+}
+
+async fn sign_in_as_ada(server: &Server, password: &str) -> Result<SignedIn, Error> {
+    let password = Some(password.into_secret());
+    let with = Credentials { name: "ada".into(), password, code: None, device: "test".into() };
+    server.client().create_session(&with).await
+}
+
+const WRONG: &str = "not the password";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn wrong_confirmations_make_only_that_account_wait_and_never_a_sign_in() {
+    let (server, _owner, _ada) = start().await;
+    let (ada, owner) = (server.token("ada").await, server.token("owner").await);
+    // They add up for the account, wherever they come from.
+    for n in 0..5 {
+        was_wrong(wipe(&server, &ada, WRONG, None, n % 2 == 1).await);
+    }
+    // Now the right one has to wait too, and the module isn't called. Two more wrong ones make the wait longer.
+    for _ in 0..2 {
+        tokio::time::sleep(told_to_wait(wipe(&server, &ada, PASSWORD, None, false).await)).await;
+        was_wrong(wipe(&server, &ada, WRONG, None, false).await);
+    }
+    // Another account at the same address doesn't wait, and signing in to this one is as free as before.
+    assert_eq!(wipe(&server, &owner, PASSWORD, None, false).await.0, StatusCode::OK);
+    sign_in_as_ada(&server, PASSWORD).await.unwrap();
+    // Having signed in doesn't end the wait, for that session or another.
+    let wait = told_to_wait(wipe(&server, &ada, PASSWORD, None, false).await);
+    tokio::time::sleep(wait).await;
+    assert_eq!(wipe(&server, &ada, PASSWORD, None, false).await, (StatusCode::OK, "true false true".into()));
+    // The right one ended the count: there are as many free tries as at first.
+    for _ in 0..4 {
+        was_wrong(wipe(&server, &ada, WRONG, None, false).await);
+    }
+    assert_eq!(wipe(&server, &ada, PASSWORD, None, false).await.0, StatusCode::OK);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn wrong_sign_ins_never_keep_someone_from_confirming_and_confirming_does_not_forget_them() {
+    let (server, _owner, _ada) = start().await;
+    let ada = server.token("ada").await;
+    for _ in 0..5 {
+        assert_ne!(code(sign_in_as_ada(&server, WRONG).await), "too_many_tries");
+    }
+    // Two more, so that the wait is long enough for what follows.
+    for wait in [2, 3] {
+        tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+        assert_ne!(code(sign_in_as_ada(&server, WRONG).await), "too_many_tries");
+    }
+    assert_eq!(wipe(&server, &ada, PASSWORD, None, false).await.0, StatusCode::OK);
+    assert_eq!(code(sign_in_as_ada(&server, PASSWORD).await), "too_many_tries");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_right_password_with_a_wrong_code_still_counts_as_a_wrong_confirmation() {
+    let (server, _owner, _ada) = start().await;
+    let token = server.token("ada").await;
+    let ada = server.client().with_token(server.token("ada").await);
+    ada.confirm_me(&Confirmation { password: PASSWORD.into_secret(), code: None }).await.unwrap();
+    let setup = ada.start_two_factor().await.unwrap();
+    let now = TwoFactorCode { code: wms_core::current_code(&setup.secret) };
+    let recovery = ada.turn_on_two_factor(&now).await.unwrap().codes;
+    // Turning it on signed the other devices out.
+    assert_eq!(wipe(&server, &token, PASSWORD, None, false).await.0, StatusCode::UNAUTHORIZED);
+    let with = Credentials {
+        name: "ada".into(),
+        password: Some(PASSWORD.into_secret()),
+        code: Some(recovery[0].clone()),
+        device: "test".into(),
+    };
+    let token = server.client().create_session(&with).await.unwrap().token;
+    // Without a code nothing was tried, so nothing is counted.
+    for _ in 0..6 {
+        let (status, said) = wipe(&server, &token, PASSWORD, None, false).await;
+        assert!(status == StatusCode::FORBIDDEN && said.contains("WM4062"), "{status} {said}");
+    }
+    for _ in 0..5 {
+        was_wrong(wipe(&server, &token, PASSWORD, Some("not a code"), false).await);
+    }
+    let wait = told_to_wait(wipe(&server, &token, PASSWORD, Some(&recovery[1]), false).await);
+    tokio::time::sleep(wait).await;
+    // The code wasn't looked at while it waited, so it still works.
+    assert_eq!(wipe(&server, &token, PASSWORD, Some(&recovery[1]), false).await.0, StatusCode::OK);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -356,12 +495,50 @@ async fn settings_are_the_servers_or_a_persons_and_secrets_stay() {
     assert_eq!(said(1), ("secret-set", Some("key"), Some("owner")));
 }
 
+/// Opens a socket of the module's as a view does.
+async fn open_socket(
+    server: &Server,
+    who: &Client<Wire>,
+) -> tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>> {
+    let url = sign(who, ViewSignKind::Socket, Some("/rooms/4/live")).await.unwrap();
+    tokio_tungstenite::connect_async(format!("ws://{}{url}", server.address)).await.unwrap().0
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_open_view_hears_that_limits_changed_and_opens_again() {
+    use futures_util::StreamExt;
+    let (server, owner, ada) = start().await;
+    let accounts = owner.list_accounts().await.unwrap().accounts;
+    let id = accounts.iter().find(|a| a.name == "ada").unwrap().id.clone();
+    let mark = ada.list_views().await.unwrap().mark;
+    assert_eq!(ada.list_views().await.unwrap().mark, mark, "nothing changed");
+    let mut socket = open_socket(&server, &ada).await;
+
+    // A module hears of an age, so its sockets end. The list has another mark: the app opens the view again by it.
+    let ages = Some(AgeLimit { age: 13, unrated: false });
+    owner.set_limits(&id, &Limits { ages, ..Limits::default() }).await.unwrap();
+    let closed = async { while let Some(Ok(_)) = socket.next().await {} };
+    tokio::time::timeout(std::time::Duration::from_secs(10), closed).await.expect("the socket stayed open");
+    let list = ada.list_views().await.unwrap();
+    assert_ne!(list.mark, mark);
+    assert_eq!(list.modules[0].views[0].name, "player", "the view is there still");
+    let url = sign(&ada, ViewSignKind::Files, None).await.unwrap();
+    assert_eq!(get(&server, &url).await.0, StatusCode::OK);
+    drop(open_socket(&server, &ada).await);
+    // Another's list says nothing of it.
+    let others = owner.list_views().await.unwrap().mark;
+    owner.set_limits(&id, &Limits::default()).await.unwrap();
+    assert_eq!(owner.list_views().await.unwrap().mark, others);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_child_has_no_view_of_a_disc_module_and_no_grown_ups_address_opens_for_them() {
     let (server, owner, ada) = start().await;
     let file = server.data.join("echo.wmod");
-    pack(&file, &module("echo", json!({"version": "1.0.1", "categories": ["discs"]})));
-    server.modules.install(&file, &wms_modules::Actor::default()).await.unwrap();
+    let extends = json!({"menus": [{"id": "open", "label": "Echo", "menu": "add", "run": {"view": "player"}}]});
+    let more = json!({"version": "1.0.1", "categories": ["discs"], "extends": extends});
+    pack(&file, &module("echo", more));
+    server.modules.install_trusted(&file, &wms_modules::Actor::default()).await.unwrap();
     let tot =
         NewAccount { name: "tot".into(), password: Some(PASSWORD.into_secret()), role: Role::Kids, picture: None };
     owner.create_account(&tot).await.unwrap();
@@ -370,6 +547,9 @@ async fn a_child_has_no_view_of_a_disc_module_and_no_grown_ups_address_opens_for
 
     assert!(tot.list_views().await.unwrap().modules.is_empty());
     assert_eq!(ada.list_views().await.unwrap().modules.len(), 1);
+    // Nor an entry in a menu that opens one.
+    assert!(tot.list_module_menus().await.unwrap().menus.is_empty());
+    assert_eq!(ada.list_module_menus().await.unwrap().menus.len(), 1);
     assert_eq!(code(sign(&tot, ViewSignKind::Files, None).await), "not_found");
     assert_eq!(code(sign(&tot, ViewSignKind::Media, Some("/clips/1")).await), "not_found");
 

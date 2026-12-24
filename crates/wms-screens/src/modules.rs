@@ -10,7 +10,7 @@ use std::{
 
 use serde_json::json;
 use witty_screens as ws;
-use wms_core::{Feature, Viewer};
+use wms_core::{Channels, Feature, Limits, Viewer};
 
 use crate::{Ask, BoxFuture, Screens, SourceError, SourceRequest, SourceResult, Subject, looks};
 
@@ -108,7 +108,7 @@ pub struct Brought {
     pub views: Vec<(String, String)>,
     /// The kinds of library it looks after, the server's own among them.
     pub library_kinds: Vec<String>,
-    /// Its categories.
+    /// What it is about: its categories, and `games` when it scans games.
     pub categories: Vec<String>,
     /// What it adds to titles' pages.
     pub actions: Vec<ItemOffer>,
@@ -116,21 +116,21 @@ pub struct Brought {
     pub library_actions: Vec<ItemOffer>,
 }
 
-/// The words of the features a profile is kept from.
-fn kept_from(viewer: &Viewer) -> Vec<&'static str> {
-    Feature::ALL.into_iter().filter(|f| !viewer.limits.can(*f)).map(Feature::word).collect()
+/// Whether a profile is kept from a module that is about `about` ([`wms_core::Limits::keeps_from`]).
+pub fn kept_from_module(viewer: &Viewer, module: &str, about: &[String]) -> bool {
+    viewer.limits.keeps_from(module, about)
 }
 
-/// Whether a profile is kept from a module: one of the module's categories is a feature that is off for it, as a module
-/// for `games` is where games are.
-pub fn kept_from_module(viewer: &Viewer, categories: &[String]) -> bool {
-    viewer.limits.keeps_from_module(categories)
-}
-
-/// Whether a module lists or plays channels this person's limits turn off. The module is asked to hold to that too;
-/// this holds for one that doesn't.
-pub fn kept_from_channels(viewer: &Viewer, module: &str) -> bool {
-    viewer.limits.keeps_from_channels_of(module)
+/// Takes off a page what shows a source of a module's that whoever `ui` was made for is kept from: `all` has it, and
+/// `ui` doesn't. An empty row would still say that there is something.
+pub(crate) fn without_kept(page: &mut ws::Page, ui: &InUse, all: &InUse) {
+    fn prune(sections: &mut Vec<ws::Section>, kept: &impl Fn(&str) -> bool) {
+        sections.retain(|s| !kept(s.source_type()));
+        sections.iter_mut().for_each(|s| prune(&mut s.children, kept));
+    }
+    let kept = |source: &str| !source.is_empty() && all.source(source).is_some() && ui.source(source).is_none();
+    prune(&mut page.sections, &kept);
+    page.variants.iter_mut().for_each(|v| prune(&mut v.sections, &kept));
 }
 
 /// The kinds of item these modules say they give: what their sources yield, and games for a module about games.
@@ -156,8 +156,8 @@ pub(crate) fn is_child(viewer: &Viewer) -> bool {
 
 /// Whether a profile is kept from a module's views: it is kept from the module, or the views are for grown-ups and it
 /// is a child's. The module's other routes, which play a disc, are not views.
-pub fn kept_from_views(viewer: &Viewer, categories: &[String]) -> bool {
-    kept_from_module(viewer, categories) || is_child(viewer) && views_for_grown_ups(categories)
+pub fn kept_from_views(viewer: &Viewer, module: &str, about: &[String]) -> bool {
+    kept_from_module(viewer, module, about) || is_child(viewer) && views_for_grown_ups(about)
 }
 
 /// A module's step in setting the server up that is still to do.
@@ -179,8 +179,9 @@ pub struct SetupStep {
 pub trait Modules: Send + Sync {
     /// A number that changes whenever a module is turned on or off.
     fn generation(&self) -> u64;
-    /// What every module that is on brings. Called on a blocking thread.
-    fn brought(&self) -> Vec<Brought>;
+    /// What every module that is on brings, for someone with these modules' parental switches and these features off
+    /// (none: all of it). Called on a blocking thread.
+    fn brought(&self, off: &[String], features: &[&str]) -> Vec<Brought>;
     /// One question to a data source of a module's, `name` being the source's without the module's.
     fn items<'a>(
         &'a self,
@@ -218,8 +219,44 @@ impl std::ops::Deref for InUse {
 #[derive(Default)]
 pub(crate) struct Made {
     generation: u64,
-    /// By the features that are off for whoever asks.
-    sets: HashMap<Vec<&'static str>, Arc<InUse>>,
+    /// By what is off for whoever asks.
+    sets: HashMap<Off, Arc<InUse>>,
+}
+
+/// The most ways of having things off that are kept made. Past it they are made anew.
+const MOST_SETS: usize = 32;
+
+/// What keeps someone from modules, or from parts of them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+struct Off {
+    /// The features that are off.
+    features: BTreeSet<Feature>,
+    /// Whether channels made from the libraries are off, and those from tuners.
+    channels: (bool, bool),
+    /// The modules' own parental switches that are off.
+    switches: Vec<String>,
+}
+
+impl Off {
+    /// The same as limits, for the one rule that keeps someone from a module.
+    fn limits(&self) -> Limits {
+        let channels = Channels { library: !self.channels.0, tuner: !self.channels.1 };
+        Limits { off: self.features.clone(), channels: Some(channels), ..Limits::default() }
+    }
+}
+
+impl InUse {
+    /// Whether a page is a module's that whoever this was made for is kept from: `all` has it, and this doesn't. A page
+    /// of the server's own stays, also where a module brings one by its name.
+    pub(crate) fn keeps_from(&self, all: &InUse, page: &str) -> bool {
+        ws::catalogue::stock_page(page).is_none() && all.page_module(page).is_some() && self.page_module(page).is_none()
+    }
+
+    /// Whether a menu entry is a module's that whoever this was made for is kept from.
+    fn keeps_entry(&self, all: &InUse, entry: &ws::NavItem) -> bool {
+        let same = |n: &ws::NavItem| n.id == entry.id && n.kind == entry.kind && n.page == entry.page;
+        all.navigation().any(same) && !self.navigation().any(same)
+    }
 }
 
 /// Which newer version of the server there is to tell an administrator of, which only the server's updater knows.
@@ -251,16 +288,19 @@ impl Screens {
 
     /// What the server's areas and the modules that are on bring, for the page editor.
     pub(crate) async fn ui(&self) -> Result<Arc<InUse>, crate::Error> {
-        self.ui_without(Vec::new()).await
+        self.ui_without(Off::default()).await
     }
 
-    /// The same, without the modules this person is kept from.
+    /// The same, without the modules this person is kept from, and without the parts that are off for them.
     pub(crate) async fn ui_for(&self, viewer: &Viewer) -> Result<Arc<InUse>, crate::Error> {
-        self.ui_without(kept_from(viewer)).await
+        let limits = &viewer.limits;
+        let switches = limits.modules_off.iter().cloned().collect();
+        let channels = (!limits.allows_channels(false), !limits.allows_channels(true));
+        self.ui_without(Off { features: limits.off.clone(), channels, switches }).await
     }
 
     /// It is made when a page first needs it, and again once a module was turned on or off.
-    async fn ui_without(&self, off: Vec<&'static str>) -> Result<Arc<InUse>, crate::Error> {
+    async fn ui_without(&self, off: Off) -> Result<Arc<InUse>, crate::Error> {
         let generation = self.0.modules.get().map_or(0, |m| m.generation());
         {
             let made = self.0.made.lock().unwrap_or_else(PoisonError::into_inner);
@@ -270,8 +310,10 @@ impl Screens {
         }
         let inner = self.0.clone();
         let make = move || {
-            let mut brought = inner.modules.get().map(|m| m.brought()).unwrap_or_default();
-            brought.retain(|b| !b.categories.iter().any(|c| off.contains(&c.as_str())));
+            let features: Vec<&str> = off.features.iter().map(|f| f.word()).collect();
+            let mut brought = inner.modules.get().map(|m| m.brought(&off.switches, &features)).unwrap_or_default();
+            let limits = off.limits();
+            brought.retain(|b| !limits.keeps_from(&b.module, &b.categories));
             brought.sort_by(|a, b| a.module.cmp(&b.module));
             let mut uis = inner.declared.clone();
             for b in &brought {
@@ -291,6 +333,9 @@ impl Screens {
             let mut made = inner.made.lock().unwrap_or_else(PoisonError::into_inner);
             if made.generation != generation {
                 *made = Made { generation, sets: HashMap::new() };
+            }
+            if made.sets.len() >= MOST_SETS {
+                made.sets.clear();
             }
             made.sets.insert(off, set.clone());
             set
@@ -438,8 +483,10 @@ fn needs(c: &ws::Condition, limits: &wms_core::Limits) -> Option<Feature> {
 }
 
 /// The menu with the modules' entries, before Settings when it is there. One whose id is taken stays out, and so do
-/// those to pages this person is kept from, an administrator's own entries included.
-pub(crate) fn with_entries(mut nav: ws::Navigation, ui: &InUse, ask: &Ask) -> ws::Navigation {
+/// those to pages this person is kept from, an administrator's own entries included. `all` is what `ui` is for someone
+/// kept from nothing.
+pub(crate) fn with_entries(mut nav: ws::Navigation, ui: &InUse, all: &InUse, ask: &Ask) -> ws::Navigation {
+    nav.items.retain(|i| !ui.keeps_from(all, &i.page) && !ui.keeps_entry(all, i));
     nav.items.retain(|i| i.page.is_empty() || Screens::kept_from(ask, ui, &i.page).is_none());
     for item in ui.navigation() {
         if !item.page.is_empty() && Screens::kept_from(ask, ui, &item.page).is_some() {

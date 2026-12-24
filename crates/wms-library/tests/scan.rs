@@ -2986,7 +2986,7 @@ impl ScanModules for Roms {
             .into_iter()
             .map(|f| ModuleItem {
                 kind: "game".into(),
-                module_kind: Some("rom".into()),
+                word: Some("rom".into()),
                 title: f.path.file_stem().unwrap().to_string_lossy().into_owned(),
                 files: vec![f.path],
                 size: f.size,

@@ -145,6 +145,13 @@ pub struct Progress {
     pub found: u64,
 }
 
+impl Progress {
+    /// How many files the whole scan looks at: known when it has been through the folders, which it doesn't count first.
+    pub fn counted(&self) -> Option<u64> {
+        (!matches!(self.phase, Phase::Waiting | Phase::Looking)).then_some(self.looked)
+    }
+}
+
 /// A thing that went wrong with a file or folder, without stopping the scan.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {

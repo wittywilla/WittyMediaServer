@@ -331,7 +331,7 @@ async fn an_entry_says_whose_it_is_and_is_picked_by_the_modules_word() {
     let ids = w.library.put_entries(1, "shelf", vec![worded, entry("2", "Two", None)]).await.unwrap();
     w.run(
         "INSERT INTO items (id, library_id, kind, key, title, sort_title, extra, identified_by, added_at, updated_at)
-         VALUES (90, 1, 'video', 'o', 'Other', 'other', '{\"moduleKind\":\"cd\"}', 'another', 0, 0)",
+         VALUES (90, 1, 'video', 'o', 'Other', 'other', '{\"moduleWord\":\"cd\"}', 'another', 0, 0)",
     )
     .await;
     let told = async |asked: Asked| w.library.told(Asked { limit: 10, ..asked }).await.unwrap();

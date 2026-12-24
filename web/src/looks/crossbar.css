@@ -36,6 +36,15 @@
 /* ---- Home (fault 4) ---- */
 /* "Can't decide?": a panel with a picture of a proper size; its buttons start under the title, where the words start. */
 .app[data-experience="crossbar"] .screen-shuffle { max-inline-size: 40rem; padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); }
+/* With the room for it the panel is a bar across the page's column (at 1440 it filled the left half, with nothing beside
+   it): a smaller picture, the words beside it, the buttons together at the end edge. */
+@media (min-width: 700px) {
+  .app[data-experience="crossbar"] .screen-shuffle { max-inline-size: none; align-items: center; }
+  .app[data-experience="crossbar"] .screen-shuffle img { inline-size: 6rem; }
+  .app[data-experience="crossbar"] .screen-shuffle > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; column-gap: var(--sp-6); row-gap: var(--sp-2); }
+  .app[data-experience="crossbar"] .screen-shuffle > div > :not(.screen-bar) { grid-column: 1; }
+  .app[data-experience="crossbar"] .screen-shuffle .screen-bar { grid-column: 2; grid-row: 1 / span 2; margin-block: 0; }
+}
 /* The categories start at the page's edge, on a bar across the whole page; the list under them starts at the same edge. */
 .app[data-experience="crossbar"] .sdui-crossbar [data-sdui-tabs] { box-shadow: inset 0 -1px var(--border-strong); }
 .app[data-experience="crossbar"] .sdui-crossbar [role=tablist] { margin-inline: 0; padding-inline: var(--sp-2) var(--sp-4); box-shadow: none; }
@@ -48,9 +57,6 @@
   .app[data-experience="crossbar"] .crossbar-preview { display: grid; }
 }
 
-/* A library's shelves: "All titles" sat alone in the middle of the title's row, between two automatic margins. The row's
-   actions keep together at its end. */
-.app[data-experience="crossbar"] .br-tools > .screen-title-tools { margin-inline-start: 0; }
 /* A library's film series and studios: the tiles were the picture ground (black) under the page's text colour, which in
    a light theme is dark words on black (1.3:1). A tile is a surface of the theme. */
 .app[data-experience="crossbar"] .br-tiles a { background: var(--bg-2); border: 1px solid var(--border); border-inline-start: 3px solid var(--accent); color: var(--fg); }
@@ -60,15 +66,16 @@
 .app[data-experience="crossbar"] :is(.hero, .detail-hero) .bg::after { content: none; }
 /* The greeting is a quiet line over the page, in the page's own column (on a 1920 window it started 120px left of
    everything under it), not a third heading before any content. */
-.app[data-experience="crossbar"] .sdui-greet { box-sizing: border-box; inline-size: 100%; max-inline-size: var(--page-max); margin: 0 auto var(--sp-3); font-size: var(--text-md); font-weight: 500; letter-spacing: 0; color: var(--fg-2); }
+.app[data-experience="crossbar"] :is(.sdui-greet, .sdui.kind-home > h1.sdui-text.role-pageTitle) { box-sizing: border-box; inline-size: 100%; max-inline-size: var(--page-max); margin: 0 auto var(--sp-3); font-size: var(--text-md); font-weight: 500; letter-spacing: 0; color: var(--fg-2); }
 /* A television: the categories and "Can't decide?" in the TV's sizes (they were the desk's, a third of the menu's). */
-html.tv-mode .app[data-experience="crossbar"] .sdui-greet { font-size: var(--tvm-caption); }
+html.tv-mode .app[data-experience="crossbar"] :is(.sdui-greet, .sdui.kind-home > h1.sdui-text.role-pageTitle) { font-size: var(--tvm-caption); }
 html.tv-mode .app[data-experience="crossbar"] .sdui-crossbar [role=tab] { font-size: var(--tvm-caption); gap: calc(var(--tvu) * 8); }
 html.tv-mode .app[data-experience="crossbar"] .sdui-crossbar [role=tab].active { font-size: var(--tvm-body); }
 html.tv-mode .app[data-experience="crossbar"] .sdui-crossbar [role=tab] svg { inline-size: calc(var(--tvu) * 40); block-size: calc(var(--tvu) * 40); padding: calc(var(--tvu) * 20); }
 html.tv-mode .app[data-experience="crossbar"] .sdui-crossbar [role=tablist] { gap: calc(var(--tvu) * 48); padding-inline-start: calc(var(--tvu) * 16); }
-html.tv-mode .app[data-experience="crossbar"] .screen-shuffle { max-inline-size: calc(var(--tvu) * 900); gap: calc(var(--tvu) * 32); padding: calc(var(--tvu) * 24); }
+html.tv-mode .app[data-experience="crossbar"] .screen-shuffle { gap: calc(var(--tvu) * 32); padding: calc(var(--tvu) * 24); }
 html.tv-mode .app[data-experience="crossbar"] .screen-shuffle img { inline-size: calc(var(--tvu) * 150); }
 html.tv-mode .app[data-experience="crossbar"] .screen-shuffle h3 { font-size: var(--tvm-title); }
 html.tv-mode .app[data-experience="crossbar"] .screen-shuffle p { font-size: var(--tvm-caption); }
 /* Crossbar in a light theme: the clear backdrop of a title's page is the shared light-scheme rule now (finish.css, html[data-scheme="light"]). */
+html.tv-mode .app[data-experience="crossbar"] .screen-shuffle .screen-bar { gap: calc(var(--tvu) * 16); }

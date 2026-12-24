@@ -54,9 +54,6 @@ impl Catalogue for Folders {
     fn facets(&self, _: ItemsAsked, _: Vec<String>) -> Answer<'_, FacetCounts> {
         unused()
     }
-    fn modules_told(&self, _: i64, _: Vec<(String, Vec<String>)>) -> Answer<'_, Option<Vec<String>>> {
-        unused()
-    }
     fn reactions(&self, _: i64, _: Vec<String>) -> Answer<'_, Vec<i64>> {
         unused()
     }
@@ -132,7 +129,7 @@ impl Catalogue for Folders {
 
 /// Installs a module and turns it on, agreeing to all it asks for.
 async fn on(m: &Modules, dir: &Path, manifest: &Value) -> HostClient {
-    m.install(&package(dir, manifest, &[]), &wms_modules::Actor::default()).await.unwrap();
+    m.install_trusted(&package(dir, manifest, &[]), &wms_modules::Actor::default()).await.unwrap();
     let id = manifest["id"].as_str().unwrap();
     let asks = manifest["permissions"].as_array().unwrap();
     let all = asks.iter().map(|p| p["capability"].as_str().unwrap().to_owned()).collect();
@@ -141,9 +138,7 @@ async fn on(m: &Modules, dir: &Path, manifest: &Value) -> HostClient {
 }
 
 async fn put(h: &HostClient, library: &str, path: &str, data: &'static str) -> Result<(), witty_api::Problem> {
-    h.put_library_file(library, path, &PutLibraryFileParams::default(), data.len() as u64, Body::from(data))
-        .await
-        .map(drop)
+    h.put_library_file(library, path, &Default::default(), data.len() as u64, Body::from(data)).await.map(drop)
 }
 
 #[tokio::test(flavor = "multi_thread")]

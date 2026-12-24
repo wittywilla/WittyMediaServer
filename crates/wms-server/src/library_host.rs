@@ -468,13 +468,6 @@ impl Catalogue for Shelves {
         })
     }
 
-    fn modules_told(&self, person: i64, modules: Vec<(String, Vec<String>)>) -> Answer<'_, Option<Vec<String>>> {
-        Box::pin(async move {
-            let (_, limits) = self.core.account_for_server(person).await.map_err(problem)?;
-            Ok(limits.modules_told(modules))
-        })
-    }
-
     fn reactions(&self, person: i64, items: Vec<String>) -> Answer<'_, Vec<i64>> {
         Box::pin(async move {
             let ids: Vec<i64> = items.iter().map(|i| number(i).unwrap_or(-1)).collect();
@@ -522,9 +515,15 @@ impl Catalogue for Shelves {
     fn change_item(&self, id: String, change: ItemPatch) -> Answer<'_, ()> {
         Box::pin(async move {
             let n = number(&id).ok_or_else(|| missing("item", &id))?;
-            // The kind comes with the SDK's next pin.
-            let edit = Edit { title: change.title, year: change.year, fields: change.fields, kind: None };
-            let rekinded = self.library.edit_for_module(n, edit).await.map_err(of("item", &id))?;
+            let kind = change.kind.map(|k| wms_modules::kind_word(k).to_owned());
+            let edit = Edit { title: change.title, year: change.year, fields: change.fields, kind };
+            let rekinded = self.library.edit_for_module(n, edit).await.map_err(|e| match e {
+                wms_library::Error::Conflict(_) => {
+                    let why = format!("the kind of {id:?} was set by hand, and stays");
+                    ModuleProblem::new(409, "WM4065", "An administrator chose the kind", why).fix("Leave it as it is.")
+                }
+                e => of("item", &id)(e),
+            })?;
             if let (Some(library), Some(again)) = (rekinded, self.again.get()) {
                 again(library, n);
             }
@@ -730,6 +729,14 @@ impl wms_backup::ModulesTold for Backups {
             told.into_iter().map(|p| wms_backup::ModuleFiles { module: p.module, also: p.also }).collect()
         })
     }
+
+    fn after_backup(&self, worked: bool) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(self.0.after_backup(worked))
+    }
+
+    fn before_restore(&self) -> std::pin::Pin<Box<dyn Future<Output = Result<(), String>> + Send + '_>> {
+        Box::pin(self.0.before_restore())
+    }
 }
 
 impl wms_modules::Scans for Scans {
@@ -764,8 +771,7 @@ impl wms_modules::Scans for Scans {
             scan: now.scan,
             done: count(now.done),
             found: count(now.found),
-            // What is known is what each phase has left to do, not how many files the whole scan will look at.
-            total: None,
+            total: now.total.map(count),
             started_at: now.started_at.and_then(time),
         }
     }

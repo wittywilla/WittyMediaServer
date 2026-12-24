@@ -13,16 +13,16 @@ use http_body_util::BodyExt;
 use std::{
     io::Write,
     sync::{Arc, Mutex},
-    time::Instant,
+    time::{Duration, Instant},
 };
 use tempfile::NamedTempFile;
 use witty_client_api::types::*;
-use witty_hostkit::routes::{CONFIRM_CODE, CONFIRM_PASSWORD};
 use wms_api::{Auth, Operation, Outcome, Problem, server::ModulesApi};
 use wms_core::{Account, Feature, Limits, Role, Viewer};
 use wms_modules as modules;
 use wms_play::hls::HlsError;
 
+use super::module_confirm::Given;
 use crate::{
     App, Caller,
     watching::{self, Shown},
@@ -35,7 +35,10 @@ impl ModulesApi for App {
     async fn list_modules(&self, _: Caller) -> Outcome<ModuleList> {
         let list = self.running_modules()?.list().await.map_err(trouble)?;
         let unprotected = self.running_modules()?.unprotected().await.into_iter().map(Into::into).collect();
-        Ok(ModuleList { modules: self.related(list.into_iter().map(module).collect()).await?, unprotected }.into())
+        let waived = self.running_modules()?.box_state().await.map_err(trouble)?.waived();
+        let waived = waived.into_iter().map(Into::into).collect();
+        let modules = self.related(list.into_iter().map(module).collect()).await?;
+        Ok(ModuleList { modules, unprotected, waived }.into())
     }
 
     async fn list_views(&self, caller: Caller) -> Outcome<ViewList> {
@@ -193,14 +196,20 @@ impl App {
         wms_api::Host::authorize(self, operation, request).await
     }
 
-    /// `POST /modules/install`: a package in the body, from an administrator. It's installed off.
+    /// `POST /modules/install`: a package in the body, from an administrator. It's installed off. `?accept=publisher`
+    /// says that its publisher, whom the server doesn't know, was accepted: that takes the password, as in the module
+    /// manager.
     pub(crate) async fn install_module(self, request: Request) -> Response {
         let (parts, body) = request.into_parts();
         let answer = async {
-            let by = super::store::actor(&self.caller(&parts, Auth::Admin).await?)?;
+            let caller = self.caller(&parts, Auth::Admin).await?;
+            let by = super::store::actor(&caller)?;
+            let query = parts.uri.query().unwrap_or_default();
+            let publisher = query.split('&').any(|p| p == "accept=publisher").then(|| vec![ModuleRisk::Publisher]);
+            let accept = super::store::accepted(&caller, publisher)?;
             let modules = self.running_modules()?;
             let file = receive(modules, body).await?;
-            let m = modules.install(file.path(), &by).await.map_err(trouble)?;
+            let m = modules.install(file.path(), accept, &by).await.map_err(trouble)?;
             let m = self.related_one(module(m)).await?;
             let json = serde_json::to_vec(&m).map_err(|e| Problem::internal(&e))?;
             Ok::<_, Problem>(([(http::header::CONTENT_TYPE, "application/json")], json))
@@ -208,9 +217,11 @@ impl App {
         answer.await.into_response()
     }
 
-    /// A module that scans games is games: with those off for a profile, none of its routes answer, signed or not.
+    /// A module that scans games is games: with those off for a profile, none of its routes answer, signed or not. One
+    /// that isn't on is asked for by its manifest.
     pub(super) async fn may_use_module(&self, viewer: &wms_core::Viewer, id: &str) -> Result<(), Problem> {
-        if !viewer.limits.can(Feature::Games) && self.running_modules()?.scans(id, "games").await.map_err(trouble)? {
+        let games = [Feature::Games.word().to_owned()];
+        if viewer.limits.keeps_from(id, &games) && self.running_modules()?.scans(id, &games[0]).await.map_err(trouble)? {
             return Err(super::problem(wms_core::Error::FeatureOff(Feature::Games)));
         }
         Ok(())
@@ -252,13 +263,13 @@ impl App {
                 }
                 None => self.running_modules()?,
             };
-            let confirmed = self.confirmed_with(&caller, &id, &format!("/{path}"), &parts).await?;
             let query = parts.uri.query().map(|q| format!("?{q}")).unwrap_or_default();
             let uri: Uri = format!("/{path}{query}").parse().map_err(|_| Problem::not_found())?;
+            let needs = running.asks_password(&id, person.as_ref(), parts.method.as_str(), &uri).map_err(said)?;
+            let confirmed = self.confirmed(&caller, needs, || Given::in_headers(&parts.headers)).await?;
             let mut request = Request::from_parts(parts, body);
             *request.uri_mut() = uri;
-            let session = caller.viewer.as_ref().map(|v| v.session);
-            let came = modules::Came { session, away: Some(!caller.origin.home), confirmed };
+            let came = modules::Came { confirmed, ..caller.came() };
             let mut answer = running.request(&id, person, came, request).await.map_err(said)?;
             only_data(answer.headers_mut());
             Ok(answer)
@@ -266,37 +277,13 @@ impl App {
         answer.await.unwrap_or_else(IntoResponse::into_response)
     }
 
-    /// Whether the person's password came with a request to a route that asks for it (`x-witty-confirm`), and is right.
-    /// A wrong one is refused here. The module never sees it: it hears only that it was right.
-    async fn confirmed_with(
+    /// How a request came whose address was signed in the app session `session`.
+    pub(super) async fn came_signed(
         &self,
-        caller: &Caller,
-        module: &str,
-        path: &str,
         parts: &http::request::Parts,
-    ) -> Result<bool, Problem> {
-        let given = |name: &str| parts.headers.get(name);
-        let (Some(viewer), Some(password)) = (&caller.viewer, given(CONFIRM_PASSWORD)) else { return Ok(false) };
-        if !self.running_modules()?.asks_password(module, parts.method.as_str(), path) {
-            return Ok(false);
-        }
-        // Header values are bytes: one that isn't text is no password either.
-        let text = |v: &http::HeaderValue| String::from_utf8_lossy(v.as_bytes()).into_owned();
-        let code = given(CONFIRM_CODE).map(text);
-        let checked = self.core.check_password(viewer, text(password), code, caller.origin.address);
-        checked.await.map_err(|e| match e {
-            wms_core::Error::WrongPassword => {
-                Problem::new(StatusCode::FORBIDDEN, "WM2011", "That password isn't right")
-                    .detail("give the password of the account that is signed in")
-            }
-            other => super::problem(other),
-        })?;
-        Ok(true)
-    }
-
-    /// Whether a request that no app session is asked of came from outside the home network.
-    pub(super) async fn came_from_away(&self, parts: &http::request::Parts) -> Result<bool, Problem> {
-        Ok(!self.caller(parts, Auth::Public).await?.origin.home)
+        session: i64,
+    ) -> Result<modules::Came, Problem> {
+        Ok(modules::Came { session: Some(session), ..self.caller(parts, Auth::Public).await?.came() })
     }
 
     /// `GET /module-transcodes/{session}/{file}`: a stream a module started, only for the app session it was started
@@ -314,6 +301,7 @@ impl App {
             let who = modules::Watcher::Session { account: v.account.id, session: v.session };
             let modules = self.running_modules()?;
             modules.transcode_for(&stream, who).map_err(said)?;
+            modules.stream_allowed(&stream, v.session, &acting(v)).map_err(said)?;
             // Asked for every file, so a limit set while they watch holds from the next one.
             if modules.channel_of(&stream).is_some_and(|c| !v.limits.allows_channels(c == modules::ChannelKind::Tuner))
             {
@@ -402,30 +390,33 @@ pub(super) fn acting(v: &Viewer) -> modules::Person {
     person(&v.account, &v.limits)
 }
 
-/// Who a module is told it acts for. `limits` holds every module's switches that are off: what tells one module of the
-/// person leaves only its own.
+/// Who a module is told it acts for. `limits` holds every module's switches that are off, and the words of the features
+/// that are, for the rule that keeps someone from a module: what tells one module of the person leaves only its own
+/// switches.
 pub fn person(account: &Account, limits: &Limits) -> modules::Person {
     let limited = !account.role.is_adult();
     let mut kinds_off = Vec::new();
     if !limits.can(Feature::Games) {
         kinds_off.push(modules::PersonKindsOff::Game);
     }
+    let mut channels_off = Vec::new();
+    if !limits.allows_channels(false) {
+        channels_off.push(modules::PersonChannelsOff::Library);
+    }
+    if !limits.allows_channels(true) {
+        channels_off.push(modules::PersonChannelsOff::Tuner);
+    }
     modules::Person {
         id: account.id.to_string(),
         name: account.shown_name().to_owned(),
         admin: account.role == Role::Admin,
         profile: limited.then(|| account.role.word().to_owned()),
-        // The modules' own switches. The server's own features aren't a module's to see.
-        limits: limits.modules_off.iter().cloned().collect(),
+        // The server's own features aren't a module's to see: `wms_modules` takes them out of what it tells one.
+        limits: limits.modules_off.iter().cloned().chain(limits.off.iter().map(|f| f.word().to_owned())).collect(),
         limited: limits.is_limited(),
         max_age: limits.ages.map(|a| i64::from(a.age)),
         kinds_off,
-        // Which kinds of channel are off isn't worked out for a module yet, so it is told both are for anyone limited.
-        channels_off: if limits.is_limited() {
-            vec![modules::PersonChannelsOff::Library, modules::PersonChannelsOff::Tuner]
-        } else {
-            Vec::new()
-        },
+        channels_off,
     }
 }
 
@@ -477,6 +468,16 @@ pub(crate) fn trouble(e: modules::Error) -> Problem {
         e @ modules::Error::Needs { .. } => {
             Problem::new(StatusCode::CONFLICT, "needs_modules", "It needs other modules").detail(e.to_string())
         }
+        modules::Error::Unboxed(words) => {
+            Problem::new(StatusCode::CONFLICT, "unboxed", "Modules can't be kept in their box here").detail(words)
+        }
+        modules::Error::Damaged(words) => {
+            let problem = Problem::new(StatusCode::CONFLICT, "damaged", "The module is damaged");
+            problem.detail(told.unwrap_or(words))
+        }
+        modules::Error::Older(words) => {
+            Problem::new(StatusCode::BAD_GATEWAY, "store", "The store can't be used").detail(words)
+        }
         modules::Error::Needed(words) => {
             Problem::new(StatusCode::CONFLICT, "needed", "It's still needed").detail(words)
         }
@@ -500,6 +501,12 @@ pub(crate) fn trouble(e: modules::Error) -> Problem {
 /// A module host's problem, as this server says one.
 pub(super) fn said(p: modules::ModuleProblem) -> Problem {
     let status = StatusCode::from_u16(p.status).unwrap_or(StatusCode::BAD_GATEWAY);
-    let problem = Problem::new(status, &p.code, &p.title);
+    let mut problem = Problem::new(status, &p.code, &p.title);
+    if let Some(seconds) = p.retry_after {
+        problem = problem.retry_after(Duration::from_secs(seconds.get().into()));
+    }
+    if !p.fix.is_empty() {
+        problem = problem.fix(p.fix);
+    }
     if p.detail.is_empty() { problem } else { problem.detail(p.detail) }
 }

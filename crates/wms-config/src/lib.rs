@@ -42,8 +42,6 @@ pub use started::{MachineClass, Started, StartedBy};
 
 /// The address used when nothing says otherwise: every network card, on port 9797.
 pub const DEFAULT_LISTEN: &str = "[::]:9797";
-/// How many transcodes run at once when nothing says otherwise.
-pub const DEFAULT_MAX_TRANSCODES: u32 = 4;
 /// How many connections can be open at once when nothing says otherwise.
 pub const DEFAULT_MAX_CONNECTIONS: u32 = 2048;
 /// The fewest connections that make sense: one browser opens this many.
@@ -211,7 +209,7 @@ pub struct Config {
     pub ffmpeg: Option<PathBuf>,
     /// The ffprobe program, when one was named.
     pub ffprobe: Option<PathBuf>,
-    /// How many transcodes run at once.
+    /// How many transcodes run at once; 0 when nobody said, for the computer to decide.
     pub max_transcodes: u32,
     /// How many connections can be open at once.
     pub max_connections: u32,
@@ -437,14 +435,11 @@ impl Config {
             let n = command.or(in_file).unwrap_or(default.into());
             u32::try_from(n).ok().filter(|n| *n >= least).ok_or(Error::Invalid { name, message })
         };
-        let max_transcodes = number(
-            "max-transcodes",
-            options.max_transcodes,
-            file.max_transcodes,
-            DEFAULT_MAX_TRANSCODES,
-            1,
-            "must be at least 1.".into(),
-        )?;
+        // 0 when nothing is said: the server then goes by the computer.
+        let max_transcodes = match options.max_transcodes.or(file.max_transcodes) {
+            None => 0,
+            said => number("max-transcodes", said, None, 1, 1, "must be at least 1.".into())?,
+        };
         let max_connections = number(
             "max-connections",
             options.max_connections,

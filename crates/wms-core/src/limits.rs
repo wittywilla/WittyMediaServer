@@ -195,6 +195,10 @@ impl Titles {
     }
 }
 
+/// The modules that are about channels, and whether those come from tuners: WittyTuner's do, WittyTV's are made from the
+/// libraries.
+const CHANNEL_MODULES: [(&str, bool); 2] = [("wittytuner", true), ("wittytv", false)];
+
 /// Which channels an account may watch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -411,34 +415,18 @@ impl Limits {
         self.channels.is_none_or(|c| if tuner { c.tuner } else { c.library })
     }
 
-    /// Whether it is kept from a module: one of the module's categories is a feature that is off for it, as a module for
-    /// `games` is where games are.
-    pub fn keeps_from_module(&self, categories: &[String]) -> bool {
-        Feature::ALL.into_iter().any(|f| !self.can(f) && categories.iter().any(|c| c == f.word()))
+    /// The one rule for whether this person is kept from a module: something the module is about (its categories, and
+    /// `games` when it scans games) is a feature that is off for them, or it lists or plays channels that are.
+    /// Everything else asks this: the pages and menus, the addresses of its views, its routes, and what is told of its
+    /// items.
+    pub fn keeps_from(&self, module: &str, about: &[String]) -> bool {
+        Feature::ALL.into_iter().any(|f| !self.can(f) && about.iter().any(|a| a == f.word()))
+            || CHANNEL_MODULES.iter().any(|(m, tuner)| *m == module && !self.allows_channels(*tuner))
     }
 
-    /// Whether a module lists or plays channels that are turned off. WittyTuner's channels come from tuners, WittyTV's
-    /// are made from the libraries.
-    pub fn keeps_from_channels_of(&self, module: &str) -> bool {
-        match module {
-            "wittytuner" => !self.allows_channels(true),
-            "wittytv" => !self.allows_channels(false),
-            _ => false,
-        }
-    }
-
-    /// Of these modules, each with its categories, those it may be told of by name. None: every module, also one that
-    /// isn't among these, as nothing a module could be about is off. Otherwise a module that isn't named here is one
-    /// nobody can tell about, and it isn't told of.
-    pub fn modules_told(&self, modules: Vec<(String, Vec<String>)>) -> Option<Vec<String>> {
-        let nothing_off = Feature::ALL.into_iter().all(|f| self.can(f));
-        if nothing_off && self.allows_channels(true) && self.allows_channels(false) {
-            return None;
-        }
-        let told = |(id, categories): &(String, Vec<String>)| {
-            !self.keeps_from_module(categories) && !self.keeps_from_channels_of(id)
-        };
-        Some(modules.into_iter().filter(told).map(|(id, _)| id).collect())
+    /// Whether [`Limits::keeps_from`] could keep them from any module at all.
+    pub fn keeps_from_some(&self) -> bool {
+        !Feature::ALL.into_iter().all(|f| self.can(f)) || !self.allows_channels(true) || !self.allows_channels(false)
     }
 
     /// Whether a library may be opened.
@@ -582,11 +570,47 @@ impl Limits {
     }
 }
 
+/// The limits kept for an account, as they hold now. In a child's profile every switch of a module's that nobody has
+/// decided on yet is off, whenever it came.
+pub(crate) fn now(c: &Connection, account: i64, role: Role, kept: Option<&str>) -> Result<Limits, Error> {
+    let mut limits = Limits::kept(role, kept).map_err(|e| Error::Kept(e.to_string()))?;
+    if role == Role::Kids {
+        let sql = "SELECT switch FROM module_switches_known
+                   WHERE switch NOT IN (SELECT switch FROM module_switches_seen WHERE account_id = ?1)";
+        let mut undecided = c.prepare_cached(sql)?;
+        for switch in undecided.query_map([account], |r| r.get(0))? {
+            limits.modules_off.insert(switch?);
+        }
+    }
+    Ok(limits)
+}
+
+/// Notes the parental switches a module declares, `<module id>.<id>`: before the module starts, so that none of them is
+/// on in a child's profile for a moment.
+pub async fn know_module_switches(db: &wms_db::Db, switches: Vec<String>) -> Result<(), Error> {
+    if switches.is_empty() {
+        return Ok(());
+    }
+    db.area(crate::activity_area()).await?;
+    db.write(move |tx| {
+        let mut note =
+            tx.prepare_cached("INSERT INTO module_switches_known (switch) VALUES (?1) ON CONFLICT DO NOTHING")?;
+        for name in switches.iter().filter(|s| is_module_switch(s)) {
+            note.execute([name])?;
+        }
+        Ok(())
+    })
+    .await
+}
+
 /// An account's limits, without libraries that are gone.
 pub(crate) fn read(c: &Connection, account: &Account) -> Result<Limits, Error> {
     let sql = "SELECT limits FROM accounts WHERE id = ?1";
     let kept: Option<String> = c.query_row(sql, [account.id], |r| r.get(0)).optional()?.ok_or(Error::NotFound)?;
-    let mut limits = Limits::kept(account.role, kept.as_deref()).map_err(|e| Error::Kept(e.to_string()))?;
+    let mut limits = now(c, account.id, account.role, kept.as_deref()).map_err(|e| match e {
+        Error::Kept(why) => Error::LimitsUnread(why),
+        other => other,
+    })?;
     if let Some(libraries) = &mut limits.libraries {
         let there: BTreeSet<i64> =
             c.prepare_cached("SELECT id FROM libraries")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
@@ -635,6 +659,39 @@ impl Core {
         Ok(limits)
     }
 
+    /// Gives an account whose kept limits can't be read a new, strict set, for whoever looks after it to change from
+    /// there: what a new one of its kind starts with, or a Guest for an adult, which starts with none. The modules'
+    /// switches in `switches`, and every one that was decided on before, are off. Limits that can be read are left alone.
+    pub async fn start_limits_anew(
+        &self,
+        viewer: &Viewer,
+        account: i64,
+        switches: Vec<String>,
+    ) -> Result<Limits, Error> {
+        let viewer = viewer.clone();
+        let write = self.inner.db.write(move |tx| {
+            let account = limitable(tx, &viewer, account)?;
+            match read(tx, &account) {
+                Err(Error::LimitsUnread(_)) => {}
+                Err(e) => return Err(e),
+                Ok(_) => return Err(Error::Conflict("These limits can be read, so they can be changed as they are.")),
+            }
+            let mut limits = Limits::of_role(account.role);
+            if limits.is_none() {
+                limits = Limits::of_role(Role::Guest);
+            }
+            limits.modules_off = seen(tx, &account)?;
+            limits.modules_off.extend(switches.into_iter().filter(|s| is_module_switch(s)));
+            see(tx, &account, &limits.modules_off)?;
+            keep(tx, &account, &limits)?;
+            read(tx, &account)
+        });
+        let limits = write.await?;
+        tracing::warn!(account, "an account's limits couldn't be read, and were started anew");
+        self.limits_changed(account);
+        Ok(limits)
+    }
+
     /// The modules' own parental switches of an account this person looks after. Nobody sees their own here.
     pub async fn module_switches(&self, viewer: &Viewer, account: i64) -> Result<ModuleSwitches, Error> {
         let viewer = viewer.clone();
@@ -668,12 +725,7 @@ impl Core {
                 return Err(Error::invalid("/switches", "That is too many switches for one profile."));
             }
             keep(tx, &account, &limits)?;
-            let mut seen = tx.prepare_cached(
-                "INSERT INTO module_switches_seen (account_id, switch) VALUES (?1, ?2) ON CONFLICT DO NOTHING",
-            )?;
-            for (name, _) in &change {
-                seen.execute(params![account.id, name])?;
-            }
+            see(tx, &account, change.iter().map(|(name, _)| name))?;
             switches(tx, &account)
         });
         let now = write.await?;
@@ -695,17 +747,31 @@ impl Core {
 pub struct ModuleSwitches {
     /// The ones that are off, also of modules that aren't installed.
     pub off: BTreeSet<String>,
-    /// The ones someone who looks after the account has decided on. Any other is new to them.
+    /// The ones someone who looks after the account has decided on. Any other is new to them: on, or off for a child.
     pub seen: BTreeSet<String>,
 }
 
 fn switches(c: &Connection, account: &Account) -> Result<ModuleSwitches, Error> {
     let off = read(c, account)?.modules_off;
-    let seen = c
-        .prepare_cached("SELECT switch FROM module_switches_seen WHERE account_id = ?1")?
-        .query_map([account.id], |r| r.get(0))?
-        .collect::<Result<_, _>>()?;
-    Ok(ModuleSwitches { off, seen })
+    Ok(ModuleSwitches { off, seen: seen(c, account)? })
+}
+
+/// The switches someone has decided on for an account.
+fn seen(c: &Connection, account: &Account) -> Result<BTreeSet<String>, Error> {
+    let mut find = c.prepare_cached("SELECT switch FROM module_switches_seen WHERE account_id = ?1")?;
+    let all = find.query_map([account.id], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    Ok(all)
+}
+
+/// Notes that someone decided on these.
+fn see<'a>(c: &Connection, account: &Account, switches: impl IntoIterator<Item = &'a String>) -> Result<(), Error> {
+    let mut note = c.prepare_cached(
+        "INSERT INTO module_switches_seen (account_id, switch) VALUES (?1, ?2) ON CONFLICT DO NOTHING",
+    )?;
+    for name in switches {
+        note.execute(params![account.id, name])?;
+    }
+    Ok(())
 }
 
 /// An account this person looks after that can have limits.
@@ -815,25 +881,23 @@ mod tests {
     }
 
     #[test]
-    fn a_profile_is_told_of_no_module_it_is_kept_from_and_of_none_nobody_can_tell_about() {
-        let all = || {
+    fn a_profile_is_kept_from_modules_about_what_is_off_for_it() {
+        let kept = |l: &Limits| -> Vec<&str> {
             [("fetch", "downloads"), ("play", "games"), ("wittytuner", "tv"), ("wittytv", "tv"), ("shelf", "books")]
-                .map(|(id, about)| (id.to_owned(), vec![about.to_owned()]))
-                .to_vec()
+                .into_iter()
+                .filter(|(id, about)| l.keeps_from(id, &["tools".to_owned(), (*about).to_owned()]))
+                .map(|(id, _)| id)
+                .collect()
         };
-        let told = |l: Limits| l.modules_told(all()).expect("only some");
-        assert_eq!(Limits::default().modules_told(all()), None, "nothing is off: every module");
+        assert!(kept(&Limits::default()).is_empty() && !Limits::default().keeps_from_some());
         let off = |f: Feature| Limits { off: [f].into(), ..Limits::default() };
-        assert_eq!(told(off(Feature::Downloads)), ["play", "wittytuner", "wittytv", "shelf"]);
-        assert_eq!(told(off(Feature::Games)), ["fetch", "wittytuner", "wittytv", "shelf"]);
+        assert_eq!(kept(&off(Feature::Downloads)), ["fetch"]);
+        assert_eq!(kept(&off(Feature::Games)), ["play"]);
         let channels = |library, tuner| Limits { channels: Some(Channels { library, tuner }), ..Limits::default() };
-        assert_eq!(told(channels(true, false)), ["fetch", "play", "wittytv", "shelf"]);
-        assert_eq!(told(channels(false, true)), ["fetch", "play", "wittytuner", "shelf"]);
-        assert_eq!(
-            off(Feature::Comments).modules_told(vec![]),
-            Some(vec![]),
-            "a module that isn't named isn't told of"
-        );
+        assert_eq!(kept(&channels(true, false)), ["wittytuner"]);
+        assert_eq!(kept(&channels(false, true)), ["wittytv"]);
+        assert!(channels(false, true).keeps_from_some() && off(Feature::Comments).keeps_from_some());
+        assert!(!channels(true, true).keeps_from_some());
     }
 
     #[test]
@@ -946,6 +1010,80 @@ mod tests {
         let on = vec![("wittytv.live-tv".to_owned(), false)];
         assert!(core.set_module_switches(&ada, kim, on).await.is_err());
         assert!(core.account_for_server(kim).await.is_err(), "and nothing is said of them");
+    }
+
+    #[tokio::test]
+    async fn limits_that_cannot_be_read_can_be_started_anew_and_are_strict() {
+        let (_folder, core, ada, sam, kim) = family().await;
+        let (live, dvr) = ("wittytv.live-tv".to_owned(), "wittytv.recordings".to_owned());
+        let anew = async |who: &Viewer, id| core.start_limits_anew(who, id, vec![dvr.clone()]).await;
+        core.set_limits(&ada, kim, Limits::default()).await.expect("set");
+        core.set_module_switches(&ada, kim, vec![(live.clone(), false)]).await.expect("set");
+        assert!(matches!(anew(&ada, kim).await, Err(Error::Conflict(_))), "limits that can be read stay");
+        assert!(core.limits(&ada, kim).await.expect("read").is_none());
+
+        let spoil = core.inner.db.write(move |tx| {
+            tx.execute("UPDATE accounts SET limits = '{' WHERE id IN (?1, ?2)", [kim, sam]).map_err(Error::from)
+        });
+        spoil.await.expect("spoiled");
+        assert!(matches!(core.limits(&ada, kim).await, Err(Error::LimitsUnread(_))));
+        let (account, limits) = core.account_for_server(ada.account.id).await.expect("read");
+        let child = Viewer { account: Account { id: kim, role: Role::Kids, ..account }, limits, ..ada.clone() };
+        assert!(anew(&child, kim).await.is_err(), "nobody starts their own");
+
+        let now = anew(&ada, kim).await.expect("anew");
+        let off: BTreeSet<String> = [live, dvr.clone()].into();
+        assert_eq!(now, Limits { modules_off: off.clone(), ..Limits::of_role(Role::Kids) });
+        assert_eq!(
+            core.module_switches(&ada, kim).await.expect("read"),
+            ModuleSwitches { off: off.clone(), seen: off }
+        );
+        let adult = anew(&ada, sam).await.expect("anew");
+        assert_eq!(adult, Limits { modules_off: [dvr].into(), ..Limits::of_role(Role::Guest) }, "never without limits");
+        core.set_limits(&ada, kim, Limits::default()).await.expect("and they can be changed again");
+    }
+
+    #[tokio::test]
+    async fn a_childs_switches_are_off_until_someone_decides() {
+        let (_folder, core, ada, sam, kim) = family().await;
+        let (live, dvr, shop) = ("tv.live".to_owned(), "tv.dvr".to_owned(), "tv.shop".to_owned());
+        let know = async |names: &[&String]| {
+            let names = names.iter().map(|n| (*n).clone()).collect();
+            know_module_switches(&core.inner.db, names).await.expect("noted");
+        };
+        know(&[&live, &dvr]).await;
+        // The child was there before the module was, and one that is made after it is the same.
+        let lea = core.create_account(&ada, "Lea", Role::Kids, None, None).await.expect("added").id;
+        let guest = core.create_account(&ada, "Gus", Role::Guest, None, None).await.expect("added").id;
+        for child in [kim, lea] {
+            let now = core.module_switches(&ada, child).await.expect("read");
+            assert_eq!(now, ModuleSwitches { off: [live.clone(), dvr.clone()].into(), seen: BTreeSet::new() });
+            let (_, limits) = core.account_for_server(child).await.expect("read");
+            assert_eq!(limits.modules_off, now.off, "what is asked for them goes by it");
+            let find = core.inner.db.read(move |c| crate::limits_of(c, child));
+            assert_eq!(find.await.expect("read").expect("there").modules_off, now.off);
+        }
+        for grown in [sam, guest] {
+            assert!(core.limits(&ada, grown).await.expect("read").modules_off.is_empty());
+        }
+        // Decided on, it holds. The one nobody decided on stays off and new, whatever else is saved.
+        core.set_module_switches(&ada, kim, vec![(live.clone(), false)]).await.expect("set");
+        core.set_limits(&ada, kim, Limits::default()).await.expect("set");
+        let now = core.module_switches(&ada, kim).await.expect("read");
+        assert_eq!(now, ModuleSwitches { off: [dvr.clone()].into(), seen: [live.clone()].into() });
+        // One that comes later is off too.
+        know(&[&live, &shop]).await;
+        assert_eq!(core.limits(&ada, kim).await.expect("read").modules_off, [dvr.clone(), shop.clone()].into());
+
+        // What was decided on for a grown-up doesn't count once the profile is a child's.
+        core.set_module_switches(&ada, sam, vec![(live.clone(), false)]).await.expect("set");
+        let turn = core
+            .inner
+            .db
+            .write(move |tx| tx.execute("UPDATE accounts SET role = 'kids' WHERE id = ?1", [sam]).map_err(Error::from));
+        turn.await.expect("turned");
+        let now = core.module_switches(&ada, sam).await.expect("read");
+        assert_eq!(now, ModuleSwitches { off: [live, dvr, shop].into(), seen: BTreeSet::new() });
     }
 
     const FILM: Facts<'_> = Facts {

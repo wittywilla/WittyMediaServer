@@ -758,6 +758,7 @@ impl PlaybackApi for App {
             .start_one(caller.clone(), item_id.clone(), body, info.start_at_ms, FilePrefs::of(&info))
             .await?
             .into_value();
+        self.playbacks.judged(&self.core, &viewer, &playback.id).await?;
         self.show_stream(&caller, item, &playback).await;
         let settings = self.core.settings().await.map_err(problem)?;
         playback.max_speed_percent = i32::try_from(settings.playback.max_speed_percent).ok();
@@ -851,6 +852,9 @@ impl PlaybackApi for App {
 
     async fn stop_playback(&self, caller: Caller, playback_id: String, query: StopPlaybackQuery) -> Outcome<()> {
         let viewer = caller.viewer()?;
+        if self.stop_module_play(&caller, &playback_id)? {
+            return Ok(().into());
+        }
         let entry = self.playback(&playback_id).await?;
         if entry.account != viewer.account.id && !viewer.is_admin() {
             return Err(Problem::not_found());
@@ -1139,6 +1143,7 @@ impl App {
         let media = rules.disc_media(media, height);
         let (login, account) = (viewer.session, viewer.account.id);
         self.launch_disc(account, login, playing, &media, listed, from_seg, &shown, "a disc", &id, quality).await?;
+        self.playbacks.judged(&self.core, viewer, &id).await?;
         let url = address(&id, "master.m3u8");
         Ok(StartedDisc { id, url })
     }

@@ -394,6 +394,12 @@ fn summarize(c: &Connection, viewer: &Viewer, found: &mut Collection) -> Result<
     Ok(())
 }
 
+/// Whether a collection of somebody else's holds nothing this person's limits let them see. It isn't there for them
+/// then: its name and its description may tell of what is kept from them.
+fn tells_nothing(viewer: &Viewer, found: &Collection) -> bool {
+    found.owner_id != viewer.account.id && found.count == 0 && viewer.limits != wms_core::Limits::default()
+}
+
 /// The viewer's and the shared collections with a title within `within` that they may see. `manual` picks what a list
 /// made by hand holds, with the list's number as each of its `numbers` arguments.
 fn holding(
@@ -555,7 +561,9 @@ impl Library {
                         continue;
                     }
                     summarize(c, &viewer, &mut one)?;
-                    out.push(one);
+                    if !tells_nothing(&viewer, &one) {
+                        out.push(one);
+                    }
                 }
                 Ok(out)
             })
@@ -604,7 +612,7 @@ impl Library {
             .read(move |c| {
                 let mut found = visible(c, &viewer, id)?;
                 summarize(c, &viewer, &mut found)?;
-                Ok(found)
+                if tells_nothing(&viewer, &found) { Err(Error::NotFound) } else { Ok(found) }
             })
             .await
     }

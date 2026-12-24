@@ -89,7 +89,7 @@ export function CanvasStudio({ itemId }: { itemId: string }) {
     setItem(null); setSong(''); setSongs([]); setFailed(null)
     void (async () => {
       const got = await getItem(http, itemId)
-      const inside = got.kind === 'album' ? (await listItems(http, { parent: itemId, kind: 'track', limit: 500 })).items.slice().sort((a, b) => (a.index ?? 0) - (b.index ?? 0)) : []
+      const inside = got.kind === 'album' ? (await listItems(http, { parent: itemId, kind: 'track', limit: 200 })).items.slice().sort((a, b) => (a.index ?? 0) - (b.index ?? 0)) : []
       if (!on) return
       setItem(got); setSongs(inside); setSong(inside[0]?.id ?? '')
     })().catch((e) => { if (on) setFailed(e) })

@@ -18,8 +18,10 @@ use witty_manifest::{Contribution, Manifest};
 use witty_screens as ws;
 
 use crate::{
-    Modules, ROUTE_TIME, Running, asked,
+    Came, Modules, ROUTE_TIME, Running, asked,
     failure::{Failure, explain},
+    guard,
+    guard::{PartsOff, Want},
 };
 
 /// The most items one call asks a module's data source for, as the Module API says.
@@ -48,6 +50,15 @@ pub enum Unanswered {
     /// It has more to do than it can take on now.
     #[error("{0} is busy. Try again in a moment.")]
     Busy(String),
+    /// That part of it is turned off.
+    #[error("This part of {0} is turned off.")]
+    TurnedOff(String),
+    /// It isn't set up yet.
+    #[error("{0} isn't set up yet. An administrator can do that on its page.")]
+    NotSetUp(String),
+    /// Something it needs isn't there.
+    #[error("{0} needs something that isn't there: {1}")]
+    Lacks(String, String),
     /// What the module says about it: something for the person to do, such as signing in to a service.
     #[error("{0}")]
     Said(String),
@@ -57,9 +68,9 @@ pub enum Unanswered {
 }
 
 impl Unanswered {
-    /// What a problem means to someone looking at a page of the module called `name`. The host's own problems have codes
-    /// that start with WM; any other refusal is the module's, in its own words.
-    fn of(name: &str, p: &Problem) -> Self {
+    /// What a problem means to someone looking at a page of the module called `name`. The host's own problems have
+    /// codes that start with WM; any other refusal is the module's, in its own words.
+    pub(crate) fn of(name: &str, p: &Problem) -> Self {
         let words = if p.detail.is_empty() { &p.title } else { &p.detail };
         // Its own words say more than any of the host's.
         if !p.code.starts_with("WM") && (400..500).contains(&p.status) && !words.is_empty() {
@@ -71,6 +82,9 @@ impl Unanswered {
             Failure::GaveUp => Self::GaveUp(name.into()),
             Failure::Late => Self::Slow(name.into()),
             Failure::Busy => Self::Busy(name.into()),
+            Failure::TurnedOff => Self::TurnedOff(name.into()),
+            Failure::NotSetUp => Self::NotSetUp(name.into()),
+            Failure::Lacks => Self::Lacks(name.into(), words.clone()),
             Failure::NotAllowed | Failure::Refused | Failure::Failed => Self::Failed(name.into()),
         }
     }
@@ -132,8 +146,8 @@ pub struct Found {
 pub struct Asker {
     /// The person.
     pub person: Person,
-    /// Their app session.
-    pub session: i64,
+    /// How their request came, their app session above all.
+    pub came: Came,
     /// Their app's language, a BCP 47 tag; "" when it didn't say.
     pub locale: String,
 }
@@ -208,18 +222,17 @@ fn needs_password<'a>(id: &str, command: &str, files: impl IntoIterator<Item = O
     })
 }
 
-/// A module's screens files, with each command that names one of its operations given that operation's address, and the
-/// commands by the operation they call.
-pub(crate) fn screens(id: &str, m: &Running) -> (Vec<ws::ModuleUi>, BTreeMap<String, String>) {
-    let files = documents(m);
+/// A module's screens files as someone with this off gets them, with each command that names one of
+/// its operations given that operation's address, and the commands by the operation they call.
+pub(crate) fn screens(id: &str, m: &Running, off: &PartsOff) -> (Vec<ws::ModuleUi>, BTreeMap<String, String>) {
     let operation = |name: &str| {
         let op = m.routes.as_ref().map(Routes::all)?.iter().find(|o| o.id == name)?;
         Some((op.method.clone(), op.path.clone()))
     };
     let mut commands = BTreeMap::new();
-    let mut read = |file: &String| -> Result<ws::ModuleUi, String> {
-        let text = std::fs::read_to_string(m.dir.join(file)).map_err(|e| e.to_string())?;
-        let mut ui: ws::ModuleUi = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let mut read = |file: &str, screens: &Value| -> Result<ws::ModuleUi, String> {
+        let mut ui: ws::ModuleUi =
+            serde_json::from_value(m.guards.screens_for(screens, off)).map_err(|e| e.to_string())?;
         if ui.module != id {
             return Err(format!("it is for the module {:?}", ui.module));
         }
@@ -234,10 +247,10 @@ pub(crate) fn screens(id: &str, m: &Running) -> (Vec<ws::ModuleUi>, BTreeMap<Str
         }
         Ok(ui)
     };
-    let uis = files
+    let uis = guard::screens(&m.dir, &m.manifest)
         .iter()
-        .filter_map(|file| {
-            read(file)
+        .filter_map(|(file, screens)| {
+            read(file, screens)
                 .inspect_err(|error| tracing::warn!(module = id, file, error, "a module's screens can't be used"))
                 .ok()
         })
@@ -268,22 +281,23 @@ impl Modules {
         self.0.generation.load(Ordering::Acquire)
     }
 
-    /// What every module that is on brings to the pages. It reads their packages, so it belongs on a blocking thread.
-    pub fn brought(&self) -> Vec<Brought> {
+    /// What every module that is on brings to the pages, for someone with this off. It reads their packages, so it belongs on a blocking thread.
+    pub fn brought(&self, off: &PartsOff) -> Vec<Brought> {
         let on: Vec<(String, Arc<Running>)> = {
             let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
             running.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
         };
         on.into_iter()
             .map(|(id, m)| {
-                let (screens, commands) = screens(&id, &m);
+                let (screens, commands) = screens(&id, &m, off);
+                let manifest = m.guards.manifest_for(&m.manifest, off);
                 Brought {
                     screens,
-                    views: m.manifest.views.iter().map(|(name, v)| (name.clone(), v.title.clone())).collect(),
-                    library_kinds: library_kinds(&m.manifest),
-                    categories: m.manifest.categories.clone(),
-                    actions: item_offers(&id, &m.manifest, &commands),
-                    library_actions: offers(&id, &m.manifest, &commands, "library"),
+                    views: manifest.views.iter().map(|(name, v)| (name.clone(), v.title.clone())).collect(),
+                    actions: item_offers(&id, &manifest, &commands),
+                    library_actions: offers(&id, &manifest, &commands, "library"),
+                    library_kinds: library_kinds(&manifest),
+                    categories: crate::guard::about(&m.manifest),
                     module: id,
                 }
             })
@@ -307,6 +321,10 @@ impl Modules {
         (offset, limit): (usize, usize),
     ) -> Result<Found, Unanswered> {
         let m = self.on(id).map_err(|_| Unanswered::Off)?;
+        // A source that is off for this person answers as one with nothing in it, wherever its section is.
+        if !m.guards.allow(&guard::parts_off(&who.person), Want::Source(source)) {
+            return Ok(Found::default());
+        }
         let name = m.manifest.name.clone();
         match tokio::time::timeout(SOURCE_TIME, self.read_source(id, &m, source, who, params, (offset, limit))).await {
             Ok(found) => found.map_err(|p| {
@@ -332,7 +350,8 @@ impl Modules {
         let main = m.manifest.main().unwrap_or("main").to_owned();
         let p = m.processes.get(&main).ok_or_else(|| off(id))?;
         let l = p.acquire().await?;
-        let mut asked = asked(&self.0, id, m, Some(who.person.clone()), Some(who.session), &main, SOURCE_TIME);
+        let mut asked = asked(&self.0, id, m, Some(who.person.clone()), who.came.clone(), &main, SOURCE_TIME);
+        self.0.made_for(&asked, &m.guards, Want::Source(source));
         if !who.locale.is_empty() {
             asked.context.locale = Some(who.locale.clone());
         }
@@ -362,7 +381,9 @@ impl Modules {
             for item in answer.items {
                 if (offset..end).contains(&seen) {
                     let mut item = Value::Object(item.into_iter().collect());
-                    self.sign_pictures(id, who.session, &mut item);
+                    if let Some(session) = who.came.session {
+                        self.sign_pictures(id, session, &mut item);
+                    }
                     found.items.push(item);
                 }
                 seen += 1;
@@ -387,6 +408,11 @@ impl Modules {
             }
         }
     }
+    /// Whether a command of a module's, without its `<module>:`, runs only with the person's password. The server
+    /// checks it, and says so in [`Came::confirmed`]: without that, the command isn't run.
+    pub fn command_asks_password(&self, id: &str, command: &str) -> Result<bool, Problem> {
+        Ok(asks_password(id, &*self.on(id)?, command))
+    }
 
     /// Runs a command of a module's, without its `<module>:`, for the person who pressed the button.
     pub async fn command(
@@ -397,15 +423,18 @@ impl Modules {
         body: &CommandRequest,
     ) -> Result<ws::Answer, Problem> {
         let m = self.on(id)?;
-        // The password that comes with a command isn't checked yet, so none that asks for one runs.
-        routes::confirmed(asks_password(id, &m, command), None)?;
-        // It goes no further than the server either way.
+        self.may_use(id, &who.person, Want::Command(command))?;
+        let needs = asks_password(id, &m, command);
+        let confirmed = routes::confirmed(needs, who.came.confirmed.then_some(true))?;
+        // The password goes no further than the server.
         let mut body = body.clone();
         body.params.remove(CONFIRM);
         let main = m.manifest.main().unwrap_or("main").to_owned();
         let p = m.processes.get(&main).ok_or_else(|| off(id))?;
         let l = p.acquire().await?;
-        let mut asked = asked(&self.0, id, &m, Some(who.person.clone()), Some(who.session), &main, ROUTE_TIME);
+        let came = Came { confirmed, ..who.came.clone() };
+        let mut asked = asked(&self.0, id, &m, Some(who.person.clone()), came, &main, ROUTE_TIME);
+        self.0.made_for(&asked, &m.guards, Want::Command(command));
         if !who.locale.is_empty() {
             asked.context.locale = Some(who.locale.clone());
         }
@@ -418,16 +447,16 @@ impl Modules {
             .map_err(|e| wrong(&format!("the command {command:?}"), &e))
     }
 
-    /// The modules that are on: each one's id, name and categories.
+    /// The modules that are on: each one's id, name and what it is about ([`Modules::categories`]).
     pub fn named(&self) -> Vec<(String, String, Vec<String>)> {
         let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
-        running.iter().map(|(id, m)| (id.clone(), m.manifest.name.clone(), m.manifest.categories.clone())).collect()
+        running.iter().map(|(id, m)| (id.clone(), m.manifest.name.clone(), crate::guard::about(&m.manifest))).collect()
     }
 
-    /// The categories of a module that is on.
+    /// What a module that is on is about: its categories, and `games` when it scans games.
     pub fn categories(&self, id: &str) -> Option<Vec<String>> {
         let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
-        running.get(id).map(|m| m.manifest.categories.clone())
+        running.get(id).map(|m| crate::guard::about(&m.manifest))
     }
 }
 
@@ -436,6 +465,21 @@ impl Modules {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_command_asks_for_the_password_when_its_file_says_so_or_cannot_be_read() {
+        let file = json!({"commands": [{"op": "echo:wipe", "reauth": true}, {"op": "echo:add"},
+            {"op": "echo:odd", "reauth": "yes"}, {"op": "echo:no", "reauth": false}]})
+        .to_string();
+        let asks = |name: &str, files: &[Option<&[u8]>]| needs_password("echo", name, files.iter().copied());
+        let good = [Some(file.as_bytes())];
+        assert!(asks("wipe", &good) && asks("odd", &good));
+        assert!(!asks("add", &good) && !asks("no", &good) && !asks("wipe", &[]));
+        for bad in [None, Some(&b"{nope"[..]), Some(&b"[]"[..]), Some(&br#"{"commands": 1}"#[..])] {
+            assert!(asks("add", &[good[0], bad]), "{bad:?}");
+        }
+        assert!(!asks("add", &[good[0], Some(b"{}")]), "one with no commands asks for nothing");
+    }
 
     #[test]
     fn a_failure_is_said_in_words_for_the_person() {

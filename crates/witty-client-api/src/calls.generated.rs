@@ -211,6 +211,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::PUT, path(&["accounts", account_id, "limits"])?, Some(body)).await
     }
 
+    /// Give an account whose saved limits can't be read a new, strict set, to change from there.
+    pub async fn start_limits_anew(&self, account_id: &str) -> Result<Limits, Error> {
+        self.send(Method::POST, path(&["accounts", account_id, "limits", "anew"])?, None::<&()>).await
+    }
+
+    /// The parental switches the installed modules bring, as a new Kids profile starts with them, all of them off.
+    pub async fn list_new_module_switches(&self) -> Result<ModuleSwitches, Error> {
+        self.send(Method::GET, path(&["module-switches"])?, None::<&()>).await
+    }
+
     /// The parental switches the installed modules bring, as they are for an account you look after.
     pub async fn get_module_switches(&self, account_id: &str) -> Result<ModuleSwitches, Error> {
         self.send(Method::GET, path(&["accounts", account_id, "module-switches"])?, None::<&()>).await
@@ -2216,6 +2226,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["match", "queue"])?, query)?, None::<&()>).await
     }
 
+    /// Which parts of the box this system has, and which modules may run without.
+    pub async fn get_module_box(&self) -> Result<ModuleBox, Error> {
+        self.send(Method::GET, path(&["store", "box"])?, None::<&()>).await
+    }
+
+    /// Let modules run without the parts named, and no others. An empty list takes it back. Letting go of more takes a session whose password was given lately (403 confirm_needed). Modules that are on start again, or stop.
+    pub async fn set_module_box_waiver(&self, body: &ModuleBoxWaiver) -> Result<ModuleBox, Error> {
+        self.send(Method::PUT, path(&["store", "box"])?, Some(body)).await
+    }
+
     /// Everything a module keeps, as the ZIP the module makes of it.
     ///
     /// This only makes the address, for the app to open with its own reader.
@@ -2231,6 +2251,44 @@ impl<T: Transport> Client<T> {
     /// The buttons modules add to titles and libraries, and the controls they add to the player, for this person.
     pub async fn list_module_actions(&self) -> Result<ModuleActionList, Error> {
         self.send(Method::GET, path(&["modules", "actions"])?, None::<&()>).await
+    }
+
+    /// Play something of a module's in the app's own player.
+    pub async fn open_module_play(&self, body: &ModulePlay) -> Result<bytes::Bytes, Error> {
+        self.exchange(Method::POST, path(&["module-plays"])?, Some(body)).await
+    }
+
+    /// Fresh addresses for what a module plays. Ask 60 seconds before ttl runs out.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn renew_module_play_path(&self, playback_id: &str) -> Result<String, Error> {
+        path(&["playbacks", playback_id, "renew"])
+    }
+
+    /// What is on now, such as a station's song. Ask every 15 seconds while it plays, when the stream says nowPlaying.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_module_play_now_path(&self, playback_id: &str) -> Result<String, Error> {
+        path(&["playbacks", playback_id, "now"])
+    }
+
+    /// Go on with what comes next.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn next_module_play_path(&self, playback_id: &str) -> Result<String, Error> {
+        path(&["playbacks", playback_id, "next"])
+    }
+
+    /// Go back to what came before, as nextModulePlay goes on.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn previous_module_play_path(&self, playback_id: &str) -> Result<String, Error> {
+        path(&["playbacks", playback_id, "previous"])
+    }
+
+    /// How far the player is. Send it every 10 seconds, when it is paused or goes on, and when stopping.
+    pub async fn save_module_play_progress(&self, playback_id: &str, body: &ModulePlayProgress) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["playbacks", playback_id, "progress"])?, Some(body)).await
     }
 
     /// Run a module's setup step. 404 for a step no installed module declares; 409 while the module is off.

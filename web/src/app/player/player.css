@@ -38,14 +38,23 @@
   padding: 4em calc(2em + env(safe-area-inset-right)) calc(2em + env(safe-area-inset-bottom)) calc(2em + env(safe-area-inset-left));
   background: linear-gradient(transparent, var(--scrim));
 }
-.ap-times { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
 .ap-seek { --done: 0%; --line: color-mix(in srgb, var(--on-image) 35%, transparent); appearance: none; inline-size: 100%; block-size: 2.4em; margin: 0; background: transparent; cursor: pointer; }
 .ap-seek::-webkit-slider-runnable-track { block-size: 6px; border-radius: var(--r-full); background: linear-gradient(to right, var(--accent) var(--done), var(--line) var(--done)); }
 .ap-seek::-moz-range-track { block-size: 6px; border-radius: var(--r-full); background: var(--line); }
 .ap-seek::-moz-range-progress { block-size: 6px; border-radius: var(--r-full); background: var(--accent); }
 .ap-seek::-webkit-slider-thumb { appearance: none; inline-size: 1.1em; block-size: 1.1em; margin-block-start: calc(3px - 0.55em); border-radius: var(--r-full); background: var(--on-image); border: 0; }
 .ap-seek::-moz-range-thumb { inline-size: 1.1em; block-size: 1.1em; border-radius: var(--r-full); background: var(--on-image); border: 0; }
-.ap-row { display: flex; gap: 0.8em; }
+.ap-row { display: flex; align-items: center; gap: 0.8em; }
+/* Three parts, as the old bar: the time, mute and volume at the start, play in the middle, full screen at the end. */
+.ap-side { flex: 1 1 0; min-inline-size: 0; display: flex; align-items: center; gap: 0.6em; }
+.ap-end { justify-content: flex-end; }
+.ap-mid { display: flex; align-items: center; gap: 0.8em; }
+.ap-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ap-pill.ap-icon { padding: 0; }
+.ap-volume { flex: 0 1 7em; min-inline-size: 3em; inline-size: 7em; }
+/* A narrow screen has the device's own buttons for the sound. */
+@media (max-width: 600px) { .ap-volume, .ap-mute { display: none; } }
+.ap-pill.ap-icon { flex: none; }
 .ap-fill { object-fit: cover; }
 .ap-marks { position: relative; block-size: 0.4em; margin-block-end: calc(-1 * var(--sp-2)); }
 .ap-marks span { position: absolute; inset-block: 0; inline-size: 2px; background: var(--on-image); }
@@ -70,7 +79,7 @@
 
 .ap-docked {
   z-index: var(--z-dock);
-  inset-block-end: calc(var(--sp-4) + env(safe-area-inset-bottom)); inset-inline-end: calc(var(--sp-4) + env(safe-area-inset-right));
+  inset-block-end: calc(var(--sp-4) + var(--tabbar-space, 0px) + env(safe-area-inset-bottom)); inset-inline-end: calc(var(--sp-4) + env(safe-area-inset-right));
   inline-size: min(22rem, calc(100vw - 2 * var(--sp-4))); overflow: hidden; border-radius: var(--r-lg); background: var(--bg-2); box-shadow: var(--shadow);
 }
 .ap-docked .ap-video { position: relative; display: block; block-size: auto; aspect-ratio: 16 / 9; }
@@ -82,12 +91,6 @@
 @media (prefers-reduced-motion: no-preference) { .ap-pill, .ap-choice, .ap-tab { transition: background var(--dur-3, 150ms) var(--ease-standard, ease); } }
 @media (forced-colors: active) { .ap-pill, .ap-tab.on { border: 1px solid ButtonText; } }
 
-/* A double tap's skip, over the side it was on, for a moment. */
-.ap-skip { position: absolute; inset-block-start: 50%; translate: 0 -50%; padding: var(--sp-2) var(--sp-4); border-radius: var(--r-full); background: var(--scrim); color: var(--on-image); font-weight: 600; pointer-events: none; animation: ap-skip 0.7s ease-out forwards; }
-.ap-skip-left { inset-inline-start: 12%; }
-.ap-skip-right { inset-inline-end: 12%; }
-@keyframes ap-skip { from { opacity: 1; } to { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .ap-skip { animation: none; } }
 
 /* The words, beside the picture and between the controls: it goes on playing behind them. */
 .ap-lyrics {
@@ -113,3 +116,13 @@
 /* 3D video: drawn over the picture from the element behind it. */
 .ap .dp-stereo { position: absolute; pointer-events: none; }
 .ap .dp-stereo-defs { position: absolute; inline-size: 0; block-size: 0; overflow: hidden; }
+
+/* WittyRemote as a sheet along the bottom (player/disc/Remote.tsx puts remote-up and --remote-space, the sheet's
+   height, on the player, for the sheet only): the picture and the bar end where the sheet begins, so neither is under it. */
+.ap-full.remote-up :is(.ap-video, .pb, .ap-controls) { inset-block-end: var(--remote-space, 0); block-size: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .ap-full :is(.ap-video, .ap-controls) { transition: inset-block-end var(--dur-2); }
+  .ap-full .pb { transition: opacity var(--dur-2), inset-block-end var(--dur-2); } /* with the bar's own fade (bar/bar.css) */
+}
+/* For the length of a double tap, controls that have just come up let the finger through to the picture. */
+.ap[data-guard] :is(button, [role="slider"], input) { pointer-events: none; }

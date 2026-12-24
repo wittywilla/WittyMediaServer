@@ -46,6 +46,8 @@ const REFUSED: usize = 500;
 enum Who {
     Address(IpAddr),
     Name(String),
+    /// Whoever is signed in to this account, from any address.
+    Account(i64),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -65,7 +67,8 @@ const ROOM: usize = 10_000;
 impl Who {
     fn wait(&self, count: u32) -> Duration {
         let (free, longest) = match self {
-            Who::Address(_) => (5, 15 * 60),
+            // Only someone signed in to an account makes its own wait grow, so it may be long.
+            Who::Address(_) | Who::Account(_) => (5, 15 * 60),
             Who::Name(_) => (10, 30),
         };
         match count.checked_sub(free) {
@@ -79,9 +82,23 @@ impl Guessing {
     /// Counts a try before it's checked, so that many at once can't all get in before the first is counted. Refuses
     /// it if it came too soon.
     pub(crate) fn begin(&self, address: IpAddr, name: Option<&str>) -> Result<(), Error> {
+        self.count(callers(address, name))
+    }
+
+    /// Counts a try of whoever is signed in to `account` before it's checked, whatever address it comes from. Refuses
+    /// it if it came too soon.
+    pub(crate) fn begin_account(&self, account: i64) -> Result<(), Error> {
+        self.count(vec![Who::Account(account)])
+    }
+
+    /// Whoever is signed in to `account` got it right: their tries are forgotten.
+    pub(crate) fn right_account(&self, account: i64) {
+        self.tries.lock().unwrap_or_else(PoisonError::into_inner).remove(&Who::Account(account));
+    }
+
+    fn count(&self, who: Vec<Who>) -> Result<(), Error> {
         let now = Instant::now();
         let mut tries = self.tries.lock().unwrap_or_else(PoisonError::into_inner);
-        let who = callers(address, name);
         for who in &who {
             if let Some(t) = tries.get(who) {
                 let left = who.wait(t.count).saturating_sub(now.duration_since(t.last));
@@ -131,6 +148,7 @@ impl Guessing {
                 let (address, name) = match who {
                     Who::Address(a) => (Some(*a), None),
                     Who::Name(n) => (None, Some(n.clone())),
+                    Who::Account(_) => (None, None),
                 };
                 Lockout { address, name, tries: t.count, wait, since: t.since.unwrap_or(t.last).elapsed() }
             };
@@ -277,6 +295,21 @@ mod tests {
         }
         assert!(guessing.begin("2001:db8::99".parse().expect("address"), None).is_err());
         guessing.begin("2001:db8:0:1::1".parse().expect("address"), None).expect("another home");
+    }
+
+    #[test]
+    fn an_account_waits_alone_until_it_is_right() {
+        let guessing = Guessing::default();
+        for _ in 0..5 {
+            guessing.begin_account(1).expect("a free try");
+        }
+        assert!(matches!(guessing.begin_account(1), Err(Error::TooManyTries { .. })));
+        guessing.begin_account(2).expect("another account");
+        guessing.begin("192.0.2.1".parse().expect("address"), Some("1")).expect("not an address's or a name's");
+        guessing.right_account(2);
+        assert!(guessing.begin_account(1).is_err(), "another account's right one changes nothing");
+        guessing.right_account(1);
+        guessing.begin_account(1).expect("forgotten");
     }
 
     #[test]

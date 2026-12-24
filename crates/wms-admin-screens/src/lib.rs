@@ -50,6 +50,7 @@ pub use logs::{module_level, module_topic};
 pub use looking_after::found_at;
 pub use looks::requirement;
 pub use people::People;
+pub use profiles::SWITCH;
 pub use values::settings_form;
 
 use parts::{document, form, heading, item, list, notice, password, sign_in_code, text, with_control};
@@ -120,7 +121,7 @@ impl Pages for PeoplePages {
 pub(crate) fn fault_page(id: &str, title: &str, icon: &str, fault: &Fault, missing: &str) -> Page {
     match fault {
         Fault::Unavailable(_) => parts::unavailable(id, title, icon, missing),
-        Fault::Failed(words) => document(
+        Fault::LimitsUnread(words) | Fault::Failed(words) => document(
             id,
             title,
             icon,

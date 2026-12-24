@@ -11,6 +11,7 @@
 
 /* The greeting is the page's header line (as "P100" is), not a third heading above the first band. */
 .app[data-experience="retro"] :is(.sdui-greet, .sdui.kind-home > h1.sdui-text.role-pageTitle) { margin: 0 0 var(--sp-3); font-size: var(--text-md); font-weight: 500; letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--fg-2); }
+.app[data-experience="retro"] .sdui.kind-home > h1.sdui-text.role-pageTitle + * { margin-block-start: calc(var(--head-gap) - var(--sdui-sec)); } /* the greeting sits a heading gap above the first band, not a section gap */
 
 /* A page's title: capitals in the accent, as every band is. */
 .app[data-experience="retro"] :is(.sdui-page-title, .br-tools h1, .set-head h1) { text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--accent-text); }
@@ -76,7 +77,7 @@ html.tv-mode .app[data-experience="retro"] :is(.br-page, .sdui) :is(.row, .sdui-
 html.tv-mode .app[data-experience="retro"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > :is(.title, .sub) { padding-inline: calc(var(--tvu) * 16); }
 
 /* ---- the player: square keys in capitals with the page's white frame, a square line (round pills were Lumen's) ---- */
-.app[data-experience="retro"] :is(.ap-pill, .ap-tab, .ap-skip, .ap-choice) { border-radius: 0; }
+.app[data-experience="retro"] :is(.ap-pill, .ap-tab, .ap-choice) { border-radius: 0; }
 .app[data-experience="retro"] :is(.ap-pill, .ap-tab) { text-transform: uppercase; letter-spacing: var(--tracking-label); }
 .app[data-experience="retro"] .ap-pill:not(.ap-accent) { background: var(--bg-2); box-shadow: inset 0 0 0 2px var(--fg); }
 .app[data-experience="retro"] .ap-pill:not(.ap-accent):hover { background: var(--accent); color: var(--accent-fg); }

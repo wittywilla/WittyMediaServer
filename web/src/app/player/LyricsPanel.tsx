@@ -22,7 +22,8 @@ const AGAIN_TIMES = 20
 // Scrolled by hand, the list is left where it was put for a while.
 const HELD_MS = 4000
 
-export function LyricsPanel({ http, itemId, video, isVideo, close, takeFocus = true }: { http: Http; itemId: string; video: RefObject<HTMLMediaElement | null>; isVideo: boolean; close: () => void; takeFocus?: boolean }) {
+/** `place` and `seek` are the title's own clock in seconds, for a player whose element starts partway; without them the element's clock is the title's. */
+export function LyricsPanel({ http, itemId, video, place, seek, isVideo, close, takeFocus = true }: { http: Http; itemId: string; video: RefObject<HTMLMediaElement | null>; place?: () => number; seek?: (place: number) => void; isVideo: boolean; close: () => void; takeFocus?: boolean }) {
   const [lyrics, setLyrics] = useState<Lyrics | null>(null)
   const [failed, setFailed] = useState<unknown>(null)
   const [offset, setOffset] = useState(0)
@@ -49,10 +50,13 @@ export function LyricsPanel({ http, itemId, video, isVideo, close, takeFocus = t
     return () => { on = false; window.clearTimeout(timer) }
   }, [http, itemId])
 
+  // The latest of the title's clock, for the timer that outlives a render.
+  const now = useRef({ place, seek })
+  now.current = { place, seek }
   const lines = lyrics?.synced ? lyrics.lines : undefined
   useEffect(() => {
     if (!lines?.length) return
-    const look = () => { if (!document.hidden && video.current) setIndex(lineAt(lines, video.current.currentTime * 1000 - offset)) }
+    const look = () => { if (!document.hidden && video.current) setIndex(lineAt(lines, (now.current.place ? now.current.place() : video.current.currentTime) * 1000 - offset)) }
     look()
     const timer = window.setInterval(look, LOOK_MS)
     return () => window.clearInterval(timer)
@@ -101,7 +105,7 @@ export function LyricsPanel({ http, itemId, video, isVideo, close, takeFocus = t
             {lines.map((line, i) => (
               <li key={i} className={i === index ? 'now' : i < index ? 'past' : undefined}>
                 <button type="button" aria-current={i === index ? 'true' : undefined} aria-label={t('{time}: {words}', { time: clock(placeOf(line, offset)), words: line.text || t('a break') })}
-                  onClick={() => { const v = video.current; if (v) { v.currentTime = placeOf(line, offset); held.current = 0 } }}>
+                  onClick={() => { const v = video.current; if (v) { if (seek) seek(placeOf(line, offset)); else v.currentTime = placeOf(line, offset); held.current = 0 } }}>
                   <bdi>{line.text || '♪'}</bdi>
                 </button>
               </li>

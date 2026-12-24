@@ -5,7 +5,7 @@
 //! (`x-witty-auth: host`). The caller has checked that the person may open the book. Only the module that reads the
 //! format is asked, and its answer is bounded in size and in time.
 
-use crate::{Modules, ROUTE_TIME};
+use crate::{Modules, ROUTE_TIME, Want};
 use axum::{
     body::{Body, to_bytes},
     http::{Request, Response, header},
@@ -49,13 +49,20 @@ fn reads(m: &Manifest, format: &str) -> bool {
 impl Modules {
     /// The running module whose `extends.readers` lists `format`: `prefer` when it is one (the module that identified
     /// the book), else one that takes books apart, else the first by id. When only a module that is off lists it, the
-    /// problem says which to turn on.
-    pub async fn book_reader(&self, format: &str, prefer: Option<&str>) -> Result<BookReader, Problem> {
+    /// problem says which to turn on. One whose readers are turned off for this person is passed over, and none of it is
+    /// said.
+    pub async fn book_reader(
+        &self,
+        format: &str,
+        prefer: Option<&str>,
+        person: &Person,
+    ) -> Result<BookReader, Problem> {
         let first = {
             let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
             running
                 .iter()
-                .filter(|(_, m)| reads(&m.manifest, format))
+                .filter(|(_, m)| !crate::guard::kept_out(&m.manifest, person))
+                .filter(|(_, m)| reads(&m.guards.manifest_for(&m.manifest, &crate::guard::parts_off(person)), format))
                 .map(|(id, m)| BookReader {
                     module: id.clone(),
                     version: m.manifest.version.to_string(),
@@ -71,7 +78,7 @@ impl Modules {
             return Ok(r);
         }
         let failed = |e: crate::Error| Problem::new(500, "WM5000", "The server failed", e.to_string());
-        for m in self.list().await.map_err(failed)? {
+        for m in self.list().await.map_err(failed)?.into_iter().filter(|m| self.module_on(&m.id).is_err()) {
             if self.manifest(&m.id, &m.version).is_ok_and(|manifest| reads(&manifest, format)) {
                 let why = format!("{} reads .{format} books, and is turned off or could not start", m.name);
                 return Err(Problem::new(404, "WM5004", "The module is off", why));
@@ -122,6 +129,7 @@ impl Modules {
                 let why = format!("{id} has no {operation} route for the server");
                 Problem::new(502, "WM3007", "The module can't answer this", why)
             })?;
+        self.may_use(id, &person, Want::Operation(&op.id))?;
         let mut uri = op.path.clone();
         for (name, value) in fill {
             uri = uri.replace(&format!("{{{name}}}"), &escaped(value));

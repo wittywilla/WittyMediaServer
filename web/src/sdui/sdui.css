@@ -141,19 +141,32 @@ button.lib-tile, button.sdui-row, button.sdui-banner { font: inherit; cursor: po
 .sdui-overview .overview { margin-bottom: var(--sp-2); }
 .sdui-overview { margin-bottom: var(--sp-5); }
 .sdui-extras { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
+/* A film, a show, an episode (detailActions.ts): Play, at most three actions beside it and one round "…" with all the
+   rest. Two parts: Play, and the others as ONE group. They share a line; where the group has no room for its names
+   (large text on a phone) the whole group goes under Play and shares that line in equal parts: none can stand alone. */
+.sdui-detail .sdui-detail-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.sdui-detail-bar > .btn.primary { flex: 0 0 auto; }
+.sdui-detail-beside { flex: 0 1 auto; display: flex; align-items: center; gap: var(--sp-2); min-inline-size: min(100%, calc(var(--beside, 0) * 4.25rem + 2.75rem)); }
+.sdui-detail-beside > .sdui-action { flex: 0 1 auto; }
+.sdui-detail-beside > .sdui-action-more { flex: 0 0 auto; inline-size: 2.75rem; min-inline-size: 44px; block-size: 2.75rem; min-block-size: 44px; padding: 0; justify-content: center; border: 1px solid var(--border-strong); border-radius: var(--r-full); }
+.sdui-detail-beside > .sdui-action-more .sdui-action-icon { inline-size: auto; block-size: auto; }
 @media (max-width: 760px) {
   .sdui-detail .detail { grid-template-columns: minmax(0, 1fr); }
   .sdui-detail .detail > :first-child:not(:last-child) { width: clamp(120px, 34vw, 170px); }
-  /* A phone: Play across the width, then every other action in one even grid under it (the page's own and the app's:
-     Play on…, Watch party), names on two lines where they need them. They were two rows of different widths. */
-  .sdui-detail .sdui-detail-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(3.5rem, 1fr)); gap: var(--sp-2) var(--sp-1); align-items: start; }
+  /* A phone, a title that keeps the page's own order (an album, a book): Play across the width, then every other
+     action in one even grid under it, names on two lines where they need them. */
+  .sdui-detail .sdui-detail-actions:not(.sdui-detail-bar) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-1); align-items: start; }
   .sdui-detail-actions .btn.primary { grid-column: 1 / -1; }
   .sdui-detail-more { display: contents; }
   .sdui-detail-actions .sdui-action { min-inline-size: 0; padding: 0; }
   .sdui-detail-actions .sdui-action-label { white-space: normal; text-align: center; font-size: var(--text-2xs); line-height: 1.2; hyphens: auto; }
-  .sdui-detail-actions > .btn:not(.primary) { justify-self: center; } /* "⋯" and Canvas keep their size instead of full-width pills */
+  .sdui-detail-actions > .btn:not(.primary) { justify-self: center; } /* Canvas keeps its size instead of a full-width pill */
+  /* A film, a show, an episode: Play takes the room that is left, the others share theirs in equal parts. */
+  .sdui-detail-bar > .btn.primary { flex: 1 1 auto; min-inline-size: 0; justify-content: center; }
+  .sdui-detail-beside { flex: 1 1 auto; }
+  .sdui-detail-beside > .sdui-action:not(.sdui-action-more) { flex: 1 1 0; }
+  .sdui-detail-beside .sdui-action-label { overflow-wrap: anywhere; }
 }
-
 /* Seasons, episodes, tracks. */
 /* The bar above a show's episodes: seasons as underlined tabs on a hairline (one season: its name as a
    heading), and the Cards / Playlist switch at the far end. */
@@ -660,6 +673,8 @@ html.tv-mode .sdui-credits-more { font-size: var(--tvm-caption); }
 
 /* A song's heart and menu beside its row, and what a list of songs can be asked. */
 .sdui-tracks .tl-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-block-end: var(--sp-3); }
+/* Like all and Station are pictures with their names as labels and tooltips; a finger gets the full 44px. */
+@media (pointer: coarse) { .sdui-tracks .tl-tools .tl-tool { min-inline-size: 44px; min-block-size: 44px; } }
 .tl-all { display: inline-flex; align-items: center; gap: var(--sp-2); min-block-size: var(--control-h); margin-block-end: var(--sp-2); font-size: var(--text-sm); color: var(--fg-2); }
 .sdui-tracks .track-list li.has-tools { display: flex; flex-wrap: wrap; align-items: center; }
 .sdui-tracks .track-list li.has-tools > button:not(.btn) { flex: 1 1 0; min-width: 0; }
@@ -685,6 +700,15 @@ html.tv-mode .sdui-credits-more { font-size: var(--tvm-caption); }
 .tl-t b, .tl-t .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .tl-t b { font-size: var(--text-md); }
 .tl-t .muted { font-size: var(--text-xs); }
+/* A phone: the song's name has the flexible column and up to two lines (the server's one-line clamp is an inline
+   style, hence !important); its number, length and buttons keep their size. Where they would leave the name less than
+   14rem (text at 200%), the line's buttons go under it, at the end edge, instead of the name having no width at all. */
+@media (max-width: 760px) {
+  .sdui .track-list .tl-t b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2 !important; white-space: normal; overflow-wrap: anywhere; }
+  .sdui .track-list li { flex-wrap: wrap; justify-content: flex-end; }
+  .sdui .track-list li > button:not(.btn), .sdui .sdui-tracks .track-list li.has-tools > button:not(.btn) { flex: 1 1 14rem; min-inline-size: min(100%, 14rem); }
+  .sdui .track-list li > button:not(.btn) > :is(.tl-n, .tl-d, .tl-note) { flex: none; white-space: nowrap; }
+}
 .tl-prog { position: absolute; inset-inline: 0; inset-block-end: -4px; block-size: 2px; background: var(--bg-4); border-radius: var(--r-full); overflow: hidden; }
 .tl-prog i { display: block; block-size: 100%; background: var(--accent); border-radius: inherit; }
 .tl-d { display: inline-flex; align-items: center; gap: var(--sp-1); font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
@@ -746,7 +770,7 @@ html.tv-mode .sdui-action { min-inline-size: calc(var(--tvu) * 132); min-block-s
 html.tv-mode .sdui-action-icon { inline-size: calc(var(--tvu) * 56); block-size: calc(var(--tvu) * 44); }
 html.tv-mode .sdui-action-icon svg { inline-size: calc(var(--tvu) * 36); block-size: calc(var(--tvu) * 36); }
 html.tv-mode .sdui-action-label { font-size: var(--tvm-caption); }
-html.tv-mode .sdui-detail-more { gap: calc(var(--tvu) * 16); }
+html.tv-mode .sdui-detail-more, html.tv-mode .sdui-detail .sdui-detail-bar { gap: calc(var(--tvu) * 16); }
 @media (pointer: coarse) { .sdui-credits-more { min-block-size: 44px; } }
 /* A television: list lines, songs and episodes in the TV's type (the name at body size, the second line at caption
    size): they were the desk's 14 and 12px under 29px buttons. */

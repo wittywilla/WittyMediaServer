@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
 //! A whole stream, in pieces, through everything a live source goes through.
 #![no_main]
 

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
 # Fuzz targets for the parsers of wms-mpegts: `cargo +nightly fuzz run <target>` from crates/wms-mpegts.
 [package]
 name = "wms-mpegts-fuzz"

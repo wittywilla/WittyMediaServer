@@ -544,3 +544,43 @@ async fn an_entry_takes_in_a_file_and_never_loses_its_limit_by_it() {
     w.library.put_entries(1, "shelf", vec![]).await.unwrap();
     assert_eq!(w.told_to(&everyone).await, ["Theirs"]);
 }
+
+/// What a module says of its titles is kept under its own name, however it says it, and found and counted there.
+#[tokio::test]
+async fn what_a_module_describes_is_kept_as_its_own_and_discs_are_found() {
+    let w = world().await;
+    w.run(
+        "INSERT INTO items (id, library_id, kind, key, title, sort_title, extra, match_state, identified_by, added_at, updated_at)
+         VALUES
+           (1, 1, 'game', 'a', 'A', 'a', '{}', 'unmatched', 'shelf', 0, 0),
+           (2, 1, 'game', 'b', 'B', 'b', '{\"facets\":{\"console\":\"snes\"}}', 'unmatched', 'shelf', 0, 0),
+           (3, 1, 'movie', 'c', 'C', 'c', '{\"disc\":{\"format\":\"dvd\",\"source\":\"image\"}}', 'unmatched', NULL, 0, 0),
+           (4, 1, 'movie', 'd', 'D', 'd', '{\"disc\":{\"format\":\"bluray\",\"source\":\"folder\"}}', 'unmatched', NULL, 0, 0)",
+    )
+    .await;
+    let fields = [("console", "nes"), ("shelf.reading", "rtl"), ("other.secret", "x")];
+    let fields = fields.map(|(k, v)| (k.to_owned(), v.into())).into();
+    let said = wms_library::Description { fields, ..Default::default() };
+    w.library.apply_description(1, "shelf".into(), said).await.unwrap();
+    let all = w.library.told(Asked { limit: 10, ..Asked::default() }).await.unwrap();
+    let names: Vec<_> = all[0].fields.keys().map(String::as_str).collect();
+    assert_eq!(names, ["shelf.console", "shelf.other.secret", "shelf.reading"], "never as another module's");
+    assert_eq!(all[1].fields["shelf.console"], "snes");
+    assert_eq!(w.library.reading_direction(1).await.unwrap().as_deref(), Some("rtl"));
+
+    let having = |facet: &str, value: &str| Asked {
+        wanted: vec![(ToldFacet::named(facet).unwrap(), vec![value.to_owned()])],
+        limit: 10,
+        ..Asked::default()
+    };
+    for (facet, value, wanted) in [
+        ("shelf.console", "nes", vec![1]),
+        ("shelf.console", "snes", vec![2]),
+        ("other.console", "snes", vec![]),
+        ("disc", "dvd-iso", vec![3]),
+        ("disc", "bluray-folder", vec![4]),
+    ] {
+        let found = w.library.told(having(facet, value)).await.unwrap();
+        assert_eq!(found.iter().map(|t| t.id).collect::<Vec<_>>(), wanted, "{facet} {value}");
+    }
+}

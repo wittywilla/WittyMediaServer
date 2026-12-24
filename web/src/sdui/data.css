@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Copyright (C) 2026 WittyWilla and contributors */
-/* Server-driven pages' code, countdown, log, progress and table (render/data.tsx). */
+/* Server-driven pages' code, countdown, log, progress and table (render/data.tsx); and at the end the widget grid that
+   flows, the page's title buttons and the header's wash. */
 
 .sdui-code { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); min-inline-size: 0; }
 .sdui-code p { margin: 0; }
@@ -45,3 +46,26 @@
 .sdui-table tr[data-tone="warning"] > th:first-child, .sdui-log-box li[data-tone="warning"] { border-inline-start-color: var(--warn); }
 .sdui-table tr[data-tone="danger"] > th:first-child, .sdui-log-box li[data-tone="danger"] { border-inline-start-color: var(--danger); }
 html.tv-mode .sdui-table th, html.tv-mode .sdui-table td { block-size: var(--tvm-quiet-h); }
+
+/* A Progress on a card of its own, its buttons under it. */
+.sdui-progress.card-own { max-inline-size: 60rem; padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-2); }
+.sdui-progress-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-block-start: var(--sp-2); }
+
+/* A widget grid that flows: each row's cells share it by their widths (widgets.tsx). */
+.sdui-widgets.flow { --flow-gap: var(--space-m); display: flex; flex-wrap: wrap; gap: var(--flow-gap); }
+html.tv-mode .sdui-widgets.flow { --flow-gap: var(--space-l); }
+.sdui-widgets.flow > .sdui-widget { min-block-size: 8.5rem; }
+
+/* The page's own buttons in its title row, beside the app's tools there. */
+.sdui-title-end { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-3); }
+
+/* The wash (render/Wash.tsx): still, behind the words, gone by the foot. */
+.sdui-detail.washed { position: relative; z-index: 1; isolation: isolate; }
+.sdui-wash { position: absolute; z-index: -1; inset-block: calc(-1 * var(--page-top)) 0; inset-inline: var(--hero-bleed, 0); pointer-events: none; background: linear-gradient(180deg, var(--wash), transparent); }
+.sdui-banner.washed { background-image: linear-gradient(180deg, var(--wash), transparent); }
+/* A music page has its cover's own wash where it is drawn (music-pages.css): never two at once. */
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail > .sdui-music-tint ~ .sdui-wash { display: none; }
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .sdui-wash { display: none; }
+  .sdui-banner.washed { background-image: none; }
+}

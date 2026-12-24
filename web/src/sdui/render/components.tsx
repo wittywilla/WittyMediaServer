@@ -43,6 +43,7 @@ import { TimeGridView } from './TimeGrid'
 import { WidgetGridView } from './widgets'
 import { pointerChooser } from '../../ui/pointerChoose'
 import { CardRouteContext } from './cardRoute'
+import { useWash } from './Wash'
 import { CoverFlow, coverSection } from './CoverFlow'
 import { ActionMenu, type Entry } from './CardMenu'
 import { gameTitleLabel, gameTitleParts, titleLang } from './titles'
@@ -641,7 +642,7 @@ function Facts({ facts: all, detail }: { facts: Fact[] | undefined; detail?: boo
   )
 }
 
-function ActionButtons({ buttons, view, className }: { buttons: ActionButton[]; view: View; className?: string }) {
+export function ActionButtons({ buttons, view, className }: { buttons: ActionButton[]; view: View; className?: string }) {
   const page = usePage()
   const drawGlyph = useGlyph()
   return (
@@ -808,6 +809,9 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   const stands = !poster && (layout === 'poster' || (!backdrop && layout !== 'compact') || (layout === 'compact' && COVERED_KINDS.includes(p.kind || '')))
   const music = MUSIC_KINDS.includes(p.kind || '')
   const cover = music ? picture(poster) : ''
+  // The faint wash of the cover's colour, only where no picture is behind the words.
+  const header = useRef<HTMLDivElement | null>(null)
+  const wash = useWash(header, p.accent, !!p.ambient && (!backdrop || layout === 'compact'))
   const button = (b: (typeof buttons)[number]) => {
     const step = plan(b.action, { externalLinks: page.layout.externalLinks })
     if (step.do === 'nothing') return null
@@ -820,9 +824,10 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
     return <button key={b.id} type="button" className={cls} aria-pressed={on} data-button={b.primary ? 'main' : ''} data-tv-first={b === primary || undefined} onClick={() => !page.inert && page.act(b.action, view)}>{body}</button>
   }
   return (
-    <div {...drawn(view)} {...stop(view)} className={'sdui-detail layout-' + layout + (bar ? ' sdui-title' + (backdrop && layout !== 'compact' ? ' sdui-title-wide' : '') : '')} data-kind={p.kind || undefined} role="region" aria-label={view.label} style={scopeStyle(view.node)}>
+    <div ref={header} {...drawn(view)} {...stop(view)} className={'sdui-detail layout-' + layout + (bar ? ' sdui-title' + (backdrop && layout !== 'compact' ? ' sdui-title-wide' : '') : '') + (wash ? ' washed' : '')} data-kind={p.kind || undefined} role="region" aria-label={view.label} style={scopeStyle(view.node)}>
       {/* The cover once more, large and out of focus, as the header's colour: one still layer (music-pages.css). */}
       {music && cover && !backdrop && <div className="sdui-music-tint" aria-hidden="true" style={{ '--cover': `url("${cover}")` } as CSSProperties} />}
+      {wash && <div className="sdui-wash" aria-hidden="true" style={{ '--wash': wash } as CSSProperties} />}
       {layout !== 'compact' && (
         <div className={'detail-hero' + (backdrop ? '' : ' bare')}>
           <div className="bg" style={backdrop ? { backgroundImage: `url("${backdrop}")` } : undefined} />
@@ -1484,6 +1489,12 @@ function BannerView({ view }: { view: ViewOf<'Banner'> }) {
   const p = view.node.props || {}
   const src = picture(p.image)
   const compact = p.style === 'compact'
+  const section = useRef<HTMLElement | null>(null)
+  const wash = useWash(section, p.accent, !!p.ambient && !src, '.sdui-banner')
+  // Filled from a source that gave neither words nor a title: there is nothing to draw.
+  if (!view.text.title && !view.text.text && !p.itemId && !src) return null
+  // What this app can't do (an installed app) has no button's words either.
+  const words = view.node.action?.type === 'launch' ? undefined : view.text.button
   const body = (
     <>
       {src ? <span className="shuffle-art" style={{ backgroundImage: `url("${src}")` }} /> : null}
@@ -1492,13 +1503,13 @@ function BannerView({ view }: { view: ViewOf<'Banner'> }) {
       <span className="shuffle-info">
         {view.text.title && <b className="sdui-banner-title sdui-clamp" data-part="title" style={clamp(view.lines.title)}>{view.text.title}</b>}
         {view.text.text && <span className="muted sdui-clamp" data-part="text" style={clamp(view.lines.text)}>{view.text.text}</span>}
-        {view.text.button && <span className="actions"><span className="btn primary" aria-hidden="true">{view.node.action?.type === 'play' ? <IconPlay /> : null} <span data-part="button">{view.text.button}</span></span></span>}
+        {words && <span className="actions"><span className="btn primary" aria-hidden="true">{view.node.action?.type === 'play' ? <IconPlay /> : null} <span data-part="button">{words}</span></span></span>}
       </span>
     </>
   )
   return (
-    <section className="hub sdui-banner-section" data-sdui-section={view.id} style={scopeStyle(view.node)}>
-      <Pressable view={view} className={'shuffle sdui-banner' + (compact ? ' compact' : ' promo') + (src ? ' pictured' : '')} style={!compact ? { maxHeight: px(360, page.pt) } : undefined}>{body}</Pressable>
+    <section ref={section} className="hub sdui-banner-section" data-sdui-section={view.id} style={scopeStyle(view.node)}>
+      <Pressable view={view} className={'shuffle sdui-banner' + (compact ? ' compact' : ' promo') + (src ? ' pictured' : '') + (wash ? ' washed' : '')} style={{ ...(!compact ? { maxHeight: px(360, page.pt) } : {}), ...(wash ? { '--wash': wash } : {}) } as CSSProperties}>{body}</Pressable>
     </section>
   )
 }
@@ -1711,7 +1722,7 @@ export function Draw({ view, depth }: { view: View; depth: number }): ReactNode 
     case 'TimeGrid': return <TimeGridView view={view} state={<StateLine view={view} />} picture={guidePicture} />
     case 'Code': return <><CodeView view={view} />{view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}</>
     case 'Countdown': return <><CountdownView view={view} />{view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}</>
-    case 'Progress': return <ProgressView view={view} state={<><StateLine view={view} />{view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}</>} />
+    case 'Progress': return <ProgressView view={view} actions={<ActionButtons buttons={buttonsOf(view.node.props?.actions)} view={view} className="sdui-progress-actions" />} state={<><StateLine view={view} />{view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}</>} />
     case 'LogView': return (
       <LogBox view={view} state={<><StateLine view={view} />{view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}</>} />
     )

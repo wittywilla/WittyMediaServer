@@ -11,7 +11,7 @@ import { IconDown } from '../../icons'
 import { toast } from '../../ui/Toast'
 import { origin } from '../host'
 import { clock, type View, type ViewOf } from '../model'
-import { drawn, usePage, usePress } from './context'
+import { drawn, usePage, usePress, stop } from './context'
 import '../data.css'
 
 export function CodeView({ view }: { view: ViewOf<'Code'> }) {
@@ -72,16 +72,18 @@ export function CountdownView({ view }: { view: ViewOf<'Countdown'> }) {
   )
 }
 
-export function ProgressView({ view, state }: { view: ViewOf<'Progress'>; state: ReactNode }) {
-  const { value, max, tone } = view.node.props || {}
+export function ProgressView({ view, state, actions }: { view: ViewOf<'Progress'>; state: ReactNode; actions: ReactNode }) {
+  const { value, max, tone, card, actions: buttons } = view.node.props || {}
   if (view.state) return <div {...drawn(view)} data-sdui-section={view.id}>{state}</div>
   const { label, phase, text } = view.text
   return (
-    <div {...drawn(view)} className="sdui-progress" data-tone={tone} data-sdui-section={view.id}>
+    // With buttons it is a stop of the page, for a remote's arrows.
+    <div {...(card && buttons?.length ? stop(view) : {})} {...drawn(view)} className={'sdui-progress' + (card ? ' card-own' : '')} data-tone={tone} data-sdui-section={view.id}>
       {(label || text) && <div className="sdui-progress-head"><span data-part="label">{label}</span><span data-part="text">{text}</span></div>}
       {/* With no value the bar is indeterminate. */}
       <progress value={value} max={max || 1} aria-label={view.label || undefined} />
       {phase && <p className="muted" data-part="phase">{phase}</p>}
+      {card && !!buttons?.length && actions}
     </div>
   )
 }
@@ -147,7 +149,7 @@ export function TableView({ view, state, next, actions }: { view: ViewOf<'Table'
   }, [rows.length, columns.length])
   const run = (row: View) => { if (!press.inert) void press.act(row.node.action, row) }
   return (
-    <section {...drawn(view)} className="sdui-table" data-look={(view.node.props as { look?: string } | undefined)?.look} data-sdui-section={view.id}>
+    <section {...drawn(view)} className="sdui-table" data-look={view.node.props?.look} data-sdui-section={view.id}>
       {state}
       {view.state !== 'empty' && columns.length > 0 && (
         <div ref={wrap} className="sdui-table-wrap" {...(wide ? { tabIndex: 0, role: 'region', 'aria-label': view.label || undefined } : {})}>
@@ -157,7 +159,7 @@ export function TableView({ view, state, next, actions }: { view: ViewOf<'Table'
               <tr>
                 {columns.map((c) => (
                   <th key={c.key} scope="col" data-align={c.align} aria-sort={c.sorted === 'asc' ? 'ascending' : c.sorted === 'desc' ? 'descending' : undefined}>
-                    {c.sortable && c.action
+                    {c.sortable && c.action && view.node.props?.look !== 'facts'
                       ? <button type="button" onClick={() => { if (!press.inert) void press.act(c.action, view) }}>{tx(c.label)}{c.sorted && <span className={'sdui-table-sort ' + c.sorted} aria-hidden="true"><IconDown size={14} /></span>}</button>
                       : tx(c.label)}
                   </th>

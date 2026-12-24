@@ -22,19 +22,20 @@ export function WidgetGridView({ view, draw }: { view: ViewOf<'WidgetGrid'>; dra
   const tiles = view.children.filter((c): c is ViewOf<'Widget'> => c.type === 'Widget')
   const asked = int(view.node.props?.columns, 4, 1, 12)
   const columns = phone ? Math.min(2, asked) : asked
+  const flow = view.node.props?.flow === true
   // Rows with nothing in them take no room: the rows tiles ask for are counted off in order (a tile hidden for this
   // profile, or one with nothing to show, leaves no gap).
   const rows = [...new Set(tiles.map((c) => int(c.node.props?.y, 0, 0, 40)))].sort((a, b) => a - b)
   return (
     <>
-    <div {...drawn(view)} className="sdui-widgets" role="group" aria-label={view.label} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, '--widget-cols': columns } as CSSProperties} data-sdui-section={view.id} data-columns={asked}>
-      {tiles.map((c) => <WidgetCell key={c.id} view={c} columns={columns} phone={phone} draw={draw} rows={rows} />)}
+    <div {...drawn(view)} className={'sdui-widgets' + (flow ? ' flow' : '')} role="group" aria-label={view.label} style={flow ? undefined : { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, '--widget-cols': columns } as CSSProperties} data-sdui-section={view.id} data-columns={asked}>
+      {tiles.map((c) => <WidgetCell key={c.id} view={c} columns={columns} phone={phone} draw={draw} rows={rows} flow={flow} />)}
     </div>
     </>
   )
 }
 
-function WidgetCell({ view, columns, phone, draw, rows }: { view: ViewOf<'Widget'>; columns: number; phone: boolean; draw: (child: View) => ReactNode; rows: number[] }) {
+function WidgetCell({ view, columns, phone, draw, rows, flow }: { view: ViewOf<'Widget'>; columns: number; phone: boolean; draw: (child: View) => ReactNode; rows: number[]; flow: boolean }) {
   const { kind = 'continue', ...p } = view.node.props || {}
   const w = Math.min(columns, int(p.w, 1, 1, 12))
   const h = int(p.h, 1, 1, 8)
@@ -42,7 +43,9 @@ function WidgetCell({ view, columns, phone, draw, rows }: { view: ViewOf<'Widget
   // tiles take the order they have and a width of one column, or the whole row when they are wider than one.
   const x = Math.min(int(p.x, 0, 0, 11), columns - w)
   const y = int(p.y, 0, 0, 40)
-  const place: CSSProperties = phone
+  // In a grid that flows, a row's cells share all of it by their widths: flex gives each w/used of what its row leaves.
+  // (Half a pixel short, so that rounding never sends a row's last cell to the next.)
+  const place: CSSProperties = flow ? { flex: `${w} ${w} calc(${(w * 100) / columns}% - var(--flow-gap) * ${1 - w / columns} - .5px)` } : phone
     ? { gridColumn: w >= 2 ? '1 / -1' : 'auto', gridRow: `span ${h}`, order: y * 12 + x }
     : { gridColumn: `${x + 1} / span ${w}`, gridRow: `${Math.max(0, rows.indexOf(y)) + 1} / span ${h}` }
   const title = view.text.title

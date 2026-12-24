@@ -215,6 +215,39 @@ pub(crate) fn fillable(t: &TitleState, d: &Details) -> BTreeSet<String> {
 const ART_REFILL: &str = "artRefill";
 
 /// The art fields among a set.
+/// A poster that came from somewhere, not one this server made for want of any.
+fn real_poster(t: &TitleState) -> bool {
+    !t.field("poster").is_empty() && !matches!(t.source_of("poster"), Some(Source::Frame | Source::Made))
+}
+
+/// Wikidata has a poster only where a free one exists, which for most films is nowhere. With a key for The Movie
+/// Database, a film that Wikidata matched gets its pictures there: pictures only, the match stays.
+async fn tmdb_art(s: &Sources, inp: &Inputs, t: &TitleState, found: &Details) -> Option<Details> {
+    if inp.title.state.kind != TitleKind::Film || s.meta.config().tmdb().is_none() {
+        return None;
+    }
+    let title = if found.title.is_empty() { t.field("title") } else { found.title.as_str() };
+    let year = found.year.or(inp.file_year);
+    let got = Box::pin(s.meta.lookup_film(title, year)).await.ok()?;
+    let near = match (year, got.year) {
+        (Some(a), Some(b)) => a.abs_diff(b) <= 1,
+        _ => got.title.eq_ignore_ascii_case(title),
+    };
+    if !near {
+        return None;
+    }
+    let mut art = Details {
+        source: got.source,
+        id: got.id,
+        poster: got.poster,
+        backdrop: if t.field("backdrop").is_empty() { got.backdrop } else { String::new() },
+        ..Details::default()
+    };
+    let wanted = ["poster", "backdrop"].map(str::to_owned).into();
+    art::localize(s, &mut art, t, &wanted).await;
+    Some(art)
+}
+
 pub(crate) fn art_in(set: &BTreeSet<String>) -> BTreeSet<String> {
     set.iter().filter(|f| ART_FIELDS.contains(&f.as_str())).cloned().collect()
 }
@@ -303,7 +336,7 @@ pub(crate) async fn find_details(s: &Sources, inp: &Inputs, full: bool) -> Found
     let backfill = !inp.has_credits
         && matches!(provider, Some((Source::Tmdb | Source::TmdbTv | Source::Tvdb | Source::Tvmaze, _)));
     out.backfill = backfill;
-    let done = !t.field("overview").is_empty() && !t.field("poster").is_empty() && !backfill && !refill;
+    let done = !t.field("overview").is_empty() && real_poster(t) && !backfill && !refill;
     let details = if let Some((src, id)) = provider {
         if done && !full {
             return out;
@@ -344,6 +377,13 @@ pub(crate) async fn find_details(s: &Sources, inp: &Inputs, full: bool) -> Found
         None => ART_FIELDS.iter().map(|f| (*f).to_string()).filter(|f| t.has_field(f)).collect(),
     };
     out.art_credits = Box::pin(art::localize(s, &mut d, t, &wanted)).await;
+    if d.source == Some(Source::Wikidata)
+        && d.poster.is_empty()
+        && !real_poster(t)
+        && let Some(art) = tmdb_art(s, inp, t, &d).await
+    {
+        out.agents.push(art);
+    }
     out.only = only;
     out.details = Some(d);
     out

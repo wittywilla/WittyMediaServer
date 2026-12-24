@@ -1297,7 +1297,12 @@ impl Runner {
             handle.ctl.moved();
             handle.ctl.stopped().is_none()
         };
-        let done = self.raced(async move { library.recheck_art_for_new_rules(id, go_on).await }).await?;
+        let done = self
+            .raced(async move {
+                library.ask_with_new_key(id).await?;
+                library.recheck_art_for_new_rules(id, go_on).await
+            })
+            .await?;
         Ok(done.unwrap_or_else(|error| {
             tracing::warn!(library = id, %error, "local artwork couldn't be checked again");
             0
@@ -1309,7 +1314,9 @@ impl Runner {
         self.read(move |c| {
             let mut q = c.prepare(
                 "SELECT id FROM items WHERE library_id = ?1 AND missing = 0 AND hidden = 0
-                   AND NOT EXISTS (SELECT 1 FROM item_pictures p WHERE p.item_id = items.id) LIMIT 5000",
+                   AND NOT EXISTS (SELECT 1 FROM item_pictures p WHERE p.item_id = items.id
+                                   AND (p.role IN ('poster', 'thumbnail', 'cover')
+                                        OR items.kind NOT IN ('movie', 'video'))) LIMIT 5000",
             )?;
             let rows = q.query_map([library], |r| r.get::<_, i64>(0))?;
             Ok(rows.collect::<Result<Vec<_>, _>>()?)

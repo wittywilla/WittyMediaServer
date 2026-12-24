@@ -64,6 +64,7 @@ mod module_export;
 mod module_menus;
 pub(crate) mod module_pages;
 mod module_plays;
+mod module_rooms;
 mod module_steps;
 mod modules;
 mod music;

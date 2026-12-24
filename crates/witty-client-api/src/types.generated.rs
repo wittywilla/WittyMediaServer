@@ -26986,6 +26986,62 @@ impl Validate for ResetAsk {
     }
 }
 
+/// `ModuleRooms`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleRooms {
+    /// Whether this server can close a room. Without that, none is started.
+    pub available: bool,
+    /// What it lacks for it, each in one sentence.
+    pub missing: Vec<String>,
+    /// `rooms`
+    pub rooms: Vec<ModuleRoom>,
+}
+
+impl Validate for ModuleRooms {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.rooms;
+        {
+            let at = &format!("{at}/rooms");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ModuleRoom`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleRoom {
+    /// `id`
+    pub id: String,
+    /// The id of the module that had it started.
+    pub module: String,
+    /// `moduleName`
+    #[serde(rename = "moduleName")]
+    pub module_name: String,
+    /// Its name in the module's manifest.
+    pub room: String,
+    /// What it is for, in the module's words.
+    pub why: String,
+    /// `since`
+    pub since: String,
+    /// The most memory it may use, in MB.
+    #[serde(rename = "memoryMb")]
+    pub memory_mb: i64,
+    /// The longest it may run, from since.
+    pub seconds: i64,
+    /// Whether it has the graphics card.
+    pub gpu: bool,
+}
+
+impl Validate for ModuleRoom {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// What a view filters and sorts by: the parameters WittyScreens' FilterBar sends. One that is left out or empty means any.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]

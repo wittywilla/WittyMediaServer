@@ -7199,6 +7199,32 @@ export interface ResetAsk {
   delete: boolean
 }
 
+export interface ModuleRooms {
+  /** Whether this server can close a room. Without that, none is started. */
+  available: boolean
+  /** What it lacks for it, each in one sentence. */
+  missing: string[]
+  rooms: ModuleRoom[]
+}
+
+export interface ModuleRoom {
+  id: string
+  /** The id of the module that had it started. */
+  module: string
+  moduleName: string
+  /** Its name in the module's manifest. */
+  room: string
+  /** What it is for, in the module's words. */
+  why: string
+  since: string
+  /** The most memory it may use, in MB. */
+  memoryMb: number
+  /** The longest it may run, from since. */
+  seconds: number
+  /** Whether it has the graphics card. */
+  gpu: boolean
+}
+
 /** What a view filters and sorts by: the parameters WittyScreens' FilterBar sends. One that is left out or empty means any. */
 export interface ViewFilter {
   genre?: string
@@ -12970,6 +12996,12 @@ export const deleteResetCopy = (http: Http, name: string, options?: Options): Pr
 
 /** Take back a reset that waits for the next start. */
 export const cancelReset = (http: Http, options?: Options): Promise<Cancelled> => http.json('DELETE', '/reset/request', undefined, options)
+
+/** The rooms that run now, the oldest first, and whether this server can close a room at all. */
+export const listModuleRooms = (http: Http, options?: Options): Promise<ModuleRooms> => http.json('GET', '/module-rooms', undefined, options)
+
+/** End a room. Its program is asked to end, and what still runs after 5 seconds is ended. The module hears of it. */
+export const endModuleRoom = (http: Http, roomId: string, options?: Options): Promise<void> => http.none('DELETE', `/module-rooms/${segment(roomId)}`, undefined, options)
 
 /** This account's saved views, in its order. Only views of libraries it may open. */
 export const listSavedViews = (http: Http, options?: Options): Promise<SavedViewList> => http.json('GET', '/saved-views', undefined, options)

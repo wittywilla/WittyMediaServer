@@ -54,7 +54,7 @@ fn key_rows(c: &Connection) -> Result<Vec<health::Row>, Error> {
 /// A row for each title whose age rating isn't known, but not for what is in a show that is listed itself.
 fn rating_rows(c: &Connection) -> Result<Vec<health::Row>, Error> {
     let mut q = c.prepare(
-        "SELECT i.id, i.kind = 'show', i.library_id, i.title, i.year, i.content_rating FROM items i
+        "SELECT i.id, i.kind, i.library_id, i.title, i.year, i.content_rating FROM items i
          LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id
          WHERE i.min_age = ?1 AND i.missing = 0 AND i.hidden = 0 AND i.content_rating <> ''
            AND IFNULL(p.min_age, 0) <> ?1 AND IFNULL(g.min_age, 0) <> ?1
@@ -62,7 +62,7 @@ fn rating_rows(c: &Connection) -> Result<Vec<health::Row>, Error> {
     )?;
     let rows = q.query_map([wms_core::UNKNOWN_AGE], |r| {
         let (title, rating): (String, String) = (r.get(3)?, r.get(5)?);
-        Ok(health::rating_row(r.get(0)?, r.get(1)?, r.get(2)?, &title, r.get(4)?, &rating))
+        Ok(health::rating_row(r.get(0)?, &r.get::<_, String>(1)?, r.get(2)?, &title, r.get(4)?, &rating))
     })?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
@@ -208,6 +208,28 @@ fn problem_of(path: &std::path::Path, bytes: &[u8]) -> String {
 }
 
 impl Library {
+    /// How many of the titles Library health lists for their rating these limits hide for that reason alone: ones the
+    /// person would see if the title had no rating to know.
+    pub async fn hidden_for_unknown_rating(&self, limits: &wms_core::Limits) -> Result<i64, Error> {
+        if limits.ages.is_none() && limits.kinds.is_none() {
+            return Ok(0);
+        }
+        let apart_from_ages = wms_core::Limits { ages: None, kinds: Default::default(), ..limits.clone() };
+        let (otherwise, mut args) = crate::items::limits_of(&apart_from_ages);
+        let (seen, more) = crate::items::limits_of(limits);
+        args.extend(more);
+        let sql = format!(
+            "SELECT count(*) FROM {} WHERE i.min_age = {} AND i.missing = 0 AND i.hidden = 0 AND i.content_rating <> ''
+               AND IFNULL(p.min_age, 0) <> i.min_age AND IFNULL(g.min_age, 0) <> i.min_age
+               AND ({otherwise}) AND NOT IFNULL(({seen}), 0)",
+            crate::items::FROM,
+            wms_core::UNKNOWN_AGE
+        );
+        self.db
+            .read(move |c| Ok::<_, Error>(c.query_row(&sql, wms_db::rusqlite::params_from_iter(&args), |r| r.get(0))?))
+            .await
+    }
+
     /// What needs a look (LIB-125): a list of kinds of problem, each with its count, its first rows and the fixes that
     /// exist for it. Reads what is stored, not the media.
     pub async fn health(&self, q: HealthQuery) -> Result<Report, Error> {

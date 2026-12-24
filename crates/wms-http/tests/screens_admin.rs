@@ -357,7 +357,6 @@ async fn lay_113_the_built_in_menu_is_placed_for_each_kind_of_device() {
         ("collections", "primary"),
         ("you", "end"),
         ("settings", "end"),
-        ("sign-out", "end"),
     ];
     for device in ["desktop", "web"] {
         assert_eq!(placed(&house.menu(&house.adult, device).await), expect(&desktop), "{device}");
@@ -369,7 +368,6 @@ async fn lay_113_the_built_in_menu_is_placed_for_each_kind_of_device() {
         ("collections", "primary"),
         ("you", "end"),
         ("settings", "end"),
-        ("sign-out", "end"),
     ];
     assert_eq!(placed(&house.menu(&house.adult, "tablet").await), expect(&tablet));
     let phone = [
@@ -385,11 +383,10 @@ async fn lay_113_the_built_in_menu_is_placed_for_each_kind_of_device() {
     let tv = [
         ("home", "primary"),
         ("search", "primary"),
-        ("all-libraries", "primary"),
+        ("films", "primary"),
         ("collections", "more"),
         ("you", "end"),
         ("settings", "end"),
-        ("sign-out", "end"),
     ];
     assert_eq!(placed(&house.menu(&house.adult, "tv").await), expect(&tv));
 }

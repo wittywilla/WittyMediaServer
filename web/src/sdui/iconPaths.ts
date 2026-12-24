@@ -46,6 +46,7 @@ export const ICON_PATHS = {
   "move": "M12 2l4 4h-3v5h5V8l4 4-4 4v-3h-5v5h3l-4 4-4-4h3v-5H6v3l-4-4 4-4v3h5V6H8z",
   "movie": "M4 4h16v16H4zM6 6v2h2V6zm0 4v2h2v-2zm0 4v2h2v-2zm10-8v2h2V6zm0 4v2h2v-2zm0 4v2h2v-2zM10 6v12h4V6z",
   "music": "M12 3v10.6A4 4 0 1014 17V7h4V3z",
+  "notifications": "M12 22a2.5 2.5 0 002.4-2H9.6A2.5 2.5 0 0012 22zM19 16v-5a7 7 0 00-5.5-6.8V3.5a1.5 1.5 0 00-3 0v.7A7 7 0 005 11v5l-2 2v1h18v-1z",
   "pause": "M6 5h4v14H6zM14 5h4v14h-4z",
   "photo": "M21 19V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2zM8.5 13.5l2.5 3 3.5-4.5 4.5 6H5z",
   "play": "M8 5v14l11-7z",

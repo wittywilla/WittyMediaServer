@@ -42,7 +42,10 @@ async fn child() {
         };
         let to = (from + q.limit.unwrap_or(3).min(3)).min(7);
         let word = q.params.get("word").and_then(Value::as_str).unwrap_or("none").to_owned();
-        let row = |n| json!({"id": format!("r{n}"), "kind": "view", "title": format!("Row {n} for {who}: {word}")});
+        let row = |n| {
+            json!({"id": format!("r{n}"), "kind": "view", "title": format!("Row {n} for {who}: {word}"),
+            "route": "/page/echo"})
+        };
         let items = (from..to).map(|n| row(n).as_object().unwrap().clone().into_iter().collect()).collect();
         Ok(SourceAnswer {
             items,
@@ -413,7 +416,7 @@ async fn a_modules_setup_step_waits_for_an_administrator_until_it_is_done_or_put
     assert_eq!(sam.press("echo-setup", "setup.done", step.clone()).await.0, 403);
     assert_eq!(owner.page("echo-setup").await.0, 200);
     let (status, answer) = owner.press("echo-setup", "setup.done", step).await;
-    assert_eq!((status, &answer["go"]), (200, &json!("/")), "{answer}");
+    assert_eq!((status, &answer["go"]["to"]), (200, &json!("/")), "{answer}");
     let left = owner.page(TO_DO).await.1.to_string();
     assert!(!left.contains(notice) && left.contains("Nothing left to do"), "{left}");
     assert!(!owner.page("home").await.1.to_string().contains("to finish"));
@@ -823,7 +826,7 @@ async fn a_modules_own_switches_are_a_parents_to_turn_off() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_listed_command_runs_for_the_session_it_was_listed_to_and_no_other() {
     let (server, _dir) = started().await;
-    let owner = server.owner().await;
+    let owner = server.sign_in("owner").await;
     let child =
         NewAccount { name: "kit".into(), password: Some(PASSWORD.into_secret()), role: Role::Kids, picture: None };
     owner.create_account(&child).await.unwrap();

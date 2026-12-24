@@ -4,7 +4,7 @@
 // and what is behind it stays until it is really playing, and again if it can't. It is only loaded while it would be
 // seen, and only one is ever decoded at a time.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { getCanvasFilePath, type Canvas } from '../api/client.generated'
+import { getCanvasFilePath, type Canvas, type ItemCanvas } from '../api/client.generated'
 import { BASE } from '../api/http'
 import { useTabHidden } from './useCanvas'
 import './canvas.css'
@@ -28,13 +28,19 @@ function useOnlyOne(wants: boolean) {
 
 export const canvasSrc = (itemId: string, stamp = 0) => BASE + getCanvasFilePath(itemId) + (stamp ? '#' + stamp : '')
 
-export function CanvasVideo({ itemId, info, stamp = 0, paused, className }: { itemId: string; info: Canvas; stamp?: number; paused?: boolean; className?: string }) {
+/** small: the server's ready copy, already cut to the part that loops. The clip itself is played when that fails. */
+export function CanvasVideo({ itemId, info, small, stamp = 0, paused, className }: { itemId: string; info: Canvas; small?: ItemCanvas; stamp?: number; paused?: boolean; className?: string }) {
   const box = useRef<HTMLDivElement>(null)
   const video = useRef<HTMLVideoElement>(null)
   const [onScreen, setOnScreen] = useState(false)
   const [showing, setShowing] = useState(false)
-  const src = canvasSrc(itemId, stamp)
   const [broken, setBroken] = useState('')
+  // Another address with the same id is the same clip: the first one stays, so it goes on from song to song.
+  const kept = useRef<{ id: string; url: string } | null>(null)
+  const id = small?.url ? small.id + '#' + stamp : ''
+  if (id && kept.current?.id !== id) kept.current = { id, url: small!.url! }
+  const ready = id && kept.current && broken !== kept.current.url ? kept.current.url : ''
+  const src = ready || canvasSrc(itemId, stamp)
   const hidden = useTabHidden()
   const mine = useOnlyOne(info.available && !info.refused && broken !== src && onScreen && !hidden)
 
@@ -47,7 +53,7 @@ export function CanvasVideo({ itemId, info, stamp = 0, paused, className }: { it
   }, [])
 
   // A chosen part of the clip goes round and round, to the frame.
-  const from = (info.loopStartMs ?? 0) / 1000, to = (info.loopEndMs ?? 0) / 1000
+  const from = ready ? 0 : (info.loopStartMs ?? 0) / 1000, to = ready ? 0 : (info.loopEndMs ?? 0) / 1000
   useEffect(() => {
     const v = video.current
     if (!v) return

@@ -35,7 +35,7 @@ import { mayTie, placeIn } from './linkModel'
 import { TieDialog } from './TieDialog'
 import { useIdle } from './idle'
 import { Cover, coverUrl } from './cover'
-import { useMusicPrefs, DEFAULT_LOOK } from './look'
+import { useMusicPrefs, DEFAULT_LOOK, layoutOf } from './look'
 import { LookPanel } from './LookPanel'
 import { ReadPanel } from './ReadPanel'
 import { useLike } from './useLike'
@@ -47,6 +47,7 @@ import { QueuePanel } from './QueuePanel'
 import { SPEEDS, useEngine, type Engine } from './useEngine'
 import '../player/player.css'
 import './music.css'
+import './layouts.css'
 
 // The keys of this player, for its "?" list.
 const KEYS: [string, string][] = [
@@ -143,6 +144,9 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   // The visualizer is one of the things that can be behind the player.
   const visual = look.backdrop === 'visualizer'
   const visualizing = visual && canVisual && !view.docked
+  // The visualizer places the cover and the words itself (vizArt, vizText).
+  const layout = layoutOf(visualizing ? 'classic' : look.layout, compact)
+  const big = layout.id === 'big'
   const setVisual = (on: boolean) => {
     const backdrop = on ? 'visualizer' as const : DEFAULT_LOOK.backdrop
     if (itemId && prefs.songLooks[itemId]?.backdrop) change({ songLooks: { ...prefs.songLooks, [itemId]: { ...prefs.songLooks[itemId], backdrop } } })
@@ -156,7 +160,8 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const moving = wantsCanvas && itemId && canvas.info?.available && !canvas.info.refused && !canvas.blocked ? canvas.info : null
   const canvasHere = (className: string) => (moving ? <CanvasVideo itemId={itemId!} info={moving} stamp={canvas.stamp} paused={time.paused} className={className} /> : null)
   // One decoder: with "both" the cover's place is what moves.
-  const inArt = look.backdrop === 'canvas' && look.canvasPlace !== 'behind'
+  // A big cover hides what is behind it, so a canvas video moves in its place there.
+  const inArt = look.backdrop === 'canvas' && (look.canvasPlace !== 'behind' || big)
 
   // In karaoke, the next song's parts are asked for a little after this one starts.
   useEffect(() => {
@@ -310,8 +315,11 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   }
 
   const title = entry?.title ?? (q && !q.items.length ? t('Nothing is queued.') : t('Now playing'))
+  const after = q ? q.items.slice(q.items.findIndex((x) => x.entryId === q.current) + 1) : []
+  const upNext = after.flatMap((x) => (x.picture ? [coverUrl(x.picture, { w: 720 })] : [])).slice(0, 3)
   const art = (w: number) => <Cover className="mu-art" src={entry?.picture ? coverUrl(entry.picture, { w }) : undefined} />
-  const cover = (inPlace?: boolean) => <ArtView src={picture} songKey={entry?.itemId} look={look} playing={!time.paused} title={title} graph={engine.graph.current}
+  const cover = (inPlace?: boolean) => <ArtView src={big && entry?.picture ? coverUrl(entry.picture, { w: 1440 }) : picture} songKey={entry?.itemId} look={big ? { ...look, reflection: false } : look}
+    progress={time.duration > 0 ? Math.floor(time.now) / time.duration : 0} next={upNext} playing={!time.paused} title={title} graph={engine.graph.current}
     canvas={inPlace && moving ? canvasHere('mu-art') : undefined} />
   const listening = (el: 'first' | 'second') => {
     const on = (what: string) => (e: { currentTarget: HTMLAudioElement }) => engine.heard(e.currentTarget, what)
@@ -403,19 +411,22 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   // The cover's colours fill the whole view: with "Blurred cover", and under a canvas video where that is chosen (as it
   // comes), so a song without one is not a flat page.
   const behind = !view.docked && look.backdrop === 'canvas' && !inArt && panel !== 'karaoke' ? canvasHere('mu-behind') : null
-  const washed = !view.docked && (look.backdrop === 'blur' || look.backdrop === 'canvas') && !!(entry?.picture || behind)
+  const washed = !view.docked && (big || ((look.backdrop === 'blur' || look.backdrop === 'canvas') && !!(entry?.picture || behind)))
+
+  const lyricsHere = panel === 'lyrics' && itemId && (
+    <div className="mu-panel mu-lyrics">
+      <Suspense fallback={<Spinner />}><LyricsPanel key={itemId + ':' + fixed} http={http} itemId={itemId} video={engine.media} isVideo={false} takeFocus={false} close={() => setPanel('none')} /></Suspense>
+    </div>
+  )
 
   // Shuffle and repeat, in the bar and the full view alike.
-  const modes = q && (
-    <>
-      <IconButton label={t('Shuffle')} className={'mu-bar-x' + (q.shuffle ? ' mu-on' : '')} aria-pressed={q.shuffle} onClick={() => void engine.changeSettings({ shuffle: !q.shuffle })}><Shuffle /></IconButton>
-      <IconButton label={repeatLabel} className={'mu-bar-x' + (q.repeat === 'off' ? '' : ' mu-on')} aria-pressed={q.repeat !== 'off'} onClick={() => void engine.changeSettings({ repeat: nextRepeat(q.repeat) })}><Repeat one={q.repeat === 'one'} /></IconButton>
-    </>
-  )
+  const shuffle = q && <IconButton label={t('Shuffle')} className={'mu-bar-x' + (q.shuffle ? ' mu-on' : '')} aria-pressed={q.shuffle} onClick={() => void engine.changeSettings({ shuffle: !q.shuffle })}><Shuffle /></IconButton>
+  const repeat = q && <IconButton label={repeatLabel} className={'mu-bar-x' + (q.repeat === 'off' ? '' : ' mu-on')} aria-pressed={q.repeat !== 'off'} onClick={() => void engine.changeSettings({ repeat: nextRepeat(q.repeat) })}><Repeat one={q.repeat === 'one'} /></IconButton>
 
   return (
     <div ref={root} className={view.docked ? 'mu mu-bar' : 'mu mu-full mu-back-' + look.backdrop + (washed ? ' mu-washed' : '') + (visualizing ? ' mu-viz-on mu-text-' + prefs.vizText : '') + (idle ? ' mu-idle' : '')}
-      style={!view.docked && colour ? { '--cover': colour } as CSSProperties : undefined} tabIndex={view.docked ? undefined : -1}
+      style={view.docked ? undefined : { '--cover': colour || undefined, '--lay-art': layout.art + 'rem', '--lay-under': layout.under + 'rem', '--lay-title': layout.title + 'rem' } as CSSProperties}
+      data-layout={view.docked ? undefined : layout.id} tabIndex={view.docked ? undefined : -1}
       role={view.docked ? undefined : 'dialog'} aria-modal={view.docked ? undefined : true} aria-label={view.docked ? undefined : t('Now playing')} onKeyDown={back}>
       {listening('first')}
       {listening('second')}
@@ -436,7 +447,8 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
               {entry && !song && <IconButton label={t('Back {n} seconds', { n: SKIP_S })} className="mu-bar-x" onClick={() => engine.seekBy(-SKIP_S)}><IconRew /></IconButton>}
               {transport}
               {entry && !song && <IconButton label={t('Forward {n} seconds', { n: SKIP_AHEAD_S })} className="mu-bar-x" onClick={() => engine.seekBy(SKIP_AHEAD_S)}><IconFf /></IconButton>}
-              {modes}
+              {shuffle}
+              {repeat}
             </div>
             {seekBar}
           </div>
@@ -461,8 +473,8 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
           {look.backdrop === 'cover' && picture && <img key={picture} className="mu-behind" src={picture} alt="" onError={(e) => { e.currentTarget.hidden = true }} />}
           {visualizing && <div className="mu-behind-viz"><VisualizerSlot http={http} engine={engine} person={me.id} off={() => setVisual(false)} /></div>}
           <header className="mu-top mu-fades">
-            <IconButton label={t('Back')} hideTip onClick={view.dock}><IconDown /></IconButton>
-            <p>{t('Now playing')}</p>
+            <IconButton label={t('Back')} hideTip className="mu-out" onClick={view.dock}><IconDown /></IconButton>
+            <h2 className="sr-only">{t('Now playing')}</h2>
             {!narrow && sound}
             <IconButton label={t('Queue')} className="mu-toggle" aria-pressed={panel === 'queue'} onClick={() => show('queue')}><IconStack /></IconButton>
             {liked}
@@ -471,32 +483,40 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
           </header>
           <div className="mu-main">
             {!visualizing ? cover(inArt) : prefs.vizArt !== 'off' && <div className={'mu-over mu-over-' + prefs.vizArt}>{cover(prefs.vizArt === 'canvas')}</div>}
-            <h1><bdi>{title}</bdi></h1>
-            {entry?.subtitle && <p className="mu-sub"><bdi>{entry.subtitle}</bdi></p>}
-            {engine.failed ? <LoadFailed what={title} why={why(engine.failed)} retry={engine.retry} /> : time.waiting && <Spinner />}
-            <div className="mu-controls mu-fades">
-              {seekBar}
-              {transport}
-              <div className="mu-row mu-icons">
-                {modes}
-                {entry && !song && <IconButton label={t('Back {n} seconds', { n: SKIP_S })} onClick={() => engine.seekBy(-SKIP_S)}><IconBack15 /></IconButton>}
-                {entry && !song && <IconButton label={t('Forward {n} seconds', { n: SKIP_AHEAD_S })} onClick={() => engine.seekBy(SKIP_AHEAD_S)}><IconForward30 /></IconButton>}
-                {hasWords && <IconButton label={t('Lyrics')} aria-pressed={panel === 'lyrics'} onClick={() => show('lyrics')}><LyricsIcon /></IconButton>}
-                {song && karaoke.state && <IconButton label={t('Karaoke')} aria-pressed={inKaraoke} onClick={startKaraoke}><IconMic /></IconButton>}
-                <IconButton label={t('Look')} aria-pressed={panel === 'look'} onClick={() => show('look')}><IconPalette /></IconButton>
-                {canVisual && <IconButton label={t('Visualizer')} aria-pressed={visual} onClick={() => setVisual(!visual)}><IconVisualizer /></IconButton>}
+            <div className="mu-under">
+              <h1 key={'t' + entry?.entryId}><bdi>{title}</bdi></h1>
+              {entry?.subtitle && <p key={'s' + entry.entryId} className="mu-sub"><bdi>{entry.subtitle}</bdi></p>}
+              {engine.failed ? <LoadFailed what={title} why={why(engine.failed)} retry={engine.retry} /> : time.waiting && <Spinner />}
+              <div className="mu-controls mu-fades">
+                {seekBar}
+                {/* One row where there is room: what plays, then the quiet choices about it. */}
+                <div className="mu-deck">
+                  <div className="mu-play-row">
+                    {shuffle}
+                    {entry && !song && <IconButton label={t('Back {n} seconds', { n: SKIP_S })} onClick={() => engine.seekBy(-SKIP_S)}><IconBack15 /></IconButton>}
+                    {transport}
+                    {entry && !song && <IconButton label={t('Forward {n} seconds', { n: SKIP_AHEAD_S })} onClick={() => engine.seekBy(SKIP_AHEAD_S)}><IconForward30 /></IconButton>}
+                    {repeat}
+                  </div>
+                  <div className="mu-row mu-icons">
+                    {hasWords && <IconButton label={t('Lyrics')} aria-pressed={panel === 'lyrics'} onClick={() => show('lyrics')}><LyricsIcon /></IconButton>}
+                    {song && karaoke.state && <IconButton label={t('Karaoke')} aria-pressed={inKaraoke} onClick={startKaraoke}><IconMic /></IconButton>}
+                    <IconButton label={t('Look')} aria-pressed={panel === 'look'} onClick={() => show('look')}><IconPalette /></IconButton>
+                    {canVisual && <IconButton label={t('Visualizer')} aria-pressed={visual} onClick={() => setVisual(!visual)}><IconVisualizer /></IconButton>}
+                  </div>
+                </div>
               </div>
+              {engine.sleep.kind === 'time' && <p className="mu-sub" role="status">{t('Playback stops at {time}', { time: new Date(engine.sleep.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) })}</p>}
+              {entry && !song && engine.speed !== 1 && <p className="mu-chip">{engine.speed + '×'}</p>}
+              {/* Side by side, the words stand under the controls, in their column. */}
+              {layout.id === 'side' && lyricsHere}
             </div>
-            {engine.sleep.kind === 'time' && <p className="mu-sub" role="status">{t('Playback stops at {time}', { time: new Date(engine.sleep.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) })}</p>}
-            {entry && !song && engine.speed !== 1 && <p className="mu-chip">{engine.speed + '×'}</p>}
           </div>
           {panel === 'sound' && <SoundPanel engine={engine} close={() => setPanel('none')} />}
           {panel === 'queue' && <QueuePanel http={http} engine={engine} close={() => setPanel('none')} />}
           {panel === 'look' && <LookPanel prefs={prefs} change={change} songId={song ? itemId : null} visualizer={canVisual} close={() => setPanel('none')} cover={picture} smallCover={entry?.picture ? coverUrl(entry.picture, { w: 24 }) : ''} />}
           {panel === 'read' && itemId && <ReadPanel key={itemId} http={http} songId={itemId} close={() => setPanel('none')} />}
-          {panel === 'lyrics' && itemId && <div className="mu-panel mu-lyrics">
-            <Suspense fallback={<Spinner />}><LyricsPanel key={itemId + ':' + fixed} http={http} itemId={itemId} video={engine.media} isVideo={false} takeFocus={false} close={() => setPanel('none')} /></Suspense>
-          </div>}
+          {layout.id !== 'side' && lyricsHere}
         </>
       )}
       {inKaraoke && <Karaoke key={itemId} http={http} itemId={itemId!} karaoke={karaoke} engine={engine} prefs={prefs} change={change}

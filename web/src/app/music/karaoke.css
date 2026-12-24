@@ -87,6 +87,6 @@
 .kar-slider input { flex: 3 1 9rem; min-inline-size: 0; }
 .kar-slider .mu-num { min-inline-size: 3.5em; text-align: end; }
 .kar-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
-.kar-row button { border: 1px solid var(--border-strong); min-inline-size: 2.75rem; }
+.kar-row button { min-inline-size: 2.75rem; }
 .kar-row .mu-num { min-inline-size: 4.5em; text-align: center; }
 .kar-dot { inline-size: 0.5em; block-size: 0.5em; border-radius: var(--r-full); background: var(--accent); }

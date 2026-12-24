@@ -2,6 +2,9 @@
 /* Copyright (C) 2026 WittyWilla and contributors */
 /* The Look panel's tiles: one still picture per choice. Nothing here moves: no animation, no transition.
    A look is drawn from its id (data-look); one this file doesn't know yet shows the plain cover. */
+.lk-section { display: flex; flex-direction: column; gap: var(--sp-3); }
+.lk-section h3 { margin: 0; padding-block-start: var(--sp-3); border-block-start: 1px solid var(--border); font-size: var(--text-md); font-weight: 700; }
+.lk .btn[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
 .lk-group { display: flex; flex-direction: column; gap: var(--sp-2); }
 .lk-label { margin: 0; font-size: var(--text-sm); font-weight: 600; color: var(--fg-2); }
 .lk-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(4.75rem, 30%), 1fr)); gap: var(--sp-2); }
@@ -49,13 +52,29 @@
 .lk-art[data-look*="sleeve"] .lk-cover { inline-size: 58%; block-size: 58%; inset-inline: 8% auto; border-radius: 2px; }
 .lk-art[data-look*="sleeve"] .lk-extra { display: block; inline-size: 14%; block-size: 14%; inset-inline: auto 6%; border-radius: 50%; background: #c9ccd1; clip-path: inset(0 0 0 50%); }
 [dir="rtl"] .lk-art[data-look*="sleeve"] .lk-extra { clip-path: inset(0 50% 0 0); }
+.lk-art[data-look*="deck"] { background: #2b2724; }
+.lk-art[data-look*="deck"] .lk-disc, .lk-art[data-look*="deck"] .lk-cover { inset-inline: 7% auto; }
+.lk-art[data-look*="deck"] .lk-disc { inline-size: 76%; block-size: 76%; }
+.lk-art[data-look*="deck"] .lk-cover { inline-size: 30%; block-size: 30%; inset-inline: 30% auto; }
 /* Record player: the record on its deck, and the arm. */
 .lk-art[data-look*="deck"] .lk-extra, .lk-art[data-look*="player"] .lk-extra, .lk-art[data-look*="turntable"] .lk-extra { display: block; inline-size: 5%; block-size: 46%; inset-block: 6% auto; inset-inline: auto 12%; border-radius: 2px; background: #c9ccd1; transform: rotate(18deg); transform-origin: top; }
 /* Cassette: the shell, its window with the cover, and two reels. */
 .lk-art[data-look*="cassette"] .lk-disc { display: block; inline-size: 88%; block-size: 58%; border-radius: 4px; background: #2a2c31; border: 1px solid #55595f; }
 .lk-art[data-look*="cassette"] .lk-cover { inline-size: 62%; block-size: 26%; border-radius: 2px; box-shadow: none; }
-.lk-art[data-look*="cassette"] .lk-extra { display: block; inline-size: 50%; block-size: 14%; background: radial-gradient(circle at 14% 50%, #f1f1f1 0 22%, transparent 24%), radial-gradient(circle at 86% 50%, #f1f1f1 0 22%, transparent 24%); }
+.lk-art[data-look*="cassette"] .lk-extra { display: block; inline-size: 50%; block-size: 14%; background: radial-gradient(circle at 14% 50%, #111 0 8%, #f1f1f1 9% 20%, #111 21% 27%, transparent 28%), radial-gradient(circle at 86% 50%, #111 0 8%, #f1f1f1 9% 20%, #111 21% 27%, transparent 28%); }
 /* design-ok-end */
+/* Layouts: where the cover (the song's own) and the words (bars) stand. */
+.lk-layout .lk-behind { display: none; }
+.lk-layout .lk-extra { display: block; inline-size: 56%; block-size: 20%; inset-block: auto 10%; background: linear-gradient(var(--fg), var(--fg)) 50% 0 / 70% 34% no-repeat, linear-gradient(var(--fg-2), var(--fg-2)) 50% 100% / 100% 20% no-repeat; }
+.lk-layout[data-look="classic"] .lk-mini { inline-size: 52%; block-size: 52%; inset-block: 10% auto; }
+.lk-layout[data-look="side"] .lk-mini { inline-size: 44%; block-size: 44%; inset-inline: 7% auto; }
+.lk-layout[data-look="side"] .lk-extra { inline-size: 36%; inset-block: 0; inset-inline: auto 7%; }
+.lk-layout[data-look="big"] .lk-mini { inline-size: 100%; block-size: 100%; border-radius: 0; box-shadow: none; }
+.lk-layout[data-look="big"] .lk-behind { display: block; inset-block: auto 0; block-size: 46%; background: linear-gradient(transparent, var(--bg)); }
+.lk-layout[data-look="minimal"] .lk-mini { inline-size: 24%; block-size: 24%; inset-block: 14% auto; }
+.lk-layout[data-look="minimal"] .lk-extra { inline-size: 76%; block-size: 38%; }
+/* The big cover's shade and words lie over it. */
+.lk-layout[data-look="big"] :is(.lk-behind, .lk-extra) { z-index: 1; }
 /* Stack: the next covers behind this one. */
 .lk-art[data-look*="stack"] .lk-disc { display: block; inline-size: 58%; block-size: 58%; border-radius: var(--r-xs); background: var(--bg-4); border: 1px solid var(--border-strong); transform: translate(14%, -12%) rotate(8deg); }
 .lk-art[data-look*="stack"] .lk-cover { inline-size: 58%; block-size: 58%; transform: translate(-8%, 8%); }

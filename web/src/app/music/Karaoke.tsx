@@ -391,9 +391,9 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
             {!noKey && !noGraph && <section>
               <h3>{t('Key')}</h3>
               <div className="kar-row" role="group" aria-label={t('Key')}>
-                <Button aria-label={t('Key down')} disabled={steps <= -KEY_STEPS} onClick={() => key(steps - 1)}>−</Button>
+                <Button size="sm" variant="ghost" aria-label={t('Key down')} disabled={steps <= -KEY_STEPS} onClick={() => key(steps - 1)}>−</Button>
                 <span className="mu-num" role="status">{t('Key {n}', { n: steps > 0 ? '+' + steps : steps })}</span>
-                <Button aria-label={t('Key up')} disabled={steps >= KEY_STEPS} onClick={() => key(steps + 1)}>+</Button>
+                <Button size="sm" variant="ghost" aria-label={t('Key up')} disabled={steps >= KEY_STEPS} onClick={() => key(steps + 1)}>+</Button>
               </div>
             </section>}
             {!!lines.length && <section>
@@ -401,9 +401,9 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
               <Segmented label={t('Words')} value={reading ? 'read' : 'follow'} onChange={(v) => setReading(v === 'read')}
                 options={[{ value: 'follow', label: t('Follow along') }, { value: 'read', label: t('Read') }]} />
               <div className="kar-row" role="group" aria-label={t('Timing')}>
-                <Button onClick={() => timing(offset - TIMING_MS, offset - TIMING_MS)}>{t('Sooner')}</Button>
-                <Button onClick={() => timing(offset + TIMING_MS, offset + TIMING_MS)}>{t('Later')}</Button>
-                {offset !== (lyrics?.startMs ?? 0) && <Button variant="ghost" onClick={() => timing(lyrics?.startMs ?? 0, undefined)}>{t('Reset')}</Button>}
+                <Button size="sm" variant="ghost" onClick={() => timing(offset - TIMING_MS, offset - TIMING_MS)}>{t('Sooner')}</Button>
+                <Button size="sm" variant="ghost" onClick={() => timing(offset + TIMING_MS, offset + TIMING_MS)}>{t('Later')}</Button>
+                {offset !== (lyrics?.startMs ?? 0) && <Button size="sm" variant="ghost" onClick={() => timing(lyrics?.startMs ?? 0, undefined)}>{t('Reset')}</Button>}
               </div>
             </section>}
             {!!stage && <details>

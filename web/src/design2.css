@@ -50,6 +50,18 @@ html.tv-mode, html[data-input="remote"].ten-foot { --focus-width: calc(var(--tv-
 /* The bar is the page's last thing and stays at the window's foot: the page under it always ends above it, so its last
    row is never left behind the bar. */
 .sdui > .dock.sticky { order: 99; margin-block-start: auto; }
+/* Where a look or a person places it instead: under the bar at the top, or a column in the room the page leaves at the end. */
+.app[data-r-dock="top"] .sdui > .dock.sticky { order: -1; inset-block: var(--frame-top, 0px) auto; margin-block-start: 0; border-block: 0 solid var(--elev-1-line); border-block-end-width: 1px; }
+.app[data-r-dock="side"] { --dock-end: var(--frame-right, 0px); }
+[dir="rtl"] .app[data-r-dock="side"] { --dock-end: var(--frame-left, 0px); }
+.app[data-r-dock="side"] .sdui > .dock.sticky.sdui-dock {
+  position: fixed; inset-block: var(--frame-top, 0px) max(var(--tabbar-space), var(--frame-bottom, 0px)); inset-inline-end: calc(var(--dock-end) - var(--dock-side));
+  inline-size: var(--dock-side); block-size: auto; box-sizing: border-box; flex-direction: column; justify-content: safe center; align-items: stretch; margin: 0; padding: var(--space-s); padding-inline-start: var(--space-l); overflow-y: auto; border: 0; background: none;
+}
+.app[data-r-dock="side"] .dock > .dock-row { flex-direction: column; align-items: stretch; overflow: visible; }
+.app[data-r-dock="side"] .dock:not(.ctv-dock) .dock-btn { inline-size: 100%; padding-inline: var(--space-s); }
+.app[data-r-dock="side"] .dock > :is(.key-legend, .sdui-legend) { flex: none; }
+.app[data-r-dock="side"] .dock .key-legend { justify-content: flex-start; row-gap: var(--space-xs); max-block-size: none; }
 .dock:not(.ctv-dock) .dock-btn { display: inline-flex; align-items: center; gap: var(--space-s); min-height: var(--control-h); padding: 0 var(--space-m); border: 1px solid var(--elev-2-line); border-radius: var(--r-full); background: var(--elev-2-fill); color: var(--fg); font: inherit; font-size: var(--text-md); font-weight: 600; cursor: pointer; transition: background var(--focus-move), color var(--focus-move); }
 .dock:not(.ctv-dock) .dock-btn:hover { background: var(--bg-4); }
 .dock:not(.ctv-dock) .dock-btn.primary { background: var(--accent); border-color: transparent; color: var(--accent-fg); }

@@ -179,8 +179,18 @@ impl Server {
 
     /// As `start_media`, with every module's process running `command`, and the modules converting with it too.
     pub async fn start_media_modules(command: Vec<String>) -> Option<Server> {
+        Server::media_modules(command, false).await
+    }
+
+    /// As `start_media_modules`, with statistics: what is being watched is read from them.
+    #[allow(dead_code, reason = "not every test program asks who watches")]
+    pub async fn start_media_modules_diag(command: Vec<String>) -> Option<Server> {
+        Server::media_modules(command, true).await
+    }
+
+    async fn media_modules(command: Vec<String>, diag: bool) -> Option<Server> {
         let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
-        let opts = Opts { tools: Some(tools.clone()), module_command: Some(command), ..Opts::default() };
+        let opts = Opts { tools: Some(tools.clone()), module_command: Some(command), diag, ..Opts::default() };
         let server = Server::start_opts(opts).await;
         let sessions = server.app.conversions().unwrap();
         server.modules.set_transcoding(wms_modules::Transcoding { tools, sessions }).unwrap();

@@ -29,7 +29,7 @@ async fn child() {
 async fn start() -> Option<Server> {
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
-    let server = Server::start_media_modules(command).await?;
+    let server = Server::start_media_modules_diag(command).await?;
     let asks = [("transcode", false), ("data", false)];
     let by = wms_modules::Actor::default();
     let view = json!({"views": {"player": {"root": "web", "title": "Player", "fallback": false}}});

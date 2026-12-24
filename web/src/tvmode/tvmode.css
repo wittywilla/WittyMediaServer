@@ -299,16 +299,17 @@ html.tv-mode .ctv-preview-handle { display: none; }
 html.tv-mode .app-framed:has(.sdui-dock) .sdui-frame-paint [data-node="frame.legend"] { display: none; }
 /* The Dock spans as far as the rows above it (which run into the gutter), and what takes focus scrolls clear of it. A
    Dock with neither a button nor a key to show (a person hid the keys) isn't a bar at all. */
+html.tv-mode:has(.app[data-r-dock="top"] .sdui-dock) { scroll-padding-top: calc(var(--tvm-dock-h) + var(--tvu) * 190); }
 html.tv-mode .dock.sdui-dock { margin-inline: calc(-1 * var(--tvm-gutter)); }
 /* It takes the place of the frame's own legend, so it stands at the screen's foot, not above the room kept for that. */
-html.tv-mode .dock.sticky.sdui-dock { inset-block-end: var(--dock-space); }
+html.tv-mode .app:not([data-r-dock]) .dock.sticky.sdui-dock { inset-block-end: var(--dock-space); }
 html.tv-mode .app-framed:has(.sdui-dock) :is(.main, .content) { padding-block-end: 0; }
 html.tv-mode .content > .sdui:has(> .sdui-dock) { min-block-size: calc(100vh - var(--frame-top, 0px) - var(--page-top, 0px)); }
 /* Music's greeting starts on the line of everything under it, and its first row's name stands clear of the tiles. */
 html.tv-mode .sdui-greet { padding-inline: 0; }
 html.tv-mode .sdui-mh-quick > :first-child { margin-block-end: calc(var(--tvu) * 20); }
 html.tv-mode .dock.sdui-dock:not(:has(.dock-btn, .sdui-legend)) { display: none; }
-html.tv-mode:has(.sdui-dock) { scroll-padding-bottom: calc(var(--tvm-dock-h) + var(--tvu) * 24); }
+html.tv-mode:not(:has(.app[data-r-dock])):has(.sdui-dock) { scroll-padding-bottom: calc(var(--tvm-dock-h) + var(--tvu) * 24); }
 
 /* The segmented filter (search's Everything / Films, a music library's Albums / Artists / Songs; ui.css .seg) at the
    size of its TV neighbours: the quiet control's height, body text, and the ring whole inside the strip (the strip
@@ -333,13 +334,13 @@ html.tv-mode .pc-avatar-grid { gap: calc(var(--tvu) * 12); }
 /* With a Dock, the frame's own legend isn't drawn, so its room is the Dock's: the Dock stands at the very foot, or over
    what a module's frame keeps there besides. */
 html.tv-mode .app-framed { --tvm-foot: max(0px, calc(var(--frame-bottom, 0px) - var(--tvu) * 60)); }
-html.tv-mode .dock.sdui-dock.sticky { bottom: calc(var(--dock-space) + var(--tvm-foot)); }
-html.tv-mode .app-framed:has(.sdui-dock)::after { content: ''; position: fixed; inset-inline: 0; inset-block-end: 0; z-index: var(--z-sticky); pointer-events: none; block-size: var(--tvm-foot); background: var(--bg); }
+html.tv-mode .app:not([data-r-dock]) .dock.sdui-dock.sticky { bottom: calc(var(--dock-space) + var(--tvm-foot)); }
+html.tv-mode .app-framed:not([data-r-dock]):has(.sdui-dock)::after { content: ''; position: fixed; inset-inline: 0; inset-block-end: 0; z-index: var(--z-sticky); pointer-events: none; block-size: calc(var(--tvm-foot) + var(--dock-space)); background: var(--bg); }
 
 /* It keeps to the foot of the screen and not of the page's own part, as something of the app's may follow that. The guide's sizes itself. */
-html.tv-mode .sdui:not(:has(.sdui-guide)) > .dock.sdui-dock.sticky { position: fixed; inset-inline: 0; margin-inline: 0; }
+html.tv-mode .app:not([data-r-dock]) .sdui:not(:has(.sdui-guide)) > .dock.sdui-dock.sticky { position: fixed; inset-inline: 0; margin-inline: 0; }
 html.tv-mode #main > .sdui:has(> .sdui-dock) { position: relative; z-index: 1; }
-html.tv-mode #main:has(> .sdui:not(:has(.sdui-guide)) > .sdui-dock) { padding-block-end: calc(var(--tvm-dock-h) + var(--tvm-foot) + var(--tvu) * 32); }
+html.tv-mode .app:not([data-r-dock]) #main:has(> .sdui:not(:has(.sdui-guide)) > .sdui-dock) { padding-block-end: calc(var(--tvm-dock-h) + var(--tvm-foot) + var(--tvu) * 32); }
 
 /* The bar at the top ends in a soft edge: a page's title starts below it. */
 html.tv-mode .sdui > :is(.sdui-page-title, .sdui-title-row):first-child { padding-block-start: calc(var(--tvu) * 20); }

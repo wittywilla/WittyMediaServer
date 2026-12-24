@@ -612,7 +612,7 @@ components:
         notReset: { type: array, items: { type: string }, description: Libraries whose kind of details are not looked up this way. }
     HealthSectionId:
       type: string
-      enum: [missing, unmatched, duplicates, names, nfo, artwork, unreadable, endsearly, modules]
+      enum: [missing, unmatched, ratings, duplicates, names, nfo, artwork, unreadable, endsearly, modules]
     HealthFixKind:
       type: string
       description: The fixes a row offers.

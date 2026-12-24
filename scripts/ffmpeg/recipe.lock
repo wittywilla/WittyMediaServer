@@ -4,9 +4,9 @@
 # and which of the server's packages are built with it. A shell file: scripts/ffmpeg/recipe.sh reads it.
 RECIPE_REPO=https://github.com/wittywilla/WittyMediaPlayer.git
 RECIPE_COMMIT=7a36f1fb29736510a4332707a43f2aa2bc6462d7
-# What takes its FFmpeg from the recipe: the Docker image (docker-linux-amd64) and the packages (linux-amd64).
-# Everything not named keeps the ready-made builds of scripts/ffmpeg.lock (packages) or Debian's ffmpeg (Docker):
-# ARM64, 32-bit, Windows, macOS and FreeBSD, until the recipe is proven there.
-RECIPE_FOR="docker-linux-amd64 linux-amd64"
+# What takes its FFmpeg from the recipe: linux-amd64 (the packages). docker-linux-amd64 (the Docker image) is added here
+# once an image built with it has been tried. Everything not named keeps the ready-made builds of scripts/ffmpeg.lock
+# (packages) or Debian's ffmpeg (Docker): ARM64, 32-bit, Windows, macOS and FreeBSD, until the recipe is proven there.
+RECIPE_FOR="linux-amd64"
 # The oldest glibc a package's programs may need.
 PACKAGE_GLIBC=2.28

@@ -4,6 +4,7 @@
 //! FFmpeg's command line for one run of a conversion (LIB2-040 to 044, 053, 060): a pure function of the [`Spec`], the
 //! segment to start at and what the encoder choice says, so nearly all of it is tested without FFmpeg.
 
+use super::mix::SecondPicture;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
@@ -140,7 +141,9 @@ pub fn command_line(spec: &Spec, from_seg: u32, p: &CommandParams<'_>) -> Comman
         }
     } else {
         // Burning in lines up with the input's own clock; a copy starts at a keyframe.
-        let margin = if spec.burn.is_some() || spec.copy_video { 0.0 } else { spec.seek_margin };
+        let exact =
+            spec.burn.is_some() || spec.copy_video || spec.second.sound.is_some() || spec.second.picture.is_some();
+        let margin = if exact { 0.0 } else { spec.seek_margin };
         read = (start - margin).max(0.0);
         if read + off > 0.0 {
             a.all(["-ss".to_string(), format!("{:.6}", read + holes_passed(&spec.holes, read) + off)]);
@@ -166,10 +169,22 @@ pub fn command_line(spec: &Spec, from_seg: u32, p: &CommandParams<'_>) -> Comman
             a.all(wms_media::file_input(f));
         }
     }
+    // The second streams' inputs come after all the others.
+    let mut next = spec.inputs.len() + usize::from(bitmap_file);
+    let sound = spec.second.sound.as_ref().filter(|_| spec.audio.is_some());
+    if let Some(s) = sound {
+        a.all(s.timed.args(start));
+    }
+    let sound_at = next;
+    next += usize::from(sound.is_some());
+    let picture = spec.second.picture.as_ref().filter(|_| !spec.no_video && !spec.copy_video);
+    if let Some(p) = picture {
+        a.all(p.timed.args(start));
+    }
     if !spec.no_video {
         a.all(["-map".to_string(), format!("0:v:{}", spec.video_index)]);
     }
-    if let Some(au) = &spec.audio {
+    if let Some(au) = spec.audio.as_ref().filter(|_| sound.is_none()) {
         a.all(["-map".to_string(), format!("{}:a:{}?", au.input, au.index)]);
     }
     a.all(["-map_metadata", "-1", "-map_chapters", "-1"]);
@@ -183,7 +198,7 @@ pub fn command_line(spec: &Spec, from_seg: u32, p: &CommandParams<'_>) -> Comman
             a.all(["-tag:v", t]);
         }
     } else {
-        video(spec, hc, start, read, enc_threads, &mut a);
+        video(spec, hc, start, read, enc_threads, picture.map(|p| (p, next)), &mut a);
     }
 
     // The sound.
@@ -223,16 +238,16 @@ pub fn command_line(spec: &Spec, from_seg: u32, p: &CommandParams<'_>) -> Comman
             }
             if ch == 2 || ch == 0 || spec.quality.capped {
                 // A stream held to a rate has stereo sound: the rate's budget for sound is a stereo rate.
-                a.all(["-ac", "2", "-b:a", spec.quality.audio_rate.as_deref().unwrap_or("192k"), "-af", &af]);
+                a.all(["-ac", "2", "-b:a", spec.quality.audio_rate.as_deref().unwrap_or("192k")]);
             } else {
-                a.all([
-                    "-ac".to_string(),
-                    ch.to_string(),
-                    "-b:a".to_string(),
-                    "384k".to_string(),
-                    "-af".to_string(),
-                    af,
-                ]);
+                a.all(["-ac".to_string(), ch.to_string(), "-b:a".to_string(), "384k".to_string()]);
+            }
+            match sound {
+                Some(s) => {
+                    let graph = s.graph(&format!("{}:a:{}", au.input, au.index), sound_at, start, &af);
+                    a.all(["-filter_complex", &graph, "-map", "[aout]"]);
+                }
+                None => a.all(["-af".to_string(), af]),
             }
         }
         None => a.s("-an"),
@@ -281,13 +296,23 @@ fn playlist_file(dir: &Path, name: &str) -> OsString {
 }
 
 /// The picture's filters and encoder.
-fn video(spec: &Spec, hc: &HwChoice, start: f64, read: f64, enc_threads: u32, a: &mut Args) {
+fn video(
+    spec: &Spec,
+    hc: &HwChoice,
+    start: f64,
+    read: f64,
+    enc_threads: u32,
+    over: Option<(&SecondPicture, usize)>,
+    a: &mut Args,
+) {
     let enc = &hc.encoder;
     let max_h = spec.max_height.unwrap_or(0);
     let burn = spec.burn.as_ref();
     // Something is drawn into the picture, which only the processor does.
-    let burning = burn.is_some();
+    let burning = burn.is_some() || over.is_some();
     let bitmap_burn = burn.is_some_and(|b| !b.text);
+    // Laid over in the computer's memory, so an upload to the chip comes after it.
+    let overlaid = bitmap_burn || over.is_some();
     let on_chip = hc.pipe.as_ref().filter(|p| hc.on_gpu() && p.on_chip());
     let tone = |h: u32| -> String {
         match spec.tone_map {
@@ -340,21 +365,25 @@ fn video(spec: &Spec, hc: &HwChoice, start: f64, read: f64, enc_threads: u32, a:
     } else {
         vf.push("setsar=1".to_string());
         vf.push(format!("format={}", enc.pix_fmt));
-        if let (Some(up), false) = (&enc.upload, bitmap_burn) {
+        if let (Some(up), false) = (&enc.upload, overlaid) {
             vf.push(up.clone());
         }
     }
-    if let Some(b) = burn.filter(|b| !b.text) {
+    if overlaid {
         // Bitmap subtitles are burned in via a filter graph. The overlay takes pictures in the computer's memory, so
         // VAAPI's upload to the chip comes after it: before it, FFmpeg refused the graph and the stream went on with the
         // processor.
-        let pics = if b.file.is_some() { format!("[{}:s:0]", spec.inputs.len()) } else { format!("[0:s:{}]", b.index) };
         let after = enc.upload.as_ref().map(|up| format!(",format={},{up}", enc.pix_fmt)).unwrap_or_default();
-        let graph = format!(
-            "[0:v:{}]{}[v0];{pics}scale=iw:ih[s0];[v0][s0]overlay=shortest=0:eof_action=pass{after}[vout]",
-            spec.video_index,
-            vf.join(",")
-        );
+        let mut graph = format!("[0:v:{}]{}", spec.video_index, vf.join(","));
+        if let Some(b) = burn.filter(|b| !b.text) {
+            let pics =
+                if b.file.is_some() { format!("[{}:s:0]", spec.inputs.len()) } else { format!("[0:s:{}]", b.index) };
+            graph = format!("{graph}[v0];{pics}scale=iw:ih[s0];[v0][s0]overlay=shortest=0:eof_action=pass");
+        }
+        if let Some((p, n)) = over {
+            graph = format!("{graph}[v1];{}", p.graph("v1", n, start));
+        }
+        let graph = format!("{graph}{after}[vout]");
         a.all([
             "-filter_complex".to_string(),
             graph,

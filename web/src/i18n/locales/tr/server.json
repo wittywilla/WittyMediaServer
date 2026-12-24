@@ -1016,5 +1016,9 @@
   "{name} is version {version} by now. Look at what it asks for.": "{name} artık {version} sürümünde. Neyi istediğine bak.",
   "This server has no FFmpeg, so it can't make a karaoke version.": "Bu sunucuda FFmpeg yok, bu yüzden karaoke sürümü oluşturamaz.",
   "This server has no FFmpeg.": "Bu sunucuda FFmpeg yok.",
-  "This song is mono, so the quick version has nothing to work with.": "Bu şarkı mono, bu yüzden hızlı sürümün üzerinde çalışacak bir şey yok."
+  "This song is mono, so the quick version has nothing to work with.": "Bu şarkı mono, bu yüzden hızlı sürümün üzerinde çalışacak bir şey yok.",
+  "Getting canvases ready": "Tuvaller hazırlanıyor",
+  "Making a loop": "Döngü oluşturuluyor",
+  "Only songs, albums and videos have one.": "Yalnızca şarkılar, albümler ve videolar bunlara sahip.",
+  "This canvas isn't ready.": "Bu tuval hazır değil."
 }

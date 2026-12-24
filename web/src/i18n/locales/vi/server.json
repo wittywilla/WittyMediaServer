@@ -1016,5 +1016,9 @@
   "{name} is version {version} by now. Look at what it asks for.": "{name} giờ là phiên bản {version}. Hãy xem nó yêu cầu gì.",
   "This server has no FFmpeg, so it can't make a karaoke version.": "Máy chủ này không có FFmpeg nên không thể tạo bản karaoke.",
   "This server has no FFmpeg.": "Máy chủ này không có FFmpeg.",
-  "This song is mono, so the quick version has nothing to work with.": "Bài hát này là mono nên bản nhanh không có gì để xử lý."
+  "This song is mono, so the quick version has nothing to work with.": "Bài hát này là mono nên bản nhanh không có gì để xử lý.",
+  "Getting canvases ready": "Đang chuẩn bị Canvas",
+  "Making a loop": "Đang tạo đoạn lặp",
+  "Only songs, albums and videos have one.": "Chỉ bài hát, album và video mới có.",
+  "This canvas isn't ready.": "Canvas này chưa sẵn sàng."
 }

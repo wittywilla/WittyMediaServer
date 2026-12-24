@@ -1016,5 +1016,9 @@
   "{name} is version {version} by now. Look at what it asks for.": "{name} अब संस्करण {version} है। देखें वह क्या माँगता है।",
   "This server has no FFmpeg, so it can't make a karaoke version.": "इस सर्वर में FFmpeg नहीं है, इसलिए यह कराओके संस्करण नहीं बना सकता।",
   "This server has no FFmpeg.": "इस सर्वर में FFmpeg नहीं है।",
-  "This song is mono, so the quick version has nothing to work with.": "यह गाना मोनो है, इसलिए त्वरित संस्करण के पास करने को कुछ नहीं है।"
+  "This song is mono, so the quick version has nothing to work with.": "यह गाना मोनो है, इसलिए त्वरित संस्करण के पास करने को कुछ नहीं है।",
+  "Getting canvases ready": "कैनवस तैयार किए जा रहे हैं",
+  "Making a loop": "लूप बनाया जा रहा है",
+  "Only songs, albums and videos have one.": "केवल गाने, एल्बम और वीडियो में यह होता है।",
+  "This canvas isn't ready.": "यह कैनवस तैयार नहीं है।"
 }

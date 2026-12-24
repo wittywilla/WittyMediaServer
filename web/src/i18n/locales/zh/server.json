@@ -1016,5 +1016,9 @@
   "{name} is version {version} by now. Look at what it asks for.": "{name} 现在是版本 {version}。看看它要求什么。",
   "This server has no FFmpeg, so it can't make a karaoke version.": "此服务器没有 FFmpeg，因此无法制作卡拉OK版本。",
   "This server has no FFmpeg.": "此服务器没有 FFmpeg。",
-  "This song is mono, so the quick version has nothing to work with.": "这首歌是单声道，所以快速版本无可处理。"
+  "This song is mono, so the quick version has nothing to work with.": "这首歌是单声道，所以快速版本无可处理。",
+  "Getting canvases ready": "正在准备画布",
+  "Making a loop": "正在制作循环",
+  "Only songs, albums and videos have one.": "只有歌曲、专辑和视频有画布。",
+  "This canvas isn't ready.": "这个画布还没有准备好。"
 }

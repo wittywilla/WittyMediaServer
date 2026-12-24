@@ -1016,5 +1016,9 @@
   "{name} is version {version} by now. Look at what it asks for.": "{name} is inmiddels versie {version}. Kijk wat ze vraagt.",
   "This server has no FFmpeg, so it can't make a karaoke version.": "Deze server heeft geen FFmpeg, dus hij kan geen karaokeversie maken.",
   "This server has no FFmpeg.": "Deze server heeft geen FFmpeg.",
-  "This song is mono, so the quick version has nothing to work with.": "Dit nummer is mono, dus de snelle versie heeft niets om mee te werken."
+  "This song is mono, so the quick version has nothing to work with.": "Dit nummer is mono, dus de snelle versie heeft niets om mee te werken.",
+  "Getting canvases ready": "Canvassen worden klaargemaakt",
+  "Making a loop": "Een lus maken",
+  "Only songs, albums and videos have one.": "Alleen nummers, albums en video’s hebben er een.",
+  "This canvas isn't ready.": "Deze canvas is nog niet klaar."
 }

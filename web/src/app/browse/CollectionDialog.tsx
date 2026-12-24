@@ -18,7 +18,7 @@ import './browse.css'
 
 const KINDS: LibraryKind[] = ['movies', 'shows', 'anime', 'discs', 'videos', 'music', 'musicvideos', 'audiobooks', 'podcasts', 'books', 'channels', 'shorts', 'photos']
 
-export default function CollectionDialog({ collection, onClose, onSaved }: { collection?: Collection; onClose: () => void; onSaved: (c: Collection) => void }) {
+export default function CollectionDialog({ collection, title, onClose, onSaved }: { collection?: Collection; title?: string; onClose: () => void; onSaved: (c: Collection) => void }) {
   const { http } = useSession()
   const [name, setName] = useState(collection?.name ?? '')
   const [description, setDescription] = useState(collection?.description ?? '')
@@ -63,7 +63,7 @@ export default function CollectionDialog({ collection, onClose, onSaved }: { col
     <div className="br-switch"><span aria-hidden="true">{label}</span><Switch label={label} checked={on} onChange={change} /></div>
   )
   return (
-    <Dialog title={collection ? t('Edit collection') : t('New collection')} size="wide" onClose={onClose}
+    <Dialog title={title ?? (collection ? t('Edit collection') : t('New collection'))} size="wide" onClose={onClose}
       actions={<><Button variant="ghost" onClick={onClose}>{t('Cancel')}</Button><Button variant="primary" type="submit" form="br-collection" busy={busy}>{collection ? t('Save') : t('Make it')}</Button></>}>
       <form id="br-collection" className="ui-dialog-form" noValidate onSubmit={(e) => void save(e)}>
         <Field label={t('Name')} required error={nameWrong || undefined}><Input value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={200} /></Field>

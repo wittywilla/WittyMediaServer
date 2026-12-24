@@ -354,7 +354,7 @@ function Tools({ w, now, go, inert, box, act, preview, narrow }: { w: Window; no
     const r = el.getBoundingClientRect()
     const customise = document.querySelector('[data-customise]')
     setMenu({ x: r.left, y: r.bottom + 4, entries: [
-      ...(narrow ? [own('now', t('Now'))] : []),
+      ...(narrow ? [own('earlier', t('Earlier')), own('now', t('Now')), own('later', t('Later'))] : []),
       ...barButtons(page.doc.root),
       ...(preview ? [own('smaller', t('Smaller preview')), own('larger', t('Larger preview'))] : []),
       ...(customise ? [own('customise', (customise.textContent || customise.getAttribute('aria-label') || '').trim() || t('Customize this page'))] : []),
@@ -365,14 +365,15 @@ function Tools({ w, now, go, inert, box, act, preview, narrow }: { w: Window; no
     if (a.type !== 'command' || !a.op?.startsWith('guide-menu:')) return act(a)
     const what = a.op.slice('guide-menu:'.length)
     if (what === 'now') go('now')
+    else if (what === 'earlier' || what === 'later') go(shiftTo(w, what))
     else if (what === 'customise') document.querySelector<HTMLElement>('[data-customise]')?.click()
     else box.current?.dispatchEvent(new CustomEvent('sdui-guide-size', { detail: what === 'larger' ? 1.2 : 1 / 1.2 }))
   }
   return (
     <div className="sdui-guide-nav">
-      <button type="button" className="ibtn sdui-guide-earlier" aria-label={t('Earlier')} title={t('Earlier')} disabled={inert} onClick={() => go(shiftTo(w, 'earlier'))}><IconLeft /></button>
+      {!narrow && <button type="button" className="ibtn sdui-guide-earlier" aria-label={t('Earlier')} title={t('Earlier')} disabled={inert} onClick={() => go(shiftTo(w, 'earlier'))}><IconLeft /></button>}
       {!narrow && <button type="button" className="btn sm" disabled={inert} onClick={() => go('now')}>{t('Now')}</button>}
-      <button type="button" className="ibtn sdui-guide-later" aria-label={t('Later')} title={t('Later')} disabled={inert} onClick={() => go(shiftTo(w, 'later'))}><IconRight /></button>
+      {!narrow && <button type="button" className="ibtn sdui-guide-later" aria-label={t('Later')} title={t('Later')} disabled={inert} onClick={() => go(shiftTo(w, 'later'))}><IconRight /></button>}
       {/* Today is an icon; another day is named, as the ruler says times only. The list is the device's own. */}
       <span className="sdui-guide-day" data-today={shown === '0' ? '' : undefined}>
         <IconCalendar />

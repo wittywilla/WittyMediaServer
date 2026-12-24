@@ -108,8 +108,9 @@ html.tv-mode .sdui-guide .sdui-guide-preview:not([data-own]) { --g-most: calc(va
    tools, then the rows, which scroll in their own box. No title in sight; it is still read out. */
 .sdui:has(.sdui-guide[data-whole]) { --sdui-gap: var(--sdui-s, .5rem); --section-gap: var(--sdui-s, .5rem); }
 .sdui:has(.sdui-guide[data-whole]) > .sdui-title-row > h1, .sdui:has(.sdui-guide[data-whole]) > .sdui-page-title { position: absolute; inline-size: 1px; block-size: 1px; min-block-size: 0; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
-.sdui:has(.sdui-guide[data-whole]) > .sdui-title-row:not(:has(button, a)) { min-block-size: 0; margin: 0; }
+.sdui:has(.sdui-guide[data-whole]) > .sdui-title-row:not(:has(button:not([data-customise]), a)) { display: contents; }
 .content:has(> .sdui > .sdui-guide[data-whole]) { padding-block: var(--sp-2); }
+.content:has(> .sdui > .sdui-guide[data-whole]), .content > .sdui:has(> .sdui-guide[data-whole]) { max-inline-size: none; }
 /* "Customize this page" is in the guide's menu. */
 body:has(.sdui-guide[data-whole]) [data-customise], body:has(.sdui-guide[data-whole]) .screen-bar:has(> [data-customise]:only-child) { display: none; }
 .sdui-guide[data-whole] { display: flex; flex-direction: column; min-block-size: 0; margin-block: 0; }
@@ -143,6 +144,10 @@ body:has(.sdui-guide[data-whole]) [data-customise], body:has(.sdui-guide[data-wh
 html.tv-mode .sdui-guide .sdui-guide-nav :is(.ibtn, .btn) { block-size: var(--tvm-quiet-h); }
 html.tv-mode .sdui-guide .sdui-guide-nav .ibtn { inline-size: var(--tvm-quiet-h); }
 html.tv-mode .sdui-guide .sdui-guide-day { min-inline-size: var(--tvm-quiet-h); block-size: var(--tvm-quiet-h); }
+html.tv-mode .sdui-guide[data-whole] { --guide-head: var(--tvm-quiet-h); }
+html.tv-mode .sdui-guide .sdui-guide-nav { gap: 0; padding-inline: 0; }
+html.tv-mode .sdui-guide .sdui-guide-nav .btn { padding-inline: var(--sdui-xs, .25rem); }
+html.tv-mode .sdui-guide.sdui-guide[data-whole]:not([data-narrow]) { --guide-col: max(min(40%, calc(var(--g-column) * var(--sdui-pt, 1))), min(calc(var(--tvu) * 344), 45%)); }
 .sdui-guide:not([data-narrow])[data-whole] { --guide-col: max(min(40%, calc(var(--g-column) * var(--sdui-pt, 1))), min(14rem, 45%)); }
 /* A channel's name or logo plays it. */
 .sdui-guide-channel[data-plays] { cursor: pointer; }
@@ -153,6 +158,9 @@ html.tv-mode .sdui-guide .sdui-guide-day { min-inline-size: var(--tvm-quiet-h); 
 .sdui:has(> .sdui-guide[data-whole]) > .sdui-dock-sheet { display: none; }
 .sdui:has(> .sdui-guide[data-whole]) > .dock.sdui-dock { position: static; min-height: 0; margin: 0; padding-block: 2px; }
 
+/* A desktop row at the usual size is 72 points at most, so that eight channels show at 1440 by 900. */
+html:not(.tv-mode) .sdui-guide.sdui-guide[data-whole]:not([data-narrow]) { --guide-row: max(calc(var(--g-row) * var(--sdui-pt, 1) * .9), calc(var(--guide-text-h) + 2 * var(--sdui-s, .5rem))); }
+
 /* The highlight moving down a long list: the top is a strip. */
 .sdui-guide[data-whole][data-strip] .sdui-guide-preview .sdui-guide-box { inline-size: 7.5rem; }
 .sdui-guide[data-whole][data-strip] .sdui-guide-about > :not(b) { display: none; }
@@ -162,11 +170,8 @@ html.tv-mode .sdui-guide .sdui-guide-day { min-inline-size: var(--tvm-quiet-h); 
   .sdui-guide[data-whole] .sdui-guide-preview { gap: var(--sdui-s, .5rem); margin-block-end: var(--sdui-xs, .25rem); }
   .sdui-guide[data-whole] .sdui-guide-preview .sdui-guide-box { inline-size: 7.5rem; }
   .sdui-guide[data-whole] .sdui-guide-about b { font-size: var(--sdui-text-body, .875rem); }
-  .sdui-guide[data-whole] { --guide-row: max(2.75rem, calc(var(--guide-text-h) + var(--sdui-s, .5rem))); }
+  html:not(.tv-mode) .sdui-guide.sdui-guide[data-whole]:not([data-narrow]) { --guide-row: max(2.75rem, calc(var(--guide-text-h) + var(--sdui-s, .5rem))); }
 }
-/* A desktop row at the usual size is 72 points at most, so that eight channels show at 1440 by 900. */
-html:not(.tv-mode) .sdui-guide.sdui-guide[data-whole]:not([data-narrow]) { --guide-row: max(calc(var(--g-row) * var(--sdui-pt, 1) * .9), calc(var(--guide-text-h) + 2 * var(--sdui-s, .5rem))); }
-
 /* ---- Now ----
    The time stands on the ruler, with the line under it that far; in the rows each cell that is on draws the line behind
    its words, which stand on their cell's own ground, so no name is ever crossed. */
@@ -246,7 +251,8 @@ html.tv-mode .sdui-guide:not([data-narrow]) .sdui-guide-logo { flex-basis: calc(
 .sdui-guide:not([data-narrow]) .sdui-guide-name { overflow-wrap: normal; hyphens: manual; }
 html.tv-mode .sdui-guide.sdui-guide:not([data-narrow]) { --guide-col: max(min(40%, calc(var(--g-column) * var(--sdui-pt, 1))), min(12em, 45%)); }
 /* Whether the preview is heard, in words, in the picture's corner: a plate of its own, readable on any picture. */
-.sdui-guide-box { position: relative; }
+.sdui-guide-box { position: relative; container-type: inline-size; }
+@container (max-width: 20rem) { .sdui-guide-sound > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } .sdui-guide-sound { min-inline-size: 2.25rem; justify-content: center; padding-inline: 0; } }
 .sdui-guide-sound { position: absolute; z-index: 2; inset-block-start: var(--sdui-xs, .25rem); inset-inline-end: var(--sdui-xs, .25rem); display: inline-flex; align-items: center; gap: var(--sdui-xs, .25rem); min-block-size: 2.25rem; padding: 0 var(--sdui-s, .5rem); border: 1px solid transparent; border-radius: var(--r-full); background: rgb(0 0 0 / .75); color: #fff; font: inherit; font-size: var(--sdui-text-caption, .75rem); font-weight: 600; cursor: pointer; } /* design-ok: on the moving picture, whatever the theme */
 .sdui-guide-sound[aria-pressed=true] { background: #fff; color: #000; } /* design-ok: on the moving picture, whatever the theme */
 .sdui-guide-sound:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: 2px; }

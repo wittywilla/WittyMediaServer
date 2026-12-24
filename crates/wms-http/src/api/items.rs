@@ -24,11 +24,14 @@ pub(super) fn progress(p: lib::Progress) -> Progress {
     Progress { position_ms: p.position_ms, watched: p.watched }
 }
 
-/// The ids of a title's pictures, by role. The picture route turns them into pictures.
-fn pictures(id: i64, roles: &[String]) -> Option<Pictures> {
+/// The ids of a title's pictures, by role. The picture route turns them into pictures. A photo is its own poster: the
+/// route draws it from the photo's file.
+fn pictures(id: i64, kind: lib::ItemKind, roles: &[String]) -> Option<Pictures> {
     let has = |role: &str| roles.iter().any(|r| r == role).then(|| format!("{id}-{role}"));
     let found = Pictures {
-        poster: has("poster").or_else(|| has("cover")),
+        poster: has("poster")
+            .or_else(|| has("cover"))
+            .or_else(|| (kind == lib::ItemKind::Photo).then(|| format!("{id}-poster"))),
         backdrop: has("backdrop"),
         logo: has("logo"),
         thumbnail: has("thumbnail"),
@@ -74,7 +77,7 @@ pub(super) fn by_module(
 /// An item as someone sees it who may be told of these modules ([`App::told_modules`]).
 pub(super) fn item(i: lib::Item, progress: Option<Progress>, told: Option<&[String]>) -> Item {
     let (module, module_kind) = by_module(i.module, i.module_kind, told);
-    let pictures = pictures(i.id, &i.pictures);
+    let pictures = pictures(i.id, i.kind, &i.pictures);
     let tmdb_id = i.ids.get("tmdb").filter(|id| !id.is_empty()).cloned();
     let service_ids: Vec<ItemServiceId> =
         i.ids.into_iter().filter(|(_, id)| !id.is_empty()).map(|(service, id)| ItemServiceId { service, id }).collect();

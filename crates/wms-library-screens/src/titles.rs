@@ -147,26 +147,12 @@ impl LibrarySources {
     /// under the viewer's limits, and nothing is offered once screen time is over.
     async fn plays_next(&self, ask: &Ask, show: i64, season: Option<i64>, item: &mut Item) -> Result<(), SourceError> {
         let viewer = &ask.viewer;
-        // A show's page looks through every season; `season_episodes` without one would pick one.
-        let seasons = match season {
-            Some(n) => vec![n],
-            None => {
-                self.library.seasons(viewer, show).await.map_err(failed)?.iter().map(|s| s.number).collect::<Vec<_>>()
-            }
-        };
-        let (mut first, mut next) = (None, None);
-        for number in seasons {
-            let (episodes, _) =
-                self.library.season_episodes(viewer, show, Some(number), 0, 500).await.map_err(failed)?;
-            let ids: Vec<i64> = episodes.items.iter().map(|e| e.id).collect();
-            let kept = self.library.progress_of(viewer, &ids).await.map_err(failed)?;
-            first = first.or_else(|| ids.first().copied());
-            next = ids.iter().copied().find(|e| !kept.get(e).is_some_and(|p| p.watched));
-            if next.is_some() {
-                break;
-            }
-        }
-        if let Some(next) = next.or(first) {
+        // Without a season, the one to watch is picked, as the page's list of episodes does.
+        let (episodes, _) = self.library.season_episodes(viewer, show, season, 0, 500).await.map_err(failed)?;
+        let ids: Vec<i64> = episodes.items.iter().map(|e| e.id).collect();
+        let kept = self.library.progress_of(viewer, &ids).await.map_err(failed)?;
+        let next = ids.iter().copied().find(|e| !kept.get(e).is_some_and(|p| p.watched)).or(ids.first().copied());
+        if let Some(next) = next {
             item.next_id = next.to_string();
             item.can.insert(0, "play".into());
             // Another device plays that same episode.

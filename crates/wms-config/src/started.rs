@@ -86,6 +86,8 @@ pub struct Started {
     /// `WMS_TUNER_COMMANDS=1`: WittyTuner may run a program of the owner's as a tuner. Only `1`, and only here: no
     /// setting, page or module turns it on.
     pub tuner_commands: bool,
+    /// : WittyPlay lists its test console, for trying games out without any.
+    pub gaming_testcore: bool,
     /// Whether the computer has a screen to show a window on: a desktop session on Linux and the BSDs, no remote
     /// login on a Mac, always on Windows.
     pub desktop: bool,
@@ -113,6 +115,7 @@ impl Started {
             kubernetes: env.var("KUBERNETES_SERVICE_HOST").is_some(),
             no_module_forks: env.is_on("WITTY_NO_MODULE_FORKS"),
             tuner_commands: env.var("WMS_TUNER_COMMANDS").as_deref() == Some("1"),
+            gaming_testcore: env.var("WMS_GAMING_TESTCORE").as_deref() == Some("1"),
             desktop,
         }
     }

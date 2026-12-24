@@ -6,8 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --config vite.app.config.ts",
-    "prebuild": "node scripts/frame-wasm.mjs && node scripts/visualizer.mjs",
-    "prebuild:app": "node scripts/frame-wasm.mjs && node scripts/visualizer.mjs",
+    "prebuild": "node scripts/frame-wasm.mjs && node scripts/visualizer.mjs && node ../scripts/voice-wasm.mjs",
+    "prebuild:app": "node scripts/frame-wasm.mjs && node scripts/visualizer.mjs && node ../scripts/voice-wasm.mjs",
     "build": "tsc -b && vite build --config vite.app.config.ts",
     "dev:app": "vite --config vite.app.config.ts",
     "build:app": "tsc -b && vite build --config vite.app.config.ts",

@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { sourceHash as voiceHash } from '../scripts/voice-wasm.mjs'
 import { walk } from './scripts/app-files.mjs'
 import { keysIn } from './src/i18n/extract.ts'
 
@@ -70,20 +71,22 @@ const stampOf = (file: string) => { try { return readFileSync(file, 'utf8').trim
 const pinOf = (file: string) => String(JSON.parse(readFileSync(path.join(here, file), 'utf8')).commit)
 const git = (...argv: string[]) => { try { return execFileSync('git', ['-C', here, ...argv], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } catch { return '' } }
 
-// The frame and the visualizer are built before this build, by their own scripts, from the commits web/sdui-sdk.json
-// and web/visualizer.json pin. `npm run build:app` runs those scripts first; `vite build` on its own doesn't, and
-// would put whatever copy lies in the folder into the app without a word. So the build stops when a copy is missing
-// or from another commit, and says what to run. The dev server only warns: pages without that part still work.
+// The frame, the visualizer and voice removal are built before this build, by their own scripts: the first two from the
+// commits web/sdui-sdk.json and web/visualizer.json pin, the third from crates/witty-voice here. `npm run build:app`
+// runs those scripts first; `vite build` on its own doesn't, and would put whatever copy lies in the folder into the
+// app without a word. So the build stops when a copy is missing or from other sources, and says what to run. The dev
+// server only warns: pages without that part still work.
 function pinned(): Plugin {
   const parts = [
     { what: 'the frame (src/sdui/frame/pkg)', pin: pinOf('sdui-sdk.json'), stamps: [path.join(here, 'src/sdui/frame/pkg/.rev')], files: ['src/sdui/frame/pkg/witty_screens.js', 'src/sdui/frame/pkg/witty_screens_bg.wasm'], run: 'node scripts/frame-wasm.mjs' },
     { what: 'the visualizer (.cache/wittyvisualizer)', pin: pinOf('visualizer.json'), stamps: [path.join(VISUALIZER, 'web/wasm/.commit'), path.join(VISUALIZER, 'web/dist/.commit')], files: ['.cache/wittyvisualizer/web/wasm/witty_visualizer_bg.wasm', '.cache/wittyvisualizer/web/dist/index.js'], run: 'node scripts/visualizer.mjs' },
+    { what: 'voice removal (.cache/wittyvoice)', pin: voiceHash(), stamps: [path.join(here, '.cache/wittyvoice/witty_voice.hash')], files: ['.cache/wittyvoice/witty_voice.wasm'], run: 'node ../scripts/voice-wasm.mjs', now: 'the sources are' },
   ]
   const wrong = () => parts.flatMap((p) => {
     const lost = p.files.filter((f) => !existsSync(path.join(here, f)))
     if (lost.length) return [`${p.what} is not built (${lost.join(', ')} missing): run \`${p.run}\` in web/, or \`npm run build:app\`.`]
     const from = p.stamps.map(stampOf).find((s) => s !== p.pin)
-    return from === undefined ? [] : [`${p.what} was built from ${from ? from.slice(0, 9) : 'an unknown commit'}, and the pin is ${p.pin.slice(0, 9)}: run \`${p.run}\` in web/, or \`npm run build:app\`.`]
+    return from === undefined ? [] : [`${p.what} was built from ${from ? from.slice(0, 9) : 'an unknown commit'}, and ${p.now ?? 'the pin is'} ${p.pin.slice(0, 9)}: run \`${p.run}\` in web/, or \`npm run build:app\`.`]
   })
   return {
     name: 'pinned',

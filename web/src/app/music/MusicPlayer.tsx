@@ -78,7 +78,8 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const song = isSong(entry ?? undefined)
   const [panel, setPanel] = useState<Panel>('none')
   const [singing, setSinging] = useState('')
-  const karaoke = useKaraoke(http, song ? itemId : null)
+  const [prefs, change] = useMusicPrefs(http)
+  const karaoke = useKaraoke(http, song ? itemId : null, prefs.karWay)
   const inKaraoke = !!itemId && singing === itemId
   const sounding = useCallback((on: boolean) => setSingingParts(on), [])
 
@@ -138,7 +139,6 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     return () => { on = false }
   }, [http, view.docked])
   const like = useLike(http, song ? itemId : null)
-  const [prefs, change] = useMusicPrefs(http)
   const look = { ...prefs.look, ...(itemId ? prefs.songLooks[itemId] : undefined) }
   const canVisual = useVisualizer(http, song)
   // The visualizer is one of the things that can be behind the player.
@@ -163,12 +163,12 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   // A big cover hides what is behind it, so a canvas video moves in its place there.
   const inArt = look.backdrop === 'canvas' && (look.canvasPlace !== 'behind' || big)
 
-  // In karaoke, the next song's parts are asked for a little after this one starts.
+  // In karaoke, the next song's parts are asked for a little after this one starts, when it has words.
   useEffect(() => {
     if (!singing || singing !== itemId || time.paused) return
-    const id = window.setTimeout(() => { const next = nextEntry(store.now()); if (next && isSong(next)) void prepareKaraoke(http, next.itemId, { quick: true }).catch(() => {}) }, 4000)
+    const id = window.setTimeout(() => { const next = nextEntry(store.now()); if (next && isSong(next)) void getLyrics(http, next.itemId).then((l) => (l.lines.length || l.plain.trim() ? prepareKaraoke(http, next.itemId, { quick: true, ...(prefs.karWay ? { way: prefs.karWay } : {}) }) : undefined)).catch(() => {}) }, 4000)
     return () => window.clearTimeout(id)
-  }, [http, singing, itemId, time.paused, store])
+  }, [http, singing, itemId, time.paused, store, prefs.karWay])
 
   // A disc or a module's screen has its own sound.
   const path = useLocation().pathname
@@ -188,7 +188,6 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     if (inKaraoke && panel === 'karaoke') { setSinging(''); setPanel('none'); return }
     setSinging(itemId ?? '')
     setPanel('karaoke')
-    if (karaoke.state && karaoke.state.state === 'unavailable') void karaoke.prepare()
     engine.play()
   }
   // The next song in karaoke stays in karaoke where it has it.
@@ -520,7 +519,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
         </>
       )}
       {inKaraoke && <Karaoke key={itemId} http={http} itemId={itemId!} karaoke={karaoke} engine={engine} prefs={prefs} change={change}
-        art={art(720)} colour={colour} canvas={canvasHere('mu-behind')}
+        art={art(720)} colour={colour} canvas={canvasHere('mu-behind')} findWords={lyrics?.canEdit ? () => over('fix') : undefined} fixed={fixed}
         hidden={view.docked || panel !== 'karaoke'} onSounding={sounding} close={() => { setSinging(''); setPanel('none') }} />}
       {dialog === 'keys' && <Dialog title={t('Keyboard shortcuts')} onClose={() => setDialog('none')} className="pb-keys">
         <dl className="pb-key-list">{KEYS.map(([k, what]) => <div key={k}><dt><kbd>{tx(k)}</kbd></dt><dd>{tx(what)}</dd></div>)}</dl>

@@ -14,7 +14,7 @@ import { Select, Switch } from '../../ui/Field'
 import { Sheet, useBackCloses } from '../../ui/Overlay'
 import { isBackKey } from '../../ui/spatial'
 import { getKaraoke, getLyrics, playStemPath, prepareKaraoke, setLyricsOffset, type KaraokeState, type Lyrics } from '../api/client.generated'
-import { BASE, type Http } from '../api/http'
+import { BASE, Failed, type Http } from '../api/http'
 import { lineAt, placeOf, unsettled } from '../player/lyrics'
 import { useMe } from '../session'
 import { Spinner } from '../ui/parts'
@@ -41,7 +41,7 @@ const ADRIFT_S = 0.04
  */
 function useDecoded(http: Http, itemId: string, stage: Stage | null, k: KaraokeState | null, media: RefObject<HTMLAudioElement | null>) {
   const [got, setGot] = useState<{ key: string; gains: Map<string, GainNode> | null } | null>(null)
-  const key = stage && k ? itemId + ':' + k.version : ''
+  const key = stage && k ? itemId + ':' + k.way + ':' + k.version : ''
   useEffect(() => {
     if (!key || !stage || !k) return
     const abort = new AbortController()
@@ -49,7 +49,7 @@ function useDecoded(http: Http, itemId: string, stage: Stage | null, k: KaraokeS
     void (async () => {
       const parts = await Promise.all(k.stems.map(async (part) => {
         const gain = stage.part(part.role === 'vocals' || part.role === 'full')
-        const bytes = await (await http.raw('GET', playStemPath(itemId, part.name), undefined, { signal: abort.signal })).arrayBuffer()
+        const bytes = await (await http.raw('GET', playStemPath(itemId, part.name, { way: k.way || undefined }), undefined, { signal: abort.signal })).arrayBuffer()
         return { name: part.name, gain, buffer: await gain.context.decodeAudioData(bytes) }
       }))
       const m = media.current
@@ -85,8 +85,13 @@ function useDecoded(http: Http, itemId: string, stage: Stage | null, k: KaraokeS
   return { gains: mine?.gains ?? null, failed: !!mine && !mine.gains }
 }
 
+/** Asks for the chosen way, and without it where this song can't have that one. */
+async function byWay(way: string, ask: (query: { way?: string }) => Promise<KaraokeState>) {
+  try { return await ask(way ? { way } : {}) } catch (e) { if (way && e instanceof Failed && e.status === 400) return ask({}); throw e }
+}
+
 /** What the server has for a song, asked again while it is being made. Null until it says, and where it can't. */
-export function useKaraoke(http: Http, itemId: string | null) {
+export function useKaraoke(http: Http, itemId: string | null, way: string) {
   // Kept with the song it is about, so one song's parts are never taken for the next one's.
   const [got, setGot] = useState<{ item: string; state: KaraokeState } | null>(null)
   const state = got && got.item === itemId ? got.state : null
@@ -98,7 +103,7 @@ export function useKaraoke(http: Http, itemId: string | null) {
     let on = true, timer = 0, known = false, pause = 3
     const ask = async () => {
       try {
-        const now = await getKaraoke(http, itemId)
+        const now = await byWay(way, (query) => getKaraoke(http, itemId, query))
         if (!on) return
         known = true
         pause = 3
@@ -111,11 +116,11 @@ export function useKaraoke(http: Http, itemId: string | null) {
     }
     void ask()
     return () => { on = false; window.clearTimeout(timer) }
-  }, [http, itemId, asks])
+  }, [http, itemId, asks, way])
   const prepare = async () => {
     if (!itemId) return
     setProblem(null)
-    try { setGot({ item: itemId, state: await prepareKaraoke(http, itemId, { quick: true }) }); setAsks((n) => n + 1) } catch (e) { setProblem(e) }
+    try { setGot({ item: itemId, state: await byWay(way, (query) => prepareKaraoke(http, itemId, { quick: true, ...query })) }); setAsks((n) => n + 1) } catch (e) { setProblem(e) }
   }
   return { state: karaokeOffered(state) ? state : null, problem, prepare }
 }
@@ -134,12 +139,14 @@ type Props = {
   prefs: MusicPrefs; change: (to: Partial<MusicPrefs>) => void
   /** The cover, and the canvas to put behind the words where there is one. */
   art: ReactNode; colour: string; canvas: ReactNode
+  /** Opens the search for this song's words, where the person may change them; `fixed` counts what was saved there. */
+  findWords?: () => void; fixed: number
   /** Whether the parts are what is heard, so the song itself is silenced. */
   onSounding: (on: boolean) => void
   close: () => void
 }
 
-export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, art, colour, canvas, onSounding, close }: Props) {
+export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, art, colour, canvas, findWords, fixed, onSounding, close }: Props) {
   const k = karaoke.state
   const me = useMe()
   const tv = useTvMode()
@@ -185,15 +192,24 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
   const quick = !sounding && !!k && !!stage
   // The server's quick way; when it can't be used, why is said in place of asking for it.
   const noQuick = waysOf(k).find((w) => w.id === 'quick' && !w.available)
+  const liveWay = k?.way === 'quick-strong' || (!k?.way && prefs.karWay === 'quick-strong') ? 'quick-strong' : 'quick'
   const [narrow, setNarrow] = useState(false)
   const live = useRef<Live | null>(null)
   useEffect(() => {
     if (!quick || !stage) return
-    const made = stage.live(setNarrow)
+    const made = stage.live(setNarrow, liveWay)
     live.current = made
     return () => { live.current = null; made.close(); setNarrow(false) }
-  }, [quick, stage])
-  useEffect(() => { live.current?.set(vocals * levels.track, levels.music * levels.track) }, [quick, vocals, levels.music, levels.track])
+  }, [quick, stage, liveWay])
+  useEffect(() => { live.current?.set(vocals * levels.track, levels.music * levels.track) }, [quick, liveWay, vocals, levels.music, levels.track])
+  // What is still held of the sound before a seek isn't heard after it.
+  useEffect(() => {
+    const m = media.current
+    if (!quick || !m) return
+    const drop = () => live.current?.reset()
+    m.addEventListener('seeking', drop)
+    return () => m.removeEventListener('seeking', drop)
+  }, [quick, media])
 
   const [steps, setSteps] = useState(0)
   const [noKey, setNoKey] = useState(false)
@@ -261,9 +277,18 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
         if (unsettled(got) && ++times < 20) timer = window.setTimeout(ask, 3000)
       } catch (e) { if (on) setFailed(e) }
     }
+    setFailed(null)
     void ask()
     return () => { on = false; window.clearTimeout(timer) }
-  }, [http, itemId])
+  }, [http, itemId, fixed])
+  // The singer is taken out once there are words to sing, and not before: it is work for the server.
+  const wordy = !!lyrics && (!!lyrics.lines.length || !!lyrics.plain.trim())
+  const asked = useRef(false)
+  useEffect(() => {
+    if (asked.current || !wordy || noQuick || k?.state !== 'unavailable') return
+    asked.current = true
+    void karaoke.prepare()
+  }, [wordy, noQuick, k?.state]) // eslint-disable-line react-hooks/exhaustive-deps
   const saving = useRef(0)
   const timing = (to: number, keep: number | undefined) => {
     moved.current = true
@@ -276,7 +301,7 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
   const lineStep = (by: 1 | -1) => {
     const m = media.current
     if (!m || !lines.length) return
-    const i = lineAt(lines, m.currentTime * 1000 - offset)
+    const i = lineAt(lines, heardAt(m, live) * 1000 - offset)
     // Back goes to the start of this line first, once it is under way.
     const to = by < 0 && i >= 0 && m.currentTime - placeOf(lines[i], offset) > 2 ? i : i + by
     if (to >= 0 && to < lines.length) m.currentTime = placeOf(lines[to], offset)
@@ -333,7 +358,7 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
   return (
     <>
       {parted && k!.stems.map((part) => (
-        <audio key={part.name + ':' + part.version} preload="auto" crossOrigin="use-credentials" src={BASE + playStemPath(itemId, part.name)}
+        <audio key={part.name + ':' + k!.way + ':' + part.version} preload="auto" crossOrigin="use-credentials" src={BASE + playStemPath(itemId, part.name, { way: k!.way || undefined })}
           ref={(el) => { if (el) stems.current.set(part.name, el); else stems.current.delete(part.name) }} onError={() => setBroken(true)} />
       ))}
       {!hidden && (
@@ -355,7 +380,7 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
           </header>
           <div className="kar-mid">
             {prefs.karArt && <div className="kar-art">{art}</div>}
-            <BigWords lyrics={lyrics} failed={failed} offset={offset} media={media} reading={reading} />
+            <BigWords lyrics={lyrics} failed={failed} offset={offset} media={media} live={live} reading={reading} findWords={findWords} />
           </div>
           <footer className="kar-foot">
             {problem ? <p className="kar-note kar-problem" role="alert">{problem}</p> : !k ? <Spinner /> : <div className={'kar-note' + (preparing || waiting ? '' : ' mu-fades')}>
@@ -388,6 +413,15 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
               <Button size="sm" variant="ghost" onClick={() => level(LEVELS)}>{t('Reset')}</Button>
               {k?.state === 'ready' && k.canImprove && !k.improving && <Button size="sm" onClick={() => void karaoke.prepare()}>{t('Make a better version')}</Button>}
             </section>
+            {!!k && k.ways.length > 1 && <fieldset className="kar-ways">
+              <legend>{t('Ways to remove the voice')}</legend>
+              {k.ways.map((w) => (
+                <label key={w.id}>
+                  <input type="radio" name="kar-way" checked={w.id === (k.way || k.ways.find((x) => x.available)?.id)} disabled={!w.available} onChange={() => change({ karWay: w.id })} />
+                  <span>{tx(w.name)}{!w.available && <small>{w.id === 'ai' ? t('Coming later') : tx(w.reason)}</small>}</span>
+                </label>
+              ))}
+            </fieldset>}
             {!noKey && !noGraph && <section>
               <h3>{t('Key')}</h3>
               <div className="kar-row" role="group" aria-label={t('Key')}>
@@ -430,18 +464,21 @@ const LONGEST_WORD_MS = 4000
 /** Hebrew and Arabic words fill from the right. */
 const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/
 
-function BigWords({ lyrics, failed, offset, media, reading }: { lyrics: Lyrics | null; failed: unknown; offset: number; media: RefObject<HTMLAudioElement | null>; reading: boolean }) {
+/** Where in the song what is heard now is: the live way of taking the voice out is a moment late. */
+const heardAt = (m: HTMLMediaElement, live: RefObject<Live | null>) => m.currentTime - (live.current?.latency ?? 0) * m.playbackRate
+
+function BigWords({ lyrics, failed, offset, media, live, reading, findWords }: { lyrics: Lyrics | null; failed: unknown; offset: number; media: RefObject<HTMLAudioElement | null>; live: RefObject<Live | null>; reading: boolean; findWords?: () => void }) {
   const [ms, setMs] = useState(0)
   const synced = !!lyrics?.synced && !!lyrics.lines.length
   useEffect(() => {
     if (!synced) return
-    const timer = window.setInterval(() => { if (!document.hidden && media.current) setMs(Math.round(media.current.currentTime * 10) * 100) }, 100)
+    const timer = window.setInterval(() => { if (!document.hidden && media.current) setMs(Math.round(heardAt(media.current, live) * 10) * 100) }, 100)
     return () => window.clearInterval(timer)
-  }, [synced, media])
+  }, [synced, media, live])
 
   if (failed) return <div className="kar-words"><p role="alert">{why(failed)}</p></div>
   if (!lyrics) return <div className="kar-words"><p className="kar-hint" role="status">{t('Looking for the words…')}</p><Spinner /></div>
-  if (!synced) return <div className="kar-words">{lyrics.plain ? <><p className="kar-hint">{t('These words have no times. A timed .lrc file beside the song makes them follow along.')}</p><pre className="kar-plain" tabIndex={0} dir="auto">{lyrics.plain}</pre></> : <p className="kar-hint">{t('No lyrics for this song')}</p>}</div>
+  if (!synced) return <div className="kar-words">{lyrics.plain ? <><p className="kar-hint">{t('These words have no times. A timed .lrc file beside the song makes them follow along.')}</p><pre className="kar-plain" tabIndex={0} dir="auto">{lyrics.plain}</pre></> : <><p className="kar-hint">{t('No lyrics for this song')}</p>{findWords && <Button onClick={findWords}>{t('Search for lyrics')}</Button>}</>}</div>
   if (reading) return <div className="kar-words"><pre className="kar-plain" tabIndex={0} dir="auto">{lyrics.plain || lyrics.lines.map((l) => l.text).join('\n')}</pre></div>
   const at = ms - offset
   const i = lineAt(lyrics.lines, at)

@@ -5,6 +5,7 @@
 
 use std::{collections::BTreeMap, future::Future, path::PathBuf, pin::Pin, sync::Arc};
 
+use jiff::Timestamp;
 use witty_api::{
     Problem,
     host::{RoomEnded, RoomStart, RoomStarted, RoomSupport},
@@ -40,6 +41,21 @@ pub trait Find: Send + Sync {
     fn native(&self, name: &str) -> impl Future<Output = Result<(PathBuf, [u8; 32]), Problem>> + Send;
 }
 
+/// What the maker of rooms knows of one that is there: when it was asked for, and what it was given.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Facts {
+    /// Its id.
+    pub id: String,
+    /// When it was asked for.
+    pub since: Timestamp,
+    /// The most memory it may use, in MB.
+    pub memory_mb: u64,
+    /// The longest it may run, in seconds.
+    pub seconds: u64,
+    /// Whether it has the graphics card.
+    pub gpu: bool,
+}
+
 /// The rooms of a server. Whatever a start may not have is its to refuse, but for what [`Find`] says.
 pub trait Rooms: Send + Sync {
     /// Whether this system can close a room, and what it lacks.
@@ -55,6 +71,9 @@ pub trait Rooms: Send + Sync {
 
     /// Ends one of a module's rooms. 404 for one that isn't there, or is another module's.
     fn stop<'a>(&'a self, module: &'a str, id: &'a str) -> Doing<'a, Result<(), Problem>>;
+
+    /// The rooms there are now.
+    fn list(&self) -> Vec<Facts>;
 
     /// Ends all of a module's rooms.
     fn end<'a>(&'a self, module: &'a str) -> Doing<'a, ()>;
@@ -117,6 +136,17 @@ mod closed {
             Box::pin(async move { kit::Rooms::stop(self, module, id) })
         }
 
+        fn list(&self) -> Vec<Facts> {
+            let facts = |r: kit::Running| Facts {
+                id: r.id,
+                since: Timestamp::try_from(r.since).unwrap_or_default(),
+                memory_mb: r.memory >> 20,
+                seconds: r.seconds,
+                gpu: r.gpu,
+            };
+            kit::Rooms::list(self).into_iter().map(facts).collect()
+        }
+
         fn end<'a>(&'a self, module: &'a str) -> Doing<'a, ()> {
             Box::pin(async move { kit::Rooms::end(self, module) })
         }
@@ -164,6 +194,10 @@ impl Rooms for NoRooms {
 
     fn stop<'a>(&'a self, _: &'a str, _: &'a str) -> Doing<'a, Result<(), Problem>> {
         Box::pin(async { Err(Problem::new(404, "WM4001", "It isn't there", "there is no such room")) })
+    }
+
+    fn list(&self) -> Vec<Facts> {
+        Vec::new()
     }
 
     fn end<'a>(&'a self, _: &'a str) -> Doing<'a, ()> {

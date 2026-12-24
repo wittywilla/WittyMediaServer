@@ -219,6 +219,12 @@ pub(crate) fn items(section: &Section, s: &Settings) -> Vec<Item> {
             Kind::Address => field(key, text, "url", "https://"),
             _ => field(key, text, "text", ""),
         };
+        let about = if key == "tmdbKey" && !s.tmdb_key_set {
+            "No key saved, so a film gets a real poster only where a free one exists. With your own free key most \
+             films get their poster, wide picture and cast."
+        } else {
+            about
+        };
         let it = with_control(item(key, title, about), control);
         if def.is_secret() && s.secrets_set.iter().any(|k| k == key) {
             let sure = format!("Take {title} away?");

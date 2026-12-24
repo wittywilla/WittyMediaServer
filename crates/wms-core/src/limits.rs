@@ -238,6 +238,9 @@ pub enum Feature {
     EditLayout,
     /// See what it watched, and its year in review, and clear them. Whoever looks after it still sees the record.
     Activity,
+    /// See where photos and videos were taken. About privacy rather than age, so having it off doesn't make a profile a
+    /// limited one.
+    SeePlaces,
 }
 
 impl Feature {
@@ -255,11 +258,12 @@ impl Feature {
             Feature::EditProfile => "editProfile",
             Feature::EditLayout => "editLayout",
             Feature::Activity => "activity",
+            Feature::SeePlaces => "seePlaces",
         }
     }
 
     /// Every feature, in the order settings show them.
-    pub const ALL: [Feature; 11] = [
+    pub const ALL: [Feature; 12] = [
         Feature::Games,
         Feature::Recordings,
         Feature::Downloads,
@@ -271,7 +275,12 @@ impl Feature {
         Feature::EditProfile,
         Feature::EditLayout,
         Feature::Activity,
+        Feature::SeePlaces,
     ];
+
+    /// The features that came after limits were first kept. What was kept without a word on one of these says nothing
+    /// of it, so it holds as a new account of that kind starts.
+    const LATER: [Feature; 1] = [Feature::SeePlaces];
 
     /// What someone is told when it's off for them.
     pub fn refusal(self) -> &'static str {
@@ -287,12 +296,16 @@ impl Feature {
             Feature::EditProfile => "Only whoever looks after this profile can change its name and picture.",
             Feature::EditLayout => "Rearranging pages is turned off for this profile.",
             Feature::Activity => "Watch history is turned off for this profile.",
+            Feature::SeePlaces => "Where photos were taken is hidden from this profile.",
         }
     }
 }
 
 /// The most module switches that can be off for one account.
 pub const MAX_MODULE_SWITCHES: usize = 500;
+
+/// The word beside kept limits that names the later features ([`Feature::LATER`]) they were decided with.
+const DECIDED: &str = "decided";
 
 /// Whether this is the name of a module's own parental switch: `<module id>.<id>`, each as a manifest may write it.
 pub fn is_module_switch(name: &str) -> bool {
@@ -378,6 +391,7 @@ impl Limits {
                     Feature::RemoteControl,
                     Feature::Away,
                     Feature::EditProfile,
+                    Feature::SeePlaces,
                 ]),
                 time: Some(TimeRules::for_kids()),
                 kept_on_device: true,
@@ -386,7 +400,7 @@ impl Limits {
             Role::Guest => Limits {
                 ages: ages(13, false),
                 channels: Some(Channels { library: false, tuner: false }),
-                off: BTreeSet::from([Feature::EditProfile]),
+                off: BTreeSet::from([Feature::EditProfile, Feature::SeePlaces]),
                 ..Limits::default()
             },
         }
@@ -398,14 +412,37 @@ impl Limits {
             // Whatever the table says, nobody can keep an administrator out.
             _ if role == Role::Admin => Ok(Limits::default()),
             None => Ok(Limits::of_role(role)),
-            Some(json) => serde_json::from_str(json),
+            Some(json) => {
+                let mut value: serde_json::Value = serde_json::from_str(json)?;
+                let decided = value.as_object_mut().and_then(|o| o.remove(DECIDED));
+                let mut limits: Limits = serde_json::from_value(value)?;
+                let knew = |f: Feature| {
+                    let words = decided.as_ref().and_then(serde_json::Value::as_array);
+                    words.is_some_and(|all| all.iter().any(|w| w.as_str() == Some(f.word())))
+                };
+                let starts = Limits::of_role(role);
+                limits.off.extend(Feature::LATER.into_iter().filter(|f| !knew(*f) && !starts.can(*f)));
+                Ok(limits)
+            }
         }
     }
 
+    /// As it is kept for an account: with the later features it was decided on with.
+    fn to_keep(&self) -> Result<String, serde_json::Error> {
+        let mut value = serde_json::to_value(self)?;
+        if let Some(all) = value.as_object_mut() {
+            all.insert(DECIDED.into(), Feature::LATER.map(Feature::word).to_vec().into());
+        }
+        serde_json::to_string(&value)
+    }
+
     /// Whether there's no limit at all. Someone with limits can't set limits for others: an account they made with
-    /// none would be a way around their own.
+    /// none would be a way around their own. Not seeing where photos were taken is no limit of this sort: whoever has
+    /// it off can't turn it on for someone else ([`Core::set_limits`]).
     pub fn is_none(&self) -> bool {
-        *self == Limits::default()
+        let mut rest = self.clone();
+        rest.off.remove(&Feature::SeePlaces);
+        rest == Limits::default()
     }
 
     /// Whether the account's last day is over. One that can't be read is over: nobody is let in by a mistake in it.
@@ -456,7 +493,7 @@ impl Limits {
     pub fn is_limited(&self) -> bool {
         self.ages.is_some()
             || self.kinds != KindAges::default()
-            || !self.off.is_empty()
+            || self.off.iter().any(|f| *f != Feature::SeePlaces)
             || !self.modules_off.is_empty()
             || !self.allows_channels(false)
             || !self.allows_channels(true)
@@ -653,6 +690,9 @@ impl Core {
         let write = self.inner.db.write(move |tx| {
             let account = limitable(tx, &viewer, account)?;
             limits.modules_off = read(tx, &account)?.modules_off;
+            if !viewer.limits.can(Feature::SeePlaces) {
+                limits.off.insert(Feature::SeePlaces);
+            }
             if let Some(time) = &limits.time {
                 time.check("/time")?;
             }
@@ -800,8 +840,8 @@ fn limitable(c: &Connection, viewer: &Viewer, account: i64) -> Result<Account, E
     Ok(account)
 }
 
-fn keep(c: &Connection, account: &Account, limits: &Limits) -> Result<(), Error> {
-    let json = serde_json::to_string(limits).map_err(|e| Error::Kept(e.to_string()))?;
+pub(crate) fn keep(c: &Connection, account: &Account, limits: &Limits) -> Result<(), Error> {
+    let json = limits.to_keep().map_err(|e| Error::Kept(e.to_string()))?;
     c.execute("UPDATE accounts SET limits = ?1 WHERE id = ?2", params![json, account.id])?;
     Ok(())
 }
@@ -1201,6 +1241,52 @@ mod tests {
         assert!(of(Some("2026-12-31")).ended_on(day("2027-01-01")));
         assert!(of(Some("soon")).ended_on(day("2026-12-31")), "what can't be read lets nobody in");
         assert!(!of(Some("2026-12-31")).is_none(), "someone whose account ends can't make one that doesn't");
+    }
+
+    #[test]
+    fn places_are_off_for_kids_and_guests_until_someone_turns_them_on() {
+        for role in [Role::Admin, Role::Adult, Role::Kids, Role::Guest] {
+            let grown = matches!(role, Role::Admin | Role::Adult);
+            assert_eq!(Limits::of_role(role).can(Feature::SeePlaces), grown, "{role:?}");
+            assert_eq!(Limits::kept(role, None).expect("limits").can(Feature::SeePlaces), grown, "{role:?}");
+        }
+        // Kept before there was a word for it: it says nothing of places, so each holds as a new one of its kind.
+        let old = r#"{"ages":null,"libraries":null,"only_genres":null,"channels":null,"off":[],"time":null}"#;
+        for (role, sees) in [(Role::Adult, true), (Role::Kids, false), (Role::Guest, false)] {
+            assert_eq!(Limits::kept(role, Some(old)).expect("limits").can(Feature::SeePlaces), sees, "{role:?}");
+        }
+        // A mark that can't be made out is no decision.
+        for mark in [r#""seePlaces""#, "true", "null", "[1]", r#"["places"]"#] {
+            let kept = old.replace(r#""time":null"#, &format!(r#""time":null,"decided":{mark}"#));
+            assert!(!Limits::kept(Role::Kids, Some(&kept)).expect("limits").can(Feature::SeePlaces), "{mark}");
+        }
+        // Decided on, it is as it says.
+        for (limits, role) in [(Limits::default(), Role::Kids), (Limits::default(), Role::Guest)] {
+            let kept = limits.to_keep().expect("json");
+            assert!(Limits::kept(role, Some(&kept)).expect("limits").can(Feature::SeePlaces), "{role:?}");
+        }
+        let off = Limits { off: [Feature::SeePlaces].into(), ..Limits::default() };
+        let kept = off.to_keep().expect("json");
+        assert_eq!(Limits::kept(Role::Adult, Some(&kept)).expect("limits"), off);
+        // It is about privacy, not age: nobody is a limited profile by it.
+        assert!(!off.is_limited() && off.is_none() && off.allows_rating("moon", "PG"));
+    }
+
+    #[tokio::test]
+    async fn an_adult_without_places_cannot_give_them_to_a_child() {
+        let (_folder, core, ada, sam, kim) = family().await;
+        let sees = async |id| core.account_for_server(id).await.expect("read").1.can(Feature::SeePlaces);
+        assert!(sees(sam).await && !sees(kim).await, "as they start");
+        core.set_limits(&ada, sam, Limits { off: [Feature::SeePlaces].into(), ..Limits::default() })
+            .await
+            .expect("set");
+        assert!(!sees(sam).await);
+        let (account, limits) = core.account_for_server(sam).await.expect("read");
+        let parent = Viewer { account, limits, ..ada.clone() };
+        core.set_limits(&parent, kim, Limits::default()).await.expect("still looks after them");
+        assert!(!sees(kim).await);
+        core.set_limits(&ada, kim, Limits::default()).await.expect("set");
+        assert!(sees(kim).await, "an administrator may");
     }
 
     #[test]

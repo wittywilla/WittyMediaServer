@@ -75,6 +75,7 @@ mod offline;
 mod p2p;
 mod people;
 mod photos;
+mod places;
 mod playback;
 mod player_settings;
 mod playing_extra;

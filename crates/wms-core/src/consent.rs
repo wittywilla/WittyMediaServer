@@ -7,7 +7,7 @@
 
 use std::net::IpAddr;
 
-use wms_db::rusqlite::{OptionalExtension, params};
+use wms_db::rusqlite::OptionalExtension;
 
 use crate::{
     Account, AgeLimit, Core, Error, KindAges, Limits, MediaKind, Role, TimeRules, Turn, Verdict, Viewer, accounts,
@@ -188,8 +188,7 @@ impl Core {
         let write = self.inner.db.write(move |tx| {
             let mut limits = limits::read(tx, &account)?;
             change.apply(&mut limits);
-            let json = serde_json::to_string(&limits).map_err(|e| Error::Kept(e.to_string()))?;
-            tx.execute("UPDATE accounts SET limits = ?1 WHERE id = ?2", params![json, account.id])?;
+            limits::keep(tx, &account, &limits)?;
             Ok::<_, Error>(())
         });
         write.await?;

@@ -81,6 +81,9 @@ const problemOf = (e: unknown): Problem => ({
 })
 
 /** Where a page is when that isn't the window's own address: in a layer over another page (Layer.tsx). */
+// Brought into view, a message ends above whatever stands at the foot: the phone's bar, the mini player.
+const ABOVE_FOOT = { scrollMarginBlockEnd: 'calc(var(--frame-bottom, 0px) + var(--tabbar-space) + var(--dock-space) + var(--sp-3))' }
+
 export type Place = {
   pathname: string
   search: string
@@ -560,7 +563,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   ) : !place && (page === 'collections' || params.collection) ? <div className="screen-title-tools"><CollectionTools key={params.collection} id={params.collection} onChanged={reread} go={nav} />{inRow && customise}</div>
     : inRow ? <div className="screen-title-tools">{customise}</div> : undefined
   const refusal = refused && (
-    <div ref={intoView}>
+    <div ref={intoView} style={ABOVE_FOOT}>
       <Notice tone="danger" title={tx(refused.why.title)} action={<button type="button" className="btn sm" onClick={() => setRefused(null)}>{t('Dismiss')}</button>}>
         {refused.why.detail && tx(refused.why.detail)}
       </Notice>

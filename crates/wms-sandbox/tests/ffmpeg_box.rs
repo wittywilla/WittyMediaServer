@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! FFmpeg in the box its command line makes: it does its work, and reaches no other file and no network. Linux, and
-//! only where there is an FFmpeg and Landlock.
-#![cfg(target_os = "linux")]
+//! FFmpeg in the box its command line makes: it does its work, and reaches no other file and no network. Linux and
+//! macOS, where there is an FFmpeg (and, on Linux, Landlock).
+#![cfg(any(target_os = "linux", target_os = "macos"))]
 #![allow(clippy::unwrap_used)]
 
 use std::ffi::OsString;
@@ -29,7 +29,9 @@ fn boxed(ffmpeg: &Path, boxed_for: &[&str], run: &[&str]) -> (bool, String) {
     command.extend(run.iter().map(ToString::to_string));
     let line = launcher.wrap(&policy, command);
     let out = Command::new(&line[0]).args(&line[1..]).output().unwrap();
-    (out.status.success(), String::from_utf8_lossy(&out.stderr).into_owned())
+    // A Mac says it in other words.
+    let said = String::from_utf8_lossy(&out.stderr).replace("Operation not permitted", "Permission denied");
+    (out.status.success(), said)
 }
 
 #[test]
@@ -72,5 +74,5 @@ fn ffmpeg_reaches_what_its_command_names_and_nothing_else() {
     let listening = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/a.mkv", listening.local_addr().unwrap());
     let (ok, said) = boxed(&ffmpeg, &line, &["-i", &url, "-f", "null", "-"]);
-    assert!(!ok && (said.contains("Permission denied") || said.contains("not permitted")), "{said}");
+    assert!(!ok && said.contains("Permission denied"), "{said}");
 }

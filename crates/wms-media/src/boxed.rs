@@ -301,7 +301,7 @@ fn own(program: &Path) -> Vec<PathBuf> {
         if folder.file_name().is_some_and(|n| n == "bin")
             && let Some(prefix) = folder.parent()
         {
-            all.extend(["lib", "lib64", "share"].map(|d| prefix.join(d)));
+            all.extend(["lib", "lib64"].map(|d| prefix.join(d)));
         }
     }
     for var in ["LD_LIBRARY_PATH", "LIBVA_DRIVERS_PATH"] {

@@ -71,6 +71,19 @@ RUN set -eu; \
       cp "target/$target/release/${p#*:}" /out/; \
     done
 
+# FFmpeg from the shared recipe (scripts/ffmpeg/recipe.lock says for which images; an empty folder for the others,
+# which then take Debian's). Built on the image's own Debian, so it needs nothing newer than the image has.
+FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS ffmpeg
+ARG TARGETARCH
+COPY scripts/ffmpeg/ /src/scripts/ffmpeg/
+RUN set -eux; \
+    if grep -q "docker-linux-$TARGETARCH[ \"]" /src/scripts/ffmpeg/recipe.lock; then \
+      apt-get update; \
+      apt-get install -y --no-install-recommends build-essential clang nasm git curl ca-certificates xz-utils \
+        pkg-config python3 cmake ninja-build meson autoconf automake libtool gperf m4; \
+    fi; \
+    FFMPEG_WORK=/tmp/ffmpeg /src/scripts/ffmpeg/recipe.sh /out --for "docker-linux-$TARGETARCH"
+
 # Debian, as game cores are prebuilt for glibc: on Alpine the game runner can't even
 # start, and a compatibility layer leaves several cores unable to load. libgl1 is
 # linked by a few software-rendered cores that never use it.
@@ -88,8 +101,8 @@ RUN printf '%s\n' 'path-exclude /usr/share/doc/*' 'path-include /usr/share/doc/*
       'path-exclude /usr/share/man/*' 'path-exclude /usr/share/info/*' 'path-exclude /usr/share/lintian/*' \
       'path-exclude /usr/share/locale/*' 'path-include /usr/share/locale/locale.alias' \
       > /etc/dpkg/dpkg.cfg.d/wms-slim
-# Debian's FFmpeg has VA-API, Quick Sync and NVENC built in, but not the drivers they
-# load, which are only recommended packages. On amd64 (Intel and AMD graphics):
+# FFmpeg is the recipe's, or Debian's where recipe.lock doesn't name the image. Both have
+# VA-API, Quick Sync and NVENC built in, but not the drivers they load. On amd64 (Intel and AMD graphics):
 # mesa-va-drivers for AMD, Intel's media driver for 5th generation (Broadwell) and newer
 # with its encoding kernels from non-free, i965 with its shaders for older chips, and
 # the oneVPL runtime for Quick Sync. vainfo is for checking by hand. NVIDIA's libraries
@@ -98,15 +111,23 @@ RUN printf '%s\n' 'path-exclude /usr/share/doc/*' 'path-include /usr/share/doc/*
 # for AMD, panfrost and others on ARM boards, llvmpipe on the processor where there's no
 # card) and Vulkan (anv, radv, lavapipe). Without libEGL, WittyPlay found no card at all,
 # even with /dev/dri passed in, and GameCube and Wii couldn't use the processor's OpenGL.
+COPY --from=ffmpeg /out/ /usr/local/lib/witty-ffmpeg/
+# The recipe's FFmpeg brings no fonts with it, as Debian's package does: subtitles drawn into the picture need them.
 RUN set -eux; \
     gpu=""; \
+    if [ -x /usr/local/lib/witty-ffmpeg/ffmpeg ]; then \
+      ffmpeg="fontconfig-config fonts-dejavu-core"; \
+      ln -s ../lib/witty-ffmpeg/ffmpeg ../lib/witty-ffmpeg/ffprobe /usr/local/bin/; \
+    else \
+      ffmpeg="ffmpeg"; \
+    fi; \
     mesa="libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri libgbm1 mesa-vulkan-drivers"; \
     if [ "$TARGETARCH" = amd64 ]; then \
       sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources; \
       gpu="mesa-va-drivers intel-media-va-driver-non-free i965-va-driver-shaders libmfx-gen1.2 vainfo"; \
     fi; \
     apt-get update; \
-    apt-get install -y --no-install-recommends ffmpeg ca-certificates tzdata tini libgl1 $mesa $gpu; \
+    apt-get install -y --no-install-recommends $ffmpeg ca-certificates tzdata tini libgl1 $mesa $gpu; \
     rm -rf /var/lib/apt/lists/* /var/cache/debconf/*-old /var/log/apt /var/log/dpkg.log; \
     groupadd -g 1000 wms && useradd -u 1000 -g wms -m wms; \
     mkdir -p /config /media && chown wms:wms /config && chmod 0777 /config

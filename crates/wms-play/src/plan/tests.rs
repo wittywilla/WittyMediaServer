@@ -124,7 +124,7 @@ fn web_browser_table() {
         c(
             "vp9 webm opus",
             Some(|i| {
-                container(i, MKV);
+                container(i, "webm");
                 video(i).codec = "vp9".into();
                 audio0(i).codec = "opus".into();
             }),
@@ -236,7 +236,7 @@ fn web_browser_table() {
         c(
             "10-bit vp9 plays",
             Some(|i| {
-                container(i, MKV);
+                container(i, "webm");
                 video(i).codec = "vp9".into();
                 audio0(i).codec = "opus".into();
                 vf(i).bit_depth = Some(10);
@@ -1412,12 +1412,20 @@ fn the_plan_is_json() {
 fn a_container_on_the_device_list_plays_directly() {
     assert_eq!(run(&dev("web"), None, None).method, Method::Direct, "mp4");
     let webm: Src = |i| {
-        container(i, MKV);
+        container(i, "webm");
         video(i).codec = "vp9".into();
         video(i).codec_tag = String::new();
         audio0(i).codec = "opus".into();
     };
     assert_eq!(run(&dev("web"), Some(webm), None).method, Method::Direct, "webm");
+    // A Matroska file isn't WebM, whatever it holds, nor is one nobody looked at (FFmpeg gives it both names).
+    let unsettled: Src = |i| {
+        container(i, MKV);
+        video(i).codec = "vp9".into();
+        video(i).codec_tag = String::new();
+        audio0(i).codec = "opus".into();
+    };
+    assert_ne!(run(&dev("web"), Some(unsettled), None).method, Method::Direct, "matroska");
     let mkv: Src = |i| container(i, MKV);
     let ts: Src = |i| container(i, "mpegts");
     for src in [mkv, ts] {

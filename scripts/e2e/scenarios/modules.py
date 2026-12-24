@@ -73,7 +73,8 @@ def modules(t):
         problems = []
         for b in p["built"]:
             path = p["folder"] / b["file"]
-            a = t.admin.raw("POST", "/modules/install", path.read_bytes(),
+            # Each run signs with a key of its own, so its publisher is never one the server knows.
+            a = t.admin.raw("POST", "/modules/install?accept=publisher", path.read_bytes(),
                             headers={"Content-Type": "application/octet-stream"})
             if a.status not in (200, 201):
                 problems.append(f"{b['id']} ({b['repo']}@{b['rev'][:9]}): {a!r}")

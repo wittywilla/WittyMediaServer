@@ -22394,6 +22394,66 @@ impl Validate for P2pInvitationFile {
     }
 }
 
+/// `P2pRelayFile`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pRelayFile {
+    /// `fileName`
+    #[serde(rename = "fileName")]
+    pub file_name: String,
+    /// The file, base64.
+    pub file: Secret,
+    /// The words that were made for it. Shown once.
+    #[serde(rename = "filePassword")]
+    pub file_password: Secret,
+}
+
+impl Validate for P2pRelayFile {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `P2pRelayFileOpen`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct P2pRelayFileOpen {
+    /// The file, base64.
+    pub file: Secret,
+    /// `filePassword`
+    #[serde(rename = "filePassword")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_password: Option<Secret>,
+}
+
+impl Validate for P2pRelayFileOpen {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.file;
+        check::length(v.expose(), None, Some(180000), &format!("{at}/file"))?;
+
+        if let Some(v) = &self.file_password {
+            check::length(v.expose(), None, Some(256), &format!("{at}/filePassword"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `P2pRelayFileContents`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pRelayFileContents {
+    /// `code`
+    pub code: Secret,
+    /// The name of the server it is from.
+    pub server: String,
+    /// Who made it; may be empty.
+    pub from: String,
+}
+
+impl Validate for P2pRelayFileContents {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `P2pJoinRequest`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

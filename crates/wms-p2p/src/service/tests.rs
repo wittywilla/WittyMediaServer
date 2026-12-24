@@ -726,6 +726,21 @@ async fn a_relay_code_lets_servers_in_until_it_is_taken_back() {
     assert!(rig.service.make_relay_code("Sam", 21).await.is_err());
 
     let made = rig.service.make_relay_code("Sam", 2).await.unwrap();
+    // As a file: locked, and read back only with its words.
+    let file = rig.service.relay_file(&made.id, "Ann").await.unwrap();
+    let words = file.password.unwrap();
+    let field = |e: Result<(String, String, String), Error>| match e {
+        Err(Error::Invalid { field, .. }) => field,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(field(rig.service.open_relay_file(file.bytes.clone(), String::new()).await), "/filePassword");
+    assert_eq!(field(rig.service.open_relay_file(file.bytes.clone(), "wrong".into()).await), "/filePassword");
+    assert_eq!(field(rig.service.open_relay_file(b"no".to_vec(), String::new()).await), "/file");
+    let (text, server, from) = rig.service.open_relay_file(file.bytes, words).await.unwrap();
+    assert_eq!(
+        (text, server.as_str(), from.as_str()),
+        (rig.service.relay_code(&made.id).await.unwrap(), "Home", "Ann")
+    );
     let text = rig.service.relay_code(&made.id).await.unwrap();
     let code = RelayCode::read(&text).unwrap();
     let me = rig.service.server_id().await.unwrap().unwrap();

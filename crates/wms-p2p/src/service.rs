@@ -242,6 +242,8 @@ pub(crate) struct Inner {
     pub(crate) tells: OnceLock<crate::invitations::Tells>,
     /// Somebody answered a device that waits.
     pub(crate) answered: tokio::sync::Notify,
+    /// Opening a locked file takes 64 MiB, so one at a time.
+    pub(crate) unlocking: tokio::sync::Mutex<()>,
 }
 
 /// Makes a code that signs one device in as an account, for whoever invited it: the account, who made the invite, and the
@@ -302,6 +304,7 @@ impl Service {
             sign_in: OnceLock::new(),
             tells: OnceLock::new(),
             answered: tokio::sync::Notify::new(),
+            unlocking: tokio::sync::Mutex::new(()),
         };
         Ok(Service { inner: Arc::new(inner) })
     }

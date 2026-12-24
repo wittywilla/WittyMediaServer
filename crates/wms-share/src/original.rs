@@ -27,7 +27,7 @@ const PLACE_WORDS: [&[u8]; 6] = [b"adobe:ns:meta", b"latitude", b"longitude", b"
 
 /// The cleaned copy of a picture, made once and kept in `images`, and its size. A picture that can't be cleaned is not
 /// found. Call from a thread that may block.
-pub(crate) fn cleaned(source: &Path, images: &Path, slots: &Slots) -> Result<(PathBuf, u64), Error> {
+pub fn cleaned(source: &Path, images: &Path, slots: &Slots) -> Result<(PathBuf, u64), Error> {
     let meta = fs::metadata(source).ok().filter(fs::Metadata::is_file).ok_or(Error::NotFound)?;
     let key = format!("original:{}|{}", source.display(), meta.len());
     let out = images.join(small_copy_name(&key, meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), 0));
@@ -49,7 +49,7 @@ pub(crate) fn cleaned(source: &Path, images: &Path, slots: &Slots) -> Result<(Pa
 }
 
 /// A picture without its notes. None when that can't be made sure of.
-fn clean(bytes: Vec<u8>) -> Option<Vec<u8>> {
+pub fn clean(bytes: Vec<u8>) -> Option<Vec<u8>> {
     match sniff(&bytes) {
         Some(PictureKind::Jpeg) => jpeg(&bytes),
         Some(PictureKind::Png) => png(&bytes),

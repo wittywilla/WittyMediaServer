@@ -72,9 +72,9 @@ function menuOf(me: Account, facts: Facts, here: ModuleHere[]): MenuPart[] {
   const parts: MenuPart[] = menuFor(facts, (row) => where(row, me, here)).map(({ group, rows }) => ({
     id: group.id, title: tx(group.title), rows: rows.map(({ row, to }) => ({ id: row.id, to, title: tx(row.title), icon: iconOf(row.icon), tint: row.tint || 'var(--accent)' })),
   }))
-  // Pages the menu has no row for join the group they name, after its rows.
+  // Pages the menu has no row for join the group they name, after its rows. One the server's menu has a row for is there.
   for (const p of PAGES) {
-    if (!p.group || !p.shown(me)) continue
+    if (!p.group || !p.shown(me) || parts.some((g) => g.rows.some((r) => r.to.split('#')[0] === '/settings/' + p.slug))) continue
     const line = { id: p.slug, to: '/settings/' + p.slug, title: p.title(), icon: iconOf(p.icon || 'Tune'), tint: 'var(--accent)' }
     const part = parts.find((g) => g.id === p.group)
     if (part) part.rows.push(line); else parts.push({ id: p.group, title: t('More'), rows: [line] })
@@ -382,7 +382,7 @@ export default function Settings() {
       )}
       <div className="set-main">
         {!tv && <BackToTv />}
-        {small && !tv && <Link to="/settings" className="back-link"><IconLeft size={18} /><span>{t('Settings')}</span></Link>}
+        {small && !tv && <Link to="/settings" className="back-link set-back"><IconLeft size={18} /><span>{t('Settings')}</span></Link>}
         {me.role === 'admin' && slug !== 'logs' && <CrashNotice />}
         <Suspense fallback={<Spinner />}><Page /></Suspense>
       </div>

@@ -94,12 +94,15 @@ export function AgreeDialog({ title, version, asks, granted, fresh, words, confi
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
   const [stale, setStale] = useState(false)
+  // The list was replaced under the person's eyes: said until they press again.
+  const [moved, setMoved] = useState(false)
   // The new version's list has arrived. What was chosen stays chosen where it is still asked for; nothing is added.
   if (stale && version !== shown.version) {
     setShown({ title, version, asks, granted, fresh })
     setChosen(chosen.filter((c) => asks.some((a) => a.optional && a.capability === c)))
     setStale(false)
     setBusy(false)
+    setMoved(true)
   }
   // It never came: a press then asks the server again, which refuses what is out of date.
   useEffect(() => {
@@ -110,6 +113,7 @@ export function AgreeDialog({ title, version, asks, granted, fresh, words, confi
   const go = async () => {
     setBusy(true)
     setFailure('')
+    setMoved(false)
     try { await send([...shown.asks.filter((a) => !a.optional).map((a) => a.capability), ...chosen], shown.version); close() } catch (e) {
       setFailure(why(e))
       if (e instanceof Failed && e.code === 'changed') { setStale(true); reload() } else setBusy(false)
@@ -117,8 +121,8 @@ export function AgreeDialog({ title, version, asks, granted, fresh, words, confi
   }
   return (
     <Dialog title={shown.title} description={words} onClose={close}
-      actions={<><Button variant="ghost" onClick={close}>{t('Cancel')}</Button><Button variant="primary" busy={busy} onClick={() => void go()}>{confirm}</Button></>}>
-      {failure && <div className="error" role="alert">{failure}</div>}
+      actions={<><Button variant="ghost" onClick={close}>{t('Cancel')}</Button><Button variant="primary" aria-disabled={busy || undefined} aria-busy={busy || undefined} icon={busy && <span className="ui-btn-spin" aria-hidden="true" />} onClick={(e) => { e.currentTarget.focus(); if (!busy) void go() }}>{confirm}</Button></>}>
+      {failure && <div className="error" role="alert">{failure}{moved && <> {t('This is what it asks for now. Press again if you agree.')}</>}</div>}
       <Asks asks={shown.asks} chosen={chosen} choose={setChosen} fresh={shown.fresh} />
     </Dialog>
   )

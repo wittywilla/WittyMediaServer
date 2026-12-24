@@ -101,6 +101,8 @@
 .set-modal { width: min(560px, calc(100vw - 32px)); }
 .set-modal.wide { width: min(720px, calc(100vw - 32px)); max-width: none; }
 .set-main:has(.st-page > .back-link) > .set-back { display: none; }
+/* A page with a way back of its own, to what it is part of, has that one alone. */
+.set-main:has(> .back-link:not(.set-back)) > .set-back { display: none; }
 @media (max-width: 600px) {
   .set-main .list-item { flex-wrap: wrap; }
   .set-main .list-item > .grow { flex: 1 1 calc(100% - 64px); min-width: 0; }
@@ -124,7 +126,9 @@
   .set-row > .set-row-text { flex: none; }
   .set-row-ctl .select { min-width: 0; width: 100%; }
   .set-row-ctl { justify-content: flex-start; }
-
+  /* A switch on its own stays beside its words, where a thumb looks for it. */
+  .set-row:has(> .set-row-ctl > .set-switch:only-child) { flex-direction: row; flex-wrap: nowrap; align-items: center; gap: var(--sp-4); }
+  .set-row:has(> .set-row-ctl > .set-switch:only-child) > .set-row-text { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .set-savebar, .set-pill.live::before { animation: none; } 
 }

@@ -368,6 +368,7 @@ async fn an_invite_is_passed_to_the_server_and_its_answer_back() {
     assert!(!event.from.is_empty());
     helper
         .send(&Command::Enrol(EnrolAnswer {
+            number: String::new(),
             reference: event.reference,
             ok: true,
             reason: String::new(),
@@ -390,6 +391,7 @@ async fn an_invite_is_passed_to_the_server_and_its_answer_back() {
         let asked = helper.maybe(3, |e| if let Event::Enrol(e) = e { Some(e.clone()) } else { None }).await;
         if let Some(e) = asked {
             let no = EnrolAnswer {
+                number: String::new(),
                 reference: e.reference,
                 ok: false,
                 reason: "wrong".into(),
@@ -403,6 +405,42 @@ async fn an_invite_is_passed_to_the_server_and_its_answer_back() {
         let response = shown.await.expect("joins").expect("an answer");
         assert_eq!(response.reason == "too-many-tries", n >= 4, "try {n}: {response:?}");
     }
+}
+
+#[tokio::test]
+async fn a_device_that_waits_for_a_yes_goes_on_by_itself() {
+    let (http, _seen) = tiny_http().await;
+    let server_seed = seed_of(1);
+    let mut helper = start_helper("s", true).await;
+    let addr = helper.up(settings(&server_seed, http, Vec::new())).await;
+
+    let (mut input, theirs) = tokio::io::duplex(1 << 16);
+    let (ours, output) = tokio::io::duplex(1 << 16);
+    let mut out = json_lines(output);
+    let options = client::ClientOptions { version: "test".into(), local: true, bootstrap: Vec::new() };
+    let app = tokio::spawn(client::run(BufReader::new(theirs), ours, options));
+    let hello = serde_json::json!({
+        "key": seed_of(7).text(), "server": server_seed.id(), "addrs": [addr.to_string()], "layers": off(),
+    });
+    let show = serde_json::json!({
+        "type": "enrol", "secret": "an-invite-secret-0123", "name": "Phone", "platform": "android",
+    });
+    input.write_all(format!("{hello}\n{show}\n").as_bytes()).await.expect("writes");
+    for n in 0..3 {
+        let event = helper.wait_for(20, |e| if let Event::Enrol(e) = e { Some(e.clone()) } else { None }).await;
+        let answer = EnrolAnswer { number: "123456".into(), ..EnrolAnswer::no(event.reference, "waiting", "Wait.") };
+        let yes =
+            EnrolAnswer { reference: event.reference, ok: true, code: "ABCDEFGH".into(), ..EnrolAnswer::default() };
+        helper.send(&Command::Enrol(if n < 2 { answer } else { yes })).await;
+        if n == 0 {
+            let waits = next_of(&mut out, "enrol", 20).await;
+            assert_eq!((waits["ok"].as_bool(), waits["number"].as_str()), (Some(false), Some("123456")));
+        }
+    }
+    // The number is said once, and then the yes.
+    let done = next_of(&mut out, "enrol", 20).await;
+    assert_eq!((done["ok"].as_bool(), done["code"].as_str()), (Some(true), Some("ABCDEFGH")));
+    app.abort();
 }
 
 #[tokio::test]
@@ -437,6 +475,7 @@ async fn a_code_is_proved_both_ways_before_the_server_hears_of_it() {
     assert_eq!((event.kind.as_str(), event.find.as_str(), event.proved), ("code", keys.find.as_str(), true));
     helper
         .send(&Command::Enrol(EnrolAnswer {
+            number: String::new(),
             reference: event.reference,
             ok: true,
             reason: String::new(),
@@ -681,6 +720,7 @@ async fn an_answer_waits_until_the_owners_relays_have_the_new_list() {
     helper.send(&Command::Settings(Box::new(s))).await;
     helper
         .send(&Command::Enrol(EnrolAnswer {
+            number: String::new(),
             reference: event.reference,
             ok: true,
             reason: String::new(),
@@ -994,6 +1034,7 @@ async fn a_code_is_found_through_the_address_book_and_taken() {
     assert_eq!((event.kind.as_str(), event.id.as_str(), event.proved), ("code", device.id().as_str(), true));
     helper
         .send(&Command::Enrol(EnrolAnswer {
+            number: String::new(),
             reference: event.reference,
             ok: true,
             reason: String::new(),
@@ -1121,6 +1162,7 @@ async fn client_mode_carries_the_apps_requests_and_turns_others_away() {
     assert_eq!((event.id.as_str(), event.name.as_str()), (device.id().as_str(), "Laptop"));
     helper
         .send(&Command::Enrol(EnrolAnswer {
+            number: String::new(),
             reference: event.reference,
             ok: true,
             reason: String::new(),

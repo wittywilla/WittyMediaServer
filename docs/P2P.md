@@ -68,7 +68,7 @@ This is remote access to someone's home. The rules:
 5. **A peer-to-peer request is always "from the internet".** The classic mistake in a tunnel is that requests come out of it looking local: from 127.0.0.1, or from the home network. Here the answer is `Internet` whatever the address, the forwarded headers, or the owner's lists of home networks and trusted proxies say.
 6. **Everything that applies away from home applies**: the gate (let in only while the feature is on), the limits on resolution and bitrate, the connection limits, sessions that only work at home, the hiding of the version from strangers.
 7. **Nothing is asked of the router unless the owner turned the feature on, and the port-mapping layer with it.**
-8. **Invites** are 128 random bits, work once, for fifteen minutes, die with the sign-in that made them, and are kept only as a hash. One that signs a device in as an administrator is made only with that administrator's password (and two-factor code) typed again, as approving a device at home is. Showing one is the single thing an unlisted key may do, and tries are limited (5 a minute per key, 10 per address, 60 in all).
+8. **Invites** are 128 random bits and are kept only as a hash. A link or a code works once, for fifteen minutes, and dies with the sign-in that made it. A `.wittyrelay` file works for as long and as many devices as its maker chose (an hour to 30 days, 1 to 20 devices); [Invitations](#invitations) says what holds it in. One that signs a device in as an administrator is made only with that administrator's password (and two-factor code) typed again, as approving a device at home is. Showing one is the single thing an unlisted key may do, and tries are limited (5 a minute per key, 10 per address, 60 in all).
 9. **The log** records the feature being turned on or off, a device added (by whom, from where, how), a device removed, an invite made, an invite refused and why, and the key being replaced.
 
 What it doesn't defend against: a stolen device (remove it from the list, and sign it out); an attacker who is on the list and has a password; traffic analysis by a relay (it sees sizes and times); the IP address of the home being learnt by anyone who has the ID; bugs in libp2p or this code, none of which has had an independent audit.
@@ -87,7 +87,7 @@ Protocol IDs, all under `/wittymedia/`:
 | `/wittymedia/relay-info/1.0.0` | Answered by every relay that carries whole connections: one `RelayOffer`, in enrolment's framing. See [WittyRelay](#wittyrelay-and-what-relays-allow) |
 | `/wittyrelay/register/1.0.0` | WittyRelay, alone or in a server: a server registers and lists its devices |
 
-Enrolment: `{"v":1,"secret":"…","name":"Kate's phone","platform":"android"}` is answered with `{"ok":true,"code":"123456","serverName":"…","addrs":["/ip4/…"]}` or `{"ok":false,"reason":"wrong|used|expired|too-many-tries|refused|off","error":"…"}`. `code` signs the device in as the profile the invite was for, once, within five minutes: the app redeems it at `POST /api/v2/pairings/redeem` over the new connection, like a code typed on a TV.
+Enrolment: `{"v":1,"secret":"…","name":"Kate's phone","platform":"android"}` is answered with `{"ok":true,"code":"123456","serverName":"…","addrs":["/ip4/…"]}` or `{"ok":false,"reason":"waiting|wrong|used|expired|too-many-tries|refused|off","error":"…","number":"…"}`. `waiting` means that somebody has to say yes first: the device shows `number` (six digits) and asks again on the same connection; the server holds each of those for up to 15 seconds, so the yes is heard at once. `code` signs the device in as the profile the invite was for, once, within five minutes: the app redeems it at `POST /api/v2/pairings/redeem` over the new connection, like a code typed on a TV.
 
 An **invite link**: `wittymedia://p2p/<connection ID>?s=<secret>&n=<server name>&a=<multiaddr>&a=…`, with at most six addresses, so it fits a QR code a phone reads easily. The addresses are hints and nothing in the link is trusted: the ID is what gets dialled and proved.
 
@@ -101,6 +101,10 @@ Keys are Ed25519. An ID is the libp2p peer ID of the public key (identity multih
 | `GET /api/v2/p2p/devices` | signed in | Own devices; `?all=1` everyone's, for an admin |
 | `POST /api/v2/p2p/devices` | signed in | `{id, name, platform}`: puts the calling device's key on the list |
 | `DELETE /api/v2/p2p/devices/{id}` | signed in | Own; anyone's for an admin. Closes its connections |
+| `GET`, `DELETE /api/v2/p2p/invitations` | adult | Every way in that was made, of every kind, with who used it and who waits; `DELETE` takes back all that are open |
+| `POST /api/v2/p2p/invitations/file` | adult | Makes a `.wittyrelay` file. The file and its password are in the answer and are kept nowhere |
+| `POST /api/v2/p2p/invitations/{id}/answer` | adult | Lets in a device that waits, with the number it shows, or turns it away |
+| `DELETE /api/v2/p2p/invitations/{id}` | adult | Takes one back; `?devices=true` also removes the devices it let in |
 | `POST /api/v2/p2p/invite` | adult | `{userId, password, twoFactorCode}` → `{link, expiresInSec}`; the password (and code) only for an invite that signs a device in as an administrator |
 | `POST /api/v2/p2p/join` | adult | `{code, userId, password, twoFactorCode}` → `{expiresInSec, user}`: the code a device away from home is showing |
 | `GET` / `PUT /api/v2/p2p/settings` | admin | The settings and who is contacted |
@@ -119,6 +123,16 @@ An app does three things:
 The connector reports its path (`connecting`, `offline`, `local`, `direct`, `relayed`, with `community` for a relay that carries data) so the app can show it; a relayed connection must be shown as one. It reconnects by itself with a wait that doubles from one second to a minute, and at once when told the network changed. When a relayed connection becomes direct, idle HTTP connections on the relay are closed, so the next request (the next HLS segment, the next range) goes direct while the one in flight finishes where it is.
 
 The local address is bound to 127.0.0.1 only, on a random port (or the one asked for, if free). It refuses requests whose `Host` isn't `127.0.0.1`, `localhost` or a name under `.localhost` on that port, which stops a web page elsewhere from reaching it through a DNS name of its own, and requests without the secret, which stops other programs on the device.
+
+## Invitations
+
+A link, a QR code, a code typed in from a device and a `.wittyrelay` file are the same thing underneath: one entry in one list, and one place in the server that lets a device in with it. What a file holds and how it is locked is written down in [WittyRelay's FILE.md](https://github.com/wittywilla/WittyRelay/blob/testing/docs/FILE.md).
+
+- **Asking first.** A device that shows an invitation that asks isn't on the list yet. It shows six digits, and whoever made the invitation (or an administrator) types them under **Away from home**. The name a device gives itself proves nothing; the number does. Three wrong numbers turn a device away, and three devices can wait on one invitation.
+- **Locked with words.** A file for more than a day, for several devices, that doesn't ask first, or for an administrator's profile is locked with six words the server makes, because whoever has a file can guess at its password unseen. For others a person may choose their own (at least 12 characters, and hard to guess) or none. A file for an administrator also works once and always asks.
+- **Used twice.** When somebody shows an invitation that another device has used up, its maker and the administrators are told, since one of the two may not be who was meant.
+- **Taking back.** One, or all that are open, at once; with the devices that came in, if wanted. Removing a device ends the invitation it came with. For a device that was lost, everything it let in and every invitation made on it can go with it. A device an administrator removed from somebody else's account stays out until an administrator invites it.
+- **Where the owner decides.** `inviteFiles` turns files off, and `inviteAsks` lets only administrators say yes to devices that come with one. Used invitations stay in the list for 30 days.
 
 ## Joining by a code
 
@@ -184,7 +198,7 @@ A web page can't open a UDP socket or a raw TCP one, so the web client can't be 
 | HTTP connections open per device | 48 |
 | Connections in all | The server's own, shared with its other ports |
 | Through a relay | 4 Mbit/s by default (`relayKbps`), paced by the server; plus the limits for viewers away from home |
-| Invites open at once | 16; each 15 minutes, once |
+| Invitations open at once | 16 for each account, 64 in all |
 | Invites and codes made by one account | 10 in 10 minutes |
 | WittyRelays | 4; registration renewed every 5 minutes, forgotten by the relay after 15 |
 | Codes waiting for their device | 16; each 15 minutes, once, and given up after 3 wrong proofs |

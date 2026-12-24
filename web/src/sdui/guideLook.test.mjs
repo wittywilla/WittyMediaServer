@@ -10,7 +10,7 @@ const tones = { background: '#f5f0e4ff', text: '#1b1813ff', soft: '#4d463aff', c
 test('a look becomes the variables a guide is drawn with', () => {
   const v = lookVars({ shape, tones }, { name: 'newspaper', density: 'large' }, 1, false)
   assert.equal(v['--g-second-panel'], '#eae3d2ff')
-  assert.equal(v['--g-row'], '78px')
+  assert.equal(v['--g-row'], '62px')
   assert.equal(v['--g-column'], '200px')
   assert.match(v['--g-family'], /Witty Serif/)
   assert.equal(v['--g-corner'], '0px')

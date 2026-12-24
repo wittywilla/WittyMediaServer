@@ -248,7 +248,7 @@ pub struct Limits {
 impl Limits {
     /// The rules as the Go server had them.
     pub const STANDARD: Limits = Limits {
-        enrol_secs: 15,
+        enrol_secs: 24,
         join_secs: crate::codes::TALK_SECS,
         enrol_tries_per_key: 5,
         enrol_tries_all: 60,
@@ -290,7 +290,7 @@ pub struct Tested {
 }
 
 /// How a device that showed an invite or a code is answered.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EnrolAnswer {
     /// The `ref` of the event this answers.
@@ -298,7 +298,7 @@ pub struct EnrolAnswer {
     pub reference: u64,
     /// The device was put on the list.
     pub ok: bool,
-    /// Why not, for apps: `wrong`, `expired`, `used`, `refused`, `too-many-tries` or `off`.
+    /// Why not, for apps: `waiting` (for a yes), `wrong`, `expired`, `used`, `refused`, `too-many-tries` or `off`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub reason: String,
     /// Why not, in words.
@@ -307,12 +307,22 @@ pub struct EnrolAnswer {
     /// A code that signs the device in as the profile the invite was for, once, within a few minutes.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub code: String,
+    /// While it waits: what the device shows, for whoever says yes.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub number: String,
     /// The server's name.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub server_name: String,
     /// Where the server can be found, for the device to remember.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub addrs: Vec<String>,
+}
+
+impl EnrolAnswer {
+    /// A no, with its reason and words.
+    pub fn no(reference: u64, reason: &str, words: &str) -> EnrolAnswer {
+        EnrolAnswer { reference, reason: reason.into(), error: words.into(), ..EnrolAnswer::default() }
+    }
 }
 
 /// Without its code, which signs a device in.
@@ -574,6 +584,7 @@ mod tests {
         assert!(line.starts_with(r#"{"type":"settings","key":"#), "{line}");
         assert!(line.contains(r#""devicesOnly":true"#) && line.contains(r#""enrolIds":["e"]"#), "{line}");
         round(Command::Enrol(EnrolAnswer {
+            number: String::new(),
             reference: 7,
             ok: false,
             reason: "expired".into(),
@@ -651,6 +662,7 @@ mod tests {
     #[test]
     fn an_answer_names_the_event_it_answers() {
         let line = write_command(&Command::Enrol(EnrolAnswer {
+            number: String::new(),
             reference: 41,
             ok: true,
             reason: String::new(),
@@ -670,6 +682,7 @@ mod tests {
             assert!(!text.contains(secret), "{text}");
         }
         let answer = EnrolAnswer {
+            number: String::new(),
             reference: 1,
             ok: true,
             reason: String::new(),

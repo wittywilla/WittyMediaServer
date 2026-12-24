@@ -872,7 +872,7 @@ impl App {
                 Ok(done("The device was added."))
             }
             "admin.p2p.removeDevice" => {
-                self.remove_p2p_device(c, id_of(form, request, "id")?).await?;
+                self.remove_p2p_device(c, id_of(form, request, "id")?, RemoveP2pDeviceQuery::default()).await?;
                 Ok(done("The device was removed."))
             }
             _ => Err(Problem::not_found().detail("There's no such command.")),

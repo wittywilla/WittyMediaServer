@@ -50,7 +50,17 @@ impl Windows {
     /// further: whoever is over their own share can't use up the share of every other key, or everyone's together. Making
     /// new keys costs nothing, so the address is what holds a stranger.
     pub fn allow(&self, key: &str, address: &str) -> bool {
-        (address.is_empty() || self.address.allow(&try_key(address))) && self.key.allow(key) && self.all.allow("all")
+        self.allow_from(address) && self.allow_key(key)
+    }
+
+    /// The first half of [`Windows::allow`], for when the key isn't known yet.
+    pub fn allow_from(&self, address: &str) -> bool {
+        address.is_empty() || self.address.allow(&try_key(address))
+    }
+
+    /// The second half.
+    pub fn allow_key(&self, key: &str) -> bool {
+        self.key.allow(key) && self.all.allow("all")
     }
 }
 

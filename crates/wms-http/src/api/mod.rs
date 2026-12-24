@@ -73,7 +73,7 @@ mod name;
 mod notifications;
 pub(crate) use notifications::connect as connect_notifications;
 mod offline;
-mod p2p;
+pub(crate) mod p2p;
 mod people;
 mod photos;
 mod places;

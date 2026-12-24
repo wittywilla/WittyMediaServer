@@ -125,7 +125,7 @@ mod tests {
         })
         .await
         .unwrap();
-        service.add_device(1, &listed, "TV", "desktop").await.unwrap();
+        service.add_device(1, &listed, "TV", "desktop", "").await.unwrap();
         if on {
             let change = SettingsChange { enabled: Some(true), accept: true, ..SettingsChange::default() };
             service.change_settings(change, "Home").await.unwrap();

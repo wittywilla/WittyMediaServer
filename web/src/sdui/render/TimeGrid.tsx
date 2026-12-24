@@ -26,6 +26,7 @@ import { ActionMenu } from './CardMenu'
 import { drawn, focusOf, usePage, usePress } from './context'
 import { sduiIcon } from './icons'
 import '../guide.css'
+import '../guide-looks.css'
 
 type Draw = (image: PictureRef | undefined, title?: string, contain?: boolean) => ReactNode
 
@@ -155,7 +156,8 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
   const slotOf = (e: { target: EventTarget | null }) => (e.target as Element | null)?.closest?.('[data-type="TimeSlot"]')?.getAttribute('data-node') || ''
   return (
     <section ref={box} {...drawn(view)} className="sdui-guide" style={{ ...vars, '--g-halves': w ? Math.max(1, Math.round((w.end - w.start) / 1800)) : 4 } as CSSProperties} data-lines={second ? '2' : undefined} data-narrow={compact ? '' : undefined} data-look={look?.shape.name} data-edges={look?.shape.edges} data-capitals={look?.shape.capitals ? '' : undefined}
-      data-row-highlight={look?.shape.rowHighlight ? '' : undefined} data-shifts={p.shift ? '' : undefined} data-whole={whole ? '' : undefined} data-remote={remote ? '' : undefined} data-sdui-section={view.id} aria-busy={waiting || undefined}>
+      data-row-highlight={look?.shape.rowHighlight ? '' : undefined} data-focus={look?.shape.focus} data-progress={look?.shape.progress} data-accent={look?.shape.accentWords ? '' : undefined} data-number-blocks={look?.shape.numberBlocks ? '' : undefined}
+      data-double-rule={look?.shape.doubleRule ? '' : undefined} data-flat={look?.shape.flat ? '' : undefined} data-plate={look?.shape.plate ? '' : undefined} data-split={look?.shape.split && !compact ? '' : undefined} data-shifts={p.shift ? '' : undefined} data-whole={whole ? '' : undefined} data-remote={remote ? '' : undefined} data-sdui-section={view.id} aria-busy={waiting || undefined}>
       {title && (
         <div className={'hub-head' + (p.shift && w ? ' sr-only' : '')} data-sdui-head>
           <div className="sdui-head-text"><h2 id={id}>{title}</h2></div>
@@ -645,6 +647,7 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
         {!page.inert && row.play && <button type="button" className="sdui-guide-watch" aria-label={t('Watch {title}', { title: row.title || '' })} onClick={() => press.act(row.play, shown)} />}
         {!page.inert && <SoundButton on={sound} press={turnSound} />}
       </div>
+      {!compact && shape?.clock === 'big' && <Clock side={shape.clockSide || 'start'} figures={shape.clockStyle || 'type'} />}
       <div className="sdui-guide-side">
       {!compact && <div className="sdui-guide-line">{channel}</div>}
       <div className="sdui-guide-about">
@@ -658,6 +661,25 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
       </div>
       </div>
     </div>
+  )
+}
+
+// The time and the date beside the preview, in a look that has them there. It reads the device's clock.
+function Clock({ side, figures }: { side: string; figures: string }) {
+  const page = usePage()
+  const [now, set] = useState(() => new Date())
+  useEffect(() => {
+    const look = () => { if (!document.hidden) set(new Date()) }
+    const id = window.setInterval(look, 10_000)
+    document.addEventListener('visibilitychange', look)
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', look) }
+  }, [])
+  const locale = page.device.locale || undefined
+  return (
+    <p className="sdui-guide-clock" data-side={side} data-figures={figures} aria-hidden="true">
+      <b>{new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(now)}</b>
+      <span>{new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(now)}</span>
+    </p>
   )
 }
 

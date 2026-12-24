@@ -280,8 +280,8 @@ pub struct ItemIn {
     pub size: i64,
     /// Its poster.
     pub poster: String,
-    /// The container, empty when the probe failed.
-    pub container: String,
+    /// Why its file couldn't be read, in words with the next step.
+    pub unread: Option<String>,
     /// Attached to another title as a version.
     pub linked: bool,
     /// Someone removed it on purpose.
@@ -339,6 +339,8 @@ pub struct HealthInput {
     pub libraries: Vec<LibraryIn>,
     /// Every title with a file.
     pub items: Vec<ItemIn>,
+    /// The songs whose file couldn't be read.
+    pub sounds: Vec<ItemIn>,
     /// Every show.
     pub shows: Vec<ShowIn>,
     /// The match queue's rows, at most 500.
@@ -656,20 +658,15 @@ impl Run<'_> {
         out
     }
 
-    /// Video files whose details couldn't be read, so they may not play. A scan leaves the container empty when the
-    /// probe fails.
+    /// Files that were tried and couldn't be read, so they don't play, each with the reason. A scan that reads one takes
+    /// it off again.
     fn unreadable(&self) -> Vec<Row> {
         let mut items: Vec<&ItemIn> = self
             .input
             .items
             .iter()
-            .filter(|i| {
-                !i.missing
-                    && i.kind == "video"
-                    && i.container.is_empty()
-                    && !i.path.contains("://")
-                    && self.settled(i.library_id)
-            })
+            .chain(&self.input.sounds)
+            .filter(|i| !i.missing && i.unread.is_some() && !i.path.contains("://") && self.settled(i.library_id))
             .collect();
         items.sort_by_key(|a| (a.library_id, a.title.to_lowercase()));
         items
@@ -677,14 +674,11 @@ impl Run<'_> {
             .map(|i| {
                 let mut r =
                     Row::new(row_key(UNREADABLE, "item", i.id), "item", i.id, i.library_id, &i.title, i.year, &i.path);
-                if let Some(s) = self.show_title(i.show_id) {
-                    r.detail = format!("{}{}", s.title, episode_words(i.season, i.episode));
-                }
-                if r.detail.is_empty() {
-                    let kind = Path::new(&i.path).extension().map(|e| e.to_string_lossy().to_ascii_lowercase());
-                    let what = kind.map_or_else(|| "This file".to_owned(), |e| format!("This .{e} file"));
-                    r.detail = format!("{what} couldn't be read. Read it again, or replace it with another copy.");
-                }
+                let why = i.unread.clone().unwrap_or_default();
+                r.detail = match self.show_title(i.show_id) {
+                    Some(s) => format!("{}{}. {why}", s.title, episode_words(i.season, i.episode)),
+                    None => why,
+                };
                 r.fixes = vec![Fix::Probe, Fix::Open, Fix::SetAside];
                 r
             })
@@ -967,7 +961,6 @@ mod tests {
             kind: "video".into(),
             path: path.into(),
             title: title.into(),
-            container: "mkv".into(),
             poster: "p".into(),
             ..ItemIn::default()
         }
@@ -1010,7 +1003,7 @@ mod tests {
         let mut rel = item(8, 1, "/m/Some.Film.2010.1080p.WEB-DL.x264-GRP.mkv", "Some.Film.2010.1080p.WEB-DL.x264-GRP");
         rel.poster = String::new();
         let mut broken = item(9, 1, "/m/Broken.mkv", "Broken");
-        broken.container = String::new();
+        broken.unread = Some("Its index is missing. Replace it.".into());
         broken.provider = "tmdb".into();
         broken.poster = "x".into();
         let mut loose = item(10, 2, "/tv/loose.mkv", "loose");
@@ -1027,7 +1020,7 @@ mod tests {
         let mut early = item(14, 1, "/m/Short.mkv", "Short");
         early.ends_early = Some((3_723_000, 5_400_000));
         let mut scanning = item(15, 3, "/s/a.mkv", "Scanning");
-        scanning.container = String::new();
+        scanning.unread = Some("It took too long.".into());
         i.items = vec![gone, removed, h1, h2, t1, t2, other, rel, broken, loose, e1, e2, bonus, early, scanning];
         i.shows = vec![
             ShowIn {

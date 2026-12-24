@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use wms_core::{Core, LibraryDraft, LibraryKind};
 use wms_db::Db;
-use wms_library::{Library, ScanConfig, ScanHooks, ScanMode, Scanner, Started};
+use wms_library::{HealthQuery, Library, ScanConfig, ScanHooks, ScanMode, Scanner, Started};
 use wms_media::{Locate, Tools};
 
 const HERE: wms_core::Origin = wms_core::Origin {
@@ -166,4 +166,35 @@ async fn a_file_is_taken_for_what_is_in_it_and_the_answer_is_kept() {
     scan(&s, id, ScanMode::Changes).await;
     assert_eq!(w.rows("SELECT path, video FROM odd_files ORDER BY path").await, kept);
     assert_eq!(w.rows("SELECT count(*) FROM media_files").await, vec![vec!["4"]]);
+}
+
+/// What Library health lists as files that can't be read: title and reason.
+async fn unread(w: &World) -> Vec<(String, String)> {
+    let report = w.library.health(HealthQuery { limit: 25, ..HealthQuery::default() }).await.unwrap();
+    let section = report.sections.into_iter().find(|s| s.id == "unreadable").unwrap();
+    section.rows.into_iter().map(|r| (r.title, r.detail)).collect()
+}
+
+#[tokio::test]
+async fn a_file_that_cant_be_read_is_listed_with_the_reason_until_it_can() {
+    let Ok(tools) = Tools::locate(Locate::default()).await else { return };
+    let w = world().await;
+    let (films, songs) = (w.folder("films"), w.folder("songs"));
+    film(&tools, "matroska", &films.join("Good Day (2001).mkv"));
+    std::fs::write(films.join("Bad Day (2002).mkv"), vec![7u8; 200_000]).unwrap();
+    std::fs::write(songs.join("Noise.mp3"), vec![7u8; 200_000]).unwrap();
+    let id = w.add(LibraryKind::Movies, &[&films]).await;
+    let music = w.add(LibraryKind::Music, &[&songs]).await;
+    let s = w.scanner(ScanConfig { tools: Some(tools.clone()), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    scan(&s, music, ScanMode::Changes).await;
+    let listed = unread(&w).await;
+    assert_eq!(listed.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(), ["Bad Day", "Noise"], "{listed:?}");
+    assert!(listed.iter().all(|r| r.1.contains("may be damaged") && r.1.contains("replace it")), "{listed:?}");
+    // It is tried again each time, stays listed while nothing changed, and goes once it can be read.
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(unread(&w).await.len(), 2);
+    film(&tools, "matroska", &films.join("Bad Day (2002).mkv"));
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(unread(&w).await.iter().map(|r| r.0.clone()).collect::<Vec<_>>(), ["Noise"]);
 }

@@ -206,7 +206,7 @@ impl Library {
                     params![item, json.to_string(), runtime, crate::now()],
                 )?;
                 tx.execute(
-                    "UPDATE media_files SET probe = ?2, probed_by = 'ffprobe' WHERE item_id = ?1 AND part =
+                    "UPDATE media_files SET probe = ?2, probed_by = 'ffprobe', unread = NULL WHERE item_id = ?1 AND part =
                        (SELECT min(part) FROM media_files WHERE item_id = ?1 AND missing = 0)",
                     params![item, probe],
                 )?;

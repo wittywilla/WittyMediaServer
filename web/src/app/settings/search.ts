@@ -5,7 +5,7 @@
 export type Findable = { line: { id: string; to: string; title: string }; group: string; words: string }
 
 /** Letters as they are compared: lower case, without accents, so "resume" finds "Résumé". */
-export const plain = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+export const plain = (text: string): string => text.normalize('NFKD').replace(/[\p{M}\u2068\u2069]/gu, '').toLowerCase()
 
 /**
  * The lines every typed word is found in, best first: a title that starts with what was typed, then a title that

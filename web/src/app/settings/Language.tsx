@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useState } from 'react'
-import { language, languageNameHere, nativeName, setLanguage, t, useLanguage } from '../../i18n'
+import { language, languageLabel, languageNameHere, nativeName, setLanguage, t, useLanguage } from '../../i18n'
 import { LANGUAGES, UI_LANGUAGES } from '../../languages'
 import { Select } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
@@ -25,7 +25,7 @@ export function LanguageSelect() {
   }
   return (
     <Select aria-label={t('Language of these pages')} value={now} disabled={busy} onChange={(e) => void choose(e.target.value)}
-      options={UI_LANGUAGES.map((c) => ({ value: c, label: c === now ? nativeName(c) : `${nativeName(c)} (${languageNameHere(c)})` }))} />
+      options={UI_LANGUAGES.map((c) => ({ value: c, label: languageLabel(c, c === now ? nativeName(c) : `${nativeName(c)} (${languageNameHere(c)})`) }))} />
   )
 }
 

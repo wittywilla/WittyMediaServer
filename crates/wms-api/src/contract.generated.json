@@ -12603,7 +12603,7 @@
           "looks"
         ],
         "summary": "Replace the look policy.",
-        "description": "The default is the server's look for each form factor and must be among the allowed looks (empty: every look). required holds {everyone, kids, profiles: {<account id>: ...}}, each {experience, theme}; the most specific wins, part by part, and the server fills in who required it and when. Sends the event server.",
+        "description": "The default is the server's look for each form factor and must be among the allowed looks (empty: every look). required holds {everyone, adults, kids, guests, profiles: {<account id>: ...}}, each {experience, theme}. Each person is of one kind: a guest (role guest), a kid (role kids) or else an adult, administrators too. The profile's own rule wins, then its kind's, then everyone's, part by part, and the server fills in who required it and when. Sends the event server.",
         "x-witty-auth": "admin",
         "requestBody": {
           "required": true,
@@ -39392,7 +39392,7 @@
           },
           "scope": {
             "type": "string",
-            "description": "Of whom: profile, kids or everyone."
+            "description": "Of whom: profile, adults, kids, guests or everyone."
           },
           "by": {
             "type": "string"
@@ -39418,12 +39418,55 @@
             "maxItems": 64
           },
           "required": {
-            "type": "object",
-            "description": "everyone, kids and profiles, each {experience, theme}."
+            "$ref": "#/components/schemas/LookRules"
           },
           "profileThemes": {
             "type": "boolean",
             "description": "Profiles may bring themes of their own."
+          }
+        }
+      },
+      "LookRules": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "What is required of whom. The most specific wins.",
+        "properties": {
+          "everyone": {
+            "$ref": "#/components/schemas/LookRule"
+          },
+          "adults": {
+            "$ref": "#/components/schemas/LookRule"
+          },
+          "kids": {
+            "$ref": "#/components/schemas/LookRule"
+          },
+          "guests": {
+            "$ref": "#/components/schemas/LookRule"
+          },
+          "profiles": {
+            "type": "object",
+            "description": "By account ID, each {experience, theme}."
+          }
+        }
+      },
+      "LookRule": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A look, a theme or both that are required.",
+        "properties": {
+          "experience": {
+            "type": "string"
+          },
+          "theme": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string",
+            "description": "Who required it; the server fills it in."
+          },
+          "at": {
+            "type": "string",
+            "description": "When; the server fills it in."
           }
         }
       },

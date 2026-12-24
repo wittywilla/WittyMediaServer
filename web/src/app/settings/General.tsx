@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { t } from '../../i18n'
+import { languageLabel, t } from '../../i18n'
 import { UI_LANGUAGES } from '../../languages'
 import { Button } from '../../ui/Button'
 import { Field, Input, Select, Switch } from '../../ui/Field'
@@ -89,7 +89,7 @@ export function General() {
           </Row>
           <Row label={t('Language')} desc={t('For everyone, on every device, and the sign-in page. Titles stay as your files and sources give them.')}>
             <Select aria-label={t('Language')} value={draft.uiLanguage} onChange={(e) => setDraft({ ...draft, uiLanguage: e.target.value })}
-              options={[{ value: '', label: t('Each device’s own') }, ...UI_LANGUAGES.map((code) => ({ value: code, label: ownName(code) }))]} />
+              options={[{ value: '', label: t('Each device’s own') }, ...UI_LANGUAGES.map((code) => ({ value: code, label: languageLabel(code, ownName(code)) }))]} />
           </Row>
           <Row label={t('Adults look after the kids’ accounts')} desc={t('Adults without limits can add, change and remove the kids’ accounts. Off, only administrators can.')}>
             <Switch label={t('Adults look after the kids’ accounts')} checked={draft.adultsManageKids} onChange={(v) => setDraft({ ...draft, adultsManageKids: v })} />

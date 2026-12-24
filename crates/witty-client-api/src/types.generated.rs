@@ -29821,9 +29821,6 @@ pub struct PlaybackSettings {
     /// The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one.
     #[serde(rename = "audioKbps")]
     pub audio_kbps: i32,
-    /// `soundCodec`
-    #[serde(rename = "soundCodec")]
-    pub sound_codec: SoundCodec,
     /// FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server's own. Only options that tune the encoder are allowed.
     #[serde(rename = "videoArgs")]
     pub video_args: String,
@@ -29878,9 +29875,6 @@ impl Validate for PlaybackSettings {
 
         let v = &self.audio_kbps;
         check::range(i64::from(*v), Some(0), Some(640), &format!("{at}/audioKbps"))?;
-
-        let v = &self.sound_codec;
-        v.validate(&format!("{at}/soundCodec"))?;
 
         let v = &self.video_args;
         check::length(v, None, Some(2000), &format!("{at}/videoArgs"))?;
@@ -29956,10 +29950,6 @@ pub struct PlaybackSettingsChange {
     #[serde(rename = "audioKbps")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_kbps: Option<i32>,
-    /// `soundCodec`
-    #[serde(rename = "soundCodec")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sound_codec: Option<SoundCodec>,
     /// FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server's own. Only options that tune the encoder are allowed.
     #[serde(rename = "videoArgs")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -30021,9 +30011,6 @@ impl Validate for PlaybackSettingsChange {
         }
         if let Some(v) = &self.audio_kbps {
             check::range(i64::from(*v), Some(0), Some(640), &format!("{at}/audioKbps"))?;
-        }
-        if let Some(v) = &self.sound_codec {
-            v.validate(&format!("{at}/soundCodec"))?;
         }
         if let Some(v) = &self.video_args {
             check::length(v, None, Some(2000), &format!("{at}/videoArgs"))?;
@@ -30189,40 +30176,6 @@ impl Validate for EncoderPreset {
                 at,
                 "must be one of ultrafast, superfast, veryfast, faster, fast, medium, slow, slower, veryslow",
             )),
-            _ => Ok(()),
-        }
-    }
-}
-
-/// What converted sound becomes on a device that plays both. mp3 is always stereo.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum SoundCodec {
-    /// `aac`
-    #[serde(rename = "aac")]
-    Aac,
-    /// `mp3`
-    #[serde(rename = "mp3")]
-    Mp3,
-    /// A value from a newer server.
-    #[serde(other, rename = "unknown")]
-    Unknown,
-}
-
-impl SoundCodec {
-    /// The word on the wire.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Aac => "aac",
-            Self::Mp3 => "mp3",
-            Self::Unknown => "unknown",
-        }
-    }
-}
-
-impl Validate for SoundCodec {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of aac, mp3")),
             _ => Ok(()),
         }
     }

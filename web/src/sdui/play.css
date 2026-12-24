@@ -96,7 +96,7 @@ html.tv-mode .sdui-shelf.focus-grow { --grow: 1.45; }
 .sdui-tick { inline-size: var(--sp-5); block-size: var(--sp-5); accent-color: var(--accent); }
 .sdui-colour { inline-size: var(--sp-8); block-size: var(--sp-6); padding: 0; border: 1px solid var(--border); border-radius: var(--r-sm); background: none; }
 /* A button that stands by itself on a page is as wide as its words. */
-.sdui:not(.ff-tv) > .btn, .sdui:not(.ff-tv) .sdui-tabs > [role="tabpanel"] > .btn { align-self: flex-start; justify-self: start; inline-size: fit-content; max-inline-size: 100%; }
+.sdui > .btn, .sdui .sdui-tabs > [role="tabpanel"] > .btn { align-self: flex-start; justify-self: start; inline-size: fit-content; max-inline-size: 100%; }
 /* A page of settings, links or a form, with no pictures on it: one column in the middle, so a row's name and its control stay together. */
 @media (min-width: 1000px) { html:not(.tv-mode) .sdui.kind-custom:has(.sdui-row, .sdui-form, .sdui-notice, .sdui-empty-state):not(:has(.hub, .grid, .sdui-table, .card, .hero, .detail-hero, .sdui-widgets, .sdui-guide, iframe, canvas)) { max-inline-size: 60rem; margin-inline: auto; } }
 .sdui-form { display: grid; gap: var(--sp-4); max-inline-size: 60rem; }

@@ -16,12 +16,12 @@ use std::{
 };
 
 use serde_json::{Value, json};
+pub use witty_api::host::DiagnoseCheckStatus as CheckStatus;
 use witty_api::{
     Problem,
     host::{DiagnoseReport, TaskPatch, TaskPatchState},
     module::{DiagnoseRequest, ModuleClient},
 };
-pub use witty_api::host::DiagnoseCheckStatus as CheckStatus;
 use witty_hostkit::process::State;
 
 use crate::{Inner, Modules, Running, asked, tasks::Open};
@@ -146,11 +146,17 @@ impl Modules {
         path: &Path,
         options: BTreeMap<String, Value>,
     ) -> Result<Diagnosing, Problem> {
-        let off = || Problem::new(404, "WM5004", "The module is off", format!("{id} isn't installed, or is turned off"));
+        let off =
+            || Problem::new(404, "WM5004", "The module is off", format!("{id} isn't installed, or is turned off"));
         let m = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned().ok_or_else(off)?;
         let (d, process) = m.diagnoser().ok_or_else(off)?;
         let Some(k) = d.kinds.iter().find(|k| k.name == kind) else {
-            return Err(Problem::new(404, "WM3007", "There is no such operation", format!("the diagnose kind {kind:?}")));
+            return Err(Problem::new(
+                404,
+                "WM3007",
+                "There is no such operation",
+                format!("the diagnose kind {kind:?}"),
+            ));
         };
         let lease = m.processes.get(process).ok_or_else(off)?.acquire().await?;
         let task = witty_hostkit::secret()[..16].to_owned();

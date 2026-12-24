@@ -829,11 +829,8 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
                 item("gameTitles", "Names of games", "Where a game has no such name, the listed one is shown"),
                 select("gameTitles", &word(&p.game_titles), &names),
             )];
-            let secret = [
-                ("shown", "Shown"),
-                ("hidden", "Without picture and summary"),
-                ("namesToo", "Without its name too"),
-            ];
+            let secret =
+                [("shown", "Shown"), ("hidden", "Without picture and summary"), ("namesToo", "Without its name too")];
             rows.push(with_control(
                 item("spoilers", "Episodes you haven't seen", "So nothing gives the story away."),
                 select("spoilers", &word(&p.spoilers), &secret),

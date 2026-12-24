@@ -18,6 +18,8 @@
 .app[data-experience="stage"] { --stage-overlap: calc(var(--sp-16) + var(--sp-8)); }
 @media (max-width: 700px) { .app[data-experience="stage"] { --stage-overlap: var(--sp-12); } }
 .app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero { max-block-size: 82vh; margin-block-start: calc(-1 * (var(--page-top) + var(--frame-top, 0px))); }
+/* Home's art starts under the menu, so the menu's height comes on top of the room a low window gives it. */
+@media (min-width: 701px) { html:not(.tv-mode) .app[data-experience="stage"] .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero { max-block-size: calc(max(25rem, 54vh) + var(--frame-top, 0px)); } }
 .app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero .bg { background-position: center 15%; }
 .app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero:has(+ *) :is(.info, .dots) { inset-block-end: calc(var(--stage-overlap) + var(--sp-6)); }
 .app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero + * { position: relative; z-index: 1; margin-block-start: calc(-1 * (var(--sdui-sec) + var(--stage-overlap))); }
@@ -55,6 +57,8 @@
 /* A phone: the spotlight's dots stand at its top, where the greeting now is: they move under it. */
 @media (max-width: 700px) { .app[data-experience="stage"] .sdui.kind-home:not(.ff-tv) > h1.sdui-text.role-pageTitle + .hero.sdui-hero .dots { inset-block-start: calc(var(--frame-top, 0px) + var(--sp-2) + 3.5rem); } }
 
+/* The line of things to finish stays above the spotlight's art. */
+.app[data-experience="stage"] .sdui-notice[data-sdui-section="to-do"], .app[data-experience="stage"] .todo-line { position: relative; z-index: 2; }
 /* A notice above the spotlight (the legal notice, an update): the art and its wash run up under the menu, over where the
    notice stands, so it was washed out with its buttons. It stands above the art on an opaque ground of the theme, with
    the look's radius; the art starts under the menu as before. */

@@ -670,7 +670,7 @@ fn hevc_hdr() -> MediaInfo {
     i
 }
 
-/// The owner's choices about converted sound: the codec where the device plays it, and the rate of stereo sound.
+/// The rate the owner chose for converted stereo sound is followed.
 #[test]
 fn the_owners_sound_choices_are_followed() {
     let sound = |device: &str, request: PlanRequest| {
@@ -687,11 +687,42 @@ fn the_owners_sound_choices_are_followed() {
     };
     assert_eq!(sound_of(req()), ("aac".into(), 2, Some(192)));
     assert_eq!(sound_of(PlanRequest { audio_kbps: 96, ..req() }), ("aac".into(), 2, Some(96)));
-    assert_eq!(sound_of(PlanRequest { mp3_sound: true, ..req() }), ("mp3".into(), 2, Some(192)));
     // The viewer's own rate wins, and sound the device plays as it is isn't touched by the plan.
     let own = PlanRequest { choice: Choice::parse("a128"), audio_kbps: 96, ..req() };
     assert_eq!(sound_of(own).2, Some(128));
-    assert_eq!(sound("web", PlanRequest { mp3_sound: true, ..req() }).0, AudioAction::Copy);
+    assert_eq!(sound("web", req()).0, AudioAction::Copy);
+}
+
+/// A browser plays an MP3 file and refuses MP3 in a stream, so a stream's sound is never MP3.
+#[test]
+fn a_stream_never_carries_mp3() {
+    let mut film = h264_mp4();
+    film.container = "avi".into();
+    film.streams.iter_mut().find(|s| s.kind == wms_media::StreamKind::Audio).unwrap().codec = "mp3".into();
+    for force_transcode in [false, true] {
+        let p = plan(&film, &dev("web"), &PlanRequest { force_transcode, ..req() });
+        assert_ne!(p.method, Method::Direct);
+        let sound = p.audio.unwrap();
+        assert_eq!((sound.action, sound.codec.as_str()), (AudioAction::Convert, "aac"));
+    }
+}
+
+/// FFmpeg is asked for a picture by its place among the pictures, not among everything in the file.
+#[test]
+fn a_file_with_its_sound_or_a_cover_first_gives_its_picture() {
+    let mut film = h264_mp4();
+    let at = film.streams.iter().position(|s| s.kind == wms_media::StreamKind::Video).unwrap();
+    let picture = film.streams.remove(at);
+    film.streams.push(picture.clone());
+    let place = |film: &mut MediaInfo| {
+        film.streams.iter_mut().zip(0..).for_each(|(s, n)| s.index = n);
+        plan(film, &dev("web"), &PlanRequest { force_transcode: true, ..req() }).video.unwrap().track.ordinal
+    };
+    assert_eq!(place(&mut film), 0);
+    let mut cover = picture;
+    cover.video.as_mut().unwrap().still = true;
+    film.streams.insert(0, cover);
+    assert_eq!(place(&mut film), 1);
 }
 
 #[test]

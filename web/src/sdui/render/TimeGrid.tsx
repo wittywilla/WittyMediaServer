@@ -7,6 +7,8 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { IconMinus, IconMute, IconPlus, IconVolume } from '../../icons'
+import { usePlayerRunning } from '../../app/player/PlayerHost'
+import { useSession } from '../../app/session'
 import { t, tx } from '../../i18n'
 import { Select } from '../../ui/Field'
 import { frameCode, loadedCode, type Pkg } from '../frame/code'
@@ -402,13 +404,35 @@ function useLive(set: GuidePreview, rows: ViewOf<'TimeRow'>[], tell: { current: 
 const WIDTH = 'witty.guidePreview'
 const keptWidth = () => { try { return Number(localStorage.getItem(WIDTH)) || 0 } catch { return 0 } }
 
+// Whether the preview is heard. Opening a guide makes no sound unless the person asked for it: their press of the
+// button is kept on this device, until the setting behind it says something new.
+const SOUND = 'witty.guideSound.'
+const useWho = () => { try { return useSession().me?.id ?? 0 } catch { return 0 } } // drawn with no session: nobody's own
+function useSound(asked: boolean): [boolean, () => void] {
+  const key = SOUND + useWho()
+  const [kept, setKept] = useState<{ on: boolean; over: boolean } | null>(() => { try { return JSON.parse(localStorage.getItem(key) || 'null') } catch { return null } })
+  const on = kept && kept.over === asked ? kept.on : asked
+  return [on, () => {
+    const next = { on: !on, over: asked }
+    setKept(next)
+    try { localStorage.setItem(key, JSON.stringify(next)) } catch { /* only until the page is left */ }
+  }]
+}
+
+// The button says in words which it is.
+// While the app's own player is running, the preview shows no stream and that player has the sound: no button.
+function SoundButton({ on, press }: { on: boolean; press: () => void }) {
+  if (usePlayerRunning()) return null
+  return <button type="button" className="sdui-guide-sound" aria-pressed={on} onClick={press} onPointerDown={(e) => e.stopPropagation()}>{on ? <IconVolume /> : <IconMute />}<span>{on ? t('Sound on') : t('Sound off')}</span></button>
+}
+
 // Above the grid: the highlighted row's picture and what is on it, at one height whatever is highlighted, so moving
 // the highlight never moves the grid. Under the words are the tools: the times to go to, and the
 // stream's buttons unless they are over the picture's foot.
 function Preview({ set, rows, tell, picture, look, chosen, compact, tools }: { set: GuidePreview; rows: ViewOf<'TimeRow'>[]; tell: { current: (row: string | null, slot?: string) => void }; picture: Draw; look: DrawnLook | null; chosen?: GuideLook; compact: boolean; tools: ReactNode }) {
   const page = usePage()
   const { shown, p, live } = useLive(set, rows, tell)
-  const [sound, setSound] = useState(!!set.sound)
+  const [sound, turnSound] = useSound(!!set.sound)
   const [width, setWidth] = useState(keptWidth)
   const screen = useRef<HTMLDivElement | null>(null)
   const whole = useRef<HTMLDivElement | null>(null)
@@ -441,9 +465,8 @@ function Preview({ set, rows, tell, picture, look, chosen, compact, tools }: { s
   const wide = previewWide(shape, { width: width || set.width }, compact)
   // On a phone the picture is small, and only its sound is offered, on the picture itself.
   const over = set.bar === 'over' || compact
-  const bar = !page.inert && (
+  const bar = !page.inert && !compact && (
     <div className="sdui-guide-bar">
-      <button type="button" className="ibtn" aria-pressed={sound} aria-label={t('Preview with sound')} title={t('Preview with sound')} onClick={() => setSound(!sound)}>{sound ? <IconVolume /> : <IconMute />}</button>
       {!compact && <button type="button" className="ibtn" aria-label={t('Smaller preview')} title={t('Smaller preview')} onClick={() => resize(1 / 1.2)}><IconMinus /></button>}
       {!compact && <button type="button" className="ibtn" aria-label={t('Larger preview')} title={t('Larger preview')} onClick={() => resize(1.2)}><IconPlus /></button>}
     </div>
@@ -462,6 +485,7 @@ function Preview({ set, rows, tell, picture, look, chosen, compact, tools }: { s
           {live && Live && <Live key={live} url={live} muted={!sound} title={p.title} />}
         </div>
         {over && bar}
+        {!page.inert && <SoundButton on={sound} press={turnSound} />}
       </div>
       <div className="sdui-guide-side">
       {/* Beside a large picture the times stand on the channel's line, which leaves the words their room. */}
@@ -486,6 +510,7 @@ function CornerPreview({ set, rows, tell }: { set: GuidePreview; rows: ViewOf<'T
   const page = usePage()
   const { shown, p, live, stop } = useLive(set, rows, tell)
   const place = useCornerPlace()
+  const [sound, turnSound] = useSound(!!set.sound)
   const Live = slot('livePreview')
   const label = [shown.node.props?.number, shown.node.props?.title].filter(Boolean).join(' ')
   const on = shown.children.find((c): c is ViewOf<'TimeSlot'> => c.type === 'TimeSlot' && c.node.props?.progress !== undefined)
@@ -504,5 +529,5 @@ function CornerPreview({ set, rows, tell }: { set: GuidePreview; rows: ViewOf<'T
   return createPortal(<div className="sdui-guide-corner" style={{ left: place.view.x, top: place.view.y, width: place.view.w, height: place.view.h, cursor: 'move', touchAction: 'none' }}
     onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); held.current = { x: e.clientX, y: e.clientY } }}
     onPointerMove={(e) => { const from = held.current; if (!from) return; held.current = { x: e.clientX, y: e.clientY }; moveCorner(e.clientX - from.x, e.clientY - from.y) }}
-    onPointerUp={() => { held.current = null }} onPointerCancel={() => { held.current = null }} onLostPointerCapture={() => { held.current = null }}><Live key={live} url={live} muted={!set.sound} title={p.title} /></div>, document.body)
+    onPointerUp={() => { held.current = null }} onPointerCancel={() => { held.current = null }} onLostPointerCapture={() => { held.current = null }}><Live key={live} url={live} muted={!sound} title={p.title} /><SoundButton on={sound} press={turnSound} /></div>, document.body)
 }

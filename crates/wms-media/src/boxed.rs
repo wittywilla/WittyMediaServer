@@ -9,8 +9,9 @@
 //! of files the server made (`ffconcat`) is read for what it names. Nothing a media file says adds anything.
 //!
 //! What holds where: see [`wms_sandbox`]. On Linux, Landlock holds files and ports and seccomp the network; on a Mac
-//! the system's sandbox does; Windows and FreeBSD have no box, and the protections there are the list of formats and
-//! of protocols on every input ([`crate::formats`]) and the limits on time and output.
+//! the system's sandbox does; on Windows an AppContainer and a job do (`boxed/windows.rs`). FreeBSD has no box, and
+//! the protections there are the list of formats and of protocols on every input ([`crate::formats`]) and the limits
+//! on time and output.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
@@ -18,6 +19,9 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use wms_sandbox::{Layers, Network, Policy};
+
+#[cfg(windows)]
+pub mod windows;
 
 /// The memory a probe may take of its own.
 pub const PROBE_MEMORY: u64 = 2 << 30;

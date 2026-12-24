@@ -15,7 +15,7 @@ use std::{
 };
 
 use wms_api::Problem;
-use wms_core::{Playing, QualityMode, QualityProfile, RemoteStreaming, SoundCodec};
+use wms_core::{Playing, QualityMode, QualityProfile, RemoteStreaming};
 use wms_media::{
     Tools,
     hw::{check_expert_args, parse_rate, split_args},
@@ -112,8 +112,6 @@ pub(crate) struct PlayRules {
     pub limits: Limits,
     /// What a viewer away from home may be sent at most.
     pub remote_limits: Limits,
-    /// Converted sound is MP3 where the device plays it.
-    pub mp3_sound: bool,
     /// The rate of converted stereo sound, kbit/s. 0 is the usual one.
     pub audio_kbps: u32,
     /// The most a converted picture may use, kbit/s. 0 is no limit.
@@ -177,7 +175,6 @@ impl PlayRules {
             },
             limits: Limits { max_height: p.max_height, max_kbps: p.max_kbps },
             remote_limits: Limits { max_height: p.remote_max_height, max_kbps: p.remote_max_kbps },
-            mp3_sound: p.sound_codec == SoundCodec::Mp3,
             audio_kbps,
             video_max_kbps: if easy { 0 } else { p.video_max_kbps },
             preset,
@@ -866,7 +863,6 @@ mod tests {
             stream_mode: StreamMode::Standard,
             limits: Limits { max_height: 480, max_kbps: 0 },
             remote_limits: Limits { max_height: 360, max_kbps: 1000 },
-            mp3_sound: false,
             audio_kbps: 256,
             video_max_kbps: 0,
             preset: "fast",
@@ -908,7 +904,6 @@ mod tests {
             stream_mode: StreamMode::Standard,
             limits: Limits { max_height: 720, max_kbps: 0 },
             remote_limits: Limits { max_height: 480, max_kbps: 1000 },
-            mp3_sound: false,
             audio_kbps: 0,
             video_max_kbps: 0,
             preset: "fast",

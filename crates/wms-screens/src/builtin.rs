@@ -13,6 +13,13 @@ const NOTHING_FOUND: &str = "Nothing here matches that.";
 /// What to try then.
 const NOTHING_HINT: &str = "Check the spelling, or search for fewer words.";
 
+/// The headings of a smart playlist's ticks.
+const RULE_KINDS: &str = "Kinds of library";
+const RULE_GENRES: &str = "Genres, any of these";
+
+/// The lists a smart playlist's genres are drawn in, one after another.
+const GENRE_LISTS: usize = 10;
+
 /// Home's greeting. The renderer says `{greeting}` by the time of day, and `{user}` is the profile's name.
 const GREETING: &str = "{greeting}, {user}";
 
@@ -37,6 +44,10 @@ const ON_TV_NOW: &str = "On TV now";
 /// The orders of a games library that are the server's own.
 const LAST_PLAYED: &str = "Last played";
 const PLATFORM: &str = "Platform";
+
+/// How a person chose to see a library, kept in their arrangement of the library page under `view`, by
+/// `library-<number>`: `shelves` or `grid`, the tab its page opens on.
+pub(crate) const SHELVES: &str = "shelves";
 
 /// The words of the music library's own tabs.
 const PLAYLISTS: &str = "Playlists";
@@ -110,6 +121,8 @@ pub(crate) const WORDS: &[&str] = &[
     ON_TV_NOW,
     LAST_PLAYED,
     PLATFORM,
+    RULE_KINDS,
+    RULE_GENRES,
     PLAYLISTS,
     MUSIC_VIDEOS,
     FIND_ALBUM,
@@ -174,7 +187,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
                 name: (*p).into(),
                 kind: match *p {
                     "filterable" | "desc" => "bool",
-                    "limit" => "int",
+                    "limit" | "page" => "int",
                     _ => "string",
                 }
                 .into(),
@@ -189,6 +202,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
         sdui: ws::VERSION,
         module: crate::SERVER.into(),
         sources: vec![
+            source("ruleChoices", "A smart playlist's choices", "view", "tile", &["part", "page"]),
             source("musicPlaylists", PLAYLISTS, "collection", "tile", &["library", "filterable"]),
             source("musicVideos", MUSIC_VIDEOS, "video", "landscape", &["filterable", "sort", "desc", "limit"]),
             source("musicQuick", QUICK, "album", "tile", &["library"]),
@@ -220,6 +234,46 @@ pub(crate) fn declaration() -> ws::ModuleUi {
             source("notesForMe", LEFT_FOR_YOU, "view", "tile", &[]),
         ],
         ..ws::ModuleUi::default()
+    }
+}
+
+/// Whether there is anything on a page for a person to arrange. A page that states what may be changed is taken at its
+/// word; Home and a library's page are the person's own; any other needs two rows of what it shows, as a form and the
+/// words around it stay where they are.
+pub(crate) fn arrangeable(page: &ws::Page) -> bool {
+    if let Some(policy) = &page.personal {
+        return !policy.allow.is_empty();
+    }
+    let shown = page.sections.iter().filter(|s| !s.locked && !s.source.is_empty());
+    let rows: usize = shown.map(|s| if s.repeat.is_some() { 2 } else { 1 }).sum();
+    matches!(page.kind.as_str(), "home" | "library") || rows > 1
+}
+
+/// An arrangement as the renderer's checker knows it: the choice of shelves for a library is this server's own, which
+/// is checked as a grid.
+pub(crate) fn checkable(page: &str, personal: &ws::Personal) -> ws::Personal {
+    let mut out = personal.clone();
+    if page == "library" {
+        for (key, way) in &mut out.view {
+            if key.starts_with("library-") && way == SHELVES {
+                *way = "grid".into();
+            }
+        }
+    }
+    out
+}
+
+/// Opens a library's page on the tab this person chose for the library: its shelves, or all its titles. A tab named in
+/// the address comes first, and a filter or an order shows the titles it narrows.
+pub(crate) fn opens_as_chosen(page: &mut ws::Page, chosen: Option<&ws::Personal>, library: i64) {
+    let way = chosen.and_then(|p| p.view.get(&format!("library-{library}")));
+    let tab = match way.map(String::as_str) {
+        Some(SHELVES) => SHELVES,
+        Some("grid") => "titles",
+        _ => return,
+    };
+    if let Some(views) = page.sections.iter_mut().find(|s| s.id == "views" && s.component == "Tabs") {
+        views.props.insert("default".into(), tab.into());
     }
 }
 
@@ -773,6 +827,19 @@ pub(crate) fn stock_page(id: &str) -> Option<ws::Page> {
     ws::catalogue::stock_page(id).cloned().map(finished)
 }
 
+/// Adds to a smart playlist's form the ticks for its kinds of library and its genres.
+fn ticks_the_rule(page: &mut ws::Page) {
+    let Some(form) = page.sections.iter_mut().find(|s| s.id == "rule" && s.component == "Form") else { return };
+    let choices = format!("{}.ruleChoices", crate::SERVER);
+    let shows = json!({"type": choices, "part": "kinds"});
+    form.children.push(section("kinds", "List", json!({"title": RULE_KINDS}), shows));
+    for n in 0..GENRE_LISTS {
+        let props = if n == 0 { json!({"title": RULE_GENRES, "empty": "hide"}) } else { json!({"empty": "hide"}) };
+        let shows = json!({"type": choices, "part": "genres", "page": n});
+        form.children.push(section(&format!("genres-{n}"), "List", props, shows));
+    }
+}
+
 /// A built-in page with this server's additions.
 pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
     match page.id.as_str() {
@@ -827,6 +894,7 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
             }
         }
         "search" => page.sections.iter_mut().for_each(says_nothing_found),
+        "smart-list" => ticks_the_rule(&mut page),
         _ => {}
     }
     page
@@ -901,6 +969,42 @@ mod tests {
     }
 
     #[test]
+    fn a_library_opens_on_the_tab_chosen_for_it() {
+        let chosen: ws::Personal =
+            serde_json::from_value(json!({"view": {"library-3": "grid", "library-4": "shelves"}}))
+                .expect("an arrangement");
+        assert_eq!(checkable("library", &chosen).view["library-4"], "grid");
+        assert_eq!(checkable("home", &chosen).view["library-4"], SHELVES);
+
+        let ui = ws::ModuleSet::new(vec![declaration()]);
+        for (library, tab) in [(3, Some("titles")), (4, Some("shelves")), (5, None)] {
+            let mut page = finished(stock_page("library-movies").expect("films"));
+            opens_as_chosen(&mut page, Some(&chosen), library);
+            let views = page.sections.iter().find(|s| s.id == "views").expect("tabs");
+            assert_eq!(views.props.get("default").and_then(|d| d.as_str()), tab, "{library}");
+            assert!(tab.is_none_or(|t| views.children.iter().any(|c| c.id == t)), "{library}");
+            let wrong: Vec<_> =
+                ws::validate_page(&page, &ui).into_iter().filter(|i| i.severity == ws::Severity::Error).collect();
+            assert!(wrong.is_empty(), "{wrong:?}");
+        }
+    }
+
+    #[test]
+    fn only_a_page_with_something_to_arrange_offers_it() {
+        let page = |id: &str| finished(stock_page(id).expect("a built-in page"));
+        for id in ["smart-list", "devices", "creators"] {
+            assert!(!arrangeable(&page(id)), "{id}");
+        }
+        for id in ["home", "library-movies"] {
+            assert!(arrangeable(&page(id)), "{id}");
+        }
+        let mut two = page("smart-list");
+        let row = |id: &str| section(id, "Shelf", json!({}), json!({"type": "collections"}));
+        two.sections = vec![row("one"), row("two")];
+        assert!(arrangeable(&two));
+    }
+
+    #[test]
     fn home_greets_once() {
         let page = finished(stock_page("home").expect("home"));
         assert_eq!(page.sections.iter().filter(|s| s.id == "greeting").count(), 1);
@@ -919,6 +1023,7 @@ mod tests {
             "library-podcasts",
             "detail-show",
             "search",
+            "smart-list",
         ] {
             let page = stock_page(id).expect("a built-in page");
             let wrong: Vec<_> =

@@ -85,8 +85,9 @@ export default function PlacedView({ view: id, params, inert }: { view: string; 
     const measure = () => {
       if (!box.current) return
       const top = box.current.getBoundingClientRect().top + window.scrollY
-      const main = box.current.closest('main')
-      const below = main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0
+      // Every box around it keeps some room at its foot: the page its margin, the frame its bottom bar.
+      let below = 0
+      for (let e = box.current.parentElement; e; e = e.parentElement) below += parseFloat(getComputedStyle(e).paddingBottom) || 0
       setRoom(Math.max(320, Math.floor(window.innerHeight - top - below)))
     }
     measure()

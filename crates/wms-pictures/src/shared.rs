@@ -143,9 +143,31 @@ pub(crate) fn write_jpeg(out: &Path, picture: DynamicImage, width: u32) -> Resul
     Ok(())
 }
 
+/// The ways to have FFmpeg write a picture this crate can't read to `out` as a JPEG, upright and no wider than `width`:
+/// each is a whole set of arguments, to be tried in order until one works. Empty for a file that is no such picture.
+pub fn foreign_reads(source: &Path, out: &Path, width: u32) -> Vec<Vec<String>> {
+    let Some(input) = foreign_input(source) else { return Vec::new() };
+    let fit = format!("scale='min({width},iw)':-2,format=yuvj444p");
+    let joined = format!("[0:g:0]{fit}[whole]");
+    let way = |pick: &[&str]| -> Vec<String> {
+        let (from, to) = (source.to_string_lossy(), out.to_string_lossy());
+        let start = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-protocol_whitelist", "file"];
+        let end = ["-an", "-sn", "-frames:v", "1", "-q:v", "2", "-update", "1", &*to];
+        [&start[..], input, &["-i", &*from], pick, &end].concat().into_iter().map(str::to_owned).collect()
+    };
+    let mut ways = Vec::new();
+    // A phone stores a photo as tiles, which FFmpeg joins only when the whole is asked for by its group. A picture of
+    // one piece has no group.
+    if input.contains(&"mov") {
+        ways.push(way(&["-filter_complex", &joined, "-map", "[whole]"]));
+    }
+    ways.push(way(&["-vf", &fit]));
+    ways
+}
+
 /// How FFmpeg is to read a picture this crate can't: its input arguments, by what the file's first bytes say. None for
 /// anything else: a file that only calls itself a picture could send FFmpeg to other files.
-pub fn foreign_input(source: &Path) -> Option<&'static [&'static str]> {
+fn foreign_input(source: &Path) -> Option<&'static [&'static str]> {
     let mut head = [0u8; 12];
     std::io::Read::read_exact(&mut File::open(source).ok()?, &mut head).ok()?;
     match &head {
@@ -164,6 +186,19 @@ pub fn foreign_input(source: &Path) -> Option<&'static [&'static str]> {
 #[allow(clippy::unwrap_used)]
 mod turn_tests {
     use super::*;
+
+    #[test]
+    fn a_phones_photo_is_asked_for_whole_and_then_as_one_piece() {
+        let dir = tempfile::tempdir().unwrap();
+        let (source, out) = (dir.path().join("a.heic"), dir.path().join("a.jpg"));
+        fs::write(&source, b"\0\0\0\x18ftypheic\0\0\0\0").unwrap();
+        let ways = foreign_reads(&source, &out, 2048);
+        assert_eq!(ways.len(), 2);
+        assert!(ways[0].iter().any(|a| a.starts_with("[0:g:0]")) && !ways[0].contains(&"-vf".to_owned()));
+        assert!(ways[1].contains(&"-vf".to_owned()) && !ways[1].contains(&"-map".to_owned()));
+        fs::write(&source, b"#EXTM3U\nhttp://example.com/").unwrap();
+        assert!(foreign_reads(&source, &out, 2048).is_empty(), "a file that only calls itself a picture");
+    }
 
     #[test]
     fn a_turned_copy_changes_shape_and_leaves_the_file() {

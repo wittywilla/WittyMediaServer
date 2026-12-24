@@ -69,14 +69,25 @@ export function Notes({ text }: { text?: string }) {
 /** Everything a module asks for, in plain words. What it can do without may be left out. */
 export function Asks({ asks, chosen, choose, fresh }: { asks: ModuleAsk[]; chosen?: string[]; choose?: (now: string[]) => void; fresh?: string[] }) {
   if (!asks.length) return <p className="muted">{t('It asks for nothing.')}</p>
-  return (
+  // An update shows what is new first; what was agreed to before is folded away. A first install is one list.
+  const added = asks.filter((a) => fresh?.includes(a.capability))
+  const before = asks.filter((a) => !fresh?.includes(a.capability))
+  const list = (some: ModuleAsk[]) => (
     <ul className="mod-asks">
-      {asks.map((a) => {
+      {some.map((a) => {
         const words = <><b>{a.means}</b>{fresh?.includes(a.capability) && <span className="set-pill live">{t('New')}</span>}<span className="muted">{a.why}</span></>
         if (!a.optional || !choose || !chosen) return <li key={a.capability}>{words}{!a.optional && choose && <span className="muted">{t('It can’t work without this.')}</span>}</li>
         return <li key={a.capability}><Tick checked={chosen.includes(a.capability)} onChange={(on) => choose(on ? [...chosen, a.capability] : chosen.filter((c) => c !== a.capability))} title={a.means} text={a.why} /></li>
       })}
     </ul>
+  )
+  if (!added.length || !before.length) return list(asks)
+  return (
+    <>
+      <h3>{t('New in this version')}</h3>
+      {list(added)}
+      <details><summary>{t('You agreed to these before')}</summary>{list(before)}</details>
+    </>
   )
 }
 

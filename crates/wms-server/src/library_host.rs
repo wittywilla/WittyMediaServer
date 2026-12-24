@@ -86,6 +86,11 @@ fn time(seconds: i64) -> Option<Timestamp> {
     Timestamp::from_second(seconds).ok()
 }
 
+/// When the scan found a file last changed. None where it didn't see it.
+fn changed(nanos: i64) -> Option<Timestamp> {
+    (nanos > 0).then(|| Timestamp::from_nanosecond(nanos.into()).ok()).flatten()
+}
+
 #[allow(clippy::cast_precision_loss, reason = "a title is far shorter than 2^52 milliseconds")]
 fn seconds(ms: i64) -> f64 {
     ms as f64 / 1000.0
@@ -138,6 +143,22 @@ fn inside(folder: &Path) -> Vec<(String, PathBuf, i64, Option<Timestamp>)> {
     found
 }
 
+/// A camera's clock as a moment: by what it noted of its zone, or by the computer's own. Never by the zone chosen for the
+/// server: a module turns it back into the camera's clock with the computer's.
+fn moment(taken: &str) -> Option<Timestamp> {
+    let clock = || taken.parse::<jiff::civil::DateTime>().ok()?.to_zoned_datetime(jiff::tz::TimeZone::system()).ok();
+    taken.parse().ok().or_else(|| clock().map(|z| z.timestamp()))
+}
+
+/// The folder a file is in, by its path in the library's folder that holds it, with `/` between names; empty at the top.
+/// None when it is in none of them.
+fn folder_in(folders: &[PathBuf], file: &Path) -> Option<String> {
+    let inside = |f: &PathBuf| file.parent()?.strip_prefix(f).ok().map(Path::to_owned);
+    // Of two folders of a library, one in the other, the nearest is the one it was found under.
+    let shortest = folders.iter().filter_map(inside).min_by_key(|p| p.components().count())?;
+    Some(shortest.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/"))
+}
+
 /// Whether what the scan found may be a disc's folder: the disk is only asked about what isn't plainly a file.
 fn may_be_folder(path: &Path) -> bool {
     let plain = |e: &std::ffi::OsStr| {
@@ -149,24 +170,24 @@ fn may_be_folder(path: &Path) -> bool {
 
 /// An item's files as a module is told of them, where each is, and what the item is on disk. Asks the disk, so it
 /// runs where waiting is allowed.
-fn files(of: Vec<(String, i64)>) -> (Vec<ItemFile>, Vec<Place>, Option<ItemDetailSource>) {
+fn files(of: Vec<(String, i64, i64)>) -> (Vec<ItemFile>, Vec<Place>, Option<ItemDetailSource>) {
     let (mut told, mut places, mut source) = (Vec::new(), Vec::new(), None);
     let mut add = |path: String, at: PathBuf, size: i64, modified: Option<Timestamp>| {
         let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
         let index = i64::try_from(told.len()).unwrap_or(i64::MAX);
-        told.push(ItemFile { index, mime: mime(&name), name, path, size, modified });
+        told.push(ItemFile { index, mime: mime(&name), name, path, folder: None, size, modified });
         places.push(Place { path: at, offset: 0 });
     };
     // The folder that holds all of an item of several files: each is told by its path in it.
     let mut held: Option<PathBuf> = None;
-    for (path, _) in &of {
+    for (path, ..) in &of {
         let dir = Path::new(path).parent().unwrap_or(Path::new(""));
         let mut common = held.unwrap_or_else(|| dir.to_owned());
         while !dir.starts_with(&common) && common.pop() {}
         held = Some(common);
     }
     let held = held.unwrap_or_default();
-    for (path, size) in of {
+    for (path, size, modified) in of {
         let at = PathBuf::from(&path);
         if may_be_folder(&at) && at.is_dir() {
             source = Some(ItemDetailSource::DiscFolder);
@@ -177,8 +198,8 @@ fn files(of: Vec<(String, i64)>) -> (Vec<ItemFile>, Vec<Place>, Option<ItemDetai
         let name = inside.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
         let image = at.extension().is_some_and(|e| ["iso", "img"].iter().any(|i| e.eq_ignore_ascii_case(i)));
         source = Some(if image { ItemDetailSource::DiscImage } else { ItemDetailSource::File });
-        // What the library knows of a plain file has no time in it, and the disk isn't asked: it may sleep.
-        add(name, at, size, None);
+        // A plain file is told as the scan found it: the disk may sleep, so it isn't asked.
+        add(name, at, size, changed(modified));
     }
     (told, places, source)
 }
@@ -223,6 +244,7 @@ impl Beside {
             network: t.network.clone().or_else(|| show.as_ref().and_then(|s| s.network.clone())),
             studio: t.studio.clone(),
             overview: t.overview.as_ref().map(|o| o.chars().take(MOST_OVERVIEW).collect()),
+            taken: t.taken.as_deref().and_then(moment),
             aired: t.released.clone(),
             year: t.year,
             certificate: t.certificate.clone(),
@@ -383,9 +405,19 @@ impl Shelves {
         let on_disk = tokio::task::spawn_blocking(move || on_disk.into_iter().map(files).collect::<Vec<_>>())
             .await
             .map_err(|e| ModuleProblem::new(500, "WM3004", "Something went wrong inside", e.to_string()))?;
+        let mut folders: HashMap<i64, Vec<PathBuf>> = HashMap::new();
+        for library in all.iter().map(|t| t.library) {
+            if let std::collections::hash_map::Entry::Vacant(unknown) = folders.entry(library) {
+                let held = self.core.library_for_server(library).await.map(|l| l.folders).unwrap_or_default();
+                unknown.insert(held.into_iter().map(PathBuf::from).collect());
+            }
+        }
         let mut out = Vec::with_capacity(all.len());
-        for (t, (files, places, source)) in all.iter().zip(on_disk) {
+        for (t, (mut files, places, source)) in all.iter().zip(on_disk) {
             let mut item = item(t);
+            for (file, place) in files.iter_mut().zip(&places) {
+                file.folder = folders.get(&t.library).and_then(|of| folder_in(of, &place.path));
+            }
             item.files = files;
             item.detail = beside.as_ref().map(|b| ItemDetail { source, ..b.detail(t) });
             out.push((item, places));
@@ -819,17 +851,25 @@ mod tests {
         std::fs::create_dir_all(disc.join("BDMV/STREAM")).unwrap();
         std::fs::write(disc.join("BDMV/STREAM/00001.m2ts"), b"12345").unwrap();
         std::fs::write(disc.join("BDMV/index.bdmv"), b"1").unwrap();
-        let (told, places, source) = files(vec![(disc.to_string_lossy().into_owned(), 0)]);
+        let (told, places, source) = files(vec![(disc.to_string_lossy().into_owned(), 0, 0)]);
         let paths: Vec<_> = told.iter().map(|f| (f.index, f.path.as_str(), f.size)).collect();
         assert_eq!(paths, [(0, "BDMV/STREAM/00001.m2ts", 5), (1, "BDMV/index.bdmv", 1)]);
         assert_eq!(places[0].path, disc.join("BDMV/STREAM/00001.m2ts"));
         assert_eq!(source, Some(ItemDetailSource::DiscFolder));
 
-        let (told, _, source) = files(vec![("/srv/films/Sample.mkv".into(), 9)]);
+        let (told, _, source) = files(vec![("/srv/films/Sample.mkv".into(), 9, 2_500_000_000)]);
         assert_eq!((told[0].path.as_str(), told[0].name.as_str(), told[0].size), ("Sample.mkv", "Sample.mkv", 9));
         assert_eq!(source, Some(ItemDetailSource::File));
-        assert_eq!(files(vec![("/srv/discs/Sample.ISO".into(), 9)]).2, Some(ItemDetailSource::DiscImage));
-        let several = ["/srv/g/one/a.cue", "/srv/g/one/a.bin", "/srv/g/two/a.cue"].map(|p| (p.to_owned(), 1));
+        assert_eq!(told[0].modified, Timestamp::from_millisecond(2500).ok(), "from what the scan kept");
+        let folders = ["/srv/photos", "/srv/photos/2019"].map(PathBuf::from);
+        let folder = |file: &str| folder_in(&folders, Path::new(file));
+        assert_eq!(folder("/srv/photos/2018/Summer/a.jpg").as_deref(), Some("2018/Summer"));
+        assert_eq!(folder("/srv/photos/2019/a.jpg").as_deref(), Some(""), "the nearest of its library's folders");
+        assert_eq!(folder("/srv/other/a.jpg"), None, "never a folder outside the library");
+        assert_eq!(moment("2024-05-06T07:08:09-03:30"), "2024-05-06T10:38:09Z".parse().ok());
+        assert!(moment("2024-05-06T07:08:09").is_some() && moment("yesterday").is_none());
+        assert_eq!(files(vec![("/srv/discs/Sample.ISO".into(), 9, 0)]).2, Some(ItemDetailSource::DiscImage));
+        let several = ["/srv/g/one/a.cue", "/srv/g/one/a.bin", "/srv/g/two/a.cue"].map(|p| (p.to_owned(), 1, 0));
         let told = files(several.into()).0;
         let paths: Vec<_> = told.iter().map(|f| (f.name.as_str(), f.path.as_str())).collect();
         assert_eq!(paths, [("a.cue", "one/a.cue"), ("a.bin", "one/a.bin"), ("a.cue", "two/a.cue")], "in their order");

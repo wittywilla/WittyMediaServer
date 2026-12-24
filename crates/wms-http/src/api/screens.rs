@@ -465,8 +465,7 @@ impl ScreensApi for App {
                 tokio::task::spawn_blocking(move || {
                     let mtime = lib::mtime_secs(std::path::Path::new(&of.path));
                     let still = StillOf { input: &[], path: &of.path, mtime, size: of.size, runtime_sec: 0.0 };
-                    let made = store.photo(&still, turn.unwrap_or(0), size, ffmpeg.as_ref());
-                    made.inspect_err(|e| tracing::warn!(item, error = %e, "a photo has no picture")).ok()
+                    store.photo(&still, turn.unwrap_or(0), size, ffmpeg.as_ref()).ok()
                 })
                 .await
                 .ok()

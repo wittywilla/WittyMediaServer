@@ -164,8 +164,6 @@ pub const COUNTS: [(&str, &str); 4] = [
 pub fn screens_texts() -> Vec<String> {
     let catalogue = ws::catalogue::catalogue();
     let mut all: Vec<String> = BUTTONS.iter().chain(&OTHERS).chain(&MENU).map(|s| (*s).to_owned()).collect();
-    // What the menu calls a library that shares its name with a module's page.
-    all.push("{name} (library)".to_owned());
     all.extend(GENRES.map(str::to_owned));
     all.extend(crate::builtin::WORDS.iter().chain(crate::look_fit::WORDS).map(|s| (*s).to_owned()));
     all.extend(USUAL.iter().flat_map(|(_, _, texts)| *texts).map(|s| (*s).to_owned()));

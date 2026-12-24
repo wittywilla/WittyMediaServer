@@ -187,6 +187,22 @@ impl Library {
             .await
     }
 
+    /// Whether the viewer has watched anything of a show (or season) they may open, to the end.
+    pub async fn has_watched_in(&self, viewer: &Viewer, item: i64) -> Result<bool, Error> {
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                let item = items::get(c, &viewer, item)?;
+                let sql = "WITH RECURSIVE under (id) AS (
+                             SELECT id FROM items WHERE parent_id = ?2 AND missing = 0
+                             UNION ALL SELECT i.id FROM items i JOIN under u ON i.parent_id = u.id WHERE i.missing = 0)
+                           SELECT EXISTS (SELECT 1 FROM progress p JOIN under u ON u.id = p.item_id
+                                          WHERE p.account_id = ?1 AND p.watched = 1)";
+                Ok(c.query_row(sql, [viewer.account.id, item.id], |r| r.get(0))?)
+            })
+            .await
+    }
+
     /// Where the viewer got to in a title.
     pub async fn progress(&self, viewer: &Viewer, item: i64) -> Result<Option<Progress>, Error> {
         let viewer = viewer.clone();

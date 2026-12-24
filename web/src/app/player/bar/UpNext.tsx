@@ -15,7 +15,7 @@ const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
 export const upNextAt = (next: NextUp, duration: number, credits?: number): number =>
   next.showAtMs != null ? next.showAtMs / 1000 : credits != null ? credits : Math.max(0, duration - LAST_S)
 
-export function UpNext({ next, now, duration, credits, paused, held, aside, gone, onGone, onPlay }: {
+export function UpNext({ next, now, duration, credits, paused, held, aside, gone, onGone, onPlay, onAuto }: {
   next: NextUp
   /** The title's place, in seconds. */
   now: number
@@ -31,12 +31,14 @@ export function UpNext({ next, now, duration, credits, paused, held, aside, gone
   gone: boolean
   onGone: () => void
   onPlay: () => void
+  /** Where the countdown goes on by itself, when that differs from a press on Play now. */
+  onAuto?: () => void
 }) {
   const total = next.countdownSec > 0 ? Math.round(next.countdownSec) : 8
   const due = duration > 0 && now >= upNextAt(next, duration, credits)
   const [left, setLeft] = useState(total)
   const play = useRef(onPlay)
-  play.current = onPlay
+  play.current = onAuto ?? onPlay
   // At the very end the element is paused by itself: that is no reason to wait.
   const atEnd = duration > 0 && duration - now < 0.75
   const counting = due && !gone && next.autoplay && !held && !aside && (!paused || atEnd)

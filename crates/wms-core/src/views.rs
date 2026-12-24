@@ -57,8 +57,26 @@ pub struct SavedView {
     pub filter: BTreeMap<String, String>,
     /// Whether it's a row on Home.
     pub pinned: bool,
+    /// The first day of the year (MM-DD) it is a row on Home, or empty for all year.
+    pub season_from: String,
+    /// The last such day, or empty. Before the first when the season runs over New Year.
+    pub season_to: String,
     /// Its place among the person's views, from 0.
     pub position: i64,
+}
+
+impl SavedView {
+    /// Whether its row is shown on this day of the year: always, unless it has a season.
+    #[must_use]
+    pub fn in_season(&self, month: i8, day: i8) -> bool {
+        let (from, to) = (self.season_from.as_str(), self.season_to.as_str());
+        if from.is_empty() || to.is_empty() {
+            return true;
+        }
+        let today = format!("{month:02}-{day:02}");
+        let today = today.as_str();
+        if from <= to { from <= today && today <= to } else { today >= from || today <= to }
+    }
 }
 
 /// A view as someone saves it.
@@ -72,6 +90,10 @@ pub struct ViewDraft {
     pub filter: BTreeMap<String, String>,
     /// Whether it's a row on Home.
     pub pinned: bool,
+    /// The season's first day (MM-DD), or empty. Given with `season_to`.
+    pub season_from: String,
+    /// The season's last day, or empty.
+    pub season_to: String,
 }
 
 /// What to change about a view. What's `None` stays.
@@ -85,6 +107,8 @@ pub struct ViewChange {
     pub filter: Option<BTreeMap<String, String>>,
     /// Pinned or not.
     pub pinned: Option<bool>,
+    /// Another season, as its first and last day; both empty for all year.
+    pub season: Option<(String, String)>,
     /// Its new place among the person's views, from 0. Past the end is the end.
     pub position: Option<usize>,
 }
@@ -131,6 +155,33 @@ fn view_name(name: &str) -> Result<String, Error> {
     Ok(name)
 }
 
+/// Whether this is a day of the year, written MM-DD.
+fn day_of_year(written: &str) -> bool {
+    let Some((month, day)) = written.split_once('-') else { return false };
+    let two = |s: &str| (s.len() == 2 && s.bytes().all(|b| b.is_ascii_digit())).then(|| s.parse::<u8>().ok()).flatten();
+    let (Some(month), Some(day)) = (two(month), two(day)) else { return false };
+    let most = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => 29,
+        _ => return false,
+    };
+    (1..=most).contains(&day)
+}
+
+/// A season as it's kept: two days of the year, or neither.
+fn season(from: &str, to: &str) -> Result<(), Error> {
+    if from.is_empty() && to.is_empty() {
+        return Ok(());
+    }
+    for (field, day) in [("/seasonFrom", from), ("/seasonTo", to)] {
+        if !day_of_year(day) {
+            return Err(Error::invalid(field, "Give both the first and the last day."));
+        }
+    }
+    Ok(())
+}
+
 /// A guest's account is whoever is visiting, so it keeps nothing.
 fn may_keep(viewer: &Viewer) -> Result<(), Error> {
     if viewer.account.role == Role::Guest {
@@ -156,7 +207,8 @@ fn may_open(c: &Connection, viewer: &Viewer, library: i64) -> Result<(), Error> 
 /// Every view the account keeps, in order, those of libraries it may no longer open included.
 fn all_views(c: &Connection, account: i64) -> Result<Vec<SavedView>, Error> {
     let mut query = c.prepare_cached(
-        "SELECT id, library_id, name, filter, pinned FROM saved_views WHERE account_id = ?1 ORDER BY position, id",
+        "SELECT id, library_id, name, filter, pinned, season_from, season_to FROM saved_views
+         WHERE account_id = ?1 ORDER BY position, id",
     )?;
     let rows = query.query_map([account], |r| {
         let filter: String = r.get(3)?;
@@ -167,6 +219,8 @@ fn all_views(c: &Connection, account: i64) -> Result<Vec<SavedView>, Error> {
             // One that no longer reads filters nothing.
             filter: serde_json::from_str(&filter).unwrap_or_default(),
             pinned: r.get(4)?,
+            season_from: r.get(5)?,
+            season_to: r.get(6)?,
             position: 0,
         })
     })?;
@@ -214,6 +268,7 @@ impl Core {
         may_keep(viewer)?;
         let name = view_name(&draft.name)?;
         let filter = kept_filter(&checked(draft.filter)?)?;
+        season(&draft.season_from, &draft.season_to)?;
         let (viewer, account) = (viewer.clone(), viewer.account.id);
         let write = self.inner.db.write(move |tx| {
             may_open(tx, &viewer, draft.library)?;
@@ -226,9 +281,9 @@ impl Core {
                 return Err(Error::Conflict("An account keeps at most 100 saved views. Remove one first."));
             }
             tx.execute(
-                "INSERT INTO saved_views (account_id, library_id, name, filter, pinned, position)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![account, draft.library, name, filter, draft.pinned, next],
+                "INSERT INTO saved_views (account_id, library_id, name, filter, pinned, position, season_from, season_to)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![account, draft.library, name, filter, draft.pinned, next, draft.season_from, draft.season_to],
             )?;
             shown_view(tx, &viewer, tx.last_insert_rowid())
         });
@@ -242,6 +297,9 @@ impl Core {
         may_keep(viewer)?;
         let name = change.name.as_deref().map(view_name).transpose()?;
         let filter = change.filter.map(checked).transpose()?.map(|f| kept_filter(&f)).transpose()?;
+        if let Some((from, to)) = &change.season {
+            season(from, to)?;
+        }
         let (viewer, account) = (viewer.clone(), viewer.account.id);
         let write = self.inner.db.write(move |tx| {
             shown_view(tx, &viewer, id)?;
@@ -253,6 +311,12 @@ impl Core {
                  filter = ifnull(?3, filter), pinned = ifnull(?4, pinned) WHERE id = ?5",
                 params![name, change.library, filter, change.pinned, id],
             )?;
+            if let Some((from, to)) = &change.season {
+                tx.execute(
+                    "UPDATE saved_views SET season_from = ?1, season_to = ?2 WHERE id = ?3",
+                    params![from, to, id],
+                )?;
+            }
             if let Some(place) = change.position {
                 move_view(tx, &viewer, id, place)?;
             }

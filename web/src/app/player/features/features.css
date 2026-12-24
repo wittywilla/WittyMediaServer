@@ -1,0 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The player's question whether anyone is still watching, over the picture. */
+.apf-ask { position: absolute; inset: 0; z-index: 5; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: var(--sp-2); padding: var(--sp-2); background: var(--scrim); color: var(--on-image); text-align: center; }
+.apf-ask p { flex-basis: 100%; margin: 0; font-size: 1.3em; font-weight: 700; }

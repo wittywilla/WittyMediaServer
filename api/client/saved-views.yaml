@@ -103,6 +103,8 @@ components:
         filter: { $ref: '#/components/schemas/ViewFilter' }
         pinned: { type: boolean, description: Whether it is a row on Home. }
         position: { type: integer, format: int32, description: 'Its place among the views, from 0.' }
+        seasonFrom: { type: string, description: 'The first day of each year (MM-DD) it is a row on Home. Left out: all year.' }
+        seasonTo: { type: string, description: 'The last such day (MM-DD). Before the first when it runs over New Year.' }
         link: { type: string, description: 'The library page it opens, with the filter as parameters.' }
     SavedViewList:
       type: object
@@ -118,6 +120,8 @@ components:
         libraryId: { type: string }
         filter: { $ref: '#/components/schemas/ViewFilter' }
         pinned: { type: boolean }
+        seasonFrom: { type: string, maxLength: 5, description: 'MM-DD, given with seasonTo.' }
+        seasonTo: { type: string, maxLength: 5 }
     SavedViewChange:
       type: object
       additionalProperties: false
@@ -126,4 +130,6 @@ components:
         libraryId: { type: string }
         filter: { $ref: '#/components/schemas/ViewFilter' }
         pinned: { type: boolean }
+        seasonFrom: { type: string, maxLength: 5, description: 'MM-DD, given with seasonTo. Both empty: all year.' }
+        seasonTo: { type: string, maxLength: 5 }
         position: { type: integer, format: int32, minimum: 0, maximum: 1000, description: 'Its new place, from 0. Past the end is the end.' }

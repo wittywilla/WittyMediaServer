@@ -36,7 +36,7 @@ pub async fn newer_version(db: &Db, notify: &wms_notify::Service, version: &str)
     tell_administrators(db, notify, note, &format!("server:{version}")).await;
 }
 
-async fn tell_administrators(db: &Db, notify: &wms_notify::Service, note: wms_notify::Note, about: &str) {
+pub(crate) async fn tell_administrators(db: &Db, notify: &wms_notify::Service, note: wms_notify::Note, about: &str) {
     let sent = async {
         let admins = db
             .read(|c| {

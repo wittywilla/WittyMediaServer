@@ -9,9 +9,49 @@ text. That list is made from what's really compiled in (`crates/wms-diag/data/li
 
 | Component | Licence | Notes |
 |---|---|---|
-| **FFmpeg** (`bin/ffmpeg`, `bin/ffprobe`) | GPL-2.0-or-later (builds include libx264) | Run as a separate process for probing, transcoding and stills. Windows/Linux builds from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds); macOS builds from [ffmpeg.martin-riedl.de](https://ffmpeg.martin-riedl.de); FreeBSD built from source by `scripts/build-ffmpeg-static.sh`. The Docker image uses Debian's `ffmpeg` package (GPL-2.0-or-later, with x264 and x265). Source: <https://ffmpeg.org>. If you need an LGPL-only deployment, point `WMS_FFMPEG` at an LGPL build with `libopenh264` or a hardware encoder; nothing in WittyMediaServer requires GPL components. |
+| **FFmpeg** (`bin/ffmpeg`, `bin/ffprobe`) | GPL-2.0-or-later (builds include libx264) | Run as a separate process for probing, transcoding and stills. Windows/Linux builds from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds); macOS builds from [ffmpeg.martin-riedl.de](https://ffmpeg.martin-riedl.de); FreeBSD built from source by `scripts/build-ffmpeg-static.sh`. The Docker image on x86-64 builds FFmpeg from WittyMedia's shared recipe (`scripts/ffmpeg/`, GPL-3.0-or-later, libraries below); on other processors it uses Debian's `ffmpeg` package (GPL-2.0-or-later, with x264 and x265). Source: <https://ffmpeg.org>. If you need an LGPL-only deployment, point `WMS_FFMPEG` at an LGPL build with `libopenh264` or a hardware encoder; nothing in WittyMediaServer requires GPL components. |
 | libx264 (inside FFmpeg) | GPL-2.0-or-later | <https://www.videolan.org/developers/x264.html> |
 | LAME, Opus (inside FFmpeg) | LGPL-2.1 / BSD-3-Clause | |
+| zlib 1.4 (inside the recipe's FFmpeg) | Zlib | <https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.gz> |
+| bzip2 1.0.8 (inside the recipe's FFmpeg) | bzip2-1.0.6 | <https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz> |
+| xz 5.8.5 (inside the recipe's FFmpeg) | 0BSD | <https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz> |
+| libxml2 2.15.4 (inside the recipe's FFmpeg) | MIT | <https://download.gnome.org/sources/libxml2/2.15/libxml2-2.15.4.tar.xz> |
+| freetype 2.15.0 (inside the recipe's FFmpeg) | FTL | <https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.xz> |
+| fribidi 1.0.18 (inside the recipe's FFmpeg) | LGPL-2.1-or-later | <https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz> |
+| harfbuzz 15.2.0 (inside the recipe's FFmpeg) | MIT | <https://github.com/harfbuzz/harfbuzz/releases/download/15.2.0/harfbuzz-15.2.0.tar.xz> |
+| fontconfig 2.18.4 (inside the recipe's FFmpeg) | HPND-sell-variant | <https://gitlab.freedesktop.org/api/v4/projects/890/packages/generic/fontconfig/2.18.4/fontconfig-2.18.4.tar.xz> |
+| libass 0.17.5 (inside the recipe's FFmpeg) | ISC | <https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.xz> |
+| zvbi 0.2.47 (inside the recipe's FFmpeg) | LGPL-2.0-or-later | <https://github.com/zapping-vbi/zvbi/archive/refs/tags/v0.2.47.tar.gz> |
+| davs2 1.7 (inside the recipe's FFmpeg) | GPL-2.0-or-later | <https://github.com/pkuvcl/davs2/archive/refs/tags/1.7.tar.gz> |
+| libaribcaption 1.1.2 (inside the recipe's FFmpeg) | MIT | <https://github.com/xqq/libaribcaption/archive/refs/tags/v1.1.2.tar.gz> |
+| dav1d 1.5.5 (inside the recipe's FFmpeg) | BSD-2-Clause | <https://code.videolan.org/videolan/dav1d/-/archive/1.5.5/dav1d-1.5.5.tar.gz> |
+| libvpx 1.17.0 (inside the recipe's FFmpeg) | BSD-3-Clause | <https://github.com/webmproject/libvpx/archive/refs/tags/v1.17.0.tar.gz> |
+| uavs3d 1.2 (inside the recipe's FFmpeg) | BSD-3-Clause | <https://github.com/uavs3/uavs3d/archive/refs/tags/1.2.tar.gz> |
+| xevd 0.8.0 (inside the recipe's FFmpeg) | BSD-3-Clause | <https://github.com/mpeg5/xevd/archive/refs/tags/v0.8.0.tar.gz> |
+| highway 1.4.0 (inside the recipe's FFmpeg) | Apache-2.0 OR BSD-3-Clause | <https://github.com/google/highway/archive/refs/tags/1.4.0.tar.gz> |
+| brotli 1.2.0 (inside the recipe's FFmpeg) | MIT | <https://github.com/google/brotli/archive/refs/tags/v1.2.0.tar.gz> |
+| lcms2 2.19.1 (inside the recipe's FFmpeg) | MIT | <https://github.com/mm2/Little-CMS/releases/download/lcms2.19.1/lcms2-2.19.1.tar.gz> |
+| libjxl 0.12.0 (inside the recipe's FFmpeg) | BSD-3-Clause | <https://github.com/libjxl/libjxl/archive/refs/tags/v0.12.0.tar.gz> |
+| libopenmpt 0.8.11 (inside the recipe's FFmpeg) | BSD-3-Clause | <https://lib.openmpt.org/files/libopenmpt/src/libopenmpt-0.8.11+release.autotools.tar.gz> |
+| game-music-emu 0.6.6 (inside the recipe's FFmpeg) | LGPL-2.1-or-later | <https://github.com/libgme/game-music-emu/archive/refs/tags/0.6.6.tar.gz> |
+| codec2 1.2.0 (inside the recipe's FFmpeg) | LGPL-2.1-only | <https://github.com/drowe67/codec2/archive/refs/tags/1.2.0.tar.gz> |
+| zimg 3.0.6 (inside the recipe's FFmpeg) | WTFPL | <https://github.com/sekrit-twc/zimg/archive/refs/tags/release-3.0.6.tar.gz> |
+| libogg 1.3.6 (inside the recipe's FFmpeg) | BSD-3-Clause | <https://downloads.xiph.org/releases/ogg/libogg-1.3.6.tar.gz> |
+| libvorbis 1.3.7 (inside the recipe's FFmpeg) | BSD-3-Clause | <https://downloads.xiph.org/releases/vorbis/libvorbis-1.3.7.tar.gz> |
+| opus 1.6.1 (inside the recipe's FFmpeg) | BSD-3-Clause | <https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz> |
+| lame 4.1 (inside the recipe's FFmpeg) | LGPL-2.0-or-later | <https://downloads.sourceforge.net/project/lame/lame/4.1/lame-4.1.tar.gz> |
+| libdrm 2.4.134 (inside the recipe's FFmpeg) | MIT | <https://dri.freedesktop.org/libdrm/libdrm-2.4.134.tar.xz> |
+| libva 2.24.1 (inside the recipe's FFmpeg) | MIT | <https://github.com/intel/libva/releases/download/2.24.1/libva-2.24.1.tar.bz2> |
+| Vulkan-Headers 1.4.369 (inside the recipe's FFmpeg) | Apache-2.0 OR MIT | <https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/v1.4.369.tar.gz> |
+| x264 b35605ace3dd (inside the recipe's FFmpeg) | GPL-2.0-or-later | <https://code.videolan.org/videolan/x264.git> |
+| x265 4.2 (inside the recipe's FFmpeg) | GPL-2.0-or-later | <https://bitbucket.org/multicoreware/x265_git/downloads/x265_4.2.tar.gz> |
+| SVT-AV1 4.3.0 (inside the recipe's FFmpeg) | BSD-3-Clause-Clear AND AOM Patent License 1.0 | <https://gitlab.com/AOMediaCodec/SVT-AV1/-/archive/v4.3.0/SVT-AV1-v4.3.0.tar.gz> |
+| mbedtls 3.6.8 (inside the recipe's FFmpeg) | Apache-2.0 OR GPL-2.0-or-later | <https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2> |
+| srt 1.5.7 (inside the recipe's FFmpeg) | MPL-2.0 | <https://github.com/Haivision/srt/archive/refs/tags/v1.5.7.tar.gz> |
+| nv-codec-headers 13.0.19.1 (inside the recipe's FFmpeg) | MIT | <https://github.com/FFmpeg/nv-codec-headers/archive/refs/tags/n13.0.19.1.tar.gz> |
+| amf-headers 1.5.3 (inside the recipe's FFmpeg) | MIT | <https://github.com/GPUOpen-LibrariesAndSDKs/AMF/releases/download/v1.5.3/AMF-headers-v1.5.3.tar.gz> |
+| libvpl 2023.4.0 (inside the recipe's FFmpeg) | MIT | <https://github.com/intel/libvpl/archive/refs/tags/v2023.4.0.tar.gz> |
+| GCC runtime libraries, inside the recipe's FFmpeg | GPL-3.0 with the GCC Runtime Library Exception | <https://gcc.gnu.org> |
 | Mesa VA-API drivers (Docker image, amd64) | MIT | AMD hardware transcoding. From Debian's `mesa-va-drivers`. <https://mesa3d.org> |
 | Intel media driver, with its encoding kernels (Docker image, amd64) | MIT; the kernels are redistributable binaries without source | Intel hardware transcoding, Broadwell and newer. From Debian's `intel-media-va-driver-non-free`, in its non-free section. <https://github.com/intel/media-driver> |
 | i965 VA-API driver and its shaders (Docker image, amd64) | MIT | Older Intel graphics. From Debian's `i965-va-driver-shaders`. <https://github.com/intel/intel-vaapi-driver> |

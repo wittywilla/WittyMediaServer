@@ -608,7 +608,7 @@ function GridView({ view, depth }: { view: ViewOf<'Grid'>; depth: number }) {
   const cards = cardsOf(view)
   const shown = useNearCards(box, cards.map((c) => c.id), cols, !waiting && !failed)
   return (
-    <section className="sdui-grid-section" {...drawn(view)} data-columns={cols || undefined} style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
+    <section id={'sdui-in-' + view.id} className="sdui-grid-section" {...drawn(view)} data-columns={cols || undefined} style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
       <Heading view={view} id={id} />
       {view.state === 'deferred' && !failed && <Near onNear={() => page.more(view.id)} />}
       {failed || view.state === 'empty' ? <StateLine view={view} /> : (
@@ -1607,7 +1607,7 @@ function ListView({ view, depth }: { view: ViewOf<'List' | 'NumberedRow'>; depth
   // Numbered by the number each title carries (its place, counted on across pages), or by its place in the list.
   const numberOf = (c: (typeof rows)[number], i: number) => (view.type === 'NumberedRow' ? c.node.props?.number || String(i + 1) : undefined)
   return (
-    <section {...drawn(view)} className={'sdui-list-section' + (p.dense === true ? ' dense' : '')} data-sdui-section={depth === 1 ? view.id : undefined} style={scopeStyle(view.node)}>
+    <section id={'sdui-in-' + view.id} {...drawn(view)} className={'sdui-list-section' + (p.dense === true ? ' dense' : '')} data-sdui-section={depth === 1 ? view.id : undefined} style={scopeStyle(view.node)}>
       <Heading view={view} id={id} />
       {view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}
       <StateLine view={view} />

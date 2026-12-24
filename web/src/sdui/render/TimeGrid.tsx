@@ -21,7 +21,7 @@ import type { ViewOf } from '../model'
 import { plan, serverStream } from '../routes'
 import type { Action, ChannelPreview, GuideLook, Node, GuidePreview, Picture as PictureRef } from '../screens'
 import { slotLabel } from '../model'
-import { across, gone, isOn, MARKS, place, samePage, shiftAction, shiftTo, windowOf, type Window } from '../timeGrid'
+import { across, isOn, MARKS, place, samePage, shiftAction, shiftTo, windowOf, type Window } from '../timeGrid'
 import { ActionMenu } from './CardMenu'
 import { drawn, focusOf, usePage, usePress } from './context'
 import { sduiIcon } from './icons'
@@ -174,7 +174,7 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
             {!waiting && now >= w.start && now < w.end && p.look?.nowLine !== false && <i className="sdui-guide-now" aria-hidden="true" data-edge={across(now, w) < 0.04 ? '' : undefined} style={{ '--at': across(now, w) } as CSSProperties}><b>{clock.format(new Date(now * 1000))}</b></i>}
           </div>}
           <div role="grid" aria-label={view.label} data-nav-group className="sdui-guide-grid" data-compact={compact ? '' : undefined}
-            id={'sdui-in-' + view.id} onFocus={(e) => { const row = rowOf(e); if (row) { mark(row, slotOf(e)); keep(e); if (e.target.matches(':focus-visible')) shrink(rows.findIndex((r) => r.id === row)) } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) mark(null) }}
+            id={'sdui-in-' + view.id} onFocus={(e) => { const row = rowOf(e); if (row) { mark(row, slotOf(e)); keep(e); if (e.target.matches(':focus-visible')) shrink(rows.findIndex((r) => r.id === row)) } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) { mark(null); if (e.relatedTarget) barBack(false) } }}
             onPointerOver={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(rowOf(e), slotOf(e)) }} onPointerLeave={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(null) }}>
             {waiting ? Array.from({ length: 6 }, (_, i) => <div key={i} className="sdui-guide-row sdui-ph" aria-hidden="true"><i className="skel" /></div>)
               : w && rows.map((r, i) => <Row key={r.id} view={r} w={w} now={now} picture={picture} striped={!!look?.shape.stripes && i % 2 === 1} logos={p.look?.logos !== false} progress={p.look?.progress !== false} nowLine={p.look?.nowLine !== false} second={second} />)}
@@ -223,14 +223,38 @@ function useFill(box: { current: HTMLElement | null }, on: boolean) {
   }, [box, on])
 }
 
+// On a television the bar over the page is away while the highlight is down the guide, for two more channels.
+const FULL = 'data-guide-full'
+function barBack(away: boolean) {
+  const root = document.documentElement
+  if (root.hasAttribute(FULL) === away) return
+  root.toggleAttribute(FULL, away)
+  window.dispatchEvent(new Event('resize'))
+}
+
 // While the highlight moves down a long list the top is a strip (data-strip, guide.css), which gives the rows its room;
 // it comes back when the highlight rests.
 function useStrip(box: { current: HTMLElement | null }, on: boolean): (row: number) => void {
   const was = useRef(0)
   const rest = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(rest.current), [])
+  useEffect(() => {
+    if (!on) return
+    // Back brings the bar back first, and only then does what Back does.
+    const back = (e: globalThis.KeyboardEvent) => {
+      if (!['Escape', 'Backspace', 'GoBack', 'BrowserBack'].includes(e.key) || !document.documentElement.hasAttribute(FULL)) return
+      if ((e.target as Element | null)?.closest?.('input, textarea, [role="dialog"], [role="menu"]')) return
+      e.preventDefault()
+      e.stopPropagation()
+      barBack(false)
+      box.current?.querySelector<HTMLElement>('.sdui-guide-row [data-sdui-focus], .sdui-guide-row .sdui-guide-slot')?.focus()
+    }
+    window.addEventListener('keydown', back, true)
+    return () => { window.removeEventListener('keydown', back, true); barBack(false) }
+  }, [box, on])
   return (row) => {
     const el = box.current
+    if (on && row > 0 && document.documentElement.classList.contains('tv-mode')) barBack(true)
     const down = row > was.current
     was.current = row
     if (!on || !el || row < 2 || (!down && !el.hasAttribute('data-strip'))) return
@@ -467,7 +491,8 @@ const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second 
           : view.text.details && <span data-part="details" hidden>{view.text.details}</span>}
       </span>
       {!!p.flags?.length && <span className="sdui-guide-marks" aria-hidden="true">{p.flags.map((f) => MARKS[f] && <span key={f} data-flag={f}>{sduiIcon(MARKS[f])}</span>)}</span>}
-      {now > 0 && progress && <span className="progress" aria-hidden="true"><i style={{ width: percent(gone(p, now)) }} /></span>}
+      {/* Drawn over the part of the cell in view, so it ends exactly on the line at now. */}
+      {now > 0 && progress && at.wide > 0 && <span className="progress" aria-hidden="true"><i style={{ width: percent(Math.max(0, across(now, w) - at.at) / at.wide) }} /></span>}
     </div>
     {menu && more && <ActionMenu label={p.title || t('Options')} x={menu.x} y={menu.y} onClose={() => setMenu(null)}
       entries={more.map((m) => ({ key: m.id, label: tx(m.label), action: m.action }))} act={(a) => page.act(a, view)} />}
@@ -504,7 +529,8 @@ function useLive(set: GuidePreview, rows: ViewOf<'TimeRow'>[], tell: { current: 
   // A programme other than what is on, highlighted: the words are its own. The picture and the stream stay the channel's.
   const lit = shown.children.find((c): c is ViewOf<'TimeSlot'> => c.type === 'TimeSlot' && c.id === on?.slot)?.node.props as SlotWords | undefined
   const words = lit && lit.progress === undefined && lit.kind !== 'gap' ? { ...p, title: lit.title || '', time: lit.time, text: lit.subtitle, description: lit.description, rating: lit.rating, next: undefined } : p
-  return { shown, p: words, live: live && streamName(live) === what ? live : '', stop: () => setLive('') }
+  const cur = shown.children.find((c): c is ViewOf<'TimeSlot'> => c.type === 'TimeSlot' && (words === p ? c.node.props?.progress !== undefined : c.id === on?.slot))
+  return { shown, cur, p: words, live: live && streamName(live) === what ? live : '', stop: () => setLive('') }
 }
 
 // How wide this device's person made the preview, over what the page says: in points.
@@ -537,7 +563,8 @@ function SoundButton({ on, press }: { on: boolean; press: () => void }) {
 // the highlight never moves the grid.
 function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: GuidePreview; rows: ViewOf<'TimeRow'>[]; tell: { current: (row: string | null, slot?: string) => void }; picture: Draw; look: DrawnLook | null; chosen?: GuideLook; compact: boolean }) {
   const page = usePage()
-  const { shown, p, live } = useLive(set, rows, tell)
+  const { shown, cur, p, live } = useLive(set, rows, tell)
+  const press = usePress()
   const [sound, turnSound] = useSound(!!set.sound)
   const [width, setWidth] = useState(keptWidth)
   const screen = useRef<HTMLDivElement | null>(null)
@@ -560,6 +587,15 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
   const row = shown.node.props || {}
   const wide = previewWide(shape, { width: width || set.width }, compact)
   const channel = <p className="sdui-guide-of">{row.number && <span className="sdui-guide-number">{row.number}</span>}<span dir="auto">{row.title}</span>{p.time && <span className="sdui-guide-at" dir="auto">{p.time}</span>}</p>
+  // Year and kind, how long, age rating and what is next share a line, so the words take little of the guide's room.
+  // The description may start by saying the year and kind again: said once, on that line.
+  const said = /^(\d{4}(?: · .*?)?)\.(?:\s+|$)/.exec(p.description || '')
+  const about = said ? p.description!.slice(said[0].length) : p.description
+  const slot_ = cur?.node.props
+  const long = slot_?.kind !== 'gap' && slot_?.start && slot_.end ? t('{count} min', { count: Math.round((slot_.end - slot_.start) / 60) }) : ''
+  const facts = [said ? said[1] : cur?.text.details, long, p.rating].filter(Boolean).join(' · ')
+  const next = /^(\d{1,2}[:.]\d{2}(?:\s?[AP]M)?) (.+)$/i.exec(p.next || '')
+  const then = next ? t('Next, {time}: {title}', { time: next[1], title: next[2] }) : p.next
   // A channel with no picture of what is on sends its logo: that stays in the box, and isn't washed across the band.
   const bare = (url: string | undefined) => (url || '').replace(/[?&]w=\d+/, '')
   const art = shape?.art && chosen?.art !== false && p.picture && bare(p.picture.url) !== bare(row.logo?.url)
@@ -571,6 +607,8 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
           {p.slate ? <span className="sdui-guide-slate">{p.slateText || t('Back soon')}</span> : picture(p.picture, p.title)}
           {live && Live && <Live key={live} url={live} muted={!sound} title={p.title} />}
         </div>
+        {/* A press on the picture watches the channel, full screen. */}
+        {!page.inert && row.play && <button type="button" className="sdui-guide-watch" aria-label={t('Watch {title}', { title: row.title || '' })} onClick={() => press.act(row.play, shown)} />}
         {!page.inert && <SoundButton on={sound} press={turnSound} />}
       </div>
       <div className="sdui-guide-side">
@@ -579,9 +617,8 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
         {compact && channel}
         <b dir="auto">{p.title}</b>
         {p.text && <p className="sdui-guide-text" dir="auto">{p.text}</p>}
-        {p.description && <p className="sdui-guide-text sdui-guide-told" dir="auto" tabIndex={0}>{p.description}</p>}
-        {p.rating && <p className="sdui-guide-small" dir="auto">{p.rating}</p>}
-        {p.next && <p className="sdui-guide-small" dir="auto">{p.next}</p>}
+        {about && <p className="sdui-guide-text sdui-guide-told" dir="auto" tabIndex={0}>{about}</p>}
+        {(facts || then) && <p className="sdui-guide-small sdui-guide-facts">{facts && <span dir="auto">{facts}</span>}{then && <span dir="auto">{then}</span>}</p>}
       </div>
       </div>
     </div>

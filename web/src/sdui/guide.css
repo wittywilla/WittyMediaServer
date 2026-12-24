@@ -78,7 +78,7 @@
 /* ---- The band over the grid: the picture, what is on, and the tools ----
    The rows are what a guide is for, so the band is a quarter of the screen at most, until the person makes the
    picture larger themselves (data-own). */
-.sdui-guide .sdui-guide-preview:not([data-own], [data-compact]) { --g-most: min(100%, max(180px, min(35%, 17.5vh * 16 / 9))); }
+.sdui-guide .sdui-guide-preview:not([data-own], [data-compact]) { --g-most: min(100%, max(180px, min(35%, 12.5vh * 16 / 9))); }
 html.tv-mode .sdui-guide.sdui-guide { --guide-row: max(calc(var(--g-row) * var(--sdui-pt, 1)), calc(var(--guide-text-h) + 2 * var(--sdui-xs, .25rem))); }
 html.tv-mode .sdui-guide .sdui-guide-lanes span { padding-block: var(--sdui-xs, .25rem); }
 html.tv-mode .sdui-guide .sdui-guide-times { block-size: calc(1.5 * var(--guide-small) + 2 * var(--sdui-xs, .25rem)); }
@@ -125,7 +125,8 @@ body:has(.sdui-guide[data-whole]) [data-customise], body:has(.sdui-guide[data-wh
 .sdui-guide[data-whole] .sdui-guide-preview { flex: none; margin-block-end: var(--sdui-s, .5rem); }
 .sdui-guide[data-whole] .sdui-guide-sheet { flex: 1; min-block-size: 0; }
 /* Ultrawide: what is on is one group in the middle; the hours use the whole width. */
-@media (min-aspect-ratio: 11/5) { .sdui-guide .sdui-guide-preview { inline-size: min(100%, 1720px); margin-inline: auto; } }
+/* Very wide: the words start where the times do and the picture ends where the grid does. */
+@media (min-aspect-ratio: 11/5) { .sdui-guide .sdui-guide-preview[data-side=right]:not([data-compact]) { margin-inline-start: var(--guide-col); } }
 
 .sdui-guide { --guide-head: max(2.5rem, calc(1.5 * var(--guide-small) + 2 * var(--sdui-s, .5rem))); }
 @media (pointer: coarse) { html:not(.tv-mode) .sdui-guide { --guide-head: max(2.75rem, calc(1.5 * var(--guide-small) + 2 * var(--sdui-s, .5rem))); } }
@@ -268,3 +269,19 @@ html.tv-mode .sdui-guide.sdui-guide:not([data-narrow]) { --guide-col: max(min(40
 .sdui-guide-sound svg { inline-size: 1.25em; block-size: 1.25em; }
 
 /* A full stop alone is too small to see in a cap. */
+
+/* The part of the programme on now that has gone, ending on the line at now. */
+.sdui-guide .sdui-guide-slot .progress { inset-inline: 0; }
+
+/* A press on the picture watches the channel. */
+.sdui-guide-watch { position: absolute; inset: 0; z-index: 1; inline-size: 100%; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
+.sdui-guide-watch:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: 2px; }
+
+.sdui-guide .sdui-guide-facts { display: flex; flex-wrap: wrap; column-gap: var(--sdui-m, 1rem); }
+
+/* A phone's channel names: two small lines rather than a cut one. */
+.sdui-guide[data-whole][data-narrow] .sdui-guide-channel .sdui-guide-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; font-size: .6875rem; line-height: 1.15; }
+
+/* A television, down the guide: no bar over the page, only the safe edge. */
+html.tv-mode[data-guide-full] .app-framed { --frame-top: calc(var(--tvu, 1px) * 27) !important; }
+html.tv-mode[data-guide-full] .app-framed > .sdui-frame, html.tv-mode[data-guide-full] .tv-back { visibility: hidden; }

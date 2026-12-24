@@ -26,7 +26,7 @@ use crate::{
     command::{Facts, Run, Shape, Shrink, Work, command_line, sound_dir},
     feed::Feed,
     rolling::{Rolling, run_dir, written},
-    source::{End, Origin, Piece, What, gated},
+    source::{End, Origin, Piece, Squeeze, What, gated},
     tracks::{Tracks, cues},
 };
 
@@ -48,6 +48,10 @@ const LATE: f64 = 10.0;
 const AHEAD: f64 = 12.0;
 /// The same for a copied picture, whose segments are as long as its keyframes are apart. It costs next to nothing.
 const AHEAD_COPIED: f64 = 24.0;
+/// How long the look-up of a playout's next piece may take: less than [`AHEAD`], so players see nothing of it.
+const LOOKUP: Duration = Duration::from_secs(8);
+/// How long a playout stays dark before a piece that couldn't be looked up is asked for again, seconds.
+const ASK_AGAIN: f64 = 20.0;
 /// The least worth a run of its own, seconds.
 const SHORT: f64 = 0.5;
 /// The shortest credits worth squeezing, seconds: in less, the picture has hardly come to rest.
@@ -445,7 +449,7 @@ impl Maker {
             return End::Disk;
         }
         let r = match origin {
-            Origin::Playout(p) => self.playout(&*p).await,
+            Origin::Playout(p) => self.playout(p).await,
             Origin::Transport(o) => self.transport(Feed::new(o)).await,
             Origin::Playlist { url, home, dash } => self.playlist(url.as_str(), home, dash).await,
         };
@@ -468,21 +472,49 @@ impl Maker {
 
     // --------------------------------------------------------------------------------------------------- playouts
 
-    async fn playout(&mut self, pieces: &dyn crate::Pieces) -> Result<(), End> {
+    async fn playout(&mut self, pieces: Arc<dyn crate::Pieces>) -> Result<(), End> {
         let mut due = 0.0;
-        for n in 0.. {
-            let Some(piece) = pieces.piece(n).await else { break };
-            let until = due + piece.length.max(0.0);
-            self.one(&piece, due, until).await?;
-            due = until;
+        let mut n = 0;
+        loop {
+            if let Some(found) = self.look_up(&pieces, n).await? {
+                let Some(piece) = found else { break };
+                let until = due + piece.length.max(0.0);
+                self.one(&piece, due, until).await?;
+                due = until;
+                n += 1;
+            } else {
+                // The channel doesn't wait for it: dark for a while, then it is asked for again while its place lasts.
+                let Some(length) = pieces.length(n) else { break };
+                let until = due + length.max(0.0);
+                tracing::warn!(entry = n, "looking up a piece of a channel takes too long; it stays dark");
+                let dark = Piece { what: What::Nothing, length, squeeze: None };
+                self.one(&dark, due, until.min(self.at.max(self.elapsed()) + ASK_AGAIN)).await?;
+                if until - self.at < SHORT {
+                    due = until;
+                    n += 1;
+                }
+            }
         }
         Ok(())
+    }
+
+    /// Looks up piece `n`, apart, so that a look-up that hangs, even one that holds its thread, can't hold the channel.
+    /// None when it didn't answer in time, or broke.
+    async fn look_up(&mut self, pieces: &Arc<dyn crate::Pieces>, n: usize) -> Result<Option<Option<Piece>>, End> {
+        let pieces = pieces.clone();
+        let mut looking = Opening(tokio::spawn(async move { pieces.piece(n).await }));
+        let mut stop = self.stop.clone();
+        tokio::select! {
+            biased;
+            () = told(&mut stop) => Err(End::Stopped),
+            found = tokio::time::timeout(LOOKUP, &mut looking.0) => Ok(found.ok().and_then(Result::ok)),
+        }
     }
 
     /// Plays a piece that is on from `due` to `until`.
     async fn one(&mut self, piece: &Piece, due: f64, until: f64) -> Result<(), End> {
         let mut what = piece.what.clone();
-        let mut squeeze = piece.squeeze.as_ref().filter(|_| until - due >= LEAST_SQUEEZED);
+        let mut squeeze = piece.squeeze.as_ref();
         let mut facts = None;
         let mut tracks = Tracks::default();
         let mut failures = 0;
@@ -491,11 +523,14 @@ impl Maker {
             if now - self.at > LATE {
                 self.at = now; // it fell behind: go on where the schedule is
             }
-            let left = until - self.at;
-            if left < SHORT {
+            if until - self.at < SHORT {
                 return Ok(());
             }
             let into = (self.at - due).max(0.0);
+            // A run ends where what is said of the next begins or ends.
+            let (saying, ends) = part(squeeze, into, until - due);
+            let ends = due + ends;
+            let left = ends - self.at;
             let work = match &what {
                 What::File { input, start, deinterlace, aspect, over } => {
                     let facts = match facts {
@@ -517,7 +552,8 @@ impl Maker {
                             *facts.insert(f)
                         }
                     };
-                    let squeeze = squeeze.map(|s| Shrink { card: &s.card, since: into });
+                    let squeeze =
+                        saying.map(|s| Shrink { card: &s.card, since: (into - s.from).max(0.0), strip: s.strip });
                     Work::File {
                         input,
                         start: start + into,
@@ -544,6 +580,10 @@ impl Maker {
                 Ran::Changed => {}
                 // A file that ended early, or was copied and can't hold its last picture: dark until the next is due.
                 Ran::Finished | Ran::Dropped => {
+                    // It got where this part ends: the piece goes on.
+                    if ends < until && ends - self.at < 1.0 {
+                        continue;
+                    }
                     if matches!(what, What::Nothing) && self.at - before < SHORT {
                         return Ok(());
                     }
@@ -1016,6 +1056,20 @@ impl<T> Drop for Opening<T> {
     }
 }
 
+/// What is said of the next at `into` seconds of a piece of `length`, and where that stretch of the piece ends.
+fn part(squeeze: Option<&Squeeze>, into: f64, length: f64) -> (Option<&Squeeze>, f64) {
+    let Some(s) = squeeze else { return (None, length) };
+    let (from, to) = (s.from.max(0.0), s.to.min(length));
+    // Too short to be worth it.
+    if to - from < LEAST_SQUEEZED || into + SHORT >= to {
+        (None, length)
+    } else if into + SHORT >= from {
+        (Some(s), to)
+    } else {
+        (None, from)
+    }
+}
+
 /// How many seconds a playout's run makes at once, when `made` seconds are ready ahead of the clock already.
 fn burst(copies: bool, made: f64) -> f64 {
     (if copies { AHEAD_COPIED } else { AHEAD }) - made
@@ -1134,6 +1188,22 @@ mod tests {
         let waits: Vec<u64> = (1..=6).map(|n| pause(n).as_secs()).collect();
         assert_eq!(waits, [1, 2, 4, 8, 8, 8]);
         assert_eq!(pause(u32::MAX), pause(4));
+    }
+
+    #[test]
+    fn what_comes_next_is_said_over_its_own_stretch_alone() {
+        let s = Squeeze { card: "c.png".into(), from: 5400.0, to: 5700.0, strip: false };
+        let at = |into| {
+            let (said, ends) = part(Some(&s), into, 6000.0);
+            (said.is_some(), ends)
+        };
+        // Joined in the middle of the film, long before the credits: the picture stays.
+        assert_eq!(at(3000.0), (false, 5400.0));
+        assert_eq!(at(5400.0), (true, 5700.0));
+        assert_eq!(at(5500.0), (true, 5700.0));
+        // What follows the credits is the film again.
+        assert_eq!(at(5700.0), (false, 6000.0));
+        assert_eq!(part(None, 10.0, 60.0).1, 60.0);
     }
 
     #[test]

@@ -101,6 +101,24 @@ fn said_plainly(why: &str) -> String {
     format!("{first}{}.", letters.as_str())
 }
 
+/// What a smart playlist's form sends of its rule: `rule.<key>` for each control, or a `rule` object holding the same.
+/// Ticks come as lists, one for each list they are drawn in (`rule.genres.0`, `rule.genres.1`), and are put together.
+fn sent_rule(params: &Map<String, Value>) -> Value {
+    let whole = params.get("rule").and_then(Value::as_object).into_iter().flatten().map(|(k, v)| (k.as_str(), v));
+    let named = params.iter().filter_map(|(k, v)| Some((k.strip_prefix("rule.")?, v)));
+    let mut rule = Map::new();
+    for (key, value) in whole.chain(named) {
+        let key = key.split_once('.').map_or(key, |(key, _)| key);
+        match (rule.get_mut(key), value) {
+            (Some(Value::Array(all)), Value::Array(more)) => all.extend(more.iter().cloned()),
+            _ => {
+                rule.insert(key.to_owned(), value.clone());
+            }
+        }
+    }
+    Value::Object(rule)
+}
+
 /// A smart playlist's rule as a form sends it: a field left empty asks nothing, and a number may come as text.
 fn rule(sent: Option<&Value>) -> Result<CollectionRule, Problem> {
     const NUMBERS: [&str; 5] = ["yearFrom", "yearTo", "ratingMin", "addedWithinDays", "limit"];
@@ -236,11 +254,12 @@ impl App {
                 at_control(made, &[("name", "name")], |()| done("The list is made"))
             }
             "collection.createSmart" => {
-                let made = match rule(said.params.get("rule")) {
+                let made = match rule(Some(&sent_rule(said.params))) {
                     Ok(rule) => self.make_list(me, said.text("name"), Some(rule)).await,
                     Err(wrong) => Err(wrong),
                 };
-                at_control(made, &[("name", "name"), ("rule/", "rule.*")], |()| done("The playlist is made"))
+                let controls = [("name", "name"), ("rule/genres", "rule.genres.0"), ("rule/", "rule.*")];
+                at_control(made, &controls, |()| done("The playlist is made"))
             }
             "creator.subscribe" => {
                 let on = said.params.get("on").and_then(Value::as_bool).unwrap_or(true);
@@ -434,6 +453,16 @@ fn forget_all() -> ForgetRequest {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+
+    #[test]
+    fn a_rule_is_read_from_the_controls_named_for_it() {
+        let params = json!({"name": "Mine", "rule.libraryTypes": ["movies"], "rule.genres.0": ["Drama"],
+            "rule.genres.1": [], "rule.genres.2": ["Western"], "rule.yearFrom": 1990, "rule.search": ""});
+        let got = rule(Some(&sent_rule(params.as_object().unwrap()))).ok().unwrap();
+        assert_eq!(got.library_types, Some(vec!["movies".to_owned()]));
+        assert_eq!(got.genres, Some(vec!["Drama".to_owned(), "Western".to_owned()]));
+        assert_eq!((got.year_from, got.search), (Some(1990), None));
+    }
 
     /// A name that is wrong here would leave a command open to everyone.
     #[test]

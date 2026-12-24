@@ -13,6 +13,13 @@ const NOTHING_FOUND: &str = "Nothing here matches that.";
 /// What to try then.
 const NOTHING_HINT: &str = "Check the spelling, or search for fewer words.";
 
+/// The headings of a smart playlist's ticks.
+const RULE_KINDS: &str = "Kinds of library";
+const RULE_GENRES: &str = "Genres, any of these";
+
+/// The lists a smart playlist's genres are drawn in, one after another.
+const GENRE_LISTS: usize = 10;
+
 /// Home's greeting. The renderer says `{greeting}` by the time of day, and `{user}` is the profile's name.
 const GREETING: &str = "{greeting}, {user}";
 
@@ -62,6 +69,8 @@ pub(crate) const WORDS: &[&str] = &[
     ON_TV_NOW,
     LAST_PLAYED,
     PLATFORM,
+    RULE_KINDS,
+    RULE_GENRES,
     PLAYLISTS,
     MUSIC_VIDEOS,
     FIND_ALBUM,
@@ -103,7 +112,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
                 name: (*p).into(),
                 kind: match *p {
                     "filterable" | "desc" => "bool",
-                    "limit" => "int",
+                    "limit" | "page" => "int",
                     _ => "string",
                 }
                 .into(),
@@ -118,6 +127,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
         sdui: ws::VERSION,
         module: crate::SERVER.into(),
         sources: vec![
+            source("ruleChoices", "A smart playlist's choices", "view", "tile", &["part", "page"]),
             source("musicPlaylists", PLAYLISTS, "collection", "tile", &["library", "filterable"]),
             source("musicVideos", MUSIC_VIDEOS, "video", "landscape", &["filterable", "sort", "desc", "limit"]),
             source("musicQuick", QUICK, "album", "tile", &["library"]),
@@ -499,6 +509,19 @@ pub(crate) fn stock_page(id: &str) -> Option<ws::Page> {
     ws::catalogue::stock_page(id).cloned().map(finished)
 }
 
+/// Adds to a smart playlist's form the ticks for its kinds of library and its genres.
+fn ticks_the_rule(page: &mut ws::Page) {
+    let Some(form) = page.sections.iter_mut().find(|s| s.id == "rule" && s.component == "Form") else { return };
+    let choices = format!("{}.ruleChoices", crate::SERVER);
+    let shows = json!({"type": choices, "part": "kinds"});
+    form.children.push(section("kinds", "List", json!({"title": RULE_KINDS}), shows));
+    for n in 0..GENRE_LISTS {
+        let props = if n == 0 { json!({"title": RULE_GENRES, "empty": "hide"}) } else { json!({"empty": "hide"}) };
+        let shows = json!({"type": choices, "part": "genres", "page": n});
+        form.children.push(section(&format!("genres-{n}"), "List", props, shows));
+    }
+}
+
 /// A built-in page with this server's additions.
 pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
     match page.id.as_str() {
@@ -537,6 +560,7 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
             }
         }
         "search" => page.sections.iter_mut().for_each(says_nothing_found),
+        "smart-list" => ticks_the_rule(&mut page),
         _ => {}
     }
     page
@@ -642,7 +666,7 @@ mod tests {
     #[test]
     fn the_pages_stay_ones_the_checker_takes() {
         let ui = ws::ModuleSet::new(vec![declaration()]);
-        for id in ["home", "library-games", "library-music", "detail-show", "search"] {
+        for id in ["home", "library-games", "library-music", "detail-show", "search", "smart-list"] {
             let page = stock_page(id).expect("a built-in page");
             let wrong: Vec<_> =
                 ws::validate_page(&page, &ui).into_iter().filter(|i| i.severity == ws::Severity::Error).collect();

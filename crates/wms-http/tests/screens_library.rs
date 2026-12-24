@@ -1455,7 +1455,11 @@ async fn lists_playlists_and_comments_are_made_from_their_forms() {
     assert_eq!(held().await, ["Paper Lantern", "Night Heron"]);
 
     let form = me.page("smart-list", json!({})).await.to_string();
-    assert!(form.contains("rule.libraryTypes[]") && form.contains("rule.watched"), "{form}");
+    for control in ["rule.libraryTypes", "rule.genres.0", "rule.watched"] {
+        assert!(form.contains(control), "{control}: {form}");
+    }
+    let ticked = json!({"name": "Ticked", "rule.libraryTypes": ["movies"], "rule.genres.0": ["Drama"]});
+    me.does("smart-list", "collection.createSmart", Value::Null, ticked).await;
     let rule = json!({"name": "Good dramas", "rule": {"genres": ["Drama"], "ratingMin": "7", "search": ""}});
     me.does("smart-list", "collection.createSmart", Value::Null, rule).await;
     let wrong = json!({"name": "When?", "rule": {"yearFrom": "soon"}});

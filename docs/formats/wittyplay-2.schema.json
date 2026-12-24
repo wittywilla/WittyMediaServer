@@ -665,7 +665,7 @@
     "look": {
       "type": "object",
       "properties": {
-        "picture": {
+        "display": {
           "$ref": "#/$defs/word",
           "x-known": [
             "fitted",
@@ -680,7 +680,7 @@
           "x-known": [
             "auto"
           ],
-          "description": "The case drawing, when `picture` is `case`.",
+          "description": "The case drawing, when `display` is `case`.",
           "x-status": "used"
         },
         "cases": {

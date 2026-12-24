@@ -19,7 +19,7 @@ A file never holds a game, a BIOS file, a key or a save state, and has no member
   "work": { "kind": "homebrew", "title": "Lantern Hill", "year": 2031 },
   "versions": [ { "id": "v1", "label": "First release", "region": "World" } ],
   "details": { "console": "nes", "players": { "min": 1, "max": 2, "coop": true } },
-  "look": { "picture": "case", "label": "title", "colour": "#2a6f4f" },
+  "look": { "display": "case", "label": "title", "colour": "#2a6f4f" },
   "play": { "aspectRatio": "4:3", "remote": "enough", "startButton": "start" },
   "controls": { "default": {
     "names": { "a": "Jump", "b": "Light the lamp" },
@@ -71,8 +71,8 @@ A file never holds a game, a BIOS file, a key or a save state, and has no member
 
 | Field | What it is | Status |
 | --- | --- | --- |
-| `picture` | How the box art is shown. | used |
-| `case` | The case drawing, when `picture` is `case`. | used |
+| `display` | How the box art is shown. | used |
+| `case` | The case drawing, when `display` is `case`. | used |
 | `cases` | A case drawing per kind of medium. | used |
 | `label` | What goes on the case's label. | used |
 | `colour` | The colour of the case and the page behind the game. | kept |

@@ -99,7 +99,10 @@ impl Deep<'_> {
                 Some(s) if matches!(key.as_str(), "beside" | "vocals" | "instrumental") && !names::valid_beside(s) => {
                     self.say(Weight::Wrong, "has to be the plain name of a file in the same folder");
                 }
-                Some(s) if REFS.contains(&key.as_str()) && !history => self.refs.push((self.at.clone(), s.to_owned())),
+                // A checksum's `of` says what it was taken of; it names no entry.
+                Some(s) if REFS.contains(&key.as_str()) && !history && !(key == "of" && o.contains_key("kind")) => {
+                    self.refs.push((self.at.clone(), s.to_owned()));
+                }
                 _ => {}
             }
             // A tool's own data is its own business.

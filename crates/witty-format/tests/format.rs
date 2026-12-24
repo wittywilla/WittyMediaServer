@@ -268,7 +268,7 @@ fn a_game_file_fits_by_its_fingerprint_or_id_and_takes_only_saves() {
     let text = json!({
         "format": "wittyplay", "version": 2,
         "work": { "ids": { "igdb": "7" } },
-        "versions": [ { "id": "v1", "fingerprints": [ { "kind": "sha256-headtail-v1", "value": "abc" } ] } ],
+        "versions": [ { "id": "v1", "fingerprints": [ { "kind": "sha256-headtail-v1", "value": "abc", "of": "file" } ] } ],
         "cheats": [ { "code": "AAAA", "version": "v1" } ]
     })
     .to_string();

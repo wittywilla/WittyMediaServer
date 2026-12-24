@@ -30,6 +30,9 @@
   html:not(.tv-mode) .pb :is(.pb-top, .pb-bottom) { padding-inline: var(--bar-room); }
   html:not(.tv-mode) .pb .pb-pop { inset-inline-end: var(--bar-room); }
 
+  /* The music player's own controls too: the bar at the foot, and the buttons over what is playing. */
+  html:not(.tv-mode) .mu-bar .mu-bar-in, html:not(.tv-mode) .mu-top { inline-size: 100%; max-inline-size: 2400px; margin-inline: auto; }
+
   /* A maker's video: as wide as lets its title and buttons stay in sight, with what comes next beside it. */
   .br-watch:not(.theatre) { inline-size: 100%; max-inline-size: calc(68vh * 16 / 9 + 24rem + var(--sp-6)); margin-inline: auto; }
 }

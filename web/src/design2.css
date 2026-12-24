@@ -32,7 +32,7 @@ html.tv-mode, html[data-input="remote"].ten-foot { --focus-width: calc(var(--tv-
 
 /* ---- the Dock: a screen's own controls, in one row that never moves ---- */
 .dock { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-s) var(--space-l); padding: var(--space-s) var(--gutter); background: var(--elev-1-fill); border-top: 1px solid var(--elev-1-line); }
-.dock.sticky { position: sticky; bottom: calc(var(--dock-space) + var(--tabbar-space)); z-index: var(--z-sticky); }
+.dock.sticky { position: sticky; bottom: calc(var(--dock-space) + max(var(--tabbar-space), var(--frame-bottom, 0px))); z-index: var(--z-sticky); }
 .dock.legend-only { justify-content: flex-end; background: transparent; border-top: 0; padding-block: var(--space-m); }
 .dock-row { display: flex; flex-wrap: wrap; gap: var(--space-s); }
 /* The bar is ONE row at every size and text size: its buttons keep their words, and the key hints take what is left,

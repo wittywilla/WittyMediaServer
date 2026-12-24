@@ -97,10 +97,11 @@ def modules(t):
         for mid, (m, man, _) in installed.items():
             needed = [a["capability"] for a in m["asks"] if not a["optional"]]
             if needed:
-                a = t.admin.raw("PUT", f"/modules/{mid}", {"enabled": True, "grants": []})
+                a = t.admin.raw("PUT", f"/modules/{mid}", {"enabled": True, "grants": [], "version": m["version"]})
                 if a.status != 400:
                     problems.append(f"{mid} turned on without {needed}: {a!r}")
-            a = t.admin.raw("PUT", f"/modules/{mid}", {"enabled": True, "grants": [x["capability"] for x in m["asks"]]})
+            a = t.admin.raw("PUT", f"/modules/{mid}", {"enabled": True, "grants": [x["capability"] for x in m["asks"]],
+                                                         "version": m["version"]})
             if a.status != 200 or not (a.json or {}).get("enabled"):
                 problems.append(f"{mid} didn't turn on: {a!r}")
         assert not problems, "\n".join(problems)
@@ -186,10 +187,10 @@ def modules(t):
         t.need(installed, "no module installed")
         mid, (m, man, routes) = next(iter(installed.items()))
         grants = [x["capability"] for x in m["asks"]]
-        t.admin.put(f"/modules/{mid}", {"enabled": False, "grants": grants})
+        t.admin.put(f"/modules/{mid}", {"enabled": False, "grants": grants, "version": m["version"]})
         a = t.admin.raw("GET", f"/modules/{mid}/anything")
         assert a.status == 404 and a.code == "WM5004", a
-        t.admin.put(f"/modules/{mid}", {"enabled": True, "grants": grants})
+        t.admin.put(f"/modules/{mid}", {"enabled": True, "grants": grants, "version": m["version"]})
         assert any(x["id"] == mid and x["enabled"] for x in t.admin.get("/modules").json["modules"])
 
     for x in (t.ctx.packages or {}).get("failed", []):

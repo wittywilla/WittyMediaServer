@@ -15,10 +15,10 @@ use wms_screens::Ask;
 use crate::shown::{Shown, encode, kinds_for};
 use crate::{Answer, LibrarySources, failed};
 
-/// The source types this answers.
 /// The fewest cards a row that needs no history is shown with.
 const FEWEST: usize = 4;
 
+/// The source types this answers.
 pub(crate) const TYPES: &[&str] = &[
     "matchQueue",
     "watchOptions",
@@ -66,7 +66,6 @@ pub(crate) const TYPES: &[&str] = &[
     "recentSearches",
     "savedView",
     "statistics",
-    "server.libraryCards",
     "server.musicPlaylists",
     "server.musicVideos",
     "server.musicQuick",
@@ -92,6 +91,8 @@ pub(crate) const GROUPS: &[(&str, &str, &[ItemKind], &[&str])] = &[
     ("books", "Books", &[ItemKind::Book], &[]),
     ("comics", "Comics", &[ItemKind::Comic], &[]),
     ("photos", "Photos", &[ItemKind::Photo], &[]),
+    // Whatever a games library's module says a game is.
+    ("games", "Games", &[], &["games"]),
 ];
 
 /// What a search group looks in: its kinds of title, and its libraries when they are only some. None for a group the
@@ -119,6 +120,20 @@ pub(crate) fn cut(all: Vec<ws::Item>, req: &ws::SourceRequest) -> ws::SourceResu
     let more = items.len() > req.limit;
     items.truncate(req.limit);
     ws::SourceResult { items, more, total, ..ws::SourceResult::default() }
+}
+
+/// The titles someone is part way through, each with a way out of the row.
+fn can_leave(mut list: Vec<ws::Item>) -> Vec<ws::Item> {
+    for item in &mut list {
+        item.actions.push(ws::ItemAction {
+            id: "leaveContinue".into(),
+            label: "Take out of this row".into(),
+            icon: "close".into(),
+            action: Some(ws::Action::command("continue.leave", item.id.clone())),
+            ..ws::ItemAction::default()
+        });
+    }
+    list
 }
 
 /// A page of a browse.
@@ -196,7 +211,7 @@ fn has_sort(source: &str, sort: &str) -> bool {
 }
 
 /// The library filters that narrow a query, by the names the pages' parameters have.
-pub(crate) const NARROWS: [&str; 16] = [
+pub(crate) const NARROWS: [&str; 17] = [
     "genre",
     "studio",
     "network",
@@ -212,6 +227,7 @@ pub(crate) const NARROWS: [&str; 16] = [
     "year",
     "decade",
     "minRating",
+    "within",
     "platform",
 ];
 
@@ -235,6 +251,7 @@ pub(crate) fn narrowed(all: &Props, query: Browse) -> Browse {
         resolution: text("resolution"),
         year: number(all, "year"),
         decade: number(all, "decade"),
+        within: number(all, "within").filter(|m| *m > 0),
         min_rating: Some(all.loose_int("minRating") as f64).filter(|r| *r > 0.0),
         watched: match all.text("watched") {
             "yes" => Some(true),
@@ -282,6 +299,11 @@ impl LibrarySources {
     pub(crate) fn dispatch<'a>(&'a self, ask: &'a Ask, req: ws::SourceRequest) -> Answer<'a> {
         let kind = req.source.text("type").to_owned();
         match kind.as_str() {
+            kind if kind.starts_with("server.sofa") => self.sofa(ask, req),
+            kind if crate::room::TYPES.contains(&kind) => self.room_rows(ask, req),
+            kind if crate::coming::TYPES.contains(&kind) => self.coming_up(ask, req),
+            kind if crate::wishes::TYPES.contains(&kind) => self.wishes(ask, req),
+            kind if crate::music::TYPES.contains(&kind) => Box::pin(self.music_page(ask, req)),
             "continueWatching" => Box::pin(self.continue_watching(ask, req)),
             "nextUp" => Box::pin(self.next_up(ask, req)),
             "recommended" => Box::pin(self.recommended(ask, req)),
@@ -314,7 +336,6 @@ impl LibrarySources {
             "year" => Box::pin(self.year(ask, req)),
             "savedView" => Box::pin(self.saved_view(ask, req)),
             "statistics" => Box::pin(self.statistics(ask, req)),
-            "server.libraryCards" => Box::pin(self.library_cards(ask, req)),
             "server.musicQuick" | "server.musicYourArtists" | "server.musicNewest" => {
                 Box::pin(self.music_row(ask, req, kind.clone()))
             }
@@ -364,7 +385,7 @@ impl LibrarySources {
             })
             .collect();
         let shown = self.shown(ask).items(kept).await.map_err(failed)?;
-        Ok(cut(shown, &req))
+        Ok(cut(can_leave(shown), &req))
     }
 
     /// The games part way through, the latest first: what [`Self::continue_watching`] reads, kept to games.
@@ -381,13 +402,13 @@ impl LibrarySources {
             })
             .collect();
         let shown = self.shown(ask).items(kept).await.map_err(failed)?;
-        Ok(cut(shown, &req))
+        Ok(cut(can_leave(shown), &req))
     }
 
     async fn next_up(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         let asked = u32::try_from((req.offset + req.limit + 1).min(100)).unwrap_or(100);
         let found = self.library.next_up(&ask.viewer, asked).await.map_err(failed)?;
-        Ok(cut(self.shown(ask).items(found).await.map_err(failed)?, &req))
+        Ok(cut(can_leave(self.shown(ask).items(found).await.map_err(failed)?), &req))
     }
 
     async fn recommended(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
@@ -579,7 +600,10 @@ impl LibrarySources {
                 } else {
                     found
                 };
-                let shown = self.shown(ask).items(found.items.clone()).await.map_err(failed)?;
+                let mut shown = self.shown(ask).items(found.items.clone()).await.map_err(failed)?;
+                for (item, out) in found.items.iter().zip(&mut shown) {
+                    self.scene_behind(ask, item, out).await?;
+                }
                 let mut result = paged(&found, shown, &req);
                 result.more = false;
                 return Ok(result);
@@ -716,54 +740,6 @@ impl LibrarySources {
                 ..ws::Item::default()
             })
             .collect();
-        Ok(cut(all, &req))
-    }
-
-    /// A library's collections, studios, networks or streaming services, each with what of it the person may see.
-    async fn library_cards(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
-        let Some((library, _)) = self.library_of(ask, &req.source).await else {
-            return Ok(ws::SourceResult::default());
-        };
-        let shelves = self.library.shelves(&ask.viewer, Some(library), false).await.map_err(failed)?;
-        let card = |id: String, title: String, count: i64, route: String| ws::Item {
-            id,
-            kind: "genre".into(),
-            title,
-            count,
-            route,
-            ..ws::Item::default()
-        };
-        let narrowed = |by: &str, list: Vec<wms_library::Facet>| -> Vec<ws::Item> {
-            list.into_iter()
-                .enumerate()
-                .map(|(n, f)| {
-                    let route = format!("/library/{library}?{by}={}", encode(&f.value));
-                    card(format!("{by}-{n}"), f.label, f.count, route)
-                })
-                .collect()
-        };
-        let all = match req.source.text("part") {
-            "studios" => narrowed("studio", shelves.studios),
-            "networks" => narrowed("network", shelves.networks),
-            "services" => narrowed("service", shelves.services),
-            "collections" => shelves
-                .collections
-                .into_iter()
-                .enumerate()
-                .map(|(n, c)| {
-                    let route = match c.collection {
-                        Some(id) => format!("/collections/{id}"),
-                        None => format!("/library/{library}?series={}", encode(&c.name)),
-                    };
-                    let picture = c.picture.map(|p| ("backdrop".to_owned(), format!("/api/v2/pictures/{p}")));
-                    ws::Item {
-                        images: picture.into_iter().collect(),
-                        ..card(format!("set-{n}"), c.name, c.count, route)
-                    }
-                })
-                .collect(),
-            _ => Vec::new(),
-        };
         Ok(cut(all, &req))
     }
 
@@ -1037,7 +1013,10 @@ impl LibrarySources {
             limit: want(&req),
             ..Browse::default()
         };
-        self.browsed(ask, query, &req).await
+        let found = self.library.browse(&ask.viewer, query).await.map_err(failed)?;
+        let mut shown = self.shown(ask).items(found.items.clone()).await.map_err(failed)?;
+        self.song_actions(ask, &mut shown).await?;
+        Ok(paged(&found, shown, &req))
     }
 
     async fn tracks(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
@@ -1488,6 +1467,10 @@ impl LibrarySources {
             query.kinds = kinds_for(*kind);
         } else if let Some(found) = group_query(&group, &kinds) {
             (query.kinds, query.libraries) = found;
+            // Its libraries are named, and everything in them is meant.
+            if !query.libraries.is_empty() {
+                return self.browsed(ask, query, &req).await;
+            }
         } else {
             return Ok(ws::SourceResult::default());
         }

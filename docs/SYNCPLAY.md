@@ -87,7 +87,7 @@ Administrators choose under **Settings → Sharing & photos → Watch parties**:
 |---|---|
 | **No such watch party** | Check the code. A party that everyone left more than five minutes ago, or that was running when the server restarted, is gone: start another |
 | **Too many tries** | Wrong codes are counted, so that codes can't be guessed. Wait a minute |
-| **This watch party is playing something this account can't watch** | Your account's limits don't allow it. An administrator can change them in **Settings → Profiles** |
+| **This watch party is playing something this account can't watch** | Your account's limits don't allow it. An administrator can change them in **Settings → People and parental limits** |
 | **Can't watch this one**, over a paused picture | The party has moved on to something your account's limits don't allow. You keep your place and join in again when it moves on; meanwhile you can watch something else |
 | No invitation appears | It can take half a minute, and the tab has to be showing. The party is also listed under **Watch party** in the menu under your name |
 | **Only the host controls this watch party** | Ask the host to press it, or to turn on **Everyone can play, pause and seek** |

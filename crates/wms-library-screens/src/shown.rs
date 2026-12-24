@@ -113,7 +113,26 @@ impl Shown<'_> {
             return Ok(Vec::new());
         }
         let known = self.know(&list).await?;
-        Ok(list.iter().map(|i| self.one(i, &known)).collect())
+        let secret = match list.iter().any(|i| i.kind == ItemKind::Episode) {
+            true => self.core.my_preferences(self.viewer()).await.map(|p| p.spoilers).unwrap_or_default(),
+            false => wms_core::Spoilers::Shown,
+        };
+        let one = |mut i: Item| {
+            let begun = known.progress.get(&i.id).is_some_and(|p| p.watched || p.position_ms > 0);
+            if begun || secret == wms_core::Spoilers::Shown || i.kind != ItemKind::Episode {
+                return self.one(&i, &known);
+            }
+            i.keep_secret(secret);
+            let mut shown = self.one(&i, &known);
+            // The show's own picture stands in for the episode's.
+            if let Some(home) = known.homes.get(&i.id) {
+                let url = |role: &str| format!("/api/v2/pictures/{}-{role}", home.show);
+                shown.images.insert("backdrop".into(), url("backdrop"));
+                shown.images.insert("poster".into(), url("poster"));
+            }
+            shown
+        };
+        Ok(list.into_iter().map(one).collect())
     }
 
     /// One title, with what is known of it.

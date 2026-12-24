@@ -123,7 +123,7 @@ These are here, and not only in Settings, on purpose. Each one changes what some
 | `only-official-modules` | `--only-official-modules` | `WITTY_ONLY_OFFICIAL_MODULES` | Only this project's own modules may be added or run, whatever an administrator chooses. For whoever runs the computer when that is someone else. `WITTY_NO_MODULE_FORKS` below keeps other publishers' modules off too |
 | `local-module-store` | `--local-module-store` | none | A folder with a signed module catalogue and its packages, offered as a module store: see [Modules from a folder](#modules-from-a-folder) |
 | `local-module-store-key` | `--local-module-store-key` | none | The key that folder's catalogue is signed with (`ed25519:…`). Without it, this project's own key |
-| `gaming-custom-cores` | `--gaming-custom-cores` | `WITTY_GAMING_CUSTOM_CORES` | Lets custom game cores be turned on. **Not used yet** |
+| `gaming-custom-cores` | `--gaming-custom-cores` | `WITTY_GAMING_CUSTOM_CORES` | Lets cores somebody adds be turned on in WittyPlay's settings |
 | `stem-separator` | `--stem-separator` | `WITTY_STEM_SEPARATOR` | A program that splits a song into its parts for karaoke, with `{input}` and `{output}`. |
 
 ### Modules from a folder

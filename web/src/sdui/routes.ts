@@ -52,7 +52,7 @@ export type Resolved =
 // The query parameters each kind of page takes, beside what its route gives it.
 const PASSED = ['at', 'of', 'tab', 'sort', 'desc', 'genre', 'decade', 'year', 'content', 'resolution', 'watched', 'studio', 'network', 'tag', 'season',
   // The rest of the app's own Filters panel and saved views (pages/library/Filters.tsx).
-  'series', 'kind', 'disc', 'minRating', 'audio', 'subtitle', 'format', 'edition', 'search', 'seed', 'service', 'reading']
+  'series', 'kind', 'disc', 'minRating', 'within', 'audio', 'subtitle', 'format', 'edition', 'search', 'seed', 'service', 'reading']
 
 function matchRule(rule: RouteRule, path: string): Record<string, string> | null {
   const want = rule.route.split('/'), got = path.split('/')

@@ -1080,7 +1080,10 @@ impl Diag {
                     total: None,
                     error: None,
                 };
-                match crate::machine::info::disk_usage(path) {
+                // One of the server's own folders that isn't made yet, such as the one for crash reports, goes where its
+                // data is. Any other that is missing is said to be.
+                let own = path.starts_with(&setup.data_dir) && !path.exists();
+                match crate::machine::info::disk_usage(if own { &setup.data_dir } else { path }) {
                     Ok(d) => (f.free, f.total) = (Some(d.free), Some(d.total)),
                     Err(e) => f.error = Some(e.to_string()),
                 }

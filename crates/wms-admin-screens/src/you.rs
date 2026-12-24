@@ -44,7 +44,7 @@ const KINDS: [(&str, &str, &str); 6] = [
     ("scans", "Failed scans", "When a library scan stops on an error."),
     ("modules", "Module updates", "When modules you have get new versions."),
     ("server", "Server updates", "When a new version of WittyMediaServer is out."),
-    ("messages", "Messages from modules", "When a module has something to tell you."),
+    ("messages", "Messages", "What modules and the people here have to tell you."),
 ];
 
 /// One of the "you" pages, for whoever asks.
@@ -116,8 +116,13 @@ async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
         go("playing", "Watching and playing", "What the player skips, and what is shown", PLAYING, "play"),
         go("looks", "Looks and themes", "Colours, themes and how pages are laid out", crate::looks::MINE, "settings"),
         go("notifications", "Notifications", "What you're told about", NOTIFICATIONS, "info"),
+        go("coming", "Coming up", "New episodes of the shows you watch, and when they come", "coming/up", "calendar"),
         go("legal", "Legal", "Terms of use, and what leaves this server", LEGAL, "list"),
     ];
+    if ask.viewer.account.role != wms_core::Role::Guest {
+        let last = places.len() - 1;
+        places.insert(last, go("wishes", "Wishes", "Ask for something that isn't here", "wishes/mine", "star"));
+    }
     // Administrators have the page of tasks. Nobody else is told of it unless the settings let them see it.
     if !ask.viewer.is_admin() && backend.read(&ask.viewer, Read::Tasks).await.is_ok() {
         places.push(go("activity", "Activity", "What the server is doing, and what it did", ACTIVITY, "history"));
@@ -812,8 +817,23 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
                 item("gameTitles", "Names of games", "Where a game has no such name, the listed one is shown"),
                 select("gameTitles", &word(&p.game_titles), &names),
             )];
+            let secret = [
+                ("shown", "Shown"),
+                ("hidden", "Without picture and summary"),
+                ("namesToo", "Without its name too"),
+            ];
+            rows.push(with_control(
+                item("spoilers", "Episodes you haven't seen", "So nothing gives the story away."),
+                select("spoilers", &word(&p.spoilers), &secret),
+            ));
             rows.extend(
                 [
+                    (
+                        "together",
+                        "Watching with others",
+                        "Others here may count you in when they look for something to watch, and mark what you watched together",
+                        p.together,
+                    ),
                     ("canvases", "Moving pictures behind music", "", p.canvases),
                     ("posterTilt", "Posters tilt under the pointer", "", p.poster_tilt),
                     ("keyLegend", "Show which keys do what", "", p.key_legend),

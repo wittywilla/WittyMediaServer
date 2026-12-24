@@ -214,7 +214,6 @@ export function VoiceWays({ ways }: { ways: VoiceWay[] }) {
         <li key={w.id} className={w.available ? undefined : 'voice-way-off'}>
           <strong>{tx(w.name)}</strong>
           {!w.available && w.reason && <small>{tx(w.reason)}</small>}
-          {w.id === 'ai' && <small>{t('Coming later')}</small>}
         </li>
       ))}
     </ul>

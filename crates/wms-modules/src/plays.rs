@@ -339,4 +339,9 @@ impl Modules {
     pub fn now_playing(&self) -> Vec<NowPlaying> {
         self.0.plays().values().map(|p| p.now.clone()).filter(|p| !p.title.is_empty()).collect()
     }
+
+    /// How many games are being played.
+    pub fn games_going(&self) -> usize {
+        self.now_playing().iter().filter(|p| p.kind == PlayStartKind::Game).count()
+    }
 }

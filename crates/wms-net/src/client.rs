@@ -230,7 +230,20 @@ impl Client {
     }
 
     /// Sends a request and returns the answer, whatever its status, once its headers are in.
+    ///
+    /// One that takes long is written to the log, and while it lasts it is among what the server waits for. Only the host
+    /// is named: an address can hold a key.
     pub async fn send(&self, request: Request) -> Result<Response, Error> {
+        let mut call = wms_log::calls::begin("http", request.uri.host().unwrap_or("?"));
+        let answer = self.send_on(request).await;
+        if answer.is_err() {
+            call.fail();
+        }
+        call.done();
+        answer
+    }
+
+    async fn send_on(&self, request: Request) -> Result<Response, Error> {
         let Request { mut method, mut uri, mut headers, mut body, redirects } = request;
         let mut followed = 0u32;
         loop {

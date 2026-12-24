@@ -221,7 +221,7 @@ async fn a_titles_details_are_edited_by_an_administrator_alone() {
     let (_, body) = page(&server, &token, &screen).await;
     assert!(body.contains("Paper Lanterns"), "{body}");
 
-    let owner = server.owner().await;
+    let owner = server.sign_in("owner").await;
     owner
         .create_account(&NewAccount {
             name: "adult".into(),

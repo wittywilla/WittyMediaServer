@@ -144,4 +144,12 @@ html.tv-mode .app-connect { max-width: calc(var(--tvu) * 1500); }
 .app-picker-at { overflow-wrap: anywhere; }
 .app-picker { list-style: none; margin: var(--sp-3) 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
 .app-picker .sm-row { width: 100%; }
+.app-picker-path { margin-inline-start: auto; padding-inline-start: var(--sp-3); font-size: var(--text-sm); overflow-wrap: anywhere; }
+/* The folders chosen for a library, each with its way out. */
+.app-folders { display: grid; gap: var(--sp-2); justify-items: start; }
+.app-folders > ul { display: grid; gap: var(--sp-1); width: 100%; margin: 0; padding: 0; list-style: none; }
+.app-folders > ul > li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 44px; padding-inline: var(--sp-3) var(--sp-1); border: 1px solid var(--border); border-radius: var(--radius); overflow-wrap: anywhere; }
+.app-folders > details { width: 100%; }
+.app-folders > details > summary { display: flex; align-items: center; min-height: 44px; width: fit-content; color: var(--fg-2); cursor: pointer; }
+.app-folders > .error { margin: 0; }
 .app-times { display: flex; flex-wrap: wrap; gap: var(--sp-2); }

@@ -14,6 +14,18 @@
   html:not(.tv-mode) .hero:not(.bare) .info { width: min(56rem, calc(100% - 2 * var(--hero-inset))); }
   html:not(.tv-mode) .hero:not(.bare) p { font-size: var(--text-lg); max-width: 72ch; }
 
+  /* Home's billboard: less high, so the first row clears a small player, and its picture in a box nearer the shape it
+     was made for, from beside the words to the column's far side, melting into the page. A whole-width band cut it to a slit. */
+  html:root:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero { max-block-size: 48vh; }
+  html:root:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero:not(.bare, .peek, .banner) .bg {
+    inset-inline: calc(var(--hero-inset) + 16rem) max(0px, calc(var(--hero-inset) - 10rem));
+    background-position: center 25%;
+    -webkit-mask-image: var(--hero-fade), linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); /* design-ok: a mask takes only alpha */
+    mask-image: var(--hero-fade), linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); /* design-ok: a mask takes only alpha */
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+
   /* A row of pictures starts on the column's edge and runs out to the screen's, so none is cut in the middle of nothing. */
   html:not(.tv-mode) .app:not([data-experience="dashboard"]) .sdui:not(.kind-custom) > .sdui-shelf:not(.sdui-carousel) > .row-wrap > .row {
     margin-inline: var(--hero-bleed);

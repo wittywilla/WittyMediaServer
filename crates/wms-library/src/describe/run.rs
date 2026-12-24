@@ -444,6 +444,7 @@ fn apply_described(
     country: &str,
 ) -> Result<(bool, bool, usize), Error> {
     let mut t = store::load(tx, id)?;
+    t.set_module_rating_aside();
     let before_provider = t.state.provider.clone();
     let applied = apply_found(&mut t, found, loc2);
     let had_match = t.state.provider.is_some();
@@ -465,6 +466,7 @@ fn apply_described(
     if let Some((src, list)) = eps {
         for eid in ep_ids {
             let mut e = store::load(tx, *eid)?;
+            e.set_module_rating_aside();
             let before = e.state.clone();
             if let Some(rep) = fill_episode(&mut e, src, list) {
                 if let Some(c) = rep.credits {

@@ -408,6 +408,10 @@ async fn checks(backend: &dyn Backend, ask: &Ask) -> Result<Vec<Check>, Fault> {
     }
     if let Ok(b) = get::<ModuleBox>(backend, v, Read::ModuleBox).await {
         out.push(module_box(&b));
+        if b.test_key == Some(true) {
+            let words = "This build trusts modules signed with a test key. Use it only to try modules out";
+            out.push(Check::new("module-test-key", "Who may sign modules", State::Bad, words.to_owned()));
+        }
     }
     Ok(out)
 }
@@ -559,7 +563,7 @@ mod tests {
             waived: *waived,
         };
         let starts = parts.iter().all(|(_, there, waived)| *there || *waived);
-        ModuleBox { state: String::new(), parts: parts.iter().map(part).collect(), any: true, starts }
+        ModuleBox { state: String::new(), parts: parts.iter().map(part).collect(), any: true, starts, test_key: None }
     }
 
     #[test]

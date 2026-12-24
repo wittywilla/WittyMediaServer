@@ -86,7 +86,7 @@ pub use menus::{Entries, Entry, EntryRuns};
 pub use reader::{BookAnswer, BookReader};
 pub use relations::{Related, Shot};
 pub use said::{Talks, Topic};
-pub use stores::{NewStore, OFFICIAL, Preview, Store, fingerprint};
+pub use stores::{NewStore, OFFICIAL, Preview, Store, fingerprint, trusts_test_key};
 pub use views::{Address, BOOKS, BookPart, Changed, Pass, Sheet, Use, Views};
 
 use axum::{
@@ -860,6 +860,11 @@ impl Modules {
             uploads: RwLock::default(),
             rooms: rooms::Keeper::new(&rooms, channels, me.clone()),
         }));
+        if stores::trusts_test_key() {
+            tracing::warn!(
+                "THIS BUILD TRUSTS A TEST KEY: modules signed with it count as this project's own. Never use it for more than trying modules out"
+            );
+        }
         m.keep_official_store().await?;
         m.keep_local_store(local_store, !still).await?;
         m.0.db.read(data::hide_kept).await?;

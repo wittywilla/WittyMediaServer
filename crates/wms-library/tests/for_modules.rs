@@ -443,6 +443,36 @@ async fn a_modules_rating_outlives_the_details_being_written_again() {
     assert!(w.told_to(&kids).await.is_empty());
 }
 
+/// A module makes the rating of a service or a file stricter and never looser, however it gives its own, and may take
+/// back only what it said itself.
+#[tokio::test]
+async fn a_module_never_loosens_what_something_else_said() {
+    let w = world().await;
+    let film = |rating| Entry { kind: "movie".into(), ..entry("1", "One", rating) };
+    let id = w.library.put_entries(1, "shelf", vec![film(None)]).await.unwrap()[0];
+    let age = async || {
+        let one = Asked { ids: Some(vec![id]), limit: 1, ..Asked::default() };
+        w.library.told(one).await.unwrap().remove(0).min_age
+    };
+    w.run(&format!(
+        "UPDATE items SET content_rating = 'R', min_age = 17, sources = '{{\"contentRating\":\"tmdb\"}}' WHERE id = {id}"
+    ))
+    .await;
+    for (value, held) in [("3", 17), ("18", 18), ("6", 17)] {
+        w.library.edit_for_module(id, rate("age", value)).await.unwrap();
+        assert_eq!(age().await, Some(held), "given to the item: {value}");
+        w.library.set_kind(id, "show".into()).await.unwrap();
+        w.library.set_kind(id, "movie".into()).await.unwrap();
+        assert_eq!(age().await, Some(held), "with its details written again: {value}");
+    }
+    for (value, held) in [("3", 17), ("18", 18), ("6", 17)] {
+        w.library.put_entries(1, "shelf", vec![film(Some(("age", value)))]).await.unwrap();
+        assert_eq!(age().await, Some(held), "given with the entries: {value}");
+    }
+    w.library.put_entries(1, "shelf", vec![film(None)]).await.unwrap();
+    assert_eq!(age().await, Some(17), "with none of the module's the other stays");
+}
+
 /// The rating that is kept for the next item of a file.
 async fn rating_of_file(w: &World, file: &std::path::Path) -> Option<(String, String)> {
     let path = file.to_string_lossy().into_owned();

@@ -45,6 +45,7 @@ components:
         parts: { type: array, items: { $ref: '#/components/schemas/ModuleBoxPart' } }
         any: { type: boolean, description: 'Whether this system has a box at all.' }
         starts: { type: boolean, description: 'Whether modules start: no part is missing that wasn''t let go.' }
+        testKey: { type: boolean, description: 'True: this build trusts modules signed with a test key. It is never there in a build that was published.' }
     ModuleBoxPart:
       type: object
       required: [name, there, without, waived]

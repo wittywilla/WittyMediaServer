@@ -18232,6 +18232,10 @@ pub struct ModuleBox {
     pub any: bool,
     /// Whether modules start: no part is missing that wasn't let go.
     pub starts: bool,
+    /// True: this build trusts modules signed with a test key. It is never there in a build that was published.
+    #[serde(rename = "testKey")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_key: Option<bool>,
 }
 
 impl Validate for ModuleBox {
@@ -18787,6 +18791,10 @@ pub struct ModuleList {
     pub unprotected: Vec<String>,
     /// Which of those an administrator lets modules run without, in the same words. While something is unprotected and not here, no module with programs starts.
     pub waived: Vec<String>,
+    /// True: this is a build for trying modules out, which trusts a test key beside the project's own. It is never there in a build that was published.
+    #[serde(rename = "testKey")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_key: Option<bool>,
 }
 
 impl Validate for ModuleList {

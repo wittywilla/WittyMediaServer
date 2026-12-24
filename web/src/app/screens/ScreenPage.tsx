@@ -19,7 +19,6 @@ import { withAddLibrary, EmptyHome, Greeting, saysTitle, ShufflePlace, Welcome }
 import { AppLibraries } from './libraries'
 import { LibraryViews } from './LibraryViews'
 import { MusicSide } from './MusicSide'
-import { ShuffleMusic } from './ShuffleMusic'
 import { MoreFilters, SHELVED } from './MoreFilters'
 import { emptyHome, emptyLibrary, noResults } from './outcome'
 import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
@@ -33,6 +32,7 @@ import { UpdateScreen } from '../../sdui/render/UpdateScreen'
 import { plan, withQuery } from '../../sdui/routes'
 import { ControlErrors, ControlSets } from '../../sdui/render/forms'
 import { addToQueue, startQueue, getAppChoices, getCollection, getItem, getMyLimits, getSongRadio, runCommand } from '../api/client.generated'
+import { playQueued } from '../music/request'
 import { mediaKind } from '../remote/rules'
 import { useRemote } from '../remote/RemoteProvider'
 import { Failed } from '../api/http'
@@ -309,7 +309,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
           }
           break
         // queue.play's answer: the music player plays what is queued (playing the named title would queue it alone).
-        case 'go': if (playsQueue(a, step.action)) nav('/play/now'); else actRef.current(step.action); break
+        case 'go': if (playsQueue(a, step.action)) playQueued(nav); else actRef.current(step.action); break
         case 'close': if (placeRef.current) placeRef.current.close(); else back(); break
         case 'message': toast(step.text, { tone: TONE[step.tone] }); break
       }
@@ -390,14 +390,14 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
       const kind = typeof a?.params?.kind === 'string' ? a.params.kind : about && about.itemId === step.item ? about.kind : undefined
       // A mix: the song and others like it, as one queue. When that can't be made, the song itself still plays.
       if (step.radio) {
-        void getSongRadio(http, step.item).then((mix) => startQueue(http, { items: mix.items.map((song) => song.id) })).then(() => nav('/play/now'), () => play(step.item, step.resume, kind))
+        void getSongRadio(http, step.item).then((mix) => startQueue(http, { items: mix.items.map((song) => song.id) })).then(() => playQueued(nav), () => play(step.item, step.resume, kind))
         return
       }
       // Shuffle of an album, artist or playlist: the server makes the shuffled queue, and the music player plays it.
       if (step.shuffle) {
         // On an album's or artist's own page the button names its first song: the whole page's title is what is shuffled.
         const whole = about?.itemId && WHOLE.includes(about.kind ?? '') ? about.itemId : step.item
-        void startQueue(http, { items: [whole], shuffle: true }).then(() => nav('/play/now'), () => play(step.item, step.resume, kind)); return }
+        void startQueue(http, { items: [whole], shuffle: true }).then(() => playQueued(nav), () => play(step.item, step.resume, kind)); return }
       play(step.item, step.resume, kind)
       return
     }
@@ -472,7 +472,6 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   const inRow = !!customise && !home && !tv && !narrow && doc.page.kind !== 'detail'
   const tools = about?.page === 'library' ? (
     <div className="screen-title-tools">
-      {about.kind === 'music' && <ShuffleMusic library={about.id} />}
       <LibraryViews key={about.id} library={about.id} search={loc.search} go={nav} />
       {shelved && <MoreFilters key={'more' + about.id} library={about.id} search={loc.search} go={nav} />}
       {inRow && customise}

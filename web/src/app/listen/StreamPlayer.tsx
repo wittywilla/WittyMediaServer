@@ -4,7 +4,7 @@
 // for a podcast episode that streams (its place kept on this device, speed, skips). One audio element, a bar or a view.
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { t } from '../../i18n'
-import { IconClose, IconDevices, IconDown, IconExpand, IconMute, IconNext, IconPause, IconPlay, IconPrev, IconVolume } from '../../icons'
+import { IconBack15, IconClose, IconDevices, IconDown, IconExpand, IconForward30, IconMic, IconMute, IconNext, IconPause, IconPlay, IconPrev, IconRadio, IconVolume } from '../../icons'
 import { Button, IconButton } from '../../ui/Button'
 import { getAppChoices, getModulePlayNow } from '../api/client.generated'
 import type { Http } from '../api/http'
@@ -15,6 +15,7 @@ import { keepMuted, keepSpeed, keepVolume, mutedKept, speedKept, volumeKept } fr
 import { pressed, SPEEDS } from '../music/useEngine'
 import { NOW_MS, RETRY_MS, STALL_MS, type Listened } from './model'
 import { underApi, type ModuleStream } from './modulePlay'
+import { serverStream } from '../../sdui/routes'
 import '../music/music.css'
 
 const placeKey = (at: string) => 'wms.listen.place.' + at
@@ -27,7 +28,7 @@ const keepPlace = (at: string, seconds: number, duration: number) => {
   } catch { /* a private window */ }
 }
 
-type Now = { title?: string; subtitle?: string; artist?: string; track?: string }
+type Now = { title?: string; subtitle?: string; picture?: string; artist?: string; track?: string }
 
 /** A module's play (ModulePlayer): where its address is now, who hears how far it is, and its queue. */
 export type ModuleSession = {
@@ -167,6 +168,12 @@ export default function StreamPlayer({ http, url, what, title, view, module }: {
   const name = (module && now?.title) || title || (live ? t('Radio') : t('Episode'))
   const line = module ? now?.subtitle ?? module.stream.subtitle ?? '' : !live ? '' : now?.track ? `${now.artist} · ${now.track}` : now?.title ?? ''
   const item = module?.stream.item
+  // The picture it came with, or the one of what is on now: this server's own addresses only.
+  const [lost, setLost] = useState('')
+  const found = serverStream(now?.picture ?? module?.stream.picture ?? '') ?? ''
+  const picture = found === lost ? '' : found
+  const art = picture ? <img className="mu-art" src={picture} alt="" onError={() => setLost(picture)} />
+    : <span className="mu-art mu-noart mu-sign" aria-hidden="true">{live ? <IconRadio /> : <IconMic />}</span>
   const seek = (to: number) => { const el = audio.current; if (el && el.readyState > 0) el.currentTime = Math.max(0, Math.min(el.duration || to, to)) }
 
   const actions = useRef({ toggle, stop, seek })
@@ -228,6 +235,8 @@ export default function StreamPlayer({ http, url, what, title, view, module }: {
   const next = module?.next && <IconButton label={t('Next')} hideTip onClick={module.next}><IconNext /></IconButton>
   const status = gone ? <p className="error" role="alert">{live ? t('The station isn’t answering.') : t('This couldn’t be played. Open it again from its page.')}</p>
     : waiting ? <p className="mu-sub" role="status">{tries.current ? t('Trying again…') : t('Connecting…')}</p> : null
+  const back = !live && <IconButton label={t('Back {n} seconds', { n: 15 })} className="mu-bar-x" onClick={() => seek(time.now - 15)}><IconBack15 /></IconButton>
+  const ahead = !live && <IconButton label={t('Forward {n} seconds', { n: 30 })} className="mu-bar-x" onClick={() => seek(time.now + 30)}><IconForward30 /></IconButton>
   const sound = (
     <div className="mu-volume">
       <IconButton label={muted ? t('Unmute') : t('Mute')} hideTip aria-pressed={muted} onClick={() => { keepMuted(!muted); setMuted(!muted) }}>{muted ? <IconMute /> : <IconVolume />}</IconButton>
@@ -239,15 +248,16 @@ export default function StreamPlayer({ http, url, what, title, view, module }: {
   const element = <audio ref={audio} preload="none" crossOrigin="use-credentials" {...events} />
 
   return (
-    <div className={view.docked ? 'mu mu-bar' : 'mu mu-full'} role={view.docked ? undefined : 'dialog'} aria-modal={view.docked ? undefined : true} aria-label={view.docked ? undefined : t('Now playing')}
+    <div className={view.docked ? 'mu mu-bar' : 'mu mu-full mu-listen' + (picture ? ' mu-washed' : '')} role={view.docked ? undefined : 'dialog'} aria-modal={view.docked ? undefined : true} aria-label={view.docked ? undefined : t('Now playing')}
       onKeyDown={(e) => { if (!view.docked && e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); view.dock() } }}>
       {element}
       {view.docked ? (
         <div className="mu-bar-in">
           <button type="button" className="mu-bar-what" onClick={view.expand} aria-label={t('Open Now playing: {title}', { title: name })}>
+            {art}
             <span className="mu-words"><bdi className="mu-title">{name}</bdi>{line && <bdi className="mu-sub">{line}</bdi>}</span>
           </button>
-          <div className="mu-bar-mid"><div className="mu-transport">{previous}{play}{next}</div>{status}</div>
+          <div className="mu-bar-mid"><div className="mu-transport">{previous}{back}{play}{ahead}{next}</div>{status}</div>
           <div className="mu-bar-end">
             {sound}
             <IconButton label={t('Open Now playing')} hideTip onClick={view.expand}><IconExpand /></IconButton>
@@ -256,44 +266,44 @@ export default function StreamPlayer({ http, url, what, title, view, module }: {
         </div>
       ) : (
         <>
+          {picture && <div className="mu-wash" aria-hidden="true"><img src={picture} alt="" /></div>}
           <header className="mu-top">
-            <IconButton label={t('Back')} hideTip autoFocus onClick={view.dock}><IconDown /></IconButton>
-            <p>{live ? t('Live radio') : t('Now playing')}</p>
+            <IconButton label={t('Back')} className="mu-out" hideTip autoFocus onClick={view.dock}><IconDown /></IconButton>
+            {sound}
             <IconButton label={t('Stop and close the player')} hideTip onClick={view.close}><IconClose /></IconButton>
           </header>
           <div className="mu-main">
-            <span className="mu-art mu-noart" aria-hidden="true">♪</span>
-            <h1><bdi>{name}</bdi></h1>
-            {line && <p className="mu-sub" aria-live="polite"><bdi>{line}</bdi></p>}
-            {status}
-            {!live && <div className="mu-seek">
-              <span className="mu-num">{clock(time.now)}</span>
-              <input type="range" min={0} max={Math.max(1, Math.round(time.duration))} step={5} value={Math.round(time.now)} disabled={!time.duration}
-                aria-label={t('Seek')} aria-valuetext={t('{now} of {total}', { now: clock(time.now), total: clock(time.duration) })} onChange={(e) => seek(Number(e.target.value))} />
-              <span className="mu-num">{clock(time.duration)}</span>
-            </div>}
-            <div className="mu-transport">
-              {previous}
-              {!live && <Button variant="ghost" onClick={() => seek(time.now - 15)}>{t('Back {n} seconds', { n: 15 })}</Button>}
-              {play}
-              {!live && <Button variant="ghost" onClick={() => seek(time.now + 30)}>{t('Forward {n} seconds', { n: 30 })}</Button>}
-              {next}
+            <div className="mu-cover"><div className="mu-cover-in">{art}</div></div>
+            <div className="mu-under">
+              {live && <p className="mu-live">{t('Live radio')}</p>}
+              <h1><bdi>{name}</bdi></h1>
+              {line && <p className="mu-sub" aria-live="polite"><bdi>{line}</bdi></p>}
+              {status}
+              <div className="mu-controls">
+                {!live && <div className="mu-seek">
+                  <input type="range" min={0} max={Math.max(1, Math.round(time.duration))} step={5} value={Math.round(time.now)} disabled={!time.duration}
+                    style={{ '--done': (time.duration ? (time.now / time.duration) * 100 : 0) + '%' } as CSSProperties}
+                    aria-label={t('Seek')} aria-valuetext={t('{now} of {total}', { now: clock(time.now), total: clock(time.duration) })} onChange={(e) => seek(Number(e.target.value))} />
+                  <span className="mu-num">{clock(time.now)}</span>
+                  <span className="mu-num">{clock(time.duration)}</span>
+                </div>}
+                <div className="mu-transport">{previous}{back}{play}{ahead}{next}</div>
+              </div>
+              <div className="mu-row">
+                {!live && <label className="mu-pick"><span>{t('Speed')}</span>
+                  <select className="input" value={speed} onChange={(e) => { const v = Number(e.target.value); setSpeed(v); keepSpeed('podcast', v) }}>
+                    {SPEEDS.filter((x) => x <= 1 || x <= maxSpeed).map((x) => <option key={x} value={x}>{x === 1 ? t('Normal') : x + '×'}</option>)}
+                  </select></label>}
+                <label className="mu-pick"><span>{t('Sleep timer')}</span>
+                  <select className="input" value={sleep?.minutes ?? 0} onChange={(e) => { const m = Number(e.target.value); setSleep(m ? { minutes: m, until: Date.now() + m * 60_000 } : null) }}>
+                    <option value={0}>{t('Off')}</option>
+                    {[15, 30, 45, 60, 90].map((n) => <option key={n} value={n}>{t('{n} minutes', { n })}</option>)}
+                  </select></label>
+                {!live && <Button size="sm" variant="ghost" onClick={() => seek(0)}>{t('Start again')}</Button>}
+                {item && remote.allowed && <Button size="sm" variant="ghost" onClick={() => remote.open({ item, title: name, kind: 'audio' })}><IconDevices /> {t('Play on…')}</Button>}
+              </div>
+              {sleep && <p className="mu-sub" role="status">{t('Playback stops at {time}', { time: new Date(sleep.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) })}</p>}
             </div>
-            <div className="mu-row">
-              {sound}
-              {!live && <label className="mu-pick"><span>{t('Speed')}</span>
-                <select className="input" value={speed} onChange={(e) => { const v = Number(e.target.value); setSpeed(v); keepSpeed('podcast', v) }}>
-                  {SPEEDS.filter((x) => x <= 1 || x <= maxSpeed).map((x) => <option key={x} value={x}>{x === 1 ? t('Normal') : x + '×'}</option>)}
-                </select></label>}
-              <label className="mu-pick"><span>{t('Sleep timer')}</span>
-                <select className="input" value={sleep?.minutes ?? 0} onChange={(e) => { const m = Number(e.target.value); setSleep(m ? { minutes: m, until: Date.now() + m * 60_000 } : null) }}>
-                  <option value={0}>{t('Off')}</option>
-                  {[15, 30, 45, 60, 90].map((n) => <option key={n} value={n}>{t('{n} minutes', { n })}</option>)}
-                </select></label>
-              {!live && <Button size="sm" variant="ghost" onClick={() => seek(0)}>{t('Start again')}</Button>}
-              {item && remote.allowed && <Button size="sm" variant="ghost" onClick={() => remote.open({ item, title: name, kind: 'audio' })}><IconDevices /> {t('Play on…')}</Button>}
-            </div>
-            {sleep && <p className="mu-sub" role="status">{t('Playback stops at {time}', { time: new Date(sleep.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) })}</p>}
           </div>
         </>
       )}

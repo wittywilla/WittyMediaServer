@@ -22,9 +22,9 @@ import { saveFile } from '../screens/files'
 import { useSession } from '../session'
 import { LoadFailed, NotFound, PageHead, Row, SaveBar, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
-import { arranged, entriesOf, entryKind, entryName, withSection, type Doc, type Entry } from './pageDoc'
+import { arranged, entriesOf, entryKind, entryName, withItem, withSection, type Doc, type Entry } from './pageDoc'
 import { pageName } from './pageNames'
-import { AddSection, Changes, Presets, Preview, SectionDialog } from './PageTools'
+import { AddSection, Changes, MenuEntryDialog, Presets, Preview, SectionDialog } from './PageTools'
 import { useLeaveGuard } from './form'
 
 const BASE_PATH = '/settings/pages'
@@ -104,7 +104,7 @@ function Editor({ id, title, screen, head, reload }: { id: string; title: string
   const [doc, setDoc] = useState(asSaved)
   const kind = head?.kind ?? ''
   const [editing, setEditing] = useState<Entry | null>(null)
-  const [open, setOpen] = useState<'' | 'add' | 'presets' | 'preview' | 'changes'>('')
+  const [open, setOpen] = useState<'' | 'add' | 'entry' | 'presets' | 'preview' | 'changes'>('')
   const [found, setFound] = useState<ScreenIssue[] | null>(null)
   const entries = entriesOf(doc, id)
   const saved = entriesOf(asSaved, id).map((e) => e.id)
@@ -136,7 +136,7 @@ function Editor({ id, title, screen, head, reload }: { id: string; title: string
   }
   const issues = screen.draftDocument ? screen.draftIssues : screen.issues
   const keep = (section: Entry) => {
-    setDoc((was) => withSection(was, section))
+    setDoc((was) => (id === 'menu' ? withItem(was, section) : withSection(was, section)))
     setOrder((was) => (was.includes(section.id) ? was : [...was, section.id]))
     setEditing(null); setFound(null)
   }
@@ -154,10 +154,11 @@ function Editor({ id, title, screen, head, reload }: { id: string; title: string
         {entries.length === 0 ? <p className="muted">{t('Nothing to arrange.')}</p> : (
           <ArrangeList label={title} canMove canHide
             rows={order.map((x) => ({ id: x, title: entryName(by.get(x)!), note: entryKind(by.get(x)!), hidden: out.has(x) }))}
-            extra={id === 'menu' ? undefined : (row) => <Button size="sm" aria-label={t('Edit {name}', { name: row.title })} onClick={() => setEditing(by.get(row.id)!)}>{t('Edit')}</Button>}
+            extra={(row) => <Button size="sm" aria-label={t('Edit {name}', { name: row.title })} onClick={() => setEditing(by.get(row.id)!)}>{t('Edit')}</Button>}
             onMove={(x, to) => setOrder((was) => { const next = was.filter((y) => y !== x); next.splice(to, 0, x); return next })}
             onHidden={(x, hidden) => setOut((was) => { const next = new Set(was); if (hidden) next.add(x); else next.delete(x); return next })} />
         )}
+        {id === 'menu' && <p className="app-actions"><Button onClick={() => setOpen('entry')}>{t('Add an entry…')}</Button></p>}
         {id !== 'menu' && <p className="app-actions">
           <Button onClick={() => setOpen('add')}>{t('Add a section…')}</Button>
           <Button disabled={dirty} onClick={() => setOpen('presets')}>{t('Ready-made…')}</Button>
@@ -171,7 +172,9 @@ function Editor({ id, title, screen, head, reload }: { id: string; title: string
         {found && (found.length === 0 ? <p role="status">{t('Nothing is wrong.')}</p>
           : <ul className="srv-list" role="status">{found.map((x, i) => <li key={i} className={'set-note ' + (x.severity === 'error' ? 'bad' : '')}>{x.message} <bdi className="muted">{x.path}</bdi></li>)}</ul>)}
       </Section>
-      {editing && <SectionDialog section={editing} doc={doc} kind={kind} done={keep} close={() => setEditing(null)} />}
+      {editing && id !== 'menu' && <SectionDialog section={editing} doc={doc} kind={kind} done={keep} close={() => setEditing(null)} />}
+      {editing && id === 'menu' && <MenuEntryDialog entry={editing} doc={doc} done={keep} close={() => setEditing(null)} />}
+      {open === 'entry' && <MenuEntryDialog doc={doc} done={(e) => { setOpen(''); keep(e) }} close={() => setOpen('')} />}
       {open === 'add' && <AddSection doc={doc} kind={kind} add={(s) => { setOpen(''); setEditing(s) }} close={() => setOpen('')} />}
       {open === 'presets' && <Presets page={id} kind={kind} applied={() => { setOpen(''); reload() }} close={() => setOpen('')} />}
       {open === 'preview' && <Preview page={id} close={() => setOpen('')} />}

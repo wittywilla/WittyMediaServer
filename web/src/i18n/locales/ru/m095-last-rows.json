@@ -1,0 +1,44 @@
+{
+  "Add an entry…": "Добавить запись…",
+  "An address of this app, beginning with /.": "Адрес этого приложения, начинается с /.",
+  "As now, different on each device": "Как сейчас, на каждом устройстве по-своему",
+  "As usual": "Как обычно",
+  "At the end": "В конце",
+  "Away from home: {limit}": "Вне дома: {limit}",
+  "Choose": "Выбрать",
+  "Each account’s own limit is set under": "Лимит каждого аккаунта задаётся в разделе",
+  "Edit “{name}”": "Изменить «{name}»",
+  "Look up anime on AniList": "Найти аниме на AniList",
+  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Модули, которые не работают с этой версией сервера, остаются выключенными, пока вы их не обновите или не удалите.",
+  "No key needed.": "Ключ не нужен.",
+  "Playing on this device": "Воспроизводится на этом устройстве",
+  "Shown on": "Показать на",
+  "Television": "Телевизор",
+  "That isn’t something this server plays.": "Этот сервер такое не воспроизводит.",
+  "The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.": "Диск почти заполнен. Пока не освободится место, записываются только предупреждения и ошибки, а старые файлы журнала удаляются.",
+  "This couldn’t be played. Open it again from its page.": "Не удалось воспроизвести. Откройте его ещё раз со страницы.",
+  "Under More": "В разделе «Ещё»",
+  "You’ve left the watch party.": "Вы покинули совместный просмотр.",
+  "colours dark light contrast scheme": "цвета тёмная светлая контраст схема",
+  "layout menu style corners type focus": "макет меню стиль углы тип фокус",
+  "motion television big screen tv mode player spacing moving backgrounds legal notices": "движение телевизор большой экран режим tv плеер интервал движущиеся фоны юридические уведомления",
+  "server name badge picture brand": "сервер имя значок изображение бренд",
+  "{n} lines couldn’t be written and were lost.": {
+    "one": "{n} строка не записана и потеряна.",
+    "few": "{n} строки не записаны и потеряны.",
+    "many": "{n} строк не записано и потеряно.",
+    "other": "{n} строки не записаны и потеряны."
+  },
+  "{n} lines were left out because the disk was nearly full.": {
+    "one": "{n} строка пропущена, потому что диск почти заполнен.",
+    "few": "{n} строки пропущены, потому что диск почти заполнен.",
+    "many": "{n} строк пропущено, потому что диск почти заполнен.",
+    "other": "{n} строки пропущены, потому что диск почти заполнен."
+  },
+  "{n} modules need your choice": {
+    "one": "{n} модуль требует вашего выбора",
+    "few": "{n} модуля требуют вашего выбора",
+    "many": "{n} модулей требуют вашего выбора",
+    "other": "{n} модуля требуют вашего выбора"
+  }
+}

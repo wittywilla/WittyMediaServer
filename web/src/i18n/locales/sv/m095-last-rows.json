@@ -1,0 +1,38 @@
+{
+  "Add an entry…": "Lägg till en post…",
+  "An address of this app, beginning with /.": "En adress till appen, som börjar med /.",
+  "As now, different on each device": "Som nu, olika på varje enhet",
+  "As usual": "Som vanligt",
+  "At the end": "Sist",
+  "Away from home: {limit}": "Utanför hemmet: {limit}",
+  "Choose": "Välj",
+  "Each account’s own limit is set under": "Varje kontos egen gräns ställs in under",
+  "Edit “{name}”": "Redigera ”{name}”",
+  "Look up anime on AniList": "Sök efter anime på AniList",
+  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Moduler som inte körs på den här serverversionen förblir avstängda tills du uppdaterar eller tar bort dem.",
+  "No key needed.": "Ingen nyckel behövs.",
+  "Playing on this device": "Spelas upp på den här enheten",
+  "Shown on": "Visa på",
+  "Television": "TV",
+  "That isn’t something this server plays.": "Det här är inget som den här servern spelar upp.",
+  "The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.": "Disken är nästan full. Tills det finns plats igen skrivs bara varningar och fel, och gamla loggfiler tas bort.",
+  "This couldn’t be played. Open it again from its page.": "Det gick inte att spela upp. Öppna det igen från sin sida.",
+  "Under More": "Under Mer",
+  "You’ve left the watch party.": "Du har lämnat tittarfesten.",
+  "colours dark light contrast scheme": "färger mörk ljus kontrast tema",
+  "layout menu style corners type focus": "layout meny stil hörn typ fokus",
+  "motion television big screen tv mode player spacing moving backgrounds legal notices": "rörelse tv stor skärm tv-läge spelare avstånd rörliga bakgrunder juridiska meddelanden",
+  "server name badge picture brand": "server namn märke bild varumärke",
+  "{n} lines couldn’t be written and were lost.": {
+    "one": "{n} rad kunde inte skrivas och försvann.",
+    "other": "{n} rader kunde inte skrivas och försvann."
+  },
+  "{n} lines were left out because the disk was nearly full.": {
+    "one": "{n} rad utelämnades eftersom disken var nästan full.",
+    "other": "{n} rader utelämnades eftersom disken var nästan full."
+  },
+  "{n} modules need your choice": {
+    "one": "{n} modul behöver ditt val",
+    "other": "{n} moduler behöver ditt val"
+  }
+}

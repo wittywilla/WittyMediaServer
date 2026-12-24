@@ -4,29 +4,46 @@
 // for a podcast episode that streams (its place kept on this device, speed, skips). One audio element, a bar or a view.
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { t } from '../../i18n'
-import { IconClose, IconDown, IconExpand, IconMute, IconPause, IconPlay, IconVolume } from '../../icons'
+import { IconClose, IconDevices, IconDown, IconExpand, IconMute, IconNext, IconPause, IconPlay, IconPrev, IconVolume } from '../../icons'
 import { Button, IconButton } from '../../ui/Button'
-import { getAppChoices } from '../api/client.generated'
+import { getAppChoices, getModulePlayNow } from '../api/client.generated'
 import type { Http } from '../api/http'
 import { clock, progressOf, SAVE_EVERY_MS } from '../player/media'
 import type { PlayerView } from '../player/PlayerHost'
+import { useRemote } from '../remote/RemoteProvider'
 import { keepMuted, keepSpeed, keepVolume, mutedKept, speedKept, volumeKept } from '../music/prefs'
 import { pressed, SPEEDS } from '../music/useEngine'
 import { NOW_MS, RETRY_MS, STALL_MS, type Listened } from './model'
+import { underApi, type ModuleStream } from './modulePlay'
 import '../music/music.css'
 
 const placeKey = (at: string) => 'wms.listen.place.' + at
 const placeKept = (at: string) => { try { return Number(localStorage.getItem(placeKey(at))) || 0 } catch { return 0 } }
 const keepPlace = (at: string, seconds: number, duration: number) => {
+  if (!at) return
   try {
     if (progressOf(seconds, duration).watched || seconds < 5) localStorage.removeItem(placeKey(at))
     else localStorage.setItem(placeKey(at), String(Math.round(seconds)))
   } catch { /* a private window */ }
 }
 
-type Now = { title?: string; artist?: string; track?: string }
+type Now = { title?: string; subtitle?: string; artist?: string; track?: string }
 
-export default function StreamPlayer({ http, url, what, title, view }: { http: Http; url: string; what: Listened; title: string | undefined; view: PlayerView }) {
+/** A module's play (ModulePlayer): where its address is now, who hears how far it is, and its queue. */
+export type ModuleSession = {
+  /** Whether someone pressed something to get here; not after the page was loaded again. */
+  pressed: boolean
+  stream: ModuleStream
+  address: () => string
+  report: (position: number, paused: boolean, watched?: boolean) => void
+  previous?: () => void
+  next?: () => void
+}
+
+export default function StreamPlayer({ http, url, what, title, view, module }: { http: Http; url: string; what: Listened; title: string | undefined; view: PlayerView; module?: ModuleSession }) {
+  const remote = useRemote()
+  const session = useRef(module)
+  session.current = module
   const live = what.kind === 'station'
   const audio = useRef<HTMLAudioElement | null>(null)
   const [paused, setPaused] = useState(true)
@@ -74,12 +91,12 @@ export default function StreamPlayer({ http, url, what, title, view }: { http: H
       const { default: Hls } = await import('hls.js')
       if (!wanted.current || audio.current !== el) return
       const h = new Hls()
-      h.loadSource(url); h.attachMedia(el)
+      h.loadSource(session.current?.address() ?? url); h.attachMedia(el)
       h.on(Hls.Events.ERROR, (_e, data) => { if (data.fatal) failedOnce() })
       hls.current = h
     } else {
-      el.src = url
-      if (!live) { const from = placeKept(what.place); el.addEventListener('loadedmetadata', () => { if (from) el.currentTime = from }, { once: true }) }
+      el.src = session.current?.address() ?? url
+      if (!live) { const from = session.current ? session.current.stream.at : placeKept(what.place); el.addEventListener('loadedmetadata', () => { if (from) el.currentTime = from }, { once: true }) }
     }
     el.playbackRate = el.defaultPlaybackRate = live ? 1 : Math.min(speed, maxSpeed)
     void el.play().catch((e: unknown) => {
@@ -103,7 +120,8 @@ export default function StreamPlayer({ http, url, what, title, view }: { http: H
   }
 
   useEffect(() => {
-    if (pressed()) void start()
+    // Sound starts only from a press: a module's may be from before the server answered, or for the one before in its queue.
+    if (module ? module.pressed : pressed()) void start()
     const el = audio.current
     return () => {
       wanted.current = false; calm()
@@ -115,11 +133,25 @@ export default function StreamPlayer({ http, url, what, title, view }: { http: H
   useEffect(() => { const el = audio.current; if (el) { el.volume = volume; el.muted = muted } }, [volume, muted])
   useEffect(() => { if (!live) getAppChoices(http).then((c) => setMaxSpeed(Math.max(1, c.maxSpeedPercent / 100)), () => {}) }, [http, live])
   useEffect(() => { const el = audio.current; if (el && !live) el.playbackRate = el.defaultPlaybackRate = Math.min(speed, maxSpeed) }, [speed, maxSpeed, live])
-  const nowPath = what.kind === 'station' ? what.now : ''
+  const sessionNow = module ? underApi(module.stream.nowPlaying) : ''
+  const nowPath = module ? sessionNow : what.kind === 'station' ? what.now : ''
+  // How far a module's play is: every 10 seconds, and when it is paused or goes on.
+  const tell = (watched?: boolean) => { const el = audio.current; if (el) session.current?.report(live ? 0 : el.currentTime, el.paused, watched) }
+  useEffect(() => {
+    if (!module) return
+    const id = window.setInterval(() => tell(), 10_000)
+    return () => window.clearInterval(id)
+  }, [module?.stream.session]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!nowPath || paused) return
     let on = true
-    const ask = () => { if (!document.hidden) http.json<Now>('GET', nowPath).then((n) => { if (on) setNow(n) }, () => {}) }
+    // A module's play says only what changed, and nothing at all when nothing did.
+    const ask = () => {
+      if (document.hidden) return
+      const id = session.current?.stream.session
+      const got: Promise<Now | null> = id ? getModulePlayNow(http, id).then((r) => (r.status === 204 ? null : r.json())) : http.json<Now>('GET', nowPath)
+      got.then((n) => { if (on && n) setNow((was) => (id ? { ...was, ...n } : n)) }, () => {})
+    }
     ask()
     const id = window.setInterval(ask, NOW_MS)
     document.addEventListener('visibilitychange', ask)
@@ -132,8 +164,9 @@ export default function StreamPlayer({ http, url, what, title, view }: { http: H
     return () => window.clearTimeout(id)
   }, [sleep]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const name = title || (live ? t('Radio') : t('Episode'))
-  const line = !live ? '' : now?.track ? `${now.artist} · ${now.track}` : now?.title ?? ''
+  const name = (module && now?.title) || title || (live ? t('Radio') : t('Episode'))
+  const line = module ? now?.subtitle ?? module.stream.subtitle ?? '' : !live ? '' : now?.track ? `${now.artist} · ${now.track}` : now?.title ?? ''
+  const item = module?.stream.item
   const seek = (to: number) => { const el = audio.current; if (el && el.readyState > 0) el.currentTime = Math.max(0, Math.min(el.duration || to, to)) }
 
   const actions = useRef({ toggle, stop, seek })
@@ -160,8 +193,8 @@ export default function StreamPlayer({ http, url, what, title, view }: { http: H
   useEffect(() => { if (navigator.mediaSession) navigator.mediaSession.playbackState = paused ? 'paused' : 'playing' }, [paused])
 
   const events = {
-    onPlay: () => setPaused(false),
-    onPause: () => { setPaused(true); const el = audio.current; if (el && what.kind === 'episode' && el.currentTime > 0) keepPlace(what.place, el.currentTime, el.duration) },
+    onPlay: () => { setPaused(false); tell() },
+    onPause: () => { setPaused(true); tell(); const el = audio.current; if (el && what.kind === 'episode' && el.currentTime > 0) keepPlace(what.place, el.currentTime, el.duration) },
     onPlaying: () => { tries.current = 0; calm(); setWaiting(false) },
     onWaiting: () => { setWaiting(true); if (live) watch() },
     onStalled: () => { if (live) watch() },
@@ -173,7 +206,7 @@ export default function StreamPlayer({ http, url, what, title, view }: { http: H
       if (what.kind === 'episode' && Date.now() - saved.current >= SAVE_EVERY_MS) { saved.current = Date.now(); keepPlace(what.place, el.currentTime, el.duration) }
     },
     // A station has no end: one is a drop.
-    onEnded: () => { if (live) failedOnce(); else { wanted.current = false; if (what.kind === 'episode') keepPlace(what.place, time.duration, time.duration) } },
+    onEnded: () => { if (live) failedOnce(); else if (session.current) { wanted.current = false; tell(true); session.current.next?.() } else { wanted.current = false; if (what.kind === 'episode') keepPlace(what.place, time.duration, time.duration) } },
     onError: () => {
       const el = audio.current
       // hls.js says its own errors.
@@ -191,6 +224,8 @@ export default function StreamPlayer({ http, url, what, title, view }: { http: H
       {playing ? <IconPause /> : <IconPlay />}
     </IconButton>
   )
+  const previous = module?.previous && <IconButton label={t('Previous')} hideTip onClick={module.previous}><IconPrev /></IconButton>
+  const next = module?.next && <IconButton label={t('Next')} hideTip onClick={module.next}><IconNext /></IconButton>
   const status = gone ? <p className="error" role="alert">{live ? t('The station isn’t answering.') : t('This couldn’t be played. Open it again from its page.')}</p>
     : waiting ? <p className="mu-sub" role="status">{tries.current ? t('Trying again…') : t('Connecting…')}</p> : null
   const sound = (
@@ -212,7 +247,7 @@ export default function StreamPlayer({ http, url, what, title, view }: { http: H
           <button type="button" className="mu-bar-what" onClick={view.expand} aria-label={t('Open Now playing: {title}', { title: name })}>
             <span className="mu-words"><bdi className="mu-title">{name}</bdi>{line && <bdi className="mu-sub">{line}</bdi>}</span>
           </button>
-          <div className="mu-bar-mid"><div className="mu-transport">{play}</div>{status}</div>
+          <div className="mu-bar-mid"><div className="mu-transport">{previous}{play}{next}</div>{status}</div>
           <div className="mu-bar-end">
             {sound}
             <IconButton label={t('Open Now playing')} hideTip onClick={view.expand}><IconExpand /></IconButton>
@@ -238,9 +273,11 @@ export default function StreamPlayer({ http, url, what, title, view }: { http: H
               <span className="mu-num">{clock(time.duration)}</span>
             </div>}
             <div className="mu-transport">
+              {previous}
               {!live && <Button variant="ghost" onClick={() => seek(time.now - 15)}>{t('Back {n} seconds', { n: 15 })}</Button>}
               {play}
               {!live && <Button variant="ghost" onClick={() => seek(time.now + 30)}>{t('Forward {n} seconds', { n: 30 })}</Button>}
+              {next}
             </div>
             <div className="mu-row">
               {sound}
@@ -254,6 +291,7 @@ export default function StreamPlayer({ http, url, what, title, view }: { http: H
                   {[15, 30, 45, 60, 90].map((n) => <option key={n} value={n}>{t('{n} minutes', { n })}</option>)}
                 </select></label>
               {!live && <Button size="sm" variant="ghost" onClick={() => seek(0)}>{t('Start again')}</Button>}
+              {item && remote.allowed && <Button size="sm" variant="ghost" onClick={() => remote.open({ item, title: name, kind: 'audio' })}><IconDevices /> {t('Play on…')}</Button>}
             </div>
             {sleep && <p className="mu-sub" role="status">{t('Playback stops at {time}', { time: new Date(sleep.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) })}</p>}
           </div>

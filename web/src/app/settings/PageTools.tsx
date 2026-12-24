@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // The editor's dialogs for a page: a section's properties, adding one from the catalogue, the ready-made presets, what
 // the draft looks like and what it changes. The catalogue's own words describe its components and properties.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { t } from '../../i18n'
 import { PageView } from '../../sdui/PageView'
 import type { Document, MenuEntry } from '../../sdui/screens'
@@ -19,10 +19,7 @@ import { useReload } from '../forms'
 import { useSession } from '../session'
 import { Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
-import {
-  addable, catalogueOf, editable, entriesOf, entryName, filled, newId, presetsFor, setValue, sourcesFor,
-  type Catalogue, type Doc, type Entry, type Preset, type PropSpec,
-} from './pageDoc'
+import { addable, catalogueOf, editable, entriesOf, entryName, filled, newId, presetsFor, setValue, sourcesFor, type Catalogue, type Doc, type Entry, type Preset, type PropSpec, appPlace, placedAs, placementOf } from './pageDoc'
 
 type Values = Record<string, unknown>
 const record = (v: unknown): Values => (v && typeof v === 'object' ? v as Values : {})
@@ -176,17 +173,30 @@ function useRequest(): () => ScreenRequest {
   })
 }
 
-/** The saved draft, or what is in use, as it looks on this device. Nothing on it can be pressed. */
+// The devices a draft can be tried as, with the window each is taken to have.
+const SHAPES = { phone: [390, 844], tablet: [820, 1180], tv: [1920, 1080] } as const
+type Shape = '' | keyof typeof SHAPES
+
+/** The saved draft, or what is in use, as it looks on this device or another kind. Nothing on it can be pressed. */
 export function Preview({ page, close }: { page: string; close: () => void }) {
   const { http } = useSession()
-  const device = useDevice()
+  const own = useDevice()
   const request = useRequest()
-  const { value, failed } = useReload(async () => (await previewScreenDraft(http, page, request())).json() as Promise<unknown>)
+  const [shape, setShape] = useState<Shape>('')
+  const device = shape ? { ...own, formFactor: shape as typeof own.formFactor } : own
+  const { value, failed, reload } = useReload(async () => {
+    const as = shape ? { ...request(), formFactor: device.formFactor, width: SHAPES[shape][0], height: SHAPES[shape][1] } : request()
+    return (await previewScreenDraft(http, page, as)).json() as Promise<unknown>
+  })
+  useEffect(() => { reload() }, [shape]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Dialog title={t('Preview')} size="wide" onClose={close}>
+      <Field label={t('Shown on')}>
+        <Select value={shape} onChange={(e) => setShape(e.target.value as Shape)} options={[{ value: '', label: t('This device') }, { value: 'phone', label: t('Phone') }, { value: 'tablet', label: t('Tablet') }, { value: 'tv', label: t('Television') }]} />
+      </Field>
       {!value ? (failed ? <p className="error" role="alert">{why(failed)}</p> : <Spinner />)
         : page === 'menu' ? <ol>{((value as { items?: MenuEntry[] }).items ?? []).map((x) => <li key={x.id}><bdi>{x.label}</bdi></li>)}</ol>
-        : <PageView doc={value as Document} device={device} />}
+        : <div className="set-preview"><PageView doc={value as Document} device={device} /></div>}
     </Dialog>
   )
 }
@@ -212,6 +222,54 @@ export function Changes({ page, close }: { page: string; close: () => void }) {
       {!value ? (failed ? <p className="error" role="alert">{why(failed)}</p> : <Spinner />)
         : !value.length ? <p role="status">{t('Nothing changes on this device.')}</p>
         : <ul>{value.map((p, i) => <li key={i}>{change(p)}</li>)}</ul>}
+    </Dialog>
+  )
+}
+
+/** A menu entry: its name in the menu and where it sits; a new one is a library or a place in the app. */
+export function MenuEntryDialog({ entry, doc, done, close }: { entry?: Entry; doc: Doc; done: (e: Entry) => void; close: () => void }) {
+  const { http } = useSession()
+  const libraries = useReload(async () => (await listLibraries(http)).libraries)
+  const [type, setType] = useState('library')
+  const [library, setLibrary] = useState('')
+  const [route, setRoute] = useState('')
+  const [label, setLabel] = useState(String(entry?.label ?? ''))
+  const was = entry ? placementOf(entry) : ''
+  const [where, setWhere] = useState(was ?? 'differs')
+  const ready = !!entry || (type === 'library' ? !!library : appPlace(route) && !!label.trim())
+  const finish = () => {
+    let next: Entry = entry ? { ...entry } : type === 'library'
+      ? { id: newId(doc, 'library'), type, library: Number(library) }
+      : { id: newId(doc, label), type: 'route', route }
+    if (label.trim()) next.label = label.trim(); else delete next.label
+    if (where !== 'differs') next = placedAs(next, where)
+    done(next)
+  }
+  return (
+    <Dialog title={entry ? t('Edit “{name}”', { name: entryName(entry) }) : t('Add an entry')} onClose={close}
+      actions={<><Button onClick={close}>{t('Cancel')}</Button><Button variant="primary" disabled={!ready} onClick={finish}>{t('Done')}</Button></>}>
+      {!entry && (
+        <Field label={t('Opens')}>
+          <Select value={type} onChange={(e) => setType(e.target.value)} options={[{ value: 'library', label: t('Library') }, { value: 'route', label: t('Place in the app') }]} />
+        </Field>
+      )}
+      {!entry && type === 'library' && (
+        <Field label={t('Library')}>
+          <Select value={library} onChange={(e) => setLibrary(e.target.value)} options={[{ value: '', label: t('Choose…') }, ...(libraries.value ?? []).map((l) => ({ value: String(l.id), label: l.name }))]} />
+        </Field>
+      )}
+      {!entry && type === 'route' && (
+        <Field label={t('Place in the app')} hint={t('An address of this app, beginning with /.')}>
+          <Input dir="ltr" value={route} maxLength={300} onChange={(e) => setRoute(e.target.value)} />
+        </Field>
+      )}
+      <Field label={t('Name in the menu')}><Input value={label} maxLength={80} onChange={(e) => setLabel(e.target.value)} /></Field>
+      <Field label={t('Where it sits')}>
+        <Select value={where} onChange={(e) => setWhere(e.target.value)} options={[
+          ...(was === null ? [{ value: 'differs', label: t('As now, different on each device') }] : []),
+          { value: '', label: t('As usual') }, { value: 'primary', label: t('In the menu') }, { value: 'more', label: t('Under More') }, { value: 'end', label: t('At the end') }, { value: 'hidden', label: t('Hidden') },
+        ]} />
+      </Field>
     </Dialog>
   )
 }

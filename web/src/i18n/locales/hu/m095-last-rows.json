@@ -1,0 +1,38 @@
+{
+  "Add an entry…": "Bejegyzés hozzáadása…",
+  "An address of this app, beginning with /.": "Az alkalmazás egyik címe, amely / jellel kezdődik.",
+  "As now, different on each device": "Ahogy most, eszközönként eltérően",
+  "As usual": "Szokás szerint",
+  "At the end": "A végére",
+  "Away from home: {limit}": "Otthonon kívül: {limit}",
+  "Choose": "Választás",
+  "Each account’s own limit is set under": "Minden fiók saját korlátja itt állítható be:",
+  "Edit “{name}”": "„{name}” szerkesztése",
+  "Look up anime on AniList": "Anime keresése az AniListen",
+  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Azok a modulok, amelyek nem futnak ezen a szerververzión, kikapcsolva maradnak, amíg nem frissíted vagy el nem távolítod őket.",
+  "No key needed.": "Nincs szükség kulcsra.",
+  "Playing on this device": "Ezen az eszközön játsszák",
+  "Shown on": "Megjelenítés ezen:",
+  "Television": "Televízió",
+  "That isn’t something this server plays.": "Ezt a szerver nem játssza le.",
+  "The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.": "A lemez majdnem tele van. Amíg újra nem lesz hely, csak figyelmeztetések és hibák íródnak, a régi naplófájlok pedig törlődnek.",
+  "This couldn’t be played. Open it again from its page.": "Nem lehetett lejátszani. Nyisd meg újra az oldaláról.",
+  "Under More": "A Továbbiak alatt",
+  "You’ve left the watch party.": "Kiléptél a közös nézésből.",
+  "colours dark light contrast scheme": "színek sötét világos kontraszt séma",
+  "layout menu style corners type focus": "elrendezés menü stílus sarkok típus fókusz",
+  "motion television big screen tv mode player spacing moving backgrounds legal notices": "mozgás televízió nagy képernyő tv mód lejátszó térköz mozgó háttér jogi közlemények",
+  "server name badge picture brand": "szerver név jelvény kép márka",
+  "{n} lines couldn’t be written and were lost.": {
+    "one": "{n} sor nem íródott ki, és elveszett.",
+    "other": "{n} sor nem íródott ki, és elveszett."
+  },
+  "{n} lines were left out because the disk was nearly full.": {
+    "one": "{n} sort kihagytunk, mert a lemez majdnem tele volt.",
+    "other": "{n} sort kihagytunk, mert a lemez majdnem tele volt."
+  },
+  "{n} modules need your choice": {
+    "one": "{n} modulnak szüksége van a választásodra",
+    "other": "{n} modulnak szüksége van a választásodra"
+  }
+}

@@ -220,7 +220,7 @@ export const EFFECTS = ['glass', 'gloss', 'glow', 'texture', 'bevel'] as const
 export type Look = {
   type?: string
   effects?: Partial<Record<(typeof EFFECTS)[number], string>>
-  motion?: { focus?: string; screen?: string }
+  motion?: { focus?: string; screen?: string; overshoot?: boolean }
   shape?: { radiusMultiple?: number; cardSet?: string }
 }
 
@@ -237,6 +237,8 @@ export function lookData(look: Look, calm: boolean): { data: Record<string, stri
     cardSet: word(look.shape?.cardSet, 'poster'),
     focusStyle: word(look.motion?.focus, 'ring'),
     screen: word(look.motion?.screen, 'fade'),
+    // Never on modest hardware.
+    overshoot: !calm && look.motion?.overshoot === true ? 'on' : 'off',
   }
   for (const e of EFFECTS) {
     const level = ['none', 'subtle', 'full'].indexOf(look.effects?.[e] ?? 'none')

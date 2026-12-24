@@ -126,6 +126,9 @@ function Trouble({ health }: { health: LogHealth }) {
       {health.problem && <p>{t('It can’t be written to its folder: {error}. Until that’s fixed, lines are kept only in memory, and the server keeps trying. Check the folder under Files.', { error: health.problem })}</p>}
       {!!health.problem && health.waiting > 0 && <p>{tn('{n} line is waiting to be written.', '{n} lines are waiting to be written.', health.waiting, { n: num(health.waiting) })}</p>}
       {health.dropped > 0 && <p>{tn('{n} line was left out because the disk couldn’t keep up.', '{n} lines were left out because the disk couldn’t keep up.', health.dropped, { n: num(health.dropped) })}</p>}
+      {health.lowDisk && <p>{t('The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.')}</p>}
+      {health.quieted > 0 && <p>{tn('{n} line was left out because the disk was nearly full.', '{n} lines were left out because the disk was nearly full.', health.quieted, { n: num(health.quieted) })}</p>}
+      {health.lost > 0 && <p>{tn('{n} line couldn’t be written and was lost.', '{n} lines couldn’t be written and were lost.', health.lost, { n: num(health.lost) })}</p>}
     </Notice>
   )
 }

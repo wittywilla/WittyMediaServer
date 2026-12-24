@@ -1,0 +1,41 @@
+{
+  "Add an entry…": "Ajouter une entrée…",
+  "An address of this app, beginning with /.": "Une adresse de cette appli, commençant par /.",
+  "As now, different on each device": "Comme maintenant, différent sur chaque appareil",
+  "As usual": "Comme d’habitude",
+  "At the end": "À la fin",
+  "Away from home: {limit}": "Hors de chez soi : {limit}",
+  "Choose": "Choisir",
+  "Each account’s own limit is set under": "La limite propre à chaque compte se règle sous",
+  "Edit “{name}”": "Modifier « {name} »",
+  "Look up anime on AniList": "Chercher un anime sur AniList",
+  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Les modules qui ne fonctionnent pas avec cette version du serveur restent désactivés tant que vous ne les mettez pas à jour ou ne les supprimez pas.",
+  "No key needed.": "Aucune clé requise.",
+  "Playing on this device": "Lecture sur cet appareil",
+  "Shown on": "Afficher sur",
+  "Television": "Télévision",
+  "That isn’t something this server plays.": "Ce serveur ne lit pas ce type de contenu.",
+  "The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.": "Le disque est presque plein. Tant qu’il n’y a plus de place, seuls les avertissements et les erreurs sont écrits, et les anciens fichiers journaux sont supprimés.",
+  "This couldn’t be played. Open it again from its page.": "La lecture a échoué. Rouvrez-le depuis sa page.",
+  "Under More": "Sous Plus",
+  "You’ve left the watch party.": "Vous avez quitté la soirée.",
+  "colours dark light contrast scheme": "couleurs sombre clair contraste thème",
+  "layout menu style corners type focus": "mise en page menu style coins type focus",
+  "motion television big screen tv mode player spacing moving backgrounds legal notices": "mouvement télévision grand écran mode tv lecteur espacement arrière-plans animés mentions légales",
+  "server name badge picture brand": "serveur nom badge image marque",
+  "{n} lines couldn’t be written and were lost.": {
+    "one": "{n} ligne n’a pas pu être écrite et a été perdue.",
+    "many": "{n} lignes n’ont pas pu être écrites et ont été perdues.",
+    "other": "{n} lignes n’ont pas pu être écrites et ont été perdues."
+  },
+  "{n} lines were left out because the disk was nearly full.": {
+    "one": "{n} ligne a été omise, le disque étant presque plein.",
+    "many": "{n} lignes ont été omises, le disque étant presque plein.",
+    "other": "{n} lignes ont été omises, le disque étant presque plein."
+  },
+  "{n} modules need your choice": {
+    "one": "{n} module a besoin de votre choix",
+    "many": "{n} modules ont besoin de votre choix",
+    "other": "{n} modules ont besoin de votre choix"
+  }
+}

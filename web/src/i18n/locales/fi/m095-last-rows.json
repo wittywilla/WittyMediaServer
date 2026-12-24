@@ -1,0 +1,38 @@
+{
+  "Add an entry…": "Lisää kohde…",
+  "An address of this app, beginning with /.": "Tämän sovelluksen osoite, alkaa merkillä /.",
+  "As now, different on each device": "Kuten nyt, eri laitteella eri tavalla",
+  "As usual": "Kuten tavallisesti",
+  "At the end": "Loppuun",
+  "Away from home: {limit}": "Kotoa poissa: {limit}",
+  "Choose": "Valitse",
+  "Each account’s own limit is set under": "Kunkin tilin oma raja asetetaan kohdassa",
+  "Edit “{name}”": "Muokkaa kohdetta ”{name}”",
+  "Look up anime on AniList": "Hae animea AniListiltä",
+  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Moduulit, jotka eivät toimi tällä palvelinversiolla, pysyvät pois päältä, kunnes päivität tai poistat ne.",
+  "No key needed.": "Avainta ei tarvita.",
+  "Playing on this device": "Toistetaan tällä laitteella",
+  "Shown on": "Näytetään",
+  "Television": "Televisio",
+  "That isn’t something this server plays.": "Tätä palvelin ei toista.",
+  "The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.": "Levy on melkein täynnä. Kunnes tilaa on taas, kirjoitetaan vain varoituksia ja virheitä, ja vanhat lokitiedostot poistetaan.",
+  "This couldn’t be played. Open it again from its page.": "Tätä ei voitu toistaa. Avaa se uudelleen sivultaan.",
+  "Under More": "Kohdassa Lisää",
+  "You’ve left the watch party.": "Poistuit katseluryhmästä.",
+  "colours dark light contrast scheme": "värit tumma vaalea kontrasti teema",
+  "layout menu style corners type focus": "asettelu valikko tyyli kulmat tyyppi tarkennus",
+  "motion television big screen tv mode player spacing moving backgrounds legal notices": "liike televisio iso näyttö tv-tila soitin väli liikkuvat taustat oikeudelliset ilmoitukset",
+  "server name badge picture brand": "palvelin nimi merkki kuva brändi",
+  "{n} lines couldn’t be written and were lost.": {
+    "one": "{n} rivi ei voitu kirjoittaa ja katosi.",
+    "other": "{n} riviä ei voitu kirjoittaa ja ne katosivat."
+  },
+  "{n} lines were left out because the disk was nearly full.": {
+    "one": "{n} rivi jätettiin pois, koska levy oli melkein täynnä.",
+    "other": "{n} riviä jätettiin pois, koska levy oli melkein täynnä."
+  },
+  "{n} modules need your choice": {
+    "one": "{n} moduuli tarvitsee valintasi",
+    "other": "{n} moduulia tarvitsee valintasi"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "Add an entry…": "एंट्री जोड़ें…",
+  "An address of this app, beginning with /.": "इस ऐप का एक पता, जो / से शुरू होता है।",
+  "As now, different on each device": "जैसा अभी है, हर डिवाइस पर अलग",
+  "As usual": "हमेशा की तरह",
+  "At the end": "अंत में",
+  "Away from home: {limit}": "घर से बाहर: {limit}",
+  "Choose": "चुनें",
+  "Each account’s own limit is set under": "हर खाते की अपनी सीमा यहाँ सेट होती है",
+  "Edit “{name}”": "“{name}” संपादित करें",
+  "Look up anime on AniList": "AniList पर एनीमे खोजें",
+  "Modules that don’t run on this version of the server stay off until you update or remove them.": "जो मॉड्यूल इस सर्वर संस्करण पर नहीं चलते, वे आपके अपडेट या हटाने तक बंद रहेंगे।",
+  "No key needed.": "कोई कुंजी ज़रूरी नहीं।",
+  "Playing on this device": "इस डिवाइस पर चल रहा है",
+  "Shown on": "इस पर दिखाएँ",
+  "Television": "टेलीविज़न",
+  "That isn’t something this server plays.": "यह ऐसी चीज़ नहीं है जो यह सर्वर चलाता है।",
+  "The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.": "डिस्क लगभग भर चुकी है। जब तक जगह फिर से नहीं होती, केवल चेतावनियाँ और त्रुटियाँ लिखी जाएँगी, और पुरानी लॉग फ़ाइलें हटाई जाएँगी।",
+  "This couldn’t be played. Open it again from its page.": "यह चलाया नहीं जा सका। इसके पेज से इसे फिर से खोलें।",
+  "Under More": "“और” के अंतर्गत",
+  "You’ve left the watch party.": "आपने वॉच पार्टी छोड़ दी है।",
+  "colours dark light contrast scheme": "रंग गहरा हल्का कंट्रास्ट थीम",
+  "layout menu style corners type focus": "लेआउट मेन्यू शैली कोने प्रकार फ़ोकस",
+  "motion television big screen tv mode player spacing moving backgrounds legal notices": "गति टेलीविज़न बड़ी स्क्रीन टीवी मोड प्लेयर स्पेसिंग चलते पृष्ठभूमि कानूनी सूचनाएँ",
+  "server name badge picture brand": "सर्वर नाम बैज चित्र ब्रांड",
+  "{n} lines couldn’t be written and were lost.": {
+    "one": "{n} पंक्ति नहीं लिखी जा सकी और खो गई।",
+    "other": "{n} पंक्तियाँ नहीं लिखी जा सकीं और खो गईं।"
+  },
+  "{n} lines were left out because the disk was nearly full.": {
+    "one": "डिस्क लगभग भरी होने के कारण {n} पंक्ति छोड़ दी गई।",
+    "other": "डिस्क लगभग भरी होने के कारण {n} पंक्तियाँ छोड़ दी गईं।"
+  },
+  "{n} modules need your choice": {
+    "one": "{n} मॉड्यूल को आपके चुनाव की ज़रूरत है",
+    "other": "{n} मॉड्यूल को आपके चुनाव की ज़रूरत है"
+  }
+}

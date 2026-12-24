@@ -1,0 +1,35 @@
+{
+  "Add an entry…": "Thêm một mục…",
+  "An address of this app, beginning with /.": "Một địa chỉ của ứng dụng này, bắt đầu bằng /.",
+  "As now, different on each device": "Như hiện tại, khác nhau trên từng thiết bị",
+  "As usual": "Như thường lệ",
+  "At the end": "Ở cuối",
+  "Away from home: {limit}": "Ngoài nhà: {limit}",
+  "Choose": "Chọn",
+  "Each account’s own limit is set under": "Giới hạn của từng tài khoản được đặt trong",
+  "Edit “{name}”": "Sửa “{name}”",
+  "Look up anime on AniList": "Tìm anime trên AniList",
+  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Mô-đun không chạy trên phiên bản máy chủ này sẽ tắt cho đến khi bạn cập nhật hoặc gỡ bỏ.",
+  "No key needed.": "Không cần khóa.",
+  "Playing on this device": "Đang phát trên thiết bị này",
+  "Shown on": "Hiển thị trên",
+  "Television": "Tivi",
+  "That isn’t something this server plays.": "Máy chủ này không phát nội dung như vậy.",
+  "The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.": "Đĩa gần đầy. Cho đến khi có chỗ trống trở lại, chỉ các cảnh báo và lỗi được ghi, và các tệp nhật ký cũ sẽ bị xóa.",
+  "This couldn’t be played. Open it again from its page.": "Không thể phát. Hãy mở lại từ trang của nó.",
+  "Under More": "Trong mục Thêm",
+  "You’ve left the watch party.": "Bạn đã rời buổi xem chung.",
+  "colours dark light contrast scheme": "màu tối sáng tương phản giao diện",
+  "layout menu style corners type focus": "bố cục menu kiểu góc loại tiêu điểm",
+  "motion television big screen tv mode player spacing moving backgrounds legal notices": "chuyển động tivi màn hình lớn chế độ tv trình phát khoảng cách nền chuyển động thông báo pháp lý",
+  "server name badge picture brand": "máy chủ tên huy hiệu hình ảnh thương hiệu",
+  "{n} lines couldn’t be written and were lost.": {
+    "other": "{n} dòng không ghi được và đã bị mất."
+  },
+  "{n} lines were left out because the disk was nearly full.": {
+    "other": "{n} dòng bị bỏ qua vì đĩa gần đầy."
+  },
+  "{n} modules need your choice": {
+    "other": "{n} mô-đun cần bạn chọn"
+  }
+}

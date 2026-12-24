@@ -1,0 +1,35 @@
+{
+  "Add an entry…": "添加条目…",
+  "An address of this app, beginning with /.": "本应用的一个地址，以 / 开头。",
+  "As now, different on each device": "和现在一样，每台设备各不相同",
+  "As usual": "照常",
+  "At the end": "末尾",
+  "Away from home: {limit}": "外出时：{limit}",
+  "Choose": "选择",
+  "Each account’s own limit is set under": "每个账户自己的限制在此设置：",
+  "Edit “{name}”": "编辑“{name}”",
+  "Look up anime on AniList": "在 AniList 上搜索动画",
+  "Modules that don’t run on this version of the server stay off until you update or remove them.": "与本服务器版本不兼容的模块会保持关闭，直到您更新或移除它们。",
+  "No key needed.": "无需密钥。",
+  "Playing on this device": "正在此设备上播放",
+  "Shown on": "显示于",
+  "Television": "电视",
+  "That isn’t something this server plays.": "本服务器无法播放此内容。",
+  "The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.": "磁盘快满了。在有空间之前，只会写入警告和错误，旧的日志文件会被删除。",
+  "This couldn’t be played. Open it again from its page.": "无法播放。请从其页面重新打开。",
+  "Under More": "在“更多”下",
+  "You’ve left the watch party.": "您已离开观影同步。",
+  "colours dark light contrast scheme": "颜色 深色 浅色 对比度 方案",
+  "layout menu style corners type focus": "布局 菜单 样式 圆角 类型 焦点",
+  "motion television big screen tv mode player spacing moving backgrounds legal notices": "动态 电视 大屏幕 TV 模式 播放器 间距 动态背景 法律声明",
+  "server name badge picture brand": "服务器 名称 徽章 图片 品牌",
+  "{n} lines couldn’t be written and were lost.": {
+    "other": "{n} 行无法写入，已丢失。"
+  },
+  "{n} lines were left out because the disk was nearly full.": {
+    "other": "由于磁盘快满了，{n} 行被省略。"
+  },
+  "{n} modules need your choice": {
+    "other": "{n} 个模块需要您的选择"
+  }
+}

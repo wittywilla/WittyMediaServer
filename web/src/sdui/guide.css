@@ -134,7 +134,14 @@ html.tv-mode .sdui-guide .sdui-guide-preview:not([data-own]) { --g-most: calc(va
 .sdui-guide .sdui-guide-slot:focus-visible, .ff-tv .sdui-guide .sdui-guide-slot:focus { --s-ground: var(--g-highlight); }
 .sdui-guide-slot:has(> .sdui-guide-nowmark) :is(.sdui-guide-words, .sdui-guide-marks) { position: relative; }
 .sdui-guide-slot:has(> .sdui-guide-nowmark) .sdui-guide-words > :not([hidden]) { align-self: flex-start; max-inline-size: calc(100% + 4px); margin-inline: -2px; padding-inline: 2px; background: linear-gradient(var(--s-ground), var(--s-ground)), linear-gradient(var(--g-background), var(--g-background)); }
-@media (forced-colors: active) { .sdui-guide-nowmark { background: Highlight; } }
+@media (forced-colors: active) {
+  .sdui-guide-nowmark { background: Highlight; }
+  .sdui-guide .sdui-guide-slot { box-shadow: none; outline: 1px solid CanvasText; outline-offset: -2px; }
+  .sdui-guide .sdui-guide-slot:is([data-kind=gap], [data-kind=past]) { outline-style: dotted; }
+  .sdui-guide .sdui-guide-slot:is(:focus-visible, :focus) { outline: 3px solid Highlight; outline-offset: -4px; }
+  .sdui-guide .sdui-guide-slot .progress { inset-block-end: 3px; height: 4px; }
+  .sdui-guide .sdui-guide-slot .progress > i { background: Highlight; }
+}
 .sdui-guide .sdui-guide-now b { position: absolute; inset-block-start: var(--sdui-xs, .25rem); inset-inline-start: 1px; transform: translateX(-50%); padding: 0 var(--sdui-s, .5rem); border-radius: var(--r-full); background: var(--g-highlight); color: var(--g-highlight-text); font-family: var(--g-numbers); font-size: var(--guide-small); font-style: normal; font-weight: 700; line-height: 1.6; white-space: nowrap; font-variant-numeric: tabular-nums; }
 [dir=rtl] .sdui-guide .sdui-guide-now b { transform: translateX(50%); }
 /* A television says it in the bar, and its ruler stays while the rows and the line move under it. */

@@ -13,7 +13,7 @@ import { media, origin, poster, slot, useHost, type SongTools } from '../host'
 import { Placeholder } from '../../ui/Placeholder'
 import { QrCode } from '../../components/QrCode'
 import { countWords } from '../../libraryNouns'
-import { IconCheck, IconClose, IconDown, IconInfo, IconLeft, IconMic, IconMore, IconPause, IconPlay, IconRadio, IconRight, IconSearch, IconStar } from '../../icons'
+import { IconBell, IconCheck, IconClose, IconDown, IconInfo, IconLeft, IconMic, IconMore, IconPause, IconPlay, IconRadio, IconRight, IconSearch, IconStar } from '../../icons'
 import { IconButton } from '../../ui/Button'
 import { listen, voiceSearchAvailable } from '../../voice'
 import { Menu, type MenuEntry } from '../../ui/Menu'
@@ -343,7 +343,7 @@ function StateLine({ view }: { view: View }) {
     return (
       <div className="sdui-empty sdui-empty-state">
         {/* Drawn only where this is all the page has to show (sdui.css): the state's mark. */}
-        <span className="empty-ic sdui-empty-ic" aria-hidden="true"><IconInfo /></span>
+        <span className="empty-ic sdui-empty-ic" aria-hidden="true">{(view.node as { source?: { type?: string } }).source?.type === 'notices' ? <IconBell /> : <IconInfo />}</span>
         {/* A section that sends no words of its own gets this app's; they aren't the page's (no data-part). */}
         {view.text.empty ? <p className="sdui-empty-text" data-part="empty">{view.text.empty}</p> : <p className="sdui-empty-text">{t('Nothing here yet.')}</p>}
         {hint && <p className="muted sdui-empty-hint">{hint}</p>}

@@ -13,7 +13,7 @@ mod support;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use support::{IntoSecret, PASSWORD, Server};
+use support::{IntoSecret, PASSWORD, Server, people::People};
 use witty_client_api::types::*;
 use wms_modules::host_api::TranscodeRequest;
 
@@ -35,6 +35,7 @@ async fn start() -> Option<Server> {
     let by = wms_modules::Actor::default();
     server.modules.install_trusted(&file, &by).await.unwrap();
     server.modules.set("tv", true, vec!["transcode".into(), "data".into()], &by).await.unwrap();
+    server.modules.set_server(std::sync::Arc::new(People(server.core.clone()))).unwrap();
     let clip = server.data.join("module-data/tv/clip.mkv");
     std::fs::create_dir_all(clip.parent().unwrap()).unwrap();
     let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.unwrap();

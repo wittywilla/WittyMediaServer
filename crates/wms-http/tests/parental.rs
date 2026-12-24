@@ -17,7 +17,7 @@ use bytes::Bytes;
 use http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
-use support::{IntoSecret, PASSWORD, Server, Wire};
+use support::{IntoSecret, PASSWORD, Server, Wire, people::People};
 use witty_api::host;
 use witty_client_api::{Client, Error, types::*};
 use wms_modules::Answer;
@@ -119,94 +119,6 @@ fn module(dir: &std::path::Path) -> std::path::PathBuf {
         ("web/index.html", json!("a page")),
     ];
     package::package(dir, &manifest, &files)
-}
-
-/// The server as modules ask it. Here they only ask who someone is, with their limits as they are now.
-struct People(wms_core::Core);
-
-fn not_here() -> witty_api::Problem {
-    witty_api::Problem::not_answered("anything but a person")
-}
-
-impl wms_modules::Server for People {
-    fn person(&self, id: i64) -> Answer<'_, witty_api::module::Person> {
-        Box::pin(async move {
-            let (account, limits) = self.0.account_for_server(id).await.map_err(|_| not_here())?;
-            Ok(wms_http::module_person(&account, &limits))
-        })
-    }
-
-    fn libraries(&self, _: Option<i64>) -> Answer<'_, Vec<host::Library>> {
-        Box::pin(async { Err(not_here()) })
-    }
-
-    fn users(&self) -> Answer<'_, Vec<host::User>> {
-        Box::pin(async { Err(not_here()) })
-    }
-
-    fn info(&self) -> Answer<'_, host::ServerInfo> {
-        Box::pin(async { Err(not_here()) })
-    }
-
-    fn items_allowed(&self, _: i64, _: Vec<String>) -> Answer<'_, Vec<bool>> {
-        Box::pin(async { Err(not_here()) })
-    }
-
-    fn ratings_allowed(&self, _: i64, _: Vec<host::RatingValue>) -> Answer<'_, Vec<bool>> {
-        Box::pin(async { Err(not_here()) })
-    }
-
-    fn unrated_allowed(&self, _: i64, _: host::PlayStartKind) -> Answer<'_, bool> {
-        Box::pin(async { Err(not_here()) })
-    }
-
-    fn channel_allowed(&self, _: i64, _: wms_modules::ChannelKind) -> Answer<'_, bool> {
-        Box::pin(async { Err(not_here()) })
-    }
-
-    fn time_left(&self, _: i64) -> Answer<'_, ()> {
-        Box::pin(async { Err(not_here()) })
-    }
-
-    fn library_folders(&self) -> Answer<'_, Vec<wms_modules::LibraryFolders>> {
-        Box::pin(async { Err(not_here()) })
-    }
-
-    fn play(&self, _: i64, _: host::PlayStartKind) -> Answer<'_, Arc<dyn wms_modules::Play>> {
-        Box::pin(async { Err(not_here()) })
-    }
-
-    fn stats_access(&self, _: i64) -> Answer<'_, host::StatsAccess> {
-        Box::pin(async { Err(not_here()) })
-    }
-
-    fn stats_catalog(&self, _: bool) -> Answer<'_, host::StatsCatalog> {
-        Box::pin(async { Err(not_here()) })
-    }
-
-    fn stats_now(&self, _: bool, _: Vec<String>) -> Answer<'_, host::StatsNow> {
-        Box::pin(async { Err(not_here()) })
-    }
-
-    fn stats_history(&self, _: String, _: Vec<String>) -> Answer<'_, host::StatsHistory> {
-        Box::pin(async { Err(not_here()) })
-    }
-
-    fn stats_drives(&self) -> Answer<'_, host::StatsDrives> {
-        Box::pin(async { Err(not_here()) })
-    }
-
-    fn stats_report(&self, _: i64, _: bool) -> Answer<'_, host::StatsReport> {
-        Box::pin(async { Err(not_here()) })
-    }
-
-    fn playing(&self) -> usize {
-        0
-    }
-
-    fn activity(&self, _: &str, _: &str, _: Option<host::ActivityPut>) {}
-
-    fn activity_failed(&self, _: &str, _: &str, _: &str) {}
 }
 
 struct Home {

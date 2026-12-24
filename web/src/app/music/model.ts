@@ -42,3 +42,7 @@ export function partLevel(mix: string, role: string, vocals: number): number {
   if (role === 'full') return vocals
   return mix === 'blend' ? 1 - vocals : 1
 }
+
+/** Whether a title was left in the middle: begun, and short of the last twentieth, from which it counts as finished
+    (player/media.ts progressOf). */
+export const midway = (positionMs: number | undefined, runtimeMs: number): boolean => !!positionMs && positionMs > 0 && positionMs < runtimeMs * 0.95

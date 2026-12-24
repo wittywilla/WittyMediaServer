@@ -38,7 +38,13 @@ html.tv-mode .who-card .who-grid > li { flex: none; }
 }
 
 /* A settings page has no side menu on a television (Settings.tsx leaves it out), so it has one column, not the menu's. */
-html.tv-mode .app-settings { grid-template-columns: minmax(0, 1fr); max-width: calc(var(--tvu) * 1400); }
+html.tv-mode .app-settings {
+  --text-2xs: var(--tvm-caption); --text-xs: var(--tvm-caption); --text-sm: var(--tvm-caption); --text-md: var(--tvm-secondary); --text-base: var(--tvm-secondary); --text-lg: var(--tvm-body); --text-xl: var(--tvm-body); --text-2xl: var(--tvm-title);
+  font-size: var(--tvm-secondary); grid-template-columns: minmax(0, 1fr); max-width: calc(var(--tvu) * 1400);
+}
+html.tv-mode .app-settings .app-facts { grid-template-columns: repeat(auto-fit, minmax(calc(var(--tvu) * 360), 1fr)); }
+/* Reading, not a row of facts: as wide as the card, as the type is twice a desk's. */
+html.tv-mode .app-settings :is(.legal p, .legal-updated, .legal-services, .set-card-body > p) { max-inline-size: none; }
 
 /* You: the person in a third, the rows in the rest. */
 .tv-you { display: grid; grid-template-columns: 1fr 2fr; gap: calc(var(--tvu) * 64); align-items: start; }

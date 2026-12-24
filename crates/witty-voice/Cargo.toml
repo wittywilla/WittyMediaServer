@@ -1,0 +1,15 @@
+[package]
+name = "witty-voice"
+description = "Voice removal by signal processing, for the server, the browser and the apps"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+realfft.workspace = true

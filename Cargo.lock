@@ -7160,6 +7160,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "witty-voice"
+version = "0.10.0-alpha"
+dependencies = [
+ "realfft",
+]
+
+[[package]]
+name = "witty-voice-wasm"
+version = "0.10.0-alpha"
+dependencies = [
+ "witty-voice",
+]
+
+[[package]]
 name = "wittyinfo"
 version = "0.10.0-alpha"
 dependencies = [
@@ -7530,13 +7544,13 @@ dependencies = [
 name = "wms-karaoke"
 version = "0.10.0-alpha"
 dependencies = [
- "realfft",
  "serde",
  "sha2",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "witty-voice",
  "wms-config",
  "wms-media",
  "wms-midi",

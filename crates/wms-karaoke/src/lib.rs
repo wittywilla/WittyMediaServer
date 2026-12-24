@@ -3,7 +3,7 @@
 
 //! Karaoke: the music of a song without its voice.
 //!
-//! The quick way ([`voice`], run by [`approx`]) is signal processing of our own, cheap enough for a
+//! The quick way ([`witty_voice`], run by [`approx`]) is signal processing of our own, cheap enough for a
 //! small machine and always labelled as approximate. Whoever runs the server may instead name a program
 //! of their own that takes a song apart ([`command`]). What the server makes is a cache with a size cap
 //! ([`cache`]); the owner's own stems, beside the song or uploaded, are never counted or removed
@@ -22,7 +22,6 @@ mod run;
 pub mod separate;
 pub mod service;
 pub mod stems;
-pub mod voice;
 
 pub use command::CommandLine;
 pub use error::{Error, Result};

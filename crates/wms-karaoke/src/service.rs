@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use witty_voice::Strength;
 use wms_config::MachineClass;
 use wms_media::Tools;
 use wms_scan::music::extras::{MULTITRACK, stem_mime};
@@ -26,7 +27,6 @@ use crate::keep;
 use crate::queue::{Pushed, Queue};
 use crate::separate::Separation;
 use crate::stems::{self, Source, Stem, Upload};
-use crate::voice::Strength;
 use crate::{approx, cache};
 
 /// Real separations one account may start in an hour.

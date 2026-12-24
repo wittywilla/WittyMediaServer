@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Making the quick karaoke version of a song: FFmpeg reads it, [`crate::voice`] takes the voice out a
+//! Making the quick karaoke version of a song: FFmpeg reads it, [`witty_voice`] takes the voice out a
 //! piece at a time, and a second FFmpeg writes both that and the song itself, sample for sample. The
 //! song is never whole in memory and nothing uncompressed is put on the disk.
 
@@ -12,11 +12,11 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
+use witty_voice::{Strength, VoiceRemover};
 use wms_media::proc::{self, Child};
 use wms_media::{Tail, Tools};
 
 use crate::error::{Error, Result};
-use crate::voice::{Strength, VoiceRemover};
 
 /// The instrumental's file in the song's folder for one strength.
 pub const INSTRUMENTAL: &str = "instrumental.m4a";

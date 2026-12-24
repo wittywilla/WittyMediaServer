@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! The quick way of taking the voice out: plain signal processing, on stereo sound, in pieces.
+//! Voice removal, the quick way: plain signal processing, on stereo sound, in pieces.
 //!
 //! The sound is cut into short overlapping pieces and each is split into its frequencies. From a
 //! frequency is taken only what is the same in both channels, only where voices are (about 120 Hz to
@@ -10,7 +10,9 @@
 //! channels is untouched, so the result is stereo still. It is approximate: an instrument in the
 //! middle and in that range goes with the voice, and reverb spread to the sides stays.
 //!
-//! Nothing here knows about files or programs: samples go in, samples come out.
+//! Nothing here knows about files or programs: samples go in, samples come out. The server, the
+//! browser and the apps all run this one code, so a song sounds the same wherever it is made. Once a
+//! [`VoiceRemover`] is made, pushing allocates nothing (when `out` has room): an audio thread can't wait.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -32,6 +34,11 @@ const BESIDE: usize = 8;
 const MEMORY: f32 = 0.4;
 /// Below this share of the whole, the difference between the channels is nothing: the song is mono.
 const ONE_CHANNEL: f64 = 1e-5;
+/// The pieces held at once, at most.
+const HELD: usize = 2 * AROUND + 2;
+/// How far behind [`VoiceRemover`] can run, in sample pairs: after this many, every further pair pushed
+/// has had one given back.
+pub const DELAY: usize = SIZE + AROUND * HOP;
 
 /// How hard it takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -84,6 +91,13 @@ struct Frame {
     middle: Vec<f32>,
 }
 
+impl Frame {
+    fn new() -> Frame {
+        let empty = || vec![Complex::default(); BINS];
+        Frame { left: empty(), right: empty(), middle: vec![0.0; BINS] }
+    }
+}
+
 /// Takes the voice out of stereo sound given to it a piece at a time. It holds well under a second of
 /// sound, however long the song is, and gives back exactly as many samples as it was given, lined up
 /// with them.
@@ -108,6 +122,13 @@ pub struct VoiceRemover {
     given: usize,
     difference: f64,
     total: f64,
+    /// Buffers used again for every piece, so that pushing allocates nothing.
+    spare: Vec<Frame>,
+    mask: Vec<f32>,
+    spectrum: Vec<Complex<f32>>,
+    samples: Vec<f32>,
+    forward_scratch: Vec<Complex<f32>>,
+    back_scratch: Vec<Complex<f32>>,
 }
 
 impl std::fmt::Debug for VoiceRemover {
@@ -125,15 +146,25 @@ impl VoiceRemover {
         // The square root of a Hann window, used going in and coming out.
         let window = (0..SIZE).map(|n| (std::f32::consts::PI * n as f32 / SIZE as f32).sin()).collect();
         let band = strength.band();
+        let forward = planner.plan_fft_forward(SIZE);
+        let back = planner.plan_fft_inverse(SIZE);
+        let forward_scratch = forward.make_scratch_vec();
+        let back_scratch = back.make_scratch_vec();
+        // Room for what waits and for a generous piece pushed at once.
+        let waiting = || {
+            let mut channel = Vec::with_capacity(4 * SIZE);
+            channel.resize(SIZE - HOP, 0.0);
+            channel
+        };
         VoiceRemover {
             amount: amount.clamp(0.0, 1.0),
             strength,
-            forward: planner.plan_fft_forward(SIZE),
-            back: planner.plan_fft_inverse(SIZE),
+            forward,
+            back,
             window,
             weight: (0..BINS).map(|k| weight(k as f32 * rate as f32 / SIZE as f32, band)).collect(),
-            input: [vec![0.0; SIZE - HOP], vec![0.0; SIZE - HOP]],
-            frames: VecDeque::new(),
+            input: [waiting(), waiting()],
+            frames: VecDeque::with_capacity(HELD),
             next: 0,
             shared: vec![0.0; BINS],
             held: vec![0.0; BINS],
@@ -143,7 +174,39 @@ impl VoiceRemover {
             given: 0,
             difference: 0.0,
             total: 0.0,
+            spare: (0..HELD).map(|_| Frame::new()).collect(),
+            mask: vec![0.0; BINS],
+            spectrum: vec![Complex::default(); BINS],
+            samples: vec![0.0; SIZE],
+            forward_scratch,
+            back_scratch,
         }
+    }
+
+    /// Changes how much is taken, from 0 to 1, from the next piece on. The pieces overlap, so it moves
+    /// smoothly while a song plays. A value that isn't a number is ignored.
+    pub fn set_amount(&mut self, amount: f32) {
+        if amount.is_finite() {
+            self.amount = amount.clamp(0.0, 1.0);
+        }
+    }
+
+    /// Forgets the sound so far, as after a seek. The amount and strength stay.
+    pub fn reset(&mut self) {
+        for channel in &mut self.input {
+            channel.clear();
+            channel.resize(SIZE - HOP, 0.0);
+        }
+        while let Some(frame) = self.frames.pop_front() {
+            self.spare.push(frame);
+        }
+        self.shared.fill(0.0);
+        self.held.fill(0.0);
+        for channel in &mut self.overlap {
+            channel.fill(0.0);
+        }
+        (self.next, self.taken, self.given, self.skip) = (0, 0, 0, SIZE - HOP);
+        (self.difference, self.total) = (0.0, 0.0);
     }
 
     /// Takes interleaved stereo samples and adds to `out` what is ready, interleaved too. It runs a
@@ -181,10 +244,13 @@ impl VoiceRemover {
     fn work(&mut self, out: &mut Vec<f32>) {
         let mut at = 0;
         while self.input[0].len() >= at + SIZE {
-            let left = self.spectrum(0, at);
-            let right = self.spectrum(1, at);
-            let middle = left.iter().zip(&right).map(|(l, r)| (l + r).norm() * 0.5).collect();
-            self.frames.push_back(Frame { left, right, middle });
+            let mut frame = self.spare.pop().unwrap_or_else(Frame::new);
+            self.spectrum_of(0, at, &mut frame.left);
+            self.spectrum_of(1, at, &mut frame.right);
+            for ((middle, l), r) in frame.middle.iter_mut().zip(&frame.left).zip(&frame.right) {
+                *middle = (l + r).norm() * 0.5;
+            }
+            self.frames.push_back(frame);
             at += HOP;
             if self.frames.len() > self.next + AROUND {
                 self.give(out);
@@ -195,21 +261,20 @@ impl VoiceRemover {
         }
     }
 
-    fn spectrum(&self, channel: usize, at: usize) -> Vec<Complex<f32>> {
-        let mut samples: Vec<f32> =
-            self.input[channel][at..at + SIZE].iter().zip(&self.window).map(|(s, w)| s * w).collect();
-        let mut spectrum = self.forward.make_output_vec();
+    fn spectrum_of(&mut self, channel: usize, at: usize, into: &mut [Complex<f32>]) {
+        for ((sample, s), w) in self.samples.iter_mut().zip(&self.input[channel][at..at + SIZE]).zip(&self.window) {
+            *sample = s * w;
+        }
         // The lengths are the plan's own, so this can't fail.
-        let _ = self.forward.process(&mut samples, &mut spectrum);
-        spectrum
+        let _ = self.forward.process_with_scratch(&mut self.samples, into, &mut self.forward_scratch);
     }
 
     /// How much to take from each frequency of the next piece.
-    fn mask(&mut self) -> Vec<f32> {
+    fn find_mask(&mut self) {
         let frame = &self.frames[self.next];
         let first = self.next.saturating_sub(AROUND);
         let last = (self.next + AROUND + 1).min(self.frames.len());
-        let mut mask = vec![0.0; BINS];
+        self.mask.fill(0.0);
         let (mut over_time, mut over_bins) = ([0.0; 2 * AROUND + 1], [0.0; 2 * BESIDE + 1]);
         for k in 0..BINS {
             let (l, r) = (frame.left[k], frame.right[k]);
@@ -238,28 +303,24 @@ impl VoiceRemover {
             if self.strength == Strength::Strong {
                 steady = steady.sqrt();
             }
-            mask[k] = take * steady;
+            self.mask[k] = take * steady;
         }
-        mask
     }
 
     /// Takes the voice out of the next piece and adds what is then complete to `out`.
     fn give(&mut self, out: &mut Vec<f32>) {
-        let mask = self.mask();
-        let frame = &self.frames[self.next];
-        let mut spectra = [frame.left.clone(), frame.right.clone()];
-        let [left, right] = &mut spectra;
-        for ((l, r), m) in left.iter_mut().zip(right.iter_mut()).zip(&mask) {
-            let taken = (*l + *r) * (0.5 * m);
-            *l -= taken;
-            *r -= taken;
-        }
+        self.find_mask();
         // Two for the windows' overlap, SIZE for the transform.
         let scale = 1.0 / (2.0 * SIZE as f32);
-        for (channel, mut spectrum) in spectra.into_iter().enumerate() {
-            let mut samples = self.back.make_output_vec();
-            let _ = self.back.process(&mut spectrum, &mut samples);
-            for ((sum, s), w) in self.overlap[channel].iter_mut().zip(samples).zip(&self.window) {
+        for channel in 0..2 {
+            let frame = &self.frames[self.next];
+            let sides = frame.left.iter().zip(&frame.right).zip(&self.mask);
+            for (bin, ((l, r), m)) in self.spectrum.iter_mut().zip(sides) {
+                let taken = (*l + *r) * (0.5 * m);
+                *bin = if channel == 0 { *l - taken } else { *r - taken };
+            }
+            let _ = self.back.process_with_scratch(&mut self.spectrum, &mut self.samples, &mut self.back_scratch);
+            for ((sum, s), w) in self.overlap[channel].iter_mut().zip(&self.samples).zip(&self.window) {
                 *sum += s * w * scale;
             }
         }
@@ -278,7 +339,9 @@ impl VoiceRemover {
         }
         self.next += 1;
         while self.next > AROUND {
-            self.frames.pop_front();
+            if let Some(frame) = self.frames.pop_front() {
+                self.spare.push(frame);
+            }
             self.next -= 1;
         }
     }
@@ -401,6 +464,18 @@ mod tests {
         remover.finish(&mut out);
         assert_eq!(out, whole);
         assert!(!remover.is_one_channel());
+    }
+
+    #[test]
+    fn after_a_reset_it_is_as_new() {
+        let song = sound(|n| tone(1_000.0, n), |n| tone(440.0, n));
+        let mut remover = VoiceRemover::new(RATE, 1.0, Strength::Normal);
+        remover.push(&song[..30_000], &mut Vec::new());
+        remover.reset();
+        let mut out = Vec::new();
+        remover.push(&song, &mut out);
+        remover.finish(&mut out);
+        assert_eq!(out, remove_voice(&song, RATE, 1.0, Strength::Normal));
     }
 
     #[test]

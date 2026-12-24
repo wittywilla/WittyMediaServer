@@ -24,6 +24,7 @@ unwrap_used = "warn"
 [workspace.dependencies]
 # Voice removal's frequencies (wms-karaoke).
 realfft = "3.5.0"
+witty-voice = { path = "crates/witty-voice" }
 # The module system, from WittyMediaSDK, all from the same commit as witty-gen below.
 witty-api = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "7941de8bd058140ad179b49237d2faf63f1659a2" }
 witty-hostkit = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "7941de8bd058140ad179b49237d2faf63f1659a2" }

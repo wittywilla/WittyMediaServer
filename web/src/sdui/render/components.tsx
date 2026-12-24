@@ -29,7 +29,7 @@ import { CodeView, CountdownView, LogBox, ProgressView, TableView } from './data
 import { ServerKeyLegend } from '../../ui/KeyLegend'
 import { safeLink as safeHref } from '../../safeLink'
 import { buttonsOf, cardGap, choiceOf, CREDITS_FIND_FROM, creditGroups, creditLines, creditMatches, firstOf, gridColumns, initials, placeholders, type View, type ViewOf } from '../model'
-import { arrangeTabs, consolesOf, dotFor, focusedOf } from '../playModel'
+import { arrangeTabs, consolesOf, dotFor, focusedOf, foundNothing } from '../playModel'
 import { plan } from '../routes'
 import type { Action, ActionButton, ComponentProps, Document, Fact, GridProps, LabelledAction, Node, Picture as PictureRef, SeasonTab } from '../screens'
 import { drawn, focusOf, px, stop, usePage, usePress } from './context'
@@ -106,6 +106,8 @@ function Picture({ image, kind, icon, contain, title }: { image: PictureRef | un
   const src = picture(image)
   const [failed, setFailed] = useState(false)
   useEffect(() => setFailed(false), [src])
+  // A photo with no picture to show says so: an empty box looks like one still on its way. Its page offers the file.
+  if (kind === 'photo' && !icon && (!src || failed)) return <span className="sdui-noart sdui-nophoto">{sduiIcon('photo')}<span>{t('This picture can’t be shown here.')}</span></span>
   // Someone with no picture is shown by their initials.
   const fill = title && !icon ? <Placeholder title={title} label={kind === 'person' || kind === 'artist' ? initials(title) : undefined} /> : <span className="sdui-noart" data-fallback={icon ? undefined : ''} aria-hidden="true">{icon ? sduiIcon(icon) : kindIcon(kind)}</span>
   if (!src || failed) return fill
@@ -447,7 +449,7 @@ function ShelfView({ view, depth }: { view: ViewOf<'Shelf' | 'Carousel'>; depth:
   }
   return (
     <MusicHomeContext.Provider value={home}>
-    <section className={'hub sdui-shelf' + (home ? ' sdui-mh sdui-mh-' + home : '') + (grow ? ' focus-grow layout-' + laid : '') + (grow && detail ? ' has-detail' : '') + (view.type === 'Carousel' ? ' sdui-carousel' : '') + (p.focusGrow === true ? ' sdui-focusgrow' : '') + (p.numbered ? ' numbered' : '')} {...drawn(view)} style={{ ...cardVars(view, page.pt), '--peek': view.peek || 0, ...scopeStyle(view.node) } as CSSProperties} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
+    <section className={'hub sdui-shelf' + (home ? ' sdui-mh sdui-mh-' + home : '') + (grow ? ' focus-grow layout-' + laid : '') + (grow && detail ? ' has-detail' : '') + (detail && !grow && shown.length === 1 && !view.hasMore ? ' one-detail' : '') + (view.type === 'Carousel' ? ' sdui-carousel' : '') + (p.focusGrow === true ? ' sdui-focusgrow' : '') + (p.numbered ? ' numbered' : '')} {...drawn(view)} style={{ ...cardVars(view, page.pt), '--peek': view.peek || 0, ...scopeStyle(view.node) } as CSSProperties} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
       <Heading view={view} id={id} all={p.seeAllCard ? undefined : all} />
       {view.state === 'deferred' && !failed && <Near onNear={() => page.more(view.id)} />}
       {consoles.length > 0 && !waiting && !failed && <ConsoleBar consoles={consoles} total={cards.length} value={onlyConsole} onChange={(c) => { setOnlyConsole(c); setFocusId('') }} label={t('{name}: consoles', { name: view.text.title || t('Games') })} />}
@@ -1587,7 +1589,9 @@ function ButtonView({ view }: { view: ViewOf<'Button'> }) {
   const page = usePage()
   // A television has no way to pick a file.
   if (page.tv && view.node.action?.type === 'upload') return null
-  return <Pressable view={view} className={'btn' + (variant === 'primary' ? ' primary' : variant === 'ghost' ? ' ghost' : '')}>{sduiIcon(icon)} <span className="sdui-clamp" data-part="title" style={clamp(view.lines.title)}>{view.text.title}</span></Pressable>
+  // The server's "ask for it" at the end of Search is the thing to do next once nothing was found.
+  const lead = view.node.id === 'ask-for-it' && foundNothing(page.doc.root, new URLSearchParams(window.location.search).get('q'))
+  return <Pressable view={view} className={'btn' + (variant === 'primary' || lead ? ' primary' : variant === 'ghost' ? ' ghost' : '')}>{sduiIcon(icon)} <span className="sdui-clamp" data-part="title" style={clamp(view.lines.title)}>{view.text.title}</span></Pressable>
 }
 
 function ImageView({ view }: { view: ViewOf<'Image'> }) {

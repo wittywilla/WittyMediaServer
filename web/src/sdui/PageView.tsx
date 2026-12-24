@@ -5,6 +5,7 @@
 // is the app's: the old shell's SduiPage, the app's app/screens.
 
 import { HeadingEnd, setOver } from './overHead'
+import { foundNothing } from './playModel'
 import { bringCard } from './render/longGrid'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { EmptyState } from '../ui/EmptyState'
@@ -175,11 +176,14 @@ export function PageView({ doc: sent, device, handlers, width, headTools, childr
   // Others (WittyInk's bookshelf starts with its tabs) are under the page's title, as any other row is (#874).
   const drawsOwnHead = (n: typeof first) => n?.type === 'NativeView' && (n.node.props?.ownHeading === true)
   const sameWords = (a?: string, b?: string) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase()
+  // A page about one thing (a station, an episode): its row of details already shows the page's name under the picture.
+  const namedByDetail = !!first && first.type === 'Shelf' && first.node.props?.detail === true && first.children.length === 1 && sameWords((first.children[0] as { text?: { title?: string } }).text?.title, title)
+  const nothing = doc.page.kind === 'search' && foundNothing(doc.root, new URLSearchParams(window.location.search).get('q'))
   const inSettings = useInSettings()
   const PageHead = slot('pageHead')
   // A page with no sections keeps its title in sight: nothing else on it says where you are (the empty state under it
   // only says there is nothing yet).
-  const ownHeading = homeWithPicture || first?.type === 'Hero' || first?.type === 'DetailHeader' || drawsOwnHead(first) || (first?.type === 'Text' && first.node.props?.role === 'pageTitle')
+  const ownHeading = homeWithPicture || namedByDetail || first?.type === 'Hero' || first?.type === 'DetailHeader' || drawsOwnHead(first) || (first?.type === 'Text' && first.node.props?.role === 'pageTitle')
     || (!!first && (first.type === 'Shelf' || first.type === 'Grid') && sameWords(first.text?.title, title))
   const style = {
     '--sdui-gap': px(sectionGap(l), pt), '--sdui-card-gap': px(cardGap(l), pt), '--sdui-dock-h': px(l.dock.height, pt), '--sdui-text-hint': tv ? px(l.dock.hintSize, pt) : l.dock.hintSize / 16 + 'rem', '--section-gap': px(sectionGap(l), pt), '--sdui-pt': String(pt),
@@ -212,7 +216,7 @@ export function PageView({ doc: sent, device, handlers, width, headTools, childr
   return (
     <Ctx.Provider value={ctx}>
       <PressContext.Provider value={press}>
-      <div ref={box} className={`sdui ff-${l.formFactor} bp-${l.breakpoint} density-${l.density || 'comfortable'} kind-${doc.page.kind}` + (inert ? ' inert' : '')} style={style}
+      <div ref={box} className={`sdui ff-${l.formFactor} bp-${l.breakpoint} density-${l.density || 'comfortable'} kind-${doc.page.kind}` + (inert ? ' inert' : '') + (nothing ? ' found-nothing' : '')} style={style}
         data-sdui-page={doc.page.id} data-node={model.root.id} data-type="Page" data-scope={model.root.scope || doc.theme?.scope || undefined} data-root-scope={model.root.scope} data-focus-engine={l.focusEngine ? '' : undefined} data-page-scope={doc.theme?.scope || undefined} data-source={doc.meta?.source === 'draft' ? 'draft' : undefined}>
         {/* Opened inside Settings (pages/settings/open.ts), the page has Settings' head, as every Settings page does. */}
         {over ? (

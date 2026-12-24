@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { forHelp } from '../scripts/changelog.mjs'
 import { sourceHash as voiceHash } from '../scripts/voice-wasm.mjs'
 import { walk } from './scripts/app-files.mjs'
 import { keysIn } from './src/i18n/extract.ts'
@@ -132,13 +133,27 @@ function words(): Plugin {
   }
 }
 
+// Help carries the changelog's newest releases only: the whole history is too big to send (bundle-budget.json).
+function changelog(): Plugin {
+  return {
+    name: 'changelog',
+    apply: 'build',
+    enforce: 'pre',
+    load(id) {
+      const [file, query] = id.split('?')
+      if (path.basename(file) !== 'CHANGELOG.md' || !query?.includes('raw')) return
+      return `export default ${JSON.stringify(forHelp(readFileSync(file, 'utf8')))}`
+    },
+  }
+}
+
 export default defineConfig(({ command }) => ({
   root: path.join(here, 'app'),
   publicDir: command === 'build' ? false : path.join(here, 'public'),
   // The entry is left out of React's hot refresh when serving: the refresh code makes a module import itself by its
   // /@fs/ address, and the page asks for the entry by another (/src/…), so main.tsx ran twice and made two roots in one
   // element. A change to main.tsx loads the page again. The build has no refresh.
-  plugins: [pinned(), words(), react({ exclude: [/\/node_modules\//, /\/src\/app\/main\.tsx$/] }), finish()],
+  plugins: [pinned(), words(), changelog(), react({ exclude: [/\/node_modules\//, /\/src\/app\/main\.tsx$/] }), finish()],
   build: { outDir: path.join(here, 'dist-app'), emptyOutDir: true, target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'] },
   resolve: {
     alias: [

@@ -10,6 +10,16 @@ export function focusedOf<T extends { id: string }>(items: T[], focusId: string)
   return items.find((c) => c.id === focusId) || items[0]
 }
 
+// Whether a search found nothing: a typed search whose every row came back empty.
+type Found = { type: string; state?: string; children?: Found[] }
+export function foundNothing(root: Found, q: string | null | undefined): boolean {
+  if (!q?.trim()) return false
+  const rows: Found[] = []
+  const walk = (n: Found) => { if (n.type === 'Shelf' || n.type === 'Grid' || n.type === 'List') rows.push(n); else n.children?.forEach(walk) }
+  walk(root)
+  return rows.every((n) => n.state === 'empty')
+}
+
 // The dot for whether someone is about, from the badge their card carries: the tone the catalogue gives it (ok, warn, muted).
 export function dotFor(badge: string): 'on' | 'away' | 'off' {
   const tone = CARD_STYLES.person.badgeTones?.[badge]

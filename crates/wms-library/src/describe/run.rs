@@ -211,6 +211,9 @@ pub(crate) fn fillable(t: &TitleState, d: &Details) -> BTreeSet<String> {
     out
 }
 
+/// Set in a title's `extra` by the artwork check when it took a picture away.
+const ART_REFILL: &str = "artRefill";
+
 /// The art fields among a set.
 pub(crate) fn art_in(set: &BTreeSet<String>) -> BTreeSet<String> {
     set.iter().filter(|f| ART_FIELDS.contains(&f.as_str())).cloned().collect()
@@ -275,7 +278,9 @@ pub(crate) struct Found {
 pub(crate) async fn find_details(s: &Sources, inp: &Inputs, full: bool) -> Found {
     let mut out = Found::default();
     let t = &inp.title.state;
-    if t.meta.match_state == MatchState::None || t.meta.match_state == MatchState::Manual && !full {
+    // A picture was taken away from the title: the match it has is asked for another, a chosen match too.
+    let refill = inp.title.extra.contains_key(ART_REFILL);
+    if t.meta.match_state == MatchState::None || t.meta.match_state == MatchState::Manual && !full && !refill {
         return out;
     }
     // The services fill what the agents left.
@@ -298,7 +303,7 @@ pub(crate) async fn find_details(s: &Sources, inp: &Inputs, full: bool) -> Found
     let backfill = !inp.has_credits
         && matches!(provider, Some((Source::Tmdb | Source::TmdbTv | Source::Tvdb | Source::Tvmaze, _)));
     out.backfill = backfill;
-    let done = !t.field("overview").is_empty() && !t.field("poster").is_empty() && !backfill;
+    let done = !t.field("overview").is_empty() && !t.field("poster").is_empty() && !backfill && !refill;
     let details = if let Some((src, id)) = provider {
         if done && !full {
             return out;
@@ -328,8 +333,12 @@ pub(crate) async fn find_details(s: &Sources, inp: &Inputs, full: bool) -> Found
     let Some(mut d) = details else { return out };
     let matched_before = inp.title.state.provider.is_some();
     // A refresh of a match from its source takes what the source says now; a first lookup fills gaps.
-    let only =
+    let mut only =
         if full && matched_before && t.meta.match_state == MatchState::Auto { None } else { Some(fillable(t, &d)) };
+    // A chosen match asked only for its picture changes nothing else.
+    if t.meta.match_state == MatchState::Manual && !full {
+        only = only.map(|o| art_in(&o));
+    }
     let wanted: BTreeSet<String> = match &only {
         Some(o) => art_in(o),
         None => ART_FIELDS.iter().map(|f| (*f).to_string()).filter(|f| t.has_field(f)).collect(),
@@ -459,6 +468,7 @@ fn apply_described(
         credits::set_source(tx, id, "nfo", &loc2.credits)?;
     }
     t.state.meta.suggestions.clear();
+    t.extra.remove(ART_REFILL);
     store::save(tx, &mut t, country)?;
     tx.execute("UPDATE items SET describe = 0 WHERE id = ?1", [id])?;
     let mut filled = 0;

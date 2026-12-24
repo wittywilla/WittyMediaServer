@@ -3,19 +3,21 @@
 
 //! "Check local artwork again": a scan skips files that haven't changed, so when its rules for pictures change, titles
 //! it has seen keep what was chosen before. This makes the scan's choice again for every poster and backdrop that
-//! came from a file beside the media. A picture a person chose, or one listed under another name, is left alone.
+//! came from a file beside the media. A picture a person chose is left alone, and so is one listed under another name,
+//! unless it is a grid of scenes. A title left without a picture is described again, so that it gets the service's.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use wms_db::rusqlite::{OptionalExtension, params};
 use wms_scan::names::disc_folder_name;
+use wms_scan::sidecars::grid::is_scene_grid;
 use wms_scan::sidecars::pictures::{FolderPictures, Role, names_for};
 
 use crate::{Error, Library};
 
 /// The scan's rules for local pictures. Raised when they change: every library's next scan then looks again.
-const ARTWORK_RULES: i64 = 1;
+const ARTWORK_RULES: i64 = 2;
 
 /// A stored picture: the title, its role, where the picture is, the title's kind and its first file.
 type Row = (i64, String, String, String, String);
@@ -38,13 +40,25 @@ fn choose(
     };
     let role = if role == "poster" { Role::Poster } else { Role::Backdrop };
     let stem = name(stored.file_stem()).to_lowercase();
-    if !names_for(role, &base).contains(&stem) && !names_for(role, "").contains(&stem) {
+    if !names_for(role, &base).contains(&stem) && !names_for(role, "").contains(&stem) && !is_scene_grid(stored) {
         return None;
     }
     let folder = folders.entry(dir.to_path_buf()).or_insert_with(|| FolderPictures::read(dir));
     // The scan's own choice (LIB-059): an upright poster, a wide backdrop.
     let found = if role == Role::Poster { folder.poster(&base) } else { folder.backdrop(&base) };
     Some(found.map(Path::to_path_buf))
+}
+
+/// Queues a title that lost its poster or backdrop to be described, and notes which, so that the service it is
+/// matched with is asked for that picture even when nothing else is missing.
+fn ask_again(tx: &wms_db::rusqlite::Connection, item: i64, role: &str) -> Result<(), Error> {
+    tx.execute(
+        "UPDATE items SET describe = 1, sources = json_remove(sources, '$.' || ?2),
+           extra = json_set(extra, '$.artRefill', json('true'))
+         WHERE id = ?1 AND kind IN ('movie', 'video', 'show')",
+        params![item, role],
+    )?;
+    Ok(())
 }
 
 impl Library {
@@ -107,7 +121,7 @@ impl Library {
                         coalesce((SELECT path FROM media_files m WHERE m.item_id = p.item_id AND m.missing = 0
                                   ORDER BY part LIMIT 1), '')
                      FROM item_pictures p JOIN items i ON i.id = p.item_id
-                     WHERE i.library_id = ?1 AND i.missing = 0 AND p.source = 'beside'
+                     WHERE i.library_id = ?1 AND i.missing = 0 AND p.source IN ('beside', 'local')
                         AND p.role IN ('poster', 'backdrop') AND i.kind IN ('movie', 'video', 'show', 'extra')
                         AND NOT EXISTS (SELECT 1 FROM json_each(i.locks) WHERE value = p.role)",
                 )?;
@@ -157,10 +171,16 @@ impl Library {
                 for (item, role, stored, next) in todo {
                     // A scan or an edit may have changed it since: only what still holds the old picture is changed.
                     n += match next {
-                        None => tx.execute(
-                            "DELETE FROM item_pictures WHERE item_id = ?1 AND role = ?2 AND location = ?3",
-                            params![item, role, stored],
-                        )?,
+                        None => {
+                            let gone = tx.execute(
+                                "DELETE FROM item_pictures WHERE item_id = ?1 AND role = ?2 AND location = ?3",
+                                params![item, role, stored],
+                            )?;
+                            if gone > 0 {
+                                ask_again(tx, item, &role)?;
+                            }
+                            gone
+                        }
                         Some(next) => tx.execute(
                             "UPDATE item_pictures SET location = ?4, width = NULL, height = NULL
                              WHERE item_id = ?1 AND role = ?2 AND location = ?3",

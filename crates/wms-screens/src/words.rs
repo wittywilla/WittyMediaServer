@@ -20,6 +20,49 @@ use wms_words::isolate;
 /// Something that changes one text, or only looks at it.
 pub type Each<'f> = dyn FnMut(&mut String) + 'f;
 
+/// The genres everybody’s media shares. They are the server’s words; one of anybody’s own is a name.
+const GENRES: [&str; 32] = [
+    "Action",
+    "Adult",
+    "Adventure",
+    "Animation",
+    "Biography",
+    "Comedy",
+    "Crime",
+    "Documentary",
+    "Drama",
+    "Family",
+    "Fantasy",
+    "Film-Noir",
+    "History",
+    "Horror",
+    "Kids",
+    "Music",
+    "Musical",
+    "Mystery",
+    "News",
+    "Politics",
+    "Reality",
+    "Romance",
+    "Romantic Comedy",
+    "Science Fiction",
+    "Short",
+    "Soap",
+    "Sport",
+    "TV Movie",
+    "Talk",
+    "Thriller",
+    "War",
+    "Western",
+];
+
+/// Says a genre in the person’s language; any other name stays as it is.
+fn genre(name: &mut String, f: &mut Each<'_>) {
+    if GENRES.contains(&name.as_str()) {
+        f(name);
+    }
+}
+
 /// The filters whose choices come from the media itself: a genre, a studio or a series is a name, not a word.
 const NAMED_FACETS: [&str; 7] = ["genre", "studio", "network", "tag", "series", "service", "platform"];
 
@@ -121,6 +164,9 @@ pub const COUNTS: [(&str, &str); 4] = [
 pub fn screens_texts() -> Vec<String> {
     let catalogue = ws::catalogue::catalogue();
     let mut all: Vec<String> = BUTTONS.iter().chain(&OTHERS).chain(&MENU).map(|s| (*s).to_owned()).collect();
+    // What the menu calls a library that shares its name with a module's page.
+    all.push("{name} (library)".to_owned());
+    all.extend(GENRES.map(str::to_owned));
     all.extend(crate::builtin::WORDS.iter().chain(crate::look_fit::WORDS).map(|s| (*s).to_owned()));
     all.extend(USUAL.iter().flat_map(|(_, _, texts)| *texts).map(|s| (*s).to_owned()));
     for page in &catalogue.stock_pages {
@@ -159,6 +205,14 @@ fn section_texts(section: &mut Section, f: &mut Each<'_>) {
             text(&mut section.props, &p.name, f);
         }
     }
+    // A genre's shelf is headed by the genre.
+    let shelved = section.source.get("genre").and_then(Value::as_str).filter(|g| GENRES.contains(g));
+    if let Some(name) = shelved
+        && section.props.get("title").and_then(Value::as_str) == Some("{genre}")
+    {
+        section.props.insert("title".into(), name.into());
+        text(&mut section.props, "title", f);
+    }
     if let Some(Value::Object(button)) = section.props.get_mut("emptyAction") {
         text(button, "label", f);
     }
@@ -173,6 +227,11 @@ pub fn item_texts(item: &mut Item, own: bool, f: &mut Each<'_>) {
             f(s);
         }
     }
+    // A genre's own card.
+    if item.id.starts_with("genre-") {
+        genre(&mut item.title, f);
+    }
+    item.genres.iter_mut().for_each(|g| genre(g, f));
     item.badges.iter_mut().for_each(&mut *f);
     for a in &mut item.actions {
         f(&mut a.label);
@@ -205,7 +264,9 @@ fn action_texts(action: Option<&mut Action>, f: &mut Each<'_>) {
 /// The words of a filter and of its choices.
 pub fn facet_texts(facet: &mut Facet, f: &mut Each<'_>) {
     f(&mut facet.label);
-    if !NAMED_FACETS.contains(&facet.id.as_str()) {
+    if facet.id == "genre" {
+        facet.options.iter_mut().for_each(|o| genre(&mut o.label, f));
+    } else if !NAMED_FACETS.contains(&facet.id.as_str()) {
         for o in &mut facet.options {
             f(&mut o.label);
             f(&mut o.hint);
@@ -404,7 +465,7 @@ mod tests {
         let (mut genre, mut watched) = (facet("genre"), facet("watched"));
         facet_texts(&mut genre, &mut mark);
         facet_texts(&mut watched, &mut mark);
-        assert_eq!((genre.label.as_str(), genre.options[0].label.as_str()), ("*Filter", "Action"));
+        assert_eq!((genre.label.as_str(), genre.options[0].label.as_str()), ("*Filter", "*Action"));
         assert_eq!(watched.options[0].label, "*Action");
     }
 

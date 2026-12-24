@@ -744,7 +744,7 @@ impl Screens {
     /// The menu, the stored one or the built-in one, rendered for this person: its JSON, its entity tag and the
     /// language its words are in.
     async fn render_menu(&self, ask: Ask, nav: Option<ws::Navigation>) -> Result<(Value, String, &'static str), Error> {
-        let nav = nav.unwrap_or_else(|| ws::Navigation::clone(&ws::catalogue::catalogue().stock_navigation));
+        let nav = modules::menu_for(nav, &ask.form_factor);
         let ui = self.ui_for(&ask.viewer).await?;
         let nav = modules::with_entries(nav, &ui, &*self.ui().await?, &ask);
         let named: Vec<String> = nav.items.iter().filter(|i| !i.page.is_empty()).map(|i| i.page.clone()).collect();
@@ -767,6 +767,7 @@ impl Screens {
                 own.iter().find(|p| p.id == id).or_else(|| ws::catalogue::stock_page(id)).or_else(|| ui.page(id))
             };
             let mut menu = ws::render_navigation(&nav, &page, &menu_libraries, ctx);
+            modules::one_of_each(&mut menu, &ui, &menu_libraries, words);
             let mut shell = ws::shell_for(look, &form_factor);
             shell.placements = placements;
             menu.shell = Some(shell);
@@ -999,6 +1000,17 @@ impl Screens {
             return Err(Error::Core(wms_core::Error::FeatureOff(feature)));
         }
         let source = if own.iter().any(|o| std::ptr::eq(o, page)) { "config" } else { "builtin" };
+        // Who may not see what the server is doing is told who may, with nothing to try again.
+        if source == "builtin"
+            && page.id == "activity"
+            && let Some(why) = self.0.core.tasks_kept_from(&ask.viewer).await?
+        {
+            let mut page = page.clone();
+            let notice = json!({"tone": "info", "title": "Not shown to you", "text": why});
+            page.sections = vec![module_settings::section("kept".into(), "Notice", notice)];
+            page.variants.clear();
+            return Ok((page, vars, source));
+        }
         // An administrator's own page is left as they made it.
         let page = if source == "builtin" {
             let mut page = ui.with_inserts(builtin::finished(page.clone()));

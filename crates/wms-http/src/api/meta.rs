@@ -176,14 +176,14 @@ impl App {
 
     /// Writes what changed beside the media, as the settings and the library allow. A failure is the file system's
     /// trouble, not a reason to refuse what was just kept.
-    async fn persist(&self, id: i64, s: &lib::Sources) {
+    pub(super) async fn persist(&self, id: i64, s: &lib::Sources) {
         if let Err(error) = self.library.save_item_metadata(id, s).await {
             tracing::warn!(id, %error, "a title's details couldn't be saved beside its media");
         }
     }
 }
 
-fn account_of(caller: &Caller) -> Result<Option<i64>, Problem> {
+pub(super) fn account_of(caller: &Caller) -> Result<Option<i64>, Problem> {
     Ok(Some(caller.viewer()?.account.id))
 }
 

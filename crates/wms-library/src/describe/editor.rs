@@ -338,6 +338,32 @@ impl Library {
         Ok(batch)
     }
 
+    /// Rates a title whose age rating isn't known as one for all ages in the server’s rating country, as an
+    /// administrator’s own choice: locked, and undone like any other edit. A rating that is known is left alone.
+    pub async fn allow_for_all(
+        &self,
+        item: i64,
+        country: &'static str,
+        account: Option<i64>,
+        s: &Sources,
+    ) -> Result<String, Error> {
+        let (kind, age): (String, Option<i64>) = self
+            .db
+            .read(move |c| {
+                let row = |r: &wms_db::rusqlite::Row<'_>| Ok((r.get(0)?, r.get(1)?));
+                c.query_row("SELECT kind, min_age FROM items WHERE id = ?1", [item], row)
+                    .optional()?
+                    .ok_or(Error::NotFound)
+            })
+            .await?;
+        if age != Some(wms_core::UNKNOWN_AGE) {
+            return Err(Error::invalid("id", "The server knows this title’s age rating, so it is left as it is."));
+        }
+        let rating = wms_core::ratings::all_ages(country, kind != "movie");
+        let edit = TitleEdit { fields: vec![("contentRating".into(), rating.into())], ..TitleEdit::default() };
+        self.edit_title(item, edit, account, s).await
+    }
+
     /// Puts one field back to what the source said, remembered for undo.
     pub async fn revert_title_field(&self, item: i64, field: &str, account: Option<i64>) -> Result<String, Error> {
         let field = field.to_owned();

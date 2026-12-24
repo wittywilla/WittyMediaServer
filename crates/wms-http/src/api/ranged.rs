@@ -7,6 +7,7 @@
 use std::{
     io::SeekFrom,
     path::Path,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -19,6 +20,7 @@ use http::{HeaderValue, StatusCode, header};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use wms_api::Problem;
 use wms_core::Playing;
+use wms_media::places::Patches;
 
 use crate::watching::{Counting, Stream};
 
@@ -107,9 +109,27 @@ pub(crate) async fn serve(
     playing: Option<Playing>,
     hold: Option<Hold>,
 ) -> Result<Response, Problem> {
+    serve_written(path, mime, range, playing, hold, None).await
+}
+
+/// [`serve`], with `written` standing in for some of the file's bytes.
+pub(crate) async fn serve_written(
+    path: &Path,
+    mime: &'static str,
+    range: Option<&str>,
+    playing: Option<Playing>,
+    hold: Option<Hold>,
+    written: Option<Arc<Patches>>,
+) -> Result<Response, Problem> {
     let gone = || Problem::not_found();
     let mut file = tokio::fs::File::open(path).await.map_err(|_| gone())?;
-    let length = file.metadata().await.map_err(|_| gone())?.len();
+    let about = file.metadata().await.map_err(|_| gone())?;
+    let length = about.len();
+    // A file sent with bytes of its own left out is not the file: it is told apart.
+    let mark = written.as_ref().and_then(|_| {
+        let since = about.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+        HeaderValue::from_str(&format!("\"{length:x}-{:x}-noplace\"", since.as_nanos())).ok()
+    });
     let (status, start, count) = match wanted(range, length) {
         Wanted::All => (StatusCode::OK, 0, length),
         Wanted::Piece { start, end } => (StatusCode::PARTIAL_CONTENT, start, end - start + 1),
@@ -126,7 +146,7 @@ pub(crate) async fn serve(
     if start > 0 {
         file.seek(SeekFrom::Start(start)).await.map_err(|_| gone())?;
     }
-    let state = Sending { file, left: count, playing, hold, looked: Instant::now() };
+    let state = Sending { file, at: start, written, left: count, playing, hold, looked: Instant::now() };
     let body = futures_util::stream::unfold(Some(state), |state| async move {
         let mut s = state?;
         if s.left == 0 {
@@ -158,6 +178,10 @@ pub(crate) async fn serve(
             Ok(0) => None,
             Ok(n) => {
                 chunk.truncate(n);
+                if let Some(written) = &s.written {
+                    written.apply(s.at, &mut chunk);
+                }
+                s.at += n as u64;
                 s.left -= n as u64;
                 if let Some(c) = s.hold.as_ref().and_then(|h| h.counting.as_ref()) {
                     c.sent(n);
@@ -179,6 +203,9 @@ pub(crate) async fn serve(
     // Pieces are counted in the file's own bytes, so nothing may recode them on the way.
     headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("identity"));
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+    if let Some(mark) = mark {
+        headers.insert(header::ETAG, mark);
+    }
     if status == StatusCode::PARTIAL_CONTENT
         && let Ok(v) = HeaderValue::from_str(&format!("bytes {start}-{}/{length}", start + count - 1))
     {
@@ -189,6 +216,8 @@ pub(crate) async fn serve(
 
 struct Sending {
     file: tokio::fs::File,
+    at: u64,
+    written: Option<Arc<Patches>>,
     left: u64,
     playing: Option<Playing>,
     hold: Option<Hold>,

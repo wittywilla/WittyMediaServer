@@ -14574,6 +14574,9 @@ pub enum HealthFixKind {
     /// `update`
     #[serde(rename = "update")]
     Update,
+    /// `allow`
+    #[serde(rename = "allow")]
+    Allow,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -14594,6 +14597,7 @@ impl HealthFixKind {
             Self::Probe => "probe",
             Self::Setaside => "setaside",
             Self::Update => "update",
+            Self::Allow => "allow",
             Self::Unknown => "unknown",
         }
     }
@@ -14604,7 +14608,7 @@ impl Validate for HealthFixKind {
         match self {
             Self::Unknown => Err(Invalid::new(
                 at,
-                "must be one of forget, scan, match, leave, versions, open, rules, refresh, probe, setaside, update",
+                "must be one of forget, scan, match, leave, versions, open, rules, refresh, probe, setaside, update, allow",
             )),
             _ => Ok(()),
         }
@@ -14765,7 +14769,7 @@ impl Validate for LibraryHealth {
     }
 }
 
-/// versions makes the listed copies versions of the first; forget removes a title whose file is gone; probe reads a file's details again; setaside stops showing a problem; bringback shows one again.
+/// versions makes the listed copies versions of the first; forget removes a title whose file is gone; probe reads a file's details again; setaside stops showing a problem; bringback shows one again; allow rates a title whose age rating isn't known as one for all ages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum HealthFixAction {
     /// `versions`
@@ -14783,6 +14787,9 @@ pub enum HealthFixAction {
     /// `bringback`
     #[serde(rename = "bringback")]
     Bringback,
+    /// `allow`
+    #[serde(rename = "allow")]
+    Allow,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -14797,6 +14804,7 @@ impl HealthFixAction {
             Self::Probe => "probe",
             Self::Setaside => "setaside",
             Self::Bringback => "bringback",
+            Self::Allow => "allow",
             Self::Unknown => "unknown",
         }
     }
@@ -14805,7 +14813,9 @@ impl HealthFixAction {
 impl Validate for HealthFixAction {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of versions, forget, probe, setaside, bringback")),
+            Self::Unknown => {
+                Err(Invalid::new(at, "must be one of versions, forget, probe, setaside, bringback, allow"))
+            }
             _ => Ok(()),
         }
     }

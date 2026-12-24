@@ -38237,7 +38237,8 @@
           "refresh",
           "probe",
           "setaside",
-          "update"
+          "update",
+          "allow"
         ]
       },
       "HealthMember": {
@@ -38404,13 +38405,14 @@
       },
       "HealthFixAction": {
         "type": "string",
-        "description": "versions makes the listed copies versions of the first; forget removes a title whose file is gone; probe reads a file's details again; setaside stops showing a problem; bringback shows one again.",
+        "description": "versions makes the listed copies versions of the first; forget removes a title whose file is gone; probe reads a file's details again; setaside stops showing a problem; bringback shows one again; allow rates a title whose age rating isn't known as one for all ages.",
         "enum": [
           "versions",
           "forget",
           "probe",
           "setaside",
-          "bringback"
+          "bringback",
+          "allow"
         ]
       },
       "HealthFix": {

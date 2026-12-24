@@ -454,6 +454,23 @@ impl ScreensApi for App {
                 .flatten()
                 .ok_or_else(none)?
             }
+            // A photo is its own picture.
+            None if turn.is_some() => {
+                let ffmpeg = scan.ffmpeg();
+                let of = self.library.item_file(viewer, item).await.map_err(library_problem)?.ok_or_else(none)?;
+                let store = scan.pictures_handle();
+                let size = (ask_width.map(|w| snap_width(w, Rounding::Up)), height);
+                tokio::task::spawn_blocking(move || {
+                    let mtime = lib::mtime_secs(std::path::Path::new(&of.path));
+                    let still = StillOf { input: &[], path: &of.path, mtime, size: of.size, runtime_sec: 0.0 };
+                    let made = store.photo(&still, turn.unwrap_or(0), size, ffmpeg.as_ref());
+                    made.inspect_err(|e| tracing::warn!(item, error = %e, "a photo has no picture")).ok()
+                })
+                .await
+                .ok()
+                .flatten()
+                .ok_or_else(none)?
+            }
             // A film or an episode with no picture yet shows a frame of itself, as the first server did.
             None if person.is_none() && matches!(role, "poster" | "backdrop" | "thumbnail") => {
                 let ffmpeg = scan.ffmpeg().ok_or_else(none)?;

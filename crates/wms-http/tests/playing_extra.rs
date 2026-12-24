@@ -357,3 +357,58 @@ async fn what_is_placed_for_everyone_is_read_by_an_administrator() {
     let (_, said) = p.owner.get(&path).await;
     assert_eq!(&said["placements"][region]["position"], second, "{said}");
 }
+
+#[tokio::test]
+async fn a_videos_own_file_says_nothing_of_the_place_to_who_may_not_see_it() {
+    let server = Server::start().await;
+    let p = people(&server).await;
+    let boxed =
+        |kind: &[u8], body: &[u8]| [&u32::try_from(body.len() + 8).unwrap().to_be_bytes()[..], kind, body].concat();
+    let movie = |held: &[u8]| {
+        let moov = boxed(b"moov", held);
+        [boxed(b"ftyp", b"qt  "), boxed(b"mdat", b"picture and sound"), moov].concat()
+    };
+    let placed = movie(&boxed(b"udta", &boxed(b"\xa9xyz", b"+52.1000+005.1000/")));
+    // A track that keeps places as it plays.
+    let hdlr = boxed(b"hdlr", &[&[0; 8][..], b"meta", &[0; 13]].concat());
+    let stsd = boxed(b"stsd", &[&[0; 4][..], &1u32.to_be_bytes(), &boxed(b"gpmd", &[0; 8])].concat());
+    let minf = boxed(b"minf", &boxed(b"stbl", &stsd));
+    let tracked = movie(&boxed(b"trak", &boxed(b"mdia", &[hdlr, minf].concat())));
+    let folder = tempfile::tempdir().unwrap();
+    let mut ids = Vec::new();
+    for (name, bytes) in [("Walk", &placed), ("Ride", &tracked)] {
+        let path = folder.path().join(format!("{name}.mov"));
+        std::fs::write(&path, bytes).unwrap();
+        ids.push(title(&server, "video", name, 0, Some(path.to_string_lossy().into_owned())).await);
+    }
+    let inside = folder.path().to_string_lossy().into_owned();
+    let sql = "INSERT INTO library_folders (library_id, position, path) VALUES (1, 0, ?1)";
+    server.db.write(move |tx| Ok::<_, wms_db::Error>(tx.execute(sql, [inside])?)).await.unwrap();
+    let owner = server.sign_in("owner").await;
+    let robin = owner.list_accounts().await.unwrap().accounts.into_iter().find(|a| a.name == "Robin").unwrap();
+    let limits = Limits { off: Some(vec![LimitFeature::SeePlaces]), ..Limits::default() };
+    owner.set_limits(&robin.id, &limits).await.unwrap();
+
+    let says = |body: &[u8]| body.windows(8).any(|w| w == b"+52.1000");
+    for part in ["file", "original"] {
+        let path = format!("/items/{}/{part}", ids[0]);
+        let (status, _, seen) = p.owner.send("GET", &path, "", Vec::new()).await;
+        assert_eq!((status, &seen[..]), (200, &placed[..]), "{part}");
+        let (status, headers, sent) = p.robin.send("GET", &path, "", Vec::new()).await;
+        assert_eq!((status, sent.len()), (200, placed.len()), "{part}");
+        assert!(!says(&sent) && headers["etag"].to_str().unwrap().contains("noplace"), "{part}");
+        // A range is the same bytes of what is sent whole.
+        let at = placed.len() - 12;
+        let range = format!("bytes={at}-");
+        let auth = p.robin.auth.as_deref().unwrap();
+        let asked = [("authorization", auth), ("range", range.as_str())];
+        let (status, _, piece) =
+            server.bytes("GET", &format!("/api/v2{path}"), None, &asked, Bytes::new().into()).await;
+        assert_eq!((status.as_u16(), &piece[..]), (206, &sent[at..]), "{part}");
+
+        let path = format!("/items/{}/{part}", ids[1]);
+        assert_eq!(p.owner.send("GET", &path, "", Vec::new()).await.0, 200, "{part}");
+        let (status, said) = p.robin.get(&path).await;
+        assert_eq!((status, &said["code"]), (403, &json!("has_a_place")), "{part}: {said}");
+    }
+}

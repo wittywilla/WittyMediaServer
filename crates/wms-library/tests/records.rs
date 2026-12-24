@@ -274,11 +274,17 @@ async fn what_a_module_sets_is_kept_and_what_is_the_same_is_not_written() {
     let again = w.library.put_entries(1, "shelf", vec![entry("a://1", "One"), entry("a://2", "Second")]).await.unwrap();
     assert_eq!(again, ids);
     let all = w.library.told(Asked { library: Some(1), limit: 10, ..Asked::default() }).await.unwrap();
-    let (same, changed) = (&all[0], &all[1]);
-    assert_eq!((all.len(), same.updated_at), (2, 5), "the film went, and what was the same wasn't written");
+    // The film is not an entry the module put, so putting entries leaves it.
+    assert_eq!(all.iter().map(|t| t.id).collect::<Vec<_>>(), [film, ids[0], ids[1]]);
+    let (same, changed) = (&all[1], &all[2]);
+    assert_eq!(same.updated_at, 5, "what was the same wasn't written");
     assert!(changed.updated_at > 5 && changed.title == "Second");
     let search = Query { search: Some("sec".into()), ..Query::default() };
     assert_eq!(w.library.items(&w.admin, search).await.unwrap().items[0].id, changed.id);
+    // An entry the module leaves out goes, and what it never put still stays.
+    w.library.put_entries(1, "shelf", vec![entry("a://2", "Second")]).await.unwrap();
+    let left = w.library.told(Asked { library: Some(1), limit: 10, ..Asked::default() }).await.unwrap();
+    assert_eq!(left.iter().map(|t| t.id).collect::<Vec<_>>(), [film, ids[1]]);
 }
 
 #[tokio::test]
@@ -345,7 +351,7 @@ async fn a_module_changes_a_kind_unless_it_is_fixed_or_holds_others() {
     assert!(w.library.set_kind(fixed, "show".into()).await.unwrap().is_some());
     assert!(w.library.set_kind(fixed, "show".into()).await.unwrap().is_none(), "it is one already");
     let as_film = Edit { kind: Some("movie".into()), ..Edit::default() };
-    assert!(w.library.edit_for_module(fixed, as_film).await.unwrap().is_none());
+    assert!(matches!(w.library.edit_for_module(fixed, as_film).await, Err(wms_library::Error::Conflict(_))));
     assert_eq!(kind(fixed).await, "show");
     assert!(w.library.set_kind(fixed, "album".into()).await.is_err());
     assert!(w.library.set_kind(999_999, "movie".into()).await.is_err());

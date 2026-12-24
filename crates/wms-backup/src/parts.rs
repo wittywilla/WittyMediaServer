@@ -221,6 +221,10 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     // What is held on its drive for thirty days, and where, so that it can still be put back.
     ("held_titles", LIBRARY),
     ("library_moves", LIBRARY),
+    // The files modules wrote into libraries (only those may they delete), and the content ratings they gave them:
+    // no scan finds either again.
+    ("module_files", LIBRARY),
+    ("file_ratings", LIBRARY),
     // How conversions run, each library's rule, what was already tried, and the transcode manager each library goes to.
     // Without a password the manager's key is left out, and the restore takes neither the connection nor automatic runs.
     ("convert_config", LIBRARY),
@@ -240,6 +244,11 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     // Links each account made to share with someone without an account.
     ("share_links", HISTORY),
     ("share_link_items", HISTORY),
+    // The places each account marked in books, and where it got to in each title of a disc and in what a module
+    // plays by a key of its own.
+    ("bookmarks", HISTORY),
+    ("disc_titles", HISTORY),
+    ("module_play_places", HISTORY),
     // What each account made: its lists, likes, comments and the creators it follows.
     ("collections", USERS),
     ("collection_items", USERS),
@@ -301,6 +310,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
 /// - scans in progress and answers kept from other services: they belong to this machine's run, and are asked again.
 /// - the last update of every module: taking it back needs files a backup leaves out.
 /// - hashes of files: read again from the files when asked.
+/// - how loud files are and which picture rules a library was read with: found again by a scan.
+/// - what modules said failed here lately: about this machine's run.
 /// - notifications: what this machine had to say about itself, then.
 /// - peer-to-peer invites and codes: short-lived ways in, like sign-ins.
 pub const NEVER_TABLES: &[&str] = &[
@@ -322,6 +333,12 @@ pub const NEVER_TABLES: &[&str] = &[
     "calendar_links",
     "watch_answers",
     "file_hashes",
+    // How loud each file is: read from its tags or measured again.
+    "file_loudness",
+    // Which picture rules a library was last scanned with: a scan looks again where it is behind.
+    "library_artwork_rules",
+    // What a module said failed on this machine in the last day.
+    "module_reports",
     "listing_checks",
     "notifications",
     // Invites and codes waiting for a device: short-lived ways in, which a backup must never bring back.

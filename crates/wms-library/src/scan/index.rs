@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use super::odd::Holds;
 use crate::ItemChange;
 use serde_json::json;
 use tokio::sync::Semaphore;
@@ -154,20 +155,14 @@ impl Runner {
                 WalkItem::File(f) => {
                     let mut c = from_entry(f);
                     if c.class == FileClass::Unnamed {
-                        let (path, name, size) = (c.path.clone(), c.name(), c.size);
-                        let mut budget = std::mem::take(&mut self.budget);
                         let audio = self.kind.is_audio();
-                        let (budget, keep) = self
-                            .blocking(move || {
-                                let keep = if audio {
-                                    budget.allow(&name, size, false) && sniff_audio(&path)
-                                } else {
-                                    budget.sniff_file(&path, &name, size, false).unwrap_or(false)
-                                };
-                                (budget, keep)
-                            })
-                            .await?;
-                        self.budget = budget;
+                        let holds = match self.odd_answer(&c).await? {
+                            Some(known) => Some(known),
+                            None if self.sniffed(&c, audio).await? => Some(Holds { video: !audio, sound: audio }),
+                            None => self.probe_odd(&c).await?,
+                        };
+                        // A library of sound takes what has sound and no picture; the others take pictures that move.
+                        let keep = holds.is_some_and(|h| if audio { h.sound && !h.video } else { h.video });
                         if !keep {
                             continue;
                         }
@@ -187,6 +182,24 @@ impl Runner {
             }
         }
         Ok(out)
+    }
+
+    /// Whether a file's first bytes say it is what this library takes, within the scan's budget of reads.
+    async fn sniffed(&mut self, c: &Cand, audio: bool) -> R<bool> {
+        let (path, name, size) = (c.path.clone(), c.name(), c.size);
+        let mut budget = std::mem::take(&mut self.budget);
+        let (budget, found) = self
+            .blocking(move || {
+                let found = if audio {
+                    budget.allow(&name, size, false) && sniff_audio(&path)
+                } else {
+                    budget.sniff_file(&path, &name, size, false).unwrap_or(false)
+                };
+                (budget, found)
+            })
+            .await?;
+        self.budget = budget;
+        Ok(found)
     }
 
     /// What the library already knows of these files, in one go (LIB-012).
@@ -217,7 +230,7 @@ impl Runner {
             let tools = tools.clone();
             async move {
                 match tokio::time::timeout(timeout, tools.probe(&path)).await {
-                    Ok(Ok(info)) => Ok(info),
+                    Ok(Ok(info)) => Ok(tools.with_length(&path, info).await),
                     Ok(Err(e)) => Err(e.to_string()),
                     Err(_) => Err("it took too long to read".to_owned()),
                 }
@@ -231,7 +244,8 @@ impl Runner {
             match info {
                 Ok(info) => out[i] = Some(info),
                 Err(why) => {
-                    self.problem(&path.to_string_lossy(), &format!("This file's details couldn't be read: {why}."));
+                    let said = wms_media::unreadable::explain(&path, &why, None);
+                    self.problem(&path.to_string_lossy(), &format!("{} {}", said.detail, said.fix));
                 }
             }
         }

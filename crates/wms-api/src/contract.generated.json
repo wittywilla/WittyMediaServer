@@ -17961,7 +17961,7 @@
           "playback"
         ],
         "summary": "Say what this device can play, and get the best way to play the title on it.",
-        "description": "To change quality, sound or burned-in subtitles, start another playback at the current position, then stop the old one.",
+        "description": "To change quality, sound or burned-in subtitles, start another playback at the current position, then stop the old one. Anything the server's FFmpeg can read is converted when the device can't play it as it is. A file it can't read is the problem `unreadable_media` (422): detail names its container and codec, and fix says what to do next. A copy-protected file is the problem `protected` (422).",
         "x-witty-auth": "user",
         "x-witty-max-body": 65536,
         "parameters": [
@@ -31645,7 +31645,7 @@
           "level",
           "categories",
           "levels",
-          true,
+          "on",
           "fixed",
           "files",
           "canOpen",
@@ -41590,7 +41590,7 @@
           "id",
           "label",
           "admin",
-          true,
+          "on",
           "mediaKinds",
           "libraryKinds",
           "run"

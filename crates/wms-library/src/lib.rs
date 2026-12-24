@@ -314,10 +314,11 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0028_artwork_rules.sql"),
     include_str!("../migrations/0029_file_ratings.sql"),
     include_str!("../migrations/0030_module_fields.sql"),
-    include_str!("../migrations/0031_put_off.sql"),
-    include_str!("../migrations/0032_wishes.sql"),
-    include_str!("../migrations/0033_coming.sql"),
-    include_str!("../migrations/0034_room.sql"),
+    include_str!("../migrations/0031_file_kinds.sql"),
+    include_str!("../migrations/0032_put_off.sql"),
+    include_str!("../migrations/0033_wishes.sql"),
+    include_str!("../migrations/0034_coming.sql"),
+    include_str!("../migrations/0035_room.sql"),
 ];
 
 /// Seconds since 1970.

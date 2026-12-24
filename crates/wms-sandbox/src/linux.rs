@@ -146,7 +146,7 @@ fn devices(kinds: &[String]) -> Vec<PathBuf> {
                 all.extend(starting(dev, &["video", "vbi", "radio", "swradio"]));
             }
             "gpu" => {
-                all.extend(["/dev/dri", "/dev/kfd", "/dev/shm"].map(PathBuf::from));
+                all.extend(["/dev/dri", "/dev/kfd", "/dev/shm", "/dev/dxg"].map(PathBuf::from));
                 all.extend(starting(dev, &["nvidia"]));
             }
             "optical" => all.extend(starting(dev, &["sr"])),

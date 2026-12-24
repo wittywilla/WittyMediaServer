@@ -183,11 +183,12 @@ fn package_as(dir: &Path, id: &str, version: &str, step: u32, about: &[&str]) ->
             {"pattern": "/echo/games/{key}", "page": "echo-games", "params": {"key": "{key}"}},
             {"pattern": "/echo/admin", "page": "echo-admin"}]});
     let route = |id: &str, auth: &str| {
-        let ok = json!({"description": "Done.", "content": {"application/json": {"schema": {"type": "object"}}}});
+        let ok = json!({"description": "Done.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Done"}}}});
         json!({"post": {"operationId": id, "summary": id, "x-witty-auth": auth, "responses": {"200": ok}}})
     };
     let api = json!({"openapi": "3.1.0", "info": {"title": "T", "version": "1"},
-        "paths": {"/shelf": route("shelfIt", "user"), "/purge": route("purgeIt", "admin")}});
+        "paths": {"/shelf": route("shelfIt", "user"), "/purge": route("purgeIt", "admin")},
+        "components": {"schemas": {"Done": {"type": "object"}}}});
     let program = format!("bin/{}/main{}", wms_modules::platform(), if cfg!(windows) { ".exe" } else { "" });
     let files = BTreeMap::from([
         ("api.json".to_owned(), api.to_string().into_bytes()),

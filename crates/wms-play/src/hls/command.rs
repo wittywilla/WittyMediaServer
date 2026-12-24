@@ -319,7 +319,7 @@ fn video(spec: &Spec, hc: &HwChoice, start: f64, read: f64, enc_threads: u32, a:
         if let Some(f) = &spec.video_filter {
             vf.push(f.clone());
         }
-        vf.push("scale=trunc(iw*sar/2)*2:ih".to_string()); // H.264 refuses an odd width, and widescreen NTSC comes to 853
+        vf.push("scale=trunc(iw*sar/2)*2:trunc(ih/2)*2".to_string()); // H.264 refuses an odd width, and widescreen NTSC comes to 853
         if spec.tone_map.is_some() {
             vf.push(tone(max_h)); // which also brings it down to size
         } else if max_h > 0 {
@@ -469,7 +469,7 @@ mod tests {
             "-c:a aac -ac 2 -b:a 192k -af aresample=async=1:min_hard_comp=0.01:first_pts=0",
             "-sn -output_ts_offset 0.000 -f hls -hls_time 4.000 -hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 -hls_list_size 0",
             "-hls_flags temp_file+independent_segments -start_number 0 -hls_segment_filename /t/v-a-r1/seg%05d.m4s /t/v-a-r1/ffmpeg-0.m3u8",
-            "scale=trunc(iw*sar/2)*2:ih,setsar=1,format=yuv420p",
+            "scale=trunc(iw*sar/2)*2:trunc(ih/2)*2,setsar=1,format=yuv420p",
         ] {
             assert!(l.contains(want), "no {want:?} in\n{l}");
         }
@@ -556,7 +556,7 @@ mod tests {
         let vf = vf_of(&line(&s));
         let mapped =
             vf.find(&tone_map_to(HdrRange::Pq, 1080)).unwrap_or_else(|| panic!("not mapped at 1080 lines:\n{vf}"));
-        let (d, sar) = (vf.find("bwdif").unwrap(), vf.find("scale=trunc(iw*sar/2)*2:ih").unwrap());
+        let (d, sar) = (vf.find("bwdif").unwrap(), vf.find("scale=trunc(iw*sar/2)*2:trunc(ih/2)*2").unwrap());
         assert!(d < sar && sar < mapped, "deinterlacing and square pixels come first:\n{vf}");
         assert!(vf.find("subtitles=").unwrap() > mapped, "subtitles are drawn on the mapped picture:\n{vf}");
         assert!(!vf.contains("scale=-2:'min(ih,1080)'"), "brought down to size twice:\n{vf}");

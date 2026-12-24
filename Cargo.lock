@@ -7676,10 +7676,12 @@ dependencies = [
  "rustix 1.1.7",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "wms-sandbox",
 ]
 
 [[package]]
@@ -7900,6 +7902,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "wms-media",
 ]
 
 [[package]]

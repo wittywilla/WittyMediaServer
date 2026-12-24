@@ -11,7 +11,6 @@ use std::{
 
 /// The system's program that starts another in a sandbox. Apple calls it deprecated, and still ships it: its own
 /// programs use the same profiles.
-#[cfg(target_os = "macos")]
 pub(crate) const SANDBOX: &str = "/usr/bin/sandbox-exec";
 
 /// How the check's own program says that it was kept from a socket, and that it wasn't.
@@ -36,7 +35,6 @@ fn text(s: &str) -> String {
 }
 
 /// The path as the sandbox sees it: `/tmp`, `/var` and `/etc` are links on a Mac.
-#[cfg(target_os = "macos")]
 pub(crate) fn real(p: &Path) -> PathBuf {
     if let Ok(p) = std::fs::canonicalize(p) {
         return p;

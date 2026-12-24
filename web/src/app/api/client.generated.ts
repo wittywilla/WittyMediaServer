@@ -1915,7 +1915,7 @@ export interface LogSettings {
   categories: LogCategory[]
   levels: LogLevel[]
   /** The areas at the most detailed level. */
-  on?: string[]
+  on: string[]
   /** Areas the --log flag fixed: they keep their level until the next start. */
   fixed: string[]
   files: LogFile[]
@@ -5037,7 +5037,7 @@ export interface ModuleAction {
   label: string
   icon?: string
   admin: boolean
-  on?: ModuleActionOn
+  on: ModuleActionOn
   /** The kinds of title it is for; empty for any. */
   mediaKinds: string[]
   /** The kinds of library it is for; empty for any. */

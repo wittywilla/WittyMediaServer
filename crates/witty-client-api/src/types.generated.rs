@@ -6924,8 +6924,7 @@ pub struct LogSettings {
     /// `levels`
     pub levels: Vec<LogLevel>,
     /// The areas at the most detailed level.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub on: Option<Vec<String>>,
+    pub on: Vec<String>,
     /// Areas the --log flag fixed: they keep their level until the next start.
     pub fixed: Vec<String>,
     /// `files`
@@ -18665,8 +18664,7 @@ pub struct ModuleAction {
     /// `admin`
     pub admin: bool,
     /// `on`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub on: Option<ModuleActionOn>,
+    pub on: ModuleActionOn,
     /// The kinds of title it is for; empty for any.
     #[serde(rename = "mediaKinds")]
     pub media_kinds: Vec<String>,
@@ -18682,9 +18680,9 @@ pub struct ModuleAction {
 
 impl Validate for ModuleAction {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
-        if let Some(v) = &self.on {
-            v.validate(&format!("{at}/on"))?;
-        }
+        let v = &self.on;
+        v.validate(&format!("{at}/on"))?;
+
         let v = &self.run;
         v.validate(&format!("{at}/run"))?;
 

@@ -6,7 +6,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
-import { t } from '../../i18n'
+import { num, t } from '../../i18n'
 import { IconDevices, IconUsers } from '../../icons'
 import { offerTitleActions, titleBar, type OwnAction } from '../../sdui/render/detailActions'
 import type { NodeOf } from '../../sdui/screens'
@@ -23,6 +23,10 @@ import { AppLibraries } from './libraries'
 import { addedButtons, plainId } from './title'
 import TitleFacts from './TitleFacts'
 import './screens.css'
+
+// Minutes as the page's own facts write a length ("1 hr 58 min"), in the app's language.
+const span = (minutes: number): string => ([[Math.floor(minutes / 60), 'hour'], [minutes % 60, 'minute']] as const)
+  .filter(([n]) => n > 0).map(([n, unit]) => num(n, { style: 'unit', unit, unitDisplay: 'short' })).join(' ')
 
 type Way = { item: Item; above: Item[] }
 type Props = { place: 'tools' | 'below'; header: NodeOf<'DetailHeader'> }
@@ -90,6 +94,10 @@ function Below({ header }: { header: Props['header'] }) {
   const item = found?.item
   const above = found?.above ?? []
   const library = list?.find((l) => l.id === item?.libraryId)
+  // Beside the header's progress line: how much of it is still to watch.
+  const [leftSlot, setLeftSlot] = useState<Element | null>(null)
+  useEffect(() => { setLeftSlot(here.current?.closest('.sdui-detail')?.querySelector('[data-sdui-left]') ?? null) })
+  const left = item?.progress && !item.progress.watched && item.runtimeMs ? Math.round((item.runtimeMs - item.progress.positionMs) / 60000) : 0
   const show = above.find((a) => a.kind === 'show')
   const season = above.find((a) => a.kind === 'season')
   const up = (i: Item) => (i.kind === 'show' ? '/show/' + encodeURIComponent(i.id) : '/item/' + encodeURIComponent(i.id))
@@ -109,6 +117,7 @@ function Below({ header }: { header: Props['header'] }) {
           {item.genres.slice(0, 4).map((g) => <Link key={g} to={'/library/' + encodeURIComponent(library.id) + '?genre=' + encodeURIComponent(g)}><bdi>{g}</bdi></Link>)}
         </nav>
       )}
+      {leftSlot && left > 0 && createPortal(t('{time} left', { time: span(left) }), leftSlot)}
       {item?.disc && <DiscEpisodes item={item.id} />}
       {end && id && createPortal(<TitleFacts key={id} kind={kind} id={id} item={item ?? null} libraryId={item?.libraryId ?? ''} />, end)}
     </div>

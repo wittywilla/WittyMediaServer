@@ -16,6 +16,9 @@ import { why } from '../words'
 const MINE = ['network', 'year', 'kind', 'series'] as const
 type Mine = typeof MINE[number]
 
+/** The kinds of library whose page has these filters. */
+export const SHELVED = ['movies', 'shows', 'anime', 'discs', 'videos']
+
 export function MoreFilters({ library, search, go }: { library: string; search: string; go: (to: string) => void }) {
   const [open, setOpen] = useState(false)
   return (<>
@@ -43,7 +46,7 @@ function Filters({ library, search, go, close }: { library: string; search: stri
     const q = new URLSearchParams(search)
     for (const k of MINE) { if (chosen[k]) q.set(k, chosen[k]); else q.delete(k) }
     // With nothing left to ask, the library's whole grid rather than its shelves.
-    if (![...q.keys()].length) q.set('view', 'all')
+    if (![...q.keys()].length) q.set('tab', 'titles')
     close()
     go('/library/' + encodeURIComponent(library) + '?' + q.toString())
   }

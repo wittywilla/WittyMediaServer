@@ -17,10 +17,9 @@ import { mayMakeCollection, mayManage } from '../edit/rules.ts'
 import { Customise } from './Customise'
 import { withAddLibrary, EmptyHome, Greeting, saysTitle, ShufflePlace, Welcome } from './Home'
 import { AppLibraries } from './libraries'
-import { LibraryShelves, SHELVED } from '../browse/Shelves'
 import { LibraryViews } from './LibraryViews'
 import { MusicSide } from './MusicSide'
-import { MoreFilters } from './MoreFilters'
+import { MoreFilters, SHELVED } from './MoreFilters'
 import { emptyHome, emptyLibrary, noResults } from './outcome'
 import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
 import { SduiError } from '../../sdui/errors'
@@ -459,9 +458,8 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   // (a picture where the title row would be) keep it at their foot; so does a television, where it is a notice, and a phone, whose title row has room for a library's two buttons and no third.
   const customise = personal && <Customise key={page} page={page} info={personal} root={doc.root} label={home ? t('Customize home') : t('Customize this page')} changed={reread} />
   const inRow = !!customise && !home && !tv && !narrow && doc.page.kind !== 'detail'
-  const toolsWith = (first?: ReactNode) => about?.page === 'library' ? (
+  const tools = about?.page === 'library' ? (
     <div className="screen-title-tools">
-      {first}
       <LibraryViews key={about.id} library={about.id} search={loc.search} go={nav} />
       {shelved && <MoreFilters key={'more' + about.id} library={about.id} search={loc.search} go={nav} />}
       {inRow && customise}
@@ -469,7 +467,6 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
     </div>
   ) : !place && (page === 'collections' || params.collection) ? <div className="screen-title-tools"><CollectionTools key={params.collection} id={params.collection} onChanged={reread} go={nav} />{inRow && customise}</div>
     : inRow ? <div className="screen-title-tools">{customise}</div> : undefined
-  const tools = toolsWith()
   return (
     <ControlErrors.Provider value={errors}>
       {!place && <WindowTitle name={said(doc.page.title) || (firstOf(doc.root, 'DetailHeader')?.props as { title?: string } | undefined)?.title || ''} />}
@@ -482,9 +479,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
       {about && inMenu && <TitleManage key={about.kind + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />}
       {home && !firstOf(doc.root, 'Hero') && !saysTitle(doc.root) && <Greeting />}
       <ControlSets.Provider value={sets}>
-        {about && shelved
-          ? <LibraryShelves key={about.id} library={about.id} name={name} search={loc.search} tools={tools}>{(back) => <PageView doc={drawn} device={device} handlers={handlers} headTools={toolsWith(back)} />}</LibraryShelves>
-          : <><PageView doc={drawn} device={device} handlers={handlers} headTools={tools} />{shuffle && <ShufflePlace changed={doc} play={(item) => play(item, true)} />}</>}
+        <PageView doc={drawn} device={device} handlers={handlers} headTools={tools} />{!shelved && shuffle && <ShufflePlace changed={doc} play={(item) => play(item, true)} />}
       </ControlSets.Provider>
       {home && !!allLibraries?.length && emptyHome(doc.root) && <EmptyHome libraries={allLibraries.map((l) => l.id)} />}
       {!place && page === 'search' && noResults(doc.root, params.q) && <div className="screen-state" role="status"><EmptyState icon={<IconSearch />} title={t('No results')} text={t('Nothing matches “{words}”. Check the spelling, or try fewer or other words.', { words: (params.q ?? '').trim() })} /></div>}

@@ -136,9 +136,9 @@ pub use queue::{
 pub use repair::Repair;
 pub use rules::TRY_FILES;
 pub use scan::{
-    Boxed, Claimer, DiscKind, Ending, HashKind, Hashes, HealthGuard, MAX_FOLDER_BATCH, ModuleArtwork, ModuleFile,
+    Boxed, Claimer, DiscKind, Ending, HashKind, Hashes, HealthGuard, Held, MAX_FOLDER_BATCH, ModuleArtwork, ModuleFile,
     ModuleInfo, ModuleItem, NoHooks, OneAtATime, Phase, PhotoFacts, Problem, Progress as ScanProgress, Protection,
-    RESCAN_EVERY, STUCK_AFTER, ScanConfig, ScanHooks, ScanMode, ScanModules, ScanNotes, ScanNow, Scanner, Scope,
+    RESCAN_EVERY, STUCK_AFTER, ScanConfig, ScanHooks, ScanMode, ScanModules, ScanNotes, ScanNow, Scanner, Scope, Stage,
     Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
 };
 pub use search::fts_query;

@@ -94,7 +94,7 @@ fn state(state: lib::State) -> api::ScanState {
 fn phase(phase: lib::Phase) -> api::ScanPhase {
     match phase {
         lib::Phase::Waiting => api::ScanPhase::Waiting,
-        lib::Phase::Looking => api::ScanPhase::Looking,
+        lib::Phase::Looking | lib::Phase::Reading => api::ScanPhase::Looking,
         lib::Phase::Tidying => api::ScanPhase::Tidying,
         lib::Phase::Sound => api::ScanPhase::Sound,
         lib::Phase::Describing => api::ScanPhase::Describing,
@@ -140,7 +140,7 @@ const HOLD_FOR: std::time::Duration = std::time::Duration::from_secs(15);
 
 impl App {
     /// Keeps every scan waiting while something is taken away that a scan would write again.
-    async fn hold_scans(&self) -> Result<tokio::sync::OwnedSemaphorePermit, Problem> {
+    async fn hold_scans(&self) -> Result<lib::Held, Problem> {
         tokio::time::timeout(HOLD_FOR, self.scan()?.scanner.hold()).await.map_err(|_| {
             Problem::new(StatusCode::CONFLICT, "scanning", "Another library is being scanned")
                 .detail("Try again once the scan has ended.")

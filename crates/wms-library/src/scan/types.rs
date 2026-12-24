@@ -80,12 +80,14 @@ impl Scope {
 /// The phases of a scan, as the activity panel names them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
-    /// Waiting for its turn: one library is scanned at a time.
+    /// Waiting for its turn: one library's folders are listed at a time.
     Waiting,
-    /// Walking the folders and looking at each file, one folder at a time.
+    /// Listing the folders and storing the titles their names give, one folder at a time.
     Looking,
     /// Marking what has gone, putting albums together, reading playlists.
     Tidying,
+    /// Reading what is inside new and changed files.
+    Reading,
     /// Reading sound formats of older videos.
     Sound,
     /// Handing what's new to be identified and described.
@@ -97,7 +99,8 @@ impl Phase {
     pub fn words(self) -> &'static str {
         match self {
             Phase::Waiting => "Waiting for its turn",
-            Phase::Looking => "Looking at each file",
+            Phase::Looking => "Listing its folders",
+            Phase::Reading => "Reading file details",
             Phase::Tidying => "Tidying up",
             Phase::Sound => "Reading sound formats",
             Phase::Describing => "Finding out about what's new",
@@ -244,6 +247,10 @@ pub struct ScanConfig {
     pub busy_wait: Duration,
     /// How long one piece of work waits for people being served before it goes through anyway.
     pub busy_max: Duration,
+    /// Whether batches run one at a time: a small machine, or somebody is being served.
+    pub alone: Arc<dyn Fn() -> bool + Send + Sync>,
+    /// How long a scan reads or describes before the next library has its turn.
+    pub batch: Duration,
 }
 
 impl std::fmt::Debug for ScanConfig {
@@ -279,6 +286,8 @@ impl Default for ScanConfig {
             probe_timeout: Duration::from_secs(60),
             busy_wait: Duration::from_secs(1),
             busy_max: Duration::from_secs(20),
+            alone: Arc::new(|| false),
+            batch: Duration::from_secs(6),
         }
     }
 }

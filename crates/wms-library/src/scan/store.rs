@@ -327,6 +327,8 @@ pub(crate) struct Pic {
 /// An item as a scan sees it.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Draft {
+    /// What is inside its files isn't read yet.
+    pub unread: bool,
     pub kind: String,
     pub key: String,
     pub parent: Option<i64>,
@@ -632,7 +634,7 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
                     f.probe,
                     f.probe.as_ref().map(|_| "ffprobe"),
                     run.token,
-                    now
+                    if d.unread { 0 } else { now }
                 ],
             )?;
         }

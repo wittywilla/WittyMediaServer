@@ -423,6 +423,9 @@ async fn start(
     // On a small machine a scan gives way to a stream being converted.
     let pace = kept.pace.clone();
     let kept_pace = kept.pace.clone();
+    let paced = pace.clone();
+    let alone = move || paced.class() != wms_diag::pace::MachineClass::Roomy || paced.is_busy();
+    scan.give_alone(std::sync::Arc::new(alone));
     scan.give_busy(std::sync::Arc::new(move || pace.class() != wms_diag::pace::MachineClass::Roomy && pace.is_busy()));
     scan.give_notes(notify.notes().clone());
     if let Some(m) = &modules {

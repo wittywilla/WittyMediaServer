@@ -286,13 +286,20 @@ where
             .cands
             .iter()
             .all(|c| known.get(&c.key()).is_some_and(|k| super::store::unchanged(k, c.size, c.mtime_ns, &r.run)));
-        if unchanged {
+        // While listing, a file the library has already keeps what is known of it until it is read again.
+        let later = !unchanged && r.listing && u.cands.iter().all(|c| known.contains_key(&c.key()));
+        if unchanged || later {
             same.extend(u.cands.iter().map(Cand::key));
+            r.unread += if later { u.cands.len() as u64 } else { 0 };
         } else {
             todo.push(u);
         }
     }
-    r.done += (same.len() + todo.iter().map(|u| u.cands.len()).sum::<usize>()) as u64;
+    let fresh_files = todo.iter().map(|u| u.cands.len()).sum::<usize>();
+    r.done += (if r.second { fresh_files } else { fresh_files + same.len() }) as u64;
+    if r.listing {
+        r.unread += fresh_files as u64;
+    }
     Box::pin(r.commit(Vec::new(), same)).await?;
     let pics = FolderPictures::read(dir);
     let window = (r.lookahead * 2).max(2);
@@ -344,6 +351,7 @@ where
             }
             let mut job = build(r, &u, &infos, disc, &pics);
             job.draft.extra.insert("endsEarly".into(), Value::Null);
+            job.draft.unread = r.listing;
             jobs.push(job);
         }
         Box::pin(r.commit(jobs, Vec::new())).await?;

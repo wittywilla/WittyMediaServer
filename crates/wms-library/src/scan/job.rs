@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! The scan job: one scan at a time across the server, pause, resume and cancel, carrying on after a restart, giving up
+//! The scan job: turns for listing, reading and describing across the server, pause, resume and cancel, carrying on after a restart, giving up
 //! on a scan that stalls, and yielding to people being served (LIB-001 to LIB-009).
 
 use std::collections::{HashMap, HashSet};
@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc};
+use tokio::sync::{Notify, mpsc};
 use wms_core::{Change, Core, Pauses, TaskSpec, Unfinished};
 use wms_media::Budget;
 use wms_scan::names::LibraryKind as Kind;
@@ -21,6 +21,7 @@ use wms_scan::walk::{FileEntry, FileStamp, WalkItem, WalkOptions, Walker};
 
 use super::hooks::ScanHooks;
 use super::store::{self, Options, Run};
+use super::turns::{Ask, Held, Lane, Turn, Turns};
 use super::types::{Ending, Phase, Problem, Progress, ScanConfig, ScanMode, Scope, Started, State, Status};
 use crate::{Error, ItemChange, Library, LibraryEvent, now};
 
@@ -178,7 +179,7 @@ pub(crate) struct Inner {
     pub(crate) library: Library,
     hooks: Arc<dyn DynHooks>,
     pub(crate) cfg: ScanConfig,
-    slot: Arc<Semaphore>,
+    turns: Arc<Turns>,
     runs: Mutex<HashMap<i64, Arc<Handle>>>,
     last: Mutex<HashMap<i64, Status>>,
     stopping: AtomicBool,
@@ -232,7 +233,7 @@ impl Scanner {
                 library,
                 hooks: Arc::new(Adapter(Arc::new(hooks))),
                 cfg,
-                slot: Arc::new(Semaphore::new(1)),
+                turns: Arc::default(),
                 runs: Mutex::new(HashMap::new()),
                 last: Mutex::new(HashMap::new()),
                 stopping: AtomicBool::new(false),
@@ -499,11 +500,65 @@ impl Scanner {
         Ok(n)
     }
 
-    /// Waits for the scan's turn at the disk and keeps every scan waiting while the permit is held: for work that
-    /// needs the files and the database to hold still, such as a backup.
-    pub async fn hold(&self) -> OwnedSemaphorePermit {
-        Arc::clone(&self.inner.slot).acquire_owned().await.expect("the slot is never closed")
+    /// Keeps every scan waiting while this is held, once the turns under way have ended: for work that needs the
+    /// files and the database to hold still, such as a backup.
+    pub async fn hold(&self) -> Held {
+        self.inner.turns.hold().await
     }
+
+    /// Somebody has this library's page open: its turn comes first.
+    pub fn opened(&self, library: i64) {
+        self.inner.turns.opened(library);
+    }
+
+    /// Where a library's scan is, as its page says it. `None` with no scan.
+    pub fn stage(&self, library: i64) -> Option<Stage> {
+        let status = lock(&self.handle(library)?.status).clone();
+        let waiting = || Stage::Waiting { ahead: self.inner.turns.ahead(library) as u64 };
+        if status.state == State::Paused {
+            return Some(Stage::Paused);
+        }
+        let Some(p) = status.progress else { return Some(waiting()) };
+        let (done, total) = (p.done, p.total);
+        Some(match p.phase {
+            Phase::Waiting => waiting(),
+            Phase::Looking if status.state == State::Queued => waiting(),
+            Phase::Looking | Phase::Tidying => Stage::Listing { files: p.looked },
+            Phase::Reading | Phase::Sound => Stage::Reading { done, total },
+            Phase::Describing => Stage::Describing { done, total },
+        })
+    }
+}
+
+/// Where a library's scan is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    /// Behind this many libraries.
+    Waiting {
+        /// How many are listed first.
+        ahead: u64,
+    },
+    /// Listing its folders.
+    Listing {
+        /// Files looked at so far.
+        files: u64,
+    },
+    /// Reading inside its files.
+    Reading {
+        /// How many are done.
+        done: u64,
+        /// Of how many.
+        total: u64,
+    },
+    /// Describing what is new.
+    Describing {
+        /// How many are done.
+        done: u64,
+        /// Of how many.
+        total: u64,
+    },
+    /// Held by somebody.
+    Paused,
 }
 
 /// How a scan is going, as a module is told.
@@ -542,7 +597,21 @@ pub(crate) struct Runner {
     pub(crate) lookahead: usize,
     pub(crate) offline: Vec<PathBuf>,
     pub(crate) cache: HashMap<(String, String), i64>,
-    permit: Option<OwnedSemaphorePermit>,
+    turn: Option<Turn>,
+    /// Which turn the work at hand takes, and since when it has had it.
+    lane: Lane,
+    since: Instant,
+    low_power: bool,
+    /// Titles are being taken from the names: what is inside the files is read later.
+    pub(crate) listing: bool,
+    /// The second pass, over the files the listing left unread.
+    pub(crate) second: bool,
+    /// Files the listing left to be read.
+    pub(crate) unread: u64,
+    /// Titles this scan added while listing.
+    pub(crate) fresh: HashSet<i64>,
+    /// Files looked at, once the listing is over.
+    listed: Option<u64>,
     pub(crate) done: u64,
     /// Items taken in so far.
     pub(crate) found: u64,
@@ -582,7 +651,15 @@ impl Runner {
             lookahead,
             offline: Vec::new(),
             cache: HashMap::new(),
-            permit: None,
+            turn: None,
+            lane: Lane::List,
+            since: Instant::now(),
+            low_power: false,
+            listing: false,
+            second: false,
+            unread: 0,
+            fresh: HashSet::new(),
+            listed: None,
             done: 0,
             found: 0,
             counted: [0; 3],
@@ -619,7 +696,7 @@ impl Runner {
                 found: 0,
             });
             change(p);
-            p.looked = self.done;
+            p.looked = self.listed.unwrap_or(self.done);
             p.found = self.found;
             let what = if p.current.is_empty() {
                 format!("it was {}", p.phase.words().to_lowercase())
@@ -711,6 +788,7 @@ impl Runner {
     /// folder.
     pub(crate) async fn point(&mut self) -> R<()> {
         let mut held = false;
+        let mut new = false;
         loop {
             let handle = Arc::clone(&self.handle);
             let n = handle.ctl.notify.notified();
@@ -718,24 +796,34 @@ impl Runner {
             if let Some(s) = handle.ctl.stopped() {
                 return Err(s.into());
             }
-            if !handle.ctl.paused.load(Ordering::SeqCst) {
-                if held {
-                    handle.tell_paused(false);
-                }
+            if handle.ctl.paused.load(Ordering::SeqCst) {
+                held = true;
+                // Paused: another library may have the disk meanwhile (LIB-009).
+                self.turn = None;
+                lock(&handle.status).state = State::Paused;
+                self.report_paused();
+                handle.tell_paused(true);
+                handle.ctl.waiting.fetch_add(1, Ordering::SeqCst);
+                n.await;
+                handle.ctl.waiting.fetch_sub(1, Ordering::SeqCst);
+                continue;
+            }
+            if held {
+                held = false;
+                handle.tell_paused(false);
+            }
+            let spent = self.since.elapsed() >= self.inner.cfg.batch || self.inner.turns.listing_waits();
+            if self.lane != Lane::List && spent {
+                self.turn = None;
+            }
+            if self.turn.is_some() {
                 break;
             }
-            held = true;
-            // Paused: another library may have the disk meanwhile (LIB-009).
-            self.permit = None;
-            lock(&handle.status).state = State::Paused;
-            self.report_paused();
-            handle.tell_paused(true);
-            handle.ctl.waiting.fetch_add(1, Ordering::SeqCst);
-            n.await;
-            handle.ctl.waiting.fetch_sub(1, Ordering::SeqCst);
-        }
-        if self.permit.is_none() {
-            self.take_slot().await?;
+            new = true;
+            self.take_turn().await?;
+            if self.turn.is_some() {
+                break;
+            }
         }
         let mut waited = Duration::ZERO;
         while (self.inner.cfg.busy)() && waited < self.inner.cfg.busy_max {
@@ -747,42 +835,71 @@ impl Runner {
                 return Err(s.into());
             }
         }
+        if new {
+            self.since = Instant::now();
+        }
         self.ctl().moved();
         Ok(())
     }
 
-    async fn take_slot(&mut self) -> R<()> {
-        lock(&self.handle.status).state = State::Queued;
-        let slot = Arc::clone(&self.inner.slot);
+    /// Waits for a turn; comes back without one when the scan is paused meanwhile.
+    async fn take_turn(&mut self) -> R<()> {
+        let turns = Arc::clone(&self.inner.turns);
+        let ask = Ask {
+            library: self.library,
+            lane: self.lane,
+            small: self.scope.is_some(),
+            alone: self.low_power || (self.inner.cfg.alone)(),
+        };
+        let handle = Arc::clone(&self.handle);
+        let task = self.task.clone();
+        let queued = move || {
+            let progress = {
+                let mut status = lock(&handle.status);
+                status.state = State::Queued;
+                status.progress.clone()
+            };
+            if let (Some(task), Some(p)) = (task, progress) {
+                let count = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
+                let total = (p.total > 0).then(|| count(p.total));
+                let unit = if p.phase == Phase::Describing { "titles" } else { "files" };
+                let done = if total.is_some() { p.done } else { p.looked };
+                task.report_work(count(done), total, unit, Phase::Waiting.words());
+            }
+        };
         self.ctl().waiting.fetch_add(1, Ordering::SeqCst);
+        let take = turns.take(ask, queued);
+        tokio::pin!(take);
         let got = loop {
             let n = self.ctl().notify.notified();
             tokio::pin!(n);
-            if self.ctl().stopped().is_some() {
+            if self.ctl().stopped().is_some() || self.handle.ctl.paused.load(Ordering::SeqCst) {
                 break None;
             }
             tokio::select! {
-                p = Arc::clone(&slot).acquire_owned() => break p.ok(),
+                t = &mut take => break Some(t),
                 () = &mut n => {}
             }
         };
         self.ctl().waiting.fetch_sub(1, Ordering::SeqCst);
-        match got {
-            Some(p) => {
-                self.permit = Some(p);
-                let progress = {
-                    let mut status = lock(&self.handle.status);
-                    status.state = State::Running;
-                    status.progress.clone()
-                };
-                if let Some(progress) = progress {
-                    self.report(&progress);
-                }
-                self.ctl().moved();
-                Ok(())
-            }
-            None => Err(self.ctl().stopped().unwrap_or(Stop::Cancelled).into()),
+        let Some(turn) = got else { return self.ctl().stopped().map_or(Ok(()), |s| Err(s.into())) };
+        self.turn = Some(turn);
+        let progress = {
+            let mut status = lock(&self.handle.status);
+            status.state = State::Running;
+            status.progress.clone()
+        };
+        if let Some(progress) = progress {
+            self.report(&progress);
         }
+        self.ctl().moved();
+        Ok(())
+    }
+
+    /// Gives the turn back and has the next point wait for one of this kind.
+    fn then(&mut self, lane: Lane) {
+        self.turn = None;
+        self.lane = lane;
     }
 
     /// Runs blocking work without keeping a cancelled scan waiting: a share that hangs may never answer.
@@ -976,17 +1093,17 @@ impl Runner {
         let (scan_id, library_id) = (self.run.token.to_string(), self.library);
         self.inner.library.emit(|| LibraryEvent::ScanStarted { library: library_id, scan: scan_id });
         self.progress(|p| p.phase = Phase::Waiting);
-        self.take_slot().await?;
-        self.point().await?;
-        let started = Instant::now();
-        let _ = started;
         let library = self.library;
+        self.core().tell(Change::Items { library });
+        self.low_power = self.core().settings().await.is_ok_and(|s| s.playback.low_power);
+        self.point().await?;
         let opts = self.read(move |c| store::options(c, library)).await?;
         self.rules = store::rule_set(&opts, &self.roots);
         self.opts = opts;
-        if self.core().settings().await.is_ok_and(|s| s.playback.low_power) {
+        if self.low_power {
             self.lookahead = 1;
         }
+        self.listing = self.inner.cfg.tools.is_some();
         self.phase(Phase::Looking);
         let before = self.read(move |c| store::newest_before(c, library)).await?;
         if let Some(m) = self.module.take() {
@@ -1018,10 +1135,19 @@ impl Runner {
             Box::pin(self.walk_roots()).await?;
         }
         Box::pin(self.tidy()).await?;
+        // The titles are there to see from now on; the rest waits behind libraries not listed yet.
+        self.listing = false;
+        self.core().tell(Change::Items { library: self.library });
+        self.then(Lane::Read);
+        if self.unread > 0 {
+            Box::pin(self.read_files()).await?;
+        }
         Box::pin(self.fill_sounds()).await?;
         // Pictures chosen by older rules are looked at once more, before the describing that gives a title another.
         let rechosen = Box::pin(self.recheck_pictures()).await?;
+        self.then(Lane::Look);
         Box::pin(self.describe_phase()).await?;
+        self.then(Lane::Read);
         let (library, at) = (self.library, now());
         if self.scope.is_none() {
             // Part of a library isn't the library: the periodic scan still goes by the last whole one.
@@ -1029,13 +1155,13 @@ impl Runner {
         }
         let ids_with_no_pictures = Box::pin(self.items_wanting_pictures()).await?;
         if !ids_with_no_pictures.is_empty() || rechosen > 0 {
-            self.inner.hooks.pictures(library, ids_with_no_pictures).await;
+            Box::pin(self.make_pictures(ids_with_no_pictures)).await?;
         }
         self.core().tell(Change::Items { library });
         let [added, changed, removed] = self.counted;
         let scan = self.run.token.to_string();
         self.inner.library.emit(|| LibraryEvent::ScanFinished { library, scan, added, changed, removed });
-        self.permit = None;
+        self.turn = None;
         if let Some(after) = before.filter(|_| added > 0) {
             self.inner.hooks.grown(library, after).await;
         }
@@ -1044,6 +1170,41 @@ impl Runner {
         let msg = result_words(self.done, self.failed + self.problems_count(), took);
         lock(&self.handle.status).result = Some(msg);
         Ok(())
+    }
+
+    /// Walks the folders again and reads inside the files the listing left unread.
+    async fn read_files(&mut self) -> R<()> {
+        let found = self.found;
+        self.listed = Some(self.done);
+        self.done = 0;
+        self.second = true;
+        self.phase(Phase::Reading);
+        let total = self.unread;
+        self.progress(|p| p.total = total);
+        self.point().await?;
+        Box::pin(self.walk_roots()).await?;
+        self.second = false;
+        self.done = self.listed.take().unwrap_or(self.done);
+        self.found = self.found.max(found);
+        Ok(())
+    }
+
+    /// Posters for the titles that have none, a few at a time. None named is all of them.
+    async fn make_pictures(&mut self, items: Vec<i64>) -> R<()> {
+        let library = self.library;
+        let mut left = items.as_slice();
+        let mut size = 8;
+        loop {
+            self.point().await?;
+            let (chunk, rest) = left.split_at(size.min(left.len()));
+            let began = Instant::now();
+            self.inner.hooks.pictures(library, chunk.to_vec()).await;
+            size = next_size(size, began.elapsed());
+            left = rest;
+            if left.is_empty() {
+                return Ok(());
+            }
+        }
     }
 
     /// What to walk: each library folder, or the parts of them a scope names, each with the library folder it is in
@@ -1116,7 +1277,9 @@ impl Runner {
                 let probe = root.clone();
                 let listed = self.blocking(move || std::fs::read_dir(&probe).map(|mut d| d.next().is_some())).await?;
                 let ok = matches!(listed, Ok(true));
-                if !ok {
+                if !ok && self.second {
+                    self.offline.push(root.clone());
+                } else if !ok {
                     tracing::warn!(library = self.library, dir = %root.display(), "library folder is empty or can't be reached; keeping its items: {listed:?}");
                     self.problem(
                         &root.to_string_lossy(),
@@ -1166,7 +1329,7 @@ impl Runner {
                     let Some(item) = item else { break };
                     match &item {
                         WalkItem::Unreadable { path, error, missing } => {
-                            if !missing {
+                            if !missing && !self.second {
                                 unreadable += 1;
                                 if unreadable <= 2000 {
                                     self.offline.push(path.clone());
@@ -1180,7 +1343,7 @@ impl Runner {
                             }
                             continue;
                         }
-                        WalkItem::TooDeep(_) if files_only => continue, // its folders are not this scan's
+                        WalkItem::TooDeep(_) if files_only || self.second => continue, // its folders are not this scan's
                         WalkItem::TooDeep(path) => {
                             self.problem(&path.to_string_lossy(), "This folder is nested too deep to be scanned.");
                             continue;
@@ -1276,13 +1439,16 @@ impl Runner {
         self.progress(|p| p.total = total);
         let mut after = 0;
         let mut done = 0u64;
+        let mut size = 8;
         loop {
             self.point().await?;
-            let batch = self.read(move |c| store::to_describe(c, library, after, 50)).await?;
+            let batch = self.read(move |c| store::to_describe(c, library, after, size)).await?;
             let Some(last) = batch.last().copied() else { break };
             after = last;
             let hooked = Arc::clone(&self.inner.hooks);
+            let began = Instant::now();
             hooked.describe(library, batch.clone(), run.full()).await;
+            size = next_size(size, began.elapsed());
             done += batch.len() as u64;
             self.write(move |tx| store::described(tx, &batch)).await?;
             self.progress(|p| p.done = done);
@@ -1327,6 +1493,11 @@ impl Runner {
         })
         .await
     }
+}
+
+/// How many to hand over next, so that one piece stays within a few seconds.
+fn next_size(size: usize, took: Duration) -> usize {
+    if took > Duration::from_secs(3) { (size / 2).max(1) } else { (size * 2).min(50) }
 }
 
 /// "a minute", "10 minutes".

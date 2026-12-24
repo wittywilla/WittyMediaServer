@@ -74,9 +74,9 @@ export function OnOff({ m, modules }: { m: Module; modules: Modules }) {
   const [agreeing, setAgreeing] = useState(false)
   const [busy, setBusy] = useState(false)
   const { caught, dialog } = useTrouble(modules)
-  const set = async (enabled: boolean, grants: string[]) => {
+  const set = async (enabled: boolean, grants: string[], version = m.version) => {
     try {
-      await setModule(http, m.id, { enabled, version: m.version, grants })
+      await setModule(http, m.id, { enabled, version, grants })
       modules.reload()
       toast(enabled ? t('{name} is on', { name: m.name }) : t('{name} is off', { name: m.name }))
     } catch (e) { if (!caught(m, e)) throw e }
@@ -84,14 +84,17 @@ export function OnOff({ m, modules }: { m: Module; modules: Modules }) {
   const change = async (on: boolean) => {
     if (on && m.asks.some((a) => !a.optional && !m.grants.includes(a.capability))) { setAgreeing(true); return }
     setBusy(true)
-    try { await set(on, m.grants) } catch (e) { toast(why(e), { tone: 'danger' }) }
+    try { await set(on, m.grants) } catch (e) {
+      toast(why(e), { tone: 'danger' })
+      modules.reload() // it may be another version by now
+    }
     setBusy(false)
   }
   return (
     <>
       <Switch label={t('{name} is on', { name: m.name })} checked={m.enabled} disabled={busy || !!modules.working} onChange={(on) => void change(on)} />
-      {agreeing && <AgreeDialog title={t('Turn on {name}?', { name: m.name })} words={t('This is what it asks for. You can change it later on its page.')} asks={m.asks} granted={m.grants}
-        confirm={t('Turn on')} close={() => setAgreeing(false)} send={(grants) => set(true, grants)} />}
+      {agreeing && <AgreeDialog title={t('Turn on {name}?', { name: m.name })} words={t('This is what it asks for. You can change it later on its page.')} version={m.version} asks={m.asks} granted={m.grants} reload={modules.reload}
+        confirm={t('Turn on')} close={() => setAgreeing(false)} send={(grants, version) => set(true, grants, version)} />}
       {dialog}
     </>
   )

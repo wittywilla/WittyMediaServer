@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
+import { useState } from 'react'
 import { t } from '../i18n'
+import { IconLock } from '../icons'
 import { useTvMode } from '../tvmode/mode'
 import { Avatar } from '../ui/Avatar'
+import { Segmented } from '../ui/Choice'
 import { AVATAR_COLOUR_NAMES, AVATAR_NAMES, avatarColourOf, avatarLabel, AvatarShape, parseAvatar } from '../ui/avatars'
 import type { Picture, PictureColour, PictureShape, Profile, Role } from './api/client.generated'
+import './who.css'
 
 /** A picture as the shared avatar parts take it: "shape:colour". */
 export const pictureText = (p?: Picture) => (p ? `${p.shape}:${p.colour}` : undefined)
@@ -23,19 +27,44 @@ function kindTag(role: Role) {
   return null
 }
 
+/** How the picker is drawn: compact tiles, big pictures, or rows. */
+export type ProfileView = 'grid' | 'large' | 'list'
+const VIEW_KEY = 'wms.who.view'
+
+/** The view chosen on this device, and a way to choose another. */
+export function useProfileView(): [ProfileView, (v: ProfileView) => void] {
+  const [view, setView] = useState<ProfileView>(() => {
+    try { const kept = localStorage.getItem(VIEW_KEY); return kept === 'large' || kept === 'list' ? kept : 'grid' } catch { return 'grid' }
+  })
+  return [view, (v) => {
+    setView(v)
+    try { localStorage.setItem(VIEW_KEY, v) } catch { /* no storage: it holds until the page closes */ }
+  }]
+}
+
+export function ProfileViewSwitch({ value, onChange }: { value: ProfileView; onChange: (v: ProfileView) => void }) {
+  return <Segmented className="who-views" label={t('How accounts are shown')} value={value} onChange={onChange}
+    options={[{ value: 'grid', label: t('Grid') }, { value: 'large', label: t('Large') }, { value: 'list', label: t('List') }]} />
+}
+
 /** "Who's watching?": a tile for each profile. */
-export function ProfileGrid({ profiles, pick, current }: { profiles: Profile[]; pick: (p: Profile) => void; current?: string }) {
+export function ProfileGrid({ profiles, pick, current, view = 'grid' }: { profiles: Profile[]; pick: (p: Profile) => void; current?: string; view?: ProfileView }) {
   // On a TV the name to sign in with shows under a name that differs from it, as in the apps.
   const tv = useTvMode()
   return (
-    <ul className="who-grid" role="list">
+    <ul className="who-grid" role="list" data-view={view}>
       {profiles.map((p, i) => (
         <li key={p.id}>
           <button type="button" className="who-tile" autoFocus={i === 0} aria-current={p.id === current || undefined} onClick={() => pick(p)}>
             <ProfilePicture who={p} big />
             <span className="who-name">{shownName(p)}</span>
             {tv && shownName(p) !== p.name && <span className="who-user">@{p.name}</span>}
-            {kindTag(p.role)}
+            {view !== 'list' ? kindTag(p.role) : (
+              <span className="who-marks">
+                {p.needsPassword && <span className="who-lock"><IconLock /><span className="who-said">{t('Needs a password')}</span></span>}
+                {kindTag(p.role)}
+              </span>
+            )}
           </button>
         </li>
       ))}

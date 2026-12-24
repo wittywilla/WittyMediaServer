@@ -2263,5 +2263,9 @@
   },
   "All settings and API keys, Remote access, TV tuners, channels and scheduled recordings.": "Todas as definições e chaves de API, Acesso remoto, sintonizadores de TV, canais e gravações agendadas.",
   "Remote access": "Acesso remoto",
-  "Signing in also asks for a 6-digit code from an app on your phone, so a stolen password isn't enough. It is optional, and worth having if you use Remote access. Any authenticator app works.": "Ao iniciar sessão, é também pedido um código de 6 dígitos de uma app no seu telemóvel, para que uma palavra-passe roubada não seja suficiente. É opcional, e vale a pena se usar o Acesso remoto. Qualquer app de autenticação funciona."
+  "Signing in also asks for a 6-digit code from an app on your phone, so a stolen password isn't enough. It is optional, and worth having if you use Remote access. Any authenticator app works.": "Ao iniciar sessão, é também pedido um código de 6 dígitos de uma app no seu telemóvel, para que uma palavra-passe roubada não seja suficiente. É opcional, e vale a pena se usar o Acesso remoto. Qualquer app de autenticação funciona.",
+  "A profile’s own rule wins over the rule for its kind, and that wins over the rule for everyone. Look and theme are decided separately.": "A regra do próprio perfil prevalece sobre a do seu tipo, e esta sobre a de todos. O aspeto e o tema são decididos em separado.",
+  "Required by {name} for adults": "Exigido por {name} aos adultos",
+  "Required by {name} for guest profiles": "Exigido por {name} aos perfis de convidado",
+  "Guests": "Convidados"
 }

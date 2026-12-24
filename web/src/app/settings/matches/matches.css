@@ -43,3 +43,6 @@
 .mx-tried { margin-block-start: var(--sp-3); }
 .mx-eps input { inline-size: 5rem; }
 @media (max-width: 760px) { .mx-detail { padding-inline-start: var(--sp-3); } }
+
+/* A file's name is read as it is written, not as a column heading. */
+.mx-eps th[scope=row] { text-transform: none; letter-spacing: normal; }

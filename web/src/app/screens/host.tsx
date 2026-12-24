@@ -14,10 +14,11 @@ import { useSession } from '../session'
 import { AppLibraries } from './libraries'
 import { useSongs } from './songs'
 import { appWire } from './wire'
+import { serverOrigin } from '../api/http.ts'
 
 // Pictures come with the sign-in cookie, so an address is used as the server wrote it. An item's cover by its id isn't
 // a route of /api/v2 (pictures have ids of their own), so a card without one shows its placeholder.
-setAddresses({ media: (path) => path, poster: () => '', origin: () => window.location.origin })
+setAddresses({ media: (path) => path, poster: () => '', origin: serverOrigin })
 
 const LivePreview = lazy(() => import('../player/LivePreview'))
 const PlacedView = lazy(() => import('../views/PlacedView'))

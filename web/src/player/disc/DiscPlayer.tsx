@@ -161,6 +161,9 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const holdPlay = useRef(!!props.insert && prefs.insertAnimation && !mini && !lessMotion())
   const endedFor = useRef(0) // serial whose clip end was already reported
   const memoryApplied = useRef(false)
+  // The module keeps the sound, subtitles and angle itself: then this browser neither keeps nor restores them.
+  const remembers = useRef(false)
+  const keep = (change: DiscMemory) => { if (!remembers.current) props.onMemory?.(change) }
   const startedTitle = useRef(false)
   const st = useVideoState(video, false)
   const hidden = useHidden()
@@ -209,6 +212,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       .then((r) => {
         if (cancelled) { http.none('DELETE', sessionPath(base, r.sessionId)).catch(() => {}); return }
         sidRef.current = r.sessionId
+        remembers.current = !!r.remembers
         setSid(r.sessionId)
         showRef.current(r)
         const inFilm = r.presentation.kind === 'title' && r.presentation.title?.ttn === r.info?.mainTitle
@@ -720,12 +724,12 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const switchAudio = (n: number) => {
     const at = pos(); pendingSeek.current = at
     const language = title?.audio.find((a) => a.n === n)?.language
-    if (language) props.onMemory?.({ audioLanguage: language })
+    if (language) keep({ audioLanguage: language })
     act({ type: 'audio', stream: n, positionSec: at })
   }
   const switchAngle = (n: number) => {
     const at = pos(); pendingSeek.current = at
-    props.onMemory?.({ angle: n })
+    keep({ angle: n })
     act({ type: 'angle', stream: n, positionSec: at })
   }
   // A second sound is mixed in, and a second picture laid over, by the server: a new stream from where we are.
@@ -737,7 +741,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   // Subtitles are drawn here: switching is instant.
   const switchSub = (n: number) => {
     const language = title?.subtitles.find((s) => s.n === n)?.language
-    props.onMemory?.(n < 0 ? { subtitlesOff: true } : { subtitlesOff: false, subtitleLanguage: language })
+    keep(n < 0 ? { subtitlesOff: true } : { subtitlesOff: false, subtitleLanguage: language })
     act({ type: 'subtitle', stream: Math.max(0, n), on: n >= 0 })
   }
 
@@ -745,9 +749,10 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   useEffect(() => {
     if (!title || memoryApplied.current) return
     memoryApplied.current = true
-    if (memory?.subtitlesOff && title.subtitleStream >= 0) act({ type: 'subtitle', stream: 0, on: false })
-    else if (!memory?.subtitlesOff && memory?.subtitleLanguage) {
-      const s = title.subtitles.find((x) => x.language === memory.subtitleLanguage && !x.purpose)
+    const kept = remembers.current ? undefined : memory
+    if (kept?.subtitlesOff && title.subtitleStream >= 0) act({ type: 'subtitle', stream: 0, on: false })
+    else if (!kept?.subtitlesOff && kept?.subtitleLanguage) {
+      const s = title.subtitles.find((x) => x.language === kept.subtitleLanguage && !x.purpose)
       if (s && s.n !== title.subtitleStream) act({ type: 'subtitle', stream: s.n, on: true })
     }
     // What the address asked for wins over what was remembered, if the title has it.

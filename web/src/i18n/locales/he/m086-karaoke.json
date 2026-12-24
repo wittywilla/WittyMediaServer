@@ -23,5 +23,7 @@
   "Now: {name}": "עכשיו: {name}",
   "Advanced voice settings": "הגדרות קול מתקדמות",
   "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "קול הזמר מושתק, ולכן ההגדרות האלה משנות רק את המוזיקה שמתחתיו. החזירו את הקול כדי לשמוע אותן.",
-  "Hear the voice": "השמע את הקול"
+  "Hear the voice": "השמע את הקול",
+  "Ways to remove the voice": "דרכים להסרת השירה",
+  "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "כשמישהו פותח קריוקי לשיר, השרת יוצר גרסה שבה קול הזמר מונמך. שום דבר לא נכתב ליד המוזיקה שלכם."
 }

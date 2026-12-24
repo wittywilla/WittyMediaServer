@@ -23,5 +23,7 @@
   "Now: {name}": "Nu: {name}",
   "Advanced voice settings": "Avancerede stemmeindstillinger",
   "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "Sangerens stemme er taget ud, så disse ændrer kun musikken under den. Få stemmen tilbage for at høre dem.",
-  "Hear the voice": "Hør stemmen"
+  "Hear the voice": "Hør stemmen",
+  "Ways to remove the voice": "Måder at fjerne sangen på",
+  "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "Når nogen åbner karaoke til en sang, laver serveren en version, hvor sangstemmen er skruet ned. Der skrives intet ved siden af din musik."
 }

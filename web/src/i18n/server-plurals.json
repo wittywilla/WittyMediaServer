@@ -38,6 +38,7 @@
   "{count} picture is missing from the artwork folder, so those titles show a blank.": "{count} pictures are missing from the artwork folder, so those titles show a blank.",
   "{count} process was ended.": "{count} processes were ended.",
   "{count} recovery code left.": "{count} recovery codes left.",
+  "{count} show hasn't been checked: it isn't matched with a service, or not asked about yet.": "{count} shows haven't been checked: they aren't matched with a service, or not asked about yet.",
   "{count} switch stays off for when its module is installed again.": "{count} switches stay off for when their modules are installed again.",
   "{count} temporary file or folder cleared.": "{count} temporary files and folders cleared.",
   "{count} temporary file or folder left behind by something that stopped partway.": "{count} temporary files and folders left behind by something that stopped partway.",

@@ -13,7 +13,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSPrope
 import { t } from '../../i18n'
 import { IconCheck, IconClose, IconExpand, IconFull, IconMute, IconVolume } from '../../icons'
 import { getItem, getLyrics, getModulePlayNow, getOutsideStream, listModuleActions, saveProgress, startPlayback, stopPlayback, type Item, type ModulePlayerControl, type Playback } from '../api/client.generated'
-import type { Http } from '../api/http'
+import { Failed, type Http } from '../api/http'
 import type { ModuleSession } from '../listen/StreamPlayer'
 import { NOW_MS, RETRY_MS } from '../listen/model'
 import { atLiveEdge, listWindow, seekableWindow, type ListDetails, type LiveWindow } from './live'
@@ -79,6 +79,8 @@ type FullDoc = Document & { webkitFullscreenElement?: Element | null; webkitExit
 type FullEl = HTMLElement & { webkitRequestFullscreen?: () => void }
 type FullVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean }
 type Chosen = { audioTrack?: number; subtitleTrack?: number }
+// What `failed` holds once a title is given up on: it was tried converted as well, or the server says it can't be.
+const UNPLAYABLE = new Error('unplayable')
 
 // As the Rust client: back 10 seconds and on 30.
 const BACK_S = 10
@@ -126,6 +128,12 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   const live = module?.stream.live === true
   const listed = useRef<ListDetails | null>(null)
   const [behind, setBehind] = useState(false)
+  // A title that broke is asked for once more, converted: every later request for it asks the same. `broken` is the
+  // answer already dealt with (hls.js and the element can both report it), `last` where and how to try again.
+  const forced = useRef(false)
+  const broken = useRef<Playback | null>(null)
+  const last = useRef<{ at: number | undefined; chosen: Chosen }>({ at: undefined, chosen: {} })
+  const lost = useRef(() => {})
   const tries = useRef(0)
   const retry = useRef(0)
   const [onNow, setOnNow] = useState<{ title?: string; subtitle?: string } | null>(null)
@@ -248,8 +256,26 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
     return w
   }
 
+  // Takes the stream off the element.
+  const unload = () => {
+    hls.current?.destroy()
+    hls.current = null
+    const m = video.current
+    if (m) { m.removeAttribute('src'); m.load() }
+  }
+  const giveUp = () => {
+    const was = current.current
+    current.current = null
+    if (was?.id) void stopPlayback(http, was.id).catch(() => {})
+    window.clearTimeout(retry.current)
+    unload()
+    setPlayback(null)
+    setTime((was) => ({ ...was, paused: true, waiting: false }))
+    setFailed(UNPLAYABLE)
+  }
+
   // Asks the server for the title at a place, with the tracks chosen, and plays the answer.
-  const start = useCallback(async (positionMs: number | undefined, chosen: Chosen = {}) => {
+  const start = useCallback(async (positionMs: number | undefined, chosen: Chosen = {}, retrying = false) => {
     setFailed(null)
     window.clearTimeout(retry.current)
     const was = current.current
@@ -257,7 +283,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       // Where the choices can't be read, or not soon, it plays as if there were none.
       const mine = itemId ? await streamingSoon(http) : null
       const own = mine ? deviceChoice(mine.away ? 'away' : 'home') : 'auto'
-      const p = itemId ? await startPlayback(http, itemId, { ...asked(thisDevice(), mine ? holds(mine, own) : undefined), ...qualityAsked(own), ...streamingAsked(), ...(positionMs === undefined ? {} : { positionMs }), ...chosen }) : session.current ? modulePlayback(session.current, positionMs) : streamPlayback(stream!.stream, await sentType(http, stream!.stream))
+      const p = itemId ? await startPlayback(http, itemId, { ...asked(thisDevice(), mine ? holds(mine, own) : undefined), ...qualityAsked(own), ...streamingAsked(), ...(forced.current ? { forceTranscode: true } : {}), ...(positionMs === undefined ? {} : { positionMs }), ...chosen }) : session.current ? modulePlayback(session.current, positionMs) : streamPlayback(stream!.stream, await sentType(http, stream!.stream))
       const page = playedElsewhere(p)
       if (page !== undefined && joined.current) { setFailed(new Error(t('A watch party can’t play this kind of title.'))); return }
       if (page !== undefined) {
@@ -302,7 +328,11 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
           else if (growing) base.current = p.positionMs / 1000
           else if (p.positionMs > 0) v.currentTime = p.positionMs / 1000
         })
-        if (session.current) h.on('hlsError', (_e, data) => { if (data.fatal && hls.current === h) again() })
+        h.on('hlsError', (_e, data) => {
+          if (!data.fatal || hls.current !== h) return
+          if (session.current) again()
+          else if (itemId) lost.current()
+        })
         h.loadSource(p.url)
         h.attachMedia(v)
         hls.current = h
@@ -323,7 +353,13 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       // A module's starts only where a press led here (not after the page was loaded again).
       if (!joined.current && session.current?.pressed !== false) void v.play().catch(() => { /* the browser wants a press first: the play button is there */ })
       if (mine) setQuality({ where: mine.away ? 'away' : 'home', chosen: deviceChoice(mine.away ? 'away' : 'home') })
-    } catch (e) { setFailed(e); tellTimeOver(e) }
+    } catch (e) {
+      if (itemId && !gone.current && (retrying || (e instanceof Failed && e.status === 422 && e.code === 'unplayable'))) {
+        last.current = { at: positionMs, chosen }
+        giveUp()
+      } else setFailed(e)
+      tellTimeOver(e)
+    }
   }, [http, playing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // The length of this title in seconds, for everything that counts with it (media.ts, titleLength). A browser's own
@@ -341,6 +377,8 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   useEffect(() => {
     let on = true
     gone.current = false
+    forced.current = false
+    broken.current = null
     // Held here: the ref is already empty when the player is taken down, and the place would be lost.
     const v = video.current
     if (itemId) getItem(http, itemId).then((i) => { if (on) setItem(i) }, () => {})
@@ -382,6 +420,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       // hls.js says its own errors.
       if (!v.error || !current.current) return
       if (session.current) { if (!hls.current) again() }
+      else if (itemId) lost.current()
       else setFailed(new Error(t('This browser couldn’t play it.')))
     }
     const events: [string, () => void][] = [['error', broke], ['timeupdate', tick], ['pause', paused], ['ended', paused], ['play', upd], ['playing', upd], ['waiting', upd], ['durationchange', upd], ['seeked', upd]]
@@ -583,6 +622,28 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   }
   const chooseQuality = (entry: string) => { if (!quality) return; setDeviceChoice(quality.where, entry); setQuality({ ...quality, chosen: entry }); void start(here(), { audioTrack: playback?.audioTrack, subtitleTrack: playback?.subtitleTrack }) }
   const chooseStreaming = (x: DeviceStreaming) => { setDeviceStreaming(x); setStreaming(x); void start(here(), { audioTrack: playback?.audioTrack, subtitleTrack: playback?.subtitleTrack }) }
+  // An ordinary title's stream broke: once more from the same place with the same tracks, converted; then no more.
+  lost.current = () => {
+    const p = current.current, m = video.current
+    if (!p || !m || gone.current || broken.current === p) return
+    broken.current = p
+    const at = m.readyState > 0 && m.currentTime > 0 ? Math.round(placeOf(m) * 1000) : p.positionMs
+    last.current = { at, chosen: { audioTrack: p.audioTrack, subtitleTrack: p.subtitleTrack } }
+    if (forced.current) { giveUp(); return }
+    forced.current = true
+    unload()
+    setTime((was) => ({ ...was, now: at / 1000, waiting: true }))
+    // Subtitles the browser draws are this device's choice, not in the request: put back over the new answer's.
+    const sub = shownSub
+    void start(at, last.current.chosen, true).then(() => { if (p.subtitleTrack === undefined && current.current && current.current !== p) setShownSub(sub) })
+  }
+  const tryAfresh = () => {
+    forced.current = false
+    broken.current = null
+    setTime((was) => ({ ...was, waiting: true }))
+    root.current?.focus({ preventScroll: true })
+    void start(last.current.at, last.current.chosen)
+  }
   const chooseSpeed = (x: number) => { if (joined.current) { joined.current.send({ type: 'rate', rate: x }); return } const m = v(); if (m) { m.defaultPlaybackRate = x; m.playbackRate = x } setSpeed(x) }
 
   // The controls show on a press or a key and go after a while of playing, as the Rust client's do.
@@ -824,7 +885,8 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
         </div>
       )}
       {sound && !view.docked && <div className="ap-sound-title" aria-hidden="true">{title}</div>}
-      {failed ? <div className="ap-failed"><LoadFailed what={title} why={why(failed)} retry={() => void start(here() || undefined)} /></div> : null}
+      {failed === UNPLAYABLE ? <div className="ap-failed"><Unplayable docked={view.docked} retry={tryAfresh} back={view.close} /></div>
+        : failed ? <div className="ap-failed"><LoadFailed what={title} why={why(failed)} retry={() => void start(here() || undefined)} /></div> : null}
       {!failed && time.waiting && !view.docked && !party?.needsPress && <div className="ap-wait"><Spinner /></div>}
       {view.docked ? !tv ? (
         <MiniChrome title={title} now={time.now} duration={time.duration} paused={time.paused} needsPress={party?.needsPress} locked={!!party && !party.canControl}
@@ -836,7 +898,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
           <button type="button" className="ap-pill" onClick={view.expand} aria-label={t('Back to the player')}><IconExpand /></button>
           <button type="button" className="ap-pill" onClick={view.close} aria-label={t('Stop')}><IconClose /></button>
         </div>
-      ) : (
+      ) : failed === UNPLAYABLE ? null : (
         detailed ? (
         <VideoChrome ref={chrome} holdFilm={scenes.hold} shown={shown} title={title} sub={sub}
           onBack={view.dock} onMini={view.dock} party={party?.buttons} onNextEpisode={nextEpisode}
@@ -962,6 +1024,24 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
     {/* Outside the player's element, so its keys don't steer the video. */}
     {modules.dialog}
     </>
+  )
+}
+
+// A title that can't be played: said, with the focus on Try again (again when the player comes back from the corner).
+function Unplayable({ docked, retry, back }: { docked: boolean; retry: () => void; back: () => void }) {
+  const first = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    if (docked) return
+    // After the player has focused itself.
+    const id = requestAnimationFrame(() => first.current?.focus({ preventScroll: true }))
+    return () => cancelAnimationFrame(id)
+  }, [docked])
+  return (
+    <div className="empty" role="alert">
+      <p>{t('This couldn’t be played. The file may be damaged.')}</p>
+      <button ref={first} type="button" className="btn" onClick={retry}>{t('Try again')}</button>
+      <button type="button" className="btn" onClick={back}>{t('Back')}</button>
+    </div>
   )
 }
 

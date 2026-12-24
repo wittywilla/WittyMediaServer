@@ -31,6 +31,7 @@ import { ladderOptions, streamingSoon, trackWords } from './streaming'
 import { useFrame } from './useFrame'
 import { TimedBookmarks } from './TimedBookmarks'
 import { isBackKey } from '../../ui/spatial'
+import { listIsOpen } from '../../tv'
 import { IconDevices } from '../../icons'
 import { useRemote, useSteered } from '../remote/RemoteProvider'
 import { inBook } from '../audio/book'
@@ -920,11 +921,11 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   // What the settings sheet holds; on a computer one tab of it at a time, in the bar's panel.
   const gaveUp = failed === UNPLAYABLE || failed === SLOW
   const choices = gaveUp && where.current ? ladderOptions(t('Follow my account'), ladder.current, deviceChoice(where.current)) : []
-  const sheetLists: Record<Exclude<Tab, 'view' | 'marks' | 'more'>, [Choice[], (id: number) => void]> = { audio: [audio, chooseAudio], subtitles: [subtitles, (id) => chooseSubtitle(id < 0 ? null : id)], speed: [speeds, chooseSpeed], quality: [sizes.map((o, id) => ({ id, label: o.label, on: o.on })), (id) => chooseQuality(sizes[id].value)] }
+  const sheetLists: Record<Exclude<Tab, 'sleep' | 'view' | 'marks' | 'more'>, [Choice[], (id: number) => void]> = { audio: [audio, chooseAudio], subtitles: [subtitles, (id) => chooseSubtitle(id < 0 ? null : id)], speed: [speeds, chooseSpeed], quality: [sizes.map((o, id) => ({ id, label: o.label, on: o.on })), (id) => chooseQuality(sizes[id].value)] }
   const sheetExtras = extras.map((c) => ({ key: c.module + '.' + c.id, label: c.label, run: () => runControl(c) }))
   const sheetMarks = itemId && item && item.libraryKind !== 'audiobooks' && (item.kind === 'movie' || item.kind === 'episode' || item.kind === 'video')
     ? <TimedBookmarks key={itemId} item={itemId} here={() => ({ seconds: Math.floor(here() / 1000) })} go={(p) => { if (detailed) closePanel(true); else closeSheet(); seekPlace(p.seconds) }} /> : undefined
-  const panelList = sheet && sheet !== 'view' && sheet !== 'marks' && sheet !== 'more' ? sheetLists[sheet] : undefined
+  const panelList = sheet && sheet !== 'view' && sheet !== 'marks' && sheet !== 'more' && sheet !== 'sleep' ? sheetLists[sheet] : undefined
   const panel = sheet && detailed && !view.docked ? (
     <InfoPanel key={sheet} label={sheet === 'view' ? t('Viewing settings') : sheet === 'marks' ? t('Bookmarks') : sheet === 'more' ? t('More') : t(TABS.find(([k]) => k === sheet)![1])} className="pbi-set" onClose={closePanel}>
       <SheetBody tab={sheet} list={panelList?.[0] ?? []} pick={panelList?.[1] ?? (() => {})} view={view_} changeView={changeView} scope={prefs.scope} setScope={itemId ? prefs.setScope : undefined}
@@ -1143,14 +1144,14 @@ function modulePlayback(m: ModuleSession, positionMs: number | undefined): Playb
 // Whether a key was typed into a box of words, where a letter is a letter.
 const typing = (target: EventTarget) => { const el = target as HTMLElement; return el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && (el as HTMLInputElement).type !== 'range' }
 
-type Tab = 'audio' | 'subtitles' | 'speed' | 'quality' | 'view' | 'marks' | 'more'
+type Tab = 'audio' | 'subtitles' | 'speed' | 'sleep' | 'quality' | 'view' | 'marks' | 'more'
 type Choice = { id: number; label: string; on: boolean }
-const TABS: [Tab, string][] = [['audio', 'Audio'], ['subtitles', 'Subtitles'], ['speed', 'Speed'], ['quality', 'Quality'], ['view', 'Controls']]
+const TABS: [Tab, string][] = [['audio', 'Audio'], ['subtitles', 'Subtitles'], ['speed', 'Speed'], ['sleep', 'Sleep timer'], ['quality', 'Quality'], ['view', 'Controls']]
 
 // Audio, subtitles and speed, in a panel down the right with the picture still going behind it (the Rust client's sheet).
 function Sheet({ tab, onTab, onClose, lists, view, changeView, scope, setScope, streaming, marks, extras, busy, sleep }: {
   sleep?: Body['sleep']
-  tab: Tab; onTab: (t: Tab) => void; onClose: () => void; lists: Record<Exclude<Tab, 'view' | 'marks' | 'more'>, [Choice[], (id: number) => void]>; view: ViewPrefs; changeView: (p: Partial<ViewPrefs>) => void
+  tab: Tab; onTab: (t: Tab) => void; onClose: () => void; lists: Record<Exclude<Tab, 'sleep' | 'view' | 'marks' | 'more'>, [Choice[], (id: number) => void]>; view: ViewPrefs; changeView: (p: Partial<ViewPrefs>) => void
   scope: Scope; setScope?: (s: Scope) => void
   /** How videos travel to this browser; none for a stream, which plays as it is. */
   streaming?: { value: DeviceStreaming; set: (v: DeviceStreaming) => void }
@@ -1161,15 +1162,33 @@ function Sheet({ tab, onTab, onClose, lists, view, changeView, scope, setScope, 
   busy: boolean
 }) {
   const box = useRef<HTMLDivElement | null>(null)
-  useEffect(() => { box.current?.querySelector<HTMLElement>('[aria-checked="true"], [role="menuitemradio"], [role="menuitem"]')?.focus({ preventScroll: true }) }, [tab])
-  const [list, pick] = tab === 'view' || tab === 'marks' || tab === 'more' ? [[], () => {}] as [Choice[], (id: number) => void] : lists[tab]
-  const tabs: [Tab, string][] = [...TABS.map(([k, label]): [Tab, string] => [k, t(label)]), ...(marks ? [['marks', t('Bookmarks')] as [Tab, string]] : []), ...(extras.length ? [['more', t('More')] as [Tab, string]] : [])]
+  useEffect(() => {
+    const at = (what: string) => box.current?.querySelector<HTMLElement>(what)
+    ;(at('[role="menuitemradio"][aria-checked="true"]') ?? at('[role="menuitemradio"], [role="menuitem"]') ?? at('[aria-selected="true"]'))?.focus({ preventScroll: true })
+  }, [tab])
+  const times: [Choice[], (id: number) => void] = sleep
+    ? [sleep.pick.options.map(([v, label], id) => ({ id, label, on: v === sleep.pick.value })), (id) => sleep.pick.set(sleep.pick.options[id][0])]
+    : [[], () => {}]
+  const [list, pick] = tab === 'view' || tab === 'marks' || tab === 'more' ? [[], () => {}] as [Choice[], (id: number) => void] : tab === 'sleep' ? times : lists[tab]
+  const tabs: [Tab, string][] = [...TABS.filter(([k]) => k !== 'sleep' || sleep).map(([k, label]): [Tab, string] => [k, t(label)]), ...(marks ? [['marks', t('Bookmarks')] as [Tab, string]] : []), ...(extras.length ? [['more', t('More')] as [Tab, string]] : [])]
   const keys = (e: KeyboardEvent) => {
     if (e.key === 'Escape' || isBackKey(e)) { e.preventDefault(); e.stopPropagation(); onClose(); return }
-    const all = [...(box.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"], [role="menuitem"]') ?? [])]
-    const i = all.indexOf(document.activeElement as HTMLElement)
-    const to = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : -2
-    if (to > -2 && all.length) { e.preventDefault(); all[(to + all.length) % all.length].focus() }
+    // Up and Down go through what the tab holds and up to the tabs; Left and Right change the tab, except in a field that uses them.
+    const on = e.target as HTMLElement
+    if (listIsOpen(on) || (on.matches('input:not([type="checkbox"]), textarea'))) return
+    const all = [...(box.current?.querySelectorAll<HTMLElement>('button:not([role="tab"], [disabled]), select, input') ?? [])]
+    const isTab = on.getAttribute('role') === 'tab', i = all.indexOf(on)
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      if (e.key === 'ArrowDown') all[isTab ? 0 : i + 1]?.focus()
+      else if (i > 0) all[i - 1].focus()
+      else if (!isTab) box.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault()
+      const step = (e.key === 'ArrowRight') === (getComputedStyle(e.currentTarget).direction !== 'rtl') ? 1 : -1
+      const next = tabs[tabs.findIndex(([k]) => k === tab) + step]
+      if (next) onTab(next[0])
+    }
   }
   return (
     <>
@@ -1206,11 +1225,7 @@ function SheetBody({ tab, list, pick, view, changeView, scope, setScope, streami
             </button>
           )) : <p className="ap-none">{t('Nothing here to choose from.')}</p>}
         </div>}
-        {tab === 'speed' && sleep && <>
-          <label className="ap-set"><span>{sleep.pick.label}</span>
-            <select className="input" value={sleep.pick.value} onChange={(e) => sleep.pick.set(e.target.value)}>{sleep.pick.options.map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select></label>
-          {sleep.stopsAt && <p className="ap-none" role="status">{sleep.stopsAt}</p>}
-        </>}
+        {tab === 'sleep' && sleep?.stopsAt && <p className="ap-none" role="status">{sleep.stopsAt}</p>}
         {tab === 'quality' && streaming && (
           <label className="ap-set"><span>{t('Streaming on this device')}</span>
             <select className="input" value={streaming.value} onChange={(e) => streaming.set(e.target.value as DeviceStreaming)}>

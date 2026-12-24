@@ -64,6 +64,9 @@ pub(crate) const TYPES: &[&str] = &[
     "server.libraryCards",
     "server.musicPlaylists",
     "server.musicVideos",
+    "server.musicQuick",
+    "server.musicMixes",
+    "server.musicYourArtists",
 ];
 
 /// The groups a search's results come in, as (key, label, kinds, the kinds of library they are in, when it is not any).
@@ -301,6 +304,8 @@ impl LibrarySources {
             "savedView" => Box::pin(self.saved_view(ask, req)),
             "statistics" => Box::pin(self.statistics(ask, req)),
             "server.libraryCards" => Box::pin(self.library_cards(ask, req)),
+            "server.musicQuick" | "server.musicYourArtists" => Box::pin(self.music_row(ask, req, kind.clone())),
+            "server.musicMixes" => Box::pin(self.music_mixes(ask, req)),
             // The server's own pages still ask by their names for these two.
             "playlists" | "server.musicPlaylists" => Box::pin(self.playlists(ask, req)),
             "musicVideos" | "server.musicVideos" => Box::pin(self.music_videos(ask, req)),
@@ -800,6 +805,52 @@ impl LibrarySources {
             all.push(row);
         }
         Ok(cut(all, &req))
+    }
+
+    /// The quick tiles of a music library's front page, or the artists the person plays.
+    async fn music_row(
+        &self,
+        ask: &Ask,
+        req: ws::SourceRequest,
+        kind: String,
+    ) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some((library, _)) = self.library_of(ask, &req.source).await else {
+            return Ok(ws::SourceResult::default());
+        };
+        let ids = match kind.as_str() {
+            "server.musicQuick" => self.library.music_quick(&ask.viewer, Some(library)).await,
+            _ => self.library.music_your_artists(&ask.viewer, Some(library)).await,
+        }
+        .map_err(failed)?;
+        let found = self.library.items_by_ids(&ask.viewer, ids).await.map_err(failed)?;
+        Ok(cut(self.shown(ask).items(found).await.map_err(failed)?, &req))
+    }
+
+    /// Mixes from the person's own plays. Pressing one plays its seed song's station (`params.radio`).
+    async fn music_mixes(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some((library, _)) = self.library_of(ask, &req.source).await else {
+            return Ok(ws::SourceResult::default());
+        };
+        let mixes = self.library.music_mixes(&ask.viewer, Some(library)).await.map_err(failed)?;
+        let seeds = mixes.iter().map(|m| m.seed).collect();
+        let found = self.library.items_by_ids(&ask.viewer, seeds).await.map_err(failed)?;
+        let mut shown = self.shown(ask).items(found).await.map_err(failed)?;
+        for item in &mut shown {
+            let Some(mix) = mixes.iter().find(|m| m.seed.to_string() == item.id) else { continue };
+            item.kind = "mix".into();
+            item.title.clone_from(&mix.name);
+            item.subtitle.clear();
+            item.route.clear();
+            let mut action = ws::Action { kind: "play".into(), item: item.id.clone(), ..ws::Action::default() };
+            action.params.insert("radio".into(), true.into());
+            item.actions = vec![ws::ItemAction {
+                id: "play".into(),
+                label: "Play".into(),
+                action: Some(action),
+                ..ws::ItemAction::default()
+            }];
+        }
+        Ok(cut(shown, &req))
     }
 
     /// Albums and artists of a library.

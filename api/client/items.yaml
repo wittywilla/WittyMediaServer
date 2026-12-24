@@ -433,6 +433,19 @@ components:
         reaction: { type: integer, format: int32, minimum: -1, maximum: 1, description: 'What this account said of it with setReaction: 1 likes, -1 dislikes, 0 neither. Only getItem tells it.' }
         path: { type: string, description: 'Where its first file is, on the server''s computer. Only getItem tells it, and only an administrator is told.' }
         motion: { type: string, description: 'The address of the clip of a live photo, good for an hour and for this account only. Ask for the title again for a new one.' }
+        canvas: { $ref: '#/components/schemas/ItemCanvas' }
+    ItemCanvas:
+      type: object
+      description: 'The canvas of a title: its own, or a song''s album''s. Left out when it has none.'
+      required: [id, from, ready]
+      properties:
+        id: { type: string, description: 'Which clip and part: the same for songs that show the same one, so a player keeps it going.' }
+        from: { $ref: '#/components/schemas/ItemCanvasFrom' }
+        ready: { type: boolean, description: 'Whether the small ready-to-loop copy is made. Until it is, show the cover.' }
+        url: { type: string, description: 'The ready copy (getCanvasReady). Only when ready.' }
+    ItemCanvasFrom:
+      type: string
+      enum: [own, album, show]
     ItemServiceId:
       type: object
       required: [service, id]

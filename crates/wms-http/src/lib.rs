@@ -573,12 +573,25 @@ impl App {
         });
         if first {
             // What is kept for a title goes when the title does: looked over at the start, and when titles are removed.
+            // Canvases are looked over at the start and after each scan, as a clip may have come or gone beside the media.
             let (app, removed) = (self.clone(), self.library.removals());
+            let mut happens = self.library.events();
             tokio::spawn(async move {
+                use tokio::sync::broadcast::error::RecvError;
                 app.sweep_canvases().await;
+                app.discover_canvases().await;
                 loop {
-                    removed.notified().await;
-                    app.sweep_canvases().await;
+                    tokio::select! {
+                        () = removed.notified() => app.sweep_canvases().await,
+                        event = happens.recv() => match event {
+                            Ok(e) if matches!(*e, wms_library::LibraryEvent::ScanFinished { .. }) => {
+                                app.discover_canvases().await;
+                            }
+                            Err(RecvError::Lagged(_)) => app.discover_canvases().await,
+                            Err(RecvError::Closed) => break,
+                            Ok(_) => {}
+                        },
+                    }
                 }
             });
         }

@@ -15,7 +15,8 @@ use serde_json::json;
 use wms_core::{Core, Role, SettingsChange, Viewer};
 use wms_db::{Db, rusqlite::params};
 use wms_library::{
-    AlbumQuery, AlbumSort, Error, ExtraKind, ExtraOpened, Library, Online, ProgressInput, SongQuery, SongSort, SongView,
+    AlbumQuery, AlbumSort, CanvasFrom, CanvasRow, Error, ExtraKind, ExtraOpened, Library, Online, ProgressInput,
+    SongQuery, SongSort, SongView,
 };
 use wms_metadata::FixtureFetch;
 use wms_pictures::ImageCache;
@@ -42,8 +43,9 @@ impl World {
         self.dir.path().join("music")
     }
 
-    async fn sql(&self, sql: &'static str) {
-        self.db.write(move |tx| Ok::<_, Error>(tx.execute_batch(sql)?)).await.unwrap();
+    async fn sql(&self, sql: impl Into<String>) {
+        let sql = sql.into();
+        self.db.write(move |tx| Ok::<_, Error>(tx.execute_batch(&sql)?)).await.unwrap();
     }
 
     fn online(&self, fetch: FixtureFetch) -> (Online, Arc<FixtureFetch>) {
@@ -269,6 +271,32 @@ async fn artists_are_those_with_something_to_hear() {
 }
 
 #[tokio::test]
+async fn an_artist_is_shown_by_a_picture_the_person_may_see() {
+    let w = world().await;
+    let (first, second, grown) = shelf(&w).await;
+    let faces = async |who: &Viewer| w.library.artist_pictures(who, &[first.artist, grown.artist]).await.unwrap();
+    assert!(faces(&w.admin).await.is_empty());
+    for album in [first.album, second.album, grown.album] {
+        w.sql(format!(
+            "INSERT INTO item_pictures (item_id, role, source, location) VALUES ({album}, 'cover', 'beside', 'x')"
+        ))
+        .await;
+    }
+    // The newest album's cover.
+    let all = faces(&w.admin).await;
+    assert_eq!((all.get(&first.artist), all.get(&grown.artist)), (Some(&first.album), Some(&grown.album)));
+    let some = faces(&w.child().await).await;
+    assert_eq!((some.get(&first.artist), some.get(&grown.artist)), (Some(&first.album), None));
+    // Their own goes first.
+    let own = first.artist;
+    w.sql(format!(
+        "INSERT INTO item_pictures (item_id, role, source, location) VALUES ({own}, 'poster', 'beside', 'y')"
+    ))
+    .await;
+    assert_eq!(faces(&w.admin).await.get(&own), Some(&own));
+}
+
+#[tokio::test]
 async fn songs_come_in_views_sorts_and_filters_a_page_at_a_time() {
     let w = world().await;
     let (first, second, grown) = shelf(&w).await;
@@ -367,12 +395,13 @@ async fn the_front_page_has_its_shelves() {
     play(&w, &w.admin, first.songs[1]).await;
     w.library.set_reaction(&w.admin, first.songs[0], 1).await.unwrap();
     let home = w.library.music_home(&w.admin, None).await.unwrap();
-    assert_eq!(titles(&home.hero, |a| &a.title), ["Harbour", "Midnight", "Meadow"]);
-    assert_eq!(titles(&home.albums, |a| &a.title), ["Midnight", "Meadow", "Harbour"]);
-    assert_eq!(home.artists.len(), 2);
-    assert_eq!(home.songs[0].title, "Buoy");
-    assert_eq!(home.songs.len(), 6);
+    assert_eq!(titles(&home.quick, |a| &a.title), ["Harbour"]);
+    assert_eq!(titles(&home.newest, |a| &a.title), ["Midnight", "Meadow", "Harbour"]);
+    assert_eq!(home.your_artists.len(), 1);
+    assert_eq!(titles(&home.most_played, |s| &s.title), ["Buoy"]);
     assert_eq!(titles(&home.recent, |s| &s.title), ["Buoy"]);
+    assert_eq!(home.liked.len(), 1);
+    assert_eq!(home.mixes.len(), 1);
     assert_eq!((home.album_count, home.artist_count, home.song_count, home.liked_count), (3, 2, 6, 1));
     let little = w.child().await;
     let home = w.library.music_home(&little, Some(1)).await.unwrap();
@@ -687,4 +716,58 @@ async fn people_are_found_and_shown_only_through_titles_one_may_see() {
     let at = outside.to_string_lossy().into_owned();
     w.db.write(move |tx| Ok::<_, Error>(tx.execute("UPDATE people SET photo = ?1", [at])?)).await.unwrap();
     assert!(matches!(w.library.person_picture(&w.admin, 1, &online).await, Err(Error::NotFound)));
+}
+
+#[tokio::test]
+async fn the_front_pages_own_rows_are_held_to_the_persons_limits() {
+    let w = world().await;
+    let (first, _, grown) = shelf(&w).await;
+    let little = w.child().await;
+    play(&w, &w.admin, grown.songs[0]).await;
+    play(&w, &w.admin, first.songs[1]).await;
+    let home = w.library.music_home(&w.admin, None).await.unwrap();
+    assert_eq!((home.quick.len(), home.mixes.len(), home.your_artists.len()), (2, 2, 2));
+    assert_eq!((home.most_played.len(), home.recent.len(), home.liked.len()), (2, 2, 0));
+    // What they never played gives them no rows of their own.
+    let home = w.library.music_home(&little, None).await.unwrap();
+    assert!(home.quick.is_empty() && home.mixes.is_empty() && home.your_artists.is_empty() && home.recent.is_empty());
+    // Played by them, but over their limits now: left out of every row.
+    w.sql(
+        "INSERT INTO progress (account_id, item_id, position_ms, watched, play_count, updated_at)
+           SELECT a.id, p.item_id, 0, 1, 3, p.updated_at FROM progress p, accounts a WHERE a.name = 'Little'",
+    )
+    .await;
+    let home = w.library.music_home(&little, None).await.unwrap();
+    assert!(home.quick.iter().all(|a| a.id != grown.album));
+    assert!(home.mixes.iter().all(|m| m.artist_id != grown.artist && m.seed != grown.songs[0]));
+    assert!(home.your_artists.iter().all(|a| a.id != grown.artist));
+    assert!(home.most_played.iter().chain(&home.recent).all(|s| s.id != grown.songs[0]));
+    assert!(!home.quick.is_empty() && !home.mixes.is_empty());
+    // A library that is kept from them holds nothing at all.
+    let mut shut = little.clone();
+    shut.limits.libraries = Some([999].into_iter().collect());
+    assert!(w.library.music_quick(&shut, None).await.unwrap().is_empty());
+    assert!(w.library.music_mixes(&shut, None).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_title_says_which_canvas_it_has() {
+    let w = world().await;
+    let (first, _, _) = shelf(&w).await;
+    let (song, other) = (first.songs[0], first.songs[1]);
+    let row =
+        |from, key: &str, ready: Option<&str>| CanvasRow { from, key: key.into(), ready: ready.map(str::to_owned) };
+    assert_eq!(w.library.item(&w.admin, song).await.unwrap().canvas, None);
+    // The album's covers its songs, until a song has its own.
+    w.library.set_canvas_row(first.album, Some(row(CanvasFrom::Own, "aa", Some("ready-aa.mp4")))).await.unwrap();
+    let mark = w.library.item(&w.admin, song).await.unwrap().canvas.unwrap();
+    assert_eq!((mark.owner, mark.from, mark.ready), (first.album, CanvasFrom::Album, true));
+    w.library.set_canvas_row(song, Some(row(CanvasFrom::Own, "bb", None))).await.unwrap();
+    let mark = w.library.item(&w.admin, song).await.unwrap().canvas.unwrap();
+    assert_eq!((mark.owner, mark.from, mark.key.as_str(), mark.ready), (song, CanvasFrom::Own, "bb", false));
+    let listed = w.library.songs(&w.admin, SongQuery::default()).await.unwrap().rows;
+    assert_eq!(listed.iter().find(|s| s.id == other).unwrap().canvas.as_ref().unwrap().from, CanvasFrom::Album);
+    assert_eq!(w.library.canvas_pending(10).await.unwrap(), [song]);
+    w.library.set_canvas_ready("bb".into(), "ready-bb.mp4".into()).await.unwrap();
+    assert!(w.library.item(&w.admin, song).await.unwrap().canvas.unwrap().ready);
 }

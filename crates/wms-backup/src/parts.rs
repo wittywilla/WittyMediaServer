@@ -206,6 +206,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("artist_facts", LIBRARY),
     ("album_lookups", LIBRARY),
     ("canvas_loops", LIBRARY),
+    ("canvases", LIBRARY),
     ("logos", LIBRARY),
     ("logo_state", LIBRARY),
     ("playlist_files", LIBRARY),

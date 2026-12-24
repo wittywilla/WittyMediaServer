@@ -148,6 +148,18 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   const retry = useRef(0)
   const [onNow, setOnNow] = useState<{ title?: string; subtitle?: string } | null>(null)
   const [item, setItem] = useState<Item | null>(null)
+  // An episode's season and show: the player is headed by the show's name, as the episode's page shows it.
+  const [above, setAbove] = useState<{ of: string; show?: Item; season?: Item } | null>(null)
+  useEffect(() => {
+    if (item?.kind !== 'episode' || !item.parentId) return
+    let on = true
+    void (async () => {
+      const up: Item[] = []
+      for (let at: string | undefined = item.parentId; at && up.length < 2; at = up[up.length - 1].parentId) up.push(await getItem(http, at))
+      if (on) setAbove({ of: item.id, show: up.find((a) => a.kind === 'show'), season: up.find((a) => a.kind === 'season') })
+    })().catch(() => {})
+    return () => { on = false }
+  }, [http, item])
   const [playback, setPlayback] = useState<Playback | null>(null)
   const [failed, setFailed] = useState<unknown>(null)
   const [time, setTime] = useState({ now: 0, duration: 0, paused: true, waiting: true })
@@ -794,7 +806,8 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
     else if (did === 'toggle-play') { toggle(); wake() }
   }
 
-  const title = (itemId ? item?.title : onNow?.title || stream?.title) || t('Playing')
+  const episode = itemId && item && above?.of === item.id && above.show ? { item, show: above.show, season: above.season } : null
+  const title = episode?.show.title || (itemId ? item?.title : onNow?.title || stream?.title) || t('Playing')
   const line = onNow?.subtitle ?? module?.stream.subtitle ?? ''
   const sound = soundOnly(item?.kind)
   const words = trackWords()
@@ -807,7 +820,13 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   // ---- the bar of a computer: what it shows and what its keys do
   const detailed = !simple && !tv && !sound
   // What stands under the title: the programme's line for a module's, else the year and how it plays.
-  const sub = module ? [line].filter(Boolean) : [item?.year ? String(item.year) : '', methodWords(playback?.method)].filter(Boolean)
+  // An episode's season, number and own name; a name that only repeats the number is left out.
+  const numbered = episode && episode.item.index !== undefined ? t('Episode {number}', { number: episode.item.index }) : ''
+  const episodeLine = episode ? [
+    episode.season?.index === 0 ? t('Specials') : episode.season?.index !== undefined && numbered ? t('S{season} · E{episode}', { season: episode.season.index, episode: episode.item.index! }) : numbered,
+    episode.item.title === numbered || episode.item.title === `Episode ${episode.item.index}` ? (episode.season?.index === 0 ? numbered : '') : episode.item.title,
+  ] : []
+  const sub = module ? [line].filter(Boolean) : [...episodeLine, item?.year ? String(item.year) : '', methodWords(playback?.method)].filter(Boolean)
   const buffered = useBuffered(video, playback) + base.current
   const marks = (playback?.chapters ?? []).map((c, n) => ({ start: c.startMs / 1000, name: c.title || t('Scene {n}', { n: n + 1 }) }))
   const nextEpisode = itemId && !party && playback?.next && playback.next.kind === 'episode' ? () => view.handOver(playPath(playback.next!.itemId)) : undefined

@@ -12,6 +12,7 @@ import { Notice } from '../../../ui/Notice'
 import { Dialog } from '../../../ui/Overlay'
 import { toast } from '../../../ui/Toast'
 import { getModuleBox, setModuleBoxWaiver, type ModuleBox, type ModuleBoxPart } from '../../api/client.generated'
+import { Failed } from '../../api/http'
 import { useChanges } from '../../events'
 import { useReload } from '../../forms'
 import { useSession } from '../../session'
@@ -97,7 +98,12 @@ export function ModuleProtection() {
       return { state: now.state, without: list.map((p) => p.name) }
     }
     try {
-      return await setModuleBoxWaiver(http, await fresh(), { renew: fresh })
+      // `changed`: somebody else was quicker between that reading and this saving, and nothing was let go. Read once
+      // more: it goes through when no more is let go than was agreed to, and is asked about again when it would be.
+      try { return await setModuleBoxWaiver(http, await fresh(), { renew: fresh }) } catch (e) {
+        if (!(e instanceof Failed) || e.code !== 'changed') throw e
+        return await setModuleBoxWaiver(http, await fresh(), { renew: fresh })
+      }
     } catch (e) {
       if (!(e instanceof More)) throw e
       box.set(e.box)

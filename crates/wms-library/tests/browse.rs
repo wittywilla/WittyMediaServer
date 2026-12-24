@@ -15,8 +15,8 @@ use serde_json::json;
 use wms_core::{Core, Role, SettingsChange, Viewer};
 use wms_db::{Db, rusqlite::params};
 use wms_library::{
-    AlbumQuery, AlbumSort, CanvasFrom, CanvasRow, Error, ExtraKind, ExtraOpened, Library, Online, ProgressInput,
-    SongQuery, SongSort, SongView,
+    AlbumQuery, AlbumSort, CanvasFrom, CanvasRow, Error, ExtraKind, ExtraOpened, Library, Online, OnlyBooks,
+    ProgressInput, SongQuery, SongSort, SongView,
 };
 use wms_metadata::FixtureFetch;
 use wms_pictures::ImageCache;
@@ -795,4 +795,25 @@ async fn a_seasons_guests_are_those_who_are_not_in_the_cast() {
     let all = w.library.season_credits(&w.admin, 902, 1).await.unwrap();
     let said: Vec<_> = all.iter().map(|c| (c.name.as_str(), c.role.as_str())).collect();
     assert_eq!(said, [("Ada Quill", "cast"), ("Bo Quill", "guest")]);
+}
+
+/// A books library is called comics or documents by what this person may see of it, never by what is kept from them.
+#[tokio::test]
+async fn a_books_library_of_one_kind_says_so_for_each_person() {
+    let w = world().await;
+    let child = w.child().await;
+    let only = async |who: &Viewer| w.library.only_books(who, 1).await.unwrap();
+    assert_eq!(only(&w.admin).await, None, "an empty one is neither");
+    w.sql(
+        "INSERT INTO items (id, library_id, kind, key, title, sort_title, min_age, added_at, updated_at) VALUES
+           (501, 1, 'comic', 'a', 'A', 'a', 0, 0, 0), (502, 1, 'book', 'b', 'B', 'b', 18, 0, 0);
+         INSERT INTO media_files (item_id, path, size, modified) VALUES (501, '/b/a.cbz', 1, 0), (502, '/b/b.PDF', 1, 0)",
+    )
+    .await;
+    assert_eq!(only(&w.admin).await, None, "a mixed one is neither");
+    assert_eq!(only(&child).await, Some(OnlyBooks::Comics));
+    w.sql("DELETE FROM items WHERE id = 501").await;
+    assert_eq!((only(&w.admin).await, only(&child).await), (Some(OnlyBooks::Documents), None));
+    w.sql("UPDATE media_files SET path = '/b/b.epub' WHERE item_id = 502").await;
+    assert_eq!(only(&w.admin).await, None);
 }

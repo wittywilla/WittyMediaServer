@@ -614,9 +614,11 @@ impl Titles for LibrarySources {
                     Some("movies" | "shows" | "anime") if self.has_shelves(ask, library).await => {
                         flags.push("hasShelves");
                     }
-                    Some("books") if self.library.comics_only(&ask.viewer, library).await.unwrap_or(false) => {
-                        flags.push("comicsOnly");
-                    }
+                    Some("books") => match self.library.only_books(&ask.viewer, library).await {
+                        Ok(Some(wms_library::OnlyBooks::Comics)) => flags.push("comicsOnly"),
+                        Ok(Some(wms_library::OnlyBooks::Documents)) => flags.push("documentsOnly"),
+                        _ => {}
+                    },
                     Some("music") => {
                         if self.has_music_videos(ask, library).await {
                             flags.push("hasMusicVideos");

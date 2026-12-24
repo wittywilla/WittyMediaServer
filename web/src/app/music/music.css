@@ -44,8 +44,8 @@
 .mu-full { inset: 0; z-index: calc(var(--z-modal) - 1); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .mu-full:focus { outline: none; }
 .mu-full:has(.mu-panel) { grid-template-columns: minmax(0, 1fr) minmax(18rem, 30rem); }
-.mu-top { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3); }
-.mu-top p { flex: 1; min-inline-size: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-weight: 600; }
+.mu-top { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-3); padding: var(--sp-3); }
+.mu-top p { flex: 1; min-inline-size: 5em; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-weight: 600; }
 .mu-main { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); overflow: auto; padding: var(--sp-3) var(--sp-4) var(--sp-6); text-align: center; }
 .mu-main > * { flex: none; }
 .mu-main h1 { margin: 0; font-size: var(--text-xl); }
@@ -112,14 +112,35 @@
 .mu-new { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2); margin-block: var(--sp-3); }
 .mu-big-count { margin: 0; font-size: var(--text-xl); font-weight: 700; color: var(--accent-text); }
 
+/* A short screen: a smaller cover, so the controls stay in sight. */
+@media (max-height: 700px) { .mu-full .mu-cover { --size: min(22rem, 70vw, 38vh); } }
+
 /* Behind the player: what is there never takes a press, and the words and buttons sit over it. */
 .mu-full.mu-back-glow { background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--cover, var(--bg-2)) 35%, var(--bg-2)), var(--bg-2) 70%); }
 .mu-behind, .mu-behind-viz { position: absolute; inset: 0; z-index: 0; inline-size: 100%; block-size: 100%; pointer-events: none; }
 .mu-behind-viz { pointer-events: auto; }
 img.mu-behind { object-fit: cover; opacity: .25; }
-.mu-back-blur img.mu-behind { opacity: .45; }
 .mu-back-cover img.mu-behind { object-fit: contain; }
 .mu-behind.cv-loop { opacity: .5; }
+/* The cover's colours over the whole view: one still layer, a tiny copy blurred and scaled past the edges, under a
+   shade that keeps light words readable on any cover, white ones too. The words and buttons over it are light in every
+   theme; the panels beside them keep the theme's own colours. */
+.mu-full.mu-washed { background: var(--picture-bg); }
+.mu-wash { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.mu-wash img { position: absolute; inset: -10%; inline-size: 120%; block-size: 120%; object-fit: cover; filter: blur(3rem) saturate(1.6); } /* design-ok: a still 24px picture, drawn once */
+.mu-wash .mu-behind.cv-loop { opacity: .9; }
+.mu-wash::after { content: ''; position: absolute; inset: 0; background: linear-gradient(color-mix(in srgb, var(--picture-bg) 60%, transparent), color-mix(in srgb, var(--picture-bg) 84%, transparent)); }
+.mu-washed > .mu-top, .mu-washed > .mu-main {
+  --bg: var(--picture-bg); --bg-2: color-mix(in srgb, var(--on-image) 10%, var(--picture-bg)); --bg-3: color-mix(in srgb, var(--on-image) 16%, var(--picture-bg)); --bg-4: color-mix(in srgb, var(--on-image) 24%, var(--picture-bg));
+  --fg: var(--on-image); --fg-2: color-mix(in srgb, var(--on-image) 88%, var(--picture-bg)); --fg-3: color-mix(in srgb, var(--on-image) 82%, var(--picture-bg));
+  --accent-text: color-mix(in srgb, var(--accent) 35%, var(--on-image)); --danger: color-mix(in srgb, #ff5c6c 60%, var(--on-image)); /* design-ok: a light red over the dark shade, in every theme */
+  --border: color-mix(in srgb, var(--on-image) 16%, transparent); --border-strong: color-mix(in srgb, var(--on-image) 32%, transparent); --control-line: color-mix(in srgb, var(--on-image) 60%, transparent);
+  --hover: color-mix(in srgb, var(--on-image) 12%, transparent); --pressed: color-mix(in srgb, var(--on-image) 20%, transparent); --accent-soft: color-mix(in srgb, var(--on-image) 20%, transparent);
+  --focus: var(--on-image); color: var(--fg); color-scheme: dark; }
+/* The full view's icon buttons: what is on has a plate and a frame of its own, not only a colour. */
+.mu-full .mu-icons button[aria-pressed="true"], .mu-full .mu-top .mu-toggle[aria-pressed="true"] { color: var(--accent-text); background: var(--accent-soft); border-color: currentColor; }
+@media (pointer: coarse) { .mu-full :is(.mu-top, .mu-controls) button { min-inline-size: 2.75rem; min-block-size: 2.75rem; } }
+@media (forced-colors: active) { .mu-full .mu-icons button[aria-pressed="true"], .mu-full .mu-top .mu-toggle[aria-pressed="true"] { outline: 1px solid Highlight; } }
 .mu-full > .mu-top, .mu-full > .mu-main, .mu-full > .mu-panel { position: relative; z-index: 1; }
 .mu-viz-on .mu-main { pointer-events: none; }
 .mu-viz-on .mu-main > * { pointer-events: auto; }
@@ -140,7 +161,6 @@ img.mu-behind { object-fit: cover; opacity: .25; }
 .mu-cover { --size: min(22rem, 70vw, 42vh); --beat: 0; display: grid; gap: var(--sp-2); justify-items: center; perspective: 60rem; }
 .mu-cover-in { inline-size: var(--size); block-size: var(--size); overflow: hidden; border-radius: var(--r-md); box-shadow: var(--shadow); position: relative; }
 .mu-cover .mu-art { inline-size: 100%; block-size: 100%; }
-.mu-reflect .mu-cover-in { -webkit-box-reflect: below 4px linear-gradient(transparent 75%, color-mix(in srgb, var(--picture-bg) 25%, transparent)); margin-block-end: var(--sp-4); }
 .mu-cover-circle .mu-cover-in { border-radius: var(--r-full); }
 .mu-cover-circle .mu-art { border-radius: var(--r-full); }
 .mu-cover-polaroid { padding: var(--sp-3) var(--sp-3) var(--sp-4); background: var(--on-image); color: var(--picture-bg); border-radius: var(--r-sm); box-shadow: var(--shadow); }
@@ -176,8 +196,5 @@ img.mu-behind { object-fit: cover; opacity: .25; }
 .mu-video img, .mu-video .mu-noart { inline-size: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--r-md); background: var(--picture-bg); display: grid; place-items: center; }
 .mu-ties { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-2); }
 .mu-ties li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
-.mu-hint { color: var(--fg-3); font-size: var(--text-sm); }
-/* Keys are no use to a finger. */
-@media (hover: none) and (pointer: coarse) { .mu-hint { display: none; } }
 .mu-info { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-3); margin: 0; }
 .mu-info dd { margin: 0; }

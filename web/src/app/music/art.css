@@ -47,14 +47,22 @@
 .ar:dir(rtl) .ar-sleeve-face::after { background: linear-gradient(to left, transparent 94%, rgb(0 0 0 / .28)); }
 /* design-ok-end */
 
-/* The reflection stays in the art's own box: the box is longer by the mirror's length (--ar-mirror of the art's
-   height), the mirror fades to nothing within that, and the box's foot cuts off whatever is left, so nothing of it
-   is under the words below. The sides and the top stay open for the shadows. */
-.mu-cover.ar.mu-reflect { --ar-mirror: .26; --ar-tall: calc(var(--size) / (1 + var(--ar-out) * var(--ar-size)));
-  padding-block-end: calc(var(--ar-tall) * var(--ar-mirror) + var(--sp-1)); clip-path: inset(-4rem -4rem 0 -4rem); }
-.mu-over-corner .mu-cover.ar.mu-reflect { --size: 7rem; }
-.mu-cover.ar.mu-reflect .mu-cover-in { margin-block-end: 0;
-  -webkit-box-reflect: below var(--sp-1) linear-gradient(transparent calc((1 - var(--ar-mirror)) * 100%), color-mix(in srgb, var(--picture-bg) 25%, transparent)); }
+/* The reflection, for every cover shape, stays in the art's own box: the box is longer by the mirror's length
+   (--mirror of the art's height, --tall), the mirror fades to nothing within that, and the box's foot cuts off
+   whatever is left, so nothing of it is under the words below. The sides and the top stay open for the shadows. */
+.mu-cover.mu-reflect { --mirror: .2; --tall: var(--size); padding-block-end: calc(var(--tall) * var(--mirror) + var(--sp-1)); clip-path: inset(-4rem -4rem 0 -4rem); }
+.mu-cover.ar.mu-reflect { --tall: calc(var(--size) / (1 + var(--ar-out) * var(--ar-size))); }
+.mu-over-corner .mu-cover.mu-reflect { --size: 7rem; }
+.mu-cover.mu-reflect .mu-cover-in { -webkit-box-reflect: below var(--sp-1) linear-gradient(transparent calc((1 - var(--mirror)) * 100%), color-mix(in srgb, var(--picture-bg) 30%, transparent)); }
+/* A snapshot is one card, caption and all: the card is what mirrors, and the room for it is outside the card. */
+.mu-cover.mu-cover-polaroid.mu-reflect { padding-block-end: var(--sp-4); clip-path: none; margin-block-end: calc(var(--size) * var(--mirror) * 1.3 + var(--sp-1));
+  -webkit-box-reflect: below var(--sp-1) linear-gradient(transparent calc((1 - var(--mirror)) * 100%), color-mix(in srgb, var(--picture-bg) 30%, transparent)); }
+.mu-cover.mu-cover-polaroid.mu-reflect .mu-cover-in { -webkit-box-reflect: unset; }
+/* A short screen has less room for it. */
+@media (max-height: 700px) {
+  .mu-cover.mu-reflect { --mirror: .12; }
+  .mu-full .mu-cover.ar-look-sleeve { --size: min(30rem, 86vw, 48vh); }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .ar-slide { transition: transform var(--dur-4) var(--ease-standard); }

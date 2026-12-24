@@ -174,8 +174,13 @@ tower-http = { version = "0.7", features = ["compression-gzip", "fs"] }
 tracing = "0.1"
 # The peer to peer node of the connection helper (crates/wittymediaserver-connect), and nothing else: the server itself must never link it.
 # Only the pieces the helper uses; `dns` is there because relays are given by name.
-libp2p = { version = "0.57", default-features = false, features = ["tokio", "tcp", "quic", "dns", "noise", "yamux", "identify", "ping", "relay", "dcutr", "kad", "upnp", "macros", "ed25519"] }
+libp2p = { version = "0.57", default-features = false, features = ["tokio", "tcp", "dns", "noise", "yamux", "identify", "ping", "relay", "dcutr", "kad", "upnp", "macros", "ed25519"] }
 libp2p-stream = "0.5.0-alpha"
+# libp2p's own resolver, for reading the system's settings without failing where there are none.
+hickory-resolver = { version = "0.26", default-features = false, features = ["system-config", "tokio"] }
+# The relay code, TLS on port 443, and the relay itself for a server that is one (the connection helper only).
+wittyrelay = { git = "https://github.com/wittywilla/WittyRelay", branch = "testing", default-features = false }
+wittyrelay-code = { git = "https://github.com/wittywilla/WittyRelay", branch = "testing" }
 # Whether other computers can reach this one: AutoNAT version 2 only (version 1 would bring request-response with it).
 libp2p-autonat = { version = "0.16", default-features = false, features = ["v2"] }
 tokio-util = { version = "0.7", default-features = false, features = ["compat"] }

@@ -1126,6 +1126,84 @@
         }
       }
     },
+    "/accounts/{accountId}/content-filters": {
+      "get": {
+        "operationId": "getContentFilters",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "The content filters of a Kids or Guest profile you look after.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The filters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentFilters"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setContentFilters",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Change the content filters of a Kids or Guest profile you look after. An adult chooses their own.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentFiltersChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentFilters"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/accounts/{accountId}/limits": {
       "get": {
         "operationId": "getLimits",
@@ -17633,7 +17711,7 @@
         "tags": [
           "p2p"
         ],
-        "summary": "The owner's choices for private connections. WittyRelay keys are never sent back.",
+        "summary": "The owner's choices for private connections.",
         "x-witty-auth": "admin",
         "responses": {
           "200": {
@@ -17799,35 +17877,87 @@
         }
       }
     },
-    "/p2p/relay-check": {
-      "post": {
-        "operationId": "checkP2pRelay",
+    "/p2p/relays": {
+      "get": {
+        "operationId": "listP2pRelays",
         "tags": [
           "p2p"
         ],
-        "summary": "Ask one relay, a WittyRelay or a public one, what it allows, before it is added.",
-        "description": "The helper asks the relay from a node of its own, which registers nothing there, and says what the relay allows. Needs private connections to be on.",
+        "summary": "The owner's WittyRelays and how each is doing. Their codes are never sent back.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The relays.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pRelayList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addP2pRelay",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Add a WittyRelay by its code, and check it.",
+        "description": "The code says where the relay is and lets this server in. A new code of a relay that is there already takes the old one's place. Private connections are turned on with it, which takes accept when they are off. The answer comes when the relay has given this server a place, or said why not, within half a minute.",
         "x-witty-auth": "admin",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/P2pRelayCheck"
+                "$ref": "#/components/schemas/P2pRelayNew"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "What the relay said.",
+            "description": "The relay, and whether it works.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/P2pRelayCheckResult"
+                  "$ref": "#/components/schemas/P2pOwnRelay"
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/relays/{relayId}": {
+      "delete": {
+        "operationId": "removeP2pRelay",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Stop using one of the owner's WittyRelays.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "relayId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It is no longer used."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -26974,7 +27104,7 @@
         "description": "What a person chose about watching and playing.",
         "required": [
           "autoSkip",
-          "content",
+          "contentFilters",
           "gameTitles",
           "canvases",
           "posterTilt",
@@ -26990,8 +27120,8 @@
           "autoSkip": {
             "$ref": "#/components/schemas/AutoSkip"
           },
-          "content": {
-            "$ref": "#/components/schemas/ContentChoices"
+          "contentFilters": {
+            "$ref": "#/components/schemas/ContentFilters"
           },
           "gameTitles": {
             "$ref": "#/components/schemas/GameTitleChoice"
@@ -27045,8 +27175,8 @@
           "autoSkip": {
             "$ref": "#/components/schemas/AutoSkipChange"
           },
-          "content": {
-            "$ref": "#/components/schemas/ContentChoicesChange"
+          "contentFilters": {
+            "$ref": "#/components/schemas/ContentFiltersChange"
           },
           "gameTitles": {
             "$ref": "#/components/schemas/GameTitleChoice"
@@ -27180,10 +27310,10 @@
           }
         }
       },
-      "ContentChoices": {
+      "ContentFilters": {
         "type": "object",
         "additionalProperties": false,
-        "description": "What the player does at parts of a video someone marked. Videos without such marks play as they are.",
+        "description": "What the player does at parts of a video its .wittyinfo file marks, by kind of content. Videos without such marks play as they are. A Kids or Guest profile can't change its own: whoever looks after it does.",
         "required": [
           "violence",
           "language",
@@ -27193,76 +27323,107 @@
           "frightening",
           "flashing",
           "discrimination",
-          "other",
-          "atLeast"
+          "other"
         ],
         "properties": {
           "violence": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilter"
           },
           "language": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilter"
           },
           "nudity": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilter"
           },
           "sex": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilter"
           },
           "drugs": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilter"
           },
           "frightening": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilter"
           },
           "flashing": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilter"
           },
           "discrimination": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilter"
           },
           "other": {
-            "$ref": "#/components/schemas/ContentAct"
-          },
-          "atLeast": {
-            "$ref": "#/components/schemas/ContentStrength"
+            "$ref": "#/components/schemas/ContentFilter"
           }
         }
       },
-      "ContentChoicesChange": {
+      "ContentFiltersChange": {
         "type": "object",
         "additionalProperties": false,
         "description": "The kinds of content to change.",
         "properties": {
           "violence": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilterChange"
           },
           "language": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilterChange"
           },
           "nudity": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilterChange"
           },
           "sex": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilterChange"
           },
           "drugs": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilterChange"
           },
           "frightening": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilterChange"
           },
           "flashing": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilterChange"
           },
           "discrimination": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilterChange"
           },
           "other": {
+            "$ref": "#/components/schemas/ContentFilterChange"
+          }
+        }
+      },
+      "ContentFilter": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "What to do about one kind of content, and from how strong a mark.",
+        "required": [
+          "action",
+          "from"
+        ],
+        "properties": {
+          "action": {
             "$ref": "#/components/schemas/ContentAct"
           },
-          "atLeast": {
-            "$ref": "#/components/schemas/ContentStrength"
+          "from": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 3,
+            "description": "The mildest strength acted on: 1 mild, 2 moderate, 3 strong. A mark that says no strength (0) always counts."
+          }
+        }
+      },
+      "ContentFilterChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "What to change about one kind. What is left out stays as it is.",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ContentAct"
+          },
+          "from": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 3,
+            "description": "The mildest strength acted on."
           }
         }
       },
@@ -27270,19 +27431,10 @@
         "type": "string",
         "description": "What the player does at a marked part.",
         "enum": [
-          "play",
+          "off",
           "warn",
           "mute",
           "skip"
-        ]
-      },
-      "ContentStrength": {
-        "type": "string",
-        "description": "How strong a marked part has to be before anything is done about it. A part that doesn't say how strong it is always counts.",
-        "enum": [
-          "any",
-          "moderate",
-          "strong"
         ]
       },
       "GameTitleChoice": {
@@ -43173,13 +43325,15 @@
       },
       "NotificationKind": {
         "type": "string",
-        "description": "What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares.",
+        "description": "What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares.",
         "enum": [
           "titles",
           "episodes",
           "recordings",
           "downloads",
           "invites",
+          "requests",
+          "people",
           "signins",
           "scans",
           "modules",
@@ -44310,38 +44464,83 @@
           }
         }
       },
+      "P2pRelayState": {
+        "type": "string",
+        "description": "ok means it holds a place for this server, wait that it is being asked, off that private connections are.",
+        "enum": [
+          "ok",
+          "wait",
+          "fail",
+          "off"
+        ]
+      },
       "P2pOwnRelay": {
         "type": "object",
         "required": [
-          "addr",
-          "hasKey"
+          "id",
+          "places",
+          "port",
+          "state"
         ],
         "properties": {
-          "addr": {
+          "id": {
             "type": "string"
           },
-          "hasKey": {
-            "type": "boolean",
-            "description": "Whether an access key is kept. It is never sent back."
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its addresses or names."
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "state": {
+            "$ref": "#/components/schemas/P2pRelayState"
+          },
+          "error": {
+            "type": "string",
+            "description": "Why it doesn't work, in words."
+          },
+          "allows": {
+            "type": "string",
+            "description": "What the relay allows, in words."
           }
         }
       },
-      "P2pOwnRelayChange": {
+      "P2pRelayList": {
+        "type": "object",
+        "required": [
+          "relays"
+        ],
+        "properties": {
+          "relays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pOwnRelay"
+            }
+          }
+        }
+      },
+      "P2pRelayNew": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "addr"
+          "code"
         ],
         "properties": {
-          "addr": {
-            "type": "string",
-            "maxLength": 300
-          },
-          "key": {
+          "code": {
             "type": "string",
             "format": "password",
-            "maxLength": 200,
-            "description": "Left out or empty keeps the one saved for the same address."
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "What wittyrelay code shows, beginning with wittyrelay:"
+          },
+          "accept": {
+            "type": "boolean",
+            "description": "The owner read who is contacted. Needed when private connections are off."
           }
         }
       },
@@ -44356,8 +44555,7 @@
           "relayForOthers",
           "staticRelays",
           "shareKbps",
-          "shareMaxHeight",
-          "ownRelays"
+          "shareMaxHeight"
         ],
         "properties": {
           "enabled": {
@@ -44399,12 +44597,6 @@
             "type": "integer",
             "format": "int32",
             "description": "The picture size through this server's relay, in lines. 0 for any."
-          },
-          "ownRelays": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/P2pOwnRelay"
-            }
           }
         }
       },
@@ -44460,13 +44652,6 @@
             "minimum": 0,
             "maximum": 4320,
             "description": "0, or 144 to 4320."
-          },
-          "ownRelays": {
-            "type": "array",
-            "maxItems": 4,
-            "items": {
-              "$ref": "#/components/schemas/P2pOwnRelayChange"
-            }
           },
           "accept": {
             "type": "boolean",
@@ -44786,37 +44971,6 @@
           },
           "verdict": {
             "$ref": "#/components/schemas/P2pVerdict"
-          }
-        }
-      },
-      "P2pRelayCheck": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "addr"
-        ],
-        "properties": {
-          "addr": {
-            "type": "string",
-            "maxLength": 300
-          }
-        }
-      },
-      "P2pRelayCheckResult": {
-        "type": "object",
-        "required": [
-          "ok"
-        ],
-        "properties": {
-          "ok": {
-            "type": "boolean"
-          },
-          "error": {
-            "type": "string"
-          },
-          "allows": {
-            "type": "string",
-            "description": "What the relay allows, in words."
           }
         }
       },

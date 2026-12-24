@@ -296,6 +296,10 @@ impl Shown<'_> {
         if i.kind.playable() && !matches!(i.kind, ItemKind::Photo) {
             out.play_id = id;
             out.can = self.can(true);
+            // A book is read by one person: there is nothing to keep in step.
+            if matches!(i.kind, ItemKind::Book | ItemKind::Comic) {
+                out.can.retain(|c| c != "watchParty");
+            }
         }
         if known.send && matches!(i.kind, ItemKind::Movie | ItemKind::Episode | ItemKind::Video) {
             out.actions.push(ws::ItemAction {

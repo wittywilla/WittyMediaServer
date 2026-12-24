@@ -77,6 +77,7 @@ wms-web.workspace = true
 wms-words.workspace = true
 
 [dev-dependencies]
+wittyrelay-code.workspace = true
 wittymediaserver-tray = { path = "../wittymediaserver-tray" }
 witty.workspace = true
 witty-api.workspace = true

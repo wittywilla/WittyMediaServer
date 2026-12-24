@@ -11,7 +11,7 @@
 
 use serde_json::json;
 use witty_client_api::types::{
-    Account, AccountList, LibraryList, Limits, ModuleSwitches, ScreenTime, Settings, TimeRules,
+    Account, AccountList, ContentFilters, LibraryList, Limits, ModuleSwitches, ScreenTime, Settings, TimeRules,
 };
 use witty_screens::{ControlCondition, Item, Page, Section};
 use wms_core::ratings::{RATING_COUNTRIES, SYSTEMS};
@@ -282,6 +282,20 @@ fn one(ask: &Ask, a: &Account) -> Page {
             see.push(list_of("see-unknown", "server.profileUnknownRatings"));
         }
         parts.push(("see", "What they see", see));
+        if role == "kids" || role == "guest" {
+            parts.push((
+                "content",
+                "Content filters",
+                vec![
+                    text(
+                        "content-about",
+                        "body",
+                        "What to do about parts of a video. Titles only have these when their .wittyinfo file marks them. Only whoever looks after this profile can change them.",
+                    ),
+                    form("content-form", "", "profiles.content", id, "Save", vec![list_of("content-rows", "server.profileContent")]),
+                ],
+            ));
+        }
         parts.push(("genres", "Genres", looking_after::genres(id)));
         parts.push(("titles", "Titles and collections", looking_after::titles(id)));
         parts.push((
@@ -694,6 +708,10 @@ pub(crate) async fn items(
             rows.into()
         }
         "server.profilePassword" => new_password_rows(!young, false).into(),
+        "server.profileContent" if young => {
+            let filters: ContentFilters = get(backend, v, Read::ContentFilters(a.id.clone())).await?;
+            crate::you::content_rows(&serde_json::to_value(&filters).unwrap_or_default()).into()
+        }
         "server.profileToday" if role != "admin" => {
             let t: ScreenTime = get(backend, v, Read::ScreenTime(a.id.clone())).await?;
             today_rows(&t).into()

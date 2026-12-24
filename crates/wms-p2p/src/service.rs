@@ -24,8 +24,8 @@ use wms_db::rusqlite::params;
 use crate::{
     Error, codes,
     control::{
-        Ask, Attempt, Command, Counters, EnrolAnswer, EnrolEvent, Event, HelperSettings, Join, Limits, RelayAsk,
-        RelayChecked, RelayKey, State, TestStep, Tested,
+        Ask, Attempt, Command, Counters, EnrolAnswer, EnrolEvent, Event, HelperSettings, Join, Limits, State, TestStep,
+        Tested,
     },
     describe::{self, Check, Verdict},
     helper::{Helper, Run},
@@ -33,7 +33,7 @@ use crate::{
     identity::{self, Seed},
     invites::{self, Invite},
     now,
-    settings::{Layers, OwnRelay, Settings},
+    settings::{self, Layers, OwnRelay, Settings},
     store::{self, Device},
     tries::TryLimit,
 };
@@ -120,19 +120,17 @@ pub struct Offer {
     pub expires_in_secs: i64,
 }
 
-/// A WittyRelay in a change: an empty key keeps the one saved for the same address.
-#[derive(Clone, PartialEq, Eq)]
-pub struct OwnRelayChange {
-    /// Its address.
-    pub addr: String,
-    /// Its access key, or none to keep the one saved.
-    pub key: Option<String>,
-}
-
-impl std::fmt::Debug for OwnRelayChange {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("OwnRelayChange").field("addr", &self.addr).finish_non_exhaustive()
-    }
+/// One of the owner's WittyRelays, and how it is doing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RelayView {
+    /// The relay, read from its code.
+    pub relay: OwnRelay,
+    /// `ok`, `fail`, `wait`, or `off` while private connections are.
+    pub state: String,
+    /// Why it doesn't work.
+    pub error: String,
+    /// What it allows, in words.
+    pub allows: String,
 }
 
 /// Changes to the settings. What's `None` stays.
@@ -156,8 +154,6 @@ pub struct SettingsChange {
     pub share_kbps: Option<u32>,
     /// See [`Settings::share_max_height`].
     pub share_max_height: Option<u32>,
-    /// See [`Settings::own_relays`].
-    pub own_relays: Option<Vec<OwnRelayChange>>,
     /// The owner read what turning it on, or letting any device in, risks.
     pub accept: bool,
 }
@@ -187,15 +183,9 @@ struct Runtime {
     ready: bool,
     /// When this run started, in Unix seconds.
     started_at: i64,
-    /// The tests and relay checks that wait for the helper's answer, by their `ref`. Dropped with the run, which
+    /// The tests that wait for the helper's answer, by their `ref`. Dropped with the run, which
     /// ends their waits.
-    waiting: HashMap<u64, Waiting>,
-}
-
-/// Who is waiting for an answer from the helper.
-enum Waiting {
-    Test(tokio::sync::oneshot::Sender<Tested>),
-    Relay(tokio::sync::oneshot::Sender<RelayChecked>),
+    waiting: HashMap<u64, tokio::sync::oneshot::Sender<Tested>>,
 }
 
 /// How long after its last try a device that isn't through counts as still trying.
@@ -213,8 +203,8 @@ fn relayed_why(cap_kbps: u32) -> String {
 
 /// How long the connection test may take.
 const TEST_WAIT: Duration = Duration::from_secs(90);
-/// How long a relay check may take.
-const RELAY_WAIT: Duration = Duration::from_secs(40);
+/// How long a relay that was just added has to give this server a place.
+const RELAY_WAIT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 25 });
 
 struct Cached {
     device: Device,
@@ -241,7 +231,7 @@ struct Inner {
     enrol_all: TryLimit,
     enrol_peer: TryLimit,
     enrol_addr: TryLimit,
-    /// The `ref` of the next test or relay check.
+    /// The `ref` of the next test.
     refs: AtomicU64,
     enrols: AtomicU64,
     enrols_refused: AtomicU64,
@@ -250,9 +240,10 @@ struct Inner {
     sign_in: OnceLock<SignInCode>,
 }
 
-/// Makes a code that signs one device in as an account, for whoever invited it: the account, then who made the invite.
+/// Makes a code that signs one device in as an account, for whoever invited it: the account, who made the invite, and the
+/// connection ID of the device, the only one the code works for.
 /// `None` when it can't, which leaves the device on the list to sign in by itself.
-pub type SignInCode = Arc<dyn Fn(i64, i64) -> Option<String> + Send + Sync>;
+pub type SignInCode = Arc<dyn Fn(i64, i64, &str) -> Option<String> + Send + Sync>;
 
 /// Private connections, over the server's database and its helper. Cloning it is cheap.
 #[derive(Clone)]
@@ -457,11 +448,7 @@ impl Service {
             share_kbps: settings.share_kbps,
             share_max_height: settings.share_max_height,
             static_relays: settings.static_relays.clone(),
-            own_relays: settings
-                .own_relays
-                .iter()
-                .map(|r| RelayKey { addr: r.addr.clone(), key: r.key.clone() })
-                .collect(),
+            own_relays: settings.own_relays.clone(),
             devices,
             enrol_ids,
             joins,
@@ -479,25 +466,15 @@ impl Service {
         }
     }
 
-    /// Takes the waiter for `reference`, if it is of the kind asked for (a test, or else a relay check).
-    fn take_waiting(&self, reference: u64, test: bool) -> Option<Waiting> {
-        let mut rt = lock(&self.inner.run);
-        let right_kind = matches!(
-            (rt.waiting.get(&reference), test),
-            (Some(Waiting::Test(_)), true) | (Some(Waiting::Relay(_)), false)
-        );
-        if right_kind { rt.waiting.remove(&reference) } else { None }
-    }
-
-    /// Puts a waiter in and sends the helper the command that has the same `ref`. Errors when peer to peer is off, or
-    /// when `only_one` is set and a waiter of that kind is already in.
-    fn ask(&self, waiter: Waiting, command: impl FnOnce(u64) -> Command, only_one: bool) -> Result<u64, Error> {
+    /// Puts a waiter in and asks the helper for a test with the same `ref`. Errors when peer to peer is off, or when a
+    /// test is already going.
+    fn ask_test(&self, waiter: tokio::sync::oneshot::Sender<Tested>) -> Result<u64, Error> {
         let reference = self.inner.refs.fetch_add(1, Ordering::Relaxed) + 1;
         let mut rt = lock(&self.inner.run);
         if rt.run.is_none() {
             return Err(Error::Off);
         }
-        if only_one && rt.waiting.values().any(|w| matches!(w, Waiting::Test(_))) {
+        if !rt.waiting.is_empty() {
             return Err(Error::Busy {
                 words: "A connection test is already running. Wait for it to finish.".into(),
                 wait: Duration::from_secs(10),
@@ -505,7 +482,7 @@ impl Service {
         }
         rt.waiting.insert(reference, waiter);
         let sent = match rt.run.as_mut() {
-            Some(run) => run.send(&command(reference)),
+            Some(run) => run.send(&Command::Test(Ask { reference })),
             None => Err(Error::Off),
         };
         if let Err(error) = sent {
@@ -527,36 +504,13 @@ impl Service {
 
     async fn connection_test_within(&self, within: Duration) -> Result<Vec<TestStep>, Error> {
         let (sender, answer) = tokio::sync::oneshot::channel();
-        let reference = self.ask(Waiting::Test(sender), |reference| Command::Test(Ask { reference }), true)?;
+        let reference = self.ask_test(sender)?;
         match tokio::time::timeout(within, answer).await {
             Ok(Ok(tested)) => Ok(tested.steps),
             Ok(Err(_)) => Err(stopped()),
             Err(_) => {
                 self.forget(reference);
                 Err(Error::Helper("The connection test didn't finish in time. Try it again in a moment.".into()))
-            }
-        }
-    }
-
-    /// Asks one relay what it allows, from a node the helper makes for the purpose. Nothing is registered with it.
-    pub async fn relay_check(&self, addr: &str) -> Result<RelayChecked, Error> {
-        self.relay_check_within(addr, RELAY_WAIT).await
-    }
-
-    async fn relay_check_within(&self, addr: &str, within: Duration) -> Result<RelayChecked, Error> {
-        let addr = addr.trim();
-        if addr.is_empty() || addr.len() > 300 {
-            return Err(Error::invalid("/addr", "Give the relay's address."));
-        }
-        let (sender, answer) = tokio::sync::oneshot::channel();
-        let ask = |reference| Command::RelayCheck(RelayAsk { reference, addr: addr.to_owned() });
-        let reference = self.ask(Waiting::Relay(sender), ask, false)?;
-        match tokio::time::timeout(within, answer).await {
-            Ok(Ok(checked)) => Ok(checked),
-            Ok(Err(_)) => Err(stopped()),
-            Err(_) => {
-                self.forget(reference);
-                Err(Error::Helper("The relay didn't answer in time.".into()))
             }
         }
     }
@@ -592,16 +546,12 @@ impl Service {
             Event::State(state) => lock(&self.inner.run).state = *state,
             Event::Addrs(a) => lock(&self.inner.run).addrs = a.addrs,
             Event::Counters(c) => lock(&self.inner.run).counters = c,
-            // The answers to the owner's connection test and relay check go to whoever waits for them. One nobody waits
-            // for any more (it timed out) is dropped.
+            // The answer to the owner's connection test goes to whoever waits for it. One nobody waits for any
+            // more (it timed out) is dropped.
             Event::Tested(t) => {
-                if let Some(Waiting::Test(waiter)) = self.take_waiting(t.reference, true) {
+                let waiter = lock(&self.inner.run).waiting.remove(&t.reference);
+                if let Some(waiter) = waiter {
                     let _ = waiter.send(t);
-                }
-            }
-            Event::RelayChecked(r) => {
-                if let Some(Waiting::Relay(waiter)) = self.take_waiting(r.reference, false) {
-                    let _ = waiter.send(r);
                 }
             }
             Event::Attempt(a) => lock(&self.inner.history).note(a, now()),
@@ -760,7 +710,7 @@ impl Service {
             .await;
         match outcome {
             Ok(Outcome::Yes(device, again, (account, by))) => {
-                let code = self.inner.sign_in.get().and_then(|make| make(account, by)).unwrap_or_default();
+                let code = self.inner.sign_in.get().and_then(|make| make(account, by, &device.id)).unwrap_or_default();
                 self.inner
                     .devices
                     .write()
@@ -928,17 +878,6 @@ impl Service {
         if let Some(v) = change.share_max_height {
             now.share_max_height = v;
         }
-        if let Some(list) = change.own_relays {
-            // A WittyRelay's key isn't sent to the page, so one that comes back without it is the one already kept.
-            now.own_relays = list
-                .into_iter()
-                .map(|r| {
-                    let kept =
-                        previous.own_relays.iter().find(|p| p.addr.trim() == r.addr.trim()).map(|p| p.key.clone());
-                    OwnRelay { key: r.key.filter(|k| !k.trim().is_empty()).or(kept).unwrap_or_default(), addr: r.addr }
-                })
-                .collect();
-        }
         now.check()?;
         if now.enabled && !previous.enabled && !change.accept {
             return Err(Error::NeedsAccept("Turning this on contacts computers outside your home; accept that first."));
@@ -952,6 +891,69 @@ impl Service {
         self.inner.db.write(move |tx| saved.write(tx)).await?;
         let error = self.apply(server_name).await.err().map(|e| e.to_string());
         Ok(Changed { settings: self.settings().await.unwrap_or(now), error })
+    }
+
+    /// The owner's WittyRelays and how each is doing.
+    pub async fn relays(&self) -> Result<Vec<RelayView>, Error> {
+        let settings = self.settings().await?;
+        let rt = lock(&self.inner.run);
+        let running = rt.run.is_some() && settings.layers.relay;
+        let view = |relay: OwnRelay| {
+            let own = rt.state.own_relays.iter().find(|r| r.id == relay.id);
+            let state = match own {
+                _ if !running => "off",
+                Some(own) if !own.state.is_empty() => &own.state,
+                _ => "wait",
+            };
+            RelayView {
+                state: state.to_owned(),
+                error: own.filter(|_| running).map(|r| r.error.clone()).unwrap_or_default(),
+                allows: rt.state.relays.iter().find(|r| r.id == relay.id).map(|r| r.allows.clone()).unwrap_or_default(),
+                relay,
+            }
+        };
+        Ok(settings.own().into_iter().map(view).collect())
+    }
+
+    /// Adds a WittyRelay by its code, or takes the new code of one that is there already, and waits until it has given
+    /// this server a place or said why not. Private connections are turned on with it: a relay is for nothing else.
+    pub async fn add_relay(&self, code: &str, accept: bool, server_name: &str) -> Result<RelayView, Error> {
+        let relay = settings::own_relay(code)?;
+        let mut now = self.settings().await?;
+        if !now.enabled && !accept {
+            return Err(Error::NeedsAccept("Turning this on contacts computers outside your home; accept that first."));
+        }
+        now.own_relays.retain(|c| settings::own_relay(c).is_ok_and(|r| r.id != relay.id));
+        now.own_relays.push(code.to_owned());
+        now.enabled = true;
+        now.layers.relay = true;
+        self.save(now, server_name).await?;
+        let until = tokio::time::Instant::now() + RELAY_WAIT;
+        loop {
+            let view = self.relays().await?.into_iter().find(|r| r.relay.id == relay.id).ok_or(Error::NotFound)?;
+            if view.state != "wait" || tokio::time::Instant::now() >= until {
+                return Ok(view);
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+    }
+
+    /// Stops using one of the owner's WittyRelays, by its ID.
+    pub async fn remove_relay(&self, id: &str, server_name: &str) -> Result<(), Error> {
+        let mut now = self.settings().await?;
+        let before = now.own_relays.len();
+        now.own_relays.retain(|c| settings::own_relay(c).is_ok_and(|r| r.id != id));
+        if now.own_relays.len() == before {
+            return Err(Error::NotFound);
+        }
+        self.save(now, server_name).await
+    }
+
+    /// Keeps the settings and tells the helper. What stops it from being told is an error here.
+    async fn save(&self, mut settings: Settings, server_name: &str) -> Result<(), Error> {
+        settings.check()?;
+        self.inner.db.write(move |tx| settings.write(tx)).await?;
+        self.apply(server_name).await
     }
 
     // ---------------------------------------------------------------- the key
@@ -1204,7 +1206,9 @@ impl Service {
         self.inner
             .db
             .write(move |tx| {
-                tx.execute("DELETE FROM p2p_devices WHERE id = ?1", [key])?;
+                // The invite that let it in goes too, or it could show it again.
+                tx.execute("DELETE FROM p2p_invites WHERE used_by = ?1", [&key])?;
+                tx.execute("DELETE FROM p2p_devices WHERE id = ?1", [&key])?;
                 Ok::<_, Error>(())
             })
             .await?;

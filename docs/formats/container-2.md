@@ -4,7 +4,7 @@
 
 Licence of this text and the schemas: CC0-1.0. Anyone may use them.
 
-`.wittyinfo`, `.wittyaudio` and later `.wittyplay` are the same kind of file with different contents. This page says what they share. The contents are in [wittyinfo-2.md](wittyinfo-2.md) and [wittyaudio-2.md](wittyaudio-2.md). `.wittyrelay` is not one of them; it takes over only the rules for reading strangers' files.
+`.wittyinfo`, `.wittyaudio` and `.wittyplay` are the same kind of file with different contents. This page says what they share. The contents are in [wittyinfo-2.md](wittyinfo-2.md), [wittyaudio-2.md](wittyaudio-2.md) and [wittyplay-2.md](wittyplay-2.md). `.wittyrelay` is not one of them; it takes over only the rules for reading strangers' files.
 
 Version 2 does not read version 1. A file with `version` 1 is refused with the words "This file is from an older test version."
 
@@ -39,7 +39,7 @@ Lantern Hill (2031).wittyinfo
 
 ### Names and media types
 
-| | `.wittyinfo` | `.wittyaudio` | `.wittyplay` (later) |
+| | `.wittyinfo` | `.wittyaudio` | `.wittyplay` |
 | --- | --- | --- | --- |
 | `format` | `wittyinfo` | `wittyaudio` | `wittyplay` |
 | Media type | `application/vnd.witty.info+zip` | `application/vnd.witty.audio+zip` | `application/vnd.witty.play+zip` |
@@ -334,11 +334,11 @@ The nearest language wins: the same tag, then the same language, then the file's
 | `convert` | NFO, skip file, EDL, chapters, LRC and ReplayGain in; NFO, skip file and LRC out |
 
 - The manifest stays a JSON map with its order. The typed views read from it and write single entries into it. That is what keeps unknown things.
-- A format is a small record: its name, folders with their limits, its list of versions (`cuts`, or `versions`) and its table of fields. `.wittyplay` adds one more record. It may add a folder `saves/`: only the game's own saves (battery memory, memory card), each tied to a version, added by the person, never save states (those are only described). A patch is never inside: it is named with `beside` and its checksum, with the checksum of the base and, if known, of the result, and an order; it is applied to a copy at start. The container never accepts a game, a BIOS file or a key: `wittyplay` allows no other members at all.
+- A format is a small record: its name, folders with their limits, its list of versions (`cuts`, or `versions`) and its table of fields. `.wittyplay` is one more record. It has a folder `saves/`: only the game's own saves (battery memory, memory card), each tied to a version, added by the person, never save states (those are only described). A patch is never inside: it is named with `beside` and its checksum, with the checksum of the base and, if known, of the result, and an order; it is applied to a copy at start. The container never accepts a game, a BIOS file or a key: `wittyplay` allows no other members at all.
 - One family of icons: a page with our corner and a small drawing inside (film frame, note, controller). They are told apart by shape, never by colour alone, and must read at 16 px.
 - The two schemas each stand alone, so shared parts are in both. A test compares them.
 - `x-status` and `x-known` are our own keywords. Validators ignore them; some want to be told.
 
 ## 9. Not built yet
 
-`pieces`, `disc-structure-v1`, translations, merging, `sound-bands-v1`, the copy to share, TTML and cue sheets, signatures, checking a clip's length, size and sound, the `.wittyplay` format itself, and the program `witty-format`.
+`pieces`, `disc-structure-v1`, translations, merging, `sound-bands-v1`, the copy to share, TTML and cue sheets, signatures, checking a clip's length, size and sound, WittyPlay reading `.wittyplay` 2, and the program `witty-format`.

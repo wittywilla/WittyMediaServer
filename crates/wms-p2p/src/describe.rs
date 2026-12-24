@@ -226,8 +226,8 @@ pub fn checks(settings: &Settings, running: bool, state: &State, devices: usize,
             "relay",
             "Relay reservation",
             Say::Fail,
-            &format!("Your WittyRelay didn't give this server a place: {error}"),
-            "Check the relay's address and access key under \u{201c}Your own WittyRelay\u{201d}.",
+            &format!("Your relay didn't give this server a place: {error}"),
+            "See what it says beside the relay, and check that the relay still runs.",
         );
     } else if own_ok > 0 {
         add(
@@ -373,7 +373,6 @@ pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
         !state.reachable.is_empty() || (state.mapping.on && !state.mapping.shared && state.unreachable.is_empty());
     let punch = state.nat_udp == "open" || state.nat_tcp == "open";
     let strict = (state.nat_udp == "strict" && state.nat_tcp != "open") || (state.mapping.shared && !punch);
-    let add_relay = "For those, run your own WittyRelay and add it under \u{201c}Your own WittyRelay\u{201d} below.";
     let allows =
         community.filter(|r| !r.allows.is_empty()).map(|r| format!(" It allows: {}", r.allows)).unwrap_or_default();
     let say = |state, title: &str, detail: &str, todo: &[&str]| Verdict {
@@ -385,78 +384,77 @@ pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
     let mut v = if !layers.relay && !direct {
         say(
             "warn",
-            "Only direct connections are allowed, and none has worked yet",
-            "Relays are turned off, so hole punching is too. Devices away from home can only connect if your router forwards a port or lets IPv6 in.",
-            &[
-                "Turn Relays on under Private connection options. Public relays carry only the introduction; a relay of your own carries more.",
-            ],
+            "Nothing gets in from outside yet",
+            "Relays are turned off, and your router lets nobody in by itself.",
+            &["Turn on relays under More choices."],
         )
-    } else if direct {
+    } else if direct && have_relay {
         say(
             "ok",
-            "Direct connection works",
-            "Other computers on the internet connected straight to this server. Your devices will too, from any network.",
+            "Works away from home",
+            "Your devices connect straight to this server. Where a network blocks that, they go through your relay.",
             &[],
         )
-    } else if punch {
+    } else if direct || punch {
         let mut v = say(
             "ok",
-            "Direct connection works",
-            "Your router lets a device and this server connect straight to each other (hole punching). That works from most home and mobile networks. A strict network on the device's side (some offices, schools and hotels) can still stop it.",
+            "Works away from home",
+            "From homes and phones your devices connect straight to this server. A strict network, such as a hotel's or an office's, can still block it.",
             &[],
         );
         if have_relay {
-            v.detail.push_str(&format!(" On those, your devices go through your relay.{allows}"));
+            v.detail = format!(
+                "Your devices connect straight to this server where they can, and through your relay where a network blocks that.{allows}"
+            );
         } else {
-            v.todo.push(add_relay.to_owned());
+            v.todo.push("For hotels and offices, add a relay.".to_owned());
         }
         v
-    } else if strict && have_relay {
+    } else if have_relay && (strict || now - state.started > SETTLE) {
         say(
             "ok",
-            "Connections will go through your relay",
+            "Works away from home, through your relay",
             &format!(
-                "Your network blocks direct connections from outside, so devices away from home connect through your relay. It can't see what it carries: that's encrypted between the device and this server.{allows}"
+                "Your internet provider or router blocks the direct way, so the relay passes everything on. It can't read any of it.{allows}"
             ),
-            &["For direct connections as well, turn on UPnP in your router's settings, then test again."],
+            &["If your router has a setting called UPnP, turning it on may allow the direct way, which is faster."],
+        )
+    } else if have_relay {
+        say(
+            "ok",
+            "Works away from home",
+            "Your relay is connected. This server is still finding out whether the direct way works too.",
+            &[],
         )
     } else if strict {
         say(
             "warn",
-            "Your network blocks direct connections; away from home, devices need your own WittyRelay",
-            "Your router (or your internet provider, if it shares one address between customers) stops devices outside from connecting straight in, and hole punching can't get through it. The public relays only introduce devices; they don't carry films.",
-            &[
-                "Look for UPnP in your router's settings and turn it on, then test again.",
-                "Or run your own WittyRelay and add it under \u{201c}Your own WittyRelay\u{201d} below.",
-            ],
+            "Your internet connection blocks the direct way",
+            "Your router or your internet provider lets nobody in from outside. A relay gets around that.",
+            &["Or look for UPnP in your router's settings, turn it on, and check again."],
         )
-    } else if !layers.dht && state.relays.is_empty() && own_ok == 0 {
+    } else if !layers.dht && state.relays.is_empty() {
         say(
             "warn",
-            "Devices can only use addresses they already know",
-            "The public address book is off and no relay is held, so a device that is away finds this server only at an address it remembers.",
-            &["Turn the Public address book on under Private connection options."],
+            "Devices only find this server where it was last",
+            "The public address book is off and there is no relay, so a new address at home cuts your devices off.",
+            &["Turn on the public address book under More choices, or add a relay."],
         )
-    } else if state.dht_peers == 0 && state.relays.is_empty() && own_ok == 0 && now - state.started > SETTLE {
+    } else if state.dht_peers == 0 && state.relays.is_empty() && now - state.started > SETTLE {
         say(
             "fail",
-            "This server can't reach the internet for private connections",
-            "Nothing outside answered: not the public address book, not a relay. A firewall on this computer or the network may block outgoing UDP and TCP.",
+            "This server can't reach the internet",
+            "Nothing outside answered. A firewall on this computer or the network may be in the way.",
             &[
-                "Check that this computer's firewall lets WittyMediaServer connect out.",
-                "On an office or school network this may not be allowed: use a private network instead.",
+                "Let WittyMediaServer connect out in this computer's firewall.",
+                "At an office or a school this may not be allowed at all.",
             ],
         )
     } else {
-        say(
-            "wait",
-            "Still finding out",
-            "It takes a few minutes after turning this on for other computers to try connecting to this server. Test again in five minutes.",
-            &[],
-        )
+        say("wait", "Still finding out", "It takes a few minutes after turning this on. Nothing needs doing.", &[])
     };
     if let Some(error) = own_bad {
-        v.todo.push(format!("Your WittyRelay isn't working: {error}"));
+        v.todo.push(format!("Your relay doesn't work: {error}"));
     }
     v
 }
@@ -575,7 +573,7 @@ mod tests {
         assert_eq!(verdict(&on(), &State { started: 0, ..State::default() }, 10).state, "wait");
         assert_eq!(verdict(&on(), &State { started: 0, ..State::default() }, SETTLE + 1).state, "fail");
         let bad = State {
-            own_relays: vec![OwnRelayState { addr: "a".into(), state: "fail".into(), error: "refused".into() }],
+            own_relays: vec![OwnRelayState { id: "a".into(), state: "fail".into(), error: "refused".into() }],
             ..State::default()
         };
         assert!(verdict(&on(), &bad, 10).todo.iter().any(|t| t.contains("refused")));

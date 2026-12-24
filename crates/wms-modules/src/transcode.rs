@@ -30,8 +30,9 @@ use tokio::sync::watch;
 use witty_api::{
     Problem,
     host::{
-        DiscMedia, DiscTitle, Item, ItemDetailSource, ItemDisc, ItemDiscFormat, PlayoutEntry, RouteSource, TranscodeOutput,
-        TranscodeOutputFormat, TranscodeRequest, TranscodeRequestHdr, TranscodeRequestProfile, TranscodeStream,
+        DiscMedia, DiscTitle, Item, ItemDetailSource, ItemDisc, ItemDiscFormat, PlayoutEntry, RouteSource,
+        TranscodeOutput, TranscodeOutputFormat, TranscodeRequest, TranscodeRequestHdr, TranscodeRequestProfile,
+        TranscodeStream,
     },
     module::Person,
     rt::Failure,
@@ -81,6 +82,12 @@ pub trait Library: Send + Sync + 'static {
     /// The item `id` with its detail, as `person` may see it (nobody: as the module itself may), and where its files
     /// are. None when there is no such item they may see.
     fn item<'a>(&'a self, id: &'a str, person: Option<&'a Person>) -> Answer<'a, Option<Found>>;
+
+    /// Where the end credits of the item `id` begin and end, seconds into it: from a mark, or from what was surely
+    /// found. None when nothing says, never a guess by its length.
+    fn credits<'a>(&'a self, _id: &'a str) -> Answer<'a, Option<(f64, f64)>> {
+        Box::pin(async { Ok(None) })
+    }
 }
 
 /// An item of the library, and where its files are.

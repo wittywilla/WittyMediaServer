@@ -126,6 +126,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
   useEffect(() => { void listed() }, [listed])
 
   // What is on the channel in view; asked again as programmes turn over.
+  const titleOf = (p: Programme) => (p.back ? t('Back at {time}: {title}', { time: clockOf(p.back.start), title: p.back.title }) : p.title)
   const over = on.now ? on.now.end <= now : false
   useEffect(() => {
     let live = true
@@ -147,15 +148,6 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
     const id = requestAnimationFrame(() => stage.current?.querySelector<HTMLElement>('[data-retry]')?.focus({ preventScroll: true }))
     return () => cancelAnimationFrame(id)
   }, [failed, root])
-  // A channel joined after a programme boundary can have its picture begin ahead of where the player starts, and it
-  // would then wait there for good: go to where the picture is.
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      const v = video.current
-      if (v && !v.paused && v.readyState < 3 && v.buffered.length && v.currentTime < v.buffered.start(0) - 0.5) v.currentTime = v.buffered.start(0) + 0.1
-    }, 1000)
-    return () => window.clearInterval(id)
-  }, [video])
 
   const bannerUp = panel === 'banner'
   useEffect(() => {
@@ -406,7 +398,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
     return () => window.clearInterval(id)
   }, [sleepAt, p.close])
   const sleep = (minutes: number, label: string) => {
-    setSleepAt(minutes < 0 ? (on.now ? { at: (on.now.end - skew) * 1000, label } : null) : minutes ? { at: Date.now() + minutes * 60_000, label } : null)
+    setSleepAt(minutes < 0 ? (on.now ? { at: ((on.now.back?.end ?? on.now.end) - skew) * 1000, label } : null) : minutes ? { at: Date.now() + minutes * 60_000, label } : null)
     shut()
   }
 
@@ -450,9 +442,9 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
                 <div className="cb-what" aria-live="polite">
                   <p className="cb-channel">{shown?.logo ? <b>{shown.number}</b> : <span className="sr-only">{shown?.number}</span>} <bdi>{name}</bdi></p>
                   {failed ? <p className="cb-failed" role="alert">{failed}</p> : <>
-                    <p className="cb-title">{on.now?.locked && <IconLock aria-label={t('Locked')} />}<bdi>{on.now?.title ?? (loading ? t('Tuning…') : '')}</bdi>{on.now?.rating && <span className="cb-badge">{on.now.rating}</span>}{on.now?.sub && <bdi className="cb-sub">{on.now.sub}</bdi>}</p>
+                    <p className="cb-title">{on.now?.locked && <IconLock aria-label={t('Locked')} />}<bdi>{on.now ? titleOf(on.now) : loading ? t('Tuning…') : ''}</bdi>{on.now?.rating && <span className="cb-badge">{on.now.rating}</span>}{on.now?.sub && <bdi className="cb-sub">{on.now.sub}</bdi>}</p>
                     {on.now && <p className="cb-times"><span>{clockOf(on.now.start)}</span><span className="cb-line"><span style={{ inlineSize: through(on.now, now) * 100 + '%' }} /></span><span>{clockOf(on.now.end)}</span></p>}
-                    {on.next && <p className="cb-next">{t('Next: {title}', { title: on.next.title })}</p>}
+                    {on.next && <p className="cb-next">{t('Next {time}: {title}', { time: clockOf(on.next.start), title: on.next.title })}</p>}
                     {link.past && <p className="cb-next">{t('From the start')}</p>}
                     {shown?.notices?.map((n) => <p key={n} className="cb-next">{n}</p>)}
                   </>}
@@ -506,7 +498,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
               return (
                 <button key={c.key} type="button" data-first={c.key === key || undefined} aria-current={c.key === link.channel || undefined} className="cb-row" onClick={() => { shut(); go(c, 0) }}>
                   <span className="cb-ch"><b>{c.number}</b><bdi>{c.name}</bdi></span>
-                  <span className="cb-now"><bdi>{at.now?.locked && <IconLock aria-hidden />} {at.now?.title ?? '—'}</bdi>{at.now && <small>{at.now.locked ? t('Locked') : t('{n} min left', { n: Math.max(1, Math.round((at.now.end - now) / 60)) })}</small>}<span className="cb-line"><span style={{ inlineSize: through(at.now, now) * 100 + '%' }} /></span></span>
+                  <span className="cb-now"><bdi>{at.now?.locked && <IconLock aria-hidden />} {at.now ? titleOf(at.now) : '—'}</bdi>{at.now && (at.now.locked || !at.now.back) && <small>{at.now.locked ? t('Locked') : t('{n} min left', { n: Math.max(1, Math.round((at.now.end - now) / 60)) })}</small>}<span className="cb-line"><span style={{ inlineSize: through(at.now, now) * 100 + '%' }} /></span></span>
                   <span className="cb-then">{at.next && <><bdi>{at.next.title}</bdi><small>{clockOf(at.next.start)}</small></>}</span>
                   <span className="cb-later">{at.later && <><bdi>{at.later.title}</bdi><small>{clockOf(at.later.start)}</small></>}</span>
                 </button>
@@ -524,7 +516,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
                 <button key={c.key} type="button" className="cb-card" onClick={() => { shut(); go(c, 0) }}>
                   <span className="cb-shot">{at?.picture ? <img src={at.picture} alt="" /> : at?.locked ? <IconLock aria-hidden /> : <b aria-hidden="true">{c.number}</b>}</span>
                   <span className="cb-ch2"><b>{c.number}</b> <bdi>{c.name}</bdi></span>
-                  <bdi className="cb-on">{at ? (at.locked ? t('Locked') : at.title) : '…'}</bdi>
+                  <bdi className="cb-on">{at ? (at.locked ? t('Locked') : titleOf(at)) : '…'}</bdi>
                 </button>
               )
             })}

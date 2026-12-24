@@ -65,7 +65,7 @@ fn version_1_and_files_that_do_not_say_what_they_are() {
     for bad in [r#"{"version":2}"#, r#"{"wittyplay":"x"}"#, "{}"] {
         assert!(refused(bad.as_bytes()).contains("doesn't say what it is"), "{bad}");
     }
-    assert!(refused(br#"{"format":"wittyplay","version":2}"#).contains("not a kind"));
+    assert!(refused(br#"{"format":"wittyrelay","version":2}"#).contains("not a kind"));
     assert!(refused(br#"{"format":"wittyinfo"}"#).contains("version"));
     assert!(refused(br#"{"format":"wittyinfo","version":"2"}"#).contains("version"));
     assert!(refused(b"[1]").contains("one JSON object"));

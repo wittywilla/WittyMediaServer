@@ -78,6 +78,23 @@ impl Pieces for List {
     fn piece(&self, n: usize) -> Fut<'_, Option<Piece>> {
         Box::pin(async move { self.0.get(n).cloned() })
     }
+
+    fn length(&self, n: usize) -> Option<f64> {
+        self.0.get(n).map(|p| p.length)
+    }
+}
+
+/// A list whose second piece is never found.
+struct Hangs(List);
+
+impl Pieces for Hangs {
+    fn piece(&self, n: usize) -> Fut<'_, Option<Piece>> {
+        if n == 1 { Box::pin(std::future::pending()) } else { self.0.piece(n) }
+    }
+
+    fn length(&self, n: usize) -> Option<f64> {
+        self.0.length(n)
+    }
 }
 
 /// Copies a playlist and its files to a folder and gives what ffprobe says of it, played from end to end.
@@ -213,6 +230,21 @@ async fn a_playout_plays_its_pieces_one_after_another() {
         }
     })
     .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_look_up_that_hangs_does_not_hold_a_channel() {
+    let Some(t) = tools().await else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let dark = |length| Piece { what: What::Nothing, length, squeeze: None };
+    let e = engine(&t, dir.path(), 4, Duration::from_secs(60));
+    let pieces = Hangs(List(vec![dark(2.0), dark(3.0), dark(2.0)]));
+    let end = start(&e, "clip-g", Origin::Playout(Arc::new(pieces)));
+    let live = e.get("clip-g").unwrap();
+    assert_eq!(within("the end", end).await.unwrap(), End::Done);
+    let list = live.playlist().await.unwrap();
+    // The hung one's place passes, dark, and the one after it plays.
+    assert!((seconds(&list) - 7.0).abs() < 1.0, "{list}");
 }
 
 /// A file read as a tuner would send it: in small pieces, over and over, about four times as fast as it plays.

@@ -234,10 +234,11 @@ components:
       description: >-
         What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you
         can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is
-        ready or could not be made. invites: someone invites you to watch together. signins: a new device signed in as
-        you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new
+        ready or could not be made. invites: someone invites you to watch together. requests: someone would like to
+        have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or
+        did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new
         server version (administrators). messages: what a module has to say, of a kind it declares.
-      enum: [titles, episodes, recordings, downloads, invites, signins, scans, modules, server, messages]
+      enum: [titles, episodes, recordings, downloads, invites, requests, people, signins, scans, modules, server, messages]
     NotificationShow:
       type: string
       description: >-

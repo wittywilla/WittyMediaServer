@@ -60,7 +60,7 @@ struct Deep<'a> {
 pub const HIDDEN_TITLES: [&str; 4] = ["menu", "decoy", "duplicate", "stub"];
 
 /// Fields that name another entry by its id.
-const REFS: [&str; 8] = ["picture", "person", "of", "by", "source", "cut", "style", "still"];
+const REFS: [&str; 9] = ["picture", "person", "of", "by", "source", "cut", "style", "still", "version"];
 
 impl Deep<'_> {
     fn say(&mut self, weight: Weight, what: impl Into<String>) {
@@ -99,7 +99,10 @@ impl Deep<'_> {
                 Some(s) if matches!(key.as_str(), "beside" | "vocals" | "instrumental") && !names::valid_beside(s) => {
                     self.say(Weight::Wrong, "has to be the plain name of a file in the same folder");
                 }
-                Some(s) if REFS.contains(&key.as_str()) && !history => self.refs.push((self.at.clone(), s.to_owned())),
+                // A checksum's `of` says what it was taken of; it names no entry.
+                Some(s) if REFS.contains(&key.as_str()) && !history && !(key == "of" && o.contains_key("kind")) => {
+                    self.refs.push((self.at.clone(), s.to_owned()));
+                }
                 _ => {}
             }
             // A tool's own data is its own business.

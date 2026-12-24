@@ -13,6 +13,7 @@ import { getCreator, getCreatorArtPath, listCreators, listVideoTags, updateCreat
 import { BASE } from '../api/http'
 import { useReload } from '../forms'
 import { useMe, useSession } from '../session'
+import { useTitle } from '../ui/a11y'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { Avatar, CreatorTiles, nothing, Subscribe, useVideos, VideoGrid } from './cards'
@@ -25,6 +26,7 @@ const ScanDialog = lazy(() => import('../edit/ScanControl').then((m) => ({ defau
 export function ChannelsLibrary({ library }: { library: Library }) {
   const { http } = useSession()
   const me = useMe()
+  useTitle(library.name)
   const [params, setParams] = useSearchParams()
   const music = library.kind === 'musicvideos'
   const tab = params.get('tab') ?? 'latest'
@@ -102,6 +104,7 @@ export function CreatorPage({ id }: { id: string }) {
     getCreator(http, id).then((p) => { if (on) setPage(p) }, (e) => { if (on) setFailed(e) })
     return () => { on = false }
   }, [http, id, n])
+  useTitle(page?.creator.name ?? t('Loading'))
   if (failed) return <LoadFailed what={t('This creator')} why={why(failed)} retry={() => setN((x) => x + 1)} />
   if (!page || page.creator.id !== id) return <Spinner />
   const c = page.creator
@@ -109,7 +112,7 @@ export function CreatorPage({ id }: { id: string }) {
   return (
     <div className="br-page">
       {c.hasBanner && <img className="br-banner" src={BASE + getCreatorArtPath(c.id, 'banner')} alt="" />}
-      <div className="br-tools">
+      <div className="br-tools br-maker">
         <Avatar id={c.id} has={c.hasAvatar} name={c.name} />
         <div>
           <h1><bdi>{c.name}</bdi></h1>

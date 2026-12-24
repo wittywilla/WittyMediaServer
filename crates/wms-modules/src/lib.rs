@@ -1882,6 +1882,9 @@ fn asked(
         away: came.away,
         reached: came.reached.clone(),
         sign_in: person.as_ref().and(came.session).map(|s| format!("signin-{s}")),
+        // The server keeps neither for a person yet; a module falls back to its own.
+        time_zone: None,
+        clock: None,
     };
     let token = person.map(|p| {
         let mut capabilities = granted(&m.manifest, process, &m.grants);

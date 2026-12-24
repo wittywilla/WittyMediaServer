@@ -7,9 +7,9 @@ import { DeviceList } from './DeviceList'
 
 export default function RemotePage() {
   return (
-    <>
+    <div className="ro-page">
       <PageHead title={t('Other devices')} desc={t('See what plays on your other devices, steer it, or move it here.')} />
       <DeviceList />
-    </>
+    </div>
   )
 }

@@ -237,4 +237,9 @@ html.tv-mode .sdui-guide:not([data-narrow]) .sdui-guide-logo { flex-basis: calc(
 .sdui-guide:not([data-narrow]) .sdui-guide-name { overflow-wrap: normal; hyphens: manual; }
 html.tv-mode .sdui-guide.sdui-guide:not([data-narrow]) { --guide-col: max(min(40%, calc(var(--g-column) * var(--sdui-pt, 1))), min(12em, 45%)); }
 /* A narrower window stacks the times under the channel: the band is then high enough to say what is on. */
-@media (max-width: 70em) { html:not(.tv-mode) .sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-side { min-block-size: 12.5rem; } }
+@media (max-width: 70em) { html:not(.tv-mode) .sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-side { min-block-size: 14rem; } }
+/* A television keeps the channel and the times on one row, the name giving way, so that the words under the title have room:
+   they are dropped whole, never cut, when there is none. */
+html.tv-mode .sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-side { min-block-size: calc(var(--tvu) * 240); }
+html.tv-mode .sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-line { flex-wrap: nowrap; }
+html.tv-mode .sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-line .sdui-guide-of { flex: 1 1 0; font-size: var(--sdui-text-caption, .75rem); }

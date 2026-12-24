@@ -1,0 +1,10 @@
+{
+  "Notification settings": "通知設定",
+  "Mark all read": "すべて既読にする",
+  "Nothing new": "新着はありません",
+  "New episodes, finished recordings, invitations and sign-ins show up here.": "新しいエピソード、完了した録画、招待、サインインがここに表示されます。",
+  "Unread": "未読",
+  "{name}, {n} unread notifications": {
+    "other": "{name}、未読の通知 {n} 件"
+  }
+}

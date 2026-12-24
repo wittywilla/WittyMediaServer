@@ -1,0 +1,11 @@
+{
+  "Notification settings": "Impostazioni notifiche",
+  "Mark all read": "Segna tutte come lette",
+  "Nothing new": "Niente di nuovo",
+  "New episodes, finished recordings, invitations and sign-ins show up here.": "Qui compaiono nuovi episodi, registrazioni completate, inviti e accessi.",
+  "Unread": "Non letta",
+  "{name}, {n} unread notifications": {
+    "one": "{name}, {n} notifica non letta",
+    "other": "{name}, {n} notifiche non lette"
+  }
+}

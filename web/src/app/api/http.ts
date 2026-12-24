@@ -30,6 +30,9 @@ export const BASE = '/api/v2'
 export class Failed extends Error {
   readonly code: string
   readonly status: number
+  /** The server's heading for the refusal, and what it says under it. */
+  readonly title?: string
+  readonly detail?: string
   /** The part of the request that was wrong, such as `/name`. */
   readonly field?: string
   /** What to do about it, when the server knows. */
@@ -43,11 +46,13 @@ export class Failed extends Error {
   /** The answer's X-Request-Id, which the server's log has too. */
   readonly request?: string
 
-  constructor(code: string, status: number, message: string, more: { field?: string; fix?: string; wait?: number; retryAt?: string; triesLeft?: number; request?: string } = {}) {
+  constructor(code: string, status: number, message: string, more: { title?: string; detail?: string; field?: string; fix?: string; wait?: number; retryAt?: string; triesLeft?: number; request?: string } = {}) {
     super(message)
     this.name = 'Failed'
     this.code = code
     this.status = status
+    this.title = more.title
+    this.detail = more.detail
     this.field = more.field
     this.fix = more.fix
     this.wait = more.wait
@@ -122,7 +127,7 @@ export function connect(settings: Settings = {}): Http {
     }
     const wait = Number(answer.headers.get('Retry-After')) || undefined
     const failed = new Failed(said?.code ?? 'unknown', answer.status, said?.detail ?? said?.title ?? '', {
-      field: said?.field, fix: said?.fix, wait, retryAt: said?.retryAt, triesLeft: said?.triesLeft,
+      title: said?.title, detail: said?.detail, field: said?.field, fix: said?.fix, wait, retryAt: said?.retryAt, triesLeft: said?.triesLeft,
       request: answer.headers.get('X-Request-Id') ?? undefined,
     })
     // A report that couldn't be taken isn't reported.

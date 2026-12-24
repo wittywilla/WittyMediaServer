@@ -37,6 +37,8 @@ export const IconAudio = (p: P) => <S {...p} d="M12 3v10.6A4 4 0 1014 17V7h4V3z"
 export const IconChapters = (p: P) => <S {...p} d="M3 5h2v14H3zm4 0h2v14H7zm4 0h10v14H11z" />
 export const IconUp = (p: P) => <S {...p} d="M7.4 15.4L12 10.8l4.6 4.6L18 14l-6-6-6 6z" />
 export const IconDown = (p: P) => <S {...p} d="M7.4 8.6L12 13.2l4.6-4.6L18 10l-6 6-6-6z" />
+// On to what comes after: skipping (Material's "skip next").
+export const IconSkip = (p: P) => <S {...p} d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
 export const IconLeft = (p: P) => <S {...p} turns d="M15.4 7.4L10.8 12l4.6 4.6L14 18l-6-6 6-6z" />
 export const IconRight = (p: P) => <S {...p} turns d="M8.6 7.4L13.2 12l-4.6 4.6L10 18l6-6-6-6z" />
 export const IconLike = (p: P) => <S {...p} d="M1 21h4V9H1zM23 10c0-1.1-.9-2-2-2h-6.3l1-4.6v-.3c0-.4-.2-.8-.5-1.1L14.2 1 7.6 7.6C7.2 8 7 8.5 7 9v10c0 1.1.9 2 2 2h9c.8 0 1.5-.5 1.8-1.2l3-7c.1-.3.2-.5.2-.8z" />

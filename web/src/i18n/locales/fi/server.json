@@ -1005,5 +1005,9 @@
   "the copy didn't match, so nothing was changed: {reason}": "kopio ei vastannut alkuperäistä, joten mitään ei muutettu: {reason}",
   "the choice couldn't be saved: {reason}": "valintaa ei voitu tallentaa: {reason}",
   "the new place couldn't be saved in {file}: {reason}": "uutta sijaintia ei voitu tallentaa tiedostoon {file}: {reason}",
-  "Can't reach your server. Check that WittyMediaServer is running and that this device can reach it: on the same network, or through Remote access.": "Palvelimeen ei saada yhteyttä. Tarkista, että WittyMediaServer on käynnissä ja että tämä laite tavoittaa sen: samassa verkossa tai etäyhteyden kautta."
+  "Can't reach your server. Check that WittyMediaServer is running and that this device can reach it: on the same network, or through Remote access.": "Palvelimeen ei saada yhteyttä. Tarkista, että WittyMediaServer on käynnissä ja että tämä laite tavoittaa sen: samassa verkossa tai etäyhteyden kautta.",
+  "Quick": "Nopea",
+  "Quick, stronger": "Nopea, voimakkaampi",
+  "Your own parts": "Omat raidat",
+  "AI voice removal": "Laulun poisto tekoälyllä"
 }

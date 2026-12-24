@@ -4,7 +4,6 @@
 // time with the song (which is silent meanwhile), or, until there are any, a quick version made from the song as it
 // plays. The words are large; the key, the timing and the voice can be set.
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
-import { Link } from 'react-router-dom'
 import { t, tx } from '../../i18n'
 import { IconClose, IconNext, IconPause, IconPlay, IconPrev } from '../../icons'
 import { useTvMode } from '../../tvmode/mode'
@@ -21,6 +20,7 @@ import { karaokeOffered, partLevel } from './model'
 import { keepLevels, LEVELS, levelsKept, type Levels } from './prefs'
 import { openStage, type Live, type Stage } from './stage'
 import type { Engine } from './useEngine'
+import { waysOf } from './ways'
 import { VoiceFxPanel } from './VoiceFxPanel'
 import { decodeFx, encodeFx, fxKey, isOff, type Fx } from './voiceFx'
 
@@ -176,6 +176,8 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
   }, [parted, stage, k?.version]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const quick = !sounding && !!k && !!stage
+  // The server's quick way; when it can't be used, why is said in place of asking for it.
+  const noQuick = waysOf(k).find((w) => w.id === 'quick' && !w.available)
   const [narrow, setNarrow] = useState(false)
   const live = useRef<Live | null>(null)
   useEffect(() => {
@@ -334,8 +336,10 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
             {noKey && <p className="error" role="alert">{t('This browser can’t change the key.')}</p>}
             {!k && <Spinner />}
             {k && k.state !== 'ready' && k.state !== 'preparing' && <div className="mu-row">
-              {k.message && <p role="status">{tx(k.message)}</p>}
-              <Button variant="primary" onClick={() => void karaoke.prepare()}>{t('Make the karaoke version')}</Button>
+              {noQuick ? <p role="status">{tx(noQuick.reason)}</p> : <>
+                {k.message && <p role="status">{tx(k.message)}</p>}
+                <Button variant="primary" onClick={() => void karaoke.prepare()}>{t('Make the karaoke version')}</Button>
+              </>}
             </div>}
             {quick && <p className="mu-none" role="status">{narrow ? t('This recording is the same on both sides, so the quick version can’t take the voice out.') : t('Quick version: the voice is turned down, not gone.')}</p>}
             {!ready && noGraph && <p className="mu-none">{t('This browser can’t change the sound as it plays, so the voice stays until the karaoke version is made.')}</p>}
@@ -379,7 +383,6 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
                 </select></label>
               <label className="mu-set"><span>{t('Cover beside the words')}</span><input type="checkbox" checked={prefs.karArt} onChange={(e) => change({ karArt: e.target.checked })} /></label>
             </div>}
-            {me.role === 'admin' && k?.separator === 'installable' && <p className="mu-none">{t('Properly separated voices need Demucs, an extra download.')} <Link to="/settings/lyrics">{t('Lyrics and karaoke')}</Link></p>}
           </div>
         </section>
       )}

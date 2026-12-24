@@ -1005,5 +1005,9 @@
   "the copy didn't match, so nothing was changed: {reason}": "副本不一致，因此没有做任何更改：{reason}",
   "the choice couldn't be saved: {reason}": "无法保存所做的选择：{reason}",
   "the new place couldn't be saved in {file}: {reason}": "无法将新位置保存到 {file} 中：{reason}",
-  "Can't reach your server. Check that WittyMediaServer is running and that this device can reach it: on the same network, or through Remote access.": "无法连接到你的服务器。请确认 WittyMediaServer 正在运行，并且此设备可以访问它：处于同一网络，或通过远程访问。"
+  "Can't reach your server. Check that WittyMediaServer is running and that this device can reach it: on the same network, or through Remote access.": "无法连接到你的服务器。请确认 WittyMediaServer 正在运行，并且此设备可以访问它：处于同一网络，或通过远程访问。",
+  "Quick": "快速",
+  "Quick, stronger": "快速（增强）",
+  "Your own parts": "自备分轨",
+  "AI voice removal": "AI 人声消除"
 }

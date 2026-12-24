@@ -23,5 +23,7 @@
   "Now: {name}": "Teraz: {name}",
   "Advanced voice settings": "Zaawansowane ustawienia głosu",
   "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "Głos wokalisty jest wyłączony, więc te ustawienia zmieniają tylko muzykę pod nim. Przywróć głos, aby je usłyszeć.",
-  "Hear the voice": "Włącz głos"
+  "Hear the voice": "Włącz głos",
+  "Ways to remove the voice": "Sposoby usuwania wokalu",
+  "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "Gdy ktoś otworzy karaoke utworu, serwer tworzy wersję ze ściszonym wokalem. Obok Twojej muzyki nic nie jest zapisywane."
 }

@@ -1005,5 +1005,9 @@
   "the copy didn't match, so nothing was changed: {reason}": "de kopie kwam niet overeen, dus er is niets gewijzigd: {reason}",
   "the choice couldn't be saved: {reason}": "de keuze kon niet worden opgeslagen: {reason}",
   "the new place couldn't be saved in {file}: {reason}": "de nieuwe plek kon niet worden opgeslagen in {file}: {reason}",
-  "Can't reach your server. Check that WittyMediaServer is running and that this device can reach it: on the same network, or through Remote access.": "Je server is niet bereikbaar. Controleer of WittyMediaServer draait en of dit apparaat de server kan bereiken: op hetzelfde netwerk of via Toegang op afstand."
+  "Can't reach your server. Check that WittyMediaServer is running and that this device can reach it: on the same network, or through Remote access.": "Je server is niet bereikbaar. Controleer of WittyMediaServer draait en of dit apparaat de server kan bereiken: op hetzelfde netwerk of via Toegang op afstand.",
+  "Quick": "Snel",
+  "Quick, stronger": "Snel, sterker",
+  "Your own parts": "Je eigen partijen",
+  "AI voice removal": "Stem verwijderen met AI"
 }

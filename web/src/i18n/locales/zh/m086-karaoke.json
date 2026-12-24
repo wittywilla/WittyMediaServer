@@ -23,5 +23,7 @@
   "Now: {name}": "当前：{name}",
   "Advanced voice settings": "高级人声设置",
   "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "歌手的人声已关闭，所以这些只会改变下面的伴奏。重新打开人声即可听到效果。",
-  "Hear the voice": "打开人声"
+  "Hear the voice": "打开人声",
+  "Ways to remove the voice": "去除人声的方式",
+  "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "当有人打开某首歌的卡拉OK时，服务器会制作一个降低歌手音量的版本。不会在您的音乐旁写入任何文件。"
 }

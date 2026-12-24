@@ -1005,5 +1005,9 @@
   "the copy didn't match, so nothing was changed: {reason}": "복사본이 일치하지 않아 아무것도 바꾸지 않았습니다: {reason}",
   "the choice couldn't be saved: {reason}": "선택을 저장하지 못했습니다: {reason}",
   "the new place couldn't be saved in {file}: {reason}": "새 위치를 {file}에 저장하지 못했습니다: {reason}",
-  "Can't reach your server. Check that WittyMediaServer is running and that this device can reach it: on the same network, or through Remote access.": "서버에 연결할 수 없습니다. WittyMediaServer가 실행 중인지, 그리고 이 기기가 같은 네트워크나 원격 액세스를 통해 서버에 접근할 수 있는지 확인하세요."
+  "Can't reach your server. Check that WittyMediaServer is running and that this device can reach it: on the same network, or through Remote access.": "서버에 연결할 수 없습니다. WittyMediaServer가 실행 중인지, 그리고 이 기기가 같은 네트워크나 원격 액세스를 통해 서버에 접근할 수 있는지 확인하세요.",
+  "Quick": "빠른 방식",
+  "Quick, stronger": "빠른 방식, 더 강하게",
+  "Your own parts": "직접 준비한 파트",
+  "AI voice removal": "AI 보컬 제거"
 }

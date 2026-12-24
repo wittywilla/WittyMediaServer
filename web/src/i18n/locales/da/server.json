@@ -1005,5 +1005,9 @@
   "the copy didn't match, so nothing was changed: {reason}": "kopien passede ikke, så intet blev ændret: {reason}",
   "the choice couldn't be saved: {reason}": "valget kunne ikke gemmes: {reason}",
   "the new place couldn't be saved in {file}: {reason}": "det nye sted kunne ikke gemmes i {file}: {reason}",
-  "Can't reach your server. Check that WittyMediaServer is running and that this device can reach it: on the same network, or through Remote access.": "Din server kan ikke nås. Tjek, at WittyMediaServer kører, og at denne enhed kan nå den: på samme netværk eller via fjernadgang."
+  "Can't reach your server. Check that WittyMediaServer is running and that this device can reach it: on the same network, or through Remote access.": "Din server kan ikke nås. Tjek, at WittyMediaServer kører, og at denne enhed kan nå den: på samme netværk eller via fjernadgang.",
+  "Quick": "Hurtig",
+  "Quick, stronger": "Hurtig, kraftigere",
+  "Your own parts": "Dine egne spor",
+  "AI voice removal": "AI-fjernelse af sang"
 }

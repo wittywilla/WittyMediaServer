@@ -1005,5 +1005,9 @@
   "the copy didn't match, so nothing was changed: {reason}": "لم تتطابق النسخة، لذا لم يُغيَّر شيء: {reason}",
   "the choice couldn't be saved: {reason}": "تعذّر حفظ الاختيار: {reason}",
   "the new place couldn't be saved in {file}: {reason}": "تعذّر حفظ المكان الجديد في {file}: {reason}",
-  "Can't reach your server. Check that WittyMediaServer is running and that this device can reach it: on the same network, or through Remote access.": "تعذّر الوصول إلى خادمك. تأكد من أن WittyMediaServer يعمل وأن هذا الجهاز يستطيع الوصول إليه: على الشبكة نفسها، أو عبر الوصول عن بُعد."
+  "Can't reach your server. Check that WittyMediaServer is running and that this device can reach it: on the same network, or through Remote access.": "تعذّر الوصول إلى خادمك. تأكد من أن WittyMediaServer يعمل وأن هذا الجهاز يستطيع الوصول إليه: على الشبكة نفسها، أو عبر الوصول عن بُعد.",
+  "Quick": "سريع",
+  "Quick, stronger": "سريع، أقوى",
+  "Your own parts": "أجزاؤك الخاصة",
+  "AI voice removal": "إزالة الصوت بالذكاء الاصطناعي"
 }

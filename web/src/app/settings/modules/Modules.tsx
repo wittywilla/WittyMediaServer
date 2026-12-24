@@ -119,7 +119,7 @@ function Problems({ stores, reload }: { stores: ModuleStore[]; reload: () => voi
   const again = async () => { setBusy(true); await attempt(() => checkStores(http)); setBusy(false); reload() }
   return bad.map((s) => (
     <Note key={s.id} tone="warn" title={t('{store} couldn’t be reached', { store: s.name })} action={<Button size="sm" busy={busy} onClick={() => void again()}>{t('Try again')}</Button>}>
-      {s.problem} {t('Your modules keep working.')}
+      {s.problem}<br />{t('Your modules keep working.')}
     </Note>
   ))
 }

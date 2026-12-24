@@ -10,7 +10,7 @@ use std::path::Path;
 
 use crate::frames::FrameRunner;
 use crate::shared::{MAX_SHARED_SOURCE_PIXELS, turned, upright, upright_from, write_jpeg};
-use crate::{PictureError, SHARED_MAX_WIDTH, fit_width, foreign_input, read_header};
+use crate::{PictureError, SHARED_MAX_WIDTH, fit_width, foreign_reads, read_header};
 
 /// The most of a file that is searched for pictures inside it.
 const MAX_SEARCHED: u64 = 256 << 20;
@@ -41,18 +41,14 @@ pub fn photo_copy(
 }
 
 fn read_by_ffmpeg(source: &Path, out: &Path, run: FrameRunner<'_>) -> Result<image::DynamicImage, PictureError> {
-    let input = foreign_input(source).ok_or(PictureError::NotAPicture)?;
     let made = out.with_extension("read.jpg");
-    let fit = format!("scale='min({},iw)':-2,format=yuvj444p", SHARED_MAX_WIDTH * 2);
-    let mut args: Vec<String> = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-protocol_whitelist", "file"]
-        .into_iter()
-        .chain(input.iter().copied())
-        .map(str::to_owned)
-        .collect();
-    args.extend(["-i".to_owned(), source.to_string_lossy().into_owned()]);
-    args.extend(["-an", "-sn", "-frames:v", "1", "-vf", &fit, "-q:v", "2", "-update", "1"].map(str::to_owned));
-    args.push(made.to_string_lossy().into_owned());
-    let read = run(&args).map_err(PictureError::Failed).and_then(|()| upright(&made));
+    let mut read = Err(PictureError::NotAPicture);
+    for args in foreign_reads(source, &made, SHARED_MAX_WIDTH * 2) {
+        read = run(&args).map_err(PictureError::Failed).and_then(|()| upright(&made));
+        if read.is_ok() {
+            break;
+        }
+    }
     let _ = std::fs::remove_file(&made);
     read
 }

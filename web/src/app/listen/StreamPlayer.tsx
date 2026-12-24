@@ -37,6 +37,8 @@ export type ModuleSession = {
   stream: ModuleStream
   address: () => string
   report: (position: number, paused: boolean, watched?: boolean) => void
+  /** Where it is, as it goes: nothing is sent for it. */
+  at: (position: number) => void
   previous?: () => void
   next?: () => void
 }
@@ -141,7 +143,10 @@ export default function StreamPlayer({ http, url, what, title, view, module }: {
   useEffect(() => {
     if (!module) return
     const id = window.setInterval(() => tell(), 10_000)
-    return () => window.clearInterval(id)
+    // A tab closed or put away keeps the place it was at.
+    const away = () => { if (document.hidden) tell() }
+    document.addEventListener('visibilitychange', away)
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', away) }
   }, [module?.stream.session]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!nowPath || paused) return
@@ -210,6 +215,7 @@ export default function StreamPlayer({ http, url, what, title, view, module }: {
       if (!el) return
       window.clearTimeout(timers.current.stall); timers.current.stall = 0
       setTime({ now: el.currentTime, duration: Number.isFinite(el.duration) ? el.duration : 0 })
+      if (!el.ended) session.current?.at(el.currentTime)
       if (what.kind === 'episode' && Date.now() - saved.current >= SAVE_EVERY_MS) { saved.current = Date.now(); keepPlace(what.place, el.currentTime, el.duration) }
     },
     // A station has no end: one is a drop.

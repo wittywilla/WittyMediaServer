@@ -24,10 +24,13 @@ export default function ModulePlayer({ http, module, what, view }: { http: Http;
   const [failed, setFailed] = useState('')
   const address = useRef('')
   const session = useRef('')
+  // Where it is by now, for when it is closed or gone on from between two reports.
+  const place = useRef<number | null>(null)
   const asked = useRef(pressed())
 
   const take = useCallback((next: { stream: ModuleStream; count: number }) => {
     session.current = next.stream.session
+    place.current = null
     address.current = next.stream.url
     setNow(next)
   }, [])
@@ -42,7 +45,11 @@ export default function ModulePlayer({ http, module, what, view }: { http: Http;
     }, (e) => { if (!gone) setFailed(why(e)) })
     return () => {
       gone = true
-      if (session.current) void stopPlayback(http, session.current).catch(() => {})
+      const id = session.current
+      if (!id) return
+      const stop = () => { void stopPlayback(http, id).catch(() => {}) }
+      if (place.current === null) stop()
+      else saveModulePlayProgress(http, id, { position: place.current, paused: true }).then(stop, stop)
     }
   }, [http, module, what.key, what.item]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -64,6 +71,7 @@ export default function ModulePlayer({ http, module, what, view }: { http: Http;
   const step = async (forward: boolean) => {
     asked.current = true
     try {
+      if (place.current !== null) await saveModulePlayProgress(http, session.current, { position: place.current, paused: true }).catch(() => {})
       const r = await (forward ? nextModulePlay : previousModulePlay)(http, session.current)
       if (r.status === 204) return
       const next = moduleStream(await r.json())
@@ -72,6 +80,8 @@ export default function ModulePlayer({ http, module, what, view }: { http: Http;
   }
   const report = (position: number, paused: boolean, watched?: boolean) => {
     if (!session.current) return
+    // Heard to its end: nothing is left to say when it is closed.
+    if (watched) place.current = null
     saveModulePlayProgress(http, session.current, { position: Math.max(0, position), paused, ...(watched ? { watched } : {}) }).catch((e: { status?: number }) => {
       // Over, or screen time is up: the player stops.
       if (e.status === 403) { toast(why(e), { tone: 'warn' }); view.close() }
@@ -90,7 +100,7 @@ export default function ModulePlayer({ http, module, what, view }: { http: Http;
   }
   const s = now.stream
   const many = now.count > 1
-  const mine = { pressed: asked.current, stream: s, address: () => address.current, report, ...(many || s.previous ? { previous: () => void step(false) } : {}), ...(many || s.next ? { next: () => void step(true) } : {}) }
+  const mine = { pressed: asked.current, stream: s, address: () => address.current, report, at: (seconds: number) => { if (!s.live) place.current = seconds }, ...(many || s.previous ? { previous: () => void step(false) } : {}), ...(many || s.next ? { next: () => void step(true) } : {}) }
   if (s.kind === 'video') {
     return (
       <Suspense fallback={view.docked ? null : <Spinner />}>

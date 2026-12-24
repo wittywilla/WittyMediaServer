@@ -91,9 +91,10 @@ pub(crate) fn with_library_buttons(
     page.sections.splice(0..0, buttons);
 }
 
-/// Puts, above what is on a library's page, a button to the page of each module whose menu entry the library stands for
-/// ([`library_stands_for_module`]): that page has what the library's doesn't, such as someone's notes in a book.
-/// `kept` says which pages this person is kept from.
+/// Puts, above what is on a library's page, a button to the page of each module that has more for such libraries, such as
+/// someone's notes in a book: a page that is about this kind of library, whatever the library is called, and one whose
+/// menu entry the library stands for ([`library_stands_for_module`]). One for each module; `kept` says which pages this
+/// person is kept from.
 pub(crate) fn with_ways_to_modules(
     page: &mut ws::Page,
     ui: &InUse,
@@ -101,20 +102,25 @@ pub(crate) fn with_ways_to_modules(
     (library, kind, name): (i64, &str, &str),
 ) {
     let draws = ui.library_page(kind).and_then(|p| ui.page_module(&p.id));
-    let stands_for = |entry: &&ws::NavItem| {
+    let mut led = BTreeSet::new();
+    let leads = |entry: &&ws::NavItem| {
         let label = if entry.label.is_empty() {
             ui.page(&entry.page).map(|p| p.title.as_str())
         } else {
             Some(entry.label.as_str())
         };
-        let module = ui.page_module(&entry.page).filter(|m| draws != Some(m));
-        module.and_then(|m| ui.looks_after.get(m)).is_some_and(|kinds| kinds.iter().any(|k| k == kind))
-            && label.is_some_and(|l| l.to_lowercase() == name.to_lowercase())
+        let Some(module) = ui.page_module(&entry.page).filter(|m| draws != Some(m)) else { return false };
+        // A page for looking after the libraries is no more of what is in them.
+        let about = entry.when.as_ref().is_some_and(|w| w.has_library == kind && w.admin != Some(true));
+        let named = label.is_some_and(|l| l.to_lowercase() == name.to_lowercase());
+        ui.looks_after.get(module).is_some_and(|kinds| kinds.iter().any(|k| k == kind))
+            && (about || named)
             && !kept(&entry.page)
+            && led.insert(module.to_owned())
     };
     let buttons: Vec<ws::Section> = ui
         .navigation()
-        .filter(stands_for)
+        .filter(leads)
         .filter_map(|entry| {
             let module = ui.names.get(ui.page_module(&entry.page)?)?;
             let props = json!({
@@ -967,6 +973,29 @@ mod tests {
         let way = (json!("More in Game Corner"), json!("/page/arcade-shelves?of=1"));
         assert_eq!(ways((1, "games", "shelves"), false), [way]);
         assert!(ways((1, "games", "shelves"), true).is_empty(), "not to a page this person is kept from");
+        // A page that is about such libraries is led to from each of them, whatever its name; the one for administrators
+        // isn't, and each module has one button.
+        let entry = |id: &str, when: serde_json::Value| json!({"id": id, "type": "page", "page": id, "when": when});
+        let screens = json!({"sdui": ws::VERSION, "module": "folio", "navigation": [
+                entry("folio-admin", json!({"admin": true, "hasLibrary": "books"})),
+                entry("folio", json!({"hasLibrary": "books"})),
+                entry("folio-notes", json!({"hasLibrary": "books"}))],
+            "pages": [{"id": "folio-admin", "kind": "custom", "title": "Folio", "sections": []},
+                {"id": "folio", "kind": "custom", "title": "Ebooks", "sections": []},
+                {"id": "folio-notes", "kind": "custom", "title": "Notes", "sections": []}]});
+        let folio = InUse {
+            set: ws::ModuleSet::new(vec![serde_json::from_value(screens).expect("a module's screens")]),
+            names: [("folio".to_owned(), "Folio".to_owned())].into(),
+            looks_after: [("folio".to_owned(), vec!["books".to_owned()])].into(),
+            ..InUse::default()
+        };
+        let led = |kind: &str| {
+            let mut page = ws::Page::default();
+            with_ways_to_modules(&mut page, &folio, |_| false, (4, kind, "More Books"));
+            page.sections.iter().map(|s| s.props["to"].clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(led("books"), [json!("/page/folio?of=4")]);
+        assert!(led("music").is_empty());
         assert!(ways((1, "games", "Another"), false).is_empty() && ways((1, "books", "Shelves"), false).is_empty());
     }
 }

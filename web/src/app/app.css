@@ -26,8 +26,6 @@
 @media (max-width: 480px) { .app-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .app-link { padding: 0; justify-content: center; width: 40px; } }
 .app-content { padding: var(--page-top) var(--gutter) var(--sp-16); min-width: 0; max-width: var(--page-max); margin-inline: auto; }
 
-/* Back is towards the start of the line, so its arrow turns with it. */
-[dir="rtl"] .app-frame .back-link svg { transform: scaleX(-1); }
 
 /* Home */
 .app-page h1 { margin: 0 0 var(--sp-2); font-size: var(--page-title); letter-spacing: var(--tracking-display); }

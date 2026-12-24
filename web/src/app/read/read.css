@@ -12,7 +12,6 @@
 .rd-title { flex: 1 1 8rem; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-md); font-weight: 600; }
 .rd-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .rd-tools .select { inline-size: auto; }
-[dir="rtl"] .rd-back svg { transform: scaleX(-1); }
 .rd-body { position: relative; flex: 1 1 auto; min-height: 0; }
 .rd-turn { display: flex; align-items: center; justify-content: center; gap: var(--sp-3); inline-size: 100%; }
 .rd-slider { flex: 1 1 auto; max-inline-size: 40rem; }

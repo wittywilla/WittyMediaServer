@@ -37,12 +37,16 @@ use witty_api::{
 };
 use wms_guard::Range;
 use wms_play::hls::{
-    HdrRange, HlsError, Input, Load, Session, Sessions, Spec,
-    disc::{Stretch, write_list},
+    Burn, HdrRange, HlsError, Input, Load, Session, Sessions, Spec,
+    disc::{Listed, Stretch, write_list},
 };
 
 /// The shared feature a disc module offers its discs through.
 pub const DISC_PLAYBACK: &str = "disc.playback";
+
+/// The names a disc module may provide that feature under. One module provides a name, so DVDs and Blu-rays each have
+/// theirs, and both modules can be on.
+pub(crate) const DISC_NAMES: [&str; 3] = [DISC_PLAYBACK, "disc.playback.dvd", "disc.playback.bluray"];
 
 /// The most byte ranges of a disc stream.
 const MOST_RANGES: usize = 65_536;
@@ -274,10 +278,101 @@ pub(crate) struct Source {
     pub(crate) length: f64,
     pub(crate) lists: Option<PathBuf>,
     pub(crate) deinterlace: bool,
+    /// What else was asked of a disc's streams.
+    pub(crate) disc: DiscLook,
     /// What hands a module's own bytes to FFmpeg.
     pub(crate) feed: Option<Feed>,
     /// The route those bytes come from.
     pub(crate) part: Option<crate::Part>,
+}
+
+/// How a disc's streams are shown, beside which ones are read.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct DiscLook {
+    /// The picture's shape, whatever its own header says.
+    pub(crate) aspect: Option<(u32, u32)>,
+    /// A subtitle was read along, to be drawn into the picture.
+    pub(crate) subtitle: bool,
+    /// Only the front channels are heard.
+    front_only: bool,
+}
+
+/// A disc stream as it is asked for: what the module said of it, with the request's own choices in place of the
+/// module's, and the subtitle to draw.
+pub(crate) struct DiscAsk {
+    media: DiscMedia,
+    subtitle: Option<i64>,
+}
+
+impl DiscAsk {
+    /// Puts a request's choices into the media that came with it. The media's bytes are those of the angle already, so
+    /// `angle` says nothing more.
+    pub(crate) fn of(media: &DiscMedia, b: &TranscodeRequest) -> Result<DiscAsk, Problem> {
+        let mut media = media.clone();
+        if let Some(a) = &b.audio {
+            (media.audio, media.audio_first) = (Some(stream_id("audio", a)?), None);
+        }
+        if let Some(a) = &b.aspect {
+            media.aspect = Some(a.clone());
+        }
+        let subtitle = b.subtitle.as_deref().map(|s| stream_id("subtitle", s)).transpose()?;
+        if subtitle.is_some() && !(media.video > Some(0) && media.audio.is_some() && media.audio_first != Some(true)) {
+            return Err(mismatch("a subtitle is drawn into a stream whose media names its video and audio"));
+        }
+        Ok(DiscAsk { media, subtitle })
+    }
+
+    /// The media as a disc module gave it for one of its titles.
+    fn plain(media: DiscMedia) -> DiscAsk {
+        DiscAsk { media, subtitle: None }
+    }
+
+    fn look(&self) -> Result<DiscLook, Problem> {
+        let aspect = match self.media.aspect.as_deref() {
+            None | Some("") => None,
+            Some("4:3") => Some((4, 3)),
+            Some("16:9") => Some((16, 9)),
+            Some(_) => return Err(mismatch("a disc's aspect is 4:3 or 16:9")),
+        };
+        Ok(DiscLook { aspect, subtitle: self.subtitle.is_some(), front_only: self.media.front_only == Some(true) })
+    }
+
+    /// The streams to read, as FFmpeg names them, in the order picture, sound, subtitle. Empty when the media leaves
+    /// that to what the stream has: FFmpeg reads only these once any is named.
+    fn streams(&self) -> Vec<Listed> {
+        let m = &self.media;
+        let (Some(video @ 1..), Some(audio)) = (m.video, m.audio) else { return Vec::new() };
+        if m.audio_first == Some(true) {
+            return Vec::new();
+        }
+        let program = m.container.as_deref() != Some("mpegts");
+        let name = |id: i64| {
+            // A program stream's MPEG picture and sound streams have a leading 1 in FFmpeg: 0xE0 is 0x1E0. The private
+            // streams (AC-3 at 0x80, PCM at 0xA0, subtitles at 0x20) go by their own byte.
+            let id = u32::try_from(id).ok().filter(|id| *id > 0)?;
+            Some(if program && (0xC0..=0xEF).contains(&id) { 0x100 | id } else { id })
+        };
+        let drawn = if program { "dvd_subtitle" } else { "hdmv_pgs_subtitle" };
+        let subtitle = self.subtitle.and_then(name).map(|id| Listed { id, codec: Some(drawn) });
+        [video, audio].into_iter().filter_map(name).map(Listed::of).chain(subtitle).collect()
+    }
+}
+
+/// A stream's id as a request writes it: `0x80`, or in ordinary digits.
+fn stream_id(field: &str, said: &str) -> Result<i64, Problem> {
+    let id = match said.strip_prefix("0x").or_else(|| said.strip_prefix("0X")) {
+        Some(hex) => i64::from_str_radix(hex, 16),
+        None => said.parse(),
+    };
+    // A transport stream's ids have 13 bits, and a program stream's fewer.
+    id.ok()
+        .filter(|id| (1..=0x1FFF).contains(id))
+        .ok_or_else(|| mismatch(format!("{field} is a stream's id, such as 0x80")))
+}
+
+/// The filter that gives a picture its shape.
+fn shape((w, h): (u32, u32)) -> String {
+    format!("setdar={w}/{h}")
 }
 
 /// The largest picture kept, in bytes, and the most pictures a module's data folder may hold before no more are made.
@@ -382,6 +477,18 @@ fn check_seconds(b: &TranscodeRequest) -> Result<(), Problem> {
         return Err(mismatch("secondAudio and secondVideo go with media, and not with still"));
     }
     Err(not_offered(what))
+}
+
+/// Whether a disc's other audio, subtitle, aspect or angle is asked for where there is a disc stream to choose from.
+pub(crate) fn check_disc_choices(b: &TranscodeRequest) -> Result<(), Problem> {
+    let chosen = b.audio.is_some() || b.subtitle.is_some() || b.aspect.is_some() || b.angle.is_some();
+    if chosen && b.media.is_none() {
+        return Err(mismatch("audio, subtitle, aspect and angle go with media"));
+    }
+    if b.angle.is_some_and(|a| a < 1) {
+        return Err(mismatch("angle starts at 1"));
+    }
+    Ok(())
 }
 
 /// The range to map to the normal one, for what was asked of a picture in high dynamic range.
@@ -641,19 +748,20 @@ impl Inner {
     fn disc_module(&self, found: &Found) -> Option<Arc<Running>> {
         let holder = found.holder.as_deref()?;
         let m = self.running.read().unwrap_or_else(PoisonError::into_inner).get(holder).cloned()?;
-        m.manifest.provides.iter().any(|p| p.name == DISC_PLAYBACK).then_some(m)
+        m.manifest.provides.iter().any(|p| DISC_NAMES.contains(&&*p.name)).then_some(m)
     }
 
     /// Asks a disc module one of `disc.playback`'s calls, acting for the caller's person.
     async fn ask_disc(&self, c: &Call, m: &Running, call: &str, body: &Value) -> Result<Value, Problem> {
         let id = m.manifest.id.clone();
-        let p = m.manifest.provides.iter().find(|p| p.name == DISC_PLAYBACK).ok_or_else(|| none(DISC_PLAYBACK))?;
+        let p = m.manifest.provides.iter().find(|p| DISC_NAMES.contains(&&*p.name));
+        let p = p.ok_or_else(|| none(DISC_PLAYBACK))?;
         let process = if p.process.is_empty() { m.manifest.main().unwrap_or("main") } else { &p.process };
         let proc = m.processes.get(process).ok_or_else(|| none(&format!("{id}'s process {process}")))?;
         let person = self.person_now(c).await?;
         let l = proc.acquire().await?;
         let asked = crate::asked(self, &id, m, person, c.came(), process, DISC_TIME);
-        l.client(&asked)?.answer_feature(DISC_PLAYBACK, call, body).await
+        l.client(&asked)?.answer_feature(&p.name, call, body).await
     }
 
     /// The disc detail of an item a disc module holds: what its `titles` says, kept until the item changes.
@@ -718,13 +826,8 @@ impl Inner {
     }
 
     /// The input of a disc stream, from `start` for `length` seconds (0: to its end).
-    pub(crate) fn disc_source(
-        &self,
-        found: &Found,
-        media: &DiscMedia,
-        start: f64,
-        length: f64,
-    ) -> Result<Source, Problem> {
+    pub(crate) fn disc_source(&self, found: &Found, ask: &DiscAsk, start: f64, length: f64) -> Result<Source, Problem> {
+        let (media, look) = (&ask.media, ask.look()?);
         let (stretches, ranges) = stretches(found, media)?;
         let total: f64 = stretches.iter().map(|s| s.duration).sum();
         let length = if length > 0.0 { length } else { total - start };
@@ -738,11 +841,7 @@ impl Inner {
         }
         let t = self.transcoding()?;
         let dir = t.sessions.config().root.join(format!("{}-lists", session_id()));
-        let streams: Vec<u32> = match (media.video, media.audio) {
-            (Some(v @ 1..), Some(a @ 1..)) => [v, a].iter().filter_map(|i| u32::try_from(*i).ok()).collect(),
-            _ => Vec::new(),
-        };
-        let list = write_list(&dir, "disc", &stretches, &streams).map_err(|e| {
+        let list = write_list(&dir, "disc", &stretches, &ask.streams()).map_err(|e| {
             let _ = std::fs::remove_dir_all(&dir);
             Problem::new(422, "WM3002", "The disc stream can't be read", e.to_string())
         })?;
@@ -756,6 +855,7 @@ impl Inner {
             length,
             lists: Some(dir),
             deinterlace: media.deinterlace == Some(true),
+            disc: look,
             feed: None,
             part: None,
         })
@@ -791,7 +891,7 @@ impl Inner {
         if !(a.start >= 0.0 && a.start.is_finite() && a.length >= 0.0 && a.length.is_finite()) {
             return Err(Problem::new(502, "WM3006", "The answer doesn't match the contract", "a bad start or length"));
         }
-        self.disc_source(&found, &a.media, a.start, a.length)
+        self.disc_source(&found, &DiscAsk::plain(a.media), a.start, a.length)
     }
 
     /// A disc stream whose bytes come from a GET route of the calling module, in place of files. The extents count in
@@ -800,11 +900,12 @@ impl Inner {
         &self,
         c: &Call,
         item: &str,
-        media: &DiscMedia,
+        ask: &DiscAsk,
         route: &RouteSource,
         start: f64,
         length: f64,
     ) -> Result<Source, Problem> {
+        let (media, look) = (&ask.media, ask.look()?);
         let path = self.own_route(c, route)?.0.path;
         if !media.files.is_empty() {
             return Err(mismatch("give media.files or media.route, not both"));
@@ -834,7 +935,7 @@ impl Inner {
         if !(length > 0.0 && length.is_finite()) {
             return Err(mismatch("give length, or media with the durations of its segments"));
         }
-        let ask = OwnRoute {
+        let bytes = OwnRoute {
             inner: self.me.clone(),
             module: c.module.clone(),
             running,
@@ -844,14 +945,14 @@ impl Inner {
             person: account(&person.id)?,
             came: c.came(),
         };
-        let source = route_media::Source::open(Box::new(ask), &spans, transport).await?;
+        let source = route_media::Source::open(Box::new(bytes), &spans, transport).await?;
         let parts = stretches.iter().map(|s| s.1.clone()).collect();
         let feed = Feed::start(source, parts).await.map_err(|e| failed("the stream couldn't start", e))?;
         let t = self.transcoding()?;
         let dir = t.sessions.config().root.join(format!("{}-lists", session_id()));
         let mut list = String::from("ffconcat version 1.0\n");
-        for id in [media.video, media.audio].into_iter().flatten().filter(|i| *i > 0) {
-            list += &format!("stream\nexact_stream_id 0x{id:x}\n");
+        for id in ask.streams() {
+            list += &id.lines();
         }
         for (url, stretch) in feed.urls.iter().zip(&stretches) {
             list += &format!("file '{url}'\n");
@@ -871,6 +972,7 @@ impl Inner {
             length,
             lists: Some(dir),
             deinterlace: media.deinterlace == Some(true),
+            disc: look,
             feed: Some(feed),
             part: Some(part),
         })
@@ -909,6 +1011,7 @@ impl Inner {
             length,
             lists: None,
             deinterlace: false,
+            disc: DiscLook::default(),
             feed: None,
             part: None,
         })
@@ -948,7 +1051,7 @@ impl Inner {
             duration_sec: runtime,
             ..DiscMedia::default()
         };
-        self.disc_source(&found, &media, start, length.unwrap_or(0.0))
+        self.disc_source(&found, &DiscAsk::plain(media), start, length.unwrap_or(0.0))
     }
 
     /// `transcode`: one FFmpeg session for what the module asks, and where apps play it.
@@ -997,9 +1100,7 @@ impl Inner {
         {
             return Err(later("anything but HLS to a stream"));
         }
-        if b.audio.is_some() || b.subtitle.is_some() || b.aspect.is_some() || b.angle.is_some() {
-            return Err(later("a disc's other audio, subtitle, aspect or angle"));
-        }
+        check_disc_choices(&b)?;
         let start = b.start.unwrap_or(0.0);
         if !(start >= 0.0 && start.is_finite()) || length.is_some_and(|l| !(l > 0.0 && l.is_finite())) {
             return Err(mismatch("start is 0 or more, and length more than 0"));
@@ -1025,10 +1126,11 @@ impl Inner {
                 (Some(media), None) => {
                     let start = if b.start.is_some() { start } else { media.start_sec.unwrap_or(0.0) };
                     let length = length.unwrap_or(0.0);
+                    let ask = DiscAsk::of(media, &b)?;
                     if let Some(route) = &b.route {
-                        self.route_source(c, item, media, route, start, length).await?
+                        self.route_source(c, item, &ask, route, start, length).await?
                     } else {
-                        self.disc_source(&self.found(c, item).await?, media, start, length)?
+                        self.disc_source(&self.found(c, item).await?, &ask, start, length)?
                     }
                 }
                 (None, Some(title)) => self.title_source(c, item, title, b.start, to).await?,
@@ -1086,7 +1188,8 @@ impl Inner {
         // Square pixels, and no taller than asked for.
         let height = max_height.map_or_else(|| "ih".to_owned(), |h| format!("min(ih\\,{h})"));
         let scale = format!("scale=trunc(iw*sar/2)*2:ih,setsar=1,scale=-2:{height}");
-        let scale = if s.deinterlace { format!("yadif,{scale}") } else { scale };
+        let first = s.deinterlace.then(|| "yadif".to_owned()).into_iter().chain(s.disc.aspect.map(shape));
+        let scale = first.chain([scale]).collect::<Vec<_>>().join(",");
         let mut args = wms_media::proc::args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
         if s.start > 0.0 {
             args.extend(wms_media::proc::args(["-ss", &format!("{:.3}", s.start)]));
@@ -1283,8 +1386,16 @@ impl Inner {
         spec.stretch = Some(s.start);
         spec.max_height = b.max_height.and_then(|h| u32::try_from(h).ok());
         spec.no_video = b.profile == TranscodeRequestProfile::AudioHls;
-        if s.deinterlace || b.deinterlace == Some(true) {
-            spec.video_filter = Some("yadif".into());
+        let combed = s.deinterlace || b.deinterlace == Some(true);
+        let first = combed.then(|| "yadif".to_owned()).into_iter().chain(s.disc.aspect.map(shape));
+        spec.video_filter = Some(first.collect::<Vec<_>>().join(",")).filter(|f| !f.is_empty());
+        if s.disc.subtitle && !spec.no_video {
+            spec.burn = Some(Burn { index: 0, text: false, file: None });
+        }
+        if s.disc.front_only
+            && let Some(sound) = &mut spec.audio
+        {
+            sound.filter = Some("pan=stereo|FL=FL|FR=FR".into());
         }
         if b.low_power == Some(true) {
             spec.preset = Some("ultrafast".into());
@@ -1720,5 +1831,52 @@ impl Inner {
     /// The spec of a module's session, for tests.
     pub(crate) fn spec(&self, id: &str) -> Option<Spec> {
         self.session(id, None).map(|s| s.spec().clone())
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod disc_tests {
+    use super::*;
+
+    fn dvd() -> DiscMedia {
+        DiscMedia { video: Some(0xE0), audio: Some(0x80), aspect: Some("16:9".into()), ..DiscMedia::default() }
+    }
+
+    fn ids(ask: &DiscAsk) -> Vec<u32> {
+        ask.streams().iter().map(|l| l.id).collect()
+    }
+
+    #[test]
+    fn a_disc_stream_is_read_by_ffmpegs_names_for_what_was_asked() {
+        let plain = TranscodeRequest::default();
+        let ask = DiscAsk::of(&dvd(), &plain).unwrap();
+        assert_eq!(ids(&ask), [0x1E0, 0x80], "an MPEG picture has a leading 1");
+        assert_eq!(ask.look().unwrap().aspect, Some((16, 9)));
+
+        for (audio, read) in [("0x81", 0x81), ("129", 0x81), ("0xC0", 0x1C0), ("0xA0", 0xA0)] {
+            let b = TranscodeRequest { audio: Some(audio.into()), aspect: Some("4:3".into()), ..plain.clone() };
+            let ask = DiscAsk::of(&dvd(), &b).unwrap();
+            assert_eq!(ids(&ask), [0x1E0, read], "{audio}");
+            assert_eq!(ask.look().unwrap().aspect, Some((4, 3)), "the request's before the module's");
+        }
+        for bad in ["", "0", "0x", "-1", "0x2000", "a:0", "0x80 "] {
+            let b = TranscodeRequest { audio: Some(bad.into()), ..plain.clone() };
+            assert!(DiscAsk::of(&dvd(), &b).is_err(), "{bad:?}");
+        }
+
+        let b = TranscodeRequest { subtitle: Some("0x21".into()), ..plain.clone() };
+        let ask = DiscAsk::of(&dvd(), &b).unwrap();
+        assert!(ask.look().unwrap().subtitle);
+        assert_eq!(ask.streams()[2], Listed { id: 0x21, codec: Some("dvd_subtitle") });
+        assert!(DiscAsk::of(&DiscMedia::default(), &b).is_err(), "nothing says which picture it is drawn into");
+
+        let blu = DiscMedia { container: Some("mpegts".into()), video: Some(0x1011), audio: Some(0xE0), ..dvd() };
+        assert_eq!(ids(&DiscAsk::of(&blu, &plain).unwrap()), [0x1011, 0xE0], "a transport stream's go by their own");
+
+        let menu = DiscMedia { audio_first: Some(true), ..dvd() };
+        assert!(DiscAsk::of(&menu, &plain).unwrap().streams().is_empty(), "whichever sound comes first");
+        let silent = DiscMedia { audio: Some(0), ..dvd() };
+        assert_eq!(ids(&DiscAsk::of(&silent, &plain).unwrap()), [0x1E0], "0 is none");
     }
 }

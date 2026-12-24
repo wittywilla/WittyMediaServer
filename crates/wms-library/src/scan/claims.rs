@@ -258,7 +258,10 @@ async fn save(r: &mut Runner, c: &Claimer, mut items: Vec<ModuleItem>) -> R<Vec<
 /// The item of a claim: the module's word and title for it, and what the server's own scan would read from its name
 /// and find beside it.
 fn draft(r: &Runner, it: &Ready, pictures: Option<&FolderPictures>) -> Draft {
-    let mut d = by_module::draft(it, item_kind(r.kind, &it.item.files[0]));
+    let disc = DiscKind::of_word(it.item.word.as_deref().unwrap_or(&it.item.kind));
+    // An audio CD is music wherever it lies: as a film it would be looked up as one.
+    let kind = if disc == Some(DiscKind::Cd) { "track" } else { item_kind(r.kind, &it.item.files[0]) };
+    let mut d = by_module::draft(it, kind);
     let first = &it.item.files[0];
     let opts = ParseOptions { rules: Some(&r.rules), roots: &r.roots, ..ParseOptions::default() };
     let name = parse_path_with(r.kind, &root_for(&r.roots, first), first, &opts);
@@ -277,7 +280,7 @@ fn draft(r: &Runner, it: &Ready, pictures: Option<&FolderPictures>) -> Draft {
         d.extra.insert(key.into(), Value::Null);
     }
     // A disc's image is one whoever says so, written as the server's own scan writes it.
-    if let Some(disc) = DiscKind::of_word(it.item.word.as_deref().unwrap_or(&it.item.kind)) {
+    if let Some(disc) = disc {
         d.extra.insert("disc".into(), json!({"format": disc.word(), "source": "image"}));
     }
     if let (Some(pictures), Some(own)) = (pictures, &mut d.pictures) {

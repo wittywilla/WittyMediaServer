@@ -582,7 +582,8 @@ async fn discs(dir: &Path, tools: Option<&wms_media::Tools>) -> (Modules, HostCl
         Some(t) => picture(t, &vob, 12, &["-f", "vob"]),
         None => {
             std::fs::create_dir_all(vob.parent().unwrap()).unwrap();
-            std::fs::write(&vob, b"").unwrap();
+            // A test may have put its own there.
+            std::fs::OpenOptions::new().append(true).create(true).open(&vob).unwrap();
         }
     }
     let film = media.join("film.mkv");
@@ -761,6 +762,80 @@ async fn a_disc_title_plays_its_range_in_one_session() {
     assert!(sessions.get(&other).is_some());
     m.set("tv", false, vec![], &Actor::default()).await.unwrap();
     assert!(sessions.get(&other).is_none(), "gone with the module");
+    m.stop().await;
+}
+
+/// A disc module plays its own disc with the sound and the shape the viewer has chosen, as a DVD's session always asks.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_discs_other_sound_shape_and_subtitle_are_played() {
+    let Some(tools) = tools().await else {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let vob = dir.path().join("media/disc").join(VOB);
+    std::fs::create_dir_all(vob.parent().unwrap()).unwrap();
+    let made = std::process::Command::new(&tools.ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
+        .args(["-f", "lavfi", "-i", "testsrc=size=720x480:rate=30000/1001:duration=4"])
+        .args(["-f", "lavfi", "-i", "anullsrc=duration=4", "-f", "lavfi", "-i", "sine=frequency=880:duration=4"])
+        .args(["-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "mpeg2video", "-g", "12"])
+        .args(["-c:a:0", "ac3", "-ac:a:0", "2", "-c:a:1", "ac3", "-ac:a:1", "2", "-f", "vob"])
+        .arg(&vob)
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    let size = i64::try_from(std::fs::metadata(&vob).unwrap().len()).unwrap();
+    let (m, _, tv, _) = discs(dir.path(), None).await;
+    let cfg = wms_play::hls::Config::new(tools.ffmpeg.clone(), dir.path().join("transcode"));
+    m.set_transcoding(Transcoding { tools: tools.clone(), sessions: wms_play::hls::Sessions::new(cfg) }).unwrap();
+
+    let segments = serde_json::from_value(json!([{"bytes": size, "startSec": 0.0, "durationSec": 4.0}])).unwrap();
+    let ask = |subtitle: Option<&str>, aspect: &str| TranscodeRequest {
+        item: Some(DISC.into()),
+        media: Some(DiscMedia {
+            container: Some("mpeg".into()),
+            files: vec![VOB.into()],
+            extents: vec![vec![0, 0, size]],
+            segments,
+            video: Some(0xE0),
+            audio: Some(0x80),
+            aspect: Some("4:3".into()),
+            ..Default::default()
+        }),
+        audio: Some("129".into()),
+        aspect: Some(aspect.into()),
+        angle: Some(1),
+        subtitle: subtitle.map(Into::into),
+        ..Default::default()
+    };
+    // The disc has no subtitle in this stretch, which is no reason not to play it.
+    for (subtitle, aspect, width) in [(None, "16:9", 852), (Some("0x20"), "4:3", 640)] {
+        let id = tv.transcode(&ask.clone()(subtitle, aspect)).await.unwrap().session.unwrap();
+        let mut whole = Vec::new();
+        for name in ["init.mp4", "seg0.m4s"] {
+            let Ok(Served::File(f)) = m.transcode_file(&id, name, Watcher::Host).await else { panic!("{name}") };
+            whole.extend(std::fs::read(f).unwrap());
+        }
+        let out = dir.path().join("whole.mp4");
+        std::fs::write(&out, whole).unwrap();
+        let info = tools.probe(&out).await.unwrap();
+        let picture = info.video().and_then(|s| s.video.as_ref()).unwrap();
+        assert_eq!((picture.width, picture.height), (width, 480), "{aspect}");
+        // The disc's first sound is silence, and the second one that was asked for isn't.
+        let heard = std::process::Command::new(&tools.ffmpeg)
+            .args(["-hide_banner", "-nostdin", "-i"])
+            .arg(&out)
+            .args(["-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"])
+            .output()
+            .unwrap();
+        let heard = String::from_utf8_lossy(&heard.stderr).into_owned();
+        let level = heard.split("mean_volume: ").nth(1).and_then(|l| l.split(' ').next()).unwrap();
+        assert!(level.parse::<f64>().unwrap() > -60.0, "{level} dB");
+        tv.end_transcode(&id).await.unwrap();
+    }
+    let free = TranscodeRequest { item: Some(DISC.into()), aspect: Some("4:3".into()), ..Default::default() };
+    assert_eq!(code(tv.transcode(&free).await), "WM3002", "only of a disc's media");
     m.stop().await;
 }
 

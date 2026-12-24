@@ -95,7 +95,7 @@ impl Library {
         let kind = held.kind.word().to_owned();
         let folders: Vec<PathBuf> = held.folders.iter().map(PathBuf::from).collect();
         let read = move |c: &Connection| -> Result<_, Error> {
-            let sql = "SELECT i.extra ->> '$.disc.format', f.path FROM items i
+            let sql = "SELECT i.extra ->> '$.disc.format', i.extra ->> '$.disc.source', f.path FROM items i
                        JOIN media_files f ON f.item_id = i.id
                        WHERE i.id = ?1 AND i.library_id = ?2 AND i.missing = 0 AND i.identified_by IS NULL
                        ORDER BY f.part LIMIT 1";
@@ -103,9 +103,12 @@ impl Library {
             let mut found = Vec::new();
             for item in items {
                 let row = disc.query_row(params![item, library], |r| {
-                    Ok((r.get::<_, Option<String>>(0)?, r.get::<_, String>(1)?))
+                    Ok((r.get::<_, Option<String>>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, String>(2)?))
                 });
-                let Some((Some(format), path)) = row.optional()? else { continue };
+                let Some((Some(format), how, path)) = row.optional()? else { continue };
+                // An image keeps the disc's name alone, a folder has the whole word.
+                let format =
+                    if how.as_deref() == Some("image") && !format.contains('-') { format + "-iso" } else { format };
                 if wms_scan::names::discs::is_disc_kind(&format) {
                     found.push((item, format, under(&folders, Path::new(&path))));
                 }

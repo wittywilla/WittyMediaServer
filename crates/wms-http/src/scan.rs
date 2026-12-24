@@ -889,10 +889,16 @@ impl Scan {
         let _ = self.shared.modules.set(modules);
     }
 
-    /// What a server runs with: files read with the tools found on this machine, and the metadata services reached
+    /// What a server runs with: files read with the tools found where `find` says, and the metadata services reached
     /// through the guarded fetch.
-    pub async fn for_server(core: Core, library: Library, data_dir: &Path, metadata_dir: &Path) -> Scan {
-        let tools = Tools::locate(Locate::from_env()).await.ok();
+    pub async fn for_server(
+        core: Core,
+        library: Library,
+        data_dir: &Path,
+        metadata_dir: &Path,
+        find: Locate,
+    ) -> Scan {
+        let tools = Tools::locate(find).await.ok();
         let fetch: Arc<dyn Fetch> = match HttpFetch::new("WittyMediaServer") {
             Ok(fetch) => Arc::new(fetch),
             // Without a way out, describing finds nothing; scanning still works.

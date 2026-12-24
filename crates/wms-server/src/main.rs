@@ -418,7 +418,10 @@ async fn start(
         wms_diag::doctor::Service::of_server(commands::doctor_settings(&config, address), std::sync::Arc::new(live));
     let counted = core.clone();
     let titles = library.clone();
-    let scan = wms_http::Scan::for_server(core.clone(), library.clone(), &config.data_dir, &config.metadata_dir).await;
+    // One place says where FFmpeg is, for what it scans, plays and converts.
+    let find = module_host::locate(&config);
+    let (data_dir, metadata_dir) = (&config.data_dir, &config.metadata_dir);
+    let scan = wms_http::Scan::for_server(core.clone(), library.clone(), data_dir, metadata_dir, find.clone()).await;
     if let Some(shelves) = &looks_up {
         shelves.look_again_with(scan.looking_again());
     }
@@ -440,8 +443,6 @@ async fn start(
         m.set_scans(scans).map_err(|e| std::io::Error::other(e.to_string()))?;
     }
     let happens = library.events();
-    // One place says where FFmpeg is, for what it plays and for converting.
-    let find = module_host::locate(&config);
     let mut app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan)
         .setup_from_home(config.setup_from_home)
         .backup(backups)

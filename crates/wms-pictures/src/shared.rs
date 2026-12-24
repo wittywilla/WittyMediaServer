@@ -146,39 +146,46 @@ pub(crate) fn write_jpeg(out: &Path, picture: DynamicImage, width: u32) -> Resul
 /// The ways to have FFmpeg write a picture this crate can't read to `out` as a JPEG, upright and no wider than `width`:
 /// each is a whole set of arguments, to be tried in order until one works. Empty for a file that is no such picture.
 pub fn foreign_reads(source: &Path, out: &Path, width: u32) -> Vec<Vec<String>> {
-    let Some(input) = foreign_input(source) else { return Vec::new() };
     let fit = format!("scale='min({width},iw)':-2,format=yuvj444p");
     let joined = format!("[0:g:0]{fit}[whole]");
-    let way = |pick: &[&str]| -> Vec<String> {
+    let way = |input: &[&str], pick: &[&str]| -> Vec<String> {
         let (from, to) = (source.to_string_lossy(), out.to_string_lossy());
         let start = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-protocol_whitelist", "file"];
         let end = ["-an", "-sn", "-frames:v", "1", "-q:v", "2", "-update", "1", &*to];
         [&start[..], input, &["-i", &*from], pick, &end].concat().into_iter().map(str::to_owned).collect()
     };
     let mut ways = Vec::new();
-    // A phone stores a photo as tiles, which FFmpeg joins only when the whole is asked for by its group. A picture of
-    // one piece has no group.
-    if input.contains(&"mov") {
-        ways.push(way(&["-filter_complex", &joined, "-map", "[whole]"]));
+    for input in foreign_inputs(source) {
+        // A phone stores a photo as tiles, which FFmpeg joins only when the whole is asked for by its group. A picture
+        // of one piece has no group.
+        if input.contains(&"mov") {
+            ways.push(way(input, &["-filter_complex", &joined, "-map", "[whole]"]));
+        }
+        ways.push(way(input, &["-vf", &fit]));
     }
-    ways.push(way(&["-vf", &fit]));
     ways
 }
 
-/// How FFmpeg is to read a picture this crate can't: its input arguments, by what the file's first bytes say. None for
-/// anything else: a file that only calls itself a picture could send FFmpeg to other files.
-fn foreign_input(source: &Path) -> Option<&'static [&'static str]> {
+/// How FFmpeg is to read a picture this crate can't: its input arguments, by what the file's first bytes say, each to be
+/// tried in order. None for anything else: a file that only calls itself a picture could send FFmpeg to other files.
+fn foreign_inputs(source: &Path) -> &'static [&'static [&'static str]] {
+    // A JPEG XL that moves has a reader of its own, which refuses one that doesn't.
+    const JPEG_XL: &[&[&str]] = &[&["-f", "jpegxl_pipe"], &["-f", "jpegxl_anim"]];
     let mut head = [0u8; 12];
-    std::io::Read::read_exact(&mut File::open(source).ok()?, &mut head).ok()?;
+    let read = File::open(source).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head));
+    if read.is_err() {
+        return &[];
+    }
     match &head {
         [_, _, _, _, b'f', b't', b'y', b'p', brand @ ..] => {
             let known = [b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1", b"avif", b"avis"];
-            known.contains(&brand).then_some(&["-f", "mov"])
+            if known.contains(&brand) { &[&["-f", "mov"]] } else { &[] }
         }
-        [b'I', b'I', b'*', 0, ..] | [b'M', b'M', 0, b'*', ..] => Some(&["-f", "image2", "-c:v", "tiff"]),
+        [b'I', b'I', b'*', 0, ..] | [b'M', b'M', 0, b'*', ..] => &[&["-f", "image2", "-c:v", "tiff"]],
+        [0xFF, 0x0A, ..] | [0, 0, 0, 12, b'J', b'X', b'L', b' ', 13, 10, 0x87, 10] => JPEG_XL,
         // Read at half its size: only one too large for this crate comes here.
-        [0xFF, 0xD8, 0xFF, ..] => Some(&["-f", "image2", "-c:v", "mjpeg", "-lowres", "1"]),
-        _ => None,
+        [0xFF, 0xD8, 0xFF, ..] => &[&["-f", "image2", "-c:v", "mjpeg", "-lowres", "1"]],
+        _ => &[],
     }
 }
 
@@ -196,6 +203,11 @@ mod turn_tests {
         assert_eq!(ways.len(), 2);
         assert!(ways[0].iter().any(|a| a.starts_with("[0:g:0]")) && !ways[0].contains(&"-vf".to_owned()));
         assert!(ways[1].contains(&"-vf".to_owned()) && !ways[1].contains(&"-map".to_owned()));
+        // JPEG XL, bare and in its box, may move or not.
+        for start in [&b"\xFF\x0A\xF8\xBE\x01\0\x2D\x88\x02\0\x68\xD7"[..], b"\0\0\0\x0CJXL \r\n\x87\n"] {
+            fs::write(&source, start).unwrap();
+            assert_eq!(foreign_reads(&source, &out, 2048).len(), 2);
+        }
         fs::write(&source, b"#EXTM3U\nhttp://example.com/").unwrap();
         assert!(foreign_reads(&source, &out, 2048).is_empty(), "a file that only calls itself a picture");
     }

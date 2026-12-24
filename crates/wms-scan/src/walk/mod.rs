@@ -15,7 +15,7 @@ pub use stamp::{FileStamp, StampDiff, diff_stamps, group_by_dir};
 
 use crate::names::discs::{DiscFolder, Entry, disc_around, disc_structure, drop_inside_discs, is_structure_name};
 use crate::names::kinds::{
-    FileClass, LibraryKind, SAMPLE_BYTES, ScanProfile, classify, is_converted_copy, is_mac_sidecar, skip_dir,
+    FileClass, LibraryKind, SAMPLE_BYTES, ScanProfile, classify_in, is_converted_copy, is_mac_sidecar, skip_dir,
     worth_sniffing,
 };
 use std::collections::HashSet;
@@ -283,7 +283,7 @@ impl Walker {
                 continue; // pipes, sockets and devices would hang whatever opens them
             };
             let stamp = FileStamp::of(&md);
-            let class = classify(&name);
+            let class = classify_in(self.opts.kind, &name);
             if !self.opts.endings.is_empty() {
                 self.out.push_back(WalkItem::File(FileEntry { path, class, stamp }));
                 continue;

@@ -429,11 +429,13 @@ impl App {
     ) -> Outcome<Response> {
         let clip = self.library.item_motion(viewer, id).await.map_err(library_problem)?;
         let clip = std::path::PathBuf::from(clip.ok_or_else(|| Problem::not_found().detail("There is no clip."))?);
-        let size = std::fs::metadata(&clip).map_err(|_| Problem::not_found())?.len();
         let mime = match clip.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
             Some("mov") => "video/quicktime",
             _ => "video/mp4",
         };
-        super::offline::send_range(clip, size, range, mime)
+        let may_see = viewer.limits.can(wms_core::Feature::SeePlaces);
+        let (clip, mime, written) = self.plays_for(may_see, clip, mime).await?;
+        let size = std::fs::metadata(&clip).map_err(|_| Problem::not_found())?.len();
+        super::offline::send_range_written(clip, size, range, mime, written)
     }
 }

@@ -305,7 +305,9 @@ impl KaraokeApi for App {
         } else {
             (found.path, found.mime)
         };
-        Ok(ranged::serve(&path, mime, caller.range(), Some(playing), Some(hold)).await?.into())
+        let may_see = viewer.limits.can(wms_core::Feature::SeePlaces);
+        let (path, mime, written) = self.plays_for(may_see, path, mime).await?;
+        Ok(ranged::serve_written(&path, mime, caller.range(), Some(playing), Some(hold), written).await?.into())
     }
 
     async fn upload_stem(&self, caller: Caller, item_id: String, stem: String, mut body: Upload) -> Outcome<Stem> {

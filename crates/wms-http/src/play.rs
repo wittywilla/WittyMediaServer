@@ -394,7 +394,12 @@ impl Drop for DiscRun {
 #[derive(Debug)]
 pub(crate) enum How {
     /// The file as it is.
-    Direct { path: PathBuf, mime: &'static str },
+    Direct {
+        path: PathBuf,
+        mime: &'static str,
+        /// Where it was recorded is kept from whoever plays it.
+        no_places: bool,
+    },
     /// Converted into HLS pieces by a session of the same name.
     Hls,
     /// A disc title converted as it plays.

@@ -3941,7 +3941,7 @@ export interface ForgetResult {
   notReset: string[]
 }
 
-export type HealthSectionId = 'missing' | 'unmatched' | 'duplicates' | 'names' | 'nfo' | 'artwork' | 'unreadable' | 'endsearly' | 'modules' | (string & {})
+export type HealthSectionId = 'missing' | 'unmatched' | 'ratings' | 'duplicates' | 'names' | 'nfo' | 'artwork' | 'unreadable' | 'endsearly' | 'modules' | (string & {})
 
 /** The fixes a row offers. */
 export type HealthFixKind = 'forget' | 'scan' | 'match' | 'leave' | 'versions' | 'open' | 'rules' | 'refresh' | 'probe' | 'setaside' | 'update' | (string & {})

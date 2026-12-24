@@ -121,6 +121,8 @@ html.tv-mode .app-connect { max-width: calc(var(--tvu) * 1500); }
 
 /* The player host's layer holds the one player: the player draws itself (full screen, or its own small bar in the corner), so the layer takes no room. */
 .player-host { display: contents; }
+/* A player over the whole window: the menu behind it can't be seen, so the Tab key and a screen reader don't reach it either. */
+.app-framed:has(.player-host > :is(.ap-full, .dp:not(.mini))) > :not(.main) { visibility: hidden; }
 
 /* One choice of a few, each with a sentence of its own. */
 .app-radios { display: grid; gap: var(--sp-3); }

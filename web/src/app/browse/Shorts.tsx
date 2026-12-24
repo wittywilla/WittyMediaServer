@@ -5,7 +5,8 @@
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { t } from '../../i18n'
+import { num, t } from '../../i18n'
+import { IconComment, IconDown, IconInfo, IconMute, IconRefresh, IconUp, IconVolume } from '../../icons'
 import { Button } from '../../ui/Button'
 import { Tabs } from '../../ui/Choice'
 import { EmptyState } from '../../ui/EmptyState'
@@ -28,12 +29,12 @@ export function ShortsLibrary({ library }: { library: Library }) {
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1e9))
   return (
     <div className="br-page">
-      <h1 className="sr-only">{library.name}</h1>
-      <div className="br-tools">
+      <header className="br-tools br-head">
+        <h1><bdi>{library.name}</bdi></h1>
         <Tabs label={library.name} look="seg" value={tab} onChange={(v) => setParams(v === 'foryou' ? {} : { tab: v })}
           items={[{ value: 'foryou', label: t('For You') }, { value: 'following', label: t('Following') }, { value: 'liked', label: t('Liked') }, { value: 'creators', label: t('Creators') }]} />
-        {tab === 'foryou' && <Button size="sm" onClick={() => { setParams({}); setSeed(Math.floor(Math.random() * 1e9)) }}>{t('Reshuffle')}</Button>}
-      </div>
+        <div className="br-head-end">{tab === 'foryou' && <Button size="sm" onClick={() => { setParams({}); setSeed(Math.floor(Math.random() * 1e9)) }}><IconRefresh /> {t('Reshuffle')}</Button>}</div>
+      </header>
       {tab === 'foryou' && <Feed key={'f' + seed} library={library.id} seed={seed} />}
       {tab === 'following' && <Feed key="following" library={library.id} />}
       {tab === 'liked' && <Liked library={library.id} />}
@@ -108,8 +109,10 @@ function Feed({ library, seed }: { library: string; seed?: number }) {
   const keys = (e: KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return
     const onButton = (e.target as HTMLElement).closest('button, a')
-    if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === 'j') step(1)
-    else if (e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'k') step(-1)
+    // On a button the arrows go to its neighbour, as everywhere; on the first video up leaves for the tabs above, or a
+    // remote could never get out of here.
+    if ((e.key === 'ArrowDown' && !onButton) || e.key === 'PageDown' || e.key === 'j') step(1)
+    else if ((e.key === 'ArrowUp' && !onButton && at > 0) || e.key === 'PageUp' || e.key === 'k') step(-1)
     else if (e.key === 'm') setMuted((x) => !x)
     else if (e.key === ' ' && !onButton) pause()
     else return
@@ -130,25 +133,28 @@ function Feed({ library, seed }: { library: string; seed?: number }) {
     : <EmptyState title={t('No videos yet')} text={t('Put video files in this library’s folders and scan it.')} />
   return (
     <div className="br-feed" onKeyDown={keys}>
-      <div ref={stage} className="br-short" tabIndex={0} role="group" aria-label={t('Videos. Up and down arrows change the video, space pauses, M mutes.')}
+      <div ref={stage} className="br-short" tabIndex={0} data-tv-first role="group" aria-label={t('Videos. Up and down arrows change the video, space pauses, M mutes.')}
         onPointerDown={(e) => { down.current = e.clientY }} onPointerUp={up} onPointerCancel={() => { down.current = null }}
         onWheel={(e) => { if (Math.abs(e.deltaY) > 20 && Date.now() - wheeled.current > 600) { wheeled.current = Date.now(); step(e.deltaY > 0 ? 1 : -1) } }}>
         {id && <Clip key={id} id={id} restart loop muted={muted} label={video?.item.title ?? t('Video')} ref={(v) => { player.current = v }} />}
+        {video && <div className="br-cap">
+          <b className="br-clamp"><bdi>{video.item.title}</bdi></b>
+          <span className="br-by"><Link to={creatorPath(video.creatorId)}><bdi>{video.creator}</bdi></Link><Subscribed key={video.creatorId} id={video.creatorId} /></span>
+        </div>}
       </div>
       <div className="br-rail">
         {video && <>
-          <b><bdi>{video.item.title}</bdi></b>
-          <Link to={creatorPath(video.creatorId)}><bdi>{video.creator}</bdi></Link>
-          <Subscribed key={video.creatorId} id={video.creatorId} />
-          <Reactions video={video} />
-          <Button size="sm" onClick={() => setComments(true)}>{t('Comments')} {video.comments || ''}</Button>
-          <Link to={videoPath(video.item.id)}>{t('Details')}</Link>
+          <Reactions video={video} rail />
+          <button type="button" className="br-act" onClick={() => setComments(true)}><i><IconComment /></i>{t('Comments')}{video.comments ? ' ' + num(video.comments) : ''}</button>
+          <Link className="br-act" to={videoPath(video.item.id)}><i><IconInfo /></i>{t('Details')}</Link>
         </>}
-        <Button size="sm" aria-pressed={muted} onClick={() => setMuted((x) => !x)}>{t('Mute')}</Button>
-        <Button size="sm" disabled={at === 0} onClick={() => step(-1)}>{t('Previous video')}</Button>
-        <Button size="sm" disabled={at >= ids.length - 1} onClick={() => step(1)}>{t('Next video')}</Button>
-        <p role="status" className="muted">{at >= ids.length - 1 && !more ? t('You’ve reached the end.') : ''}</p>
+        <button type="button" className="br-act" aria-pressed={muted} onClick={() => setMuted((x) => !x)}><i>{muted ? <IconMute /> : <IconVolume />}</i>{t('Mute')}</button>
       </div>
+      <div className="br-steps">
+        <button type="button" className="br-act" disabled={at === 0} onClick={() => step(-1)} aria-label={t('Previous video')} title={t('Previous video')}><i><IconUp /></i></button>
+        <button type="button" className="br-act" disabled={at >= ids.length - 1} onClick={() => step(1)} aria-label={t('Next video')} title={t('Next video')}><i><IconDown /></i></button>
+      </div>
+      <p role="status" className="muted">{at >= ids.length - 1 && !more ? t('You’ve reached the end.') : ''}</p>
       {comments && id && <Sheet title={t('Comments')} onClose={() => setComments(false)}><Comments id={id} /></Sheet>}
     </div>
   )

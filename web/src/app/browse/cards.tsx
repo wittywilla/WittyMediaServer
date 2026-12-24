@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { num, t, tn } from '../../i18n'
+import { date, num, t, tn } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { toast } from '../../ui/Toast'
@@ -46,8 +46,13 @@ export function useVideos(query: ListVideosQuery) {
   return { videos, more, failed, loadMore: () => load(videos?.length ?? 0), retry: () => setN((x) => x + 1), change: setVideos }
 }
 
+/** The day a video was put up, as this person writes dates. The server sends a plain day, which belongs to no time zone. */
+export const uploaded = (day: string) => date(new Date(day.slice(0, 10) + 'T12:00:00'))
+
 export function VideoCard({ v, to }: { v: Video; to?: string }) {
   const picture = v.item.pictures?.thumbnail ?? v.item.pictures?.backdrop ?? v.item.pictures?.poster
+  // A video nobody has opened yet says nothing of views: a wall of "0 views" is noise.
+  const facts = [v.views > 0 && tn('{count} view', '{count} views', v.views), v.uploadDate && uploaded(v.uploadDate)].filter(Boolean).join(' · ')
   return (
     <li>
       <Link className="br-video" to={to ?? videoPath(v.item.id)}>
@@ -56,7 +61,8 @@ export function VideoCard({ v, to }: { v: Video; to?: string }) {
           {!!v.item.runtimeMs && <span className="br-time">{clock(v.item.runtimeMs / 1000)}</span>}
         </span>
         <b><bdi>{v.item.title}</bdi></b>
-        <span className="muted"><bdi>{v.creator}</bdi> · {tn('{count} view', '{count} views', v.views)}{v.uploadDate ? ' · ' + v.uploadDate : ''}</span>
+        <span className="muted br-line"><bdi>{v.creator}</bdi></span>
+        {facts && <span className="muted br-line">{facts}</span>}
       </Link>
     </li>
   )

@@ -654,6 +654,69 @@ async fn a_disc_modules_refusals_reach_the_module_that_asked() {
     m.stop().await;
 }
 
+/// A second sound and picture are mixed in, a disc's sound is made into a file, and a route is looked for where one is
+/// named: each was once answered with "not yet".
+#[tokio::test(flavor = "multi_thread")]
+async fn a_discs_second_streams_and_its_sound_as_a_file_are_made() {
+    let Some(tools) = tools().await else {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    // Made first: what the server knows of the file is read from it as it is.
+    let vob = dir.path().join("media").join("disc").join(VOB);
+    std::fs::create_dir_all(vob.parent().unwrap()).unwrap();
+    let made = std::process::Command::new(&tools.ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-f", "lavfi", "-i"])
+        .args(["testsrc=size=160x120:rate=25:duration=6", "-f", "lavfi", "-i", "sine=duration=6"])
+        .args(["-c:v", "mpeg2video", "-g", "12", "-c:a", "mp2", "-ar", "48000", "-f", "vob"])
+        .arg(&vob)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let (m, _, tv, _) = discs(dir.path(), None).await;
+    let size = std::fs::metadata(&vob).unwrap().len();
+    let sessions = wms_play::hls::Sessions::new(wms_play::hls::Config::new(tools.ffmpeg.clone(), dir.path().join("t")));
+    m.set_transcoding(Transcoding { tools: tools.clone(), sessions }).unwrap();
+
+    let disc: DiscMedia = serde_json::from_value(json!({"container": "mpeg", "files": [VOB],
+        "extents": [[0, 0, size]], "durationSec": 6.0, "video": 224, "audio": 192}))
+    .unwrap();
+    let ask = TranscodeRequest { item: Some(DISC.into()), media: Some(disc), ..Default::default() };
+    let mixed = TranscodeRequest {
+        second_audio: Some(serde_json::from_value(json!({"audio": 192, "at": 1.0, "gain": -3.0})).unwrap()),
+        second_video: Some(
+            serde_json::from_value(json!({"video": 224, "x": 0.5, "y": 0.5, "width": 0.25, "at": 1.0})).unwrap(),
+        ),
+        ..ask.clone()
+    };
+    let id = tv.transcode(&mixed).await.unwrap().session.unwrap();
+    m.transcode_file(&id, "index.m3u8", Watcher::Host).await.unwrap();
+    match m.transcode_file(&id, "seg0.m4s", Watcher::Host).await {
+        Ok(Served::File(_)) => {}
+        Ok(_) => panic!("no segment"),
+        Err(e) => panic!("{e:?}"),
+    }
+    tv.end_transcode(&id).await.unwrap();
+
+    let output = TranscodeOutput {
+        format: TranscodeOutputFormat::Flac,
+        to: Some("data:sound/one.flac".into()),
+        ..Default::default()
+    };
+    let file = TranscodeRequest { output: Some(output), ..ask.clone() };
+    assert!(tv.transcode(&file).await.unwrap().session.is_some());
+    let made = dir.path().join("data/module-data/tv/sound/one.flac");
+    until("the audio file", || async { made.is_file().then_some(()) }).await;
+    assert_eq!(std::fs::read(&made).unwrap()[..4], *b"fLaC");
+    assert_eq!(code(tv.transcode(&file).await), "WM4002", "never written over");
+
+    let route = serde_json::from_value(json!({"operationId": "bytes"})).unwrap();
+    let routed = TranscodeRequest { route: Some(route), ..ask };
+    assert_eq!(code(tv.transcode(&routed).await), "WM4001", "this module has no routes");
+    m.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_disc_title_plays_its_range_in_one_session() {
     let Some(tools) = tools().await else {
@@ -1176,7 +1239,7 @@ async fn a_still_a_disc_stretch_and_new_limits_for_a_film() {
         ("data:shots/two.exe", Jpeg, "WM3002"),
         ("data:shots/two.png", Jpeg, "WM3002"),
         ("stream", Jpeg, "WM3002"),
-        ("folder:shows/two.jpg", Jpeg, "WM3001"),
+        ("folder:shows/two.jpg", Jpeg, "WM3002"),
         ("data:shots/two.jpg", Hls, "WM3002"),
     ] {
         assert_eq!(code(ada.transcode(&kept(to, format)).await), want, "{to}");

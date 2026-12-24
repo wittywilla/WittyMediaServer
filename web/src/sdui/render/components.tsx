@@ -266,7 +266,7 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
     ? gameArt.art({ itemId: p.itemId, console: p.console || '', image: coverOf(p), title: p.title || '' })
     : null
   return (
-    <Pressable view={view} className={'card' + (SHAPE_CLASS[shape] ?? '') + (channel ? ' sdui-channel' : '') + (style === 'plate' || style === 'block' || style === 'logo' ? ' sdui-' + style : '')} title={(gameName ? gameTitleLabel({ title: text.title, titles: p.titles }, titlePref) : p.title) || undefined}>
+    <Pressable view={view} className={'card' + (SHAPE_CLASS[shape] ?? '') + (channel ? ' sdui-channel' : '') + (style === 'plate' || style === 'block' || style === 'logo' || style === 'book' ? ' sdui-' + style : '')} title={(gameName ? gameTitleLabel({ title: text.title, titles: p.titles }, titlePref) : p.title) || undefined}>
       {text.rank && <span className="sdui-rank" aria-hidden="true" data-part="rank">{text.rank}</span>}
       <div className="poster">
         {art ?? <Picture image={p.image} kind={p.kind} icon={p.icon} contain={p.image?.kind === 'logo'} title={channel ? undefined : gameName?.main || p.title} />}

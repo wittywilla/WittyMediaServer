@@ -595,7 +595,13 @@ impl Catalogue for Shelves {
             if set.is_err() {
                 self.forget(location.into_iter().collect()).await;
             }
-            let before = set.map_err(of("item", &item))?;
+            let before = set.map_err(|e| match e {
+                wms_library::Error::Fixed(why) => {
+                    ModuleProblem::new(409, "WM4065", "An administrator chose the picture", why)
+                        .fix("Leave it as it is.")
+                }
+                other => of("item", &item)(other),
+            })?;
             let had = before.is_some();
             self.forget(before.into_iter().collect()).await;
             Ok(had)

@@ -3,6 +3,7 @@
 
 //! What one conversion is: [`Spec`] and the small types it holds.
 
+use super::mix::Second;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -263,6 +264,8 @@ pub struct Spec {
     pub stretch: Option<f64>,
     /// Every keyframe carries the picture's headers, so its size may change part way through.
     pub inline_headers: bool,
+    /// A second sound and picture over the first, each from an input of its own.
+    pub second: Second,
 }
 
 impl Spec {
@@ -302,6 +305,7 @@ impl Spec {
             rate: 0.0,
             stretch: None,
             inline_headers: false,
+            second: Second::default(),
         }
     }
 

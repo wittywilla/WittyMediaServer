@@ -53,6 +53,7 @@
 .sdui .card.sdui-round .poster { border-radius: 50%; }
 .sdui .card.sdui-round .title, .sdui .card.sdui-round .sub { text-align: center; }
 .sdui .card.sdui-round .title.sdui-clamp { white-space: normal; }
+.sdui .card.sdui-book .poster img { object-fit: contain; background: var(--bg-3); } /* a cover is shown whole, whatever its shape */
 .sdui .card .poster img.sdui-contain { object-fit: contain; padding: var(--sp-3); background: var(--bg-3); }
 .sdui .card .title.sdui-clamp { white-space: normal; }
 /* Missing artwork, by kind (the icon says film, show, episode, album, person, book or library): never a plain grey block.

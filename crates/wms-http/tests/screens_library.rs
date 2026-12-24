@@ -588,6 +588,51 @@ async fn a_childs_limits_hide_what_they_may_not_see() {
     let _ = &w.library;
 }
 
+/// A list's page offers Play only when the list holds something this person may play.
+#[tokio::test]
+async fn a_list_plays_only_for_who_may_play_something_in_it() {
+    let w = world().await;
+    let owner = w.server.sign_in("owner").await;
+    let made = owner
+        .create_account(&NewAccount {
+            name: "Little".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Kids,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let limits = Limits { ages: Some(AgeLimit { age: 7, unrated: false }), ..Limits::default() };
+    owner.set_limits(&made.id, &limits).await.unwrap();
+    let kid = viewer_of(&w.server, "Little").await;
+    let grown = w.ask.viewer.clone();
+    let late = w
+        .library
+        .create_collection(
+            &grown,
+            NewCollection {
+                name: "Late nights".into(),
+                description: String::new(),
+                kind: CollectionKind::Manual,
+                shared: true,
+                rule: None,
+            },
+        )
+        .await
+        .unwrap();
+    let plays = async |viewer: &wms_core::Viewer, list: i64| {
+        let ask = ask_for(viewer.clone(), &[("collection", &list.to_string())]);
+        w.sources.subject(&ask).await.unwrap().item.can.iter().any(|c| c == "play")
+    };
+    // Nothing in it yet, then only what a child may not see.
+    assert!(!plays(&grown, late.id).await);
+    w.library.add_to_collection(&grown, late.id, &[w.ids.heron]).await.unwrap();
+    assert!(plays(&grown, late.id).await);
+    assert!(!plays(&kid, late.id).await);
+    // One thing of theirs among the others is enough.
+    assert!(plays(&kid, w.ids.list).await);
+}
+
 #[tokio::test]
 async fn lists_are_cut_into_pages_that_follow_on() {
     let w = world().await;

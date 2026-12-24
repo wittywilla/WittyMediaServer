@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::json;
-use wms_db::rusqlite::params;
+use wms_db::rusqlite::{OptionalExtension, params};
 use wms_scan::names::kinds::FileClass;
 use wms_scan::walk::FileStamp;
 
@@ -235,6 +235,18 @@ pub(super) fn draft(ready: &Ready, kind: &str) -> Draft {
     d
 }
 
+/// What an item is, to tell whether a scan changed it: not when it was saved.
+fn as_it_is(tx: &wms_db::rusqlite::Connection, library: i64, key: &str) -> Result<Option<String>, Error> {
+    let sql = "SELECT json_array(i.id, i.title, i.sort_title, i.year, i.kind, i.missing, i.parent_id, i.identified_by,
+                 json(i.extra),
+                 (SELECT json_group_array(json_array(path, size, modified)) FROM
+                   (SELECT path, size, modified FROM media_files WHERE item_id = i.id AND missing = 0 ORDER BY part)),
+                 (SELECT json_group_array(json_array(role, location)) FROM
+                   (SELECT role, location FROM item_pictures WHERE item_id = i.id ORDER BY role)))
+               FROM items i WHERE i.library_id = ?1 AND i.key = ?2";
+    Ok(tx.prepare_cached(sql)?.query_row(params![library, key], |r| r.get(0)).optional()?)
+}
+
 /// Saves a module's items, and which are versions of which.
 pub(super) fn save(
     tx: &wms_db::rusqlite::Transaction<'_>,
@@ -248,13 +260,16 @@ pub(super) fn save(
     let mut versions = Vec::new();
     let mut all = Vec::with_capacity(items.len());
     for (d, it) in items {
-        let saved = store::save(tx, library, d, run, at)?;
+        let before = as_it_is(tx, library, &d.key)?;
+        let mut saved = store::save(tx, library, d, run, at)?;
         // The route another module played it by isn't this one's.
         tx.execute(
             "UPDATE items SET play_route = CASE WHEN identified_by IS ?2 THEN play_route END, identified_by = ?2
              WHERE id = ?1",
             params![saved.id, module],
         )?;
+        // An item that is as it was is saved again all the same, and is no news.
+        saved.changed = before.is_none() || before != as_it_is(tx, library, &d.key)?;
         all.push(saved);
         let Some(first) = it.files.first() else { continue };
         by_path.insert(first, saved.id);
@@ -334,7 +349,6 @@ pub(crate) async fn scan(r: &mut Runner, m: &ModuleInfo) -> R<()> {
     let items = Box::pin(r.raced(modules.identify(&m.id, library, "", Vec::new(), true, &notes))).await?;
     let items = items.map_err(said)?;
     let left = left.into_inner().unwrap_or_else(PoisonError::into_inner);
-    r.found += items.len() as u64;
     let (items, refused) = {
         let roots = r.roots.clone();
         Box::pin(r.blocking(move || ready(super::modules::apply_claims(items, &roots), &roots))).await?
@@ -350,21 +364,24 @@ pub(crate) async fn scan(r: &mut Runner, m: &ModuleInfo) -> R<()> {
         tracing::debug!(module = m.id.as_str(), file = %file.display(), outcome, "a module answered about a file");
     }
     let (run, module) = (r.run, m.id.clone());
-    r.write(move |tx| {
-        let items: Vec<_> = items.into_iter().map(|it| (draft(&it, "video"), it.item)).collect();
-        save(tx, library, &run, &module, &items)?;
-        // A file the module had no answer for is still there, and so is the item it belongs to, as it was.
-        for path in left {
-            tx.execute(
-                "UPDATE media_files SET seen = ?1 WHERE missing = 0 AND item_id IN (
+    let saved = r
+        .write(move |tx| {
+            let items: Vec<_> = items.into_iter().map(|it| (draft(&it, "video"), it.item)).collect();
+            let saved = save(tx, library, &run, &module, &items)?;
+            // A file the module had no answer for is still there, and so is the item it belongs to, as it was.
+            for path in left {
+                tx.execute(
+                    "UPDATE media_files SET seen = ?1 WHERE missing = 0 AND item_id IN (
                    SELECT m.item_id FROM media_files m JOIN items i ON i.id = m.item_id
                    WHERE m.path = ?2 AND i.library_id = ?3)",
-                params![run.token, path.to_string_lossy(), library],
-            )?;
-        }
-        Ok::<_, Error>(())
-    })
-    .await?;
+                    params![run.token, path.to_string_lossy(), library],
+                )?;
+            }
+            Ok::<_, Error>(saved)
+        })
+        .await?;
+    // Counted, and told to those listening (`library.item.added` and `changed`).
+    r.took_in(saved).await;
     say_refused(r, &m.name, refused);
     Ok(())
 }

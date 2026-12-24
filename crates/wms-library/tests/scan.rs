@@ -2954,3 +2954,116 @@ async fn a_film_a_module_takes_only_part_of_stays_what_the_rest_is() {
     scan(&w.scanner(ScanConfig::default()), id, ScanMode::Changes).await;
     assert_eq!(taken(&w).await, whole);
 }
+
+/// A games module that gives each file the kind `game` and its own word `rom`.
+struct Roms(Mutex<Vec<ModuleFile>>);
+
+impl ScanModules for Roms {
+    fn scan_module<'a>(&'a self, kind: &'a str) -> Boxed<'a, Result<Option<ModuleInfo>, String>> {
+        let module = (kind == "games").then(|| ModuleInfo {
+            id: "play".into(),
+            name: "The play module".into(),
+            on: true,
+            ..ModuleInfo::default()
+        });
+        Box::pin(async move { Ok(module) })
+    }
+    fn identify<'a>(
+        &'a self,
+        _module: &'a str,
+        _library: i64,
+        _folder: &'a str,
+        files: Vec<ModuleFile>,
+        done: bool,
+        _heard: &'a dyn ScanNotes,
+    ) -> Boxed<'a, Result<Vec<ModuleItem>, String>> {
+        let seen = {
+            let mut held = self.0.lock().unwrap();
+            held.extend(files);
+            if done { std::mem::take(&mut *held) } else { Vec::new() }
+        };
+        let items = seen
+            .into_iter()
+            .map(|f| ModuleItem {
+                kind: "game".into(),
+                word: Some("rom".into()),
+                title: f.path.file_stem().unwrap().to_string_lossy().into_owned(),
+                files: vec![f.path],
+                size: f.size,
+                mtime: f.mtime,
+                ..ModuleItem::default()
+            })
+            .collect();
+        Box::pin(async move { Ok(items) })
+    }
+}
+
+#[tokio::test]
+async fn a_scanned_game_is_told_with_its_module_and_word_and_announced() {
+    let w = world().await;
+    let games = w.folder("games");
+    big(&games.join("Harbour Run.rom"), 100);
+    let id = w.add(LibraryKind::Games, &[&games]).await;
+    let module = Arc::new(Roms(Mutex::default()));
+    let s = w.scanner(ScanConfig { modules: Some(module), ..ScanConfig::default() });
+    let mut events = w.library.events();
+    scan(&s, id, ScanMode::Changes).await;
+    let mut added = vec![];
+    while let Ok(e) = events.try_recv() {
+        if let wms_library::LibraryEvent::Items { library, change: wms_library::ItemChange::Added, items } = &*e {
+            added.extend(items.iter().map(|i| (*library, i.kind.clone())));
+        }
+    }
+    assert_eq!(added, [(id, "game".to_owned())]);
+    let asked = wms_library::Asked {
+        kind: Some("game".into()),
+        module: Some(("play".into(), vec![])),
+        module_kind: Some("rom".into()),
+        limit: 10,
+        ..wms_library::Asked::default()
+    };
+    let game = w.library.told(asked).await.unwrap().remove(0);
+    assert_eq!(
+        (game.kind.as_str(), game.identified_by.as_deref(), game.module_kind.as_deref()),
+        ("game", Some("play"), Some("rom"))
+    );
+    // The same files again are no news.
+    let mut events = w.library.events();
+    scan(&s, id, ScanMode::Changes).await;
+    while let Ok(e) = events.try_recv() {
+        assert!(!matches!(&*e, wms_library::LibraryEvent::Items { .. }), "{e:?}");
+    }
+}
+
+/// The rating a module gave a file it wrote is its item's from the first scan on, and no scan takes it away. The item
+/// made again of the same file has it again.
+#[tokio::test]
+async fn a_files_rating_is_its_items_from_the_first_scan_on() {
+    let w = world().await;
+    let root = w.folder("films");
+    let path = root.join("The Paper Lantern (2011)/The Paper Lantern (2011).mkv");
+    let name = path.to_string_lossy().into_owned();
+    w.library.rate_file(name.clone(), Some(("us-tv".into(), "TV-MA".into()))).await.unwrap();
+    let odd = root.join("Quiet Pier (1987)/Quiet Pier (1987).mkv");
+    w.library.rate_file(odd.to_string_lossy().into_owned(), Some(("moon".into(), "7".into()))).await.unwrap();
+    // One that was written without a rating after all has none.
+    let plain = root.join("Kite Club (1990)/Kite Club (1990).mkv");
+    let plain_name = plain.to_string_lossy().into_owned();
+    w.library.rate_file(plain_name.clone(), Some(("us-tv".into(), "TV-MA".into()))).await.unwrap();
+    w.library.rate_file(plain_name, None).await.unwrap();
+    for file in [&path, &odd, &plain] {
+        big(file, MB6);
+    }
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    let rated = "SELECT title, content_rating, min_age FROM items ORDER BY title";
+    let expected =
+        vec![vec!["Kite Club", "-", "-"], vec!["Quiet Pier", "7", "1000"], vec!["The Paper Lantern", "TV-MA", "17"]];
+    for mode in [ScanMode::Changes, ScanMode::Full] {
+        scan(&s, id, mode).await;
+        assert_eq!(w.rows(rated).await, expected);
+    }
+    w.exec("DELETE FROM items".into()).await;
+    scan(&s, id, ScanMode::Full).await;
+    assert_eq!(w.rows(rated).await, expected);
+}

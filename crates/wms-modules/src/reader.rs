@@ -61,6 +61,7 @@ impl Modules {
             let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
             running
                 .iter()
+                .filter(|(_, m)| !crate::guard::kept_out(&m.manifest, person))
                 .filter(|(_, m)| reads(&m.guards.manifest_for(&m.manifest, &crate::guard::parts_off(person)), format))
                 .map(|(id, m)| BookReader {
                     module: id.clone(),

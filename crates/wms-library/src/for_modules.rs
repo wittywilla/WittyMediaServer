@@ -11,7 +11,10 @@ use serde_json::Value;
 use wms_core::Limits;
 
 use crate::{
-    ChangedItem, CollectionRule, Error, ItemChange, Library, collections as lists, items, items::TOLD_KIND, search,
+    ChangedItem, CollectionRule, Error, ItemChange, Library, collections as lists, items,
+    items::TOLD_KIND,
+    module_rating::{self, ModuleRating},
+    search,
 };
 
 /// The most smart playlists worked out for one question of which lists titles are in.
@@ -29,6 +32,8 @@ pub struct Told {
     pub library: i64,
     /// What it is. A module's own library may hold kinds the server doesn't know.
     pub kind: String,
+    /// What the server itself calls it, whatever a module made it: a kind it doesn't know is a `video`.
+    pub own_kind: String,
     /// Its name.
     pub title: String,
     /// The name it sorts by.
@@ -47,7 +52,7 @@ pub struct Told {
     pub fields: BTreeMap<String, Value>,
     /// The route it plays with, when a module set one.
     pub play_route: Option<String>,
-    /// The module whose scan hook identified it.
+    /// The module whose scan hook identified it, or that put it in a library it holds.
     pub identified_by: Option<String>,
     /// The module's own word for what it is, when it gave one.
     pub module_kind: Option<String>,
@@ -96,10 +101,6 @@ pub struct Asked {
     pub kind: Option<String>,
     /// Only what is in libraries of this kind.
     pub library_kind: Option<String>,
-    /// Only this module's: what its scan hook identified, and what is in these libraries, which it holds.
-    pub module: Option<(String, Vec<i64>)>,
-    /// Only what a module calls by this word of its own.
-    pub module_kind: Option<String>,
     /// Only what has at least this score, out of 10.
     pub min_score: Option<f64>,
     /// What to put them in order by, instead of their numbers.
@@ -120,6 +121,38 @@ pub struct Asked {
     pub reaction: Option<(i64, i64)>,
     /// Only what has, for each of these, one of its values.
     pub wanted: Vec<(ToldFacet, Vec<String>)>,
+    /// Only the items of this module: those it claimed, and the unclaimed ones of these libraries, which it holds.
+    pub module: Option<(String, Vec<i64>)>,
+    /// Only what has this word of its module.
+    pub module_kind: Option<String>,
+    /// The modules whoever is asked for may be told of: nothing is found or counted by another one. None: every module.
+    pub told_of: Option<Vec<String>>,
+}
+
+impl Asked {
+    /// Whether nothing may be said of this module.
+    fn untold(&self, module: &str) -> bool {
+        self.told_of.as_ref().is_some_and(|told| !told.iter().any(|m| m == module))
+    }
+
+    /// [`ToldFacet::sql`], with the server's own kind for the titles of a module nothing may be said of.
+    fn sql(&self, facet: &ToldFacet) -> (Option<&'static str>, String, Option<String>) {
+        match (facet, &self.told_of) {
+            (ToldFacet::Kind, Some(told)) => {
+                let theirs = "i.identified_by IN (SELECT value FROM json_each(?))";
+                let own = items::ItemKind::ALL.map(|k| format!("'{}'", k.word())).join(", ");
+                let own = format!("WHEN i.kind IN ({own}) THEN i.kind ELSE 'video'");
+                let value = format!("CASE WHEN {theirs} THEN {TOLD_KIND} {own} END");
+                (None, value, Some(serde_json::json!(told).to_string()))
+            }
+            _ => facet.sql(),
+        }
+    }
+
+    /// Whether this is a field of a module nothing may be said of.
+    fn untold_field(&self, facet: &ToldFacet) -> bool {
+        matches!(facet, ToldFacet::Field(name) if self.untold(name.split_once('.').map_or(name.as_str(), |(m, _)| m)))
+    }
 }
 
 /// The most values one facet is counted for.
@@ -172,7 +205,7 @@ impl ToldFacet {
     }
 
     /// The table of its values joined beside a title, when it has several, the value of one as text, and the argument
-    /// the table takes.
+    /// the table takes. See [`Asked::sql`].
     fn sql(&self) -> (Option<&'static str>, String, Option<String>) {
         let one = |value: &str| (None, format!("CAST({value} AS TEXT)"), None);
         match self {
@@ -268,6 +301,8 @@ pub struct Edit {
     pub fields: BTreeMap<String, Value>,
     /// What it is, `movie` or `show`: it's looked up again as that. A kind fixed by hand stays.
     pub kind: Option<String>,
+    /// Its rating: the system and the value in it. One an administrator chose stays, and none is taken away.
+    pub rating: Option<(String, String)>,
 }
 
 /// What someone watched of a title.
@@ -294,7 +329,7 @@ const COLUMNS: &str = "i.id, i.library_id, {TOLD_KIND}, i.title, i.sort_title, i
     i.content_rating, i.min_age, i.rating, i.runtime_ms, i.ids, i.number, i.number_end, \
     CASE WHEN p.kind = 'season' THEN p.number END, \
     CASE WHEN p.kind = 'show' THEN p.id WHEN g.kind = 'show' THEN g.id END, \
-    (SELECT group_concat(role) FROM item_pictures x WHERE x.item_id = i.id)";
+    (SELECT group_concat(role) FROM item_pictures x WHERE x.item_id = i.id), i.kind";
 
 fn told(r: &Row<'_>) -> rusqlite::Result<Told> {
     let text = |n| r.get::<_, String>(n);
@@ -303,10 +338,14 @@ fn told(r: &Row<'_>) -> rusqlite::Result<Told> {
     let module_kind = extra.get(MODULE_WORD).and_then(Value::as_str).map(str::to_owned);
     let fields = extra.remove(FIELDS).and_then(|f| serde_json::from_value(f).ok()).unwrap_or_default();
     let pictures: Option<String> = r.get(26)?;
+    let identified_by: Option<String> = r.get(12)?;
+    // A word means something only beside the module whose it is.
+    let module_kind = module_kind.filter(|_| identified_by.is_some());
     Ok(Told {
         id: r.get(0)?,
         library: r.get(1)?,
         kind: r.get(2)?,
+        own_kind: items::ItemKind::from_word(&text(27)?).unwrap_or(items::ItemKind::Video).word().to_owned(),
         title: r.get(3)?,
         sort_title: r.get(4)?,
         year: r.get(5)?,
@@ -317,7 +356,7 @@ fn told(r: &Row<'_>) -> rusqlite::Result<Told> {
         fields,
         network,
         play_route: r.get(11)?,
-        identified_by: r.get(12)?,
+        identified_by,
         module_kind,
         missing: r.get(13)?,
         genres: json(&text(14)?),
@@ -338,8 +377,13 @@ fn told(r: &Row<'_>) -> rusqlite::Result<Told> {
 }
 
 /// What picks the titles asked for, over [`items::FROM`], with the values. None: nothing can fit (words with nothing
-/// to search for).
+/// to search for, or a module nothing may be said of).
 fn conditions(asked: &Asked) -> Option<(Vec<String>, Vec<Sql>)> {
+    if asked.module.as_ref().is_some_and(|(m, _)| asked.untold(m))
+        || asked.wanted.iter().any(|(f, _)| asked.untold_field(f))
+    {
+        return None;
+    }
     let (mut filters, mut args) = (vec!["1".to_owned()], Vec::new());
     if let Some(limits) = &asked.limits {
         let (sql, values) = items::limits_of(limits);
@@ -355,20 +399,14 @@ fn conditions(asked: &Asked) -> Option<(Vec<String>, Vec<Sql>)> {
         args.push(Sql::Integer(library));
     }
     if let Some(kind) = &asked.kind {
-        filters.push(format!("{TOLD_KIND} = ?"));
+        let (_, value, told) = asked.sql(&ToldFacet::Kind);
+        filters.push(format!("{value} = ?"));
+        args.extend(told.map(Sql::Text));
         args.push(Sql::Text(kind.clone()));
     }
     if let Some(kind) = &asked.library_kind {
         filters.push("i.library_id IN (SELECT id FROM libraries WHERE kind = ?)".into());
         args.push(Sql::Text(kind.clone()));
-    }
-    if let Some((module, held)) = &asked.module {
-        filters.push("(i.identified_by = ? OR i.library_id IN (SELECT value FROM json_each(?)))".into());
-        args.extend([Sql::Text(module.clone()), Sql::Text(serde_json::json!(held).to_string())]);
-    }
-    if let Some(word) = &asked.module_kind {
-        filters.push(format!("json_extract(i.extra, '$.{MODULE_WORD}') = ?"));
-        args.push(Sql::Text(word.clone()));
     }
     if let Some(score) = asked.min_score {
         filters.push("i.rating >= ?".into());
@@ -379,6 +417,22 @@ fn conditions(asked: &Asked) -> Option<(Vec<String>, Vec<Sql>)> {
         filters.push("i.id IN (SELECT rowid FROM items_search WHERE items_search MATCH ?)".into());
         args.push(Sql::Text(words));
     }
+    if let Some((module, held)) = &asked.module {
+        filters.push(
+            "(i.identified_by = ? OR (i.identified_by IS NULL AND i.library_id IN (SELECT value FROM json_each(?))))"
+                .into(),
+        );
+        args.push(Sql::Text(module.clone()));
+        args.push(Sql::Text(serde_json::json!(held).to_string()));
+    }
+    if let Some(word) = &asked.module_kind {
+        filters.push(format!("i.identified_by IS NOT NULL AND json_extract(i.extra, '$.{MODULE_WORD}') = ?"));
+        args.push(Sql::Text(word.clone()));
+        if let Some(told) = &asked.told_of {
+            filters.push("i.identified_by IN (SELECT value FROM json_each(?))".into());
+            args.push(Sql::Text(serde_json::json!(told).to_string()));
+        }
+    }
     if let Some(after) = asked.after {
         filters.push("i.id > ?".into());
         args.push(Sql::Integer(after));
@@ -388,7 +442,7 @@ fn conditions(asked: &Asked) -> Option<(Vec<String>, Vec<Sql>)> {
         args.extend([Sql::Integer(account), Sql::Integer(value)]);
     }
     for (facet, values) in &asked.wanted {
-        let (table, value, argument) = facet.sql();
+        let (table, value, argument) = asked.sql(facet);
         let one_of = format!("{value} IN (SELECT value FROM json_each(?))");
         filters.push(match table {
             Some(table) => format!("EXISTS (SELECT 1 FROM {table} AS v WHERE {one_of})"),
@@ -424,6 +478,10 @@ fn list(c: &Connection, asked: &Asked) -> Result<Vec<Told>, Error> {
     let mut files =
         c.prepare_cached("SELECT path, size FROM media_files WHERE item_id = ?1 AND missing = 0 ORDER BY part")?;
     for t in &mut all {
+        // A module's kind is told with the module, or not at all.
+        if !t.identified_by.as_ref().is_some_and(|m| !asked.untold(m)) && asked.told_of.is_some() {
+            t.kind.clone_from(&t.own_kind);
+        }
         t.files = files.query_map([t.id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
     }
     Ok(all)
@@ -439,7 +497,11 @@ fn count(c: &Connection, asked: &Asked, by: &[ToldFacet]) -> Result<Counted, Err
     let all = c.query_row(&sql, params_from_iter(&args), |r| r.get(0))?;
     let mut facets = Vec::with_capacity(by.len());
     for facet in by {
-        let (table, value, argument) = facet.sql();
+        if asked.untold_field(facet) {
+            facets.push(Vec::new());
+            continue;
+        }
+        let (table, value, argument) = asked.sql(facet);
         let beside = table.map(|t| format!(", {t} AS v")).unwrap_or_default();
         // A title with a value twice counts once.
         let sql = format!(
@@ -448,7 +510,7 @@ fn count(c: &Connection, asked: &Asked, by: &[ToldFacet]) -> Result<Counted, Err
              WHERE word IS NOT NULL AND word <> '' GROUP BY word ORDER BY n DESC, word LIMIT {MOST_VALUES}",
             items::FROM
         );
-        // The table's argument comes before the conditions'.
+        // The argument of the value or its table comes before the conditions'.
         let values: Vec<Sql> = argument.map(Sql::Text).into_iter().chain(args.iter().cloned()).collect();
         let one = |r: &Row<'_>| -> wms_db::rusqlite::Result<(String, i64)> { Ok((r.get(0)?, r.get(1)?)) };
         facets.push(c.prepare(&sql)?.query_map(params_from_iter(&values), one)?.collect::<Result<_, _>>()?);
@@ -469,13 +531,40 @@ fn take_out(tx: &Connection, ids: &[i64]) -> Result<(), Error> {
     Ok(())
 }
 
-/// What a rating is kept as: its words, the youngest age, and the kind of title whose limit it is held to when it says
-/// one. One we don't know is kept as [`wms_core::UNKNOWN_AGE`], never as no rating.
-fn held_to(rating: Option<&(String, String)>) -> (Option<&str>, Option<i64>, Option<&'static str>) {
-    let Some((system, value)) = rating else { return (None, None, None) };
-    let (kind, age) = wms_core::rated(system, value);
-    let kind = (kind != wms_core::MediaKind::Other).then(|| kind.as_str());
-    (Some(value.as_str()), Some(age.map_or(wms_core::UNKNOWN_AGE, i64::from)), kind)
+/// The rating an item is left with when a module puts it: its certificate, the youngest age, the kind of title whose
+/// limit it is held to, and the rating as the module gave it.
+type Rated = (Option<String>, Option<i64>, Option<String>, Option<String>);
+
+/// What a module's own rating of an entry is kept as.
+fn rated(rating: Option<&(String, String)>) -> Rated {
+    let Some((system, value)) = rating else { return (None, None, None, None) };
+    let r = ModuleRating { system: system.clone(), value: value.clone(), own: false };
+    let kind = r.kind().map(str::to_owned);
+    (Some(value.clone()), Some(r.age()), kind, Some(serde_json::json!(r).to_string()))
+}
+
+/// An item that is in the library already, and the rating it keeps whatever is put: one an administrator chose
+/// (`true`), or one the module gave the item itself, which stays while the entry has none.
+struct Old {
+    id: i64,
+    kind: String,
+    keeps: Option<(bool, Rated)>,
+}
+
+fn old_items(tx: &Connection, library: i64) -> Result<HashMap<String, Old>, Error> {
+    let sql = format!(
+        "SELECT i.key, i.id, {TOLD_KIND}, i.sources, i.locks, i.content_rating, i.min_age, i.extra ->> '$.ratedAs',
+           i.extra -> '$.moduleRating', i.extra ->> '$.moduleRating.own'
+         FROM items i WHERE i.library_id = ?1"
+    );
+    let row = |r: &Row<'_>| {
+        let chosen = module_rating::chosen(&r.get::<_, String>(3)?, &r.get::<_, String>(4)?);
+        let own = r.get::<_, Option<bool>>(9)? == Some(true);
+        let rated = (r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?);
+        let keeps = (chosen || own).then_some((chosen, rated));
+        Ok((r.get(0)?, Old { id: r.get(1)?, kind: r.get(2)?, keeps }))
+    };
+    Ok(tx.prepare_cached(&sql)?.query_map([library], row)?.collect::<Result<_, _>>()?)
 }
 
 /// What putting a module's entries did: their numbers, in the same order, and what happened to the titles.
@@ -488,44 +577,49 @@ struct Put {
 }
 
 /// Puts these entries in a library as all it holds.
-fn put(tx: &Connection, library: i64, entries: &[Entry], now: i64) -> Result<Put, Error> {
+fn put(tx: &Connection, library: i64, module: &str, entries: &[Entry], now: i64) -> Result<Put, Error> {
     let there = tx.prepare_cached("SELECT 1 FROM libraries WHERE id = ?1")?.exists([library])?;
     if !there {
         return Err(Error::NotFound);
     }
-    let mut old: HashMap<String, (i64, String)> = tx
-        .prepare_cached(&format!("SELECT i.key, i.id, {TOLD_KIND} FROM items i WHERE i.library_id = ?1"))?
-        .query_map([library], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?
-        .collect::<Result<_, _>>()?;
+    let mut old = old_items(tx, library)?;
     let mut add = tx.prepare_cached(
         "INSERT INTO items (library_id, kind, key, title, sort_title, tags, extra, match_state, added_at, updated_at,
-           content_rating, min_age)
+           content_rating, min_age, identified_by)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-           json_patch(json_object('fields', json(?7)), json_object('ratedAs', ?11, 'moduleWord', ?12)), 'manual', ?8, ?8, ?9, ?10)",
+           json_patch(json_object('fields', json(?7)), json_object('ratedAs', ?11, 'moduleWord', ?12, 'moduleRating', json(?14))),
+           'manual', ?8, ?8, ?9, ?10, ?13)",
     )?;
     // Only what changed is written: a module may put the same thousands of items every hour.
     let mut change = tx.prepare_cached(
         "UPDATE items SET kind = ?2, title = ?3, sort_title = ?4, tags = ?5,
-           extra = json_patch(json_set(extra, '$.fields', json(?6)), json_object('ratedAs', ?10, 'moduleWord', ?11)), updated_at = ?7,
-           content_rating = ?8, min_age = ?9
+           extra = json_patch(json_set(extra, '$.fields', json(?6)),
+             json_object('ratedAs', ?10, 'moduleWord', ?11, 'moduleRating', json(?13))), updated_at = ?7,
+           content_rating = ?8, min_age = ?9, identified_by = ?12
          WHERE id = ?1 AND (kind, title, tags, coalesce(extra ->> '$.fields', '{}'), content_rating, min_age,
-           extra ->> '$.ratedAs', extra ->> '$.moduleWord') IS NOT (?2, ?3, ?5, json(?6), ?8, ?9, ?10, ?11)",
+           extra ->> '$.ratedAs', extra ->> '$.moduleWord', identified_by, extra ->> '$.moduleRating')
+           IS NOT (?2, ?3, ?5, json(?6), ?8, ?9, ?10, ?11, ?12, json(?13))",
     )?;
     let mut done = Put { ids: Vec::with_capacity(entries.len()), ..Put::default() };
     for e in entries {
         let sort = wms_scan::names::sort_title(&e.title).to_lowercase();
         let (tags, fields) = (serde_json::json!(e.tags).to_string(), serde_json::json!(e.fields).to_string());
-        let (rating, age, rated_as) = held_to(e.rating.as_ref());
+        let before = old.remove(&e.path);
+        let keeps = before.as_ref().and_then(|o| o.keeps.as_ref());
+        let kept = keeps.filter(|(chosen, _)| *chosen || e.rating.is_none()).map(|(_, kept)| kept.clone());
+        let (rating, age, rated_as, given) = kept.unwrap_or_else(|| rated(e.rating.as_ref()));
         let word = &e.module_kind;
-        let (id, told) = match old.remove(&e.path) {
-            Some((id, _)) => {
-                let new = params![id, e.kind, e.title, sort, tags, fields, now, rating, age, rated_as, word];
+        let (id, told) = match before {
+            Some(Old { id, .. }) => {
+                let new =
+                    params![id, e.kind, e.title, sort, tags, fields, now, rating, age, rated_as, word, module, given];
                 (id, (change.execute(new)? > 0).then_some(&mut done.changed))
             }
             None => {
-                let new =
-                    params![library, e.kind, e.path, e.title, sort, tags, fields, now, rating, age, rated_as, word];
-                add.execute(new)?;
+                add.execute(params![
+                    library, e.kind, e.path, e.title, sort, tags, fields, now, rating, age, rated_as, word, module,
+                    given
+                ])?;
                 (tx.last_insert_rowid(), Some(&mut done.added))
             }
         };
@@ -535,7 +629,7 @@ fn put(tx: &Connection, library: i64, entries: &[Entry], now: i64) -> Result<Put
         }
         done.ids.push(id);
     }
-    let mut gone: Vec<(i64, String)> = old.into_values().collect();
+    let mut gone: Vec<(i64, String)> = old.into_values().map(|o| (o.id, o.kind)).collect();
     gone.sort_unstable();
     take_out(tx, &gone.iter().map(|(id, _)| *id).collect::<Vec<_>>())?;
     done.removed = gone.into_iter().map(|(id, kind)| ChangedItem { id: id.to_string(), kind }).collect();
@@ -631,6 +725,9 @@ fn edit(tx: &Connection, id: i64, e: &Edit, now: i64) -> Result<i64, Error> {
         "UPDATE items SET title = ?2, sort_title = ?3, year = ?4, extra = ?5, locks = ?6, updated_at = ?7 WHERE id = ?1",
         params![id, title, sort, year, Value::Object(extra).to_string(), serde_json::json!(locks).to_string(), now],
     )?;
+    if let Some((system, value)) = &e.rating {
+        module_rating::rate(tx, id, system, value)?;
+    }
     if e.title.is_some() {
         search::index(tx, id)?;
     }
@@ -757,10 +854,11 @@ impl Library {
         self.db.read(read).await
     }
 
-    /// Makes these entries all that a module's library holds. Each stays the item it was, by its path.
-    pub async fn put_entries(&self, library: i64, entries: Vec<Entry>) -> Result<Vec<i64>, Error> {
+    /// Makes these entries all that a library `module` holds has. Each stays the item it was, by its path.
+    pub async fn put_entries(&self, library: i64, module: &str, entries: Vec<Entry>) -> Result<Vec<i64>, Error> {
         let now = crate::now();
-        let done = self.db.write(move |tx| put(tx, library, &entries, now)).await?;
+        let module = module.to_owned();
+        let done = self.db.write(move |tx| put(tx, library, &module, &entries, now)).await?;
         self.core.library_changed(library);
         self.emit_known(library, ItemChange::Removed, done.removed);
         self.emit_known(library, ItemChange::Added, done.added);
@@ -770,7 +868,7 @@ impl Library {
         Ok(done.ids)
     }
 
-    /// Changes an item's name, year, module fields and kind. Scans keep what was set here. Gives the item's library
+    /// Changes an item's name, year, module fields, kind and rating. Scans keep what was set here. Gives the item's library
     /// when its kind changed, so that it is looked up again.
     pub async fn edit_for_module(&self, id: i64, change: Edit) -> Result<Option<i64>, Error> {
         let now = crate::now();

@@ -277,7 +277,7 @@ fn draft(r: &Runner, it: &Ready, pictures: Option<&FolderPictures>) -> Draft {
         d.extra.insert(key.into(), Value::Null);
     }
     // A disc's image is one whoever says so, written as the server's own scan writes it.
-    if let Some(disc) = DiscKind::of_word(&it.item.kind) {
+    if let Some(disc) = DiscKind::of_word(it.item.word.as_deref().unwrap_or(&it.item.kind)) {
         d.extra.insert("disc".into(), json!({"format": disc.word(), "source": "image"}));
     }
     if let (Some(pictures), Some(own)) = (pictures, &mut d.pictures) {

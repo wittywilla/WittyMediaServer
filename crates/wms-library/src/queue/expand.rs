@@ -83,6 +83,16 @@ pub(super) fn fill(c: &Connection, viewer: &Viewer, wanted: &[i64]) -> Result<Ve
     Ok(out)
 }
 
+/// Whether [`fill`] would find anything to play among these.
+fn any_plays(c: &Connection, viewer: &Viewer, wanted: &[i64]) -> Result<bool, Error> {
+    for some in wanted.chunks(10) {
+        if !held_by(c, viewer, some, true)?.0.is_empty() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// See [`expand`]; `any` takes however many there are.
 fn held_by(c: &Connection, viewer: &Viewer, wanted: &[i64], any: bool) -> Result<(Vec<i64>, Vec<usize>), Error> {
     let (limits_sql, limit_args) = items::limits(viewer);
@@ -193,6 +203,12 @@ fn any_of(state: &State) -> usize {
 }
 
 impl Library {
+    /// Whether a list the viewer may see holds anything they may open and play: what `queue.play` would start.
+    pub async fn collection_plays(&self, viewer: &Viewer, id: i64) -> Result<bool, Error> {
+        let viewer = viewer.clone();
+        self.db.read(move |c| any_plays(c, &viewer, &collections::all_titles(c, &viewer, id)?)).await
+    }
+
     /// Puts a collection (a playlist) the viewer may see in their queue: the titles in it that they may see, in its order.
     pub async fn queue_collection(
         &self,

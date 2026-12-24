@@ -306,10 +306,8 @@ async fn wrong_sign_ins_and_wrong_confirmations_are_counted_apart() {
     // Whoever is signed in already still confirms, and changes their password.
     let confirm = |password: &str| Confirmation { password: password.to_owned().into_secret(), code: None };
     owner.confirm_me(&confirm(PASSWORD)).await.unwrap();
-    let change = |current: &str| PasswordChange {
-        current: current.to_owned().into_secret(),
-        new: PASSWORD.into_secret(),
-    };
+    let change =
+        |current: &str| PasswordChange { current: current.to_owned().into_secret(), new: PASSWORD.into_secret() };
     owner.change_my_password(&change(PASSWORD)).await.unwrap();
 
     // Their own wrong tries make them wait, whichever way they are made.

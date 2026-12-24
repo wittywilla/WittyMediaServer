@@ -10,7 +10,7 @@ use std::{
 
 use serde_json::json;
 use witty_screens as ws;
-use wms_core::{Feature, Viewer};
+use wms_core::{Channels, Feature, Limits, Viewer};
 
 use crate::{Ask, BoxFuture, Screens, SourceError, SourceRequest, SourceResult, Subject, looks};
 
@@ -108,7 +108,7 @@ pub struct Brought {
     pub views: Vec<(String, String)>,
     /// The kinds of library it looks after, the server's own among them.
     pub library_kinds: Vec<String>,
-    /// Its categories.
+    /// What it is about: its categories, and `games` when it scans games.
     pub categories: Vec<String>,
     /// What it adds to titles' pages.
     pub actions: Vec<ItemOffer>,
@@ -116,25 +116,10 @@ pub struct Brought {
     pub library_actions: Vec<ItemOffer>,
 }
 
-/// The words of the features a profile is kept from.
-fn kept_from(viewer: &Viewer) -> Vec<&'static str> {
-    Feature::ALL.into_iter().filter(|f| !viewer.limits.can(*f)).map(Feature::word).collect()
+/// Whether a profile is kept from a module that is about `about` ([`wms_core::Limits::keeps_from`]).
+pub fn kept_from_module(viewer: &Viewer, module: &str, about: &[String]) -> bool {
+    viewer.limits.keeps_from(module, about)
 }
-
-/// Whether a profile is kept from a module: one of the module's categories is a feature that is off for it, as a module
-/// for `games` is where games are.
-pub fn kept_from_module(viewer: &Viewer, categories: &[String]) -> bool {
-    kept_from(viewer).iter().any(|f| categories.iter().any(|c| c == f))
-}
-
-/// Whether a module lists or plays channels this person's limits turn off. The module is asked to hold to that too;
-/// this holds for one that doesn't. WittyTuner's channels come from tuners, WittyTV's are made from the libraries.
-pub fn kept_from_channels(viewer: &Viewer, module: &str) -> bool {
-    CHANNELS.iter().any(|(m, tuner)| *m == module && !viewer.limits.allows_channels(*tuner))
-}
-
-/// The modules that are about channels, and whether those come from tuners.
-const CHANNELS: [(&str, bool); 2] = [("wittytuner", true), ("wittytv", false)];
 
 /// Takes off a page what shows a source of a module's that whoever `ui` was made for is kept from: `all` has it, and
 /// `ui` doesn't. An empty row would still say that there is something.
@@ -171,8 +156,8 @@ pub(crate) fn is_child(viewer: &Viewer) -> bool {
 
 /// Whether a profile is kept from a module's views: it is kept from the module, or the views are for grown-ups and it
 /// is a child's. The module's other routes, which play a disc, are not views.
-pub fn kept_from_views(viewer: &Viewer, categories: &[String]) -> bool {
-    kept_from_module(viewer, categories) || is_child(viewer) && views_for_grown_ups(categories)
+pub fn kept_from_views(viewer: &Viewer, module: &str, about: &[String]) -> bool {
+    kept_from_module(viewer, module, about) || is_child(viewer) && views_for_grown_ups(about)
 }
 
 /// A module's step in setting the server up that is still to do.
@@ -245,11 +230,19 @@ const MOST_SETS: usize = 32;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 struct Off {
     /// The features that are off.
-    features: Vec<&'static str>,
-    /// The modules whose channels are off.
-    channels: Vec<&'static str>,
+    features: BTreeSet<Feature>,
+    /// Whether channels made from the libraries are off, and those from tuners.
+    channels: (bool, bool),
     /// The modules' own parental switches that are off.
     switches: Vec<String>,
+}
+
+impl Off {
+    /// The same as limits, for the one rule that keeps someone from a module.
+    fn limits(&self) -> Limits {
+        let channels = Channels { library: !self.channels.0, tuner: !self.channels.1 };
+        Limits { off: self.features.clone(), channels: Some(channels), ..Limits::default() }
+    }
 }
 
 impl InUse {
@@ -300,9 +293,10 @@ impl Screens {
 
     /// The same, without the modules this person is kept from, and without the parts that are off for them.
     pub(crate) async fn ui_for(&self, viewer: &Viewer) -> Result<Arc<InUse>, crate::Error> {
-        let switches = viewer.limits.modules_off.iter().cloned().collect();
-        let channels = CHANNELS.iter().map(|(m, _)| *m).filter(|m| kept_from_channels(viewer, m)).collect();
-        self.ui_without(Off { features: kept_from(viewer), channels, switches }).await
+        let limits = &viewer.limits;
+        let switches = limits.modules_off.iter().cloned().collect();
+        let channels = (!limits.allows_channels(false), !limits.allows_channels(true));
+        self.ui_without(Off { features: limits.off.clone(), channels, switches }).await
     }
 
     /// It is made when a page first needs it, and again once a module was turned on or off.
@@ -316,11 +310,10 @@ impl Screens {
         }
         let inner = self.0.clone();
         let make = move || {
-            let mut brought = inner.modules.get().map(|m| m.brought(&off.switches, &off.features)).unwrap_or_default();
-            brought.retain(|b| {
-                !off.channels.contains(&b.module.as_str())
-                    && !b.categories.iter().any(|c| off.features.contains(&c.as_str()))
-            });
+            let features: Vec<&str> = off.features.iter().map(|f| f.word()).collect();
+            let mut brought = inner.modules.get().map(|m| m.brought(&off.switches, &features)).unwrap_or_default();
+            let limits = off.limits();
+            brought.retain(|b| !limits.keeps_from(&b.module, &b.categories));
             brought.sort_by(|a, b| a.module.cmp(&b.module));
             let mut uis = inner.declared.clone();
             for b in &brought {

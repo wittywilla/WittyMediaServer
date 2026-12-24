@@ -34,6 +34,7 @@ impl App {
         if item.kind != lib::ItemKind::Track {
             return Err(Problem::not_found());
         }
+        self.check_player(viewer, item.id).await?;
         let files = self.library.media_files(viewer, item.id).await.map_err(library_problem)?;
         let file = files.first().ok_or_else(Problem::not_found)?;
         // Counted, and refused when the account's time is up.
@@ -81,6 +82,7 @@ impl App {
         let viewer = caller.viewer()?;
         let id = number(&item_id)?;
         let file = self.library.item_file(viewer, id).await.map_err(library_problem)?.ok_or_else(Problem::not_found)?;
+        self.check_player(viewer, id).await?;
         let path = std::path::PathBuf::from(&file.path);
         let video = matches!(file.kind, K::Movie | K::Video | K::Episode);
         // Only a file: a disc that is a folder has none of its own to send.

@@ -6,7 +6,7 @@
 use wms_api::{Outcome, Problem, server::PlayingExtraApi};
 use wms_library as lib;
 
-use super::queue::{queue, version};
+use super::queue::version;
 use super::screens::screen_problem;
 use super::*;
 use crate::{App, Caller};
@@ -54,7 +54,7 @@ impl PlayingExtraApi for App {
         };
         let collection = number(&body.collection_id)?;
         let found = self.library.queue_collection(viewer, wanted, collection, how).await;
-        Ok(queue(found.map_err(library_problem)?).into())
+        self.queue_answer(viewer, found)
     }
 
     async fn get_photo_details(&self, caller: Caller, item_id: String) -> Outcome<PhotoDetails> {

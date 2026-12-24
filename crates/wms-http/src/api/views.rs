@@ -107,10 +107,12 @@ fn whose(v: &Viewer, scope: ModuleSettingsScope) -> Result<Option<i64>, Problem>
 impl App {
     pub(super) async fn views(&self, caller: &Caller) -> Outcome<ViewList> {
         let viewer = caller.viewer()?;
-        let mut all = self.running_modules()?.views(&acting(viewer)).await.map_err(trouble)?;
+        let modules = self.running_modules()?;
+        let mut all = modules.views(&acting(viewer)).await.map_err(trouble)?;
+        // One that is no longer on by now isn't listed: nobody can tell what it is about.
         all.retain(|m| {
-            !wms_screens::kept_from_channels(viewer, &m.manifest.id)
-                && !wms_screens::kept_from_views(viewer, &m.manifest.categories)
+            let about = modules.categories(&m.manifest.id);
+            about.is_some_and(|about| !wms_screens::kept_from_views(viewer, &m.manifest.id, &about))
         });
         let can = self.running_modules()?.can().await;
         Ok(ViewList { modules: all.into_iter().map(|v| module_views(v, &can)).collect(), mark: mark(viewer)? }.into())

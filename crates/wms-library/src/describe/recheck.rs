@@ -8,11 +8,14 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use wms_db::rusqlite::params;
+use wms_db::rusqlite::{OptionalExtension, params};
 use wms_scan::names::disc_folder_name;
 use wms_scan::sidecars::pictures::{FolderPictures, Role, names_for};
 
 use crate::{Error, Library};
+
+/// The scan's rules for local pictures. Raised when they change: every library's next scan then looks again.
+const ARTWORK_RULES: i64 = 1;
 
 /// A stored picture: the title, its role, where the picture is, the title's kind and its first file.
 type Row = (i64, String, String, String, String);
@@ -53,6 +56,49 @@ impl Library {
         library: i64,
         told: impl Fn(usize, usize) -> bool + Send + 'static,
     ) -> Result<usize, Error> {
+        Ok(self.recheck_art(library, told).await?.0)
+    }
+
+    /// The same once for each version of the rules, for a scan to run: nothing when this library has had it. It is
+    /// noted as done only when every picture could be looked at, so one stopped part way, or with a drive away, is
+    /// done again by the next scan.
+    pub(crate) async fn recheck_art_for_new_rules(
+        &self,
+        library: i64,
+        go_on: impl Fn() -> bool + Send + 'static,
+    ) -> Result<usize, Error> {
+        let done: Option<i64> = self
+            .db
+            .read(move |c| {
+                let sql = "SELECT rules FROM library_artwork_rules WHERE library_id = ?1";
+                Ok::<_, Error>(c.query_row(sql, [library], |r| r.get(0)).optional()?)
+            })
+            .await?;
+        if done.is_some_and(|rules| rules >= ARTWORK_RULES) {
+            return Ok(0);
+        }
+        let (changed, all) = self.recheck_art(library, move |_, _| go_on()).await?;
+        if all {
+            self.db
+                .write(move |tx| {
+                    tx.execute(
+                        "INSERT INTO library_artwork_rules (library_id, rules) VALUES (?1, ?2)
+                         ON CONFLICT (library_id) DO UPDATE SET rules = excluded.rules",
+                        params![library, ARTWORK_RULES],
+                    )?;
+                    Ok::<_, Error>(())
+                })
+                .await?;
+        }
+        Ok(changed)
+    }
+
+    /// How many pictures changed, and whether every one was looked at.
+    async fn recheck_art(
+        &self,
+        library: i64,
+        told: impl Fn(usize, usize) -> bool + Send + 'static,
+    ) -> Result<(usize, bool), Error> {
         let rows: Vec<Row> = self
             .db
             .read(move |c| {
@@ -62,7 +108,8 @@ impl Library {
                                   ORDER BY part LIMIT 1), '')
                      FROM item_pictures p JOIN items i ON i.id = p.item_id
                      WHERE i.library_id = ?1 AND i.missing = 0 AND p.source = 'beside'
-                        AND p.role IN ('poster', 'backdrop') AND i.kind IN ('movie', 'video', 'show', 'extra')",
+                        AND p.role IN ('poster', 'backdrop') AND i.kind IN ('movie', 'video', 'show', 'extra')
+                        AND NOT EXISTS (SELECT 1 FROM json_each(i.locks) WHERE value = p.role)",
                 )?;
                 let rows = stmt
                     .query_map([library], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
@@ -75,9 +122,17 @@ impl Library {
             let mut folders = HashMap::new();
             let total = rows.len();
             let mut todo = Vec::new();
+            let mut all = true;
             for (at, (item, role, stored, kind, media)) in rows.into_iter().enumerate() {
                 if !told(at, total) {
+                    all = false;
                     break;
+                }
+                // A folder that isn't there is a drive that is away: to be looked at another time.
+                if Path::new(&stored).parent().is_some_and(|dir| !dir.is_dir())
+                    || (kind != "show" && !media.is_empty() && !Path::new(&media).exists())
+                {
+                    all = false;
                 }
                 let of = (role.as_str(), Path::new(&stored), kind.as_str(), Path::new(&media));
                 let Some(found) = choose(&mut folders, of) else { continue };
@@ -86,11 +141,11 @@ impl Library {
                     todo.push((item, role, stored, next));
                 }
             }
-            todo
+            (todo, all)
         });
-        let todo = looked.await.map_err(|e| Error::invalid("library", e.to_string()))?;
+        let (todo, all) = looked.await.map_err(|e| Error::invalid("library", e.to_string()))?;
         if todo.is_empty() {
-            return Ok(0);
+            return Ok((0, all));
         }
         let mut touched: Vec<i64> = todo.iter().map(|t| t.0).collect();
         touched.sort_unstable();
@@ -119,6 +174,6 @@ impl Library {
         if n > 0 {
             self.items_changed(library, &touched).await;
         }
-        Ok(n)
+        Ok((n, all))
     }
 }

@@ -134,7 +134,10 @@ export function PhotoRoute() {
               ? <video className="rd-shot" src={here.motion} muted loop playsInline controls poster={shot} aria-label={here.title} />
               : shot && !broken
                 ? <img className="rd-shot" src={shot} alt={here.title} draggable={false} style={zoom > 1 ? { inlineSize: `${zoom * 100}%`, maxInlineSize: 'none', maxBlockSize: 'none' } : undefined} onError={() => setBroken(true)} />
-                : <div className="rd-over" role="alert"><p>{t('This picture couldn’t be shown.')}</p></div>}
+                : <div className="rd-over">
+                  <p role="alert">{t('This picture can’t be shown here.')}</p>
+                  {mayKeep && <a className="btn" href={BASE + getItemOriginalPath(here.id)} download={here.title} data-tv-first>{t('Download')}</a>}
+                </div>}
           </div>
         )}
       {details && here && (

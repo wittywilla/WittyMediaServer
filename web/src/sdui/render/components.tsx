@@ -106,6 +106,8 @@ function Picture({ image, kind, icon, contain, title }: { image: PictureRef | un
   const src = picture(image)
   const [failed, setFailed] = useState(false)
   useEffect(() => setFailed(false), [src])
+  // A photo with no picture to show says so: an empty box looks like one still on its way. Its page offers the file.
+  if (kind === 'photo' && !icon && (!src || failed)) return <span className="sdui-noart sdui-nophoto">{sduiIcon('photo')}<span>{t('This picture can’t be shown here.')}</span></span>
   // Someone with no picture is shown by their initials.
   const fill = title && !icon ? <Placeholder title={title} label={kind === 'person' || kind === 'artist' ? initials(title) : undefined} /> : <span className="sdui-noart" data-fallback={icon ? undefined : ''} aria-hidden="true">{icon ? sduiIcon(icon) : kindIcon(kind)}</span>
   if (!src || failed) return fill

@@ -312,8 +312,8 @@ mod tests {
     #[test]
     fn the_environment_names_the_programs() {
         let l = Locate::from_vars(|n| match n {
-            "WMS_FFMPEG" => Some("/x/ffmpeg".into()),
-            "WMS_FFPROBE" => Some(OsString::new()),
+            "WITTY_FFMPEG" => Some("/x/ffmpeg".into()),
+            "WITTY_FFPROBE" => Some(OsString::new()),
             _ => None,
         });
         assert_eq!((l.ffmpeg, l.ffprobe), (Some(PathBuf::from("/x/ffmpeg")), None));

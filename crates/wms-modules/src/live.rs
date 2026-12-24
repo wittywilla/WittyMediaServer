@@ -1249,6 +1249,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db = wms_db::Db::open(dir.path()).unwrap();
         let m = crate::Modules::open(db, dir.path(), "0.10.0-alpha").await.unwrap();
+        // With nothing to convert with, every ask is turned away before its path is looked at.
+        let Ok(tools) = wms_media::Tools::locate(wms_media::Locate::from_env()).await else {
+            eprintln!("skipped: no FFmpeg here");
+            return;
+        };
+        let sessions =
+            wms_play::hls::Sessions::new(wms_play::hls::Config::new(tools.ffmpeg.clone(), dir.path().join("t")));
+        m.set_transcoding(crate::Transcoding { tools, sessions }).unwrap();
         let call = || {
             let claims = witty_hostkit::token::Claims {
                 module: "tv".into(),

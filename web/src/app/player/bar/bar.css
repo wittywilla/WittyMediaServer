@@ -18,11 +18,11 @@
 .pb-top .pb-lbl { display: inline; }
 
 /* ---- the bottom: timeline, then the row */
-.pb-bottom { position: relative; display: grid; gap: var(--sp-1); container-type: inline-size; container-name: pbar; padding-block: var(--sp-8) calc(var(--sp-3) + env(safe-area-inset-bottom)); padding-inline: calc(var(--sp-4) + env(safe-area-inset-left)) calc(var(--sp-4) + env(safe-area-inset-right)); background: linear-gradient(transparent, var(--scrim)); }
-.pb-ctl { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--sp-2) var(--sp-3); }
+.pb-bottom { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); container-type: inline-size; container-name: pbar; padding-block: var(--sp-8) calc(var(--sp-3) + env(safe-area-inset-bottom)); padding-inline: calc(var(--sp-4) + env(safe-area-inset-left)) calc(var(--sp-4) + env(safe-area-inset-right)); background: linear-gradient(transparent, var(--scrim)); }
+.pb-ctl { display: grid; min-inline-size: 0; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: center; gap: var(--sp-2) var(--sp-3); }
 .pb-left { display: flex; align-items: center; gap: var(--sp-1); min-inline-size: 0; }
 .pb-mid { display: flex; align-items: center; justify-content: center; gap: var(--sp-1); }
-.pb-right { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-1); min-inline-size: 0; }
+.pb-right { display: flex; align-items: center; justify-content: flex-end; flex-wrap: nowrap; gap: var(--sp-1); min-inline-size: 0; }
 .pb-time { margin-inline-end: var(--sp-2); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pb-note { margin: 0; font-size: var(--text-xs); text-align: center; color: color-mix(in srgb, var(--on-image) 78%, transparent); }
 
@@ -45,11 +45,19 @@
 .pb :is(.pb-chip, .pb-ibtn, .pb-seek, .pb-vol, .pb-item, .pb-scene-thumb):focus-visible { outline: var(--focus-width-keys, 3px) solid var(--focus); outline-offset: var(--focus-offset-keys, 2px); }
 /* Words show in a wide bar; a narrower one keeps the icon (the steps and chips have no icon, so they keep their word). */
 @container pbar (max-width: 87rem) { .pb-ctl .pb-chip:has(svg) .pb-lbl:not(.pb-always) { display: none; } .pb-ctl .pb-chip:has(svg) { min-inline-size: 2.25rem; } }
-@container pbar (max-width: 44rem) {
+/* Narrower than a computer's smallest window (in px, so that large text stays one row there): three short rows. */
+@container pbar (max-width: 700px) {
   .pb-ctl { grid-template-columns: minmax(0, 1fr); justify-items: center; }
   .pb-left { inline-size: 100%; justify-content: flex-start; }
-  .pb-right { justify-content: center; }
+  .pb-right { flex-wrap: wrap; justify-content: center; }
 }
+/* One row: what it gives up when it has no room, by the steps PlayerBar.tsx measures; "…" then lists the buttons. */
+.pb-ctl[data-fit~="remote-word"] [data-k="remote"] .pb-lbl, .pb-ctl[data-fit~="words"] .pb-chip:has(svg) .pb-lbl:not(.pb-always), .pb-ctl[data-fit~="volume"] .pb-vol, .pb-ctl[data-fit~="total"] .pb-total, .pb-ctl[data-fit~="time"] .pb-time,
+.pb-ctl[data-fit~="remote"] [data-k="remote"], .pb-ctl[data-fit~="chapters"] [data-k="chapters"], .pb-ctl[data-fit~="speed"] [data-k="speed"], .pb-ctl[data-fit~="quality"] [data-k="quality"],
+.pb-ctl[data-fit~="subtitles"] [data-k="subtitles"], .pb-ctl[data-fit~="audio"] [data-k="audio"], .pb-ctl[data-fit~="jump"] [data-k="jump"] { display: none; }
+.pb-pop .pb-item.pb-fit { display: none; }
+.pb-ctl[data-fit~="remote"] ~ .pb-pop .pb-fit-remote, .pb-ctl[data-fit~="chapters"] ~ .pb-pop .pb-fit-chapters, .pb-ctl[data-fit~="speed"] ~ .pb-pop .pb-fit-speed, .pb-ctl[data-fit~="quality"] ~ .pb-pop .pb-fit-quality,
+.pb-ctl[data-fit~="subtitles"] ~ .pb-pop .pb-fit-subtitles, .pb-ctl[data-fit~="audio"] ~ .pb-pop .pb-fit-audio, .pb-ctl[data-fit~="jump"] ~ .pb-pop .pb-fit-jump { display: flex; }
 @media (max-width: 44rem) { .pb-top .pb-chip .pb-lbl:not(.pb-always) { display: none; } .pb-top .pb-chip:has(svg) { min-inline-size: 2.25rem; } }
 
 /* The volume: a short line with a knob, filled as far as it is set. */
@@ -160,6 +168,8 @@
 /* Only the three buttons take a press: beside them a tap falls through to the picture. */
 .pb > .pbs-mid { position: absolute; inset-inline: 0; inset-block-start: 50%; translate: 0 -50%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-6); padding-inline: var(--sp-4); pointer-events: none; }
 .pbs-mid > button { pointer-events: auto; }
+/* While the timeline is dragged, its scene preview has the picture: the three buttons make way. */
+.pbs:has(.pb-scrubbing) .pbs-mid { visibility: hidden; }
 .pb-hidden .pbs-mid > button { pointer-events: none; }
 .pbs-step, .pbs-play { display: inline-grid; place-items: center; flex: none; padding: 0; border: 1px solid var(--pb-line); border-radius: var(--r-full); background: var(--pb-chip); color: var(--on-image); font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; transition: background var(--dur-2), transform var(--dur-1); }
 .pbs-step { min-inline-size: 3.5rem; min-block-size: 3.5rem; padding-inline: var(--sp-2); font-size: var(--text-md); }
@@ -254,5 +264,7 @@
 .pbn-main { border-color: transparent; background: var(--on-image); color: var(--picture-bg); }
 .pbn-main:hover { background: color-mix(in srgb, var(--on-image) 88%, var(--picture-bg)); }
 @media (pointer: coarse) { .pbn-btn { min-block-size: 2.75rem; } }
+/* The timeline's preview shows: the card and the skip button give way to it, rather than cover it. */
+.pbn-wrap.pb-aside .pbn, .pbk.pb-aside .pbk-btn { opacity: 0; pointer-events: none; }
 @media (max-width: 900px) { .pbk, .pbn-wrap { inset-block-end: calc(8.5rem + env(safe-area-inset-bottom)); } .pbk-raised { inset-block-end: calc(18rem + env(safe-area-inset-bottom)); } .pbn-pic { inline-size: 5rem; } }
 @media (prefers-reduced-motion: reduce) { .pbk-btn, .pbn-btn { transition: none; } .pbn-ring { display: none; } }

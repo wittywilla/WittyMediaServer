@@ -51,7 +51,7 @@ export const creditsStart = (segments: PlaybackSegment[]): number | undefined =>
 
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
 
-export function SkipButton({ segments, now, duration, onSeek, raised }: {
+export function SkipButton({ segments, now, duration, onSeek, raised, aside }: {
   segments: PlaybackSegment[]
   /** The title's place, in seconds: never the element's own clock. */
   now: number
@@ -59,12 +59,18 @@ export function SkipButton({ segments, now, duration, onSeek, raised }: {
   onSeek: (to: number) => void
   /** Something else (the Up next card) holds the corner: sit above it. */
   raised?: boolean
+  /** The timeline's scene preview shows: give way to it. */
+  aside?: boolean
 }) {
   const skip = skipNow(segments, now, duration)
   // The region stays in the page so the button's words are read out once when it appears.
   return (
-    <div className={raised ? 'pbk pbk-raised' : 'pbk'} role="status" aria-live="polite" onPointerDown={stop} onPointerUp={stop} onClick={stop} onDoubleClick={stop}>
-      {skip && <button key={skip.key} type="button" className="pbk-btn" onClick={() => onSeek(skip.to)}>{skip.label}</button>}
+    <div className={'pbk' + (raised ? ' pbk-raised' : '') + (aside ? ' pb-aside' : '')} role="status" aria-live="polite" onPointerDown={stop} onPointerUp={stop} onClick={stop} onDoubleClick={stop}>
+      {skip && <button key={skip.key} type="button" className="pbk-btn" onClick={(e) => {
+        // The button goes with the part it skips: the player takes the focus it had, so its keys go on working.
+        if (document.activeElement === e.currentTarget) e.currentTarget.closest<HTMLElement>('.ap')?.focus({ preventScroll: true })
+        onSeek(skip.to)
+      }}>{skip.label}</button>}
     </div>
   )
 }

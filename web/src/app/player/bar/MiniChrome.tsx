@@ -37,7 +37,7 @@ export function MiniChrome(p: Props) {
     <div className="pbm" onDoubleClick={(e) => e.stopPropagation()}>
       <div className="pbm-over">
         {/* A mouse's shortcut; the Full player button does the same for a keyboard and a remote. */}
-        <div className="pbm-title" title={p.title} onClick={p.onExpand}>{p.title}</div>
+        <div className="pbm-title" title={p.title} onClick={p.onExpand}>{p.title}</div> {/* design-ok: the Full player button is the keyboard’s way */}
         <div className="pbm-btns">
           {!p.locked && <button type="button" className="pbm-btn pbm-step" onClick={() => p.onSeekBy(-BACK_S)} title={t('Back 10 seconds')} aria-label={t('Back 10 seconds')}><span aria-hidden="true">−10</span></button>}
           <button type="button" className="pbm-btn pbm-play" onClick={p.onToggle} title={playWord} aria-label={playWord}>{p.paused ? <IconPlay /> : <IconPause />}</button>

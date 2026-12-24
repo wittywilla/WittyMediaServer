@@ -3,13 +3,13 @@
 // The player's timeline, over the full width above the bar: how far in, how far loaded, small gaps where chapters
 // start, and above the pointer (or the finger that drags) a picture of the scene there with its time and chapter name.
 // A slider for the keyboard and for screen readers: arrows move ten seconds, Page Up and Down a minute, Home and End.
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { t } from '../../../i18n'
 import { clock } from '../media'
 
 export type Mark = { start: number; name: string }
 
-export function Timeline({ now, duration, buffered, marks, showMarks = true, disabled = false, label, picture, onAim, onSeek }: {
+export function Timeline({ now, duration, buffered, marks, showMarks = true, disabled = false, label, picture, dragOnly = false, onAim, onSeek }: {
   /** Seconds: where it is, how long it is, how far it has loaded. */
   now: number; duration: number; buffered: number
   /** The chapters, by their start in seconds, in order. */
@@ -19,6 +19,8 @@ export function Timeline({ now, duration, buffered, marks, showMarks = true, dis
   label?: string
   /** A picture of the moment last told through onAim, once there is one. */
   picture?: string
+  /** A phone's: the scene shows only while the timeline is dragged, not for a pointer that rests on it. */
+  dragOnly?: boolean
   /** The moment under the pointer or the drag, in seconds; null when it left. */
   onAim?: (seconds: number | null) => void
   /** Asked once: on a click, when a drag is let go, on a key. */
@@ -27,6 +29,10 @@ export function Timeline({ now, duration, buffered, marks, showMarks = true, dis
   const box = useRef<HTMLDivElement | null>(null)
   const [aim, setAim] = useState<{ f: number; drag: boolean } | null>(null)
   const tell = (a: { f: number; drag: boolean } | null) => { setAim(a); onAim?.(a ? a.f * duration : null) }
+  // Taken away while it is aimed at (the player moves to the corner): nothing is aimed at any more.
+  const left = useRef(onAim)
+  left.current = onAim
+  useEffect(() => () => left.current?.(null), [])
   const fracAt = (e: PointerEvent) => {
     const r = box.current!.getBoundingClientRect()
     const x = Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width)))
@@ -37,11 +43,11 @@ export function Timeline({ now, duration, buffered, marks, showMarks = true, dis
     e.currentTarget.setPointerCapture(e.pointerId)
     tell({ f: fracAt(e), drag: true })
   }
-  const move = (e: PointerEvent) => { if (!disabled && (aim?.drag || e.pointerType === 'mouse')) tell({ f: fracAt(e), drag: !!aim?.drag }) }
+  const move = (e: PointerEvent) => { if (!disabled && (aim?.drag || (!dragOnly && e.pointerType === 'mouse'))) tell({ f: fracAt(e), drag: !!aim?.drag }) }
   const up = (e: PointerEvent) => {
     if (!aim?.drag) return
     const f = fracAt(e)
-    tell(e.pointerType === 'mouse' ? { f, drag: false } : null)
+    tell(!dragOnly && e.pointerType === 'mouse' ? { f, drag: false } : null)
     onSeek(f * duration)
   }
   const keys = (e: KeyboardEvent) => {

@@ -52,7 +52,13 @@ export function Manage({ about, open, small }: { about: About; open: (what: Mana
   const waiting = queue.value ?? 0
   const groups = manageEntries(about, me, value ?? {})
   // On a phone over a view's own heading, Customize is in this menu: one button.
-  const { more } = useOver()
+  const { more, ways } = useOver()
+  const lists = about.page === 'library' && !!groups.length
+  useEffect(() => {
+    if (!lists) return
+    setOver({ menu: true })
+    return () => setOver({ menu: false })
+  }, [lists])
   const there = !!small && !!groups.length
   useEffect(() => {
     if (!there) return
@@ -66,6 +72,7 @@ export function Manage({ about, open, small }: { about: About; open: (what: Mana
       ? { key, label: label(key), hint: waiting ? t('{count} waiting', { count: num(waiting) }) : undefined, to: '/settings/matches?library=' + encodeURIComponent(about.id) }
       : { key, label: label(key), onSelect: () => open(key) })),
   ])
+  if (about.page === 'library' && ways.length) items.push({ kind: 'separator', key: 'sepWays' }, ...ways.map((w) => ({ key: w.id, label: w.label, onSelect: w.open })))
   if (small && more) items.push({ kind: 'separator', key: 'sepMore' }, { key: 'customise', label: more.label, onSelect: more.open })
   return (
     <div className="screen-manage">

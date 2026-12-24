@@ -181,6 +181,10 @@ export function ViewFrame({ module, view, params, fill, placed, onOut, onArrow, 
   const password = usePasswordAsk(module.name || module.module)
   // Whether the view in the frame has said hello: only then is it asked anything before it is closed.
   const greeted = useRef(false)
+  // Until then the frame isn't seen (a dark look would flash its white), and after a while its failure shows.
+  const [ready, setReady] = useState(false)
+  const [late, setLate] = useState(false)
+  const [tries, setTries] = useState(0)
   const stopping = useRef<Promise<ViewAnswer> | null>(null)
   const [finishing, setFinishing] = useState(false)
   // It said it can't stop, or didn't answer: the tab isn't closed without asking. A view has no other way to say that
@@ -279,6 +283,8 @@ export function ViewFrame({ module, view, params, fill, placed, onOut, onArrow, 
         const { me: who, device: d, params: opened, renewed: again } = live.current
         if (!who) throw new BridgeError({ status: 401, code: 'signed_out', title: t('Nobody is signed in') })
         greeted.current = true
+        // After the answer has gone and the view has had a moment to take the look.
+        setTimeout(() => setReady(true), 100)
         return buildHello({
           module: live.current.module, view: name(),
           // After a renewed address the view starts again: it gets the place as it is now, not as it was opened.
@@ -430,6 +436,7 @@ export function ViewFrame({ module, view, params, fill, placed, onOut, onArrow, 
     // A view that starts over asked for nothing.
     password.cancel()
     greeted.current = false
+    setReady(false)
     said.current = null
     live.current.onControls?.(null)
     setStuck(false)
@@ -489,6 +496,14 @@ export function ViewFrame({ module, view, params, fill, placed, onOut, onArrow, 
     }
   }, [themeNow])
 
+  useEffect(() => {
+    setLate(false)
+    if (ready || !src) return
+    // Longer than the view's own wait for the app (10 s).
+    const timer = window.setTimeout(() => setLate(true), 12000)
+    return () => window.clearTimeout(timer)
+  }, [ready, src, tries])
+
   const features = view.features ?? []
   const sandbox = ['allow-scripts', features.includes('pointer-lock') && 'allow-pointer-lock'].filter(Boolean).join(' ')
   const allow = features.map((f) => ALLOW[f]).filter(Boolean).join('; ')
@@ -499,7 +514,11 @@ export function ViewFrame({ module, view, params, fill, placed, onOut, onArrow, 
   return (
     <>
     <div role="status">{finishing && <p className="muted">{t('Finishing…')}</p>}</div>
+    {!ready && (late
+      ? <LoadFailed what={title} why={t('This view isn’t answering.')} retry={() => setTries((n) => n + 1)} />
+      : <div className="view-waiting"><Spinner /></div>)}
     <iframe
+      key={tries}
       ref={frame}
       className={'view-frame' + (fill ? ' fill' : '')}
       src={src}
@@ -510,7 +529,7 @@ export function ViewFrame({ module, view, params, fill, placed, onOut, onArrow, 
       title={title}
       onLoad={connect}
       tabIndex={stop ? 0 : -1}
-      style={!fill && height !== null ? { height } : undefined}
+      style={{ ...(!fill && height !== null ? { height } : {}), ...(ready ? {} : { opacity: 0 }) }}
     />
     {password.dialog}
     </>

@@ -4,7 +4,7 @@
 // sections' further items and its pressed things handed to whoever draws it (handlers). Loading pages and acting on them
 // is the app's: the old shell's SduiPage, the app's app/screens.
 
-import { HeadingEnd, setOver } from './overHead'
+import { HeadingEnd, setOver, useOver } from './overHead'
 import { foundNothing } from './playModel'
 import { bringCard } from './render/longGrid'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -84,7 +84,15 @@ const NOTHING: Handlers = { act: () => {}, more: () => {}, busy: () => false, fa
 // PageView: a document, drawn. With no handlers it is a still drawing (the editor's preview).
 export function PageView({ doc: sent, device, handlers, width, headTools, children }: { doc: Document; device: Device; handlers?: Handlers; width?: number; headTools?: ReactNode; children?: ReactNode }) {
   // What a browser can't do is left out before anything is drawn or given focus.
-  const doc = useMemo(() => { const root = withoutLaunch(sent.root); return root === sent.root ? sent : { ...sent, root } }, [sent])
+  // A library page's ways to its modules (the server's way-… buttons) are not a row of their own: they are in Manage,
+  // or where there is none, among the title row's buttons.
+  const { doc, ways } = useMemo(() => {
+    let root = withoutLaunch(sent.root)
+    const way = (c: Node) => sent.page.kind === 'library' && c.type === 'Button' && c.id.startsWith('way-') && !!c.action
+    const found = root.children?.filter(way) ?? []
+    if (found.length) root = { ...root, children: root.children!.filter((c) => !way(c)) } as Node
+    return { doc: root === sent.root ? sent : { ...sent, root }, ways: found }
+  }, [sent])
   const model = useMemo(() => buildPage(doc), [doc])
   const l = model.layout
   const tv = l.formFactor === 'tv'
@@ -212,7 +220,18 @@ export function PageView({ doc: sent, device, handlers, width, headTools, childr
     ro?.observe(end)
     return () => { ro?.disconnect(); setEndWidth(0); setOver({ at: null }) }
   }, [end])
-  const pageButtons = actions.length ? <ActionButtons buttons={actions} view={model.root} className="screen-title-tools" /> : null
+  const listed = useOver().menu
+  const act = useRef(h.act)
+  useLayoutEffect(() => { act.current = h.act })
+  const wayEntries = useMemo(() => ways.map((c) => ({ id: c.id, label: tx(String((c.props as { label?: unknown } | undefined)?.label ?? '')), open: () => { void act.current(c.action!) } })), [ways])
+  useEffect(() => {
+    if (inert || !wayEntries.length) return
+    setOver({ ways: wayEntries })
+    return () => setOver({ ways: [] })
+  }, [wayEntries, inert])
+  const wayButtons = !listed && wayEntries.map((w) => <button key={w.id} type="button" className="btn sm" onClick={w.open}>{w.label}</button>)
+  const own = actions.length > 0 || (!!wayButtons && wayButtons.length > 0)
+  const pageButtons = <>{actions.length ? <ActionButtons buttons={actions} view={model.root} className="screen-title-tools" /> : null}{wayButtons}</>
   return (
     <Ctx.Provider value={ctx}>
       <PressContext.Provider value={press}>
@@ -220,8 +239,8 @@ export function PageView({ doc: sent, device, handlers, width, headTools, childr
         data-sdui-page={doc.page.id} data-node={model.root.id} data-type="Page" data-scope={model.root.scope || doc.theme?.scope || undefined} data-root-scope={model.root.scope} data-focus-engine={l.focusEngine ? '' : undefined} data-page-scope={doc.theme?.scope || undefined} data-source={doc.meta?.source === 'draft' ? 'draft' : undefined}>
         {/* Opened inside Settings (pages/settings/open.ts), the page has Settings' head, as every Settings page does. */}
         {over ? (
-          <div className="sdui-title-row sdui-over">{head}<div ref={setEnd} className="sdui-over-end" {...(actions.length ? stop(model.root) : {})}>{pageButtons}{headTools}</div></div>
-        ) : actions.length ? (
+          <div className="sdui-title-row sdui-over">{head}<div ref={setEnd} className="sdui-over-end" {...(own ? stop(model.root) : {})}>{pageButtons}{headTools}</div></div>
+        ) : own ? (
           <div className="sdui-title-row">{head}<div className="sdui-title-end" {...stop(model.root)}>{pageButtons}{headTools}</div></div>
         ) : headTools ? <div className="sdui-title-row">{head}{headTools}</div> : head}
         {children}

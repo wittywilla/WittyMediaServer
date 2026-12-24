@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Version 2 of `.wittyinfo` and `.wittyaudio` (docs/formats/container-2.md): the companion files of films, shows,
-//! discs and music. No web server, database or FFmpeg in here.
+//! Version 2 of `.wittyinfo`, `.wittyaudio` and `.wittyplay` (docs/formats/container-2.md): the companion files of
+//! films, shows, discs, music and games. No web server, database or FFmpeg in here.
 //!
 //! Everything in a file is untrusted. It is read within the limits of [`limits`], nothing in it is run, fetched or
 //! followed, and a name inside it only ever refers to another member of the same archive.
@@ -79,8 +79,20 @@ pub static WITTYAUDIO: Format = Format {
     schema: include_str!("../../../docs/formats/wittyaudio-2.schema.json"),
 };
 
+/// Games, and the looks of a console or a library.
+pub static WITTYPLAY: Format = Format {
+    name: "wittyplay",
+    extension: ".wittyplay",
+    media_type: "application/vnd.witty.play+zip",
+    media_type_bare: "application/vnd.witty.play+json",
+    version_list: "versions",
+    other_members: false,
+    saves: true,
+    schema: include_str!("../../../docs/formats/wittyplay-2.schema.json"),
+};
+
 /// The formats this crate reads.
-pub static FORMATS: [&Format; 2] = [&WITTYINFO, &WITTYAUDIO];
+pub static FORMATS: [&Format; 3] = [&WITTYINFO, &WITTYAUDIO, &WITTYPLAY];
 
 /// Something wrong, or worth saying, and where.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -20,6 +20,7 @@ pub mod sniff;
 mod tail;
 mod tools;
 
+pub mod boxed;
 pub mod demuxers;
 pub mod unreadable;
 pub use describe::{

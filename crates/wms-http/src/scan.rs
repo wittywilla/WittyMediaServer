@@ -651,8 +651,9 @@ impl ScanHooks for Describing {
 fn ffmpeg_of(tools: &Tools) -> Ffmpeg {
     let program = tools.ffmpeg.clone();
     Arc::new(move |args: &[String]| {
-        let out = std::process::Command::new(&program)
-            .args(args)
+        let args: Vec<std::ffi::OsString> = args.iter().map(Into::into).collect();
+        let out = wms_media::proc::std_command(&program, &args)
+            .map_err(|e| e.to_string())?
             .stdin(std::process::Stdio::null())
             .output()
             .map_err(|e| e.to_string())?;

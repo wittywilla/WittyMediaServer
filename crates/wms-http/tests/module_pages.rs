@@ -345,6 +345,7 @@ async fn a_modules_world_has_the_look_a_person_chose_and_a_way_back() {
     assert_eq!(page["theme"]["world"]["id"], "light");
 
     // Their own choice, and the picture behind it.
+    sam.page("echo").await;
     assert_eq!(
         sam.press(
             "echo",

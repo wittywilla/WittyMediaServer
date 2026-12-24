@@ -1213,7 +1213,11 @@ async fn a_disc_image_a_module_takes_is_a_disc_of_the_kind_its_word_names() {
     let found = w.library.items(&w.admin, Query::default()).await.unwrap().items;
     assert_eq!(found.len(), 1, "{found:?}");
     let disc = &found[0];
-    assert_eq!((disc.title.as_str(), disc.year, disc.kind), ("Night Songs", Some(1999), ItemKind::Movie));
+    assert_eq!(
+        (disc.title.as_str(), disc.year, disc.kind),
+        ("Night Songs", Some(1999), ItemKind::Track),
+        "a CD is music, never a film to look up"
+    );
     assert_eq!((disc.module.as_deref(), disc.module_kind.as_deref()), (Some("taker"), Some("cd")));
     let from = w.library.item_source(disc.id).await.unwrap();
     assert_eq!((from.source, from.disc_kind.as_deref()), ("disc-image", Some("cd")));
@@ -1222,6 +1226,37 @@ async fn a_disc_image_a_module_takes_is_a_disc_of_the_kind_its_word_names() {
         vec![vec!["cd", "image"]],
         "as the server's own scan writes a disc"
     );
+}
+
+/// The module that plays discs is told of each the server found itself, by the word a module would give it, whether it
+/// is a folder or an image. An audio CD is not one of them.
+#[tokio::test]
+async fn the_servers_own_discs_are_told_by_their_whole_word() {
+    let w = world().await;
+    let films = w.folder("films");
+    let id = w.add(LibraryKind::Discs, &[&films]).await;
+    let one = async |n: i64, format: &str, how: &str| {
+        let extra = serde_json::json!({"disc": {"format": format, "source": how}});
+        w.exec(format!(
+            "INSERT INTO items (id, library_id, kind, key, title, sort_title, extra, added_at, updated_at)
+             VALUES ({n}, {id}, 'movie', 'd{n}', 'D', 'd', '{extra}', 1, 1)"
+        ))
+        .await;
+        let path = films.join(format!("{n}")).to_string_lossy().into_owned();
+        w.exec(format!(
+            "INSERT INTO media_files (item_id, part, path, size, modified) VALUES ({n}, 0, '{path}', 1, 1)"
+        ))
+        .await;
+    };
+    for (n, format, how) in
+        [(901, "dvd", "image"), (902, "bluray", "image"), (903, "dvd-folder", "folder"), (904, "cd", "image")]
+    {
+        one(n, format, how).await;
+    }
+    let (kind, found) = w.library.own_discs(id, vec![901, 902, 903, 904]).await.unwrap();
+    assert_eq!(kind, "discs");
+    let words: Vec<_> = found.iter().map(|(n, word, _)| (*n, word.as_str())).collect();
+    assert_eq!(words, [(901, "dvd-iso"), (902, "bluray-iso"), (903, "dvd-folder")]);
 }
 
 /// A module turned off after the scan was asked for: on the first time it is looked for, off after.

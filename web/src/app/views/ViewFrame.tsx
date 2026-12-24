@@ -36,7 +36,7 @@ import { openViewDialog } from './open'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import {
-  badResult, BridgeError, buildHello, createBridge, fillRoute, findOperation, isBinaryType, isBytes, misfit, pagePath, platformOf,
+  badResult, BridgeError, buildHello, createBridge, fillRoute, findOperation, isBinaryType, isBytes, misfit, moduleStreamPath, pagePath, platformOf,
   themeFrom, viewPath, wholeAddress, isBackKeyName, readerInfo, readerOf, sizeFromRange, type Bridge, type ControlParams, type Handlers,
   type Problem, type Reading, type Theme, type ViewAnswer,
 } from './bridge'
@@ -314,7 +314,11 @@ export function ViewFrame({ module, view, params, fill, onClose, control, onCont
           () => new BridgeError({ status: 403, code: CONFIRM_NEEDED, title: t('It needs your password.') }))
       },
       socket: (p) => sign('socket', p),
-      media: (p) => sign('media', p),
+      media: async (p) => {
+        if (!('stream' in p)) return sign('media', p)
+        const signed = await signViewAddress(http, id(), name(), { kind: 'stream', path: moduleStreamPath(p.stream, window.location.href) })
+        return { url: wholeAddress(signed.url, window.location.href, false) }
+      },
       image: async (p) => {
         const picture = p.kind ?? 'poster'
         const signed = await signViewAddress(http, id(), name(), { kind: 'image', item: p.item, picture, ...(p.width && picture !== 'motion' ? { width: p.width } : {}) })

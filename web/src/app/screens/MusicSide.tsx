@@ -4,8 +4,8 @@
 // ScreenPage draws it beside the page rather than inside it, so it stays as it is while the page changes. It is drawn
 // only where the page has room for it; narrower, the music library's own tabs do the job.
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { t, tn } from '../../i18n'
 import { IconHome, IconSearch } from '../../icons'
 import { useTvMode } from '../../tvmode/mode'
@@ -18,6 +18,8 @@ import { useSession } from '../session'
 import { why } from '../words'
 import './music-side.css'
 
+const NewPlaylist = lazy(() => import('../browse/CollectionDialog'))
+
 /** How wide the page has to be for the column, in CSS pixels. */
 const ROOM = 1100
 const CHUNK = 100
@@ -26,10 +28,10 @@ type Tab = 'playlists' | 'artists' | 'albums'
 type Row = { id: string; to: string; name: string; second: string; picture?: string; round?: boolean }
 type Chunk = { rows: Row[]; next?: string }
 
-// The tab chosen last, for when the column is drawn again.
-let lastTab: Tab = 'playlists'
+// The tab chosen last, for when the column is drawn again. Nobody chose yet: playlists, or albums when there are none.
+let lastTab: Tab | undefined
 
-const picture = (id: string) => coverUrl(id + '-poster', { w: 96 })
+const picture = (id: string) => coverUrl(id + '-cover', { w: 96 })
 const matches = (name: string, words: string) => name.toLocaleLowerCase().includes(words.toLocaleLowerCase())
 
 async function chunk(http: Http, tab: Tab, search: string, cursor: string | undefined, signal: AbortSignal): Promise<Chunk> {
@@ -54,21 +56,25 @@ function isHere(r: Row, tab: Tab, here: string, search: string) {
 }
 
 /** One tab's list, a chunk at a time as its end comes into sight. */
-function List({ tab, words, here, query }: { tab: Tab; words: string; here: string; query: string }) {
+function List({ tab, words, here, query, onNone }: { tab: Tab; words: string; here: string; query: string; onNone?: () => void }) {
   const { http } = useSession()
+  const go = useNavigate()
+  const [making, setMaking] = useState(false)
   // Only albums are searched by the server; the other two are narrowed here.
   const search = tab === 'albums' ? words : ''
   const [got, setGot] = useState<Chunk & { loaded: boolean }>({ rows: [], loaded: false })
   const [failed, setFailed] = useState<unknown>(null)
   const [want, setWant] = useState<{ cursor?: string; n: number }>({ n: 0 })
   const end = useRef<HTMLDivElement | null>(null)
+  const noneRef = useRef(onNone)
+  noneRef.current = onNone
   const busy = useRef(true)
   useEffect(() => {
     const stop = new AbortController()
     busy.current = true
     setFailed(null)
     chunk(http, tab, search, want.cursor, stop.signal).then(
-      (c) => { busy.current = false; setGot((was) => ({ rows: want.cursor ? [...was.rows, ...c.rows] : c.rows, next: c.next, loaded: true })) },
+      (c) => { busy.current = false; if (!want.cursor && !c.rows.length) noneRef.current?.(); setGot((was) => ({ rows: want.cursor ? [...was.rows, ...c.rows] : c.rows, next: c.next, loaded: true })) },
       (e) => { if (!stop.signal.aborted) { busy.current = false; setFailed(e) } },
     )
     return () => stop.abort()
@@ -101,7 +107,9 @@ function List({ tab, words, here, query }: { tab: Tab; words: string; here: stri
       </ul>
       {failed ? <div className="ms-note" role="alert"><p>{why(failed)}</p><Button size="sm" onClick={() => setWant((w) => ({ cursor: w.cursor, n: w.n + 1 }))}>{t('Try again')}</Button></div>
         : !got.loaded || got.next ? <p className="ms-note" role="status">{t('Loading…')}</p>
-        : !rows.length && <p className="ms-note" role="status">{words ? t('Nothing matches') : none}</p>}
+        : !rows.length && <div className="ms-note"><p role="status">{words ? t('Nothing matches') : none}</p>
+          {tab === 'playlists' && !words && <Button size="sm" onClick={() => setMaking(true)}>{t('New playlist')}</Button>}</div>}
+      {making && <Suspense fallback={null}><NewPlaylist title={t('New playlist')} onClose={() => setMaking(false)} onSaved={(c) => { setMaking(false); setWant((w) => ({ n: w.n + 1 })); go('/collections/' + encodeURIComponent(c.id)) }} /></Suspense>}
       <div ref={end} className="ms-end" aria-hidden="true" />
     </>
   )
@@ -110,7 +118,7 @@ function List({ tab, words, here, query }: { tab: Tab; words: string; here: stri
 function Column({ library }: { library: string }) {
   const { pathname, search: query } = useLocation()
   const here = pathname.replace(/(.)\/+$/, '$1')
-  const [tab, setTab] = useState<Tab>(lastTab)
+  const [tab, setTab] = useState<Tab>(lastTab ?? 'playlists')
   const [typed, setTyped] = useState('')
   const [words, setWords] = useState('')
   const panel = useId()
@@ -131,7 +139,7 @@ function Column({ library }: { library: string }) {
           items={[{ value: 'playlists', label: t('Playlists') }, { value: 'artists', label: t('Artists') }, { value: 'albums', label: t('Albums') }]} />
         <input type="search" className="ms-search" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t('Search your library')} aria-label={t('Search your library')} />
         <div className="ms-scroll" id={panel} role="tabpanel" aria-label={tab === 'playlists' ? t('Playlists') : tab === 'artists' ? t('Artists') : t('Albums')}>
-          <List key={tab + (tab === 'albums' ? '\n' + words : '')} tab={tab} words={words} here={here} query={query} />
+          <List key={tab + (tab === 'albums' ? '\n' + words : '')} tab={tab} words={words} here={here} query={query} onNone={tab === 'playlists' && !lastTab ? () => setTab('albums') : undefined} />
         </div>
       </nav>
     </aside>

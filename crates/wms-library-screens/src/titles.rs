@@ -614,7 +614,15 @@ impl Titles for LibrarySources {
                     Some("movies" | "shows" | "anime") if self.has_shelves(ask, library).await => {
                         flags.push("hasShelves");
                     }
-                    Some("music") if self.has_music_videos(ask, library).await => flags.push("hasMusicVideos"),
+                    Some("music") => {
+                        if self.has_music_videos(ask, library).await {
+                            flags.push("hasMusicVideos");
+                        }
+                        // One that can't be told is left as played: the row keeps its usual name.
+                        if self.library.music_has_plays(&ask.viewer, Some(library)).await.is_ok_and(|p| !p) {
+                            flags.push("noMusicPlays");
+                        }
+                    }
                     _ => {}
                 }
             }

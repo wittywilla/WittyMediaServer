@@ -87,6 +87,14 @@
 .kar-slider input { flex: 3 1 9rem; min-inline-size: 0; }
 .kar-slider .mu-num { min-inline-size: 3.5em; text-align: end; }
 .kar-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
-.kar-row button { border: 1px solid var(--border-strong); min-inline-size: 2.75rem; }
+.kar-row button { min-inline-size: 2.75rem; }
 .kar-row .mu-num { min-inline-size: 4.5em; text-align: center; }
 .kar-dot { inline-size: 0.5em; block-size: 0.5em; border-radius: var(--r-full); background: var(--accent); }
+
+/* The ways of taking the voice out: one that can't be used is greyed and says why. */
+.kar-ways { margin: 0; padding: 0; border: 0; display: grid; gap: var(--sp-1); min-inline-size: 0; }
+.kar-ways legend { padding: 0; margin-block-end: var(--sp-2); font-size: var(--text-md); font-weight: 700; }
+.kar-ways label { display: flex; align-items: flex-start; gap: var(--sp-3); padding-block: var(--sp-2); cursor: pointer; }
+.kar-ways label:has(:disabled) { color: var(--fg-2); cursor: default; }
+.kar-ways small { display: block; color: var(--fg-2); }
+@media (pointer: coarse) { .kar-ways label { min-block-size: 44px; align-items: center; } }

@@ -128,8 +128,8 @@ export default function Frame({ arrived }: { arrived: boolean }) {
       <ServerFrame>
         <RemoteProvider key={me.id}>
         <PlayerHost>
-          <RestoreMusic key={me.id} />
-          <AudioKeeper key={me.id} />
+          <RestoreMusic key={'music-' + me.id} />
+          <AudioKeeper key={'audio-' + me.id} />
           {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><LegalBanner />{here !== '/settings/updates' && here !== '/settings/about' && <UpdateBanner />}</Suspense>}
           <Suspense fallback={<Spinner />}>
             <Routes>

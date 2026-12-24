@@ -13,6 +13,7 @@ import { LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../../ui/part
 import { why } from '../../words'
 import { attempt } from './data'
 import { Back } from './ModulePage'
+import { WaivedNow } from './WaivedBanner'
 
 /** Where modules come from: the project's own store, and any an administrator added with its key. */
 export function Stores() {
@@ -27,6 +28,7 @@ export function Stores() {
   return (
     <>
       <Back />
+      <WaivedNow />
       <PageHead title={t('Stores')} desc={t('Where modules come from. A module is a program that runs on this server, so only add a store from someone you trust.')}
         actions={<Button variant="primary" icon={<IconPlus />} onClick={() => setAdding(true)}>{t('Add a store')}</Button>} />
       {!value ? (failed ? <LoadFailed what={t('Stores')} why={why(failed)} retry={reload} /> : <Spinner />) : (

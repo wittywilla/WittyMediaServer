@@ -656,7 +656,7 @@ textarea.input { padding: 10px var(--sp-3); line-height: var(--leading-body); re
 /* The whole header fades out (--hero-fade): the picture, a moving one, and the shade with them. Then the shade under the
    title only ever gets more see-through over the page, and the picture under the words shows no more than it did. */
 .detail-hero { position: relative; margin: calc(-1 * var(--page-top)) var(--hero-bleed) 0; height: 50vh; min-height: 320px; max-height: 560px; overflow: hidden; --hero-fade-from: 46%; -webkit-mask-image: var(--hero-fade); mask-image: var(--hero-fade); }
-.detail-hero .bg { position: absolute; inset: 0; background-size: cover; background-position: center 25%; }
+.detail-hero .bg { position: absolute; inset: 0; background-size: cover; background-position: center 10%; /* near the top, where a name drawn into the picture stands, yet not so that faces are lost */ }
 /* The title's words overlap the bottom of the header: there the shade is at least the theme's --hero-scrim, so they read over any picture. */
 .detail-hero .shade { position: absolute; inset: 0; background: linear-gradient(0deg, var(--bg) 0%, rgb(var(--bg-rgb) / max(.9, var(--hero-scrim))) 24%, rgb(var(--bg-rgb) / var(--hero-scrim)) 42%, rgb(var(--bg-rgb) / .5) 68%, rgb(var(--bg-rgb) / .2) 100%); }
 .detail { display: grid; grid-template-columns: clamp(170px, 17vw, 248px) minmax(0, 1fr); gap: clamp(var(--sp-5), 3vw, var(--sp-10)); margin-top: calc(-1 * clamp(120px, 16vh, 190px)); position: relative; z-index: 2; }

@@ -1016,5 +1016,9 @@
   "{name} is version {version} by now. Look at what it asks for.": "{name} صار الإصدار {version} الآن. انظر إلى ما يطلبه.",
   "This server has no FFmpeg, so it can't make a karaoke version.": "ليس لدى هذا الخادم FFmpeg، لذا لا يستطيع إنشاء نسخة كاريوكي.",
   "This server has no FFmpeg.": "ليس لدى هذا الخادم FFmpeg.",
-  "This song is mono, so the quick version has nothing to work with.": "هذه الأغنية أحادية القناة، لذا ليس لدى النسخة السريعة ما تعمل به."
+  "This song is mono, so the quick version has nothing to work with.": "هذه الأغنية أحادية القناة، لذا ليس لدى النسخة السريعة ما تعمل به.",
+  "Getting canvases ready": "تجهيز اللوحات",
+  "Making a loop": "صنع حلقة",
+  "Only songs, albums and videos have one.": "الأغاني والألبومات والفيديوهات فقط لها لوحة.",
+  "This canvas isn't ready.": "هذه اللوحة غير جاهزة."
 }

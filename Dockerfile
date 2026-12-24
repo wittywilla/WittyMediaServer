@@ -6,8 +6,8 @@
 # Build stages run on the build machine's own architecture and cross-compile,
 # so multi-arch images (amd64, arm64, armv7) don't build under emulation.
 
-# The app's frame (WebAssembly), from the WittyMediaSDK commit web/sdui-sdk.json pins. It is fetched and built
-# here because the web stage has no Rust.
+# The app's WebAssembly, built here because the web stage has no Rust: the frame, from the WittyMediaSDK commit
+# web/sdui-sdk.json pins, the visualizer and voice removal.
 FROM --platform=$BUILDPLATFORM rust:1.100.1-slim-trixie@sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819 AS frame
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git nodejs
 WORKDIR /src/web
@@ -16,6 +16,12 @@ COPY web/scripts/ ./scripts/
 RUN node scripts/frame-wasm.mjs
 # The music visualizer's WebAssembly, from the commit web/visualizer.json pins.
 RUN node scripts/visualizer.mjs --wasm
+# Voice removal for karaoke, from crates/witty-voice. Copied after the steps above, so a change to a crate doesn't
+# build those again; cargo reads every crate of the workspace.
+COPY Cargo.toml Cargo.lock rust-toolchain.toml /src/
+COPY crates/ /src/crates/
+COPY scripts/voice-wasm.mjs /src/scripts/
+RUN node /src/scripts/voice-wasm.mjs
 FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json* ./
@@ -26,6 +32,12 @@ COPY --from=frame /src/web/.cache/wittyvisualizer/web/src ./.cache/wittyvisualiz
 COPY --from=frame /src/web/.cache/wittyvisualizer/web/tsconfig.json ./.cache/wittyvisualizer/web/
 COPY --from=frame /src/web/.cache/wittyvisualizer/dist ./.cache/wittyvisualizer/dist
 COPY --from=frame /src/web/src/sdui/frame/pkg ./src/sdui/frame/pkg
+COPY --from=frame /src/web/.cache/wittyvoice ./.cache/wittyvoice
+# What it was built from: the build checks that the copy above is of these sources.
+COPY Cargo.lock rust-toolchain.toml /src/
+COPY crates/witty-voice/ /src/crates/witty-voice/
+COPY crates/witty-voice-wasm/ /src/crates/witty-voice-wasm/
+COPY scripts/voice-wasm.mjs /src/scripts/
 # The legal notices' wording, shared with the server.
 COPY internal/legal/ /src/internal/legal/
 COPY crates/wms-diag/data/legal.json /src/crates/wms-diag/data/

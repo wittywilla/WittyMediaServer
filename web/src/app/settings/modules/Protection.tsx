@@ -19,25 +19,12 @@ import { useSession } from '../../session'
 import { LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../../ui/parts'
 import { why } from '../../words'
 import { Back } from './ModulePage'
+import { partName } from './waived'
 import './modules.css'
-
-/** What people call a part. One this app doesn't know yet goes by the server's name for it. */
-const label = (name: string): string => {
-  switch (name) {
-    case 'files': return t('Files')
-    case 'network': return t('Network access')
-    case 'ports': return t('Addresses it may reach')
-    case 'programs': return t('Starting programs')
-    case 'others': return t('Stopping other programs')
-    case 'sockets': return t('Talking to other programs')
-    case 'packets': return t('Incoming network traffic')
-    default: return name
-  }
-}
 
 // The server's messages name a part by its own word, so that is there too.
 const Name = ({ part }: { part: ModuleBoxPart }) => {
-  const words = label(part.name)
+  const words = partName(part.name)
   return <>{words}{words !== part.name && <> <code dir="ltr" className="muted">{part.name}</code></>}</>
 }
 
@@ -130,7 +117,7 @@ export function ModuleProtection() {
                 desc={p.waived && t('Should it ever go missing, modules may run without it. “Take all back” ends that.')} />
             ) : (
               <Row key={p.name} stack label={<><Name part={p} /> <span className="set-pill warn">{t('Missing')}</span></>} desc={<Without part={p} />}>
-                <Tick checked={ticked(p)} onChange={(on) => { if (!busy) setChanges((was) => ({ ...was, [p.name]: on })) }} title={<>{t('Let modules run without this')} <span className="sr-only">{label(p.name)}</span></>} />
+                <Tick checked={ticked(p)} onChange={(on) => { if (!busy) setChanges((was) => ({ ...was, [p.name]: on })) }} title={<>{t('Let modules run without this')} <span className="sr-only">{partName(p.name)}</span></>} />
               </Row>
             ))}
           </Section>

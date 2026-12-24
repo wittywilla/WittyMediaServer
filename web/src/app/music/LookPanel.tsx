@@ -8,10 +8,10 @@ import { IconCheck, IconClose } from '../../icons'
 import { Button, IconButton } from '../../ui/Button'
 import { Switch } from '../../ui/Field'
 import { Cover } from './cover'
-import { ART_STYLES, BACKDROPS, CANVAS_PLACES, DEFAULT_LOOK, setSongLook, VIZ_ART, VIZ_TEXT, type Look, type MusicPrefs } from './look'
+import { ART_STYLES, BACKDROPS, CANVAS_PLACES, DEFAULT_LOOK, LAYOUTS, setSongLook, VIZ_ART, VIZ_TEXT, type Look, type MusicPrefs } from './look'
 import './lookpanel.css'
 
-type Group = 'art' | 'back' | 'place' | 'vizart' | 'viztext'
+type Group = 'art' | 'layout' | 'back' | 'place' | 'vizart' | 'viztext'
 type Opt = { id: string; name: string }
 
 // A list of look.ts, whichever way it is written: [id, name] pairs, or records with an id and a name.
@@ -44,8 +44,8 @@ function Picture({ group, id, cover, small }: { group: Group; id: string; cover:
 
 // One choice out of a list, as pictures: a radio group with one Tab stop. The arrows move and choose, by row and by
 // column; at an edge an arrow isn't used, so a remote carries on to whatever is beside the group.
-function Tiles({ label, group, value, options, pick, cover, small }: {
-  label: string; group: Group; value: string; options: Opt[]; pick: (id: string) => void; cover: string | undefined; small: string | undefined
+function Tiles({ label, titled, group, value, options, pick, cover, small }: {
+  label: string; titled?: boolean; group: Group; value: string; options: Opt[]; pick: (id: string) => void; cover: string | undefined; small: string | undefined
 }) {
   const box = useRef<HTMLDivElement | null>(null)
   const at = Math.max(0, options.findIndex((o) => o.id === value))
@@ -69,7 +69,8 @@ function Tiles({ label, group, value, options, pick, cover, small }: {
   }
   return (
     <div className="lk-group">
-      <h3 className="lk-label">{label}</h3>
+      {/* A group of one choice has its name from the heading over it. */}
+      {!titled && <h4 className="lk-label">{label}</h4>}
       <div ref={box} className="lk-tiles" role="radiogroup" aria-label={label} onKeyDown={onKey}>
         {options.map((o, i) => (
           <button key={o.id} type="button" role="radio" aria-checked={o.id === value} tabIndex={i === at ? 0 : -1} className="lk-tile" onClick={() => pick(o.id)}>
@@ -92,8 +93,8 @@ export function LookPanel({ prefs, change, songId, visualizer, close, cover, sma
   const own = one && songId ? prefs.songLooks[songId] : undefined
   const look: Look = { ...prefs.look, ...own }
   const set = (to: Partial<Look>) => (one && songId ? change({ songLooks: setSongLook(prefs.songLooks, songId, to) }) : change({ look: { ...prefs.look, ...to } }))
-  const tiles = (label: string, group: Group, value: string, list: readonly unknown[], pick: (id: string) => void) => (
-    <Tiles label={label} group={group} value={value} options={opts(list)} pick={pick} cover={cover || undefined} small={smallCover || cover || undefined} />
+  const tiles = (label: string, group: Group, value: string, list: readonly unknown[], pick: (id: string) => void, titled?: boolean) => (
+    <Tiles titled={titled} label={label} group={group} value={value} options={opts(list)} pick={pick} cover={cover || undefined} small={smallCover || cover || undefined} />
   )
   // Back to how it comes: the look in hand (every song's, or this song's own) and, for every song, the choices beside it.
   const reset = () => (one && songId ? set({ ...DEFAULT_LOOK }) : change({ look: { ...DEFAULT_LOOK }, vizArt: 'off', vizText: 'middle', fade: false }))
@@ -101,6 +102,7 @@ export function LookPanel({ prefs, change, songId, visualizer, close, cover, sma
   const other = (ids: string[], now: string) => { const rest = ids.filter((id) => id !== now); return rest.length ? rest[Math.floor(Math.random() * rest.length)] : now }
   const surprise = () => set({
     art: other(opts(ART_STYLES).map((o) => o.id), look.art) as Look['art'],
+    layout: other(opts(LAYOUTS).map((o) => o.id), look.layout) as Look['layout'],
     backdrop: other(opts(BACKDROPS).map((o) => o.id).filter((id) => id !== 'visualizer' || visualizer), look.backdrop) as Look['backdrop'],
   })
   return (
@@ -117,17 +119,27 @@ export function LookPanel({ prefs, change, songId, visualizer, close, cover, sma
         <Button size="sm" onClick={surprise}>{t('Surprise me')}</Button>
         <Button size="sm" onClick={reset}>{t('Reset to default')}</Button>
       </div>
-      {tiles(t('Cover shape'), 'art', look.art, ART_STYLES, (art) => set({ art: art as Look['art'] }))}
-      {tiles(t('Behind'), 'back', look.backdrop, BACKDROPS.filter((x) => opts([x])[0]?.id !== 'visualizer' || visualizer), (backdrop) => set({ backdrop: backdrop as Look['backdrop'] }))}
-      {look.backdrop === 'canvas' && tiles(t('Canvas place'), 'place', look.canvasPlace, CANVAS_PLACES, (canvasPlace) => set({ canvasPlace: canvasPlace as Look['canvasPlace'] }))}
-      <div className="mu-set"><span>{t('Reflection')}</span><Switch label={t('Reflection')} checked={look.reflection} onChange={(reflection) => set({ reflection })} /></div>
-      <div className="mu-set"><span>{t('Pulse with the music')}</span><Switch label={t('Pulse with the music')} checked={look.pulse} onChange={(pulse) => set({ pulse })} /></div>
+      <div className="lk-section">
+        <h3>{t('Cover')}</h3>
+        {tiles(t('Cover'), 'art', look.art, ART_STYLES, (art) => set({ art: art as Look['art'] }), true)}
+        <div className="mu-set"><span>{t('Reflection')}</span><Switch label={t('Reflection')} checked={look.reflection} onChange={(reflection) => set({ reflection })} /></div>
+        <div className="mu-set"><span>{t('Pulse with the music')}</span><Switch label={t('Pulse with the music')} checked={look.pulse} onChange={(pulse) => set({ pulse })} /></div>
+      </div>
+      <div className="lk-section">
+        <h3>{t('Layout')}</h3>
+        {tiles(t('Layout'), 'layout', look.layout, LAYOUTS, (layout) => set({ layout: layout as Look['layout'] }), true)}
+      </div>
+      <div className="lk-section">
+        <h3>{t('Background')}</h3>
+        {tiles(t('Background'), 'back', look.backdrop, BACKDROPS.filter((x) => opts([x])[0]?.id !== 'visualizer' || visualizer), (backdrop) => set({ backdrop: backdrop as Look['backdrop'] }), true)}
+        {look.backdrop === 'canvas' && tiles(t('Canvas place'), 'place', look.canvasPlace, CANVAS_PLACES, (canvasPlace) => set({ canvasPlace: canvasPlace as Look['canvasPlace'] }))}
+        {visualizer && look.backdrop === 'visualizer' && <>
+          {tiles(t('Cover over the visualizer'), 'vizart', prefs.vizArt, VIZ_ART, (vizArt) => change({ vizArt: vizArt as MusicPrefs['vizArt'] }))}
+          {tiles(t('Words and controls'), 'viztext', prefs.vizText, VIZ_TEXT, (vizText) => change({ vizText: vizText as MusicPrefs['vizText'] }))}
+        </>}
+        <div className="mu-set"><span>{t('Fade the controls away')}</span><Switch label={t('Fade the controls away')} checked={prefs.fade} onChange={(fade) => change({ fade })} /></div>
+      </div>
       {one && songId && !!prefs.songLooks[songId] && <Button size="sm" onClick={() => { change({ songLooks: setSongLook(prefs.songLooks, songId, null) }); setOne(false) }}>{t('Use the look of every song')}</Button>}
-      {visualizer && look.backdrop === 'visualizer' && <>
-        {tiles(t('Cover over the visualizer'), 'vizart', prefs.vizArt, VIZ_ART, (vizArt) => change({ vizArt: vizArt as MusicPrefs['vizArt'] }))}
-        {tiles(t('Words and controls'), 'viztext', prefs.vizText, VIZ_TEXT, (vizText) => change({ vizText: vizText as MusicPrefs['vizText'] }))}
-      </>}
-      <div className="mu-set"><span>{t('Fade the controls away')}</span><Switch label={t('Fade the controls away')} checked={prefs.fade} onChange={(fade) => change({ fade })} /></div>
     </section>
   )
 }

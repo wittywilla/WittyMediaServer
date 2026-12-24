@@ -1016,5 +1016,9 @@
   "{name} is version {version} by now. Look at what it asks for.": "{name} היא עכשיו גרסה {version}. בדוק מה היא מבקשת.",
   "This server has no FFmpeg, so it can't make a karaoke version.": "לשרת הזה אין FFmpeg, ולכן הוא לא יכול ליצור גרסת קריוקי.",
   "This server has no FFmpeg.": "לשרת הזה אין FFmpeg.",
-  "This song is mono, so the quick version has nothing to work with.": "השיר הזה הוא מונו, ולכן לגרסה המהירה אין עם מה לעבוד."
+  "This song is mono, so the quick version has nothing to work with.": "השיר הזה הוא מונו, ולכן לגרסה המהירה אין עם מה לעבוד.",
+  "Getting canvases ready": "מכינים את הקנבסים",
+  "Making a loop": "יוצרים לולאה",
+  "Only songs, albums and videos have one.": "רק שירים, אלבומים וסרטונים יש להם כזה.",
+  "This canvas isn't ready.": "הקנבס הזה עוד לא מוכן."
 }

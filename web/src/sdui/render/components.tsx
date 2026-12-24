@@ -6,8 +6,9 @@
 // parts, their line limits, the picture, the role and label. Nothing here works out what
 // to show.
 
-import { Fragment, memo, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { createContext, Fragment, memo, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { requestPlay } from '../../app/music/request'
 import { media, origin, poster, slot, useHost, type SongTools } from '../host'
 import { Placeholder } from '../../ui/Placeholder'
 import { QrCode } from '../../components/QrCode'
@@ -48,6 +49,7 @@ import { gameTitleLabel, gameTitleParts, titleLang } from './titles'
 import { useGameTitlePref } from './useGameTitles'
 import { t, tn, tx, bidi } from '../../i18n'
 import { setWords } from '../words'
+import '../music-home.css'
 
 // The layout step (model.ts) is also run by node's tests, so it is handed the app's words here.
 setWords(t, tn, tx, bidi)
@@ -93,7 +95,7 @@ function Picture({ image, kind, icon, contain, title }: { image: PictureRef | un
   const [failed, setFailed] = useState(false)
   useEffect(() => setFailed(false), [src])
   // Someone with no picture is shown by their initials.
-  const fill = title && !icon ? <Placeholder title={title} label={kind === 'person' ? initials(title) : undefined} /> : <span className="sdui-noart" data-fallback={icon ? undefined : ''} aria-hidden="true">{icon ? sduiIcon(icon) : kindIcon(kind)}</span>
+  const fill = title && !icon ? <Placeholder title={title} label={kind === 'person' || kind === 'artist' ? initials(title) : undefined} /> : <span className="sdui-noart" data-fallback={icon ? undefined : ''} aria-hidden="true">{icon ? sduiIcon(icon) : kindIcon(kind)}</span>
   if (!src || failed) return fill
   return <>{fill}<img className={contain ? 'sdui-contain' : undefined} src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} /></>
 }
@@ -136,6 +138,71 @@ function Pressable({ view, className, children, label, style, first, title, part
   return <button type="button" {...common} onClick={() => page.act(node.action, view)}>{children}</button>
 }
 
+// ---------------------------------------------------------------- a music library's front page
+
+// The rows the server puts above a music library's tabs (wms-screens, music_rows), by their section's id
+// (music-home.css). `quick` is a compact grid of wide tiles; the rest are rows of covers.
+const MUSIC_HOME = ['quick', 'made-for-you', 'newest', 'most-played', 'played-lately', 'liked', 'your-artists']
+const QUICK_TILES = 8
+const MusicHomeContext = createContext('')
+
+// The round play mark of a cover or tile. Where pressing the card plays already (a song, a mix) it is only the mark;
+// where the card opens something (an album) it is a button of its own, beside the link and never inside it.
+function CoverPlay({ view, plays }: { view: CardDrawn; plays: boolean }) {
+  const press = usePress()
+  const navigate = useNavigate()
+  const p = view.node.props || {}
+  const id = p.playId || (p.kind === 'album' ? p.itemId : '')
+  if (plays) return <span className="sdui-mh-play" aria-hidden="true"><i><IconPlay /></i></span>
+  if (!id || press.inert) return null
+  const label = t('Play {title}', { title: p.title || '' })
+  const play = () => {
+    if (p.playId) { press.act({ type: 'play', item: p.playId }, view); return }
+    // A whole album: the music player queues its songs.
+    requestPlay({ item: id, atMs: undefined })
+    navigate('/play/now')
+  }
+  return <button type="button" className="sdui-mh-play" aria-label={label} title={label} onClick={play}><i><IconPlay /></i></button>
+}
+
+function QuickTile({ view }: { view: CardDrawn }) {
+  const p = view.node.props || {}
+  return (
+    <div className="sdui-mh-tile">
+      <Pressable view={view} className="sdui-mh-link">
+        <span className="sdui-mh-art"><Picture image={p.image} kind={p.kind} icon={p.icon} title={p.title} /></span>
+        <b className="sdui-clamp" data-part="title" style={clamp(2)}>{p.title}</b>
+      </Pressable>
+      <CoverPlay view={view} plays={view.node.action?.type === 'play'} />
+    </div>
+  )
+}
+
+// A square cover of a row: the whole card does the card's action, and the play mark lies over the cover's corner.
+function HomeCard({ view }: { view: CardDrawn }) {
+  const p = view.node.props || {}
+  const { text, lines } = view
+  const mix = p.kind === 'mix'
+  // A mix has no address: what pressing it does may come only as its first action.
+  const pressed = view.node.action ? view : { ...view, node: { ...view.node, action: p.actions?.[0]?.action } }
+  const plays = pressed.node.action?.type === 'play'
+  // Who is in a mix: what the server says, else the artist it is named after and those like them.
+  const line = text.subtitle || (mix ? p.subtitle || t('{name} and similar artists', { name: p.title || '' }) : '')
+  return (
+    <div className="sdui-mh-card">
+      <Pressable view={pressed} className="card square" title={p.title || undefined} label={mix ? [p.title, line].filter(Boolean).join(', ') : undefined}>
+        <div className="poster">
+          <Picture image={p.image} kind={p.kind} icon={p.icon} title={p.title} />
+          {view.progress !== undefined && <div className="progress" data-part="progress"><i style={{ width: Math.min(100, view.progress) + '%' }} /></div>}
+        </div>
+        {text.title && <div className="title sdui-clamp" data-part="title" style={clamp(mix ? 1 : lines.title)}>{text.title}</div>}
+        {line && <div className="sub sdui-clamp" data-part="subtitle" style={clamp(mix ? 2 : lines.subtitle)}>{line}</div>}
+      </Pressable>
+      <div className="sdui-mh-over"><CoverPlay view={pressed} plays={plays} /></div>
+    </div>
+  )
+}
+
 // ---------------------------------------------------------------- cards
 
 const SHAPE_CLASS: Record<string, string> = { poster: '', landscape: ' wide', square: ' square', circle: ' square sdui-round', chip: '' }
@@ -150,6 +217,8 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
   // A game's name as the profile prefers it (/me/ui gameTitles), when the card carries the game's other names.
   const [titlePref] = useGameTitlePref()
   const gameName = p.kind === 'game' && p.titles && text.title ? gameTitleParts({ title: text.title, titles: p.titles }, titlePref) : null
+  const home = useContext(MusicHomeContext)
+  if (home && style !== 'person') return home === 'quick' ? <QuickTile view={view} /> : <HomeCard view={view} />
   if (shape === 'chip') {
     return <Pressable view={view} className="chip sdui-chip">{p.icon ? sduiIcon(p.icon) : null}<span className="sdui-clamp" data-part="title" style={clamp(lines.title)}>{text.title}</span></Pressable>
   }
@@ -346,8 +415,26 @@ function ShelfView({ view, depth }: { view: ViewOf<'Shelf' | 'Carousel'>; depth:
     const to = cardToward(e.currentTarget, document.activeElement as HTMLElement | null, e.key === 'ArrowUp' ? -1 : 1)
     if (to) { e.preventDefault(); e.stopPropagation(); to.focus(); to.scrollIntoView?.({ block: 'nearest' }) }
   }
+  const home = page.doc.page.id.startsWith('library-music') && MUSIC_HOME.includes(view.node.id) ? view.node.id : ''
+  if (home === 'quick') {
+    return (
+      <section className="hub sdui-shelf sdui-mh sdui-mh-quick" {...drawn(view)} style={scopeStyle(view.node)} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
+        <Heading view={view} id={id} />
+        {view.state === 'deferred' && !failed && <Near onNear={() => page.more(view.id)} />}
+        {failed || view.state === 'empty' ? <StateLine view={view} /> : (
+          <MusicHomeContext.Provider value={home}>
+            <div className="sdui-mh-grid" role="list" data-nav-group aria-label={view.label || undefined}>
+              {waiting ? Array.from({ length: QUICK_TILES }, (_, i) => <div key={i} className="sdui-mh-tile sdui-ph" aria-hidden="true"><i className="skel" /></div>)
+                : cards.slice(0, QUICK_TILES).map((c) => <div role="listitem" key={c.id} className="sdui-item"><CardView view={c} /></div>)}
+            </div>
+          </MusicHomeContext.Provider>
+        )}
+      </section>
+    )
+  }
   return (
-    <section className={'hub sdui-shelf' + (grow ? ' focus-grow layout-' + laid : '') + (grow && detail ? ' has-detail' : '') + (view.type === 'Carousel' ? ' sdui-carousel' : '') + (p.focusGrow === true ? ' sdui-focusgrow' : '') + (p.numbered ? ' numbered' : '')} {...drawn(view)} style={{ ...cardVars(view, page.pt), '--peek': view.peek || 0, ...scopeStyle(view.node) } as CSSProperties} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
+    <MusicHomeContext.Provider value={home}>
+    <section className={'hub sdui-shelf' + (home ? ' sdui-mh sdui-mh-' + home : '') + (grow ? ' focus-grow layout-' + laid : '') + (grow && detail ? ' has-detail' : '') + (view.type === 'Carousel' ? ' sdui-carousel' : '') + (p.focusGrow === true ? ' sdui-focusgrow' : '') + (p.numbered ? ' numbered' : '')} {...drawn(view)} style={{ ...cardVars(view, page.pt), '--peek': view.peek || 0, ...scopeStyle(view.node) } as CSSProperties} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
       <Heading view={view} id={id} all={p.seeAllCard ? undefined : all} />
       {view.state === 'deferred' && !failed && <Near onNear={() => page.more(view.id)} />}
       {consoles.length > 0 && !waiting && !failed && <ConsoleBar consoles={consoles} total={cards.length} value={onlyConsole} onChange={(c) => { setOnlyConsole(c); setFocusId('') }} label={t('{name}: consoles', { name: view.text.title || t('Games') })} />}
@@ -365,6 +452,7 @@ function ShelfView({ view, depth }: { view: ViewOf<'Shelf' | 'Carousel'>; depth:
       )}
       {detail && focused && !waiting && !failed && <ShelfDetail view={focused} parent={view} />}
     </section>
+    </MusicHomeContext.Provider>
   )
 }
 
@@ -748,8 +836,9 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
           {logo ? <h1 className="sdui-logo" data-part="title"><img src={logo} alt={view.text.title || ''} /></h1> : <h1 className="sdui-clamp" data-part="title" style={clamp(view.lines.title)}>{view.text.title}</h1>}
           {view.text.tagline && <div className="tagline" data-part="tagline">{view.text.tagline}</div>}
           <Facts facts={p.facts} detail={!!slot('detailExtras')} />
-          {/* How far it was watched, right above Resume; beside it the app writes the time left (DetailExtras.tsx). */}
-          {view.progress !== undefined && (
+          {/* How far it was watched, right above Resume; beside it the app writes the time left (DetailExtras.tsx). A few
+              seconds of it are no start: nothing is said until there is a line to see. */}
+          {view.progress !== undefined && view.progress >= 1 && (
             <div className="sdui-detail-resume">
               <div className="sdui-detail-progress" data-part="progress" role="progressbar" aria-label={t('Watched')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.progress}><i style={{ width: view.progress + '%' }} /></div>
               {bar && <span className="sdui-detail-left" data-sdui-left="" />}

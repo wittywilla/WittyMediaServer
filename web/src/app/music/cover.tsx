@@ -5,8 +5,7 @@ import { useState } from 'react'
 import { getPicturePath, type GetPictureQuery } from '../api/client.generated'
 import { BASE } from '../api/http'
 
-// A queue can name a title's "cover" picture, which the pictures route doesn't serve: its "poster" is the same one.
-export const coverUrl = (picture: string, query?: GetPictureQuery) => BASE + getPicturePath(picture.replace(/-cover$/, '-poster'), query)
+export const coverUrl = (picture: string, query?: GetPictureQuery) => BASE + getPicturePath(picture, query)
 
 export function Cover({ src, className, lazy }: { src: string | undefined; className?: string; lazy?: boolean }) {
   const [failed, setFailed] = useState('')

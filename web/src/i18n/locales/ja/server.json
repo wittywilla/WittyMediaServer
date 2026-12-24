@@ -1016,5 +1016,9 @@
   "{name} is version {version} by now. Look at what it asks for.": "{name} は今ではバージョン {version} です。何を求めているか確認してください。",
   "This server has no FFmpeg, so it can't make a karaoke version.": "このサーバーには FFmpeg がないため、カラオケ版を作成できません。",
   "This server has no FFmpeg.": "このサーバーには FFmpeg がありません。",
-  "This song is mono, so the quick version has nothing to work with.": "この曲はモノラルなので、クイック版には処理できるものがありません。"
+  "This song is mono, so the quick version has nothing to work with.": "この曲はモノラルなので、クイック版には処理できるものがありません。",
+  "Getting canvases ready": "キャンバスを準備しています",
+  "Making a loop": "ループを作成しています",
+  "Only songs, albums and videos have one.": "曲、アルバム、動画だけにあります。",
+  "This canvas isn't ready.": "このキャンバスはまだ準備できていません。"
 }

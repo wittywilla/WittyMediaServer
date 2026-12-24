@@ -1016,5 +1016,9 @@
   "{name} is version {version} by now. Look at what it asks for.": "{name} ตอนนี้เป็นเวอร์ชัน {version} ลองดูว่ามันต้องการอะไร",
   "This server has no FFmpeg, so it can't make a karaoke version.": "เซิร์ฟเวอร์นี้ไม่มี FFmpeg จึงสร้างเวอร์ชันคาราโอเกะไม่ได้",
   "This server has no FFmpeg.": "เซิร์ฟเวอร์นี้ไม่มี FFmpeg",
-  "This song is mono, so the quick version has nothing to work with.": "เพลงนี้เป็นโมโน เวอร์ชันด่วนจึงไม่มีอะไรให้ประมวลผล"
+  "This song is mono, so the quick version has nothing to work with.": "เพลงนี้เป็นโมโน เวอร์ชันด่วนจึงไม่มีอะไรให้ประมวลผล",
+  "Getting canvases ready": "กำลังเตรียมแคนวาส",
+  "Making a loop": "กำลังทำลูป",
+  "Only songs, albums and videos have one.": "มีเฉพาะเพลง อัลบั้ม และวิดีโอเท่านั้น",
+  "This canvas isn't ready.": "แคนวาสนี้ยังไม่พร้อม"
 }

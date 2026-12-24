@@ -1016,5 +1016,9 @@
   "{name} is version {version} by now. Look at what it asks for.": "Το {name} είναι πλέον έκδοση {version}. Δες τι ζητά.",
   "This server has no FFmpeg, so it can't make a karaoke version.": "Αυτός ο διακομιστής δεν έχει FFmpeg, άρα δεν μπορεί να φτιάξει εκδοχή καραόκε.",
   "This server has no FFmpeg.": "Αυτός ο διακομιστής δεν έχει FFmpeg.",
-  "This song is mono, so the quick version has nothing to work with.": "Αυτό το τραγούδι είναι μονοφωνικό, οπότε η γρήγορη έκδοση δεν έχει με τι να δουλέψει."
+  "This song is mono, so the quick version has nothing to work with.": "Αυτό το τραγούδι είναι μονοφωνικό, οπότε η γρήγορη έκδοση δεν έχει με τι να δουλέψει.",
+  "Getting canvases ready": "Ετοιμάζονται τα Canvas",
+  "Making a loop": "Δημιουργία βρόχου",
+  "Only songs, albums and videos have one.": "Μόνο τα τραγούδια, τα άλμπουμ και τα βίντεο έχουν ένα.",
+  "This canvas isn't ready.": "Αυτό το Canvas δεν είναι έτοιμο."
 }

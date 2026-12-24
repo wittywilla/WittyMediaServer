@@ -39,7 +39,7 @@ async function chunk(http: Http, tab: Tab, search: string, cursor: string | unde
   }
   if (tab === 'artists') {
     const page = await listMusicArtists(http, { limit: CHUNK, cursor }, { signal })
-    return { next: page.nextCursor, rows: page.items.map((a) => ({ id: a.id, to: '/item/' + encodeURIComponent(a.id), name: a.name, second: tn('{count} song', '{count} songs', a.songs), picture: picture(a.id), round: true })) }
+    return { next: page.nextCursor, rows: page.items.map((a) => ({ id: a.id, to: '/item/' + encodeURIComponent(a.id), name: a.name, second: tn('{count} song', '{count} songs', a.songs), picture: a.pictures?.poster ? coverUrl(a.pictures.poster, { w: 96 }) : undefined, round: true })) }
   }
   const all = await listCollections(http, { signal })
   return { rows: all.collections.filter((c) => c.kind === 'manual' && !c.system).map((c) => ({ id: c.id, to: '/collections/' + encodeURIComponent(c.id), name: c.name, second: tn('{count} song', '{count} songs', c.count), picture: c.coverId ? picture(c.coverId) : undefined })) }

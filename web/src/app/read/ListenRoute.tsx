@@ -60,7 +60,7 @@ async function loadBook(http: Http, id: string): Promise<Book> {
 
 // The two jumps the app's icons have none of, drawn as its 15 back and 30 forward are.
 const Jump = ({ back, n }: { back: boolean; n: number }) => (
-  <svg viewBox="0 0 24 24" width={24} height={24} fill="currentColor" aria-hidden="true">
+  <svg viewBox="0 0 24 24" width="1.5rem" height="1.5rem" fill="currentColor" aria-hidden="true">
     <path transform={back ? undefined : 'matrix(-1 0 0 1 24 0)'} d="M12 4V1L7 5l5 4V6a7.5 7.5 0 11-7.5 7.5h-2A9.5 9.5 0 1012 4z" />
     <text x="12" y="16.6" textAnchor="middle" fontSize="7.4" fontWeight="700" fontFamily="inherit">{n}</text>
   </svg>

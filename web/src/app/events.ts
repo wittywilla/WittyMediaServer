@@ -14,13 +14,20 @@ let stream: EventSource | null = null
 // Closed because nobody is looking; what changed meanwhile isn't known.
 let away = false
 const HIDDEN_MS = 30_000
+// A stream that begins without a place to go on from starts with "read everything again". At the page's own start all of
+// it was asked for a moment ago, and asking twice makes every page open slower on a slow connection.
+const FRESH_MS = 5_000
 
 function open() {
   if (stream || !listeners.size || away) return
   // The browser connects again by itself, and says which event it saw last.
   stream = new EventSource(BASE + streamEventsPath())
+  let fresh = performance.now() < FRESH_MS
   stream.onmessage = (message) => {
     const event = JSON.parse(message.data as string) as ServerEvent
+    const first = fresh
+    fresh = false
+    if (first && event.kind === 'resync') return
     for (const listener of [...listeners]) listener(event)
   }
 }

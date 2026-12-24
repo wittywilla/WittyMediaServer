@@ -780,7 +780,7 @@ mod tests {
             .expect("a module's screens")
         };
         let ui = InUse {
-            set: ws::ModuleSet::new(vec![page("aerial", "aerial.shelves"), page("arcade", "arcade.shelves")]),
+            set: ws::ModuleSet::new(vec![page("aerial", "aerial-shelves"), page("arcade", "arcade-shelves")]),
             names: [("aerial", "Sky Reader"), ("arcade", "Game Corner")]
                 .map(|(id, name)| (id.to_owned(), name.to_owned()))
                 .into(),
@@ -809,14 +809,14 @@ mod tests {
             menu.items.into_iter().map(|e| e.label).collect::<Vec<_>>()
         };
         let labels = |entries| labels_with("books", entries);
-        let all = vec![entry("lib-1", "library"), entry("a", "aerial.shelves"), entry("b", "arcade.shelves")];
+        let all = vec![entry("lib-1", "library"), entry("a", "aerial-shelves"), entry("b", "arcade-shelves")];
         assert_eq!(
             labels_with("games", all.clone()),
             ["Shelves", "Shelves (Sky Reader)"],
             "the library is the one entry where the module looks after its kind"
         );
         assert_eq!(labels(all), ["Shelves", "Shelves (Sky Reader)", "Shelves (Game Corner)"]);
-        assert_eq!(labels(vec![entry("a", "aerial.shelves")]), ["Shelves"], "alone, it needs no telling apart");
+        assert_eq!(labels(vec![entry("a", "aerial-shelves")]), ["Shelves"], "alone, it needs no telling apart");
 
         // Where the library is the one entry, its page leads to the module's.
         let ways = |library: (i64, &str, &str), kept: bool| {
@@ -824,7 +824,7 @@ mod tests {
             with_ways_to_modules(&mut page, &ui, |_| kept, library);
             page.sections.iter().map(|s| (s.props["label"].clone(), s.props["to"].clone())).collect::<Vec<_>>()
         };
-        let way = (json!("More in Game Corner"), json!("/page/arcade.shelves?of=1"));
+        let way = (json!("More in Game Corner"), json!("/page/arcade-shelves?of=1"));
         assert_eq!(ways((1, "games", "shelves"), false), [way]);
         assert!(ways((1, "games", "shelves"), true).is_empty(), "not to a page this person is kept from");
         assert!(ways((1, "games", "Another"), false).is_empty() && ways((1, "books", "Shelves"), false).is_empty());

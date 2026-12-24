@@ -128,7 +128,9 @@ async fn answer_enrol(stream: &mut Stream, ctx: &Ctx, got: Option<EnrolAnswer>, 
                 ..EnrolResponse::default()
             }
         }
-        Some(a) => EnrolResponse::no(&a.reason, &a.error),
+        Some(a) => {
+            EnrolResponse { number: a.number, server_name: a.server_name, ..EnrolResponse::no(&a.reason, &a.error) }
+        }
         None => EnrolResponse::no("refused", "The server couldn't answer just now. Try again."),
     };
     let _ = write_message(stream, &response, SMALL).await;
@@ -165,14 +167,10 @@ async fn enrol_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream, deadline: Inst
     let (shared, id) = (&ctx.shared, peer.to_string());
     let from = ctx.handle.status.address_of(&peer);
     let windows = shared.live(|l| l.windows.clone());
-    if !windows.allow(&id, &from) {
+    let too_many = EnrolResponse::no("too-many-tries", "Too many tries. Wait a minute and try again.");
+    if !windows.allow_from(&from) {
         shared.count(|c| c.enrols_refused += 1);
-        let _ = write_message(
-            stream,
-            &EnrolResponse::no("too-many-tries", "Too many tries. Wait a minute and try again."),
-            SMALL,
-        )
-        .await;
+        let _ = write_message(stream, &too_many, SMALL).await;
         return;
     }
     shared.count(|c| c.enrols += 1);
@@ -188,6 +186,13 @@ async fn enrol_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream, deadline: Inst
             return;
         }
     };
+    // Everyone with the same file shows it from the same key, so there it is the device they speak for that is counted:
+    // one that keeps trying doesn't hold up the others.
+    if !windows.allow_key(if request.device.is_empty() { &id } else { &request.device }) {
+        shared.count(|c| c.enrols_refused += 1);
+        let _ = write_message(stream, &too_many, SMALL).await;
+        return;
+    }
     let event = EnrolEvent {
         kind: "invite".into(),
         id,
@@ -199,7 +204,8 @@ async fn enrol_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream, deadline: Inst
         from,
         ..EnrolEvent::default()
     };
-    let got = shared.ask_server(event, Duration::from_secs(10)).await;
+    // The server holds a device that waits for a yes on the line for a while.
+    let got = shared.ask_server(event, Duration::from_secs(18)).await;
     answer_enrol(stream, ctx, got, deadline).await;
 }
 

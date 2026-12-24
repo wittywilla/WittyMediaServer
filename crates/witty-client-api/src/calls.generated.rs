@@ -2569,13 +2569,39 @@ impl<T: Transport> Client<T> {
     }
 
     /// Take a device off the list. Its connections close at once.
-    pub async fn remove_p2p_device(&self, device_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, path(&["p2p", "devices", device_id])?, None::<&()>).await
+    pub async fn remove_p2p_device(&self, device_id: &str, query: &RemoveP2pDeviceQuery) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, with_query(path(&["p2p", "devices", device_id])?, query)?, None::<&()>).await
     }
 
     /// Make an invite, a link and so a QR code, that puts one device on the list and lets it sign in.
     pub async fn create_p2p_invite(&self, body: &P2pInviteRequest) -> Result<P2pInvite, Error> {
         self.send(Method::POST, path(&["p2p", "invite"])?, Some(body)).await
+    }
+
+    /// Every way in that was made and is still kept, whatever its kind, with who used it and who waits for a yes.
+    pub async fn list_p2p_invitations(&self) -> Result<P2pInvitationList, Error> {
+        self.send(Method::GET, path(&["p2p", "invitations"])?, None::<&()>).await
+    }
+
+    /// Take back every invitation that is still open. Devices that are in stay in.
+    pub async fn end_p2p_invitations(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["p2p", "invitations"])?, None::<&()>).await
+    }
+
+    /// Make a .wittyrelay file, an invitation that can be sent or put on a USB stick.
+    pub async fn create_p2p_invitation_file(&self, body: &P2pInvitationFileNew) -> Result<P2pInvitationFile, Error> {
+        self.send(Method::POST, path(&["p2p", "invitations", "file"])?, Some(body)).await
+    }
+
+    /// Take an invitation back. Nobody gets in with it from now on.
+    pub async fn end_p2p_invitation(&self, invitation_id: &str, query: &EndP2pInvitationQuery) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, with_query(path(&["p2p", "invitations", invitation_id])?, query)?, None::<&()>)
+            .await
+    }
+
+    /// Let in a device that waits, with the number it shows, or turn it away.
+    pub async fn answer_p2p_invitation(&self, invitation_id: &str, body: &P2pInvitationAnswer) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["p2p", "invitations", invitation_id, "answer"])?, Some(body)).await
     }
 
     /// Type in the code a device away from home is showing, to sign that device in.

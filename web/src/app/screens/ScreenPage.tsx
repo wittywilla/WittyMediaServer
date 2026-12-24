@@ -7,7 +7,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
-import { said, t } from '../../i18n'
+import { said, t, tx } from '../../i18n'
 import { toast } from '../../ui/Toast'
 import { LinkButton } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
@@ -49,6 +49,8 @@ import { useDevice } from '../../sdui/useDevice'
 import { useHost } from '../../sdui/host'
 import { VersionError, type Older } from '../../sdui/version'
 import { openBook, playFor } from '../views/catalog'
+import { refusalOf, type Refusal } from '../read/refusal'
+import { Notice } from '../../ui/Notice'
 import Dialogs, { type Opened } from './Dialogs'
 import { Manage } from './ManageMenu'
 import { aboutPage, bookOf, manageEntries, type About, type ManageKey, type Sharing } from './manage'
@@ -402,12 +404,22 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
     } finally { setSending(null) }
   }, [run, page])
 
+  // A book its module refuses (a locked PDF): said under the title's actions, where Read was pressed.
+  const [refused, setRefused] = useState<{ why: Refusal; under: Element | null } | null>(null)
+  useEffect(() => setRefused(null), [loc.key])
+  const notOpened = useCallback((e: unknown) => {
+    const said = refusalOf(e)
+    if (said) setRefused({ why: said, under: document.querySelector('.content > .sdui [data-sdui-manage]') })
+    else toast(why(e), { tone: 'danger' })
+  }, [])
+
   const play = useCallback((item: string, resume: boolean, kind?: string) => {
+    setRefused(null)
     void playFor(http, item, resume, kind, libraries).then(
       (to) => { if (to) nav(to); else toast(t('No installed module can open this book.'), { tone: 'warn' }) },
-      (e) => toast(why(e), { tone: 'danger' }),
+      notOpened,
     )
-  }, [http, libraries, nav])
+  }, [http, libraries, nav, notOpened])
 
   const actRef = useRef<Handlers['act']>(() => {})
   const moreRef = useRef(more)
@@ -473,7 +485,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
         case 'go': nav(what.to); return
         case 'share': openDialog('share', what.item); return
         case 'play': play(what.item, true); return
-        case 'read': void openBook(http, what.item, true).then((to) => { if (to) nav(to) }, (e) => toast(why(e), { tone: 'danger' })); return
+        case 'read': setRefused(null); void openBook(http, what.item, true).then((to) => { if (to) nav(to) }, notOpened); return
         case 'playOn':
           if (!remote.allowed) { toast(t('This profile can’t play on other devices here.'), { tone: 'warn' }); return }
           void getItem(http, what.item).then((i) => remote.open({ item: i.id, title: i.title, kind: mediaKind(i.kind) }), (e) => toast(why(e), { tone: 'danger' }))
@@ -483,7 +495,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
     }
     if (step.do === 'nothing') return
     toast(t('This needs a newer server.'), { tone: 'warn' })
-  }, [nav, back, query, begin, http, play, openDialog, remote])
+  }, [nav, back, query, begin, http, play, openDialog, remote, notOpened])
   actRef.current = act
 
   const handlers = useMemo<Handlers>(() => ({
@@ -547,8 +559,16 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
     </div>
   ) : !place && (page === 'collections' || params.collection) ? <div className="screen-title-tools"><CollectionTools key={params.collection} id={params.collection} onChanged={reread} go={nav} />{inRow && customise}</div>
     : inRow ? <div className="screen-title-tools">{customise}</div> : undefined
+  const refusal = refused && (
+    <div ref={intoView}>
+      <Notice tone="danger" title={tx(refused.why.title)} action={<button type="button" className="btn sm" onClick={() => setRefused(null)}>{t('Dismiss')}</button>}>
+        {refused.why.detail && tx(refused.why.detail)}
+      </Notice>
+    </div>
+  )
   return (
     <ControlErrors.Provider value={errors}>
+      {refused?.under?.isConnected ? createPortal(refusal, refused.under) : refusal}
       {!place && <WindowTitle name={said(doc.page.title) || (firstOf(doc.root, 'DetailHeader')?.props as { title?: string } | undefined)?.title || ''} />}
       {failure && <div className="sdui-problem" role="alert">
         <strong>{failure.title}</strong>
@@ -624,6 +644,9 @@ function TitleManage({ about, open }: { about: About; open: (what: ManageKey) =>
   }, [which, about.id]) // eslint-disable-line react-hooks/exhaustive-deps
   return <>{dialog}</>
 }
+
+// Stable, so a notice is scrolled to when it appears and not at each draw.
+const intoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' })
 
 /** Kinds that hold titles: the server queues or shuffles all of one from its id. */
 const WHOLE = ['album', 'artist', 'show', 'season']

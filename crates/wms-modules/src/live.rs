@@ -816,6 +816,23 @@ fn squeezed_for(e: &PlayoutEntry) -> Option<&SlateNext> {
     e.squeeze.as_ref().map(|s| &s.next)
 }
 
+/// How long before its end a programme with no mark for its credits says what comes next, seconds.
+const STRIP: f64 = 20.0;
+/// The least of the credits the picture shrinks for, seconds.
+const LEAST_CREDITS: f64 = 5.0;
+
+/// When what comes next is said, in seconds into a piece that begins `from` seconds into its title and lasts `length`;
+/// and whether as a strip. The picture shrinks only over credits that are `marked`, and no longer than they are.
+fn stretch(marked: Option<(f64, f64)>, from: f64, length: f64) -> (f64, f64, bool) {
+    if let Some((start, end)) = marked {
+        let (a, b) = ((start - from).max(0.0), (end - from).min(length));
+        if b - a >= LEAST_CREDITS {
+            return (a, b, false);
+        }
+    }
+    ((length - STRIP).max(0.0), length, true)
+}
+
 /// Checks what is said of what comes next.
 fn check_next(n: usize, next: &SlateNext) -> Result<(), Problem> {
     if next.title.trim().is_empty() || next.title.chars().count() > MOST_TEXT {
@@ -940,7 +957,18 @@ impl Playing {
             over: Over::default(),
         };
         let squeeze = match squeezed_for(e) {
-            Some(next) => self.squeeze(&inner, n, next).await,
+            Some(next) => {
+                // Marks are of the main feature, not of a disc's other title.
+                let marked = match (&e.item, e.title, inner.library.get()) {
+                    (Some(item), None, Some(library)) => library.credits(item).await.unwrap_or_else(|problem| {
+                        tracing::info!(module = self.call.module, %problem, "where the credits are can't be read");
+                        None
+                    }),
+                    _ => None,
+                };
+                let at = stretch(marked, e.from.unwrap_or(0.0), length);
+                self.squeeze(&inner, n, next, at).await
+            }
             None => None,
         };
         Ok(Piece { what, length, squeeze })
@@ -959,8 +987,15 @@ impl Playing {
         inner.show_only_to_those_allowed(&id, item).await;
     }
 
-    /// What end credits make room for, drawn. None when it can't be: the credits then run as they are.
-    async fn squeeze(&self, inner: &Inner, n: usize, next: &SlateNext) -> Option<Squeeze> {
+    /// What says what comes next, drawn, over the stretch [`stretch`] gave. None when it can't be drawn: the piece
+    /// then runs as it is.
+    async fn squeeze(
+        &self,
+        inner: &Inner,
+        n: usize,
+        next: &SlateNext,
+        (from, to, strip): (f64, f64, bool),
+    ) -> Option<Squeeze> {
         // A picture that can't be had is no reason to say nothing.
         let art = self.picture(inner, next.picture.as_deref(), next.image.as_deref()).await.unwrap_or_else(|problem| {
             tracing::info!(module = self.call.module, %problem, "the picture of what comes next isn't there");
@@ -968,13 +1003,13 @@ impl Playing {
         });
         let (over, title) = (when(next, &inner.clock_of(&self.call)), next.title.clone());
         let (dir, card) = (self.dir.clone(), self.dir.join(format!("next-{n}.png")));
-        let to = card.clone();
+        let file = card.clone();
         let drawn = tokio::task::spawn_blocking(move || {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-            draw_card(&over, &title, art.as_deref(), &to)
+            if strip { draw_strip(&over, &title, &file) } else { draw_card(&over, &title, art.as_deref(), &file) }
         });
         match drawn.await.map_err(|e| e.to_string()).and_then(|r| r) {
-            Ok(()) => Some(Squeeze { card }),
+            Ok(()) => Some(Squeeze { card, from, to, strip }),
             Err(error) => {
                 tracing::warn!(module = self.call.module, error, "what comes next can't be drawn beside the credits");
                 None
@@ -1057,6 +1092,69 @@ fn in_lines(title: &str, long: usize, lines: usize) -> Vec<String> {
     out
 }
 
+/// The size a slate draws a single line of words at, and the rows of the slate it stands in.
+const DRAWN: f32 = 68.0;
+const ROWS: (u32, u32) = (315, 405);
+
+/// A slate that says `words`.
+fn slate(words: &str) -> Result<image::DynamicImage, String> {
+    let s = wms_pictures::Slate { over: String::new(), title: words.to_owned() };
+    let jpeg = wms_pictures::render_slate(&s, None).map_err(|e| e.to_string())?;
+    wms_pictures::decode(std::io::Cursor::new(jpeg), MOST_PIXELS).map_err(|e| e.to_string())
+}
+
+/// A line cut out of its slate. One of very wide letters may have been broken in two there.
+fn line(words: &str) -> Result<Option<image::DynamicImage>, String> {
+    let drawn = slate(words)?;
+    let lit = drawn.to_rgb8();
+    let mut around = (u32::MAX, ROWS.0, 0, ROWS.1);
+    for (x, y, _) in lit.enumerate_pixels().filter(|(_, _, p)| p.0[0] > 90) {
+        around = (around.0.min(x), around.1.min(y), around.2.max(x + 1), around.3.max(y + 1));
+    }
+    let (x0, y0, x1, y1) = around;
+    Ok((x0 < x1).then(|| drawn.crop_imm(x0, y0, x1 - x0, y1 - y0)))
+}
+
+/// Draws the strip that says what comes next over a picture: a small card low on the left, the rest clear.
+fn draw_strip(over: &str, title: &str, to: &Path) -> Result<(), String> {
+    /// The frame it is drawn for, its edge, the widest its words may be, and the air around them.
+    const FRAME: (u32, u32) = (1280, 720);
+    const EDGE: u32 = 64;
+    const ROOM: u32 = 520;
+    const AIR: u32 = 18;
+    const GAP: u32 = 10;
+
+    let dark = slate("")?.to_rgb8().get_pixel(0, 0).0;
+    let mut parts = Vec::new();
+    for (words, size) in [(over, 22.0), (in_lines(title, 34, 1).first().map_or("", String::as_str), 32.0)] {
+        if let Some(l) = line(words)? {
+            let scale = (size / DRAWN).min(ROOM as f32 / l.width().max(1) as f32);
+            let fit = |n: u32| ((n as f32 * scale) as u32).max(1);
+            parts.push(l.thumbnail_exact(fit(l.width()).min(ROOM), fit(l.height())).to_rgb8());
+        }
+    }
+    let wide = parts.iter().map(image::RgbImage::width).max().unwrap_or(0) + 2 * AIR;
+    let tall = parts.iter().map(|p| p.height() + GAP).sum::<u32>() + 2 * AIR - GAP.min(parts.len() as u32 * GAP);
+    let top = FRAME.1.saturating_sub(tall + EDGE);
+    let mut strip = image::RgbaImage::new(FRAME.0, FRAME.1);
+    for y in top..(top + tall).min(FRAME.1) {
+        for x in EDGE..(EDGE + wide).min(FRAME.0) {
+            strip.put_pixel(x, y, image::Rgba([dark[0], dark[1], dark[2], 225]));
+        }
+    }
+    let mut y0 = top + AIR;
+    for part in &parts {
+        for (x, y, p) in part.enumerate_pixels() {
+            let (x, y) = (EDGE + AIR + x, y0 + y);
+            if x < FRAME.0 && y < FRAME.1 && p.0[0] > dark[0].saturating_add(8) {
+                strip.put_pixel(x, y, image::Rgba([p.0[0], p.0[1], p.0[2], 255]));
+            }
+        }
+        y0 += part.height() + GAP;
+    }
+    strip.save(to).map_err(|e| e.to_string())
+}
+
 /// Draws the card that squeezed end credits stand on, as a PNG: a plain dark ground, and right of where the picture
 /// comes to rest ([`wms_live::Shrink`]) the poster or logo of what comes next, when it comes, and its title. The words
 /// are drawn as a slate's are, one line at a time.
@@ -1067,29 +1165,9 @@ fn draw_card(over: &str, title: &str, art: Option<&Path>, to: &Path) -> Result<(
     /// The tallest a poster is.
     const ART: u32 = 330;
     const GAP: u32 = 26;
-    /// The size a slate draws a single line of words at, and the rows of the slate it stands in.
-    const DRAWN: f32 = 68.0;
-    const ROWS: (u32, u32) = (315, 405);
     /// The size of the small line and of the title.
     const SMALL: f32 = 26.0;
     const BIG: f32 = 38.0;
-
-    let slate = |words: &str| {
-        let s = wms_pictures::Slate { over: String::new(), title: words.to_owned() };
-        let jpeg = wms_pictures::render_slate(&s, None).map_err(|e| e.to_string())?;
-        wms_pictures::decode(std::io::Cursor::new(jpeg), MOST_PIXELS).map_err(|e| e.to_string())
-    };
-    // A line cut out of its slate. One of very wide letters may have been broken in two there.
-    let line = |words: &str| {
-        let drawn = slate(words)?;
-        let lit = drawn.to_rgb8();
-        let mut around = (u32::MAX, ROWS.0, 0, ROWS.1);
-        for (x, y, _) in lit.enumerate_pixels().filter(|(_, _, p)| p.0[0] > 90) {
-            around = (around.0.min(x), around.1.min(y), around.2.max(x + 1), around.3.max(y + 1));
-        }
-        let (x0, y0, x1, y1) = around;
-        Ok::<_, String>((x0 < x1).then(|| drawn.crop_imm(x0, y0, x1 - x0, y1 - y0)))
-    };
 
     let mut card = slate("")?.to_rgb8();
     let mut parts = Vec::new();
@@ -1283,6 +1361,19 @@ mod tests {
         assert_eq!(in_lines("  Extraordinarilylongword  a ", 18, 3), ["Extraordinarilylongword", "a"]);
         assert_eq!(in_lines(&"word ".repeat(40), 18, 3).len(), 3);
         assert!(in_lines(" ", 18, 3).is_empty());
+    }
+
+    #[test]
+    fn the_picture_shrinks_only_over_marked_credits() {
+        // Two hours, joined 36 minutes before the end, with no mark: nothing but a strip in the last 20 seconds.
+        assert_eq!(stretch(None, 5040.0, 2160.0), (2140.0, 2160.0, true));
+        // Marked credits, whatever the piece starts at, and no longer than they are.
+        assert_eq!(stretch(Some((6900.0, 7100.0)), 5040.0, 2160.0), (1860.0, 2060.0, false));
+        // Already in them.
+        assert_eq!(stretch(Some((6900.0, 7200.0)), 7000.0, 200.0), (0.0, 200.0, false));
+        // A part that ends before the credits begin.
+        assert_eq!(stretch(Some((6900.0, 7200.0)), 0.0, 3000.0), (2980.0, 3000.0, true));
+        assert_eq!(stretch(None, 0.0, 12.0), (0.0, 12.0, true));
     }
 
     #[test]

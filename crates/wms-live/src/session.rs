@@ -26,7 +26,7 @@ use crate::{
     command::{Facts, Run, Shape, Shrink, Work, command_line, sound_dir},
     feed::Feed,
     rolling::{Rolling, run_dir, written},
-    source::{End, Origin, Piece, What, gated},
+    source::{End, Origin, Piece, Squeeze, What, gated},
     tracks::{Tracks, cues},
 };
 
@@ -514,7 +514,7 @@ impl Maker {
     /// Plays a piece that is on from `due` to `until`.
     async fn one(&mut self, piece: &Piece, due: f64, until: f64) -> Result<(), End> {
         let mut what = piece.what.clone();
-        let mut squeeze = piece.squeeze.as_ref().filter(|_| until - due >= LEAST_SQUEEZED);
+        let mut squeeze = piece.squeeze.as_ref();
         let mut facts = None;
         let mut tracks = Tracks::default();
         let mut failures = 0;
@@ -523,11 +523,14 @@ impl Maker {
             if now - self.at > LATE {
                 self.at = now; // it fell behind: go on where the schedule is
             }
-            let left = until - self.at;
-            if left < SHORT {
+            if until - self.at < SHORT {
                 return Ok(());
             }
             let into = (self.at - due).max(0.0);
+            // A run ends where what is said of the next begins or ends.
+            let (saying, ends) = part(squeeze, into, until - due);
+            let ends = due + ends;
+            let left = ends - self.at;
             let work = match &what {
                 What::File { input, start, deinterlace, aspect, over } => {
                     let facts = match facts {
@@ -549,7 +552,8 @@ impl Maker {
                             *facts.insert(f)
                         }
                     };
-                    let squeeze = squeeze.map(|s| Shrink { card: &s.card, since: into });
+                    let squeeze =
+                        saying.map(|s| Shrink { card: &s.card, since: (into - s.from).max(0.0), strip: s.strip });
                     Work::File {
                         input,
                         start: start + into,
@@ -576,6 +580,10 @@ impl Maker {
                 Ran::Changed => {}
                 // A file that ended early, or was copied and can't hold its last picture: dark until the next is due.
                 Ran::Finished | Ran::Dropped => {
+                    // It got where this part ends: the piece goes on.
+                    if ends < until && ends - self.at < 1.0 {
+                        continue;
+                    }
                     if matches!(what, What::Nothing) && self.at - before < SHORT {
                         return Ok(());
                     }
@@ -1048,6 +1056,20 @@ impl<T> Drop for Opening<T> {
     }
 }
 
+/// What is said of the next at `into` seconds of a piece of `length`, and where that stretch of the piece ends.
+fn part(squeeze: Option<&Squeeze>, into: f64, length: f64) -> (Option<&Squeeze>, f64) {
+    let Some(s) = squeeze else { return (None, length) };
+    let (from, to) = (s.from.max(0.0), s.to.min(length));
+    // Too short to be worth it.
+    if to - from < LEAST_SQUEEZED || into + SHORT >= to {
+        (None, length)
+    } else if into + SHORT >= from {
+        (Some(s), to)
+    } else {
+        (None, from)
+    }
+}
+
 /// How many seconds a playout's run makes at once, when `made` seconds are ready ahead of the clock already.
 fn burst(copies: bool, made: f64) -> f64 {
     (if copies { AHEAD_COPIED } else { AHEAD }) - made
@@ -1166,6 +1188,22 @@ mod tests {
         let waits: Vec<u64> = (1..=6).map(|n| pause(n).as_secs()).collect();
         assert_eq!(waits, [1, 2, 4, 8, 8, 8]);
         assert_eq!(pause(u32::MAX), pause(4));
+    }
+
+    #[test]
+    fn what_comes_next_is_said_over_its_own_stretch_alone() {
+        let s = Squeeze { card: "c.png".into(), from: 5400.0, to: 5700.0, strip: false };
+        let at = |into| {
+            let (said, ends) = part(Some(&s), into, 6000.0);
+            (said.is_some(), ends)
+        };
+        // Joined in the middle of the film, long before the credits: the picture stays.
+        assert_eq!(at(3000.0), (false, 5400.0));
+        assert_eq!(at(5400.0), (true, 5700.0));
+        assert_eq!(at(5500.0), (true, 5700.0));
+        // What follows the credits is the film again.
+        assert_eq!(at(5700.0), (false, 6000.0));
+        assert_eq!(part(None, 10.0, 60.0).1, 60.0);
     }
 
     #[test]

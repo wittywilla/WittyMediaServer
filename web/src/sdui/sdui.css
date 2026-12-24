@@ -452,12 +452,12 @@ html.tv-mode .sdui-credits-more { font-size: var(--tvm-caption); }
    nothing, no collections yet) it is the page's state, in the form every state has (.empty, styles.css): the icon, the
    message as the heading, the advice as one line, the one action, in the middle of the page's free room. A section
    among others keeps its quiet line. */
-.sdui > section:only-of-type > :is(.sdui-empty-state, .sdui-error) { box-sizing: border-box; display: grid; justify-items: center; align-content: center; gap: 0; text-align: center; min-block-size: clamp(16rem, calc(100vh - var(--frame-top, 0px) - var(--frame-bottom, 0px) - 22rem), 36rem); padding: var(--sp-8) var(--sp-5); }
-.sdui > section:only-of-type > .sdui-empty-state > .sdui-empty-ic { display: grid; }
-.sdui > section:only-of-type > .sdui-empty-state > .sdui-empty-text, .sdui > section:only-of-type > .sdui-error > span { color: var(--fg); font-size: var(--text-xl); font-weight: 700; line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); margin: 0 0 var(--sp-2); text-wrap: balance; }
-.sdui > section:only-of-type > .sdui-empty-state > .sdui-empty-hint { max-inline-size: 46ch; margin: 0 0 var(--sp-4); font-size: var(--text-md); line-height: var(--leading-snug); color: var(--fg-2); text-wrap: pretty; }
-.sdui > section:only-of-type > .sdui-empty-state > :last-child { margin-block-end: 0; }
-.sdui > section:only-of-type > .sdui-error > .btn { margin-block-start: var(--sp-2); }
+.sdui > section:only-of-type:last-child > :is(.sdui-empty-state, .sdui-error) { box-sizing: border-box; display: grid; justify-items: center; align-content: center; gap: 0; text-align: center; min-block-size: clamp(16rem, calc(100vh - var(--frame-top, 0px) - var(--frame-bottom, 0px) - 22rem), 36rem); padding: var(--sp-8) var(--sp-5); }
+.sdui > section:only-of-type:last-child > .sdui-empty-state > .sdui-empty-ic { display: grid; }
+.sdui > section:only-of-type:last-child > .sdui-empty-state > .sdui-empty-text, .sdui > section:only-of-type:last-child > .sdui-error > span { color: var(--fg); font-size: var(--text-xl); font-weight: 700; line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); margin: 0 0 var(--sp-2); text-wrap: balance; }
+.sdui > section:only-of-type:last-child > .sdui-empty-state > .sdui-empty-hint { max-inline-size: 46ch; margin: 0 0 var(--sp-4); font-size: var(--text-md); line-height: var(--leading-snug); color: var(--fg-2); text-wrap: pretty; }
+.sdui > section:only-of-type:last-child > .sdui-empty-state > :last-child { margin-block-end: 0; }
+.sdui > section:only-of-type:last-child > .sdui-error > .btn { margin-block-start: var(--sp-2); }
 
 /* The page's own sizes (SDUI 9: the layout it comes with), over the app's usual ones: what every app draws a page with.
    Text sizes are the layout's roles (--sdui-text-*); a card is the width the page gives it, with the picture in its shape. */

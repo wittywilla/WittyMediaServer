@@ -368,7 +368,8 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       const duration = lengthOf(v)
       setTime((was) => ({ now: v.readyState > 0 ? (live ? Math.max(0, Math.min(duration, placeOf(v))) : placeOf(v)) : was.now, duration: duration || was.duration, paused: v.paused, waiting: v.readyState < 3 && !v.paused }))
     }
-    const tick = () => { upd(); keep(false) }
+    // A module's play is told where it is as it goes, for when it is closed between two reports.
+    const tick = () => { upd(); keep(false); if (v.readyState > 0 && !v.ended) session.current?.at(placeOf(v)) }
     const paused = () => { upd(); keep(true) }
     // The browser couldn't play what it was given: said, with a try again that asks the server afresh.
     const broke = () => {

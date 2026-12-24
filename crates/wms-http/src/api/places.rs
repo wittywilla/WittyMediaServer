@@ -15,6 +15,7 @@ use http::StatusCode;
 use wms_api::Problem;
 use wms_core::{Feature, Viewer};
 use wms_media::{
+    MediaInfo, StreamKind,
     places::{self, Found, Patches},
     proc as run,
 };
@@ -73,8 +74,36 @@ pub(super) async fn download_of(may_see: bool, path: &Path) -> Result<Option<Arc
     match place_in(may_see, path).await? {
         Found::Nowhere => Ok(None),
         Found::Written(patches) => Ok(Some(patches)),
-        Found::Withheld => Err(not_as_it_is()),
+        Found::Withheld(_) => Err(not_as_it_is()),
     }
+}
+
+/// Leaves the subtitle tracks that say places out of what is known of a file. Answers which are left, by their places
+/// among the file's subtitle tracks.
+pub(super) fn without_place_subtitles(info: &mut MediaInfo, found: &Found) -> Vec<u32> {
+    let (mut next, mut left) = (0, Vec::new());
+    info.streams.retain(|s| {
+        if s.kind != StreamKind::Subtitle {
+            return true;
+        }
+        let keep = match found {
+            Found::Withheld(Some(said)) => !said.contains(&s.index),
+            Found::Withheld(None) => false,
+            _ => true,
+        };
+        if keep {
+            left.push(next);
+        }
+        next += 1;
+        keep
+    });
+    left
+}
+
+/// Whether a subtitle file beside a video says no place. One that can't be looked through may.
+pub(super) fn says_no_place(path: &Path) -> bool {
+    let small = std::fs::metadata(path).is_ok_and(|m| m.len() <= wms_scan::subtitles::MAX_INPUT as u64);
+    small && std::fs::read(path).is_ok_and(|text| !places::text_names_place(&text))
 }
 
 impl App {
@@ -84,7 +113,7 @@ impl App {
         match place_in(may_see, &path).await? {
             Found::Nowhere => Ok((path, mime, None)),
             Found::Written(patches) => Ok((path, mime, Some(patches))),
-            Found::Withheld => {
+            Found::Withheld(_) => {
                 let (copy, mime) = self.without_places(&path, mime).await?;
                 let patches = download_of(false, &copy).await?;
                 Ok((copy, mime, patches))

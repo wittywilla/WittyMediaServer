@@ -226,6 +226,12 @@ impl OfflineApi for App {
                 .ok_or_else(invalid)?;
             (preset.height, preset.kbps, None)
         };
+        // The copy is shared, so no subtitle track that says where it was recorded goes into it.
+        let held = super::places::place_in(false, std::path::Path::new(&file.path)).await?;
+        let said = match held {
+            wms_media::places::Found::Withheld(said) => said.unwrap_or_default(),
+            _ => Arc::default(),
+        };
         let job = Job {
             accounts: vec![viewer.account.id],
             item: id,
@@ -235,6 +241,7 @@ impl OfflineApi for App {
                 .iter()
                 .flat_map(|i| &i.streams)
                 .filter(|s| s.kind == wms_media::StreamKind::Subtitle && wms_scan::subtitles::text_codec(&s.codec))
+                .filter(|s| !said.contains(&s.index))
                 .map(|s| s.index)
                 .collect(),
             source: PathBuf::from(&file.path),

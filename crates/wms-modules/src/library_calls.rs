@@ -1137,7 +1137,7 @@ impl Inner {
             written = match looked.await.map_err(|e| Problem::new(500, "WM5000", "It failed", &e.to_string()))? {
                 Place::Nowhere => None,
                 Place::Written(patches) => Some(patches),
-                Place::Withheld => {
+                Place::Withheld(_) => {
                     let why = "the file may hold where it was recorded, which this person may not see";
                     return Err(Problem::new(403, "WM2003", "Not for this person", why));
                 }

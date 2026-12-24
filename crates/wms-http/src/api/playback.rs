@@ -1296,7 +1296,11 @@ impl App {
                 )
                 .await;
         }
-        let info = self.info_of(file).await?;
+        let mut info = self.info_of(file).await?;
+        // For who may not see where it was recorded, a subtitle track or file that says it isn't there.
+        let may_see = viewer.limits.can(wms_core::Feature::SeePlaces);
+        let held = super::places::place_in(may_see, &file.path).await?;
+        let real = super::places::without_place_subtitles(&mut info, &held);
         let device: plan::PlaybackDevice = same(&body.device).ok_or_else(|| {
             Problem::new(StatusCode::BAD_REQUEST, "invalid", "The device can't be read").field("/device")
         })?;
@@ -1306,7 +1310,14 @@ impl App {
         let offered = self.engine().ok().map(|_| rungs(&rules, !caller.origin.home, &info)).filter(|r| !r.is_empty());
         // Subtitle tracks: the file's own, then the files beside it.
         let embedded: Vec<&StreamInfo> = info.subtitles().collect();
-        let sides = beside(self.library.side_files(viewer, item.id, "subtitle").await.map_err(library_problem)?);
+        let mut sides = beside(self.library.side_files(viewer, item.id, "subtitle").await.map_err(library_problem)?);
+        if !may_see {
+            let looked = tokio::task::spawn_blocking(move || {
+                sides.retain(|b| super::places::says_no_place(&b.path));
+                sides
+            });
+            sides = looked.await.map_err(|e| Problem::internal(&e))?;
+        }
         let mut wished = body.subtitle_track;
         // The disc menus' language is the last word on sound and subtitles, once the owner has chosen one.
         let mut chosen = self.core.stored(vec!["menuLanguage".to_owned()]).await.map_err(problem)?;
@@ -1353,11 +1364,7 @@ impl App {
             limits: rules.limits,
             remote_limits: rules.remote_limits,
             // A file that can't be handed over is played as a remux: picture and sound alone.
-            allow_direct: rules.allow_direct
-                && !matches!(
-                    super::places::place_in(viewer.limits.can(wms_core::Feature::SeePlaces), &file.path).await?,
-                    wms_media::places::Found::Withheld
-                ),
+            allow_direct: rules.allow_direct && !matches!(held, wms_media::places::Found::Withheld(_)),
             server_stream_mode: Some(rules.stream_mode),
             mp3_sound: rules.mp3_sound,
             audio_kbps: rules.audio_kbps,
@@ -1391,7 +1398,7 @@ impl App {
         let mut subtitles: Vec<Subtitle> = embedded
             .iter()
             .enumerate()
-            .map(|(n, s)| Subtitle { source: Source::Stream(n as u32), text: is_text_subtitle(&s.codec) })
+            .map(|(n, s)| Subtitle { source: Source::Stream(real[n]), text: is_text_subtitle(&s.codec) })
             .collect();
         subtitles.extend(sides.iter().map(|b| Subtitle { source: Source::File(b.path.clone()), text: true }));
         self.warm_subtitles(sides.iter().map(|b| b.path.clone()).collect());
@@ -1491,7 +1498,8 @@ impl App {
             if chosen.burns_subtitles() {
                 if let Some(t) = chosen.subtitle_track {
                     let text = embedded.get(t.ordinal as usize).is_some_and(|s| is_text_subtitle(&s.codec));
-                    spec = spec.with_burn(Burn { index: t.ordinal, text, file: None });
+                    let index = real.get(t.ordinal as usize).copied().unwrap_or(t.ordinal);
+                    spec = spec.with_burn(Burn { index, text, file: None });
                 }
             } else if body.burn_subtitles == Some(true)
                 && let Some(b) = sidecar_chosen.and_then(|n| sides.get(n - embedded.len()))

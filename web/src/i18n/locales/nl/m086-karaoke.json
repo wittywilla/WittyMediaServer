@@ -23,5 +23,7 @@
   "Now: {name}": "Nu: {name}",
   "Advanced voice settings": "Geavanceerde steminstellingen",
   "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "De stem van de zanger is eruit, dus dit verandert alleen de muziek eronder. Zet de stem terug om het te horen.",
-  "Hear the voice": "Stem horen"
+  "Hear the voice": "Stem horen",
+  "Ways to remove the voice": "Manieren om de stem te verwijderen",
+  "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "Als iemand karaoke opent bij een nummer, maakt de server een versie met een zachtere zangstem. Er wordt niets naast je muziek geschreven."
 }

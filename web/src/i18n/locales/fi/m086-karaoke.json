@@ -23,5 +23,7 @@
   "Now: {name}": "Nyt: {name}",
   "Advanced voice settings": "Lauluäänen lisäasetukset",
   "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "Laulajan ääni on poistettu, joten nämä muuttavat vain sen alla olevaa musiikkia. Palauta ääni kuullaksesi ne.",
-  "Hear the voice": "Kuuntele laulua"
+  "Hear the voice": "Kuuntele laulua",
+  "Ways to remove the voice": "Tavat poistaa laulu",
+  "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "Kun joku avaa kappaleen karaoken, palvelin tekee version, jossa laulu on vaimennettu. Musiikkisi viereen ei kirjoiteta mitään."
 }

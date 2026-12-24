@@ -23,5 +23,7 @@
   "Now: {name}": "Τώρα: {name}",
   "Advanced voice settings": "Ρυθμίσεις φωνής για προχωρημένους",
   "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "Η φωνή του τραγουδιστή είναι κλειστή, οπότε αυτά αλλάζουν μόνο τη μουσική από κάτω. Επαναφέρετε τη φωνή για να τα ακούσετε.",
-  "Hear the voice": "Ακούστε τη φωνή"
+  "Hear the voice": "Ακούστε τη φωνή",
+  "Ways to remove the voice": "Τρόποι αφαίρεσης της φωνής",
+  "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "Όταν κάποιος ανοίγει το καραόκε σε ένα τραγούδι, ο διακομιστής δημιουργεί μια εκδοχή με χαμηλωμένη τη φωνή. Δεν γράφεται τίποτα δίπλα στη μουσική σας."
 }

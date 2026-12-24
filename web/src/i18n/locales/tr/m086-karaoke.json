@@ -23,5 +23,7 @@
   "Now: {name}": "Şimdi: {name}",
   "Advanced voice settings": "Gelişmiş ses ayarları",
   "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "Şarkıcının sesi kapalı, bu yüzden bunlar yalnızca alttaki müziği değiştirir. Duymak için sesi geri getirin.",
-  "Hear the voice": "Sesi duy"
+  "Hear the voice": "Sesi duy",
+  "Ways to remove the voice": "Sesi kaldırma yolları",
+  "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "Biri bir şarkıda karaokeyi açtığında sunucu, şarkıcının sesi kısılmış bir sürüm hazırlar. Müziğinizin yanına hiçbir şey yazılmaz."
 }

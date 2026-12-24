@@ -1006,5 +1006,9 @@
   "the copy didn't match, so nothing was changed: {reason}": "kopia się nie zgadzała, więc niczego nie zmieniono: {reason}",
   "the choice couldn't be saved: {reason}": "nie udało się zapisać wyboru: {reason}",
   "the new place couldn't be saved in {file}: {reason}": "nie udało się zapisać nowego miejsca w {file}: {reason}",
-  "Can't reach your server. Check that WittyMediaServer is running and that this device can reach it: on the same network, or through Remote access.": "Nie można połączyć się z serwerem. Sprawdź, czy WittyMediaServer działa i czy to urządzenie ma do niego dostęp: w tej samej sieci albo przez Dostęp zdalny."
+  "Can't reach your server. Check that WittyMediaServer is running and that this device can reach it: on the same network, or through Remote access.": "Nie można połączyć się z serwerem. Sprawdź, czy WittyMediaServer działa i czy to urządzenie ma do niego dostęp: w tej samej sieci albo przez Dostęp zdalny.",
+  "Quick": "Szybki",
+  "Quick, stronger": "Szybki, mocniejszy",
+  "Your own parts": "Własne ścieżki",
+  "AI voice removal": "Usuwanie wokalu przez AI"
 }

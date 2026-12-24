@@ -23,5 +23,7 @@
   "Now: {name}": "الآن: {name}",
   "Advanced voice settings": "إعدادات الصوت المتقدمة",
   "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "صوت المغني مُزال، لذا تغيّر هذه الإعدادات الموسيقى تحته فقط. أعد الصوت لتسمعها.",
-  "Hear the voice": "اسمع الصوت"
+  "Hear the voice": "اسمع الصوت",
+  "Ways to remove the voice": "طرق إزالة الصوت",
+  "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "عندما يفتح أحدهم الكاريوكي لأغنية، ينشئ الخادم نسخة يكون فيها صوت المغني مخفّضًا. لا يُكتب أي شيء بجانب موسيقاك."
 }

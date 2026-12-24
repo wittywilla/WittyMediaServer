@@ -23,5 +23,7 @@
   "Now: {name}": "Nyní: {name}",
   "Advanced voice settings": "Pokročilé nastavení hlasu",
   "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "Hlas zpěváka je vypnutý, takže tato nastavení mění jen hudbu pod ním. Vraťte hlas, abyste je slyšeli.",
-  "Hear the voice": "Pustit hlas"
+  "Hear the voice": "Pustit hlas",
+  "Ways to remove the voice": "Způsoby odstranění zpěvu",
+  "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "Když někdo u skladby otevře karaoke, server vytvoří verzi se ztlumeným zpěvem. Vedle vaší hudby se nic nezapisuje."
 }

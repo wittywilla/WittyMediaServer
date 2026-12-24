@@ -1068,6 +1068,13 @@ impl Screens {
             modules::without_kept(&mut page, &ui, &whole);
             page
         };
+        let mut page = page;
+        if id == "library" {
+            let var = |name: &str| vars.get(name).map(String::as_str).unwrap_or_default();
+            let library = (number(ask.params.get("library"))?, var("libraryKind"), var("libraryName"));
+            let kept = |page: &str| Self::kept_from(ask, &ui, page).is_some();
+            modules::with_ways_to_modules(&mut page, &ui, kept, library);
+        }
         Ok((page, vars, source))
     }
 }

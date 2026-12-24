@@ -91,6 +91,52 @@ pub(crate) fn with_library_buttons(
     page.sections.splice(0..0, buttons);
 }
 
+/// Puts, above what is on a library's page, a button to the page of each module whose menu entry the library stands for
+/// ([`library_stands_for_module`]): that page has what the library's doesn't, such as someone's notes in a book.
+/// `kept` says which pages this person is kept from.
+pub(crate) fn with_ways_to_modules(
+    page: &mut ws::Page,
+    ui: &InUse,
+    kept: impl Fn(&str) -> bool,
+    (library, kind, name): (i64, &str, &str),
+) {
+    let draws = ui.library_page(kind).and_then(|p| ui.page_module(&p.id));
+    let stands_for = |entry: &&ws::NavItem| {
+        let label = if entry.label.is_empty() {
+            ui.page(&entry.page).map(|p| p.title.as_str())
+        } else {
+            Some(entry.label.as_str())
+        };
+        let module = ui.page_module(&entry.page).filter(|m| draws != Some(m));
+        module.and_then(|m| ui.looks_after.get(m)).is_some_and(|kinds| kinds.iter().any(|k| k == kind))
+            && label.is_some_and(|l| l.to_lowercase() == name.to_lowercase())
+            && !kept(&entry.page)
+    };
+    let buttons: Vec<ws::Section> = ui
+        .navigation()
+        .filter(stands_for)
+        .filter_map(|entry| {
+            let module = ui.names.get(ui.page_module(&entry.page)?)?;
+            let props = json!({
+                "label": format!("More in {module}"),
+                "icon": "modules",
+                "variant": "secondary",
+                "to": format!("/page/{}?of={library}", entry.page),
+            });
+            Some(ws::Section {
+                id: format!("way-{}", entry.id.replace('.', "-")),
+                component: "Button".into(),
+                props: props.as_object()?.clone(),
+                ..ws::Section::default()
+            })
+        })
+        .collect();
+    for variant in &mut page.variants {
+        variant.sections.splice(0..0, buttons.iter().cloned());
+    }
+    page.sections.splice(0..0, buttons);
+}
+
 /// The title with the buttons modules add to its page after its own.
 pub(crate) fn with_buttons(mut about: Subject, offers: &[ItemOffer], admin: bool, child: bool) -> ws::Item {
     let buttons: Vec<_> = offers.iter().filter_map(|o| o.button(&about, admin, child)).collect();
@@ -729,6 +775,7 @@ mod tests {
     fn entries_of_one_name_say_which_module_they_are_from() {
         let page = |module: &str, id: &str| {
             serde_json::from_value(json!({"sdui": ws::VERSION, "module": module,
+                "navigation": [{"id": id, "kind": "page", "page": id}],
                 "pages": [{"id": id, "kind": "custom", "title": "Shelves", "sections": []}]}))
             .expect("a module's screens")
         };
@@ -770,5 +817,16 @@ mod tests {
         );
         assert_eq!(labels(all), ["Shelves", "Shelves (Sky Reader)", "Shelves (Game Corner)"]);
         assert_eq!(labels(vec![entry("a", "aerial.shelves")]), ["Shelves"], "alone, it needs no telling apart");
+
+        // Where the library is the one entry, its page leads to the module's.
+        let ways = |library: (i64, &str, &str), kept: bool| {
+            let mut page = ws::Page::default();
+            with_ways_to_modules(&mut page, &ui, |_| kept, library);
+            page.sections.iter().map(|s| (s.props["label"].clone(), s.props["to"].clone())).collect::<Vec<_>>()
+        };
+        let way = (json!("More in Game Corner"), json!("/page/arcade.shelves?of=1"));
+        assert_eq!(ways((1, "games", "shelves"), false), [way]);
+        assert!(ways((1, "games", "shelves"), true).is_empty(), "not to a page this person is kept from");
+        assert!(ways((1, "games", "Another"), false).is_empty() && ways((1, "books", "Shelves"), false).is_empty());
     }
 }

@@ -2494,11 +2494,11 @@ impl Validate for LimitFeature {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct TimeRules {
-    /// Minutes a day Monday to Friday. 0 is no allowance.
+    /// Minutes a day Monday to Friday. 0 for no daily limit.
     #[serde(rename = "schoolDayMinutes")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub school_day_minutes: Option<i32>,
-    /// Minutes a day at the weekend. 0 is no allowance.
+    /// Minutes a day at the weekend. 0 for no daily limit.
     #[serde(rename = "weekendMinutes")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weekend_minutes: Option<i32>,
@@ -19195,7 +19195,7 @@ impl Validate for ModuleRouteList {
     }
 }
 
-/// files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. page, chapter and file, for a reader view: a page of a comic, a chapter of a book (or what it names), and the book's file, which answers Range.
+/// files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. stream: a stream the module started for this person (its transcode), whose playlist and pieces are all under the address. page, chapter and file, for a reader view: a page of a comic, a chapter of a book (or what it names), and the book's file, which answers Range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ViewSignKind {
     /// `files`
@@ -19207,6 +19207,9 @@ pub enum ViewSignKind {
     /// `media`
     #[serde(rename = "media")]
     Media,
+    /// `stream`
+    #[serde(rename = "stream")]
+    Stream,
     /// `image`
     #[serde(rename = "image")]
     Image,
@@ -19231,6 +19234,7 @@ impl ViewSignKind {
             Self::Files => "files",
             Self::Socket => "socket",
             Self::Media => "media",
+            Self::Stream => "stream",
             Self::Image => "image",
             Self::Page => "page",
             Self::Chapter => "chapter",
@@ -19243,7 +19247,9 @@ impl ViewSignKind {
 impl Validate for ViewSignKind {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of files, socket, media, image, page, chapter, file")),
+            Self::Unknown => {
+                Err(Invalid::new(at, "must be one of files, socket, media, stream, image, page, chapter, file"))
+            }
             _ => Ok(()),
         }
     }
@@ -19301,7 +19307,7 @@ impl Validate for ViewPicture {
 pub struct ViewSignRequest {
     /// `kind`
     pub kind: ViewSignKind,
-    /// socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. page: the page, from 0. chapter: the chapter's path.
+    /// socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. stream: the address the module gave for its stream, /api/v2/module-transcodes/{stream}/index.m3u8. page: the page, from 0. chapter: the chapter's path.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     /// image, page, chapter and file: the item.
@@ -19341,7 +19347,7 @@ impl Validate for ViewSignRequest {
 pub struct SignedAddress {
     /// Relative to the server's own address. The app makes it whole (ws: or wss: for a socket) before it gives it to the view. Whoever has it can use it, so don't log or share it.
     pub url: Secret,
-    /// When it stops working: a socket address 60 seconds away and good for one connection (a second upgrade is refused; an open socket stays open); a files, media or image address at most an hour away.
+    /// When it stops working: a socket address 60 seconds away and good for one connection (a second upgrade is refused; an open socket stays open); a files, media or image address at most an hour away; a stream address a day away, or when the stream ends.
     #[serde(rename = "expiresAt")]
     pub expires_at: String,
 }

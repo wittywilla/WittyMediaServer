@@ -25,6 +25,11 @@ const MOST_SMART_LISTS: i64 = 200;
 
 /// Where module fields are kept in an item's `extra`.
 const FIELDS: &str = "fields";
+/// The values of a module's field, given as `<module>.<name>`.
+const FIELD_OF: &str = "json_each(i.extra, (SELECT CASE \
+     WHEN json_type(i.extra, '$.fields.\"' || n || '\"') IS NOT NULL THEN '$.fields.\"' || n || '\"' \
+     WHEN i.identified_by = substr(n, 1, instr(n, '.') - 1) THEN '$.facets.\"' || substr(n, instr(n, '.') + 1) || '\"' \
+     END FROM (SELECT ? AS n)))";
 
 /// Whether an item (`i`) is one a module put in a library it holds: its files are the module's to say, and no scan
 /// takes it for gone, renames it or gives its files to another.
@@ -186,6 +191,8 @@ pub enum ToldFacet {
     Library,
     /// A tag.
     Tag,
+    /// How a title off a disc is kept: `dvd-iso`, `dvd-folder`, `bluray-iso`, `bluray-folder` or `cd-image`.
+    Disc,
     /// What a module keeps in it, as `<module>.<name>`.
     Field(String),
 }
@@ -203,6 +210,7 @@ impl ToldFacet {
             "kind" => ToldFacet::Kind,
             "library" => ToldFacet::Library,
             "tag" => ToldFacet::Tag,
+            "disc" => ToldFacet::Disc,
             _ => {
                 // The name goes into a JSON path, between quotes: it mustn't hold one.
                 let field = name.split_once('.').is_some_and(|(m, f)| !m.is_empty() && !f.is_empty());
@@ -227,13 +235,18 @@ impl ToldFacet {
             ToldFacet::Decade => one("(i.year - i.year % 10)"),
             ToldFacet::Kind => one(TOLD_KIND),
             ToldFacet::Library => one("i.library_id"),
-            // One value or a list of them; an object's members aren't values of the field.
+            ToldFacet::Disc => one("CASE WHEN i.extra ->> '$.disc.format' IS NULL THEN NULL \
+                 WHEN i.extra ->> '$.disc.format' LIKE 'cd%' THEN 'cd-image' \
+                 ELSE CASE WHEN i.extra ->> '$.disc.format' LIKE 'dvd%' THEN 'dvd' ELSE 'bluray' END \
+                      || CASE i.extra ->> '$.disc.source' WHEN 'folder' THEN '-folder' ELSE '-iso' END END"),
+            // One value or a list of them; an object's members aren't values of the field. What the module said when it
+            // took the title counts where it said nothing since.
             ToldFacet::Field(name) => (
-                Some("json_each(i.extra, ?)"),
+                Some(FIELD_OF),
                 "CASE WHEN typeof(v.key) = 'text' THEN NULL WHEN v.type IN ('true', 'false') THEN v.type \
                       WHEN v.type IN ('integer', 'real', 'text') THEN CAST(v.value AS TEXT) END"
                     .into(),
-                Some(format!("$.{FIELDS}.\"{name}\"")),
+                Some(name.clone()),
             ),
         }
     }
@@ -345,9 +358,16 @@ fn told(r: &Row<'_>) -> rusqlite::Result<Told> {
     let mut extra: serde_json::Map<String, Value> = json(&text(10)?);
     let network = extra.get("network").and_then(Value::as_str).filter(|n| !n.is_empty()).map(str::to_owned);
     let module_kind = extra.get(MODULE_WORD).and_then(Value::as_str).map(str::to_owned);
-    let fields = extra.remove(FIELDS).and_then(|f| serde_json::from_value(f).ok()).unwrap_or_default();
+    let mut fields: BTreeMap<String, Value> =
+        extra.remove(FIELDS).and_then(|f| serde_json::from_value(f).ok()).unwrap_or_default();
     let pictures: Option<String> = r.get(26)?;
     let identified_by: Option<String> = r.get(12)?;
+    // What the module said when it took the title, where it said nothing since.
+    if let (Some(module), Some(Value::Object(facets))) = (&identified_by, extra.remove("facets")) {
+        for (name, value) in facets {
+            fields.entry(format!("{module}.{name}")).or_insert(value);
+        }
+    }
     // A word means something only beside the module whose it is.
     let module_kind = module_kind.filter(|_| identified_by.is_some());
     Ok(Told {

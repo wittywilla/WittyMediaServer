@@ -3,6 +3,7 @@
 // Over the server's Collections page and a collection's page: playing all of one or queueing it, making one, changing
 // it, deleting it (asked first).
 
+import { playQueued } from '../music/request'
 import { useEffect, useState } from 'react'
 import { t } from '../../i18n'
 import { Button } from '../../ui/Button'
@@ -39,7 +40,7 @@ export function CollectionTools({ id, onChanged, go }: { id?: string; onChanged:
   const queue = async (how: 'replace' | 'next' | 'end', shuffle = false) => {
     try {
       await queueCollection(http, { collectionId: id!, how, ...(shuffle ? { shuffle } : {}) })
-      if (how === 'replace') go('/play/now'); else toast(how === 'next' ? t('Plays next') : t('Added to the queue'), { tone: 'ok' })
+      if (how === 'replace') playQueued(go); else toast(how === 'next' ? t('Plays next') : t('Added to the queue'), { tone: 'ok' })
     } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
 

@@ -22,7 +22,7 @@ import { tellTimeOver } from '../timeover'
 import { why } from '../words'
 import { currentEntry, isSong, nextEntry } from './model'
 import { keepMuted, keepSpeed, keepVolume, mutedKept, speedKept, volumeKept } from './prefs'
-import { onRequest, takeRequest, waitingRequest, type Asked } from './request'
+import { onRequest, QUEUED, takeRequest, waitingRequest, type Asked } from './request'
 import { useQueue } from './useQueue'
 import { openGraph, type Graph } from './graph'
 import { fadeLevels, gainShare, isAppleMobile, loadSound, saveSound, trimOf, type Sound } from './sound'
@@ -136,10 +136,13 @@ export function useEngine(http: Http, silenced: boolean) {
   const dropStandby = useCallback(() => { if (fading.current) return; preparing.current = ''; release(active.current ? 0 : 1) }, [release])
 
   const level = useCallback(() => {
+    const { volume: v, muted: m, silenced: s } = loud.current
+    graph.current?.loudness(m || s ? 0 : v)
     elements().forEach((el, n) => {
       if (!el) return
-      el.volume = loud.current.volume * fade.current[n] * trim.current[n]
-      el.muted = loud.current.muted || loud.current.silenced
+      const routed = !!graph.current?.has(el)
+      el.volume = (routed ? 1 : v) * fade.current[n] * trim.current[n]
+      el.muted = !routed && (m || s)
     })
   }, [])
   const endFade = useCallback(() => {
@@ -171,7 +174,7 @@ export function useEngine(http: Http, silenced: boolean) {
 
   /** Puts the sound graph in the way, once it is wanted and a press has allowed it. */
   const wire = useCallback((force = false) => {
-    const all = () => elements().forEach((el) => { if (el) graph.current?.route(el) })
+    const all = () => { elements().forEach((el) => { if (el) graph.current?.route(el) }); level() }
     if (graph.current) { all(); graph.current.set(soundRef.current); return }
     if ((!force && !soundRef.current.eqOn) || opening.current) return
     opening.current = openGraph().then((g) => {
@@ -182,7 +185,7 @@ export function useEngine(http: Http, silenced: boolean) {
       all()
       g.set(soundRef.current)
     })
-  }, [])
+  }, [level])
   /** The graph for karaoke and the cover's pulse, asked for after a press. Null where it can't be had. */
   const ensureGraph = useCallback(async () => {
     wire(true)
@@ -527,9 +530,22 @@ export function useEngine(http: Http, silenced: boolean) {
     } catch (x) { setFailed(x); trouble(x) } finally { busy.current-- }
   }, [http, store, seek, load, trouble])
 
+  /** The queue the server has now, which someone just made: played from where it is at. */
+  const openQueued = useCallback(async () => {
+    const autoplay = pressed()
+    busy.current++
+    try {
+      const target = currentEntry(await store.reload())
+      if (!target) return
+      // The change may have been heard already, and its first title be here, paused.
+      if (slots.current[active.current]?.entry.entryId === target.entryId) { if (autoplay) void element()?.play().catch(() => {}) }
+      else void load(target, { play: autoplay, ...(isSong(target) ? { atMs: 0 } : {}) })
+    } catch (x) { setFailed(x); trouble(x) } finally { busy.current-- }
+  }, [store, load, trouble])
+
   useEffect(() => {
     media.current = element()
-    const go = () => { const want = takeRequest(); if (want) void open(want) }
+    const go = () => { const want = takeRequest(); if (want === QUEUED) void openQueued(); else if (want) void open(want) }
     const off = onRequest(go)
     // Nothing asked: the queue as it was left, paused.
     if (waitingRequest()) go()

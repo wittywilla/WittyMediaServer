@@ -112,7 +112,7 @@ export function readPrefs(v: unknown): MusicPrefs {
   return {
     look: { ...DEFAULT_LOOK, ...partLook(s.look) },
     songLooks: Object.fromEntries(Object.entries(object(s.songLooks)).slice(-MAX_SONG_LOOKS).map(([k, x]) => [k, partLook(x)])),
-    vizArt: pick(s.vizArt, VIZ_ART, 'off'), vizText: pick(s.vizText, VIZ_TEXT, 'middle'), fade: s.fade === true,
+    vizArt: pick(s.vizArt, VIZ_ART, 'off'), vizText: pick(s.vizText, VIZ_TEXT, 'bottom'), fade: s.fade === true,
     karBehind: pick(s.karBehind, BEHIND, 'blur'), karArt: s.karArt === true,
     karWay: typeof s.karWay === 'string' ? s.karWay.slice(0, 40) : '',
   }

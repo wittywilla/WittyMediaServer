@@ -6,7 +6,7 @@ import {
   answer, badResult, buildHello, BridgeError, CODES, createBridge, failure, fillRoute, findOperation, isBinaryType, pagePath,
   paramsFromSearch, parseMessage, playTarget, route, themeFrom, TOKEN_KEYS, viewPath, wholeAddress,
   CONTROL_KEYS, controlOfKey, isPlayerView, HANDED_KEYS, isBackKeyName, SKIP_SECONDS, imagesOf,
-  readerOf, readerParams, readerInfo, readerTarget, sizeFromRange,
+  readerOf, readerParams, readerInfo, readerTarget, sizeFromRange, moduleStreamPath,
 } from './bridge.ts'
 
 // Handlers that write down what they were asked, and answer what a server would.
@@ -64,7 +64,7 @@ test('params that do not fit the schema are refused with WM3002, and nothing is 
     ['resize', { height: 20001 }], ['resize', { height: 1.5 }],
     ['image', { item: '1', kind: 'huge' }], ['image', { item: '1', width: 4097 }], ['image', { item: '' }],
     ['pickImage', { kind: 'poster' }],
-    ['socket', { operation: 'x' }], ['media', {}],
+    ['socket', { operation: 'x' }], ['media', {}], ['media', { stream: '' }], ['media', { stream: 5 }], ['media', { stream: '/x', operationId: 'clip' }], ['socket', { stream: '/x' }],
     ['storage.get', { key: '' }], ['storage.get', { key: 'k'.repeat(129) }], ['storage.remove', { key: '..' }], ['storage.set', { key: 'a' }],
     ['settings.save', { values: [] }], ['settings.get', { a: 1 }], ['hello', { a: 1 }],
     ['save', { name: 'a/b', type: 'text/plain', data: 'x' }], ['save', { name: '..', type: 'text/plain', data: 'x' }],
@@ -396,4 +396,12 @@ test('a view says what it takes, with or without an id; unknown words are droppe
   await b.receive({ jsonrpc: '2.0', id: 4, method: 'controls', params: { actions: [] } })
   assert.deepEqual(asked.pop(), ['controls', []])
   assert.equal(posted.length, 1)
+})
+
+test('a stream’s address is this server’s playlist of a module’s stream, and nothing else', () => {
+  const base = 'https://home.example/m/sample/live', path = '/api/v2/module-transcodes/s-1_A/index.m3u8'
+  assert.equal(moduleStreamPath(path, base), path)
+  assert.equal(moduleStreamPath('https://home.example' + path + '?x=1', base), path)
+  for (const bad of ['https://other.example' + path, '//other.example' + path, '/api/v2/module-transcodes/a/../../me/index.m3u8', '/api/v2/module-transcodes/a%2Fb/index.m3u8',
+    '/api/v2/module-transcodes/a/other.m3u8', '/api/v2/items/1', 'javascript:alert(1)', 'http://[']) assert.throws(() => moduleStreamPath(bad, base), BridgeError, bad)
 })

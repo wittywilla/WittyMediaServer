@@ -31,9 +31,15 @@ async fn start() -> Option<Server> {
     let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
     let server = Server::start_media_modules(command).await?;
     let asks = [("transcode", false), ("data", false)];
-    let file = package::package(&server.data, &package::manifest("tv", &asks, json!({})), &[]);
     let by = wms_modules::Actor::default();
+    let view = json!({"views": {"player": {"root": "web", "title": "Player", "fallback": false}}});
+    let page = [("web/index.html", json!("a page"))];
+    let file = package::package(&server.data, &package::manifest("tv", &asks, view.clone()), &page);
     server.modules.install_trusted(&file, &by).await.unwrap();
+    // Another module with a view, which has no stream.
+    let file = package::package(&server.data, &package::manifest("other", &[], view), &page);
+    server.modules.install_trusted(&file, &by).await.unwrap();
+    server.modules.set("other", true, vec![], &by).await.unwrap();
     server.modules.set("tv", true, vec!["transcode".into(), "data".into()], &by).await.unwrap();
     server.modules.set_server(std::sync::Arc::new(People(server.core.clone()))).unwrap();
     let clip = server.data.join("module-data/tv/clip.mkv");
@@ -298,4 +304,75 @@ async fn a_disc_is_listed_once_and_leaves_with_its_person() {
     server.core.turn_screen_clock(Duration::from_secs(100));
     tokio::time::sleep(Duration::from_secs(2)).await;
     assert_eq!(rows().await, 0);
+}
+
+/// Asks for a signed address of a stream for a module's view, as an app does.
+async fn signed(server: &Server, module: &str, folder: &str, token: &str) -> Result<String, u16> {
+    let ask = json!({"kind": "stream", "path": format!("{folder}index.m3u8")}).to_string();
+    let at = format!("/api/v2/modules/{module}/views/player/sign");
+    let (status, _, body) = server.raw("POST", &at, Some(token), Some(("application/json", &ask))).await;
+    if status.as_u16() != 200 {
+        return Err(status.as_u16());
+    }
+    let url = serde_json::from_str::<Value>(&body).unwrap()["url"].as_str().unwrap().to_owned();
+    Ok(url.strip_suffix("index.m3u8").unwrap().to_owned())
+}
+
+/// What a frame gets, which has no sign-in, and whether it may read it.
+async fn framed(server: &Server, url: &str) -> (u16, bool) {
+    let (status, headers, _) = server.raw("GET", url, None, None).await;
+    (status.as_u16(), headers.get("access-control-allow-origin").is_some_and(|o| o == "*"))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_modules_view_plays_its_own_stream_and_no_other() {
+    let Some(server) = start().await else { return };
+    let owner = server.owner().await;
+    let (kid, token) = child_with(&server, "kid", minutes(60)).await;
+    let folder = stream(&server, &token, TranscodeRequest::default()).await;
+    assert_eq!(
+        framed(&server, &format!("{folder}index.m3u8")).await.0,
+        404,
+        "the stream's own address needs a sign-in"
+    );
+
+    let at = signed(&server, "tv", &folder, &token).await.unwrap();
+    for name in FILES {
+        assert_eq!(framed(&server, &format!("{at}{name}")).await, (200, true), "{name}");
+    }
+    assert_eq!(server.core.playing_now(), 1, "it counts as watching");
+
+    // Only this stream, only of this module, and only for whom it was made.
+    let mine = stream(&server, &token, TranscodeRequest { start: Some(2.0), ..Default::default() }).await;
+    let id = |folder: &str| folder.trim_end_matches('/').rsplit('/').next().unwrap().to_owned();
+    assert_ne!(id(&mine), id(&folder));
+    for odd in [format!("{at}../{}/index.m3u8", id(&mine)), format!("{at}wms.db"), at.replace("/tv/", "/other/")] {
+        assert_ne!(framed(&server, &odd).await.0, 200, "{odd}");
+    }
+    assert_eq!(signed(&server, "other", &folder, &token).await, Err(404), "another module's view");
+    let elsewhere = server.token("owner").await.expose().to_owned();
+    assert_eq!(signed(&server, "tv", &folder, &elsewhere).await, Err(404), "another person");
+    let tablet = server.token("kid").await.expose().to_owned();
+    assert_eq!(signed(&server, "tv", &folder, &tablet).await, Err(404), "another sign-in of the same person");
+    for wrong in ["/api/v2/modules/tv/", "/api/v2/module-transcodes/", "https://example.org/x/"] {
+        assert_eq!(signed(&server, "tv", wrong, &token).await, Err(400), "{wrong}");
+    }
+
+    // Hours that change hold here as well, from the next file on, and the player is told.
+    let limits = Limits {
+        time: Some(TimeRules { from: Some("15:00".into()), ..TimeRules::default() }),
+        ..owner.get_limits(&kid.id).await.unwrap()
+    };
+    owner.set_limits(&kid.id, &limits).await.unwrap();
+    for name in FILES {
+        assert_eq!(framed(&server, &format!("{at}{name}")).await, (403, true), "{name}");
+    }
+    let limits = Limits { time: Some(minutes(60)), ..limits };
+    owner.set_limits(&kid.id, &limits).await.unwrap();
+    assert_eq!(framed(&server, &format!("{at}index.m3u8")).await.0, 200);
+
+    // It ends with the sign-in it was made in.
+    server.raw("DELETE", "/api/v2/sessions/current", Some(&token), None).await;
+    assert_eq!(server.raw("GET", "/api/v2/me", Some(&token), None).await.0.as_u16(), 401, "signed out");
+    assert_ne!(framed(&server, &format!("{at}index.m3u8")).await.0, 200);
 }

@@ -142,7 +142,7 @@ function Pressable({ view, className, children, label, style, first, title, part
 
 // The rows the server puts above a music library's tabs (wms-screens, music_rows), by their section's id
 // (music-home.css). `quick` is a compact grid of wide tiles; the rest are rows of covers.
-const MUSIC_HOME = ['quick', 'made-for-you', 'newest', 'most-played', 'played-lately', 'liked', 'your-artists']
+const MUSIC_HOME = ['quick', 'made-for-you', 'mixes', 'newest', 'rediscover', 'most-played', 'played-lately', 'liked', 'your-artists']
 const QUICK_TILES = 8
 const MusicHomeContext = createContext('')
 
@@ -789,6 +789,8 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   const overview = view.text.overview
   // A film's, a show's, an episode's: Play, a few beside it, the rest and the app's own in one menu.
   const bar = titleBar(p.kind)
+  // Said beside the progress line where there is one; barely started, not at all.
+  const left = bar ? p.facts?.find((f) => f.id === 'remaining') : undefined
   const split = splitActions(buttons)
   const ownActions = useTitleActions(bar && !page.inert)
   // The ones known first (Play from the start, Play on…, Watch party, Download), whoever offers them; then the page's, then the app's.
@@ -835,13 +837,14 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
           {music && <p className="sdui-kind-label">{musicKind(p.kind)}</p>}
           {logo ? <h1 className="sdui-logo" data-part="title"><img src={logo} alt={view.text.title || ''} /></h1> : <h1 className="sdui-clamp" data-part="title" style={clamp(view.lines.title)}>{view.text.title}</h1>}
           {view.text.tagline && <div className="tagline" data-part="tagline">{view.text.tagline}</div>}
-          <Facts facts={p.facts} detail={!!slot('detailExtras')} />
-          {/* How far it was watched, right above Resume; beside it the app writes the time left (DetailExtras.tsx). A few
+          <Facts facts={left ? p.facts?.filter((f) => f !== left) : p.facts} detail={!!slot('detailExtras')} />
+          {/* How far it was watched, right above Resume; beside it the time left, which the server
+              sends as a fact. A few
               seconds of it are no start: nothing is said until there is a line to see. */}
           {view.progress !== undefined && view.progress >= 1 && (
             <div className="sdui-detail-resume">
               <div className="sdui-detail-progress" data-part="progress" role="progressbar" aria-label={t('Watched')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.progress}><i style={{ width: view.progress + '%' }} /></div>
-              {bar && <span className="sdui-detail-left" data-sdui-left="" />}
+              {left && <span className="sdui-detail-left">{left.value}</span>}
             </div>
           )}
           {bar ? (
@@ -1040,9 +1043,9 @@ function CreditsView({ view, depth }: { view: ViewOf<'Credits'>; depth: number }
 
 // The show a page is about, from its header ("show-5"), or ''.
 function showOf(root: Node): string {
-  // A show's page says so by its kind; its id is whatever the server gave it.
+  // A show's page, or a season's, says so by its kind; its id is whatever the server gave it.
   const h = firstOf(root, 'DetailHeader')?.props
-  return h?.kind === 'show' ? h.itemId || '' : ''
+  return h?.kind === 'show' || h?.kind === 'season' ? h.itemId || '' : ''
 }
 
 function SeasonListView({ view }: { view: ViewOf<'SeasonList'> }) {
@@ -1230,6 +1233,7 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
     entries.push({ key: 'add', label: t('Add to queue'), action: { type: 'command', op: 'queue.add', item: id } })
     if (tools?.liked) entries.push({ key: 'like', label: tools.liked.has(id) ? t('Unlike') : t('Like'), action: { type: 'native', to: 'song.like' } })
     if (tools && music) entries.push({ key: 'station', label: t('Start a station'), action: { type: 'native', to: 'song.station' } })
+    if (tools?.addTo && music) entries.push({ key: 'list', label: t('Add to a playlist…'), action: { type: 'native', to: 'song.addTo' } })
     if (tools?.playOn) entries.push({ key: 'on', label: t('Play on…'), action: { type: 'native', to: 'song.playOn' } })
   }
   const chose = (a: Action | undefined) => {
@@ -1237,6 +1241,7 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
     if (!a || !menu || !id) return
     if (a.to === 'song.like') tools?.like([id], !tools.liked?.has(id))
     else if (a.to === 'song.station') tools?.station(id)
+    else if (a.to === 'song.addTo') tools?.addTo?.(id)
     else if (a.to === 'song.playOn') tools?.playOn?.(id, menu.song.text.title || '')
     else void page.act(a, menu.song)
   }
@@ -1246,6 +1251,7 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
       {(own || (album && tools)) && <div className="actions tl-tools">
         {own && first && <button type="button" className="btn sm primary" onClick={() => void page.act(first.node.action, first)}>{t('Play')}</button>}
         {own && tools && <button type="button" className="btn sm" onClick={() => tools.shuffle(ids)}>{t('Shuffle')}</button>}
+        {album && music && tools?.playNext && head?.itemId && <button type="button" className="btn sm" onClick={() => tools.playNext!(head.itemId!)}>{t('Play next')}</button>}
         {album && tools?.liked && <IconButton size="sm" className="tl-tool" label={allLiked ? t('Unlike all') : t('Like all')} aria-pressed={allLiked} onClick={() => tools.like(ids, !allLiked)}>
           <svg viewBox="0 0 24 24" width="1.2em" height="1.2em" aria-hidden="true" fill={allLiked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2"><path d="M12 20.5C4.5 15.5 3 12 3 8.8A4.8 4.8 0 0112 6.5a4.8 4.8 0 019 2.3c0 3.2-1.5 6.7-9 11.7z" /></svg>
         </IconButton>}
@@ -1285,6 +1291,7 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
       </ol>
       {view.hasMore && !waiting && <Near more onNear={() => page.more(view.id)} />}
       {menu && <ActionMenu label={menu.song.text.title || t('Options')} entries={entries} x={menu.x} y={menu.y} act={chose} onClose={() => setMenu(null)} />}
+      {tools?.dialog}
     </section>
   )
 }

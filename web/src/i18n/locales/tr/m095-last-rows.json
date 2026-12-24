@@ -1,0 +1,38 @@
+{
+  "Add an entry…": "Girdi ekle…",
+  "An address of this app, beginning with /.": "Bu uygulamanın bir adresi, / ile başlar.",
+  "As now, different on each device": "Şu anki gibi, her cihazda farklı",
+  "As usual": "Her zamanki gibi",
+  "At the end": "Sona",
+  "Away from home: {limit}": "Evin dışında: {limit}",
+  "Choose": "Seç",
+  "Each account’s own limit is set under": "Her hesabın kendi sınırı şurada ayarlanır:",
+  "Edit “{name}”": "“{name}” düzenle",
+  "Look up anime on AniList": "AniList'te anime ara",
+  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Bu sunucu sürümünde çalışmayan modüller, güncelleyene ya da kaldırana kadar kapalı kalır.",
+  "No key needed.": "Anahtar gerekmez.",
+  "Playing on this device": "Bu cihazda oynatılıyor",
+  "Shown on": "Şurada göster",
+  "Television": "Televizyon",
+  "That isn’t something this server plays.": "Bu sunucunun oynattığı bir şey değil.",
+  "The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.": "Disk neredeyse dolu. Yeniden yer açılana kadar yalnızca uyarılar ve hatalar yazılır, eski günlük dosyaları silinir.",
+  "This couldn’t be played. Open it again from its page.": "Oynatılamadı. Sayfasından yeniden açın.",
+  "Under More": "Daha fazla altında",
+  "You’ve left the watch party.": "Birlikte izleme partisinden ayrıldınız.",
+  "colours dark light contrast scheme": "renkler koyu açık kontrast tema",
+  "layout menu style corners type focus": "düzen menü stil köşeler tür odak",
+  "motion television big screen tv mode player spacing moving backgrounds legal notices": "hareket televizyon büyük ekran tv modu oynatıcı aralık hareketli arka planlar yasal bildirimler",
+  "server name badge picture brand": "sunucu ad rozet resim marka",
+  "{n} lines couldn’t be written and were lost.": {
+    "one": "{n} satır yazılamadı ve kayboldu.",
+    "other": "{n} satır yazılamadı ve kayboldu."
+  },
+  "{n} lines were left out because the disk was nearly full.": {
+    "one": "Disk neredeyse dolu olduğu için {n} satır atlandı.",
+    "other": "Disk neredeyse dolu olduğu için {n} satır atlandı."
+  },
+  "{n} modules need your choice": {
+    "one": "{n} modül seçiminizi bekliyor",
+    "other": "{n} modül seçiminizi bekliyor"
+  }
+}

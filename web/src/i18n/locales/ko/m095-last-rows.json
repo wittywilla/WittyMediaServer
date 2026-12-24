@@ -1,0 +1,35 @@
+{
+  "Add an entry…": "항목 추가…",
+  "An address of this app, beginning with /.": "이 앱의 주소. / 로 시작합니다.",
+  "As now, different on each device": "지금과 같음, 기기마다 다름",
+  "As usual": "평소와 같이",
+  "At the end": "끝에",
+  "Away from home: {limit}": "외부에서: {limit}",
+  "Choose": "선택",
+  "Each account’s own limit is set under": "각 계정의 고유 한도는 다음에서 설정합니다",
+  "Edit “{name}”": "“{name}” 편집",
+  "Look up anime on AniList": "AniList에서 애니 검색",
+  "Modules that don’t run on this version of the server stay off until you update or remove them.": "이 서버 버전에서 작동하지 않는 모듈은 업데이트하거나 제거할 때까지 꺼진 상태로 유지됩니다.",
+  "No key needed.": "키가 필요하지 않습니다.",
+  "Playing on this device": "이 기기에서 재생 중",
+  "Shown on": "표시 대상",
+  "Television": "TV",
+  "That isn’t something this server plays.": "이 서버가 재생하지 않는 항목입니다.",
+  "The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.": "디스크가 거의 가득 찼습니다. 다시 여유 공간이 생길 때까지 경고와 오류만 기록되며, 오래된 로그 파일은 삭제됩니다.",
+  "This couldn’t be played. Open it again from its page.": "재생할 수 없습니다. 페이지에서 다시 여세요.",
+  "Under More": "더 보기 아래",
+  "You’ve left the watch party.": "시청 파티를 나갔습니다.",
+  "colours dark light contrast scheme": "색상 어둡게 밝게 대비 테마",
+  "layout menu style corners type focus": "레이아웃 메뉴 스타일 모서리 유형 포커스",
+  "motion television big screen tv mode player spacing moving backgrounds legal notices": "움직임 텔레비전 큰 화면 TV 모드 플레이어 간격 움직이는 배경 법적 고지",
+  "server name badge picture brand": "서버 이름 배지 사진 브랜드",
+  "{n} lines couldn’t be written and were lost.": {
+    "other": "{n}줄을 기록하지 못해 유실되었습니다."
+  },
+  "{n} lines were left out because the disk was nearly full.": {
+    "other": "디스크가 거의 가득 차서 {n}줄이 제외되었습니다."
+  },
+  "{n} modules need your choice": {
+    "other": "모듈 {n}개가 선택을 기다리고 있습니다"
+  }
+}

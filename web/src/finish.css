@@ -198,3 +198,8 @@ html[data-scheme="light"] .detail h1 { text-shadow: none; }
   html[data-scheme="light"] .detail-hero:not(.bare) + .detail:not(.compact, .solo) > :last-child { padding-block-start: calc(clamp(120px, 16vh, 190px) - var(--sp-2)); }
   html[data-scheme="light"] .detail-hero:not(.bare) + .detail.solo:not(.compact) { margin-block-start: var(--sp-2); }
 }
+
+/* A look that overshoots: what takes focus or the pointer goes a little past and settles. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-overshoot="on"] :is(.card, .sdui-item) .poster { transition-timing-function: cubic-bezier(.34, 1.56, .64, 1); }
+}

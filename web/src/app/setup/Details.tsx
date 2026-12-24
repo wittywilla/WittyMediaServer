@@ -30,6 +30,7 @@ export function DetailsStep({ head, actions }: StepProps) {
           <Row label={t('Look up films on Wikidata and Wikipedia')} desc={t('No key needed. Used when there is no TMDB key.')}>
             <Switch label={t('Look up films on Wikidata and Wikipedia')} checked={value.values.wikidata === true} onChange={(wikidata) => void save({ values: { wikidata } })} />
           </Row>
+          <Row label={t('Look up anime on AniList')} desc={t('No key needed.')}><span className="set-pill">{t('Always on')}</span></Row>
           <Key name={t('TMDB key')} provider="tmdb" set={value.tmdbKeySet} save={(key) => save({ tmdbKey: key })} />
           <Key name={t('TheTVDB key')} provider="tvdb" set={value.tvdbKeySet} save={(key, pin) => save({ tvdbKey: key, ...(pin ? { tvdbPin: pin } : {}) })} withPin />
         </Section>

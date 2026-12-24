@@ -6,6 +6,7 @@
 
 import { getItem, listViews, type ViewList } from '../api/client.generated'
 import type { Http } from '../api/http'
+import { modulePlayPath } from '../listen/modulePlay'
 import { playPath } from '../player/media'
 import { anyPlayers, playTarget, readerParams, readerTarget, viewPath, type Reading } from './bridge'
 import { ownPage } from './kinds'
@@ -71,6 +72,9 @@ export async function playFor(http: Http, item: string, resume: boolean, kind?: 
     const page = ownPage(item, known, got && (got.libraryKind ?? libraries.find((l) => String(l.id) === got.libraryId)?.type), got?.runtimeMs)
     if (page) return page
     if (isRead(known)) return await openBook(http, item, resume)
+    // A module's player that has no view: the app's own player plays what the server says (a radio station).
+    const opener = list?.modules.find((m) => m.players.some((p) => p.open && (p.mediaKinds.includes(known ?? '') || p.mediaKinds.includes(got?.moduleKind ?? ''))))
+    if (opener) return modulePlayPath(opener.module, { item })
     const target = playTarget(list, known, got)
     return target ? viewPath(target.module, target.view, { item }) : own
   } catch (e) {

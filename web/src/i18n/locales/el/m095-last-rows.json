@@ -1,0 +1,38 @@
+{
+  "Add an entry…": "Προσθήκη εγγραφής…",
+  "An address of this app, beginning with /.": "Μια διεύθυνση αυτής της εφαρμογής, που αρχίζει με /.",
+  "As now, different on each device": "Όπως τώρα, διαφορετικό σε κάθε συσκευή",
+  "As usual": "Όπως συνήθως",
+  "At the end": "Στο τέλος",
+  "Away from home: {limit}": "Εκτός σπιτιού: {limit}",
+  "Choose": "Επιλογή",
+  "Each account’s own limit is set under": "Το όριο κάθε λογαριασμού ορίζεται στο",
+  "Edit “{name}”": "Επεξεργασία του «{name}»",
+  "Look up anime on AniList": "Αναζήτηση anime στο AniList",
+  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Οι μονάδες που δεν λειτουργούν με αυτή την έκδοση του διακομιστή μένουν απενεργοποιημένες έως ότου τις ενημερώσετε ή τις αφαιρέσετε.",
+  "No key needed.": "Δεν χρειάζεται κλειδί.",
+  "Playing on this device": "Αναπαράγεται σε αυτή τη συσκευή",
+  "Shown on": "Εμφάνιση σε",
+  "Television": "Τηλεόραση",
+  "That isn’t something this server plays.": "Αυτό δεν είναι κάτι που παίζει αυτός ο διακομιστής.",
+  "The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.": "Ο δίσκος είναι σχεδόν γεμάτος. Μέχρι να ελευθερωθεί ξανά χώρος, γράφονται μόνο προειδοποιήσεις και σφάλματα, και τα παλιά αρχεία καταγραφής αφαιρούνται.",
+  "This couldn’t be played. Open it again from its page.": "Δεν ήταν δυνατή η αναπαραγωγή. Ανοίξτε το ξανά από τη σελίδα του.",
+  "Under More": "Κάτω από Περισσότερα",
+  "You’ve left the watch party.": "Αποχωρήσατε από το watch party.",
+  "colours dark light contrast scheme": "χρώματα σκούρο ανοιχτό αντίθεση σχέδιο",
+  "layout menu style corners type focus": "διάταξη μενού στυλ γωνίες τύπος εστίαση",
+  "motion television big screen tv mode player spacing moving backgrounds legal notices": "κίνηση τηλεόραση μεγάλη οθόνη λειτουργία tv αναπαραγωγέας διάστιχο κινούμενα φόντα νομικές σημειώσεις",
+  "server name badge picture brand": "διακομιστής όνομα σήμα εικόνα μάρκα",
+  "{n} lines couldn’t be written and were lost.": {
+    "one": "{n} γραμμή δεν μπόρεσε να γραφτεί και χάθηκε.",
+    "other": "{n} γραμμές δεν μπόρεσαν να γραφτούν και χάθηκαν."
+  },
+  "{n} lines were left out because the disk was nearly full.": {
+    "one": "{n} γραμμή παραλείφθηκε επειδή ο δίσκος ήταν σχεδόν γεμάτος.",
+    "other": "{n} γραμμές παραλείφθηκαν επειδή ο δίσκος ήταν σχεδόν γεμάτος."
+  },
+  "{n} modules need your choice": {
+    "one": "{n} μονάδα χρειάζεται την επιλογή σας",
+    "other": "{n} μονάδες χρειάζονται την επιλογή σας"
+  }
+}

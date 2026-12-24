@@ -1,0 +1,38 @@
+{
+  "Add an entry…": "Añadir una entrada…",
+  "An address of this app, beginning with /.": "Una dirección de esta aplicación, que empieza por /.",
+  "As now, different on each device": "Como ahora, distinto en cada dispositivo",
+  "As usual": "Como de costumbre",
+  "At the end": "Al final",
+  "Away from home: {limit}": "Fuera de casa: {limit}",
+  "Choose": "Elegir",
+  "Each account’s own limit is set under": "El límite de cada cuenta se configura en",
+  "Edit “{name}”": "Editar «{name}»",
+  "Look up anime on AniList": "Buscar anime en AniList",
+  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Los módulos que no funcionan con esta versión del servidor seguirán desactivados hasta que los actualices o los quites.",
+  "No key needed.": "No hace falta clave.",
+  "Playing on this device": "Reproduciéndose en este dispositivo",
+  "Shown on": "Mostrar en",
+  "Television": "Televisor",
+  "That isn’t something this server plays.": "Esto no es algo que reproduzca este servidor.",
+  "The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.": "El disco está casi lleno. Hasta que haya espacio otra vez, solo se escriben avisos y errores, y se eliminan los archivos de registro antiguos.",
+  "This couldn’t be played. Open it again from its page.": "No se pudo reproducir. Ábrelo de nuevo desde su página.",
+  "Under More": "Dentro de Más",
+  "You’ve left the watch party.": "Has salido de la fiesta de visionado.",
+  "colours dark light contrast scheme": "colores oscuro claro contraste esquema",
+  "layout menu style corners type focus": "diseño menú estilo esquinas tipo enfoque",
+  "motion television big screen tv mode player spacing moving backgrounds legal notices": "movimiento televisión pantalla grande modo tv reproductor espaciado fondos animados avisos legales",
+  "server name badge picture brand": "servidor nombre insignia imagen marca",
+  "{n} lines couldn’t be written and were lost.": {
+    "one": "{n} línea no se pudo escribir y se perdió.",
+    "other": "{n} líneas no se pudieron escribir y se perdieron."
+  },
+  "{n} lines were left out because the disk was nearly full.": {
+    "one": "{n} línea se omitió porque el disco estaba casi lleno.",
+    "other": "{n} líneas se omitieron porque el disco estaba casi lleno."
+  },
+  "{n} modules need your choice": {
+    "one": "{n} módulo necesita tu elección",
+    "other": "{n} módulos necesitan tu elección"
+  }
+}

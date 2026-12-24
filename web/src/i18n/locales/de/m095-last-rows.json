@@ -1,0 +1,38 @@
+{
+  "Add an entry…": "Eintrag hinzufügen…",
+  "An address of this app, beginning with /.": "Eine Adresse dieser App, beginnend mit /.",
+  "As now, different on each device": "Wie jetzt, auf jedem Gerät anders",
+  "As usual": "Wie üblich",
+  "At the end": "Am Ende",
+  "Away from home: {limit}": "Unterwegs: {limit}",
+  "Choose": "Auswählen",
+  "Each account’s own limit is set under": "Das Limit jedes Kontos wird unter",
+  "Edit “{name}”": "„{name}“ bearbeiten",
+  "Look up anime on AniList": "Anime bei AniList suchen",
+  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Module, die auf dieser Serverversion nicht laufen, bleiben aus, bis du sie aktualisierst oder entfernst.",
+  "No key needed.": "Kein Schlüssel nötig.",
+  "Playing on this device": "Wird auf diesem Gerät abgespielt",
+  "Shown on": "Anzeigen auf",
+  "Television": "Fernseher",
+  "That isn’t something this server plays.": "Das spielt dieser Server nicht ab.",
+  "The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.": "Die Festplatte ist fast voll. Bis wieder Platz frei ist, werden nur Warnungen und Fehler geschrieben, und alte Protokolldateien werden entfernt.",
+  "This couldn’t be played. Open it again from its page.": "Das konnte nicht abgespielt werden. Öffne es erneut über seine Seite.",
+  "Under More": "Unter Mehr",
+  "You’ve left the watch party.": "Du hast die Watch-Party verlassen.",
+  "colours dark light contrast scheme": "farben dunkel hell kontrast schema",
+  "layout menu style corners type focus": "layout menü stil ecken typ fokus",
+  "motion television big screen tv mode player spacing moving backgrounds legal notices": "bewegung fernseher großer bildschirm tv-modus player abstand bewegte hintergründe rechtliche hinweise",
+  "server name badge picture brand": "server name abzeichen bild marke",
+  "{n} lines couldn’t be written and were lost.": {
+    "one": "{n} Zeile konnte nicht geschrieben werden und ging verloren.",
+    "other": "{n} Zeilen konnten nicht geschrieben werden und gingen verloren."
+  },
+  "{n} lines were left out because the disk was nearly full.": {
+    "one": "{n} Zeile wurde ausgelassen, weil die Festplatte fast voll war.",
+    "other": "{n} Zeilen wurden ausgelassen, weil die Festplatte fast voll war."
+  },
+  "{n} modules need your choice": {
+    "one": "{n} Modul braucht deine Auswahl",
+    "other": "{n} Module brauchen deine Auswahl"
+  }
+}

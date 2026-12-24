@@ -38,3 +38,7 @@ div.app-settings { --set-nav-w: calc(14.5rem + var(--sp-5) + var(--sp-2)); }
   div.app-settings { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
   .app-settings .app-settings-title { margin-inline-start: 0; }
 }
+
+/* A page shown inside the preview dialog stays inside it: its hero reaches above its own top. */
+.set-preview { position: relative; isolation: isolate; overflow: hidden; }
+.set-preview .sdui { --page-top: 0px; }

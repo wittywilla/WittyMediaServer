@@ -1,0 +1,47 @@
+{
+  "Add an entry…": "إضافة مدخل…",
+  "An address of this app, beginning with /.": "عنوان لهذا التطبيق، يبدأ بـ /.",
+  "As now, different on each device": "كما هو الآن، ويختلف من جهاز إلى آخر",
+  "As usual": "كالمعتاد",
+  "At the end": "في النهاية",
+  "Away from home: {limit}": "خارج المنزل: {limit}",
+  "Choose": "اختيار",
+  "Each account’s own limit is set under": "يُحدَّد حد كل حساب من خلال",
+  "Edit “{name}”": "تعديل «{name}»",
+  "Look up anime on AniList": "ابحث عن أنمي في AniList",
+  "Modules that don’t run on this version of the server stay off until you update or remove them.": "تبقى الوحدات التي لا تعمل مع هذا الإصدار من الخادم متوقفة حتى تحدّثها أو تزيلها.",
+  "No key needed.": "لا يلزم مفتاح.",
+  "Playing on this device": "يُشغَّل على هذا الجهاز",
+  "Shown on": "يُعرض على",
+  "Television": "التلفاز",
+  "That isn’t something this server plays.": "هذا ليس شيئًا يشغّله هذا الخادم.",
+  "The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.": "مساحة القرص شبه ممتلئة. وحتى تتوفر مساحة مجددًا، تُكتب التحذيرات والأخطاء فقط، وتُحذف ملفات السجل القديمة.",
+  "This couldn’t be played. Open it again from its page.": "تعذّر تشغيل هذا. افتحه مرة أخرى من صفحته.",
+  "Under More": "ضمن «المزيد»",
+  "You’ve left the watch party.": "غادرت حفلة المشاهدة.",
+  "colours dark light contrast scheme": "ألوان داكن فاتح تباين مخطط",
+  "layout menu style corners type focus": "تخطيط قائمة نمط زوايا نوع تركيز",
+  "motion television big screen tv mode player spacing moving backgrounds legal notices": "حركة تلفاز شاشة كبيرة وضع التلفاز مشغل تباعد خلفيات متحركة إشعارات قانونية",
+  "server name badge picture brand": "خادم اسم شارة صورة علامة تجارية",
+  "{n} lines couldn’t be written and were lost.": {
+    "one": "تعذّر كتابة سطر واحد فضاع.",
+    "two": "تعذّر كتابة سطرين فضاعا.",
+    "few": "تعذّر كتابة {n} أسطر فضاعت.",
+    "many": "تعذّر كتابة {n} سطرًا فضاعت.",
+    "other": "تعذّر كتابة {n} سطر فضاع."
+  },
+  "{n} lines were left out because the disk was nearly full.": {
+    "one": "ترك سطر واحد خارج الكتابة لأن القرص كان شبه ممتلئ.",
+    "two": "تُرك سطران خارج الكتابة لأن القرص كان شبه ممتلئ.",
+    "few": "تُرك {n} أسطر خارج الكتابة لأن القرص كان شبه ممتلئ.",
+    "many": "تُرك {n} سطرًا خارج الكتابة لأن القرص كان شبه ممتلئ.",
+    "other": "تُرك {n} سطر خارج الكتابة لأن القرص كان شبه ممتلئ."
+  },
+  "{n} modules need your choice": {
+    "one": "وحدة واحدة تحتاج إلى اختيارك",
+    "two": "وحدتان تحتاجان إلى اختيارك",
+    "few": "{n} وحدات تحتاج إلى اختيارك",
+    "many": "{n} وحدة تحتاج إلى اختيارك",
+    "other": "{n} وحدة تحتاج إلى اختيارك"
+  }
+}

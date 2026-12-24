@@ -12,7 +12,7 @@ import { t } from '../../i18n'
 import { serverStream } from '../../sdui/routes'
 import { LoadFailed } from '../ui/parts'
 import { playFromSearch, streamFromSearch } from './media'
-import { listenSpec } from '../listen/spec'
+import { listenSpec, moduleSpec } from '../listen/spec'
 import { mediaSpec, streamSpec } from './mediaSpec'
 import { usePlayerHost } from './PlayerHost'
 import { musicSpec } from '../music/spec'
@@ -62,4 +62,16 @@ export function StreamRoute() {
     host.dock()
   }, [url, mini, host])
   return url ? null : <LoadFailed what={title || t('Playing')} why={t('That isn’t something this server plays.')} />
+}
+
+/** Something a module plays in the app's own player (/play-module/:module?key= or ?item=). */
+export function ModuleRoute() {
+  const { module = '' } = useParams()
+  const { search } = useLocation()
+  const { http } = useSession()
+  const host = usePlayerHost()
+  const q = new URLSearchParams(search)
+  const key = q.get('key') ?? undefined, item = q.get('item') ?? undefined
+  useEffect(() => { if (module && (key || item)) host.register(moduleSpec(http, module, key ? { key } : { item: item! }, search)) })
+  return key || item ? null : <LoadFailed what={t('Playing')} why={t('That isn’t something this server plays.')} />
 }

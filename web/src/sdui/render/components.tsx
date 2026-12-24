@@ -7,6 +7,7 @@
 // to show.
 
 import { useNearCards } from './longGrid'
+import { fitted } from './pictureWidth'
 import { createContext, Fragment, memo, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { requestPlay } from '../../app/music/request'
@@ -92,6 +93,8 @@ const clampClass = (lines: number | undefined) => (lines && lines > 0 ? ' sdui-c
 
 // The picture a card or block asks for: the address as the server wrote it.
 const picture = (image: PictureRef | undefined) => (image?.url.startsWith('/api/') ? media(image.url) : '')
+// One that covers the page's width: no larger than this window shows. Nothing across a page is taller than most of the window.
+const wide = (image: PictureRef | undefined) => (image?.url.startsWith('/api/') ? media(fitted(image.url, { width: window.innerWidth, height: window.innerHeight * 0.8, ratio: window.devicePixelRatio })) : '')
 // A game's cover for drawing it in its case: the card's own picture when that is the cover, else the game's cover (a wide row such as
 // Jump back in sends a backdrop, which isn't what goes on a cartridge's label).
 const coverOf = (p: ComponentProps['Card']) =>
@@ -711,10 +714,10 @@ function HeroView({ view }: { view: ViewOf<'Hero'> }) {
       style={{ '--hero-ar': size ? `${Math.round(size.width * (1 + peek))} / ${size.height}` : undefined, '--slide-ar': size ? `${size.width} / ${size.height}` : undefined, '--hero-peek': peek || undefined, ...scopeStyle(view.node) } as CSSProperties}
       onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)} onFocus={() => setHold(true)} onBlur={() => setHold(false)} data-sdui-hero-step>
       {slides.map((s, k) => {
-        const src = near(k) ? picture(s.node.props?.image) : ''
+        const src = near(k) ? wide(s.node.props?.image) : ''
         return <div key={s.id} className="bg" data-slide={k === at ? 'now' : undefined} style={{ backgroundImage: src ? `url("${src}")` : undefined, opacity: k === at ? 1 : 0 }} />
       })}
-      {peek > 0 && <button type="button" className="sdui-hero-next" tabIndex={-1} aria-hidden="true" aria-label={t('Next')} title={t('Next')} data-nav-skip onClick={() => step(1)} style={{ backgroundImage: picture(upNext.node.props?.image) ? `url("${picture(upNext.node.props?.image)}")` : undefined }} />}
+      {peek > 0 && <button type="button" className="sdui-hero-next" tabIndex={-1} aria-hidden="true" aria-label={t('Next')} title={t('Next')} data-nav-skip onClick={() => step(1)} style={{ backgroundImage: upNext.node.props?.image ? `url("${wide(upNext.node.props.image)}")` : undefined }} />}
       <div className="shade" />
       <div className="info" {...drawn(slide)} role="group" aria-label={slide.label} aria-live={hold ? undefined : 'polite'}>
         {logo ? <h1 className="sdui-logo" data-part="title"><img src={logo} alt={slide.text.title || ''} /></h1> : <h1 className="sdui-clamp" data-part="title" style={clamp(slide.lines.title)}>{slide.text.title}</h1>}
@@ -758,11 +761,15 @@ function Extras(p: { place: 'tools' | 'below'; header: ViewOf<'DetailHeader'>['n
   const C = slot('detailExtras')
   return C ? <Suspense fallback={null}><C {...p} /></Suspense> : null
 }
-function Native({ children, node, ...p }: { view: string; library: string; inert: boolean; node: View; children: ReactNode }) {
-  const C = slot('nativeView')
-  if (C) return <C {...p}>{children}</C>
+function Native({ children, node, view, inert }: { view: string; inert: boolean; node: View; children: ReactNode }) {
+  const C = slot('moduleView')
+  if (C && view.includes('.')) {
+    // What is for the page around the view isn't told to it.
+    const { view: _, ownHeading: __, fallback: ___, ...params } = (node.node.props ?? {}) as Record<string, unknown>
+    return <C view={view} params={params} inert={inert} />
+  }
   // The cover flow is the renderer's own, over the covers sent inside; with none yet, the sections say why.
-  const covers = p.view === 'coverFlow' ? coverSection(node) : undefined
+  const covers = view === 'coverFlow' ? coverSection(node) : undefined
   return covers ? <CoverFlow section={covers} /> : <>{children}</>
 }
 function HeaderCanvas({ header, doc }: { header: ViewOf<'DetailHeader'>['node']; doc: Document }) {
@@ -789,7 +796,7 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   const page = usePage()
   const p = view.node.props || {}
   const { poster } = p.images || {}
-  const backdrop = picture(p.images?.backdrop)
+  const backdrop = wide(p.images?.backdrop)
   const layout = p.layout || 'backdrop'
   const [open, setOpen] = useState(false)
   const logo = picture(p.images?.logo)
@@ -1727,7 +1734,7 @@ export function Draw({ view, depth }: { view: View; depth: number }): ReactNode 
     case 'NativeView': return (
       <section {...drawn(view)} className="sdui-stack" role="group" aria-label={view.label} data-sdui-section={depth === 1 ? view.id : undefined} style={scopeStyle(view.node)}>
         <Suspense fallback={<div className="loading-box" role="status" aria-label={t('Loading')}><div className="spinner" /></div>}>
-          <Native node={view} view={view.node.props?.view || ''} library={String(view.node.props?.library ?? '')} inert={!!page.inert}><Inside view={view} depth={depth} /></Native>
+          <Native node={view} view={view.node.props?.view || ''} inert={!!page.inert}><Inside view={view} depth={depth} /></Native>
         </Suspense>
       </section>
     )

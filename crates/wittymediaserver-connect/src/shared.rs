@@ -102,7 +102,7 @@ pub struct Live {
     /// How registering with each of the owner's relays is going.
     pub own: Vec<OwnRelayState>,
     /// Relays that carry whole connections: the owner's own and the ones chosen.
-    pub community: HashSet<PeerId>,
+    pub whole: HashSet<PeerId>,
     /// The port the node listens on.
     pub port: u16,
     /// When the node started.
@@ -113,8 +113,6 @@ pub struct Live {
     pub layers: Layers,
     /// A node made for tests: nothing of the public internet.
     pub local: bool,
-    /// What this server lends others as a relay, when it does.
-    pub lending: Option<crate::node::RelayLimits>,
     /// How the router's IPv6 firewall openings stand.
     pub pinholes: crate::pinholes::PinholeReport,
 }
@@ -173,13 +171,12 @@ impl Shared {
                 paths: HashMap::new(),
                 offers: HashMap::new(),
                 own: Vec::new(),
-                community: HashSet::new(),
+                whole: HashSet::new(),
                 port: 0,
                 started: now(),
                 provided: HashSet::new(),
                 layers: Layers::default(),
                 local: false,
-                lending: None,
                 pinholes: crate::pinholes::PinholeReport::default(),
             }),
             counters: Mutex::new(Counters::default()),

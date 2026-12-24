@@ -18,13 +18,13 @@ import { useSession } from '../../session'
 import { why } from '../../words'
 import './network.css'
 
-export function CopyLine({ value }: { value: string }) {
+export function CopyLine({ value, block, copyWord = t('Copy the code') }: { value: string; block?: boolean; copyWord?: string }) {
   const [byHand, setByHand] = useState(false)
   const copy = async () => { if (await copyText(value)) toast(t('Copied')); else setByHand(true) }
   return (
-    <span className="net-copy">
+    <span className={block ? 'net-copy block' : 'net-copy'}>
       <code dir="ltr">{value}</code>
-      <Button size="sm" onClick={() => void copy()} aria-label={t('Copy {value}', { value })}>{t('Copy')}</Button>
+      <Button size={block ? undefined : 'sm'} onClick={() => void copy()} aria-label={block ? copyWord : t('Copy {value}', { value })}>{block ? copyWord : t('Copy')}</Button>
       {byHand && <CopyByHand text={value} onClose={() => setByHand(false)} />}
     </span>
   )

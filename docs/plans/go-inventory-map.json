@@ -2304,13 +2304,13 @@
     "covered-by": "updateP2pSettings port + the_key_and_the_port_outlive_a_restart, crates/wms-p2p/src/service/tests.rs + the_settings_are_kept_changed_and_checked, crates/wms-p2p/src/service/tests.rs"
   },
   "setting p2p.relayForOthers": {
-    "covered-by": "updateP2pSettings relayForOthers, told to the helper that lends the server as a relay + a_server_that_lends_holds_places_and_says_what_it_allows, crates/wittymediaserver-connect/tests/loopback.rs"
+    "covered-by": "updateP2pSettings relayOn, told to the helper, which is a relay for whoever has a code + only_a_server_with_a_code_uses_this_one_as_its_relay, crates/wittymediaserver-connect/tests/loopback.rs"
   },
   "setting p2p.shareKbps": {
-    "covered-by": "updateP2pSettings shareKbps, told to the helper that lends the server as a relay + a_server_that_lends_holds_places_and_says_what_it_allows, crates/wittymediaserver-connect/tests/loopback.rs"
+    "covered-by": "updateP2pSettings shareKbps, told to the helper, which is a relay for whoever has a code + only_a_server_with_a_code_uses_this_one_as_its_relay, crates/wittymediaserver-connect/tests/loopback.rs"
   },
   "setting p2p.shareMaxHeight": {
-    "covered-by": "updateP2pSettings shareMaxHeight, told to the helper that lends the server as a relay + a_server_that_lends_holds_places_and_says_what_it_allows, crates/wittymediaserver-connect/tests/loopback.rs"
+    "covered-by": "updateP2pSettings shareMaxHeight, told to the helper, which is a relay for whoever has a code + only_a_server_with_a_code_uses_this_one_as_its_relay, crates/wittymediaserver-connect/tests/loopback.rs"
   },
   "setting p2p.staticRelays": {
     "covered-by": "updateP2pSettings staticRelays + the_settings_are_kept_changed_and_checked, crates/wms-p2p/src/service/tests.rs + settings_keep_their_limits_and_relay_keys_stay_in_the_server, crates/wms-http/tests/p2p.rs"

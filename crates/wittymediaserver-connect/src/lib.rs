@@ -12,12 +12,12 @@
 //! - [`joiner`]: `join`, a device showing a code.
 //! - [`node`]: the libp2p node both use.
 
+pub mod builtin;
 pub mod client;
-pub mod community;
 pub mod forward;
 pub mod frame;
+pub mod introducers;
 pub mod joiner;
-pub mod lend;
 pub mod node;
 pub mod pinholes;
 pub mod registrar;

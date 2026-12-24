@@ -1183,9 +1183,10 @@ impl Screens {
     }
 }
 
-/// What a built-in page needs for the person's look. An administrator's own page is left as they made it.
+/// What a built-in page needs for the person's look and for what they narrowed its lists to. An administrator's own page is left as they made it.
 fn fit(page: &mut ws::Page, ask: &Ask, setup: &Setup) {
     if setup.source == "builtin" {
+        builtin::says_no_match(page, &ask.params);
         look_fit::page(page, setup.looks.look, ask::profile_kind(&ask.viewer) == "adult");
     }
 }

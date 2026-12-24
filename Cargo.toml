@@ -27,6 +27,7 @@ realfft = "3.5.0"
 witty-voice = { path = "crates/witty-voice" }
 # The module system, from WittyMediaSDK, all from the same commit as witty-gen below.
 witty-api = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "bf1f52a65333238098c9746e67871893c24f2022" }
+witty-sandbox = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "bf1f52a65333238098c9746e67871893c24f2022" }
 witty-hostkit = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "bf1f52a65333238098c9746e67871893c24f2022" }
 witty-manifest = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "bf1f52a65333238098c9746e67871893c24f2022" }
 witty-schemas = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "bf1f52a65333238098c9746e67871893c24f2022" }

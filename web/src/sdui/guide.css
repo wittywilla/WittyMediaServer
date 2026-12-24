@@ -252,4 +252,3 @@ html.tv-mode .sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-lin
 .sdui-guide-sound svg { inline-size: 1.25em; block-size: 1.25em; }
 
 /* A full stop alone is too small to see in a cap. */
-.sdui-legend kbd[data-dot] { font-size: var(--text-xl); line-height: .6; min-inline-size: 2ch; }

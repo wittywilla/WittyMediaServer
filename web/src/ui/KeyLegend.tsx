@@ -60,7 +60,8 @@ export function KeyLegend({ scope = 'screen', className }: { scope?: 'screen' | 
   const [shown, setShown] = useKeyLegendShown()
   if (tv) return <KeyInfoButton className={className} />
   if (!shown) return null
-  const items = legend(kind, family, { scope })
+  // Options is hinted only while a remote is in use: a mouse, a keyboard and a pad have their own ways to it.
+  const items = legend(kind, family, { scope }).filter((i) => i.action !== 'options' || kind === 'remote')
   if (!items.length) return null
   return (
     <ul className={'key-legend' + (className ? ' ' + className : '')} aria-label={t('Keys')} data-nav-skip>
@@ -77,11 +78,13 @@ export function KeyLegend({ scope = 'screen', className }: { scope?: 'screen' | 
 // The keys a server-driven page sends with its Dock: the same words on every app, each with the key, button or remote key
 // of what is in the person's hand. A television never shows a keyboard's. Hidden as the app's own legend is. It is a
 // hint for the eye (assistive technology has its own words for keys), so only its Hide button is announced.
-export function ServerKeyLegend({ entries, ...data }: { entries: { action: ServerKey; label: string }[] } & Record<`data-${string}`, string | undefined>) {
+export function ServerKeyLegend({ entries: said, ...data }: { entries: { action: ServerKey; label: string }[] } & Record<`data-${string}`, string | undefined>) {
   const { kind, family } = useInput()
   const tv = useTvMode()
   const [shown, setShown] = useKeyLegendShown()
   const input = kind === 'pad' ? 'pad' : tv || kind === 'remote' ? 'remote' : 'keys'
+  // Only a remote has colour keys, and Options and Info are hinted only while one is in use.
+  const entries = input === 'remote' ? said : said.filter((e) => !colourOf(e.action) && e.action !== 'options' && e.action !== 'info')
   const list = useTight(entries.map((e) => e.action + e.label).join('|') + input + family + shown)
   if (!shown || !entries.length) return null
   return (
@@ -91,12 +94,11 @@ export function ServerKeyLegend({ entries, ...data }: { entries: { action: Serve
           // A key named for what it does (a remote's Back, for "Back") is said once, not "Back Back".
           const colour = colourOf(e.action), label = tx(e.label)
           const basic = e.action === 'select' || e.action === 'back' ? '' : undefined
-          // Only a remote has colour keys.
-          if (colour) return input !== 'remote' ? null : <li key={e.action}><kbd data-colour={colour}>{tx(COLOURS[colour])}</kbd><span data-key>{label}</span></li>
+          if (colour) return <li key={e.action}><kbd data-colour={colour}>{tx(COLOURS[colour])}</kbd><span data-key>{label}</span></li>
           const key = tx(keyGlyph(e.action, input, family) || NAMED[e.action] || '')
           // Nothing to press on the device in use: neither cap nor word.
           if (!key) return null
-          return <li key={e.action} data-basic={basic}><kbd data-dot={key === '.' ? '' : undefined}>{key}</kbd>{key.trim().toLowerCase() !== label.trim().toLowerCase() && <span data-key>{label}</span>}</li>
+          return <li key={e.action} data-basic={basic}><kbd>{key}</kbd>{key.trim().toLowerCase() !== label.trim().toLowerCase() && <span data-key>{label}</span>}</li>
         })}
       </ul>
       {!tv && <HideKeys hide={() => hideKeys(setShown)} />}

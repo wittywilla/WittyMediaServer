@@ -908,13 +908,15 @@ pub(crate) fn mark_missing(
            AND EXISTS (SELECT 1 FROM media_files m WHERE m.item_id = items.id AND m.missing = 0)",
         [library],
     )?;
+    // One that holds others is there while something in it is, or a file of its own: a film made a series by hand.
     for kinds in [&["season", "album"][..], &["show", "artist"][..]] {
         let list = kinds.iter().map(|k| format!("'{k}'")).collect::<Vec<_>>().join(",");
         c.execute(
             &format!(
                 "UPDATE items SET missing = 1 WHERE library_id = ?1 AND missing = 0 AND kind IN ({list})
                    AND json_extract(extra, '$.heldEntry') IS NULL
-                   AND NOT EXISTS (SELECT 1 FROM items k WHERE k.parent_id = items.id AND k.missing = 0)"
+                   AND NOT EXISTS (SELECT 1 FROM items k WHERE k.parent_id = items.id AND k.missing = 0)
+                   AND NOT EXISTS (SELECT 1 FROM media_files m WHERE m.item_id = items.id AND m.missing = 0)"
             ),
             [library],
         )?;

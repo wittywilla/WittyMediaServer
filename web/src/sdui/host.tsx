@@ -40,8 +40,9 @@ export const origin = () => addresses.origin()
 export type Slots = {
   /** Beside and below a detail page's header: the old shell's tools and extra rows. */
   detailExtras?: ComponentType<{ place: 'tools' | 'below'; header: NodeOf<'DetailHeader'>; doc: Document }>
-  /** A view the app draws itself (NativeView's `view`), around what the server sent for it. */
-  nativeView?: ComponentType<{ view: string; library: string; inert: boolean; children: ReactNode }>
+  /** A module's own view (NativeView's `view`, as <module>.<name>), with what the page opens it with. `inert`: the page
+   * is only being arranged. */
+  moduleView?: ComponentType<{ view: string; params: Record<string, unknown>; inert: boolean }>
   /** A short looping video behind a title's or an album's header. */
   titleCanvas?: ComponentType<{ itemId: number | undefined }>
   albumCanvas?: ComponentType<{ trackIds: number[] }>

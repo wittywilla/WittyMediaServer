@@ -220,7 +220,7 @@ pub fn still_args(res: &Resolved, info: Option<&MediaInfo>, skip: f64) -> Vec<Os
     if let Some(f) = picture_filter(media) {
         vf.push(f);
     }
-    vf.push("scale=trunc(iw*sar/2)*2:ih".to_string());
+    vf.push("scale=trunc(iw*sar/2)*2:trunc(ih/2)*2".to_string());
     let height = source_height(media, info);
     let cap = u32::try_from(media.max_height).unwrap_or(0);
     match tone_map(media, info) {
@@ -394,7 +394,7 @@ mod tests {
         });
         let (a, _) = args_of(&r, None, 0);
         let vf = after(&a, "-vf");
-        assert!(vf.starts_with("bwdif=0:-1:0,setdar=16/9,scale=trunc(iw*sar/2)*2:ih"), "{vf}");
+        assert!(vf.starts_with("bwdif=0:-1:0,setdar=16/9,scale=trunc(iw*sar/2)*2:trunc(ih/2)*2"), "{vf}");
         assert!(vf.contains("min(ih,480)"), "{vf}");
         assert_eq!(after(&a, "-preset"), "veryfast");
         let (_d, r) = resolved(|m| {

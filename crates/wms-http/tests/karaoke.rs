@@ -277,7 +277,8 @@ async fn a_separator_makes_real_stems() {
     let (_, list) = rig.get(&format!("/items/{reef}/stems")).await;
     assert_eq!(list["stems"][0]["source"], "separated", "{list}");
     let (_, said) = rig.get("/karaoke/status").await;
-    assert_eq!((&said["ways"][1]["id"], &said["ways"][1]["available"]), (&json!("ai"), &json!(false)), "{said}");
+    let ai = said["ways"].as_array().unwrap().iter().find(|w| w["id"] == "ai").expect("the way is named");
+    assert_eq!(ai["available"], false, "{said}");
 }
 
 /// Scans the library and gives the number `Reef` has now.

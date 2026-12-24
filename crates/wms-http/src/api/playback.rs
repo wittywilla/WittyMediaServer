@@ -179,6 +179,14 @@ pub(crate) fn protected(why: impl std::fmt::Display) -> Problem {
     Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "protected", "That file can't be played").detail(why.to_string())
 }
 
+/// A file that truly can't be read, with what it is and what to do about it.
+fn unreadable(path: &std::path::Path, failure: &str, info: Option<&MediaInfo>) -> Problem {
+    let said = wms_media::unreadable::explain(path, failure, info);
+    Problem::new(StatusCode::UNPROCESSABLE_ENTITY, wms_media::unreadable::CODE, "That file can't be read")
+        .detail(said.detail)
+        .fix(said.fix)
+}
+
 /// What is left of the sound's share of a ladder's rate, when a step's video is sized.
 const LADDER_AUDIO_KBPS: u32 = 128;
 
@@ -612,10 +620,7 @@ impl App {
             return Ok(info.clone());
         }
         let engine = self.engine()?;
-        engine.tools.probe(&file.path).await.map_err(|e| {
-            Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "unreadable_file", "That file can't be read")
-                .detail(e.to_string())
-        })
+        engine.tools.probe(&file.path).await.map_err(|e| unreadable(&file.path, &e.to_string(), None))
     }
 }
 
@@ -1426,19 +1431,25 @@ impl App {
             runtime.or(info.duration_ms)
         }
         .unwrap_or(0);
+        // A file that doesn't say how long it is is read through for it, before it is converted.
+        let duration_ms = match duration_ms {
+            0 if chosen.method != Method::Direct => {
+                let engine = self.engine()?;
+                engine.tools.with_length(&file.path, info.clone()).await.duration_ms.unwrap_or(0)
+            }
+            known => known,
+        };
 
         let (how, url, mime) = if chosen.method == Method::Direct {
             let mime = video_type(&file.path);
             (How::Direct { path: file.path.clone(), mime }, address(&id, "file"), mime)
         } else {
             let engine = self.engine()?;
+            if wms_media::unreadable::has_nothing_to_decode(&info) {
+                return Err(unreadable(&file.path, "", Some(&info)));
+            }
             if duration_ms <= 0 {
-                return Err(Problem::new(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    "unreadable_file",
-                    "That file has no length",
-                )
-                .detail("The server can't tell how long it is, so it can't convert it."));
+                return Err(unreadable(&file.path, "no length", Some(&info)));
             }
             let (input, list) = self.stream_input(engine, &id, &files, &info).await?;
             let hdr = if info.video().and_then(|v| v.video.as_ref()).and_then(|v| v.color_transfer.as_deref())

@@ -19,16 +19,22 @@ const colourOf = (action: string) => /(red|green|yellow|blue)$/.exec(action.toLo
 const NAMED: Record<string, string> = { info: tk('Info') }
 
 // One line of hints, the most important first. When the line would lose a hint it is first drawn tighter
-// (data-tight: smaller caps and gaps, sdui/guide.css); what still doesn't fit goes whole, from the end.
+// (data-tight: smaller caps and gaps, sdui/guide.css), then without the keys everyone knows (data-tight="2"); what
+// still doesn't fit goes whole, from the end.
 function useTight(deps: string) {
   const list = useRef<HTMLUListElement | null>(null)
   useLayoutEffect(() => {
     const ul = list.current
     if (!ul) return
     const fit = () => {
+      const wraps = () => {
+        const items = Array.from(ul.children as HTMLCollectionOf<HTMLElement>).filter((i) => i.offsetParent)
+        return items.length > 1 && items[items.length - 1].offsetTop > items[0].offsetTop + 1
+      }
       ul.removeAttribute('data-tight')
-      const items = ul.children
-      if (items.length > 1 && (items[items.length - 1] as HTMLElement).offsetTop > (items[0] as HTMLElement).offsetTop + 1) ul.setAttribute('data-tight', '')
+      if (!wraps()) return
+      ul.setAttribute('data-tight', '')
+      if (wraps()) ul.setAttribute('data-tight', '2')
     }
     fit()
     if (typeof ResizeObserver === 'undefined') return
@@ -84,10 +90,11 @@ export function ServerKeyLegend({ entries, ...data }: { entries: { action: Serve
         {entries.map((e) => {
           // A key named for what it does (a remote's Back, for "Back") is said once, not "Back Back".
           const colour = colourOf(e.action), label = tx(e.label)
+          const basic = e.action === 'select' || e.action === 'back' ? '' : undefined
           if (colour) return <li key={e.action}><kbd data-colour={colour}>{tx(COLOURS[colour])}</kbd><span data-key>{label}</span></li>
           const key = tx(keyGlyph(e.action, input, family) || NAMED[e.action] || '')
           // A key this app has no name for is not drawn as an empty cap: what it does is still said.
-          return <li key={e.action}>{key && <kbd>{key}</kbd>}{key.trim().toLowerCase() !== label.trim().toLowerCase() && <span data-key>{label}</span>}</li>
+          return <li key={e.action} data-basic={basic}>{key && <kbd>{key}</kbd>}{key.trim().toLowerCase() !== label.trim().toLowerCase() && <span data-key>{label}</span>}</li>
         })}
       </ul>
       {!tv && <HideKeys hide={() => hideKeys(setShown)} />}

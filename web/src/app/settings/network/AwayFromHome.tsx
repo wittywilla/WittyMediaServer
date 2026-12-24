@@ -2,10 +2,10 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // How reaching this server from elsewhere stands: one state, one line of why, one thing to do. And the owner's relays,
 // each added by its code.
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Children, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { t } from '../../../i18n'
 import { IconCamera, IconCheck, IconClock, IconClose, IconHome, IconInfo, IconPlus } from '../../../icons'
-import { Button } from '../../../ui/Button'
+import { Button, LinkButton } from '../../../ui/Button'
 import { Field, Textarea } from '../../../ui/Field'
 import { ask, Dialog } from '../../../ui/Overlay'
 import { toast } from '../../../ui/Toast'
@@ -19,6 +19,7 @@ import { copyText } from '../../screens/files'
 import { useSession } from '../../session'
 import { LoadFailed, Row, Section, Spinner, Tick } from '../../ui/parts'
 import { why } from '../../words'
+import { CopyLine } from './parts'
 import { report } from './report'
 import './network.css'
 
@@ -29,7 +30,7 @@ const PICTURE: Record<Tone, () => ReactNode> = {
   ok: () => <IconCheck size={34} />, warn: () => <IconInfo size={34} />, fail: () => <IconClose size={34} />, wait: () => <IconClock size={34} />, off: () => <IconHome size={34} />,
 }
 
-function State({ tone, title, text, children }: { tone: Tone; title: string; text: string; children?: ReactNode }) {
+export function State({ tone, title, text, children }: { tone: Tone; title: string; text: string; children?: ReactNode }) {
   return (
     <section className={'away-state ' + tone} aria-labelledby="away-state">
       <span className="away-state-mark" aria-hidden="true">{PICTURE[tone]()}</span>
@@ -37,7 +38,7 @@ function State({ tone, title, text, children }: { tone: Tone; title: string; tex
         <h2 id="away-state">{title}</h2>
         <p>{text}</p>
       </div>
-      {children && <div className="away-state-do">{children}</div>}
+      {Children.toArray(children).length > 0 && <div className="away-state-do">{children}</div>}
     </section>
   )
 }
@@ -85,7 +86,7 @@ function said(s: P2pStatus | undefined, relays: P2pOwnRelay[]): { tone: Tone; ti
   return { tone: v.state === 'fail' ? 'fail' : 'warn', title: v.title, text, next: v.state === 'warn' && !relays.length ? 'relay' : 'check' }
 }
 
-export function Standing({ view, toDevice, turnOff, busy }: { view: P2pSettingsView; toDevice: () => void; turnOff: () => Promise<void>; busy: boolean }) {
+export function Standing({ view, children, toDevice, turnOff, busy }: { view: P2pSettingsView; children: ReactNode; toDevice: () => void; turnOff: () => Promise<void>; busy: boolean }) {
   const { http, server } = useSession()
   const status = useReload(() => getP2pStatus(http))
   const relays = useReload(() => listP2pRelays(http))
@@ -129,7 +130,8 @@ export function Standing({ view, toDevice, turnOff, busy }: { view: P2pSettingsV
           </ul>
         </Section>
       )}
-      <Relays relays={relays.value?.relays} failed={relays.failed} reload={again} add={() => setAdding(true)} />
+      {children}
+      <Relays needed={now.tone !== 'ok'} relays={relays.value?.relays} failed={relays.failed} reload={again} add={() => setAdding(true)} />
       {adding && <AddRelay who={null} close={() => setAdding(false)} added={again} />}
       <details className="set-card away-more">
         <summary>{t('Every single thing, for finding a fault')}</summary>
@@ -150,8 +152,9 @@ const relayWord = (r: P2pOwnRelay) => r.state === 'ok' ? t('Working') : r.state 
 const placeOf = (r: P2pOwnRelay) => r.port === 443 ? r.places.join(', ') : r.places.map((p) => (p.includes(':') ? `[${p}]` : p) + ':' + r.port).join(', ')
 
 const MOST = 4
+const INSTALL = 'curl -fsSL https://raw.githubusercontent.com/wittywilla/WittyRelay/main/install.sh | sudo sh'
 
-function Relays({ relays, failed, reload, add }: { relays?: P2pOwnRelay[]; failed: unknown; reload: () => void; add: () => void }) {
+function Relays({ needed, relays, failed, reload, add }: { needed: boolean; relays?: P2pOwnRelay[]; failed: unknown; reload: () => void; add: () => void }) {
   const { http } = useSession()
   const [busy, setBusy] = useState('')
   const drop = async (r: P2pOwnRelay) => {
@@ -165,7 +168,7 @@ function Relays({ relays, failed, reload, add }: { relays?: P2pOwnRelay[]; faile
       {!relays && (failed ? <LoadFailed what={t('Your relays')} why={why(failed)} retry={reload} /> : <Spinner />)}
       {relays?.length === 0 && (
         <div className="away-empty">
-          <p>{t('You have none. At home and on most networks you don’t need one.')}</p>
+          <p>{needed ? t('You have none.') : t('You have none. At home and on most networks you don’t need one.')}</p>
           <Button onClick={add}><IconPlus size={16} />{t('Add a relay')}</Button>
         </div>
       )}
@@ -174,6 +177,9 @@ function Relays({ relays, failed, reload, add }: { relays?: P2pOwnRelay[]; faile
           <Button size="sm" busy={busy === r.id} onClick={() => void drop(r)} aria-label={t('Stop using {name}', { name: placeOf(r) })}>{t('Remove')}</Button>
         </Row>
       ))}
+      <Row label={t('The relay in this server')} desc={t('For friends whose servers can’t be reached. Your own devices don’t need it.')}>
+        <LinkButton size="sm" to="/settings/relay">{t('Open')}</LinkButton>
+      </Row>
     </Section>
   )
 }
@@ -206,8 +212,13 @@ export function AddRelay({ who, close, added }: { who: P2pThirdParty[] | null; c
         </>
       ) : (
         <form ref={form} className="ui-dialog-form" noValidate onSubmit={submit}>
-          <p>{t('On the computer the relay runs on, type this. It shows a code.')}</p>
-          <pre className="away-command" dir="ltr">wittyrelay code</pre>
+          <p>{t('A friend whose server can be reached makes a code for you: Settings, Relay.')}</p>
+          <details className="away-own">
+            <summary>{t('Or run a relay of your own')}</summary>
+            <p>{t('On a small rented computer with Linux, paste this line. It asks nothing and ends by showing the code.')}</p>
+            <CopyLine block value={INSTALL} copyWord={t('Copy the line')} />
+            <p className="muted">{t('Many providers have a box for a start-up script: the line works there too. The smallest computer they offer is enough.')}</p>
+          </details>
           {scanning ? <Scanner found={(text) => { setScanning(false); setCode(text); void add(text) }} close={() => setScanning(false)} /> : (
             <Field label={t('Relay code')} error={problems.code} hint={t('It begins with wittyrelay: and lets servers use the relay, so treat it like a password.')}>
               <Textarea rows={3} value={code} onChange={(e) => setCode(e.target.value)} maxLength={LIMITS.P2pRelayNew.code.maxLength} spellCheck={false} autoComplete="off" autoCapitalize="none" dir="ltr" autoFocus />

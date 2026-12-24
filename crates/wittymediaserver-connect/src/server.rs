@@ -14,6 +14,7 @@ use tokio::{
     task::{AbortHandle, JoinSet},
     time::sleep,
 };
+use wittyrelay::desk::Desk;
 use wms_p2p::{
     Seed,
     control::{
@@ -22,15 +23,14 @@ use wms_p2p::{
 };
 
 use crate::{
-    community,
-    frame::{SMALL, write_message},
-    node::{Handle, Node, NodeConfig, RelayLimits},
+    builtin, introducers,
+    node::{Handle, Node, NodeConfig},
     pinholes::{PinholeReport, Pinholes},
     registrar::{keep_registered, parse_relay_addr, read_code},
     selftest,
     shared::{Ctx, Shared, now},
     streams::{serve_enrol, serve_http, serve_join, serve_where},
-    wire::{PROTO_ENROL, PROTO_HTTP, PROTO_JOIN, PROTO_RELAY, PROTO_RELAY_INFO, PROTO_WHERE, join_key, relay_key},
+    wire::{PROTO_ENROL, PROTO_HTTP, PROTO_JOIN, PROTO_REGISTER, PROTO_RELAY_INFO, PROTO_WHERE, join_key},
 };
 
 /// How the server-mode helper is made. The defaults are for the real thing.
@@ -62,6 +62,8 @@ struct Running {
     /// The codes of the owner's relays, and the tasks that keep this server registered with them.
     own: Vec<String>,
     own_tasks: Vec<AbortHandle>,
+    /// The relay this server is for others.
+    desk: Arc<Desk>,
 }
 
 impl Drop for Running {
@@ -86,8 +88,7 @@ struct Server {
 
 /// What makes the node have to be made again when it changes. Everything else is taken in while it runs.
 fn signature(s: &HelperSettings) -> String {
-    let lending = (s.relay_for_others, s.share_kbps, s.share_max_height);
-    serde_json::to_string(&(&s.key, s.port, s.layers, &s.static_relays, lending)).unwrap_or_default()
+    serde_json::to_string(&(&s.key, s.port, s.layers, &s.static_relays)).unwrap_or_default()
 }
 
 fn listen_addrs(port: u16) -> Vec<Multiaddr> {
@@ -117,7 +118,7 @@ impl Running {
         for gone in ids(&self.own).into_iter().filter(|id| !now.contains(id)) {
             handle.release(gone);
             shared.live(|l| {
-                l.community.remove(&gone);
+                l.whole.remove(&gone);
                 l.offers.remove(&gone);
             });
         }
@@ -158,6 +159,7 @@ impl Server {
             for device in gone {
                 running.node.handle().disconnect(device);
             }
+            builtin::apply(&running.desk, &running.node.handle(), &s);
             running.keep_own(&self.shared, &s.own_relays);
             sync_joins(&self.shared, &running.node.handle(), false);
         }
@@ -170,21 +172,22 @@ impl Server {
         }
         let keypair = Keypair::ed25519_from_bytes(*seed.bytes()).map_err(|e| e.to_string())?;
         let mut static_relays = Vec::new();
-        let mut community = HashSet::new();
+        let mut whole = HashSet::new();
         for text in &s.static_relays {
             if let Ok((addr, id)) = parse_relay_addr(text) {
                 static_relays.push(addr);
-                community.insert(id);
+                whole.insert(id);
             }
         }
         let listen = self.opts.listen.clone().unwrap_or_else(|| listen_addrs(s.port));
-        let lending = s.relay_for_others.then(|| RelayLimits::lending(s.share_kbps, s.share_max_height));
+        let id = keypair.public().to_peer_id();
+        let (desk, circuits) = builtin::open(&self.shared, id, &s.name, s.relay.as_ref())?;
         let node = Node::start(NodeConfig {
             listen,
             static_relays,
             local: self.opts.local,
             bootstrap: self.opts.bootstrap.clone(),
-            relay_service: lending,
+            relay: Some(circuits),
             server: true,
             ..NodeConfig::new(keypair, s.layers)
         })?;
@@ -193,13 +196,12 @@ impl Server {
             if s.port != 0 { s.port } else { handle.status.read(|st| st.listen.iter().find_map(port_of)).unwrap_or(0) };
         self.shared.live(|l| {
             l.own = Vec::new();
-            l.community = community;
+            l.whole = whole;
             l.port = port;
             l.started = now();
             l.provided.clear();
             l.offers.clear();
             l.local = self.opts.local;
-            l.lending = lending;
             l.pinholes = PinholeReport::default();
         });
         self.shared.reset_passes(0);
@@ -216,21 +218,16 @@ impl Server {
             let task = tokio::spawn(accept_loop(ctx.clone(), incoming, kind));
             tasks.push(task.abort_handle());
         }
-        if let Some(limits) = lending {
-            for (proto, offer) in [(PROTO_RELAY, None), (PROTO_RELAY_INFO, Some(limits.offer()))] {
-                let incoming = handle
-                    .control
-                    .clone()
-                    .accept(StreamProtocol::new(proto))
-                    .map_err(|_| "A second connection node started in this program.".to_owned())?;
-                tasks.push(tokio::spawn(tell_offer(incoming, offer)).abort_handle());
-            }
-            if s.layers.dht {
-                // A minute to find the network first.
-                let announce = Duration::from_secs(if self.opts.local { 1 } else { 60 });
-                tasks.push(tokio::spawn(announce_lending(handle.clone(), announce)).abort_handle());
-            }
+        for (proto, register) in [(PROTO_REGISTER, true), (PROTO_RELAY_INFO, false)] {
+            let incoming = handle
+                .control
+                .clone()
+                .accept(StreamProtocol::new(proto))
+                .map_err(|_| "A second connection node started in this program.".to_owned())?;
+            let task = tokio::spawn(builtin::serve(desk.clone(), handle.clone(), incoming, register));
+            tasks.push(task.abort_handle());
         }
+        tasks.push(tokio::spawn(desk.clone().keep()).abort_handle());
         // The router's IPv6 firewall, opened for the port on each of this computer's IPv6 addresses.
         let pinholes = (s.layers.ipv6 && port != 0 && !self.opts.local).then(|| {
             let pinholes = Pinholes::new();
@@ -246,10 +243,10 @@ impl Server {
             tasks.push(task.abort_handle());
             pinholes
         });
-        let task = tokio::spawn(report(ctx.clone()));
+        let task = tokio::spawn(report(ctx.clone(), desk.clone()));
         tasks.push(task.abort_handle());
         if s.layers.relay && s.layers.dht {
-            let task = tokio::spawn(community::keep(ctx, community::Pace::of(self.opts.local)));
+            let task = tokio::spawn(introducers::keep(ctx, introducers::Pace::of(self.opts.local)));
             tasks.push(task.abort_handle());
         }
         self.shared.say(Event::Ready(Ready {
@@ -257,7 +254,7 @@ impl Server {
             protocol: PROTOCOL,
             version: self.opts.version.clone(),
         }));
-        Ok(Running { node, sig, tasks, pinholes, own: Vec::new(), own_tasks: Vec::new() })
+        Ok(Running { node, sig, tasks, pinholes, own: Vec::new(), own_tasks: Vec::new(), desk })
     }
 }
 
@@ -266,37 +263,6 @@ fn port_of(a: &Multiaddr) -> Option<u16> {
         Protocol::Tcp(port) | Protocol::Udp(port) if port != 0 => Some(port),
         _ => None,
     })
-}
-
-/// Answers what this server says to others as a relay: its offer on one protocol, and nothing on the other (a marker,
-/// which others read off what this node says it speaks).
-async fn tell_offer(mut incoming: libp2p_stream::IncomingStreams, offer: Option<crate::wire::Offer>) {
-    while let Some((_, mut stream)) = incoming.next().await {
-        if let Some(offer) = &offer {
-            let _ = tokio::time::timeout(Duration::from_secs(10), write_message(&mut stream, offer, SMALL)).await;
-        }
-        let _ = futures::AsyncWriteExt::close(&mut stream).await;
-    }
-}
-
-/// Tells the public address book that this server lends its connection, while other computers can reach it. The address
-/// book keeps the record going on its own, renewing it twice a day.
-async fn announce_lending(handle: Handle, first: Duration) {
-    sleep(first).await;
-    let mut told = false;
-    loop {
-        let lending = handle.status.read(|s| s.lending);
-        if lending != told {
-            if lending {
-                handle.provide(relay_key());
-            } else {
-                handle.unprovide(relay_key());
-            }
-            told = lending;
-        }
-        // Reachability changes rarely, and the answer to "is it still so" costs nothing.
-        sleep(first).await;
-    }
 }
 
 async fn accept_loop(ctx: Ctx, mut incoming: libp2p_stream::IncomingStreams, kind: Kind) {
@@ -340,12 +306,11 @@ pub fn sync_joins(shared: &Shared, handle: &Handle, again: bool) {
 }
 
 /// How the node is doing, as the server reads it.
-fn build_state(ctx: &Ctx) -> State {
+fn build_state(ctx: &Ctx, desk: &Desk) -> State {
     let shared = &ctx.shared;
     let status = &ctx.handle.status;
-    let (port, started, own, community, offers, lending, pinholes) = shared.live(|l| {
-        (l.port, l.started, l.own.clone(), l.community.clone(), l.offers.clone(), l.lending, l.pinholes.clone())
-    });
+    let (port, started, own, whole, offers, pinholes) =
+        shared.live(|l| (l.port, l.started, l.own.clone(), l.whole.clone(), l.offers.clone(), l.pinholes.clone()));
     status.read(|s| {
         let direct: Vec<String> = s
             .external
@@ -360,7 +325,6 @@ fn build_state(ctx: &Ctx) -> State {
             "unknown" if !s.reserved.is_empty() => "private",
             known => known,
         };
-        let community = |r: &libp2p::PeerId| community.contains(r) || s.lenders.contains(r);
         let mut devices = Vec::new();
         let mut seen = HashSet::new();
         for (peer, _) in s.conns.values() {
@@ -371,7 +335,7 @@ fn build_state(ctx: &Ctx) -> State {
                 devices.push(Connected {
                     id: peer.to_string(),
                     path: path.into(),
-                    limited: relay.is_some_and(|r| !community(&r)),
+                    limited: relay.is_some_and(|r| !whole.contains(&r)),
                 });
             }
         }
@@ -381,7 +345,7 @@ fn build_state(ctx: &Ctx) -> State {
             .iter()
             .map(|r| RelayState {
                 id: r.to_string(),
-                community: community(r),
+                whole: whole.contains(r),
                 allows: offers.get(r).map(|o| o.words()).unwrap_or_default(),
             })
             .collect();
@@ -410,8 +374,7 @@ fn build_state(ctx: &Ctx) -> State {
             own_relays: own,
             mapping,
             devices,
-            relay_service: s.lending,
-            offer: lending.map(|l| l.offer().words()).unwrap_or_default(),
+            relay: builtin::state(desk),
         }
     })
 }
@@ -421,10 +384,10 @@ fn addr_strings(handle: &Handle) -> Vec<String> {
 }
 
 /// Tells the server how things are, soon after they change and never in a hurry: the first time at once.
-async fn report(ctx: Ctx) {
+async fn report(ctx: Ctx, desk: Arc<Desk>) {
     let mut last: Option<(State, Vec<String>, Counters)> = None;
     loop {
-        let state = build_state(&ctx);
+        let state = build_state(&ctx, &desk);
         let addrs = addr_strings(&ctx.handle);
         let counters = ctx.shared.counters();
         let before = last.as_ref();
@@ -442,6 +405,8 @@ async fn report(ctx: Ctx) {
         tokio::select! {
             () = ctx.handle.status.changed.notified() => {}
             () = ctx.shared.dirty.notified() => {}
+            // What passes through is counted for the page, while something does.
+            () = sleep(Duration::from_secs(5)), if desk.used().circuits > 0 => {}
         }
         sleep(Duration::from_secs(2)).await;
     }

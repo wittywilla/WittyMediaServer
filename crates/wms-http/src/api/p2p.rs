@@ -61,7 +61,7 @@ fn settings(s: p2p::Settings) -> P2pSettings {
         layers: layers(s.layers),
         devices_only: s.devices_only,
         relay_kbps: number32(s.relay_kbps),
-        relay_for_others: s.relay_for_others,
+        relay_on: s.relay_on,
         static_relays: s.static_relays,
         share_kbps: number32(s.share_kbps),
         share_max_height: number32(s.share_max_height),
@@ -377,7 +377,7 @@ impl P2pApi for App {
             layers: body.layers.map(layers_of),
             devices_only: body.devices_only,
             relay_kbps: body.relay_kbps.map(unsigned).transpose()?,
-            relay_for_others: body.relay_for_others,
+            relay_on: body.relay_on,
             static_relays: body.static_relays,
             share_kbps: body.share_kbps.map(unsigned).transpose()?,
             share_max_height: body.share_max_height.map(unsigned).transpose()?,
@@ -415,8 +415,6 @@ impl P2pApi for App {
             relays: i32::try_from(s.relays.len()).unwrap_or(i32::MAX),
             connected: i32::try_from(s.devices.len()).unwrap_or(i32::MAX),
             started_at: (s.started > 0).then(|| when(s.started)),
-            relay_service: Some(s.relay_service),
-            relay_offer: Some(s.offer.clone()).filter(|o| !o.is_empty()),
         });
         Ok(P2pStatus {
             running: status.running,
@@ -493,6 +491,81 @@ impl P2pApi for App {
         let service = self.p2p_service()?;
         service.remove_relay(&relay_id, &self.server_name().await?).await.map_err(failed)?;
         tracing::info!(target: "p2p", audit = true, by = caller.viewer()?.account.id, relay = %relay_id, "a relay was removed");
+        Ok(().into())
+    }
+
+    async fn get_p2p_relay(&self, _: Caller) -> Outcome<P2pRelay> {
+        let page = self.p2p_service()?.relay_page().await.map_err(failed)?;
+        let few = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
+        Ok(P2pRelay {
+            on: page.on,
+            reached: match page.reached {
+                p2p::relay::Reached::Yes => P2pRelayReached::Yes,
+                p2p::relay::Reached::No => P2pRelayReached::No,
+                p2p::relay::Reached::NotKnown => P2pRelayReached::Untried,
+                p2p::relay::Reached::Off => P2pRelayReached::Off,
+            },
+            circuits: count(page.used.circuits),
+            bytes: count(page.used.bytes),
+            bps: count(page.used.bps),
+            servers: page
+                .used
+                .servers
+                .into_iter()
+                .map(|g| P2pRelayServer { id: g.id, name: g.name, circuits: count(g.circuits), bytes: count(g.bytes) })
+                .collect(),
+            codes: page
+                .codes
+                .into_iter()
+                .map(|c| P2pRelayCode {
+                    id: c.id,
+                    name: c.name,
+                    most: number32(c.most),
+                    used: few(c.servers.len()),
+                    made_at: when(c.made_at),
+                })
+                .collect(),
+            happened: page
+                .used
+                .happened
+                .into_iter()
+                .map(|h| P2pRelayHappened {
+                    at: when(h.at),
+                    server: h.server,
+                    name: h.name,
+                    refused: Some(h.refused).filter(|r| !r.is_empty()),
+                })
+                .collect(),
+        }
+        .into())
+    }
+
+    async fn restart_p2p_relay(&self, caller: Caller) -> Outcome<()> {
+        let service = self.p2p_service()?;
+        service.require_running().map_err(failed)?;
+        service.restart(&self.server_name().await?).await.map_err(failed)?;
+        tracing::info!(target: "p2p", audit = true, by = caller.viewer()?.account.id, "the connection helper was started again");
+        Ok(().into())
+    }
+
+    async fn create_p2p_relay_code(&self, caller: Caller, body: P2pRelayCodeNew) -> Outcome<P2pRelayCodeText> {
+        let service = self.p2p_service()?;
+        let servers = body.servers.map(unsigned).transpose()?.unwrap_or(1);
+        let made = service.make_relay_code(&body.name, servers).await.map_err(failed)?;
+        let code = service.relay_code(&made.id).await.map_err(failed)?;
+        tracing::info!(target: "p2p", audit = true, by = caller.viewer()?.account.id, name = %made.name, "a relay code was made");
+        Ok(P2pRelayCodeText { id: made.id, code }.into())
+    }
+
+    async fn get_p2p_relay_code(&self, caller: Caller, code_id: String) -> Outcome<P2pRelayCodeText> {
+        let code = self.p2p_service()?.relay_code(&code_id).await.map_err(failed)?;
+        tracing::info!(target: "p2p", audit = true, by = caller.viewer()?.account.id, "a relay code was shown again");
+        Ok(P2pRelayCodeText { id: code_id, code }.into())
+    }
+
+    async fn take_back_p2p_relay_code(&self, caller: Caller, code_id: String) -> Outcome<()> {
+        self.p2p_service()?.take_back_relay_code(&code_id).await.map_err(failed)?;
+        tracing::info!(target: "p2p", audit = true, by = caller.viewer()?.account.id, "a relay code was taken back");
         Ok(().into())
     }
 

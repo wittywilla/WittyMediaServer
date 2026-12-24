@@ -65,7 +65,7 @@ pub struct Verdict {
 /// How long after starting the helper is given before a missing answer counts as a failure, in seconds.
 const SETTLE: i64 = 3 * 60;
 
-fn is_public(addr: &str) -> bool {
+pub(crate) fn is_public(addr: &str) -> bool {
     let parts: Vec<&str> = addr.split('/').collect();
     if parts.len() < 3 || !matches!(parts[1], "ip4" | "ip6") || addr.contains("/p2p-circuit") {
         return false;
@@ -243,8 +243,8 @@ pub fn checks(settings: &Settings, running: bool, state: &State, devices: usize,
             "Relay reservation",
             Say::Ok,
             &format!(
-                "{held} relays hold a place for this server. Public relays only introduce a device; a relay of your own \
-                 carries the connection when a direct one can't be made."
+                "{held} relays hold a place for this server. They only introduce a device; a relay of your own carries \
+                 the connection when a direct one can't be made."
             ),
             "",
         );
@@ -367,14 +367,15 @@ pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
     let layers = settings.layers;
     let own_ok = state.own_relays.iter().filter(|r| r.state == "ok").count();
     let own_bad = state.own_relays.iter().find(|r| r.state != "ok" && !r.error.is_empty()).map(|r| r.error.clone());
-    let community = state.relays.iter().find(|r| r.community);
-    let have_relay = community.is_some() || own_ok > 0;
+    let whole = state.relays.iter().find(|r| r.whole);
+    let have_relay = whole.is_some() || own_ok > 0;
     let direct =
         !state.reachable.is_empty() || (state.mapping.on && !state.mapping.shared && state.unreachable.is_empty());
-    let punch = state.nat_udp == "open" || state.nat_tcp == "open";
+    // A hole is punched with the help of whoever introduces the two.
+    let punch = (state.nat_udp == "open" || state.nat_tcp == "open") && !state.relays.is_empty();
     let strict = (state.nat_udp == "strict" && state.nat_tcp != "open") || (state.mapping.shared && !punch);
     let allows =
-        community.filter(|r| !r.allows.is_empty()).map(|r| format!(" It allows: {}", r.allows)).unwrap_or_default();
+        whole.filter(|r| !r.allows.is_empty()).map(|r| format!(" It allows: {}", r.allows)).unwrap_or_default();
     let say = |state, title: &str, detail: &str, todo: &[&str]| Verdict {
         state,
         title: title.to_owned(),
@@ -431,7 +432,7 @@ pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
             "warn",
             "Your internet connection blocks the direct way",
             "Your router or your internet provider lets nobody in from outside. A relay gets around that.",
-            &["Or look for UPnP in your router's settings, turn it on, and check again."],
+            &["Your router may have a setting called UPnP. Turn it on there, then check again."],
         )
     } else if !layers.dht && state.relays.is_empty() {
         say(
@@ -554,18 +555,16 @@ mod tests {
     fn the_verdict_tells_what_will_happen() {
         let direct = State { reachable: vec!["/ip4/8.8.8.8/tcp/1".into()], ..State::default() };
         assert_eq!(verdict(&on(), &direct, 0).state, "ok");
-        let punch = State { nat_udp: "open".into(), ..State::default() };
+        let alone = State { nat_udp: "open".into(), ..State::default() };
+        assert_eq!(verdict(&on(), &alone, 0).state, "wait", "nobody introduces a device yet");
+        let punch = State { relays: vec![RelayState::default()], ..alone };
         let v = verdict(&on(), &punch, 0);
         assert_eq!((v.state, v.todo.len()), ("ok", 1), "no relay of your own: say so");
         let strict = State { nat_udp: "strict".into(), ..State::default() };
         assert_eq!(verdict(&on(), &strict, 0).state, "warn");
         let relayed = State {
             nat_udp: "strict".into(),
-            relays: vec![RelayState {
-                community: true,
-                allows: "A film at 720 lines.".into(),
-                ..RelayState::default()
-            }],
+            relays: vec![RelayState { whole: true, allows: "A film at 720 lines.".into(), ..RelayState::default() }],
             ..State::default()
         };
         let v = verdict(&on(), &relayed, 0);

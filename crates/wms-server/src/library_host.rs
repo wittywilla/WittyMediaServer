@@ -86,6 +86,11 @@ fn time(seconds: i64) -> Option<Timestamp> {
     Timestamp::from_second(seconds).ok()
 }
 
+/// When the scan found a file last changed. None where it didn't see it.
+fn changed(nanos: i64) -> Option<Timestamp> {
+    (nanos > 0).then(|| Timestamp::from_nanosecond(nanos.into()).ok()).flatten()
+}
+
 #[allow(clippy::cast_precision_loss, reason = "a title is far shorter than 2^52 milliseconds")]
 fn seconds(ms: i64) -> f64 {
     ms as f64 / 1000.0
@@ -149,7 +154,7 @@ fn may_be_folder(path: &Path) -> bool {
 
 /// An item's files as a module is told of them, where each is, and what the item is on disk. Asks the disk, so it
 /// runs where waiting is allowed.
-fn files(of: Vec<(String, i64)>) -> (Vec<ItemFile>, Vec<Place>, Option<ItemDetailSource>) {
+fn files(of: Vec<(String, i64, i64)>) -> (Vec<ItemFile>, Vec<Place>, Option<ItemDetailSource>) {
     let (mut told, mut places, mut source) = (Vec::new(), Vec::new(), None);
     let mut add = |path: String, at: PathBuf, size: i64, modified: Option<Timestamp>| {
         let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
@@ -159,14 +164,14 @@ fn files(of: Vec<(String, i64)>) -> (Vec<ItemFile>, Vec<Place>, Option<ItemDetai
     };
     // The folder that holds all of an item of several files: each is told by its path in it.
     let mut held: Option<PathBuf> = None;
-    for (path, _) in &of {
+    for (path, ..) in &of {
         let dir = Path::new(path).parent().unwrap_or(Path::new(""));
         let mut common = held.unwrap_or_else(|| dir.to_owned());
         while !dir.starts_with(&common) && common.pop() {}
         held = Some(common);
     }
     let held = held.unwrap_or_default();
-    for (path, size) in of {
+    for (path, size, modified) in of {
         let at = PathBuf::from(&path);
         if may_be_folder(&at) && at.is_dir() {
             source = Some(ItemDetailSource::DiscFolder);
@@ -177,8 +182,8 @@ fn files(of: Vec<(String, i64)>) -> (Vec<ItemFile>, Vec<Place>, Option<ItemDetai
         let name = inside.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
         let image = at.extension().is_some_and(|e| ["iso", "img"].iter().any(|i| e.eq_ignore_ascii_case(i)));
         source = Some(if image { ItemDetailSource::DiscImage } else { ItemDetailSource::File });
-        // What the library knows of a plain file has no time in it, and the disk isn't asked: it may sleep.
-        add(name, at, size, None);
+        // A plain file is told as the scan found it: the disk may sleep, so it isn't asked.
+        add(name, at, size, changed(modified));
     }
     (told, places, source)
 }
@@ -819,17 +824,18 @@ mod tests {
         std::fs::create_dir_all(disc.join("BDMV/STREAM")).unwrap();
         std::fs::write(disc.join("BDMV/STREAM/00001.m2ts"), b"12345").unwrap();
         std::fs::write(disc.join("BDMV/index.bdmv"), b"1").unwrap();
-        let (told, places, source) = files(vec![(disc.to_string_lossy().into_owned(), 0)]);
+        let (told, places, source) = files(vec![(disc.to_string_lossy().into_owned(), 0, 0)]);
         let paths: Vec<_> = told.iter().map(|f| (f.index, f.path.as_str(), f.size)).collect();
         assert_eq!(paths, [(0, "BDMV/STREAM/00001.m2ts", 5), (1, "BDMV/index.bdmv", 1)]);
         assert_eq!(places[0].path, disc.join("BDMV/STREAM/00001.m2ts"));
         assert_eq!(source, Some(ItemDetailSource::DiscFolder));
 
-        let (told, _, source) = files(vec![("/srv/films/Sample.mkv".into(), 9)]);
+        let (told, _, source) = files(vec![("/srv/films/Sample.mkv".into(), 9, 2_500_000_000)]);
         assert_eq!((told[0].path.as_str(), told[0].name.as_str(), told[0].size), ("Sample.mkv", "Sample.mkv", 9));
         assert_eq!(source, Some(ItemDetailSource::File));
-        assert_eq!(files(vec![("/srv/discs/Sample.ISO".into(), 9)]).2, Some(ItemDetailSource::DiscImage));
-        let several = ["/srv/g/one/a.cue", "/srv/g/one/a.bin", "/srv/g/two/a.cue"].map(|p| (p.to_owned(), 1));
+        assert_eq!(told[0].modified, Timestamp::from_millisecond(2500).ok(), "from what the scan kept");
+        assert_eq!(files(vec![("/srv/discs/Sample.ISO".into(), 9, 0)]).2, Some(ItemDetailSource::DiscImage));
+        let several = ["/srv/g/one/a.cue", "/srv/g/one/a.bin", "/srv/g/two/a.cue"].map(|p| (p.to_owned(), 1, 0));
         let told = files(several.into()).0;
         let paths: Vec<_> = told.iter().map(|f| (f.name.as_str(), f.path.as_str())).collect();
         assert_eq!(paths, [("a.cue", "one/a.cue"), ("a.bin", "one/a.bin"), ("a.cue", "two/a.cue")], "in their order");

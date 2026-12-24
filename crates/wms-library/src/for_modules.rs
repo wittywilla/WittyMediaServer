@@ -72,8 +72,9 @@ pub struct Told {
     pub missing: bool,
     /// The pictures it has, by role.
     pub pictures: Vec<String>,
-    /// Its files, in the order of its parts, with their sizes.
-    pub files: Vec<(String, i64)>,
+    /// Its files, in the order of its parts, with their sizes and when each was last changed, in nanoseconds since 1970
+    /// as the scan found it.
+    pub files: Vec<(String, i64, i64)>,
     /// Genres.
     pub genres: Vec<String>,
     /// The first of its studios.
@@ -507,14 +508,15 @@ fn list(c: &Connection, asked: &Asked) -> Result<Vec<Told>, Error> {
     );
     let mut all: Vec<Told> =
         c.prepare_cached(&sql)?.query_map(params_from_iter(&args), told)?.collect::<Result<_, _>>()?;
-    let mut files =
-        c.prepare_cached("SELECT path, size FROM media_files WHERE item_id = ?1 AND missing = 0 ORDER BY part")?;
+    let mut files = c.prepare_cached(
+        "SELECT path, size, modified FROM media_files WHERE item_id = ?1 AND missing = 0 ORDER BY part",
+    )?;
     for t in &mut all {
         // A module's kind is told with the module, or not at all.
         if !t.identified_by.as_ref().is_some_and(|m| !asked.untold(m)) && asked.told_of.is_some() {
             t.kind.clone_from(&t.own_kind);
         }
-        t.files = files.query_map([t.id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+        t.files = files.query_map([t.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?;
     }
     Ok(all)
 }

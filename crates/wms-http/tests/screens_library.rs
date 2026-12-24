@@ -628,7 +628,8 @@ async fn a_list_plays_only_for_who_may_play_something_in_it() {
     assert!(!plays(&grown, late.id).await);
     w.library.add_to_collection(&grown, late.id, &[w.ids.heron]).await.unwrap();
     assert!(plays(&grown, late.id).await);
-    assert!(!plays(&kid, late.id).await);
+    let theirs = ask_for(kid.clone(), &[("collection", &late.id.to_string())]);
+    assert!(w.sources.subject(&theirs).await.is_err(), "a list with nothing for them isn't there");
     // One thing of theirs among the others is enough.
     assert!(plays(&kid, w.ids.list).await);
 }
@@ -2242,7 +2243,7 @@ async fn a_library_opens_on_its_shelves_and_keeps_each_ones_limits() {
     let shelves = outline(&page_on(&w, "web", "library", json!({"library": "1"})).await);
     assert!(shelves.iter().any(|l| l.contains("Comedy") && l.ends_with("Moon Pie")), "{shelves:#?}");
     // Narrowed, it opens on the grid that follows its filters.
-    let grid = outline(&page_on(&w, "web", "library", json!({"library": "1", "genre": "Drama"})).await);
+    let grid = outline(&page_on(&w, "web", "library", json!({"library": "1", "query": {"genre": "Drama"}})).await);
     assert!(grid.iter().any(|l| l.trim_start().starts_with("all Grid")), "{grid:#?}");
 
     // A child's rows have only what they may see.

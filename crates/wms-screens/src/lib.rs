@@ -767,9 +767,7 @@ impl Screens {
             };
             let mut menu = ws::render_navigation(&nav, &page, &menu_libraries, ctx);
             regroup(&mut menu.items, &groups);
-            let mut shell = ws::shell_for(look, &form_factor);
-            shell.placements = placements;
-            menu.shell = Some(shell);
+            menu.shell = Some(ws::shell_for(look, &form_factor).arranged(&placements, &form_factor));
             // Personal changes to the menu go through the API's own route.
             if let Some(p) = menu.personal.as_mut() {
                 p.url = "/api/v2/menu/personal".into();

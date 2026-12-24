@@ -77,7 +77,7 @@ FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f0
 ARG TARGETARCH
 COPY scripts/ffmpeg/ /src/scripts/ffmpeg/
 RUN set -eux; \
-    if grep -q "docker-linux-$TARGETARCH[ \"]" /src/scripts/ffmpeg/recipe.lock; then \
+    if grep '^RECIPE_FOR=' /src/scripts/ffmpeg/recipe.lock | grep -q "docker-linux-$TARGETARCH[ \"]"; then \
       apt-get update; \
       apt-get install -y --no-install-recommends build-essential clang nasm git curl ca-certificates xz-utils \
         pkg-config python3 cmake ninja-build meson autoconf automake libtool gperf m4; \

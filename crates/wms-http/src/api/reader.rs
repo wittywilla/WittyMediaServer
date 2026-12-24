@@ -31,9 +31,9 @@ use wms_core::Viewer;
 const MOST_WORDS: usize = 8 << 20;
 /// The most bytes of one page.
 const MOST_PAGE: usize = 16 << 20;
-/// The most hits of a search that are passed on.
 /// The most words one page may have.
 const MOST_PAGE_WORDS: usize = 5000;
+/// The most hits of a search that are passed on.
 const MOST_HITS: usize = 200;
 
 /// The pictures a page may be.

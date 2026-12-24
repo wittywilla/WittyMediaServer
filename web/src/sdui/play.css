@@ -66,7 +66,20 @@ html.tv-mode .sdui-shelf.focus-grow { --grow: 1.45; }
 
 /* ---- rows with controls, and the Form that saves them together ---- */
 .sdui-control-row { display: flex; align-items: center; gap: var(--sp-3); min-block-size: 3.5rem; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-lg); background: var(--bg-3); }
+/* A list with a row to fill in is one card, its rows apart by a line. */
+.sdui-list:has(> li > .sdui-control-row) { border-radius: var(--r-lg); background: var(--bg-3); overflow: clip; }
+.sdui-list > li > .sdui-control-row { border-radius: 0; background: none; }
+.sdui-list:has(> li > .sdui-control-row) > li > .sdui-row { padding-inline: var(--sp-3); border-radius: 0; }
+.sdui-list:has(> li > .sdui-control-row) > li > .sdui-row :is(.sdui-row-ic, .sdui-row-art) { background: none; }
 .sdui-control-row.off { opacity: .7; }
+.sdui-control-row .sdui-row-text > * { -webkit-line-clamp: none !important; white-space: normal; }
+/* Something to type gets room; where there is little, it goes under its name, which is said in full. */
+.sdui-control-row:has(.sdui-control :is(textarea, input:is(:not([type]), [type="text"], [type="url"], [type="email"], [type="search"], [type="password"]))) { flex-wrap: wrap; }
+.sdui-control-row .sdui-control:has(textarea, input:is(:not([type]), [type="text"], [type="url"], [type="email"], [type="search"], [type="password"])) { flex: 0 1 22rem; }
+.sdui-control :is(textarea, input:is(:not([type]), [type="text"], [type="url"], [type="email"], [type="search"], [type="password"])) { flex: 1 1 8rem; min-inline-size: 0; }
+@media (max-width: 599px) {
+  .sdui-control-row .sdui-control:has(textarea, input:is(:not([type]), [type="text"], [type="url"], [type="email"], [type="search"], [type="password"])) { flex: 1 1 100%; }
+}
 .sdui-control-row .sdui-row-text { flex: 1; min-inline-size: 0; display: grid; }
 .sdui-control { display: inline-flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; justify-content: flex-end; }
 .sdui-control-error { font-size: var(--text-xs); color: var(--danger); max-inline-size: 16rem; text-align: end; }
@@ -74,10 +87,14 @@ html.tv-mode .sdui-shelf.focus-grow { --grow: 1.45; }
 .sdui-slider { inline-size: 10rem; accent-color: var(--accent); }
 .sdui-tick { inline-size: var(--sp-5); block-size: var(--sp-5); accent-color: var(--accent); }
 .sdui-colour { inline-size: var(--sp-8); block-size: var(--sp-6); padding: 0; border: 1px solid var(--border); border-radius: var(--r-sm); background: none; }
-.sdui-form { display: grid; gap: var(--sp-4); max-inline-size: 45rem; }
+/* A button that stands by itself on a page is as wide as its words. */
+.sdui:not(.ff-tv) > .btn, .sdui:not(.ff-tv) .sdui-tabs > [role="tabpanel"] > .btn { align-self: flex-start; justify-self: start; inline-size: fit-content; max-inline-size: 100%; }
+/* A page of settings, links or a form, with no pictures on it: one column in the middle, so a row's name and its control stay together. */
+@media (min-width: 1000px) { html:not(.tv-mode) .sdui.kind-custom:has(.sdui-row, .sdui-form, .sdui-notice, .sdui-empty-state):not(:has(.hub, .grid, .sdui-table, .card, .hero, .detail-hero, .sdui-widgets, .sdui-guide, iframe, canvas)) { max-inline-size: 60rem; margin-inline: auto; } }
+.sdui-form { display: grid; gap: var(--sp-4); max-inline-size: 60rem; }
 .sdui-form-title { margin: 0; font-size: var(--text-xl); }
 .sdui-form-actions { display: flex; gap: var(--sp-3); justify-content: flex-end; }
-@media (max-width: 599px) { .sdui-form-actions { position: sticky; inset-block-end: 0; padding-block: var(--sp-3); background: var(--bg); } }
+@media (max-width: 599px) { .sdui-form-actions { position: sticky; inset-block-end: calc(var(--frame-bottom, 0px) + var(--dock-space) + env(safe-area-inset-bottom)); z-index: 1; padding-block: var(--sp-3); background: var(--bg); } }
 
 /* A track list's tick boxes: one above them all, and one before each row. */
 .tl-all { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); }

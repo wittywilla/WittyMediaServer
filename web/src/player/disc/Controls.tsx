@@ -9,10 +9,11 @@ import { ScenePanel } from '../../app/player/bar/ScenePanel'
 import { Timeline, type Mark } from '../../app/player/bar/Timeline'
 import '../../app/player/bar/bar.css'
 import { t } from '../../i18n'
-import { IconAngle, IconMenu } from '../../icons'
+import { IconAngle, IconMenu, IconMini, IconAudio } from '../../icons'
 import { useVideoState } from './hooks'
+import type { HoldFilm } from '../useScenesPause'
 
-export type PickKind = 'audio' | 'subtitle' | 'angle'
+export type PickKind = 'audio' | 'subtitle' | 'angle' | 'mix' | 'pip'
 
 type Props = {
   video: React.RefObject<HTMLVideoElement | null>
@@ -24,6 +25,7 @@ type Props = {
   /** The address of chapter n's (from 1) picture. */
   chapterPic?: (n: number) => string
   onSeek: (sec: number) => void
+  holdFilm: HoldFilm
   onPrev: () => void
   onNext: () => void
   onTogglePlay: () => void
@@ -34,6 +36,9 @@ type Props = {
   audio: number
   subtitles: number
   angles: number
+  /** A Blu-ray's second sounds and second pictures here. */
+  mixes: number
+  pips: number
   onPick: (k: PickKind) => void
   /** None where the disc allows no other speed. */
   speed?: { now: number; all: number[]; pick: (x: number) => void }
@@ -113,6 +118,8 @@ export function Controls(p: Props) {
   }
   const then = (f: () => void) => () => { setPop(null); f() }
   const rows: MoreRow[] = [
+    ...(p.mixes > 0 ? [{ key: 'mix', icon: <IconAudio />, label: t('Second sound'), run: then(() => p.onPick('mix')) }] : []),
+    ...(p.pips > 0 ? [{ key: 'pip', icon: <IconMini />, label: t('Picture in picture'), run: then(() => p.onPick('pip')) }] : []),
     ...(p.angles > 1 ? [{ key: 'angle', icon: <IconAngle />, label: t('Video version (camera angle)'), run: then(() => p.onPick('angle')) }] : []),
     { key: 'title', icon: <IconMenu />, label: t('Title menu'), run: then(p.onTitleMenu) },
   ]
@@ -134,7 +141,7 @@ export function Controls(p: Props) {
           open={pop} onMenu={(m) => setPop(pop === m ? null : m)} fullscreen={fullscreen} onFullscreen={p.onFullscreen} />
         {pop === 'speed' && p.speed && <SpeedMenu speeds={p.speed.all} now={p.speed.now} onPick={(x) => { p.speed!.pick(x); close(true) }} onClose={close} />}
         {pop === 'more' && <MoreMenu rows={rows} onClose={close} />}
-        {pop === 'chapters' && <ScenePanel marks={marks} current={Math.max(0, sceneAt(st.time) - 1)} picture={chapterPic && ((i) => chapterPic(i + 1))} onPick={(s) => { p.onSeek(s); close(true) }} onClose={close} />}
+        {pop === 'chapters' && <ScenePanel marks={marks} current={Math.max(0, sceneAt(st.time) - 1)} picture={chapterPic && ((i) => chapterPic(i + 1))} hold={p.holdFilm} onPick={(s) => { p.onSeek(s); close(true) }} onClose={close} />}
       </div>
     </div>
   )

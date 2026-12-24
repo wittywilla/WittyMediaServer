@@ -12,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
     process::Stdio,
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc, Mutex, OnceLock, PoisonError,
         atomic::{AtomicU32, AtomicU64, Ordering},
     },
     time::{Duration, SystemTime},
@@ -22,6 +22,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use wms_core::{Change, Core};
 use wms_library::Library;
 use wms_media::{Child, Tools};
+use wms_words::isolate;
 
 /// How long a copy may be kept on a device before it must be renewed.
 pub const LICENCE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
@@ -95,6 +96,8 @@ pub struct Offline {
     state: Mutex<State>,
     /// How often a copy being made is looked at again.
     look_again_ms: AtomicU64,
+    /// Where those who wait for a copy are told that it is ready.
+    notes: OnceLock<wms_notify::Notifications>,
 }
 
 impl Offline {
@@ -107,6 +110,27 @@ impl Offline {
             tools,
             state: Mutex::default(),
             look_again_ms: AtomicU64::new(LOOK_AGAIN.as_millis() as u64),
+            notes: OnceLock::new(),
+        }
+    }
+
+    /// Says where people are told that a copy is ready. The first one given stays.
+    pub fn give_notes(&self, notes: wms_notify::Notifications) {
+        let _ = self.notes.set(notes);
+    }
+
+    /// Tells those who may still have it that a copy is ready, or that it couldn't be made.
+    async fn tell_of(&self, job: &Job, ready: bool) {
+        let Some(notes) = self.notes.get() else { return };
+        let to = self.allowed(job).await;
+        let Ok(title) = self.library.title_of(job.item).await else { return };
+        let name = isolate(&title);
+        let words = if ready { format!("{name} is ready to download") } else { format!("{name} couldn't be prepared") };
+        let mut note = wms_notify::Note::new(wms_notify::Kind::Downloads, words);
+        note.item = job.item;
+        note.link = format!("/item/{}", job.item);
+        if let Err(error) = notes.send(&to, note, "").await {
+            tracing::warn!(item = job.item, %error, "people couldn't be told of a copy for their device");
         }
     }
 
@@ -209,9 +233,11 @@ impl Offline {
                     for account in self.allowed(&job).await {
                         self.core.tell(Change::Offline { account, item: job.item });
                     }
+                    self.tell_of(&job, true).await;
                 }
                 Err(error) => {
-                    tracing::warn!(item = job.item, quality = %job.quality, %error, "a copy for a device was not made")
+                    tracing::warn!(item = job.item, quality = %job.quality, %error, "a copy for a device was not made");
+                    self.tell_of(&job, false).await;
                 }
             }
         }
@@ -349,7 +375,7 @@ fn args(job: &Job, out: &Path) -> Vec<OsString> {
     let mut push = |items: &[&str]| a.extend(items.iter().map(OsString::from));
     push(&["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i"]);
     a.push(job.source.clone().into());
-    let scale = format!("scale=-2:min({}\\,ih)", job.height.max(2));
+    let scale = format!("scale=-2:trunc(min({}\\,ih)/2)*2", job.height.max(2));
     let rate = format!("{video}k");
     let double = format!("{}k", video * 2);
     let sound = format!("{AUDIO_KBPS}k");

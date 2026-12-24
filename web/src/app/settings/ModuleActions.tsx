@@ -12,6 +12,7 @@ import { useMe, useSession } from '../session'
 import { actionsFor, type Subject } from './actionModel.ts'
 import { readModuleActions } from './moduleMenus'
 import { useModuleRun } from './moduleRun'
+import { useModuleKind } from './useModuleKind'
 
 export function ModuleActions({ about }: { about: Subject }) {
   const { http } = useSession()
@@ -19,7 +20,7 @@ export function ModuleActions({ about }: { about: Subject }) {
   const all = useReload(() => readModuleActions(http))
   useChanges(['module'], all.reload)
   const { run, busy, dialog } = useModuleRun(t('A module'))
-  const actions = actionsFor(all.value ?? [], about, me.role)
+  const actions = actionsFor(all.value ?? [], useModuleKind(http, about, all.value ?? []), me.role)
   if (!actions.length) return null
   return (
     <>

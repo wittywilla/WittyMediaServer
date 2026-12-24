@@ -38,6 +38,8 @@ export function useMe(): Account {
   return me
 }
 
+function kept<T>(was: T | undefined, now: T): T { return was && JSON.stringify(was) === JSON.stringify(now) ? was : now }
+
 /** Asks the server who it is and who this is, then draws the app. `waiting` is drawn until then, or when it can't be. */
 export function SessionProvider({ children, waiting }: { children: ReactNode; waiting: (failed: unknown, retry: () => void) => ReactNode }) {
   const [state, setState] = useState<{ server: ServerInfo; me: Account | null; held: Held | null } | null>(null)
@@ -80,7 +82,11 @@ export function SessionProvider({ children, waiting }: { children: ReactNode; wa
     signedIn.current = !!me
     // The language the server is set to is everyone's, before signing in too; with none chosen, each browser has its own.
     await setLanguage(server.uiLanguage || browserUiLanguage())
-    setState({ server, me, held })
+    // What is the same stays the same object: everything that is read for this account or server would be read again.
+    setState((was) => {
+      const now = { server: kept(was?.server, server), me: kept(was?.me, me), held }
+      return was && was.server === now.server && was.me === now.me && was.held === held ? was : now
+    })
   }, [http])
   // What failed stays said until the next answer.
   const load = useCallback(() => { refresh().then(() => setFailed(null), (e) => setFailed(e)) }, [refresh])

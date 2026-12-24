@@ -112,6 +112,9 @@ fn event(change: Change) -> ServerEvent {
         }
         Change::Queue { version, .. } => ServerEvent { id: Some(version.to_string()), ..only(EventKind::Queue) },
         Change::Offline { item, .. } => ServerEvent { id: Some(item.to_string()), ..only(EventKind::Offline) },
+        Change::Notifications { version, .. } => {
+            ServerEvent { id: Some(version.to_string()), ..only(EventKind::Notifications) }
+        }
         Change::Task(task) => {
             ServerEvent { id: Some(task.id.to_string()), task: Some(api::task(*task)), ..only(EventKind::Tasks) }
         }

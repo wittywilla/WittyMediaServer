@@ -283,14 +283,7 @@ impl ItemsApi for App {
         let signed = format!("a={}&exp={}&sig={}", query.a, query.exp, query.sig);
         let viewer = self.core.address_viewer(&path, &signed).await.map_err(problem)?;
         viewer.two_factor_met(&caller.origin).map_err(problem)?;
-        let clip = self.library.item_motion(&viewer, id).await.map_err(library_problem)?;
-        let clip = std::path::PathBuf::from(clip.ok_or_else(|| Problem::not_found().detail("There is no clip."))?);
-        let size = std::fs::metadata(&clip).map_err(|_| Problem::not_found())?.len();
-        let mime = match clip.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
-            Some("mov") => "video/quicktime",
-            _ => "video/mp4",
-        };
-        super::offline::send_range(clip, size, caller.range.as_deref(), mime)
+        self.motion_clip(&viewer, id, caller.range.as_deref()).await
     }
 
     async fn attach_item(&self, _: Caller, item_id: String, body: LinkInput) -> Outcome<()> {
@@ -423,5 +416,24 @@ impl App {
                 item(i, started, told.as_deref())
             })
             .collect())
+    }
+}
+
+impl App {
+    /// The short clip of a live photo, or the range of it asked for, for someone who may see the photo.
+    pub(super) async fn motion_clip(
+        &self,
+        viewer: &wms_core::Viewer,
+        id: i64,
+        range: Option<&str>,
+    ) -> Outcome<Response> {
+        let clip = self.library.item_motion(viewer, id).await.map_err(library_problem)?;
+        let clip = std::path::PathBuf::from(clip.ok_or_else(|| Problem::not_found().detail("There is no clip."))?);
+        let size = std::fs::metadata(&clip).map_err(|_| Problem::not_found())?.len();
+        let mime = match clip.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
+            Some("mov") => "video/quicktime",
+            _ => "video/mp4",
+        };
+        super::offline::send_range(clip, size, range, mime)
     }
 }

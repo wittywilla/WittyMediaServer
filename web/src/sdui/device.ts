@@ -17,8 +17,8 @@ export type Device = { platform: string; formFactor: string; deviceClass?: strin
   // A stable name of this browser's own (device=), for the layout a profile chose here; never anything about the hardware.
   name?: string }
 
-// The app's own views a NativeView can ask for. A module's web views aren't asked for: the capability "moduleViews"
-// says an app hosts them, and this one doesn't yet, so it is never sent.
+// The app's own views a NativeView can ask for. A module's web views are drawn as well (app/views/PlacedView.tsx), which
+// the capability "moduleViews" says.
 export const VIEWS = ['coverFlow']
 
 export function breakpoint(width: number): string {
@@ -30,7 +30,7 @@ export function breakpoint(width: number): string {
 // web (or the desktop app around it).
 export function describe(f: DeviceFacts, name = ''): Device {
   const platform = f.desktopShell ? 'desktop' : 'web'
-  const capabilities = [f.touch && 'touch', f.pointer && 'pointer', 'keyboard', f.hdr && 'hdr', f.reducedMotion && 'reducedMotion'].filter(Boolean) as string[]
+  const capabilities = [f.touch && 'touch', f.pointer && 'pointer', 'keyboard', f.hdr && 'hdr', f.reducedMotion && 'reducedMotion', 'moduleViews'].filter(Boolean) as string[]
   const base = { platform, capabilities, locale: f.locale, views: VIEWS, ...(name ? { name } : {}) }
   if (f.tvMode) return { ...base, formFactor: 'tv', deviceClass: f.uhd ? '4k' : 'hd' }
   const viewport = `${Math.max(1, Math.round(f.width))}x${Math.max(1, Math.round(f.height))}`

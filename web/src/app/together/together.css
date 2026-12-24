@@ -3,6 +3,16 @@
 /* Watch parties: the page, the panel beside the player, and an invitation shown anywhere. */
 .pt { display: grid; gap: var(--sp-4); }
 .pt p { margin: 0; }
+/* The page is one centred column; joining and starting stand side by side where there is room for both. */
+.pt { max-inline-size: 1080px; margin-inline: auto; }
+.pt-cols p, .pt-cols .set-card-head p { margin-block-end: var(--sp-2); }
+.pt > .set-head { text-align: center; }
+.pt-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--sp-5); }
+.pt-cols > .set-card { margin: 0; }
+.pt-cols > :is(p, :has(> .set-card-body > .pt-list)) { grid-column: 1 / -1; }
+.pt-cols .app-steps + .pt-row { margin-block: var(--sp-4) var(--sp-3); }
+.pt-cols form.pt-row > .ui-field { flex: 1 1 10rem; }
+html.tv-mode .pt { max-inline-size: calc(var(--tvu) * 1500); }
 .pt-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
 /* A field with its label above it: the button beside it stands on the field's own line, not half a label higher. */
 .pt-row:has(> .ui-field) { align-items: flex-end; }
@@ -39,8 +49,8 @@
 /* The page's title sits where every page's does (sdui.css .sdui-title-row / .sdui-page-title): no margin of the
    browser's above it, the shared size, centred in a row as tall as a control; its one line of words under it. */
 .pt > .set-head { display: block; margin: 0; }
-.pt > .set-head h1 { display: flex; align-items: center; min-block-size: var(--control-h); margin: 0; font-size: var(--page-title); letter-spacing: var(--tracking-display); overflow-wrap: anywhere; }
-.pt > .set-head p { margin: var(--sp-1) 0 0; color: var(--fg-2); font-size: var(--text-md); max-width: 62ch; }
+.pt > .set-head h1 { display: flex; align-items: center; justify-content: center; min-block-size: var(--control-h); margin: 0; font-size: var(--page-title); letter-spacing: var(--tracking-display); overflow-wrap: anywhere; }
+.pt > .set-head p { margin: var(--sp-1) 0 0; color: var(--fg-2); font-size: var(--text-md); max-width: 62ch; margin-inline: auto; }
 html.tv-mode .pt > .set-head h1 { font-size: var(--tvm-pagetitle); }
 html.tv-mode .pt > .set-head p { font-size: var(--tvm-caption); }
 /* The code's field and its button are one height, whatever each would take alone. */

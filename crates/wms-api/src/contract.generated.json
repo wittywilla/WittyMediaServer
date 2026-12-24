@@ -15741,7 +15741,7 @@
           "modules"
         ],
         "summary": "A short-lived signed address a view's frame can use without a session: its socket, media and image.",
-        "description": "The address is bound to this account, this module and view, and what it was made for, and works without a session or cookie until expiresAt: a socket address for 60 seconds and one connection, a media or image address for at most an hour. socket and media are one of the module's GET routes, given as path; this account must be allowed to call it (x-witty-auth user or ticket), and socket only for a route that says x-witty-socket, media only for one that doesn't. The address is the module's route under /modules/{moduleId}, signed; a media address passes Range on. image is an item's picture, or its motion clip, for an item this account may see: 404 otherwise, and 404 WM4008 for motion when it has none. 404 WM5004 when the module is off, 404 for a view it doesn't have.",
+        "description": "The address is bound to this account, this module and view, and what it was made for, and works without a session or cookie until expiresAt: a socket address for 60 seconds and one connection, a media or image address for at most an hour. socket and media are one of the module's GET routes, given as path; this account must be allowed to call it (x-witty-auth user or ticket), and socket only for a route that says x-witty-socket, media only for one that doesn't. The address is the module's route under /modules/{moduleId}, signed; a media address passes Range on. stream is a stream this same module started for this session, and nothing else: 404 otherwise. It counts as watching, and stops with the session, as the stream does. image is an item's picture, or its motion clip, for an item this account may see: 404 otherwise, and 404 WM4008 for motion when it has none. 404 WM5004 when the module is off, 404 for a view it doesn't have.",
         "x-witty-auth": "user",
         "parameters": [
           {
@@ -16793,7 +16793,7 @@
         "tags": [
           "notifications"
         ],
-        "summary": "Which kinds of notification you get. Administrators' kinds are listed only to administrators.",
+        "summary": "Which kinds of notification you get, your quiet hours and what a locked screen shows, on all your devices. Administrators' kinds are listed only to administrators.",
         "x-witty-auth": "user",
         "responses": {
           "200": {
@@ -16816,7 +16816,7 @@
         "tags": [
           "notifications"
         ],
-        "summary": "Turn kinds of notification on or off. The kinds that aren't named stay as they are. 403 when a kind is for administrators only.",
+        "summary": "Turn kinds of notification on or off, and set quiet hours and the locked screen. What isn't named stays as it is. 403 when a kind is for administrators only.",
         "x-witty-auth": "user",
         "requestBody": {
           "required": true,
@@ -16835,6 +16835,165 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NotificationChoices"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/notifications/changes": {
+      "get": {
+        "operationId": "listNotificationChanges",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "What changed in your notifications since a version, for this device to show and to take away.",
+        "description": "Ask with the version you have when the event notifications comes, when the app starts or wakes, and after a push message. Show each in notifications as its show says, under its id: one you show already is replaced, without a new sound unless show is alert. Take away every one in gone. It was read, opened or removed on some device, or ran out. Without since, or when since is too old, whole is true. notifications then holds every unread one, and anything else this device still shows goes away.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 20
+            },
+            "description": "The version you have."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChanges"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/notifications/device": {
+      "get": {
+        "operationId": "getNotificationDevice",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "How this device gets your notifications.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "This device.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationDevice"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setNotificationDevice",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Change how this device gets your notifications. What is left out stays as it is.",
+        "description": "Say permission each time the app starts, so that settings here and in the system agree. A push address belongs to this sign-in. It is forgotten when the sign-in ends, and when its service says it is gone.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationDeviceChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "This device, as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationDevice"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/notifications/device/test": {
+      "post": {
+        "operationId": "testNotificationDevice",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Send this device a test through its push address. 400 when it has none, 502 when sending fails.",
+        "x-witty-auth": "user",
+        "responses": {
+          "204": {
+            "description": "Sent."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/notifications/{notificationId}/later": {
+      "post": {
+        "operationId": "remindNotificationLater",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Put a notification away on all your devices, and bring it back as new after a while.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "notificationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationLater"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Put away.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationCount"
                 }
               }
             }
@@ -17919,7 +18078,7 @@
           "playback"
         ],
         "summary": "Say what this device can play, and get the best way to play the title on it.",
-        "description": "To change quality, sound or burned-in subtitles, start another playback at the current position, then stop the old one.",
+        "description": "To change quality, sound or burned-in subtitles, start another playback at the current position, then stop the old one. Anything the server's FFmpeg can read is converted when the device can't play it as it is. A file it can't read is the problem `unreadable_media` (422): detail names its container and codec, and fix says what to do next. A copy-protected file is the problem `protected` (422).",
         "x-witty-auth": "user",
         "x-witty-max-body": 65536,
         "parameters": [
@@ -27734,14 +27893,14 @@
             "format": "int32",
             "minimum": 0,
             "maximum": 1440,
-            "description": "Minutes a day Monday to Friday. 0 is no allowance."
+            "description": "Minutes a day Monday to Friday. 0 for no daily limit."
           },
           "weekendMinutes": {
             "type": "integer",
             "format": "int32",
             "minimum": 0,
             "maximum": 1440,
-            "description": "Minutes a day at the weekend. 0 is no allowance."
+            "description": "Minutes a day at the weekend. 0 for no daily limit."
           },
           "from": {
             "type": "string",
@@ -31534,7 +31693,7 @@
           "level",
           "categories",
           "levels",
-          true,
+          "on",
           "fixed",
           "files",
           "canOpen",
@@ -41354,7 +41513,7 @@
           "id",
           "label",
           "admin",
-          true,
+          "on",
           "mediaKinds",
           "libraryKinds",
           "run"
@@ -41984,11 +42143,12 @@
       },
       "ViewSignKind": {
         "type": "string",
-        "description": "files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. page, chapter and file, for a reader view: a page of a comic, a chapter of a book (or what it names), and the book's file, which answers Range.",
+        "description": "files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. stream: a stream the module started for this person (its transcode), whose playlist and pieces are all under the address. page, chapter and file, for a reader view: a page of a comic, a chapter of a book (or what it names), and the book's file, which answers Range.",
         "enum": [
           "files",
           "socket",
           "media",
+          "stream",
           "image",
           "page",
           "chapter",
@@ -42020,7 +42180,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 2048,
-            "description": "socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. page: the page, from 0. chapter: the chapter's path."
+            "description": "socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. stream: the address the module gave for its stream, /api/v2/module-transcodes/{stream}/index.m3u8. page: the page, from 0. chapter: the chapter's path."
           },
           "item": {
             "type": "string",
@@ -42055,7 +42215,7 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time",
-            "description": "When it stops working: a socket address 60 seconds away and good for one connection (a second upgrade is refused; an open socket stays open); a files, media or image address at most an hour away."
+            "description": "When it stops working: a socket address 60 seconds away and good for one connection (a second upgrade is refused; an open socket stays open); a files, media or image address at most an hour away; a stream address a day away, or when the stream ends."
           }
         }
       },
@@ -42690,15 +42850,63 @@
       },
       "NotificationKind": {
         "type": "string",
-        "description": "What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares.",
+        "description": "What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares.",
         "enum": [
+          "titles",
           "episodes",
           "recordings",
+          "downloads",
+          "invites",
+          "signins",
           "scans",
           "modules",
           "server",
           "messages"
         ]
+      },
+      "NotificationShow": {
+        "type": "string",
+        "description": "How this device is to show it now, after its person's choices and quiet hours. alert: as the system shows something new. While something plays, a small card without a sound. quiet: shown without a sound, a vibration or a card. list: only in the bell's list and its count.",
+        "enum": [
+          "alert",
+          "quiet",
+          "list"
+        ]
+      },
+      "NotificationActionKind": {
+        "type": "string",
+        "description": "open: go to link. play: start item. later: remindNotificationLater. accept: go to link, which joins. dismiss: removeNotification.",
+        "enum": [
+          "open",
+          "play",
+          "later",
+          "accept",
+          "dismiss"
+        ]
+      },
+      "NotificationAction": {
+        "type": "object",
+        "required": [
+          "kind",
+          "title"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/NotificationActionKind"
+          },
+          "title": {
+            "type": "string",
+            "description": "What the button says."
+          },
+          "link": {
+            "type": "string",
+            "description": "A path in the app, for open and accept."
+          },
+          "item": {
+            "type": "string",
+            "description": "The title to start, for play."
+          }
+        }
       },
       "Notification": {
         "type": "object",
@@ -42707,11 +42915,16 @@
           "kind",
           "title",
           "createdAt",
-          "read"
+          "read",
+          "count",
+          "show",
+          "urgent",
+          "actions"
         ],
         "properties": {
           "id": {
-            "type": "string"
+            "type": "string",
+            "description": "The same on every device, also in push messages."
           },
           "kind": {
             "$ref": "#/components/schemas/NotificationKind"
@@ -42724,18 +42937,314 @@
             "type": "string",
             "description": "More words, when there are any."
           },
+          "lockTitle": {
+            "type": "string",
+            "description": "What a locked screen shows in place of title, body and picture. Left out when it may show them all. Empty when a locked screen shows nothing of it."
+          },
           "link": {
             "type": "string",
-            "description": "A path in the app, such as /show/12."
+            "description": "A path in the app, such as /show/12. Pressing the notification opens it and marks it read."
+          },
+          "item": {
+            "type": "string",
+            "description": "The title it is about, for its picture and to start it."
+          },
+          "picture": {
+            "type": "string",
+            "description": "A picture's id, for getPicture."
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many things it stands for. A second one about the same is joined to the first, under the same id, while it is unread."
+          },
+          "show": {
+            "$ref": "#/components/schemas/NotificationShow"
+          },
+          "urgent": {
+            "type": "boolean",
+            "description": "Whether it may come over a film: an invitation, or a sign-in that may not be yours."
+          },
+          "actions": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/NotificationAction"
+            },
+            "description": "What can be done from the notification, the main one first."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it means nothing any more, such as an invitation. Take it away then."
           },
           "createdAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "When it was made, or when the newest was joined to it."
           },
           "read": {
             "type": "boolean"
           }
         }
+      },
+      "NotificationChanges": {
+        "type": "object",
+        "required": [
+          "version",
+          "whole",
+          "notifications",
+          "gone",
+          "unread"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "The version to ask with next time."
+          },
+          "whole": {
+            "type": "boolean",
+            "description": "Whether notifications holds every unread one."
+          },
+          "notifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            },
+            "description": "Unread ones that are new or changed, the oldest first."
+          },
+          "gone": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of those to take away."
+          },
+          "unread": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The number for the bell and the app's icon."
+          },
+          "soundsAgainAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When quiet hours end, while they last."
+          }
+        }
+      },
+      "NotificationPermission": {
+        "type": "string",
+        "description": "What the device's system says. notAsked is a device that never asked its person.",
+        "enum": [
+          "notAsked",
+          "allowed",
+          "denied"
+        ]
+      },
+      "NotificationPushKind": {
+        "type": "string",
+        "description": "How a device that sleeps is reached. web: a browser's Web Push. unified: UnifiedPush, for Android without Google's services. Both carry the same message, encrypted for this device alone (RFC 8291).",
+        "enum": [
+          "web",
+          "unified"
+        ]
+      },
+      "NotificationPushAddress": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "endpoint",
+          "p256dh",
+          "auth"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/NotificationPushKind"
+          },
+          "endpoint": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 1000,
+            "description": "The https address the push service gave. It must be on the internet."
+          },
+          "p256dh": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "The device's public key, base64url."
+          },
+          "auth": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 40,
+            "description": "The device's secret, base64url."
+          }
+        }
+      },
+      "NotificationDevice": {
+        "type": "object",
+        "required": [
+          "on",
+          "permission",
+          "muted",
+          "push",
+          "pushKey"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "Whether this device shows notifications. The bell's list stays either way."
+          },
+          "permission": {
+            "$ref": "#/components/schemas/NotificationPermission"
+          },
+          "muted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationKind"
+            },
+            "description": "Kinds that stay in the list on this device."
+          },
+          "push": {
+            "type": "boolean",
+            "description": "Whether the server has a push address for it."
+          },
+          "pushKey": {
+            "type": "string",
+            "description": "The server's public key, base64url: applicationServerKey in a browser, the VAPID key in UnifiedPush."
+          }
+        }
+      },
+      "NotificationDeviceChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "on": {
+            "type": "boolean"
+          },
+          "permission": {
+            "$ref": "#/components/schemas/NotificationPermission"
+          },
+          "muted": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/NotificationKind"
+            }
+          },
+          "push": {
+            "$ref": "#/components/schemas/NotificationPushAddress"
+          },
+          "forgetPush": {
+            "type": "boolean",
+            "description": "Takes the push address away."
+          }
+        }
+      },
+      "NotificationLater": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "minutes"
+        ],
+        "properties": {
+          "minutes": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 5,
+            "maximum": 10080
+          }
+        }
+      },
+      "NotificationPush": {
+        "type": "object",
+        "description": "What a push message holds, once it is decrypted. A device with several servers or profiles finds the right one by server and account. After it, listNotificationChanges says the rest. Only unified gets a message with nothing but gone, since browsers must show something for each message.",
+        "required": [
+          "server",
+          "account",
+          "version",
+          "unread",
+          "gone"
+        ],
+        "properties": {
+          "server": {
+            "type": "string",
+            "description": "The server's id."
+          },
+          "account": {
+            "type": "string",
+            "description": "Whose it is."
+          },
+          "version": {
+            "type": "string"
+          },
+          "unread": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notification": {
+            "$ref": "#/components/schemas/Notification"
+          },
+          "gone": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "QuietHours": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "on",
+          "from",
+          "to",
+          "timeZone"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean"
+          },
+          "from": {
+            "type": "string",
+            "maxLength": 5,
+            "description": "Such as 22:00. When to is earlier, they last past midnight."
+          },
+          "to": {
+            "type": "string",
+            "maxLength": 5
+          },
+          "timeZone": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Such as Europe/Berlin. The device's own when it is set there."
+          },
+          "days": {
+            "type": "array",
+            "maxItems": 7,
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 7
+            },
+            "description": "The days they begin on, 1 for Monday. Every day when left out."
+          },
+          "letUrgent": {
+            "type": "boolean",
+            "description": "Whether invitations and new sign-ins still make a sound. Off when left out."
+          }
+        }
+      },
+      "NotificationLockScreen": {
+        "type": "string",
+        "description": "What a locked screen shows. all: everything. kind: only what it is about, such as New episodes. nothing: nothing.",
+        "enum": [
+          "all",
+          "kind",
+          "nothing"
+        ]
       },
       "NotificationList": {
         "type": "object",
@@ -42818,10 +43327,16 @@
         "properties": {
           "choices": {
             "type": "array",
-            "maxItems": 6,
+            "maxItems": 20,
             "items": {
               "$ref": "#/components/schemas/NotificationChoice"
             }
+          },
+          "quietHours": {
+            "$ref": "#/components/schemas/QuietHours"
+          },
+          "lockScreen": {
+            "$ref": "#/components/schemas/NotificationLockScreen"
           }
         }
       },
@@ -49049,7 +49564,7 @@
       },
       "EventKind": {
         "type": "string",
-        "description": "resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. queue is one of this account's play queues changing, with its new version as the id; ask for it again when that is newer than yours. offline is a copy for keeping on a device that became ready, with the title's id. module is a module installed, removed, turned on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view hears its person's own as on('settings')).",
+        "description": "resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. queue is one of this account's play queues changing, with its new version as the id; ask for it again when that is newer than yours. offline is a copy for keeping on a device that became ready, with the title's id. notifications is a change in this account's notifications, with the version as the id; ask listNotificationChanges when it is newer than yours. module is a module installed, removed, turned on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view hears its person's own as on('settings')).",
         "enum": [
           "resync",
           "me",
@@ -49061,6 +49576,7 @@
           "progress",
           "queue",
           "offline",
+          "notifications",
           "module",
           "moduleSettings"
         ]

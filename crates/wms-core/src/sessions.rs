@@ -464,6 +464,24 @@ impl Core {
         Ok(self.viewer_of(session).await?.is_some())
     }
 
+    /// The sign-in just made with this token, when its account should hear of it on its other devices: it has some, and
+    /// none of them is this device at this address. Gives the account, the sign-in and the device's name.
+    pub async fn newcomer(&self, token: &str) -> Result<Option<(i64, i64, String)>, Error> {
+        let (hash, now) = (hash(token), now());
+        let read = self.inner.db.read(move |c| {
+            let sql = "SELECT s.account_id, s.id, s.device FROM sessions s JOIN accounts a ON a.id = s.account_id
+                       WHERE s.token_hash = ?1 AND a.role <> 'guest'
+                         AND EXISTS (SELECT 1 FROM sessions o
+                                     WHERE o.account_id = s.account_id AND o.id <> s.id AND o.expires_at > ?2)
+                         AND NOT EXISTS (SELECT 1 FROM sessions o
+                                         WHERE o.account_id = s.account_id AND o.id <> s.id AND o.expires_at > ?2
+                                           AND o.device = s.device AND o.address = s.address AND s.address <> '')";
+            let row = c.query_row(sql, params![hash, now], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)));
+            Ok::<_, Error>(row.optional()?)
+        });
+        read.await
+    }
+
     /// Notes that a sign-in was just used, from where and how, and whether for video or sound. Written to the
     /// database at most once a minute unless the address, place or way of connecting changed, and the sign-in's
     /// lifetime starts over, unless its token crossed the internet without encryption: then it ends within a day.

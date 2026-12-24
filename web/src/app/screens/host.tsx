@@ -20,10 +20,11 @@ import { appWire } from './wire'
 setAddresses({ media: (path) => path, poster: () => '', origin: () => window.location.origin })
 
 const LivePreview = lazy(() => import('../player/LivePreview'))
+const PlacedView = lazy(() => import('../views/PlacedView'))
 const DetailExtras = lazy(() => import('./DetailExtras'))
 const TitleCanvas = lazy(() => import('../canvas/slots').then((m) => ({ default: m.TitleCanvas })))
 const AlbumCanvas = lazy(() => import('../canvas/slots').then((m) => ({ default: m.AlbumCanvas })))
-setSlots({ livePreview: (p) => <Suspense fallback={null}><LivePreview {...p} /></Suspense>, detailExtras: DetailExtras, titleCanvas: TitleCanvas, albumCanvas: AlbumCanvas, useSongs })
+setSlots({ moduleView: PlacedView, livePreview: (p) => <Suspense fallback={null}><LivePreview {...p} /></Suspense>, detailExtras: DetailExtras, titleCanvas: TitleCanvas, albumCanvas: AlbumCanvas, useSongs })
 
 export function AppSduiHost({ children }: { children: ReactNode }) {
   const { http, me } = useSession()

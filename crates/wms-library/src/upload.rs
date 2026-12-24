@@ -105,6 +105,8 @@ impl Library {
         let Some(root) = lib.folders.first().map(PathBuf::from) else {
             return Err(Error::Conflict("This library has no folder to keep files in.".into()).into());
         };
+        // The endings FFmpeg was last found to read count here as they do in a scan.
+        self.db.read(crate::scan::learn_kept).await?;
         let name = file_name(name).ok_or(UploadError::Refused("The file needs a name that ends in its kind."))?;
         match classify(&name) {
             FileClass::Video => {}

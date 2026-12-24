@@ -76,20 +76,34 @@ export function useDialogs() {
  * After the page changes, moves focus to the new page's heading, as a full page load would start there, and for a screen
  * reader says where it is. A page that is still loading has no heading yet, so it is looked for a few times. Not on the
  * first page of a visit unless `first` is set (a page the person had already chosen to be on), and never away from a
- * dialog.
+ * dialog. `place` returns to where the page was left, after going back (place.ts): the heading is only gone to when that
+ * can't be done.
  */
-export function useHeadingFocus(key: string, first = false) {
+export function useHeadingFocus(key: string, first = false, place: (() => boolean) | null = null) {
   const started = useRef(false)
   useEffect(() => {
     if (!started.current) { started.current = true; if (!first) return }
     const began = performance.now()
     let timer = 0
+    let had: HTMLElement | null = null
     const look = () => {
       if (document.querySelector(DIALOGS)) return
       // A field of the page that has the cursor keeps it: a password asked for, or a search being typed.
       if (document.activeElement?.matches('#main input, #main textarea, #main select')) return
+      if (place && performance.now() - began < 2500) {
+        if (!place()) timer = window.setTimeout(look, 50)
+        return
+      }
       const heading = document.querySelector<HTMLElement>('#main h1')
-      if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); window.scrollTo({ top: 0 }); return }
+      if (heading && heading !== had) {
+        heading.tabIndex = -1; heading.focus({ preventScroll: true })
+        if (!had) window.scrollTo({ top: 0 })
+        had = heading
+      }
+      // The heading found first may be the last page's, still shown while this one loads: when it goes, taking the focus
+      // with it, the new one gets it. Anywhere else the focus is by then, the person put it there.
+      if (had?.isConnected && document.activeElement !== had) return
+      if (!had?.isConnected && had && document.activeElement !== document.body) return
       if (performance.now() - began < 5000) timer = window.setTimeout(look, 100)
     }
     timer = window.setTimeout(look, 0)

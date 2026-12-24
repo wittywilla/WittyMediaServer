@@ -31,11 +31,11 @@ use witty_hostkit::{
 use witty_manifest::{Manifest, SettingsPage};
 
 use crate::{
-    Actor, Came, Modules, ROUTE_TIME, Running, Want, asked, data,
+    Actor, Came, Modules, PLAYLIST, ROUTE_TIME, Running, Want, asked, data,
     guard::{self, Guards},
     library_calls::picture_type,
     routes::hides_parts,
-    rows, schema,
+    rows, schema, transcode,
 };
 
 /// The largest picture of a module's that a page shows, in bytes.
@@ -81,6 +81,17 @@ pub enum Use {
     Media(String),
     /// A picture for a card on a page, which a route of the module answers.
     Image(String),
+    /// A stream the module started, by its id: the playlist and everything it names.
+    Stream(String),
+    /// A picture of a title of the library. The server answers it, not the module.
+    Picture {
+        /// The title.
+        item: i64,
+        /// Which: `poster`, `backdrop`, `logo`, `thumbnail` or `motion`.
+        role: String,
+        /// The width wanted, in pixels; 0 for as wide as it is kept.
+        width: i32,
+    },
     /// One part of one book, for a reader view. The server answers it, not the module.
     Book {
         /// The book.
@@ -100,6 +111,16 @@ pub enum BookPart {
     /// The file itself.
     File,
 }
+
+/// Where addresses of streams are, under a module's own routes. No view can be called this.
+pub const STREAMS: &str = "~stream";
+
+/// Where addresses of titles' pictures are, under a module's own routes. No view can be called this.
+pub const PICTURES: &str = "~picture";
+
+/// How long an address for a stream works: longer than anyone watches at once. The stream itself ends before, and its
+/// person's sign-in and limits are looked at for every file.
+const STREAM: Duration = Duration::from_secs(24 * 3600);
 
 /// How long an address for part of a book works.
 pub const BOOK: Duration = Duration::from_secs(600);
@@ -260,12 +281,20 @@ impl Modules {
             return Err(Problem::new(404, "WM4001", "It isn't there", format!("{id} has no view {view}")));
         }
         self.may_use(id, person, Want::View(view))?;
-        let book;
+        let about;
         let (kind, target, lasts) = match what {
             Use::Files => ("files", "", FILES),
             Use::Socket(t) => ("socket", t.as_str(), socket::CONNECT),
             Use::Media(t) => ("media", t.as_str(), FILES),
             Use::Image(t) => ("image", t.as_str(), FILES),
+            Use::Picture { item, role, width } => {
+                about = format!("{item}/{role}/{width}");
+                ("picture", about.as_str(), FILES)
+            }
+            Use::Stream(stream) => {
+                self.streams_own(id, stream)?;
+                ("stream", stream.as_str(), STREAM)
+            }
             Use::Book { item, part } => {
                 if !m.manifest.extends.readers.iter().any(|r| r.view == view) {
                     return Err(refused("the view reads no books"));
@@ -275,8 +304,8 @@ impl Modules {
                     BookPart::Chapter(path) => ("chapter", path.clone()),
                     BookPart::File => ("file", String::new()),
                 };
-                book = format!("{item}/{part}");
-                (kind, book.as_str(), BOOK)
+                about = format!("{item}/{part}");
+                (kind, about.as_str(), BOOK)
             }
         };
         if matches!(what, Use::Socket(_) | Use::Media(_) | Use::Image(_)) {
@@ -303,6 +332,8 @@ impl Modules {
             Use::Image(target) => {
                 format!("{target}{}signed={ticket}", if target.contains('?') { '&' } else { '?' })
             }
+            Use::Picture { .. } => format!("/views/{PICTURES}/{ticket}"),
+            Use::Stream(_) => format!("/views/{STREAMS}/{ticket}/{PLAYLIST}"),
             Use::Book { .. } => format!("/views/{BOOKS}/{ticket}"),
         };
         Ok(Address { path, expires })
@@ -317,6 +348,18 @@ impl Modules {
         Some(format!("{target}{}signed={ticket}", if target.contains('?') { '&' } else { '?' }))
     }
 
+    /// Refused unless the stream is one this module started.
+    pub fn streams_own(&self, id: &str, stream: &str) -> Result<(), Problem> {
+        let all = self.0.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
+        if all.get(stream).is_some_and(|s| s.module == id) { Ok(()) } else { Err(transcode::none("the stream")) }
+    }
+
+    /// The stream an address a module was given for one names: its playlist, and nothing else.
+    pub fn stream_named(address: &str) -> Option<&str> {
+        let (stream, file) = address.strip_prefix(transcode::SERVED_AT)?.strip_prefix('/')?.split_once('/')?;
+        (file == PLAYLIST && !stream.is_empty()).then_some(stream)
+    }
+
     /// Reads the signed part of an address: what it was made for, if it is good still.
     pub fn view_pass(&self, id: &str, ticket: &str) -> Result<Pass, Problem> {
         let c = self.0.views.verify(ticket).map_err(|p| refused(&p.detail))?;
@@ -329,6 +372,15 @@ impl Modules {
             "socket" => Use::Socket(target.clone()),
             "media" => Use::Media(target.clone()),
             "image" => Use::Image(target.clone()),
+            "stream" => Use::Stream(target.clone()),
+            "picture" => {
+                let cant = || refused("it can't be read");
+                let mut parts = target.splitn(3, '/');
+                let mut next = || parts.next().ok_or_else(cant);
+                let item = next()?.parse().map_err(|_| cant())?;
+                let (role, width) = (next()?.to_owned(), next()?.parse().map_err(|_| cant())?);
+                Use::Picture { item, role, width }
+            }
             _ => {
                 let cant = || refused("it can't be read");
                 let (item, rest) = target.split_once('/').ok_or_else(cant)?;

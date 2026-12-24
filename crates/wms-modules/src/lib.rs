@@ -87,7 +87,7 @@ pub use reader::{BookAnswer, BookReader};
 pub use relations::{Related, Shot};
 pub use said::{Talks, Topic};
 pub use stores::{NewStore, OFFICIAL, Preview, Store, fingerprint, trusts_test_key};
-pub use views::{Address, BOOKS, BookPart, Changed, Pass, Sheet, Use, Views};
+pub use views::{Address, BOOKS, BookPart, Changed, PICTURES, Pass, STREAMS, Sheet, Use, Views};
 
 use axum::{
     body::Body,
@@ -745,6 +745,11 @@ impl Modules {
         no_forks: bool,
     ) -> Result<Modules, Error> {
         Self::open_with(db, folder, version, Setup { command, no_forks, ..Setup::default() }).await
+    }
+
+    /// Has what modules tell people go on the same ways as the server's own notifications.
+    pub fn tell_as(&self, notes: &wms_notify::Notifications) {
+        self.0.notes.tell_as(notes);
     }
 
     /// The same, set up as the server is.

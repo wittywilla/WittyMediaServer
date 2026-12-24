@@ -4,7 +4,11 @@
 
 .mu { position: fixed; color: var(--fg); background: var(--bg-2); }
 .mu audio { display: none; }
-.mu-bar { inset-inline: var(--sp-2); inset-block-end: calc(var(--sp-2) + var(--tabbar-space, 0px) + env(safe-area-inset-bottom)); z-index: var(--z-dock); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow); }
+/* Over what the frame keeps at the foot: a phone's tab bar, a module's own dock. */
+.mu-bar { left: calc(var(--frame-left, 0px) + var(--sp-2)); right: calc(var(--frame-right, 0px) + var(--sp-2)); inset-block-end: calc(var(--sp-2) + var(--frame-bottom, var(--tabbar-space, 0px)) + env(safe-area-inset-bottom)); z-index: var(--z-dock); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow); }
+/* The page goes out under the bar and what stands below it, instead of showing in strips between and beside them. */
+html:not(.tv-mode):has(.mu-bar) .app-framed::after { content: ""; position: fixed; inset-inline: 0; inset-block-end: 0; z-index: calc(var(--z-dock) - 1); pointer-events: none; block-size: calc(var(--frame-bottom, 0px) + env(safe-area-inset-bottom) + var(--mu-wash, 6rem)); background: linear-gradient(0deg, var(--bg) 70%, transparent); }
+:root:has(.mu-bar) { --dock-space: 6.75rem; }
 :root:has(.mu-bar) #main { padding-block-end: 8rem; }
 .mu-bar-in { position: relative; container: mu-bar / inline-size; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; align-items: center; gap: var(--sp-3); padding: var(--sp-2); }
 /* How far the song is, as a thin line along the bar's top edge: a phone's bar has no timeline. It grows from the start side. */
@@ -93,18 +97,19 @@
 .mu-lyrics .ap-timing { font-size: var(--text-sm); color: var(--fg-2); }
 .mu-big-plain { flex: 1; margin: 0; overflow: auto; white-space: pre-wrap; font: inherit; font-size: var(--text-lg); }
 
+/* One row where there is little room (MusicPlayer.tsx, `oneRow`): cover, title, play or pause, next, and "..." for the rest. */
+.mu-one .mu-bar-in { grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--sp-2); }
+.mu-one :is(.mu-bar-x, .mu-prev, .mu-like, .mu-volume), .mu-one .mu-bar-mid .mu-seek { display: none; }
+.mu-one .mu-bar-line { display: block; }
+/* At the largest text a button is as large as a finger needs and no larger, so that the title keeps its room. */
+.mu-one .mu-bar-in button:not(.mu-bar-what) { min-inline-size: min(2.75rem, 56px); min-block-size: min(2.75rem, 56px); padding: 0; }
+.mu-one .mu-bar-in .mu-transport .mu-play { min-inline-size: min(var(--control-h-lg), 64px); min-block-size: min(var(--control-h-lg), 64px); inline-size: min(var(--control-h-lg), 64px); block-size: min(var(--control-h-lg), 64px); }
+/* There is no room beside the buttons for what went wrong: it stands above the bar. */
+.mu-one .mu-bar-end > .error { position: absolute; inset-inline: 0; inset-block-end: calc(100% + var(--sp-2)); margin: 0; background: var(--bg-2); box-shadow: var(--shadow); }
+:root:has(.mu-one) { --dock-space: 5.5rem; --mu-wash: 5rem; }
+:root:has(.mu-one) #main { padding-block-end: 6rem; }
+
 @media (max-width: 760px) {
-  /* One row on a phone: cover, title, play or pause, next, and "..." for the rest. */
-  .mu-bar-in { grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--sp-2); }
-  .mu-bar .mu-bar-x, .mu-bar .mu-prev, .mu-bar .mu-like, .mu-bar .mu-volume, .mu-bar-mid .mu-seek { display: none; }
-  .mu-bar-line { display: block; }
-  /* There is no room beside the buttons for what went wrong: it stands above the bar. */
-  .mu-bar-end > .error { position: absolute; inset-inline: 0; inset-block-end: calc(100% + var(--sp-2)); margin: 0; background: var(--bg-2); box-shadow: var(--shadow); }
-  /* Over the phone's tab bar, in the room the frame keeps for it. */
-  .mu-bar { inset-block-end: calc(var(--sp-2) + var(--frame-bottom, var(--tabbar-space, 0px)) + env(safe-area-inset-bottom)); }
-  :root:has(.mu-bar) #main { padding-block-end: 6rem; }
-  /* The page goes out under the two bars instead of showing in strips between and beside them. */
-  html:not(.tv-mode):has(.mu-bar) .app-framed::after { content: ""; position: fixed; inset-inline: 0; inset-block-end: 0; z-index: calc(var(--z-dock) - 1); pointer-events: none; block-size: calc(var(--frame-bottom, 0px) + env(safe-area-inset-bottom) + 5rem); background: linear-gradient(0deg, var(--bg) 70%, transparent); }
   .mu-full:has(> .mu-panel) { grid-template-columns: minmax(0, 1fr); }
   .mu-full:has(> .mu-panel) .mu-main { display: none; }
   .mu-panel { grid-column: 1; }
@@ -243,3 +248,32 @@ img.mu-behind { object-fit: cover; opacity: .25; }
 .mu-ties li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .mu-info { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-3); margin: 0; }
 .mu-info dd { margin: 0; }
+
+/* A station or a streamed episode (listen/StreamPlayer.tsx): the same room, with a sign where it has no picture. */
+.mu-listen { --lay-under: 24rem; --lay-art: 30rem; }
+.mu-sign { background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 42%, var(--bg-3)), var(--bg-3) 70%); color: var(--fg); }
+.mu-sign svg { inline-size: 34%; block-size: 34%; }
+.mu-live { display: flex; align-items: center; gap: var(--sp-2); color: var(--fg-2); font-size: var(--text-sm); font-weight: 700; }
+.mu-live::before { content: ''; inline-size: .5rem; block-size: .5rem; border-radius: var(--r-full); background: var(--danger); }
+@media (forced-colors: active) { .mu-live::before { background: CanvasText; } .mu-sign { border: 1px solid CanvasText; } }
+.mu-listen .mu-under > .mu-row { margin-block-start: var(--sp-2); }
+
+/* On a TV: beside the remote's keys, in the empty half of their row, with only what a remote needs. Sizes are TV units. */
+html.tv-mode:has(.mu-bar) { --dock-space: 0px; --mu-tv: min(calc(var(--tvu) * 820), 46vw); }
+html.tv-mode .mu-bar { inset-inline: max(var(--tvm-gutter), var(--mu-side)) auto; inline-size: var(--mu-tv); inset-block-end: calc(var(--tvm-foot, 0px) + var(--tvu) * 8); border-radius: calc(var(--tvu) * 20); }
+html.tv-mode .mu-bar-in { grid-template-columns: minmax(0, 1fr) auto auto; gap: calc(var(--tvu) * 12); padding: calc(var(--tvu) * 8) calc(var(--tvu) * 12); }
+html.tv-mode .mu-bar :is(.mu-bar-x:not(.mu-bar-close), .mu-bar-more, .mu-prev, .mu-like, .mu-volume, .mu-seek) { display: none; }
+html.tv-mode .mu-bar .mu-bar-line { display: block; block-size: calc(var(--tvu) * 4); }
+html.tv-mode .mu-bar :is(.mu-title, .mu-sub) { font-size: var(--tvm-label); }
+html.tv-mode .mu-bar .mu-bar-what > :first-child { inline-size: calc(var(--tvu) * 68); block-size: calc(var(--tvu) * 68); }
+html.tv-mode .mu-bar .btn, html.tv-mode .mu-bar button:not(.mu-bar-what) { inline-size: calc(var(--tvu) * 60); block-size: calc(var(--tvu) * 60); min-inline-size: 0; min-block-size: 0; }
+html.tv-mode .mu-bar button:not(.mu-bar-what) svg { inline-size: calc(var(--tvu) * 30); block-size: calc(var(--tvu) * 30); }
+html.tv-mode:has(.mu-bar) .dock.sdui-dock { padding-inline-start: calc(max(var(--tvm-gutter), var(--mu-side)) + var(--mu-tv) + var(--tvu) * 24); }
+/* Beside a side menu, which stands at the start of the lines. */
+html.tv-mode .app-framed { --mu-side: var(--frame-left, 0px); }
+html.tv-mode[dir=rtl] .app-framed { --mu-side: var(--frame-right, 0px); }
+/* A look without that row: the page goes out under the bar. */
+html.tv-mode:has(.mu-bar):not(:has(.sdui-dock)) .app-framed::after { content: ""; position: fixed; inset-inline: 0; inset-block-end: 0; z-index: calc(var(--z-dock) - 1); pointer-events: none; block-size: calc(var(--tvm-foot, 0px) + var(--tvu) * 170); background: linear-gradient(0deg, var(--bg) 62%, transparent); }
+/* A page with buttons of its own in that row has them above the bar. */
+html.tv-mode:has(.mu-bar):has(.dock-btn) { --dock-space: calc(var(--tvu) * 104); }
+html.tv-mode:has(.mu-bar) .dock.sdui-dock:has(.dock-btn) { padding-inline-start: var(--tvm-gutter); }

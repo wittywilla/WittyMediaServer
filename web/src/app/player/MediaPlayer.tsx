@@ -5,13 +5,18 @@
 // HLS itself), keeps the person's place (saveProgress) and tells the server when it stops (stopPlayback). The host
 // (PlayerHost) draws it full screen on its own page, or as a small bar in the corner elsewhere, as the same element.
 // Loaded only when something plays: hls.js only when a stream needs it. It also plays a stream the server gives by
-// address (a play action's url, a view's play({stream})): as it is, with no session, place or tracks.
+// address (a play action's url, a view's play({stream})): as it is, with no session, place or tracks. And it plays a
+// module's video (ModulePlayer), live or recorded, with that play's session: its place told, its addresses renewed,
+// previous and next, and for a live one the window it can be moved in, a Live mark and the way back to live.
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { t } from '../../i18n'
 import { IconCheck, IconClose, IconExpand, IconFull, IconMute, IconVolume } from '../../icons'
-import { getItem, getLyrics, getOutsideStream, listModuleActions, saveProgress, startPlayback, stopPlayback, type Item, type ModulePlayerControl, type Playback } from '../api/client.generated'
+import { getItem, getLyrics, getModulePlayNow, getOutsideStream, listModuleActions, saveProgress, startPlayback, stopPlayback, type Item, type ModulePlayerControl, type Playback } from '../api/client.generated'
 import type { Http } from '../api/http'
+import type { ModuleSession } from '../listen/StreamPlayer'
+import { NOW_MS, RETRY_MS } from '../listen/model'
+import { atLiveEdge, listWindow, seekableWindow, type ListDetails, type LiveWindow } from './live'
 import { useModuleRun } from '../settings/moduleRun'
 import { useSession } from '../session'
 import { tellTimeOver } from '../timeover'
@@ -36,6 +41,7 @@ import { mediaKind } from '../remote/rules'
 import { stateOf, steer } from '../remote/steer'
 import { seekTo } from '../remote/rules'
 import { useViewPrefs, type Scope, type ViewPrefs } from '../../player/viewPrefs'
+import { useScenesPause } from '../../player/useScenesPause'
 import { StereoLayer } from '../../player/disc/Layers'
 import { pictureRect, useViewKey, type Rect } from './stereo'
 import { useMedia } from '../../ui/useMedia'
@@ -60,7 +66,7 @@ import './player.css'
 // Only for who opens the words.
 const LyricsPanel = lazy(() => import('./LyricsPanel').then((m) => ({ default: m.LyricsPanel })))
 
-type Hls = { loadSource: (url: string) => void; attachMedia: (m: HTMLMediaElement) => void; destroy: () => void; on: (event: string, f: (event: string, data: { details?: { live?: boolean } }) => void) => void }
+type Hls = { loadSource: (url: string) => void; attachMedia: (m: HTMLMediaElement) => void; destroy: () => void; liveSyncPosition?: number | null; on: (event: string, f: (event: string, data: { details?: ListDetails; fatal?: boolean }) => void) => void }
 // Whether this platform lets a page set the volume: iOS doesn't (the device's own buttons do), and reads back 1.
 let volumeSettable: boolean | undefined
 const canSetVolume = () => {
@@ -100,7 +106,7 @@ async function sentType(http: Http, url: string): Promise<string> {
  */
 export type Source = { item: string; atMs: number | undefined } | { stream: string; title?: string; muted?: boolean }
 
-export default function MediaPlayer({ http, source, view, party }: { http: Http; source: Source; view: PlayerView; party?: PartyLink }) {
+export default function MediaPlayer({ http, source, view, party, module }: { http: Http; source: Source; view: PlayerView; party?: PartyLink; module?: ModuleSession }) {
   const itemId = 'item' in source ? source.item : null
   const stream = 'stream' in source ? source : null
   const playing = itemId ?? stream!.stream
@@ -113,6 +119,15 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
   // Where the element's own clock starts in the title, in seconds. A growing list is made from the place asked for and
   // counts from 0 there (the server's hls spec, start_sec); a whole list and a file count from the title's start.
   const base = useRef(0)
+  // A module's play: the latest of it for the handlers, whether it is live, and then where its window is.
+  const session = useRef(module)
+  session.current = module
+  const live = module?.stream.live === true
+  const listed = useRef<ListDetails | null>(null)
+  const [behind, setBehind] = useState(false)
+  const tries = useRef(0)
+  const retry = useRef(0)
+  const [onNow, setOnNow] = useState<{ title?: string; subtitle?: string } | null>(null)
   const [item, setItem] = useState<Item | null>(null)
   const [playback, setPlayback] = useState<Playback | null>(null)
   const [failed, setFailed] = useState<unknown>(null)
@@ -214,15 +229,34 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
   }
   const remote = useRemote()
 
+  // A module's stream that broke is asked for again, at its newest address, from where it was (a live one: at live).
+  const again = () => {
+    const wait = RETRY_MS[tries.current]
+    const m = video.current
+    if (wait === undefined || !m) { setFailed(new Error(t('This couldn’t be played. Open it again from its page.'))); return }
+    tries.current++
+    const at = session.current?.stream.live === true || m.readyState === 0 ? undefined : Math.round(placeOf(m) * 1000)
+    hls.current?.destroy(); hls.current = null
+    window.clearTimeout(retry.current)
+    retry.current = window.setTimeout(() => void start(at), wait)
+  }
+  // The window of a live stream now. The element's clock is moved so that the window's start is 0 to the controls.
+  const liveWindow = (m: HTMLMediaElement): LiveWindow | null => {
+    const w = hls.current ? listed.current && listWindow(listed.current, hls.current.liveSyncPosition) : seekableWindow(m.seekable)
+    if (w) base.current = -w.start
+    return w
+  }
+
   // Asks the server for the title at a place, with the tracks chosen, and plays the answer.
   const start = useCallback(async (positionMs: number | undefined, chosen: Chosen = {}) => {
     setFailed(null)
+    window.clearTimeout(retry.current)
     const was = current.current
     try {
       // Where the choices can't be read, or not soon, it plays as if there were none.
       const mine = itemId ? await streamingSoon(http) : null
       const own = mine ? deviceChoice(mine.away ? 'away' : 'home') : 'auto'
-      const p = itemId ? await startPlayback(http, itemId, { ...asked(thisDevice(), mine ? holds(mine, own) : undefined), ...qualityAsked(own), ...streamingAsked(), ...(positionMs === undefined ? {} : { positionMs }), ...chosen }) : streamPlayback(stream!.stream, await sentType(http, stream!.stream))
+      const p = itemId ? await startPlayback(http, itemId, { ...asked(thisDevice(), mine ? holds(mine, own) : undefined), ...qualityAsked(own), ...streamingAsked(), ...(positionMs === undefined ? {} : { positionMs }), ...chosen }) : session.current ? modulePlayback(session.current, positionMs) : streamPlayback(stream!.stream, await sentType(http, stream!.stream))
       const page = playedElsewhere(p)
       if (page !== undefined && joined.current) { setFailed(new Error(t('A watch party can’t play this kind of title.'))); return }
       if (page !== undefined) {
@@ -243,6 +277,7 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
       if (!v) return
       hls.current?.destroy()
       hls.current = null
+      listed.current = null
       v.removeAttribute('src')
       if (stream) v.muted = stream.muted === true || mutedKept()
       // hls.js unless the browser's own HLS is a whole player (ownHlsWhole): the other kind breaks at a change of speed.
@@ -254,11 +289,15 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
         h.on('hlsLevelLoaded', (_e, data) => {
           const growing = data.details?.live !== false
           complete.current = !growing
+          listed.current = data.details ?? null
           if (!first) return
           first = false
-          if (growing) base.current = p.positionMs / 1000
+          // A module's list counts from its own start; a live one begins at the live point by itself.
+          if (session.current) { if (p.positionMs > 0 && session.current.stream.live !== true) v.currentTime = p.positionMs / 1000 }
+          else if (growing) base.current = p.positionMs / 1000
           else if (p.positionMs > 0) v.currentTime = p.positionMs / 1000
         })
+        if (session.current) h.on('hlsError', (_e, data) => { if (data.fatal && hls.current === h) again() })
         h.loadSource(p.url)
         h.attachMedia(v)
         hls.current = h
@@ -269,13 +308,15 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
           v.removeEventListener('loadedmetadata', at)
           if (current.current !== p) return
           // The browser's own HLS says Infinity for a list that grows: that one already starts at the place.
-          if (isHls(p) && !Number.isFinite(v.duration)) base.current = p.positionMs / 1000
+          if (session.current?.stream.live === true) return
+          if (isHls(p) && !Number.isFinite(v.duration) && !session.current) base.current = p.positionMs / 1000
           else v.currentTime = p.positionMs / 1000
         }
         v.addEventListener('loadedmetadata', at)
       }
       // In a party the room says whether it plays.
-      if (!joined.current) void v.play().catch(() => { /* the browser wants a press first: the play button is there */ })
+      // A module's starts only where a press led here (not after the page was loaded again).
+      if (!joined.current && session.current?.pressed !== false) void v.play().catch(() => { /* the browser wants a press first: the play button is there */ })
       if (mine) setQuality({ where: mine.away ? 'away' : 'home', chosen: deviceChoice(mine.away ? 'away' : 'home') })
     } catch (e) { setFailed(e); tellTimeOver(e) }
   }, [http, playing]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -283,7 +324,11 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
   // The length of this title in seconds, for everything that counts with it (media.ts, titleLength). A browser's own
   // HLS gives a finite length only for a list that has ended.
   const whole = (m: HTMLMediaElement) => complete.current || (!hls.current && Number.isFinite(m.duration))
-  const lengthOf = (m: HTMLMediaElement) => titleLength(m.duration + base.current, current.current?.runtimeMs, whole(m))
+  // A live stream's is its window: nothing can be moved past the live point.
+  const lengthOf = (m: HTMLMediaElement) => {
+    if (live) { const w = liveWindow(m); return w ? w.edge - w.start : 0 }
+    return titleLength(m.duration + base.current, current.current?.runtimeMs, whole(m))
+  }
   // Where it is in the title, in seconds: the place everything shows, keeps and sends.
   const placeOf = (m: HTMLMediaElement) => m.currentTime + base.current
 
@@ -298,6 +343,7 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     return () => {
       on = false
       gone.current = true
+      window.clearTimeout(retry.current)
       // Nothing loaded yet: the element is at 0 whatever the place, and the place kept would be lost.
       if (v && v.readyState > 0 && itemId && current.current) void saveProgress(http, itemId, progressOf(placeOf(v), lengthOf(v))).catch(() => {})
       if (current.current?.id) void stopPlayback(http, current.current.id).catch(() => {})
@@ -317,15 +363,54 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
       void saveProgress(http, itemId, progressOf(placeOf(v), lengthOf(v))).catch(() => {})
     }
     // While another place is being fetched the element is empty: the place asked for stays on show.
-    const upd = () => setTime((was) => ({ now: v.readyState > 0 ? placeOf(v) : was.now, duration: lengthOf(v) || was.duration, paused: v.paused, waiting: v.readyState < 3 && !v.paused }))
-    const tick = () => { upd(); keep(false) }
+    const upd = () => {
+      const w = live ? liveWindow(v) : null
+      if (w) setBehind(v.readyState > 0 && !atLiveEdge(w, v.currentTime, v.paused))
+      const duration = lengthOf(v)
+      setTime((was) => ({ now: v.readyState > 0 ? (live ? Math.max(0, Math.min(duration, placeOf(v))) : placeOf(v)) : was.now, duration: duration || was.duration, paused: v.paused, waiting: v.readyState < 3 && !v.paused }))
+    }
+    // A module's play is told where it is as it goes, for when it is closed between two reports.
+    const tick = () => { upd(); keep(false); if (v.readyState > 0 && !v.ended) session.current?.at(placeOf(v)) }
     const paused = () => { upd(); keep(true) }
     // The browser couldn't play what it was given: said, with a try again that asks the server afresh.
-    const broke = () => { if (v.error && current.current) setFailed(new Error(t('This browser couldn’t play it.'))) }
+    const broke = () => {
+      // hls.js says its own errors.
+      if (!v.error || !current.current) return
+      if (session.current) { if (!hls.current) again() }
+      else setFailed(new Error(t('This browser couldn’t play it.')))
+    }
     const events: [string, () => void][] = [['error', broke], ['timeupdate', tick], ['pause', paused], ['ended', paused], ['play', upd], ['playing', upd], ['waiting', upd], ['durationchange', upd], ['seeked', upd]]
     events.forEach(([e, f]) => v.addEventListener(e, f))
     return () => events.forEach(([e, f]) => v.removeEventListener(e, f))
   }, [http, playing]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // How far a module's play is: every 10 seconds, when it is paused or goes on, and at its end, which goes on to the
+  // next. A live one has no place to keep.
+  useEffect(() => {
+    const m = video.current
+    if (!m || !module) return
+    const tell = (watched?: boolean) => session.current?.report(live || m.readyState === 0 ? 0 : placeOf(m), m.paused, watched)
+    const moved = () => tell()
+    const playingNow = () => { tries.current = 0; tell() }
+    const ended = () => { if (!live) { tell(true); session.current?.next?.() } else again() }
+    const id = window.setInterval(moved, 10_000)
+    m.addEventListener('playing', playingNow); m.addEventListener('pause', moved); m.addEventListener('ended', ended)
+    return () => { window.clearInterval(id); m.removeEventListener('playing', playingNow); m.removeEventListener('pause', moved); m.removeEventListener('ended', ended) }
+  }, [module?.stream.session]) // eslint-disable-line react-hooks/exhaustive-deps
+  // What is on now, where the module says: only what changed comes, and nothing at all when nothing did.
+  const nowSession = module?.stream.nowPlaying ? module.stream.session : ''
+  useEffect(() => {
+    if (!nowSession) return
+    let on = true
+    const ask = () => {
+      if (document.hidden) return
+      getModulePlayNow(http, nowSession).then((r) => (r.status === 204 ? null : r.json())).then((n: { title?: string; subtitle?: string } | null) => { if (on && n) setOnNow((was) => ({ ...was, ...n })) }, () => {})
+    }
+    ask()
+    const id = window.setInterval(ask, NOW_MS)
+    document.addEventListener('visibilitychange', ask)
+    return () => { on = false; window.clearInterval(id); document.removeEventListener('visibilitychange', ask) }
+  }, [http, nowSession])
 
   // Subtitles the browser draws (a sidecar WebVTT): shown or hidden here, with no new request.
   useEffect(() => {
@@ -347,8 +432,11 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
   }, [playback])
   // A press that lets this browser sound, in a party: started within the press, and held again if the room is.
   const join = () => { joined.current?.join(); void video.current?.play().then(() => { if (joined.current?.paused) video.current?.pause() }, () => {}) }
+  // The scenes panel's pause. Never in a party: it would stop the film for everyone.
+  const scenes = useScenesPause(video, view_.scenesPause, () => !joined.current)
   // Play and pause: here, or for everyone in a party.
   const setPlaying = (on: boolean) => {
+    scenes.forget()
     const p = joined.current
     if (p) { if (p.needsPress) join(); else if (on === p.paused) p.send({ type: on ? 'play' : 'pause' }); return }
     const m = v()
@@ -359,7 +447,7 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
   const seekPlace = (to: number) => {
     const m = v()
     if (!m) return
-    const at = Math.max(0, Math.min(lengthOf(m) || Infinity, to))
+    const at = Math.max(0, Math.min(lengthOf(m) || (live ? 0 : Infinity), to))
     if (joined.current) { joined.current.send({ type: 'seek', positionSec: at }); return }
     seekHere(at)
   }
@@ -389,6 +477,15 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
   }
   const seekBy = (s: number) => { const m = v(); if (m) seekPlace(placeOf(m) + s) }
   const release = () => { if (scrub !== null) { seekPlace(scrub); setScrub(null) } }
+  const backToLive = () => {
+    const m = v()
+    const w = m && liveWindow(m)
+    if (!m || !w) return
+    m.currentTime = w.edge
+    void m.play().catch(() => {})
+    setBehind(false)
+    root.current?.focus({ preventScroll: true })
+  }
 
   // Sound: the volume and mute this device keeps for the music player too. TV mode and a platform that sets no volume
   // from a page (iOS) leave it to the device.
@@ -564,7 +661,8 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     else if (did === 'toggle-play') { toggle(); wake() }
   }
 
-  const title = (itemId ? item?.title : stream?.title) || t('Playing')
+  const title = (itemId ? item?.title : onNow?.title || stream?.title) || t('Playing')
+  const line = onNow?.subtitle ?? module?.stream.subtitle ?? ''
   const sound = soundOnly(item?.kind)
   const words = trackWords()
   const left = Math.max(0, time.duration - time.now)
@@ -575,6 +673,8 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
   const speeds = [...new Set([...SPEEDS, speedNow])].sort((a, b) => a - b).map((x) => ({ id: x, label: x === 1 ? t('Normal') : `${x}×`, on: x === speedNow }))
   // ---- the bar of a computer: what it shows and what its keys do
   const detailed = !simple && !tv && !sound
+  // What stands under the title: the programme's line for a module's, else the year and how it plays.
+  const sub = module ? [line].filter(Boolean) : [item?.year ? String(item.year) : '', methodWords(playback?.method)].filter(Boolean)
   const buffered = useBuffered(video, playback) + base.current
   const marks = (playback?.chapters ?? []).map((c, n) => ({ start: c.startMs / 1000, name: c.title || t('Scene {n}', { n: n + 1 }) }))
   const nextEpisode = itemId && !party && playback?.next && playback.next.kind === 'episode' ? () => view.handOver(playPath(playback.next!.itemId)) : undefined
@@ -664,7 +764,7 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
   ) : undefined
   return (
     <>
-    <div ref={root} tabIndex={view.docked ? undefined : -1} className={'ap' + (view.docked ? ' ap-docked' : ' ap-full') + (sound ? ' ap-sound' : '') + (shown || view.docked ? ' ap-shown' : '')}
+    <div ref={root} tabIndex={view.docked ? undefined : -1} className={'ap' + (view.docked ? ' ap-docked' : ' ap-full') + (sound ? ' ap-sound' : '') + (shown || view.docked ? ' ap-shown' : '') + (live ? ' ap-live' : '')}
       role={view.docked ? undefined : 'dialog'} aria-modal={view.docked ? undefined : true} aria-label={view.docked ? undefined : title}
       data-panel={party?.aside ? '' : undefined}
       onKeyDown={keys} onPointerMove={view.docked ? undefined : (e) => { if (!isFinger(e.pointerType)) wake() }}>
@@ -684,6 +784,18 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
         docked={view.docked} party={!party ? 'none' : party.canControl ? 'control' : 'follow'} seek={seekPlace} onNext={nextEpisode} onCountdown={() => setUpNextGone(playback.next?.itemId ?? null)} />}
       {!view.docked && !tv && !sound && !failed && playback?.next && nextEpisode && <UpNext key={playback.next.itemId} next={playback.next} now={time.now} duration={time.duration} credits={creditsStart(playback.segments ?? [])} paused={time.paused} held={!!sheet || !!picker || !!chrome.current?.menuOpen()} aside={previewing}
         gone={upNextGone === playback.next.itemId} onGone={() => setUpNextGone(playback.next!.itemId)} onPlay={nextEpisode} />}
+      {live && !failed && (
+        <div className="ap-live-box">
+          <span className={behind ? 'ap-live-mark ap-behind' : 'ap-live-mark'} role="status">{t('Live')}</span>
+          {behind && <button type="button" className="ap-pill ap-accent" onClick={backToLive}>{t('Back to live')}</button>}
+        </div>
+      )}
+      {!view.docked && !detailed && (module?.previous || module?.next) && shown && (
+        <div className="ap-step-box">
+          {module.previous && <button type="button" className="ap-pill" onClick={module.previous}>{t('Previous')}</button>}
+          {module.next && <button type="button" className="ap-pill" onClick={module.next}>{t('Next')}</button>}
+        </div>
+      )}
       {sound && !view.docked && <div className="ap-sound-title" aria-hidden="true">{title}</div>}
       {failed ? <div className="ap-failed"><LoadFailed what={title} why={why(failed)} retry={() => void start(here() || undefined)} /></div> : null}
       {!failed && time.waiting && !view.docked && !party?.needsPress && <div className="ap-wait"><Spinner /></div>}
@@ -699,7 +811,7 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
         </div>
       ) : (
         detailed ? (
-        <VideoChrome ref={chrome} shown={shown} title={title} sub={[item?.year ? String(item.year) : '', methodWords(playback?.method)].filter(Boolean)}
+        <VideoChrome ref={chrome} holdFilm={scenes.hold} shown={shown} title={title} sub={sub}
           onBack={view.dock} onMini={view.dock} party={party?.buttons} onNextEpisode={nextEpisode}
           panel={panel}
           topExtra={canSing ? <button ref={lyricsButton} type="button" className="pb-chip" aria-expanded={lyrics} onClick={() => (lyrics ? closeLyrics() : setLyrics(true))}>{lyrics ? t('Hide the lyrics') : t('Lyrics')}</button> : undefined}
@@ -708,7 +820,7 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
           locked={!!party && !party.canControl} lockedNote={t('Only the host controls this watch party.')}
           framePicture={peekFrame.url} onAim={setPeek} onSeek={seekPlace}
           paused={time.paused} onToggle={toggle} onSeekBy={seekBy} muted={muted} volume={volume} onMute={toggleMute} onVolume={changeVolume}
-          onPrev={marks.length > 1 ? prevChapter : undefined} onNext={marks.length > 1 || nextEpisode ? nextChapter : undefined}
+          onPrev={module?.previous ?? (marks.length > 1 ? prevChapter : undefined)} onNext={module?.next ?? (marks.length > 1 || nextEpisode ? nextChapter : undefined)}
           onAudio={audio.length > 1 ? () => setPicker('audio') : undefined} onSubtitles={subtitles.length > 1 ? () => setPicker('subtitle') : undefined}
           quality={quality ? { chip: qualityChip(playback, quality.chosen), rows: qualityRows(playback, quality.chosen), where: quality.where, pick: chooseQuality, advanced: () => openSheet('quality') } : undefined}
           speed={itemId ? { now: speedNow, all: speeds.map((x) => x.id), pick: chooseSpeed } : undefined}
@@ -722,7 +834,7 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
           ] : []}
           modules={extras.map((c) => ({ key: c.module + '.' + c.id, label: c.label, disabled: modules.busy, run: () => runControl(c) }))} />
         ) : simple && !tv && !sound ? (
-        <SimpleChrome ref={chrome} shown={shown} title={title} sub={[item?.year ? String(item.year) : '', methodWords(playback?.method)].filter(Boolean)}
+        <SimpleChrome ref={chrome} holdFilm={scenes.hold} shown={shown} title={title} sub={sub}
           onBack={view.dock} onMini={view.dock} party={party?.buttons} onNextEpisode={nextEpisode}
           topExtra={canSing ? <button ref={lyricsButton} type="button" className="pb-chip" aria-expanded={lyrics} onClick={() => (lyrics ? closeLyrics() : setLyrics(true))}>{lyrics ? t('Hide the lyrics') : t('Lyrics')}</button> : undefined}
           onPlayOn={itemId && remote.allowed ? () => remote.open({ item: itemId, title, kind: mediaKind(item?.kind), stop: view.close, now: () => ({ positionSec: here() / 1000, ...tracksNow() }) }) : undefined}
@@ -824,6 +936,13 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     {modules.dialog}
     </>
   )
+}
+
+// A module's video in the shape the player plays an answer from the server: its newest address, its length, and where
+// the person got to. A live one has neither.
+function modulePlayback(m: ModuleSession, positionMs: number | undefined): Playback {
+  const s = m.stream, live = s.live === true
+  return { ...streamPlayback(m.address(), s.contentType), positionMs: live ? 0 : positionMs ?? Math.round((s.at ?? 0) * 1000), ...(!live && s.duration ? { runtimeMs: Math.round(s.duration * 1000) } : {}) }
 }
 
 // Whether a key was typed into a box of words, where a letter is a letter.

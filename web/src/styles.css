@@ -334,7 +334,7 @@ input[type=range] { accent-color: var(--accent); }
 .search input::-webkit-search-cancel-button { filter: invert(.7); }
 .search input:focus { border-color: var(--focus); background: var(--bg-2); }
 .search input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.search svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--fg-3); pointer-events: none; z-index: 1; }
+.search svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 1.125rem; height: 1.125rem; color: var(--fg-3); pointer-events: none; z-index: 1; }
 
 .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; font-weight: 700; color: var(--accent-fg); border: 0; }
 .content { flex: 1; padding: var(--page-top) var(--gutter) var(--sp-16); min-width: 0; container-type: inline-size; } /* a title's picture runs out to its edges (100cqi: --hero-bleed) */
@@ -406,15 +406,15 @@ input[type=range] { accent-color: var(--accent); }
 .btn[disabled]:hover { background: var(--bg-3); }
 .btn.primary[disabled]:hover { background: var(--accent); }
 .btn.ghost[disabled]:hover, .btn.danger[disabled]:hover { background: transparent; }
-.btn svg { width: 18px; height: 18px; }
-.btn.sm svg { width: 16px; height: 16px; }
+.btn svg { width: 1.125rem; height: 1.125rem; }
+.btn.sm svg { width: 1rem; height: 1rem; }
 
 .admin-tools { display: flex; gap: var(--sp-1); }
 /* Quiet text that acts like a link. */
 .linkish { background: none; border: 0; padding: 0; color: var(--accent-text); font-weight: 600; }
 .linkish:hover { text-decoration: underline; text-underline-offset: 3px; }
 /* Text links inside running text are always underlined, so colour isn't the only sign. */
-.set-prose a, .set-head p a, .set-row-desc a, .tvs-note a, .set-card-body > p.muted a, .set-card-head p a, .set-empty a, .legal a, .overview a, .fine-print a, .panel p a, .op-steps a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: from-font; }
+.set-prose a:not(.btn), .set-head p a, .set-row-desc a, .tvs-note a, .set-card-body > p.muted a, .set-card-head p a, .set-empty a, .legal a, .overview a, .fine-print a, .panel p a, .op-steps a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: from-font; }
 
 /* ---------------------------------------------------------------- the line of facts under a title */
 .meta { display: flex; flex-wrap: wrap; align-items: center; color: var(--fg-2); font-size: var(--text-md); gap: 2px var(--sp-4); overflow: hidden; }
@@ -422,7 +422,7 @@ input[type=range] { accent-color: var(--accent); }
 .meta > * { position: relative; }
 .meta > *::before { content: '·'; position: absolute; inset-inline-start: -10px; color: var(--fg-3); }
 .meta .star { display: inline-flex; align-items: center; gap: 3px; }
-.meta .star svg { width: 14px; height: 14px; color: var(--warn); }
+.meta .star svg { width: 0.875rem; height: 0.875rem; color: var(--warn); }
 .pill { display: inline-flex; align-items: center; min-height: 20px; padding: 0 var(--sp-2); border: 1px solid var(--border-strong); border-radius: var(--r-xs); font-size: var(--text-2xs); font-weight: 600; letter-spacing: .02em; color: var(--fg-2); white-space: nowrap; }
 /* A rating box has an outline of its own to set it apart. */
 .meta .pill::before { content: none; }
@@ -487,7 +487,7 @@ html:not(.tv-mode) :is(.hero, .detail-hero) .bg::after { content: ''; position: 
 .hero .dots button.active::before { width: 18px; background: var(--fg); }
 .hero .dots button.hero-pause { color: var(--fg-2); margin-inline-end: var(--sp-1); }
 .hero .dots button.hero-pause::before { content: none; }
-.hero .dots button.hero-pause svg { width: 16px; height: 16px; }
+.hero .dots button.hero-pause svg { width: 1rem; height: 1rem; }
 .hero .dots button.hero-pause:hover { color: var(--fg); }
 /* Touch: each keeps its 24px look and gets a 44px target. It grows up and down; sideways the dots share the 2px between
    them, and only the row's two ends grow outwards, so no target lies over a neighbour's. */
@@ -513,7 +513,7 @@ html:not(.tv-mode) :is(.hero, .detail-hero) .bg::after { content: ''; position: 
 .hub-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); margin-bottom: var(--head-gap); }
 .hub-head h2 { font-size: var(--text-xl); margin: 0; min-width: 0; }
 .hub-head a { flex: none; display: inline-flex; align-items: center; min-height: var(--sp-6); gap: 2px; color: var(--fg-2); font-size: var(--text-sm); font-weight: 500; }
-.hub-head a svg { width: 16px; height: 16px; margin-right: -4px; }
+.hub-head a svg { width: 1rem; height: 1rem; margin-right: -4px; }
 .hub-head a:hover { color: var(--accent-text); }
 /* Under a finger the link is 44 tall, but takes only its words' room in the line: the heading doesn't move down for it. */
 @media (pointer: coarse) { .hub-head a { min-height: 44px; margin-block: calc((var(--sp-6) - 44px) / 2); } }
@@ -585,13 +585,13 @@ html:not(.tv-mode) :is(.hero, .detail-hero) .bg::after { content: ''; position: 
 .card .poster .play { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; opacity: 0; transition: opacity var(--dur-2); background: rgb(0 0 0 / .32); }
 @media (hover: hover) { .card:hover .poster .play { opacity: 1; } }
 .card:focus-visible .poster .play, .card:focus-within .poster .play { opacity: 1; }
-.card .poster .play span { width: 48px; height: 48px; border-radius: 50%; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; box-shadow: var(--e-3); transition: transform var(--dur-2) var(--ease-out); }
-.card .poster .play svg { width: 24px; height: 24px; margin-left: 2px; }
+.card .poster .play span { width: 3rem; height: 3rem; border-radius: 50%; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; box-shadow: var(--e-3); transition: transform var(--dur-2) var(--ease-out); }
+.card .poster .play svg { width: 1.5rem; height: 1.5rem; margin-left: 2px; }
 /* Labels on artwork: quiet plates, so the picture stays the loudest thing. */
 .badge { position: absolute; top: var(--sp-2); left: var(--sp-2); z-index: 3; display: inline-flex; align-items: center; min-height: 20px; background: var(--scrim); color: var(--on-image); border-radius: var(--r-xs); padding: 0 6px; font-size: var(--text-2xs); font-weight: 700; letter-spacing: .02em; }
 .badge.count { left: auto; right: var(--sp-2); background: var(--accent); color: var(--accent-fg); min-width: 20px; justify-content: center; }
-.badge.seen { left: auto; right: var(--sp-2); padding: 0; width: 20px; justify-content: center; border-radius: 50%; }
-.badge.seen svg { width: 14px; height: 14px; }
+.badge.seen { left: auto; right: var(--sp-2); padding: 0; width: 1.25rem; justify-content: center; border-radius: 50%; }
+.badge.seen svg { width: 0.875rem; height: 0.875rem; }
 .card .progress, .episode .thumb .progress { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; height: 3px; background: rgb(255 255 255 / .28); }
 .card .progress i, .episode .thumb .progress i { display: block; height: 100%; background: var(--accent); }
 /* A frame from the video on a coloured field of its own (see Placeholder for
@@ -649,7 +649,7 @@ textarea.input { padding: 10px var(--sp-3); line-height: var(--leading-body); re
 .chip.tag { padding: 0 var(--sp-1) 0 var(--sp-3); gap: var(--sp-1); min-height: 28px; background: var(--bg-3); border-color: transparent; color: var(--fg); }
 .chip.tag button { display: grid; place-items: center; background: none; border: 0; color: var(--fg-2); width: 24px; height: 24px; padding: 0; border-radius: 50%; }
 .chip.tag button:hover { background: var(--bg-4); color: var(--fg); }
-.chip.tag button svg { width: 14px; height: 14px; }
+.chip.tag button svg { width: 0.875rem; height: 0.875rem; }
 .limits .chips { margin-bottom: 0; }
 
 /* ---------------------------------------------------------------- detail */
@@ -669,7 +669,7 @@ textarea.input { padding: 10px var(--sp-3); line-height: var(--leading-body); re
 .crumbs a { color: var(--fg-2); text-decoration: underline transparent; text-underline-offset: 3px; transition: color var(--dur-2), text-decoration-color var(--dur-2); }
 .crumbs a:hover { color: var(--accent-text); text-decoration-color: currentColor; }
 @media (pointer: coarse) { .crumbs a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; } }
-.crumbs svg { width: 14px; height: 14px; color: var(--fg-3); }
+.crumbs svg { width: 0.875rem; height: 0.875rem; color: var(--fg-3); }
 .back-link { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--control-h-sm); padding: 0 var(--sp-3) 0 var(--sp-1); margin: var(--sp-1) 0 var(--sp-3) calc(-1 * var(--sp-1)); border-radius: var(--r-full); color: var(--fg-2); font-weight: 600; font-size: var(--text-md); transition: background var(--dur-2), color var(--dur-2); }
 .back-link:hover { background: var(--hover); color: var(--fg); }
 .detail .meta { margin-bottom: var(--sp-5); }
@@ -772,8 +772,8 @@ h3.section-title { font-size: var(--text-lg); margin-top: var(--sp-6); }
 .empty { display: grid; justify-items: center; align-content: center; text-align: center; color: var(--fg-2); padding: var(--sp-16) var(--sp-5); }
 :is(.content, .sdui-nothing, .screen-state) > .empty { box-sizing: border-box; min-block-size: clamp(16rem, calc(100vh - var(--frame-top, 0px) - var(--frame-bottom, 0px) - 22rem), 36rem); padding-block: var(--sp-8); }
 .empty > .btn { margin-block-start: var(--sp-1); }
-.empty-ic { display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: var(--sp-4); border-radius: 50%; background: var(--bg-3); color: var(--fg-3); }
-.empty-ic svg { width: 26px; height: 26px; }
+.empty-ic { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; margin-bottom: var(--sp-4); border-radius: 50%; background: var(--bg-3); color: var(--fg-3); }
+.empty-ic svg { width: 1.625rem; height: 1.625rem; }
 .empty .empty-title { color: var(--fg); font-size: var(--text-xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); margin: 0 0 var(--sp-2); text-wrap: balance; overflow-wrap: anywhere; }
 .empty p { margin: 0 0 var(--sp-4); max-width: 46ch; font-size: var(--text-md); line-height: var(--leading-snug); text-wrap: pretty; }
 .empty p:last-child { margin-block-end: 0; }
@@ -810,11 +810,11 @@ h3.section-title { font-size: var(--text-lg); margin-top: var(--sp-6); }
 .player .ctl { display: flex; align-items: center; gap: var(--sp-1); }
 .player .ctl .spacer { flex: 1; }
 .player .ctl .time { font-variant-numeric: tabular-nums; color: var(--fg); font-size: var(--text-sm); font-weight: 500; min-width: 110px; margin-left: var(--sp-2); white-space: nowrap; }
-.ibtn { background: transparent; border: 0; color: #fff; width: 44px; height: 44px; padding: 0; border-radius: 50%; display: grid; place-items: center; flex: none; transition: background var(--dur-2), transform var(--dur-1); }
+.ibtn { background: transparent; border: 0; color: #fff; width: 2.75rem; height: 2.75rem; padding: 0; border-radius: 50%; display: grid; place-items: center; flex: none; transition: background var(--dur-2), transform var(--dur-1); }
 .ibtn:hover { background: rgba(255,255,255,.14); }
 .ibtn:active { transform: scale(.94); }
-.ibtn svg { width: 24px; height: 24px; fill: currentColor; }
-.ibtn.big svg { width: 32px; height: 32px; }
+.ibtn svg { width: 1.5rem; height: 1.5rem; fill: currentColor; }
+.ibtn.big svg { width: 2rem; height: 2rem; }
 .seek { position: relative; height: 24px; display: flex; align-items: center; cursor: pointer; border-radius: var(--r-xs); touch-action: none; }
 .seek .track, .seek .buf, .seek .fill { position: absolute; left: 0; height: 4px; border-radius: 2px; transition: height var(--dur-2); }
 .seek .track { right: 0; background: rgba(255,255,255,.26); }
@@ -839,9 +839,9 @@ h3.section-title { font-size: var(--text-lg); margin-top: var(--sp-6); }
 .player .overlay-msg .box { background: rgb(0 0 0 / .68); padding: var(--sp-4) var(--sp-6); border-radius: var(--r-lg); max-width: 56ch; }
 .player .center-spinner { position: absolute; inset: 0; display: grid; place-items: center; z-index: 3; pointer-events: none; }
 .big-play { position: absolute; inset: 0; display: grid; place-items: center; z-index: 4; }
-.big-play button { width: 84px; height: 84px; border-radius: 50%; background: var(--accent); color: var(--accent-fg); border: 0; display: grid; place-items: center; box-shadow: var(--e-3); transition: transform var(--dur-2) var(--ease-out); }
+.big-play button { width: 5.25rem; height: 5.25rem; border-radius: 50%; background: var(--accent); color: var(--accent-fg); border: 0; display: grid; place-items: center; box-shadow: var(--e-3); transition: transform var(--dur-2) var(--ease-out); }
 .big-play button:hover { transform: scale(1.06); }
-.big-play svg { width: 40px; height: 40px; margin-left: 4px; }
+.big-play svg { width: 2.5rem; height: 2.5rem; margin-left: 4px; }
 
 /* DVD menu layer: sized to the video's displayed rectangle */
 .dvd-layer { position: absolute; z-index: 2; pointer-events: none; }
@@ -853,7 +853,7 @@ h3.section-title { font-size: var(--text-lg); margin-top: var(--sp-6); }
 .dpad { display: grid; grid-template-columns: repeat(3, 34px); grid-template-rows: repeat(3, 34px); gap: var(--sp-1); }
 .dpad button { background: rgba(255,255,255,.08); border: 0; color: #fff; border-radius: var(--r-md); display: grid; place-items: center; }
 .dpad button:hover { background: var(--accent); color: var(--accent-fg); }
-.dpad button svg { width: 16px; height: 16px; }
+.dpad button svg { width: 1rem; height: 1rem; }
 .dpad .ok { background: var(--accent); color: var(--accent-fg); font-weight: 700; font-size: var(--text-2xs); }
 
 /* ---------------------------------------------------------------- legal */
@@ -879,7 +879,7 @@ h3.section-title { font-size: var(--text-lg); margin-top: var(--sp-6); }
 /* After Leave TV mode (App.tsx, docs/TV-MODE.md): the message and its two buttons together, in the middle. */
 .tv-return-bar { justify-content: center; }
 .tv-return-bar p { margin: 0; }
-.tv-return-bar svg { width: 18px; height: 18px; color: var(--accent-text); }
+.tv-return-bar svg { width: 1.125rem; height: 1.125rem; color: var(--accent-text); }
 .legal-ack-bar p { flex: 0 1 auto; max-width: 80ch; margin: 0; line-height: 1.5; }
 /* Wrapped onto lines of their own (a phone), the words are centred over their button. */
 @media (max-width: 640px) { .legal-ack-bar p { flex-basis: 100%; text-align: center; } }

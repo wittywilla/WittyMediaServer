@@ -99,22 +99,31 @@ const useNarrow = () => useSyncExternalStore(watchNarrow, () => matchMedia(NARRO
 // which is before the first paint.
 const ROOM = 640
 const roomOf = (box: HTMLElement) => { const cs = getComputedStyle(box); return box.clientWidth - parseFloat(cs.paddingInlineStart) - parseFloat(cs.paddingInlineEnd) }
-function useSmall() {
-  const narrow = useNarrow()
+function useRoomUnder(px: number) {
   const [tight, setTight] = useState(false)
   useLayoutEffect(() => {
     const box = document.getElementById('main')
     if (!box) return
-    setTight(roomOf(box) < ROOM)
+    setTight(roomOf(box) < px)
     if (typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver((seen) => {
       const at = seen[seen.length - 1]
-      setTight((at?.contentBoxSize?.[0]?.inlineSize ?? roomOf(box)) < ROOM)
+      setTight((at?.contentBoxSize?.[0]?.inlineSize ?? roomOf(box)) < px)
     })
     watch.observe(box)
     return () => watch.disconnect()
-  }, [])
+  }, [px])
+  return tight
+}
+function useSmall() {
+  const narrow = useNarrow(), tight = useRoomUnder(ROOM)
   return narrow || tight
+}
+
+// Two columns of groups when both fit at the text's own size (menu.css .two: 21rem each, and the gap between them).
+function useTwoColumns() {
+  const text = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+  return !useRoomUnder(43.5 * text)
 }
 
 const inRow = (r: MenuLine) => (
@@ -148,16 +157,32 @@ function RowLink({ r, on, picked }: { r: MenuLine; on: boolean; picked?: () => v
 function Rows({ menu, variant }: { menu: MenuPart[]; variant: 'nav' | 'list' }) {
   const { pathname, hash } = useLocation()
   const every = menu.flatMap((g) => g.rows.flatMap((r) => (r.command ? [] : [r.to])))
+  // One row is lit: two of them may lead to the same part of a page (Layout, Edit layout).
+  const open = menu.flatMap((g) => g.rows).find((r) => !r.command && isOpen(r.to, pathname, hash, every))
+  const tv = useTvMode()
+  const wide = useTwoColumns() && !tv
+  const group = (g: MenuPart) => (
+    <section key={g.id} className="sm-group" aria-label={g.title}>
+      <h2 className="sm-group-h" aria-hidden="true">{g.title}</h2>
+      <div className="sm-rows">{g.rows.map((r) => <RowLink key={r.id} r={r} on={r === open} />)}</div>
+    </section>
+  )
   return (
-    <div className={'sm-groups sm-' + variant}>
-      {menu.map((g) => (
-        <section key={g.id} className="sm-group" aria-label={g.title}>
-          <h2 className="sm-group-h" aria-hidden="true">{g.title}</h2>
-          <div className="sm-rows">{g.rows.map((r) => <RowLink key={r.id} r={r} on={isOpen(r.to, pathname, hash, every)} />)}</div>
-        </section>
-      ))}
+    <div className={'sm-groups sm-' + variant + (variant === 'list' && wide ? ' two' : '')}>
+      {variant === 'list' && wide ? twoColumns(menu).map((side, i) => <div key={i} className="sm-side">{side.map(group)}</div>) : menu.map(group)}
     </div>
   )
+}
+
+/** The groups in two columns of about the same height, each group whole: the next one goes under the shorter column. */
+function twoColumns(menu: MenuPart[]): [MenuPart[], MenuPart[]] {
+  const sides: [MenuPart[], MenuPart[]] = [[], []], tall = [0, 0]
+  for (const g of menu) {
+    const to = tall[0] <= tall[1] ? 0 : 1
+    sides[to].push(g)
+    tall[to] += g.rows.length + 1 // its heading and the gap are about one row
+  }
+  return sides
 }
 
 // The menu as it is now: what the owner turned off or this profile may not do hides its rows, and a module's rows are
@@ -352,6 +377,16 @@ export default function Settings() {
   const open = PAGES.find((p) => p.slug === slug)
   useTitle(open ? open.title() : t('Settings'))
 
+  // The open page's row is in sight in the list beside it, however long the list is. Only the list moves, not the page.
+  const side = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const row = side.current?.querySelector<HTMLElement>('.sm-row.on')
+    if (!side.current || !row) return
+    const list = side.current.getBoundingClientRect(), at = row.getBoundingClientRect()
+    const room = at.height * 1.5 // clear of the list's faded end
+    if (at.bottom + room > list.bottom || at.top < list.top) side.current.scrollTop += at.top - list.top - list.height / 2
+  }, [slug, menu])
+
   if (!slug) {
     // The menu as a page: who is signed in and every group, one column on a phone, two on a computer and a television.
     const wide = !small || tv
@@ -375,7 +410,7 @@ export default function Settings() {
   return (
     <div className="app-settings">
       {!narrow && (
-        <nav className="set-nav" aria-label={t('Settings')}>
+        <nav className="set-nav" ref={side} aria-label={t('Settings')}>
           <p className="app-settings-title"><Link to="/settings">{t('Settings')}</Link></p>
           <Menu menu={menu} me={me} variant="nav" />
         </nav>

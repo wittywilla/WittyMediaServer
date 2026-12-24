@@ -315,6 +315,27 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   useEffect(() => { if (look.pulse && !view.docked && !time.paused) void ensureGraph() }, [look.pulse, view.docked, time.paused, ensureGraph])
 
   const root = useRef<HTMLDivElement | null>(null)
+  // The bar is one short row on a phone, and wherever it has little room for its words: beside a side menu, at large text.
+  const [tight, setTight] = useState(false)
+  const oneRow = view.docked && !tv && (compact || tight)
+  useEffect(() => {
+    const bar = view.docked && !collapsed ? root.current : null
+    if (!bar) return
+    // The width at which its buttons ran into each other, which no look's sizes say beforehand.
+    let least = 0, at = 0
+    const look = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), wide = bar.clientWidth
+      if (rem !== at) { at = rem; least = 0 }
+      const end = bar.querySelector('.mu-bar-end')?.getBoundingClientRect(), row = bar.querySelector('.mu-bar-mid .mu-row')
+      const keys = row && [...row.querySelectorAll('button')].filter((b) => b.getClientRects().length).map((b) => b.getBoundingClientRect())
+      if (end && keys?.some((k) => k.left < end.right && k.right > end.left)) least = Math.max(least, wide + 1)
+      setTight(wide < Math.max(least, 44 * rem))
+    }
+    const size = new ResizeObserver(look)
+    // Its buttons come once the queue is read, so the bar's own size does not say when they are there.
+    for (const el of [bar, bar.querySelector('.mu-bar-end'), bar.querySelector('.mu-bar-mid .mu-row')]) if (el) size.observe(el)
+    return () => size.disconnect()
+  }, [view.docked, collapsed])
   const idle = useIdle(root, !view.docked && panel === 'none' && !time.paused && (visualizing || (prefs.fade && !!moving)), tv)
   useEffect(() => { if (!view.docked) root.current?.focus({ preventScroll: true }) }, [view.docked])
   const back = (e: KeyboardEvent) => {
@@ -367,7 +388,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     ...(canVisual ? [{ key: 'visualizer', label: t('Visualizer'), hint: keyHint('V'), onSelect: () => { setVisual(true); view.expand() } }] : []),
     ...(entry && song ? [{ key: 'playlist', label: t('Add to a playlist'), onSelect: () => setDialog('playlist') }] : []),
     // A phone's bar is one row: what it has no room for is here.
-    ...(compact ? [
+    ...(oneRow ? [
       { key: 'queue', label: t('Queue'), hint: keyHint('Q'), onSelect: () => show('queue') },
       ...(like.liked !== null ? [{ key: 'like', label: like.liked ? t('Remove the like') : t('Like'), onSelect: like.toggle }] : []),
       ...(q ? [
@@ -434,7 +455,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const repeat = q && <IconButton label={repeatLabel} className={'mu-bar-x' + (q.repeat === 'off' ? '' : ' mu-on')} aria-pressed={q.repeat !== 'off'} onClick={() => void engine.changeSettings({ repeat: nextRepeat(q.repeat) })}><Repeat one={q.repeat === 'one'} /></IconButton>
 
   return (
-    <div ref={root} className={view.docked ? 'mu mu-bar' : 'mu mu-full mu-back-' + look.backdrop + (washed ? ' mu-washed' : '') + (visualizing ? ' mu-viz-on mu-viz-' + vizShows + ' mu-text-' + prefs.vizText : '') + (idle ? ' mu-idle' : '')}
+    <div ref={root} className={view.docked ? 'mu mu-bar' + (oneRow ? ' mu-one' : '') : 'mu mu-full mu-back-' + look.backdrop + (washed ? ' mu-washed' : '') + (visualizing ? ' mu-viz-on mu-viz-' + vizShows + ' mu-text-' + prefs.vizText : '') + (idle ? ' mu-idle' : '')}
       style={view.docked ? undefined : { '--cover': colour || undefined, '--lay-art': layout.art + 'rem', '--lay-under': layout.under + 'rem', '--lay-title': layout.title + 'rem' } as CSSProperties}
       data-layout={view.docked ? undefined : layout.id} tabIndex={view.docked ? undefined : -1}
       role={view.docked ? undefined : 'dialog'} aria-modal={view.docked ? undefined : true} aria-label={view.docked ? undefined : t('Now playing')} onKeyDown={back}>
@@ -471,7 +492,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
             {document.fullscreenEnabled && <IconButton label={t('Fill the screen')} className="mu-bar-x mu-bar-extra" onClick={() => { view.expand(); fill() }}><IconFull /></IconButton>}
             <IconButton label={t('Make the player small')} className="mu-bar-x" onClick={() => collapse(true)}><IconDown /></IconButton>
             <IconButton label={t('Open Now playing')} className="mu-bar-x mu-bar-extra" onClick={view.expand}><IconExpand /></IconButton>
-            <IconButton label={t('Stop and close the player')} className="mu-bar-x" onClick={view.close}><IconClose /></IconButton>
+            <IconButton label={t('Stop and close the player')} className="mu-bar-x mu-bar-close" onClick={view.close}><IconClose /></IconButton>
           </div>
         </div>
       ) : (

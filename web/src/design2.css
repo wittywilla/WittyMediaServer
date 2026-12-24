@@ -32,7 +32,7 @@ html.tv-mode, html[data-input="remote"].ten-foot { --focus-width: calc(var(--tv-
 
 /* ---- the Dock: a screen's own controls, in one row that never moves ---- */
 .dock { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-s) var(--space-l); padding: var(--space-s) var(--gutter); background: var(--elev-1-fill); border-top: 1px solid var(--elev-1-line); }
-.dock.sticky { position: sticky; bottom: calc(var(--dock-space) + var(--tabbar-space)); z-index: var(--z-sticky); }
+.dock.sticky { position: sticky; bottom: calc(var(--dock-space) + max(var(--tabbar-space), var(--frame-bottom, 0px))); z-index: var(--z-sticky); }
 .dock.legend-only { justify-content: flex-end; background: transparent; border-top: 0; padding-block: var(--space-m); }
 .dock-row { display: flex; flex-wrap: wrap; gap: var(--space-s); }
 /* The bar is ONE row at every size and text size: its buttons keep their words, and the key hints take what is left,
@@ -280,7 +280,6 @@ body:has(.audio-bar:not(.full)) .ctv-page, body:has(.audio-bar:not(.full)) .tvm-
 .look-opts .layout-opt .layout-thumb { inline-size: 100%; }
 /* Settings, Look: two pages, layout then colours, each a page of cards. */
 .look-step { margin: 0 0 var(--space-s); font-size: var(--text-lg); }
-.oobe .layout-thumb { min-inline-size: 10rem; }
 
 /* ---- focusGrow: the focused card grows (1.45 on a television, 1.25 on a tablet or desktop, none on a phone); reduced motion keeps the ring.
    A shelf with focus-grow does it by width instead (play.css), the same sizes. ---- */
@@ -350,4 +349,4 @@ html[data-scene] .hero .shade { background: linear-gradient(90deg, rgb(var(--bg-
    starting on a hard line. Only then: a billboard at the very top keeps its picture right up under the bar. */
 .sdui > :not(.hero, .sr-only) ~ .hero, .sdui > :not(.sdui-detail, .hero, .sr-only) ~ .sdui-detail .detail-hero { --hero-top: var(--hero-top-in); }
 /* An upright frame (a phone, a tablet) is sized by its height, so it doesn't grow taller than the card beside it. */
-.look-opts .layout-opt .layout-thumb:is(.lt-phone, .lt-tablet), .su-card .layout-thumb:is(.lt-phone, .lt-tablet) { inline-size: auto; width: auto; block-size: 9rem; height: 9rem; max-inline-size: 100%; margin-inline: auto; }
+.look-opts .layout-opt .layout-thumb:is(.lt-phone, .lt-tablet), .ap-looks .layout-thumb:is(.lt-phone, .lt-tablet), .su-card .layout-thumb:is(.lt-phone, .lt-tablet) { inline-size: auto; width: auto; block-size: 9rem; height: 9rem; max-inline-size: 100%; margin-inline: auto; }

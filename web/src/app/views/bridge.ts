@@ -243,6 +243,10 @@ export function checkParams(method: string, params: Record<string, unknown> | un
       return pathAndQuery(p)
     case 'socket': case 'media':
       if (!params) throw misfit(`${method} takes params`)
+      if (method === 'media' && 'stream' in p) {
+        only(p, ['stream'], method)
+        return text(p.stream, 'stream', 1, LIMITS.stream)
+      }
       only(p, ['operationId', 'path', 'query'], method)
       if (typeof p.operationId !== 'string' || !OPERATION.test(p.operationId)) throw misfit('operationId is an operationId')
       return pathAndQuery(p)
@@ -407,7 +411,8 @@ export interface Handlers {
   theme(): Theme
   call(p: CallParams): Promise<unknown>
   socket(p: AddressParams): Promise<{ url: string }>
-  media(p: AddressParams): Promise<{ url: string }>
+  /** A route of the module's that streams, or a stream it started: the address its answer gave. */
+  media(p: AddressParams | { stream: string }): Promise<{ url: string }>
   image(p: ImageParams): Promise<{ url: string }>
   navigate(p: NavigateParams): void | Promise<void>
   play(p: PlayParams): void | Promise<void>
@@ -639,6 +644,17 @@ export function buildHello(o: {
 // ---------------------------------------------------------------- the module's routes
 
 /** The route a view names by its operationId, from listViews' operations. Throws when this account may not call it. */
+/**
+ * The path of a stream the module started, from the address it gave the view: this server's own playlist of one, and
+ * nothing else on it. Whether it is this person's is the server's to say when it signs it.
+ */
+export function moduleStreamPath(address: string, base: string): string {
+  let at: URL
+  try { at = new URL(address, base) } catch { throw misfit('stream is an address the module gave') }
+  if (at.origin !== new URL(base).origin || !/^\/api\/v2\/module-transcodes\/[A-Za-z0-9_-]+\/index\.m3u8$/.test(at.pathname)) throw misfit('stream is the address of a stream this module started')
+  return at.pathname
+}
+
 export function findOperation(m: Pick<ModuleViews, 'operations'>, id: string, use: 'call' | 'socket' | 'media'): ViewOperation {
   const op = m.operations.find((o) => o.id === id)
   if (!op) throw new BridgeError({ status: 404, code: CODES.misfit, title: 'No such operation', detail: `The module has no ${id} this account may call` })
@@ -853,3 +869,7 @@ export function controlOfKey(key: string, playing: boolean): ControlParams | nul
 
 /** The player view that a module's view is, if it is one: the kinds it plays. */
 export const isPlayerView = (m: Pick<ModuleViews, 'players'>, view: string): boolean => m.players.some((p) => p.view === view)
+
+/** Whether a view a page places opens over the whole window instead: it plays something, or asks for the full screen. */
+export const fillsWindow = (m: Pick<ModuleViews, 'players'>, view: { name: string; features?: string[] }): boolean =>
+  isPlayerView(m, view.name) || !!view.features?.includes('fullscreen')

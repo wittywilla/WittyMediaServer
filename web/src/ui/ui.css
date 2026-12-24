@@ -25,7 +25,7 @@
 .ui-menu-heading { padding: var(--sp-2) var(--sp-3) var(--sp-1); color: var(--fg-3); font-size: var(--text-2xs); font-weight: 600; text-transform: uppercase; letter-spacing: var(--tracking-label); }
 .ui-menu-sep { height: 1px; margin: var(--sp-1) var(--sp-2); background: var(--border); }
 .ui-menu-item { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: var(--control-h); padding: var(--sp-1) var(--sp-3); border: 0; border-radius: var(--r-md); background: none; color: var(--fg); font-size: var(--text-md); text-align: start; }
-.ui-menu-item svg { width: 18px; height: 18px; color: var(--fg-3); }
+.ui-menu-item svg { width: 1.125rem; height: 1.125rem; color: var(--fg-3); }
 .ui-menu-item:hover, .ui-menu-item:focus { background: var(--hover); outline: none; }
 .ui-menu-item:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: -2px; }
 .ui-menu-item.on { font-weight: 600; background: var(--accent-soft); }
@@ -72,6 +72,17 @@
 /* ---------------------------------------------------------------- notice */
 .ui-notice { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--bg-3); color: var(--fg); font-size: var(--text-md); line-height: var(--leading-snug); }
 .ui-notice strong { display: block; margin-bottom: 2px; }
+/* Two messages after each other are two boxes, not one. */
+:is(.ui-notice, .error, .warn-box) + :is(.ui-notice, .error, .warn-box, .tabs, .ui-tabs) { margin-block-start: var(--sp-3); }
+/* Tick boxes and radio buttons, drawn the same in every browser and theme. In forced colours the system draws them. */
+@media (forced-colors: none) {
+  :where(input:is([type=checkbox], [type=radio]):not(.sr-only, [role=switch])) { appearance: none; flex: none; display: inline-grid; place-content: center; inline-size: 1.25rem; block-size: 1.25rem; margin: 0; border: 2px solid var(--control-line); border-radius: var(--r-xs); background: var(--bg-2); vertical-align: middle; cursor: pointer; }
+  :where(input[type=radio]:not(.sr-only)) { border-radius: 50%; }
+  :where(input:is([type=checkbox], [type=radio]):not(.sr-only, [role=switch]):checked) { border-color: var(--accent); background: var(--accent); }
+  :where(input:is([type=checkbox], [type=radio]):not(.sr-only, [role=switch]):disabled) { opacity: .5; cursor: default; }
+  input[type=radio]:not(.sr-only):checked::before { content: ''; inline-size: .5rem; block-size: .5rem; border-radius: 50%; background: var(--accent-fg); }
+  input[type=checkbox]:not(.sr-only, [role=switch]):checked::before { content: ''; inline-size: .3rem; block-size: .6rem; margin-block-end: .15rem; border: solid var(--accent-fg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+}
 .ui-notice-text { flex: 1 1 28ch; min-width: 0; }
 .ui-notice.ok { background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
 .ui-notice.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
@@ -129,11 +140,11 @@
 .ui-rows > :is(.ui-row, .btn, a):active { background: var(--pressed); transform: none; }
 .ui-rows > :is(.ui-row, .btn, a):focus-visible { outline-offset: calc(-1 * var(--focus-width)); }
 .ui-rows > :is(.ui-row, .btn)[disabled] { opacity: .45; }
-.ui-rows > :is(.ui-row, .btn, a) svg { flex: none; width: 20px; height: 20px; color: var(--fg-2); }
+.ui-rows > :is(.ui-row, .btn, a) svg { flex: none; width: 1.25rem; height: 1.25rem; color: var(--fg-2); }
 .ui-rows > .btn.active, .ui-rows > .btn[aria-pressed="true"] { color: var(--accent-text); }
 .ui-row-ic { display: grid; place-items: center; flex: none; width: 20px; }
 .ui-row-text { flex: 1; min-width: 0; }
-.ui-rows svg.ui-row-go { width: 18px; height: 18px; color: var(--fg-3); }
+.ui-rows svg.ui-row-go { width: 1.125rem; height: 1.125rem; color: var(--fg-3); }
 .ui-row.danger, .ui-row.danger svg { color: var(--danger); }
 .ui-rows .lib-badge { margin-inline-start: auto; }
 
@@ -235,6 +246,15 @@
    two notices sit --sp-3 apart. The billboard then starts on its own line, not pulled up under the notice. */
 .upd-banner { margin-block: 0 var(--sp-6); }
 .upd-banner:has(+ .upd-banner) { margin-block-end: var(--sp-3); }
+/* Several at once share a row where there is room, so the page itself stays in sight. */
+.upd-stack { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: var(--sp-3); }
+.upd-stack:has(> .upd-banner) { margin-block-end: var(--sp-6); }
+@media (max-width: 600px) {
+  .upd-stack:has(> .upd-banner ~ .upd-banner) { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 88%; overflow-x: auto; scroll-snap-type: x proximity; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .upd-stack > .upd-banner { scroll-snap-align: start; }
+}
+.upd-stack > .upd-banner { margin: 0; display: grid; }
+.upd-stack > .upd-banner ~ .upd-banner .ui-notice, .upd-stack > .upd-banner:has(~ .upd-banner) .ui-notice { padding-block: var(--sp-2); }
 .content:has(.upd-banner) .sdui > .hero:first-child, .content:has(.upd-banner) .sdui > .sr-only + .hero, .content:has(.upd-banner) .sdui > .sdui-detail:first-child .detail-hero { margin-top: 0; }
 .upd-banner .ui-notice { align-items: center; }
 .upd-banner-actions { flex: none; max-inline-size: 100%; }

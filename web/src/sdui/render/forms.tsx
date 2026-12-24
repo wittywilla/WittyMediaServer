@@ -11,7 +11,7 @@ import { Input, Select, Switch, Textarea } from '../../ui/Field'
 import { changed, enabled, formValues, keyOf, problemOf, problems, sent, shown, valueOf, withChanges, type Changes } from '../controlsModel'
 import { saveAction, withValue } from '../formsModel'
 import type { ViewOf } from '../model'
-import type { Action, Control, Node } from '../screens'
+import type { Action, Control, FormProps, Node } from '../screens'
 import { drawn, focusOf, usePage } from './context'
 import { t, tx } from '../../i18n'
 
@@ -188,12 +188,13 @@ function SecretInput({ common, control, value, typed, send }: { common: Common; 
   </>
 }
 
-// The Form: its children (Lists, Text, Notices), then Save and Cancel. Save is off until something has changed. With
+// The Form: its children (Lists, Text, Notices), then Save and Cancel. Save is off until something has changed, unless
+// the page says that what it opened with can be sent as it is (sendAsIs). With
 // something wrong it says what, beside each, and goes to the first instead of sending. A Form with no action is only
 // shown: its controls are off, with no buttons.
 export function FormView({ view, children }: { view: ViewOf<'Form'>; children: ReactNode }) {
   const page = usePage()
-  const { submitLabel, cancelLabel } = view.node.props || {}
+  const { submitLabel, cancelLabel, sendAsIs } = (view.node.props || {}) as FormProps & { sendAsIs?: boolean }
   const { action, children: nodes } = view.node
   const title = view.text.title
   const id = 'sdui-h-' + view.id
@@ -205,7 +206,7 @@ export function FormView({ view, children }: { view: ViewOf<'Form'>; children: R
   const rows = useMemo(() => withChanges(nodes || [], scope.changes), [nodes, scope.changes])
   // A Form with nothing to fill in (a confirmation) can always be sent.
   const asks = Object.keys(served(nodes)).length > 0
-  const ready = !asks || changed(nodes, scope.changes)
+  const ready = !asks || sendAsIs === true || changed(nodes, scope.changes)
   const save = async () => {
     if (!ready || busy || page.inert) return
     const wrong = Object.keys(problems(nodes, scope.changes))

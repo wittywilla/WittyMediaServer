@@ -19,6 +19,7 @@ import { forgetViews, loadViews, lookAgain } from './views/catalog'
 import { bump, forgetPages } from '../sdui/client'
 import { ScreenRoute } from './screens/ScreenRoute'
 import { useHeadingFocus } from './ui/a11y'
+import { usePlace } from './ui/place'
 import { PlayerHost } from './player/PlayerHost'
 import { RemoteProvider } from './remote/RemoteProvider'
 import { Spinner } from './ui/parts'
@@ -117,7 +118,8 @@ export default function Frame({ arrived }: { arrived: boolean }) {
   useLayoutShortcut()
   const dialogs = useSyncExternalStore(onDialogs, openDialogs, openDialogs)
   // A page change moves focus to the new page's heading, as a full page load would start there.
-  useHeadingFocus(here, arrived)
+  // Going back returns to where that page was left.
+  useHeadingFocus(here, arrived, usePlace())
   if (!me) return null
   // Signed out, the address goes back to the start: at /sign-out, whoever signs in next would be signed out again.
   const out = () => signOut().then(() => { if (here === '/sign-out') void go('/', { replace: true }) }).catch((e) => {
@@ -132,7 +134,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
         <PlayerHost>
           <RestoreMusic key={'music-' + me.id} />
           <AudioKeeper key={'audio-' + me.id} />
-          {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><LegalBanner />{here !== '/settings/updates' && here !== '/settings/about' && <UpdateBanner />}{here.startsWith('/settings') && here !== '/settings/about' && <ModuleChoiceBanner />}</Suspense>}
+          {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><div className="upd-stack"><LegalBanner />{here !== '/settings/updates' && here !== '/settings/about' && <UpdateBanner />}{here.startsWith('/settings') && here !== '/settings/about' && <ModuleChoiceBanner />}</div></Suspense>}
           <Suspense fallback={<Spinner />}>
             <Routes>
               <Route path="settings/*" element={<Settings />} />

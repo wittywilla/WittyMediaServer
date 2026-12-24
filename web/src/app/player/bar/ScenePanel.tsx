@@ -4,16 +4,21 @@
 import { useEffect, useRef } from 'react'
 import { t, tn } from '../../../i18n'
 import { IconClose } from '../../../icons'
+import type { HoldFilm } from '../../../player/useScenesPause'
 import { isBackKey } from '../../../ui/spatial'
 import { clock } from '../media'
 import type { Mark } from './Timeline'
 
-export function ScenePanel({ marks, current, picture, onPick, onClose }: {
+export function ScenePanel({ marks, current, picture, onPick, onClose, hold }: {
   marks: Mark[]; current: number
   /** The address of a chapter's picture; none where the title has no pictures. */
   picture?: (i: number) => string | undefined
   onPick: (seconds: number) => void; onClose: (refocus: boolean) => void
+  /** Pauses the film for as long as the panel is open, where the viewer's setting says so. */
+  hold?: HoldFilm
 }) {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => hold?.(), [])
   const grid = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     const now = grid.current?.querySelector<HTMLElement>('[aria-current="true"]') ?? grid.current?.querySelector<HTMLElement>('button')

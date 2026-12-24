@@ -177,6 +177,8 @@ pub struct Options {
     pub sidecars: Option<SidecarCheck>,
     /// A row for each library whose module isn't there.
     pub modules: Vec<Row>,
+    /// What keeps libraries from getting artwork, listed first in [`ARTWORK`].
+    pub artwork_notes: Vec<Row>,
 }
 
 const MAX_ROWS: usize = 500;
@@ -195,6 +197,19 @@ pub fn module_row(library: i64, name: &str, module: Option<&str>) -> Row {
     let mut row = Row::new(format!("modules:{library}"), "library", library, library, name, None, "");
     let who = module.map_or_else(|| "The module for this library".to_owned(), |m| format!("The module {m}"));
     row.detail = format!("{who} isn't installed or is turned off. The library's titles are kept as they are.");
+    row
+}
+
+/// The row of a film library that goes without posters for want of a key: `films` of them have none but what the
+/// server made.
+pub fn key_row(library: i64, name: &str, films: i64) -> Row {
+    let mut row = Row::new(format!("artwork:library:{library}"), "library", library, library, name, None, "");
+    let who = if films == 1 { "1 film here has".to_owned() } else { format!("{films} films here have") };
+    row.detail = format!(
+        "{who} no real poster: no key for The Movie Database is saved. With your own free key, added in Settings under \
+         Titles and artwork, most films get their poster, wide picture and cast."
+    );
+    row.fixes = vec![Fix::SetAside];
     row
 }
 
@@ -644,6 +659,11 @@ impl Run<'_> {
                 if let Some(s) = self.show_title(i.show_id) {
                     r.detail = format!("{}{}", s.title, episode_words(i.season, i.episode));
                 }
+                if r.detail.is_empty() {
+                    let kind = Path::new(&i.path).extension().map(|e| e.to_string_lossy().to_ascii_lowercase());
+                    let what = kind.map_or_else(|| "This file".to_owned(), |e| format!("This .{e} file"));
+                    r.detail = format!("{what} couldn't be read. Read it again, or replace it with another copy.");
+                }
                 r.fixes = vec![Fix::Probe, Fix::Open, Fix::SetAside];
                 r
             })
@@ -754,7 +774,10 @@ pub fn health(input: &HealthInput, o: &Options) -> Result<Report, HealthError> {
                 }
                 None => Vec::new(),
             },
-            ARTWORK => run.artwork(),
+            ARTWORK => {
+                let notes = o.artwork_notes.iter().filter(|r| run.kinds.contains_key(&r.library_id)).cloned();
+                notes.chain(run.artwork()).collect()
+            }
             UNREADABLE => run.unreadable(),
             MODULES => o.modules.iter().filter(|r| run.kinds.contains_key(&r.library_id)).cloned().collect(),
             _ => run.ends_early(),

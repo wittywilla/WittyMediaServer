@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use tower_http::services::ServeFile;
 use witty_client_api::{BASE_PATH, Secret, types::*};
-use wms_api::{Auth, Outcome, Problem};
+use wms_api::{Auth, Outcome, Problem, server::ScreensApi};
 use wms_core::Viewer;
 use wms_modules::{self as modules, BookPart, Pass, Use, Want};
 
@@ -132,14 +132,39 @@ impl App {
             ViewSignKind::Files => Use::Files,
             ViewSignKind::Socket => Use::Socket(path()?),
             ViewSignKind::Media => Use::Media(path()?),
+            ViewSignKind::Stream => {
+                let path = path()?;
+                let stream = modules::Modules::stream_named(&path)
+                    .ok_or_else(|| bad("path is the address the module gave for its stream."))?;
+                // Told as when it's played: a stream made for someone else isn't there.
+                let who = modules::Watcher::Session { account: v.account.id, session: v.session };
+                self.running_modules()?.transcode_for(stream, who).map_err(said)?;
+                Use::Stream(stream.to_owned())
+            }
             ViewSignKind::Page | ViewSignKind::Chapter | ViewSignKind::File => {
                 self.book_use(v, module, view, &body).await?
             }
-            _ => {
-                let words = "This version of the server has no pictures of items to give to a view yet.";
-                let title = "There's no picture to show";
-                return Err(Problem::new(StatusCode::SERVICE_UNAVAILABLE, "no_pictures", title).detail(words));
+            ViewSignKind::Image => {
+                let item = body.item.as_deref().ok_or_else(|| bad("item says whose picture."))?;
+                let item = super::number(item)?;
+                // Only of a title this person may see.
+                self.library.item(v, item).await.map_err(super::library_problem)?;
+                let role = match body.picture.unwrap_or(ViewPicture::Poster) {
+                    ViewPicture::Backdrop => "backdrop",
+                    ViewPicture::Logo => "logo",
+                    ViewPicture::Thumbnail => "thumbnail",
+                    ViewPicture::Motion => {
+                        if self.library.item_motion(v, item).await.map_err(super::library_problem)?.is_none() {
+                            let title = "It has no motion clip";
+                            return Err(Problem::new(StatusCode::NOT_FOUND, "WM4008", title));
+                        }
+                        "motion"
+                    }
+                    _ => "poster",
+                };
+                Use::Picture { item, role: role.into(), width: body.width.unwrap_or(0) }
             }
+            _ => return Err(bad("This server doesn't make that kind of address.")),
         };
         let made = self.views_for(v, module)?.sign_view(module, view, v.session, &acting(v), &what).map_err(said)?;
         let url = Secret::new(format!("{BASE_PATH}/modules/{module}{}", made.path));
@@ -217,6 +242,61 @@ impl App {
         let read = HeaderValue::from_static("content-range, accept-ranges, content-length, etag");
         headers.insert(header::ACCESS_CONTROL_EXPOSE_HEADERS, read);
         Ok(answer)
+    }
+
+    /// `views/~picture/{signed}` of a module: a title's picture or motion clip, for the person it was made for, whose
+    /// right to the title is looked at again.
+    pub(super) async fn picture_address(
+        &self,
+        module: &str,
+        ticket: &str,
+        request: Request,
+    ) -> Result<Response, Problem> {
+        if !matches!(*request.method(), http::Method::GET | http::Method::HEAD) {
+            return Err(Problem::not_found());
+        }
+        let pass = self.running_modules()?.view_pass(module, ticket).map_err(said)?;
+        let Use::Picture { item, role, width } = &pass.what else { return Err(Problem::forbidden()) };
+        let viewer = self.holder(&pass).await?;
+        self.may_view(&viewer, module, &pass.view).await?;
+        let (parts, _) = request.into_parts();
+        self.presented_by(&parts, module, &pass.view).await?;
+        let mut caller = self.caller(&parts, Auth::Public).await?;
+        let answer = if role == "motion" {
+            self.motion_clip(&viewer, *item, caller.range.as_deref()).await?
+        } else {
+            caller.viewer = Some(viewer);
+            let asked = GetPictureQuery { w: Some(*width).filter(|w| *w > 0), h: None, strict: None };
+            self.get_picture(caller, format!("{item}-{role}"), asked).await?
+        };
+        let mut answer = answer.into_value();
+        open_to_frames(answer.headers_mut());
+        Ok(answer)
+    }
+
+    /// `views/~stream/{signed}/{file}` of a module: a file of the one stream it was made for, which the module started
+    /// for this person. Everything that holds for the stream with a sign-in holds here too.
+    pub(super) async fn stream_address(&self, module: &str, rest: &str, request: Request) -> Response {
+        let (parts, _) = request.into_parts();
+        let answer = async {
+            let (ticket, file) = rest.split_once('/').ok_or_else(Problem::not_found)?;
+            if parts.method != http::Method::GET {
+                return Err(Problem::not_found());
+            }
+            let modules = self.running_modules()?;
+            let pass = modules.view_pass(module, ticket).map_err(said)?;
+            let Use::Stream(stream) = &pass.what else { return Err(Problem::forbidden()) };
+            modules.streams_own(module, stream).map_err(said)?;
+            let viewer = self.holder(&pass).await?;
+            self.may_view(&viewer, module, &pass.view).await?;
+            self.presented_by(&parts, module, &pass.view).await?;
+            let home = self.caller(&parts, Auth::Public).await?.origin.home;
+            self.stream_file(&viewer, home, stream, file).await
+        };
+        // A refusal is read by the frame too: a player tells from it whether to ask again.
+        let mut answer = answer.await.unwrap_or_else(IntoResponse::into_response);
+        open_to_frames(answer.headers_mut());
+        answer
     }
 
     pub(super) async fn module_sheet(&self, c: &Caller, id: &str, of: ModuleSettingsScope) -> Outcome<ModuleSettings> {
@@ -419,10 +499,11 @@ fn rules(
     let outside: String = images.iter().map(|o| format!(" {o}")).collect();
     // A reader fetches chapters and the file; what each address opens is in its signature.
     let books = if reader { format!(" http://{routes}views/{}/", modules::BOOKS) } else { String::new() };
+    let streams = format!(" http://{routes}views/{}/", modules::STREAMS);
     let text = format!(
         "sandbox allow-scripts; default-src 'none'; script-src {own} http://{host}/api/kit/ 'wasm-unsafe-eval'; \
          style-src {own} 'unsafe-inline'; font-src {own} data:; img-src http://{routes} blob: data:{outside}; \
-         media-src http://{routes} blob:; connect-src {own} ws://{routes}{books}; worker-src {own} blob:; \
+         media-src http://{routes} blob:; connect-src {own} ws://{routes}{books}{streams}; worker-src {own} blob:; \
          frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
     );
     HeaderValue::from_str(&text).map_err(|e| Problem::internal(&e))

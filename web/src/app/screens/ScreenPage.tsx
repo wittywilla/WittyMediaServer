@@ -19,7 +19,6 @@ import { withAddLibrary, EmptyHome, Greeting, saysTitle, ShufflePlace, Welcome }
 import { AppLibraries } from './libraries'
 import { LibraryViews } from './LibraryViews'
 import { MusicSide } from './MusicSide'
-import { ShuffleMusic } from './ShuffleMusic'
 import { MoreFilters, SHELVED } from './MoreFilters'
 import { emptyHome, emptyLibrary, noResults } from './outcome'
 import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
@@ -32,7 +31,8 @@ import { firstOf } from '../../sdui/model'
 import { UpdateScreen } from '../../sdui/render/UpdateScreen'
 import { plan, withQuery } from '../../sdui/routes'
 import { ControlErrors, ControlSets } from '../../sdui/render/forms'
-import { addToQueue, startQueue, getAppChoices, getItem, getMyLimits, getSongRadio, runCommand } from '../api/client.generated'
+import { addToQueue, startQueue, getAppChoices, getCollection, getItem, getMyLimits, getSongRadio, runCommand } from '../api/client.generated'
+import { playQueued } from '../music/request'
 import { mediaKind } from '../remote/rules'
 import { useRemote } from '../remote/RemoteProvider'
 import { Failed } from '../api/http'
@@ -54,6 +54,7 @@ import { Manage } from './ManageMenu'
 import { aboutPage, manageEntries, type About, type ManageKey, type Sharing } from './manage'
 import { ModuleActions } from '../settings/ModuleActions'
 import { actionsFor } from '../settings/actionModel.ts'
+import { useModuleKind } from '../settings/useModuleKind'
 import { readModuleActions } from '../settings/moduleMenus'
 import { useModuleRun } from '../settings/moduleRun'
 import { offerTitleActions, titleBar, type OwnAction } from '../../sdui/render/detailActions'
@@ -171,6 +172,9 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   useEffect(() => onChange(() => setN((x) => x + 1)), [])
   useEffect(() => {
     const stop = new AbortController()
+    // A page seen before is drawn at once as it was, and brought up to date when the answer comes.
+    const was = drawnFor === page + key ? null : kept(page, device, params)
+    if (was) { setDoc(was); setDrawnFor(page + key) }
     fetchPage(page, device, params, { signal: stop.signal }).then((d) => { setDoc(d); setDrawnFor(page + key); setProblem(null) }, (e) => {
       if (stop.signal.aborted) return
       const found = problemOf(e)
@@ -194,13 +198,21 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   // A photo has no page of the server's worth showing: the app's viewer is it.
   const header = doc ? firstOf(doc.root, 'DetailHeader')?.props as { itemId?: string; kind?: string } | undefined : undefined
   // Whether this is a music page: a music library's, or an album's, artist's or playlist's. Not known yet keeps what
-  // was there, so the column doesn't go and come back between two of them. A playlist's page keeps it too: the column
-  // lists the playlists, and theirs is a collection's page, which says nothing of music.
+  // was there, so the column doesn't go and come back between two of them. A playlist's page is a collection's, which
+  // says nothing of music: its first title does. An empty one leaves the column as it was.
   const musicHome = allLibraries?.find((l) => l.kind === 'music')?.id
+  const collection = place ? '' : params.collection ?? ''
+  const [holds, setHolds] = useState({ collection: '', music: false })
+  useEffect(() => {
+    if (!collection || musicHome === undefined) return
+    let on = true
+    getCollection(http, collection, { limit: 1 }).then((c) => { if (on && c.items.length) setHolds({ collection, music: c.items[0].kind === 'track' }) }, () => {})
+    return () => { on = false }
+  }, [collection, musicHome, http])
   const musicLibrary = page === 'library' ? allLibraries?.find((l) => l.kind === 'music' && String(l.id) === params.library)?.id : undefined
-  const known = !params.collection && (page === 'library' ? !!allLibraries : drawnFor === page + key || !!problem)
+  const known = collection ? holds.collection === collection : (page === 'library' ? !!allLibraries : drawnFor === page + key || !!problem)
   const musicTitle = doc?.page.kind === 'detail' && drawnFor === page + key && ['album', 'artist', 'playlist'].includes(header?.kind ?? '')
-  const musicOf = musicLibrary ?? (musicTitle ? musicHome : undefined)
+  const musicOf = musicLibrary ?? (musicTitle || (collection && holds.music) ? musicHome : undefined)
   useEffect(() => { if (known) onMusic(musicOf === undefined ? '' : String(musicOf)) }, [known, musicOf, onMusic])
 
   const photo = !place && doc?.page.kind === 'detail' && header?.kind === 'photo' && header.itemId && header.itemId === params.item ? header.itemId : ''
@@ -301,7 +313,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
           }
           break
         // queue.play's answer: the music player plays what is queued (playing the named title would queue it alone).
-        case 'go': if (playsQueue(a, step.action)) nav('/play/now'); else actRef.current(step.action); break
+        case 'go': if (playsQueue(a, step.action)) playQueued(nav); else actRef.current(step.action); break
         case 'close': if (placeRef.current) placeRef.current.close(); else back(); break
         case 'message': toast(step.text, { tone: TONE[step.tone] }); break
       }
@@ -382,14 +394,14 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
       const kind = typeof a?.params?.kind === 'string' ? a.params.kind : about && about.itemId === step.item ? about.kind : undefined
       // A mix: the song and others like it, as one queue. When that can't be made, the song itself still plays.
       if (step.radio) {
-        void getSongRadio(http, step.item).then((mix) => startQueue(http, { items: mix.items.map((song) => song.id) })).then(() => nav('/play/now'), () => play(step.item, step.resume, kind))
+        void getSongRadio(http, step.item).then((mix) => startQueue(http, { items: mix.items.map((song) => song.id) })).then(() => playQueued(nav), () => play(step.item, step.resume, kind))
         return
       }
       // Shuffle of an album, artist or playlist: the server makes the shuffled queue, and the music player plays it.
       if (step.shuffle) {
         // On an album's or artist's own page the button names its first song: the whole page's title is what is shuffled.
         const whole = about?.itemId && WHOLE.includes(about.kind ?? '') ? about.itemId : step.item
-        void startQueue(http, { items: [whole], shuffle: true }).then(() => nav('/play/now'), () => play(step.item, step.resume, kind)); return }
+        void startQueue(http, { items: [whole], shuffle: true }).then(() => playQueued(nav), () => play(step.item, step.resume, kind)); return }
       play(step.item, step.resume, kind)
       return
     }
@@ -460,11 +472,11 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   const shelved = about?.page === 'library' && SHELVED.includes(about.kind)
   // Arranging the page is one of the title row's actions on every page that shows its title; Home and a title's page
   // (a picture where the title row would be) keep it at their foot; so does a television, where it is a notice, and a phone, whose title row has room for a library's two buttons and no third.
-  const customise = personal && <Customise key={page} page={page} info={personal} root={doc.root} label={home ? t('Customize home') : t('Customize this page')} changed={reread} />
+  // Moving a page's parts takes a pointer: a television has no button for it that only says to leave.
+  const customise = !tv && personal && <Customise key={page} page={page} info={personal} root={doc.root} label={home ? t('Customize home') : t('Customize this page')} changed={reread} />
   const inRow = !!customise && !home && !tv && !narrow && doc.page.kind !== 'detail'
   const tools = about?.page === 'library' ? (
     <div className="screen-title-tools">
-      {about.kind === 'music' && <ShuffleMusic library={about.id} />}
       <LibraryViews key={about.id} library={about.id} search={loc.search} go={nav} />
       {shelved && <MoreFilters key={'more' + about.id} library={about.id} search={loc.search} go={nav} />}
       {inRow && customise}
@@ -537,7 +549,7 @@ function TitleManage({ about, open }: { about: About; open: (what: ManageKey) =>
   const all = useReload(() => readModuleActions(http))
   useChanges(['module'], all.reload)
   const { run, dialog } = useModuleRun(t('A module'))
-  const modules = actionsFor(all.value ?? [], { on: 'item', id: about.id, mediaKind: about.kind }, me.role)
+  const modules = actionsFor(all.value ?? [], useModuleKind(http, { on: 'item', id: about.id, mediaKind: about.kind }, all.value ?? []), me.role)
   const now = useRef({ open, run, modules })
   now.current = { open, run, modules }
   const which = keys.join(' ') + '\n' + modules.map((a) => a.module + '.' + a.id + ' ' + a.label).join('\n')

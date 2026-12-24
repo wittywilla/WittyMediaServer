@@ -61,7 +61,11 @@ async fn send_list_read_clear() {
     let hub = Notifications::new(db);
     let told = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&told);
-    hub.set_out(move |uid, n| sink.lock().expect("lock").push((uid, n.id)));
+    hub.set_out(move |told| {
+        if let Some(n) = told.note {
+            sink.lock().expect("lock").push((told.uid, n.id));
+        }
+    });
 
     let mut note = episode("New episode of A");
     note.link = "/show/1".into();
@@ -121,14 +125,8 @@ async fn choices() {
     hub.set_choices(1, &[Choice { kind: Kind::Episodes, on: false }]).await.expect("choices");
     assert_eq!(hub.send(&[1, 2], episode("x"), "").await.expect("sent"), 1, "a kind turned off was still sent");
     let own = hub.choices(1, false).await.expect("choices");
-    assert_eq!(
-        own,
-        vec![
-            Choice { kind: Kind::Episodes, on: false },
-            Choice { kind: Kind::Recordings, on: true },
-            Choice { kind: Kind::Messages, on: true }
-        ]
-    );
+    assert_eq!(own.len(), Kind::ALL.iter().filter(|k| !k.admin_only()).count());
+    assert!(own.iter().all(|c| c.on == (c.kind != Kind::Episodes)));
     assert_eq!(hub.choices(1, true).await.expect("choices").len(), Kind::ALL.len());
     assert!(Kind::Scans.admin_only() && Kind::Modules.admin_only() && Kind::Server.admin_only());
     assert!(!Kind::Episodes.admin_only() && !Kind::Recordings.admin_only() && !Kind::Messages.admin_only());
@@ -167,7 +165,7 @@ async fn cleared_is_not_said_again() {
     let hub = Notifications::new(db);
     let sent = Arc::new(Mutex::new(0));
     let sink = Arc::clone(&sent);
-    hub.set_out(move |_, _| *sink.lock().expect("lock") += 1);
+    hub.set_out(move |told| *sink.lock().expect("lock") += i32::from(told.note.is_some()));
     let update = Note::new(Kind::Server, "A new version is out");
     assert_eq!(hub.send(&[1, 2], update.clone(), "server:1.2.3").await.expect("sent"), 2);
     hub.send(&[1], Note::new(Kind::Recordings, "Recorded: B"), "").await.expect("sent");
@@ -416,10 +414,10 @@ async fn a_webhook_gets_the_servers_language_and_no_marks() {
     let (_dir, db) = open().await;
     let (port, mut got) = fake_web(OK).await;
     let sender = Sender::new(db.clone());
-    let mut note = Note::new(Kind::Server, "Every title is matched.");
+    let mut note = Note::new(Kind::Server, "Choose at least one folder.");
     note.body = format!("Update to {}", wms_words::isolate("Settings"));
-    let german = ("Jeder Titel ist zugeordnet.", "Auf Settings aktualisieren");
-    let english = ("Every title is matched.", "Update to Settings");
+    let german = ("Wähle mindestens einen Ordner.", "Auf Settings aktualisieren");
+    let english = ("Choose at least one folder.", "Update to Settings");
     for (language, (title, body)) in [("", english), ("de", german), ("en", english)] {
         db.write(move |tx| -> Result<(), Error> {
             tx.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('uiLanguage', ?1)", [language])?;
@@ -798,8 +796,10 @@ async fn a_stored_notice_reaches_the_channel_through_the_hub() {
     let sender = Sender::new(db);
     sender.set_channel(1, hook(web_port, ""), true).await.expect("saved");
     let out = sender.clone();
-    hub.set_out(move |uid, n| {
-        out.enqueue(uid, n);
+    hub.set_out(move |told| {
+        if let Some(n) = told.note {
+            out.enqueue(told.uid, n);
+        }
     });
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let running = sender.clone();

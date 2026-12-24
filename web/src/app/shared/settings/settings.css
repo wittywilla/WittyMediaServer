@@ -91,7 +91,7 @@
 .set-prose code { font-size: var(--text-xs); background: var(--bg-3); padding: 1px 6px; border-radius: var(--r-sm); }
 
 /* Save bar: only while something has changed. */
-.set-savebar { position: sticky; bottom: calc(var(--sp-5) + var(--dock-space) + var(--tabbar-space)); z-index: var(--z-sticky); display: flex; align-items: center; gap: 10px; margin: 8px 0 0; padding: 12px 14px 12px 20px;
+.set-savebar { position: sticky; bottom: calc(var(--sp-5) + var(--dock-space) + max(var(--tabbar-space), var(--frame-bottom, 0px))); z-index: var(--z-sticky); display: flex; align-items: center; gap: 10px; margin: 8px 0 0; padding: 12px 14px 12px 20px;
   border-radius: var(--r-lg); background: var(--bg-3); border: 1px solid var(--border); box-shadow: var(--e-3); animation: set-rise var(--dur-3) var(--ease-out); }
 .set-savebar span { flex: 1; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: var(--text-md); }
 .set-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px rgb(var(--accent-rgb) / .2); }
@@ -161,7 +161,7 @@
 
 /* Module settings (ModuleSettings.tsx): Settings' own rows, with a link per module. */
 .ms-link { display: inline-flex; align-items: center; gap: var(--sp-2); color: inherit; text-decoration: none; }
-.ms-link svg { width: 18px; height: 18px; }
+.ms-link svg { width: 1.125rem; height: 1.125rem; }
 .ms-page-title { margin: var(--sp-6) 0 var(--sp-2); font-size: var(--text-lg); }
 .ms-value { color: var(--fg-2); }
 .ms-num, .ms-secret { display: inline-flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }

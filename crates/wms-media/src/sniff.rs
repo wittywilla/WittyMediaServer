@@ -70,6 +70,27 @@ const NEVER_SNIFFED: &[&str] = &[
     ".xlsx",
     ".ppt",
     ".pptx",
+    ".zip",
+    ".rar",
+    ".7z",
+    ".tar",
+    ".gz",
+    ".bz2",
+    ".xz",
+    ".apk",
+    ".deb",
+    ".rpm",
+    ".dmg",
+    ".jar",
+    ".sqlite",
+    ".m3u",
+    ".m3u8",
+    ".pls",
+    ".xspf",
+    ".asx",
+    ".ffconcat",
+    ".sdp",
+    ".mpd",
 ];
 
 /// How many files may still be read during one scan.
@@ -183,6 +204,12 @@ pub fn sniff_video(b: &[u8]) -> bool {
     }
     if has(b"SMK2") || has(b"SMK4") || has(b"NSVf") || has(b"NSVs") || has(&[0x1F, 0x07, 0x00]) {
         return true; // Smacker, NSV, DV
+    }
+    if has(&[0xF5, 0x46, 0x7A, 0xBD]) || has(b"THP\0") || has(b"CRID") || has(b"DHAV") || has(b"LEITCH") {
+        return true; // TiVo, GameCube video, CRI video, Dahua recorders, LXF
+    }
+    if has(&[0x84, 0x10, 0xFF, 0xFF, 0xFF, 0xFF]) || at(4, &[0x11, 0xAF]) || at(4, &[0x12, 0xAF]) {
+        return true; // RoQ, FLIC
     }
     if has(&[0, 0, 1, 0xBA]) || has(&[0, 0, 1, 0xB3]) {
         return true; // MPEG program stream, MPEG video

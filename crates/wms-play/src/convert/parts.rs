@@ -123,7 +123,7 @@ pub(crate) fn to_size(from: (u32, u32), shape: f64, to: (u32, u32)) -> Vec<Strin
     let (w, h) = to;
     let mut out = Vec::new();
     if (shape - 1.0).abs() >= 0.001 {
-        out.push("scale=trunc(iw*sar/2)*2:ih:flags=bicubic".into());
+        out.push("scale=trunc(iw*sar/2)*2:trunc(ih/2)*2:flags=bicubic".into());
         out.push("setsar=1".into());
     }
     if from != to || !out.is_empty() {
@@ -193,7 +193,7 @@ mod tests {
         assert_eq!(
             a.filters,
             [
-                "scale=trunc(iw*sar/2)*2:ih:flags=bicubic",
+                "scale=trunc(iw*sar/2)*2:trunc(ih/2)*2:flags=bicubic",
                 "setsar=1",
                 "scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=bicubic",
                 "pad=1920:1080:(ow-iw)/2:(oh-ih)/2",

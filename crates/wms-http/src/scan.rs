@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use wms_core::Core;
 use wms_library::{
-    DescribeSettings, Ffmpeg, Library, PictureStore, ScanConfig, ScanHooks, Scanner, Sources, SuggestStatus,
+    DescribeSettings, Ffmpeg, ItemKind, Library, PictureStore, ScanConfig, ScanHooks, Scanner, Sources, SuggestStatus,
 };
 use wms_media::{Locate, Tools};
 use wms_metadata::{Config, Fetch, HttpFetch, Secret};
@@ -217,14 +217,9 @@ impl Shared {
         });
     }
 
-    /// Tells everyone who may open a show of the episodes a scan added to it. Guests, whose profile is for anyone passing
-    /// through, are told nothing.
-    async fn tell_of_episodes(&self, library: i64, after: i64) -> Result<(), String> {
-        let Some(notes) = self.notes.get() else { return Ok(()) };
-        let found = self.library.new_episodes(library, after).await.map_err(|e| e.to_string())?;
-        if found.is_empty() {
-            return Ok(());
-        }
+    /// Everyone who is told what is new, as things are now. Guests, whose profile is for anyone passing through, are told
+    /// nothing.
+    async fn listeners(&self) -> Result<Vec<(i64, wms_core::Viewer)>, String> {
         let people = self.library.everyone().await.map_err(|e| e.to_string())?;
         let mut viewers = Vec::new();
         for (id, role) in people {
@@ -234,6 +229,68 @@ impl Shared {
                 viewers.push((id, viewer));
             }
         }
+        Ok(viewers)
+    }
+
+    /// Tells everyone of the films, albums, books and videos a scan added that they may open.
+    async fn tell_of_titles(&self, library: i64, after: i64) -> Result<(), String> {
+        let Some(notes) = self.notes.get() else { return Ok(()) };
+        let found = self.library.new_titles(library, after).await.map_err(|e| e.to_string())?;
+        let Some((newest, ..)) = found.first().cloned() else { return Ok(()) };
+        let name = self.library.name_of(library).await.map_err(|e| e.to_string())?;
+        let ids: Vec<i64> = found.iter().map(|(id, ..)| *id).collect();
+        let kind = found.iter().skip(1).all(|(_, k, _)| *k == found[0].1).then_some(found[0].1);
+        let say = move |n: i64| -> (String, String) {
+            let (n, place) = (u64::try_from(n).unwrap_or_default(), isolate(&name));
+            let title = match kind {
+                Some(ItemKind::Movie) => {
+                    counted(&format!("{{count}} new film in {place}"), &format!("{{count}} new films in {place}"), n)
+                }
+                Some(ItemKind::Album) => {
+                    counted(&format!("{{count}} new album in {place}"), &format!("{{count}} new albums in {place}"), n)
+                }
+                Some(ItemKind::Book | ItemKind::Comic) => {
+                    counted(&format!("{{count}} new book in {place}"), &format!("{{count}} new books in {place}"), n)
+                }
+                _ => {
+                    counted(&format!("{{count}} new title in {place}"), &format!("{{count}} new titles in {place}"), n)
+                }
+            };
+            (title, String::new())
+        };
+        for (id, viewer) in self.listeners().await? {
+            let seen = self.library.allowed(&viewer.limits, ids.clone()).await.map_err(|e| e.to_string())?;
+            let mine: Vec<_> = found.iter().zip(seen).filter(|(_, seen)| *seen).map(|(title, _)| title).collect();
+            let Some((first, _, title)) = mine.first() else { continue };
+            let count = i64::try_from(mine.len()).unwrap_or(i64::MAX);
+            let mut note = wms_notify::Note::new(wms_notify::Kind::Titles, say(count).0);
+            note.count = count;
+            note.link = format!("/library/{library}");
+            if count == 1 {
+                let of = isolate(title);
+                note.title = format!("New: {of}");
+                note.item = *first;
+                note.link = format!("/item/{first}");
+            } else if viewer.limits.is_none() {
+                // Names only for those from whom nothing is ever hidden later.
+                note.body = mine.iter().take(3).map(|(_, _, t)| isolate(t)).collect::<Vec<_>>().join(", ");
+            }
+            let kinds = kind.map_or("titles", ItemKind::word);
+            let join = wms_notify::Join { key: format!("titles:{library}:{kinds}"), words: Arc::new(say.clone()) };
+            let about = format!("titles:{library}:{newest}");
+            notes.send_joined(&[id], note, &about, Some(join)).await.map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// Tells everyone who may open a show of the episodes a scan added to it.
+    async fn tell_of_episodes(&self, library: i64, after: i64) -> Result<(), String> {
+        let Some(notes) = self.notes.get() else { return Ok(()) };
+        let found = self.library.new_episodes(library, after).await.map_err(|e| e.to_string())?;
+        if found.is_empty() {
+            return Ok(());
+        }
+        let viewers = self.listeners().await?;
         for show in found {
             let mut to = Vec::new();
             for (id, viewer) in &viewers {
@@ -242,12 +299,17 @@ impl Shared {
                 }
             }
             let of = isolate(&show.title);
-            let title = match u64::try_from(show.count).unwrap_or_default() {
-                1 => format!("New episode of {of}"),
-                n => counted(&format!("{{count}} new episode of {of}"), &format!("{{count}} new episodes of {of}"), n),
+            let say = move |n: i64| -> (String, String) {
+                let n = u64::try_from(n).unwrap_or_default();
+                let (one, many) = (format!("{{count}} new episode of {of}"), format!("{{count}} new episodes of {of}"));
+                (counted(&one, &many, n), String::new())
             };
+            let title =
+                if show.count == 1 { format!("New episode of {}", isolate(&show.title)) } else { say(show.count).0 };
             let mut note = wms_notify::Note::new(wms_notify::Kind::Episodes, title);
+            note.count = show.count;
             if show.count == 1 {
+                note.item = show.last;
                 note.body = match (show.season, show.episode) {
                     (Some(s), Some(e)) => format!("S{s} E{e} · {}", isolate(&show.name)),
                     _ => isolate(&show.name),
@@ -255,7 +317,8 @@ impl Shared {
             }
             note.link = format!("/show/{}", show.show);
             let about = format!("episodes:{}:{}", show.show, show.last);
-            notes.send(&to, note, &about).await.map_err(|e| e.to_string())?;
+            let join = wms_notify::Join { key: format!("episodes:{}", show.show), words: Arc::new(say) };
+            notes.send_joined(&to, note, &about, Some(join)).await.map_err(|e| e.to_string())?;
         }
         Ok(())
     }
@@ -469,7 +532,10 @@ impl Shared {
             save_wittyinfo: settings.save_wittyinfo,
             no_poster: wms_pictures::NoPoster::parse(settings.no_poster),
         };
-        Ok(Sources::new(meta, Arc::clone(&self.fetch), self.images.clone()).with_settings(switches))
+        let busy = Arc::clone(&self.busy);
+        Ok(Sources::new(meta, Arc::clone(&self.fetch), self.images.clone())
+            .with_settings(switches)
+            .with_watched(Arc::new(move || busy.get().is_some_and(|busy| busy()))))
     }
 }
 
@@ -512,7 +578,7 @@ fn describe_by_modules(shared: &Arc<Shared>, library: i64, items: Vec<i64>) {
             match modules.describe(&t.module, &ask, DESCRIBE_TIME).await {
                 Ok(Some(said)) => {
                     let said = wms_library::Description { title: said.title, year: said.year, fields: said.fields };
-                    if let Err(error) = shared.library.apply_description(t.item, said).await {
+                    if let Err(error) = shared.library.apply_description(t.item, t.module.clone(), said).await {
                         tracing::warn!(item = t.item, %error, "what a module said of a title couldn't be kept");
                     }
                 }
@@ -587,6 +653,9 @@ impl ScanHooks for Describing {
         if let Err(error) = self.0.tell_of_episodes(library, after).await {
             tracing::warn!(library, %error, "people couldn't be told of new episodes");
         }
+        if let Err(error) = self.0.tell_of_titles(library, after).await {
+            tracing::warn!(library, %error, "people couldn't be told of new titles");
+        }
     }
 
     async fn finished(&self, library: i64) {
@@ -651,8 +720,9 @@ impl ScanHooks for Describing {
 fn ffmpeg_of(tools: &Tools) -> Ffmpeg {
     let program = tools.ffmpeg.clone();
     Arc::new(move |args: &[String]| {
-        let out = std::process::Command::new(&program)
-            .args(args)
+        let args: Vec<std::ffi::OsString> = args.iter().map(Into::into).collect();
+        let out = wms_media::proc::std_command(&program, &args)
+            .map_err(|e| e.to_string())?
             .stdin(std::process::Stdio::null())
             .output()
             .map_err(|e| e.to_string())?;
@@ -788,6 +858,7 @@ impl Scan {
 
     /// Says where people are told of new episodes and of scans that failed. The first one given stays.
     pub fn give_notes(&self, notes: wms_notify::Notifications) {
+        self.shared.offline.give_notes(notes.clone());
         let _ = self.shared.notes.set(notes);
     }
 

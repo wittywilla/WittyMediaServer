@@ -79,6 +79,13 @@ pub enum Change {
         /// The title.
         item: i64,
     },
+    /// An account's notifications changed, to this version.
+    Notifications {
+        /// The account.
+        account: i64,
+        /// Their new version.
+        version: i64,
+    },
 }
 
 impl Change {
@@ -92,9 +99,10 @@ impl Change {
             Change::Items { library } => viewer.limits.allows_library(*library),
             Change::ModuleSettings { account: Some(account), .. } => *account == viewer.account.id,
             Change::ModuleSettings { account: None, .. } => viewer.is_admin(),
-            Change::Progress { account } | Change::Queue { account, .. } | Change::Offline { account, .. } => {
-                *account == viewer.account.id
-            }
+            Change::Progress { account }
+            | Change::Queue { account, .. }
+            | Change::Offline { account, .. }
+            | Change::Notifications { account, .. } => *account == viewer.account.id,
         }
     }
 }

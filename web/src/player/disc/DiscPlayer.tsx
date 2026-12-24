@@ -18,6 +18,7 @@ import { planMusic, type MusicSource } from './music'
 import { Picker, type Tile } from './Picker'
 import { buttonsOn, commandFor, filmTitle, framePoint, javaKeyFor, neighbour, pictureRect, savesProgress, seriesTitles, stepChapter, type Rect } from './plan'
 import { isLocked, withDefaults, type DiscPrefs } from './prefs'
+import { useScenesPause } from '../useScenesPause'
 import { RemoteBar, RemoteFloat, RemoteSheet } from './Remote'
 import { gapAhead, stallStep } from './stall'
 import type { Action, Answer, BdjPoll, Info, OpenRequest, Presentation, Start, Stream } from './types'
@@ -124,10 +125,14 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const [music, setMusic] = useState<MusicSource | null>(null)
   const musicRef = useRef<MusicSource | null>(null)
   const musicHeld = useRef(false) // paused by the viewer or the disc
+  // The scenes panel's pause, where the disc allows one.
+  const scenes = useScenesPause(video, prefs.scenesPause, () => !locked('pause'))
   const [fail, setFail] = useState<{ kind: Failure; said: string } | null>(null)
   // Counts the times the disc is opened again after a failure.
   const [attempt, setAttempt] = useState(0)
   const [said, setSaid] = useState('')
+  // What the disc or the server had to say while playing on: something refused, or left out of the stream.
+  const [note, setNote] = useState<{ text: string } | null>(null)
   const [needClick, setNeedClick] = useState(false)
   const [rect, setRect] = useState<Rect | null>(null)
   const [selected, setSelected] = useState(0)
@@ -173,6 +178,12 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     const timer = setTimeout(() => setSaid(''), 4000)
     return () => clearTimeout(timer)
   }, [said])
+  useEffect(() => {
+    if (!note) return
+    setSaid(note.text)
+    const timer = setTimeout(() => setNote(null), 6000)
+    return () => clearTimeout(timer)
+  }, [note])
   const failed = useCallback((e: unknown, opening: boolean) => {
     tellTimeOver(e)
     setFail({ kind: failureOf(e, opening), said: problem(e) })
@@ -192,7 +203,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       start, wide: true, menuLanguage: props.menuLanguage,
       audioLanguage: props.audioLanguage ?? memory?.audioLanguage,
       subtitleLanguage: props.subtitleLanguage ?? (memory?.subtitlesOff ? undefined : memory?.subtitleLanguage),
-      angle: props.angle ?? memory?.angle, parental: props.parental,
+      angle: props.angle ?? memory?.angle, parental: props.parental, ignoreLocks: !prefs.discLocks,
     }
     http.json<Answer>('POST', openPath(base, item), body, { signal: AbortSignal.timeout(OPEN_WAIT_MS) })
       .then((r) => {
@@ -253,7 +264,10 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     else if (p.kind !== 'title') setNames(null)
     if (a.info) { setInfo(a.info); mainRef.current = a.info.mainTitle }
     const prev = presRef.current
-    if (p.pause != null) { const v = video.current; if (v) { if (p.pause) v.pause(); else v.play().catch(() => {}) } musicHeld.current = p.pause; const m = audio.current; if (m) { if (p.pause) m.pause(); else m.play().catch(() => {}) } }
+    // A stop says its reason in its own box. A repeat of the same screen's reason, as a Java menu's updates bring, is said once.
+    const why = [p.kind !== 'stop' && !(p.serial === prev?.serial && p.reason === prev?.reason) ? p.reason : '', ...(a.info?.notes ?? [])].filter(Boolean).join(' ')
+    if (why) setNote({ text: why })
+    if (p.pause != null) { scenes.forget(); const v = video.current; if (v) { if (p.pause) v.pause(); else v.play().catch(() => {}) } musicHeld.current = p.pause; const m = audio.current; if (m) { if (p.pause) m.pause(); else m.play().catch(() => {}) } }
     const token = a.stream ? a.stream.token : p.media?.type === 'clip' ? tokenRef.current : null
     const sameStream = token === tokenRef.current
     // Same screen, same stream: only the highlight (or a message) changed.
@@ -308,6 +322,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     const id = sidRef.current
     if (!id) return false
     setBusy(true)
+    if (presRef.current?.reason && a.type !== 'tick') presRef.current = { ...presRef.current, reason: undefined }
     try {
       showRef.current(await http.json<Answer>('POST', actionPath(base, id), a))
       return true
@@ -363,7 +378,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
           if (r.presentation) showRef.current({ presentation: r.presentation, music: musicRef.current ?? undefined }) // the poll says nothing of the music: it goes on
           r.sounds?.forEach((id) => playSound(id + 1))
           const v = video.current
-          if (v && r.pause != null) { if (r.pause) v.pause(); else v.play().catch(() => {}) }
+          if (v && r.pause != null) { scenes.forget(); if (r.pause) v.pause(); else v.play().catch(() => {}) }
           if (v && r.seek != null) v.currentTime = r.seek
           if (r.gone) return
         } catch {
@@ -680,8 +695,10 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   }, [inMenu, pres?.serial, pres?.kind, rect === null, mini, stopped, prefs.stereo])
   const title = pres?.title
   const chapters = title?.chapters || []
-  const form = discForm({ kind: info?.kind ?? props.kind ?? 'dvd' })
-  const discName = form === 'bluray' ? 'Blu-ray' : 'DVD'
+  const known = info?.kind ?? props.kind
+  const form = discForm({ kind: known ?? 'dvd' })
+  // Until the disc has said what it is (or when it never opens), it isn't called either.
+  const discName = !known ? t('Disc') : form === 'bluray' ? 'Blu-ray' : 'DVD'
   const heading = props.title || info?.label || discName
   const main = info?.mainTitle
   const isFeature = !!title && (main != null ? main === title.ttn : !!info?.titles?.find((x) => x.n === title.ttn)?.main)
@@ -711,6 +728,12 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     props.onMemory?.({ angle: n })
     act({ type: 'angle', stream: n, positionSec: at })
   }
+  // A second sound is mixed in, and a second picture laid over, by the server: a new stream from where we are.
+  const switchSecond = (type: 'secondaryAudio' | 'secondaryVideo', n: number) => {
+    const at = pos(); pendingSeek.current = at
+    const now = type === 'secondaryAudio' ? title?.secondaryAudioStream : title?.secondaryVideoStream
+    act({ type, stream: n < 0 ? now ?? 0 : n, on: n >= 0, positionSec: at })
+  }
   // Subtitles are drawn here: switching is instant.
   const switchSub = (n: number) => {
     const language = title?.subtitles.find((s) => s.n === n)?.language
@@ -738,6 +761,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   }, [title])
 
   const togglePlay = () => {
+    scenes.forget()
     const v = video.current
     const m = audio.current
     // A picture with music and no clip: the song is what plays or pauses.
@@ -801,7 +825,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     if (presRef.current?.kind === 'title' && presRef.current.title?.ttn === main) resumeAt.current = pos() || resumeAt.current
     sidRef.current = null; presRef.current = null; serialRef.current = 0; tokenRef.current = null
     startedTitle.current = false; memoryApplied.current = false
-    setSid(null); setPres(null); setSource(null); setInfo(null); setFail(null)
+    setSid(null); setPres(null); setSource(null); setInfo(null); setFail(null); setNote(null)
     setAttempt((n) => n + 1)
     root.current?.focus({ preventScroll: true })
   }
@@ -823,9 +847,9 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       case 'next': if (pres?.kind === 'title') seekChapter(1); else act({ type: 'chapter', chapter: 1 }); break
       case 'rew': { const c = pres?.media?.type !== 'clip' && music && audio.current ? audio.current : v; if (c && !locked('seek')) c.currentTime = Math.max(0, c.currentTime - 10); break }
       case 'ff': { const c = pres?.media?.type !== 'clip' && music && audio.current ? audio.current : v; if (c && !locked('seek')) c.currentTime += 30; break }
-      case 'play': setStopped(false); musicHeld.current = false; v?.play().catch(() => {}); audio.current?.play().catch(() => {}); break
-      case 'pause': musicHeld.current = true; v?.pause(); audio.current?.pause(); break
-      case 'stop': musicHeld.current = true; v?.pause(); audio.current?.pause(); setStopped(true); break
+      case 'play': scenes.forget(); setStopped(false); musicHeld.current = false; v?.play().catch(() => {}); audio.current?.play().catch(() => {}); break
+      case 'pause': scenes.forget(); musicHeld.current = true; v?.pause(); audio.current?.pause(); break
+      case 'stop': scenes.forget(); musicHeld.current = true; v?.pause(); audio.current?.pause(); setStopped(true); break
       default:
         if (k.startsWith('digit')) {
           const d = Number(k.slice(5))
@@ -999,6 +1023,18 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       { id: -1, title: t('Off'), sub: title.forcedStream >= 0 ? (prefs.forcedSubs ? t('Forced captions still show (turn them off in viewing settings)') : t('Forced captions are off too')) : undefined, active: title.subtitleStream < 0 },
       ...title.subtitles.map((s) => ({ id: s.n, title: langName(s.language), sub: s.purpose || undefined, active: s.n === title.subtitleStream })),
     ]
+    if (k === 'mix') return [
+      { id: -1, title: t('Off'), active: title.secondaryAudioStream == null },
+      ...(title.secondaryAudio ?? []).map((a) => ({
+        id: a.n, title: langName(a.language),
+        detail: [a.codec?.toUpperCase(), channelsText(a.channels)].filter(Boolean).join(' · '),
+        active: a.n === title.secondaryAudioStream,
+      })),
+    ]
+    if (k === 'pip') return [
+      { id: -1, title: t('Off'), active: title.secondaryVideoStream == null },
+      ...(title.secondaryVideo ?? []).map((v, i) => ({ id: v.n, title: t('Picture {n}', { n: i + 1 }), active: v.n === title.secondaryVideoStream })),
+    ]
     return Array.from({ length: title.angles || 1 }, (_, i) => ({
       id: i + 1, title: t('Version {n}', { n: i + 1 }), sub: t('Camera angle {n}', { n: i + 1 }), active: (title.angle || 1) === i + 1,
     }))
@@ -1006,12 +1042,19 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const pickerText: Record<PickKind, { heading: string; hint?: string }> = {
     audio: { heading: t('Audio & language'), hint: t('Changes what you hear. Playback continues from the same moment.') },
     subtitle: { heading: t('Subtitles') },
+    mix: { heading: t('Second sound'), hint: t('Mixed into the film’s own sound, such as a commentary.') },
+    pip: { heading: t('Picture in picture') },
     angle: {
       heading: t('Video version'),
       hint: t('Angles switch the picture, not the sound. Discs use them for alternate camera views or for on-screen text in other languages. Your choice is remembered for this disc.'),
     },
   }
-  const pick = (k: PickKind, id: number) => (k === 'audio' ? switchAudio(id) : k === 'subtitle' ? switchSub(id) : switchAngle(id))
+  const pick = (k: PickKind, id: number) => {
+    if (k === 'audio') switchAudio(id)
+    else if (k === 'subtitle') switchSub(id)
+    else if (k === 'angle') switchAngle(id)
+    else switchSecond(k === 'mix' ? 'secondaryAudio' : 'secondaryVideo', id)
+  }
   const objectFit = fill ? 'cover' : 'contain'
   const play = filmTitle(main)
   const headerSub = pres?.kind === 'title'
@@ -1070,6 +1113,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
         {said || (pres?.kind === 'title' ? t('Playing {name}', { name: titleName }) : pres?.kind === 'menu' ? (inMenu ? t('Disc menu, {count} options. Use the arrow keys and Enter.', { count: buttons.length }) : t('Disc menu loading')) : '')}
       </div>
       {!mini && <SkipMark mark={skips.mark} />}
+      {note && !mini && !fail && <div className="dp-note" aria-hidden="true">{note.text}</div>}
       {inserting && !mini && <InsertDisc poster={props.poster} title={heading} label={discName} onDone={insertDone} sound={prefs.driveSounds} />}
       {spin && !needClick && !inserting && pres?.media?.type === 'clip' && <div className="dp-center"><div className="dp-spinner" role="progressbar" aria-label={t('Loading')} /></div>}
       {needClick && !inserting && <div className="dp-bigplay"><button type="button" autoFocus aria-label={t('Play')} onClick={(e) => { e.stopPropagation(); setNeedClick(false); video.current?.play() }}><IconPlay /></button></div>}
@@ -1130,11 +1174,12 @@ export default function DiscPlayer(props: DiscPlayerProps) {
               ? <RemoteBar below={prefs.remoteStyle === 'barBelow'} onKey={onRemote} enabled={remoteEnabled} note={keysNote} form={form} why={why} />
               : <RemoteFloat onKey={onRemote} enabled={remoteEnabled} onClose={() => setRemote(false)} form={form} note={keysNote} why={why} />)}
           {pres?.kind === 'title' && (
-            <Controls video={video} duration={title?.durationSec || 0} chapters={chapters} onSeek={seek}
+            <Controls video={video} duration={title?.durationSec || 0} chapters={chapters} onSeek={seek} holdFilm={scenes.hold}
               chapterNames={names && names.ttn === title?.ttn ? names.names : undefined}
               chapterPic={title ? (n) => chapterPicUrl(base, item, title.ttn, n) : undefined}
               onPrev={() => seekChapter(-1)} onNext={() => seekChapter(1)} onTogglePlay={togglePlay}
               audio={title?.audio.length || 0} subtitles={title?.subtitles.length || 0} angles={title?.angles || 1} onPick={setPicker}
+              mixes={title?.secondaryAudio?.length || 0} pips={title?.secondaryVideo?.length || 0}
               seekLocked={locked('seek') || locked('chapter')} skipLocked={locked('skip')}
               onVolume={(volume, muted) => { for (const media of [video.current, audio.current]) if (media) { media.volume = volume; media.muted = muted } }}
               speed={locked('seek') ? undefined : { now: speed, all: SPEEDS, pick: setSpeed }} onTitleMenu={titleMenu}

@@ -293,13 +293,13 @@ async fn a_notice_is_read_in_german_and_by_someone_else_in_english() {
         NewAccount { name: "Ben".into(), password: Some(Secret::new(PASSWORD)), role: Role::Admin, picture: None };
     let ben: i64 = owner.create_account(&ben).await.unwrap().id.parse().unwrap();
     let bens = format!("Bearer {}", server.token("Ben").await.expose());
-    let mut note = Note::new(Kind::Server, "Every title is matched.");
+    let mut note = Note::new(Kind::Server, "Choose at least one folder.");
     note.body = format!("Update to {}", isolate("Settings"));
     server.notify.as_ref().unwrap().notes().send(&[me, ben], note, "").await.unwrap();
 
     let (german, english) = (
-        ("Jeder Titel ist zugeordnet.", "Auf Settings aktualisieren"),
-        ("Every title is matched.", "Update to Settings"),
+        ("Wähle mindestens einen Ordner.", "Auf Settings aktualisieren"),
+        ("Choose at least one folder.", "Update to Settings"),
     );
     for (token, language, (title, body)) in [(&token, "de", german), (&bens, "en", english)] {
         let headers = [("authorization", token.as_str()), ("accept-language", language)];

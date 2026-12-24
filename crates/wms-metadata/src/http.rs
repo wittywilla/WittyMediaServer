@@ -16,7 +16,7 @@
 //! A custom agent is the owner's own service, often on the home network: a request marked
 //! `trusted_host` may reach a private address, and never follows a redirect.
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::net::IpAddr;
 use std::time::Duration;
 
 use wms_net::{AddressFilter, Client, Options, Redirects};
@@ -32,43 +32,7 @@ pub fn is_home_or_public_ip(ip: IpAddr) -> bool {
 
 /// Whether an address is one on the public internet.
 pub fn is_public_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(a) => public_v4(a),
-        IpAddr::V6(a) => public_v6(a),
-    }
-}
-
-fn public_v4(a: Ipv4Addr) -> bool {
-    let o = a.octets();
-    !(a.is_loopback()
-        || a.is_private()
-        || a.is_link_local()
-        || a.is_unspecified()
-        || a.is_broadcast()
-        || a.is_multicast()
-        || a.is_documentation()
-        || o[0] == 0
-        || (o[0] == 100 && (64..128).contains(&o[1])) // carrier-grade NAT
-        || (o[0] == 192 && o[1] == 0 && o[2] == 0) // protocol assignments
-        || (o[0] == 198 && (o[1] == 18 || o[1] == 19)) // benchmarking
-        || o[0] >= 240)
-}
-
-fn public_v6(a: Ipv6Addr) -> bool {
-    if let Some(v4) = a.to_ipv4_mapped() {
-        return public_v4(v4);
-    }
-    let s = a.segments();
-    !(a.is_loopback()
-        || a.is_unspecified()
-        || a.is_multicast()
-        || (s[0] & 0xfe00) == 0xfc00 // unique local
-        || (s[0] & 0xffc0) == 0xfe80 // link-local
-        || (s[0] & 0xffc0) == 0xfec0 // site-local, as unique local once was
-        || (s[0] == 0x2001 && s[1] == 0x0db8) // documentation
-        || s[..6] == [0; 6] // an IPv4 address in its old form
-        || s[0] == 0x2002 || (s[0] == 0x2001 && s[1] == 0) // 6to4 and Teredo carry an IPv4 address
-        || (s[0] == 0x64 && s[1] == 0xff9b)) // NAT64 can reach IPv4 private space
+    wms_net::is_public(ip)
 }
 
 /// The server's [`Fetch`].

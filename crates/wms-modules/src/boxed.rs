@@ -216,6 +216,13 @@ mod tests {
     }
 
     #[test]
+    fn a_module_goes_by_the_time_zone_the_server_was_started_in() {
+        let zone = |own: &str| crate::time_zone(Some(own.to_owned()));
+        assert_eq!(zone("Europe/Madrid"), Some(("TZ".into(), "Europe/Madrid".into())));
+        assert_eq!((zone(""), zone(" "), crate::time_zone(None)), (None, None, None));
+    }
+
+    #[test]
     fn cores_somebody_adds_stay_off_unless_the_computers_owner_allows_them() {
         assert_eq!(crate::cores_lock("wittyplay", false), Some(("WMS_GAMING_NO_CUSTOM_CORES".into(), "1".into())));
         assert_eq!(crate::cores_lock("wittyplay", true), None);

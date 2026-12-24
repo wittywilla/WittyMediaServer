@@ -127,10 +127,17 @@ export function readTheme(): Theme {
   const probe = document.createElement('span')
   probe.hidden = true
   document.body.append(probe)
+  const button = document.createElement('button')
+  button.className = 'btn'
+  button.hidden = true
+  ;(document.querySelector('.app') ?? document.body).append(button)
   try {
     const read = (name: string) => {
       const raw = css.getPropertyValue(name).trim()
-      if (!raw || name === '--radius' || name === '--font') return raw
+      // A look works its corners out from the theme's (calc), and its buttons can have one of their own: what is drawn counts.
+      if (name === '--radius') { probe.style.borderTopLeftRadius = 'var(--r-md)'; return getComputedStyle(probe).borderTopLeftRadius }
+      if (name === '--r-md') return getComputedStyle(button).borderTopLeftRadius
+      if (!raw || name === '--font') return raw
       probe.style.color = ''
       probe.style.color = raw
       return probe.style.color ? getComputedStyle(probe).color : raw
@@ -139,6 +146,7 @@ export function readTheme(): Theme {
     return themeFrom(read, /\blight\b/.test(scheme) && !/\bdark\b/.test(scheme) ? 'light' : 'dark')
   } finally {
     probe.remove()
+    button.remove()
   }
 }
 

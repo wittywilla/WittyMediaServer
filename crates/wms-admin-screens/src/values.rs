@@ -72,7 +72,6 @@ pub(crate) const SECTIONS: &[Section] = &[
             ("qualityProfile", "Speed or quality", "What converting favours"),
             ("x264Preset", "Encoder speed", "Slower looks better at the same size, and works the processor harder"),
             ("crf", "Constant quality", "0 to 51. Lower looks better and takes more room; 21 is usual."),
-            ("audioCodec", "Converted sound", "The format sound is converted to"),
             ("audioBitrate", "Sound data", "Such as 192k. Empty lets the server choose."),
             ("gpuPathsOff", "Graphics paths switched off", "Names with commas between them. Empty for none."),
             ("ffmpegVideoArgs", "Expert video options", "Pairs of -option value from the approved list"),
@@ -179,8 +178,6 @@ fn label(key: &str, word: &str) -> String {
         ("activityViewers" | "statsViewers", "everyone") => "Everyone",
         ("karaokeAuto", "auto") => "Automatically",
         ("karaokeAuto", "admin") => "Only when an administrator asks",
-        ("audioCodec", "aac") => "AAC",
-        ("audioCodec", "mp3") => "MP3",
         (_, "") => "Not chosen",
         _ => "",
     };

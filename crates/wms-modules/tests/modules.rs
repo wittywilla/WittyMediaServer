@@ -523,7 +523,7 @@ fn found(id: &str, holder: Option<&str>, file: &Path, path: &str) -> Found {
             library: "1".into(),
             kind: "movie".into(),
             title: "A test pattern".into(),
-            files: vec![ItemFile { index: 0, name, path: path.into(), size, mime: None, modified: None }],
+            files: vec![ItemFile { index: 0, name, path: path.into(), size, mime: None, folder: None, modified: None }],
             detail: Some(ItemDetail { runtime: Some(12.0), ..ItemDetail::default() }),
             ..Item::default()
         },

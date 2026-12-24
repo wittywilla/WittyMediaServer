@@ -352,6 +352,7 @@ async fn no_way_out_of_the_server_tells_where_a_video_or_song_was_recorded() {
     let found = |id: &str, file: &Path| {
         let size = std::fs::metadata(file).unwrap().len() as i64;
         let listed = witty_api::host::ItemFile {
+            folder: None,
             index: 0,
             name: "f".into(),
             path: "f".into(),

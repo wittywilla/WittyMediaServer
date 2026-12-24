@@ -13,7 +13,7 @@ use super::filters::{
     HOLE_SLACK, VULKAN_DEVICE, hole_exprs, holes_passed, placebo_chain, text_subtitle_file_filter,
     text_subtitle_filter, tone_map_to,
 };
-use super::spec::{AudioCodec, Spec};
+use super::spec::Spec;
 
 /// The segment files' extension: segments are fragmented MP4 (LIB2-040).
 pub const SEGMENT_EXT: &str = ".m4s";
@@ -203,16 +203,17 @@ pub fn command_line(spec: &Spec, from_seg: u32, p: &CommandParams<'_>) -> Comman
 
     // The sound.
     match &spec.audio {
-        Some(au) if au.copy && spec.copy_video => a.all(["-c:a", "copy"]),
+        Some(au) if au.copy && spec.copy_video => {
+            a.all(["-c:a", "copy"]);
+            if au.aac {
+                // A broadcast's AAC has a header on every frame, which MP4 doesn't take. FFmpeg removes them by itself
+                // only when the very first frame has one, and a recording may start in the middle of a frame.
+                a.all(["-bsf:a", "aac_adtstoasc"]);
+            }
+        }
         Some(au) => {
-            let mut ch = au.channels.min(6);
-            let codec = if au.codec == AudioCodec::Mp3 {
-                ch = 2;
-                "libmp3lame"
-            } else {
-                "aac"
-            };
-            a.all(["-c:a", codec]);
+            let ch = au.channels.min(6);
+            a.all(["-c:a", "aac"]);
             // A gap or overlap of 10 ms or more in the sound's timestamps is filled with silence or cut there and then, as
             // a player would place the sound. FFmpeg's usual 100 ms would leave a join that loses one sound frame to be
             // stretched back at one sample a second: out of step with the picture for minutes.
@@ -568,8 +569,12 @@ mod tests {
         assert!(line(&s).contains("-ac 2 -b:a 128k"));
         s.quality.capped = false;
         s.quality.audio_rate = None;
-        s.audio = Some(AudioSpec { channels: 6, codec: AudioCodec::Mp3, ..AudioSpec::new(0) });
-        assert!(line(&s).contains("-c:a libmp3lame -ac 2 -b:a 192k"));
+        // Copied AAC loses a broadcast's frame headers; nothing else goes through that filter.
+        s.copy_video = true;
+        s.audio = Some(AudioSpec { copy: true, aac: true, ..AudioSpec::new(0) });
+        assert!(line(&s).contains("-c:a copy -bsf:a aac_adtstoasc"));
+        s.audio = Some(AudioSpec { copy: true, ..AudioSpec::new(0) });
+        assert!(!line(&s).contains("-bsf:a"));
         s.audio = None;
         assert!(line(&s).contains(" -an "));
     }

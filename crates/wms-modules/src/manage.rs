@@ -58,6 +58,8 @@ const REPORTS_WITHIN: Duration = Duration::from_secs(24 * 3600);
 const REPORT_EVERY: Duration = Duration::from_secs(60);
 /// How long a module may take to move its data to a new shape.
 const MOVE_TIME: Duration = Duration::from_secs(30 * 60);
+/// What the key of every notice about modules' updates starts with.
+const UPDATES: &str = "module-updates:";
 
 /// Who asked for something: an account's name, or nobody when the server did it by itself.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -1416,7 +1418,9 @@ impl Modules {
             Ok::<_, Error>(())
         });
         write.await?;
-        self.tidy(id).await
+        self.tidy(id).await?;
+        self.updates_changed().await;
+        Ok(())
     }
 
     /// The shape a module's data has, and whether a move to another one was cut off.
@@ -1932,6 +1936,7 @@ impl Modules {
         cleared(self.0.cache.join(id)).await?;
         // Those that needed what it offered are held back now.
         self.settle().await?;
+        self.updates_changed().await;
         if keep_data {
             return Ok(());
         }
@@ -1978,8 +1983,8 @@ impl Modules {
         }
     }
 
-    /// Tells the administrators which modules have an update that waits for them, once for each set of versions.
-    async fn tell_of_updates(&self) -> Result<(), Error> {
+    /// What is said of the modules with an update that waits for an administrator, and the key of exactly these versions.
+    async fn waiting_updates(&self) -> Result<(String, Option<(String, String)>), Error> {
         let names = self.list().await?;
         let mut waiting: Vec<(String, String)> = Vec::new();
         for (id, m) in self.managed().await? {
@@ -1989,15 +1994,42 @@ impl Modules {
         }
         waiting.sort();
         let title = match waiting.as_slice() {
-            [] => return Ok(()),
+            [] => return Ok((String::new(), None)),
             [one] => format!("An update for a module: {}", one.0),
             all => counted("An update for {count} module", "Updates for {count} modules", all.len() as u64),
         };
         let body = waiting.iter().map(|w| w.0.as_str()).collect::<Vec<_>>().join(", ");
         let which = waiting.iter().map(|w| w.1.as_str()).collect::<Vec<_>>().join(",");
         let which: String = <sha2::Sha256 as sha2::Digest>::digest(which).iter().map(|b| format!("{b:02x}")).collect();
-        self.tell(title, body, &format!("module-updates:{which}")).await;
+        Ok((format!("{UPDATES}{which}"), Some((title, body))))
+    }
+
+    /// Tells the administrators which modules have an update that waits for them, once for each set of versions. It takes
+    /// the place of what was said before.
+    async fn tell_of_updates(&self) -> Result<(), Error> {
+        let (about, said) = self.waiting_updates().await?;
+        if let Err(error) = self.0.notes.restate(UPDATES, &about, None).await {
+            tracing::warn!(target: "modules", %error, "an old notice about updates couldn't be taken away");
+        }
+        if let Some((title, body)) = said {
+            self.tell(title, body, &about).await;
+        }
         Ok(())
+    }
+
+    /// A module was updated, taken off or put on: a notice about updates that nobody read yet says what still waits, or
+    /// goes away.
+    async fn updates_changed(&self) {
+        let (about, said) = match self.waiting_updates().await {
+            Ok(waiting) => waiting,
+            Err(error) => {
+                tracing::warn!(target: "modules", %error, "the updates that wait couldn't be seen");
+                return;
+            }
+        };
+        if let Err(error) = self.0.notes.restate(UPDATES, &about, said).await {
+            tracing::warn!(target: "modules", %error, "a notice about updates couldn't be changed");
+        }
     }
 
     /// Puts the version before in place of one that keeps failing, when there is one, and remembers that it failed.

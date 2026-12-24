@@ -5,7 +5,7 @@
 
 /* Something moved to by script (a page's heading, the main area, a dialog) needs no ring of its own: it is not a control.
    Only these: the arrow-key items of a tab list or a menu are controls, and keep theirs. */
-:is(main, h1, h3, .modal)[tabindex="-1"]:is(:focus, :focus-visible) { outline: none; }
+:is(main, h1, h3, .modal)[tabindex="-1"]:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
 
 /* ---------------------------------------------------------------- the frame */
 .app-frame { min-height: 100%; }

@@ -19,7 +19,9 @@
 /* ---- listings: a guide's grid of cells. One line took the whole width for a name and a year; the rows now stand in
    columns of at least 22rem (one on a phone, three on a desk, four on a wide screen). ---- */
 .app[data-experience="classicCable"] .sdui-list-section .sdui-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); column-gap: var(--sp-1); }
-.app[data-experience="classicCable"] .sdui-list-section .sdui-row { block-size: 100%; }
+/* Rows beside each other are as tall as each other; a row's own buttons under it keep their room. */
+.app[data-experience="classicCable"] .sdui-list-section .sdui-list > li { display: flex; flex-direction: column; min-inline-size: 0; }
+.app[data-experience="classicCable"] .sdui-list-section .sdui-row { flex: 1 0 auto; inline-size: 100%; }
 
 /* ---- every heading of a row is a band, on the pages the app draws itself too (a library's shelves, collections) ---- */
 .app[data-experience="classicCable"] .sdui .hub-head:not([data-heading]) { margin-inline: calc(var(--gutter) * -1); padding: var(--sp-2) var(--gutter); background: var(--bg-3); border-block: 1px solid var(--border-strong); }

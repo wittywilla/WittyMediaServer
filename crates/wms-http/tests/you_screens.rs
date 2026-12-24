@@ -566,6 +566,8 @@ async fn devices_away_from_home_are_invited_listed_and_removed() {
         layers: None,
         devices_only: None,
         relay_kbps: None,
+        invite_files: None,
+        invite_asks: None,
         relay_on: None,
         static_relays: None,
         share_kbps: None,

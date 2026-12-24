@@ -31,6 +31,8 @@ fn none() -> P2pSettingsChange {
         layers: None,
         devices_only: None,
         relay_kbps: None,
+        invite_files: None,
+        invite_asks: None,
         relay_on: None,
         static_relays: None,
         share_kbps: None,
@@ -289,10 +291,10 @@ async fn devices_are_listed_added_and_removed_by_whose_they_are() {
     assert_eq!(asked.enrolled, Some(true));
     assert_eq!(owner.get_p2p(&GetP2pQuery { device: Some(theirs.clone()) }).await.unwrap().enrolled, Some(false));
     // Someone else's looks like none; an administrator may take any off.
-    assert_eq!(code(ada.remove_p2p_device(&mine).await), "not_found");
-    assert_eq!(code(owner.remove_p2p_device("nonsense").await), "not_found");
-    ada.remove_p2p_device(&theirs).await.unwrap();
-    owner.remove_p2p_device(&mine).await.unwrap();
+    assert_eq!(code(ada.remove_p2p_device(&mine, &RemoveP2pDeviceQuery::default()).await), "not_found");
+    assert_eq!(code(owner.remove_p2p_device("nonsense", &RemoveP2pDeviceQuery::default()).await), "not_found");
+    ada.remove_p2p_device(&theirs, &RemoveP2pDeviceQuery::default()).await.unwrap();
+    owner.remove_p2p_device(&mine, &RemoveP2pDeviceQuery::default()).await.unwrap();
     assert!(owner.list_p2p_devices(&devices(true)).await.unwrap().devices.is_empty());
     assert!(server.helper.as_ref().unwrap().last_settings().unwrap().devices.is_empty());
 }
@@ -415,7 +417,7 @@ async fn an_invited_device_is_signed_in_as_the_profile_it_was_for() {
     assert!(!stranger.ok && stranger.code.is_empty());
 
     // Taken off the list, the phone can't come back with the invite that put it there.
-    owner.remove_p2p_device(&phone).await.unwrap();
+    owner.remove_p2p_device(&phone, &RemoveP2pDeviceQuery::default()).await.unwrap();
     assert!(!show(&server, &invite, &phone).await.ok);
 
     // A code that wasn't used goes with the account.
@@ -423,6 +425,28 @@ async fn an_invited_device_is_signed_in_as_the_profile_it_was_for() {
     assert!(again.ok);
     owner.delete_account(&kid.id).await.unwrap();
     assert!(!redeem(&again.code, &phone).await.0.is_success());
+}
+
+#[tokio::test]
+async fn a_file_is_made_listed_and_taken_back() {
+    let (server, owner) = running().await;
+    let kid = account(&owner, "kid", Role::Kids).await;
+    account(&owner, "ada", Role::Adult).await;
+    let for_kid =
+        P2pInvitationFileNew { user_id: Some(kid.id.clone()), name: Some("Cabin".into()), ..Default::default() };
+    let made = owner.create_p2p_invitation_file(&for_kid).await.unwrap();
+    assert!(made.file_name.ends_with(".wittyrelay") && made.file_password.is_some());
+    // For themselves, an administrator types their password again.
+    assert_eq!(code(owner.create_p2p_invitation_file(&P2pInvitationFileNew::default()).await), "confirm_needed");
+    let list = owner.list_p2p_invitations().await.unwrap().invitations;
+    assert_eq!((list.len(), list[0].name.as_str(), list[0].user.as_str()), (1, "Cabin", "kid"));
+    assert_eq!((list[0].way, list[0].state, list[0].asks), (P2pWay::File, P2pInvitationState::Open, true));
+    let ada = server.sign_in("ada").await;
+    assert!(ada.list_p2p_invitations().await.unwrap().invitations.is_empty());
+    let all = EndP2pInvitationQuery { devices: Some(true) };
+    assert_eq!(code(ada.end_p2p_invitation(&made.id, &all).await), "not_found");
+    owner.end_p2p_invitation(&made.id, &all).await.unwrap();
+    assert!(owner.list_p2p_invitations().await.unwrap().invitations.is_empty());
 }
 
 #[tokio::test]
@@ -507,7 +531,7 @@ async fn what_the_helper_reports_is_shown_to_the_owner() {
     let other = owner.list_p2p_attempts(&ListP2pAttemptsQuery { device: Some(key()) }).await.unwrap();
     assert!(other.attempts.is_empty());
     // Removing the device forgets its tries.
-    owner.remove_p2p_device(&id).await.unwrap();
+    owner.remove_p2p_device(&id, &RemoveP2pDeviceQuery::default()).await.unwrap();
     assert!(owner.list_p2p_attempts(&ListP2pAttemptsQuery { device: None }).await.unwrap().attempts.is_empty());
 }
 
@@ -586,7 +610,7 @@ async fn a_device_taken_off_the_list_ends_the_sign_ins_used_from_it() {
         assert_eq!(status, StatusCode::OK, "{body}");
     }
     let signed = |token: &witty_client_api::Secret| server.client().with_token(token.clone());
-    owner.remove_p2p_device(&laptop).await.unwrap();
+    owner.remove_p2p_device(&laptop, &RemoveP2pDeviceQuery::default()).await.unwrap();
     assert_eq!(code(signed(&from_laptop).get_me().await), "signed_out", "used from the device that was removed");
     signed(&from_tv).get_me().await.unwrap();
     signed(&at_home).get_me().await.unwrap();

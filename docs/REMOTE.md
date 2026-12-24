@@ -359,6 +359,8 @@ Devices connected this way count as *away from home*: they get the [limits](#lim
 >
 > **Turning off "Only paired devices can connect"** lets anyone with your connection ID reach the sign-in page and try passwords. Leave it on.
 >
+> **An invitation file can be locked with a password.** Send the password another way than the file, for example by phone. Take a file back at any time under **Away from home**.
+
 > **An invite link is a way in for fifteen minutes.** Don't post one, and don't send one over something you wouldn't send a password over.
 >
 > **Every device on the list can reach the sign-in page.** Remove old phones and laptops. A forgotten device is a way in.

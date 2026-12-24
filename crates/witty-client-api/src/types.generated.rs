@@ -10179,7 +10179,7 @@ pub struct KaraokeState {
     /// Asking to prepare would start a better version.
     #[serde(rename = "canImprove")]
     pub can_improve: bool,
-    /// Why nothing can be played: not-a-file, off, admin-only, mono, no-voice (a MIDI song), no-ffmpeg, busy, rate-limited, failed or not-made.
+    /// Why nothing can be played: not-a-file, off, admin-only, mono, no-voice (a MIDI song), no-ffmpeg, no-parts, busy, rate-limited, failed or not-made.
     pub reason: String,
     /// `message`
     pub message: String,
@@ -10188,6 +10188,8 @@ pub struct KaraokeState {
     pub poll_seconds: i32,
     /// The ways of taking the voice out, the default first. Draw whatever comes, in the order it comes: more are added over time.
     pub ways: Vec<KaraokeWay>,
+    /// The way this answer is about (quick, quick-strong or own): the one that plays, else the one asked for; empty when neither. Give it to playStem.
+    pub way: String,
 }
 
 impl Validate for KaraokeState {
@@ -10219,6 +10221,9 @@ pub struct KaraokePrepare {
     /// Whether the quick version is wanted too; false for an app that makes its own while the song plays. True when left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quick: Option<bool>,
+    /// quick, quick-strong or own, from ways. Left out: the song's own parts, else quick.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub way: Option<String>,
 }
 
 impl Validate for KaraokePrepare {
@@ -10272,7 +10277,7 @@ impl Validate for StemList {
 /// One way of taking the voice out of a song. Apps draw every entry of a list of these, in order, with its name; they never expect a fixed set.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct KaraokeWay {
-    /// quick or ai.
+    /// quick, quick-strong, own or ai today.
     pub id: String,
     /// `name`
     pub name: String,
@@ -34497,6 +34502,36 @@ impl Validate for SearchItemsQuery {
         if let Some(v) = &self.cursor {
             check::length(v, None, Some(500), &format!("{at}/cursor"))?;
         }
+        Ok(())
+    }
+}
+
+/// What `getKaraoke` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetKaraokeQuery {
+    /// quick, quick-strong or own, from ways. Left out: the song's own parts, else quick.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub way: Option<String>,
+}
+
+impl Validate for GetKaraokeQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `playStem` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PlayStemQuery {
+    /// The way the answer named; needed for quick-strong.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub way: Option<String>,
+}
+
+impl Validate for PlayStemQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }

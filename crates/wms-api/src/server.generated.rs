@@ -5874,7 +5874,12 @@ pub trait ItemsApi: Host {
 /// The `karaoke` operations.
 pub trait KaraokeApi: Host {
     /// A song's karaoke: what there is to play, or why there is nothing.
-    fn get_karaoke(&self, ctx: Self::Ctx, item_id: String) -> impl Future<Output = Outcome<KaraokeState>> + Send;
+    fn get_karaoke(
+        &self,
+        ctx: Self::Ctx,
+        item_id: String,
+        query: GetKaraokeQuery,
+    ) -> impl Future<Output = Outcome<KaraokeState>> + Send;
     /// Start making what a song is missing, and say how it is now.
     fn prepare_karaoke(
         &self,
@@ -5890,6 +5895,7 @@ pub trait KaraokeApi: Host {
         ctx: Self::Ctx,
         item_id: String,
         stem: String,
+        query: PlayStemQuery,
     ) -> impl Future<Output = Outcome<Response>> + Send;
     /// Upload a part of a song.
     fn upload_stem(
@@ -9886,9 +9892,10 @@ pub fn router<
         }),
         rt::on(&OPERATIONS[213], &host, |host, ctx, call| {
             let item_id = call.path("itemId")?;
+            let query = call.query()?;
             drop(call);
             Ok(Box::pin(async move {
-                let reply = host.get_karaoke(ctx, item_id).await?;
+                let reply = host.get_karaoke(ctx, item_id, query).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
@@ -9911,9 +9918,10 @@ pub fn router<
         rt::on(&OPERATIONS[216], &host, |host, ctx, call| {
             let item_id = call.path("itemId")?;
             let stem = call.path("stem")?;
+            let query = call.query()?;
             drop(call);
             Ok(Box::pin(async move {
-                let reply = host.play_stem(ctx, item_id, stem).await?;
+                let reply = host.play_stem(ctx, item_id, stem, query).await?;
                 Ok(rt::raw(reply))
             }))
         }),

@@ -9,7 +9,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use crate::stems::{APPROX, SEPARATED};
+use crate::stems::{APPROX, APPROX_STRONG, SEPARATED};
 
 /// The file, in a song's folder, whose time is when its karaoke was last used.
 const USED: &str = ".karaoke-used";
@@ -40,7 +40,7 @@ struct Made {
 /// The files the server made in one song's folder.
 fn made(dir: PathBuf) -> Made {
     let mut out = Made { files: Vec::new(), bytes: 0, used: SystemTime::UNIX_EPOCH, dir };
-    for sub in [APPROX, SEPARATED] {
+    for sub in [APPROX, APPROX_STRONG, SEPARATED] {
         let Ok(rd) = std::fs::read_dir(out.dir.join(sub)) else { continue };
         for e in rd.filter_map(|e| e.ok()) {
             let Ok(m) = e.metadata() else { continue };
@@ -95,7 +95,7 @@ pub fn evict(root: &Path, limit: u64, keep: &str) -> (usize, u64) {
         }
         let _ = std::fs::remove_file(m.dir.join(USED));
         // The folders go if that left them empty; one with uploads in it stays.
-        for d in [m.dir.join(APPROX), m.dir.join(SEPARATED), m.dir.clone()] {
+        for d in [m.dir.join(APPROX), m.dir.join(APPROX_STRONG), m.dir.join(SEPARATED), m.dir.clone()] {
             let _ = std::fs::remove_dir(d);
         }
         total -= m.bytes;

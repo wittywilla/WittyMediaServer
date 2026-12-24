@@ -8136,6 +8136,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "way",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "quick, quick-strong or own, from ways. Left out: the song's own parts, else quick."
           }
         ],
         "responses": {
@@ -8259,6 +8267,14 @@
               "type": "string"
             },
             "description": "vocals, instrumental, drums, bass, other or multitrack; playing also takes full, the whole song."
+          },
+          {
+            "name": "way",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The way the answer named; needed for quick-strong."
           }
         ],
         "responses": {
@@ -34509,7 +34525,8 @@
           "reason",
           "message",
           "pollSeconds",
-          "ways"
+          "ways",
+          "way"
         ],
         "properties": {
           "state": {
@@ -34548,7 +34565,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "Why nothing can be played: not-a-file, off, admin-only, mono, no-voice (a MIDI song), no-ffmpeg, busy, rate-limited, failed or not-made."
+            "description": "Why nothing can be played: not-a-file, off, admin-only, mono, no-voice (a MIDI song), no-ffmpeg, no-parts, busy, rate-limited, failed or not-made."
           },
           "message": {
             "type": "string"
@@ -34564,6 +34581,10 @@
               "$ref": "#/components/schemas/KaraokeWay"
             },
             "description": "The ways of taking the voice out, the default first. Draw whatever comes, in the order it comes: more are added over time."
+          },
+          "way": {
+            "type": "string",
+            "description": "The way this answer is about (quick, quick-strong or own): the one that plays, else the one asked for; empty when neither. Give it to playStem."
           }
         }
       },
@@ -34575,6 +34596,10 @@
           "quick": {
             "type": "boolean",
             "description": "Whether the quick version is wanted too; false for an app that makes its own while the song plays. True when left out."
+          },
+          "way": {
+            "type": "string",
+            "description": "quick, quick-strong or own, from ways. Left out: the song's own parts, else quick."
           }
         }
       },
@@ -34639,7 +34664,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "quick or ai."
+            "description": "quick, quick-strong, own or ai today."
           },
           "name": {
             "type": "string"

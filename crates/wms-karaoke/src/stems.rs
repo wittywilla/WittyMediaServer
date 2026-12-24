@@ -37,6 +37,8 @@ pub const UPLOADS: &str = "stems";
 pub const SEPARATED: &str = "separated";
 /// The folder of the quick version.
 pub const APPROX: &str = "approx";
+/// The same, made the stronger way.
+pub const APPROX_STRONG: &str = "approx-strong";
 
 /// Where a stem came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]

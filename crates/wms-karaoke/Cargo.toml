@@ -1,6 +1,6 @@
 [package]
 name = "wms-karaoke"
-description = "Karaoke: the quick FFmpeg version, the owner's own separator program, stems and their cache"
+description = "Karaoke: the quick voice removal, the owner's own separator program, stems and their cache"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,6 +12,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+realfft.workspace = true
 serde.workspace = true
 sha2.workspace = true
 thiserror.workspace = true

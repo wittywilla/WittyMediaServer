@@ -16,7 +16,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::cache;
-use crate::stems::{APPROX, SEPARATED, UPLOADS, item_key};
+use crate::stems::{APPROX, APPROX_STRONG, SEPARATED, UPLOADS, item_key};
 
 /// The note, beside a song's uploads, of the file they were made for.
 pub const RECORD: &str = "for.txt";
@@ -114,7 +114,7 @@ pub fn sweep(root: &Path, listed: &HashSet<i64>, songs: &[(i64, PathBuf)]) {
             let _ = std::fs::remove_dir_all(&dir);
             continue;
         }
-        for made in [APPROX, SEPARATED] {
+        for made in [APPROX, APPROX_STRONG, SEPARATED] {
             let _ = std::fs::remove_dir_all(dir.join(made));
         }
         cache::forget(&dir);

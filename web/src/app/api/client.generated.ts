@@ -2893,19 +2893,23 @@ export interface KaraokeState {
   progress?: number
   /** Asking to prepare would start a better version. */
   canImprove: boolean
-  /** Why nothing can be played: not-a-file, off, admin-only, mono, no-voice (a MIDI song), no-ffmpeg, busy, rate-limited, failed or not-made. */
+  /** Why nothing can be played: not-a-file, off, admin-only, mono, no-voice (a MIDI song), no-ffmpeg, no-parts, busy, rate-limited, failed or not-made. */
   reason: string
   message: string
   /** Ask again after this many seconds; 0 when nothing will change by itself. */
   pollSeconds: number
   /** The ways of taking the voice out, the default first. Draw whatever comes, in the order it comes: more are added over time. */
   ways: KaraokeWay[]
+  /** The way this answer is about (quick, quick-strong or own): the one that plays, else the one asked for; empty when neither. Give it to playStem. */
+  way: string
 }
 
 /** What to make. */
 export interface KaraokePrepare {
   /** Whether the quick version is wanted too; false for an app that makes its own while the song plays. True when left out. */
   quick?: boolean
+  /** quick, quick-strong or own, from ways. Left out: the song's own parts, else quick. */
+  way?: string
 }
 
 /** A separated part of a song. */
@@ -2926,7 +2930,7 @@ export interface StemList {
 
 /** One way of taking the voice out of a song. Apps draw every entry of a list of these, in order, with its name; they never expect a fixed set. */
 export interface KaraokeWay {
-  /** quick or ai. */
+  /** quick, quick-strong, own or ai today. */
   id: string
   name: string
   /** False is shown greyed out and can't be chosen. */
@@ -10215,6 +10219,18 @@ export interface SearchItemsQuery {
   cursor?: string
 }
 
+/** What `getKaraoke` can be asked. */
+export interface GetKaraokeQuery {
+  /** quick, quick-strong or own, from ways. Left out: the song's own parts, else quick. */
+  way?: string
+}
+
+/** What `playStem` can be asked. */
+export interface PlayStemQuery {
+  /** The way the answer named; needed for quick-strong. */
+  way?: string
+}
+
 /** What `listConversionItems` can be asked. */
 export interface ListConversionItemsQuery {
   /** Only titles with this in their name. */
@@ -11758,7 +11774,7 @@ export const getItemFilePath = (itemId: string): string => `/items/${segment(ite
 export const getItemFile = (http: Http, itemId: string, options?: Options): Promise<Response> => http.raw('GET', getItemFilePath(itemId), undefined, options)
 
 /** A song's karaoke: what there is to play, or why there is nothing. */
-export const getKaraoke = (http: Http, itemId: string, options?: Options): Promise<KaraokeState> => http.json('GET', `/items/${segment(itemId)}/karaoke`, undefined, options)
+export const getKaraoke = (http: Http, itemId: string, query?: GetKaraokeQuery, options?: Options): Promise<KaraokeState> => http.json('GET', `/items/${segment(itemId)}/karaoke${search(query)}`, undefined, options)
 
 /** Start making what a song is missing, and say how it is now. */
 export const prepareKaraoke = (http: Http, itemId: string, body: KaraokePrepare, options?: Options): Promise<KaraokeState> => http.json('POST', `/items/${segment(itemId)}/karaoke`, body, options)
@@ -11771,10 +11787,10 @@ export const listStems = (http: Http, itemId: string, options?: Options): Promis
  *
  * This only makes the address, without the base, for the app to open with its own reader.
  */
-export const playStemPath = (itemId: string, stem: string): string => `/items/${segment(itemId)}/stems/${segment(stem)}`
+export const playStemPath = (itemId: string, stem: string, query?: PlayStemQuery): string => `/items/${segment(itemId)}/stems/${segment(stem)}${search(query)}`
 
 /** One part of a song, whole or the piece asked for. */
-export const playStem = (http: Http, itemId: string, stem: string, options?: Options): Promise<Response> => http.raw('GET', playStemPath(itemId, stem), undefined, options)
+export const playStem = (http: Http, itemId: string, stem: string, query?: PlayStemQuery, options?: Options): Promise<Response> => http.raw('GET', playStemPath(itemId, stem, query), undefined, options)
 
 /** Upload a part of a song. */
 export const uploadStem = (http: Http, itemId: string, stem: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', options?: Options): Promise<Stem> => http.upload('PUT', `/items/${segment(itemId)}/stems/${segment(stem)}`, body, contentType, options).then(async (r) => (await r.json()) as Stem)

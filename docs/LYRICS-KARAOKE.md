@@ -142,11 +142,9 @@ The Mix works the same on both:
 
 Where the sliders were is remembered for your account on that device. Lyrics, seeking, pausing, skipping and **Key** carry on working, and the song never stops or moves when the version changes. If the voice can't be taken out here (the browser has no audio engine, or the server is on a different address from the page), the normal track plays and Mix says why.
 
-The phone and TV apps play a quick version the server makes with FFmpeg instead, which takes a little while the first time a song is sung.
+The server can make a quick version too, which the phone and TV apps play, and which takes a little while the first time. It works on each pitch separately: it takes only what is the same left and right, only where voices are (about 120 Hz to 10 kHz), and leaves sudden hits such as drums, the bass and the stereo picture. **Quick** takes what is clearly in the middle; **Quick, stronger** takes more and may thin the music. **Your own parts** is the third choice for a song that has them.
 
 Stems you put beside a song yourself ([below](#stems-the-real-vocal-track)) are always used first, and nothing is made for that song.
-
-**The whole library ahead of time.** With a program of your own named ([Making stems](#making-stems)), **Separate the whole library ahead of time** (off unless chosen) separates every song in your music libraries in the background, one at a time, oldest added first, only while nothing else is being made and nobody is being served something it would slow. It stops when the space for karaoke versions is 80% full, so it never clears songs people actually sang.
 
 #### Who can start it, and how much
 

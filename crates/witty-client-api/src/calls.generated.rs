@@ -1158,8 +1158,8 @@ impl<T: Transport> Client<T> {
     }
 
     /// A song's karaoke: what there is to play, or why there is nothing.
-    pub async fn get_karaoke(&self, item_id: &str) -> Result<KaraokeState, Error> {
-        self.send(Method::GET, path(&["items", item_id, "karaoke"])?, None::<&()>).await
+    pub async fn get_karaoke(&self, item_id: &str, query: &GetKaraokeQuery) -> Result<KaraokeState, Error> {
+        self.send(Method::GET, with_query(path(&["items", item_id, "karaoke"])?, query)?, None::<&()>).await
     }
 
     /// Start making what a song is missing, and say how it is now.
@@ -1175,8 +1175,8 @@ impl<T: Transport> Client<T> {
     /// One part of a song, whole or the piece asked for.
     ///
     /// This only makes the address, for the app to open with its own reader.
-    pub fn play_stem_path(&self, item_id: &str, stem: &str) -> Result<String, Error> {
-        path(&["items", item_id, "stems", stem])
+    pub fn play_stem_path(&self, item_id: &str, stem: &str, query: &PlayStemQuery) -> Result<String, Error> {
+        with_query(path(&["items", item_id, "stems", stem])?, query)
     }
 
     /// Upload a part of a song.

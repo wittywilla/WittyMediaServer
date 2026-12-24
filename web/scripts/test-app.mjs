@@ -7,9 +7,7 @@
 //   npm run build:app && cargo build -p wms-server && node scripts/test-app.mjs [--server <program>] [--app <folder>] [--only <words>] [--shots <folder>]
 import { spawn } from 'node:child_process'
 import { createHmac } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
 import { createServer as createHttp, request } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -1085,6 +1083,8 @@ test('a picture is shared with someone who has no account, until the link is end
   await a.told('Link ended')
   await c.go(two)
   await c.see('This link has ended, or it was never valid.')
+})
+
 // A remote's keys, as a television's browser sends them.
 const KEYS = { ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Enter: 13, Escape: 27, GoBack: 461, PageUp: 33, PageDown: 34, Backspace: 8 }
 const remote = async (key) => {
@@ -1094,7 +1094,7 @@ const remote = async (key) => {
 }
 const at = (path) => a.page.until(`location.pathname === ${JSON.stringify(path)}`, 20000, `the page ${path}`)
 const inMenu = (words) => a.page.until(`(() => { const e = document.activeElement; return !!e?.closest('.sdui-frame') && (e.getAttribute('aria-label') || e.textContent).trim() === ${JSON.stringify(words)} })()`, 10000, `“${words}” in the menu to have the focus`)
-const picture = async (name) => { if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, name + '.png'), await a.page.shot()) } }
+const tvPicture = async (name) => { if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, name + '.png'), await a.page.shot()) } }
 
 test('TV mode is turned on for this device in Settings, kept, and drawn as a television', async () => {
   await a.page.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false })
@@ -1106,7 +1106,7 @@ test('TV mode is turned on for this device in Settings, kept, and drawn as a tel
   await a.page.until(`/^tv/.test(document.querySelector('.app-framed')?.dataset.navStyle || '') && !!document.querySelector('.sdui-frame-stop')`, 40000, 'a television’s menu')
   // Something has the focus by itself: a remote has nothing to see until then.
   await a.page.until(`document.activeElement?.closest('main') && document.activeElement.id !== 'main'`, 20000, 'the focus on the page')
-  await picture('tv-home')
+  await tvPicture('tv-home')
 })
 
 test('in TV mode the menu’s tabs are stepped through, and Back goes up to it, to Home, and no further', async () => {
@@ -1128,7 +1128,7 @@ test('in TV mode the menu’s tabs are stepped through, and Back goes up to it, 
   // A page opened from a tab goes back to it.
   await a.go('/you')
   await a.page.until(`document.activeElement?.textContent === 'Switch account'`, 20000, 'the focus on Switch account')
-  await picture('tv-you')
+  await tvPicture('tv-you')
   await a.page.eval(`[...document.querySelectorAll('.tv-you .sm-row')].find((x) => x.textContent.includes('Language')).click()`)
   await at('/settings/language')
   await remote('GoBack'); await at('/you')
@@ -1140,7 +1140,7 @@ test('in TV mode Search has letters a remote reaches, and searches what they wri
   await a.page.until(`document.activeElement?.closest('main') && document.activeElement.id !== 'main'`, 20000, 'the focus on the page')
   for (const k of ['K', 'I', 'T', 'E', 'Space', 'F', 'Delete']) await a.page.eval(`[...document.querySelectorAll('.tvm-key')].find((x) => x.textContent === '${k}').click()`)
   await a.page.until(`new URLSearchParams(location.search).get('q') === 'Kite'`, 10000, 'the search for “Kite”')
-  await picture('tv-search')
+  await tvPicture('tv-search')
   await a.page.eval(`document.querySelector('.tvm-key').focus()`)
   await remote('Backspace'); await inMenu('Search')
 })
@@ -1150,20 +1150,20 @@ test('in TV mode an editor is a card that says where to change it, and says what
   await a.see('Leave TV mode to change this.')
   ok(!await a.offers('Add library'), 'the editor is there all the same')
   await a.page.until(`document.activeElement?.textContent === 'Leave TV mode'`, 10000, 'the focus on Leave TV mode')
-  await picture('tv-card-computer')
+  await tvPicture('tv-card-computer')
   // A television has nowhere else to go: the address, and a code a phone can open.
   await a.go('/settings/libraries?client=tv')
   await a.see('Change this from a computer or phone.')
   await a.page.until(`!!document.querySelector('.tvl-card .qr')`, 10000, 'the code')
   ok((await a.page.eval(`document.querySelector('.tvl-card .tvl-address').textContent`)).endsWith('/settings/libraries'), 'the address')
   ok(!await a.offers('Leave TV mode'), 'a television is told to leave TV mode')
-  await picture('tv-card-television')
+  await tvPicture('tv-card-television')
   await remote('GoBack')
   // Some pages can be read, with nothing to change.
   await a.go('/settings/people')
   await a.see('Profiles: shown only')
   ok(await a.page.eval(`document.querySelector('.tvl-looking').matches(':disabled') && [...document.querySelectorAll('.tvl-looking button')].every((b) => b.matches(':disabled'))`), 'something can be pressed')
-  await picture('tv-shown-only')
+  await tvPicture('tv-shown-only')
   // And one part of a page that is otherwise whole.
   await a.go('/settings/general?client=desktop')
   await a.press('Change')
@@ -1192,6 +1192,35 @@ test('an address with nothing at it says so', async () => {
 // Pages drawn right to left (and in English, for the pictures), on a computer and a phone: text written left to right
 // keeps its order and shows its start, and nothing is wider than the screen. `then` looks at one page more closely.
 async function lookedAt(paths, then = async () => {}) {
+  const wrong = []
+  let pages = 0
+  const languages = shots ? ['ar', 'he', 'en'] : ['ar', 'he']
+  const all = [...new Set(['/', '/settings/general', '/settings/libraries', '/settings/modules', '/settings/modules/atlas', '/settings/modules/stores', '/settings/modules/history', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats', '/settings/lyrics', '/settings/logs', '/settings/logs?tab=levels', '/settings/logs?tab=modules', '/settings/logs?tab=files', '/settings/logs?tab=crashes', '/settings/logs?tab=bundle', '/settings/backup', '/settings/updates', '/settings/data-folder', ...paths])]
+  for (const lang of languages) {
+    await a.page.eval(`localStorage.setItem('wms.uiLanguage', '${lang}')`)
+    for (const [width, height] of [[1280, 900], [390, 844]]) {
+      await a.page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      for (const path of all) {
+        await a.go(path)
+        await a.page.until(`document.readyState === 'complete' && document.querySelector('.app-framed') && !document.querySelector('.spinner, .skel, [aria-busy="true"]')`, 40000, `${path} in ${lang}`)
+        // The menu around the page comes a moment after it.
+        await a.page.until(`!!document.querySelector('.app-framed .sdui-frame-stop')`, 40000, `the menu of ${path} in ${lang}`)
+        same(await a.page.eval('document.documentElement.dir'), lang === 'en' ? 'ltr' : 'rtl', `the direction of ${path} in ${lang}`)
+        await then(path, lang)
+        for (const x of await a.page.eval(CHECK)) wrong.push(`${lang} ${width} ${path}: ${x.what}: “${x.text}” (${x.where})`)
+        const over = await a.page.eval('document.documentElement.scrollWidth - innerWidth')
+        if (over > 1) wrong.push(`${lang} ${width} ${path}: ${over}px wider than the screen`)
+        if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${lang}-${width}${path.replace(/[^a-z0-9]+/gi, '-')}.png`), await a.page.shot()) }
+        pages++
+      }
+    }
+  }
+  await a.page.send('Emulation.clearDeviceMetricsOverride')
+  await a.page.eval(`localStorage.setItem('wms.uiLanguage', 'en')`)
+  await a.go('/')
+  ok(!wrong.length, wrong.length + ' wrong: ' + [...new Set(wrong)].slice(0, 12).join(' | '))
+  same(pages, all.length * languages.length * 2, 'the pages looked at')
+}
 test('lyrics from online and karaoke are set up, and nothing is asked for until it is turned on', async () => {
   await a.go('/settings/lyrics')
   await a.see('Find lyrics online')
@@ -1283,11 +1312,13 @@ test('a song’s words are beside it as it plays: a line goes to its place, and 
     await a.go('/')
     ok((await call(`/libraries/${library.id}`, 'DELETE')).ok, 'the library wasn’t removed again')
   } finally { rmSync(songs, { recursive: true, force: true }) }
+})
+
 // What an app tells the server went wrong, which the server writes in its log.
 const report = (event) => a.page.eval(`fetch('/api/v2/logs/client', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${JSON.stringify(JSON.stringify({ app: 'test', events: [event] }))} }).then((r) => r.status)`)
 
 // What the server says of its log, changed on its way by `edit`, a function's text: for what can't be made to happen here.
-async function pretend(edit) {
+async function pretendLogs(edit) {
   const { identifier } = await a.page.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
     const real = window.fetch
     window.fetch = async (at, how, ...rest) => {
@@ -1311,7 +1342,7 @@ test('the logs page says when it can’t be read, and when the log itself has a 
   await a.press('Try again')
   await a.see('Newest first. Open a line for its details.')
   ok(!await a.has('The log has a problem'), 'a problem is said that isn’t there')
-  const stop = await pretend(`(x) => ({ ...x, files: [], canOpen: true, health: { ...x.health, problem: 'the shelf fell down', dropped: 3, waiting: 2 } })`)
+  const stop = await pretendLogs(`(x) => ({ ...x, files: [], canOpen: true, health: { ...x.health, problem: 'the shelf fell down', dropped: 3, waiting: 2 } })`)
   await a.go('/settings/logs?tab=files')
   await a.see('the shelf fell down')
   await a.see('2 lines are waiting to be written.')
@@ -1513,13 +1544,15 @@ test('only administrators have Logs', async () => {
   await c.go('/settings/logs')
   await c.page.until(`location.pathname !== '/settings/logs'`, 40000, 'the page to give way')
   ok(!await c.offers('Logs'), 'an adult is offered the logs')
+})
+
 // Where the backups of the next tests go, and what the browser saves: made here, and gone with the run.
 const backups = mkdtempSync(join(tmpdir(), 'witty-backups-')), saved = mkdtempSync(join(tmpdir(), 'witty-saved-'))
 process.once('exit', () => { for (const dir of [backups, saved]) try { rmSync(dir, { recursive: true, force: true }) } catch { /* held */ } })
 const zips = (dir) => readdirSync(dir).filter((f) => f.endsWith('.zip'))
 // As the page writes a size of less than a gigabyte.
 const sizeText = (n) => n >= 1e6 ? `${(n / 1e6).toLocaleString('en', { maximumFractionDigits: n < 1e7 ? 1 : 0 })} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`
-let made = ''
+let madeBackup = ''
 
 test('a backup is made into a folder of your own, and listed with its size', async () => {
   await a.go('/settings/backup')
@@ -1539,9 +1572,9 @@ test('a backup is made into a folder of your own, and listed with its size', asy
   await a.press('Back up now')
   await a.see('The backup is made')
   same(zips(backups).length, 1, 'the backups in the folder')
-  made = zips(backups)[0]
-  await a.see(made)
-  await a.see(sizeText(statSync(join(backups, made)).size) + ' ')
+  madeBackup = zips(backups)[0]
+  await a.see(madeBackup)
+  await a.see(sizeText(statSync(join(backups, madeBackup)).size) + ' ')
   await a.see('In your folder')
   await picture(a, 'backup')
 })
@@ -1559,15 +1592,15 @@ test('ticking a part of a backup brings what it needs, and unticking takes what 
 
 test('a backup is downloaded, and uploaded again to see what is in it; restoring asks first', async () => {
   await a.page.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: saved })
-  await a.press('Download ' + made)
+  await a.press('Download ' + madeBackup)
   await a.see('It holds everyone’s account')
   await a.press('Download')
   await confirmed(a, `!document.querySelector('[role=alertdialog]')`)
-  const size = statSync(join(backups, made)).size
+  const size = statSync(join(backups, madeBackup)).size
   for (let i = 0; !(zips(saved).length === 1 && statSync(join(saved, zips(saved)[0])).size === size); i++) { ok(i < 100, 'the backup was not saved'); await new Promise((d) => setTimeout(d, 200)) }
 
   // One of the server's own is checked from its place in the list.
-  await a.press('Restore ' + made)
+  await a.press('Restore ' + madeBackup)
   await a.see('What’s in it')
 
   await a.page.send('Page.setInterceptFileChooserDialog', { enabled: true })
@@ -1618,7 +1651,7 @@ test('a backup being made shows how far it is and can be stopped, and one that f
   await say({ kind: 'create', running: false, done: 0, total: 0, error: 'The drive is full.' })
   await a.see('No backup was made')
   await a.see('The drive is full.')
-  await say({ kind: 'inspect', running: false, done: 0, total: 0, needsPassword: true, file: made, error: 'It needs its password.' })
+  await say({ kind: 'inspect', running: false, done: 0, total: 0, needsPassword: true, file: madeBackup, error: 'It needs its password.' })
   await a.type('The backup’s password', 'any word at all')
   ok(await a.offers('Open it'), 'a sealed backup can’t be opened')
 })
@@ -1659,16 +1692,16 @@ test('a restore that waits can be taken back, and the last one undone, which ask
 
 test('a backup is deleted only after a yes', async () => {
   await a.go('/settings/backup')
-  await a.press('Delete ' + made)
+  await a.press('Delete ' + madeBackup)
   await a.see('is deleted for good. This can’t be undone.')
   await a.press('Cancel')
-  ok(existsSync(join(backups, made)), 'it went without a yes')
-  await a.press('Delete ' + made)
+  ok(existsSync(join(backups, madeBackup)), 'it went without a yes')
+  await a.press('Delete ' + madeBackup)
   await a.press('Delete')
   await confirmed(a, `window.see.toast('Backup deleted')`)
   await a.told('Backup deleted')
-  await a.page.until(`!window.see.button(${JSON.stringify('Delete ')} + ${JSON.stringify(made)})`, 40000, 'the backup to leave the list')
-  ok(!existsSync(join(backups, made)), 'the file is still there')
+  await a.page.until(`!window.see.button(${JSON.stringify('Delete ')} + ${JSON.stringify(madeBackup)})`, 40000, 'the backup to leave the list')
+  ok(!existsSync(join(backups, madeBackup)), 'the file is still there')
 })
 
 test('backups are scheduled, and the schedule is kept', async () => {
@@ -1781,48 +1814,6 @@ test('a port set when the server started can’t be changed in Settings, and the
   await a.see('Right now it answers only on this computer.')
 })
 
-test('in Arabic and Hebrew, names and numbers written left to right keep their order and show their start', async () => {
-  const call = (path, body) => a.page.eval(`fetch('/api/v2${path}', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${JSON.stringify(JSON.stringify(body))} }).then(async (r) => r.ok ? '' : r.status + ' ' + await r.text())`)
-  // As files are named: digits, dashes and brackets, which are what the bidi rules move; and too long for a phone.
-  same(await call('/libraries', { name: '00-evening_tapes (Step 2)-24bit-48khz-2019', kind: 'music', folders: [data] }), '', 'adding a library')
-  same(await call('/accounts', { name: 'Kim (Room 2) - 2019', role: 'kids' }), '', 'adding a person')
-  const wrong = []
-  let pages = 0
-  const languages = shots ? ['ar', 'he', 'en'] : ['ar', 'he']
-  for (const lang of languages) {
-    await a.page.eval(`localStorage.setItem('wms.uiLanguage', '${lang}')`)
-    for (const [width, height] of [[1280, 900], [390, 844]]) {
-      await a.page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
-      for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/modules', '/settings/modules/atlas', '/settings/modules/stores', '/settings/modules/history', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
-      for (const path of paths) {
-      for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/lyrics', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
-      for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/logs', '/settings/logs?tab=levels', '/settings/logs?tab=modules', '/settings/logs?tab=files', '/settings/logs?tab=crashes', '/settings/logs?tab=bundle', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
-      for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/settings/backup', '/settings/updates', '/settings/data-folder', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
-        await a.go(path)
-        await a.page.until(`document.readyState === 'complete' && document.querySelector('.app-framed') && !document.querySelector('.spinner, .skel, [aria-busy="true"]')`, 40000, `${path} in ${lang}`)
-        // The menu around the page comes a moment after it.
-        await a.page.until(`!!document.querySelector('.app-framed .sdui-frame-stop')`, 40000, `the menu of ${path} in ${lang}`)
-        same(await a.page.eval('document.documentElement.dir'), lang === 'en' ? 'ltr' : 'rtl', `the direction of ${path} in ${lang}`)
-        await then(path, lang)
-        for (const x of await a.page.eval(CHECK)) wrong.push(`${lang} ${width} ${path}: ${x.what}: “${x.text}” (${x.where})`)
-        const over = await a.page.eval('document.documentElement.scrollWidth - innerWidth')
-        if (over > 1) wrong.push(`${lang} ${width} ${path}: ${over}px wider than the screen`)
-        if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${lang}-${width}${path.replace(/[^a-z0-9]+/gi, '-')}.png`), await a.page.shot()) }
-        pages++
-        // The menu around the page comes a moment after it.
-        await a.page.until(`!!document.querySelector('.app-framed .sdui-frame-stop')`, 40000, `the menu of ${path} in ${lang}`)
-        if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${lang}-${width}${path.replace(/[/?=]/g, '-')}.png`), await a.page.shot()) }
-        texts++
-      }
-    }
-  }
-  await a.page.send('Emulation.clearDeviceMetricsOverride')
-  await a.page.eval(`localStorage.setItem('wms.uiLanguage', 'en')`)
-  await a.go('/')
-  ok(!wrong.length, wrong.length + ' wrong: ' + [...new Set(wrong)].slice(0, 12).join(' | '))
-  same(texts, shots ? 102 : 68, 'the pages looked at')
-  same(pages, paths.length * languages.length * 2, 'the pages looked at')
-}
 const asked = (method, path, body) => a.page.eval(`fetch('/api/v2${path}', { method: '${method}', headers: { 'Content-Type': 'application/json' }, ${body ? `body: ${JSON.stringify(JSON.stringify(body))}` : ''} }).then(async (r) => { const t = await r.text(); if (!r.ok) throw new Error('${method} ${path}: ' + r.status + ' ' + t); return t ? JSON.parse(t) : null })`)
 
 test('in Arabic and Hebrew, names and numbers written left to right keep their order and show their start', async () => {
@@ -2044,10 +2035,7 @@ test('a show’s episodes are renumbered', async () => {
 test('in Arabic and Hebrew, scanned titles keep their order and show their start', async () => {
   ok(made.length === 5, 'the titles were never made')
   await lookedAt(['/', '/libraries', ...made])
-  same(texts, shots ? 84 : 56, 'the pages looked at')
   await lookedAt(['/', '/libraries', '/settings/matches?tab=all', ...made])
-  same(texts, shots ? 114 : 76, 'the pages looked at')
-  same(texts, shots ? 96 : 64, 'the pages looked at')
 })
 
 test('a server that can’t be reached is tried again every five seconds', async () => {

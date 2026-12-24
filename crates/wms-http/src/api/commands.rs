@@ -24,7 +24,7 @@ use wms_api::{
 };
 use wms_core::Viewer;
 use wms_library::{NewWish, PlayAll, SongView, Wished};
-use wms_words::isolate;
+use wms_words::{counted, isolate};
 
 use super::module_confirm::Given;
 use super::{number, problem};
@@ -587,7 +587,7 @@ impl App {
                 let wish = answered.map_err(super::library_problem)?;
                 let title = isolate(&wish.title);
                 let words = if yes { format!("Yes to {title}: it is coming") } else { format!("No to {title}") };
-                self.tell_of_wish(&[wish.account], words, &wish.reply, "/page/wishes%2Fmine", "").await;
+                self.tell_of_wish(&[wish.account], words, &wish.reply, "/page/wishes%2Fmine", None).await;
                 Ok(
                     json!({"go": ws::Action::navigate("/page/wishes%2Fall"), "message": "They are told", "tone": "success"}),
                 )
@@ -616,7 +616,13 @@ impl App {
                         .collect();
                     let words = format!("{} would like {title}", isolate(viewer.account.shown_name()));
                     let link = format!("/page/wishes%2Fanswer%2F{id}");
-                    self.tell_of_wish(&admins, words, &said.text("note"), &link, "").await;
+                    // Several that wait are one, with the list behind it.
+                    let several = wms_notify::Join::several("wishes", |n| {
+                        let n = u64::try_from(n).unwrap_or_default();
+                        (counted("{count} request is waiting", "{count} requests are waiting", n), String::new())
+                    })
+                    .to("/page/wishes%2Fall");
+                    self.tell_of_wish(&admins, words, &said.text("note"), &link, Some(several)).await;
                 }
                 let controls = [("title", "title"), ("kind", "kind"), ("year", "year"), ("note", "note")];
                 at_control(asked, &controls, |_| done("It is on the list"))
@@ -637,6 +643,21 @@ impl App {
         let title = self.library.item(viewer, item).await.map_err(super::library_problem)?;
         let sent = self.library.send_note(viewer, to, item, &said.text("line")).await.map_err(super::library_problem);
         let page = if title.kind == wms_library::ItemKind::Show { "show" } else { "item" };
+        if sent.is_ok()
+            && let Some(notify) = &self.notify
+        {
+            let (from, of) = (isolate(viewer.account.shown_name()), isolate(&title.title));
+            let mut note = wms_notify::Note::new(wms_notify::Kind::People, format!("{from} sent you {of}"));
+            let line = said.text("line");
+            note.body = if line.trim().is_empty() { String::new() } else { isolate(line.trim()) };
+            note.item = item;
+            note.link = format!("/{page}/{item}");
+            // Sent again, the new line takes the old one's place.
+            let join = wms_notify::Join::again(format!("sent:{}:{item}", viewer.account.id));
+            if let Err(error) = notify.notes().send_joined(&[to], note, "", Some(join)).await {
+                tracing::warn!(%error, "someone wasn't told of a title sent to them");
+            }
+        }
         at_control(
             sent,
             &[("line", "line")],
@@ -644,12 +665,12 @@ impl App {
         )
     }
 
-    async fn tell_of_wish(&self, to: &[i64], title: String, body: &str, link: &str, dedupe: &str) {
+    async fn tell_of_wish(&self, to: &[i64], title: String, body: &str, link: &str, join: Option<wms_notify::Join>) {
         let Some(notify) = &self.notify else { return };
-        let mut note = wms_notify::Note::new(wms_notify::Kind::Messages, title);
+        let mut note = wms_notify::Note::new(wms_notify::Kind::Requests, title);
         note.body = if body.is_empty() { String::new() } else { isolate(body) };
         note.link = link.to_owned();
-        if let Err(error) = notify.notes().send(to, note, dedupe).await {
+        if let Err(error) = notify.notes().send_joined(to, note, "", join).await {
             tracing::warn!(%error, "nobody was told of a wish");
         }
     }
@@ -701,10 +722,11 @@ impl App {
                 }
                 if let Some(notify) = &self.notify {
                     let mut note = wms_notify::Note::new(
-                        wms_notify::Kind::Messages,
+                        wms_notify::Kind::People,
                         format!("{} is marked as watched", isolate(&title.title)),
                     );
                     note.body = format!("{} says you watched it together.", isolate(viewer.account.shown_name()));
+                    note.item = item;
                     note.link = format!("/item/{item}");
                     if let Err(error) = notify.notes().send(&marked, note, "").await {
                         tracing::warn!(%error, "nobody was told of a title marked as watched together");

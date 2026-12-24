@@ -41,6 +41,8 @@ fn kind(k: notify::Kind) -> NotificationKind {
         notify::Kind::Recordings => NotificationKind::Recordings,
         notify::Kind::Downloads => NotificationKind::Downloads,
         notify::Kind::Invites => NotificationKind::Invites,
+        notify::Kind::Requests => NotificationKind::Requests,
+        notify::Kind::People => NotificationKind::People,
         notify::Kind::Signins => NotificationKind::Signins,
         notify::Kind::Scans => NotificationKind::Scans,
         notify::Kind::Modules => NotificationKind::Modules,
@@ -79,6 +81,8 @@ fn about(k: notify::Kind) -> &'static str {
         notify::Kind::Recordings => "A recording",
         notify::Kind::Downloads => "A copy for your device",
         notify::Kind::Invites => "An invitation to watch together",
+        notify::Kind::Requests => "A request",
+        notify::Kind::People => "Something from someone here",
         notify::Kind::Signins => "A new sign-in",
         notify::Kind::Scans => "A library scan",
         notify::Kind::Modules => "Modules",
@@ -106,7 +110,11 @@ fn actions(n: &notify::Note, words: &Words) -> Vec<NotificationAction> {
             all.push(action(NotificationActionKind::Dismiss, "Not now"));
             return all;
         }
-        notify::Kind::Titles | notify::Kind::Episodes | notify::Kind::Downloads if n.item > 0 => all.push(play()),
+        notify::Kind::Titles | notify::Kind::Episodes | notify::Kind::Downloads | notify::Kind::Recordings
+            if n.item > 0 =>
+        {
+            all.push(play());
+        }
         notify::Kind::Signins if has_link => {
             all.push(go(NotificationActionKind::Open, "Look at your sign-ins"));
             all.push(action(NotificationActionKind::Dismiss, "It was me"));
@@ -346,10 +354,7 @@ impl App {
         note.urgent = true;
         note.expires = until;
         // Asked again, it is said again: the one before is gone or in its place.
-        let join = notify::Join {
-            key: format!("party:{room}"),
-            words: std::sync::Arc::new(move |_| (format!("{name} invites you to watch together"), String::new())),
-        };
+        let join = notify::Join::again(format!("party:{room}"));
         if let Err(error) = service.notes().send_joined(&may, note, "", Some(join)).await {
             tracing::warn!(cat = "notify", %error, "people couldn't be told of an invitation");
         }

@@ -61,7 +61,7 @@ export function RemoteSettingsPage() {
         <Row label={t('Sign in a phone, TV or computer')} desc={t('With a code or a QR code.')}>
           <Link className={btnClass(undefined, 'sm')} to="/away">{t('Connect a device')}</Link>
         </Row>
-        <Row label={t('Private connections')} desc={t('Away from home with nothing to set up on your router: connection ID, invites and paired devices.')}>
+        <Row label={t('Away from home')} desc={t('Away from home with nothing to set up on your router: connection ID, invites and paired devices.')}>
           <Link className={btnClass(undefined, 'sm')} to="/settings/p2p">{t('Open')}</Link>
         </Row>
         <Row label={t('Sign-in protection')} desc={t('Signed-in devices, two-factor sign-in and waiting after wrong passwords.')}>

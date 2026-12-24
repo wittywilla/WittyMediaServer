@@ -148,15 +148,6 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
     const id = requestAnimationFrame(() => stage.current?.querySelector<HTMLElement>('[data-retry]')?.focus({ preventScroll: true }))
     return () => cancelAnimationFrame(id)
   }, [failed, root])
-  // A channel joined after a programme boundary can have its picture begin ahead of where the player starts, and it
-  // would then wait there for good: go to where the picture is.
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      const v = video.current
-      if (v && !v.paused && v.readyState < 3 && v.buffered.length && v.currentTime < v.buffered.start(0) - 0.5) v.currentTime = v.buffered.start(0) + 0.1
-    }, 1000)
-    return () => window.clearInterval(id)
-  }, [video])
 
   const bannerUp = panel === 'banner'
   useEffect(() => {

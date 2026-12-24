@@ -357,6 +357,7 @@ async fn start(
         let notify = notify.clone();
         async move { notify.run(std::future::pending()).await }
     });
+    commands::areas::tell_of_backups(&db, &notify, &backups);
     // Looks at the drives once an hour, and tells the administrators of one that is nearly full.
     tokio::spawn({
         let (core, db, notify, data) = (core.clone(), db.clone(), notify.clone(), config.data_dir.clone());

@@ -29,6 +29,7 @@ jiff = { version = "1", default-features = false, features = ["std"] }
 libp2p.workspace = true
 libp2p-autonat.workspace = true
 libp2p-stream.workspace = true
+hickory-resolver.workspace = true
 # AutoNAT picks the servers it asks at random.
 rand = "0.10"
 # IPv6 pinholes: the same UPnP library libp2p's port mapping uses, asked for the router's IPv6 firewall service, which
@@ -45,6 +46,8 @@ sha2.workspace = true
 subtle.workspace = true
 tokio = { workspace = true, features = ["io-std", "io-util"] }
 tokio-util.workspace = true
+# The relay code, TLS on port 443, and the relay itself for a server that is one.
+wittyrelay.workspace = true
 wms-p2p.workspace = true
 
 [dev-dependencies]

@@ -30,18 +30,20 @@ export function NotificationSettings() {
   )
 }
 
-function words(kind: NotificationKind): [string, string] {
+function words(kind: NotificationKind, me: string): [string, string] {
   switch (kind) {
     case 'titles': return [t('New titles'), t('A scan adds new films, albums, books and the like.')]
     case 'episodes': return [t('New episodes'), t('A scan finds new episodes of a show you can watch.')]
     case 'recordings': return [t('Recordings'), t('A recording you set up finishes or fails.')]
     case 'downloads': return [t('Copies for your devices'), t('A copy for one of your devices is ready, or couldn’t be made.')]
     case 'invites': return [t('Invitations'), t('Someone invites you to watch together.')]
+    case 'requests': return [t('Requests'), me === 'admin' ? t('Someone would like a title here, or yours was answered or has come.') : t('A title you asked for was answered or has come.')]
+    case 'people': return [t('From people here'), t('Someone sends you a title, or marks one as watched together.')]
     case 'signins': return [t('New sign-ins'), t('A new device signs in as you.')]
     case 'scans': return [t('Failed scans'), t('A library scan stops on an error.')]
-    case 'modules': return [t('Module updates'), t('A module has a new version.')]
-    case 'server': return [t('Server updates'), t('A new server version is out.')]
-    case 'messages': return [t('Messages'), t('What modules and the people here have to tell you.')]
+    case 'modules': return [t('Modules'), t('A module has a new version, or stopped working.')]
+    case 'server': return [t('The server'), t('A new version is out, a drive is nearly full or a scheduled backup failed.')]
+    case 'messages': return [t('Messages'), t('What modules have to tell you.')]
     default: return [kind, '']
   }
 }
@@ -49,6 +51,7 @@ function words(kind: NotificationKind): [string, string] {
 /** The person's choices, on all their devices, and then this device's. */
 function Mine() {
   const { http } = useSession()
+  const me = useMe()
   const { value, failed, reload, set } = useReload(() => getNotificationChoices(http))
   if (failed && !value) return <LoadFailed what={t('Your choices')} why={why(failed)} retry={reload} />
   if (!value) return <Spinner />
@@ -59,7 +62,7 @@ function Mine() {
     <>
       <Section title={t('What you’re told about')} desc={t('Only changes your own profile. Turned off, nothing of that kind is kept for you.')}>
         {value.choices.map((c) => {
-          const [name, about] = words(c.kind)
+          const [name, about] = words(c.kind, me.role)
           return (
             <Row key={c.kind} label={name} desc={about || undefined}>
               <Switch label={name} checked={c.on} onChange={(on) => void change({ choices: [{ kind: c.kind, on }] })} />
@@ -122,6 +125,7 @@ function Quiet({ saved, save }: { saved?: QuietHours; save: (q: QuietHours) => v
 
 function ThisDevice({ kinds }: { kinds: NotificationKind[] }) {
   const { http } = useSession()
+  const me = useMe()
   // A push service that can't be reached leaves the rest usable: Set up says why when pressed.
   const { value, failed, reload, set } = useReload(() => syncDevice(http).catch(() => getNotificationDevice(http)))
   const [busy, setBusy] = useState(false)
@@ -152,7 +156,7 @@ function ThisDevice({ kinds }: { kinds: NotificationKind[] }) {
               : undefined}
         </Row>
         {kinds.map((kind) => {
-          const [name] = words(kind)
+          const [name] = words(kind, me.role)
           const shown = !value.muted.includes(kind)
           return (
             <Row key={kind} label={name} desc={shown ? undefined : t('Only in the list on this device.')}>

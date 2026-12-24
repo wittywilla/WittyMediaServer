@@ -29,8 +29,8 @@ export function ConnectDevice() {
       {adult ? (
         <>
           <div className="app-pair-cols"><Approve code={code} /><Invite /></div>
-          <Section title={t('Away from home')} desc={t('Connecting from away, its QR code, and turning it on are under Private connections.')}>
-            <div className="app-pad"><LinkButton size="sm" to="/settings/p2p">{t('Private connections')}</LinkButton></div>
+          <Section title={t('Away from home')} desc={t('Connecting from away, its QR code, and turning it on are under Away from home in the settings.')}>
+            <div className="app-pad"><LinkButton size="sm" to="/settings/p2p">{t('Away from home')}</LinkButton></div>
           </Section>
         </>
       ) : <Section><p className="set-prose">{t('Ask whoever looks after your account to connect a device.')}</p></Section>}

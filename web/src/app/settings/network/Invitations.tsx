@@ -87,7 +87,7 @@ function WaitingDevice({ invitation: i, device: d, reload }: { invitation: P2pIn
   return (
     <form ref={form} className="app-pad inv-waiting" noValidate onSubmit={(e) => void letIn(e)}>
       <div>
-        <b><bdi>{d.name}</bdi></b>
+        <b id={`inv-who-${d.id}`}><bdi>{d.name}</bdi></b>
         <small>{[t('Will be signed in as {name}', { name: i.user }), i.name, time(d.at)].filter(Boolean).join(' · ')}</small>
       </div>
       <div className="inv-answer">
@@ -96,7 +96,7 @@ function WaitingDevice({ invitation: i, device: d, reload }: { invitation: P2pIn
         </Field>
         <div className="inv-do">
           <Button type="submit" variant="primary" busy={busy}>{t('Let it in')}</Button>
-          <Button disabled={busy} onClick={() => void turnAway()} aria-label={t('Turn {name} away', { name: d.name })}>{t('Turn away')}</Button>
+          <Button disabled={busy} onClick={() => void turnAway()} aria-describedby={`inv-who-${d.id}`}>{t('Turn away')}</Button>
         </div>
       </div>
     </form>

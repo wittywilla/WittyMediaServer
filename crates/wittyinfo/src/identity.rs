@@ -68,7 +68,7 @@ pub fn match_video(doc: &Document, video: &Video) -> Match {
     let made_for = fit::base_cut(doc).and_then(|c| c.get("duration")).and_then(time::seconds);
     let result = match found.outcome {
         Outcome::Exact => "exact",
-        Outcome::SameLength | Outcome::LengthOnly => "same-cut",
+        Outcome::SameId | Outcome::SameLength | Outcome::LengthOnly => "same-cut",
         Outcome::Unchecked => "unchecked",
         Outcome::Defaults => "defaults",
         Outcome::OtherRate | Outcome::NotThis => "other-cut",

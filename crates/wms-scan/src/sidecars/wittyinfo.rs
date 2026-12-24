@@ -226,7 +226,7 @@ pub fn match_media(doc: &Document, duration_sec: f64, fingerprint: Option<String
     let made = fit::base_cut(doc).and_then(|c| c.get("duration")).and_then(witty_format::time::seconds);
     let result = match found.outcome {
         Outcome::Exact => Fit::Exact,
-        Outcome::SameLength | Outcome::LengthOnly => Fit::SameCut,
+        Outcome::SameId | Outcome::SameLength | Outcome::LengthOnly => Fit::SameCut,
         Outcome::Unchecked => Fit::Unchecked,
         Outcome::Defaults => Fit::Defaults,
         Outcome::OtherRate | Outcome::NotThis => Fit::OtherCut,

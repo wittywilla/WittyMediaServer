@@ -86,10 +86,19 @@ type Settings = {
   confirm?: () => Promise<boolean>
 }
 
+// The device's own time zone and 12 or 24 hour clock, so times the server writes read as they do here. Asked each
+// time: a device can be carried into another zone.
+function deviceTime(): Record<string, string> {
+  const { timeZone } = new Intl.DateTimeFormat().resolvedOptions()
+  const { hourCycle } = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions()
+  const clock = hourCycle === 'h11' || hourCycle === 'h12' ? 'h12' : 'h24'
+  return { ...(timeZone ? { 'X-Witty-Time-Zone': timeZone } : {}), 'X-Witty-Clock': clock }
+}
+
 /** The server this page came from. */
 export function connect(settings: Settings = {}): Http {
   const raw = async (method: string, path: string, body?: unknown, options?: Options, again = false, contentType?: string): Promise<Response> => {
-    const headers: Record<string, string> = { Accept: 'application/json', ...options?.headers }
+    const headers: Record<string, string> = { Accept: 'application/json', ...deviceTime(), ...options?.headers }
     if (body !== undefined) headers['Content-Type'] = contentType ?? 'application/json'
     if (settings.language) headers['Accept-Language'] = settings.language()
     if (settings.token) headers.Authorization = 'Bearer ' + settings.token

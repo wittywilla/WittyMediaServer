@@ -34,7 +34,7 @@ div.app-settings { --set-nav-w: calc(14.5rem + var(--sp-5) + var(--sp-2)); }
    640px in a wide window, and the menu took half of that. There Settings takes the phone's form: one column, and
    Settings.tsx (ROOM, the same width of the same box) leaves the menu out and draws the way back to it. The container
    is the frame's .content (styles.css); px, not rem, so that both sides agree at any text size. */
-@container (width < 640px) {
+@container (width < 40rem) {
   div.app-settings { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
   .app-settings .app-settings-title { margin-inline-start: 0; }
 }

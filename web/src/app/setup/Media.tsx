@@ -17,7 +17,7 @@ import { why } from '../words'
 import type { StepProps } from './more'
 
 /** The libraries, and how what is found is kept. */
-export function MediaStep({ head, actions }: StepProps) {
+export function MediaStep({ head, actions, advanced }: StepProps & { advanced: boolean }) {
   const { http } = useSession()
   const { value, failed, reload } = useReload(() => listLibraries(http))
   const settings = useReload(() => getSettings(http))
@@ -34,17 +34,6 @@ export function MediaStep({ head, actions }: StepProps) {
   return (
     <section className="su-narrow">
       {head}
-      {settings.value && (
-        <Section>
-          <Row label={t('Save posters and details beside your media')} desc={t('So they stay with the files if you move them.')}>
-            <Switch label={t('Save posters and details beside your media')} checked={settings.value.saveMetadata} onChange={(saveMetadata) => void save({ saveMetadata })} />
-          </Row>
-          <Row label={t('Adding a folder of a kind you have')}>
-            <Select aria-label={t('Adding a folder of a kind you have')} value={typeof settings.value.values.libraryGrouping === 'string' ? settings.value.values.libraryGrouping : 'combine'} onChange={(e) => void save({ values: { libraryGrouping: e.target.value } })}
-              options={[{ value: 'combine', label: t('It joins that library') }, { value: 'separate', label: t('It becomes a library of its own') }]} />
-          </Row>
-        </Section>
-      )}
       {failed ? <LoadFailed what={t('Your libraries')} why={why(failed)} retry={reload} />
         : !libraries ? <Spinner />
         : (
@@ -67,6 +56,17 @@ export function MediaStep({ head, actions }: StepProps) {
               : <Button onClick={() => setAdding(true)}>{t('Add a library')}</Button>}
           </>
         )}
+      {settings.value && (
+        <Section>
+          <Row label={t('Save posters and details beside your media')} desc={t('So they stay with the files if you move them.')}>
+            <Switch label={t('Save posters and details beside your media')} checked={settings.value.saveMetadata} onChange={(saveMetadata) => void save({ saveMetadata })} />
+          </Row>
+          {(advanced || !!libraries?.length) && <Row label={t('Adding a folder of a kind you have')}>
+            <Select aria-label={t('Adding a folder of a kind you have')} value={typeof settings.value.values.libraryGrouping === 'string' ? settings.value.values.libraryGrouping : 'combine'} onChange={(e) => void save({ values: { libraryGrouping: e.target.value } })}
+              options={[{ value: 'combine', label: t('It joins that library') }, { value: 'separate', label: t('It becomes a library of its own') }]} />
+          </Row>}
+        </Section>
+      )}
       {actions}
     </section>
   )

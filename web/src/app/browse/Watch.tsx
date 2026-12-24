@@ -16,7 +16,7 @@ import { why } from '../words'
 import { trackName } from '../player/media'
 import { deviceChoice, setDeviceChoice, type Where } from '../player/quality'
 import { ladderOptions, streamingSoon, trackWords } from '../player/streaming'
-import { Avatar, VideoCard } from './cards'
+import { Avatar, uploaded, VideoCard } from './cards'
 import { Clip } from './Clip'
 import { Comments } from './Comments'
 import { creatorPath, listed, mayCreate, sourceOf } from './model'
@@ -78,7 +78,7 @@ export function Watch({ id }: { id: string }) {
       </div>
       <div className="br-about">
         <h1><bdi>{video.item.title}</bdi></h1>
-        <p className="muted">{tn('{count} view', '{count} views', views)}{video.uploadDate ? ' · ' + video.uploadDate : ''}{video.platform ? ' · ' + video.platform : ''}</p>
+        <p className="muted">{tn('{count} view', '{count} views', views)}{video.uploadDate ? ' · ' + uploaded(video.uploadDate) : ''}{video.platform ? ' · ' + video.platform : ''}</p>
         <div className="br-tools">
           <Link className="br-by" to={creatorPath(video.creatorId)}><Avatar id={video.creatorId} has={video.hasAvatar} name={video.creator} /> <b><bdi>{video.creator}</bdi></b></Link>
           <Reactions video={video} />

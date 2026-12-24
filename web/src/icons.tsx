@@ -38,6 +38,9 @@ export const IconUp = (p: P) => <S {...p} d="M7.4 15.4L12 10.8l4.6 4.6L18 14l-6-
 export const IconDown = (p: P) => <S {...p} d="M7.4 8.6L12 13.2l4.6-4.6L18 10l-6 6-6-6z" />
 export const IconLeft = (p: P) => <S {...p} d="M15.4 7.4L10.8 12l4.6 4.6L14 18l-6-6 6-6z" />
 export const IconRight = (p: P) => <S {...p} d="M8.6 7.4L13.2 12l-4.6 4.6L10 18l6-6-6-6z" />
+export const IconLike = (p: P) => <S {...p} d="M1 21h4V9H1zM23 10c0-1.1-.9-2-2-2h-6.3l1-4.6v-.3c0-.4-.2-.8-.5-1.1L14.2 1 7.6 7.6C7.2 8 7 8.5 7 9v10c0 1.1.9 2 2 2h9c.8 0 1.5-.5 1.8-1.2l3-7c.1-.3.2-.5.2-.8z" />
+export const IconDislike = (p: P) => <S {...p} d="M15 3H6c-.8 0-1.5.5-1.8 1.2l-3 7c-.1.3-.2.5-.2.8v2c0 1.1.9 2 2 2h6.3l-1 4.6v.3c0 .4.2.8.5 1.1l1 1 6.6-6.6c.4-.4.6-.9.6-1.4V5c0-1.1-.9-2-2-2zm4 0v12h4V3z" />
+export const IconComment = (p: P) => <S {...p} d="M22 4c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14l4 4zM6 6h12v2H6zm0 3h12v2H6zm0 3h8v2H6z" />
 export const IconClock = (p: P) => <S {...p} d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6l5.2 3.2.8-1.3-4.5-2.7z" />
 /* Which channel something follows: one way that parts in two. */
 export const IconRefreshCw = (p: P) => <S {...p} d="M14 4l2.3 2.3-2.9 2.9 1.4 1.4 2.9-2.9L20 10V4zm-4 0H4v6l2.3-2.3 4.7 4.7V20h2v-8.4L7.7 6.3z" />

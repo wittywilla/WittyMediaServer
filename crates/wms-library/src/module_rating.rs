@@ -38,6 +38,22 @@ pub(crate) struct ModuleRating {
     pub own: bool,
 }
 
+/// Looks again at the ratings whose age was never known, at each start: those from before such a title was kept from
+/// people with an age limit, and those a newer server knows.
+pub(crate) fn settle_unknown(c: &Connection, country: &str) -> Result<(), Error> {
+    const HERE: &str =
+        "content_rating <> '' AND (min_age IS NULL OR min_age = ?1) AND extra ->> '$.moduleRating' IS NULL";
+    let ratings: Vec<String> = c
+        .prepare(&format!("SELECT DISTINCT content_rating FROM items WHERE {HERE}"))?
+        .query_map([UNKNOWN_AGE], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    let mut set = c.prepare(&format!("UPDATE items SET min_age = ?2 WHERE content_rating = ?3 AND {HERE}"))?;
+    for rating in ratings {
+        set.execute(params![UNKNOWN_AGE, wms_core::ratings::kept_age(&rating, Some(country)), rating])?;
+    }
+    Ok(())
+}
+
 impl ModuleRating {
     /// The rating an item keeps. One that can't be read is one nobody knows, never none.
     pub(crate) fn of(extra: &Map<String, Value>) -> Option<ModuleRating> {

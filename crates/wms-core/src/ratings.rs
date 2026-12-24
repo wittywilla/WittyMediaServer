@@ -374,6 +374,15 @@ pub fn is_unrated(rating: &str) -> bool {
     matches!(key.to_uppercase().as_str(), "" | "NR" | "UNRATED" | "NOTRATED")
 }
 
+/// The youngest age kept for a title with this rating: none for one that has none, and [`crate::UNKNOWN_AGE`] for one
+/// nobody here knows, which every age limit keeps out.
+pub fn kept_age(rating: &str, country: Option<&str>) -> Option<i64> {
+    match age_for(rating, country) {
+        Some(age) => Some(i64::from(age)),
+        None => (!is_unrated(rating)).then_some(crate::UNKNOWN_AGE),
+    }
+}
+
 /// The minimum age for a content rating, or `None` if unknown (unrated). Country prefixes
 /// ("US:PG-13", "de/12") are accepted. `country` is the country whose certificates the
 /// server keeps (a code such as "NZ"); `None`, or a code that is not offered, means the US.
@@ -753,6 +762,14 @@ mod tests {
 
     fn af(rating: &str) -> Option<u8> {
         age_for(rating, None)
+    }
+
+    #[test]
+    fn a_rating_nobody_knows_is_not_the_same_as_none() {
+        for (rating, age) in [("PG-13", Some(13)), ("", None), ("Not Rated", None), ("US:NR", None)] {
+            assert_eq!(kept_age(rating, None), age, "{rating}");
+        }
+        assert_eq!(kept_age("Purple", None), Some(crate::UNKNOWN_AGE));
     }
 
     #[test]

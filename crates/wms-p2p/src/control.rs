@@ -55,6 +55,8 @@ pub enum Event {
     Counters(Counters),
     /// The answer to a `test` command.
     Tested(Tested),
+    /// Another server came in with one of this relay's codes.
+    RelayJoined(RelayJoined),
 }
 
 /// What the helper is to be. All of it is rebuilt from the database, so a helper that starts again gets it afresh.
@@ -78,12 +80,8 @@ pub struct HelperSettings {
     pub devices_only: bool,
     /// The most to send through a relay, in kilobits a second. 0 means no limit.
     pub relay_kbps: u32,
-    /// Whether to offer this server as a relay to others.
-    pub relay_for_others: bool,
-    /// What it lends them: kilobits a second altogether (0: no limit), and the picture size (0: any).
-    pub share_kbps: u32,
-    /// See `share_kbps`.
-    pub share_max_height: u32,
+    /// The relay this server is for others. `None` while it is turned off.
+    pub relay: Option<RelaySettings>,
     /// Relays the owner chose.
     pub static_relays: Vec<String>,
     /// The codes of the owner's WittyRelays. Secret.
@@ -96,6 +94,103 @@ pub struct HelperSettings {
     pub joins: Vec<Join>,
     /// The rules the helper keeps.
     pub limits: Limits,
+}
+
+/// The relay this server is for others.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RelaySettings {
+    /// The most one connection through it is given, in kilobits a second (0: no limit).
+    pub kbps: u32,
+    /// The same for all of them together.
+    pub total_kbps: u32,
+    /// The picture size streams through it keep to, in lines (0: any).
+    pub max_height: u32,
+    /// How many servers it holds a place for.
+    pub servers: u32,
+    /// How many connections each of them may have through it.
+    pub circuits: u32,
+    /// Who is let in. With none, nobody is.
+    pub codes: Vec<RelayCodeGiven>,
+}
+
+/// A code that lets other servers use the relay.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RelayCodeGiven {
+    /// What it is called by between the server and the helper.
+    pub id: String,
+    /// What lets a server in, in hex. Secret.
+    pub key: String,
+    /// How many servers it lets in.
+    pub most: u32,
+    /// The IDs of those that came in with it.
+    pub servers: Vec<String>,
+}
+
+/// Without its key.
+impl std::fmt::Debug for RelayCodeGiven {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RelayCodeGiven")
+            .field("id", &self.id)
+            .field("most", &self.most)
+            .field("servers", &self.servers)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A server came in with a code for the first time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RelayJoined {
+    /// The code's ID.
+    pub code: String,
+    /// The server's ID.
+    pub server: String,
+}
+
+/// How the relay this server is for others is used.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RelayUse {
+    /// Connections through it now.
+    pub circuits: u64,
+    /// What it passed on since the helper started, in bytes.
+    pub bytes: u64,
+    /// What it passes on now, in bits a second.
+    pub bps: u64,
+    /// The servers it holds a place for.
+    pub servers: Vec<RelayGuest>,
+    /// Who came and who was turned away lately, the newest first.
+    pub happened: Vec<RelayHappened>,
+}
+
+/// A server that uses the relay.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RelayGuest {
+    /// Its ID.
+    pub id: String,
+    /// What it calls itself.
+    pub name: String,
+    /// Its connections now.
+    pub circuits: u64,
+    /// What passed for it since it registered, in bytes.
+    pub bytes: u64,
+}
+
+/// A server that came to the relay.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RelayHappened {
+    /// When, in Unix seconds.
+    pub at: i64,
+    /// Its ID.
+    pub server: String,
+    /// What it calls itself.
+    pub name: String,
+    /// Why it was turned away: `key`, `full`, `busy` or `bad`. Empty when it was let in.
+    pub refused: String,
 }
 
 impl std::fmt::Debug for HelperSettings {
@@ -285,10 +380,8 @@ pub struct State {
     pub mapping: Mapping,
     /// The devices connected now.
     pub devices: Vec<Connected>,
-    /// This server tells others it is a relay they may use: it lends its connection, and other computers can reach it.
-    pub relay_service: bool,
-    /// What it allows others as a relay, in words, when it lends.
-    pub offer: String,
+    /// How the relay this server is for others is used.
+    pub relay: RelayUse,
 }
 
 /// A relay holding a place.
@@ -298,7 +391,7 @@ pub struct RelayState {
     /// Its ID.
     pub id: String,
     /// It carries whole connections, not only introductions.
-    pub community: bool,
+    pub whole: bool,
     /// What it allows, in words.
     pub allows: String,
 }
@@ -458,9 +551,7 @@ mod tests {
             layers: Layers::default(),
             devices_only: true,
             relay_kbps: 4000,
-            relay_for_others: false,
-            share_kbps: 8000,
-            share_max_height: 720,
+            relay: None,
             static_relays: vec!["/ip4/203.0.113.7/tcp/4001/p2p/x".into()],
             own_relays: vec!["wittyrelay:relay-secret".into()],
             devices: vec!["a".into(), "b".into()],
@@ -507,12 +598,11 @@ mod tests {
             started: 5,
             dht_peers: 12,
             reachable: vec!["/ip4/203.0.113.1/tcp/24000".into()],
-            relays: vec![RelayState { id: "r".into(), community: true, allows: "A film at 720 lines.".into() }],
+            relays: vec![RelayState { id: "r".into(), whole: true, allows: "A film at 720 lines.".into() }],
             own_relays: vec![OwnRelayState { id: "a".into(), state: "ok".into(), error: String::new() }],
             mapping: Mapping { on: true, protocol: "UPnP".into(), pinholes: 1, ..Mapping::default() },
             devices: vec![Connected { id: "d".into(), path: "direct".into(), limited: false }],
-            relay_service: true,
-            offer: "Up to 4 Mbit/s.".into(),
+            relay: RelayUse { circuits: 1, ..RelayUse::default() },
             ..State::default()
         })));
         round(Event::Addrs(Addrs { addrs: vec!["/ip6/2001:db8::1/udp/24000/quic-v1".into()] }));

@@ -15928,7 +15928,7 @@ impl Validate for LookInfo {
 pub struct RequiredChoice {
     /// `value`
     pub value: String,
-    /// Of whom: profile, kids or everyone.
+    /// Of whom: profile, adults, kids, guests or everyone.
     pub scope: String,
     /// `by`
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15954,9 +15954,9 @@ pub struct LookPolicy {
     /// `allowed`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allowed: Option<Vec<String>>,
-    /// everyone, kids and profiles, each {experience, theme}.
+    /// `required`
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub required: Option<serde_json::Map<String, serde_json::Value>>,
+    pub required: Option<LookRules>,
     /// Profiles may bring themes of their own.
     #[serde(rename = "profileThemes")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15968,6 +15968,72 @@ impl Validate for LookPolicy {
         if let Some(v) = &self.allowed {
             check::count(v.len(), None, Some(64), &format!("{at}/allowed"))?;
         }
+        if let Some(v) = &self.required {
+            v.validate(&format!("{at}/required"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What is required of whom. The most specific wins.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct LookRules {
+    /// `everyone`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub everyone: Option<LookRule>,
+    /// `adults`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adults: Option<LookRule>,
+    /// `kids`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kids: Option<LookRule>,
+    /// `guests`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guests: Option<LookRule>,
+    /// By account ID, each {experience, theme}.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profiles: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
+impl Validate for LookRules {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.everyone {
+            v.validate(&format!("{at}/everyone"))?;
+        }
+        if let Some(v) = &self.adults {
+            v.validate(&format!("{at}/adults"))?;
+        }
+        if let Some(v) = &self.kids {
+            v.validate(&format!("{at}/kids"))?;
+        }
+        if let Some(v) = &self.guests {
+            v.validate(&format!("{at}/guests"))?;
+        }
+        Ok(())
+    }
+}
+
+/// A look, a theme or both that are required.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct LookRule {
+    /// `experience`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub experience: Option<String>,
+    /// `theme`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
+    /// Who required it; the server fills it in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    /// When; the server fills it in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+}
+
+impl Validate for LookRule {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -22166,6 +22232,201 @@ impl Validate for P2pRelayNew {
     }
 }
 
+/// Whether servers elsewhere can use this relay. yes means another computer reached this server from outside, no that others tried and couldn't, untried that nobody has yet, off that it is turned off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum P2pRelayReached {
+    /// `yes`
+    #[serde(rename = "yes")]
+    Yes,
+    /// `no`
+    #[serde(rename = "no")]
+    No,
+    /// `untried`
+    #[serde(rename = "untried")]
+    Untried,
+    /// `off`
+    #[serde(rename = "off")]
+    Off,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl P2pRelayReached {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Yes => "yes",
+            Self::No => "no",
+            Self::Untried => "untried",
+            Self::Off => "off",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for P2pRelayReached {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of yes, no, untried, off")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `P2pRelay`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pRelay {
+    /// The administrator's switch.
+    pub on: bool,
+    /// `reached`
+    pub reached: P2pRelayReached,
+    /// Connections through it now.
+    pub circuits: i64,
+    /// What it passed on since it started.
+    pub bytes: i64,
+    /// What it passes on now, in bits a second.
+    pub bps: i64,
+    /// The servers connected to it now.
+    pub servers: Vec<P2pRelayServer>,
+    /// `codes`
+    pub codes: Vec<P2pRelayCode>,
+    /// Who came and who was turned away since it started, the newest first.
+    pub happened: Vec<P2pRelayHappened>,
+}
+
+impl Validate for P2pRelay {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.reached;
+        v.validate(&format!("{at}/reached"))?;
+
+        let v = &self.servers;
+        {
+            let at = &format!("{at}/servers");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.codes;
+        {
+            let at = &format!("{at}/codes");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.happened;
+        {
+            let at = &format!("{at}/happened");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `P2pRelayServer`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pRelayServer {
+    /// `id`
+    pub id: String,
+    /// What the server calls itself.
+    pub name: String,
+    /// `circuits`
+    pub circuits: i64,
+    /// `bytes`
+    pub bytes: i64,
+}
+
+impl Validate for P2pRelayServer {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// A code that was given out, without what lets a server in.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pRelayCode {
+    /// `id`
+    pub id: String,
+    /// Whose it is.
+    pub name: String,
+    /// How many servers it lets in.
+    pub most: i32,
+    /// How many came in with it.
+    pub used: i32,
+    /// `madeAt`
+    #[serde(rename = "madeAt")]
+    pub made_at: String,
+}
+
+impl Validate for P2pRelayCode {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `P2pRelayCodeNew`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct P2pRelayCodeNew {
+    /// Whose server it is for.
+    pub name: String,
+    /// How many servers it lets in. One when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub servers: Option<i32>,
+}
+
+impl Validate for P2pRelayCodeNew {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.name;
+        check::length(v, Some(1), Some(60), &format!("{at}/name"))?;
+
+        if let Some(v) = &self.servers {
+            check::range(i64::from(*v), Some(1), Some(20), &format!("{at}/servers"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `P2pRelayCodeText`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pRelayCodeText {
+    /// `id`
+    pub id: String,
+    /// wittyrelay:... For a QR code too. It lets servers in: keep it out of logs.
+    pub code: String,
+}
+
+impl Validate for P2pRelayCodeText {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `P2pRelayHappened`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pRelayHappened {
+    /// `at`
+    pub at: String,
+    /// The server's ID.
+    pub server: String,
+    /// What the server calls itself.
+    pub name: String,
+    /// Why it was turned away: key (a code that was taken back, or never was one), full, busy or bad. Missing when it was let in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
+}
+
+impl Validate for P2pRelayHappened {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `P2pSettings`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct P2pSettings {
@@ -22181,13 +22442,13 @@ pub struct P2pSettings {
     /// The most sent through a relay, in kilobits a second. 0 for no limit.
     #[serde(rename = "relayKbps")]
     pub relay_kbps: i32,
-    /// This server is offered as a relay to others while it can be reached from outside.
-    #[serde(rename = "relayForOthers")]
-    pub relay_for_others: bool,
+    /// This server is a relay for whoever has one of its relay codes.
+    #[serde(rename = "relayOn")]
+    pub relay_on: bool,
     /// `staticRelays`
     #[serde(rename = "staticRelays")]
     pub static_relays: Vec<String>,
-    /// What is lent others as a relay, in kilobits a second. 0 for no limit.
+    /// The most that passes through this server as a relay, in kilobits a second. 0 for no limit.
     #[serde(rename = "shareKbps")]
     pub share_kbps: i32,
     /// The picture size through this server's relay, in lines. 0 for any.
@@ -22225,10 +22486,10 @@ pub struct P2pSettingsChange {
     #[serde(rename = "relayKbps")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_kbps: Option<i32>,
-    /// `relayForOthers`
-    #[serde(rename = "relayForOthers")]
+    /// `relayOn`
+    #[serde(rename = "relayOn")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub relay_for_others: Option<bool>,
+    pub relay_on: Option<bool>,
     /// Each ends in /p2p/ and the relay's ID.
     #[serde(rename = "staticRelays")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -22437,14 +22698,6 @@ pub struct P2pNode {
     #[serde(rename = "startedAt")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub started_at: Option<String>,
-    /// This server lends its connection to others as a relay now.
-    #[serde(rename = "relayService")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub relay_service: Option<bool>,
-    /// What it allows others as a relay, in words, while it lends.
-    #[serde(rename = "relayOffer")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub relay_offer: Option<String>,
 }
 
 impl Validate for P2pNode {
@@ -28180,7 +28433,7 @@ impl Validate for CommandRequest {
             check::length(v, Some(1), Some(100), &format!("{at}/section"))?;
         }
         if let Some(v) = &self.item {
-            check::length(v, Some(1), Some(40), &format!("{at}/item"))?;
+            check::length(v, Some(1), Some(200), &format!("{at}/item"))?;
         }
         Ok(())
     }

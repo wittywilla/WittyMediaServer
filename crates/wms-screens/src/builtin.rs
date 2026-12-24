@@ -931,6 +931,50 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
     page
 }
 
+/// The page's filters that narrow a list: a search, or a choice in its filter bar. The order it is in doesn't.
+const NARROWS: [&str; 23] = [
+    "genre",
+    "decade",
+    "year",
+    "content",
+    "resolution",
+    "watched",
+    "studio",
+    "network",
+    "tag",
+    "service",
+    "series",
+    "kind",
+    "disc",
+    "minRating",
+    "within",
+    "audio",
+    "subtitle",
+    "audioFormat",
+    "platform",
+    "format",
+    "reading",
+    "edition",
+    "search",
+];
+
+/// With a search or a filter set, has the lists that follow it say that nothing matches, not that they are empty.
+pub(crate) fn says_no_match(page: &mut ws::Page, params: &std::collections::BTreeMap<String, String>) {
+    fn say(section: &mut ws::Section) {
+        let follows = section.source.get("filterable").and_then(Value::as_bool) == Some(true);
+        if follows && section.props.get("empty").is_some_and(|e| e == "message") {
+            section.props.insert("emptyText".into(), NOTHING_FOUND.into());
+            section.props.insert("emptyHint".into(), NOTHING_HINT.into());
+            section.props.remove("emptyAction");
+        }
+        section.children.iter_mut().for_each(say);
+    }
+    if NARROWS.iter().any(|name| params.get(*name).is_some_and(|v| !v.is_empty())) {
+        page.sections.iter_mut().for_each(say);
+        page.variants.iter_mut().flat_map(|v| v.sections.iter_mut()).for_each(say);
+    }
+}
+
 /// Has the rows of what was found say so when there is nothing in them.
 fn says_nothing_found(section: &mut ws::Section) {
     let searches = section.source.get("type").is_some_and(|t| t == "search");
@@ -945,6 +989,21 @@ fn says_nothing_found(section: &mut ws::Section) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_searched_list_says_that_nothing_matches() {
+        fn songs(page: &ws::Page) -> String {
+            fn find(sections: &[ws::Section]) -> Option<&ws::Section> {
+                sections.iter().find_map(|s| if s.id == "all-songs-list" { Some(s) } else { find(&s.children) })
+            }
+            find(&page.sections).expect("the songs").props["emptyText"].as_str().unwrap_or_default().to_owned()
+        }
+        let mut page = stock_page("library-music").expect("the page");
+        says_no_match(&mut page, &[("sort".to_owned(), "title".to_owned())].into());
+        assert_eq!(songs(&page), "No songs here.");
+        says_no_match(&mut page, &[("search".to_owned(), "zzz".to_owned())].into());
+        assert_eq!(songs(&page), NOTHING_FOUND);
+    }
 
     #[test]
     fn a_shows_page_offers_another_device_once() {

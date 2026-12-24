@@ -76,7 +76,7 @@ const FEATURES: [Feature; 12] = [
     Feature::SeePlaces,
 ];
 
-/// adult, kids or guest. An administrator is an adult.
+/// The one kind a person is: adult, kids or guest. An administrator is an adult.
 pub(crate) fn profile_kind(viewer: &Viewer) -> &'static str {
     match viewer.account.role {
         Role::Admin | Role::Adult => "adult",

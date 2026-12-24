@@ -36,3 +36,12 @@ html:root.tv-mode .who-card .who-grid[data-view='list'] .avatar-tile.big { inlin
 html:root .who-card .who-grid[data-view='list'] .who-kind { position: static; transform: none; }
 /* Said by a screen reader, not drawn. */
 .who-said { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A name with nothing under it stands level with its picture. */
+html:root .who-card .who-grid[data-view='list'] .who-tile:not(:has(.who-user)) .who-name { grid-row: 1 / span 2; align-self: center; }
+/* A long name breaks between syllables, not one letter before its end. */
+html:root .who-card .who-grid .who-name { hyphens: auto; }
+/* On a big screen the card grows with it, so it is not a small page in the middle (the apps do the same). */
+@media (min-width: 1800px) and (min-height: 1000px) { .who-card { zoom: 1.35; } }
+@media (min-width: 3000px) and (min-height: 1300px) { .who-card { zoom: 1.5; } }
+/* Wide enough for a long name to keep its words whole. */
+@media (min-width: 600px) { html:root:not(.tv-mode) .who-card .who-grid[data-view='grid'] > li { min-inline-size: 8.75rem; } }

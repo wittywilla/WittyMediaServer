@@ -110,7 +110,7 @@ pub use describe::health::{HealthQuery, problem_kinds};
 pub use describe::listings::{ListedService, ListingSettings, ListingTarget};
 pub use describe::metafolder::{Applied, StopFlag};
 pub use describe::nfo_out::SaveReport;
-pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
+pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs, picture_path};
 pub use describe::watching::{Here, NoOffers, OfferProvider, TmdbTitle, Watching};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
 pub use disc_titles::{DiscTitle, DiscTitleInput, MOST_TITLE_NUMBER, MOST_TITLES, next_title, title_route};
@@ -329,6 +329,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0035_room.sql"),
     include_str!("../migrations/0036_title_notes.sql"),
     include_str!("../migrations/0037_skipped_seasons.sql"),
+    include_str!("../migrations/0038_unread.sql"),
 ];
 
 /// Seconds since 1970.

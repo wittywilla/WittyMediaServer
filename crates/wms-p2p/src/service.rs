@@ -146,8 +146,8 @@ pub struct SettingsChange {
     pub devices_only: Option<bool>,
     /// See [`Settings::relay_kbps`].
     pub relay_kbps: Option<u32>,
-    /// See [`Settings::relay_for_others`].
-    pub relay_for_others: Option<bool>,
+    /// See [`Settings::relay_on`].
+    pub relay_on: Option<bool>,
     /// See [`Settings::static_relays`].
     pub static_relays: Option<Vec<String>>,
     /// See [`Settings::share_kbps`].
@@ -342,6 +342,28 @@ impl Service {
         *rt = Runtime::default();
     }
 
+    /// Stops the helper and starts it again. Whoever is connected from away connects again by themselves.
+    pub async fn restart(&self, server_name: &str) -> Result<(), Error> {
+        let _one_at_a_time = self.inner.gate.lock().await;
+        *lock(&self.inner.name) = server_name.to_owned();
+        self.stop_now();
+        self.apply_now().await
+    }
+
+    pub(crate) fn db(&self) -> &Db {
+        &self.inner.db
+    }
+
+    /// Whether the helper runs, and what it last said of itself.
+    pub(crate) fn reported(&self) -> (bool, State) {
+        let rt = lock(&self.inner.run);
+        (rt.run.is_some(), rt.state.clone())
+    }
+
+    pub(crate) fn addrs(&self) -> Vec<String> {
+        lock(&self.inner.run).addrs.clone()
+    }
+
     /// Makes the helper match the saved settings: started and told, or stopped.
     pub async fn apply(&self, server_name: &str) -> Result<(), Error> {
         let _one_at_a_time = self.inner.gate.lock().await;
@@ -350,7 +372,7 @@ impl Service {
     }
 
     /// Tells a running helper what changed: the devices, the invites, the codes. Does nothing while it's off.
-    async fn refresh(&self) {
+    pub(crate) async fn refresh(&self) {
         if !self.running() {
             return;
         }
@@ -418,10 +440,17 @@ impl Service {
 
     async fn command(&self, settings: &Settings, seed: &Seed, name: &str, port: u16) -> Result<Command, Error> {
         let at = now();
-        let (enrol_ids, joins) = self
+        let chosen = settings.clone();
+        let (enrol_ids, joins, relay) = self
             .inner
             .db
-            .read(move |c| Ok::<_, Error>((store::invite_enrol_ids(c, at)?, store::joins_live(c, at)?)))
+            .read(move |c| {
+                Ok::<_, Error>((
+                    store::invite_enrol_ids(c, at)?,
+                    store::joins_live(c, at)?,
+                    crate::relay::told(c, &chosen)?,
+                ))
+            })
             .await?;
         let mut devices: Vec<String> =
             self.inner.devices.read().unwrap_or_else(PoisonError::into_inner).keys().cloned().collect();
@@ -444,9 +473,7 @@ impl Service {
             layers: settings.layers,
             devices_only: settings.devices_only,
             relay_kbps: settings.relay_kbps,
-            relay_for_others: settings.relay_for_others,
-            share_kbps: settings.share_kbps,
-            share_max_height: settings.share_max_height,
+            relay,
             static_relays: settings.static_relays.clone(),
             own_relays: settings.own_relays.clone(),
             devices,
@@ -554,6 +581,7 @@ impl Service {
                     let _ = waiter.send(t);
                 }
             }
+            Event::RelayJoined(j) => self.relay_joined(j.code, j.server).await,
             Event::Attempt(a) => lock(&self.inner.history).note(a, now()),
             Event::Error(failure) => {
                 tracing::warn!(target: "p2p", fatal = failure.fatal, message = %failure.message, "the connection helper reported a problem");
@@ -866,8 +894,8 @@ impl Service {
         if let Some(v) = change.relay_kbps {
             now.relay_kbps = v;
         }
-        if let Some(v) = change.relay_for_others {
-            now.relay_for_others = v;
+        if let Some(v) = change.relay_on {
+            now.relay_on = v;
         }
         if let Some(v) = change.static_relays {
             now.static_relays = v;

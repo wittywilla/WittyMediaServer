@@ -12,7 +12,7 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     net::IpAddr,
-    num::{NonZeroU8, NonZeroU32},
+    num::NonZeroU8,
     sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant},
 };
@@ -38,10 +38,10 @@ use tokio::{
     sync::{Notify, mpsc, oneshot, watch},
     task::{JoinHandle, JoinSet},
 };
+use wittyrelay::circuit;
 use wms_p2p::{Layers, control::Mapping};
 
-use crate::lend::{self, Lent};
-use crate::wire::{Offer, PROTO_RELAY, USER_AGENT};
+use crate::wire::USER_AGENT;
 
 /// A connection that says nothing for this long is dead, whatever its transport still thinks: a router that forgot it,
 /// or an address that changed. The film waits for the new one, so it is found out soon.
@@ -71,8 +71,8 @@ pub struct NodeConfig {
     /// Where the address book starts from, each ending in `/p2p/` and an ID. Empty: the public starting points (none
     /// for a `local` node).
     pub bootstrap: Vec<Multiaddr>,
-    /// Lend this node to others as a relay, with these limits. Only while other computers can reach it does it say so.
-    pub relay_service: Option<RelayLimits>,
+    /// The relay this node is for whoever its desk lets in. It offers itself while [`Handle::be_relay`] says so.
+    pub relay: Option<circuit::Behaviour>,
     /// A server's node: it finds out whether other computers can reach it (AutoNAT), and answers others who ask the
     /// same.
     pub server: bool,
@@ -88,79 +88,9 @@ impl NodeConfig {
             static_relays: Vec::new(),
             local: false,
             bootstrap: Vec::new(),
-            relay_service: None,
+            relay: None,
             server: false,
         }
-    }
-}
-
-/// What this server lends others as a relay, as the Go server lent it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RelayLimits {
-    /// How long one connection through it may last, in minutes; a new one may start at once.
-    pub minutes: u64,
-    /// How much one connection may carry, in MiB.
-    pub data_mib: u64,
-    /// How many servers may hold a place on it at once.
-    pub servers: usize,
-    /// How many connections each of them may have through it.
-    pub circuits: usize,
-    /// What everyone together is given, in kilobits a second (0: no limit). Told to those who use it, and kept to.
-    pub total_kbps: u32,
-    /// What one connection is given, in kilobits a second (0: no limit). Told to those who use it, and kept to.
-    pub kbps: u32,
-    /// The picture height streams through it should keep to (0: any). Told to those who use it.
-    pub max_height: u32,
-}
-
-impl RelayLimits {
-    /// Two hours and 2 GiB a connection, for at most 16 servers with 4 connections each: a home connection lending
-    /// a little. `share_kbps` and `max_height` are the owner's choices.
-    pub fn lending(share_kbps: u32, max_height: u32) -> RelayLimits {
-        RelayLimits {
-            minutes: 120,
-            data_mib: 2048,
-            servers: 16,
-            circuits: 4,
-            total_kbps: share_kbps,
-            kbps: share_kbps,
-            max_height,
-        }
-    }
-
-    /// What this relay tells others it allows.
-    pub fn offer(&self) -> Offer {
-        let int = |v: u64| i64::try_from(v).unwrap_or(i64::MAX);
-        Offer {
-            v: 1,
-            software: "WittyMediaServer".into(),
-            note: "Another WittyMediaServer owner's home connection.".into(),
-            access: "open".into(),
-            kbps: i64::from(self.kbps),
-            total_kbps: i64::from(self.total_kbps),
-            max_height: i64::from(self.max_height),
-            data_mib: int(self.data_mib),
-            minutes: int(self.minutes),
-            servers: i64::try_from(self.servers).unwrap_or(i64::MAX),
-            circuits: i64::try_from(self.circuits).unwrap_or(i64::MAX),
-            ..Offer::default()
-        }
-        .cleaned()
-    }
-
-    fn config(&self) -> relay::Config {
-        let c = relay::Config {
-            max_reservations: self.servers,
-            max_reservations_per_peer: 1,
-            max_circuits_per_peer: self.circuits,
-            max_circuits: self.servers.saturating_mul(self.circuits),
-            max_circuit_duration: Duration::from_secs(self.minutes.saturating_mul(60)),
-            max_circuit_bytes: self.data_mib.saturating_mul(1 << 20),
-            ..relay::Config::default()
-        };
-        // Go held a place for at most two servers behind one address. libp2p counts places asked for instead: two at
-        // once, and one more every half hour, which is what two servers renewing their places need.
-        c.reservation_rate_per_ip(NonZeroU32::MIN.saturating_add(1), Duration::from_secs(1800))
     }
 }
 
@@ -183,8 +113,8 @@ pub struct StatusInner {
     pub listen_failed: u32,
     /// Peers that said they take registrations (they are WittyRelays).
     pub registrars: HashSet<PeerId>,
-    /// Peers that said they are community relays: servers lending their connection, which carry whole films.
-    pub lenders: HashSet<PeerId>,
+    /// Peers that hold places for others, as many computers of the public network do.
+    pub hops: HashSet<PeerId>,
     /// Addresses another computer reached this one at when asked to (AutoNAT).
     pub reachable: Vec<Multiaddr>,
     /// Addresses another computer was asked to reach this one at, and couldn't.
@@ -195,8 +125,6 @@ pub struct StatusInner {
     pub seen_tcp: HashMap<PeerId, u16>,
     /// Where each peer was looked for lately: the addresses dialled, whether they answered or not.
     pub learnt: HashMap<PeerId, Vec<Multiaddr>>,
-    /// This node tells others it is a relay they may use (it lends, and other computers can reach it).
-    pub lending: bool,
     /// Where each WittyRelay says it can be reached, on every network it has.
     pub relay_addrs: HashMap<PeerId, Vec<Multiaddr>>,
     /// This node's own ID.
@@ -412,7 +340,7 @@ struct Behaviour {
     dcutr: Toggle<dcutr::Behaviour>,
     kad: Toggle<kad::Behaviour<MemoryStore>>,
     upnp: Toggle<upnp::tokio::Behaviour>,
-    lend: Toggle<relay::Behaviour>,
+    lend: Toggle<circuit::Behaviour>,
     autonat: Toggle<autonat::client::Behaviour>,
     autonat_server: Toggle<autonat::server::Behaviour>,
 }
@@ -429,6 +357,7 @@ enum Cmd {
     FindPeer(PeerId, oneshot::Sender<Vec<Multiaddr>>),
     NetworkChanged,
     Disconnect(PeerId),
+    BeRelay(bool),
 }
 
 /// A way to ask the node things. Cheap to clone.
@@ -520,6 +449,11 @@ impl Handle {
         let _ = self.cmd.send(Cmd::NetworkChanged);
     }
 
+    /// Whether this node offers the relay it was made with.
+    pub fn be_relay(&self, yes: bool) {
+        let _ = self.cmd.send(Cmd::BeRelay(yes));
+    }
+
     /// Closes every connection to a device, as removing it does.
     pub fn disconnect(&self, peer: PeerId) {
         let _ = self.cmd.send(Cmd::Disconnect(peer));
@@ -562,8 +496,6 @@ impl Node {
             k
         });
         let upnp = layers.port_map.then(upnp::tokio::Behaviour::default);
-        let lent = config.relay_service.map(|limits| Lent::new(limits.kbps, limits.total_kbps));
-        let lend = config.relay_service.map(|limits| relay::Behaviour::new(peer_id, limits.config()));
         let autonat = config.server.then(|| {
             autonat::client::Behaviour::new(
                 rand::make_rng::<rand::rngs::StdRng>(),
@@ -575,7 +507,7 @@ impl Node {
         let autonat_server = config.server.then(autonat::server::Behaviour::default);
         // Relays also answer as TLS on port 443, for networks that let nothing else out.
         let tls = wittyrelay::tls::transport(&config.keypair)?;
-        // TCP and QUIC, as libp2p puts them together itself, but for the pace of what is lent.
+        // TCP and QUIC, as libp2p puts them together itself.
         let secure = noise::Config::new(&config.keypair).map_err(|e| e.to_string())?;
         let tcp = tcp::tokio::Transport::new(tcp::Config::default())
             .upgrade(Version::V1Lazy)
@@ -583,16 +515,8 @@ impl Node {
             .multiplex(yamux::Config::default())
             .map(|(peer, connection), _| (peer, StreamMuxerBox::new(connection)));
         let quic = wittyrelay::quic::transport(&config.keypair);
-        let pace = lent.clone();
         let known = quic.or_transport(tcp).map(|either, _| either.into_inner());
-        let transport = known.or_transport(tls).map(move |either, _| {
-            let (peer, connection) = either.into_inner();
-            match &pace {
-                Some(lent) => (peer, lend::paced(peer, connection, lent.clone())),
-                None => (peer, connection),
-            }
-        });
-        let transport = transport.boxed();
+        let transport = known.or_transport(tls).map(|either, _| either.into_inner()).boxed();
         // A computer without name settings still reaches everything given as a number.
         let names = hickory_resolver::system_conf::read_system_conf().unwrap_or_else(|_| {
             let none = hickory_resolver::config::ResolverConfig::from_parts(None, Vec::new(), Vec::new());
@@ -613,7 +537,7 @@ impl Node {
                 dcutr: dcutr.into(),
                 kad: kad.into(),
                 upnp: upnp.into(),
-                lend: lend.into(),
+                lend: config.relay.into(),
                 autonat: autonat.into(),
                 autonat_server: autonat_server.into(),
             })
@@ -648,8 +572,7 @@ impl Node {
         let (cmd, rx) = mpsc::unbounded_channel();
         let handle = Handle { cmd, control, peer_id, status: status.clone() };
         let device = !config.server;
-        let task =
-            tokio::spawn(run(swarm, rx, status, config.static_relays, config.layers, config.local, lent, device));
+        let task = tokio::spawn(run(swarm, rx, status, config.static_relays, config.layers, config.local, device));
         Ok(Node { handle, task })
     }
 
@@ -660,8 +583,10 @@ impl Node {
 }
 
 struct Loop {
-    /// The connections through this node, when it lends itself.
-    lent: Option<Arc<Lent>>,
+    /// Connections on their way in, whose peer isn't known yet.
+    arriving: HashSet<ConnectionId>,
+    /// Peers that were to be disconnected, with what was on its way in then.
+    unwanted: HashMap<PeerId, HashSet<ConnectionId>>,
     status: Arc<Status>,
     layers: Layers,
     local: bool,
@@ -696,6 +621,17 @@ const MOVE_SETTLES: Duration = Duration::from_millis(500);
 const RESERVE_AGAIN: Duration = Duration::from_secs(3);
 
 impl Loop {
+    /// A connection that was on its way in is there, or failed. Says whether its peer was to be disconnected meanwhile.
+    fn arrived(&mut self, id: ConnectionId, peer: Option<PeerId>) -> bool {
+        self.arriving.remove(&id);
+        let unwanted = peer.and_then(|p| self.unwanted.get(&p)).is_some_and(|ids| ids.contains(&id));
+        self.unwanted.retain(|_, ids| {
+            ids.remove(&id);
+            !ids.is_empty()
+        });
+        unwanted
+    }
+
     fn after(&mut self, wait: Duration, what: Later) {
         self.later.spawn(async move {
             tokio::time::sleep(wait).await;
@@ -718,7 +654,6 @@ impl Loop {
     }
 }
 
-#[expect(clippy::too_many_arguments, reason = "one caller, handing over what the loop keeps")]
 async fn run(
     mut swarm: Swarm<Behaviour>,
     mut rx: mpsc::UnboundedReceiver<Cmd>,
@@ -726,11 +661,11 @@ async fn run(
     static_relays: Vec<Multiaddr>,
     layers: Layers,
     local: bool,
-    lent: Option<Arc<Lent>>,
     device: bool,
 ) {
     let mut me = Loop {
-        lent,
+        arriving: HashSet::new(),
+        unwanted: HashMap::new(),
         status,
         layers,
         local,
@@ -950,13 +885,31 @@ fn command(swarm: &mut Swarm<Behaviour>, me: &mut Loop, cmd: Cmd) {
         }
         Cmd::Disconnect(peer) => {
             let _ = swarm.disconnect_peer_id(peer);
+            // One that is on its way in isn't known by its peer yet. It is closed when it arrives.
+            if !me.arriving.is_empty() {
+                me.unwanted.insert(peer, me.arriving.clone());
+            }
+        }
+        Cmd::BeRelay(yes) => {
+            if let Some(relay) = swarm.behaviour_mut().lend.as_mut() {
+                relay.set_status(Some(if yes { circuit::Status::Enable } else { circuit::Status::Disable }));
+            }
         }
     }
 }
 
 fn happened(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: SwarmEvent<BehaviourEvent>) {
     match event {
+        SwarmEvent::IncomingConnection { connection_id, .. } => {
+            me.arriving.insert(connection_id);
+        }
+        SwarmEvent::IncomingConnectionError { connection_id, .. } => {
+            me.arrived(connection_id, None);
+        }
         SwarmEvent::ConnectionEstablished { peer_id, connection_id, endpoint, .. } => {
+            if me.arrived(connection_id, Some(peer_id)) {
+                swarm.close_connection(connection_id);
+            }
             // A device that came in through a relay names no relay in its own address: the place it arrived at does.
             let addr = match &endpoint {
                 ConnectedPoint::Listener { local_addr, .. } if relay_of(local_addr).is_some() => local_addr.clone(),
@@ -986,10 +939,7 @@ fn happened(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: SwarmEvent<Behav
             }
             me.snapshot(swarm);
         }
-        SwarmEvent::ConnectionClosed { connection_id, peer_id, num_established, .. } => {
-            if let (0, Some(lent)) = (num_established, &me.lent) {
-                lent.gone(&peer_id);
-            }
+        SwarmEvent::ConnectionClosed { connection_id, .. } => {
             me.outbound.remove(&connection_id);
             me.made.remove(&connection_id);
             me.status.write(|s| {
@@ -1170,7 +1120,7 @@ fn behaviour_event(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: Behaviour
         BehaviourEvent::Kad(kad::Event::RoutingUpdated { .. }) => me.snapshot(swarm),
         BehaviourEvent::Identify(identify::Event::Received { peer_id, connection_id, info, .. }) => {
             let registrar = info.protocols.iter().any(|p| p.as_ref() == crate::wire::PROTO_REGISTER);
-            let lender = info.protocols.iter().any(|p| p.as_ref() == PROTO_RELAY);
+            let hop = info.protocols.contains(&relay::HOP_PROTOCOL_NAME);
             // How the router treats outgoing connections: the port another computer saw one come from.
             let seen = me.outbound.contains(&connection_id).then(|| seen_port(&info.observed_addr, me.local)).flatten();
             me.status.write(|s| {
@@ -1190,8 +1140,8 @@ fn behaviour_event(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: Behaviour
                     at.truncate(8);
                     s.relay_addrs.insert(peer_id, at);
                 }
-                if lender && s.lenders.len() < 256 {
-                    s.lenders.insert(peer_id);
+                if hop && s.hops.len() < 256 {
+                    s.hops.insert(peer_id);
                 }
                 if let Some((udp, port)) = seen {
                     let map = if udp { &mut s.seen_udp } else { &mut s.seen_tcp };
@@ -1212,19 +1162,6 @@ fn behaviour_event(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: Behaviour
                     into.truncate(16);
                 }
             });
-        }
-        BehaviourEvent::Lend(relay::Event::StatusChanged { status }) => {
-            me.status.write(|s| s.lending = status == relay::Status::Enable);
-        }
-        BehaviourEvent::Lend(relay::Event::CircuitReqAccepted { src_peer_id, dst_peer_id }) => {
-            if let Some(lent) = &me.lent {
-                lent.opened([src_peer_id, dst_peer_id]);
-            }
-        }
-        BehaviourEvent::Lend(relay::Event::CircuitClosed { src_peer_id, dst_peer_id, .. }) => {
-            if let Some(lent) = &me.lent {
-                lent.closed([src_peer_id, dst_peer_id]);
-            }
         }
         _ => {}
     }

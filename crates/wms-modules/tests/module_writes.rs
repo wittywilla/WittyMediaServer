@@ -96,6 +96,9 @@ impl Catalogue for Folders {
             Ok(Library { id: id.to_string(), name, kind, ..Default::default() })
         })
     }
+    fn empty_library(&self, _: String, _: String, _: Option<String>, _: Vec<i64>) -> Answer<'_, Option<Library>> {
+        Box::pin(async { Ok(None) })
+    }
     fn place(&self, library: i64) -> Answer<'_, Option<LibraryPlace>> {
         let found = self.all.lock().unwrap().iter().find(|(id, _)| *id == library).map(|(_, folder)| LibraryPlace {
             folders: folder.clone().into_iter().collect(),

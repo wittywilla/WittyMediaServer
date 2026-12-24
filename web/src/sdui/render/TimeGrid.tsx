@@ -148,7 +148,7 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
   const act = useGuideKeys(box, lit, view, rows)
   // A guide that can be moved in time is a page of its own: it fills the window and scrolls inside.
   const whole = !!(p.shift && w) && !page.inert
-  useFill(box, whole)
+  useFill(box, whole, view.children.length)
   const shrink = useStrip(box, whole)
   const remote = useInput().kind === 'remote'
   const rowOf = (e: { target: EventTarget | null }) => (e.target as Element | null)?.closest?.('[data-type="TimeRow"]')?.getAttribute('data-node') || null
@@ -189,14 +189,15 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
 
 // The guide is as high as what the window has left under it and over the music bar or a phone's tabs, so its rows
 // scroll inside it and the page never does.
-function useFill(box: { current: HTMLElement | null }, on: boolean) {
+// Its picture may grow into what few rows leave under them (--guide-spare, guide.css); data-roomy when that is a lot.
+function useFill(box: { current: HTMLElement | null }, on: boolean, rows: number) {
   useLayoutEffect(() => {
     const el = box.current
     if (!el || !on) return
     let frame = 0
     const fit = () => {
       const sheet = el.querySelector<HTMLElement>('.sdui-guide-sheet')
-      const top = sheet?.scrollTop ?? 0, side = sheet?.scrollLeft ?? 0
+      const down = sheet?.scrollTop ?? 0, side = sheet?.scrollLeft ?? 0
       // Measured while too tall, when what follows the guide on the page is all there is under it.
       el.style.blockSize = window.innerHeight + 'px'
       const r = el.getBoundingClientRect()
@@ -210,7 +211,13 @@ function useFill(box: { current: HTMLElement | null }, on: boolean) {
       // Too little for a picture and rows both (a phone on its side with music on): the rows have it.
       el.toggleAttribute('data-tight', room < 240)
       el.style.blockSize = Math.max(150, Math.floor(room)) + 'px'
-      if (sheet) { sheet.scrollTop = top; sheet.scrollLeft = side }
+      const top = el.querySelector<HTMLElement>('.sdui-guide-preview'), all = el.querySelector<HTMLElement>('.sdui-guide-all')
+      // The sheet's own height follows the preview's, so what is left is reckoned from the rows.
+      const spare = top && sheet && all && !el.hasAttribute('aria-busy')
+        ? Math.max(0, Math.floor(el.getBoundingClientRect().bottom - top.getBoundingClientRect().top - (sheet.getBoundingClientRect().top - top.getBoundingClientRect().bottom) - all.offsetHeight - 16)) : 0
+      el.style.setProperty('--guide-spare', spare + 'px')
+      el.toggleAttribute('data-roomy', spare >= 360)
+      if (sheet) { sheet.scrollTop = down; sheet.scrollLeft = side }
     }
     const soon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit) }
     fit()
@@ -219,8 +226,10 @@ function useFill(box: { current: HTMLElement | null }, on: boolean) {
     seen?.observe(document.body)
     const page = el.closest('.sdui')
     if (page) seen?.observe(page)
-    return () => { cancelAnimationFrame(frame); seen?.disconnect(); window.removeEventListener('resize', soon); el.style.blockSize = ''; el.removeAttribute('data-tight') }
-  }, [box, on])
+    const all = el.querySelector('.sdui-guide-all')
+    if (all) seen?.observe(all)
+    return () => { cancelAnimationFrame(frame); seen?.disconnect(); window.removeEventListener('resize', soon); el.style.blockSize = ''; el.style.removeProperty('--guide-spare'); el.removeAttribute('data-tight'); el.removeAttribute('data-roomy') }
+  }, [box, on, rows])
 }
 
 // On a television the bar over the page is away while the highlight is down the guide, for two more channels.
@@ -257,7 +266,7 @@ function useStrip(box: { current: HTMLElement | null }, on: boolean): (row: numb
     if (on && row > 0 && document.documentElement.classList.contains('tv-mode')) barBack(true)
     const down = row > was.current
     was.current = row
-    if (!on || !el || row < 2 || (!down && !el.hasAttribute('data-strip'))) return
+    if (!on || !el || el.hasAttribute('data-roomy') || row < 2 || (!down && !el.hasAttribute('data-strip'))) return
     el.setAttribute('data-strip', '')
     window.clearTimeout(rest.current)
     rest.current = window.setTimeout(() => {
@@ -533,6 +542,25 @@ function useLive(set: GuidePreview, rows: ViewOf<'TimeRow'>[], tell: { current: 
   return { shown, cur, p: words, live: live && streamName(live) === what ? live : '', stop: () => setLive('') }
 }
 
+// What the channel's guide knows of the programme beyond the grid's own words: its description, year, genre, cast and
+// when it is on again. Asked of the route beside the channel's stream once the highlight has settled; a channel that
+// has no such route, or a title this person may not see, adds nothing.
+type More = { programme?: { desc?: string; description?: string; year?: number; genre?: string }; credits?: { cast?: { name: string }[] } | null; schedule?: { start: number; this?: boolean }[] }
+const useHttp = () => { try { return useSession().http } catch { return null } } // drawn with no session: nothing to ask
+function useMore(live: string | undefined, start: number | undefined): More | null {
+  const http = useHttp()
+  const at = live && start ? /^\/api\/v2(\/modules\/.+)\/live\.m3u8/.exec(live)?.[1] : undefined
+  const path = at ? `${at}/programme?start=${Math.floor(start!) + 1}` : ''
+  const [got, setGot] = useState<{ path: string; more: More } | null>(null)
+  useEffect(() => {
+    if (!path || !http) return
+    let gone = false
+    const id = window.setTimeout(() => { http.json<More>('GET', path).then((more) => { if (!gone) setGot({ path, more }) }, () => {}) }, 600)
+    return () => { gone = true; window.clearTimeout(id) }
+  }, [path, http])
+  return got?.path === path ? got.more : null
+}
+
 // How wide this device's person made the preview, over what the page says: in points.
 const WIDTH = 'witty.guidePreview'
 const keptWidth = () => { try { return Number(localStorage.getItem(WIDTH)) || 0 } catch { return 0 } }
@@ -590,10 +618,16 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
   // Year and kind, how long, age rating and what is next share a line, so the words take little of the guide's room.
   // The description may start by saying the year and kind again: said once, on that line.
   const said = /^(\d{4}(?: · .*?)?)\.(?:\s+|$)/.exec(p.description || '')
-  const about = said ? p.description!.slice(said[0].length) : p.description
   const slot_ = cur?.node.props
+  const more = useMore(compact || page.inert ? undefined : p.live ?? (shown.node.props?.preview as ChannelPreview | undefined)?.live, slot_?.kind === 'gap' ? undefined : slot_?.start)
+  const about = (said ? p.description!.slice(said[0].length) : p.description) || more?.programme?.description || more?.programme?.desc
+  const cast = more?.credits?.cast?.slice(0, 5).map((c) => c.name).join(', ')
+  const again = (more?.schedule ?? []).filter((x) => !x.this && x.start > (slot_?.start ?? 0)).slice(0, 3)
+    // The day is named only where it isn't today.
+    .map((x) => { const d = new Date(x.start * 1000); return new Intl.DateTimeFormat(undefined, { weekday: d.toDateString() === new Date().toDateString() ? undefined : 'short', hour: 'numeric', minute: '2-digit' }).format(d) }).join(', ')
+  const known = [more?.programme?.year || '', more?.programme?.genre || ''].filter(Boolean).join(', ')
   const long = slot_?.kind !== 'gap' && slot_?.start && slot_.end ? t('{count} min', { count: Math.round((slot_.end - slot_.start) / 60) }) : ''
-  const facts = [said ? said[1] : cur?.text.details, long, p.rating].filter(Boolean).join(' · ')
+  const facts = [said ? said[1] : cur?.text.details || known, long, p.rating].filter(Boolean).join(' · ')
   const next = /^(\d{1,2}[:.]\d{2}(?:\s?[AP]M)?) (.+)$/i.exec(p.next || '')
   const then = next ? t('Next, {time}: {title}', { time: next[1], title: next[2] }) : p.next
   // A channel with no picture of what is on sends its logo: that stays in the box, and isn't washed across the band.
@@ -619,6 +653,8 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
         {p.text && <p className="sdui-guide-text" dir="auto">{p.text}</p>}
         {about && <p className="sdui-guide-text sdui-guide-told" dir="auto" tabIndex={0}>{about}</p>}
         {(facts || then) && <p className="sdui-guide-small sdui-guide-facts">{facts && <span dir="auto">{facts}</span>}{then && <span dir="auto">{then}</span>}</p>}
+        {cast && <p className="sdui-guide-text sdui-guide-cast" dir="auto">{t('Cast: {names}', { names: cast })}</p>}
+        {again && <p className="sdui-guide-small" dir="auto">{t('On again: {times}', { times: again })}</p>}
       </div>
       </div>
     </div>

@@ -20,7 +20,7 @@ export function ContentFilterNote({ http, filters, now, duration, live, docked, 
   filters: PlaybackFilter[]
   now: number
   duration: number
-  /** The picture is really playing, so its clock can be believed. */
+  /** The clock can be believed: not loading, not being dragged. A paused picture counts, so a jump into a part is not shown. */
   live: boolean
   docked: boolean
   maySteer: boolean
@@ -30,10 +30,11 @@ export function ContentFilterNote({ http, filters, now, duration, live, docked, 
   const { value: prefs, reload } = useReload(() => getMyPreferences(http))
   useChanges(['me'], reload)
   const [warn, setWarn] = useState<ContentStep['warn']>(null)
-  const [done, setDone] = useState<{ words: 'skipped' | 'muted'; at: number } | null>(null)
+  const [done, setDone] = useState<{ words: 'skipped' | 'muted' | 'unmarked'; at: number } | null>(null)
   // The mute this holds: the element, how it was, and what the device kept then.
   const held = useRef<{ element: HTMLVideoElement; before: boolean; kept: boolean } | null>(null)
   const sought = useRef({ to: -1, at: 0 })
+  const told = useRef(false)
 
   // As it was before, unless the person pressed mute or unmute since: then what they chose.
   const letGo = () => {
@@ -46,16 +47,26 @@ export function ContentFilterNote({ http, filters, now, duration, live, docked, 
 
   useEffect(() => {
     if (!prefs || !live) return
+    // Someone who counts on the filters is told when there is nothing for them to act on.
+    if (!told.current && !filters.length && Object.values(prefs.contentFilters).some((c) => c.action !== 'off')) {
+      told.current = true
+      setDone({ words: 'unmarked', at: Date.now() })
+    }
     const step = contentStep(filters, prefs.contentFilters, { now, duration, maySteer })
     const element = video.current
-    if (!step.mute) letGo()
+    if (!step.mute) {
+      // "Part muted" goes soon after the sound is back.
+      if (held.current) setDone((d) => (d?.words === 'muted' ? { words: 'muted', at: Math.min(d.at, Date.now() - NOTE_MS + 2000) } : d))
+      letGo()
+    }
     else if (element && !held.current) {
       held.current = { element, before: element.muted, kept: mutedKept() }
       element.muted = true
       setDone({ words: 'muted', at: Date.now() })
     }
     setWarn(step.warn)
-    if (step.skipTo === null) return
+    // Out of every part to skip: the next one is asked for at once, so seeking back in does not play it.
+    if (step.skipTo === null) { sought.current.to = -1; return }
     // A party's room takes a moment to move everyone: it is not asked again meanwhile.
     if (sought.current.to === step.skipTo && Date.now() - sought.current.at < 2000) return
     sought.current = { to: step.skipTo, at: Date.now() }
@@ -65,7 +76,7 @@ export function ContentFilterNote({ http, filters, now, duration, live, docked, 
 
   useEffect(() => {
     if (!done) return
-    const id = setTimeout(() => setDone(null), NOTE_MS)
+    const id = setTimeout(() => setDone(null), Math.max(0, done.at + NOTE_MS - Date.now()))
     return () => clearTimeout(id)
   }, [done])
 
@@ -75,7 +86,7 @@ export function ContentFilterNote({ http, filters, now, duration, live, docked, 
     <div className="pbk pbk-note pbk-content" role="status" aria-live="polite">
       {!docked && (done || warn) && (
         <div className="pbk-said">
-          {done && <span>{done.words === 'skipped' ? t('Part skipped') : t('Part muted')}</span>}
+          {done && <span>{done.words === 'skipped' ? t('Part skipped') : done.words === 'muted' ? t('Part muted') : t('No marks for this video, so nothing is filtered')}</span>}
           {warn && <span>{warn.inside ? t('Content warning: {what}', { what: what! }) : t('Coming up: {what}', { what: what! })}</span>}
         </div>
       )}

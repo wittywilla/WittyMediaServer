@@ -26,6 +26,14 @@ use crate::{Error, Library};
 /// Runs FFmpeg with these arguments and says why it failed. Cheap to share.
 pub type Ffmpeg = Arc<dyn Fn(&[String]) -> Result<(), String> + Send + Sync>;
 
+/// Where a picture of an item is: a `cache:` reference is in the image cache, anything else is a path.
+pub fn picture_path(images: &ImageCache, location: &str) -> Option<PathBuf> {
+    match location.strip_prefix("cache:") {
+        Some(name) => images.path_of(name).ok(),
+        None => Some(PathBuf::from(location)),
+    }
+}
+
 /// The caches of pictures: artwork, small copies and thumbnails, with their limits.
 #[derive(Debug)]
 pub struct PictureStore {
@@ -81,12 +89,9 @@ impl PictureStore {
         self
     }
 
-    /// Where a picture of an item is: a `cache:` reference is in the image cache, anything else is a path.
+    /// Where a picture of an item is, as [`picture_path`] says.
     pub fn path_of(&self, location: &str) -> Option<PathBuf> {
-        match location.strip_prefix("cache:") {
-            Some(name) => self.images.path_of(name).ok(),
-            None => Some(PathBuf::from(location)),
-        }
+        picture_path(&self.images, location)
     }
 
     /// A smaller copy of a poster or cover, made the first time it is asked for (LIB-111, LIB-112). A width is put

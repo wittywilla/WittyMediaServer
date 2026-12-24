@@ -2,6 +2,15 @@
 /* Copyright (C) 2026 WittyWilla and contributors */
 .net-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-block: 0.25rem; }
 .net-copy code { overflow-wrap: anywhere; }
+.net-copy.block { display: grid; justify-items: center; gap: var(--sp-3); }
+.net-copy.block code { padding: var(--sp-3); border-radius: var(--r-md); background: var(--bg); font-size: var(--text-sm); text-align: center; }
+.net-copy.block .btn { border: 1px solid var(--border); }
+.away-code { display: grid; gap: var(--sp-4); }
+.away-code p { margin: 0; }
+.away-log small { color: var(--fg-2); }
+.away-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--sp-3); margin: 0; padding-block: var(--sp-2) var(--sp-4); }
+.away-figures dt { color: var(--fg-2); font-size: var(--text-sm); }
+.away-figures dd { margin: 0; font-size: var(--text-xl); font-weight: var(--weight-heading); font-variant-numeric: tabular-nums; }
 .net-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
 .net-list small { display: block; }
 .net-choices { display: grid; gap: 0.5rem; }
@@ -19,8 +28,8 @@
 .away-state p { margin: var(--sp-2) auto 0; max-inline-size: 54ch; color: var(--fg-2); line-height: 1.55; text-wrap: pretty; }
 .away-state-do { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); margin-block-start: var(--sp-2); }
 .ui-dialog .away-state { margin: 0; border: 0; background: none; }
-.away-state.wait .away-state-mark { animation: away-wait 1.6s ease-in-out infinite; }
-@keyframes away-wait { 50% { opacity: 0.55; } }
+.away-state.wait .away-state-mark { animation: away-wait 0.8s ease-in-out infinite alternate; }
+@keyframes away-wait { to { opacity: 0.55; } }
 @media (prefers-reduced-motion: reduce) { .away-state.wait .away-state-mark { animation: none; } }
 .away-dot { display: inline-block; inline-size: 0.65rem; block-size: 0.65rem; margin-inline-end: 0.6rem; border-radius: var(--r-full); background: var(--fg-2); }
 .away-dot.ok { background: var(--ok); }
@@ -28,7 +37,7 @@
 .away-dot.wait { background: var(--warn); }
 .away-empty { display: grid; justify-items: center; gap: var(--sp-3); padding-block: var(--sp-4); text-align: center; color: var(--fg-2); }
 .away-empty p { margin: 0; }
-.away-command { margin: 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--bg-3); font-size: var(--text-md); user-select: all; overflow-x: auto; }
+.away-own summary { padding-block: var(--sp-2); cursor: pointer; font-weight: 600; }
 .away-scan { display: grid; justify-items: center; gap: var(--sp-3); }
 .away-scan video { inline-size: min(100%, 22rem); aspect-ratio: 1; object-fit: cover; border-radius: var(--r-lg); background: var(--bg-3); }
 .away-more { padding: 0 var(--sp-6); }

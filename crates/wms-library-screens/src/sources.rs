@@ -589,12 +589,14 @@ impl LibrarySources {
                 };
             }
             _ => {
-                // Featured: what has a backdrop to put in front, the newest first; anything newest when none has.
+                // Featured: what has a backdrop to put in front, the newest first; what has a poster when none has. A
+                // title with neither is never featured, so with none the section is left out.
                 query.sort = BrowseSort::Added;
                 query.kinds = vec![ItemKind::Movie, ItemKind::Video];
                 query.limit = want(&req).min(40);
                 let mut with = query.clone();
                 with.with_backdrop = true;
+                query.with_poster = true;
                 let found = self.library.browse(&ask.viewer, with).await.map_err(failed)?;
                 let found = if found.items.is_empty() {
                     self.library.browse(&ask.viewer, query).await.map_err(failed)?

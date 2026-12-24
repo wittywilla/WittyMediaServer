@@ -302,6 +302,72 @@ async fn lay_088_a_required_look_is_the_only_one_and_says_who_required_it() {
     assert_eq!(house.ask(&house.adult, "PUT", path, Some(&mine)).await.0, 403);
 }
 
+/// LAY-088: each person is an adult, a kid or a guest. Their own requirement wins over their kind's, and that over
+/// everyone's.
+#[tokio::test]
+async fn lay_088_each_kind_of_person_gets_what_is_required_of_it() {
+    let house = house().await;
+    let account =
+        NewAccount { name: "guest".into(), password: Some(PASSWORD.into_secret()), role: Role::Guest, picture: None };
+    house.server.sign_in("owner").await.create_account(&account).await.unwrap();
+    let guest = format!("Bearer {}", house.server.token("guest").await.expose());
+
+    let looks = house.get(&house.adult, "/api/v2/looks").await;
+    let all: Vec<&str> = ids(&looks["looks"]);
+    let (every, grown, child, visitor, own) = (all[0], all[1], all[2], all[3], all[4]);
+    let adult_id = house.get(&house.adult, "/api/v2/me").await["id"].as_str().unwrap().to_owned();
+    let path = "/api/v2/admin/look-policy";
+    let wants = async |who: &str, look: &str, scope: &str| {
+        assert_eq!(house.menu(who, "web").await["shell"]["experience"], look, "{scope}");
+        let told = house.get(who, "/api/v2/looks").await;
+        assert_eq!(
+            (&told["requiredLook"]["value"], &told["requiredLook"]["scope"]),
+            (&json!(look), &json!(scope)),
+            "{told}"
+        );
+    };
+    let rule = |look: &str| json!({"experience": look});
+
+    let mut required = json!({
+        "everyone": rule(every), "adults": rule(grown), "kids": rule(child), "guests": rule(visitor)
+    });
+    house.put(&house.owner, path, json!({"required": required})).await;
+    wants(&house.adult, grown, "adults").await;
+    wants(&house.owner, grown, "adults").await;
+    wants(&house.kid, child, "kids").await;
+    wants(&guest, visitor, "guests").await;
+    let kept = house.get(&house.owner, path).await;
+    assert_eq!(
+        (&kept["required"]["adults"]["by"], &kept["required"]["guests"]["by"]),
+        (&json!("owner"), &json!("owner"))
+    );
+
+    // One profile's own wins over its kind's. A kind with no rule gets everyone's, never another kind's.
+    required["profiles"] = json!({ adult_id: rule(own) });
+    let left = required.as_object_mut().unwrap();
+    left.remove("kids");
+    left.remove("guests");
+    house.put(&house.owner, path, json!({"required": required})).await;
+    wants(&house.adult, own, "profile").await;
+    wants(&house.owner, grown, "adults").await;
+    wants(&house.kid, every, "everyone").await;
+    wants(&guest, every, "everyone").await;
+
+    for wrong in [
+        json!({"required": {"grownups": rule(every)}}),
+        json!({"required": {"adults": {"look": every}}}),
+        json!({"required": {"profiles": {"1": {"look": every}}}}),
+        json!({"required": {"guests": rule("no-such-look")}}),
+    ] {
+        let (status, said) = house.ask(&house.owner, "PUT", path, Some(&wrong)).await;
+        assert!(matches!(status, 400 | 422), "{wrong}: {status} {said}");
+    }
+    let mine = json!({"required": {"adults": rule(every), "guests": rule(every)}});
+    for who in [&house.adult, &house.kid, &guest] {
+        assert_eq!(house.ask(who, "PUT", path, Some(&mine)).await.0, 403);
+    }
+}
+
 /// LAY-102: with personalisation off everyone sees pages as authored, and what a profile arranged comes back with it.
 #[tokio::test]
 async fn lay_102_personalisation_can_be_switched_off_for_the_server() {

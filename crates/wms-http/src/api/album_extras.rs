@@ -47,14 +47,14 @@ impl AlbumExtrasApi for App {
         Ok(AlbumExtraList { files }.into())
     }
 
-    async fn get_album_extra(&self, _: Caller, album_id: String, query: GetAlbumExtraQuery) -> Outcome<Response> {
+    async fn get_album_extra(&self, caller: Caller, album_id: String, query: GetAlbumExtraQuery) -> Outcome<Response> {
         // Not signed in: the address is what says who is asking, and for how long.
         let album = number(&album_id)?;
         let signed = format!("a={}&exp={}&sig={}", query.a, query.exp, query.sig);
         let viewer = self.core.address_viewer(&path(album), &signed).await.map_err(problem)?;
         let opened = self.library.open_album_extra(&viewer, album, query.name).await.map_err(library_problem)?;
         let mut answer = match opened {
-            AlbumExtraOpened::Picture(found) => picture(found),
+            AlbumExtraOpened::Picture(found) => picture(&caller, found),
             // It sets its own rules, so that a browser's PDF viewer can show it.
             AlbumExtraOpened::Read(ExtraOpened::Pdf(file, size)) => return Ok(booklet(file, size)?.into()),
             AlbumExtraOpened::Read(ExtraOpened::Text(text)) => {

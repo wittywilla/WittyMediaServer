@@ -2,13 +2,13 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Failed, type Http } from '../../app/api/http'
-import { t, tn } from '../../i18n'
+import { t, tk, tn } from '../../i18n'
 import { IconBack, IconDevices, IconFull, IconMenu, IconMini, IconPlay, IconSettings } from '../../icons'
 import { useRemote, useSteered } from '../../app/remote/RemoteProvider'
 import { stateOf, steer } from '../../app/remote/steer'
 import { SAVE_EVERY_MS } from '../../app/player/media'
 import InsertDisc from '../InsertDisc'
-import { COLOUR_KEYS, discForm, keyWorks, remoteNote, type RemoteKey } from '../remoteKeys'
+import { barAllowed, COLOUR_KEYS, discForm, keyWorks, remoteNote, type RemoteKey } from '../remoteKeys'
 import { Controls, type PickKind } from './Controls'
 import { focusControls, isBack, onTv, stepFocus, toggleFullscreen, useFocusBack, useHidden, useIdle, useSheetLayout, useVideoState } from './hooks'
 import { useSource } from './hls'
@@ -18,7 +18,7 @@ import { planMusic, type MusicSource } from './music'
 import { Picker, type Tile } from './Picker'
 import { buttonsOn, commandFor, filmTitle, framePoint, javaKeyFor, neighbour, pictureRect, savesProgress, seriesTitles, stepChapter, type Rect } from './plan'
 import { isLocked, withDefaults, type DiscPrefs } from './prefs'
-import { RemoteBar, RemoteSheet } from './Remote'
+import { RemoteBar, RemoteFloat, RemoteSheet } from './Remote'
 import { gapAhead, stallStep } from './stall'
 import type { Action, Answer, BdjPoll, Info, OpenRequest, Presentation, Start, Stream } from './types'
 import { OPEN_WAIT_MS, failureOf, type Failure } from './reach'
@@ -757,7 +757,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const setRemote = (on: boolean) => { if (sheetLayout || mini) setSheetOpen(on); else update({ remote: on }) }
   useFocusBack(!!picker, root)
   useFocusBack(settingsOpen, root)
-  useFocusBack(remoteOn && (sheetLayout || mini || prefs.remoteStyle === 'sheet'), root)
+  useFocusBack(remoteOn && (sheetLayout || mini), root)
   // 3D is said out loud as it changes, and when a disc opens with it on, as it changes everything on screen.
   const stereoWords = prefs.stereo === 'sbs' ? t('side by side') : prefs.stereo === 'ou' ? t('over-under') : ''
   const saidStereo = useRef<DiscPrefs['stereo']>('off')
@@ -883,6 +883,12 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   }
   const remoteEnabled = (k: RemoteKey) => keyWorks(form, k, remoteState)
   const keysNote = remoteNote(form, remoteState)
+  // Why a greyed key does nothing, where there is a line for it.
+  const why = (k: RemoteKey): string => {
+    if (k === 'audio' && (remoteState.audio || 0) <= 1) return tk('This title has one sound track')
+    if ((k === 'prev' || k === 'next' || k.startsWith('digit')) && remoteState.chapters <= 1) return tk('This title has no chapters')
+    return ''
+  }
 
   // The picture and the disc's menus have the arrow keys until the viewer goes to the controls.
   useEffect(() => { if (!mini) root.current?.focus({ preventScroll: true }) }, [mini, root])
@@ -1095,7 +1101,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
           <MiniBar title={heading} subtitle={pres?.kind === 'title' ? titleName : t('{name} menu', { name: discName })} playing={st.playing} isTitle={pres?.kind === 'title'}
             onPlay={togglePlay} onPrev={() => onRemote('prev')} onNext={() => onRemote('next')}
             onMenu={menuKey} onTitleMenu={titleMenu} remoteOn={remoteOn} onRemote={() => setRemote(!remoteOn)} onExpand={() => props.onExpand?.()} onClose={close} />
-          {remoteOn && <RemoteSheet docked onKey={onRemote} enabled={remoteEnabled} onClose={() => setRemote(false)} form={form} note={keysNote} />}
+          {remoteOn && <RemoteSheet docked onKey={onRemote} enabled={remoteEnabled} onClose={() => setRemote(false)} form={form} note={keysNote} why={why} />}
         </>
       ) : (
         <>
@@ -1118,9 +1124,11 @@ export default function DiscPlayer(props: DiscPlayerProps) {
             <button type="button" className="dp-btn sm" onClick={menuKey} title={hasPopup || bdjOn ? t('Pop-up menu (m)') : t('Menu (m)')}><IconMenu /> {t('Menu')}</button>
             <button type="button" className="dp-ibtn" onClick={back} title={t('Mini player')} aria-label={t('Mini player')}><IconMini /></button>
           </div>
-          {remoteOn && (sheetLayout || prefs.remoteStyle === 'sheet'
-            ? <RemoteSheet onKey={onRemote} enabled={remoteEnabled} onClose={() => setRemote(false)} form={form} note={keysNote} />
-            : <RemoteBar below={prefs.remoteStyle === 'barBelow'} onKey={onRemote} enabled={remoteEnabled} note={keysNote} form={form} />)}
+          {remoteOn && (sheetLayout
+            ? <RemoteSheet onKey={onRemote} enabled={remoteEnabled} onClose={() => setRemote(false)} form={form} note={keysNote} why={why} />
+            : (prefs.remoteStyle === 'bar' || prefs.remoteStyle === 'barBelow') && barAllowed()
+              ? <RemoteBar below={prefs.remoteStyle === 'barBelow'} onKey={onRemote} enabled={remoteEnabled} note={keysNote} form={form} why={why} />
+              : <RemoteFloat onKey={onRemote} enabled={remoteEnabled} onClose={() => setRemote(false)} form={form} note={keysNote} why={why} />)}
           {pres?.kind === 'title' && (
             <Controls video={video} duration={title?.durationSec || 0} chapters={chapters} onSeek={seek}
               chapterNames={names && names.ttn === title?.ttn ? names.names : undefined}

@@ -1009,5 +1009,9 @@
   "Quick": "Nhanh",
   "Quick, stronger": "Nhanh, mạnh hơn",
   "Your own parts": "Phần tách của riêng bạn",
-  "AI voice removal": "Xóa giọng hát bằng AI"
+  "AI voice removal": "Xóa giọng hát bằng AI",
+  "It has changed meanwhile": "Trong lúc đó đã thay đổi.",
+  "The box is another by now. Look at what modules could do.": "Môi trường cách ly giờ đã khác. Hãy xem mô-đun có thể làm gì.",
+  "Version {waiting} is waiting by now. Look at what it asks for.": "Phiên bản {waiting} đang chờ. Hãy xem nó yêu cầu gì.",
+  "{name} is version {version} by now. Look at what it asks for.": "{name} giờ là phiên bản {version}. Hãy xem nó yêu cầu gì."
 }

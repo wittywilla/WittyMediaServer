@@ -1009,5 +1009,9 @@
   "Quick": "快速",
   "Quick, stronger": "快速（增强）",
   "Your own parts": "自备分轨",
-  "AI voice removal": "AI 人声消除"
+  "AI voice removal": "AI 人声消除",
+  "It has changed meanwhile": "其间已经发生了变化。",
+  "The box is another by now. Look at what modules could do.": "隔离环境现在已经不同了。看看模块能做什么。",
+  "Version {waiting} is waiting by now. Look at what it asks for.": "版本 {waiting} 现在正在等待。看看它要求什么。",
+  "{name} is version {version} by now. Look at what it asks for.": "{name} 现在是版本 {version}。看看它要求什么。"
 }

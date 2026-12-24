@@ -1009,5 +1009,9 @@
   "Quick": "クイック",
   "Quick, stronger": "クイック（強め）",
   "Your own parts": "自分のパート",
-  "AI voice removal": "AIによるボーカル除去"
+  "AI voice removal": "AIによるボーカル除去",
+  "It has changed meanwhile": "その間に変わりました。",
+  "The box is another by now. Look at what modules could do.": "隔離環境は今では別のものです。モジュールにできることを確認してください。",
+  "Version {waiting} is waiting by now. Look at what it asks for.": "バージョン {waiting} が待機中です。何を求めているか確認してください。",
+  "{name} is version {version} by now. Look at what it asks for.": "{name} は今ではバージョン {version} です。何を求めているか確認してください。"
 }

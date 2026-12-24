@@ -114,7 +114,7 @@ export function LookPanel({ prefs, change, songId, visualizer, close, cover, sma
         <Button size="sm" aria-pressed={one} onClick={() => setOne(true)}>{t('This song')}</Button>
       </div>}
       <div className="mu-row lk-quick">
-        <Button size="sm" onClick={surprise}>{t('Random')}</Button>
+        <Button size="sm" onClick={surprise}>{t('Surprise me')}</Button>
         <Button size="sm" onClick={reset}>{t('Reset to default')}</Button>
       </div>
       {tiles(t('Cover shape'), 'art', look.art, ART_STYLES, (art) => set({ art: art as Look['art'] }))}

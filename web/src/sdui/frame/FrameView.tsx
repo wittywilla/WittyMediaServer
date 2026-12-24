@@ -95,7 +95,7 @@ export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = 
     const k = keyOf(a)
     const s = stops.get(i)
     const under = (tree.get(i) || []).map((c) => node(c, a.rect))
-    const common = { key: i, style: at(a.rect, from), 'data-frame-node': a.node, 'data-frame-part': a.part || undefined }
+    const common = { style: at(a.rect, from), 'data-frame-node': a.node, 'data-frame-part': a.part || undefined }
     if (s !== undefined) {
       const stop = scene.stops[s]
       const events = {
@@ -111,24 +111,24 @@ export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = 
       const href = a.role === 'link' ? hrefOf?.(stop) : undefined
       // A link that goes somewhere is a link; one with nowhere to go (an action the app carries out) is a button.
       return a.role === 'link' && href
-        ? <a {...common} {...events} href={href} className="sdui-frame-stop">{under}</a>
-        : <button {...common} {...events} type="button" className="sdui-frame-stop" role={a.role === 'button' || a.role === 'link' ? undefined : a.role}>{under}</button>
+        ? <a key={i} {...common} {...events} href={href} className="sdui-frame-stop">{under}</a>
+        : <button key={i} {...common} {...events} type="button" className="sdui-frame-stop" role={a.role === 'button' || a.role === 'link' ? undefined : a.role}>{under}</button>
     }
     switch (a.role) {
       // The arrows enter it on the entry the page belongs to (tv.ts). One that stands down a side is left and entered sideways.
-      case 'navigation': return <nav {...common} aria-label={a.label || undefined} data-nav-group="" data-nav-entry="[aria-current=page]" data-nav-column={a.rect.h > a.rect.w ? '' : undefined}>{under}</nav>
-      case 'list': return <div {...common} role="list" aria-label={a.label || undefined}>{under.map((u, j) => <div key={j} role="listitem" style={{ display: 'contents' }}>{u}</div>)}</div>
+      case 'navigation': return <nav key={i} {...common} aria-label={a.label || undefined} data-nav-group="" data-nav-entry="[aria-current=page]" data-nav-column={a.rect.h > a.rect.w ? '' : undefined}>{under}</nav>
+      case 'list': return <div key={i} {...common} role="list" aria-label={a.label || undefined}>{under.map((u, j) => <div key={j} role="listitem" style={{ display: 'contents' }}>{u}</div>)}</div>
       case 'heading 1': case 'heading 2': case 'heading 3': {
         const H = ('h' + a.role.slice(-1)) as 'h1' | 'h2' | 'h3'
-        return <H {...common} className="sdui-frame-say">{a.label}{under}</H>
+        return <H key={i} {...common} className="sdui-frame-say">{a.label}{under}</H>
       }
-      default: return <div {...common} role={a.role === 'text' ? undefined : a.role} className="sdui-frame-say">{a.label}{under}</div>
+      default: return <div key={i} {...common} role={a.role === 'text' ? undefined : a.role} className="sdui-frame-say">{a.label}{under}</div>
     }
   }
 
   return (
     <div className="sdui-frame" dir={rightToLeft ? 'rtl' : 'ltr'}>
-      {parts.map((p) => <div key={p.id} className="sdui-frame-region" data-frame-region={p.id} style={at({ x: p.rect[0], y: p.rect[1], w: p.rect[2], h: p.rect[3] })} />)}
+      {parts.map((p, n) => <div key={parts.findIndex((o) => o.id === p.id) === n ? p.id : p.id + ':' + n} className="sdui-frame-region" data-frame-region={p.id} style={at({ x: p.rect[0], y: p.rect[1], w: p.rect[2], h: p.rect[3] })} />)}
       <div className="sdui-frame-paint" aria-hidden="true" ref={paint}>{scene.pieces.map((p, i) => <PieceView key={i} p={p} rightToLeft={rightToLeft} />)}</div>
       <div className="sdui-frame-access">{(tree.get(-1) || []).map((i) => node(i))}</div>
     </div>

@@ -1009,5 +1009,9 @@
   "Quick": "Rychlý",
   "Quick, stronger": "Rychlý, silnější",
   "Your own parts": "Vlastní stopy",
-  "AI voice removal": "Odstranění zpěvu pomocí AI"
+  "AI voice removal": "Odstranění zpěvu pomocí AI",
+  "It has changed meanwhile": "Mezitím se to změnilo.",
+  "The box is another by now. Look at what modules could do.": "Odělené prostředí je už jiné. Podívej se, co mohou moduly dělat.",
+  "Version {waiting} is waiting by now. Look at what it asks for.": "Verze {waiting} už čeká. Podívej se, co požaduje.",
+  "{name} is version {version} by now. Look at what it asks for.": "{name} je nyní ve verzi {version}. Podívej se, co požaduje."
 }

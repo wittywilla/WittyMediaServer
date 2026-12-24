@@ -48,6 +48,7 @@ wms-log.workspace = true
 wms-live.workspace = true
 wms-media.workspace = true
 wms-notify.workspace = true
+wms-settings.workspace = true
 wms-update.workspace = true
 wms-words.workspace = true
 wms-pictures.workspace = true

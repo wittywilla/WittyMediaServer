@@ -9402,6 +9402,19 @@ impl Validate for ReaderEntry {
     }
 }
 
+/// `ReaderWords`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReaderWords {
+    /// Each with its text, its box on the page (left, top, width and height, as the module measures it) and what follows it (after, such as line).
+    pub words: Vec<serde_json::Map<String, serde_json::Value>>,
+}
+
+impl Validate for ReaderWords {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `ReaderHits`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReaderHits {
@@ -18942,6 +18955,9 @@ pub enum ViewFeature {
     /// `clipboard-write`
     #[serde(rename = "clipboard-write")]
     ClipboardWrite,
+    /// `motion`
+    #[serde(rename = "motion")]
+    Motion,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -18956,6 +18972,7 @@ impl ViewFeature {
             Self::Gamepad => "gamepad",
             Self::Autoplay => "autoplay",
             Self::ClipboardWrite => "clipboard-write",
+            Self::Motion => "motion",
             Self::Unknown => "unknown",
         }
     }
@@ -18964,9 +18981,10 @@ impl ViewFeature {
 impl Validate for ViewFeature {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => {
-                Err(Invalid::new(at, "must be one of fullscreen, pointer-lock, gamepad, autoplay, clipboard-write"))
-            }
+            Self::Unknown => Err(Invalid::new(
+                at,
+                "must be one of fullscreen, pointer-lock, gamepad, autoplay, clipboard-write, motion",
+            )),
             _ => Ok(()),
         }
     }

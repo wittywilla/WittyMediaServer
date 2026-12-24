@@ -108,7 +108,7 @@ use std::{
 use tokio::{sync::Notify, task::JoinHandle};
 use witty_api::{
     Operation, Problem, host as api,
-    module::{RequestContext, RequestContextKind},
+    module::{RequestContext, RequestContextClock, RequestContextKind},
     socket,
 };
 use witty_hostkit::{
@@ -1827,6 +1827,10 @@ pub struct Came {
     pub reached: Option<Reached>,
     /// Whether the person's password came with it, and the server found it right.
     pub confirmed: bool,
+    /// The time zone the person's app says it is in, as an IANA name.
+    pub zone: Option<String>,
+    /// The clock the person's app says they read.
+    pub clock: Option<RequestContextClock>,
 }
 
 impl From<Option<i64>> for Came {
@@ -1834,6 +1838,20 @@ impl From<Option<i64>> for Came {
     fn from(session: Option<i64>) -> Came {
         Came { session, ..Came::default() }
     }
+}
+
+/// The time zone a person goes by: the one their app says, else the one their quiet hours are kept in, else the
+/// server's.
+fn time_zone(inner: &Inner, person: Option<&Person>, said: Option<&str>) -> Option<String> {
+    let known = |z: &str| jiff::tz::TimeZone::get(z).is_ok().then(|| z.to_owned());
+    let quiet = || {
+        let account: i64 = person?.id.parse().ok()?;
+        let kept: Result<String, wms_db::Error> = inner.db.read_now(|c| {
+            Ok(c.query_row("SELECT quiet FROM notify_people WHERE account_id = ?1", [account], |r| r.get(0))?)
+        });
+        serde_json::from_str::<wms_notify::Quiet>(&kept.ok()?).ok().and_then(|q| known(&q.zone))
+    };
+    said.and_then(known).or_else(quiet).or_else(|| wms_settings::clock::zone().iana_name().map(str::to_owned))
 }
 
 /// What kind of profile a person has.
@@ -1882,6 +1900,8 @@ fn asked(
         away: came.away,
         reached: came.reached.clone(),
         sign_in: person.as_ref().and(came.session).map(|s| format!("signin-{s}")),
+        time_zone: time_zone(inner, person.as_ref(), came.zone.as_deref()),
+        clock: came.clock,
     };
     let token = person.map(|p| {
         let mut capabilities = granted(&m.manifest, process, &m.grants);

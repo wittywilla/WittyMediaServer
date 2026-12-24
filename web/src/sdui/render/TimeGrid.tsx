@@ -83,12 +83,14 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
   const second = secondLine(look?.shape, p.look)
   const vars = useMemo(() => (look ? lookVars(look, p.look, page.tv ? 2 : compact ? 0 : 1, moreContrast()) : undefined), [look, p.look, page.tv, compact])
   const box = useRef<HTMLElement | null>(null)
-  const highlight = useRef<(row: string | null) => void>(() => {})
+  const highlight = useRef<(row: string | null, slot?: string) => void>(() => {})
   // Where focus goes once the grid has moved on in time: the row it was on, and the time it was going to.
   const after = useRef<{ row: string; at: number } | null>(null)
 
   const go = (at: number | 'now') => {
     if (page.inert || !p.shift) return
+    // Now is at the ruler's start: what was scrolled sideways comes back to it.
+    if (at === 'now') box.current?.querySelector('.sdui-guide-body')?.scrollTo({ left: 0 })
     if (samePage(p.shift, page.doc.page.route)) page.setQuery({ at: String(at) })
     else page.act(shiftAction(p.shift, at), view)
   }
@@ -117,6 +119,7 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
     there?.focus({ preventScroll: true })
   }, [w?.start]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  useClearRuler(box, now, w?.start, view.children.length)
   const id = 'sdui-h-' + view.id
   // Twelve hours or twenty-four, as the server wrote the ruler's times.
   const twelve = /[ap]\.?m/i.test(p.ticks?.[0]?.label || '')
@@ -126,8 +129,8 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
   const rows = view.children.filter((c): c is ViewOf<'TimeRow'> => c.type === 'TimeRow')
   // The row the highlight is on, or was last on, is marked on the page itself: drawing the grid again for it would cost
   // every move of the highlight.
-  const mark = (row: string | null) => {
-    highlight.current(row)
+  const mark = (row: string | null, slot = '') => {
+    highlight.current(row, slot)
     if (!row) return
     box.current?.querySelector('[data-type="TimeRow"][data-current]')?.removeAttribute('data-current')
     box.current?.querySelector(`[data-node="${CSS.escape(row)}"]`)?.setAttribute('data-current', '')
@@ -144,6 +147,7 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
   const band = !!p.preview && !p.preview.corner && rows.length > 0
   const tools = p.shift && w ? <Times w={w} now={now} go={go} inert={!!page.inert} /> : null
   const rowOf = (e: { target: EventTarget | null }) => (e.target as Element | null)?.closest?.('[data-type="TimeRow"]')?.getAttribute('data-node') || null
+  const slotOf = (e: { target: EventTarget | null }) => (e.target as Element | null)?.closest?.('[data-type="TimeSlot"]')?.getAttribute('data-node') || ''
   return (
     <section ref={box} {...drawn(view)} className="sdui-guide" style={{ ...vars, '--g-halves': w ? Math.max(1, Math.round((w.end - w.start) / 1800)) : 4 } as CSSProperties} data-lines={second ? '2' : undefined} data-narrow={compact ? '' : undefined} data-look={look?.shape.name} data-edges={look?.shape.edges} data-capitals={look?.shape.capitals ? '' : undefined}
       data-row-highlight={look?.shape.rowHighlight ? '' : undefined} data-shifts={p.shift ? '' : undefined} data-sdui-section={view.id} aria-busy={waiting || undefined}>
@@ -159,17 +163,39 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
         : <Preview set={p.preview} rows={rows} tell={highlight} picture={picture} look={look} chosen={p.look} compact={compact} tools={tools} />)}
       {(rows.length > 0 || waiting) && (
         <div role="grid" aria-label={view.label} data-nav-group className="sdui-guide-grid" data-compact={compact ? '' : undefined}
-          id={'sdui-in-' + view.id} onFocus={(e) => { const row = rowOf(e); if (row) { mark(row); keep(e) } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) mark(null) }}
-          onPointerOver={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(rowOf(e)) }} onPointerLeave={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(null) }}>
+          id={'sdui-in-' + view.id} onFocus={(e) => { const row = rowOf(e); if (row) { mark(row, slotOf(e)); keep(e) } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) mark(null) }}
+          onPointerOver={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(rowOf(e), slotOf(e)) }} onPointerLeave={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(null) }}>
           {w && <div className="sdui-guide-times" aria-hidden="true"><div className="sdui-guide-lanes">{(p.ticks || []).map((k) => <span key={k.at} style={{ insetInlineStart: percent(across(k.at, w)), width: percent(1800 / (w.end - w.start)) }}>{k.label}</span>)}</div></div>}
           {waiting ? Array.from({ length: 6 }, (_, i) => <div key={i} className="sdui-guide-row sdui-ph" aria-hidden="true"><i className="skel" /></div>)
             : w && rows.map((r, i) => <Row key={r.id} view={r} w={w} now={now} picture={picture} striped={!!look?.shape.stripes && i % 2 === 1} logos={p.look?.logos !== false} progress={p.look?.progress !== false} nowLine={p.look?.nowLine !== false} second={second} />)}
-          {w && !waiting && now >= w.start && now < w.end && p.look?.nowLine !== false && <i className="sdui-guide-now" aria-hidden="true" style={{ '--at': across(now, w) } as CSSProperties}><b>{clock.format(new Date(now * 1000))}</b></i>}
+          {w && !waiting && now >= w.start && now < w.end && p.look?.nowLine !== false && <i className="sdui-guide-now" aria-hidden="true" data-edge={across(now, w) < 0.04 ? '' : undefined} style={{ '--at': across(now, w) } as CSSProperties}><b>{clock.format(new Date(now * 1000))}</b></i>}
         </div>
       )}
       </div>
     </section>
   )
+}
+
+// The time at now stands on the ruler: a ruler's time it would cover isn't drawn.
+function useClearRuler(box: { current: HTMLElement | null }, now: number, start: number | undefined, rows: number) {
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const clear = () => {
+      const at = el.querySelector('.sdui-guide-now b')?.getBoundingClientRect()
+      const words = document.createRange()
+      el.querySelectorAll<HTMLElement>('.sdui-guide-lanes > span').forEach((tick) => {
+        words.selectNodeContents(tick)
+        const r = words.getBoundingClientRect()
+        tick.style.visibility = at && at.width && r.left < at.right + 4 && r.right > at.left - 4 ? 'hidden' : ''
+      })
+    }
+    clear()
+    if (typeof ResizeObserver === 'undefined') return
+    const seen = new ResizeObserver(clear)
+    seen.observe(el)
+    return () => seen.disconnect()
+  }, [box, now, start, rows])
 }
 
 // A remote's keys and a keyboard's, by the names a page's TimeGrid and TimeRows use.
@@ -265,7 +291,7 @@ const Row = memo(function Row({ view, w, now, picture, striped, logos, progress,
     <div {...drawn(view)} role="row" aria-label={view.label} className={'sdui-guide-row' + (p.dim ? ' dim' : '')} data-striped={striped ? '' : undefined}>
       <div role="rowheader" className="sdui-guide-channel">
         {p.number && <span className="sdui-guide-number">{p.number}</span>}
-        {p.logo && logos && <span className="sdui-guide-logo">{picture(p.logo, undefined, true)}</span>}
+        {logos && <span className="sdui-guide-logo">{p.logo && picture(p.logo, undefined, true)}<i className="sdui-guide-mono" aria-hidden="true">{monogram(p.title, p.number)}</i></span>}
         <span className="sdui-guide-name" dir="auto" title={p.title}>{p.title}</span>
       </div>
       <div role="presentation" className="sdui-guide-lane">
@@ -274,6 +300,14 @@ const Row = memo(function Row({ view, w, now, picture, striped, logos, progress,
     </div>
   )
 })
+
+// Two letters of a channel's name, or one of a short name and its number's.
+function monogram(title: string | undefined, number: string | undefined): string {
+  const words = (title || '').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  const first = (s: string | undefined) => (s ? Array.from(s)[0] : '')
+  const letters = words.length > 1 ? first(words[0]) + first(words[1]) : Array.from(words[0] || '').slice(0, 2).join('')
+  return letters.toLocaleUpperCase() || number || ''
+}
 
 const HOLD_MS = 500
 
@@ -333,27 +367,35 @@ const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second 
   </>
 })
 
+type SlotWords = { title?: string; time?: string; subtitle?: string; description?: string; rating?: string; kind?: string; progress?: number }
+
+const streamName = (url: string | null) => (url || '').replace(/([?&])ticket=[^&]*/, '$1')
+
 // The highlighted row's live stream, once the highlight has settled on it, one at a time. What this browser can't play,
 // and a person who asked for less motion, keep the picture.
-function useLive(set: GuidePreview, rows: ViewOf<'TimeRow'>[], tell: { current: (row: string | null) => void }) {
+function useLive(set: GuidePreview, rows: ViewOf<'TimeRow'>[], tell: { current: (row: string | null, slot?: string) => void }) {
   const page = usePage()
-  const [on, setOn] = useState<{ row: string; inside: boolean } | null>(null)
+  const [on, setOn] = useState<{ row: string; slot: string; inside: boolean } | null>(null)
   const [live, setLive] = useState('')
-  tell.current = (row) => setOn((was) => (row ? (was?.row === row && was.inside ? was : { row, inside: true }) : was && { ...was, inside: false }))
+  tell.current = (row, slot = '') => setOn((was) => (row ? (was?.row === row && was.slot === slot && was.inside ? was : { row, slot, inside: true }) : was && { ...was, inside: false }))
   const shown = rows.find((r) => r.id === on?.row) || rows[0]
   // description and rating: the server sends them; ../screens (generated from the SDK) does not name them yet.
   const p: ChannelPreview & { description?: string; rating?: string } = shown.node.props?.preview || { title: shown.node.props?.title || '' }
   const stream = page.inert || page.reducedMotion || p.slate ? null : serverStream(p.live)
   const inside = !!on?.inside
   const keep = set.mode === 'last'
+  const what = streamName(stream)
   useEffect(() => {
     if (!on || !stream || (!inside && !keep)) { setLive(''); return }
     if (!inside) return // the last one goes on
     setLive('')
     const id = window.setTimeout(() => setLive(stream), Math.max(0, set.settleMs))
     return () => window.clearTimeout(id)
-  }, [on?.row, stream, inside, keep, set.settleMs]) // eslint-disable-line react-hooks/exhaustive-deps
-  return { shown, p, live: live && live === stream ? live : '', stop: () => setLive('') }
+  }, [on?.row, what, inside, keep, set.settleMs]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A programme other than what is on, highlighted: the words are its own. The picture and the stream stay the channel's.
+  const lit = shown.children.find((c): c is ViewOf<'TimeSlot'> => c.type === 'TimeSlot' && c.id === on?.slot)?.node.props as SlotWords | undefined
+  const words = lit && lit.progress === undefined && lit.kind !== 'gap' ? { ...p, title: lit.title || '', time: lit.time, text: lit.subtitle, description: lit.description, rating: lit.rating, next: undefined } : p
+  return { shown, p: words, live: live && streamName(live) === what ? live : '', stop: () => setLive('') }
 }
 
 // How wide this device's person made the preview, over what the page says: in points.
@@ -363,7 +405,7 @@ const keptWidth = () => { try { return Number(localStorage.getItem(WIDTH)) || 0 
 // Above the grid: the highlighted row's picture and what is on it, at one height whatever is highlighted, so moving
 // the highlight never moves the grid. Under the words are the tools: the times to go to, and the
 // stream's buttons unless they are over the picture's foot.
-function Preview({ set, rows, tell, picture, look, chosen, compact, tools }: { set: GuidePreview; rows: ViewOf<'TimeRow'>[]; tell: { current: (row: string | null) => void }; picture: Draw; look: DrawnLook | null; chosen?: GuideLook; compact: boolean; tools: ReactNode }) {
+function Preview({ set, rows, tell, picture, look, chosen, compact, tools }: { set: GuidePreview; rows: ViewOf<'TimeRow'>[]; tell: { current: (row: string | null, slot?: string) => void }; picture: Draw; look: DrawnLook | null; chosen?: GuideLook; compact: boolean; tools: ReactNode }) {
   const page = usePage()
   const { shown, p, live } = useLive(set, rows, tell)
   const [sound, setSound] = useState(!!set.sound)
@@ -406,9 +448,14 @@ function Preview({ set, rows, tell, picture, look, chosen, compact, tools }: { s
       {!compact && <button type="button" className="ibtn" aria-label={t('Larger preview')} title={t('Larger preview')} onClick={() => resize(1.2)}><IconPlus /></button>}
     </div>
   )
+  const channel = <p className="sdui-guide-of">{row.number && <span className="sdui-guide-number">{row.number}</span>}<span dir="auto">{row.title}</span>{p.time && <span className="sdui-guide-at" dir="auto">{p.time}</span>}</p>
+  const buttons = (tools || (!over && bar)) && <div className="sdui-guide-tools">{tools}{!over && bar}</div>
+  // A channel with no picture of what is on sends its logo: that stays in the box, and isn't washed across the band.
+  const bare = (url: string | undefined) => (url || '').replace(/[?&]w=\d+/, '')
+  const art = shape?.art && chosen?.art !== false && p.picture && bare(p.picture.url) !== bare(row.logo?.url)
   return (
     <div ref={whole} className="sdui-guide-preview" data-side={previewLeft(shape, chosen) ? 'left' : 'right'} data-compact={compact ? '' : undefined} data-bar={over ? 'over' : set.bar} data-own={(width || set.width) && !compact ? '' : undefined} data-nav-skip style={{ '--g-wide': wide } as CSSProperties}>
-      {shape?.art && chosen?.art !== false && p.picture && <div className="sdui-guide-art" aria-hidden="true">{picture(p.picture)}</div>}
+      {art && <div className="sdui-guide-art" aria-hidden="true">{picture(p.picture)}</div>}
       <div className="sdui-guide-box">
         <div className="sdui-guide-screen" ref={screen}>
           {p.slate ? <span className="sdui-guide-slate">{p.slateText || t('Back soon')}</span> : picture(p.picture, p.title)}
@@ -417,15 +464,17 @@ function Preview({ set, rows, tell, picture, look, chosen, compact, tools }: { s
         {over && bar}
       </div>
       <div className="sdui-guide-side">
+      {/* Beside a large picture the times stand on the channel's line, which leaves the words their room. */}
+      {!compact && <div className="sdui-guide-line">{channel}{buttons}</div>}
       <div className="sdui-guide-about">
-        <p className="sdui-guide-of">{row.number && <span className="sdui-guide-number">{row.number}</span>}<span dir="auto">{row.title}</span>{p.time && <span className="sdui-guide-at" dir="auto">{p.time}</span>}</p>
+        {compact && channel}
         <b dir="auto">{p.title}</b>
         {p.text && <p className="sdui-guide-text" dir="auto">{p.text}</p>}
-        {p.rating && <p className="sdui-guide-small" dir="auto">{p.rating}</p>}
         {p.description && <p className="sdui-guide-text sdui-guide-told" dir="auto" tabIndex={0}>{p.description}</p>}
+        {p.rating && <p className="sdui-guide-small" dir="auto">{p.rating}</p>}
         {p.next && <p className="sdui-guide-small" dir="auto">{p.next}</p>}
       </div>
-      {(tools || (!over && bar)) && <div className="sdui-guide-tools">{tools}{!over && bar}</div>}
+      {compact && buttons}
       </div>
     </div>
   )
@@ -433,7 +482,7 @@ function Preview({ set, rows, tell, picture, look, chosen, compact, tools }: { s
 
 // A guide that has the whole page: the stream plays in the corner of the app's frame, which says where that is and has
 // its name, Expand (what a press on the channel does) and Close.
-function CornerPreview({ set, rows, tell }: { set: GuidePreview; rows: ViewOf<'TimeRow'>[]; tell: { current: (row: string | null) => void } }) {
+function CornerPreview({ set, rows, tell }: { set: GuidePreview; rows: ViewOf<'TimeRow'>[]; tell: { current: (row: string | null, slot?: string) => void } }) {
   const page = usePage()
   const { shown, p, live, stop } = useLive(set, rows, tell)
   const place = useCornerPlace()

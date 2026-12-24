@@ -136,10 +136,13 @@ export function useEngine(http: Http, silenced: boolean) {
   const dropStandby = useCallback(() => { if (fading.current) return; preparing.current = ''; release(active.current ? 0 : 1) }, [release])
 
   const level = useCallback(() => {
+    const { volume: v, muted: m, silenced: s } = loud.current
+    graph.current?.loudness(m || s ? 0 : v)
     elements().forEach((el, n) => {
       if (!el) return
-      el.volume = loud.current.volume * fade.current[n] * trim.current[n]
-      el.muted = loud.current.muted || loud.current.silenced
+      const routed = !!graph.current?.has(el)
+      el.volume = (routed ? 1 : v) * fade.current[n] * trim.current[n]
+      el.muted = !routed && (m || s)
     })
   }, [])
   const endFade = useCallback(() => {
@@ -171,7 +174,7 @@ export function useEngine(http: Http, silenced: boolean) {
 
   /** Puts the sound graph in the way, once it is wanted and a press has allowed it. */
   const wire = useCallback((force = false) => {
-    const all = () => elements().forEach((el) => { if (el) graph.current?.route(el) })
+    const all = () => { elements().forEach((el) => { if (el) graph.current?.route(el) }); level() }
     if (graph.current) { all(); graph.current.set(soundRef.current); return }
     if ((!force && !soundRef.current.eqOn) || opening.current) return
     opening.current = openGraph().then((g) => {
@@ -182,7 +185,7 @@ export function useEngine(http: Http, silenced: boolean) {
       all()
       g.set(soundRef.current)
     })
-  }, [])
+  }, [level])
   /** The graph for karaoke and the cover's pulse, asked for after a press. Null where it can't be had. */
   const ensureGraph = useCallback(async () => {
     wire(true)

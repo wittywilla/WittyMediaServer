@@ -5,6 +5,10 @@
 
 export type Saved = { module: Record<string, unknown>; player: { notice: boolean; on: boolean; favourites: string[]; ownEffect: string | null } }
 export type Mounted = {
+  /** The element that was added; its controls are in its own open shadow tree. */
+  element: HTMLElement
+  /** off, notice, checking, noGuard, hidden, still or drawing. */
+  phase: () => string
   setPlayback: (state: 'playing' | 'paused' | 'stopped') => void
   turnOn: () => void
   /** A game controller's button; false when it isn't the visualizer's. */

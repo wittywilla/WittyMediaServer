@@ -3,8 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { deleteSession, getMe, getMySecurity, getServer, keepInBrowser, type Account, type ServerInfo, type SignedIn } from './api/client.generated'
 import { connect, Failed, onHeld, type Held, type Http } from './api/http'
-import { language, setLanguage } from '../i18n'
-import { browserUiLanguage } from '../languages'
+import { language, setLanguage, startingLanguage } from '../i18n'
 import { askForPassword } from './Confirm'
 import { stopEvents } from './events'
 
@@ -81,7 +80,8 @@ export function SessionProvider({ children, waiting }: { children: ReactNode; wa
     }
     signedIn.current = !!me
     // The language the server is set to is everyone's, before signing in too; with none chosen, each browser has its own.
-    await setLanguage(server.uiLanguage || browserUiLanguage())
+    // With none chosen on the server, the one chosen on this device stays (the browser's until then).
+    await setLanguage(server.uiLanguage || startingLanguage())
     // What is the same stays the same object: everything that is read for this account or server would be read again.
     setState((was) => {
       const now = { server: kept(was?.server, server), me: kept(was?.me, me), held }

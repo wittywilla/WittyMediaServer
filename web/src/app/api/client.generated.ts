@@ -5900,6 +5900,69 @@ export interface P2pRelayNew {
   accept?: boolean
 }
 
+/** Whether servers elsewhere can use this relay. yes means another computer reached this server from outside, no that others tried and couldn't, untried that nobody has yet, off that it is turned off. */
+export type P2pRelayReached = 'yes' | 'no' | 'untried' | 'off' | (string & {})
+
+export interface P2pRelay {
+  /** The administrator's switch. */
+  on: boolean
+  reached: P2pRelayReached
+  /** Connections through it now. */
+  circuits: number
+  /** What it passed on since it started. */
+  bytes: number
+  /** What it passes on now, in bits a second. */
+  bps: number
+  /** The servers connected to it now. */
+  servers: P2pRelayServer[]
+  codes: P2pRelayCode[]
+  /** Who came and who was turned away since it started, the newest first. */
+  happened: P2pRelayHappened[]
+}
+
+export interface P2pRelayServer {
+  id: string
+  /** What the server calls itself. */
+  name: string
+  circuits: number
+  bytes: number
+}
+
+/** A code that was given out, without what lets a server in. */
+export interface P2pRelayCode {
+  id: string
+  /** Whose it is. */
+  name: string
+  /** How many servers it lets in. */
+  most: number
+  /** How many came in with it. */
+  used: number
+  madeAt: string
+}
+
+export interface P2pRelayCodeNew {
+  /** Whose server it is for. */
+  name: string
+  /** How many servers it lets in. One when left out. */
+  servers?: number
+}
+
+export interface P2pRelayCodeText {
+  id: string
+  /** wittyrelay:... For a QR code too. It lets servers in: keep it out of logs. */
+  code: string
+}
+
+export interface P2pRelayHappened {
+  at: string
+  /** The server's ID. */
+  server: string
+  /** What the server calls itself. */
+  name: string
+  /** Why it was turned away: key (a code that was taken back, or never was one), full, busy or bad. Missing when it was let in. */
+  refused?: string
+}
+
 export interface P2pSettings {
   enabled: boolean
   /** UDP and TCP. 0 until it is chosen, once, when this is first turned on. */
@@ -5909,10 +5972,10 @@ export interface P2pSettings {
   devicesOnly: boolean
   /** The most sent through a relay, in kilobits a second. 0 for no limit. */
   relayKbps: number
-  /** This server is offered as a relay to others while it can be reached from outside. */
-  relayForOthers: boolean
+  /** This server is a relay for whoever has one of its relay codes. */
+  relayOn: boolean
   staticRelays: string[]
-  /** What is lent others as a relay, in kilobits a second. 0 for no limit. */
+  /** The most that passes through this server as a relay, in kilobits a second. 0 for no limit. */
   shareKbps: number
   /** The picture size through this server's relay, in lines. 0 for any. */
   shareMaxHeight: number
@@ -5926,7 +5989,7 @@ export interface P2pSettingsChange {
   devicesOnly?: boolean
   /** 0, or 250 to 1000000. */
   relayKbps?: number
-  relayForOthers?: boolean
+  relayOn?: boolean
   /** Each ends in /p2p/ and the relay's ID. */
   staticRelays?: string[]
   /** 0, or 500 to 1000000. */
@@ -5996,10 +6059,6 @@ export interface P2pNode {
   /** How many devices are connected now. */
   connected: number
   startedAt?: string
-  /** This server lends its connection to others as a relay now. */
-  relayService?: boolean
-  /** What it allows others as a relay, in words, while it lends. */
-  relayOffer?: string
 }
 
 export interface P2pStatus {
@@ -9771,6 +9830,10 @@ export const LIMITS = {
   P2pRelayNew: {
     code: { minLength: 1, maxLength: 1000 },
   },
+  P2pRelayCodeNew: {
+    name: { minLength: 1, maxLength: 60 },
+    servers: { minimum: 1, maximum: 20 },
+  },
   P2pSettingsChange: {
     port: { minimum: 0, maximum: 65535 },
     relayKbps: { minimum: 0, maximum: 1000000 },
@@ -13023,6 +13086,21 @@ export const addP2pRelay = (http: Http, body: P2pRelayNew, options?: Options): P
 
 /** Stop using one of the owner's WittyRelays. */
 export const removeP2pRelay = (http: Http, relayId: string, options?: Options): Promise<void> => http.none('DELETE', `/p2p/relays/${segment(relayId)}`, undefined, options)
+
+/** The relay this server is for whoever has one of its codes, and how it is used now. */
+export const getP2pRelay = (http: Http, options?: Options): Promise<P2pRelay> => http.json('GET', '/p2p/relay', undefined, options)
+
+/** Start the connection helper again, and the relay with it. */
+export const restartP2pRelay = (http: Http, options?: Options): Promise<void> => http.none('POST', '/p2p/relay/restart', undefined, options)
+
+/** Make a code that lets other servers use this one as their relay. */
+export const createP2pRelayCode = (http: Http, body: P2pRelayCodeNew, options?: Options): Promise<P2pRelayCodeText> => http.json('POST', '/p2p/relay/codes', body, options)
+
+/** A relay code again, with where this server is found now. */
+export const getP2pRelayCode = (http: Http, codeId: string, options?: Options): Promise<P2pRelayCodeText> => http.json('GET', `/p2p/relay/codes/${segment(codeId)}`, undefined, options)
+
+/** Take a relay code back. The servers that came in with it are cut off now. */
+export const takeBackP2pRelayCode = (http: Http, codeId: string, options?: Options): Promise<void> => http.none('DELETE', `/p2p/relay/codes/${segment(codeId)}`, undefined, options)
 
 /** The tries devices made at connecting from away, the newest first, with the step where each failed. */
 export const listP2pAttempts = (http: Http, query?: ListP2pAttemptsQuery, options?: Options): Promise<P2pAttemptList> => http.json('GET', `/p2p/attempts${search(query)}`, undefined, options)

@@ -41,7 +41,7 @@ Whether the server can be reached directly is not assumed from a mapping having 
 
 **Finding the server** (rendezvous) is the public IPFS network's Kademlia DHT ("Amino"), in client mode: the server keeps itself known to the DHT servers nearest its ID, and an app asks them where that ID is (`FindPeer`). Apps also remember the addresses the server had last time and the ones an invite carried, try those first, and work with the DHT unreachable as long as one of them still leads somewhere. Switch: `dht`.
 
-**Relays, honestly.** Any public node of the IPFS network that offers relay v2 will hold a place for the server. Those relays pass on 128 kB per connection for two minutes: enough to introduce two nodes and arrange a hole punch, useless for a page, let alone a film. So the app does not send HTTP through them. It waits for the direct connection, asks again if the first try is lost, and otherwise says plainly that no direct connection could be made. A relay that carries a whole connection is a **community relay**: another WittyMediaServer whose owner turned on "Help other servers" (`relayForOthers`), or one the owner named (`staticRelays`). Community relays announce themselves in the DHT under the key of `wittymedia-community-relay-v1` and register `/wittymedia/relay/1.0.0`, which is how an app tells them apart. They allow 2 GiB and two hours per connection, 16 servers at once. With no community relay known and a router on either side that defeats hole punching (a symmetric NAT), there is no way through, and the status says so. Nobody has to run a relay for the feature to work in the common case; somebody has to for it to work in every case.
+**Relays, honestly.** Any public node of the IPFS network that offers relay v2 will hold a place for the server. Those relays pass on 128 kB per connection for two minutes: enough to introduce two nodes and arrange a hole punch, useless for a page, let alone a film. So the app does not send HTTP through them. It waits for the direct connection, asks again if the first try is lost, and otherwise says plainly that no direct connection could be made. A relay that carries a whole connection takes a **relay code**: from a friend whose server can be reached (see [the relay in every server](#the-relay-in-every-server)), or from a [WittyRelay](#wittyrelay-and-what-relays-allow) of your own. While other computers reach the server, or one of its own relays holds a place for it, it asks no public relay for one. With no relay of that kind and a router on either side that defeats hole punching (a symmetric NAT), there is no way through, and the status says so.
 
 ## Who is contacted
 
@@ -52,7 +52,7 @@ With the feature on and every layer on. Each row stops with its switch.
 | The bootstrap nodes, `bootstrap.libp2p.io` (four, run by the libp2p project's sponsors) | The way into the DHT | The node's ID, its IP address and port, its libp2p agent string (`wittymedia/1`) and the protocols it speaks | Anything about media, accounts or what is played |
 | Some dozens of DHT servers: other people's computers, chosen by the DHT by how near their IDs are | Keeping the server findable; looking it up | The same. A DHT server asked "where is this ID?" also sees the IP address of whoever asked | |
 | Nodes that dial back (AutoNAT) | Proving reachability | The addresses they were asked to try | |
-| Relays | Introducing an app, and for community relays carrying the connection | Both ends' IP addresses, when, and how many bytes | The bytes: they are encrypted between the app and the server |
+| Relays | Introducing an app, and for relays with a code carrying the connection | Both ends' IP addresses, when, and how many bytes | The bytes: they are encrypted between the app and the server |
 | The home router | Port mapping, IPv6 pinhole | A request on the home network. Nothing leaves the home for it | |
 
 Anyone who knows a connection ID can ask the DHT where that node is and learn its IP address. The ID is therefore given only to signed-in accounts (`GET /api/v2/p2p`), is not in the mDNS announcement, and can be replaced (`POST /api/v2/p2p/rotate`). A crawler that walks the DHT can also list the nodes that speak `/wittymedia/http/1.0.0`, with their IP addresses: that a home runs this software is visible to the network. This is said in the guide.
@@ -84,9 +84,8 @@ Protocol IDs, all under `/wittymedia/`:
 | `/wittymedia/http/1.0.0` | HTTP/1.1, as on a TCP connection: requests and responses, keep-alive, `Upgrade`. One stream is one connection. The server reads no `Forwarded` or `X-Forwarded-*` header on it |
 | `/wittymedia/enrol/1.0.0` | One request and one answer, each a 4-byte big-endian length and that many bytes of JSON (at most 4 kB), then the stream ends |
 | `/wittymedia/join/1.0.0` | Four messages in the same framing as enrolment: see [joining by a code](#joining-by-a-code) |
-| `/wittymedia/relay/1.0.0` | Registered by community relays, and closed as soon as it is opened. Only its presence in the relay's protocol list means anything |
 | `/wittymedia/relay-info/1.0.0` | Answered by every relay that carries whole connections: one `RelayOffer`, in enrolment's framing. See [WittyRelay](#wittyrelay-and-what-relays-allow) |
-| `/wittyrelay/register/1.0.0` | WittyRelay only: a server registers and lists its devices |
+| `/wittyrelay/register/1.0.0` | WittyRelay, alone or in a server: a server registers and lists its devices |
 
 Enrolment: `{"v":1,"secret":"…","name":"Kate's phone","platform":"android"}` is answered with `{"ok":true,"code":"123456","serverName":"…","addrs":["/ip4/…"]}` or `{"ok":false,"reason":"wrong|used|expired|too-many-tries|refused|off","error":"…"}`. `code` signs the device in as the profile the invite was for, once, within five minutes: the app redeems it at `POST /api/v2/pairings/redeem` over the new connection, like a code typed on a TV.
 
@@ -138,7 +137,7 @@ What it gives whoever shows the code: a place on the list and a sign-in as the a
 
 ## WittyRelay, and what relays allow
 
-**The gap.** With hole punching defeated on either side (a symmetric NAT, CGNAT on both ends, a network that lets no UDP out) and no community relay, there was no way through. **WittyRelay** ([its own repository](https://github.com/wittywilla/WittyRelay)) fills it: a small service, run by the owner or someone they trust in Docker, and later as a hosted service that is planned to be free.
+**The gap.** With hole punching defeated on either side (a symmetric NAT, CGNAT on both ends, a network that lets no UDP out), there was no way through. **WittyRelay** ([its own repository](https://github.com/wittywilla/WittyRelay)) fills it: a small service, run by the owner or someone they trust in Docker, and later as a hosted service that is planned to be free.
 
 **Why circuit relay v2 and not TURN.** Both ends already speak circuit relay v2; the relayed connection is the same end-to-end encrypted libp2p connection, pinned to the server's key; the apps already switch from a relay to a direct connection the moment hole punching succeeds. TURN would mean a second way of connecting in every app, with credentials of its own, for the same result. WittyRelay is libp2p's relay with what a relay run for other people needs:
 
@@ -146,14 +145,24 @@ What it gives whoever shows the code: a place on the list and a sign-in as the a
 |---|---|
 | Servers register | `/wittyrelay/register/1.0.0`: one request (`{v, key, name, devices}`), one answer (`{ok, reason, error, ttlSec, offer, retryAfterSec}`), in enrolment's framing, at most 64 kB. The server's ID is proved by the connection; the access key (if the relay needs one) goes only over that encrypted stream to the pinned relay ID, and is compared in constant time. Only a registered server holds a place (the relay's `AllowReserve`) |
 | Devices are the server's word | The registration lists the device IDs that may come through; the relay's `AllowConnect` lets only those reach the server. It is renewed every five minutes and at once when the list changes, and forgotten fifteen minutes after it was last heard. These are the short-lived grants: issued by the server, which is the only one that knows its devices, and pushed rather than carried by the apps, so the apps need nothing new and a removed device loses the relay within minutes |
-| Limits said first | `/wittymedia/relay-info/1.0.0` answers a `RelayOffer`: speed per connection and in all, picture height, data and minutes per connection, servers and connections per server, access (open or key), and the operator's name and note. Any relay that carries whole connections answers it, community relays included. A registration's answer carries the same |
+| Limits said first | `/wittymedia/relay-info/1.0.0` answers a `RelayOffer`: speed per connection and in all, picture height, data and minutes per connection, servers and connections per server, access (open or key), and the operator's name and note. Any relay that carries whole connections answers it. A registration's answer carries the same |
 | Speed | The relay paces each relayed connection and all of them together |
 | Each relay on its own | Every WittyRelay has a registration loop of its own, so one that is slow or gone holds up neither the others, nor an invite waiting for its device to be listed, nor the node's search for public relays. When the connection to a relay drops (a relay restarting forgets every registration and place), the server registers again two seconds later instead of at the renewal. A relay that can't be reached is tried again after 10 s, then twice as long each time, up to 5 minutes. A `busy` answer is retried when its `retryAfterSec` says (WittyRelay 0.3.0; kept between 5 s and 10 minutes, and 65 s without it), and the list isn't sent again before then. A wrong access key (`key`), a relay with registration off (`off`) or a request it can't read (`bad`) is retried only at the renewal: a change to the list of devices doesn't send it again. An invite that runs out unused leaves the relay's list at the next renewal, not with a registration of its own |
 | Place | The server reserves its place on its own WittyRelays itself, renewed with each registration, and announces the circuit addresses, rather than waiting for AutoNAT to say it is private: with the address book off or few peers about, that may never happen |
 | Invites away from home | A device that has never met the server isn't on the list, and its key is made on the device, so the server can't list it before it shows an invite. Each invite therefore has a key of its own, the **enrol key**, made from its secret (SHA-256 of a label and the secret). The server lists it with its relays while the invite is open, and takes it off when the invite is used, spent by the code beside it, or runs out. The app connects with it only to show the invite, naming its own key and signing for it (`EnrolRequest.device`, `deviceSig` over `"wittymedia enrol for v1
 "`, the server's ID and the enrol key). The server lists that key, never the enrol key, and only if the invite came from the enrol key itself. The relay's rule doesn't change. The enrol key gets whoever holds the invite no more than the invite does: with **Only paired devices** on (`devicesOnly`, the default) the server answers an unlisted key nothing but enrolment; with it off, also the sign-in page, as for any key, which still needs a password. The helper tries the device's own key first and uses the enrol key only when that can't get through |
 
-Settings: `ownRelays` (`[{addr, key}]`, at most 4; the key is never sent back, `hasKey` says there is one), `shareKbps` and `shareMaxHeight` for *Help other servers*. `POST /api/v2/p2p/relay-check {addr}` asks a relay what it allows from a throwaway key, before the owner adds it, and registers nothing. The status has `counters`.
+## The relay in every server
+
+A server that can be reached from outside can be the way in for a friend's server that can't. WittyRelay is therefore part of the connection helper: it uses the same port and connection, starts switched on (`relayOn`), and does nothing until the administrator makes a **relay code** under Settings, Relay. Without a code nobody is let in and nothing is offered, so it is never an open relay.
+
+- A code names the server's ID, its port, where it is on the internet, and a random key of its own. It lets in as many servers as was chosen (1 to 20). The friend adds it under Settings, Away from home, Add a relay.
+- Taking a code back cuts off the servers that came in with it at once.
+- What passes stays end-to-end encrypted between the friend's server and their devices.
+- `shareKbps` is the most speed for everyone together (8 Mbit/s to begin with) and `shareMaxHeight` the largest picture (720 lines).
+- A code can't be made while nothing has shown that the server can be reached from outside: it would lead nowhere. A relay in a home nobody can reach doesn't help its own people get in either; what does is an opened port, IPv6, or a relay somewhere else.
+
+`GET /api/v2/p2p/relay` says how it is used; `POST /api/v2/p2p/relay/codes` makes a code, `GET` and `DELETE /api/v2/p2p/relay/codes/{id}` show it again and take it back.
 
 ## The answer in one line
 
@@ -180,13 +189,12 @@ A web page can't open a UDP socket or a raw TCP one, so the web client can't be 
 | WittyRelays | 4; registration renewed every 5 minutes, forgotten by the relay after 15 |
 | Codes waiting for their device | 16; each 15 minutes, once, and given up after 3 wrong proofs |
 | Enrolment tries | 5 a minute per key, 10 per address, 60 in all |
-| As a community relay | 16 servers, 4 connections each, 2 GiB and 2 hours per connection |
+| As a relay for friends' servers | 32 servers, 4 from one address, 8 connections each; 50 codes |
 | Timeouts | 15 s for request headers, 120 s idle |
 
 ## What isn't done
 
 - **WittyRelay has been run only on simulated networks and in Docker on one machine** (see [Simulated networks](#simulated-networks)), not on a rented server with a device on a real mobile network.
-- **Community relays have nobody offering yet.** The code and its tests are there; a network of them exists only once owners turn "Help other servers" on.
 - **Not tried across two real home routers.**
 - **Game streaming** (WebRTC, Moonlight) doesn't go through the connection: it has its own transports. Everything on HTTP does.
 

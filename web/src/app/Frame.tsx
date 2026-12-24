@@ -32,6 +32,8 @@ const Settings = lazy(() => import('./settings/Settings'))
 const You = lazy(() => import('./tv/You'))
 const Switch = lazy(() => import('./Switch'))
 const DiscRoute = lazy(() => import('../player/disc/DiscRoute'))
+// Notification cards, and what follows them.
+const Notices = lazy(() => import('./notify/Notices'))
 // The guides.
 const Help = lazy(() => import('./help/Help'))
 const UpdateBanner = lazy(() => import('./UpdateBanner').then((m) => ({ default: m.UpdateBanner })))
@@ -136,6 +138,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
         <PlayerHost>
           <RestoreMusic key={'music-' + me.id} />
           <AudioKeeper key={'audio-' + me.id} />
+          <Suspense fallback={null}><Notices key={me.id} /></Suspense>
           {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><div className="upd-stack"><LegalBanner />{here !== '/settings/updates' && here !== '/settings/about' && <UpdateBanner />}{here.startsWith('/settings') && here !== '/settings/about' && <ModuleChoiceBanner />}</div></Suspense>}
           <Suspense fallback={<Spinner />}>
             <Routes>

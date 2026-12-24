@@ -8,6 +8,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { getSyncplay, type SyncListing } from '../api/client.generated'
+import { partyRoom, useCards } from '../notify/store'
 import { useMe, useSession } from '../session'
 import { declinedBy, keepDeclined } from './declined'
 import { allowed } from './party'
@@ -51,7 +52,9 @@ export default function Invites() {
   }, [http, me.id])
 
   // The party page lists them itself, and a full-screen player is not talked over.
-  const open = /^\/(party|play)(\/|$)/.test(here) ? [] : rooms
+  // One with a notification card on the screen is answered there.
+  const carded = useCards().map((c) => partyRoom(c.link))
+  const open = /^\/(party|play)(\/|$)/.test(here) ? [] : rooms.filter((r) => !carded.includes(r.id))
   const gone = (id: string) => setRooms((was) => was.filter((r) => r.id !== id))
   return (
     <div role="status" className="pt-invite-host">

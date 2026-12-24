@@ -96,7 +96,8 @@ mod checks {
                 std::thread::spawn(move || {
                     let mut asked = [0u8; 4096];
                     let _ = c.read(&mut asked);
-                    let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                    let head =
+                        format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
                     let _ = c.write_all(head.as_bytes());
                     let _ = c.write_all(&body);
                 });
@@ -239,7 +240,8 @@ mod checks {
         let ended = c.run(&program, &a, 4);
         c.check("a job over its time is ended", ended.is_err(), "it ended by itself");
         std::thread::sleep(Duration::from_secs(2));
-        let list = std::process::Command::new("tasklist").args(["/FI", "IMAGENAME eq ffmpeg-hostile.exe"]).output().unwrap();
+        let list =
+            std::process::Command::new("tasklist").args(["/FI", "IMAGENAME eq ffmpeg-hostile.exe"]).output().unwrap();
         let list = String::from_utf8_lossy(&list.stdout).into_owned();
         c.check("nothing of it is left running", !list.contains("ffmpeg-hostile"), &list);
         let _ = c.run(&program, &["--hostile".to_owned(), "-i".to_owned(), g.clone()], 60);
@@ -269,7 +271,8 @@ mod checks {
         make(c, "makes a.jpg", &["-f", "lavfi", "-i", "testsrc=s=64x64", "-frames:v", "1", &jpg]);
 
         for name in ["a.mkv", "a.mp4", "a.ts", "a.mp3", "a.srt", "a.jpg"] {
-            let a = ["-v", "error", "-protocol_whitelist", "file,pipe", "-show_streams", "-i", &at(name)].map(String::from);
+            let a =
+                ["-v", "error", "-protocol_whitelist", "file,pipe", "-show_streams", "-i", &at(name)].map(String::from);
             match c.run(&ffprobe, &a, 60) {
                 Ok((ok, said, err)) => c.check(&format!("probes {name}"), ok && said.contains("codec_name"), &err),
                 Err(e) => c.check(&format!("probes {name}"), false, &e),
@@ -278,18 +281,38 @@ mod checks {
         let (mp4, mkv, ts) = (at("a.mp4"), at("a.mkv"), at("a.ts"));
         let alone = ["-v", "error", "-show_format", &mp4];
         c.works("probes a name on its own", &ffprobe, &alone);
-        make(c, "seeks and converts", &["-protocol_whitelist", "file,pipe", "-ss", "2", "-i", &mp4, "-c:v", "mpeg4", &at("b.mkv")]);
+        make(
+            c,
+            "seeks and converts",
+            &["-protocol_whitelist", "file,pipe", "-ss", "2", "-i", &mp4, "-c:v", "mpeg4", &at("b.mkv")],
+        );
         let segments = at("seg%03d.ts");
         let playlist = at("list.m3u8");
-        make(c, "makes HLS", &["-i", &mkv, "-c", "copy", "-f", "hls", "-hls_time", "2", "-hls_segment_filename", &segments, &playlist]);
+        make(
+            c,
+            "makes HLS",
+            &["-i", &mkv, "-c", "copy", "-f", "hls", "-hls_time", "2", "-hls_segment_filename", &segments, &playlist],
+        );
         let list = out.join("parts.ffconcat");
-        std::fs::write(&list, format!("ffconcat version 1.0\nfile '{}'\nfile '{}'\n", ts.replace('\\', "/"), ts.replace('\\', "/"))).unwrap();
-        make(c, "joins a list", &["-f", "concat", "-safe", "0", "-i", &list.display().to_string(), "-c", "copy", &at("joined.ts")]);
+        std::fs::write(
+            &list,
+            format!("ffconcat version 1.0\nfile '{}'\nfile '{}'\n", ts.replace('\\', "/"), ts.replace('\\', "/")),
+        )
+        .unwrap();
+        make(
+            c,
+            "joins a list",
+            &["-f", "concat", "-safe", "0", "-i", &list.display().to_string(), "-c", "copy", &at("joined.ts")],
+        );
         let graph = format!("subtitles='{}'", srt.replace('\\', "/").replace(':', "\\:"));
         make(c, "draws subtitles", &["-i", &mkv, "-vf", &graph, "-c:v", "mpeg4", &at("subbed.mkv")]);
         let port = serve(std::fs::read(&ts).unwrap());
         let address = format!("http://127.0.0.1:{port}/a.ts");
-        make(c, "reads from the server's port", &["-protocol_whitelist", "http,tcp", "-i", &address, "-c", "copy", &at("net.ts")]);
+        make(
+            c,
+            "reads from the server's port",
+            &["-protocol_whitelist", "http,tcp", "-i", &address, "-c", "copy", &at("net.ts")],
+        );
         // The graphics chip's encoders that work outside the box work inside it.
         for encoder in ["h264_nvenc", "h264_qsv", "h264_amf", "h264_mf"] {
             let file = at(&format!("{encoder}.mp4"));

@@ -5,8 +5,9 @@
 //! (a frame from the video, or the title as a poster), thumbnails at the fixed widths, and the cache kept to its
 //! limits. The drawing, the sizes and the failure memory are in `wms-pictures`; this is the part that knows items.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
 use sha2::{Digest, Sha256};
@@ -34,7 +35,12 @@ pub struct PictureStore {
     slots: Slots,
     limits: CacheLimits,
     rounding: Rounding,
+    /// The files, as they were, whose failure was logged.
+    told: Mutex<HashSet<(String, i64, u64)>>,
 }
+
+/// The most failures remembered as logged; past it, it starts anew.
+const MOST_TOLD: usize = 10_000;
 
 /// What a video still is made from.
 #[derive(Debug, Clone)]
@@ -58,7 +64,15 @@ impl PictureStore {
         let cache_dir = cache_dir.into();
         let slots = Slots::new(turns.max(1));
         let thumbs = Thumbnailer::new(cache_dir.join("thumbs"), slots.clone(), FailurePolicy::default());
-        PictureStore { images, cache_dir, thumbs, slots, limits: CacheLimits::default(), rounding: Rounding::Up }
+        PictureStore {
+            images,
+            cache_dir,
+            thumbs,
+            slots,
+            limits: CacheLimits::default(),
+            rounding: Rounding::Up,
+            told: Mutex::default(),
+        }
     }
 
     /// With other limits.
@@ -104,7 +118,7 @@ impl PictureStore {
                 let run = run.map(|r| &**r as &dyn Fn(&[String]) -> Result<(), String>);
                 photo_copy(Path::new(of.path), out, turn, width, height, run).map_err(|e| e.to_string())
             })
-            .map_err(|e| Error::invalid("picture", e.to_string()))
+            .map_err(|e| self.unmade(of, &e))
     }
 
     /// A video still for a thumbnail, made the first time it is asked for and kept; a file that keeps failing is
@@ -114,7 +128,7 @@ impl PictureStore {
         let at = scan_still_time(of.runtime_sec);
         self.thumbs
             .get(&key, |out| grab_frame(&**run, of.input, at, width, out).map_err(|e| e.to_string()))
-            .map_err(|e| Error::invalid("picture", e.to_string()))
+            .map_err(|e| self.unmade(of, &e))
     }
 
     /// A still of a video at a moment in it (a chapter's picture), made the first time it is asked for and kept, a few
@@ -124,7 +138,19 @@ impl PictureStore {
         let key = thumb_key(&format!("{}@{}", of.path, (at_sec * 1000.0).round() as i64), of.mtime, of.size, width);
         self.thumbs
             .get(&key, |out| grab_frame(&**run, of.input, at_sec, width, out).map_err(|e| e.to_string()))
-            .map_err(|e| Error::invalid("picture", e.to_string()))
+            .map_err(|e| self.unmade(of, &e))
+    }
+
+    /// A picture that can't be made, logged once for a file until the file changes: a page asks for it at every visit.
+    fn unmade(&self, of: &StillOf<'_>, error: &wms_pictures::PictureError) -> Error {
+        let mut told = self.told.lock().unwrap_or_else(PoisonError::into_inner);
+        if told.len() >= MOST_TOLD {
+            told.clear();
+        }
+        if told.insert((of.path.to_owned(), of.mtime, of.size)) {
+            tracing::warn!(path = of.path, %error, "no picture can be made of a file");
+        }
+        Error::invalid("picture", error.to_string())
     }
 
     /// The thumbnail maker, for its failure log.

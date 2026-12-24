@@ -817,3 +817,27 @@ async fn a_stored_notice_reaches_the_channel_through_the_hub() {
     assert!(hooks.try_recv().is_err(), "the same notice was sent on twice");
     let _ = stop.send(());
 }
+
+#[tokio::test]
+async fn a_notice_about_updates_says_what_still_waits() {
+    let (_dir, db) = open().await;
+    let hub = Notifications::new(db);
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&told);
+    hub.set_out(move |t| sink.lock().expect("lock").push((t.note.is_some(), t.gone.len())));
+    let titles = async |uid| hub.list(uid, 0, 0).await.expect("list").into_iter().map(|n| n.title).collect::<Vec<_>>();
+    hub.send(&[1, 2], Note::new(Kind::Modules, "Updates for 2 modules"), "updates:ab").await.expect("sent");
+    hub.send(&[1], Note::new(Kind::Modules, "Another matter"), "damaged:a").await.expect("sent");
+    hub.mark_read(2, &[]).await.expect("read");
+
+    let one = Some(("An update for B".to_owned(), "B 2".to_owned()));
+    hub.restate("updates:", "updates:b", one).await.expect("restated");
+    assert_eq!(titles(1).await, ["Another matter", "An update for B"], "the same one, true again");
+    assert_eq!(titles(2).await, ["Updates for 2 modules"], "one that was read is left alone");
+    assert_eq!(told.lock().expect("lock").last(), Some(&(false, 0)), "it isn't told as new");
+    assert_eq!(hub.send(&[1], Note::new(Kind::Modules, "An update for B"), "updates:b").await.expect("sent"), 0);
+
+    hub.restate("updates:", "", None).await.expect("restated");
+    assert_eq!(titles(1).await, ["Another matter"], "nothing waits any more");
+    assert_eq!(told.lock().expect("lock").last(), Some(&(false, 1)), "every device hears that it is gone");
+}

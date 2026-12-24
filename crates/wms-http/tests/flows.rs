@@ -497,7 +497,6 @@ async fn playback_settings_are_checked_and_for_administrators() {
         crf: 21,
         video_max_kbps: 0,
         audio_kbps: 0,
-        sound_codec: SoundCodec::Aac,
         video_args: String::new(),
         output_args: String::new(),
         gpu_paths_off: Vec::new(),

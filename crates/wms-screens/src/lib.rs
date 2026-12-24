@@ -595,7 +595,7 @@ impl Screens {
         wms_core::allowed_to_rearrange(viewer, whose)?;
         let personal: ws::Personal = serde_json::from_value(serde_json::Value::Object(personal))
             .map_err(|e| Error::Invalid(vec![("/personal".into(), format!("isn't an arrangement: {e}"))]))?;
-        let wrong: Vec<(String, String)> = ws::validate_personal(&personal)
+        let wrong: Vec<(String, String)> = ws::validate_personal(&builtin::checkable(page, &personal))
             .into_iter()
             .filter(|i| matches!(i.severity, ws::Severity::Error))
             .map(|i| (format!("/personal{}", i.path), i.message))
@@ -648,7 +648,7 @@ impl Screens {
             return Err(Error::NotFound);
         }
         let mut allow: Vec<String> = Vec::new();
-        for p in pages.iter().filter(|p| p.kind != "livetv") {
+        for p in pages.iter().filter(|p| p.kind != "livetv" && builtin::arrangeable(p)) {
             match &p.personal {
                 None => return Ok(every()),
                 Some(policy) => allow.extend(policy.allow.iter().cloned()),
@@ -725,6 +725,10 @@ impl Screens {
             let mut doc = ws::render(&page, ctx).map_err(render_error)?;
             header::in_page(&mut doc.root, ctx.resolver);
             list_home_rows(&mut doc, home, words);
+            // An app offers to arrange a page only when it is told of an arrangement.
+            if !builtin::arrangeable(&page) {
+                doc.personal = None;
+            }
             if let Some(p) = doc.personal.as_mut() {
                 // Someone who only sees an arrangement (a guest gets what the owner arranged for everyone) isn't told
                 // what it hides.
@@ -757,7 +761,7 @@ impl Screens {
         let groups = if grouped { self.entry_groups(&ask).await? } else { BTreeMap::new() };
         let libraries = self.0.core.libraries(&ask.viewer).await?;
         self.rendering(ask, setup, move |ctx, words| {
-            let menu_libraries: Vec<ws::MenuLibrary> = libraries
+            let mut menu_libraries: Vec<ws::MenuLibrary> = libraries
                 .iter()
                 .map(|l| ws::MenuLibrary {
                     id: l.id,
@@ -766,6 +770,9 @@ impl Screens {
                     count: 0,
                 })
                 .collect();
+            // A bar has room for a few: films, shows and music come before what fewer people open every day. Someone's own
+            // order still counts after this.
+            menu_libraries.sort_by_key(|l| !matches!(l.kind.as_str(), "movies" | "shows" | "music"));
             let page = |id: &str| {
                 own.iter().find(|p| p.id == id).or_else(|| ws::catalogue::stock_page(id)).or_else(|| ui.page(id))
             };
@@ -1040,6 +1047,7 @@ impl Screens {
                 builtin::ask_for_it(&mut page);
             }
             if id == "library" {
+                self.shelve(ask, &mut page).await?;
                 if let Some(titles) = &self.0.titles
                     && titles.flags(ask, id).await.contains(&WAITS_FOR_MODULE)
                 {
@@ -1060,6 +1068,13 @@ impl Screens {
             modules::without_kept(&mut page, &ui, &whole);
             page
         };
+        let mut page = page;
+        if id == "library" {
+            let var = |name: &str| vars.get(name).map(String::as_str).unwrap_or_default();
+            let library = (number(ask.params.get("library"))?, var("libraryKind"), var("libraryName"));
+            let kept = |page: &str| Self::kept_from(ask, &ui, page).is_some();
+            modules::with_ways_to_modules(&mut page, &ui, kept, library);
+        }
         Ok((page, vars, source))
     }
 }
@@ -1139,6 +1154,14 @@ impl Screens {
         let asked = json!({"type": "server.musicVideos"}).as_object().cloned().unwrap_or_default();
         let req = SourceRequest { source: asked, limit: 1, ..SourceRequest::default() };
         source.items(ask, req).await.is_ok_and(|found| !found.items.is_empty())
+    }
+
+    /// Opens a library's page on the tab this person chose for the library.
+    async fn shelve(&self, ask: &Ask, page: &mut ws::Page) -> Result<(), Error> {
+        let library = number(ask.params.get("library"))?;
+        let chosen = self.arranged(ask, "library").await?;
+        builtin::opens_as_chosen(page, chosen.as_ref(), library);
+        Ok(())
     }
 }
 

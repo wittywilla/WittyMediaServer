@@ -39,4 +39,4 @@ pub use session::{
     Config, DEFAULT_MAX_TRANSCODES, MAX_GROWING, MAX_SESSIONS, News, Session, Sessions, Slot, StillAllowed, Timings,
     max_transcodes, readrate_burst_supported,
 };
-pub use spec::{AudioCodec, AudioSpec, Burn, HdrRange, Hole, Input, InputKind, Quality, Rendition, Spec, Variant};
+pub use spec::{AudioSpec, Burn, HdrRange, Hole, Input, InputKind, Quality, Rendition, Spec, Variant};

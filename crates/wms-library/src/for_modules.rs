@@ -72,8 +72,9 @@ pub struct Told {
     pub missing: bool,
     /// The pictures it has, by role.
     pub pictures: Vec<String>,
-    /// Its files, in the order of its parts, with their sizes.
-    pub files: Vec<(String, i64)>,
+    /// Its files, in the order of its parts, with their sizes and when each was last changed, in nanoseconds since 1970
+    /// as the scan found it.
+    pub files: Vec<(String, i64, i64)>,
     /// Genres.
     pub genres: Vec<String>,
     /// The first of its studios.
@@ -90,6 +91,8 @@ pub struct Told {
     pub rating: Option<f64>,
     /// What it is about, in plain text.
     pub overview: Option<String>,
+    /// When a photo was taken, by the camera's clock: YYYY-MM-DDTHH:MM:SS, with +HH:MM behind it where that is known.
+    pub taken: Option<String>,
     /// Its length.
     pub runtime_ms: Option<i64>,
     /// Service ids.
@@ -353,7 +356,8 @@ const COLUMNS: &str = "i.id, i.library_id, {TOLD_KIND}, i.title, i.sort_title, i
     i.content_rating, i.min_age, i.rating, i.runtime_ms, i.ids, i.number, i.number_end, \
     CASE WHEN p.kind = 'season' THEN p.number END, \
     CASE WHEN p.kind = 'show' THEN p.id WHEN g.kind = 'show' THEN g.id END, \
-    (SELECT group_concat(role) FROM item_pictures x WHERE x.item_id = i.id), i.kind, i.overview";
+    (SELECT group_concat(role) FROM item_pictures x WHERE x.item_id = i.id), i.kind, i.overview, \
+    (SELECT taken_at FROM photo_facts f WHERE f.item_id = i.id)";
 
 fn told(r: &Row<'_>) -> rusqlite::Result<Told> {
     let text = |n| r.get::<_, String>(n);
@@ -397,6 +401,7 @@ fn told(r: &Row<'_>) -> rusqlite::Result<Told> {
         min_age: r.get::<_, Option<i64>>(18)?.filter(|a| *a < wms_core::UNKNOWN_AGE),
         rating: r.get(19)?,
         overview: r.get::<_, Option<String>>(28)?.filter(|o| !o.trim().is_empty()),
+        taken: r.get(29)?,
         runtime_ms: r.get(20)?,
         ids: json(&text(21)?),
         number: r.get(22)?,
@@ -507,14 +512,15 @@ fn list(c: &Connection, asked: &Asked) -> Result<Vec<Told>, Error> {
     );
     let mut all: Vec<Told> =
         c.prepare_cached(&sql)?.query_map(params_from_iter(&args), told)?.collect::<Result<_, _>>()?;
-    let mut files =
-        c.prepare_cached("SELECT path, size FROM media_files WHERE item_id = ?1 AND missing = 0 ORDER BY part")?;
+    let mut files = c.prepare_cached(
+        "SELECT path, size, modified FROM media_files WHERE item_id = ?1 AND missing = 0 ORDER BY part",
+    )?;
     for t in &mut all {
         // A module's kind is told with the module, or not at all.
         if !t.identified_by.as_ref().is_some_and(|m| !asked.untold(m)) && asked.told_of.is_some() {
             t.kind.clone_from(&t.own_kind);
         }
-        t.files = files.query_map([t.id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+        t.files = files.query_map([t.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?;
     }
     Ok(all)
 }

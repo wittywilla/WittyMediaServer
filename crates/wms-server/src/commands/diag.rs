@@ -13,7 +13,9 @@ use std::{
 use wms_config::Config;
 use wms_core::Db;
 use wms_diag::{
-    diagnoser::{self, Claim, Diagnoser, DiscCheckers, DiscFailure, DiscKind, DiscOptions, DiscPath, NoCheckers, ServerFolders},
+    diagnoser::{
+        self, Claim, Diagnoser, DiscCheckers, DiscFailure, DiscKind, DiscOptions, DiscPath, NoCheckers, ServerFolders,
+    },
     pace::MachineClass,
     service::{Diag, Setup},
     storage::{Finding, ItemPaths, JobCtx, Limits, Severity, StorageContext},
@@ -117,10 +119,8 @@ impl DiscCheckers for ModuleCheckers {
     }
 
     fn check(&self, claim: &Claim, disc: &DiscPath, options: DiscOptions, job: &JobCtx) -> Result<(), DiscFailure> {
-        let chosen = BTreeMap::from([
-            ("crawl".to_owned(), options.crawl.into()),
-            ("damage".to_owned(), options.damage.into()),
-        ]);
+        let chosen =
+            BTreeMap::from([("crawl".to_owned(), options.crawl.into()), ("damage".to_owned(), options.damage.into())]);
         let mut going = self
             .runtime
             .block_on(self.modules.start_diagnose(&claim.module, &claim.kind, &disc.path, chosen))
@@ -139,7 +139,10 @@ impl DiscCheckers for ModuleCheckers {
                 Some(Diagnosed::Done(report)) => {
                     // The modules that read images say it this way when it is another kind of disc.
                     let other = report.checks.len() <= 2
-                        && report.checks.iter().any(|c| c.status == CheckStatus::Fail && c.id.starts_with("this-isnt-"));
+                        && report
+                            .checks
+                            .iter()
+                            .any(|c| c.status == CheckStatus::Fail && c.id.starts_with("this-isnt-"));
                     if other {
                         return Err(DiscFailure::NotMine);
                     }

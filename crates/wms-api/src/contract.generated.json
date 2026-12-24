@@ -50572,7 +50572,6 @@
           "crf",
           "videoMaxKbps",
           "audioKbps",
-          "soundCodec",
           "videoArgs",
           "outputArgs",
           "gpuPathsOff",
@@ -50643,9 +50642,6 @@
             "minimum": 0,
             "maximum": 640,
             "description": "The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one."
-          },
-          "soundCodec": {
-            "$ref": "#/components/schemas/SoundCodec"
           },
           "videoArgs": {
             "type": "string",
@@ -50756,9 +50752,6 @@
             "maximum": 640,
             "description": "The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one."
           },
-          "soundCodec": {
-            "$ref": "#/components/schemas/SoundCodec"
-          },
           "videoArgs": {
             "type": "string",
             "maxLength": 2000,
@@ -50832,14 +50825,6 @@
           "slow",
           "slower",
           "veryslow"
-        ]
-      },
-      "SoundCodec": {
-        "type": "string",
-        "description": "What converted sound becomes on a device that plays both. mp3 is always stereo.",
-        "enum": [
-          "aac",
-          "mp3"
         ]
       },
       "NameColourKind": {

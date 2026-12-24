@@ -63,8 +63,8 @@ function Field({ row, value, set, cleared, change, takeAway }: { row: Setting; v
   if (row.control === 'switch') return <Switch label={row.title} checked={value === true} onChange={change} />
   const text = String(value)
   if (row.control === 'choice') return <Select aria-label={row.title} value={text} onChange={(e) => change(e.target.value)} options={row.options.map((o) => ({ value: String(o.value), label: o.label || t('Not set') }))} />
-  if (row.control === 'number') return <Input type="number" aria-label={row.title} value={text} min={row.min} max={row.max} step={row.whole ? 1 : 'any'} onChange={(e) => change(e.target.value)} />
-  if (row.control === 'list') return <Textarea aria-label={t('{label}, one on each line', { label: row.title })} rows={4} value={text} onChange={(e) => change(e.target.value)} />
+  if (row.control === 'number') return <Input type="number" aria-label={row.title} placeholder={t('Not set')} value={text} min={row.min} max={row.max} step={row.whole ? 1 : 'any'} onChange={(e) => change(e.target.value)} />
+  if (row.control === 'list') return <Textarea aria-label={t('{label}, one on each line', { label: row.title })} rows={4} placeholder={t('Not set')} value={text} onChange={(e) => change(e.target.value)} />
   if (row.control === 'secret') return (
     <span className="mod-secret">
       <span className="muted" role="status">{cleared ? t('Taken away when you save') : set ? t('Set') : t('Not set')}</span>
@@ -72,5 +72,5 @@ function Field({ row, value, set, cleared, change, takeAway }: { row: Setting; v
       {set && !cleared && <Button size="sm" variant="ghost" onClick={takeAway}>{t('Take it away')}</Button>}
     </span>
   )
-  return <Input aria-label={row.title} value={text} maxLength={row.length} spellCheck={false} onChange={(e) => change(e.target.value)} />
+  return <Input aria-label={row.title} placeholder={t('Not set')} value={text} maxLength={row.length} spellCheck={false} onChange={(e) => change(e.target.value)} />
 }

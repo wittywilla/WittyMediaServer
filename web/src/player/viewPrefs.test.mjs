@@ -12,7 +12,7 @@ globalThis.localStorage = {
   setItem: (k, v) => store.set(k, String(v)),
   removeItem: (k) => store.delete(k),
 }
-const { loadView, saveView, saveScope, setGlobalView, globalView, keepAccountView, dropGlobalView } = await import('./viewPrefs.ts')
+const { loadView, saveView, saveScope, setGlobalView, globalView } = await import('./viewPrefs.ts')
 const get = (k) => JSON.parse(localStorage.getItem(k) || 'null')
 
 test('3D saved for everything by a version before 0.9 is cleared', () => {
@@ -67,18 +67,4 @@ test('3D is kept for one disc, whatever Apply to says', () => {
   // Off again: nothing kept.
   saveView(1, loadView(1).prefs, { stereo: 'off' }, 'item')
   assert.equal(localStorage.getItem('wms.view.3d.1'), null)
-})
-
-test('what the account holds sits over the defaults and under what this browser keeps', () => {
-  store.clear()
-  keepAccountView({ subtitleSize: 1.5, subtitleStyle: 'yellow', remoteStyle: 'floating', stereo: 'sbs', quality: { home: '' } })
-  assert.deepEqual(get('wms.view.account'), { subtitleSize: 1.5, subtitleStyle: 'yellow', remoteStyle: 'sheet' })
-  assert.equal(loadView(4).prefs.subtitleSize, 1.5)
-  assert.equal(loadView(4).prefs.stereo, 'off')
-  saveView(4, loadView(4).prefs, { subtitleSize: 0.8 }, 'global')
-  assert.equal(loadView(5).prefs.subtitleSize, 0.8, 'this browser’s own choice wins')
-  dropGlobalView(['subtitleSize'])
-  assert.equal(loadView(5).prefs.subtitleSize, 1.5, 'until Settings says otherwise')
-  keepAccountView(null)
-  assert.equal(loadView(5).prefs.subtitleSize, 1)
 })

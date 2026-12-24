@@ -47,3 +47,10 @@ export function useFramePage(doc: Document | null | undefined, say?: Say) {
 }
 
 export const useFrameDocument = () => useSyncExternalStore(watchFrameDocument, frameDocument, () => '')
+
+/** Whether the page has a dock with something to press: one that only names the keys is always at the foot. */
+export function dockHasButtons(docJson: string): boolean {
+  if (!docJson) return false
+  const d = JSON.parse(docJson) as { root?: { children?: { type: string; children?: { type: string }[] }[] } }
+  return !!d.root?.children?.find((n) => n.type === 'Dock')?.children?.some((n) => n.type === 'Button')
+}

@@ -4,12 +4,12 @@ import { useLayoutShortcut } from './appearance/shortcut'
 import { AudioKeeper } from './audio/AudioKeeper'
 import { RestoreMusic } from './music/RestoreMusic'
 import { useAppliedTheme } from './appearance/apply'
-import { lazy, Suspense, useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useRef, useSyncExternalStore } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { syncTilt } from '../ui/tilt'
 import { toast } from '../ui/Toast'
 import { loadUserPrefs, readUserPrefs, setPrefStore, useUserPref } from '../ui/userPrefs'
-import { changeMyPreferences, getMyPreferences, getPlayerSettings } from './api/client.generated'
+import { changeMyPreferences, getMyPreferences } from './api/client.generated'
 import { Failed } from './api/http'
 import { useChanges } from './events'
 import { toChange, toChoices } from './preferences'
@@ -20,8 +20,8 @@ import { bump, forgetPages } from '../sdui/client'
 import { ScreenRoute } from './screens/ScreenRoute'
 import { useHeadingFocus } from './ui/a11y'
 import { usePlace } from './ui/place'
-import { keepAccountView } from '../player/viewPrefs'
 import { PlayerHost } from './player/PlayerHost'
+import { useAccountLook } from './appearance/accountLook'
 import { RemoteProvider } from './remote/RemoteProvider'
 import { Spinner } from './ui/parts'
 import { why } from './words'
@@ -85,10 +85,6 @@ function useChoices() {
     loadUserPrefs(id)
   }, [http, id])
   useChanges(['me'], readUserPrefs)
-  // How videos look while they play (Settings, "While a video plays"), for the next one that opens.
-  const readView = useCallback(() => { getPlayerSettings(http).then((r) => r.json()).then((s) => keepAccountView(s?.player), () => {}) }, [http])
-  useEffect(() => { if (id) readView() }, [id, readView])
-  useChanges(['me'], readView)
   const [tilt] = useUserPref('posterTilt', true)
   useEffect(() => { syncTilt(tilt) }, [tilt])
 }
@@ -120,6 +116,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
   const tv = useTvMode()
   // The theme this person or the owner chose, on every page.
   useAppliedTheme()
+  useAccountLook()
   useLayoutShortcut()
   const dialogs = useSyncExternalStore(onDialogs, openDialogs, openDialogs)
   // A page change moves focus to the new page's heading, as a full page load would start there.

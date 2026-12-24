@@ -20,6 +20,7 @@ import { useMe } from '../session'
 import { Spinner } from '../ui/parts'
 import { why } from '../words'
 import { coverUrl } from './cover'
+import { useMedia } from '../../ui/useMedia'
 import { useIdle } from './idle'
 import { BEHIND, type MusicPrefs } from './look'
 import { karaokeOffered, partLevel } from './model'
@@ -150,6 +151,7 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
   const k = karaoke.state
   const me = useMe()
   const tv = useTvMode()
+  const touch = useMedia('(hover: none) and (pointer: coarse)')
   const { media, volume, muted, ensureGraph } = engine
   const [levels, setLevels] = useState(() => levelsKept(me.id))
   const vocals = levels.voice
@@ -308,7 +310,7 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
   }
 
   const root = useRef<HTMLElement>(null)
-  const idle = useIdle(root, !hidden && !more, tv)
+  const idle = useIdle(root, !hidden && !more, tv || touch)
   const keys = useRef<(e: KeyboardEvent) => void>(() => {})
   keys.current = (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || (e.target as Element).closest?.('textarea, select, input:not([type=range])')) return

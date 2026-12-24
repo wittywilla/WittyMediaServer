@@ -10,7 +10,7 @@ import { IconMinus, IconMute, IconPlus, IconVolume } from '../../icons'
 import { t, tx } from '../../i18n'
 import { Select } from '../../ui/Field'
 import { frameCode, loadedCode, type Pkg } from '../frame/code'
-import { setCorner, useCornerPlace } from '../frame/corner'
+import { moveCorner, setCorner, useCornerPlace } from '../frame/corner'
 import { useThemeJson } from '../frame/useThemeJson'
 import { lookVars, previewLeft, previewWide, secondLine, type DrawnLook } from '../guideLook'
 import { slot } from '../host'
@@ -492,6 +492,8 @@ function CornerPreview({ set, rows, tell }: { set: GuidePreview; rows: ViewOf<'T
   const to = (on?.node.action?.type === 'navigate' && on.node.action.to) || page.doc.page.route || ''
   const stopRef = useRef(stop)
   stopRef.current = stop
+  // Where a finger or a mouse holding the picture was last.
+  const held = useRef<{ x: number; y: number } | null>(null)
   const there = !!live && !!Live
   useEffect(() => {
     if (!there) return
@@ -499,5 +501,8 @@ function CornerPreview({ set, rows, tell }: { set: GuidePreview; rows: ViewOf<'T
     return () => setCorner(null)
   }, [there, label, to])
   if (!there || !place || !Live) return null
-  return createPortal(<div className="sdui-guide-corner" style={{ left: place.view.x, top: place.view.y, width: place.view.w, height: place.view.h }}><Live key={live} url={live} muted={!set.sound} title={p.title} /></div>, document.body)
+  return createPortal(<div className="sdui-guide-corner" style={{ left: place.view.x, top: place.view.y, width: place.view.w, height: place.view.h, cursor: 'move', touchAction: 'none' }}
+    onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); held.current = { x: e.clientX, y: e.clientY } }}
+    onPointerMove={(e) => { const from = held.current; if (!from) return; held.current = { x: e.clientX, y: e.clientY }; moveCorner(e.clientX - from.x, e.clientY - from.y) }}
+    onPointerUp={() => { held.current = null }} onPointerCancel={() => { held.current = null }} onLostPointerCapture={() => { held.current = null }}><Live key={live} url={live} muted={!set.sound} title={p.title} /></div>, document.body)
 }

@@ -43,7 +43,7 @@ import { CopyByHand } from './CopyByHand'
 import { Layer } from './Layer'
 import { copyText, pickFile, saveFile } from './files'
 import { sendUpload } from '../api/upload'
-import type { Action, Document } from '../../sdui/screens'
+import type { Action, Document, Node } from '../../sdui/screens'
 import type { View } from '../../sdui/model'
 import { useDevice } from '../../sdui/useDevice'
 import { useHost } from '../../sdui/host'
@@ -98,6 +98,32 @@ function WindowTitle({ name }: { name: string }) {
 }
 
 type PageProps = { page: string; params: Record<string, string>; place?: Place }
+
+// A scan says a library changed many times over: its page is read again at most this often.
+const SCAN_REREAD_MS = 3000
+
+/** A page read again while someone is in it: what they had loaded further down a section stays, after its fresh first page. */
+function keepLoaded(was: Node, fresh: Node): Node {
+  const old = new Map<string, Node>()
+  const index = (n: Node) => { old.set(n.id, n); n.children?.forEach(index) }
+  index(was)
+  const walk = (n: Node): Node => {
+    const had = old.get(n.id)
+    // Not filled in yet in the fresh page: what is drawn stays.
+    if (had && n.state === 'deferred' && had.state !== 'deferred') return had
+    const kids = had?.children ?? []
+    if (had && moreOf(n) && kids.length > (n.children?.length ?? 0)) {
+      const ids = new Set(n.children?.map((c) => c.id))
+      // A list that was jumped into (by letter) doesn't begin where the fresh one does: it is left as it is.
+      if (!ids.has(kids[0].id)) return had
+      const props: Record<string, unknown> = { ...n.props, more: moreOf(had) }
+      if (!props.more) delete props.more
+      return { ...n, props, children: [...(n.children ?? []), ...kids.filter((c) => !ids.has(c.id))] } as Node
+    }
+    return n.children ? ({ ...n, children: n.children.map(walk) } as Node) : n
+  }
+  return walk(fresh)
+}
 
 // The column of the music pages is drawn beside the page, not in it: the page's own waiting and errors come and go
 // under it, and it stays as it is from one music page to the next.
@@ -185,6 +211,35 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
     return () => stop.abort()
   }, [page, key, device, n]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // While a scan adds and takes titles, an open library keeps up, without the scroll position or the focus moving.
+  const scanned = useRef<{ timer: number; stop?: AbortController }>({ timer: 0 })
+  useEffect(() => {
+    const pending = scanned.current
+    return () => { window.clearTimeout(pending.timer); pending.timer = 0; pending.stop?.abort() }
+  }, [page, key, device])
+  useChanges(['items'], () => {
+    const pending = scanned.current
+    if (page !== 'library' || pending.timer) return
+    pending.timer = window.setTimeout(() => {
+      pending.timer = 0
+      pending.stop?.abort()
+      const stop = pending.stop = new AbortController()
+      fetchPage(page, device, params, { signal: stop.signal }).then((fresh) => {
+        if (stop.signal.aborted) return
+        const at = document.activeElement
+        setDoc((was) => {
+          if (!was || was.page.id !== fresh.page.id) return was
+          const next = { ...fresh, root: keepLoaded(was.root, fresh.root) }
+          remember(page, device, params, next)
+          return next
+        })
+        // A card that moved in the order can lose the focus on the way.
+        requestAnimationFrame(() => { if (document.activeElement === document.body && at instanceof HTMLElement && at.isConnected) at.focus({ preventScroll: true }) })
+      // What is drawn stays; the next change asks again.
+      }, () => {})
+    }, SCAN_REREAD_MS)
+  })
+
   useEffect(() => { setOpened(null); setProblem(null) }, [page, key])
   // While the server can't be reached it is asked again every five seconds, and at once when the network is back.
   const unreachable = !!problem && problem.status === 0 && !problem.older
@@ -265,7 +320,11 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
       setFailed((f) => { const x = new Set(f); x.delete(sectionId); return x })
       setDoc((was) => {
         if (!was) return was
-        const next = { ...was, root: replaceNode(was.root, sectionId, (node) => applyItems(node, { ...answer, replace: replace || answer.replace })) }
+        const next = { ...was, root: replaceNode(was.root, sectionId, (node) => {
+          // Titles a scan added since the last page push others onto this one: those drawn already aren't added again.
+          const drawnIds = new Set(replace || answer.replace ? [] : node.children?.map((c) => c.id))
+          return applyItems(node, { ...answer, items: answer.items?.filter((c) => !drawnIds.has(c.id)), replace: replace || answer.replace })
+        }) }
         remember(page, device, params, next)
         return next
       })

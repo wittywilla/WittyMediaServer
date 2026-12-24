@@ -20,6 +20,8 @@ type Base = {
   in?: Target
   title: () => string
   desc?: () => string
+  /** Something to know before filling it in, as the server says it: shown above the row. */
+  note?: (saved: Settings) => string | undefined
   showIf?: (get: Get) => boolean
   disabledIf?: (get: Get) => boolean
   /** Drawn under the row, such as a test button. */

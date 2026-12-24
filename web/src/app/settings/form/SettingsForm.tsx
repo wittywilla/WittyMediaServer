@@ -107,7 +107,7 @@ export function SettingsForm({ title, desc, actions, sections, children, onSetti
   }
 
   const rows = (list: FieldSpec[]) => list.filter(shown).map((f) => (
-    <FieldRow key={f.id} field={f} saved={savedOf(f, saved)} value={get(f.id)} get={get} error={problems[f.id]} set={(v) => put(f, v)} />
+    <FieldRow key={f.id} field={f} note={f.note?.(saved)} saved={savedOf(f, saved)} value={get(f.id)} get={get} error={problems[f.id]} set={(v) => put(f, v)} />
   ))
 
   return (

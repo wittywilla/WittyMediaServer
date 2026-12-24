@@ -337,6 +337,8 @@ html.tv-mode .pc-avatar-grid { gap: calc(var(--tvu) * 12); }
 /* With a Dock, the frame's own legend isn't drawn, so its room is the Dock's: the Dock stands at the very foot, or over
    what a module's frame keeps there besides. */
 html.tv-mode .app-framed { --tvm-foot: max(0px, calc(var(--frame-bottom, 0px) - var(--tvu) * 60)); }
+/* A page without a row of its own has the frame's key legend at the foot: the music bar stands above it, not under. */
+html.tv-mode:has(.mu-bar) .app-framed:not(:has(.sdui-dock)) { --tvm-foot: var(--frame-bottom, 0px); }
 html.tv-mode .app:not([data-r-dock]) .dock.sdui-dock.sticky { bottom: calc(var(--dock-space) + var(--tvm-foot)); }
 html.tv-mode .app-framed:not([data-r-dock]):has(.sdui-dock)::after { content: ''; position: fixed; inset-inline: 0; inset-block-end: 0; z-index: var(--z-sticky); pointer-events: none; block-size: calc(var(--tvm-foot) + var(--dock-space)); background: var(--bg); }
 

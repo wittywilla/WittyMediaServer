@@ -286,7 +286,7 @@ export function checkParams(method: string, params: Record<string, unknown> | un
     case 'key':
       if (!params) throw misfit('key takes params')
       only(p, ['key'], 'key')
-      if (!(HANDED_KEYS as readonly unknown[]).includes(p.key)) throw misfit('key is one the view can hand back: Escape, GoBack, BrowserBack or a media key')
+      if (!(HANDED_KEYS as readonly unknown[]).includes(p.key)) throw misfit('key is one the view can hand back: Escape, GoBack, BrowserBack, an arrow or a media key')
       return
     case 'resize':
       if (!params) throw misfit('resize takes params')
@@ -574,7 +574,8 @@ export type ThemeTokens = {
   surface: string; surfaceRaised: string; text: string; textMuted: string; accent: string; onAccent: string
   border: string; field: string; danger: string; focus: string; radius: number; font: string
 }
-export type Theme = { mode: 'light' | 'dark'; tokens: ThemeTokens }
+/** controlRadius: the look's button corner in pixels, left out when it is the radius. headingEnd: how wide the app's buttons over an ownHeading view's first row are, in pixels; left out when there are none. */
+export type Theme = { mode: 'light' | 'dark'; tokens: ThemeTokens; headingEnd?: number; controlRadius?: number }
 
 /** Which of the app's CSS variables each token is read from. */
 export const TOKEN_SOURCES: Record<(typeof TOKEN_KEYS)[number], string> = {
@@ -603,7 +604,9 @@ export function themeFrom(read: (variable: string) => string, mode: string): The
     const max = key === 'font' ? 200 : 64
     tokens[key] = raw && raw.length <= max ? raw : FALLBACK[key]
   }
-  return { mode: mode === 'light' ? 'light' : 'dark', tokens: tokens as unknown as ThemeTokens }
+  const control = parseFloat(read('--r-md') || '')
+  const own = Number.isFinite(control) && control >= 0 && control !== tokens.radius ? { controlRadius: control } : {}
+  return { mode: mode === 'light' ? 'light' : 'dark', tokens: tokens as unknown as ThemeTokens, ...own }
 }
 
 export type Device = 'tv' | 'phone' | 'tablet' | 'desktop' | 'web'
@@ -831,14 +834,15 @@ export const SKIP_SECONDS = 10
 
 /**
  * The keys a view hands back when it didn't use them (`key`). Escape and the Back keys are the app's own Back, without
- * asking the view `back` again; the media keys go to the app's player.
+ * asking the view `back` again; the media keys go to the app's player; an arrow moves focus on from that side of the view.
  */
 export const HANDED_KEYS = [
   'Escape', 'GoBack', 'BrowserBack', 'MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaTrackNext',
-  'MediaTrackPrevious', 'MediaRewind', 'MediaFastForward',
+  'MediaTrackPrevious', 'MediaRewind', 'MediaFastForward', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
 ] as const
 export type HandedKey = (typeof HANDED_KEYS)[number]
 export const isBackKeyName = (k: HandedKey): boolean => k === 'Escape' || k === 'GoBack' || k === 'BrowserBack'
+export const isArrowName = (k: HandedKey): boolean => k.startsWith('Arrow')
 
 /**
  * The keys a player view is asked about (`control`), as the remote, a keyboard's media keys and a headset send them.

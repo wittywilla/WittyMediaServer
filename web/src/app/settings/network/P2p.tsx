@@ -228,6 +228,8 @@ function Connect() {
 }
 
 const pathWord = (p: string) => p === 'local' ? t('at home') : p === 'direct' ? t('directly') : p === 'relayed' ? t('through a relay') : p
+// The whole of how a device is connected now; empty when there is no connection to speak of.
+const pathLine = (p: string) => p === 'trying' ? t('Trying to connect') : p && p !== 'offline' ? t('Connected {how}', { how: pathWord(p) }) : ''
 const PAGE = 20
 
 function Devices() {
@@ -248,8 +250,8 @@ function Devices() {
       {value.devices.slice(0, shown).map((d) => (
         <Row key={d.id} label={d.account && !d.mine ? `${d.account}: ${d.name}` : d.name}
           desc={[
-            d.connected ? t('Connected {how}', { how: pathWord(d.path ?? '') }) : d.pending ? t('Not connected yet') : d.lastSeen ? t('Last used {time}', { time: date(d.lastSeen, { dateStyle: 'medium', timeStyle: 'short' }) }) : t('Not connected'),
-            d.platform, d.why,
+            pathLine(d.path ?? '') || (d.connected ? t('Connected') : d.pending ? t('Not connected yet') : d.lastSeen ? t('Last used {time}', { time: date(d.lastSeen, { dateStyle: 'medium', timeStyle: 'short' }) }) : t('Not connected')),
+            d.why, d.platform,
           ].filter(Boolean).join(' · ')}>
           <Button size="sm" onClick={() => void remove(d)} aria-label={t('Remove {name}?', { name: d.name })}>{t('Remove')}</Button>
         </Row>

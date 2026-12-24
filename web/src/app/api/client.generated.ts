@@ -9930,7 +9930,7 @@ export const LIMITS = {
   CommandRequest: {
     screen: { minLength: 1, maxLength: 200 },
     section: { minLength: 1, maxLength: 100 },
-    item: { minLength: 1, maxLength: 40 },
+    item: { minLength: 1, maxLength: 200 },
   },
   ScreenParams: {
     item: { minLength: 1, maxLength: 40 },

@@ -301,7 +301,7 @@ paths:
     post:
       operationId: agreeToUpdate
       tags: [store]
-      summary: Agree to what a waiting update asks for, and run it.
+      summary: Agree to what a waiting update asks for, and run it. 409 changed when another version is waiting by now.
       x-witty-auth: admin
       parameters:
         - { name: moduleId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
@@ -722,8 +722,9 @@ components:
     UpdateAgreement:
       type: object
       additionalProperties: false
-      required: [grants]
+      required: [version, grants]
       properties:
+        version: { type: string, minLength: 1, maxLength: 64, description: 'The waiting version whose capabilities were shown.' }
         grants: { type: array, maxItems: 64, items: { type: string, maxLength: 64 } }
     PageFailure:
       type: object

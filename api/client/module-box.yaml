@@ -21,7 +21,7 @@ paths:
     put:
       operationId: setModuleBoxWaiver
       tags: [module-box]
-      summary: Let modules run without the parts named, and no others. An empty list takes it back. Letting go of more takes a session whose password was given lately (403 confirm_needed). Modules that are on start again, or stop.
+      summary: Let modules run without the parts named, and no others. An empty list takes it back. Letting go of more takes a session whose password was given lately (403 confirm_needed), and the state of the box it was decided on (409 changed when it is another by now). Modules that are on start again, or stop.
       x-witty-auth: admin
       requestBody:
         required: true
@@ -39,8 +39,9 @@ components:
   schemas:
     ModuleBox:
       type: object
-      required: [parts, any, starts]
+      required: [state, parts, any, starts]
       properties:
+        state: { type: string, description: 'Stands for these parts and what is let go of them. Another one means that something changed.' }
         parts: { type: array, items: { $ref: '#/components/schemas/ModuleBoxPart' } }
         any: { type: boolean, description: 'Whether this system has a box at all.' }
         starts: { type: boolean, description: 'Whether modules start: no part is missing that wasn''t let go.' }
@@ -57,4 +58,5 @@ components:
       additionalProperties: false
       required: [without]
       properties:
+        state: { type: string, maxLength: 64, description: 'The state that was shown. Needed to let go of more.' }
         without: { type: array, maxItems: 16, items: { type: string, minLength: 1, maxLength: 32 }, description: 'The names of the parts.' }

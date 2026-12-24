@@ -83,7 +83,7 @@ async fn modules_are_for_administrators() {
     let server = Server::start().await;
     let owner = server.owner().await;
     assert!(owner.list_modules().await.unwrap().modules.is_empty());
-    let change = ModuleChange { enabled: true, grants: vec![] };
+    let change = ModuleChange { enabled: true, version: "1.0.0".into(), grants: vec![] };
     assert_eq!(code(owner.set_module("echo", &change).await), "not_found");
 
     // The routes the contract can't describe: a package as the body, and a module's own routes.

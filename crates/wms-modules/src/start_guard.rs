@@ -53,6 +53,13 @@ pub struct BoxState {
 }
 
 impl BoxState {
+    /// Stands for the parts and what was waived of them: it is another as soon as either is.
+    pub fn state(&self) -> String {
+        let part = |p: &BoxPart| format!("{}:{}:{}\n", p.name, p.there, p.waived);
+        let all: String = self.parts.iter().map(part).collect();
+        wms_sandbox::digest(all.as_bytes()).chars().take(16).collect()
+    }
+
     /// Whether modules start: nothing is missing that wasn't waived.
     pub fn starts(&self) -> bool {
         self.parts.iter().all(|p| p.there || p.waived)
@@ -129,11 +136,26 @@ impl Modules {
     /// Lets modules run without these parts of the box, and no others: an empty list takes it back. Those that are on
     /// are started again, or stopped.
     pub async fn waive(&self, parts: &[String], by: &Actor) -> Result<BoxState, Error> {
+        let _one = self.0.changing.lock().await;
+        self.waive_now(parts, by).await
+    }
+
+    /// The same, when letting go of more was decided on the box as it still is: `seen` is its [`BoxState::state`].
+    pub async fn waive_seen(&self, parts: &[String], seen: Option<&str>, by: &Actor) -> Result<BoxState, Error> {
+        let _one = self.0.changing.lock().await;
+        let now = self.box_state().await?;
+        let more = parts.iter().any(|w| !now.parts.iter().any(|p| p.name == w && p.waived));
+        if more && seen != Some(now.state().as_str()) {
+            return Err(Error::Changed("The box is another by now. Look at what modules could do.".into()));
+        }
+        self.waive_now(parts, by).await
+    }
+
+    async fn waive_now(&self, parts: &[String], by: &Actor) -> Result<BoxState, Error> {
         if let Some(unknown) = parts.iter().find(|p| !Layers::NAMES.contains(&p.as_str())) {
             return Err(Error::Invalid(format!("There is no part of the box called {unknown}.")));
         }
         let value = named(&parts.join(" ")).join(" ");
-        let _one = self.0.changing.lock().await;
         if self.waiver().await?.join(" ") != value {
             tracing::warn!(parts = value, "an administrator chose which parts of their box modules may run without");
             let (by, kept) = (by.clone(), value);

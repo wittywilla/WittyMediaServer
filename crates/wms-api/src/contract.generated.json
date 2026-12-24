@@ -15228,7 +15228,7 @@
         "tags": [
           "module-box"
         ],
-        "summary": "Let modules run without the parts named, and no others. An empty list takes it back. Letting go of more takes a session whose password was given lately (403 confirm_needed). Modules that are on start again, or stop.",
+        "summary": "Let modules run without the parts named, and no others. An empty list takes it back. Letting go of more takes a session whose password was given lately (403 confirm_needed), and the state of the box it was decided on (409 changed when it is another by now). Modules that are on start again, or stop.",
         "x-witty-auth": "admin",
         "requestBody": {
           "required": true,
@@ -15650,7 +15650,7 @@
         "tags": [
           "modules"
         ],
-        "summary": "Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to.",
+        "summary": "Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to, 409 changed when it isn't at that version any more.",
         "x-witty-auth": "admin",
         "parameters": [
           {
@@ -23519,7 +23519,7 @@
         "tags": [
           "store"
         ],
-        "summary": "Agree to what a waiting update asks for, and run it.",
+        "summary": "Agree to what a waiting update asks for, and run it. 409 changed when another version is waiting by now.",
         "x-witty-auth": "admin",
         "parameters": [
           {
@@ -41277,11 +41277,16 @@
       "ModuleBox": {
         "type": "object",
         "required": [
+          "state",
           "parts",
           "any",
           "starts"
         ],
         "properties": {
+          "state": {
+            "type": "string",
+            "description": "Stands for these parts and what is let go of them. Another one means that something changed."
+          },
           "parts": {
             "type": "array",
             "items": {
@@ -41332,6 +41337,11 @@
           "without"
         ],
         "properties": {
+          "state": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The state that was shown. Needed to let go of more."
+          },
           "without": {
             "type": "array",
             "maxItems": 16,
@@ -41766,11 +41776,18 @@
         "additionalProperties": false,
         "required": [
           "enabled",
+          "version",
           "grants"
         ],
         "properties": {
           "enabled": {
             "type": "boolean"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The version whose capabilities were shown."
           },
           "grants": {
             "type": "array",
@@ -51240,9 +51257,16 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
+          "version",
           "grants"
         ],
         "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The waiting version whose capabilities were shown."
+          },
           "grants": {
             "type": "array",
             "maxItems": 64,

@@ -18323,6 +18323,8 @@ impl Validate for MatchQueue {
 /// `ModuleBox`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModuleBox {
+    /// Stands for these parts and what is let go of them. Another one means that something changed.
+    pub state: String,
     /// `parts`
     pub parts: Vec<ModuleBoxPart>,
     /// Whether this system has a box at all.
@@ -18368,12 +18370,18 @@ impl Validate for ModuleBoxPart {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModuleBoxWaiver {
+    /// The state that was shown. Needed to let go of more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
     /// The names of the parts.
     pub without: Vec<String>,
 }
 
 impl Validate for ModuleBoxWaiver {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.state {
+            check::length(v, None, Some(64), &format!("{at}/state"))?;
+        }
         let v = &self.without;
         check::count(v.len(), None, Some(16), &format!("{at}/without"))?;
         {
@@ -18900,12 +18908,17 @@ impl Validate for ModuleList {
 pub struct ModuleChange {
     /// `enabled`
     pub enabled: bool,
+    /// The version whose capabilities were shown.
+    pub version: String,
     /// `grants`
     pub grants: Vec<String>,
 }
 
 impl Validate for ModuleChange {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.version;
+        check::length(v, Some(1), Some(64), &format!("{at}/version"))?;
+
         let v = &self.grants;
         check::count(v.len(), None, Some(64), &format!("{at}/grants"))?;
         {
@@ -31237,12 +31250,17 @@ impl Validate for ModuleUpdatesChange {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateAgreement {
+    /// The waiting version whose capabilities were shown.
+    pub version: String,
     /// `grants`
     pub grants: Vec<String>,
 }
 
 impl Validate for UpdateAgreement {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.version;
+        check::length(v, Some(1), Some(64), &format!("{at}/version"))?;
+
         let v = &self.grants;
         check::count(v.len(), None, Some(64), &format!("{at}/grants"))?;
         {

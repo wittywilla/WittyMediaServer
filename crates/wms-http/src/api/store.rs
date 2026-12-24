@@ -199,7 +199,8 @@ impl StoreApi for App {
     }
 
     async fn agree_to_update(&self, caller: Caller, module_id: String, body: UpdateAgreement) -> Outcome<Module> {
-        let now = self.running_modules()?.agree(&module_id, body.grants, &actor(&caller)?).await;
+        let by = actor(&caller)?;
+        let now = self.running_modules()?.agree_seen(&module_id, body.grants, &body.version, &by).await;
         Ok(self.related_one(module(now.map_err(trouble)?)).await?.into())
     }
 

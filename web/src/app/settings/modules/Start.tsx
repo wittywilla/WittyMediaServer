@@ -76,7 +76,7 @@ export function OnOff({ m, modules }: { m: Module; modules: Modules }) {
   const { caught, dialog } = useTrouble(modules)
   const set = async (enabled: boolean, grants: string[]) => {
     try {
-      await setModule(http, m.id, { enabled, grants })
+      await setModule(http, m.id, { enabled, version: m.version, grants })
       modules.reload()
       toast(enabled ? t('{name} is on', { name: m.name }) : t('{name} is off', { name: m.name }))
     } catch (e) { if (!caught(m, e)) throw e }

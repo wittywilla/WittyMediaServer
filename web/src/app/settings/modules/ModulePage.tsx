@@ -149,9 +149,9 @@ function Page({ item, modules }: { item: Item; modules: Modules }) {
       {open === 'remove' && m && <RemoveDialog m={m} close={() => setOpen('')} done={() => go('/settings/modules')} />}
       {open === 'licences' && <Licences id={item.id} name={item.name} close={() => setOpen('')} />}
       {open === 'permissions' && m && <AgreeDialog title={t('What {name} may do', { name: item.name })} words={t('Leave out what you don’t want it to do.')} asks={m.asks} granted={m.grants} confirm={t('Save')} close={() => setOpen('')}
-        send={async (grants) => { try { await setModule(http, m.id, { enabled: m.enabled, grants }); toast(t('Saved')); modules.reload() } catch (e) { if (!caught(m, e)) throw e } }} />}
+        send={async (grants) => { try { await setModule(http, m.id, { enabled: m.enabled, version: m.version, grants }); toast(t('Saved')); modules.reload() } catch (e) { if (!caught(m, e)) throw e } }} />}
       {open === 'agree' && m && pending && <AgreeDialog title={t('Update {name} to {version}?', { name: item.name, version: pending.version })} words={t('The new version asks for this.')} asks={pending.asks} granted={m.grants} fresh={pending.new} confirm={t('Agree and update')} close={() => setOpen('')}
-        send={async (grants) => { try { await agreeToUpdate(http, m.id, { grants }); toast(t('{name} is now version {version}', { name: item.name, version: pending.version })); modules.reload() } catch (e) { if (!caught(m, e)) throw e } }} />}
+        send={async (grants) => { try { await agreeToUpdate(http, m.id, { version: pending.version, grants }); toast(t('{name} is now version {version}', { name: item.name, version: pending.version })); modules.reload() } catch (e) { if (!caught(m, e)) throw e } }} />}
     </>
   )
 }

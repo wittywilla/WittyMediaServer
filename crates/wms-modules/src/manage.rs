@@ -1785,6 +1785,21 @@ impl Modules {
     /// Agrees to what a waiting update asks for, and runs it.
     pub async fn agree(&self, id: &str, grants: Vec<String>, by: &Actor) -> Result<Installed, Error> {
         let _one = self.0.changing.lock().await;
+        self.agree_now(id, grants, by).await
+    }
+
+    /// The same, when `seen` is still the version that waits: what was shown is what is agreed to.
+    pub async fn agree_seen(&self, id: &str, grants: Vec<String>, seen: &str, by: &Actor) -> Result<Installed, Error> {
+        let _one = self.0.changing.lock().await;
+        if let Some(waiting) = self.kept(id).await?.and_then(|k| k.pending)
+            && waiting != seen
+        {
+            return Err(Error::Changed(format!("Version {waiting} is waiting by now. Look at what it asks for.")));
+        }
+        self.agree_now(id, grants, by).await
+    }
+
+    async fn agree_now(&self, id: &str, grants: Vec<String>, by: &Actor) -> Result<Installed, Error> {
         let was = self.get(id).await?;
         let waiting = self.kept(id).await?.and_then(|k| k.pending);
         let to = waiting.ok_or_else(|| Error::Invalid(format!("No update of {} is waiting.", was.name)))?;

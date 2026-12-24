@@ -118,7 +118,11 @@ impl ModulesApi for App {
 
     async fn set_module(&self, caller: Caller, module_id: String, body: ModuleChange) -> Outcome<Module> {
         let by = super::store::actor(&caller)?;
-        let m = self.running_modules()?.set(&module_id, body.enabled, body.grants, &by).await.map_err(trouble)?;
+        let m = self
+            .running_modules()?
+            .set_seen(&module_id, body.enabled, body.grants, &body.version, &by)
+            .await
+            .map_err(trouble)?;
         Ok(self.related_one(module(m)).await?.into())
     }
 }
@@ -464,6 +468,9 @@ pub(crate) fn trouble(e: modules::Error) -> Problem {
         }
         e @ modules::Error::Needs { .. } => {
             Problem::new(StatusCode::CONFLICT, "needs_modules", "It needs other modules").detail(e.to_string())
+        }
+        modules::Error::Changed(words) => {
+            Problem::new(StatusCode::CONFLICT, "changed", "It has changed meanwhile").detail(words)
         }
         modules::Error::Unboxed(words) => {
             Problem::new(StatusCode::CONFLICT, "unboxed", "Modules can't be kept in their box here").detail(words)

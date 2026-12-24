@@ -669,7 +669,7 @@ export function ActionButtons({ buttons, view, className }: { buttons: ActionBut
         const body = <>{glyph || sduiIcon(b.icon)} <span>{b.label}</span></>
         if (step.do === 'nothing') return null
         if (step.do === 'go' && !page.inert) return <Link key={b.id} className={cls} to={step.to} data-button={b.primary ? 'main' : ''} data-tv-first={b.primary || undefined}>{body}</Link>
-        return <button key={b.id} type="button" className={cls} data-button={b.primary ? 'main' : ''} data-tv-first={b.primary || undefined} onClick={() => !page.inert && page.act(b.action, view)}>{body}</button>
+        return <button key={b.id} type="button" className={cls} data-icon={b.icon || undefined} title={b.icon?.startsWith('heart') ? b.label : undefined} data-button={b.primary ? 'main' : ''} data-tv-first={b.primary || undefined} onClick={() => !page.inert && page.act(b.action, view)}>{body}</button>
       })}
     </div>
   )

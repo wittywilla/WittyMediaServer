@@ -13,10 +13,11 @@ import { getCreator, getCreatorArtPath, listCreators, listVideoTags, updateCreat
 import { BASE } from '../api/http'
 import { useReload } from '../forms'
 import { useMe, useSession } from '../session'
-import { LoadFailed, PageHead, Spinner } from '../ui/parts'
+import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { Avatar, CreatorTiles, nothing, Subscribe, useVideos, VideoGrid } from './cards'
 import { sourceOf } from './model'
+import { IconSearch } from '../../icons'
 import './browse.css'
 
 const ScanDialog = lazy(() => import('../edit/ScanControl').then((m) => ({ default: m.ScanDialog })))
@@ -48,14 +49,17 @@ export function ChannelsLibrary({ library }: { library: Library }) {
   ]
   return (
     <div className="br-page">
-      <PageHead title={library.name} actions={<>
-        <form className="br-tools" role="search" onSubmit={(e) => { e.preventDefault(); set({ q: text.trim(), tag: '' }) }}>
+      <header className="br-tools br-head">
+        <h1><bdi>{library.name}</bdi></h1>
+        <Tabs label={t('View')} look="seg" value={tab} items={tabs} onChange={(v) => set({ tab: v === 'latest' ? '' : v, q: '', tag: '' })} />
+        <div className="br-head-end">
+        <form className="br-find" role="search" onSubmit={(e) => { e.preventDefault(); set({ q: text.trim(), tag: '' }) }}>
           <Input type="search" aria-label={t('Search this library')} placeholder={t('Search this library')} value={text} onChange={(e) => setText(e.target.value)} />
-          <Button type="submit">{t('Search')}</Button>
+          <button type="submit" className="ibtn" aria-label={t('Search')} title={t('Search')}><IconSearch /></button>
         </form>
         {me?.role === 'admin' && <Button onClick={() => setScan(true)}>{t('Scan')}</Button>}
-      </>} />
-      <Tabs label={t('View')} look="seg" value={tab} items={tabs} onChange={(v) => set({ tab: v === 'latest' ? '' : v, q: '', tag: '' })} />
+        </div>
+      </header>
       {!!tags.value?.tags.length && <Chips label={t('Tags')}>{tags.value.tags.map((x) => <Chip key={x} selected={x === tag} onClick={() => set({ tag: x === tag ? '' : x })}>{x}</Chip>)}</Chips>}
       {tab === 'channels' && !search && !tag
         ? <People library={library.id} />

@@ -1010,5 +1010,9 @@
   "Quick": "Rápido",
   "Quick, stronger": "Rápido, más intenso",
   "Your own parts": "Tus propias pistas",
-  "AI voice removal": "Eliminación de voz con IA"
+  "AI voice removal": "Eliminación de voz con IA",
+  "It has changed meanwhile": "Mientras tanto ha cambiado.",
+  "The box is another by now. Look at what modules could do.": "El recinto ya es otro. Mira lo que los módulos podrían hacer.",
+  "Version {waiting} is waiting by now. Look at what it asks for.": "La versión {waiting} está esperando ahora. Mira lo que pide.",
+  "{name} is version {version} by now. Look at what it asks for.": "{name} ya es la versión {version}. Mira lo que pide."
 }

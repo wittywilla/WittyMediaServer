@@ -1010,5 +1010,9 @@
   "Quick": "빠른 방식",
   "Quick, stronger": "빠른 방식, 더 강하게",
   "Your own parts": "직접 준비한 파트",
-  "AI voice removal": "AI 보컬 제거"
+  "AI voice removal": "AI 보컬 제거",
+  "It has changed meanwhile": "그사이 바뀌었습니다.",
+  "The box is another by now. Look at what modules could do.": "격리 환경이 이제 달라졌습니다. 모듈이 무엇을 할 수 있는지 살펴보세요.",
+  "Version {waiting} is waiting by now. Look at what it asks for.": "버전 {waiting}이(가) 지금 대기 중입니다. 무엇을 요구하는지 살펴보세요.",
+  "{name} is version {version} by now. Look at what it asks for.": "{name}은(는) 지금 버전 {version}입니다. 무엇을 요구하는지 살펴보세요."
 }

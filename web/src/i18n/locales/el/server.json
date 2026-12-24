@@ -1010,5 +1010,9 @@
   "Quick": "Γρήγορη",
   "Quick, stronger": "Γρήγορη, ισχυρότερη",
   "Your own parts": "Τα δικά σας μέρη",
-  "AI voice removal": "Αφαίρεση φωνής με AI"
+  "AI voice removal": "Αφαίρεση φωνής με AI",
+  "It has changed meanwhile": "Στο μεταξύ άλλαξε.",
+  "The box is another by now. Look at what modules could do.": "Ο απομονωμένος χώρος είναι πλέον άλλος. Δες τι μπορούν να κάνουν οι μονάδες.",
+  "Version {waiting} is waiting by now. Look at what it asks for.": "Η έκδοση {waiting} περιμένει τώρα. Δες τι ζητά.",
+  "{name} is version {version} by now. Look at what it asks for.": "Το {name} είναι πλέον έκδοση {version}. Δες τι ζητά."
 }

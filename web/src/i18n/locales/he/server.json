@@ -1010,5 +1010,9 @@
   "Quick": "מהיר",
   "Quick, stronger": "מהיר, חזק יותר",
   "Your own parts": "החלקים שלכם",
-  "AI voice removal": "הסרת שירה בבינה מלאכותית"
+  "AI voice removal": "הסרת שירה בבינה מלאכותית",
+  "It has changed meanwhile": "בינתיים זה השתנה.",
+  "The box is another by now. Look at what modules could do.": "הסביבה המבודדת כבר אחרת. בדוק מה מודולים יכולים לעשות.",
+  "Version {waiting} is waiting by now. Look at what it asks for.": "גרסה {waiting} ממתינה עכשיו. בדוק מה היא מבקשת.",
+  "{name} is version {version} by now. Look at what it asks for.": "{name} היא עכשיו גרסה {version}. בדוק מה היא מבקשת."
 }

@@ -1010,5 +1010,9 @@
   "Quick": "Snel",
   "Quick, stronger": "Snel, sterker",
   "Your own parts": "Je eigen partijen",
-  "AI voice removal": "Stem verwijderen met AI"
+  "AI voice removal": "Stem verwijderen met AI",
+  "It has changed meanwhile": "Het is inmiddels veranderd.",
+  "The box is another by now. Look at what modules could do.": "De afgesloten omgeving is inmiddels een andere. Kijk wat modules kunnen doen.",
+  "Version {waiting} is waiting by now. Look at what it asks for.": "Versie {waiting} wacht inmiddels. Kijk wat ze vraagt.",
+  "{name} is version {version} by now. Look at what it asks for.": "{name} is inmiddels versie {version}. Kijk wat ze vraagt."
 }

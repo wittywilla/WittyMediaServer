@@ -1010,5 +1010,9 @@
   "Quick": "त्वरित",
   "Quick, stronger": "त्वरित, अधिक प्रभावी",
   "Your own parts": "आपके अपने हिस्से",
-  "AI voice removal": "AI से आवाज़ हटाना"
+  "AI voice removal": "AI से आवाज़ हटाना",
+  "It has changed meanwhile": "इस बीच यह बदल गया है।",
+  "The box is another by now. Look at what modules could do.": "घेरा अब कुछ और है। देखें मॉड्यूल क्या कर सकते हैं।",
+  "Version {waiting} is waiting by now. Look at what it asks for.": "संस्करण {waiting} अब प्रतीक्षा में है। देखें वह क्या माँगता है।",
+  "{name} is version {version} by now. Look at what it asks for.": "{name} अब संस्करण {version} है। देखें वह क्या माँगता है।"
 }

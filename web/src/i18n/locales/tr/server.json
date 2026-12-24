@@ -1010,5 +1010,9 @@
   "Quick": "Hızlı",
   "Quick, stronger": "Hızlı, daha güçlü",
   "Your own parts": "Kendi parçalarınız",
-  "AI voice removal": "Yapay zekâ ile ses kaldırma"
+  "AI voice removal": "Yapay zekâ ile ses kaldırma",
+  "It has changed meanwhile": "Bu arada değişti.",
+  "The box is another by now. Look at what modules could do.": "Yalıtılmış alan artık başka. Modüllerin neler yapabileceğine bak.",
+  "Version {waiting} is waiting by now. Look at what it asks for.": "{waiting} sürümü artık bekliyor. Neyi istediğine bak.",
+  "{name} is version {version} by now. Look at what it asks for.": "{name} artık {version} sürümünde. Neyi istediğine bak."
 }

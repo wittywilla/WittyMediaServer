@@ -1010,5 +1010,9 @@
   "Quick": "سريع",
   "Quick, stronger": "سريع، أقوى",
   "Your own parts": "أجزاؤك الخاصة",
-  "AI voice removal": "إزالة الصوت بالذكاء الاصطناعي"
+  "AI voice removal": "إزالة الصوت بالذكاء الاصطناعي",
+  "It has changed meanwhile": "تغيّر الأمر في الأثناء",
+  "The box is another by now. Look at what modules could do.": "البيئة المعزولة صارت غيرها الآن. انظر إلى ما يمكن أن تفعله الوحدات.",
+  "Version {waiting} is waiting by now. Look at what it asks for.": "الإصدار {waiting} ينتظر الآن. انظر إلى ما يطلبه.",
+  "{name} is version {version} by now. Look at what it asks for.": "{name} صار الإصدار {version} الآن. انظر إلى ما يطلبه."
 }

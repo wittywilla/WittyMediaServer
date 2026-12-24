@@ -1010,5 +1010,9 @@
   "Quick": "แบบเร็ว",
   "Quick, stronger": "แบบเร็ว แรงขึ้น",
   "Your own parts": "แทร็กแยกของคุณเอง",
-  "AI voice removal": "การลบเสียงร้องด้วย AI"
+  "AI voice removal": "การลบเสียงร้องด้วย AI",
+  "It has changed meanwhile": "ระหว่างนั้นมีการเปลี่ยนแปลงแล้ว",
+  "The box is another by now. Look at what modules could do.": "พื้นที่แยกตอนนี้เปลี่ยนไปแล้ว ลองดูว่าโมดูลทำอะไรได้บ้าง",
+  "Version {waiting} is waiting by now. Look at what it asks for.": "เวอร์ชัน {waiting} กำลังรออยู่ตอนนี้ ลองดูว่ามันต้องการอะไร",
+  "{name} is version {version} by now. Look at what it asks for.": "{name} ตอนนี้เป็นเวอร์ชัน {version} ลองดูว่ามันต้องการอะไร"
 }

@@ -1010,5 +1010,9 @@
   "Quick": "Nopea",
   "Quick, stronger": "Nopea, voimakkaampi",
   "Your own parts": "Omat raidat",
-  "AI voice removal": "Laulun poisto tekoälyllä"
+  "AI voice removal": "Laulun poisto tekoälyllä",
+  "It has changed meanwhile": "Siinä on ehditty muuttua.",
+  "The box is another by now. Look at what modules could do.": "Eristetty tila on nyt toinen. Katso, mitä moduulit voisivat tehdä.",
+  "Version {waiting} is waiting by now. Look at what it asks for.": "Versio {waiting} odottaa nyt. Katso, mitä se vaatii.",
+  "{name} is version {version} by now. Look at what it asks for.": "{name} on nyt versio {version}. Katso, mitä se vaatii."
 }

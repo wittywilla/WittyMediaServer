@@ -1010,5 +1010,9 @@
   "Quick": "Hurtig",
   "Quick, stronger": "Hurtig, kraftigere",
   "Your own parts": "Dine egne spor",
-  "AI voice removal": "AI-fjernelse af sang"
+  "AI voice removal": "AI-fjernelse af sang",
+  "It has changed meanwhile": "Det er ændret imens.",
+  "The box is another by now. Look at what modules could do.": "Boksen er nu en anden. Se, hvad moduler kan.",
+  "Version {waiting} is waiting by now. Look at what it asks for.": "Version {waiting} venter nu. Se, hvad den kræver.",
+  "{name} is version {version} by now. Look at what it asks for.": "{name} er nu version {version}. Se, hvad den kræver."
 }

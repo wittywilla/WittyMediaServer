@@ -1010,5 +1010,9 @@
   "Quick": "Gyors",
   "Quick, stronger": "Gyors, erősebb",
   "Your own parts": "Saját sávok",
-  "AI voice removal": "Énekeltávolítás MI-vel"
+  "AI voice removal": "Énekeltávolítás MI-vel",
+  "It has changed meanwhile": "Közben megváltozott.",
+  "The box is another by now. Look at what modules could do.": "Az elkülönített környezet mostanra más. Nézd meg, mit tudnak a modulok.",
+  "Version {waiting} is waiting by now. Look at what it asks for.": "A(z) {waiting} verzió most vár. Nézd meg, mit kér.",
+  "{name} is version {version} by now. Look at what it asks for.": "{name} mostanra {version} verzió. Nézd meg, mit kér."
 }

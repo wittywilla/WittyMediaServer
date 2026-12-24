@@ -1010,5 +1010,9 @@
   "Quick": "Snabb",
   "Quick, stronger": "Snabb, starkare",
   "Your own parts": "Dina egna spår",
-  "AI voice removal": "Ta bort sång med AI"
+  "AI voice removal": "Ta bort sång med AI",
+  "It has changed meanwhile": "Det har ändrats under tiden.",
+  "The box is another by now. Look at what modules could do.": "Lådan är nu en annan. Se vad moduler kan göra.",
+  "Version {waiting} is waiting by now. Look at what it asks for.": "Version {waiting} väntar nu. Se vad den kräver.",
+  "{name} is version {version} by now. Look at what it asks for.": "{name} är nu version {version}. Se vad den kräver."
 }

@@ -1010,5 +1010,9 @@
   "Quick": "Быстрый",
   "Quick, stronger": "Быстрый, сильнее",
   "Your own parts": "Свои дорожки",
-  "AI voice removal": "Удаление вокала с помощью ИИ"
+  "AI voice removal": "Удаление вокала с помощью ИИ",
+  "It has changed meanwhile": "Тем временем это изменилось.",
+  "The box is another by now. Look at what modules could do.": "Изолированная среда теперь другая. Посмотрите, что могут модули.",
+  "Version {waiting} is waiting by now. Look at what it asks for.": "Версия {waiting} уже ждёт. Посмотрите, что она требует.",
+  "{name} is version {version} by now. Look at what it asks for.": "{name} теперь версия {version}. Посмотрите, что она требует."
 }

@@ -1014,6 +1014,17 @@ impl Inner {
         Ok(paths.into_iter().zip(ids).map(|(path, id)| LibraryItemId { path, id }).collect())
     }
 
+    /// Whether a module may change an item's pictures: of a library it holds, or one its scan hook identified.
+    async fn may_picture(&self, c: &Call, id: &str) -> Result<(), Problem> {
+        let found = self.found(c, id).await?;
+        let own = found.identified_by.as_deref() == Some(&c.module)
+            || self.holder(&found.item.library).await?.as_deref() == Some(&c.module);
+        if !own {
+            tracing::warn!(module = c.module, item = id, "a module may not change this item's picture");
+        }
+        own.then_some(()).ok_or_else(|| not_held("item", id))
+    }
+
     /// `putItemPicture`. A picture's id is its item's with its kind.
     pub(crate) async fn put_item_picture(
         self: &Arc<Self>,
@@ -1035,7 +1046,7 @@ impl Inner {
         if let Some(said) = said.filter(|t| t != found) {
             return Err(wrong(format!("Content-Type says {said}, but the picture is {found}")));
         }
-        self.held_item(c, &id).await?;
+        self.may_picture(c, &id).await?;
         self.catalogue()?.set_picture(id.clone(), kind.clone(), Some((extension, data.into()))).await?;
         Ok(PictureMade { id: format!("{id}-{kind}") })
     }
@@ -1048,7 +1059,7 @@ impl Inner {
         kind: String,
     ) -> Result<(), Problem> {
         check_picture_kind(&kind)?;
-        self.held_item(c, &id).await?;
+        self.may_picture(c, &id).await?;
         if !self.catalogue()?.set_picture(id, kind.clone(), None).await? {
             return Err(missing("picture", &kind));
         }

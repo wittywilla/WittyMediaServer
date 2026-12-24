@@ -2,9 +2,10 @@
 # Copyright (C) 2026 WittyWilla and contributors
 # The app's frame for the browser (web/scripts/frame-wasm.mjs): witty-screens' Frame built as WebAssembly from the
 # WittyMediaSDK commit web/sdui-sdk.json pins, into web/src/sdui/frame/pkg, before the web app is built. It is not kept
-# in git. Leaves the checkout in wittymodule/ for steps that need it after (the golden cases).
+# in git. Leaves the checkout in wittymodule/ for steps that need it after (the golden cases). Voice removal for
+# karaoke (scripts/voice-wasm.mjs, from crates/witty-voice) is built here too, into web/.cache/wittyvoice.
 name: The app's frame (WebAssembly)
-description: Builds web/src/sdui/frame/pkg from the pinned WittyMediaSDK.
+description: Builds web/src/sdui/frame/pkg from the pinned WittyMediaSDK, and voice removal.
 runs:
   using: composite
   steps:
@@ -45,3 +46,6 @@ runs:
       run: |
         rustup target add wasm32-unknown-unknown
         cd web && WITTY_MODULE="$GITHUB_WORKSPACE/wittymodule" node scripts/frame-wasm.mjs
+    - name: Build voice removal
+      shell: bash
+      run: node scripts/voice-wasm.mjs

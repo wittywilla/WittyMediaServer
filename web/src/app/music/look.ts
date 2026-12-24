@@ -20,6 +20,8 @@ export type MusicPrefs = {
   look: Look; songLooks: Record<string, Partial<Look>>
   vizArt: VizArt; vizText: VizText; fade: boolean
   karBehind: Behind; karArt: boolean
+  /** The way of taking the voice out that was chosen (KaraokeState.ways); empty for the server's first. */
+  karWay: string
 }
 
 export const ART_STYLES: [ArtStyle, string][] = [['square', tk('Cover')], ['circle', tk('Round')], ['vinyl', tk('Record')], ['cd', tk('Disc')], ['sleeve', tk('Record in its sleeve')], ['polaroid', tk('Snapshot')], ['tilt', tk('Float')], ['drift', tk('Drift')], ['deck', tk('Record player')], ['cassette', tk('Cassette')], ['stack', tk('Stack')]]
@@ -112,6 +114,7 @@ export function readPrefs(v: unknown): MusicPrefs {
     songLooks: Object.fromEntries(Object.entries(object(s.songLooks)).slice(-MAX_SONG_LOOKS).map(([k, x]) => [k, partLook(x)])),
     vizArt: pick(s.vizArt, VIZ_ART, 'off'), vizText: pick(s.vizText, VIZ_TEXT, 'middle'), fade: s.fade === true,
     karBehind: pick(s.karBehind, BEHIND, 'blur'), karArt: s.karArt === true,
+    karWay: typeof s.karWay === 'string' ? s.karWay.slice(0, 40) : '',
   }
 }
 

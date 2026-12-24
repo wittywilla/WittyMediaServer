@@ -207,7 +207,9 @@ function useFill(box: { current: HTMLElement | null }, on: boolean) {
         const b = bar.getBoundingClientRect()
         if (b.height && b.top > window.innerHeight / 2) room = Math.min(room, b.top - at - 8)
       })
-      el.style.blockSize = Math.max(240, Math.floor(room)) + 'px'
+      // Too little for a picture and rows both (a phone on its side with music on): the rows have it.
+      el.toggleAttribute('data-tight', room < 240)
+      el.style.blockSize = Math.max(150, Math.floor(room)) + 'px'
       if (sheet) { sheet.scrollTop = top; sheet.scrollLeft = side }
     }
     const soon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit) }
@@ -217,7 +219,7 @@ function useFill(box: { current: HTMLElement | null }, on: boolean) {
     seen?.observe(document.body)
     const page = el.closest('.sdui')
     if (page) seen?.observe(page)
-    return () => { cancelAnimationFrame(frame); seen?.disconnect(); window.removeEventListener('resize', soon); el.style.blockSize = '' }
+    return () => { cancelAnimationFrame(frame); seen?.disconnect(); window.removeEventListener('resize', soon); el.style.blockSize = ''; el.removeAttribute('data-tight') }
   }, [box, on])
 }
 

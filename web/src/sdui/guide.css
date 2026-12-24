@@ -110,6 +110,10 @@ html.tv-mode .sdui-guide .sdui-guide-preview:not([data-own]) { --g-most: calc(va
 .sdui:has(.sdui-guide[data-whole]) > .sdui-title-row > h1, .sdui:has(.sdui-guide[data-whole]) > .sdui-page-title { position: absolute; inline-size: 1px; block-size: 1px; min-block-size: 0; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
 .sdui:has(.sdui-guide[data-whole]) > .sdui-title-row:not(:has(button:not([data-customise]), a)) { display: contents; }
 .content:has(> .sdui > .sdui-guide[data-whole]) { padding-block: var(--sp-2); }
+/* The guide ends above the music bar by itself, so the page keeps no room for one. */
+html .content.content:has(> .sdui > .sdui-guide[data-whole]) { padding-block-end: var(--sp-2); }
+html .sdui.sdui:has(> .sdui-guide[data-whole]) { min-block-size: 0; }
+.sdui-guide[data-tight] .sdui-guide-preview { display: none; }
 .content:has(> .sdui > .sdui-guide[data-whole]), .content > .sdui:has(> .sdui-guide[data-whole]) { max-inline-size: none; }
 /* "Customize this page" is in the guide's menu. */
 body:has(.sdui-guide[data-whole]) [data-customise], body:has(.sdui-guide[data-whole]) .screen-bar:has(> [data-customise]:only-child) { display: none; }

@@ -49509,7 +49509,7 @@
           "item": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 40,
+            "maxLength": 200,
             "description": "The item the button is about."
           },
           "params": {

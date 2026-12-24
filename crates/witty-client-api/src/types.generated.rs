@@ -28249,7 +28249,7 @@ impl Validate for CommandRequest {
             check::length(v, Some(1), Some(100), &format!("{at}/section"))?;
         }
         if let Some(v) = &self.item {
-            check::length(v, Some(1), Some(40), &format!("{at}/item"))?;
+            check::length(v, Some(1), Some(200), &format!("{at}/item"))?;
         }
         Ok(())
     }

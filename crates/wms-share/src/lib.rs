@@ -212,7 +212,7 @@ fn title_of(title: Option<String>) -> Result<String, Error> {
 
 impl Shares {
     /// Share links over an open server. Brings the share tables up to date first. Copies of pictures are kept in
-    /// `images`, the image cache.
+    /// `images`, the image cache the server's artwork is in.
     pub async fn start(db: Db, core: Core, library: Library, images: PathBuf) -> Result<Shares, Error> {
         db.area(area()).await?;
         Ok(Shares { db, core, library, images, slots: Slots::new(1), checked: std::sync::Arc::default() })

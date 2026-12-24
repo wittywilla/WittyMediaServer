@@ -317,9 +317,11 @@ impl Shown<'_> {
         // The picture route serves a cover as the poster and a poster as the backdrop when there is no other.
         let has = |role: &str| i.pictures.iter().any(|r| r == role);
         let url = |role: &str| format!("/api/v2/pictures/{}-{role}", i.id);
-        if has("poster") || has("cover") {
+        // A photo is its own picture: the picture route draws it from the photo's file, with no picture kept for it.
+        let photo = i.kind == ItemKind::Photo;
+        if photo || has("poster") || has("cover") {
             out.images.insert("poster".into(), url("poster"));
-            if i.kind.is_music() {
+            if photo || i.kind.is_music() {
                 out.images.insert("square".into(), url("poster"));
             }
         }

@@ -118,13 +118,10 @@ fn limit(n: Option<i32>) -> Option<u32> {
     n.and_then(|n| u32::try_from(n).ok())
 }
 
-/// A picture's bytes, never read as anything but the picture they are.
-pub(super) fn picture(found: library::PictureData) -> Response {
-    let mut response = (StatusCode::OK, found.data).into_response();
-    let headers = response.headers_mut();
-    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(found.mime));
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=3600"));
-    response
+/// A picture's bytes, never read as anything but the picture they are. The address stays when the picture changes,
+/// so a kept copy is asked about before it is shown: 304 when the device holds these bytes.
+pub(super) fn picture(caller: &Caller, found: library::PictureData) -> Response {
+    super::screens::kept_picture(caller, found.mime, found.data)
 }
 
 /// A text file's words, as JSON.
@@ -174,10 +171,11 @@ impl App {
     /// A person's or artist's picture, made smaller when a width is asked for, in the same fixed sizes as getPicture.
     pub(super) async fn sized_picture(
         &self,
+        caller: &Caller,
         found: library::PictureData,
         width: Option<i32>,
     ) -> Result<Response, Problem> {
-        let Some(width) = width else { return Ok(picture(found)) };
+        let Some(width) = width else { return Ok(picture(caller, found)) };
         let width = u32::try_from(width).unwrap_or(0).clamp(16, 3840);
         let scan = self.scan()?;
         let store = scan.pictures_handle();
@@ -193,7 +191,7 @@ impl App {
         })
         .await
         .map_err(|e| Problem::internal(&e))?;
-        Ok(picture(smaller))
+        Ok(picture(caller, smaller))
     }
 }
 
@@ -321,7 +319,7 @@ impl MusicApi for App {
     ) -> Outcome<Response> {
         let (scan, id) = (self.scan()?, number(&artist_id)?);
         let found = self.library.artist_picture(caller.viewer()?, id, scan.online()).await;
-        Ok(self.sized_picture(found.map_err(library_problem)?, query.w).await?.into())
+        Ok(self.sized_picture(&caller, found.map_err(library_problem)?, query.w).await?.into())
     }
 
     async fn list_song_extras(&self, caller: Caller, song_id: String) -> Outcome<MusicExtraList> {

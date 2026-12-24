@@ -2899,3 +2899,31 @@ async fn a_person_hides_and_orders_the_rows_of_the_music_home() {
     assert_eq!(newest["hidden"], true, "{listed:?}");
     assert!(listed.iter().any(|s| s["id"] == "views"), "{listed:?}");
 }
+
+#[tokio::test]
+async fn a_photo_is_its_own_picture_and_only_a_pictured_title_is_featured() {
+    let w = world().await;
+    let photos = vec![("beach", json!({"kind": "photo"}))];
+    let (library, ids) = library_of(&w, "photos", "Photos", photos).await;
+    let address = format!("/api/v2/pictures/{}-poster", ids[0]);
+    let page = page_on(&w, "web", "library", json!({"library": library.to_string()})).await.to_string();
+    assert!(page.contains(&address), "{page}");
+
+    let token = w.server.token("owner").await;
+    let (status, _, body) = w.server.fetch_bytes("GET", &format!("/api/v2/items/{}", ids[0]), token.expose()).await;
+    assert_eq!(status, http::StatusCode::OK);
+    let item: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(item["pictures"]["poster"], format!("{}-poster", ids[0]), "{item}");
+    // It has no file, so there is nothing to draw it from.
+    let (status, ..) = w.server.fetch_bytes("GET", &address, token.expose()).await;
+    assert_eq!(status, http::StatusCode::NOT_FOUND);
+
+    let write = w.server.db.write(|tx| {
+        tx.execute("DELETE FROM item_pictures", [])?;
+        Ok::<_, wms_db::Error>(())
+    });
+    write.await.unwrap();
+    let featured = request(json!({"type": "featured"}));
+    let found = w.sources.items(&w.ask, featured).await.unwrap();
+    assert!(found.items.is_empty(), "{:?}", found.items);
+}

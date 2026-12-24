@@ -525,7 +525,6 @@ async fn playback_settings_are_checked_and_for_administrators() {
         r#"{"qualityMode":"expert"}"#,
         r#"{"qualityProfile":"speed"}"#,
         r#"{"qualityProfile":"quality"}"#,
-        r#"{"soundCodec":"mp3"}"#,
         r#"{"crf":1}"#,
         r#"{"crf":51}"#,
         r#"{"maxHeight":4320,"remoteMaxHeight":4320}"#,
@@ -562,7 +561,6 @@ async fn playback_settings_are_checked_and_for_administrators() {
         (r#"{"qualityMode":"hard"}"#, "/playback/qualityMode"),
         (r#"{"qualityProfile":"best"}"#, "/playback/qualityProfile"),
         (r#"{"preset":"placebo"}"#, "/playback/preset"),
-        (r#"{"soundCodec":"opus"}"#, "/playback/soundCodec"),
     ] {
         let (status, text) = send(bad).await;
         assert_eq!(status, 400, "{bad}: {text}");

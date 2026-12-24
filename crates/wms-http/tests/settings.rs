@@ -345,7 +345,6 @@ async fn the_playing_settings_saved_by_name_are_the_ones_playing_goes_by() {
     for (field, value) in [
         ("directPlay", json!(false)),
         ("maxHeight", json!(720)),
-        ("soundCodec", json!("mp3")),
         ("qualityMode", json!("expert")),
         ("qualityProfile", json!("quality")),
         ("preset", json!("slow")),

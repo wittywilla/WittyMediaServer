@@ -126,3 +126,11 @@
 }
 /* For the length of a double tap, controls that have just come up let the finger through to the picture. */
 .ap[data-guard] :is(button, [role="slider"], input) { pointer-events: none; }
+
+/* A live stream: the mark, and the way back when behind. Its time on the bar is only the window's, so it isn't said. */
+.ap-live :is(.pb-time, .ap-time, .pbm-time) { display: none; }
+.ap-live-box { position: absolute; inset-block-start: 5rem; inset-inline-start: 1rem; display: flex; gap: 0.75rem; align-items: center; z-index: 2; }
+.ap-docked .ap-live-box { inset-block-start: 0.4rem; inset-inline-start: 0.4rem; }
+.ap-live-mark { background: #c4121a; color: #fff; font-weight: 700; padding: 0.2rem 0.6rem; border-radius: var(--r-sm); text-transform: uppercase; font-size: 0.8rem; } /* design-ok: the live mark is red on a picture in every theme */
+.ap-live-mark.ap-behind { background: var(--scrim); color: var(--on-image); }
+.ap-step-box { position: absolute; inset-block-start: 5rem; inset-inline-end: 1rem; display: flex; gap: 0.5rem; z-index: 2; }

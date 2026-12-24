@@ -25,7 +25,7 @@ import './server.css'
 
 const FIX = (): Record<string, string> => ({
   scan: t('Scan again'), forget: t('Forget'), match: t('Choose the match'), leave: t('Leave it unmatched'), versions: t('Keep as versions'),
-  open: t('Edit'), rules: t('Naming rules'), refresh: t('Fetch again'), probe: t('Read it again'), setaside: t('It’s fine'), update: t('Update'),
+  open: t('Edit'), rules: t('Naming rules'), refresh: t('Fetch again'), probe: t('Read it again'), setaside: t('It’s fine'), update: t('Update'), allow: t('Allow'),
 })
 const size = (n: number) => (n >= 1 << 30 ? t('{n} GB', { n: num(n / (1 << 30), { maximumFractionDigits: 1 }) }) : n >= 1 << 20 ? t('{n} MB', { n: num(Math.round(n / (1 << 20))) }) : '')
 // A module's row opens that module's page, where its update is; a library's (its module is gone) the libraries.
@@ -139,7 +139,7 @@ function Row({ row, section, busy, library, onFix }: { row: HealthRow; section: 
       </div>
       <div className="srv-row-actions">
         {row.fixes.map((f) => {
-          const label = f === 'open' && row.target === 'module' ? t('Open') : words[f]
+          const label = f === 'open' && row.target === 'module' ? t('Open') : f === 'open' && section === 'ratings' ? t('Set a rating') : words[f]
           if (!label) return null
           const named = t('{action}: {title}', { action: label, title: row.title })
           if (f === 'open' || f === 'update') return <LinkButton key={f} size="sm" to={pageOf(row)} aria-label={named}>{label}</LinkButton>

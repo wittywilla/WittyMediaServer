@@ -22,6 +22,7 @@ import '../../sdui/sdui.css'
 import { useDevice } from '../../sdui/useDevice'
 import { VersionError } from '../../sdui/version'
 import { useSession } from '../session'
+import { useBellBadges, withBell } from '../notify/bell'
 import { LevelGate } from '../tv/OnAComputer'
 import { useTvKeys } from '../tv/useTvKeys'
 import { IconBack } from '../../icons'
@@ -62,11 +63,14 @@ function MenuFrame({ children }: { children: ReactNode }) {
   }, [experience])
   const mark = server.mark.kind !== 'image' ? server.mark.shown : ''
   const tv = useTvMode()
+  // The bell is the app's own entry: the server's menu has none.
+  const belled = useMemo(() => menu && withBell(menu, t('Notifications')), [menu, t('Notifications')]) // eslint-disable-line react-hooks/exhaustive-deps
   // A TV's bar holds four tabs; the rest go under More.
-  const shown = useMemo(() => (tv && menu ? tvMenu(menu) : menu), [tv, menu])
+  const shown = useMemo(() => (tv && belled ? tvMenu(belled) : belled), [tv, belled])
   const page = useFrameDocument()
   const frame = useFrame(shown, page, loc, { name: server.name, colouring: 'auto', parts: styled(server.nameParts), mark })
-  const { tab, back } = useTvKeys(tv, menu, frame)
+  const { tab, back } = useTvKeys(tv, belled, frame)
+  const badges = useBellBadges(frame.scene)
   if (failed instanceof VersionError) return <UpdateScreen older={failed.older} admin={me?.role === 'admin'} />
   const [top, right, bottom, left] = frame.insets
   const run = (a: Action | null) => {
@@ -85,7 +89,7 @@ function MenuFrame({ children }: { children: ReactNode }) {
     <div className="app app-framed" data-experience={experience || undefined} data-nav-style={menu?.shell?.nav || undefined} data-r-dock={frame.dockAt.at === 'bottom' ? undefined : frame.dockAt.at}
       style={{ '--frame-top': top + 'px', '--frame-right': right + 'px', '--frame-bottom': bottom + 'px', '--frame-left': left + 'px', '--dock-side': frame.dockAt.side + 'px' } as CSSProperties}>
       <a className="skip-link" data-nav-skip={tv ? '' : undefined} href="#main">{t('Skip to content')}</a>
-      {frame.scene && <FrameView scene={frame.scene} rightToLeft={frame.rightToLeft} onPick={(i) => run(frame.pick(i) as Action | null)} hrefOf={hrefOf} />}
+      {frame.scene && <FrameView scene={frame.scene} rightToLeft={frame.rightToLeft} onPick={(i) => run(frame.pick(i) as Action | null)} hrefOf={hrefOf} badges={badges} />}
       {/* For a pointer: a remote has its own Back, and the arrows pass over this one. */}
       {tv && !tab && <button type="button" className="tv-back" data-nav-skip="" onClick={back} aria-label={t('Back')}><IconBack /></button>}
       <div className="main">

@@ -1,0 +1,11 @@
+{
+  "Notification settings": "सूचना सेटिंग",
+  "Mark all read": "सभी को पढ़ा हुआ चिह्नित करें",
+  "Nothing new": "कुछ नया नहीं",
+  "New episodes, finished recordings, invitations and sign-ins show up here.": "नए एपिसोड, पूरी हुई रिकॉर्डिंग, आमंत्रण और साइन-इन यहाँ दिखते हैं।",
+  "Unread": "बिना पढ़े",
+  "{name}, {n} unread notifications": {
+    "one": "{name}, {n} बिना पढ़ी सूचना",
+    "other": "{name}, {n} बिना पढ़ी सूचनाएँ"
+  }
+}

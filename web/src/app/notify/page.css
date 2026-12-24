@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The bell's list: one column in the middle of the page. */
+.nl-page { inline-size: 100%; max-inline-size: 760px; margin-inline: auto; }
+.nl-list { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.nl-item { display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-2); }
+.nl-item.unread { border-color: var(--accent); }
+.nl-picture { flex: none; inline-size: 56px; max-block-size: 84px; object-fit: cover; border-radius: var(--r-sm); }
+.nl-main { flex: 1; min-inline-size: 0; display: grid; gap: var(--sp-2); }
+.nl-words { display: grid; gap: var(--sp-1); min-block-size: 44px; align-content: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; }
+button.nl-words { cursor: pointer; }
+.nl-words span { color: var(--fg-2); font-size: var(--text-sm); }
+.nl-when { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0; color: var(--fg-2); font-size: var(--text-sm); }
+.nl-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.nl-actions .btn, .nl-remove.btn, .nl-page .set-head-actions .btn, .nl-more .btn { min-block-size: 44px; }
+.nl-remove.btn { flex: none; min-inline-size: 44px; }
+.nl-more { display: flex; justify-content: center; margin-block-start: var(--sp-4); }

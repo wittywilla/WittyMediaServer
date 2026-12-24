@@ -1,0 +1,10 @@
+{
+  "Notification settings": "通知设置",
+  "Mark all read": "全部标为已读",
+  "Nothing new": "没有新内容",
+  "New episodes, finished recordings, invitations and sign-ins show up here.": "新剧集、已完成的录制、邀请和登录会显示在这里。",
+  "Unread": "未读",
+  "{name}, {n} unread notifications": {
+    "other": "{name}，{n} 条未读通知"
+  }
+}

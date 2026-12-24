@@ -10,6 +10,7 @@ export function fixBody(fix: string, row: Pick<HealthRow, 'key' | 'target' | 'id
     case 'forget': return row.id && (row.target === 'item' || row.target === 'show') ? { action: 'forget', target: row.target, id: row.id } : null
     case 'probe': return row.id ? { action: 'probe', id: row.id } : null
     case 'versions': return row.members.length >= 2 && row.members.length <= 20 ? { action: 'versions', ids: row.members.map((m) => m.id) } : null
+    case 'allow': return row.id ? { action: 'allow', id: row.id } : null
     case 'setaside': return row.key ? { action: 'setaside', key: row.key } : null
     default: return null
   }

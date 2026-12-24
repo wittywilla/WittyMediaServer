@@ -250,3 +250,6 @@ html.tv-mode .sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-lin
 .sdui-guide-sound[aria-pressed=true] { background: #fff; color: #000; } /* design-ok: on the moving picture, whatever the theme */
 .sdui-guide-sound:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: 2px; }
 .sdui-guide-sound svg { inline-size: 1.25em; block-size: 1.25em; }
+
+/* A full stop alone is too small to see in a cap. */
+.sdui-legend kbd[data-dot] { font-size: var(--text-xl); line-height: .6; min-inline-size: 2ch; }

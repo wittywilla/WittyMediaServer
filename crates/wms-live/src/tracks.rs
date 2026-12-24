@@ -113,8 +113,8 @@ impl Tracks {
         }
     }
 
-    /// The playlist that names the picture's and each track's. The picture's carries the first sound too, for a player
-    /// that looks no further.
+    /// The playlist that names the picture's and each track's. With a choice of sound the picture's is `v.m3u8`, and
+    /// this one is served as `index.m3u8` too, so whoever asks for that has a sound.
     pub(crate) fn master(&self) -> String {
         let mut s = String::from("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n");
         let mut names: Vec<String> = Vec::new();
@@ -147,7 +147,7 @@ impl Tracks {
         if !self.subtitles.is_empty() {
             s.push_str(",SUBTITLES=\"s\"");
         }
-        s.push_str("\nindex.m3u8\n");
+        s.push_str(if self.audio.is_empty() { "\nindex.m3u8\n" } else { "\nv.m3u8\n" });
         s
     }
 }
@@ -197,7 +197,7 @@ mod tests {
         assert_eq!((p.audio, p.subtitles), (vec![Some(1), Some(0)], vec![None]));
         assert_eq!(offered.picks(&Tracks::default()).audio, [None, None]);
         let m = offered.master();
-        assert!(m.contains("URI=\"a1.m3u8\"") && m.contains("URI=\"s0.m3u8\"") && m.ends_with("index.m3u8\n"), "{m}");
+        assert!(m.contains("URI=\"a1.m3u8\"") && m.contains("URI=\"s0.m3u8\"") && m.ends_with("v.m3u8\n"), "{m}");
     }
 
     #[test]

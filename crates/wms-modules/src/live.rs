@@ -767,6 +767,15 @@ impl Inner {
             })
         };
         if name == PLAYLIST {
+            let made = s.playlist().await;
+            // With a choice of sound the picture has none of its own: whoever asks here is given the list of both.
+            if made.is_ok() && s.sound_apart() {
+                return listed(s.master().await);
+            }
+            return listed(made);
+        }
+        // The picture's playlist, as that list names it.
+        if name == "v.m3u8" {
             return listed(s.playlist().await);
         }
         // The same stream with its sound tracks and subtitles named, for a player that lets a person choose.

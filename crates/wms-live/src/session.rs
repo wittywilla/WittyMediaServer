@@ -225,6 +225,11 @@ impl Live {
         tokio::time::timeout(FIRST_SEGMENT, wait).await.unwrap_or(Err(NotYet::Starting))
     }
 
+    /// Whether there is more than one sound track to choose from, once the first source has been looked at.
+    pub fn sound_apart(&self) -> bool {
+        lock(&self.offer).as_ref().is_some_and(|o| !o.sound.is_empty())
+    }
+
     /// A file the playlist names.
     pub fn file(&self, name: &str) -> Option<PathBuf> {
         self.see();

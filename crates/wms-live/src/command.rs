@@ -426,7 +426,9 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
     } else {
         a.add(["-map", if drawn { "[drawn]" } else { &video }]);
     }
-    if sound_over.is_none() {
+    // Where there is a choice of sound the picture is made alone: a player can't take one out of a muxed segment.
+    let apart = !sound && sound_over.is_none() && r.extra.is_some_and(|e| !e.audio.is_empty());
+    if sound_over.is_none() && !apart {
         a.add(["-map", &audio]);
     }
     a.add(["-map_metadata", "-1", "-map_chapters", "-1", "-sn", "-dn"]);
@@ -466,13 +468,16 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
         af.push_str(",apad");
     }
     const SOUND: [&str; 8] = ["-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "160k"];
-    a.add(SOUND);
+    if !apart {
+        a.add(SOUND);
+    }
     match sound_over {
         Some(s) => {
             let graph = s.graph(audio.trim_end_matches('?'), sound_at as usize, from, &af);
             a.add(["-filter_complex", &graph, "-map", "[aout]"]);
         }
-        None => a.add(["-af", &af]),
+        None if !apart => a.add(["-af", &af]),
+        None => {}
     }
     if let Some(l) = r.length {
         a.add(["-t".to_owned(), format!("{l:.3}")]);

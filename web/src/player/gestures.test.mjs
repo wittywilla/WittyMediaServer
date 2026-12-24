@@ -36,7 +36,7 @@ test('a mouse plays and pauses, and brings a faded bar back when it clicks where
   assert.equal(pictureTap({ pointerType: '', hidden: false, paused: true }), 'toggle-play')
 })
 
-const { sideOf, tapRun, DOUBLE_TAP_MS, MORE_TAPS_MS, SKIP_SECONDS } = await import('./gestures.ts')
+const { sideOf, tapRun, DOUBLE_TAP_MS, MORE_TAPS_MS, BACK_SECONDS, FORWARD_SECONDS } = await import('./gestures.ts')
 const taps = (...all) => all.reduce((step, [at, side]) => tapRun(step?.run ?? null, { at, side }), null)
 
 test('the picture is three thirds', () => {
@@ -50,22 +50,22 @@ test('a single tap is a single tap, and so is one that comes too late', () => {
 })
 
 test('a double tap on a side skips, and the controls go', () => {
-  for (const [side, dir] of [['left', -1], ['right', 1]]) {
+  for (const [side, dir, secs] of [['left', -1, BACK_SECONDS], ['right', 1, FORWARD_SECONDS]]) {
     const step = taps([0, side], [200, side])
-    assert.equal(step.skip, dir); assert.equal(step.total, SKIP_SECONDS); assert.equal(step.begins, true)
+    assert.equal(step.skip, dir); assert.equal(step.total, secs); assert.equal(step.by, dir * secs); assert.equal(step.begins, true)
   }
 })
 
-test('while it skips, each more tap adds ten seconds, with a little longer to make it', () => {
+test('while it skips, each more tap adds another step, with a little longer to make it', () => {
   const three = taps([0, 'right'], [200, 'right'], [200 + MORE_TAPS_MS, 'right'])
-  assert.equal(three.skip, 1); assert.equal(three.total, 2 * SKIP_SECONDS); assert.equal(three.begins, false)
-  assert.equal(taps([0, 'right'], [200, 'right'], [400, 'right'], [600, 'right']).total, 3 * SKIP_SECONDS)
+  assert.equal(three.skip, 1); assert.equal(three.total, 2 * FORWARD_SECONDS); assert.equal(three.begins, false)
+  assert.equal(taps([0, 'right'], [200, 'right'], [400, 'right'], [600, 'right']).total, 3 * FORWARD_SECONDS)
   assert.equal(taps([0, 'right'], [200, 'right'], [201 + MORE_TAPS_MS, 'right']).skip, 0)
 })
 
 test('while it skips, one tap on the other side turns round and counts anew', () => {
   const back = taps([0, 'right'], [200, 'right'], [400, 'right'], [800, 'left'])
-  assert.equal(back.skip, -1); assert.equal(back.total, SKIP_SECONDS)
+  assert.equal(back.skip, -1); assert.equal(back.total, BACK_SECONDS)
 })
 
 test('the middle has no double tap, and neither have two different sides', () => {

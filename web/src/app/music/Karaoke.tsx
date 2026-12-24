@@ -2,20 +2,26 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // Karaoke for one song, over the whole player. The singer comes out two ways: the server's separated parts, played in
 // time with the song (which is silent meanwhile), or, until there are any, a quick version made from the song as it
-// plays. The words are large; the key, the timing and the voice can be set.
+// plays. The first view holds what singing needs: the words, previous, play, next and the Voice switch. All else is
+// behind More.
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { t, tx } from '../../i18n'
-import { IconClose, IconNext, IconPause, IconPlay, IconPrev } from '../../icons'
+import { IconClose, IconFull, IconNext, IconPause, IconPlay, IconPrev } from '../../icons'
 import { useTvMode } from '../../tvmode/mode'
 import { Button, IconButton } from '../../ui/Button'
+import { Segmented } from '../../ui/Choice'
+import { Select, Switch } from '../../ui/Field'
+import { Sheet, useBackCloses } from '../../ui/Overlay'
+import { isBackKey } from '../../ui/spatial'
 import { getKaraoke, getLyrics, playStemPath, prepareKaraoke, setLyricsOffset, type KaraokeState, type Lyrics } from '../api/client.generated'
 import { BASE, type Http } from '../api/http'
 import { lineAt, placeOf, unsettled } from '../player/lyrics'
 import { useMe } from '../session'
 import { Spinner } from '../ui/parts'
 import { why } from '../words'
+import { coverUrl } from './cover'
 import { useIdle } from './idle'
-import { BEHIND, KAR_PARTS, type MusicPrefs } from './look'
+import { BEHIND, type MusicPrefs } from './look'
 import { karaokeOffered, partLevel } from './model'
 import { keepLevels, LEVELS, levelsKept, type Levels } from './prefs'
 import { openStage, type Live, type Stage } from './stage'
@@ -23,6 +29,7 @@ import type { Engine } from './useEngine'
 import { waysOf } from './ways'
 import { VoiceFxPanel } from './VoiceFxPanel'
 import { decodeFx, encodeFx, fxKey, isOff, type Fx } from './voiceFx'
+import './karaoke.css'
 
 const WHOLE_MAX_S = 15 * 60
 /** How far the parts may be from the song before they are started again. */
@@ -142,9 +149,9 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
   const level = (to: Partial<Levels>) => setLevels((was) => { const now = { ...was, ...to }; keepLevels(me.id, now); return now })
   const [fx, setFx] = useState<Fx>(() => { try { return decodeFx(localStorage.getItem(fxKey(me.id))) } catch { return decodeFx('') } })
   const voice = (to: Fx) => { setFx(to); try { localStorage.setItem(fxKey(me.id), encodeFx(to)) } catch { /* for this visit only */ } }
-  const [panel, setPanel] = useState<'none' | 'mix' | 'voice' | 'shown'>('none')
-  const open = (p: typeof panel) => setPanel((was) => (was === p ? 'none' : p))
-  const shows = (part: MusicPrefs['karHide'][number]) => !prefs.karHide.includes(part)
+  const [more, setMore] = useState(false)
+  const [reading, setReading] = useState(false)
+  useBackCloses(more && !hidden, () => setMore(false), 'kara-more')
   const [broken, setBroken] = useState(false)
   const stems = useRef(new Map<string, HTMLAudioElement>())
   const ready = k?.state === 'ready' && !!k.stems.length && !broken
@@ -276,13 +283,13 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
   }
 
   const root = useRef<HTMLElement>(null)
-  const idle = useIdle(root, !hidden, tv)
+  const idle = useIdle(root, !hidden && !more, tv)
   const keys = useRef<(e: KeyboardEvent) => void>(() => {})
   keys.current = (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || (e.target as Element).closest?.('textarea, select, input:not([type=range])')) return
     const c = e.key.toLowerCase()
     if (c === 'v') level({ voice: vocals === 0 ? GUIDE : vocals < 1 ? 1 : 0 })
-    else if (c === 'm') open('mix')
+    else if (c === 'm') setMore((was) => !was)
     else if (c === '-') key(steps - 1)
     else if (c === '+' || c === '=') key(steps + 1)
     else if (c === '[') timing(offset - TIMING_MS, offset - TIMING_MS)
@@ -300,7 +307,7 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
   const slider = (name: string, at: keyof Levels) => {
     const n = Math.round(levels[at] * 100)
     return (
-      <label className="mu-vocals">
+      <label className="kar-slider">
         <span>{name}</span>
         <input type="range" min={0} max={100} step={5} value={n} aria-valuetext={t('{n}%', { n })}
           style={{ '--done': n + '%' } as CSSProperties} onChange={(e) => level({ [at]: Number(e.target.value) / 100 })} />
@@ -308,9 +315,21 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
       </label>
     )
   }
-  const badge = ready ? (k!.quality === 'approximate' ? t('Quick version') : t('Separated'))
-    : k?.state === 'preparing' || k?.improving ? (k.progress === undefined ? t('Separating…') : t('Separating {percent}%', { percent: k.progress }))
-    : quick ? t('Quick version') : ''
+  // One calm line for what is going on: something wrong first, then how the version stands.
+  const problem = karaoke.problem ? why(karaoke.problem) : broken ? t('This browser couldn’t play the separated parts.') : noKey ? t('This browser can’t change the key.') : ''
+  const preparing = k?.state === 'preparing' || !!k?.improving
+  const waiting = !!k && k.state !== 'ready' && k.state !== 'preparing'
+  const quickNote = !quick ? '' : narrow ? t('This recording is the same on both sides, so the quick version can’t take the voice out.') : t('Quick version: the voice is turned down, not gone.')
+  const note = preparing ? (k!.progress === undefined ? t('Separating…') : t('Separating {percent}%', { percent: k!.progress }))
+    : !ready && noGraph ? t('This browser can’t change the sound as it plays, so the voice stays until the karaoke version is made.')
+    : waiting && noQuick ? tx(noQuick.reason)
+    : waiting && !narrow && k!.message ? tx(k!.message) : quickNote
+  const singer = vocals === 0 ? 'off' : vocals === GUIDE ? 'guide' : vocals === 1 ? 'on' : ''
+  const song = engine.entry
+  const fill = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+    else void root.current?.parentElement?.requestFullscreen?.().catch(() => {})
+  }
   return (
     <>
       {parted && k!.stems.map((part) => (
@@ -318,81 +337,101 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
           ref={(el) => { if (el) stems.current.set(part.name, el); else stems.current.delete(part.name) }} onError={() => setBroken(true)} />
       ))}
       {!hidden && (
-        <section ref={root} className={'mu-kara' + (idle ? ' mu-idle' : '')} aria-label={t('Karaoke')}
-          style={prefs.karBehind === 'colour' && colour ? { '--cover': colour } as CSSProperties : undefined} data-behind={prefs.karBehind}>
-          {prefs.karBehind === 'canvas' && canvas}
-          <header className="mu-panel-head mu-fades">
-            <h2>{t('Karaoke')}</h2>
-            {badge && <span className="mu-chip" role="status">{badge}</span>}
-            <IconButton label={t('Leave karaoke')} hideTip onClick={close}><IconClose /></IconButton>
-          </header>
-          <div className="mu-kara-mid">
-            {prefs.karArt && <div className="mu-kara-art">{art}</div>}
-            <BigWords lyrics={lyrics} failed={failed} offset={offset} media={media} />
+        <section ref={root} className={'kar' + (idle ? ' mu-idle' : '') + (engine.time.paused ? ' kar-paused' : '')} aria-label={t('Karaoke')}
+          style={colour ? { '--cover': colour } as CSSProperties : undefined} data-behind={prefs.karBehind}>
+          <div className="kar-behind" aria-hidden="true">
+            {prefs.karBehind === 'blur' && song?.picture && <img key={song.picture} src={coverUrl(song.picture, { w: 24 })} alt="" onError={(e) => { e.currentTarget.hidden = true }} />}
+            {prefs.karBehind === 'canvas' && canvas}
           </div>
-          <div className="mu-kara-controls mu-fades">
-            {!!karaoke.problem && <p className="error" role="alert">{why(karaoke.problem)}</p>}
-            {broken && <p className="error" role="alert">{t('This browser couldn’t play the separated parts.')}</p>}
-            {noKey && <p className="error" role="alert">{t('This browser can’t change the key.')}</p>}
-            {!k && <Spinner />}
-            {k && k.state !== 'ready' && k.state !== 'preparing' && <div className="mu-row">
-              {noQuick ? <p role="status">{tx(noQuick.reason)}</p> : <>
-                {k.message && <p role="status">{tx(k.message)}</p>}
-                <Button variant="primary" onClick={() => void karaoke.prepare()}>{t('Make the karaoke version')}</Button>
-              </>}
-            </div>}
-            {quick && <p className="mu-none" role="status">{narrow ? t('This recording is the same on both sides, so the quick version can’t take the voice out.') : t('Quick version: the voice is turned down, not gone.')}</p>}
-            {!ready && noGraph && <p className="mu-none">{t('This browser can’t change the sound as it plays, so the voice stays until the karaoke version is made.')}</p>}
-            {k?.state === 'ready' && k.canImprove && !k.improving && <Button size="sm" onClick={() => void karaoke.prepare()}>{t('Make a better version')}</Button>}
-            <div className="mu-row">
-              <IconButton label={t('Previous line')} hideTip disabled={!lines.length} onClick={() => lineStep(-1)}><IconPrev /></IconButton>
-              <IconButton label={engine.time.paused ? t('Play') : t('Pause')} hideTip variant="primary" round onClick={engine.toggle}>{engine.time.paused ? <IconPlay /> : <IconPause />}</IconButton>
-              <IconButton label={t('Next line')} hideTip disabled={!lines.length} onClick={() => lineStep(1)}><IconNext /></IconButton>
-              {shows('voice') && (sounding || quick) && <div className="mu-row" role="group" aria-label={t('Singer')}>
-                <Button size="sm" aria-pressed={vocals === 0} onClick={() => level({ voice: 0 })}>{t('Off')}</Button>
-                <Button size="sm" aria-pressed={vocals === GUIDE} onClick={() => level({ voice: GUIDE })}>{t('Guide')}</Button>
-                <Button size="sm" aria-pressed={vocals === 1} onClick={() => level({ voice: 1 })}>{t('On')}</Button>
-              </div>}
-              {shows('key') && !noKey && !noGraph && <div className="mu-row" role="group" aria-label={t('Key')}>
-                <Button size="sm" aria-label={t('Key down')} disabled={steps <= -KEY_STEPS} onClick={() => key(steps - 1)}>−</Button>
-                <span className="mu-num">{t('Key {n}', { n: steps > 0 ? '+' + steps : steps })}</span>
-                <Button size="sm" aria-label={t('Key up')} disabled={steps >= KEY_STEPS} onClick={() => key(steps + 1)}>+</Button>
-              </div>}
-              {shows('timing') && !!lines.length && <div className="mu-row" role="group" aria-label={t('Timing')}>
-                <Button size="sm" onClick={() => timing(offset - TIMING_MS, offset - TIMING_MS)}>{t('Sooner')}</Button>
-                <Button size="sm" onClick={() => timing(offset + TIMING_MS, offset + TIMING_MS)}>{t('Later')}</Button>
-                {offset !== (lyrics?.startMs ?? 0) && <Button size="sm" variant="ghost" onClick={() => timing(lyrics?.startMs ?? 0, undefined)}>{t('Reset')}</Button>}
-              </div>}
-              {shows('mix') && <Button size="sm" aria-expanded={panel === 'mix'} onClick={() => open('mix')}>{t('Mix')}</Button>}
-              {shows('voiceSettings') && !!stage && <Button size="sm" aria-expanded={panel === 'voice'} aria-pressed={!isOff(fx)} onClick={() => open('voice')}>{t('Voice settings')}</Button>}
-              <Button size="sm" variant="ghost" aria-expanded={panel === 'shown'} onClick={() => open('shown')}>{t('Controls shown')}</Button>
+          <header className="kar-head">
+            <div className="kar-song">
+              <h2><bdi>{song?.title ?? t('Karaoke')}</bdi></h2>
+              {song?.subtitle && <p><bdi>{song.subtitle}</bdi></p>}
             </div>
-            {panel === 'mix' && <div className="mu-sheet">
+            <div className="kar-top mu-fades">
+              {document.fullscreenEnabled && <IconButton label={t('Fill the screen')} hideTip onClick={fill}><IconFull /></IconButton>}
+              <IconButton label={t('Leave karaoke')} hideTip onClick={close}><IconClose /></IconButton>
+            </div>
+          </header>
+          <div className="kar-mid">
+            {prefs.karArt && <div className="kar-art">{art}</div>}
+            <BigWords lyrics={lyrics} failed={failed} offset={offset} media={media} reading={reading} />
+          </div>
+          <footer className="kar-foot">
+            {problem ? <p className="kar-note kar-problem" role="alert">{problem}</p> : !k ? <Spinner /> : <div className={'kar-note' + (preparing || waiting ? '' : ' mu-fades')}>
+              <p role="status">{note}</p>
+              {waiting && !noQuick && <Button size="sm" onClick={() => void karaoke.prepare()}>{t('Make the karaoke version')}</Button>}
+            </div>}
+            <div className="kar-bar mu-fades">
+              <div className="kar-voice">
+                {(sounding || quick) && <>
+                  <span aria-hidden="true">{t('Voice')}</span>
+                  <Segmented label={t('Voice')} value={singer} onChange={(v) => level({ voice: v === 'off' ? 0 : v === 'on' ? 1 : GUIDE })}
+                    options={[{ value: 'off', label: t('Off') }, { value: 'guide', label: t('Guide') }, { value: 'on', label: t('On') }]} />
+                </>}
+              </div>
+              <div className="kar-keys">
+                <IconButton label={t('Previous line')} hideTip disabled={!lines.length} onClick={() => lineStep(-1)}><IconPrev /></IconButton>
+                <IconButton label={engine.time.paused ? t('Play') : t('Pause')} hideTip variant="primary" round onClick={engine.toggle}>{engine.time.paused ? <IconPlay /> : <IconPause />}</IconButton>
+                <IconButton label={t('Next line')} hideTip disabled={!lines.length} onClick={() => lineStep(1)}><IconNext /></IconButton>
+              </div>
+              <div className="kar-end"><Button aria-haspopup="dialog" aria-expanded={more} onClick={() => setMore(true)}>{t('More')}</Button></div>
+            </div>
+          </footer>
+          {/* The sheet's keys reach the player through the portal: Back and Escape close the sheet and nothing under it. */}
+          {more && <div className="kar-portal" onKeyDown={(e) => { if (e.key === 'Escape' || isBackKey(e)) { e.preventDefault(); e.stopPropagation(); setMore(false) } }}><Sheet title={t('More')} onClose={() => setMore(false)} className="kar-sheet">
+            <section>
+              <h3>{t('Mix sliders')}</h3>
               {slider(t('Voice'), 'voice')}
               {(!ready || k!.mix !== 'blend') && slider(t('Background music'), 'music')}
               {slider(t('Track'), 'track')}
               <Button size="sm" variant="ghost" onClick={() => level(LEVELS)}>{t('Reset')}</Button>
-            </div>}
-            {panel === 'voice' && <div className="mu-sheet"><VoiceFxPanel fx={fx} set={voice} /></div>}
-            {panel === 'shown' && <div className="mu-sheet">
-              {KAR_PARTS.map(([id, name]) => <label key={id} className="mu-set"><span>{t(name)}</span>
-                <input type="checkbox" checked={shows(id)} onChange={(e) => change({ karHide: e.target.checked ? prefs.karHide.filter((x) => x !== id) : [...prefs.karHide, id] })} /></label>)}
+              {k?.state === 'ready' && k.canImprove && !k.improving && <Button size="sm" onClick={() => void karaoke.prepare()}>{t('Make a better version')}</Button>}
+            </section>
+            {!noKey && !noGraph && <section>
+              <h3>{t('Key')}</h3>
+              <div className="kar-row" role="group" aria-label={t('Key')}>
+                <Button aria-label={t('Key down')} disabled={steps <= -KEY_STEPS} onClick={() => key(steps - 1)}>−</Button>
+                <span className="mu-num" role="status">{t('Key {n}', { n: steps > 0 ? '+' + steps : steps })}</span>
+                <Button aria-label={t('Key up')} disabled={steps >= KEY_STEPS} onClick={() => key(steps + 1)}>+</Button>
+              </div>
+            </section>}
+            {!!lines.length && <section>
+              <h3>{t('Words')}</h3>
+              <Segmented label={t('Words')} value={reading ? 'read' : 'follow'} onChange={(v) => setReading(v === 'read')}
+                options={[{ value: 'follow', label: t('Follow along') }, { value: 'read', label: t('Read') }]} />
+              <div className="kar-row" role="group" aria-label={t('Timing')}>
+                <Button onClick={() => timing(offset - TIMING_MS, offset - TIMING_MS)}>{t('Sooner')}</Button>
+                <Button onClick={() => timing(offset + TIMING_MS, offset + TIMING_MS)}>{t('Later')}</Button>
+                {offset !== (lyrics?.startMs ?? 0) && <Button variant="ghost" onClick={() => timing(lyrics?.startMs ?? 0, undefined)}>{t('Reset')}</Button>}
+              </div>
+            </section>}
+            {!!stage && <details>
+              <summary>{t('Voice settings')}{!isOff(fx) && <span className="kar-dot" aria-hidden="true" />}</summary>
+              <VoiceFxPanel fx={fx} set={voice} />
+            </details>}
+            <section>
+              <h3>{t('Look')}</h3>
               <label className="mu-set"><span>{t('Behind the words')}</span>
-                <select className="input" value={prefs.karBehind} onChange={(e) => change({ karBehind: e.target.value as MusicPrefs['karBehind'] })}>
+                <Select value={prefs.karBehind} onChange={(e) => change({ karBehind: e.target.value as MusicPrefs['karBehind'] })}>
                   {BEHIND.map(([id, name]) => <option key={id} value={id}>{t(name)}</option>)}
-                </select></label>
-              <label className="mu-set"><span>{t('Cover beside the words')}</span><input type="checkbox" checked={prefs.karArt} onChange={(e) => change({ karArt: e.target.checked })} /></label>
-            </div>}
-          </div>
+                </Select></label>
+              <div className="mu-set kar-cover-set"><span>{t('Cover beside the words')}</span><Switch label={t('Cover beside the words')} checked={prefs.karArt} onChange={(karArt) => change({ karArt })} /></div>
+            </section>
+          </Sheet></div>}
         </section>
       )}
     </>
   )
 }
 
-function BigWords({ lyrics, failed, offset, media }: { lyrics: Lyrics | null; failed: unknown; offset: number; media: RefObject<HTMLAudioElement | null> }) {
+/** How long a word may take to fill, however long the gap after it. */
+const LONGEST_WORD_MS = 4000
+/** Hebrew and Arabic words fill from the right. */
+const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/
+
+function BigWords({ lyrics, failed, offset, media, reading }: { lyrics: Lyrics | null; failed: unknown; offset: number; media: RefObject<HTMLAudioElement | null>; reading: boolean }) {
   const [ms, setMs] = useState(0)
-  const [reading, setReading] = useState(false)
   const synced = !!lyrics?.synced && !!lyrics.lines.length
   useEffect(() => {
     if (!synced) return
@@ -400,30 +439,27 @@ function BigWords({ lyrics, failed, offset, media }: { lyrics: Lyrics | null; fa
     return () => window.clearInterval(timer)
   }, [synced, media])
 
-  if (failed) return <p role="alert">{why(failed)}</p>
-  if (!lyrics) return <div className="mu-big"><p className="mu-none" role="status">{t('Looking for the words…')}</p><Spinner /></div>
-  if (!synced) return <div className="mu-big">{lyrics.plain ? <><p className="mu-none">{t('These words have no times. A timed .lrc file beside the song makes them follow along.')}</p><pre className="mu-big-plain" tabIndex={0} dir="auto">{lyrics.plain}</pre></> : <p className="mu-none">{t('No lyrics for this song')}</p>}</div>
+  if (failed) return <div className="kar-words"><p role="alert">{why(failed)}</p></div>
+  if (!lyrics) return <div className="kar-words"><p className="kar-hint" role="status">{t('Looking for the words…')}</p><Spinner /></div>
+  if (!synced) return <div className="kar-words">{lyrics.plain ? <><p className="kar-hint">{t('These words have no times. A timed .lrc file beside the song makes them follow along.')}</p><pre className="kar-plain" tabIndex={0} dir="auto">{lyrics.plain}</pre></> : <p className="kar-hint">{t('No lyrics for this song')}</p>}</div>
+  if (reading) return <div className="kar-words"><pre className="kar-plain" tabIndex={0} dir="auto">{lyrics.plain || lyrics.lines.map((l) => l.text).join('\n')}</pre></div>
   const at = ms - offset
   const i = lineAt(lyrics.lines, at)
   const line = lyrics.lines[i]
   const next = lyrics.lines[i + 1]
   const before = line ? (line.endMs ?? line.atMs) : 0
   const count = next && next.atMs - before >= BREAK_MS && next.atMs - at <= COUNT_MS && next.atMs > at ? Math.ceil((next.atMs - at) / 1000) : 0
-  const mode = (
-    <div className="mu-row mu-fades" role="group" aria-label={t('Words')}>
-      <Button size="sm" aria-pressed={!reading} onClick={() => setReading(false)}>{t('Follow along')}</Button>
-      <Button size="sm" aria-pressed={reading} onClick={() => setReading(true)}>{t('Read')}</Button>
-    </div>
-  )
-  if (reading) return <div className="mu-big">{mode}<pre className="mu-big-plain" tabIndex={0} dir="auto">{lyrics.plain || lyrics.lines.map((l) => l.text).join('\n')}</pre></div>
+  // A word takes until the next one starts, the last until the line ends.
+  const takes = (n: number) => Math.max(100, Math.min(LONGEST_WORD_MS, (line.words[n + 1]?.atMs ?? line.endMs ?? next?.atMs ?? line.words[n].atMs + 600) - line.words[n].atMs))
   return (
-    <div className="mu-big">
-      {mode}
-      {!!count && <><p className="mu-none">{t('Get ready…')}</p><p className="mu-big-count" aria-hidden="true">{count}</p></>}
-      <p className="mu-big-line" dir="auto">
-        {!line ? '♪' : line.words.length ? line.words.map((w, n) => <span key={n} className={w.atMs <= at ? 'sung' : undefined}>{w.text}</span>) : <span className="sung">{line.text || '♪'}</span>}
+    <div className="kar-words">
+      {!!count && <><p className="kar-hint">{t('Get ready…')}</p><p className="kar-count" aria-hidden="true">{count}</p></>}
+      <p key={i} className={'kar-line' + (line && RTL.test(line.text) ? ' kar-rtl' : '')} dir="auto">
+        {!line ? '♪' : line.words.length
+          ? line.words.map((w, n) => <span key={n} className={'kar-word' + (w.atMs <= at ? ' sung' : '')} style={{ '--fill': takes(n) + 'ms' } as CSSProperties}>{w.text}</span>)
+          : line.text || '♪'}
       </p>
-      <p className="mu-big-next" dir="auto">{next?.text ?? ''}</p>
+      <p className="kar-next" dir="auto">{next?.text ?? ''}</p>
     </div>
   )
 }

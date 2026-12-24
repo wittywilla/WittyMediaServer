@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The words as they are sung: the line being sung bright and in the middle, the others fading the further they are. */
+.ap-lyrics ol.ap-lines { scrollbar-width: thin; container-type: size; }
+/* Room above the first line and below the last, so each can stand in the middle. */
+.ap-lyrics ol.ap-lines::before, .ap-lyrics ol.ap-lines::after { content: ''; display: block; block-size: 45cqh; }
+.ap-lyrics .ap-lines li button { min-block-size: 2.75rem; color: var(--fg); background: none; font-size: var(--text-xl); font-weight: 700; line-height: 1.3; overflow-wrap: break-word; }
+.ap-lyrics .ap-lines li button:hover { background: var(--hover); }
+.ap-lyrics .ap-lines li.d1 button { opacity: .75; }
+.ap-lyrics .ap-lines li.d2 button { opacity: .62; }
+.ap-lyrics .ap-lines li.d3 button { opacity: .5; }
+.ap-lyrics .ap-lines li button:is(:hover, :focus-visible) { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) { .ap-lyrics .ap-lines li button { transition: opacity var(--dur-3) var(--ease-standard), background var(--dur-2); } }
+@media (forced-colors: active) { .ap-lyrics .ap-lines li button { opacity: 1; } .ap-lyrics .ap-lines li.now button { border: 1px solid Highlight; } }

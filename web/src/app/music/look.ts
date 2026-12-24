@@ -14,12 +14,11 @@ export type CanvasPlace = 'behind' | 'art' | 'both'
 export type Look = { art: ArtStyle; backdrop: Backdrop; canvasPlace: CanvasPlace; reflection: boolean; pulse: boolean }
 export type VizArt = 'off' | 'centre' | 'left' | 'right' | 'corner' | 'canvas'
 export type VizText = 'top' | 'middle' | 'bottom'
-export type Behind = 'plain' | 'colour' | 'canvas'
-export type KarPart = 'voice' | 'mix' | 'key' | 'timing' | 'voiceSettings'
+export type Behind = 'blur' | 'plain' | 'colour' | 'canvas'
 export type MusicPrefs = {
   look: Look; songLooks: Record<string, Partial<Look>>
   vizArt: VizArt; vizText: VizText; fade: boolean
-  karBehind: Behind; karArt: boolean; karHide: KarPart[]
+  karBehind: Behind; karArt: boolean
 }
 
 export const ART_STYLES: [ArtStyle, string][] = [['square', tk('Cover')], ['circle', tk('Round')], ['vinyl', tk('Record')], ['cd', tk('Disc')], ['sleeve', tk('Record in its sleeve')], ['polaroid', tk('Snapshot')], ['tilt', tk('Float')], ['drift', tk('Drift')]]
@@ -52,8 +51,7 @@ export const BACKDROPS: [Backdrop, string][] = [['glow', tk('Glow')], ['blur', t
 export const CANVAS_PLACES: [CanvasPlace, string][] = [['behind', tk('Behind everything')], ['art', tk('In the cover’s place')], ['both', tk('Both')]]
 export const VIZ_ART: [VizArt, string][] = [['off', tk('Hidden')], ['centre', tk('In the middle')], ['left', tk('On the left')], ['right', tk('On the right')], ['corner', tk('Small, in the corner')], ['canvas', tk('Canvas video, in the middle')]]
 export const VIZ_TEXT: [VizText, string][] = [['top', tk('Top')], ['middle', tk('Middle')], ['bottom', tk('Bottom')]]
-export const BEHIND: [Behind, string][] = [['plain', tk('Plain')], ['colour', tk('Cover colour')], ['canvas', tk('Canvas video')]]
-export const KAR_PARTS: [KarPart, string][] = [['voice', tk('Voice')], ['mix', tk('Mix sliders')], ['key', tk('Key')], ['timing', tk('Timing')], ['voiceSettings', tk('Voice settings')]]
+export const BEHIND: [Behind, string][] = [['blur', tk('Blurred cover')], ['plain', tk('Plain')], ['colour', tk('Cover colour')], ['canvas', tk('Canvas video')]]
 export const MAX_SONG_LOOKS = 400
 
 const pick = <T extends string>(v: unknown, ok: [T, string][], or: T): T => (ok.some(([id]) => id === v) ? (v as T) : or)
@@ -77,8 +75,7 @@ export function readPrefs(v: unknown): MusicPrefs {
     look: { ...DEFAULT_LOOK, ...partLook(s.look) },
     songLooks: Object.fromEntries(Object.entries(object(s.songLooks)).slice(-MAX_SONG_LOOKS).map(([k, x]) => [k, partLook(x)])),
     vizArt: pick(s.vizArt, VIZ_ART, 'off'), vizText: pick(s.vizText, VIZ_TEXT, 'middle'), fade: s.fade === true,
-    karBehind: pick(s.karBehind, BEHIND, 'colour'), karArt: s.karArt === true,
-    karHide: Array.isArray(s.karHide) ? KAR_PARTS.map(([id]) => id).filter((id) => (s.karHide as unknown[]).includes(id)) : [],
+    karBehind: pick(s.karBehind, BEHIND, 'blur'), karArt: s.karArt === true,
   }
 }
 

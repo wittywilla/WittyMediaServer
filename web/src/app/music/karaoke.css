@@ -1,0 +1,92 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* Karaoke, over the whole player. It is always over a picture or its dark stand-in, so the words and buttons are light
+   in every theme; the More sheet keeps the theme's own colours. */
+.kar {
+  position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; gap: var(--sp-3); overflow: auto;
+  padding: max(var(--sp-4), env(safe-area-inset-top)) max(var(--sp-4), env(safe-area-inset-right)) max(var(--sp-4), env(safe-area-inset-bottom)) max(var(--sp-4), env(safe-area-inset-left));
+  background: var(--picture-bg); color: var(--on-image); color-scheme: dark;
+  --bg: var(--picture-bg); --bg-2: color-mix(in srgb, var(--on-image) 10%, var(--picture-bg)); --bg-3: color-mix(in srgb, var(--on-image) 16%, var(--picture-bg));
+  --fg: var(--on-image); --fg-2: color-mix(in srgb, var(--on-image) 88%, var(--picture-bg)); --fg-3: color-mix(in srgb, var(--on-image) 72%, var(--picture-bg));
+  --accent-text: color-mix(in srgb, var(--accent) 35%, var(--on-image)); --danger: color-mix(in srgb, #ff5c6c 60%, var(--on-image)); /* design-ok: a light red over the dark shade, in every theme */
+  --border: color-mix(in srgb, var(--on-image) 16%, transparent); --border-strong: color-mix(in srgb, var(--on-image) 32%, transparent); --control-line: color-mix(in srgb, var(--on-image) 60%, transparent);
+  --hover: color-mix(in srgb, var(--on-image) 12%, transparent); --pressed: color-mix(in srgb, var(--on-image) 20%, transparent); --focus: var(--on-image);
+}
+.kar[data-behind="colour"] { background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--cover, var(--picture-bg)) 55%, var(--picture-bg)), var(--picture-bg) 80%); }
+/* One still layer behind everything: a tiny copy of the cover blurred past the edges, or the canvas video, shaded. */
+.kar-behind { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.kar-behind img:not(.mu-behind) { position: absolute; inset: -10%; inline-size: 120%; block-size: 120%; object-fit: cover; filter: blur(3rem) saturate(1.6); } /* design-ok: a still 24px picture, drawn once */
+.kar-behind .mu-behind.cv-loop { opacity: .9; }
+.kar-behind:not(:empty)::after { content: ''; position: absolute; inset: 0; background: linear-gradient(color-mix(in srgb, var(--picture-bg) 55%, transparent), color-mix(in srgb, var(--picture-bg) 78%, transparent)); }
+.kar > :not(.kar-behind) { position: relative; z-index: 1; }
+
+.kar-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
+.kar-song { min-inline-size: 0; text-align: start; overflow-wrap: break-word; }
+.kar-song h2 { margin: 0; font-size: var(--text-xl); line-height: 1.25; }
+.kar-song p { margin: 0; color: var(--fg-2); font-size: var(--text-md); }
+.kar-top { display: flex; flex: none; gap: var(--sp-1); }
+
+.kar-mid { flex: 1 0 auto; display: flex; align-items: center; gap: var(--sp-6); }
+.kar-art { flex: none; }
+.kar-art .mu-art { display: grid; place-items: center; inline-size: min(18rem, 25vw); block-size: min(18rem, 25vw); border-radius: var(--r-lg); object-fit: cover; }
+.kar-words { flex: 1; min-inline-size: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); text-align: center; overflow-wrap: break-word; }
+.kar-line { margin: 0; font-size: clamp(2rem, 5.5vw, 4.5rem); font-weight: 800; line-height: 1.25; white-space: pre-wrap; text-wrap: balance; }
+.kar-next { margin: 0; font-size: clamp(1.25rem, 2.6vw, 2rem); font-weight: 600; color: var(--fg-3); text-wrap: balance; }
+.kar-hint { margin: 0; color: var(--fg-2); font-size: var(--text-lg); }
+.kar-count { margin: 0; font-size: var(--text-2xl, 2rem); font-weight: 800; font-variant-numeric: tabular-nums; }
+.kar-plain { max-block-size: 55vh; margin: 0; overflow: auto; white-space: pre-wrap; font: inherit; font-size: var(--text-lg); line-height: 1.6; }
+
+/* A word not yet sung is faint; sung, the light runs across it for as long as it lasts. */
+.kar-word {
+  color: transparent; -webkit-background-clip: text; background-clip: text; background-size: 200% 100%; background-repeat: no-repeat; background-position: 100% 0;
+  background-image: linear-gradient(to right, var(--on-image) 50%, color-mix(in srgb, var(--on-image) 45%, transparent) 50%);
+}
+.kar-word.sung { background-position: 0 0; }
+.kar-rtl .kar-word { background-image: linear-gradient(to left, var(--on-image) 50%, color-mix(in srgb, var(--on-image) 45%, transparent) 50%); background-position: 0 0; }
+.kar-rtl .kar-word.sung { background-position: 100% 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .kar-word.sung { animation: kar-fill var(--fill) linear both; }
+  .kar-rtl .kar-word.sung { animation-name: kar-fill-rtl; }
+  .kar-paused .kar-word.sung { animation-play-state: paused; }
+}
+@keyframes kar-fill { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes kar-fill-rtl { from { background-position: 0 0; } to { background-position: 100% 0; } }
+@media (forced-colors: active) { .kar-word { background: none; color: CanvasText; } .kar-word.sung { color: Highlight; } }
+
+.kar-foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
+.kar-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-1) var(--sp-3); margin: 0; color: var(--fg-2); font-size: var(--text-sm); text-align: center; }
+.kar-note p { margin: 0; }
+.kar-problem { color: var(--danger); }
+.kar-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--sp-3); }
+.kar-voice { display: flex; flex-wrap: wrap; align-items: center; justify-self: start; gap: var(--sp-2); min-inline-size: 0; max-inline-size: 100%; font-weight: 600; }
+.kar-keys { display: flex; align-items: center; gap: var(--sp-3); }
+.kar-end { justify-self: end; }
+@media (max-width: 760px) {
+  .kar-art { display: none; }
+  .kar-bar { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .kar-voice, .kar-end { justify-self: center; justify-content: center; }
+}
+/* The switch clips what is outside it: the ring goes inside. */
+.kar .seg button:focus-visible { outline-offset: -3px; box-shadow: none; }
+@media (pointer: coarse) { .kar button { min-inline-size: 2.75rem; min-block-size: 2.75rem; } }
+/* Faded away, a button can't be pressed by mistake: the first touch only brings it back. */
+.kar.mu-idle .mu-fades:not(:focus-within) { opacity: 0; pointer-events: none; }
+
+/* The More sheet: one column of headed parts. */
+.kar-portal { display: contents; }
+.kar-sheet .ui-sheet-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--sp-5); }
+.kar-sheet section { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--sp-2); }
+.kar-sheet h3, .kar-sheet summary { margin: 0; font-size: var(--text-md); font-weight: 700; }
+.kar-sheet summary { display: flex; align-items: center; gap: var(--sp-2); min-block-size: 2.75rem; cursor: pointer; }
+.kar-sheet summary::before { content: '▸' / ''; color: var(--fg-3); }
+.kar-sheet summary:dir(rtl)::before { content: '◂' / ''; }
+.kar-sheet details[open] summary::before { content: '▾' / ''; }
+.kar-sheet .mu-set { inline-size: 100%; flex-wrap: wrap; min-block-size: 2.75rem; }
+.kar-slider { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); inline-size: 100%; }
+.kar-slider > span:first-child { flex: 1 1 7rem; }
+.kar-slider input { flex: 3 1 9rem; min-inline-size: 0; }
+.kar-slider .mu-num { min-inline-size: 3.5em; text-align: end; }
+.kar-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.kar-row button { border: 1px solid var(--border-strong); min-inline-size: 2.75rem; }
+.kar-row .mu-num { min-inline-size: 4.5em; text-align: center; }
+.kar-dot { inline-size: 0.5em; block-size: 0.5em; border-radius: var(--r-full); background: var(--accent); }

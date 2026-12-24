@@ -26,6 +26,43 @@ pub(crate) struct Unit {
     pub parsed: Parsed,
 }
 
+/// Gives the titles of a folder that would be called the same what tells them apart. A commercial has its file's whole
+/// name already, and a creator's video or one a rule named is called what they say.
+fn tell_apart(kind: wms_scan::names::LibraryKind, units: &mut [Unit]) {
+    if kind.is_creator() || kind == wms_scan::names::LibraryKind::Commercials {
+        return;
+    }
+    let mut same: HashMap<(String, Option<i32>), Vec<usize>> = HashMap::new();
+    for (i, u) in units.iter().enumerate() {
+        let p = &u.parsed;
+        let named = p.rule.as_ref().is_some_and(|r| r.title.is_some());
+        // An extra belongs to its film, and an episode has its number.
+        if p.extra.is_none() && p.episode.is_none() && !named && !p.title.trim().is_empty() {
+            same.entry((p.title.to_lowercase(), p.year)).or_default().push(i);
+        }
+    }
+    for ((_, year), of) in same.into_iter().filter(|(_, of)| of.len() > 1) {
+        let files: Vec<String> = of
+            .iter()
+            .map(|i| {
+                let c = &units[*i].cands[0];
+                match c.folder {
+                    // A disc's folder has no ending: this one is cut off again.
+                    Some(_) => format!("{}.disc", disc_folder_name(&c.path)),
+                    None => c.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                }
+            })
+            .collect();
+        let files: Vec<&str> = files.iter().map(String::as_str).collect();
+        let title = units[of[0]].parsed.title.clone();
+        for (i, told) in of.iter().zip(wms_scan::names::told_apart(&title, year, &files)) {
+            let p = &mut units[*i].parsed;
+            p.sort_title = wms_scan::names::sort_title(&told);
+            p.title = told;
+        }
+    }
+}
+
 /// How a library of this kind calls a plain title.
 fn item_kind(kind: wms_scan::names::LibraryKind) -> &'static str {
     let _ = kind;
@@ -268,7 +305,8 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
             }
         })
         .collect();
-    let units = r.units(dir, cands);
+    let mut units = r.units(dir, cands);
+    tell_apart(r.kind, &mut units);
     process(r, dir, units, Runner::video_job).await
 }
 

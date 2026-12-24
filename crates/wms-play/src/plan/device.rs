@@ -396,8 +396,9 @@ impl PlaybackDevice {
         self.video.iter().find(|v| v.codec == codec)
     }
 
-    /// The sound support entry for a codec.
+    /// The sound support entry for a codec. `pcm` stands for every kind of uncompressed sound.
     pub fn audio_support(&self, codec: &str) -> Option<&AudioSupport> {
-        self.audio.iter().find(|a| a.codec == codec)
+        let named = |name: &str| self.audio.iter().find(|a| a.codec == name);
+        named(codec).or_else(|| codec.starts_with("pcm_").then(|| named("pcm")).flatten())
     }
 }

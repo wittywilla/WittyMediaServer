@@ -245,6 +245,25 @@ async fn split_films_extras_and_moved_files() {
     assert_eq!(before, after);
 }
 
+/// Two files of one folder that would have the same title keep what tells them apart, and an extra still finds its film.
+#[tokio::test]
+async fn titles_that_would_be_the_same_are_told_apart() {
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("Formats/Harbour Lights - H.264.mp4"), MB6);
+    big(&root.join("Formats/Harbour Lights - HEVC.mkv"), MB6);
+    big(&root.join("Formats/Harbour Lights - HEVC-trailer.mkv"), MB6);
+    big(&root.join("Formats/Quiet Pier.mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let films = w.rows("SELECT title, id FROM items WHERE kind = 'movie' ORDER BY title").await;
+    let titles: Vec<&str> = films.iter().map(|f| f[0].as_str()).collect();
+    assert_eq!(titles, ["Harbour Lights - H.264", "Harbour Lights - HEVC", "Quiet Pier"]);
+    let extras = w.rows("SELECT parent_id FROM items WHERE kind = 'extra'").await;
+    assert_eq!(extras, [[films[1][1].clone()]]);
+}
+
 #[tokio::test]
 async fn shows_hold_seasons_and_episodes() {
     let w = world().await;

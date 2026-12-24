@@ -250,6 +250,16 @@ pub trait Catalogue: Send + Sync + 'static {
     /// Makes a library, with a folder when one is given.
     fn create_library(&self, name: String, kind: String, folder: Option<String>) -> Answer<'_, Library>;
 
+    /// A library of this name and kind that holds nothing, has no folders and isn't one of `held`, given this folder
+    /// when there is one. None when there is no such library.
+    fn empty_library(
+        &self,
+        name: String,
+        kind: String,
+        folder: Option<String>,
+        held: Vec<i64>,
+    ) -> Answer<'_, Option<Library>>;
+
     /// A library's folders, if it is there.
     fn place(&self, library: i64) -> Answer<'_, Option<LibraryPlace>>;
 
@@ -971,7 +981,18 @@ impl Inner {
             })?;
         }
         let given = folder.as_ref().map(|d| d.to_string_lossy().into_owned());
-        let mut made = match catalogue.create_library(name, b.kind, given).await {
+        let held = self.db.read(|c| {
+            let mut q = c.prepare_cached("SELECT library FROM module_libraries")?;
+            Ok::<_, Failed>(q.query_map([], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?)
+        });
+        // An empty library of this name and kind that no module holds is taken over, not doubled.
+        let taken = catalogue.empty_library(name.clone(), b.kind.clone(), given.clone(), held.await?).await;
+        let (made, new) = match taken {
+            Ok(Some(found)) => (Ok(found), false),
+            Ok(None) => (catalogue.create_library(name, b.kind, given).await, true),
+            Err(e) => (Err(e), true),
+        };
+        let mut made = match made {
             Ok(made) => made,
             Err(e) => {
                 if let Some(dir) = &folder {
@@ -988,8 +1009,10 @@ impl Inner {
             Ok::<_, Failed>(())
         });
         if let Err(e) = kept.await {
-            // A library nobody holds would be one nobody can fill.
-            catalogue.delete_library(made.id).await?;
+            // A library nobody holds would be one nobody can fill. One that was there before stays.
+            if new {
+                catalogue.delete_library(made.id).await?;
+            }
             return Err(e.into());
         }
         Ok(made)

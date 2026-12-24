@@ -95,7 +95,7 @@ impl App {
                 let kept = self.screens.look_policy().await.map_err(super::screens::screen_problem)?;
                 let mut policy = serde_json::to_value(kept).map_err(|e| Problem::internal(&e))?;
                 let mut required = policy.get("required").and_then(Value::as_object).cloned().unwrap_or_default();
-                for who in ["everyone", "kids"] {
+                for (who, _) in wms_admin_screens::REQUIRED_KINDS {
                     let look = form.text(&format!("{who}-look")).unwrap_or_default();
                     let theme = form.text(&format!("{who}-theme")).unwrap_or_default();
                     match wms_admin_screens::requirement(&look, &theme) {

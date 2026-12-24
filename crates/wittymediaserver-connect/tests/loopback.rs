@@ -32,16 +32,16 @@ use wms_connect::{
     client::{self, Joined},
     frame::{REGISTER, SMALL, read_message, write_message},
     joiner,
-    node::{Handle, Node, NodeConfig, RelayLimits},
+    node::{Handle, Node, NodeConfig},
     server,
-    wire::{
-        EnrolRequest, Offer, PROTO_HTTP, PROTO_REGISTER, PROTO_RELAY, PROTO_RELAY_INFO, RegisterRequest,
-        RegisterResponse,
-    },
+    wire::{EnrolRequest, Offer, PROTO_HTTP, PROTO_REGISTER, PROTO_RELAY_INFO, RegisterRequest, RegisterResponse},
 };
 use wms_p2p::{
     Layers, Seed, codes,
-    control::{Ask, Command, EnrolAnswer, Event, HelperSettings, Limits, read_event, write_command},
+    control::{
+        Ask, Command, EnrolAnswer, Event, HelperSettings, Limits, RelayCodeGiven, RelaySettings, read_event,
+        write_command,
+    },
 };
 
 fn off() -> Layers {
@@ -58,9 +58,7 @@ fn settings(seed: &Seed, http_port: u16, devices: Vec<String>) -> HelperSettings
         layers: off(),
         devices_only: true,
         relay_kbps: 0,
-        relay_for_others: false,
-        share_kbps: 0,
-        share_max_height: 0,
+        relay: None,
         static_relays: Vec::new(),
         own_relays: Vec::new(),
         devices,
@@ -599,7 +597,7 @@ async fn the_owners_relay_is_registered_with_first() {
         })
         .await;
     assert_eq!(state.own_relays[0].id, relay_id.to_string());
-    assert!(state.relays.iter().any(|r| r.community), "{state:?}");
+    assert!(state.relays.iter().any(|r| r.whole), "{state:?}");
     helper
         .wait_for(10, |e| {
             if let Event::Counters(c) = e {
@@ -698,100 +696,94 @@ async fn an_answer_waits_until_the_owners_relays_have_the_new_list() {
     assert!(response.ok && response.relay_ready, "{response:?}");
 }
 
-// ---------------------------------------------------------------- lending this server as a relay
+// ---------------------------------------------------------------- the relay in every server
 
-#[tokio::test]
-async fn a_server_that_lends_holds_places_and_says_what_it_allows() {
-    let (http, _seen) = tiny_http().await;
-    let server_seed = seed_of(1);
-    let server = server_seed.id().parse::<PeerId>().expect("an id");
-    let mut helper = start_helper("s", true).await;
-    let mut s = settings(&server_seed, http, Vec::new());
-    s.layers.relay = true;
-    s.relay_for_others = true;
-    s.share_kbps = 3000;
-    s.share_max_height = 720;
-    let addr = helper.up(s).await;
-    let state =
-        helper.wait_for(20, |e| if let Event::State(s) = e { s.relay_service.then(|| s.clone()) } else { None }).await;
-    assert!(state.offer.contains("3 Mbit/s") && state.offer.contains("720"), "{state:?}");
+const KEY: &str = "00112233445566778899aabbccddeeff";
 
-    // Another server, a stranger to this one, holds a place on it.
-    let keypair = Keypair::ed25519_from_bytes([31; 32]).expect("key");
-    let relays = Layers { relay: true, ..off() };
-    let other = Node::start(NodeConfig {
-        local: true,
-        listen: vec!["/ip4/127.0.0.1/tcp/0".parse().expect("address")],
-        ..NodeConfig::new(keypair, relays)
-    })
-    .expect("a node");
-    let other = other.handle();
-    other.reserve(addr.clone().with(Protocol::P2p(server)), server, Duration::from_secs(20)).await.expect("a place");
-
-    let mut control = other.control.clone();
-    let mut stream = control.open_stream(server, StreamProtocol::new(PROTO_RELAY_INFO)).await.expect("a stream");
-    let offer: Offer = read_message(&mut stream, SMALL).await.expect("an offer");
-    assert_eq!((offer.access.as_str(), offer.kbps, offer.total_kbps, offer.max_height), ("open", 3000, 3000, 720));
-    let marker = control.open_stream(server, StreamProtocol::new(PROTO_RELAY)).await;
-    assert!(marker.is_ok(), "the relay marker is served");
+/// This server as a relay for whoever has the one code.
+fn relaying(mut s: HelperSettings) -> HelperSettings {
+    s.relay = Some(RelaySettings {
+        kbps: 0,
+        total_kbps: 0,
+        max_height: 720,
+        servers: 4,
+        circuits: 4,
+        codes: vec![RelayCodeGiven { id: "a".into(), key: KEY.into(), most: 1, servers: Vec::new() }],
+    });
+    s
 }
 
-/// What passes through a server that lends its connection keeps to the speed its owner chose.
-#[tokio::test]
-async fn what_a_server_lends_is_no_faster_than_its_owner_chose() {
-    const FILM: StreamProtocol = StreamProtocol::new("/wittytest/film/1.0.0");
-    const BYTES: usize = 300_000;
-    let listen = || vec!["/ip4/127.0.0.1/tcp/0".parse().expect("address")];
-    let node = |key: u8, config: fn(NodeConfig) -> NodeConfig| {
-        let keypair = Keypair::ed25519_from_bytes([key; 32]).expect("key");
-        let config = config(NodeConfig { local: true, ..NodeConfig::new(keypair, Layers { relay: true, ..off() }) });
-        Node::start(NodeConfig { listen: listen(), ..config }).expect("a node")
-    };
-    // 800 kbit/s is 100,000 bytes a second, two seconds of which go at once.
-    let lending = node(41, |c| NodeConfig { relay_service: Some(RelayLimits::lending(800, 0)), ..c });
-    let lender = lending.handle();
-    let relay = lender.peer_id;
-    let addr = loop {
-        if let Some(addr) = lender.status.read(|s| s.listen.first().cloned()) {
-            break addr.with(Protocol::P2p(relay));
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    };
-    let home_node = node(42, |c| c);
-    let home = home_node.handle();
-    home.reserve(addr.clone(), relay, Duration::from_secs(20)).await.expect("a place");
-    let mut incoming = home.control.clone().accept(FILM).expect("accepts");
-    tokio::spawn(async move {
-        while let Some((_, mut stream)) = incoming.next().await {
-            let _ = stream.write_all(&vec![7; BYTES]).await;
-            let _ = stream.close().await;
-        }
-    });
+/// A code's text, for a relay with this key at this address.
+fn code_for(addr: &Multiaddr, id: PeerId, key: &str) -> String {
+    use wittyrelay::code::{Place, RelayCode, key_of, relay_of};
+    let port = addr.iter().find_map(|p| if let Protocol::Tcp(port) = p { Some(port) } else { None });
+    let places = vec![Place::read("127.0.0.1").expect("a place")];
+    let (relay, key) = (relay_of(&id.to_string()).expect("a key"), key_of(key).expect("a key"));
+    RelayCode { relay, key, port: port.expect("a port"), places }.text()
+}
 
-    let device_node = node(43, |c| c);
-    let device = device_node.handle();
-    client::connect(&device, home.peer_id, &[addr.with(Protocol::P2pCircuit)], Duration::from_secs(20))
-        .await
-        .expect("connects");
-    let began = Instant::now();
-    let mut stream = device.control.clone().open_stream(home.peer_id, FILM).await.expect("a stream");
-    let mut film = Vec::new();
-    timeout(Duration::from_secs(20), stream.read_to_end(&mut film)).await.expect("in time").expect("read");
-    assert_eq!(film.len(), BYTES);
-    assert!(began.elapsed() >= Duration::from_millis(700), "{:?}", began.elapsed());
+#[tokio::test]
+async fn only_a_server_with_a_code_uses_this_one_as_its_relay() {
+    let (http, _seen) = tiny_http().await;
+    let home = seed_of(1);
+    let id = home.id().parse::<PeerId>().expect("an id");
+    let mut relay = start_helper("s", true).await;
+    let addr = relay.up(relaying(settings(&home, http, Vec::new()))).await;
+
+    // One with the code, one with a made-up key.
+    for (byte, key, state) in [(61, KEY, "ok"), (62, "ffffffffffffffffffffffffffffffff", "fail")] {
+        let mut friend = settings(&seed_of(byte), http, Vec::new());
+        friend.layers.relay = true;
+        friend.own_relays = vec![code_for(&addr, id, key)];
+        let mut other = start_helper("s", true).await;
+        other.up(friend).await;
+        other
+            .wait_for(20, |e| {
+                if let Event::State(s) = e { s.own_relays.iter().any(|r| r.state == state).then_some(()) } else { None }
+            })
+            .await;
+        if state == "ok" {
+            let joined =
+                relay.wait_for(5, |e| if let Event::RelayJoined(j) = e { Some(j.clone()) } else { None }).await;
+            assert_eq!((joined.code.as_str(), joined.server), ("a", seed_of(byte).id()));
+            let used = relay
+                .wait_for(10, |e| {
+                    if let Event::State(s) = e { (!s.relay.servers.is_empty()).then(|| s.relay.clone()) } else { None }
+                })
+                .await;
+            assert_eq!((used.servers[0].id.as_str(), used.happened[0].refused.as_str()), (&*seed_of(byte).id(), ""));
+            // The code is taken back: the place goes at once.
+            relay.send(&Command::Settings(Box::new(settings(&home, http, Vec::new())))).await;
+            relay
+                .wait_for(10, |e| if let Event::State(s) = e { s.relay.servers.is_empty().then_some(()) } else { None })
+                .await;
+            relay.send(&Command::Settings(Box::new(relaying(settings(&home, http, Vec::new()))))).await;
+        } else {
+            let turned_away = relay
+                .wait_for(10, |e| {
+                    if let Event::State(s) = e {
+                        s.relay.happened.first().filter(|h| !h.refused.is_empty()).cloned()
+                    } else {
+                        None
+                    }
+                })
+                .await;
+            assert_eq!((turned_away.server, turned_away.refused.as_str()), (seed_of(byte).id(), "key"));
+        }
+    }
 }
 
 #[tokio::test]
 async fn a_device_that_only_a_relay_can_reach_is_served_and_said_to_be_relayed() {
-    // One server lends itself, and another holds a place on it.
+    // One server is the relay, and another holds a place on it with its code.
     let (http, _never) = tiny_http().await;
     let relay_seed = seed_of(1);
     let relay = relay_seed.id().parse::<PeerId>().expect("an id");
     let mut lender = start_helper("s", true).await;
     let mut s = settings(&relay_seed, http, Vec::new());
     s.layers.relay = true;
-    s.relay_for_others = true;
-    let relay_addr = lender.up(s).await.with(Protocol::P2p(relay));
+    let at = lender.up(relaying(s)).await;
+    let (code, relay_addr) = (code_for(&at, relay, KEY), at.with(Protocol::P2p(relay)));
 
     let (http, mut seen) = tiny_http().await;
     let server_seed = seed_of(3);
@@ -802,7 +794,7 @@ async fn a_device_that_only_a_relay_can_reach_is_served_and_said_to_be_relayed()
     let mut s = settings(&server_seed, http, vec![device_id.to_string()]);
     s.layers.relay = true;
     s.relay_kbps = 1000;
-    s.static_relays = vec![relay_addr.to_string()];
+    s.own_relays = vec![code];
     helper.up(s).await;
     helper.wait_for(30, |e| if let Event::State(s) = e { (!s.relays.is_empty()).then_some(()) } else { None }).await;
 
@@ -920,6 +912,27 @@ async fn a_server_is_found_by_its_id_alone() {
     let answer = ask(&device, server, "GET /api/v2/me HTTP/1.1\r\nHost: x\r\n\r\n").await;
     assert!(String::from_utf8_lossy(&answer).ends_with("hi"));
     assert!(seen.recv().await.expect("asked").contains("/api/v2/me"));
+}
+
+#[tokio::test]
+async fn a_relay_that_moved_is_found_by_its_id() {
+    let book = address_book().await;
+    let (http, _seen) = tiny_http().await;
+    let home = seed_of(1);
+    let mut s = relaying(settings(&home, http, Vec::new()));
+    s.layers = Layers { relay: true, ..dht_only() };
+    let _relay = helper_in_the_book(&book, s).await;
+    // The code still says where it was.
+    let old: Multiaddr = "/ip4/127.0.0.1/tcp/9".parse().expect("address");
+    let mut friend = settings(&seed_of(61), http, Vec::new());
+    friend.layers = Layers { relay: true, ..dht_only() };
+    friend.own_relays = vec![code_for(&old, home.id().parse().expect("an id"), KEY)];
+    let mut friend = helper_in_the_book(&book, friend).await;
+    friend
+        .wait_for(90, |e| {
+            if let Event::State(s) = e { s.own_relays.iter().any(|r| r.state == "ok").then_some(()) } else { None }
+        })
+        .await;
 }
 
 /// Reads JSON lines from a pipe into a channel.
@@ -1134,73 +1147,6 @@ async fn client_mode_wants_a_hello_it_can_read() {
         let _out = json_lines(output);
         let ended = client::run(BufReader::new(first.as_bytes()), ours, client::ClientOptions::default()).await;
         assert_eq!(ended.expect("no error"), 2, "{first:?}");
-    }
-}
-
-// ---------------------------------------------------------------- finding a community relay
-
-/// A server in the address book that lends its connection, once it has said it does.
-async fn lender_in_the_book(book: &Multiaddr, byte: u8, kbps: u32) -> Run {
-    let (http, _never) = tiny_http().await;
-    let mut s = settings(&seed_of(byte), http, Vec::new());
-    s.layers = Layers { dht: true, relay: true, ..off() };
-    s.relay_for_others = true;
-    s.share_kbps = kbps;
-    let mut lender = helper_in_the_book(book, s).await;
-    lender.wait_for(20, |e| if let Event::State(s) = e { s.relay_service.then_some(()) } else { None }).await;
-    lender
-}
-
-#[tokio::test]
-async fn a_server_finds_a_community_relay_that_offers_enough_and_passes_over_one_that_does_not() {
-    let book = address_book().await;
-    let _slow = lender_in_the_book(&book, 51, 300).await;
-    let _good = lender_in_the_book(&book, 52, 3000).await;
-    let (http, _seen) = tiny_http().await;
-    let mut s = settings(&seed_of(53), http, Vec::new());
-    s.layers = Layers { dht: true, relay: true, ..off() };
-    let mut helper = helper_in_the_book(&book, s).await;
-    let state =
-        helper.wait_for(60, |e| if let Event::State(s) = e { (!s.relays.is_empty()).then(|| s.clone()) } else { None });
-    let state = state.await;
-    let ids: Vec<&str> = state.relays.iter().map(|r| r.id.as_str()).collect();
-    assert_eq!(ids, [seed_of(52).id()], "{state:?}");
-    assert!(state.relays[0].community && state.relays[0].allows.contains("3 Mbit/s"), "{state:?}");
-    // It keeps looking, and still doesn't take the slow one.
-    let slow = seed_of(51).id();
-    let taken = helper
-        .maybe(4, |e| if let Event::State(s) = e { s.relays.iter().any(|r| r.id == slow).then_some(()) } else { None })
-        .await;
-    assert!(taken.is_none());
-}
-
-#[tokio::test]
-async fn community_relays_are_left_alone_while_the_owners_own_relay_works() {
-    let book = address_book().await;
-    let _lender = lender_in_the_book(&book, 54, 3000).await;
-    let answer = RegisterResponse { ok: true, ttl_sec: 900, ..RegisterResponse::default() };
-    let (own, own_id, _registered) = relay_double(answer).await;
-    let (http, _seen) = tiny_http().await;
-    let mut s = settings(&seed_of(55), http, Vec::new());
-    s.layers = Layers { dht: true, relay: true, ..off() };
-    s.own_relays = vec![relay_code(&own, own_id)];
-    let mut helper = helper_in_the_book(&book, s).await;
-    helper
-        .wait_for(30, |e| {
-            if let Event::State(s) = e { s.own_relays.iter().any(|r| r.state == "ok").then_some(()) } else { None }
-        })
-        .await;
-    // One found in the first moments is let go; after that only the owner's is held.
-    tokio::time::sleep(Duration::from_secs(5)).await;
-    let mut last = None;
-    while let Ok(event) = helper.events.try_recv() {
-        if let Event::State(s) = event {
-            last = Some(s);
-        }
-    }
-    if let Some(state) = last {
-        let ids: Vec<&str> = state.relays.iter().map(|r| r.id.as_str()).collect();
-        assert_eq!(ids, [own_id.to_string()], "{state:?}");
     }
 }
 

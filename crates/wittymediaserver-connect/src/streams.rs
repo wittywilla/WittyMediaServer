@@ -137,8 +137,8 @@ async fn answer_enrol(stream: &mut Stream, ctx: &Ctx, got: Option<EnrolAnswer>, 
 /// Where this server can be found, the best first.
 fn best_addrs(ctx: &Ctx) -> Vec<String> {
     let mut addrs = ctx.handle.status.addrs();
-    let whole = ctx.shared.live(|l| l.community.clone());
-    crate::community::best_first(&mut addrs, |relay| whole.contains(relay));
+    let whole = ctx.shared.live(|l| l.whole.clone());
+    crate::introducers::best_first(&mut addrs, |relay| whole.contains(relay));
     addrs.iter().map(ToString::to_string).collect()
 }
 

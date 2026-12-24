@@ -68,9 +68,10 @@ function Owner() {
     <>
       <Standing view={view} toDevice={() => { const el = document.getElementById('connect'); el?.scrollIntoView({ block: 'start' }); el?.querySelector('button')?.focus() }} turnOff={async () => {
         if (await ask({ title: t('Turn this off?'), body: t('Devices away from home are cut off. At home nothing changes.'), confirm: t('Turn off'), danger: true })) await save({ enabled: false }, t('It’s off'))
-      }} busy={busy} />
-      <Connect />
-      <Devices />
+      }} busy={busy}>
+        <Connect />
+        <Devices />
+      </Standing>
       <Attempts />
       <details className="set-card away-more">
         <summary>{t('More choices')}</summary>
@@ -195,8 +196,8 @@ function Options({ view, save, busy }: OwnerProps) {
   }
   const layers: [keyof P2pLayers, string, string][] = [
     ['dht', t('Public address book'), t('So devices can find this server. It learns the server’s ID and IP address.')],
-    ['relay', t('Public relays'), t('They may pass connections when a direct one isn’t possible.')],
-    ['holePunch', t('Make relayed connections direct'), t('Arranged through a relay, so it needs relays on.')],
+    ['relay', t('Relays'), t('Public ones introduce a device to this server. Your own pass a connection on when a direct one isn’t possible.')],
+    ['holePunch', t('Make a direct way through both routers'), t('Arranged through a relay, so it needs relays on.')],
     ['portMap', t('Ask the router to forward the port'), ''],
     ['ipv6', t('Ask the router to let IPv6 in'), ''],
   ]
@@ -210,10 +211,7 @@ function Options({ view, save, busy }: OwnerProps) {
           <Switch label={name} checked={s.layers[k]} disabled={busy || (k === 'holePunch' && !s.layers.relay)} onChange={(v) => void save({ layers: { ...s.layers, [k]: v } }, t('Saved'))} />
         </Row>
       ))}
-      <Row label={t('Help other servers')} desc={t('Offer this server as a relay while it can be reached from outside.')}>
-        <Switch label={t('Help other servers')} checked={s.relayForOthers} disabled={busy} onChange={(v) => void save({ relayForOthers: v }, t('Saved'))} />
-      </Row>
-      <Numbers key={JSON.stringify([s.relayKbps, s.shareKbps, s.shareMaxHeight])} view={view} save={save} busy={busy} />
+      <Numbers key={s.relayKbps} view={view} save={save} busy={busy} />
     </Section>
   )
 }
@@ -224,24 +222,16 @@ const bounded = (text: string, min: number, max: number) => text.trim() === '0' 
 function Numbers({ view, save, busy }: OwnerProps) {
   const s = view.settings
   const [through, setThrough] = useState(String(s.relayKbps))
-  const [share, setShare] = useState(String(s.shareKbps))
-  const [height, setHeight] = useState(String(s.shareMaxHeight))
-  const { form, problems, check } = useFormState<'through' | 'share' | 'height'>()
+  const { form, problems, check } = useFormState<'through'>()
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const relayKbps = bounded(through, 250, 1000000), shareKbps = bounded(share, 500, 1000000), shareMaxHeight = bounded(height, 144, 4320)
-    if (busy || !check({
-      ...(relayKbps === undefined ? { through: t('0, or 250 to 1000000.') } : {}),
-      ...(shareKbps === undefined ? { share: t('0, or 500 to 1000000.') } : {}),
-      ...(shareMaxHeight === undefined ? { height: t('0, or 144 to 4320.') } : {}),
-    })) return
-    await save({ relayKbps, shareKbps, shareMaxHeight }, t('Saved'))
+    const relayKbps = bounded(through, 250, 1000000)
+    if (busy || !check(relayKbps === undefined ? { through: t('0, or 250 to 1000000.') } : {})) return
+    await save({ relayKbps }, t('Saved'))
   }
   return (
     <form ref={form} className="app-pad ui-dialog-form" noValidate onSubmit={(e) => void submit(e)}>
       <Field label={t('Most sent through a relay, in kilobits a second')} error={problems.through} hint={t('0 is no limit.')}><Input inputMode="numeric" value={through} onChange={(e) => setThrough(e.target.value)} /></Field>
-      <Field label={t('Most lent to others as a relay, in kilobits a second')} error={problems.share} hint={t('0 is no limit.')}><Input inputMode="numeric" value={share} onChange={(e) => setShare(e.target.value)} /></Field>
-      <Field label={t('Picture size through this server’s relay, in lines')} error={problems.height} hint={t('0 is any.')}><Input inputMode="numeric" value={height} onChange={(e) => setHeight(e.target.value)} /></Field>
       <div><Button type="submit" busy={busy}>{t('Save')}</Button></div>
     </form>
   )

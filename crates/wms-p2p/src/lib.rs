@@ -25,6 +25,7 @@ pub mod history;
 pub mod identity;
 mod invites;
 pub mod process;
+pub mod relay;
 mod service;
 pub mod settings;
 mod store;
@@ -107,7 +108,7 @@ impl Error {
 }
 
 /// The area's steps from no tables to the newest. A released step never changes.
-const STEPS: &[&str] = &[include_str!("../migrations/0001_p2p.sql")];
+const STEPS: &[&str] = &[include_str!("../migrations/0001_p2p.sql"), include_str!("../migrations/0002_relay.sql")];
 
 /// This crate's area of the database. A backup is only restored into a server that lists it.
 pub fn area() -> wms_db::Area {

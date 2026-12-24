@@ -25,12 +25,6 @@ export function uiLanguageFor(code: string | undefined | null): string {
 // The two-letter code of a pages' language, for disc menus and sound tracks ("pt-PT" is "pt").
 export const trackLanguage = (ui: string) => ui.split('-')[0]
 
-// The browser's language, when it is one of these: what a new server starts from.
-// The browser's language for the pages (with Portugal's or Brazil's Portuguese).
-export function browserUiLanguage(): string {
-  try { return uiLanguageFor(navigator.language) } catch { return '' }
-}
-
 export function browserLanguage(): string {
   try {
     const code = new Intl.Locale(navigator.language).language

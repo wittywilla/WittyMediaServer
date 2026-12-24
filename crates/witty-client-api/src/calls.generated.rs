@@ -2628,6 +2628,31 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["p2p", "relays", relay_id])?, None::<&()>).await
     }
 
+    /// The relay this server is for whoever has one of its codes, and how it is used now.
+    pub async fn get_p2p_relay(&self) -> Result<P2pRelay, Error> {
+        self.send(Method::GET, path(&["p2p", "relay"])?, None::<&()>).await
+    }
+
+    /// Start the connection helper again, and the relay with it.
+    pub async fn restart_p2p_relay(&self) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["p2p", "relay", "restart"])?, None::<&()>).await
+    }
+
+    /// Make a code that lets other servers use this one as their relay.
+    pub async fn create_p2p_relay_code(&self, body: &P2pRelayCodeNew) -> Result<P2pRelayCodeText, Error> {
+        self.send(Method::POST, path(&["p2p", "relay", "codes"])?, Some(body)).await
+    }
+
+    /// A relay code again, with where this server is found now.
+    pub async fn get_p2p_relay_code(&self, code_id: &str) -> Result<P2pRelayCodeText, Error> {
+        self.send(Method::GET, path(&["p2p", "relay", "codes", code_id])?, None::<&()>).await
+    }
+
+    /// Take a relay code back. The servers that came in with it are cut off now.
+    pub async fn take_back_p2p_relay_code(&self, code_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["p2p", "relay", "codes", code_id])?, None::<&()>).await
+    }
+
     /// The tries devices made at connecting from away, the newest first, with the step where each failed.
     pub async fn list_p2p_attempts(&self, query: &ListP2pAttemptsQuery) -> Result<P2pAttemptList, Error> {
         self.send(Method::GET, with_query(path(&["p2p", "attempts"])?, query)?, None::<&()>).await

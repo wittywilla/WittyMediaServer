@@ -15,9 +15,10 @@ use std::time::Duration;
 use wms_core::{AgeLimit, Core, Feature, KindAges, LibraryDraft, LibraryKind, Limits, Role};
 use wms_db::Db;
 use wms_library::{
-    Boxed, ItemKind, Library, ModuleFile, ModuleInfo, ModuleItem, Query, ScanConfig, ScanHooks, ScanMode, ScanModules,
-    ScanNotes, Scanner, Started, State,
+    Boxed, HealthQuery, ItemKind, Library, ModuleFile, ModuleInfo, ModuleItem, Query, ScanConfig, ScanHooks, ScanMode,
+    ScanModules, ScanNotes, Scanner, Started, State,
 };
+use wms_media::{Locate, Tools};
 
 const HERE: wms_core::Origin = wms_core::Origin {
     address: IpAddr::V4(Ipv4Addr::LOCALHOST),
@@ -3119,4 +3120,46 @@ async fn a_files_rating_is_its_items_from_the_first_scan_on() {
     w.exec("DELETE FROM items".into()).await;
     scan(&s, id, ScanMode::Full).await;
     assert_eq!(w.rows(rated).await, expected);
+}
+
+/// A second of moving picture, written as this format under this name.
+fn film(tools: &Tools, format: &str, path: &Path) {
+    let made = std::process::Command::new(&tools.ffmpeg)
+        .args(["-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i", "testsrc=duration=1:size=320x240:rate=25"])
+        .args(["-c:v", "mpeg4", "-q:v", "2", "-f", format])
+        .arg(path)
+        .status()
+        .unwrap();
+    assert!(made.success(), "{format}");
+}
+
+/// What Library health lists as files that can't be read: title and reason.
+async fn unread(w: &World) -> Vec<(String, String)> {
+    let report = w.library.health(HealthQuery { limit: 25, ..HealthQuery::default() }).await.unwrap();
+    let section = report.sections.into_iter().find(|s| s.id == "unreadable").unwrap();
+    section.rows.into_iter().map(|r| (r.title, r.detail)).collect()
+}
+
+#[tokio::test]
+async fn a_file_that_cant_be_read_is_listed_with_the_reason_until_it_can() {
+    let Ok(tools) = Tools::locate(Locate::default()).await else { return };
+    let w = world().await;
+    let (films, songs) = (w.folder("films"), w.folder("songs"));
+    film(&tools, "matroska", &films.join("Good Day.mkv"));
+    std::fs::write(films.join("Bad Day.mkv"), vec![7u8; 200_000]).unwrap();
+    std::fs::write(songs.join("Noise.m4a"), vec![7u8; 200_000]).unwrap();
+    let id = w.add(LibraryKind::Videos, &[&films]).await;
+    let music = w.add(LibraryKind::Music, &[&songs]).await;
+    let s = w.scanner(ScanConfig { tools: Some(tools.clone()), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    scan(&s, music, ScanMode::Changes).await;
+    let listed = unread(&w).await;
+    assert_eq!(listed.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(), ["Bad Day", "Noise"], "{listed:?}");
+    assert!(listed[0].1.contains("may be damaged") && listed[1].1.contains("Its index is missing"), "{listed:?}");
+    // It is tried again each time, stays listed while nothing changed, and goes once it can be read.
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(unread(&w).await.len(), 2);
+    film(&tools, "matroska", &films.join("Bad Day.mkv"));
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(unread(&w).await.iter().map(|r| r.0.clone()).collect::<Vec<_>>(), ["Noise"]);
 }

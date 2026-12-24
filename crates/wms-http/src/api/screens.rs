@@ -30,6 +30,27 @@ use crate::{App, Caller};
 /// The biggest picture file sent whole.
 const MAX_SENT: u64 = 64 << 20;
 
+/// A picture at an address that stays when the picture changes: tagged by its bytes and asked about before a kept
+/// copy is shown.
+pub(super) fn kept_picture(caller: &Caller, mime: &'static str, data: Vec<u8>) -> Response {
+    let mut sum: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in &data {
+        sum = (sum ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
+    }
+    let tag = format!("\"{sum:016x}\"");
+    let private = (header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+    let held = caller.if_none_match.as_deref().unwrap_or_default();
+    let mut response = if held.split(',').any(|t| t.trim().trim_start_matches("W/") == tag) {
+        (StatusCode::NOT_MODIFIED, [private]).into_response()
+    } else {
+        ([private, (header::CONTENT_TYPE, HeaderValue::from_static(mime))], data).into_response()
+    };
+    if let Ok(tag) = HeaderValue::from_str(&tag) {
+        response.headers_mut().insert(header::ETAG, tag);
+    }
+    response
+}
+
 /// The file to send for a picture asked at a size: a smaller copy, made once and kept, when the picture is bigger.
 pub(super) fn sized_copy(
     store: &PictureStore,
@@ -500,22 +521,44 @@ impl ScreensApi for App {
             None => return Err(none()),
         };
 
-        let sent = tokio::task::spawn_blocking(move || -> Option<(Vec<u8>, i64)> {
+        let (file, length, mtime) = tokio::task::spawn_blocking(move || -> Option<(PathBuf, u64, i64)> {
             let meta = std::fs::metadata(&file).ok()?;
             if !meta.is_file() || meta.len() > MAX_SENT {
                 return None;
             }
             let mtime = lib::mtime_secs(&file);
-            Some((std::fs::read(&file).ok()?, mtime))
+            Some((file, meta.len(), mtime))
         })
         .await
         .ok()
         .flatten()
         .ok_or_else(none)?;
-        let (bytes, mtime) = sent;
+        let may_see = viewer.limits.can(wms_core::Feature::SeePlaces);
+        // What changes the answer: which picture, how it was asked, whether places are left in it, and the file sent
+        // with its length and date. A checksum of those is enough for a tag, and no byte of the file is read for it.
+        let tag = {
+            let mut sum: u64 = 0xcbf2_9ce4_8422_2325;
+            let from = file.display();
+            for b in format!("{picture_id}|{ask_width:?}x{height:?}|{turn:?}|{may_see}|{from}|{length}|{mtime}").bytes()
+            {
+                sum = (sum ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+            }
+            format!("\"{sum:016x}\"")
+        };
+        let mut headers = HeaderMap::new();
+        headers.insert(header::ETAG, HeaderValue::from_str(&tag).map_err(|e| Problem::internal(&e))?);
+        // Private: the picture may belong to a title other accounts can't see. The address stays when another picture
+        // is chosen or a photo is turned, so a kept copy is asked about before it is shown.
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+        headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+        let held = caller.if_none_match.as_deref().unwrap_or_default();
+        if held.split(',').any(|t| t.trim().trim_start_matches("W/") == tag) {
+            return Ok((StatusCode::NOT_MODIFIED, headers).into_response().into());
+        }
+        let bytes =
+            tokio::task::spawn_blocking(move || std::fs::read(&file).ok()).await.ok().flatten().ok_or_else(none)?;
         // Only pictures are ever sent, by what the bytes are: artwork comes from places the owner doesn't control.
         // A drawing is cleaned of scripts, outside references and the rest first, and sent sandboxed.
-        let may_see = viewer.limits.can(wms_core::Feature::SeePlaces);
         let (mime, bytes, policy) = match sniff(&bytes) {
             // A photo's picture can be its own file, with what the camera noted in it.
             Some(kind) => {
@@ -527,27 +570,7 @@ impl ScreensApi for App {
                 ("image/svg+xml", clean.into_bytes(), wms_pictures::SVG_CSP)
             }
         };
-        // What changes the answer: which picture, how big it was asked, and the file's own length and date. A
-        // checksum of those (not of the bytes) is enough for a tag, and cheap.
-        let tag = {
-            let mut sum: u64 = 0xcbf2_9ce4_8422_2325;
-            for b in format!("{picture_id}|{ask_width:?}x{height:?}|{turn:?}|{}|{mtime}", bytes.len()).bytes() {
-                sum = (sum ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
-            }
-            format!("\"{sum:016x}\"")
-        };
-        let mut headers = HeaderMap::new();
-        headers.insert(header::ETAG, HeaderValue::from_str(&tag).map_err(|e| Problem::internal(&e))?);
-        // Private: the picture may belong to a title other accounts can't see.
-        // A photo may be turned at any time, so a kept copy of one is asked about before it is shown.
-        let kept_for = if turn.is_some() { "private, no-cache" } else { "private, max-age=86400" };
-        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(kept_for));
         headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(policy));
-        headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-        let held = caller.if_none_match.as_deref().unwrap_or_default();
-        if held.split(',').any(|t| t.trim().trim_start_matches("W/") == tag) {
-            return Ok((StatusCode::NOT_MODIFIED, headers).into_response().into());
-        }
         headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
         Ok((headers, bytes).into_response().into())
     }

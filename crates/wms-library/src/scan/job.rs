@@ -550,6 +550,8 @@ pub(crate) struct Runner {
     pub(crate) lookahead: usize,
     pub(crate) offline: Vec<PathBuf>,
     pub(crate) cache: HashMap<(String, String), i64>,
+    /// Files read since the last save that gave nothing to play, and why, in words.
+    pub(crate) unread: HashMap<String, String>,
     permit: Option<OwnedSemaphorePermit>,
     pub(crate) done: u64,
     /// Items taken in so far.
@@ -590,6 +592,7 @@ impl Runner {
             lookahead,
             offline: Vec::new(),
             cache: HashMap::new(),
+            unread: HashMap::new(),
             permit: None,
             done: 0,
             found: 0,

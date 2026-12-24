@@ -114,7 +114,7 @@ fn stuck(reason: &str) -> bool {
 }
 
 /// Registers with one relay once.
-async fn register_once(shared: &Shared, handle: &Handle, index: usize, own: &OwnRelay) -> Pass {
+async fn register_once(shared: &Shared, handle: &Handle, index: usize, own: &mut OwnRelay) -> Pass {
     let relay = own.id;
     let set = |state: &str, error: &str| {
         shared.live(|l| {
@@ -126,7 +126,20 @@ async fn register_once(shared: &Shared, handle: &Handle, index: usize, own: &Own
         handle.status.changed.notify_one();
     };
     let pass = |reason: &str| Pass { ok: reason.is_empty(), reason: reason.into(), retry_after: Duration::ZERO };
-    if let Err(e) = crate::client::dial_relay(handle, relay, &own.at, Duration::from_secs(12)).await {
+    let mut dialled = crate::client::dial_relay(handle, relay, &own.at, Duration::from_secs(12)).await;
+    if dialled.is_err() {
+        // A friend's server at home gets another address now and then: the public address book knows the new one.
+        let mut found = handle.find_peer(relay, Duration::from_secs(20)).await;
+        found.retain(|a| crate::node::relay_of(a).is_none() && !own.at.contains(a));
+        if !found.is_empty() && crate::client::dial_relay(handle, relay, &found, Duration::from_secs(12)).await.is_ok()
+        {
+            found.append(&mut own.at);
+            found.truncate(12);
+            own.at = found;
+            dialled = Ok(());
+        }
+    }
+    if let Err(e) = dialled {
         shared.count(|c| {
             c.registrations += 1;
             c.registrations_failed += 1;
@@ -173,7 +186,7 @@ async fn register_once(shared: &Shared, handle: &Handle, index: usize, own: &Own
     }
     let offer: Offer = response.offer.cleaned();
     shared.live(|l| {
-        l.community.insert(relay);
+        l.whole.insert(relay);
         l.offers.insert(relay, offer);
     });
     // A place on it, asked for here rather than left to the search for relays, which only starts once other computers
@@ -193,7 +206,7 @@ async fn register_once(shared: &Shared, handle: &Handle, index: usize, own: &Own
 
 /// Keeps one relay registered, until the task is stopped.
 pub async fn keep_registered(shared: std::sync::Arc<Shared>, handle: Handle, index: usize, code: String) {
-    let own = match read_code(&code) {
+    let mut own = match read_code(&code) {
         Ok(found) => found,
         Err(words) => {
             shared.live(|l| {
@@ -215,7 +228,7 @@ pub async fn keep_registered(shared: std::sync::Arc<Shared>, handle: Handle, ind
     loop {
         asked.mark_unchanged();
         let number = shared.pass_begins(index);
-        let pass = register_once(&shared, &handle, index, &own).await;
+        let pass = register_once(&shared, &handle, index, &mut own).await;
         shared.pass_ends(index, number, pass.ok);
         let wait = next_wait(&pass, unreachable_before);
         unreachable_before = (pass.reason == "unreachable").then_some(wait);

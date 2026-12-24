@@ -31,7 +31,7 @@ fn none() -> P2pSettingsChange {
         layers: None,
         devices_only: None,
         relay_kbps: None,
-        relay_for_others: None,
+        relay_on: None,
         static_relays: None,
         share_kbps: None,
         share_max_height: None,

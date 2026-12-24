@@ -253,11 +253,11 @@ Each line says how one way of connecting is doing. The app tries them best first
 | **Port on your router** | Whether your router opened a port when asked. If it says your provider **shares addresses (CGNAT)** or there's **a second router**, an open port can't be reached and isn't used |
 | **Hole punching** | Your device and your server connect to each other at the same moment, so both routers let it through. Works with most home and mobile networks. A router described as **strict** or **symmetric** usually defeats it |
 | **Public address book** | Whether your server has reached the network apps find it on |
-| **Relays** | Which relays your server has a place on. **Public relays** only introduce; **community relays** can carry a whole film, slowly, when nothing else works |
+| **Relays** | Which relays your server has a place on. **Public relays** only introduce. A relay you have a code for carries whole films when nothing else works |
 
-**When it can't connect.** If hole punching fails (a strict router at home, or on the network your phone is on) and there's no community relay, the app says a direct connection couldn't be made. Try another network: a different Wi-Fi, or mobile data. If your home router is the strict one, look for a setting called UPnP in it, add [your own WittyRelay](#your-own-wittyrelay), or use a private network instead.
+**When it can't connect.** If hole punching fails (a strict router at home, or on the network your phone is on) and you have no relay, the app says a direct connection couldn't be made. Try another network: a different Wi-Fi, or mobile data. If your home router is the strict one, look for a setting called UPnP in it, add [your own WittyRelay](#your-own-wittyrelay), or use a private network instead.
 
-**Community relays** are other WittyMediaServer owners who turned on **Help other servers**. If your server can be reached from outside, you can turn it on too: up to 16 other people's connections may then pass through your internet connection, 2 GiB each at most, and you see none of it.
+**A friend's server as your relay.** Every WittyMediaServer that can be reached from outside can be the relay for a friend's server that can't. Your friend opens **Settings → Relay** on theirs and chooses **Make a code**. You add it on yours under **Settings → Away from home → Add a relay**. Their server passes your films on without being able to read them, and they can take the code back at any time. A server nobody can reach from outside can't be a relay for anyone, itself included: that page says which yours is.
 
 ### Testing private connections
 
@@ -343,7 +343,7 @@ Every relay that carries whole connections says what it allows **before** it is 
 
 - **Speed** is held to by the relay itself. This server also keeps to its own **Most sent through a relay, in kilobits a second** (under **How devices connect**), whichever is lower.
 - **Picture size** can't be held to by the relay, which can't see inside what it carries. This server makes everything it sends through that relay the size the relay asks for, or smaller, and at a data rate that fits through it, so a film plays smoothly rather than stalling.
-- **Help other servers**: when your server helps as a relay, you choose **Most lent to others as a relay, in kilobits a second** (for everyone together) and **Picture size through this server’s relay, in lines**, and other servers are told both before they use it.
+- **Your server as a friend's relay**: under **Settings → Relay** you choose the most speed for everyone together and the largest picture. Friends' servers are told both before they use it.
 
 ### Taking a device off
 

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// Over the server's Collections page and a collection's page: playing all of one or queueing it, making one, changing
-// it, deleting it (asked first).
+// Over the server's Collections page and a collection's page: queueing all of one (the page's header plays it), making
+// one, changing it, deleting it (asked first).
 
-import { playQueued } from '../music/request'
 import { useEffect, useState } from 'react'
 import { t } from '../../i18n'
 import { Button } from '../../ui/Button'
@@ -37,10 +36,10 @@ export function CollectionTools({ id, onChanged, go }: { id?: string; onChanged:
     try { await deleteCollection(http, c.id); go('/collections') } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
 
-  const queue = async (how: 'replace' | 'next' | 'end', shuffle = false) => {
+  const queue = async (how: 'next' | 'end') => {
     try {
-      await queueCollection(http, { collectionId: id!, how, ...(shuffle ? { shuffle } : {}) })
-      if (how === 'replace') playQueued(go); else toast(how === 'next' ? t('Plays next') : t('Added to the queue'), { tone: 'ok' })
+      await queueCollection(http, { collectionId: id!, how })
+      toast(how === 'next' ? t('Plays next') : t('Added to the queue'), { tone: 'ok' })
     } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
 
@@ -49,8 +48,6 @@ export function CollectionTools({ id, onChanged, go }: { id?: string; onChanged:
   return (
     <div className="br-tools">
       {found && found.count > 0 && <>
-        <Button size="sm" variant="primary" onClick={() => void queue('replace')}>{t('Play all')}</Button>
-        <Button size="sm" onClick={() => void queue('replace', true)}>{t('Shuffle')}</Button>
         <Button size="sm" onClick={() => void queue('next')}>{t('Play next')}</Button>
         <Button size="sm" onClick={() => void queue('end')}>{t('Add to queue')}</Button>
       </>}

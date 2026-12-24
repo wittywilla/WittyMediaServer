@@ -106,27 +106,21 @@ fn read_input(c: &Connection, q: &HealthQuery) -> Result<HealthInput, Error> {
         "SELECT i.id, i.library_id, i.kind, i.title, i.year, p.kind, p.number, g.id, i.number, i.released,
            i.missing, coalesce(m.provider, ''), coalesce(m.provider_id, ''), i.hidden,
            (SELECT location FROM item_pictures x WHERE x.item_id = i.id AND x.role IN ('poster', 'thumbnail') LIMIT 1),
-           f.path, f.size, f.probe, f.probed_by, f.missing, json_extract(i.extra, '$.endsEarly'),
+           f.path, f.size, f.probe, f.unread, f.missing, json_extract(i.extra, '$.endsEarly'),
            EXISTS (SELECT 1 FROM item_links v WHERE v.item_id = i.id)
          FROM items i
            LEFT JOIN item_meta m ON m.item_id = i.id
            LEFT JOIN items p ON p.id = i.parent_id
            LEFT JOIN items g ON g.id = CASE WHEN p.kind = 'season' THEN p.parent_id WHEN p.kind = 'show' THEN p.id END
            LEFT JOIN media_files f ON f.item_id = i.id AND f.part = 0
-         WHERE i.kind IN ('movie', 'video', 'episode', 'extra')",
+         WHERE i.kind IN ('movie', 'video', 'episode', 'extra') OR (i.kind = 'track' AND f.unread IS NOT NULL)",
     )?;
     let rows = stmt.query_map([], |r| {
         let kind: String = r.get(2)?;
         let parent_kind: Option<String> = r.get(5)?;
         let season_no: Option<i64> = r.get(6)?;
         let probe: Option<String> = r.get(17)?;
-        let probed_by: Option<String> = r.get(18)?;
         let info = probe.as_deref().and_then(|p| serde_json::from_str::<MediaInfo>(p).ok());
-        let container = match (&info, &probed_by) {
-            (Some(i), _) => i.container.clone(),
-            (None, Some(_)) => String::new(), // it was probed and nothing came back
-            (None, None) => "pending".into(), // not probed yet, which isn't a fault
-        };
         let height =
             info.as_ref().and_then(|i| i.video()).and_then(|v| v.video.as_ref()).map_or(0, |v| i64::from(v.height));
         let file_missing = r.get::<_, Option<i64>>(19)?.is_some_and(|m| m != 0);
@@ -136,7 +130,7 @@ fn read_input(c: &Connection, q: &HealthQuery) -> Result<HealthInput, Error> {
         Ok(ItemIn {
             id: r.get(0)?,
             library_id: r.get(1)?,
-            kind: "video".into(),
+            kind: if kind == "track" { "sound" } else { "video" }.into(),
             path: r.get::<_, Option<String>>(15)?.unwrap_or_default(),
             title: r.get(3)?,
             year: r.get::<_, Option<i64>>(4)?.map(|y| y as i32),
@@ -154,7 +148,7 @@ fn read_input(c: &Connection, q: &HealthQuery) -> Result<HealthInput, Error> {
             height,
             size: r.get::<_, Option<i64>>(16)?.unwrap_or(0),
             poster: r.get::<_, Option<String>>(14)?.unwrap_or_default(),
-            container,
+            unread: r.get(18)?,
             // Extras and other copies of a film are attached to a title, not titles of their own.
             linked: kind == "extra" || r.get::<_, i64>(21)? != 0,
             removed: r.get::<_, i64>(13)? != 0,
@@ -165,7 +159,7 @@ fn read_input(c: &Connection, q: &HealthQuery) -> Result<HealthInput, Error> {
         let i = r?;
         // Only titles with a file say anything about files.
         if !i.path.is_empty() {
-            input.items.push(i);
+            if i.kind == "sound" { &mut input.sounds } else { &mut input.items }.push(i);
         }
     }
     // Shows.

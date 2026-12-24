@@ -35,6 +35,16 @@ fn put_switch(tx: &Connection, library: i64, key: &str, on: bool) -> Result<(), 
 }
 
 impl Library {
+    /// Whether a library has no items at all, ones whose files are missing included.
+    pub async fn holds_nothing(&self, library: i64) -> Result<bool, Error> {
+        self.db
+            .read(move |c| {
+                let sql = "SELECT NOT EXISTS (SELECT 1 FROM items WHERE library_id = ?1)";
+                Ok(c.query_row(sql, [library], |r| r.get(0))?)
+            })
+            .await
+    }
+
     /// A library's switches. `NotFound` for a library that isn't there.
     pub async fn switches(&self, library: i64) -> Result<LibrarySwitches, Error> {
         self.db
@@ -206,7 +216,7 @@ impl Library {
                     params![item, json.to_string(), runtime, crate::now()],
                 )?;
                 tx.execute(
-                    "UPDATE media_files SET probe = ?2, probed_by = 'ffprobe' WHERE item_id = ?1 AND part =
+                    "UPDATE media_files SET probe = ?2, probed_by = 'ffprobe', unread = NULL WHERE item_id = ?1 AND part =
                        (SELECT min(part) FROM media_files WHERE item_id = ?1 AND missing = 0)",
                     params![item, probe],
                 )?;

@@ -334,7 +334,7 @@ components:
       properties:
         screen: { type: string, minLength: 1, maxLength: 200, description: 'The id of the page the button was pressed on (home for the menu''s own buttons).' }
         section: { type: string, minLength: 1, maxLength: 100, description: The section of that page the button is in. }
-        item: { type: string, minLength: 1, maxLength: 40, description: The item the button is about. }
+        item: { type: string, minLength: 1, maxLength: 200, description: The item the button is about. }
         params: { type: object, description: 'The command''s parameters, as the page declared them. A confirmation goes in confirm, an upload id in upload.' }
     PersonalChange:
       type: object

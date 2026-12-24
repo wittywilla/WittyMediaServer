@@ -90,6 +90,10 @@ pub fn explain(path: &Path, failure: &str, info: Option<&MediaInfo>) -> Unreadab
     };
     let codec = info.and_then(codec_of);
     let what = match &codec {
+        None if known.is_none() => match &ending {
+            Some(e) => format!("What is in this .{e} file couldn't be recognised"),
+            None => "What is in this file couldn't be recognised".to_owned(),
+        },
         Some(c) => format!("{what} with the {c} codec"),
         None => format!("{what}, with a codec that can't be told"),
     };
@@ -133,6 +137,6 @@ mod tests {
         let words = dir.path().join("words.mkv");
         std::fs::write(&words, "just words").unwrap();
         let said = explain(&words, "Invalid data found when processing input", None);
-        assert!(said.detail.starts_with("This is a .mkv file whose container can't be told"), "{said:?}");
+        assert!(said.detail.starts_with("What is in this .mkv file couldn't be recognised. "), "{said:?}");
     }
 }

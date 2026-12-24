@@ -809,7 +809,7 @@ impl App {
                 }
                 put(&mut m, "devicesOnly", form.flag("devicesOnly"));
                 put(&mut m, "relayKbps", form.int("relayKbps"));
-                put(&mut m, "relayForOthers", form.flag("relayForOthers"));
+                put(&mut m, "relayOn", form.flag("relayOn"));
                 put(&mut m, "shareKbps", form.int("shareKbps"));
                 put(&mut m, "shareMaxHeight", form.int("shareMaxHeight"));
                 if let Some(list) = form.text("staticRelays") {

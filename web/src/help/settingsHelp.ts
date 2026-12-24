@@ -11,6 +11,7 @@ export const settingsHelp: Record<string, string> = {
   matches: 'fixing-metadata#the-fix-matches-page',
   lyrics: 'lyrics-karaoke',
   p2p: 'p2p',
+  relay: 'p2p',
   'remote-control': 'syncplay',
   autoskip: 'playing#skip-intro',
   'library-health': 'repair#library-health',

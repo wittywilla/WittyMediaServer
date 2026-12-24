@@ -677,6 +677,40 @@ impl Catalogue for Shelves {
         })
     }
 
+    fn empty_library(
+        &self,
+        name: String,
+        kind: String,
+        folder: Option<String>,
+        held: Vec<i64>,
+    ) -> Answer<'_, Option<Library>> {
+        Box::pin(async move {
+            let same = name.to_lowercase();
+            for l in self.core.libraries_for_server().await.map_err(problem)? {
+                let matches = l.kind.word() == kind && l.name.to_lowercase() == same;
+                if !matches
+                    || !l.folders.is_empty()
+                    || held.contains(&l.id)
+                    || !self.library.holds_nothing(l.id).await.map_err(unread)?
+                {
+                    continue;
+                }
+                let taken = match folder {
+                    Some(folder) => {
+                        let draft = LibraryDraft { name: l.name, kind: l.kind, folders: vec![folder] };
+                        self.core.update_library(l.id, draft).await.map_err(problem)?
+                    }
+                    None => {
+                        self.core.library_changed(l.id);
+                        l
+                    }
+                };
+                return Ok(Some(told_library(taken, &BTreeMap::new())));
+            }
+            Ok(None)
+        })
+    }
+
     fn place(&self, library: i64) -> Answer<'_, Option<LibraryPlace>> {
         Box::pin(async move {
             let found = match self.core.library_for_server(library).await {

@@ -49,6 +49,7 @@ pub use module_settings::{Settings, Sheet, SheetPage, read_back};
 pub use modules::{
     Brought, ItemOffer, Matter, Matters, Modules, SetupStep, kept_from_module, kept_from_views, views_for_grown_ups,
 };
+pub use policy::{LookPolicy, LookRules};
 pub use resolver::OutsideStreams;
 pub use store::{Listed, Listing, PageFrom, Stored, storable};
 pub use themes::{MOST_OWN_THEMES, NameWarning, ThemeFile, ThemeInfo, name_warnings};
@@ -1183,9 +1184,10 @@ impl Screens {
     }
 }
 
-/// What a built-in page needs for the person's look. An administrator's own page is left as they made it.
+/// What a built-in page needs for the person's look and for what they narrowed its lists to. An administrator's own page is left as they made it.
 fn fit(page: &mut ws::Page, ask: &Ask, setup: &Setup) {
     if setup.source == "builtin" {
+        builtin::says_no_match(page, &ask.params);
         look_fit::page(page, setup.looks.look, ask::profile_kind(&ask.viewer) == "adult");
     }
 }

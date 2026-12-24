@@ -19,6 +19,7 @@ import { withAddLibrary, EmptyHome, Greeting, saysTitle, ShufflePlace, Welcome }
 import { AppLibraries } from './libraries'
 import { LibraryViews } from './LibraryViews'
 import { MusicSide } from './MusicSide'
+import { ShuffleMusic } from './ShuffleMusic'
 import { MoreFilters, SHELVED } from './MoreFilters'
 import { emptyHome, emptyLibrary, noResults } from './outcome'
 import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
@@ -450,7 +451,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   const name = about?.page === 'library' ? libraries.find((l) => String(l.id) === about.id)?.name ?? '' : ''
   // A film's, a show's, an episode's: all of it is in the header's one "…" menu (TitleManage below), with no button here.
   const inMenu = about?.page === 'title' && titleBar(about.kind)
-  const manage = about && !inMenu && <><Manage key={about.page + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />
+  const manage = about && !inMenu && <><Manage key={about.page + about.id} about={about} small={narrow && about.page === 'library'} open={(what) => openDialog(what, about.id, name)} />
     <ModuleActions key={'mod' + about.page + about.id} about={{ on: about.page === 'title' ? 'item' : 'library', id: about.id, mediaKind: about.page === 'title' ? about.kind : undefined, libraryKind: about.page === 'library' ? about.kind : undefined }} /></>
   // A library's actions stand on its title's row.
   const shelved = about?.page === 'library' && SHELVED.includes(about.kind)
@@ -460,6 +461,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   const inRow = !!customise && !home && !tv && !narrow && doc.page.kind !== 'detail'
   const tools = about?.page === 'library' ? (
     <div className="screen-title-tools">
+      {about.kind === 'music' && <ShuffleMusic library={about.id} />}
       <LibraryViews key={about.id} library={about.id} search={loc.search} go={nav} />
       {shelved && <MoreFilters key={'more' + about.id} library={about.id} search={loc.search} go={nav} />}
       {inRow && customise}
@@ -478,6 +480,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
       {about?.page !== 'library' && (manageAt ? createPortal(manage, manageAt) : manage)}
       {about && inMenu && <TitleManage key={about.kind + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />}
       {home && !firstOf(doc.root, 'Hero') && !saysTitle(doc.root) && <Greeting />}
+      {about?.page === 'library' && about.kind === 'music' && !loc.search && <Greeting />}
       <ControlSets.Provider value={sets}>
         <PageView doc={drawn} device={device} handlers={handlers} headTools={tools} />{!shelved && shuffle && <ShufflePlace changed={doc} play={(item) => play(item, true)} />}
       </ControlSets.Provider>

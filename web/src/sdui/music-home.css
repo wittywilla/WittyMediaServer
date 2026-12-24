@@ -37,7 +37,7 @@ html[dir="rtl"] .sdui .sdui-mh-play svg { transform: scaleX(-1); }
 /* The rows. Mixes are the large ones; a phone's covers stay big enough to tell apart. */
 .sdui .sdui-mh[data-card-style] .sdui-mh-card { position: relative; inline-size: clamp(min(8.5rem, 40vw), calc(var(--card-w) * .8), 70vw); }
 .sdui .sdui-mh-made-for-you[data-card-style] .sdui-mh-card { inline-size: clamp(9.5rem, var(--card-w), 75vw); }
-.sdui .sdui-mh[data-card-style] .sdui-mh-card > .card { display: block; inline-size: 100%; }
+.sdui .sdui-mh[data-card-style] .sdui-mh-card > .card { inline-size: 100%; }
 .sdui .sdui-mh[data-card-style] .sdui-mh-card .poster { aspect-ratio: 1; }
 /* The mark over the cover stays where it is, so the cover doesn't lift from under it. */
 .sdui .sdui-mh .sdui-mh-card .card:hover .poster { transform: none; }

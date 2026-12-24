@@ -25,13 +25,13 @@
 @media (prefers-reduced-motion: reduce) { @supports (animation-timeline: view(inline)) { .app[data-experience="marquee"] .sdui-carousel .sdui-item { animation: none; opacity: 1; transform: none; } } }
 
 /* ---- every heading of a row is the sign over the door: capitals, tracked, quiet (the carousel's own already was) ---- */
-.app[data-experience="marquee"] :is(.br-page, .sdui) .hub-head :is(h2, h3) { letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--fg-2); }
-html:not(.tv-mode) .app[data-experience="marquee"] :is(.br-page, .sdui) .hub-head :is(h2, h3) { font-size: var(--role-title-size); }
+.app[data-experience="marquee"] .sdui .hub-head :is(h2, h3) { letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--fg-2); }
+html:not(.tv-mode) .app[data-experience="marquee"] .sdui .hub-head :is(h2, h3) { font-size: var(--role-title-size); }
 
 /* ---- posters lead on the pages the app draws itself too: large (15vw, 200 to 280; was 13.8vw, 180 to 300), their
    names centred under them as under the carousel's middle title. ---- */
 @media (min-width: 1100px) { .app[data-experience="marquee"] { --card-w: clamp(200px, 15vw, 280px); } }
-.app[data-experience="marquee"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card:not(.wide) > :is(.title, .sub) { text-align: center; }
+.app[data-experience="marquee"] .sdui :is(.row, .sdui-grid) .card:not(.wide) > :is(.title, .sub) { text-align: center; }
 @media (max-width: 520px) { .app[data-experience="marquee"] .sdui-carousel .sdui-item .card .title { font-size: var(--text-lg); } }
 
 /* A phone: a heading in tracked capitals is half again as wide as its words, and one line cut it before the word that

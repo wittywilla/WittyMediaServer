@@ -31,24 +31,24 @@
 .app[data-experience="retro"] .sdui-list-section .sdui-row:is(:hover, :focus-visible) :is(.muted, .sdui-row-go, .sdui-row-num) { color: inherit; }
 
 /* ---- every heading of a row is a band, on the pages the app draws itself too (a library's shelves, collections) ---- */
-.app[data-experience="retro"] :is(.br-page, .sdui) .hub-head { background: var(--bg-2); border-block: 0; }
-.app[data-experience="retro"] :is(.br-page, .sdui) .hub-head:not([data-heading]) { margin-inline: calc(var(--gutter) * -1); padding: var(--sp-2) var(--gutter); }
-.app[data-experience="retro"] :is(.br-page, .sdui) .hub-head:not([data-heading]) :is(h2, h3) { color: var(--accent-text); text-transform: uppercase; letter-spacing: var(--tracking-label); }
-.app[data-experience="retro"] :is(.br-page, .sdui) .hub-head a { color: var(--fg); }
+.app[data-experience="retro"] .sdui .hub-head { background: var(--bg-2); border-block: 0; }
+.app[data-experience="retro"] .sdui .hub-head:not([data-heading]) { margin-inline: calc(var(--gutter) * -1); padding: var(--sp-2) var(--gutter); }
+.app[data-experience="retro"] .sdui .hub-head:not([data-heading]) :is(h2, h3) { color: var(--accent-text); text-transform: uppercase; letter-spacing: var(--tracking-label); }
+.app[data-experience="retro"] .sdui .hub-head a { color: var(--fg); }
 
 /* ---- cards are blocks of colour: a blue block holding the picture and its two lines, 16 apart on every side. The
    white frame round each picture ran into pale pictures and made the gaps look uneven: the frame is the block's own
    blue now, and the block under the pointer or the focus turns to the accent (inverse video). ---- */
-.app[data-experience="retro"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card { background: var(--bg-2); }
-.app[data-experience="retro"] :is(.br-page, .sdui) .sdui-grid > .sdui-item > .card { block-size: 100%; }
-.app[data-experience="retro"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card .poster { border: 2px solid var(--bg-2); border-radius: 0; }
-.app[data-experience="retro"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card .poster::after { content: none; }
-.app[data-experience="retro"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .title { margin-block-start: var(--sp-1); padding-inline: var(--sp-2); }
-.app[data-experience="retro"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .sub { padding-inline: var(--sp-2); padding-block-end: var(--sp-2); color: var(--fg-2); }
-.app[data-experience="retro"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .title:last-child { padding-block-end: var(--sp-2); }
-.app[data-experience="retro"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card:is(:hover, :focus-visible) { background: var(--accent); color: var(--accent-fg); text-shadow: none; }
-.app[data-experience="retro"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card:is(:hover, :focus-visible) .poster { border-color: var(--accent); }
-.app[data-experience="retro"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card:is(:hover, :focus-visible) > .sub { color: inherit; }
+.app[data-experience="retro"] .sdui :is(.row, .sdui-grid) .card { background: var(--bg-2); }
+.app[data-experience="retro"] .sdui .sdui-grid > .sdui-item > .card { block-size: 100%; }
+.app[data-experience="retro"] .sdui :is(.row, .sdui-grid) .card .poster { border: 2px solid var(--bg-2); border-radius: 0; }
+.app[data-experience="retro"] .sdui :is(.row, .sdui-grid) .card .poster::after { content: none; }
+.app[data-experience="retro"] .sdui :is(.row, .sdui-grid) .card > .title { margin-block-start: var(--sp-1); padding-inline: var(--sp-2); }
+.app[data-experience="retro"] .sdui :is(.row, .sdui-grid) .card > .sub { padding-inline: var(--sp-2); padding-block-end: var(--sp-2); color: var(--fg-2); }
+.app[data-experience="retro"] .sdui :is(.row, .sdui-grid) .card > .title:last-child { padding-block-end: var(--sp-2); }
+.app[data-experience="retro"] .sdui :is(.row, .sdui-grid) .card:is(:hover, :focus-visible) { background: var(--accent); color: var(--accent-fg); text-shadow: none; }
+.app[data-experience="retro"] .sdui :is(.row, .sdui-grid) .card:is(:hover, :focus-visible) .poster { border-color: var(--accent); }
+.app[data-experience="retro"] .sdui :is(.row, .sdui-grid) .card:is(:hover, :focus-visible) > .sub { color: inherit; }
 
 /* ---- a title's page: square keys in capitals ---- */
 .app[data-experience="retro"] :is(.sdui-detail-actions, .sdui-item-actions) .btn { border-radius: 0; text-transform: uppercase; letter-spacing: var(--tracking-label); }
@@ -67,14 +67,14 @@
 /* The desk's sizes (a television keeps its own type, read from across the room): the page's title 20, a band's name and
    the greeting 14, a card's name 13. */
 html:not(.tv-mode) .app[data-experience="retro"] :is(.sdui-page-title, .br-tools h1, .set-head h1) { font-size: var(--text-xl); }
-html:not(.tv-mode) .app[data-experience="retro"] :is(.br-page, .sdui) .hub-head:not([data-heading]) :is(h2, h3) { font-size: var(--text-md); }
-html:not(.tv-mode) .app[data-experience="retro"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .title { font-size: var(--text-sm); }
+html:not(.tv-mode) .app[data-experience="retro"] .sdui .hub-head:not([data-heading]) :is(h2, h3) { font-size: var(--text-md); }
+html:not(.tv-mode) .app[data-experience="retro"] .sdui :is(.row, .sdui-grid) .card > .title { font-size: var(--text-sm); }
 /* A television: two columns of listings (three cut every name short), the greeting and a band's name in the TV's
    caption size. */
 html.tv-mode .app[data-experience="retro"] .sdui-list-section .sdui-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-html.tv-mode .app[data-experience="retro"] :is(.sdui-greet, .sdui.kind-home > h1.sdui-text.role-pageTitle), html.tv-mode .app[data-experience="retro"] :is(.br-page, .sdui) .hub-head:not([data-heading]) :is(h2, h3) { font-size: var(--tvm-caption); }
-html.tv-mode .app[data-experience="retro"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .title { font-size: var(--tvm-caption); }
-html.tv-mode .app[data-experience="retro"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > :is(.title, .sub) { padding-inline: calc(var(--tvu) * 16); }
+html.tv-mode .app[data-experience="retro"] :is(.sdui-greet, .sdui.kind-home > h1.sdui-text.role-pageTitle), html.tv-mode .app[data-experience="retro"] .sdui .hub-head:not([data-heading]) :is(h2, h3) { font-size: var(--tvm-caption); }
+html.tv-mode .app[data-experience="retro"] .sdui :is(.row, .sdui-grid) .card > .title { font-size: var(--tvm-caption); }
+html.tv-mode .app[data-experience="retro"] .sdui :is(.row, .sdui-grid) .card > :is(.title, .sub) { padding-inline: calc(var(--tvu) * 16); }
 
 /* ---- the player: square keys in capitals with the page's white frame, a square line (round pills were Lumen's) ---- */
 .app[data-experience="retro"] :is(.ap-pill, .ap-tab, .ap-choice) { border-radius: 0; }

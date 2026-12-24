@@ -77,3 +77,7 @@ html.tv-mode .app[data-experience="crossbar"] .screen-shuffle h3 { font-size: va
 html.tv-mode .app[data-experience="crossbar"] .screen-shuffle p { font-size: var(--tvm-caption); }
 /* Crossbar in a light theme: the clear backdrop of a title's page is the shared light-scheme rule now (finish.css, html[data-scheme="light"]). */
 html.tv-mode .app[data-experience="crossbar"] .screen-shuffle .screen-bar { gap: calc(var(--tvu) * 16); }
+
+/* The menu under the name had no ground: a page scrolled under it ran through the categories' words. The whole bar
+   stands on the page's colour (the frame's own pieces are drawn over this). */
+.app[data-experience="crossbar"][data-nav-style="crossbar"] .sdui-frame-paint::before { content: ''; position: absolute; inset: 0 0 auto; block-size: var(--frame-top, 0px); background: var(--bg); }

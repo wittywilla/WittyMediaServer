@@ -3,11 +3,11 @@
 // The Manage menu of a title's or a library's page, beside the page and not part of what the server drew. Who gets which
 // entry is manage.ts's (edit/rules.ts); with none there is no button.
 
-import { t } from '../../i18n'
+import { num, t } from '../../i18n'
 import { IconMore } from '../../icons'
-import { Button } from '../../ui/Button'
+import { Button, IconButton } from '../../ui/Button'
 import { Menu, type MenuEntry } from '../../ui/Menu'
-import { getAppChoices, getMyLimits } from '../api/client.generated'
+import { getAppChoices, getMatchQueue, getMyLimits } from '../api/client.generated'
 import { mayMakeCollection } from '../edit/rules.ts'
 import { useReload } from '../forms'
 import { useMe, useSession } from '../session'
@@ -30,10 +30,12 @@ const label = (key: ManageKey): string => {
     case 'scan': return t('Scan')
     case 'bulk': return t('Edit many titles')
     case 'categories': return t('Categories')
+    case 'matches': return t('Fix matches')
   }
 }
 
-export function Manage({ about, open }: { about: About; open: (what: ManageKey) => void }) {
+/** small: only the "…", where a title row has no room for the word. */
+export function Manage({ about, open, small }: { about: About; open: (what: ManageKey) => void; small?: boolean }) {
   const { http } = useSession()
   const me = useMe()
   // Only an adult or administrator may make a link, so nobody else is asked about it. Not known is may not.
@@ -42,15 +44,21 @@ export function Manage({ about, open }: { about: About; open: (what: ManageKey) 
     const [choices, limits] = await Promise.all([getAppChoices(http), getMyLimits(http)])
     return { linksOn: choices.shareLinks, limits }
   })
+  // How many titles of the library wait for someone to choose their match.
+  const library = about.page === 'library' && me?.role === 'admin' ? about.id : ''
+  const queue = useReload(async () => (library ? (await getMatchQueue(http, { library, limit: 1 })).counts.find((c) => c.state === 'review')?.count ?? 0 : 0))
+  const waiting = queue.value ?? 0
   const groups = manageEntries(about, me, value ?? {})
   if (!groups.length) return null
   const items = groups.flatMap((keys, n): MenuEntry[] => [
     ...(n ? [{ kind: 'separator' as const, key: 'sep' + n }] : []),
-    ...keys.map((key) => ({ key, label: label(key), onSelect: () => open(key) })),
+    ...keys.map((key) => (key === 'matches'
+      ? { key, label: label(key), hint: waiting ? t('{count} waiting', { count: num(waiting) }) : undefined, to: '/settings/matches?library=' + encodeURIComponent(about.id) }
+      : { key, label: label(key), onSelect: () => open(key) })),
   ])
   return (
     <div className="screen-manage">
-      <Menu label={t('Manage')} items={items} trigger={(p) => <Button {...p} size="sm" icon={<IconMore size={16} />}>{t('Manage')}</Button>} />
+      <Menu label={t('Manage')} items={items} trigger={(p) => (small ? <IconButton {...p} label={t('Manage')} hideTip size="sm"><IconMore size={16} /></IconButton> : <Button {...p} size="sm" icon={<IconMore size={16} />}>{t('Manage')}</Button>)} />
     </div>
   )
 }

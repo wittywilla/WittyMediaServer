@@ -228,11 +228,13 @@ export function RemoteBar({ onKey, enabled, note, why, below = false, form }: { 
         <BarKey k="menu" label={t('Menu')}>{tx(keyLabel('menu', tk('MENU')))}</BarKey>
         <BarKey k="return" label={t('Return')}>{tx(keyLabel('return', tk('RETURN')))}</BarKey>
         <span className="rb-sep" />
-        <BarKey k="left" label={t('Left')}><IconLeft size={16} /></BarKey>
-        <BarKey k="up" label={t('Up')}><IconUp size={16} /></BarKey>
-        <BarKey k="enter" label={t('Enter')} cls="accent">OK</BarKey>
-        <BarKey k="down" label={t('Down')}><IconDown size={16} /></BarKey>
-        <BarKey k="right" label={t('Right')}><IconRight size={16} /></BarKey>
+        <span className="rb-arrows">
+          <BarKey k="left" label={t('Left')}><IconLeft size={16} /></BarKey>
+          <BarKey k="up" label={t('Up')}><IconUp size={16} /></BarKey>
+          <BarKey k="enter" label={t('Enter')} cls="accent">OK</BarKey>
+          <BarKey k="down" label={t('Down')}><IconDown size={16} /></BarKey>
+          <BarKey k="right" label={t('Right')}><IconRight size={16} /></BarKey>
+        </span>
         <span className="rb-sep" />
         <BarKey k="audio" label={t('Audio & language')}>{tx(keyLabel('audio', tk('AUDIO')))}</BarKey>
         <BarKey k="subtitle" label={t('Subtitles')}>{tx(keyLabel('subtitle', tk('SUBTITLE')))}</BarKey>

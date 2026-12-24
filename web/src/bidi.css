@@ -51,3 +51,10 @@
 
 /* <bdi> and dir="auto" where a component marks its text itself: lined up as the page is. */
 :where(bdi, [dir="auto"]) { text-align: -webkit-match-parent; text-align: match-parent; }
+
+/* An arrow along the line (icons.tsx, turns) points the other way in a right-to-left language, on every page. A remote's
+   keys are places, not directions of reading: left stays left, and at the left. */
+[dir="rtl"] svg[data-turns] { transform: scaleX(-1); }
+:is(.ro-pad, .remote-dpad, .rb-arrows) { direction: ltr; }
+[dir="rtl"] :is(.ro-pad, .remote-dpad, .rb-arrows) svg[data-turns] { transform: none; }
+.rb-arrows { display: inline-flex; align-items: center; gap: inherit; }

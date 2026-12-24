@@ -18,6 +18,8 @@
 .lg-filters { display: flex; flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-2) 0; }
 .lg-field { display: grid; gap: var(--sp-1); flex: 1 1 170px; min-width: 0; font-size: var(--text-sm); font-weight: 500; color: var(--fg-2); }
 .lg-field.grow { flex: 2 1 220px; }
+/* A phone pairs them up, so the lines themselves come sooner; the search and the date keep a row each. */
+@media (max-width: 600px) { .lg-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .lg-filters > .grow, .lg-filters > :last-child { grid-column: 1 / -1; } }
 .lg-field .input, .lg-field .select { width: 100%; min-width: 0; font-weight: 400; color: var(--fg); }
 .lg-cats { padding: 0 0 var(--sp-2); }
 .lg-cats summary { display: flex; align-items: center; min-height: var(--control-h-sm); width: fit-content; max-width: 100%; border-radius: var(--r-sm); cursor: pointer; font-size: var(--text-sm); font-weight: 500; color: var(--fg-2); overflow-wrap: anywhere; }
@@ -40,7 +42,7 @@
 .lg-row.open, .lg-row:focus-within, .using-controller .lg-row { content-visibility: visible; }
 .using-controller .lg-head { min-height: var(--control-h-lg); }
 @media (pointer: none) { .lg-row { content-visibility: visible; } .lg-head { min-height: var(--control-h-lg); } }
-.lg-head { display: grid; grid-template-columns: 6.5em 5.5em 7.5em minmax(0, 1fr); gap: var(--sp-2); align-items: baseline; width: 100%; min-height: var(--control-h-sm); padding: var(--sp-2) var(--sp-1); background: transparent; border: 0; border-radius: var(--r-sm); color: var(--fg); font: inherit; font-size: var(--text-sm); text-align: start; cursor: pointer; }
+.lg-head { display: grid; grid-template-columns: minmax(6.5em, max-content) 5.5em 7.5em minmax(0, 1fr); gap: var(--sp-2); align-items: baseline; width: 100%; min-height: var(--control-h-sm); padding: var(--sp-2) var(--sp-1); background: transparent; border: 0; border-radius: var(--r-sm); color: var(--fg); font: inherit; font-size: var(--text-sm); text-align: start; cursor: pointer; }
 .lg-head:hover { background: var(--hover); }
 /* A row keeps its painting to itself, so the ring goes inside it. */
 .lg-head:focus-visible { outline: var(--focus-width, 2px) solid var(--focus); outline-offset: calc(var(--focus-width, 2px) * -1); }

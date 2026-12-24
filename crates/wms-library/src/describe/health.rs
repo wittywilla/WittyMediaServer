@@ -51,6 +51,22 @@ fn key_rows(c: &Connection) -> Result<Vec<health::Row>, Error> {
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 
+/// A row for each title whose age rating isn't known, but not for what is in a show that is listed itself.
+fn rating_rows(c: &Connection) -> Result<Vec<health::Row>, Error> {
+    let mut q = c.prepare(
+        "SELECT i.id, i.kind = 'show', i.library_id, i.title, i.year, i.content_rating FROM items i
+         LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id
+         WHERE i.min_age = ?1 AND i.missing = 0 AND i.hidden = 0 AND i.content_rating <> ''
+           AND IFNULL(p.min_age, 0) <> ?1 AND IFNULL(g.min_age, 0) <> ?1
+         ORDER BY i.sort_title, i.id",
+    )?;
+    let rows = q.query_map([wms_core::UNKNOWN_AGE], |r| {
+        let (title, rating): (String, String) = (r.get(3)?, r.get(5)?);
+        Ok(health::rating_row(r.get(0)?, r.get(1)?, r.get(2)?, &title, r.get(4)?, &rating))
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
 /// A row for each of these libraries, naming the module: the one given, or else the one that made most of its titles.
 fn module_rows(c: &Connection, unscanned: &[(i64, Option<String>)]) -> Result<Vec<health::Row>, Error> {
     let mut library = c.prepare("SELECT name FROM libraries WHERE id = ?1")?;
@@ -226,6 +242,7 @@ impl Library {
                     set_aside: aside,
                     sidecars,
                     modules: module_rows(c, &q.unscanned)?,
+                    ratings: rating_rows(c)?,
                     artwork_notes: if q.no_film_key { key_rows(c)? } else { Vec::new() },
                 };
                 health::health(&input, &o).map_err(|e| Error::invalid("library", e.to_string()))

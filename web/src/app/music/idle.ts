@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // Controls that step out of the way when nothing is being done, and come back as soon as something is. A mouse, a key
 // or a wheel brings them back; focus on one of them keeps them; a finger's tap on the bare screen shows or hides them.
-// Where they start hidden (a television), the first press only brings them back (Back still goes back).
+// Where they start hidden (a television, a phone), the first press only brings them back (Back still goes back).
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
 export const IDLE_MS = 4000
@@ -34,7 +34,8 @@ export function useIdle(root: RefObject<HTMLElement | null>, on: boolean, startH
     el.addEventListener('wheel', wake, { passive: true })
     el.addEventListener('focusin', focus)
     window.addEventListener('keydown', key, true)
-    if (!startHidden) wake()
+    // Hidden from the start stays hidden until something is done; anything else counts down.
+    if (!now.current) wake()
     return () => {
       window.clearTimeout(timer)
       el.removeEventListener('pointermove', pointer)

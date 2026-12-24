@@ -41,6 +41,7 @@ import { mediaKind } from '../remote/rules'
 import { stateOf, steer } from '../remote/steer'
 import { seekTo } from '../remote/rules'
 import { useViewPrefs, type Scope, type ViewPrefs } from '../../player/viewPrefs'
+import { SUBTITLE_SIZES, SUBTITLE_STYLES } from './subtitles'
 import { useScenesPause } from '../../player/useScenesPause'
 import { StereoLayer } from '../../player/disc/Layers'
 import { pictureRect, useViewKey, type Rect } from './stereo'
@@ -768,7 +769,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       role={view.docked ? undefined : 'dialog'} aria-modal={view.docked ? undefined : true} aria-label={view.docked ? undefined : title}
       data-panel={party?.aside ? '' : undefined}
       onKeyDown={keys} onPointerMove={view.docked ? undefined : (e) => { if (!isFinger(e.pointerType)) wake() }}>
-      <video ref={video} style={stereo ? { opacity: 0 } : undefined} className={view_.picture === 'fill' && !view.docked ? 'ap-video ap-fill' : 'ap-video'} playsInline preload="auto" aria-hidden={sound || undefined} crossOrigin="use-credentials"
+      <video ref={video} style={{ '--sub-scale': view_.subtitleSize, opacity: stereo ? 0 : undefined } as CSSProperties} className={(view_.picture === 'fill' && !view.docked ? 'ap-video ap-fill' : 'ap-video') + ' ap-sub-' + view_.subtitleStyle} playsInline preload="auto" aria-hidden={sound || undefined} crossOrigin="use-credentials"
         onPointerUp={press} onDoubleClick={() => { if (!view.docked && !isFinger(lastPointer.current) && fullSupported) toggleFull() }}>
         {playback?.subtitleTracks.filter((s) => s.url).map((s, n) => (
           <track key={s.index} id={String(s.index)} kind="subtitles" src={s.url} srcLang={s.language} label={trackName(s, n, words)} />
@@ -1035,6 +1036,8 @@ function ViewChoices({ view, change, scope, setScope }: { view: ViewPrefs; chang
       {tick(t('Chapter marks'), view.chapterMarks, (chapterMarks) => change({ chapterMarks }))}
       {pick(t('Hide the controls'), String(view.hideAfter), [['2', t('After {n} seconds', { n: 2 })], ['3.5', t('After {n} seconds', { n: 3.5 })], ['6', t('After {n} seconds', { n: 6 })], ['0', t('Never')]], (v) => change({ hideAfter: Number(v) }))}
       {pick(t('Picture'), view.picture, [['fit', t('Fit')], ['fill', t('Fill the screen')]], (v) => change({ picture: v as ViewPrefs['picture'] }))}
+      {pick(t('Subtitle size'), String(view.subtitleSize), SUBTITLE_SIZES().map(([v, name]) => [String(v), name]), (v) => change({ subtitleSize: Number(v) }))}
+      {pick(t('Subtitle style'), view.subtitleStyle, SUBTITLE_STYLES(), (v) => change({ subtitleStyle: v as ViewPrefs['subtitleStyle'] }))}
       {setScope && <>
         {pick(t('Apply to'), scope, [['global', t('All videos')], ['item', t('This video')]], (v) => setScope(v as Scope))}
         {pick(t('3D video'), view.stereo, [['off', t('Off')], ['sbs', t('Side by side')], ['ou', t('Over-under')]], (v) => change({ stereo: v as ViewPrefs['stereo'] }))}

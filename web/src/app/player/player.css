@@ -11,7 +11,12 @@
 .ap-video { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; background: #000; } /* design-ok: letterbox */
 .ap-sound .ap-video { opacity: 0; }
 .ap-sound-title { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--sp-6); font-size: var(--text-lg); font-weight: 600; text-align: center; }
-.ap-video::cue { background: rgb(0 0 0 / .72); color: #fff; font-size: clamp(16px, 3.2vh, 36px); } /* design-ok: captions over any picture, in any theme */
+/* Captions over any picture, in any theme: the size and the look are the viewer’s (Subtitle size, Subtitle style). A Mac puts
+   its own caption colour behind the words, whatever a page asks for; black drawn as a picture lies over it. */
+.ap-video::cue { background: rgb(0 0 0 / .72); color: #fff; text-shadow: 0 0 .12em #000; font-size: calc(clamp(16px, 3.2vh, 36px) * var(--sub-scale, 1)); } /* design-ok: captions */
+.ap-sub-box::cue { background: linear-gradient(#000, #000); } /* design-ok: captions */
+.ap-sub-yellow::cue { background: linear-gradient(#000, #000); color: #ffe94a; } /* design-ok: captions */
+.ap-sub-outline::cue { background: transparent; text-shadow: 0 0 .12em #000, .07em .07em 0 #000, -.07em .07em 0 #000, .07em -.07em 0 #000, -.07em -.07em 0 #000, 0 .08em .3em #000; } /* design-ok: captions */
 .ap-wait, .ap-failed { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .ap-failed { pointer-events: auto; background: var(--scrim); }
 

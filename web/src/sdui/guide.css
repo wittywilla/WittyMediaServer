@@ -152,6 +152,8 @@ html.tv-mode .sdui-guide .sdui-guide-nav :is(.ibtn, .btn) { block-size: var(--tv
 html.tv-mode .sdui-guide .sdui-guide-nav .ibtn { inline-size: var(--tvm-quiet-h); }
 html.tv-mode .sdui-guide .sdui-guide-day { min-inline-size: var(--tvm-quiet-h); block-size: var(--tvm-quiet-h); }
 html.tv-mode .sdui-guide[data-whole] { --guide-head: var(--tvm-quiet-h); }
+/* With the title gone the picture and the words are the first thing under the bar: clear of its fade. */
+html.tv-mode .sdui-guide.sdui-guide[data-whole] { margin-block-start: calc(var(--tvu, 1px) * 8); }
 html.tv-mode .sdui-guide .sdui-guide-nav { gap: 0; padding-inline: 0; }
 html.tv-mode .sdui-guide .sdui-guide-nav .btn { padding-inline: var(--sdui-xs, .25rem); }
 html.tv-mode .sdui-guide.sdui-guide[data-whole]:not([data-narrow]) { --guide-col: max(min(40%, calc(var(--g-column) * var(--sdui-pt, 1))), min(calc(var(--tvu) * 344), 45%)); }

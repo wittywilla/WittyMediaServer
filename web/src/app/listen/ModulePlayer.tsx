@@ -100,7 +100,7 @@ export default function ModulePlayer({ http, module, what, view }: { http: Http;
   }
   const s = now.stream
   const many = now.count > 1
-  const mine = { pressed: asked.current, stream: s, address: () => address.current, report, at: (seconds: number) => { if (!s.live) place.current = seconds }, ...(many || s.previous ? { previous: () => void step(false) } : {}), ...(many || s.next ? { next: () => void step(true) } : {}) }
+  const mine = { pressed: asked.current, stream: s, ...(s.live && what.key ? { graphics: { module, channel: what.key } } : {}), address: () => address.current, report, at: (seconds: number) => { if (!s.live) place.current = seconds }, ...(many || s.previous ? { previous: () => void step(false) } : {}), ...(many || s.next ? { next: () => void step(true) } : {}) }
   if (s.kind === 'video') {
     return (
       <Suspense fallback={view.docked ? null : <Spinner />}>

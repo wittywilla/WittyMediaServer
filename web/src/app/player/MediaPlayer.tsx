@@ -29,6 +29,7 @@ import { asked, deviceChoice, deviceStreaming, deviceSwitch, holds, qualityAsked
 import type { PartyLink } from './party'
 import { ladderOptions, streamingSoon, trackWords } from './streaming'
 import { useFrame } from './useFrame'
+import ChannelGraphics from './graphics/ChannelGraphics'
 import { TimedBookmarks } from './TimedBookmarks'
 import { isBackKey } from '../../ui/spatial'
 import { IconDevices } from '../../icons'
@@ -597,6 +598,10 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   }
   const seekBy = (s: number) => { const m = v(); if (m) seekPlace(placeOf(m) + s) }
   const release = () => { if (scrub !== null) { seekPlace(scrub); setScrub(null) } }
+  // Seconds the picture is behind the live point, for what is drawn over it by the clock.
+  const lag = useRef<() => number>(() => 0)
+  lag.current = () => { const m = video.current; const w = m && liveWindow(m); return w ? Math.max(0, w.edge - m.currentTime) : 0 }
+  const behindLive = useCallback(() => lag.current(), [])
   const backToLive = () => {
     const m = v()
     const w = m && liveWindow(m)
@@ -943,6 +948,8 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
           <track key={s.index} id={String(s.index)} kind="subtitles" src={s.url} srcLang={s.language} label={trackName(s, n, words)} />
         ))}
       </video>
+      {module?.graphics && live && !failed && !sound && <ChannelGraphics http={http} module={module.graphics.module} channel={module.graphics.channel}
+        behind={behindLive} captions={shownSub !== null || playback?.subtitleTrack !== undefined} hidden={view.docked || shown || !!sheet} />}
       {stereo && <StereoLayer video={video} rect={stereo} mode={view_.stereo as 'sbs' | 'ou'} out={view_.stereoOut} />}
       {party && !view.docked && <p className="ap-note" role="status">{party.waiting}</p>}
       {party?.needsPress && !view.docked && <div className="ap-over"><button type="button" className="ap-pill ap-accent" onClick={join}>{t('Press to watch along')}</button></div>}

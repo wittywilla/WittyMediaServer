@@ -36,6 +36,8 @@ type Now = { title?: string; subtitle?: string; picture?: string; artist?: strin
 export type ModuleSession = {
   /** Whether someone pressed something to get here; not after the page was loaded again. */
   pressed: boolean
+  /** A live play of a module's: its channel graphics are asked for by these. */
+  graphics?: { module: string; channel: string }
   stream: ModuleStream
   address: () => string
   report: (position: number, paused: boolean, watched?: boolean) => void

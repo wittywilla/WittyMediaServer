@@ -94,8 +94,6 @@
   
   
   
-  /* Settings' own way back is the bar's. */
-  .set-back { display: none !important; }
   /* The same row, from the music pages: the bar's own takes over here. */
   .app .mh-libs { display: none; }
   

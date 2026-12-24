@@ -1902,7 +1902,7 @@ export interface LogSettings {
   categories: LogCategory[]
   levels: LogLevel[]
   /** The areas at the most detailed level. */
-  on?: string[]
+  on: string[]
   /** Areas the --log flag fixed: they keep their level until the next start. */
   fixed: string[]
   files: LogFile[]
@@ -4987,7 +4987,7 @@ export interface ModuleAction {
   label: string
   icon?: string
   admin: boolean
-  on?: ModuleActionOn
+  on: ModuleActionOn
   /** The kinds of title it is for; empty for any. */
   mediaKinds: string[]
   /** The kinds of library it is for; empty for any. */
@@ -5399,21 +5399,138 @@ export interface MusicSongList {
   items: MusicSong[]
 }
 
-/** What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. */
-export type NotificationKind = 'episodes' | 'recordings' | 'scans' | 'modules' | 'server' | 'messages' | (string & {})
+/** What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. */
+export type NotificationKind = 'titles' | 'episodes' | 'recordings' | 'downloads' | 'invites' | 'signins' | 'scans' | 'modules' | 'server' | 'messages' | (string & {})
+
+/** How this device is to show it now, after its person's choices and quiet hours. alert: as the system shows something new. While something plays, a small card without a sound. quiet: shown without a sound, a vibration or a card. list: only in the bell's list and its count. */
+export type NotificationShow = 'alert' | 'quiet' | 'list' | (string & {})
+
+/** open: go to link. play: start item. later: remindNotificationLater. accept: go to link, which joins. dismiss: removeNotification. */
+export type NotificationActionKind = 'open' | 'play' | 'later' | 'accept' | 'dismiss' | (string & {})
+
+export interface NotificationAction {
+  kind: NotificationActionKind
+  /** What the button says. */
+  title: string
+  /** A path in the app, for open and accept. */
+  link?: string
+  /** The title to start, for play. */
+  item?: string
+}
 
 export interface Notification {
+  /** The same on every device, also in push messages. */
   id: string
   kind: NotificationKind
   /** The headline. */
   title: string
   /** More words, when there are any. */
   body?: string
-  /** A path in the app, such as /show/12. */
+  /** What a locked screen shows in place of title, body and picture. Left out when it may show them all. Empty when a locked screen shows nothing of it. */
+  lockTitle?: string
+  /** A path in the app, such as /show/12. Pressing the notification opens it and marks it read. */
   link?: string
+  /** The title it is about, for its picture and to start it. */
+  item?: string
+  /** A picture's id, for getPicture. */
+  picture?: string
+  /** How many things it stands for. A second one about the same is joined to the first, under the same id, while it is unread. */
+  count: number
+  show: NotificationShow
+  /** Whether it may come over a film: an invitation, or a sign-in that may not be yours. */
+  urgent: boolean
+  /** What can be done from the notification, the main one first. */
+  actions: NotificationAction[]
+  /** When it means nothing any more, such as an invitation. Take it away then. */
+  expiresAt?: string
+  /** When it was made, or when the newest was joined to it. */
   createdAt: string
   read: boolean
 }
+
+export interface NotificationChanges {
+  /** The version to ask with next time. */
+  version: string
+  /** Whether notifications holds every unread one. */
+  whole: boolean
+  /** Unread ones that are new or changed, the oldest first. */
+  notifications: Notification[]
+  /** The ids of those to take away. */
+  gone: string[]
+  /** The number for the bell and the app's icon. */
+  unread: number
+  /** When quiet hours end, while they last. */
+  soundsAgainAt?: string
+}
+
+/** What the device's system says. notAsked is a device that never asked its person. */
+export type NotificationPermission = 'notAsked' | 'allowed' | 'denied' | (string & {})
+
+/** How a device that sleeps is reached. web: a browser's Web Push. unified: UnifiedPush, for Android without Google's services. Both carry the same message, encrypted for this device alone (RFC 8291). */
+export type NotificationPushKind = 'web' | 'unified' | (string & {})
+
+export interface NotificationPushAddress {
+  kind: NotificationPushKind
+  /** The https address the push service gave. It must be on the internet. */
+  endpoint: string
+  /** The device's public key, base64url. */
+  p256dh: string
+  /** The device's secret, base64url. */
+  auth: string
+}
+
+export interface NotificationDevice {
+  /** Whether this device shows notifications. The bell's list stays either way. */
+  on: boolean
+  permission: NotificationPermission
+  /** Kinds that stay in the list on this device. */
+  muted: NotificationKind[]
+  /** Whether the server has a push address for it. */
+  push: boolean
+  /** The server's public key, base64url: applicationServerKey in a browser, the VAPID key in UnifiedPush. */
+  pushKey: string
+}
+
+export interface NotificationDeviceChange {
+  on?: boolean
+  permission?: NotificationPermission
+  muted?: NotificationKind[]
+  push?: NotificationPushAddress
+  /** Takes the push address away. */
+  forgetPush?: boolean
+}
+
+export interface NotificationLater {
+  minutes: number
+}
+
+/** What a push message holds, once it is decrypted. A device with several servers or profiles finds the right one by server and account. After it, listNotificationChanges says the rest. Only unified gets a message with nothing but gone, since browsers must show something for each message. */
+export interface NotificationPush {
+  /** The server's id. */
+  server: string
+  /** Whose it is. */
+  account: string
+  version: string
+  unread: number
+  notification?: Notification
+  gone: string[]
+}
+
+export interface QuietHours {
+  on: boolean
+  /** Such as 22:00. When to is earlier, they last past midnight. */
+  from: string
+  to: string
+  /** Such as Europe/Berlin. The device's own when it is set there. */
+  timeZone: string
+  /** The days they begin on, 1 for Monday. Every day when left out. */
+  days?: number[]
+  /** Whether invitations and new sign-ins still make a sound. Off when left out. */
+  letUrgent?: boolean
+}
+
+/** What a locked screen shows. all: everything. kind: only what it is about, such as New episodes. nothing: nothing. */
+export type NotificationLockScreen = 'all' | 'kind' | 'nothing' | (string & {})
 
 export interface NotificationList {
   notifications: Notification[]
@@ -5441,6 +5558,8 @@ export interface NotificationChoice {
 
 export interface NotificationChoices {
   choices: NotificationChoice[]
+  quietHours?: QuietHours
+  lockScreen?: NotificationLockScreen
 }
 
 /** starttls starts encryption on the usual port, tls is encrypted from the first byte, none is only for a mail server on this computer. */
@@ -7487,8 +7606,8 @@ export interface ServerInfo {
   features: string[]
 }
 
-/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. queue is one of this account's play queues changing, with its new version as the id; ask for it again when that is newer than yours. offline is a copy for keeping on a device that became ready, with the title's id. module is a module installed, removed, turned on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view hears its person's own as on('settings')). */
-export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | 'queue' | 'offline' | 'module' | 'moduleSettings' | (string & {})
+/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. queue is one of this account's play queues changing, with its new version as the id; ask for it again when that is newer than yours. offline is a copy for keeping on a device that became ready, with the title's id. notifications is a change in this account's notifications, with the version as the id; ask listNotificationChanges when it is newer than yours. module is a module installed, removed, turned on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view hears its person's own as on('settings')). */
+export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | 'queue' | 'offline' | 'notifications' | 'module' | 'moduleSettings' | (string & {})
 
 export interface ServerEvent {
   kind: EventKind
@@ -9450,11 +9569,31 @@ export const LIMITS = {
   StorageValue: {
     json: { minLength: 1, maxLength: 65536 },
   },
+  Notification: {
+    actions: { maxItems: 3 },
+  },
+  NotificationPushAddress: {
+    endpoint: { maxLength: 1000 },
+    p256dh: { maxLength: 100 },
+    auth: { maxLength: 40 },
+  },
+  NotificationDeviceChange: {
+    muted: { maxItems: 20 },
+  },
+  NotificationLater: {
+    minutes: { minimum: 5, maximum: 10080 },
+  },
+  QuietHours: {
+    from: { maxLength: 5 },
+    to: { maxLength: 5 },
+    timeZone: { maxLength: 64 },
+    days: { maxItems: 7 },
+  },
   NotificationsRead: {
     ids: { maxItems: 200 },
   },
   NotificationChoices: {
-    choices: { maxItems: 6 },
+    choices: { maxItems: 20 },
   },
   MailServerSave: {
     host: { maxLength: 253 },
@@ -10743,6 +10882,12 @@ export interface ListNotificationsQuery {
   before?: string
   /** 50 when left out. */
   limit?: number
+}
+
+/** What `listNotificationChanges` can be asked. */
+export interface ListNotificationChangesQuery {
+  /** The version you have. */
+  since?: string
 }
 
 /** What `getP2p` can be asked. */
@@ -12631,11 +12776,26 @@ export const countNotifications = (http: Http, options?: Options): Promise<Notif
 /** Mark notifications as read. Without ids, all of yours. */
 export const readNotifications = (http: Http, body: NotificationsRead, options?: Options): Promise<NotificationCount> => http.json('POST', '/me/notifications/read', body, options)
 
-/** Which kinds of notification you get. Administrators' kinds are listed only to administrators. */
+/** Which kinds of notification you get, your quiet hours and what a locked screen shows, on all your devices. Administrators' kinds are listed only to administrators. */
 export const getNotificationChoices = (http: Http, options?: Options): Promise<NotificationChoices> => http.json('GET', '/me/notifications/choices', undefined, options)
 
-/** Turn kinds of notification on or off. The kinds that aren't named stay as they are. 403 when a kind is for administrators only. */
+/** Turn kinds of notification on or off, and set quiet hours and the locked screen. What isn't named stays as it is. 403 when a kind is for administrators only. */
 export const setNotificationChoices = (http: Http, body: NotificationChoices, options?: Options): Promise<NotificationChoices> => http.json('PUT', '/me/notifications/choices', body, options)
+
+/** What changed in your notifications since a version, for this device to show and to take away. */
+export const listNotificationChanges = (http: Http, query?: ListNotificationChangesQuery, options?: Options): Promise<NotificationChanges> => http.json('GET', `/me/notifications/changes${search(query)}`, undefined, options)
+
+/** How this device gets your notifications. */
+export const getNotificationDevice = (http: Http, options?: Options): Promise<NotificationDevice> => http.json('GET', '/me/notifications/device', undefined, options)
+
+/** Change how this device gets your notifications. What is left out stays as it is. */
+export const setNotificationDevice = (http: Http, body: NotificationDeviceChange, options?: Options): Promise<NotificationDevice> => http.json('PUT', '/me/notifications/device', body, options)
+
+/** Send this device a test through its push address. 400 when it has none, 502 when sending fails. */
+export const testNotificationDevice = (http: Http, options?: Options): Promise<void> => http.none('POST', '/me/notifications/device/test', undefined, options)
+
+/** Put a notification away on all your devices, and bring it back as new after a while. */
+export const remindNotificationLater = (http: Http, notificationId: string, body: NotificationLater, options?: Options): Promise<NotificationCount> => http.json('POST', `/me/notifications/${segment(notificationId)}/later`, body, options)
 
 /** Remove one of your notifications. */
 export const removeNotification = (http: Http, notificationId: string, options?: Options): Promise<NotificationCount> => http.json('DELETE', `/me/notifications/${segment(notificationId)}`, undefined, options)

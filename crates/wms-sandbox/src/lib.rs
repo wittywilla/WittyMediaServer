@@ -29,7 +29,6 @@ use std::{
 mod files;
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(any(target_os = "macos", test))]
 mod macos;
 
 pub use files::{DIGESTS, Files, NativeFiles, SIGNATURE, Unfit, digest};
@@ -99,6 +98,8 @@ pub struct Policy {
     pub waived: Vec<String>,
     /// The files that have to be as they were signed.
     pub files: Option<Files>,
+    /// The most memory of its own it may take, in bytes; 0 for no limit. Held on Linux and FreeBSD.
+    pub memory: u64,
 }
 
 impl Policy {
@@ -223,6 +224,21 @@ enum Error {
     Start(String, std::io::Error),
 }
 
+/// Becomes `program` inside the box of `policy`, and gives back why when it couldn't. For a process that was started
+/// to do only this, such as the server's own on its way to FFmpeg: it is limited for good.
+pub fn become_boxed(policy: &str, program: &std::ffi::OsStr, args: Vec<OsString>) -> String {
+    let mut all = vec![OsString::from(policy), program.to_owned()];
+    all.extend(args);
+    become_it(all).err().unwrap_or(Error::Usage).to_string()
+}
+
+/// The command line that starts `program` in the system's sandbox on a Mac, where no second step is needed. The first
+/// word is the program to start, which puts `program` in the box of `policy` and then becomes it.
+pub fn seatbelt(policy: &Policy, program: &Path) -> Vec<OsString> {
+    let profile = macos::profile(policy, program, macos::real);
+    vec![macos::SANDBOX.into(), "-p".into(), profile.into(), program.into()]
+}
+
 /// Call this first thing in `main`, before any thread starts. When this process was started to put a program in the
 /// box, it becomes that program and never comes back.
 pub fn run_if_asked() {
@@ -259,6 +275,9 @@ fn become_it(args: Vec<OsString>) -> Result<(), Error> {
         use rustix::process::{Resource, Rlimit, setrlimit};
         // What a program that crashed held in memory isn't written down.
         setrlimit(Resource::Core, Rlimit { current: Some(0), maximum: Some(0) })?;
+        if policy.memory > 0 {
+            setrlimit(Resource::Data, Rlimit { current: Some(policy.memory), maximum: Some(policy.memory) })?;
+        }
         #[cfg(target_os = "freebsd")]
         if !policy.programs() {
             // Threads aren't counted there.

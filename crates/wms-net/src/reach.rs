@@ -5,6 +5,47 @@
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+/// Whether an address is one on the public internet.
+pub fn is_public(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(a) => public_v4(a),
+        IpAddr::V6(a) => public_v6(a),
+    }
+}
+
+fn public_v4(a: Ipv4Addr) -> bool {
+    let o = a.octets();
+    !(a.is_loopback()
+        || a.is_private()
+        || a.is_link_local()
+        || a.is_unspecified()
+        || a.is_broadcast()
+        || a.is_multicast()
+        || a.is_documentation()
+        || o[0] == 0
+        || (o[0] == 100 && (64..128).contains(&o[1])) // carrier-grade NAT
+        || (o[0] == 192 && o[1] == 0 && o[2] == 0) // protocol assignments
+        || (o[0] == 198 && (o[1] == 18 || o[1] == 19)) // benchmarking
+        || o[0] >= 240)
+}
+
+fn public_v6(a: Ipv6Addr) -> bool {
+    if let Some(v4) = a.to_ipv4_mapped() {
+        return public_v4(v4);
+    }
+    let s = a.segments();
+    !(a.is_loopback()
+        || a.is_unspecified()
+        || a.is_multicast()
+        || (s[0] & 0xfe00) == 0xfc00 // unique local
+        || (s[0] & 0xffc0) == 0xfe80 // link-local
+        || (s[0] & 0xffc0) == 0xfec0 // site-local, as unique local once was
+        || (s[0] == 0x2001 && s[1] == 0x0db8) // documentation
+        || s[..6] == [0; 6] // an IPv4 address in its old form
+        || s[0] == 0x2002 || (s[0] == 0x2001 && s[1] == 0) // 6to4 and Teredo carry an IPv4 address
+        || (s[0] == 0x64 && s[1] == 0xff9b)) // NAT64 can reach IPv4 private space
+}
+
 /// Private and loopback addresses are fine, since such a service usually runs at home (LIB2-123). Link-local ones
 /// (where cloud metadata lives), multicast and unspecified ones are not, nor an IPv6 address that wraps a link-local
 /// IPv4 one (NAT64 and 6to4).

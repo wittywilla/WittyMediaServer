@@ -7,6 +7,8 @@
 //! change, keeps what has gone as missing, carries on after a restart, gives up when nothing moves, and waits while
 //! people are being served. What it finds is handed on through [`ScanHooks`].
 
+mod odd;
+pub(crate) use odd::learn_kept;
 mod books;
 mod by_module;
 mod claims;

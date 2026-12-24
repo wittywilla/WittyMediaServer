@@ -6859,8 +6859,7 @@ pub struct LogSettings {
     /// `levels`
     pub levels: Vec<LogLevel>,
     /// The areas at the most detailed level.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub on: Option<Vec<String>>,
+    pub on: Vec<String>,
     /// Areas the --log flag fixed: they keep their level until the next start.
     pub fixed: Vec<String>,
     /// `files`
@@ -18470,8 +18469,7 @@ pub struct ModuleAction {
     /// `admin`
     pub admin: bool,
     /// `on`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub on: Option<ModuleActionOn>,
+    pub on: ModuleActionOn,
     /// The kinds of title it is for; empty for any.
     #[serde(rename = "mediaKinds")]
     pub media_kinds: Vec<String>,
@@ -18487,9 +18485,9 @@ pub struct ModuleAction {
 
 impl Validate for ModuleAction {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
-        if let Some(v) = &self.on {
-            v.validate(&format!("{at}/on"))?;
-        }
+        let v = &self.on;
+        v.validate(&format!("{at}/on"))?;
+
         let v = &self.run;
         v.validate(&format!("{at}/run"))?;
 
@@ -20206,15 +20204,27 @@ impl Validate for MusicSongList {
     }
 }
 
-/// What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares.
+/// What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum NotificationKind {
+    /// `titles`
+    #[serde(rename = "titles")]
+    Titles,
     /// `episodes`
     #[serde(rename = "episodes")]
     Episodes,
     /// `recordings`
     #[serde(rename = "recordings")]
     Recordings,
+    /// `downloads`
+    #[serde(rename = "downloads")]
+    Downloads,
+    /// `invites`
+    #[serde(rename = "invites")]
+    Invites,
+    /// `signins`
+    #[serde(rename = "signins")]
+    Signins,
     /// `scans`
     #[serde(rename = "scans")]
     Scans,
@@ -20236,8 +20246,12 @@ impl NotificationKind {
     /// The word on the wire.
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Titles => "titles",
             Self::Episodes => "episodes",
             Self::Recordings => "recordings",
+            Self::Downloads => "downloads",
+            Self::Invites => "invites",
+            Self::Signins => "signins",
             Self::Scans => "scans",
             Self::Modules => "modules",
             Self::Server => "server",
@@ -20250,18 +20264,127 @@ impl NotificationKind {
 impl Validate for NotificationKind {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => {
-                Err(Invalid::new(at, "must be one of episodes, recordings, scans, modules, server, messages"))
-            }
+            Self::Unknown => Err(Invalid::new(
+                at,
+                "must be one of titles, episodes, recordings, downloads, invites, signins, scans, modules, server, messages",
+            )),
             _ => Ok(()),
         }
+    }
+}
+
+/// How this device is to show it now, after its person's choices and quiet hours. alert: as the system shows something new. While something plays, a small card without a sound. quiet: shown without a sound, a vibration or a card. list: only in the bell's list and its count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NotificationShow {
+    /// `alert`
+    #[serde(rename = "alert")]
+    Alert,
+    /// `quiet`
+    #[serde(rename = "quiet")]
+    Quiet,
+    /// `list`
+    #[serde(rename = "list")]
+    List,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl NotificationShow {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Alert => "alert",
+            Self::Quiet => "quiet",
+            Self::List => "list",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for NotificationShow {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of alert, quiet, list")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// open: go to link. play: start item. later: remindNotificationLater. accept: go to link, which joins. dismiss: removeNotification.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NotificationActionKind {
+    /// `open`
+    #[serde(rename = "open")]
+    Open,
+    /// `play`
+    #[serde(rename = "play")]
+    Play,
+    /// `later`
+    #[serde(rename = "later")]
+    Later,
+    /// `accept`
+    #[serde(rename = "accept")]
+    Accept,
+    /// `dismiss`
+    #[serde(rename = "dismiss")]
+    Dismiss,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl NotificationActionKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Play => "play",
+            Self::Later => "later",
+            Self::Accept => "accept",
+            Self::Dismiss => "dismiss",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for NotificationActionKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of open, play, later, accept, dismiss")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `NotificationAction`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NotificationAction {
+    /// `kind`
+    pub kind: NotificationActionKind,
+    /// What the button says.
+    pub title: String,
+    /// A path in the app, for open and accept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    /// The title to start, for play.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+}
+
+impl Validate for NotificationAction {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        Ok(())
     }
 }
 
 /// `Notification`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Notification {
-    /// `id`
+    /// The same on every device, also in push messages.
     pub id: String,
     /// `kind`
     pub kind: NotificationKind,
@@ -20270,10 +20393,32 @@ pub struct Notification {
     /// More words, when there are any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
-    /// A path in the app, such as /show/12.
+    /// What a locked screen shows in place of title, body and picture. Left out when it may show them all. Empty when a locked screen shows nothing of it.
+    #[serde(rename = "lockTitle")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lock_title: Option<String>,
+    /// A path in the app, such as /show/12. Pressing the notification opens it and marks it read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
-    /// `createdAt`
+    /// The title it is about, for its picture and to start it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    /// A picture's id, for getPicture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
+    /// How many things it stands for. A second one about the same is joined to the first, under the same id, while it is unread.
+    pub count: i32,
+    /// `show`
+    pub show: NotificationShow,
+    /// Whether it may come over a film: an invitation, or a sign-in that may not be yours.
+    pub urgent: bool,
+    /// What can be done from the notification, the main one first.
+    pub actions: Vec<NotificationAction>,
+    /// When it means nothing any more, such as an invitation. Take it away then.
+    #[serde(rename = "expiresAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<String>,
+    /// When it was made, or when the newest was joined to it.
     #[serde(rename = "createdAt")]
     pub created_at: String,
     /// `read`
@@ -20285,7 +20430,360 @@ impl Validate for Notification {
         let v = &self.kind;
         v.validate(&format!("{at}/kind"))?;
 
+        let v = &self.show;
+        v.validate(&format!("{at}/show"))?;
+
+        let v = &self.actions;
+        check::count(v.len(), None, Some(3), &format!("{at}/actions"))?;
+        {
+            let at = &format!("{at}/actions");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
         Ok(())
+    }
+}
+
+/// `NotificationChanges`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NotificationChanges {
+    /// The version to ask with next time.
+    pub version: String,
+    /// Whether notifications holds every unread one.
+    pub whole: bool,
+    /// Unread ones that are new or changed, the oldest first.
+    pub notifications: Vec<Notification>,
+    /// The ids of those to take away.
+    pub gone: Vec<String>,
+    /// The number for the bell and the app's icon.
+    pub unread: i32,
+    /// When quiet hours end, while they last.
+    #[serde(rename = "soundsAgainAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sounds_again_at: Option<String>,
+}
+
+impl Validate for NotificationChanges {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.notifications;
+        {
+            let at = &format!("{at}/notifications");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// What the device's system says. notAsked is a device that never asked its person.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NotificationPermission {
+    /// `notAsked`
+    #[serde(rename = "notAsked")]
+    NotAsked,
+    /// `allowed`
+    #[serde(rename = "allowed")]
+    Allowed,
+    /// `denied`
+    #[serde(rename = "denied")]
+    Denied,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl NotificationPermission {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotAsked => "notAsked",
+            Self::Allowed => "allowed",
+            Self::Denied => "denied",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for NotificationPermission {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of notAsked, allowed, denied")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// How a device that sleeps is reached. web: a browser's Web Push. unified: UnifiedPush, for Android without Google's services. Both carry the same message, encrypted for this device alone (RFC 8291).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NotificationPushKind {
+    /// `web`
+    #[serde(rename = "web")]
+    Web,
+    /// `unified`
+    #[serde(rename = "unified")]
+    Unified,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl NotificationPushKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Web => "web",
+            Self::Unified => "unified",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for NotificationPushKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of web, unified")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `NotificationPushAddress`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationPushAddress {
+    /// `kind`
+    pub kind: NotificationPushKind,
+    /// The https address the push service gave. It must be on the internet.
+    pub endpoint: Secret,
+    /// The device's public key, base64url.
+    pub p256dh: String,
+    /// The device's secret, base64url.
+    pub auth: Secret,
+}
+
+impl Validate for NotificationPushAddress {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.endpoint;
+        check::length(v.expose(), None, Some(1000), &format!("{at}/endpoint"))?;
+
+        let v = &self.p256dh;
+        check::length(v, None, Some(100), &format!("{at}/p256dh"))?;
+
+        let v = &self.auth;
+        check::length(v.expose(), None, Some(40), &format!("{at}/auth"))?;
+
+        Ok(())
+    }
+}
+
+/// `NotificationDevice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NotificationDevice {
+    /// Whether this device shows notifications. The bell's list stays either way.
+    pub on: bool,
+    /// `permission`
+    pub permission: NotificationPermission,
+    /// Kinds that stay in the list on this device.
+    pub muted: Vec<NotificationKind>,
+    /// Whether the server has a push address for it.
+    pub push: bool,
+    /// The server's public key, base64url: applicationServerKey in a browser, the VAPID key in UnifiedPush.
+    #[serde(rename = "pushKey")]
+    pub push_key: String,
+}
+
+impl Validate for NotificationDevice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.permission;
+        v.validate(&format!("{at}/permission"))?;
+
+        let v = &self.muted;
+        {
+            let at = &format!("{at}/muted");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `NotificationDeviceChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationDeviceChange {
+    /// `on`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<bool>,
+    /// `permission`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission: Option<NotificationPermission>,
+    /// `muted`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub muted: Option<Vec<NotificationKind>>,
+    /// `push`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub push: Option<NotificationPushAddress>,
+    /// Takes the push address away.
+    #[serde(rename = "forgetPush")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forget_push: Option<bool>,
+}
+
+impl Validate for NotificationDeviceChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.permission {
+            v.validate(&format!("{at}/permission"))?;
+        }
+        if let Some(v) = &self.muted {
+            check::count(v.len(), None, Some(20), &format!("{at}/muted"))?;
+            {
+                let at = &format!("{at}/muted");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.push {
+            v.validate(&format!("{at}/push"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `NotificationLater`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationLater {
+    /// `minutes`
+    pub minutes: i32,
+}
+
+impl Validate for NotificationLater {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.minutes;
+        check::range(i64::from(*v), Some(5), Some(10080), &format!("{at}/minutes"))?;
+
+        Ok(())
+    }
+}
+
+/// What a push message holds, once it is decrypted. A device with several servers or profiles finds the right one by server and account. After it, listNotificationChanges says the rest. Only unified gets a message with nothing but gone, since browsers must show something for each message.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NotificationPush {
+    /// The server's id.
+    pub server: String,
+    /// Whose it is.
+    pub account: String,
+    /// `version`
+    pub version: String,
+    /// `unread`
+    pub unread: i32,
+    /// `notification`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notification: Option<Notification>,
+    /// `gone`
+    pub gone: Vec<String>,
+}
+
+impl Validate for NotificationPush {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.notification {
+            v.validate(&format!("{at}/notification"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `QuietHours`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QuietHours {
+    /// `on`
+    pub on: bool,
+    /// Such as 22:00. When to is earlier, they last past midnight.
+    pub from: String,
+    /// `to`
+    pub to: String,
+    /// Such as Europe/Berlin. The device's own when it is set there.
+    #[serde(rename = "timeZone")]
+    pub time_zone: String,
+    /// The days they begin on, 1 for Monday. Every day when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days: Option<Vec<i32>>,
+    /// Whether invitations and new sign-ins still make a sound. Off when left out.
+    #[serde(rename = "letUrgent")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub let_urgent: Option<bool>,
+}
+
+impl Validate for QuietHours {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.from;
+        check::length(v, None, Some(5), &format!("{at}/from"))?;
+
+        let v = &self.to;
+        check::length(v, None, Some(5), &format!("{at}/to"))?;
+
+        let v = &self.time_zone;
+        check::length(v, None, Some(64), &format!("{at}/timeZone"))?;
+
+        if let Some(v) = &self.days {
+            check::count(v.len(), None, Some(7), &format!("{at}/days"))?;
+            {
+                let at = &format!("{at}/days");
+                for (i, v) in v.iter().enumerate() {
+                    check::range(i64::from(*v), Some(1), Some(7), &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What a locked screen shows. all: everything. kind: only what it is about, such as New episodes. nothing: nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NotificationLockScreen {
+    /// `all`
+    #[serde(rename = "all")]
+    All,
+    /// `kind`
+    #[serde(rename = "kind")]
+    Kind,
+    /// `nothing`
+    #[serde(rename = "nothing")]
+    Nothing,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl NotificationLockScreen {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Kind => "kind",
+            Self::Nothing => "nothing",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for NotificationLockScreen {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of all, kind, nothing")),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -20372,12 +20870,20 @@ impl Validate for NotificationChoice {
 pub struct NotificationChoices {
     /// `choices`
     pub choices: Vec<NotificationChoice>,
+    /// `quietHours`
+    #[serde(rename = "quietHours")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quiet_hours: Option<QuietHours>,
+    /// `lockScreen`
+    #[serde(rename = "lockScreen")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lock_screen: Option<NotificationLockScreen>,
 }
 
 impl Validate for NotificationChoices {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.choices;
-        check::count(v.len(), None, Some(6), &format!("{at}/choices"))?;
+        check::count(v.len(), None, Some(20), &format!("{at}/choices"))?;
         {
             let at = &format!("{at}/choices");
             for (i, v) in v.iter().enumerate() {
@@ -20385,6 +20891,12 @@ impl Validate for NotificationChoices {
             }
         }
 
+        if let Some(v) = &self.quiet_hours {
+            v.validate(&format!("{at}/quietHours"))?;
+        }
+        if let Some(v) = &self.lock_screen {
+            v.validate(&format!("{at}/lockScreen"))?;
+        }
         Ok(())
     }
 }
@@ -27961,7 +28473,7 @@ impl Validate for ServerInfo {
     }
 }
 
-/// resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. queue is one of this account's play queues changing, with its new version as the id; ask for it again when that is newer than yours. offline is a copy for keeping on a device that became ready, with the title's id. module is a module installed, removed, turned on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view hears its person's own as on('settings')).
+/// resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. queue is one of this account's play queues changing, with its new version as the id; ask for it again when that is newer than yours. offline is a copy for keeping on a device that became ready, with the title's id. notifications is a change in this account's notifications, with the version as the id; ask listNotificationChanges when it is newer than yours. module is a module installed, removed, turned on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view hears its person's own as on('settings')).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum EventKind {
     /// `resync`
@@ -27994,6 +28506,9 @@ pub enum EventKind {
     /// `offline`
     #[serde(rename = "offline")]
     Offline,
+    /// `notifications`
+    #[serde(rename = "notifications")]
+    Notifications,
     /// `module`
     #[serde(rename = "module")]
     Module,
@@ -28019,6 +28534,7 @@ impl EventKind {
             Self::Progress => "progress",
             Self::Queue => "queue",
             Self::Offline => "offline",
+            Self::Notifications => "notifications",
             Self::Module => "module",
             Self::ModuleSettings => "moduleSettings",
             Self::Unknown => "unknown",
@@ -28031,7 +28547,7 @@ impl Validate for EventKind {
         match self {
             Self::Unknown => Err(Invalid::new(
                 at,
-                "must be one of resync, me, server, accounts, libraries, tasks, items, progress, queue, offline, module, moduleSettings",
+                "must be one of resync, me, server, accounts, libraries, tasks, items, progress, queue, offline, notifications, module, moduleSettings",
             )),
             _ => Ok(()),
         }
@@ -36098,6 +36614,24 @@ impl Validate for ListNotificationsQuery {
         }
         if let Some(v) = &self.limit {
             check::range(i64::from(*v), Some(1), Some(100), &format!("{at}/limit"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `listNotificationChanges` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListNotificationChangesQuery {
+    /// The version you have.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<String>,
+}
+
+impl Validate for ListNotificationChangesQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.since {
+            check::length(v, None, Some(20), &format!("{at}/since"))?;
         }
         Ok(())
     }

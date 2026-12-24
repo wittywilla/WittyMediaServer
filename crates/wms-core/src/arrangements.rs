@@ -164,7 +164,7 @@ pub(crate) fn allowed(viewer: &Viewer, whose: ArrangedFor) -> Result<(), Error> 
 
 /// [`allowed`] for where things go on a page: their own arrangement is also kept from a profile whose limits turn
 /// rearranging off. What an administrator arranges for everyone is not.
-pub(crate) fn allowed_to_rearrange(viewer: &Viewer, whose: ArrangedFor) -> Result<(), Error> {
+pub fn allowed_to_rearrange(viewer: &Viewer, whose: ArrangedFor) -> Result<(), Error> {
     allowed(viewer, whose)?;
     if whose == ArrangedFor::Me && !viewer.limits.can(Feature::EditLayout) {
         return Err(Error::FeatureOff(Feature::EditLayout));

@@ -480,11 +480,18 @@ fn sanitize_unproven(c: &Connection, said: &mut Said) -> Result<(), Error> {
         // Making a backup with no password leaves a webhook out, so one in the file was put there afterwards.
         c.execute("UPDATE notify_channels SET webhook_on = 0, webhook_url = '', webhook_secret = ''", [])?;
     }
+    if has("settings") {
+        c.execute("DELETE FROM settings WHERE key = 'notify-push-key'", [])?;
+    }
     if has("convert_manager") && c.execute("DELETE FROM convert_manager", [])? > 0 {
         said.dropped.push(
             "The connection to the transcode manager, since this backup has no password to prove its address is yours."
                 .into(),
         );
+    }
+    if has("module_files") {
+        // Modules may delete the files it names, and nothing proves that they wrote them.
+        c.execute("DELETE FROM module_files", [])?;
     }
     if has("convert_config") {
         c.execute("DELETE FROM convert_config WHERE NOT json_valid(json)", [])?;

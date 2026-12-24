@@ -216,7 +216,7 @@ fn cores_lock(module: &str, allowed: bool) -> Option<(String, String)> {
 
 /// The time zone the server itself was started in, for a module to go by the same clock. A container's is set in this
 /// variable alone.
-fn time_zone(own: Option<String>) -> Option<(String, String)> {
+fn started_in_zone(own: Option<String>) -> Option<(String, String)> {
     own.filter(|zone| !zone.trim().is_empty()).map(|zone| ("TZ".to_owned(), zone))
 }
 
@@ -1257,7 +1257,7 @@ impl Modules {
             for variable in ["TMPDIR", "TEMP", "TMP"] {
                 env.push((variable.to_owned(), temporary.to_string_lossy().into_owned()));
             }
-            env.extend(time_zone(std::env::var("TZ").ok()));
+            env.extend(started_in_zone(std::env::var("TZ").ok()));
             if let Some(c) = &self.0.command {
                 command.clone_from(c);
             }

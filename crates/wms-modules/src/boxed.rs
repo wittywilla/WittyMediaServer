@@ -217,9 +217,9 @@ mod tests {
 
     #[test]
     fn a_module_goes_by_the_time_zone_the_server_was_started_in() {
-        let zone = |own: &str| crate::time_zone(Some(own.to_owned()));
+        let zone = |own: &str| crate::started_in_zone(Some(own.to_owned()));
         assert_eq!(zone("Europe/Madrid"), Some(("TZ".into(), "Europe/Madrid".into())));
-        assert_eq!((zone(""), zone(" "), crate::time_zone(None)), (None, None, None));
+        assert_eq!((zone(""), zone(" "), crate::started_in_zone(None)), (None, None, None));
     }
 
     #[test]

@@ -775,7 +775,7 @@ mod tests {
     fn entries_of_one_name_say_which_module_they_are_from() {
         let page = |module: &str, id: &str| {
             serde_json::from_value(json!({"sdui": ws::VERSION, "module": module,
-                "navigation": [{"id": id, "kind": "page", "page": id}],
+                "navigation": [{"id": id, "type": "page", "page": id}],
                 "pages": [{"id": id, "kind": "custom", "title": "Shelves", "sections": []}]}))
             .expect("a module's screens")
         };

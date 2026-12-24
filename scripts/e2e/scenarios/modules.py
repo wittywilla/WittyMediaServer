@@ -7,6 +7,7 @@ import zipfile
 
 from harness.api import Pending
 from harness.scenario import scenario
+from scenarios.accounts import PASSWORD
 
 
 def packages(t):
@@ -71,6 +72,8 @@ def modules(t):
         p = packages(t)
         t.need(p["built"], "no module package was built")
         problems = []
+        # Taking a publisher the server doesn't know asks for the password again.
+        t.admin.post("/me/confirm", {"password": PASSWORD}, expect=(200, 204))
         for b in p["built"]:
             path = p["folder"] / b["file"]
             # Each run signs with a key of its own, so its publisher is never one the server knows.

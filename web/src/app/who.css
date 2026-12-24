@@ -1,0 +1,38 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* "Who's watching?": the switch between its views, and what each view changes. Grid is the tiles as they are.
+   html:root puts these above the card's and the TV's own tile rules, whichever stylesheet loads last. */
+.who-views { align-self: center; margin-inline: auto; flex: none; }
+.who-views button { min-height: 44px; min-width: 44px; }
+.app-switch .who-views { margin-block-end: var(--sp-4); }
+html.tv-mode .who-views button { min-height: calc(var(--tvu) * 64); font-size: var(--tvm-secondary); }
+
+/* A name is shown whole: it wraps and is never cut. */
+html:root .who-card .who-grid .who-name,
+html:root .who-card .who-grid .who-user { display: block; overflow: visible; white-space: normal; text-overflow: clip; -webkit-line-clamp: unset; overflow-wrap: anywhere; max-inline-size: 100%; }
+
+/* Large: big pictures. */
+html:root .who-card .who-grid[data-view='large'] .avatar-tile.big { inline-size: clamp(112px, 22vw, 176px); block-size: clamp(112px, 22vw, 176px); font-size: clamp(48px, 9vw, 72px); }
+html:root:not(.tv-mode) .who-card .who-grid[data-view='large'] > li { flex: 0 0 clamp(8rem, 30%, 13rem); }
+html:root .who-card .who-grid[data-view='large'] .who-name { font-size: var(--text-lg); }
+@media (max-width: 599px) { html:root:not(.tv-mode) .who-card .who-grid[data-view='large'] > li { flex-basis: calc((100% - var(--sp-2)) / 2); } }
+html:root.tv-mode .who-card .who-grid[data-view='large'] .avatar-tile.big { inline-size: calc(var(--tvu) * 280); block-size: calc(var(--tvu) * 280); font-size: calc(var(--tvu) * 120); }
+html:root.tv-mode .who-card .who-grid[data-view='large'] .who-name { font-size: var(--tvm-body); max-inline-size: calc(var(--tvu) * 300); }
+html:root.tv-mode .who-card .who-grid[data-view='large'] .who-kind { top: calc(var(--tvu) * 262); }
+
+/* List: a row each, with the picture, the whole name and its marks. */
+html:root .who-card .who-grid[data-view='list'] { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--sp-2); inline-size: min(100%, 30rem); margin-inline: auto; overflow: visible; mask-image: none; }
+html:root.tv-mode .who-card .who-grid[data-view='list'] { inline-size: min(100%, calc(var(--tvu) * 900)); padding: calc(var(--tvu) * 12) 0; }
+html:root .who-card .who-grid[data-view='list'] > li { flex: none; display: grid; }
+html:root .who-card .who-grid[data-view='list'] .who-tile { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-auto-flow: row dense; justify-items: start; align-content: center; align-items: center; column-gap: var(--sp-3); row-gap: 0; min-height: 56px; padding: var(--sp-2) var(--sp-3); text-align: start; }
+html:root .who-card .who-grid[data-view='list'] .who-tile:is(:hover, :focus-visible) { background: var(--hover); }
+html:root .who-card .who-grid[data-view='list'] .who-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+html:root .who-card .who-grid[data-view='list'] .avatar-tile.big { grid-column: 1; grid-row: span 2; inline-size: 48px; block-size: 48px; font-size: var(--text-xl); transform: none; }
+html:root .who-card .who-grid[data-view='list'] :is(.who-name, .who-user) { grid-column: 2; margin: 0; }
+html:root.tv-mode .who-card .who-grid[data-view='list'] .avatar-tile.big { inline-size: calc(var(--tvu) * 88); block-size: calc(var(--tvu) * 88); font-size: calc(var(--tvu) * 40); }
+.who-marks { grid-column: 3; grid-row: 1 / span 2; display: flex; align-items: center; gap: var(--sp-2); }
+.who-lock { display: inline-flex; color: var(--fg-3); }
+.who-lock svg { inline-size: 1.1em; block-size: 1.1em; fill: currentcolor; }
+html:root .who-card .who-grid[data-view='list'] .who-kind { position: static; transform: none; }
+/* Said by a screen reader, not drawn. */
+.who-said { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

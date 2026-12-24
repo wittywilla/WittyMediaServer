@@ -2253,5 +2253,9 @@
   },
   "All settings and API keys, Remote access, TV tuners, channels and scheduled recordings.": "सभी सेटिंग्स और API कुंजियाँ, Remote Access, TV ट्यूनर, चैनल और शेड्यूल की गई रिकॉर्डिंग।",
   "Remote access": "रिमोट एक्सेस",
-  "Signing in also asks for a 6-digit code from an app on your phone, so a stolen password isn't enough. It is optional, and worth having if you use Remote access. Any authenticator app works.": "साइन इन करते समय आपके फ़ोन के किसी ऐप से 6 अंकों का कोड भी माँगा जाता है, ताकि चोरी हुआ पासवर्ड काफ़ी न हो। यह वैकल्पिक है, और अगर आप Remote Access इस्तेमाल करते हैं तो रखने लायक है। कोई भी ऑथेंटिकेटर ऐप काम करता है।"
+  "Signing in also asks for a 6-digit code from an app on your phone, so a stolen password isn't enough. It is optional, and worth having if you use Remote access. Any authenticator app works.": "साइन इन करते समय आपके फ़ोन के किसी ऐप से 6 अंकों का कोड भी माँगा जाता है, ताकि चोरी हुआ पासवर्ड काफ़ी न हो। यह वैकल्पिक है, और अगर आप Remote Access इस्तेमाल करते हैं तो रखने लायक है। कोई भी ऑथेंटिकेटर ऐप काम करता है।",
+  "A profile’s own rule wins over the rule for its kind, and that wins over the rule for everyone. Look and theme are decided separately.": "प्रोफ़ाइल का अपना नियम उसके प्रकार के नियम से ऊपर है, और वह सभी के नियम से ऊपर है। रूप और थीम अलग-अलग तय होते हैं।",
+  "Required by {name} for adults": "{name} द्वारा वयस्कों के लिए अनिवार्य",
+  "Required by {name} for guest profiles": "{name} द्वारा अतिथि प्रोफ़ाइलों के लिए अनिवार्य",
+  "Guests": "अतिथि"
 }

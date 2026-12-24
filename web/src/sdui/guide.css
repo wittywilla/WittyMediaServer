@@ -113,7 +113,8 @@ html.tv-mode .sdui-guide .sdui-guide-preview:not([data-own]) { --g-most: calc(va
 /* The guide ends above the music bar by itself, so the page keeps no room for one. */
 html .content.content:has(> .sdui > .sdui-guide[data-whole]) { padding-block-end: var(--sp-2); }
 html .sdui.sdui:has(> .sdui-guide[data-whole]) { min-block-size: 0; row-gap: var(--sp-2); }
-html:not(.tv-mode) .sdui-guide.sdui-guide[data-whole] { margin-block-start: 0; }
+/* Clear of the bar: the space the title had is not taken back from above the page. */
+html:not(.tv-mode) .sdui.sdui.sdui > .sdui-guide.sdui-guide.sdui-guide[data-whole] { margin-block-start: 0; }
 .sdui-guide[data-tight] .sdui-guide-preview { display: none; }
 /* The words stand on the guide: at the foot of the picture's height, with no empty band under them. */
 .sdui-guide[data-whole] .sdui-guide-preview:not([data-compact]) .sdui-guide-side { justify-content: flex-end; contain: size; }

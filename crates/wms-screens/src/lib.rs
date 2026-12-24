@@ -49,6 +49,7 @@ pub use module_settings::{Settings, Sheet, SheetPage, read_back};
 pub use modules::{
     Brought, ItemOffer, Matter, Matters, Modules, SetupStep, kept_from_module, kept_from_views, views_for_grown_ups,
 };
+pub use policy::{LookPolicy, LookRules};
 pub use resolver::OutsideStreams;
 pub use store::{Listed, Listing, PageFrom, Stored, storable};
 pub use themes::{MOST_OWN_THEMES, NameWarning, ThemeFile, ThemeInfo, name_warnings};

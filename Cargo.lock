@@ -6971,6 +6971,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "witty-format"
+version = "0.10.0-alpha"
+dependencies = [
+ "crc32fast",
+ "flate2",
+ "image",
+ "jiff",
+ "quick-xml",
+ "regex-lite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "zip",
+]
+
+[[package]]
 name = "witty-gen"
 version = "0.10.0-alpha"
 source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=46ba81bb49bb22c672600afefe0cdd2d23967a23#46ba81bb49bb22c672600afefe0cdd2d23967a23"

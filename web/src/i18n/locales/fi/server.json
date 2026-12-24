@@ -565,7 +565,6 @@
   "the server is stopping": "Palvelin pysähtyy.",
   "this song isn't a file in a library, so there is nothing to make stems from": "Tämä kappale ei ole tiedosto kirjastossa, joten siitä ei ole mistä tehdä stemmoja.",
   "FFmpeg isn't available, and it is what makes this": "FFmpeg ei ole käytettävissä, ja se tekee tämän.",
-  "No stem separator is set up on this server. Its owner names one where the server starts: see \"Making stems\" in the lyrics and karaoke guide.": "Tälle palvelimelle ei ole määritetty stemmojen erottelijaa. Sen omistaja nimeää sellaisen palvelimen käynnistyessä: katso kohta «Making stems» sanoitus- ja karaokeoppaasta.",
   "This library belongs to a gaming PC. Change it in Settings, Game rigs (WittyRigs).": "Tämä kirjasto kuuluu pelitietokoneelle. Muuta sitä kohdassa Asetukset, Pelikoneet (WittyRigs).",
   "the body is not JSON": "Sisältö ei ole JSON-muotoista.",
   "FFmpeg isn't available here, so nothing can be converted": "FFmpeg ei ole käytettävissä täällä, joten mitään ei voi muuntaa.",

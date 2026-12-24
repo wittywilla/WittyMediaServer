@@ -565,7 +565,6 @@
   "the server is stopping": "सर्वर बंद हो रहा है।",
   "this song isn't a file in a library, so there is nothing to make stems from": "यह गाना किसी लाइब्रेरी की फ़ाइल नहीं है, इसलिए स्टेम बनाने के लिए कुछ नहीं है।",
   "FFmpeg isn't available, and it is what makes this": "FFmpeg उपलब्ध नहीं है, और इसे वही बनाता है।",
-  "No stem separator is set up on this server. Its owner names one where the server starts: see \"Making stems\" in the lyrics and karaoke guide.": "इस सर्वर पर कोई स्टेम सेपरेटर सेट अप नहीं है। उसका मालिक उसे वहाँ बताता है जहाँ सर्वर शुरू होता है: लिरिक्स और कराओके गाइड में \"Making stems\" देखें।",
   "This library belongs to a gaming PC. Change it in Settings, Game rigs (WittyRigs).": "यह लाइब्रेरी एक गेमिंग PC की है। इसे सेटिंग्स, गेम रिग (WittyRigs) में बदलें।",
   "the body is not JSON": "बॉडी JSON नहीं है।",
   "FFmpeg isn't available here, so nothing can be converted": "FFmpeg यहाँ उपलब्ध नहीं है, इसलिए कुछ भी बदला नहीं जा सकता।",

@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use wms_config::MachineClass;
-use wms_karaoke::{Config, Karaoke, Search, Settings, Song};
+use wms_karaoke::{Config, Karaoke, Settings, Song};
 use wms_media::{Locate, Tools};
 
 /// The FFmpeg of this machine.
@@ -107,38 +107,20 @@ impl Rig {
     }
 }
 
-pub struct NoDownloads;
-
-impl wms_karaoke::download::Downloader for NoDownloads {
-    fn download<'a>(
-        &'a self,
-        _url: &'a str,
-        _to: &'a Path,
-        _max: u64,
-        _progress: &'a wms_karaoke::download::OnBytes<'a>,
-    ) -> std::pin::Pin<Box<dyn Future<Output = wms_karaoke::Result<()>> + Send + 'a>> {
-        Box::pin(async { Err(wms_karaoke::Error::Install("no downloads in this test".into())) })
-    }
-}
-
-/// Karaoke in a folder of its own, finding no separator on the machine unless one is configured.
+/// Karaoke in a folder of its own, with no separator program unless one is configured.
 pub async fn rig(configure: impl FnOnce(&Path, &mut Config)) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     let settings = Arc::new(Mutex::new(Settings::default()));
     let busy = Arc::new(Mutex::new(false));
     let (s, b) = (settings.clone(), busy.clone());
     let mut config = Config {
-        data_dir: dir.path().join("data"),
         extras_dir: dir.path().join("data/media-extras"),
         work_dir: dir.path().join("cache"),
         command: None,
         tools: Tools::locate(Locate::from_env()).await.ok(),
         machine: MachineClass::Roomy,
-        memory_mb: 16_000,
         settings: Arc::new(move || s.lock().unwrap().clone()),
         busy: Arc::new(move || *b.lock().unwrap()),
-        search: Search::in_dirs(vec![dir.path().join("bin")]),
-        downloader: Arc::new(NoDownloads),
     };
     configure(dir.path(), &mut config);
     Rig { karaoke: Karaoke::new(config), dir, settings, busy }

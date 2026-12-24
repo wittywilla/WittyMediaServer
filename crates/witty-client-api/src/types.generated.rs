@@ -10179,11 +10179,6 @@ pub struct KaraokeState {
     /// Asking to prepare would start a better version.
     #[serde(rename = "canImprove")]
     pub can_improve: bool,
-    /// installable, unsupported or empty.
-    pub separator: String,
-    /// `separatorNote`
-    #[serde(rename = "separatorNote")]
-    pub separator_note: String,
     /// Why nothing can be played: not-a-file, off, admin-only, mono, no-voice (a MIDI song), no-ffmpeg, busy, rate-limited, failed or not-made.
     pub reason: String,
     /// `message`
@@ -10191,6 +10186,8 @@ pub struct KaraokeState {
     /// Ask again after this many seconds; 0 when nothing will change by itself.
     #[serde(rename = "pollSeconds")]
     pub poll_seconds: i32,
+    /// The ways of taking the voice out, the default first. Draw whatever comes, in the order it comes: more are added over time.
+    pub ways: Vec<KaraokeWay>,
 }
 
 impl Validate for KaraokeState {
@@ -10198,6 +10195,14 @@ impl Validate for KaraokeState {
         let v = &self.stems;
         {
             let at = &format!("{at}/stems");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.ways;
+        {
+            let at = &format!("{at}/ways");
             for (i, v) in v.iter().enumerate() {
                 v.validate(&format!("{at}/{i}"))?;
             }
@@ -10264,155 +10269,20 @@ impl Validate for StemList {
     }
 }
 
-/// What to install for.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(deny_unknown_fields)]
-pub struct KaraokeInstall {
-    /// `accel`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub accel: Option<KaraokeAccel>,
-}
-
-impl Validate for KaraokeInstall {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        if let Some(v) = &self.accel {
-            v.validate(&format!("{at}/accel"))?;
-        }
-        Ok(())
-    }
-}
-
-/// An install running, or how the last one ended.
+/// One way of taking the voice out of a song. Apps draw every entry of a list of these, in order, with its name; they never expect a fixed set.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct KaraokeInstallProgress {
-    /// `running`
-    pub running: bool,
-    /// `phase`
-    pub phase: String,
-    /// `percent`
-    pub percent: i32,
-    /// `failed`
-    pub failed: String,
-}
-
-impl Validate for KaraokeInstallProgress {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
-        Ok(())
-    }
-}
-
-/// What an install could be made for.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct KaraokeChoice {
-    /// cpu, cuda, rocm, mps or dml.
-    pub accel: String,
+pub struct KaraokeWay {
+    /// quick or ai.
+    pub id: String,
     /// `name`
     pub name: String,
-    /// `downloadMb`
-    #[serde(rename = "downloadMb")]
-    pub download_mb: i32,
-}
-
-impl Validate for KaraokeChoice {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
-        Ok(())
-    }
-}
-
-/// The installed Demucs.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct KaraokeInstalled {
-    /// `version`
-    pub version: String,
-    /// `model`
-    pub model: String,
-    /// Seconds since 1970.
-    #[serde(rename = "installedAt")]
-    pub installed_at: i64,
-    /// `sizeBytes`
-    #[serde(rename = "sizeBytes")]
-    pub size_bytes: i64,
-    /// What songs run on now.
-    pub accel: String,
-    /// What the install chose.
-    pub auto: String,
-    /// `choices`
-    pub choices: Vec<String>,
-}
-
-impl Validate for KaraokeInstalled {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
-        Ok(())
-    }
-}
-
-/// The separator the server can install.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct KaraokeSeparator {
-    /// `supported`
-    pub supported: bool,
-    /// `why`
-    pub why: String,
-    /// tiny, small or roomy.
-    pub machine: String,
-    /// `install`
-    pub install: KaraokeInstallProgress,
-    /// `demucs`
-    pub demucs: String,
-    /// `model`
-    pub model: String,
-    /// `uv`
-    pub uv: String,
-    /// `python`
-    pub python: String,
-    /// What an install would be made for unless told otherwise.
-    pub accel: String,
-    /// `whyProcessor`
-    #[serde(rename = "whyProcessor")]
-    pub why_processor: String,
-    /// `choices`
-    pub choices: Vec<KaraokeChoice>,
-    /// `installed`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub installed: Option<KaraokeInstalled>,
-}
-
-impl Validate for KaraokeSeparator {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.install;
-        v.validate(&format!("{at}/install"))?;
-
-        let v = &self.choices;
-        {
-            let at = &format!("{at}/choices");
-            for (i, v) in v.iter().enumerate() {
-                v.validate(&format!("{at}/{i}"))?;
-            }
-        }
-
-        if let Some(v) = &self.installed {
-            v.validate(&format!("{at}/installed"))?;
-        }
-        Ok(())
-    }
-}
-
-/// The separator there is.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct KaraokeFound {
-    /// `available`
+    /// False is shown greyed out and can't be chosen.
     pub available: bool,
-    /// `name`
-    pub name: String,
-    /// `version`
-    pub version: String,
-    /// config, installed, found, or empty.
-    pub source: String,
-    /// This machine is big enough to use it.
-    pub usable: bool,
+    /// Why it can't; empty when it can.
+    pub reason: String,
 }
 
-impl Validate for KaraokeFound {
+impl Validate for KaraokeWay {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
@@ -10421,11 +10291,9 @@ impl Validate for KaraokeFound {
 /// What karaoke can be made, and what it takes.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct KaraokeStatus {
-    /// `separator`
-    pub separator: KaraokeFound,
     /// The quick version can be made.
     pub approximate: bool,
-    /// `machine`
+    /// tiny, small or roomy.
     pub machine: String,
     /// `auto`
     pub auto: String,
@@ -10437,60 +10305,21 @@ pub struct KaraokeStatus {
     pub used_bytes: i64,
     /// `songs`
     pub songs: i32,
+    /// `ways`
+    pub ways: Vec<KaraokeWay>,
 }
 
 impl Validate for KaraokeStatus {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.separator;
-        v.validate(&format!("{at}/separator"))?;
+        let v = &self.ways;
+        {
+            let at = &format!("{at}/ways");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
 
         Ok(())
-    }
-}
-
-/// The graphics card to use, or cpu; the best there is when left out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum KaraokeAccel {
-    /// `cpu`
-    #[serde(rename = "cpu")]
-    Cpu,
-    /// `cuda`
-    #[serde(rename = "cuda")]
-    Cuda,
-    /// `rocm`
-    #[serde(rename = "rocm")]
-    Rocm,
-    /// `mps`
-    #[serde(rename = "mps")]
-    Mps,
-    /// `dml`
-    #[serde(rename = "dml")]
-    Dml,
-    /// A value from a newer server.
-    #[serde(other, rename = "unknown")]
-    Unknown,
-}
-
-impl KaraokeAccel {
-    /// The word on the wire.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Cpu => "cpu",
-            Self::Cuda => "cuda",
-            Self::Rocm => "rocm",
-            Self::Mps => "mps",
-            Self::Dml => "dml",
-            Self::Unknown => "unknown",
-        }
-    }
-}
-
-impl Validate for KaraokeAccel {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of cpu, cuda, rocm, mps, dml")),
-            _ => Ok(()),
-        }
     }
 }
 
@@ -34668,21 +34497,6 @@ impl Validate for SearchItemsQuery {
         if let Some(v) = &self.cursor {
             check::length(v, None, Some(500), &format!("{at}/cursor"))?;
         }
-        Ok(())
-    }
-}
-
-/// What `getKaraokeStatus` can be asked.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(deny_unknown_fields)]
-pub struct GetKaraokeStatusQuery {
-    /// Look for a separator again first.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub look: Option<bool>,
-}
-
-impl Validate for GetKaraokeStatusQuery {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }

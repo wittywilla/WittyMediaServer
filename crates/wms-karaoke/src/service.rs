@@ -2,10 +2,9 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! Karaoke as the server uses it. An app asks one thing, "the karaoke of this song", and the server
-//! does what is right by itself: it uses the separator named in the configuration, the one it
-//! installed or one already on the machine, and otherwise FFmpeg's quick version; it makes a version
-//! the first time someone asks for one, the quick one at once and the real one behind it; and it
-//! keeps what it made under a size cap.
+//! does what is right by itself: it uses the parts the song already has, else FFmpeg's quick version, made
+//! the first time someone asks for one (and, when the owner named a separator program, the real one
+//! behind it); and it keeps what it made under a size cap.
 //!
 //! The server decides who may see a song before asking here; this takes a [`Song`] already allowed.
 
@@ -17,40 +16,26 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use tokio::task::AbortHandle;
 use wms_config::MachineClass;
 use wms_media::Tools;
 use wms_scan::music::extras::{MULTITRACK, stem_mime};
 
-use crate::accel::{self, Accel};
-use crate::command::{CommandLine, split_words};
-use crate::download::Downloader;
+use crate::command::CommandLine;
 use crate::error::{Error, Result};
-use crate::find::{self, Found, Origin, Search};
-use crate::install;
 use crate::keep;
-use crate::pins;
 use crate::queue::{Pushed, Queue};
 use crate::separate::Separation;
 use crate::stems::{self, Source, Stem, Upload};
-use crate::worker::{self, Worker};
 use crate::{approx, cache};
 
-/// The least memory Demucs is offered with: separating a song on the processor holds about 3 GB at
-/// its peak, and the server and the system need theirs.
-pub const MIN_MEMORY_MB: u64 = 3500;
 /// Real separations one account may start in an hour.
 const REAL_PER_HOUR: usize = 30;
 /// Quick versions one account may start in an hour.
 const QUICK_PER_HOUR: usize = 40;
 /// How long a song that failed isn't tried again by itself.
 const FAILED_FOR: Duration = Duration::from_secs(6 * 60 * 60);
-/// How long "nothing found" is believed before looking again.
-const LOOK_AGAIN: Duration = Duration::from_secs(15 * 60);
 /// The most accounts and songs remembered.
 const MAX_NOTES: usize = 512;
-/// How full the space for karaoke may get from work on the whole library, in percent.
-const LIBRARY_FILL: u64 = 80;
 
 /// Who may have karaoke made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
@@ -65,22 +50,18 @@ pub enum Mode {
     Never,
 }
 
-/// The four karaoke settings.
+/// The karaoke settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
     /// `karaokeAuto`.
     pub auto: Mode,
     /// `karaokeCacheMB`.
     pub cache_mb: u64,
-    /// `karaokeLibrary` is "idle": make karaoke for the whole library while nothing else is going on.
-    pub library_when_idle: bool,
-    /// `karaokeDevice`; None is "auto", what the install chose.
-    pub device: Option<Accel>,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { auto: Mode::Auto, cache_mb: 2048, library_when_idle: false, device: None }
+        Settings { auto: Mode::Auto, cache_mb: 2048 }
     }
 }
 
@@ -97,10 +78,6 @@ pub fn check_setting(key: &str, value: &str) -> std::result::Result<(), SettingE
             value.parse::<u64>().is_ok_and(|n| (100..=1_000_000).contains(&n)),
             "karaokeCacheMB is a whole number from 100 to 1000000",
         ),
-        "karaokeLibrary" => (matches!(value, "off" | "idle"), "karaokeLibrary is off or idle"),
-        "karaokeDevice" => {
-            (value == "auto" || Accel::parse(value).is_some(), "karaokeDevice is auto, cuda, rocm, mps, dml or cpu")
-        }
         _ => (false, "not a karaoke setting"),
     };
     if ok { Ok(()) } else { Err(SettingError(why)) }
@@ -118,36 +95,26 @@ impl Settings {
                 _ => d.auto,
             },
             cache_mb: value("karaokeCacheMB").and_then(|v| v.parse().ok()).unwrap_or(d.cache_mb),
-            library_when_idle: value("karaokeLibrary").as_deref() == Some("idle"),
-            device: value("karaokeDevice").and_then(|v| Accel::parse(&v)),
         }
     }
 }
 
 /// What karaoke is set up with.
 pub struct Config {
-    /// The server's data folder. Demucs is installed in `separator/` inside it.
-    pub data_dir: PathBuf,
     /// Where uploads and what is made are kept.
     pub extras_dir: PathBuf,
     /// Where a separator works.
     pub work_dir: PathBuf,
-    /// The separator command the owner named (`stemSeparator`), if any.
+    /// The separator program the owner named (`stemSeparator`), if any.
     pub command: Option<String>,
     /// FFmpeg, when there is one.
     pub tools: Option<Tools>,
     /// How small the machine is.
     pub machine: MachineClass,
-    /// Its memory in megabytes; 0 when not known.
-    pub memory_mb: u64,
     /// The settings as they are now.
     pub settings: Arc<dyn Fn() -> Settings + Send + Sync>,
     /// Whether people are being served work a separation should wait for.
     pub busy: Arc<dyn Fn() -> bool + Send + Sync>,
-    /// Where to look for a separator.
-    pub search: Search,
-    /// Where the install's files come from.
-    pub downloader: Arc<dyn Downloader>,
 }
 
 /// A song whoever asks may see.
@@ -200,11 +167,6 @@ pub struct State {
     pub progress: Option<u8>,
     /// Asking to prepare would start a better version.
     pub can_improve: bool,
-    /// "installable" when there is no separator but one could be installed, "unsupported" when this
-    /// machine can't have one; empty otherwise.
-    pub separator: &'static str,
-    /// Why it can't.
-    pub separator_note: String,
     /// Why nothing can be played: not-a-file, off, admin-only, mono, no-voice, no-ffmpeg, busy, rate-limited,
     /// failed or not-made.
     pub reason: &'static str,
@@ -212,6 +174,8 @@ pub struct State {
     pub message: String,
     /// Ask again after this many seconds; 0 when nothing will change by itself.
     pub poll_seconds: u32,
+    /// The ways there are of taking the voice out, to choose from.
+    pub ways: Vec<Way>,
 }
 
 impl Default for State {
@@ -225,11 +189,10 @@ impl Default for State {
             improving: false,
             progress: None,
             can_improve: false,
-            separator: "",
-            separator_note: String::new(),
             reason: "",
             message: String::new(),
             poll_seconds: 0,
+            ways: Vec::new(),
         }
     }
 }
@@ -240,10 +203,8 @@ fn message(reason: &str) -> &'static str {
         "no-voice" => "A MIDI song has nobody singing, so there is nothing to take out. Play it as it is.",
         "off" => "Making karaoke versions is turned off on this server.",
         "admin-only" => "On this server, an administrator makes karaoke versions. Ask them for this song.",
-        "mono" => {
-            "This song is mono, so the quick version has nothing to work with. A separator on the server can still do it."
-        }
-        "no-ffmpeg" => "This server has neither FFmpeg nor a separator, so it can't make a karaoke version.",
+        "mono" => "This song is mono, so the quick version has nothing to work with.",
+        "no-ffmpeg" => "This server has no FFmpeg, so it can't make a karaoke version.",
         "busy" => "The server is busy just now. Try again in a little while.",
         "rate-limited" => "You've asked for a lot of karaoke versions in the last hour. Try again later.",
         "failed" => "The karaoke version couldn't be made.",
@@ -252,113 +213,32 @@ fn message(reason: &str) -> &'static str {
     }
 }
 
-/// Where an install is.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
-pub struct Progress {
-    /// One is running.
-    pub running: bool,
-    /// What it is doing.
-    pub phase: String,
-    /// 0 to 100.
-    pub percent: u8,
-    /// Why the last one failed.
-    pub failed: String,
-}
-
-/// One thing an install could be made for.
+/// One way of taking the voice out of a song.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Choice {
-    /// Which.
-    pub accel: Accel,
-    /// Said for people.
+pub struct Way {
+    /// "quick" or "ai".
+    pub id: &'static str,
+    /// What it is called.
     pub name: &'static str,
-    /// Roughly what it downloads.
-    pub download_mb: u32,
-}
-
-fn choice(accel: Accel) -> Choice {
-    Choice { accel, name: accel.name(), download_mb: accel.download_mb() }
-}
-
-/// The installed Demucs.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Installed {
-    /// Its version.
-    pub version: String,
-    /// Its model.
-    pub model: String,
-    /// When, in seconds since 1970.
-    pub installed: u64,
-    /// The room it takes.
-    pub size_bytes: u64,
-    /// What songs run on now.
-    pub accel: Accel,
-    /// What the install chose.
-    pub auto: Accel,
-    /// What can be chosen.
-    pub choices: Vec<Accel>,
-}
-
-/// Everything about installing a separator here.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct SeparatorState {
-    /// It can be installed on this machine.
-    pub supported: bool,
-    /// Why not.
-    pub why: String,
-    /// "tiny", "small" or "roomy".
-    pub machine: &'static str,
-    /// The install running, or the last one's end.
-    pub install: Progress,
-    /// Demucs's version.
-    pub demucs: &'static str,
-    /// Its model.
-    pub model: &'static str,
-    /// uv's version.
-    pub uv: &'static str,
-    /// Python's version.
-    pub python: &'static str,
-    /// What an install would be made for unless told otherwise.
-    pub accel: Accel,
-    /// Why no graphics card would be used.
-    pub why_processor: String,
-    /// What this machine can use.
-    pub choices: Vec<Choice>,
-    /// What is installed.
-    pub installed: Option<Installed>,
-}
-
-/// What became of an install asked for.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum InstallAnswer {
-    /// Started.
-    Started,
-    /// One was running already.
-    Running,
-    /// Not done: "unsupported", "too-small", "installed" or "accel".
-    Refused(&'static str, String),
-}
-
-/// The separator there is.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct SeparatorBrief {
-    /// There is one.
+    /// It can be chosen.
     pub available: bool,
-    /// Its name.
-    pub name: String,
-    /// Its version.
-    pub version: String,
-    /// Where it came from.
-    pub source: Option<Origin>,
-    /// This machine is big enough to use it.
-    pub usable: bool,
+    /// Why it can't; empty when it can.
+    pub reason: &'static str,
+}
+
+/// Every way, the default first. "ai" is listed so an app can show it greyed out: nothing downloads or
+/// runs for it.
+fn ways(ffmpeg: bool) -> Vec<Way> {
+    let quick = if ffmpeg { "" } else { "This server has no FFmpeg." };
+    vec![
+        Way { id: "quick", name: "Quick", available: ffmpeg, reason: quick },
+        Way { id: "ai", name: "AI voice removal", available: false, reason: "Coming later" },
+    ]
 }
 
 /// What Settings shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Status {
-    /// The separator.
-    pub separator: SeparatorBrief,
     /// The quick version can be made (FFmpeg is there).
     pub approximate: bool,
     /// "tiny", "small" or "roomy".
@@ -371,38 +251,21 @@ pub struct Status {
     pub used_bytes: u64,
     /// For how many songs.
     pub songs: usize,
-}
-
-/// What a step of the whole-library work did.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LibraryStep {
-    /// The setting is off.
-    Off,
-    /// Not now, and why.
-    Waiting(&'static str),
-    /// This song was queued.
-    Queued(i64),
+    /// The ways there are of taking the voice out.
+    pub ways: Vec<Way>,
 }
 
 #[derive(Default)]
 struct Notes {
-    looked: Option<Instant>,
-    found: Option<Found>,
     asks: HashMap<(bool, i64), Vec<Instant>>,
     failed: HashMap<String, (&'static str, String, Instant)>,
     progress: HashMap<String, u8>,
-    install: Progress,
-    install_task: Option<AbortHandle>,
-    /// Songs the library work has given up on since the server started.
-    skip: HashSet<String>,
 }
 
 struct Inner {
     config: Config,
     queue: Arc<Queue>,
-    worker: Worker,
     notes: Mutex<Notes>,
-    look: tokio::sync::Mutex<()>,
     jobs: AtomicU64,
 }
 
@@ -487,21 +350,13 @@ fn mix_version(parts: &[Part]) -> String {
         hash.update(p.name);
         hash.update(&p.version);
     }
-    crate::download::hex(&hash.finalize()[..8])
+    crate::stems::hex(&hash.finalize()[..8])
 }
 
 impl Karaoke {
     /// Karaoke with these settings. Nothing is started or looked for until it is asked.
     pub fn new(config: Config) -> Karaoke {
-        let idle = if config.machine == MachineClass::Roomy { worker::IDLE } else { worker::IDLE_SMALL };
-        Karaoke(Arc::new(Inner {
-            config,
-            queue: Arc::default(),
-            worker: Worker::new(idle),
-            notes: Mutex::default(),
-            look: tokio::sync::Mutex::default(),
-            jobs: AtomicU64::new(0),
-        }))
+        Karaoke(Arc::new(Inner { config, queue: Arc::default(), notes: Mutex::default(), jobs: AtomicU64::new(0) }))
     }
 
     fn notes(&self) -> MutexGuard<'_, Notes> {
@@ -512,18 +367,8 @@ impl Karaoke {
         (self.0.config.settings)()
     }
 
-    fn separator_dir(&self) -> PathBuf {
-        self.0.config.data_dir.join(install::DIR_NAME)
-    }
-
     fn item_dir(&self, song: &Song) -> PathBuf {
         self.0.config.extras_dir.join(stems::item_key(song.id, &song.path))
-    }
-
-    /// What installing the separator brought here, with each part's licence; empty when none is installed.
-    pub async fn packages(&self) -> Result<Vec<crate::packages::Package>> {
-        let dir = self.separator_dir();
-        blocking(move || crate::packages::installed(&dir)).await
     }
 
     /// The numbers of the folders holding uploads made for a file like this song's: ask the library
@@ -531,18 +376,6 @@ impl Karaoke {
     pub async fn like(&self, song: &Song) -> Result<HashSet<i64>> {
         let (root, id, media) = (self.0.config.extras_dir.clone(), song.id, song.path.clone());
         blocking(move || keep::like(&root, id, &media).into_iter().map(|(n, _)| n).collect()).await
-    }
-
-    /// Those of `songs` that may have uploads waiting under another number or path, for
-    /// [`Karaoke::like`] and [`Karaoke::adopt`].
-    pub async fn waiting(&self, songs: &[Song]) -> Result<Vec<Song>> {
-        let root = self.0.config.extras_dir.clone();
-        let songs = songs.to_vec();
-        blocking(move || {
-            let paths: Vec<_> = songs.iter().map(|s| (s.id, s.path.clone())).collect();
-            keep::waiting(&root, &paths).into_iter().map(|n| songs[n].clone()).collect()
-        })
-        .await
     }
 
     /// Gives the song the uploads made for its file under another number or path; see [`keep::adopt`].
@@ -570,55 +403,10 @@ impl Karaoke {
         blocking(move || keep::forget(&root, &songs)).await
     }
 
-    /// The separator that would be used now: the configured command, else the installed Demucs, else
-    /// one found on the machine. `again` looks afresh.
-    pub async fn separator(&self, again: bool) -> Option<Found> {
-        if let Some(line) = self.0.config.command.as_deref().filter(|l| !l.trim().is_empty()) {
-            let command = CommandLine::parse(line).ok()?;
-            let words = split_words(line);
-            let name = Path::new(words.first()?).file_stem()?.to_string_lossy().into_owned();
-            let origin = Origin::Config;
-            return Some(Found { name, version: None, origin, command, env: Vec::new(), accel: None, worker: None });
-        }
-        if let Some(found) = install::installed(&self.separator_dir(), self.settings().device) {
-            return Some(found);
-        }
-        let _one = self.0.look.lock().await;
-        {
-            let notes = self.notes();
-            let fresh = notes.looked.is_some_and(|at| notes.found.is_some() || at.elapsed() < LOOK_AGAIN);
-            if fresh && !again {
-                return notes.found.clone();
-            }
-        }
-        let found = find::discover(&self.0.config.search).await;
-        match &found {
-            Some(f) => {
-                tracing::info!(cat = "extras", name = %f.name, path = %f.command.program().display(), "a stem separator was found")
-            }
-            None => tracing::debug!(cat = "extras", "no stem separator found"),
-        }
-        let mut notes = self.notes();
-        notes.looked = Some(Instant::now());
-        notes.found = found.clone();
-        found
-    }
-
-    fn installable(&self) -> std::result::Result<(), (&'static str, String)> {
-        install::supported().map_err(|why| ("unsupported", why))?;
-        let c = &self.0.config;
-        if c.machine == MachineClass::Tiny {
-            let why = "This machine is too small to separate songs: one would take hours. Songs use the quick version.";
-            return Err(("too-small", why.into()));
-        }
-        if c.memory_mb > 0 && c.memory_mb < MIN_MEMORY_MB {
-            let why = format!(
-                "This machine has {:.1} GB of memory; separating a song needs about 4 GB. Songs use the quick version.",
-                c.memory_mb as f64 / 1024.0
-            );
-            return Err(("too-small", why));
-        }
-        Ok(())
+    /// The separator program the owner named, when it can be run.
+    fn command(&self) -> Option<CommandLine> {
+        let line = self.0.config.command.as_deref().filter(|l| !l.trim().is_empty())?;
+        CommandLine::parse(line).ok()
     }
 
     fn allow(&self, quick: bool, account: i64) -> bool {
@@ -706,25 +494,21 @@ impl Karaoke {
     }
 
     /// Separates a song into its folder. The queue's real jobs run this.
-    async fn separate(&self, song: &Song, found: &Found) -> Result<Vec<&'static str>> {
+    async fn separate(&self, song: &Song, command: &CommandLine) -> Result<Vec<&'static str>> {
         let key = stems::item_key(song.id, &song.path);
         let n = self.0.jobs.fetch_add(1, Ordering::Relaxed);
         let scratch = Scratch(self.0.config.work_dir.join(format!("stems-{key}-{}-{n}", std::process::id())));
         tokio::fs::create_dir_all(&scratch.0).await?;
-        if found.origin == Origin::Installed {
-            install::refresh_scripts(&self.separator_dir())?;
-        }
         let job = real_key(&key);
         let progress = |p: u8| self.set_progress(&job, Some(p));
         let tools = self.0.config.tools.as_ref();
         let separation = Separation {
-            worker: &self.0.worker,
             ffmpeg_dir: tools.and_then(|t| t.ffmpeg.parent()),
             progress: &progress,
             timeout: Duration::from_secs(45 * 60),
         };
         let parts = scratch.0.join("parts");
-        separation.song(found, &song.path, &parts).await?;
+        separation.song(command, &song.path, &parts).await?;
         if let Some(tools) = tools {
             stems::compact(tools, &parts).await;
         }
@@ -739,16 +523,15 @@ impl Karaoke {
         Ok(kept)
     }
 
-    fn start_real(&self, song: &Song, found: Found) -> Pushed {
+    fn start_real(&self, song: &Song, command: CommandLine) -> Pushed {
         let job = real_key(&stems::item_key(song.id, &song.path));
         let (this, song) = (self.clone(), song.clone());
         self.0.queue.push(job.clone(), false, async move {
             let started = Instant::now();
-            match this.separate(&song, &found).await {
+            match this.separate(&song, &command).await {
                 Ok(parts) => tracing::info!(cat = "extras", item = song.id, ?parts, took = ?started.elapsed(), "a song was separated into stems"),
                 Err(e) => {
                     tracing::warn!(cat = "extras", item = song.id, error = %e, "the song couldn't be separated");
-                    this.notes().skip.insert(job.clone());
                     this.fail(job.clone(), "failed", e.to_string());
                 }
             }
@@ -762,7 +545,8 @@ impl Karaoke {
     pub async fn state(&self, song: &Song, ask: Ask, prepare: Option<bool>) -> Result<State> {
         let settings = self.settings();
         let mut out = State::default();
-        let found = self.separator(false).await;
+        let command = self.command();
+        out.ways = ways(self.0.config.tools.is_some());
         let key = stems::item_key(song.id, &song.path);
         let (quick_job, real_job) = (quick_key(&key), real_key(&key));
         let may = match settings.auto {
@@ -781,7 +565,7 @@ impl Karaoke {
         let was_making = queue.holds(&quick_job) || queue.holds(&real_job);
         let (mut quality, mut how, mut parts) = self.current(song, queue.holds(&real_job)).await?;
         let mut want_real =
-            is_file && !midi && quality != "stems" && found.is_some() && !tiny && self.failure(&real_job).is_none();
+            is_file && !midi && quality != "stems" && command.is_some() && !tiny && self.failure(&real_job).is_none();
         let mut why = "";
         if let Some(quick) = prepare
             && may
@@ -802,13 +586,13 @@ impl Karaoke {
             }
             if want_real
                 && !queue.holds(&real_job)
-                && let Some(found) = found.clone()
+                && let Some(command) = command.clone()
             {
                 if self.0.config.machine == MachineClass::Small && (self.0.config.busy)() {
                     why = "busy";
                 } else if !ask.admin && !self.allow(false, ask.account) {
                     why = "rate-limited";
-                } else if self.start_real(song, found) == Pushed::Full {
+                } else if self.start_real(song, command) == Pushed::Full {
                     why = "busy";
                 }
             }
@@ -820,12 +604,6 @@ impl Karaoke {
             want_real &= quality != "stems";
         }
         out.can_improve = want_real && may && !real;
-        if quality != "stems" && found.is_none() && !midi {
-            match self.installable() {
-                Ok(()) => out.separator = "installable",
-                Err((_, why)) => (out.separator, out.separator_note) = ("unsupported", why),
-            }
-        }
         let progress = self.notes().progress.get(&real_job).copied();
         if !parts.is_empty() {
             (out.state, out.quality, out.mix) = ("ready", quality, how);
@@ -846,7 +624,7 @@ impl Karaoke {
             return Ok(out);
         }
         let (quick_failed, real_failed) = (self.failure(&quick_job), self.failure(&real_job));
-        let no_real = found.is_none() || tiny;
+        let no_real = command.is_none() || tiny;
         let (reason, detail) = if !is_file {
             ("not-a-file", None)
         } else if midi {
@@ -912,198 +690,30 @@ impl Karaoke {
         blocking(move || stems::remove_upload(&dir, &name)).await?
     }
 
-    /// Separates at most one song of the library, if the setting asks for it and the server has
-    /// nothing else to do. `songs` are the library's, in the order to take them. The server calls
-    /// this now and then while the setting is on.
-    pub async fn library_step(&self, songs: impl IntoIterator<Item = Song>) -> Result<LibraryStep> {
-        let settings = self.settings();
-        if !settings.library_when_idle || settings.auto == Mode::Never {
-            return Ok(LibraryStep::Off);
-        }
-        if self.0.config.machine == MachineClass::Tiny {
-            return Ok(LibraryStep::Waiting("this machine is too small"));
-        }
-        let Some(found) = self.separator(false).await else {
-            return Ok(LibraryStep::Waiting("no separator is installed"));
-        };
-        if (self.0.config.busy)() {
-            return Ok(LibraryStep::Waiting("someone is being served"));
-        }
-        if self.0.queue.busy() {
-            return Ok(LibraryStep::Waiting("something else is being made"));
-        }
-        // It stops well before the space is full, so it never clears what people sang to make room
-        // for what they might.
-        let root = self.0.config.extras_dir.clone();
-        let (used, _) = blocking(move || cache::usage(&root)).await?;
-        if used * 100 >= (settings.cache_mb << 20) * LIBRARY_FILL {
-            return Ok(LibraryStep::Waiting("the space for karaoke versions is nearly full"));
-        }
-        for song in songs {
-            if wms_midi::is_midi_name(&song.path) {
-                continue;
-            }
-            let job = real_key(&stems::item_key(song.id, &song.path));
-            if self.notes().skip.contains(&job) || self.failure(&job).is_some() {
-                continue;
-            }
-            if !tokio::fs::metadata(&song.path).await.is_ok_and(|m| m.is_file()) {
-                continue;
-            }
-            if self.current(&song, false).await?.0 == "stems" {
-                continue;
-            }
-            self.start_real(&song, found);
-            return Ok(LibraryStep::Queued(song.id));
-        }
-        Ok(LibraryStep::Waiting("every song is done"))
-    }
-
     /// Whether anything is being made.
     pub fn making(&self) -> bool {
         self.0.queue.busy()
     }
 
-    /// What Settings shows. `again` looks for a separator afresh.
-    pub async fn status(&self, again: bool) -> Result<Status> {
-        let found = self.separator(again).await;
+    /// What Settings shows.
+    pub async fn status(&self) -> Result<Status> {
         let root = self.0.config.extras_dir.clone();
         let (used_bytes, songs) = blocking(move || cache::usage(&root)).await?;
         let settings = self.settings();
         let c = &self.0.config;
         Ok(Status {
-            separator: SeparatorBrief {
-                available: found.is_some(),
-                name: found.as_ref().map(|f| f.name.clone()).unwrap_or_default(),
-                version: found.as_ref().and_then(|f| f.version.clone()).unwrap_or_default(),
-                source: found.as_ref().map(|f| f.origin),
-                usable: found.is_some() && c.machine != MachineClass::Tiny,
-            },
             approximate: c.tools.is_some(),
             machine: class(c.machine),
             auto: settings.auto,
             cache_mb: settings.cache_mb,
             used_bytes,
             songs,
+            ways: ways(c.tools.is_some()),
         })
     }
 
-    /// Whether a separator can be installed, is, or is being.
-    pub async fn separator_state(&self) -> Result<SeparatorState> {
-        let why = self.installable().err().map(|(_, why)| why).unwrap_or_default();
-        let dir = self.separator_dir();
-        let device = self.settings().device;
-        let (machine, installed) = blocking(move || {
-            let installed = install::read_info(&dir).map(|info| Installed {
-                accel: install::installed(&dir, device).and_then(|f| f.accel).unwrap_or(info.accel),
-                size_bytes: install::size(&dir),
-                choices: info.choices(),
-                auto: info.accel,
-                version: info.version,
-                model: info.model,
-                installed: info.installed,
-            });
-            (accel::Machine::here(), installed)
-        })
-        .await?;
-        Ok(SeparatorState {
-            supported: why.is_empty(),
-            why,
-            machine: class(self.0.config.machine),
-            install: self.notes().install.clone(),
-            demucs: pins::DEMUCS_VERSION,
-            model: pins::MODEL,
-            uv: pins::UV_VERSION,
-            python: pins::PYTHON_VERSION,
-            accel: machine.best(),
-            why_processor: machine.why_processor().unwrap_or_default().to_owned(),
-            choices: machine.usable().into_iter().map(choice).collect(),
-            installed,
-        })
-    }
-
-    /// Installs Demucs in the background, for `accel` or the best this machine has.
-    pub fn install(&self, accel: Option<Accel>) -> InstallAnswer {
-        if let Err((reason, why)) = self.installable() {
-            return InstallAnswer::Refused(reason, why);
-        }
-        if install::read_info(&self.separator_dir()).is_some() {
-            return InstallAnswer::Refused("installed", "Demucs is already installed.".into());
-        }
-        let machine = accel::Machine::here();
-        let accel = accel.unwrap_or_else(|| machine.best());
-        if !machine.usable().contains(&accel) {
-            return InstallAnswer::Refused("accel", format!("This machine can't use {}.", accel.name()));
-        }
-        let mut notes = self.notes();
-        if notes.install.running {
-            return InstallAnswer::Running;
-        }
-        notes.install = Progress { running: true, phase: "Starting".into(), percent: 0, failed: String::new() };
-        let this = self.clone();
-        let task = tokio::spawn(async move {
-            let dir = this.separator_dir();
-            let step = |phase: &str, percent: u8| {
-                let mut notes = this.notes();
-                notes.install.phase = phase.to_owned();
-                notes.install.percent = percent;
-            };
-            let spec = install::Install {
-                dir: &dir,
-                downloader: this.0.config.downloader.as_ref(),
-                ffmpeg_dir: this.0.config.tools.as_ref().and_then(|t| t.ffmpeg.parent()),
-                accel,
-                step: &step,
-            };
-            tracing::info!(cat = "extras", accel = accel.id(), "installing Demucs for karaoke");
-            let result = spec.run().await;
-            let mut notes = this.notes();
-            notes.install.running = false;
-            notes.install_task = None;
-            match result {
-                Ok(info) => tracing::info!(cat = "extras", accel = info.accel.id(), "Demucs is installed for karaoke"),
-                Err(e) => {
-                    tracing::error!(cat = "extras", error = %e, "installing Demucs failed");
-                    notes.install.failed = e.to_string();
-                }
-            }
-        });
-        notes.install_task = Some(task.abort_handle());
-        InstallAnswer::Started
-    }
-
-    /// Removes the installed Demucs, or stops its install and removes what that had done. True when
-    /// an install was stopped.
-    pub async fn remove_separator(&self) -> Result<bool> {
-        let task = {
-            let mut notes = self.notes();
-            let task = notes.install_task.take();
-            notes.install = Progress::default();
-            task
-        };
-        let stopped = task.is_some();
-        if let Some(task) = task {
-            task.abort();
-            // Its programs are killed as its future is dropped; wait for that before removing files.
-            while !task.is_finished() {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        }
-        self.0.worker.stop().await; // it holds the folder's files open while it runs
-        let dir = self.separator_dir();
-        blocking(move || install::remove(&dir)).await??;
-        let mut notes = self.notes();
-        notes.looked = None;
-        notes.failed.clear();
-        Ok(stopped)
-    }
-
-    /// Stops the worker and drops what is waiting: the server is stopping.
-    pub async fn shutdown(&self) {
+    /// Drops what is waiting: the server is stopping.
+    pub fn shutdown(&self) {
         self.0.queue.clear();
-        if let Some(task) = self.notes().install_task.take() {
-            task.abort();
-        }
-        self.0.worker.stop().await;
     }
 }

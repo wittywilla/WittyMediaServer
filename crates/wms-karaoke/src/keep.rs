@@ -49,22 +49,6 @@ pub fn folders(root: &Path) -> Vec<(i64, PathBuf)> {
         .collect()
 }
 
-/// The places in `songs` of those that uploads elsewhere could be for, reading each folder's note only
-/// once: for work that goes through the whole library.
-pub fn waiting(root: &Path, songs: &[(i64, PathBuf)]) -> Vec<usize> {
-    let notes: HashSet<String> = folders(root)
-        .into_iter()
-        .filter_map(|(_, dir)| std::fs::read_to_string(dir.join(UPLOADS).join(RECORD)).ok())
-        .collect();
-    if notes.is_empty() {
-        return Vec::new();
-    }
-    let could = |(id, media): &(i64, PathBuf)| {
-        !root.join(item_key(*id, media)).join(UPLOADS).exists() && record_of(media).is_some_and(|r| notes.contains(&r))
-    };
-    songs.iter().enumerate().filter(|(_, s)| could(s)).map(|(n, _)| n).collect()
-}
-
 /// Whether a song in the library has this folder; `songs` are its numbers and paths.
 fn owned(id: i64, dir: &Path, songs: &[(i64, PathBuf)]) -> bool {
     songs.iter().any(|(n, path)| *n == id && dir.file_name().is_some_and(|name| *name == *item_key(id, path)))

@@ -213,7 +213,6 @@ fn the_check_ids_and_areas_are_the_ones_0_9_had() {
         ("module-health", "modules"),
         ("p2p-reach", "features"),
         ("module-overrides", "features"),
-        ("separator", "features"),
     ];
     assert_eq!(got, want);
 }
@@ -916,7 +915,7 @@ impl Features for FakeFeatures {
 
 fn feature_keys(fx: &mut Fx, state: FeatureState) -> Vec<(String, Severity)> {
     fx.env.features = Some(Arc::new(FakeFeatures(state)));
-    let r = fx.run(&["module-health", "p2p-reach", "module-overrides", "separator"]);
+    let r = fx.run(&["module-health", "p2p-reach", "module-overrides"]);
     r.issues.iter().map(|i| (i.key.clone(), i.severity)).collect()
 }
 
@@ -981,7 +980,6 @@ fn feature_findings() {
             m("wittyphotos", &|_| {}),
             m("wittystats", &|h| h.state = "disabled".into()),
         ],
-        separator: Some(SeparatorState { wanted: true, looked: 7, ..Default::default() }),
         sdui: None,
     };
     let got = feature_keys(&mut fx, state);
@@ -992,7 +990,6 @@ fn feature_findings() {
         ("module-health-wittytuner", Severity::Warn),
         ("module-health-wittydvd", Severity::Problem),
         ("module-health-wittycd", Severity::Problem),
-        ("separator", Severity::Warn),
     ];
     for (k, s) in want {
         assert!(got.iter().any(|g| g.0 == k && g.1 == s), "no {k}: {got:?}");
@@ -1008,13 +1005,12 @@ fn features_on_a_healthy_server_and_with_none_running() {
     let mut fx = fixture();
     let state = FeatureState {
         p2p: Some(P2pState { on: true, running: true, reachability: "public".into(), ..Default::default() }),
-        separator: Some(SeparatorState { wanted: true, found: true, ..Default::default() }),
         ..Default::default()
     };
     assert!(feature_keys(&mut fx, state).is_empty());
     // From the command line nothing is running: one note, not a finding per check.
     fx.env.features = None;
-    let r = fx.run(&["module-health", "p2p-reach", "module-overrides", "separator"]);
+    let r = fx.run(&["module-health", "p2p-reach", "module-overrides"]);
     assert_eq!(r.issues.len(), 1);
     assert!(r.issues[0].not_checked);
 }

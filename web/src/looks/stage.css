@@ -59,8 +59,3 @@
 
 /* The line of things to finish stays above the spotlight's art. */
 .app[data-experience="stage"] .sdui-notice[data-sdui-section="to-do"], .app[data-experience="stage"] .todo-line { position: relative; z-index: 2; }
-/* A notice above the spotlight (the legal notice, an update): the art and its wash run up under the menu, over where the
-   notice stands, so it was washed out with its buttons. It stands above the art on an opaque ground of the theme, with
-   the look's radius; the art starts under the menu as before. */
-.app[data-experience="stage"] .upd-banner { position: relative; z-index: 2; }
-.app[data-experience="stage"] .upd-banner .ui-notice.info { background: var(--bg-2); border-color: var(--border-strong); border-radius: var(--r-lg); color: var(--fg); box-shadow: var(--e-2); }

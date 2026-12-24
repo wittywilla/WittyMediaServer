@@ -10,6 +10,6 @@ const LONG = 12
 
 export function withArrange(menu: Menu, label: string): Menu {
   if (menu.items.length <= LONG || menu.items.some((e) => e.id === ID)) return menu
-  const entry: MenuEntry = { id: ID, label, icon: 'edit', kind: 'page', page: ID, route: '/settings/appearance/layout', placement: 'more' }
+  const entry: MenuEntry = { id: ID, label, icon: 'filter', kind: 'page', page: ID, route: '/settings/appearance/layout', placement: 'more' }
   return { ...menu, items: [...menu.items, entry] }
 }

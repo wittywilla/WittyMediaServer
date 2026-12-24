@@ -138,8 +138,10 @@ impl Rooms for Fake {
         })
     }
 
-    fn folder(&self, module: &str) -> PathBuf {
-        self.dir.join(module)
+    fn folder(&self, module: &str) -> std::io::Result<PathBuf> {
+        let folder = self.dir.join(module);
+        std::fs::create_dir_all(&folder)?;
+        Ok(folder)
     }
 }
 

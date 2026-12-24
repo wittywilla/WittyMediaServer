@@ -85,7 +85,7 @@ pub struct Policy {
     pub run: Vec<PathBuf>,
     /// It may start the programs installed on the system.
     pub tools: bool,
-    /// The sockets of others it may reach, such as the server's.
+    /// The sockets of others it may reach, such as the server's, or folders of them.
     pub sockets: Vec<PathBuf>,
     /// The kinds of devices it may open, as `witty.json` names them: `tuner`, `gpu`, `optical`, `audio`, `usb:…`.
     pub devices: Vec<String>,

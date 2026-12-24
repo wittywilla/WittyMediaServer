@@ -542,6 +542,25 @@ function useLive(set: GuidePreview, rows: ViewOf<'TimeRow'>[], tell: { current: 
   return { shown, cur, p: words, live: live && streamName(live) === what ? live : '', stop: () => setLive('') }
 }
 
+// What the channel's guide knows of the programme beyond the grid's own words: its description, year, genre, cast and
+// when it is on again. Asked of the route beside the channel's stream once the highlight has settled; a channel that
+// has no such route, or a title this person may not see, adds nothing.
+type More = { programme?: { desc?: string; description?: string; year?: number; genre?: string }; credits?: { cast?: { name: string }[] } | null; schedule?: { start: number; this?: boolean }[] }
+const useHttp = () => { try { return useSession().http } catch { return null } } // drawn with no session: nothing to ask
+function useMore(live: string | undefined, start: number | undefined): More | null {
+  const http = useHttp()
+  const at = live && start ? /^\/api\/v2(\/modules\/.+)\/live\.m3u8/.exec(live)?.[1] : undefined
+  const path = at ? `${at}/programme?start=${Math.floor(start!) + 1}` : ''
+  const [got, setGot] = useState<{ path: string; more: More } | null>(null)
+  useEffect(() => {
+    if (!path || !http) return
+    let gone = false
+    const id = window.setTimeout(() => { http.json<More>('GET', path).then((more) => { if (!gone) setGot({ path, more }) }, () => {}) }, 600)
+    return () => { gone = true; window.clearTimeout(id) }
+  }, [path, http])
+  return got?.path === path ? got.more : null
+}
+
 // How wide this device's person made the preview, over what the page says: in points.
 const WIDTH = 'witty.guidePreview'
 const keptWidth = () => { try { return Number(localStorage.getItem(WIDTH)) || 0 } catch { return 0 } }
@@ -599,10 +618,16 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
   // Year and kind, how long, age rating and what is next share a line, so the words take little of the guide's room.
   // The description may start by saying the year and kind again: said once, on that line.
   const said = /^(\d{4}(?: · .*?)?)\.(?:\s+|$)/.exec(p.description || '')
-  const about = said ? p.description!.slice(said[0].length) : p.description
   const slot_ = cur?.node.props
+  const more = useMore(compact || page.inert ? undefined : p.live ?? (shown.node.props?.preview as ChannelPreview | undefined)?.live, slot_?.kind === 'gap' ? undefined : slot_?.start)
+  const about = (said ? p.description!.slice(said[0].length) : p.description) || more?.programme?.description || more?.programme?.desc
+  const cast = more?.credits?.cast?.slice(0, 5).map((c) => c.name).join(', ')
+  const again = (more?.schedule ?? []).filter((x) => !x.this && x.start > (slot_?.start ?? 0)).slice(0, 3)
+    // The day is named only where it isn't today.
+    .map((x) => { const d = new Date(x.start * 1000); return new Intl.DateTimeFormat(undefined, { weekday: d.toDateString() === new Date().toDateString() ? undefined : 'short', hour: 'numeric', minute: '2-digit' }).format(d) }).join(', ')
+  const known = [more?.programme?.year || '', more?.programme?.genre || ''].filter(Boolean).join(', ')
   const long = slot_?.kind !== 'gap' && slot_?.start && slot_.end ? t('{count} min', { count: Math.round((slot_.end - slot_.start) / 60) }) : ''
-  const facts = [said ? said[1] : cur?.text.details, long, p.rating].filter(Boolean).join(' · ')
+  const facts = [said ? said[1] : cur?.text.details || known, long, p.rating].filter(Boolean).join(' · ')
   const next = /^(\d{1,2}[:.]\d{2}(?:\s?[AP]M)?) (.+)$/i.exec(p.next || '')
   const then = next ? t('Next, {time}: {title}', { time: next[1], title: next[2] }) : p.next
   // A channel with no picture of what is on sends its logo: that stays in the box, and isn't washed across the band.
@@ -628,6 +653,8 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
         {p.text && <p className="sdui-guide-text" dir="auto">{p.text}</p>}
         {about && <p className="sdui-guide-text sdui-guide-told" dir="auto" tabIndex={0}>{about}</p>}
         {(facts || then) && <p className="sdui-guide-small sdui-guide-facts">{facts && <span dir="auto">{facts}</span>}{then && <span dir="auto">{then}</span>}</p>}
+        {cast && <p className="sdui-guide-text sdui-guide-cast" dir="auto">{t('Cast: {names}', { names: cast })}</p>}
+        {again && <p className="sdui-guide-small" dir="auto">{t('On again: {times}', { times: again })}</p>}
       </div>
       </div>
     </div>

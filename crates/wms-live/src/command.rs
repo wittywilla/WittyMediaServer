@@ -298,6 +298,8 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
     let live = matches!(r.work, Work::Transport { .. } | Work::Playlist { .. });
     let sound = r.work.sound_alone(r.shape);
     let copy = !sound && r.work.copies(r.shape);
+    // A tuner gives a second in a second, so shorter ones would only leave a player with nothing after the first.
+    let quick = !sound && !copy && !matches!(r.work, Work::Transport { .. });
     let enc = &r.hw.encoder;
     a.add(["-hide_banner", "-loglevel", "error", "-y", "-max_error_rate", "1"]);
     if !matches!(r.work, Work::Transport { .. }) {
@@ -442,7 +444,13 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
         }
         a.add([
             "-force_key_frames".to_owned(),
-            format!("expr:gte(t,n_forced*{})", r.segment),
+            // A second each at first, so that there is something to show at once, then as long as the others.
+            if quick {
+                let s = r.segment;
+                format!("expr:gte(t,if(lt(n_forced,{s}),n_forced,(n_forced-{s}+1)*{s}))")
+            } else {
+                format!("expr:gte(t,n_forced*{})", r.segment)
+            },
             "-g".into(),
             ((r.segment * 60.0) as u32).to_string(),
         ]);
@@ -475,7 +483,9 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
         a.add(["-t".to_owned(), format!("{l:.3}")]);
     }
     a.add(["-output_ts_offset".to_owned(), format!("{:.3}", r.offset)]);
-    a.add(["-f".to_owned(), "hls".into(), "-hls_time".into(), format!("{}", r.segment)]);
+    // One ends at every keyframe that far on, and those are where they were asked for.
+    let least = if quick { 1.0 } else { r.segment };
+    a.add(["-f".to_owned(), "hls".into(), "-hls_time".into(), format!("{least}")]);
     a.add(["-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", "init.mp4", "-hls_list_size", LISTED]);
     a.add(["-hls_flags", "temp_file+independent_segments", "-hls_segment_filename"]);
     a.add([r.dir.join("seg%05d.m4s"), r.dir.join("list.m3u8")]);

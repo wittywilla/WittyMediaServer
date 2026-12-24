@@ -112,7 +112,7 @@ async fn register_once(
             c.registrations += 1;
             c.registrations_failed += 1;
         });
-        set("fail", &format!("The relay couldn't be reached: {e}"));
+        set("fail", &format!("The relay couldn't be reached: {e}."));
         return pass("unreachable");
     }
     let name = shared.live(|l| l.name.clone());
@@ -166,7 +166,7 @@ async fn register_once(
         }
         Err(e) => {
             shared.count(|c| c.registrations_failed += 1);
-            set("fail", &format!("Registered, but the relay gave no place: {e}"));
+            set("fail", &format!("Registered, but the relay gave no place: {e}."));
             pass("place")
         }
     }

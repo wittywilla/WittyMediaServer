@@ -28,6 +28,19 @@ pub async fn left_behind(db: &Db, p2p: &wms_p2p::Service, notify: &wms_notify::S
     tell_administrators(db, notify, note, &format!("p2pkey:{made}")).await;
 }
 
+/// Tells the administrators when scheduled backups begin to fail: once, not at every try.
+pub fn tell_of_backups(db: &Db, notify: &wms_notify::Service, backups: &wms_backup::Service) {
+    let (db, notify) = (db.clone(), notify.clone());
+    backups.on_failing(move |why| {
+        let Some(why) = why else { return };
+        let mut note = wms_notify::Note::new(wms_notify::Kind::Server, "The scheduled backup failed");
+        note.body = why.to_owned();
+        note.link = "/page/admin%2Fbackup".into();
+        let (db, notify) = (db.clone(), notify.clone());
+        tokio::spawn(async move { tell_administrators(&db, &notify, note, "").await });
+    });
+}
+
 /// Tells the administrators, once for each version, that there is a newer server.
 pub async fn newer_version(db: &Db, notify: &wms_notify::Service, version: &str) {
     let mut note = wms_notify::Note::new(wms_notify::Kind::Server, format!("WittyMediaServer {version} is out"));

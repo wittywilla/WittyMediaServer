@@ -197,7 +197,7 @@ pub async fn enrol(handle: &Handle, server: PeerId, request: &EnrolRequest) -> R
             .open_stream(server, StreamProtocol::new(PROTO_ENROL))
             .await
             .map_err(|_| "that isn't a server that takes invites".to_owned())?;
-        write_message(&mut stream, request, SMALL).await.map_err(|e| e.to_string())?;
+        write_message(&mut stream, request, SMALL).await.map_err(|_| "the connection to the server broke off".to_owned())?;
         let response = read_message::<_, EnrolResponse>(&mut stream, SMALL)
             .await
             .map_err(|_| "the server didn't answer".to_owned())?;
@@ -367,12 +367,10 @@ fn why(path: &str, limits: Option<RelayAllows>, knows_relay: bool) -> String {
             }
             words
         }
-        "offline" if knows_relay => "The server can't be reached. It may be switched off or asleep, or this network \
-             blocks the way to it."
+        "offline" if knows_relay => "The server can't be reached. Check that it is on and awake.".into(),
+        "offline" => "The server can't be reached straight from this network, and it has no relay to go through. Add \
+             one in the server's settings, under Private connections."
             .into(),
-        "offline" => {
-            "The server can't be reached. No straight way was found, and it has no relay to go through.".into()
-        }
         _ => "Looking for the server.".into(),
     }
 }
@@ -633,10 +631,12 @@ where
                             addrs: r.addrs,
                             relay_ready: r.relay_ready,
                         },
-                        Err(words) => ClientEvent::Enrol {
+                        Err(why) => ClientEvent::Enrol {
                             ok: false,
                             reason: "unreachable".into(),
-                            error: words,
+                            error: format!(
+                                "The server can't be reached: {why}. Check that it is on, then open the invitation again."
+                            ),
                             code: String::new(),
                             server_name: String::new(),
                             addrs: Vec::new(),
@@ -941,12 +941,13 @@ async fn proxy(listener: TcpListener, handle: Handle, server: PeerId, secret: Ar
                 handle.control.clone().open_stream(server, StreamProtocol::new(PROTO_HTTP)).await
             };
             let Ok(Ok(stream)) = timeout(OPEN_WAIT, open).await else {
-                let words = "Can't reach your server right now. The app keeps trying.";
-                let answer = format!(
-                    "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain; charset=utf-8\r\nX-Witty-Connect-Error: 1\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{words}",
-                    words.len()
+                let answer = crate::forward::refusal(
+                    "502 Bad Gateway",
+                    "server_away",
+                    "Your server can't be reached right now",
+                    "The app keeps trying. Check that the server is on.",
                 );
-                let _ = local.write_all(answer.as_bytes()).await;
+                let _ = local.write_all(&answer).await;
                 return;
             };
             let mut remote = stream.compat();

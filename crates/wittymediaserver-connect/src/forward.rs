@@ -23,6 +23,19 @@ use wms_p2p::{DEVICE_HEADER, PATH_HEADER, SECRET_HEADER};
 /// The most a request's head may take, as the Go server's HTTP listener allowed.
 pub const MAX_HEAD: usize = 64 << 10;
 
+/// An answer of this program's own to a request that can't go on, as the server's errors look, so that an app shows its
+/// words. `code` is also in the `X-Witty-Connect-Error` header.
+pub fn refusal(status: &str, code: &str, title: &str, detail: &str) -> Vec<u8> {
+    let number = status.split(' ').next().and_then(|n| n.parse::<u16>().ok()).unwrap_or(502);
+    let body = serde_json::json!({ "title": title, "status": number, "code": code, "detail": detail }).to_string();
+    format!(
+        "HTTP/1.1 {status}\r\nContent-Type: application/problem+json\r\nX-Witty-Connect-Error: {code}\r\n\
+         Cache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .into_bytes()
+}
+
 /// How long a device has to send the head of its request.
 pub const HEAD_WAIT: Duration = Duration::from_secs(15);
 

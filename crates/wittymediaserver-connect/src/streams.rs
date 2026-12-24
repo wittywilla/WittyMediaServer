@@ -26,7 +26,8 @@ use crate::{
 };
 
 const BAD_REQUEST: &[u8] = b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
-const BAD_GATEWAY: &[u8] = b"HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+/// How long a device that isn't listed gets to say what it wants, before it hears that it isn't.
+const REFUSED_WAIT: Duration = Duration::from_secs(5);
 
 /// Serves one device's HTTP stream.
 pub async fn serve_http(ctx: Ctx, peer: PeerId, stream: Stream) {
@@ -42,6 +43,22 @@ pub async fn serve_http(ctx: Ctx, peer: PeerId, stream: Stream) {
             reason: "This device isn't on the server's list.".into(),
             ..Attempt::default()
         });
+        // The app can say so, rather than that the server can't be reached.
+        if let Some(_place) = StreamGuard::take(shared, peer) {
+            let mut device = stream.compat();
+            let _ = timeout(REFUSED_WAIT, async {
+                let _ = forward::read_head(&mut device).await;
+                let answer = forward::refusal(
+                    "403 Forbidden",
+                    "device_not_listed",
+                    "This device was taken off the server's list",
+                    "Ask whoever runs the server for a new invitation.",
+                );
+                let _ = device.write_all(&answer).await;
+                let _ = device.shutdown().await;
+            })
+            .await;
+        }
         return;
     }
     let Some(_place) = StreamGuard::take(shared, peer) else {
@@ -70,7 +87,13 @@ pub async fn serve_http(ctx: Ctx, peer: PeerId, stream: Stream) {
     };
     let port = shared.live(|l| l.http_port);
     let Ok(mut server) = TcpStream::connect(("127.0.0.1", port)).await else {
-        let _ = device.write_all(BAD_GATEWAY).await;
+        let answer = forward::refusal(
+            "502 Bad Gateway",
+            "server_starting",
+            "The server is starting or stopping",
+            "Try again in a moment.",
+        );
+        let _ = device.write_all(&answer).await;
         return;
     };
     if path == "relayed" {

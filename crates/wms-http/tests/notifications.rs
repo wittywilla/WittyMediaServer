@@ -174,9 +174,9 @@ async fn kinds_for_administrators_are_theirs_alone() {
     let kinds = |list: &NotificationChoices| list.choices.iter().map(|c| c.kind).collect::<Vec<_>>();
     let mine = adult.get_notification_choices().await.unwrap();
     let hidden = [NotificationKind::Scans, NotificationKind::Modules, NotificationKind::Server];
-    assert!(kinds(&mine).len() == 7 && kinds(&mine).iter().all(|k| !hidden.contains(k)));
+    assert!(kinds(&mine).len() == 9 && kinds(&mine).iter().all(|k| !hidden.contains(k)));
     assert!(mine.choices.iter().all(|c| c.on), "every kind is on until it is turned off");
-    assert_eq!(owner.get_notification_choices().await.unwrap().choices.len(), 10);
+    assert_eq!(owner.get_notification_choices().await.unwrap().choices.len(), 12);
 
     let one = |kind| NotificationChoices {
         choices: vec![NotificationChoice { kind, on: false }],
@@ -447,8 +447,7 @@ async fn what_is_read_on_one_device_goes_from_the_others() {
     for (count, key) in [(2, "a"), (3, "b")] {
         let mut note = Note::new(Kind::Episodes, format!("{count} new episodes"));
         note.count = count;
-        let words = std::sync::Arc::new(|n: i64| (format!("{n} new episodes"), String::new()));
-        let join = wms_notify::Join { key: "show".into(), words };
+        let join = wms_notify::Join::several("show", |n| (format!("{n} new episodes"), String::new()));
         assert_eq!(notes.send_joined(&[uid], note, key, Some(join)).await.unwrap(), 1);
     }
     let news = other.list_notification_changes(&ask(&start.version)).await.unwrap();

@@ -107,6 +107,16 @@ impl Rolling {
         self.held.is_empty()
     }
 
+    /// How many seconds can be played.
+    pub(crate) fn length(&self) -> f64 {
+        self.length
+    }
+
+    /// Segments up to this long are coming: the length a playlist names for them may not change later.
+    pub(crate) fn expect(&mut self, longest: f64) {
+        self.target = self.target.max(longest.ceil() as u32);
+    }
+
     pub(crate) fn over(&mut self) {
         self.over = true;
     }

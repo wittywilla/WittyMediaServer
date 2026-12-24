@@ -132,6 +132,15 @@ impl App {
             ViewSignKind::Files => Use::Files,
             ViewSignKind::Socket => Use::Socket(path()?),
             ViewSignKind::Media => Use::Media(path()?),
+            ViewSignKind::Stream => {
+                let path = path()?;
+                let stream = modules::Modules::stream_named(&path)
+                    .ok_or_else(|| bad("path is the address the module gave for its stream."))?;
+                // Told as when it's played: a stream made for someone else isn't there.
+                let who = modules::Watcher::Session { account: v.account.id, session: v.session };
+                self.running_modules()?.transcode_for(stream, who).map_err(said)?;
+                Use::Stream(stream.to_owned())
+            }
             ViewSignKind::Page | ViewSignKind::Chapter | ViewSignKind::File => {
                 self.book_use(v, module, view, &body).await?
             }
@@ -217,6 +226,31 @@ impl App {
         let read = HeaderValue::from_static("content-range, accept-ranges, content-length, etag");
         headers.insert(header::ACCESS_CONTROL_EXPOSE_HEADERS, read);
         Ok(answer)
+    }
+
+    /// `views/~stream/{signed}/{file}` of a module: a file of the one stream it was made for, which the module started
+    /// for this person. Everything that holds for the stream with a sign-in holds here too.
+    pub(super) async fn stream_address(&self, module: &str, rest: &str, request: Request) -> Response {
+        let (parts, _) = request.into_parts();
+        let answer = async {
+            let (ticket, file) = rest.split_once('/').ok_or_else(Problem::not_found)?;
+            if parts.method != http::Method::GET {
+                return Err(Problem::not_found());
+            }
+            let modules = self.running_modules()?;
+            let pass = modules.view_pass(module, ticket).map_err(said)?;
+            let Use::Stream(stream) = &pass.what else { return Err(Problem::forbidden()) };
+            modules.streams_own(module, stream).map_err(said)?;
+            let viewer = self.holder(&pass).await?;
+            self.may_view(&viewer, module, &pass.view).await?;
+            self.presented_by(&parts, module, &pass.view).await?;
+            let home = self.caller(&parts, Auth::Public).await?.origin.home;
+            self.stream_file(&viewer, home, stream, file).await
+        };
+        // A refusal is read by the frame too: a player tells from it whether to ask again.
+        let mut answer = answer.await.unwrap_or_else(IntoResponse::into_response);
+        open_to_frames(answer.headers_mut());
+        answer
     }
 
     pub(super) async fn module_sheet(&self, c: &Caller, id: &str, of: ModuleSettingsScope) -> Outcome<ModuleSettings> {
@@ -419,10 +453,11 @@ fn rules(
     let outside: String = images.iter().map(|o| format!(" {o}")).collect();
     // A reader fetches chapters and the file; what each address opens is in its signature.
     let books = if reader { format!(" http://{routes}views/{}/", modules::BOOKS) } else { String::new() };
+    let streams = format!(" http://{routes}views/{}/", modules::STREAMS);
     let text = format!(
         "sandbox allow-scripts; default-src 'none'; script-src {own} http://{host}/api/kit/ 'wasm-unsafe-eval'; \
          style-src {own} 'unsafe-inline'; font-src {own} data:; img-src http://{routes} blob: data:{outside}; \
-         media-src http://{routes} blob:; connect-src {own} ws://{routes}{books}; worker-src {own} blob:; \
+         media-src http://{routes} blob:; connect-src {own} ws://{routes}{books}{streams}; worker-src {own} blob:; \
          frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
     );
     HeaderValue::from_str(&text).map_err(|e| Problem::internal(&e))

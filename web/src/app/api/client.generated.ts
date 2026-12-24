@@ -713,9 +713,9 @@ export type LimitFeature = 'games' | 'recordings' | 'downloads' | 'sharing' | 'c
 
 /** When it may play things, and for how long each day. Times are HH:MM on the server's clock. A bedtime with no earliest time starts the day at 06:00. */
 export interface TimeRules {
-  /** Minutes a day Monday to Friday. 0 is no allowance. */
+  /** Minutes a day Monday to Friday. 0 for no daily limit. */
   schoolDayMinutes?: number
-  /** Minutes a day at the weekend. 0 is no allowance. */
+  /** Minutes a day at the weekend. 0 for no daily limit. */
   weekendMinutes?: number
   /** The earliest time of day. */
   from?: string
@@ -5184,15 +5184,15 @@ export interface ModuleRouteList {
   modules: ModuleRoutes[]
 }
 
-/** files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. page, chapter and file, for a reader view: a page of a comic, a chapter of a book (or what it names), and the book's file, which answers Range. */
-export type ViewSignKind = 'files' | 'socket' | 'media' | 'image' | 'page' | 'chapter' | 'file' | (string & {})
+/** files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. stream: a stream the module started for this person (its transcode), whose playlist and pieces are all under the address. page, chapter and file, for a reader view: a page of a comic, a chapter of a book (or what it names), and the book's file, which answers Range. */
+export type ViewSignKind = 'files' | 'socket' | 'media' | 'stream' | 'image' | 'page' | 'chapter' | 'file' | (string & {})
 
 /** The poster or cover, the wide backdrop, the logo, a small thumbnail, or motion: a live photo's clip, for a muted video. */
 export type ViewPicture = 'poster' | 'backdrop' | 'logo' | 'thumbnail' | 'motion' | (string & {})
 
 export interface ViewSignRequest {
   kind: ViewSignKind
-  /** socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. page: the page, from 0. chapter: the chapter's path. */
+  /** socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. stream: the address the module gave for its stream, /api/v2/module-transcodes/{stream}/index.m3u8. page: the page, from 0. chapter: the chapter's path. */
   path?: string
   /** image, page, chapter and file: the item. */
   item?: string
@@ -5204,7 +5204,7 @@ export interface ViewSignRequest {
 export interface SignedAddress {
   /** Relative to the server's own address. The app makes it whole (ws: or wss: for a socket) before it gives it to the view. Whoever has it can use it, so don't log or share it. */
   url: string
-  /** When it stops working: a socket address 60 seconds away and good for one connection (a second upgrade is refused; an open socket stays open); a files, media or image address at most an hour away. */
+  /** When it stops working: a socket address 60 seconds away and good for one connection (a second upgrade is refused; an open socket stays open); a files, media or image address at most an hour away; a stream address a day away, or when the stream ends. */
   expiresAt: string
 }
 

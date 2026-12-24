@@ -5,6 +5,8 @@
 
 #![allow(dead_code, clippy::unwrap_used)]
 
+pub mod people;
+
 use std::net::SocketAddr;
 use std::sync::Arc;
 

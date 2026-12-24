@@ -144,8 +144,13 @@ impl ModulesApi for App {
 
 impl App {
     /// Puts someone who was sent a piece of a module's stream among what is being watched, as for a film.
-    async fn show_watched(&self, caller: &Caller, modules: &modules::Modules, stream: &str, sent: usize) {
-        let Some(viewer) = caller.viewer.as_ref() else { return };
+    async fn show_watched(
+        &self,
+        (viewer, home): (&wms_core::Viewer, bool),
+        modules: &modules::Modules,
+        stream: &str,
+        sent: usize,
+    ) {
         let Some((title, live)) = modules.stream_shown(stream) else { return };
         let method = if live { watching::LIVE } else { watching::TRANSCODE };
         let account = viewer.account.id;
@@ -157,7 +162,7 @@ impl App {
         if !row.known() {
             let sessions = self.core.sessions(viewer).await.unwrap_or_default();
             let device = sessions.into_iter().find(|s| s.id == viewer.session).map(|s| s.device).unwrap_or_default();
-            row.show(Shown { method, device, home: caller.origin.home, ..Shown::default() });
+            row.show(Shown { method, device, home, ..Shown::default() });
         }
         row.retitle(title);
         watching::Counting::new(&row).sent(sent);
@@ -258,6 +263,9 @@ impl App {
             if let Some(ticket) = path.strip_prefix("views/~book/") {
                 return self.book_address(&id, ticket, request).await;
             }
+            if let Some(rest) = path.strip_prefix("views/~stream/") {
+                return Ok(self.stream_address(&id, rest, request).await);
+            }
             if let Some(rest) = path.strip_prefix("views/") {
                 return self.view_file(&id, rest, request).await;
             }
@@ -335,60 +343,70 @@ impl App {
         let answer = async {
             let caller = self.caller(&parts, Auth::Public).await?;
             let v = caller.viewer.as_ref().ok_or_else(Problem::not_found)?;
-            let who = modules::Watcher::Session { account: v.account.id, session: v.session };
-            let modules = self.running_modules()?;
-            modules.transcode_for(&stream, who).map_err(said)?;
-            modules.stream_allowed(&stream, v.session, &acting(v)).map_err(said)?;
-            // Asked for every file, so a limit set while they watch holds from the next one.
-            if modules.channel_of(&stream).is_some_and(|c| !v.limits.allows_channels(c == modules::ChannelKind::Tuner))
-            {
-                return Err(super::problem(wms_core::Error::NotAllowed("These channels are turned off for you.")));
-            }
-            let no_store = (http::header::CACHE_CONTROL, "no-store");
-            // A player asks for the playlist while it is paused too, so only the pieces count.
-            let watched = !matches!(file.as_str(), modules::PLAYLIST | modules::WORK | modules::STILL);
-            let playing = if watched {
-                Some(self.module_watching.start(&self.core, modules, &stream, v).await)
-            } else {
-                self.module_watching.look(&self.core, &stream, v).await
-            };
-            let playing = playing.transpose().map_err(super::problem)?;
-            let over = || super::playback::hls_problem(HlsError::NotAllowed);
-            let served = modules.transcode_file(&stream, &file, who);
-            let served = match &playing {
-                Some(p) => tokio::select! {
-                    served = served => served,
-                    () = p.ended() => return Err(over()),
-                },
-                None => served.await,
-            };
-            let served = served.map_err(said)?;
-            if watched && !playing.as_ref().is_some_and(wms_core::Playing::sent) {
-                return Err(over());
-            }
-            match served {
-                modules::Served::Playlist(p) => Ok::<Response, Problem>(
-                    ([(http::header::CONTENT_TYPE, "application/vnd.apple.mpegurl"), no_store], p).into_response(),
-                ),
-                modules::Served::Work(w) => {
-                    let json = serde_json::to_vec(&super::playback::encoder(w)).map_err(|e| Problem::internal(&e))?;
-                    Ok(([(http::header::CONTENT_TYPE, "application/json"), no_store], json).into_response())
-                }
-                modules::Served::File(path) => {
-                    let bytes = tokio::fs::read(&path).await.map_err(|e| Problem::internal(&e))?;
-                    if watched {
-                        self.show_watched(&caller, modules, &stream, bytes.len()).await;
-                    }
-                    let kind = match () {
-                        () if file == modules::STILL => "image/jpeg",
-                        () if file.ends_with(".m4s") => "video/iso.segment",
-                        () => "video/mp4",
-                    };
-                    Ok(([(http::header::CONTENT_TYPE, kind), no_store], bytes).into_response())
-                }
-            }
+            self.stream_file(v, caller.origin.home, &stream, &file).await
         };
         answer.await.unwrap_or_else(IntoResponse::into_response)
+    }
+
+    /// A file of a stream a module started, for someone in their app session, who may be at home.
+    pub(super) async fn stream_file(
+        &self,
+        v: &wms_core::Viewer,
+        home: bool,
+        stream: &str,
+        file: &str,
+    ) -> Result<Response, Problem> {
+        let who = modules::Watcher::Session { account: v.account.id, session: v.session };
+        let modules = self.running_modules()?;
+        modules.transcode_for(stream, who).map_err(said)?;
+        modules.stream_allowed(stream, v.session, &acting(v)).map_err(said)?;
+        // Asked for every file, so a limit set while they watch holds from the next one.
+        if modules.channel_of(stream).is_some_and(|c| !v.limits.allows_channels(c == modules::ChannelKind::Tuner)) {
+            return Err(super::problem(wms_core::Error::NotAllowed("These channels are turned off for you.")));
+        }
+        let no_store = (http::header::CACHE_CONTROL, "no-store");
+        // A player asks for the playlist while it is paused too, so only the pieces count.
+        let watched = !matches!(file, modules::PLAYLIST | modules::WORK | modules::STILL);
+        let playing = if watched {
+            Some(self.module_watching.start(&self.core, modules, stream, v).await)
+        } else {
+            self.module_watching.look(&self.core, stream, v).await
+        };
+        let playing = playing.transpose().map_err(super::problem)?;
+        let over = || super::playback::hls_problem(HlsError::NotAllowed);
+        let served = modules.transcode_file(stream, file, who);
+        let served = match &playing {
+            Some(p) => tokio::select! {
+                served = served => served,
+                () = p.ended() => return Err(over()),
+            },
+            None => served.await,
+        };
+        let served = served.map_err(said)?;
+        if watched && !playing.as_ref().is_some_and(wms_core::Playing::sent) {
+            return Err(over());
+        }
+        match served {
+            modules::Served::Playlist(p) => Ok::<Response, Problem>(
+                ([(http::header::CONTENT_TYPE, "application/vnd.apple.mpegurl"), no_store], p).into_response(),
+            ),
+            modules::Served::Work(w) => {
+                let json = serde_json::to_vec(&super::playback::encoder(w)).map_err(|e| Problem::internal(&e))?;
+                Ok(([(http::header::CONTENT_TYPE, "application/json"), no_store], json).into_response())
+            }
+            modules::Served::File(path) => {
+                let bytes = tokio::fs::read(&path).await.map_err(|e| Problem::internal(&e))?;
+                if watched {
+                    self.show_watched((v, home), modules, stream, bytes.len()).await;
+                }
+                let kind = match () {
+                    () if file == modules::STILL => "image/jpeg",
+                    () if file.ends_with(".m4s") => "video/iso.segment",
+                    () => "video/mp4",
+                };
+                Ok(([(http::header::CONTENT_TYPE, kind), no_store], bytes).into_response())
+            }
+        }
     }
 }
 

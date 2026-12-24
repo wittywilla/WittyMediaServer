@@ -54,8 +54,12 @@ pub fn base_name(path: &str) -> &str {
 
 /// Whether `ext` (with its dot) is the extension of a file a library holds. Only the names people
 /// really leave on: a title's last word can be a rarer extension ("The.Nut", "It"), and a title
-/// losing a word is a worse mistake than one keeping ".rm" on its end.
+/// losing a word is a worse mistake than one keeping ".rm" on its end. A number is never one: it is the end of "H.265"
+/// or "Vol.2", though FFmpeg names endings such as ".265".
 pub fn is_file_ext(ext: &str) -> bool {
+    if ext.len() > 1 && ext[1..].bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
     matches!(
         ext.to_ascii_lowercase().as_str(),
         ".mkv"
@@ -236,6 +240,9 @@ mod tests {
         assert_eq!(parse_name("Quiet.Harbour.Lights.2004.REMUX.HDR.DV.mkv").0, "Quiet Harbour Lights");
         assert_eq!(parse_name("A Long Title ... WEB-DL.DD.5.1.H.265-GRP").0, "A Long Title");
         assert_eq!(parse_name("Name\u{2026}tags").0, "Name");
+        assert_eq!(parse_name("Harbour Lights - H.265").0, "Harbour Lights", "not cut inside the tag");
+        assert_eq!(parse_name("Harbour Songs Vol.2").0, "Harbour Songs Vol 2");
+        assert!(!is_file_ext(".265") && !is_file_ext(".264") && is_file_ext(".mkv"));
         assert_eq!(parse_name("[2011]").0, "2011", "nothing but a year is the title");
     }
 

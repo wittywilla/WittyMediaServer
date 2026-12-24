@@ -73,8 +73,8 @@ pub struct Cut {
     pub start_ms: u64,
     /// How long the canvas is.
     pub duration_ms: u64,
-    /// Whether the end is blended into the start.
-    pub fade: bool,
+    /// How much of the end is blended into the start, in milliseconds; 0 blends nothing.
+    pub fade_ms: u64,
     /// Black bars baked into the video, cut away first (FFmpeg's `crop=w:h:x:y`).
     pub crop: Option<String>,
 }
@@ -82,7 +82,16 @@ pub struct Cut {
 impl Cut {
     /// How much of the video the cut takes.
     pub fn needs_ms(&self) -> u64 {
-        self.duration_ms + if self.fade { FADE_MS } else { 0 }
+        self.duration_ms + self.fade_ms
+    }
+}
+
+impl Cut {
+    /// The whole of a part that was chosen to loop, from a clip of its own: its end is blended into its start, so the
+    /// canvas is that much shorter than the part.
+    pub fn looped(start_ms: u64, part_ms: u64) -> Cut {
+        let fade_ms = FADE_MS.min(part_ms / 4);
+        Cut { start_ms, duration_ms: part_ms - fade_ms, fade_ms, crop: None }
     }
 }
 
@@ -98,20 +107,22 @@ pub fn args(shape: Shape, cut: &Cut, encoder: &str, input: &Path, out: &Path) ->
     a.extend(proc::args(["-t"]));
     a.push(secs(cut.needs_ms() + 1000).into());
     a.extend(wms_media::formats::file_input(input));
-    let scale = format!("scale=-2:'min({},ih)':flags=bilinear,fps={},format=yuv420p", shape.height, shape.fps);
+    // An even height, as the picture's format needs.
+    let scale =
+        format!("scale=-2:'trunc(min({},ih)/2)*2':flags=bilinear,fps={},format=yuv420p", shape.height, shape.fps);
     let scale = match &cut.crop {
         Some(crop) => format!("{crop},{scale}"),
         None => scale,
     };
     a.extend(proc::args(["-an", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1"]));
-    if cut.fade {
-        let f = secs(FADE_MS);
+    if cut.fade_ms > 0 {
+        let f = secs(cut.fade_ms);
         let filter = format!(
             "[0:v:0]{scale},split=2[main][head];[head]trim=0:{f},setpts=PTS-STARTPTS[h];\
              [main]trim={f}:{},setpts=PTS-STARTPTS[m];\
              [m][h]xfade=transition=fade:duration={f}:offset={},format=yuv420p[out]",
-            secs(cut.duration_ms + FADE_MS),
-            secs(cut.duration_ms - FADE_MS),
+            secs(cut.duration_ms + cut.fade_ms),
+            secs(cut.duration_ms - cut.fade_ms),
         );
         a.extend(proc::args([
             "-filter_complex",
@@ -263,14 +274,14 @@ mod tests {
 
     #[test]
     fn the_blend_takes_a_second_more_of_the_video() {
-        let cut = Cut { start_ms: 0, duration_ms: 6000, fade: true, crop: None };
+        let cut = Cut { start_ms: 0, duration_ms: 6000, fade_ms: FADE_MS, crop: None };
         assert_eq!(cut.needs_ms(), 7000);
-        assert_eq!(Cut { fade: false, ..cut }.needs_ms(), 6000);
+        assert_eq!(Cut { fade_ms: 0, ..cut }.needs_ms(), 6000);
     }
 
     #[test]
     fn the_arguments_cut_silent_loop_and_fade() {
-        let cut = Cut { start_ms: 12_500, duration_ms: 6000, fade: true, crop: Some("crop=640:272:0:44".into()) };
+        let cut = Cut { start_ms: 12_500, duration_ms: 6000, fade_ms: FADE_MS, crop: Some("crop=640:272:0:44".into()) };
         let a: Vec<String> = args(shape(Machine::Small), &cut, "libx264", Path::new("in.mkv"), Path::new("out.mp4"))
             .iter()
             .map(|a| a.to_string_lossy().into_owned())
@@ -279,15 +290,34 @@ mod tests {
         assert!(line.contains("-an") && line.contains("-sn") && line.contains("-map_metadata -1"), "{line}");
         assert!(line.contains("-ss 12.500"), "{line}");
         assert!(line.contains("xfade=transition=fade:duration=1.000:offset=5.000"), "{line}");
-        assert!(line.contains("crop=640:272:0:44,scale=-2:'min(480,ih)'"), "{line}");
+        assert!(line.contains("crop=640:272:0:44,scale=-2:'trunc(min(480,ih)/2)*2'"), "{line}");
         assert!(line.contains("-t 6.000") && line.contains("-crf 28"), "{line}");
-        let plain = Cut { fade: false, crop: None, ..cut };
+        let plain = Cut { fade_ms: 0, crop: None, ..cut };
         let line = args(shape(Machine::Tiny), &plain, "h264_nvenc", Path::new("in.mkv"), Path::new("out.mp4"))
             .iter()
             .map(|a| a.to_string_lossy().into_owned())
             .collect::<Vec<_>>()
             .join(" ");
         assert!(!line.contains("xfade") && line.contains("-b:v 900k") && line.contains("fps=15"), "{line}");
+    }
+
+    #[test]
+    fn the_ready_copy_of_a_clip_is_one_small_silent_loop() {
+        // A chosen part of 4 seconds: a second of it is the blend.
+        let cut = Cut::looped(2_000, 4_000);
+        assert_eq!((cut.duration_ms, cut.fade_ms, cut.needs_ms()), (3_000, 1_000, 4_000));
+        // A short part blends a quarter of itself.
+        assert_eq!(Cut::looped(0, 600).fade_ms, 150);
+        let shape = shape(Machine::Roomy);
+        assert!(shape.height <= 720 && shape.fps <= 30);
+        let line = args(shape, &cut, "libx264", Path::new("in.webm"), Path::new("out.mp4"))
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(line.contains("-ss 2.000") && line.contains("-an") && line.contains("-c:v libx264"), "{line}");
+        assert!(line.contains("scale=-2:'trunc(min(720,ih)/2)*2'") && line.contains("fps=24"), "{line}");
+        assert!(line.contains("trim=0:1.000") && line.contains("offset=2.000") && line.contains("-t 3.000"), "{line}");
     }
 
     #[test]

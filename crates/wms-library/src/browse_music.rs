@@ -12,7 +12,7 @@ use std::collections::{BTreeSet, HashMap};
 use wms_core::{Columns, Limits, Viewer};
 use wms_db::rusqlite::{Connection, OptionalExtension, params_from_iter, types::Value};
 
-use crate::{Error, Library, items, loudness};
+use crate::{Error, Library, canvases, items, loudness};
 
 /// The most songs, albums or artists one page holds.
 const MAX_PAGE: u32 = 500;
@@ -62,6 +62,8 @@ pub struct Song {
     pub position_ms: Option<i64>,
     /// How to play it, and its album, at the same level as others.
     pub loudness: crate::Loudness,
+    /// The canvas it has: its own or its album's.
+    pub canvas: Option<crate::CanvasMark>,
 }
 
 /// An album (or a book in an audiobook library).
@@ -104,6 +106,8 @@ pub struct Artist {
     pub albums: i64,
     /// How many songs.
     pub songs: i64,
+    /// The title whose picture shows them: themself, or their newest album with a cover.
+    pub picture_of: Option<i64>,
 }
 
 /// One page of a list.
@@ -215,19 +219,23 @@ pub struct SongQuery {
     pub cursor: Option<String>,
 }
 
-/// The music front page.
+/// The music front page: what each of its rows holds. A row with nothing is empty, and is left out.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MusicHome {
-    /// Albums played lately, filled up with the newest.
-    pub hero: Vec<Album>,
+    /// Albums this account played lately or often, for quick tiles.
+    pub quick: Vec<Album>,
+    /// Mixes made from what this account plays.
+    pub mixes: Vec<Mix>,
     /// The newest albums.
-    pub albums: Vec<Album>,
-    /// Artists, by name.
-    pub artists: Vec<Artist>,
-    /// The songs played most, filled up in album order.
-    pub songs: Vec<Song>,
+    pub newest: Vec<Album>,
+    /// The songs played most.
+    pub most_played: Vec<Song>,
     /// The songs played lately.
     pub recent: Vec<Song>,
+    /// The liked songs, the last liked first.
+    pub liked: Vec<Song>,
+    /// The artists this account plays, the most played first.
+    pub your_artists: Vec<Artist>,
     /// How many albums.
     pub album_count: i64,
     /// How many artists.
@@ -237,6 +245,32 @@ pub struct MusicHome {
     /// How many of them are liked.
     pub liked_count: i64,
 }
+
+/// A mix made from this account's own plays: the station of its most played song by an artist (see [`Library::radio`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mix {
+    /// The song the station starts from.
+    pub seed: i64,
+    /// The artist it is named after.
+    pub artist_id: i64,
+    /// Their name.
+    pub name: String,
+    /// The title whose picture stands for it.
+    pub picture_of: Option<i64>,
+}
+
+/// The most quick tiles.
+const QUICK: usize = 8;
+/// How many of them are what was played last; the rest are what is played most.
+const QUICK_LATELY: u32 = 6;
+/// The most mixes.
+const MIXES: usize = 6;
+/// How many of the most played songs the mixes are chosen from.
+const MIXED_FROM: u32 = 200;
+/// The songs in a row of the front page.
+const ROW_SONGS: u32 = 24;
+/// The artists in a row of the front page.
+const ROW_ARTISTS: u32 = 20;
 
 /// An artist's page.
 #[derive(Debug, Clone, PartialEq)]
@@ -505,13 +539,14 @@ pub(crate) fn songs(c: &Connection, viewer: &Viewer, ids: &[i64]) -> Result<Vec<
            i.year, i.genres, i.runtime_ms, i.added_at,
            CASE WHEN {own} THEN i.id WHEN {album} THEN p.id END,
            EXISTS (SELECT 1 FROM item_reactions f WHERE f.account_id = ?1 AND f.item_id = i.id AND f.value > 0),
-           coalesce(pr.play_count, 0), nullif(pr.position_ms, 0)
+           coalesce(pr.play_count, 0), nullif(pr.position_ms, 0), {canvas}
          FROM {from} LEFT JOIN progress pr ON pr.account_id = ?1 AND pr.item_id = i.id
          WHERE i.id IN ({marks})",
         own = has("i.id"),
         album = has("p.id"),
         from = items::FROM,
         marks = marks(ids.len()),
+        canvas = items::CANVAS,
     );
     let mut args = vec![Value::Integer(viewer.account.id)];
     args.extend(ints(ids));
@@ -538,6 +573,7 @@ pub(crate) fn songs(c: &Connection, viewer: &Viewer, ids: &[i64]) -> Result<Vec<
                 play_count: r.get(16)?,
                 position_ms: r.get(17)?,
                 loudness: crate::Loudness::default(),
+                canvas: canvases::mark(r.get(18)?),
             })
         })?
         .map(|s| s.map(|s| (s.id, s)))
@@ -603,6 +639,35 @@ fn albums(c: &Connection, viewer: &Viewer, ids: &[i64]) -> Result<Vec<Album>, Er
     Ok(ids.iter().filter_map(|id| found.remove(id)).collect())
 }
 
+/// Whose picture shows each of these artists: their own, or that of their newest album with a cover, of those the
+/// viewer may see.
+fn artist_pictures(c: &Connection, viewer: &Viewer, ids: &[i64]) -> Result<HashMap<i64, i64>, Error> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    const HAS: &str = "SELECT 1 FROM item_pictures x WHERE x.role IN ('cover', 'poster') AND x.item_id =";
+    let sql = format!("SELECT ar.id FROM items ar WHERE ar.id IN ({}) AND EXISTS ({HAS} ar.id)", marks(ids.len()));
+    let mut found: HashMap<i64, i64> = c
+        .prepare(&sql)?
+        .query_map(params_from_iter(ints(ids)), |r| Ok((r.get(0)?, r.get(0)?)))?
+        .collect::<Result<_, _>>()?;
+    let seen = album_seen(viewer);
+    let sql = format!(
+        "SELECT al.parent_id, al.id FROM items al WHERE al.parent_id IN ({}) AND {} AND EXISTS ({HAS} al.id)
+         ORDER BY coalesce(al.year, 0) DESC, al.id DESC",
+        marks(ids.len()),
+        seen.text
+    );
+    let mut args = ints(ids);
+    args.extend(seen.args);
+    let mut q = c.prepare(&sql)?;
+    for row in q.query_map(params_from_iter(&args), |r| Ok((r.get(0)?, r.get(1)?)))? {
+        let (artist, album): (i64, i64) = row?;
+        found.entry(artist).or_insert(album);
+    }
+    Ok(found)
+}
+
 fn artists(c: &Connection, viewer: &Viewer, ids: &[i64]) -> Result<Vec<Artist>, Error> {
     if ids.is_empty() {
         return Ok(Vec::new());
@@ -620,13 +685,21 @@ fn artists(c: &Connection, viewer: &Viewer, ids: &[i64]) -> Result<Vec<Artist>, 
         .prepare(&sql)?
         .query_map(params_from_iter(&args), |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?
         .collect::<Result<_, _>>()?;
+    let pictures = artist_pictures(c, viewer, ids)?;
     let sql = format!("SELECT id, library_id, title FROM items WHERE id IN ({})", marks(ids.len()));
     let mut found: HashMap<i64, Artist> = c
         .prepare(&sql)?
         .query_map(params_from_iter(ints(ids)), |r| {
             let id = r.get(0)?;
             let (albums, songs) = counts.get(&id).copied().unwrap_or_default();
-            Ok(Artist { id, library_id: r.get(1)?, name: r.get(2)?, albums, songs })
+            Ok(Artist {
+                id,
+                library_id: r.get(1)?,
+                name: r.get(2)?,
+                albums,
+                songs,
+                picture_of: pictures.get(&id).copied(),
+            })
         })?
         .map(|a| a.map(|a| (a.id, a)))
         .collect::<Result<_, _>>()?;
@@ -855,48 +928,96 @@ fn artist_list(
     hydrate(plan.page(c, limit, cursor)?, |ids| artists(c, viewer, ids))
 }
 
+/// The ids of the albums for the quick tiles: the ones played last, then the ones played most.
+fn quick(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Result<Vec<i64>, Error> {
+    let Some(mut plan) = album_plan(c, viewer, &AlbumQuery { library, ..AlbumQuery::default() })? else {
+        return Ok(Vec::new());
+    };
+    plan.with = played_albums(viewer.account.id);
+    plan.from = "mine CROSS JOIN items al ON al.id = mine.album".into();
+    plan.keys = vec![down("mine.last"), down("al.id")];
+    let mut ids = plan.page(c, Some(QUICK_LATELY), None)?.rows;
+    plan.keys = vec![down("mine.plays"), down("al.id")];
+    for id in plan.page(c, Some(QUICK as u32), None)?.rows {
+        if ids.len() < QUICK && !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    Ok(ids)
+}
+
+/// Mixes from the most played songs: one for each of the artists played most.
+fn mixes_of(c: &Connection, viewer: &Viewer, most_played: &[Song]) -> Result<Vec<Mix>, Error> {
+    let disliked: BTreeSet<i64> = c
+        .prepare_cached("SELECT item_id FROM item_reactions WHERE account_id = ?1 AND value < 0")?
+        .query_map([viewer.account.id], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    // In the order the songs come, so the first song of an artist is their most played one.
+    let mut found: Vec<(Mix, i64)> = Vec::new();
+    for song in most_played.iter().filter(|s| !disliked.contains(&s.id)) {
+        let name = song.album_artist.as_ref().or(song.artist.as_ref());
+        let (Some(artist_id), Some(name)) = (song.artist_id, name) else { continue };
+        match found.iter_mut().find(|(m, _)| m.artist_id == artist_id) {
+            Some((_, plays)) => *plays += song.play_count,
+            None => {
+                let mix = Mix { seed: song.id, artist_id, name: name.clone(), picture_of: song.picture_of };
+                found.push((mix, song.play_count));
+            }
+        }
+    }
+    // Stable: artists played as often keep the order of their first song.
+    found.sort_by_key(|(_, plays)| std::cmp::Reverse(*plays));
+    Ok(found.into_iter().take(MIXES).map(|(mix, _)| mix).collect())
+}
+
+fn mixes(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Result<Vec<Mix>, Error> {
+    let query = SongQuery { library, view: SongView::MostPlayed, limit: Some(MIXED_FROM), ..SongQuery::default() };
+    let most_played = song_list(c, viewer, &query)?.rows;
+    mixes_of(c, viewer, &most_played)
+}
+
+/// The artists this account plays, the most played first.
+fn your_artists(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Result<Vec<i64>, Error> {
+    let mut filter = artist_seen(viewer);
+    filter.push(libraries(c, viewer, library, "ar")?, []);
+    let with = Sql {
+        text: "WITH mine (artist, plays, last) AS MATERIALIZED (SELECT al.parent_id, sum(pr.play_count), \
+               max(pr.updated_at) FROM progress pr CROSS JOIN items t ON t.id = pr.item_id \
+               CROSS JOIN items al ON al.id = t.parent_id \
+               WHERE pr.account_id = ? AND t.kind = 'track' AND (pr.play_count > 0 OR pr.position_ms > 0) \
+               AND al.parent_id IS NOT NULL GROUP BY al.parent_id) "
+            .into(),
+        args: vec![Value::Integer(viewer.account.id)],
+    };
+    let from = "mine CROSS JOIN items ar ON ar.id = mine.artist".into();
+    let keys = vec![down("mine.plays"), down("mine.last"), down("ar.id")];
+    Ok(Plan { with, from, filter, keys }.page(c, Some(ROW_ARTISTS), None)?.rows)
+}
+
 fn home(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Result<MusicHome, Error> {
-    let newest = album_list(
-        c,
-        viewer,
-        &AlbumQuery { library, sort: AlbumSort::Added, limit: Some(30), ..AlbumQuery::default() },
-    )?;
-    // Albums played lately, the newest after them.
-    let mut lately = album_plan(c, viewer, &AlbumQuery { library, ..AlbumQuery::default() })?.map_or_else(
-        || Ok(Vec::new()),
-        |mut plan| {
-            plan.with = played_albums(viewer.account.id);
-            plan.from = "mine CROSS JOIN items al ON al.id = mine.album".into();
-            plan.keys = vec![down("mine.last"), down("al.id")];
-            plan.page(c, Some(15), None).map(|p| p.rows)
-        },
-    )?;
-    let have: BTreeSet<i64> = lately.iter().copied().collect();
-    lately.extend(newest.rows.iter().map(|a| a.id).filter(|id| !have.contains(id)));
-    lately.truncate(15);
-    let hero = albums(c, viewer, &lately)?;
-    let artists = artist_list(c, viewer, library, Some(40), None)?;
-    let played = SongQuery { library, view: SongView::MostPlayed, limit: Some(24), ..SongQuery::default() };
-    let mut top = song_list(c, viewer, &played)?.rows;
-    let all = SongQuery { library, sort: Some(SongSort::Album), limit: Some(48), ..SongQuery::default() };
-    let all = song_list(c, viewer, &all)?;
-    let have: BTreeSet<i64> = top.iter().map(|s| s.id).collect();
-    top.extend(all.rows.into_iter().filter(|s| !have.contains(&s.id)));
-    top.truncate(24);
-    let recent = SongQuery { library, view: SongView::Recent, limit: Some(12), ..SongQuery::default() };
-    let recent = song_list(c, viewer, &recent)?.rows;
-    let liked = SongQuery { library, view: SongView::Liked, limit: Some(1), ..SongQuery::default() };
-    let liked = song_list(c, viewer, &liked)?.total;
+    let by_added = AlbumQuery { library, sort: AlbumSort::Added, limit: Some(30), ..AlbumQuery::default() };
+    let newest = album_list(c, viewer, &by_added)?;
+    let view = |view, limit| SongQuery { library, view, limit: Some(limit), ..SongQuery::default() };
+    let mut most_played = song_list(c, viewer, &view(SongView::MostPlayed, MIXED_FROM))?.rows;
+    let mixes = mixes_of(c, viewer, &most_played)?;
+    most_played.truncate(ROW_SONGS as usize);
+    let recent = song_list(c, viewer, &view(SongView::Recent, ROW_SONGS))?.rows;
+    let liked = song_list(c, viewer, &view(SongView::Liked, ROW_SONGS))?;
+    let all = song_list(c, viewer, &view(SongView::All, 1))?;
+    let artist_count = artist_list(c, viewer, library, Some(1), None)?.total.unwrap_or(0);
+    let your_artists = artists(c, viewer, &your_artists(c, viewer, library)?)?;
     Ok(MusicHome {
-        hero,
+        quick: albums(c, viewer, &quick(c, viewer, library)?)?,
+        mixes,
         album_count: newest.total.unwrap_or(0),
-        albums: newest.rows,
-        artist_count: artists.total.unwrap_or(0),
-        artists: artists.rows,
-        songs: top,
+        newest: newest.rows,
+        most_played,
         recent,
+        liked_count: liked.total.unwrap_or(0),
+        liked: liked.rows,
+        your_artists,
+        artist_count,
         song_count: all.total.unwrap_or(0),
-        liked_count: liked.unwrap_or(0),
     })
 }
 
@@ -993,6 +1114,12 @@ impl Library {
         self.db.read(move |c| album_list(c, &viewer, &query)).await
     }
 
+    /// Whose picture shows each of these artists: their own, or that of their newest album with a cover.
+    pub async fn artist_pictures(&self, viewer: &Viewer, ids: &[i64]) -> Result<HashMap<i64, i64>, Error> {
+        let (viewer, ids) = (viewer.clone(), ids.to_vec());
+        self.db.read(move |c| artist_pictures(c, &viewer, &ids)).await
+    }
+
     /// The length of an album's songs together, as far as this person may see them; nothing when it isn't known.
     pub async fn album_runtime(&self, viewer: &Viewer, album: i64) -> Result<Option<i64>, Error> {
         let viewer = viewer.clone();
@@ -1022,6 +1149,24 @@ impl Library {
     pub async fn music_home(&self, viewer: &Viewer, library: Option<i64>) -> Result<MusicHome, Error> {
         let viewer = viewer.clone();
         self.db.read(move |c| home(c, &viewer, library)).await
+    }
+
+    /// The albums for the quick tiles of the music front page: played lately, then played most.
+    pub async fn music_quick(&self, viewer: &Viewer, library: Option<i64>) -> Result<Vec<i64>, Error> {
+        let viewer = viewer.clone();
+        self.db.read(move |c| quick(c, &viewer, library)).await
+    }
+
+    /// Mixes made from what this account plays.
+    pub async fn music_mixes(&self, viewer: &Viewer, library: Option<i64>) -> Result<Vec<Mix>, Error> {
+        let viewer = viewer.clone();
+        self.db.read(move |c| mixes(c, &viewer, library)).await
+    }
+
+    /// The artists this account plays, the most played first.
+    pub async fn music_your_artists(&self, viewer: &Viewer, library: Option<i64>) -> Result<Vec<i64>, Error> {
+        let viewer = viewer.clone();
+        self.db.read(move |c| your_artists(c, &viewer, library)).await
     }
 
     /// An artist's page.

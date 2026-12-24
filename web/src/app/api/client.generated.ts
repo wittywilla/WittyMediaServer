@@ -2788,7 +2788,21 @@ export interface Item {
   path?: string
   /** The address of the clip of a live photo, good for an hour and for this account only. Ask for the title again for a new one. */
   motion?: string
+  canvas?: ItemCanvas
 }
+
+/** The canvas of a title: its own, or a song's album's. Left out when it has none. */
+export interface ItemCanvas {
+  /** Which clip and part: the same for songs that show the same one, so a player keeps it going. */
+  id: string
+  from: ItemCanvasFrom
+  /** Whether the small ready-to-loop copy is made. Until it is, show the cover. */
+  ready: boolean
+  /** The ready copy (getCanvasReady). Only when ready. */
+  url?: string
+}
+
+export type ItemCanvasFrom = 'own' | 'album' | 'show' | (string & {})
 
 export interface ItemServiceId {
   /** Such as tmdb, imdb or tvdb. */
@@ -5250,6 +5264,7 @@ export interface MusicSong {
   loudness?: MusicLoudness
   /** The music video it is tied to (getMusicLinks), when the person may see it. */
   videoId?: string
+  canvas?: ItemCanvas
 }
 
 export interface MusicAlbum {
@@ -5272,6 +5287,8 @@ export interface MusicArtist {
   name: string
   albums: number
   songs: number
+  /** Their own picture, or the cover of their newest album. Left out when there is neither. */
+  pictures?: Pictures
 }
 
 export interface MusicSongPage {
@@ -5298,16 +5315,33 @@ export interface MusicArtistPage {
   nextCursor?: string
 }
 
+/** The rows of the music front page, each made for this account within its library access and limits. A row with nothing is an empty list: leave it out. */
 export interface MusicHome {
-  hero: MusicAlbum[]
-  albums: MusicAlbum[]
-  artists: MusicArtist[]
-  songs: MusicSong[]
+  /** For quick tiles: the albums played lately, then those played most; at most eight. */
+  quick: MusicAlbum[]
+  /** Made for you, from your own plays. */
+  mixes: MusicMix[]
+  newest: MusicAlbum[]
+  mostPlayed: MusicSong[]
+  /** Played lately, the last first. */
   recent: MusicSong[]
+  /** The last liked first; likedCount says how many in all. */
+  liked: MusicSong[]
+  /** The artists you play, the most played first. */
+  yourArtists: MusicArtist[]
   albumCount: number
   artistCount: number
   songCount: number
   likedCount: number
+}
+
+/** To play it, ask getSongRadio for seedSongId and queue what it answers. */
+export interface MusicMix {
+  seedSongId: string
+  artistId: string
+  /** The artist it is named after. */
+  name: string
+  pictures?: Pictures
 }
 
 export interface MusicLikes {
@@ -6114,8 +6148,12 @@ export interface Canvas {
   durationMs?: number
   width?: number
   height?: number
-  /** Where the clip is, for getCanvasFile. */
+  /** Where the clip as it was given is, for getCanvasFile: what the loop editor shows. A player takes readyUrl. */
   url?: string
+  /** Whether the small ready-to-loop copy is made. */
+  ready?: boolean
+  /** That copy, for getCanvasReady: already cut and blended, loop it as it is. */
+  readyUrl?: string
   /** Where the part to loop starts. Left out, all of it loops. */
   loopStartMs?: number
   loopEndMs?: number
@@ -9990,6 +10028,12 @@ export interface ListBrandsQuery {
   library?: string
 }
 
+/** What `getCanvasReady` can be asked. */
+export interface GetCanvasReadyQuery {
+  /** The canvas's id, so another clip has another address. */
+  v?: string
+}
+
 /** What `listCollectionsHolding` can be asked. */
 export interface ListCollectionsHoldingQuery {
   item?: string
@@ -11371,6 +11415,16 @@ export const arrangeCategories = (http: Http, libraryId: string, body: CategoryA
 
 /** Forget every change to a library's categories. */
 export const resetCategories = (http: Http, libraryId: string, options?: Options): Promise<CategoryList> => http.json('DELETE', `/libraries/${segment(libraryId)}/categories`, undefined, options)
+
+/**
+ * The small ready-to-loop copy of a title's canvas, in pieces when a Range header asks for them.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getCanvasReadyPath = (itemId: string, query?: GetCanvasReadyQuery): string => `/items/${segment(itemId)}/canvas/ready${search(query)}`
+
+/** The small ready-to-loop copy of a title's canvas, in pieces when a Range header asks for them. */
+export const getCanvasReady = (http: Http, itemId: string, query?: GetCanvasReadyQuery, options?: Options): Promise<Response> => http.raw('GET', getCanvasReadyPath(itemId, query), undefined, options)
 
 /** Whether the server could answer on a port. Nothing is saved. */
 export const checkPort = (http: Http, body: PortCheckRequest, options?: Options): Promise<PortCheck> => http.json('POST', '/network/check', body, options)

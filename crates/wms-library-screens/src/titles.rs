@@ -64,34 +64,9 @@ impl LibrarySources {
         if !param("album").is_empty() {
             let (found, library) =
                 by_name(ItemKind::Album, param("album"), Some(param("artist"))).await.map_err(failed)?;
-            let first = self
-                .library
-                .browse(
-                    viewer,
-                    wms_library::Browse {
-                        parent: Some(found.id),
-                        kinds: vec![ItemKind::Track],
-                        sort: BrowseSort::Number,
-                        limit: 1,
-                        ..Default::default()
-                    },
-                )
-                .await
-                .map_err(failed)?;
-            let album = found.id;
-            let mut item = self.shown(ask).item(found).await.map_err(failed)?;
-            // The header says how long it is: its songs together.
-            if let Some(ms) = self.library.album_runtime(viewer, album).await.map_err(failed)? {
-                item.runtime_sec = ms as f64 / 1000.0;
-            }
-            // Play starts at the first song; the album page plays on from there.
-            if let Some(first) = first.items.first().filter(|_| item.play_id.is_empty()) {
-                item.play_id = first.id.to_string();
-                item.can = vec!["play".into()];
-                if self.shown(ask).no_play().await {
-                    crate::shown::unplayable(&mut item);
-                }
-            }
+            let id = found.id;
+            let mut item = self.album(ask, found).await?;
+            item.actions.extend(self.title_buttons(ask, id, &item, library).await?);
             return Ok(subject(item, library));
         }
         if !param("artist").is_empty()
@@ -130,13 +105,10 @@ impl LibrarySources {
         // The word of the module that claimed it, which its own buttons and pages are for.
         let claimed = found.module_kind.clone();
         let is_show = found.kind == ItemKind::Show;
-        let album = (found.kind == ItemKind::Album).then_some(found.id);
-        let mut item = self.shown(ask).item(found).await.map_err(failed)?;
-        if let Some(album) = album
-            && let Some(ms) = self.library.album_runtime(viewer, album).await.map_err(failed)?
-        {
-            item.runtime_sec = ms as f64 / 1000.0;
-        }
+        let mut item = match found.kind {
+            ItemKind::Album => self.album(ask, found).await?,
+            _ => self.shown(ask).item(found).await.map_err(failed)?,
+        };
         if is_show {
             // Play starts the next episode to watch, or the first.
             let (episodes, _) = self.library.season_episodes(viewer, id, None, 0, 500).await.map_err(failed)?;
@@ -174,6 +146,32 @@ impl LibrarySources {
             about.kinds.push(word);
         }
         Ok(about)
+    }
+
+    /// An album for its page: as long as its songs together, and played from the first.
+    async fn album(&self, ask: &Ask, found: wms_library::Item) -> Result<Item, SourceError> {
+        let (viewer, id) = (&ask.viewer, found.id);
+        let songs = wms_library::Browse {
+            parent: Some(id),
+            kinds: vec![ItemKind::Track],
+            sort: BrowseSort::Number,
+            limit: 1,
+            ..Default::default()
+        };
+        let first = self.library.browse(viewer, songs).await.map_err(failed)?;
+        let mut item = self.shown(ask).item(found).await.map_err(failed)?;
+        if let Some(ms) = self.library.album_runtime(viewer, id).await.map_err(failed)? {
+            item.runtime_sec = ms as f64 / 1000.0;
+        }
+        // Play starts at the first song; the album page plays on from there.
+        if let Some(first) = first.items.first().filter(|_| item.play_id.is_empty()) {
+            item.play_id = first.id.to_string();
+            item.can = vec!["play".into()];
+            if self.shown(ask).no_play().await {
+                crate::shown::unplayable(&mut item);
+            }
+        }
+        Ok(item)
     }
 
     /// The server's own buttons on a title's page, after those of the header: the trailer and extras (CLI-307,

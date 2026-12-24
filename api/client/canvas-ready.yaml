@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /items/{itemId}/canvas/ready:
+    get:
+      operationId: getCanvasReady
+      tags: [canvas]
+      summary: 'The small ready-to-loop copy of a title''s canvas, in pieces when a Range header asks for them.'
+      description: >-
+        H.264 without sound, at most 720 lines and 30 pictures a second, the loop already cut and blended: play it from
+        start to end and again. The server makes it in the background after the clip is added; 404 until then.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: v, in: query, schema: { type: string, maxLength: 64 }, description: 'The canvas''s id, so another clip has another address.' }
+      responses:
+        '200':
+          description: The file.
+          content:
+            video/mp4:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Problem' }

@@ -26,6 +26,7 @@ pub(crate) mod backup;
 mod bookmarks;
 mod browse;
 mod canvas;
+mod canvas_ready;
 mod checks;
 mod collections;
 mod commands;

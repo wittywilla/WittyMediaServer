@@ -237,6 +237,7 @@ components:
         pictures: { $ref: '#/components/schemas/Pictures' }
         loudness: { $ref: '#/components/schemas/MusicLoudness' }
         videoId: { type: string, description: 'The music video it is tied to (getMusicLinks), when the person may see it.' }
+        canvas: { $ref: '#/components/schemas/ItemCanvas' }
     MusicAlbum:
       type: object
       required: [id, libraryId, title, songs, runtimeMs, addedAt]
@@ -261,6 +262,7 @@ components:
         name: { type: string }
         albums: { type: integer, format: int64 }
         songs: { type: integer, format: int64 }
+        pictures: { $ref: '#/components/schemas/Pictures', description: 'Their own picture, or the cover of their newest album. Left out when there is neither.' }
     MusicSongPage:
       type: object
       required: [items]
@@ -284,17 +286,31 @@ components:
         nextCursor: { type: string, description: 'Left out on the last page.' }
     MusicHome:
       type: object
-      required: [hero, albums, artists, songs, recent, albumCount, artistCount, songCount, likedCount]
+      description: >-
+        The rows of the music front page, each made for this account within its library access and limits. A row with
+        nothing is an empty list: leave it out.
+      required: [quick, mixes, newest, mostPlayed, recent, liked, yourArtists, albumCount, artistCount, songCount, likedCount]
       properties:
-        hero: { type: array, items: { $ref: '#/components/schemas/MusicAlbum' } }
-        albums: { type: array, items: { $ref: '#/components/schemas/MusicAlbum' } }
-        artists: { type: array, items: { $ref: '#/components/schemas/MusicArtist' } }
-        songs: { type: array, items: { $ref: '#/components/schemas/MusicSong' } }
-        recent: { type: array, items: { $ref: '#/components/schemas/MusicSong' } }
+        quick: { type: array, items: { $ref: '#/components/schemas/MusicAlbum' }, description: 'For quick tiles: the albums played lately, then those played most; at most eight.' }
+        mixes: { type: array, items: { $ref: '#/components/schemas/MusicMix' }, description: 'Made for you, from your own plays.' }
+        newest: { type: array, items: { $ref: '#/components/schemas/MusicAlbum' } }
+        mostPlayed: { type: array, items: { $ref: '#/components/schemas/MusicSong' } }
+        recent: { type: array, items: { $ref: '#/components/schemas/MusicSong' }, description: 'Played lately, the last first.' }
+        liked: { type: array, items: { $ref: '#/components/schemas/MusicSong' }, description: 'The last liked first; likedCount says how many in all.' }
+        yourArtists: { type: array, items: { $ref: '#/components/schemas/MusicArtist' }, description: 'The artists you play, the most played first.' }
         albumCount: { type: integer, format: int64 }
         artistCount: { type: integer, format: int64 }
         songCount: { type: integer, format: int64 }
         likedCount: { type: integer, format: int64 }
+    MusicMix:
+      type: object
+      description: 'To play it, ask getSongRadio for seedSongId and queue what it answers.'
+      required: [seedSongId, artistId, name]
+      properties:
+        seedSongId: { type: string }
+        artistId: { type: string }
+        name: { type: string, description: 'The artist it is named after.' }
+        pictures: { $ref: '#/components/schemas/Pictures' }
     MusicLikes:
       type: object
       required: [ids]

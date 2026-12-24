@@ -703,12 +703,21 @@ impl Screens {
         self.lay_out_episodes(&ask, &mut page).await?;
         let setup = self.setup(&ask, id, vars, source).await?;
         fit(&mut page, &ask, &setup);
+        if setup.flags.contains(&"noMusicPlays") {
+            builtin::nobodys_artists(&mut page);
+        }
+        let home = if page.id == "library-music" {
+            builtin::arrange_home(&mut page, setup.personal.as_ref())
+        } else {
+            Vec::new()
+        };
         // Arrangements go through the API's own route.
         let url = format!("/api/v2/screens/{id}/personal");
         self.rendering(ask, setup, move |ctx, words| {
             words::page_texts(&mut page, &mut |s| words.put(s));
             let mut doc = ws::render(&page, ctx).map_err(render_error)?;
             look_fit::document(&mut doc, &ctx.profile, ctx.experience.map_or("", |l| &l.id));
+            list_home_rows(&mut doc, home, words);
             if let Some(p) = doc.personal.as_mut() {
                 // Someone who only sees an arrangement (a guest gets what the owner arranged for everyone) isn't told
                 // what it hides.
@@ -1097,6 +1106,35 @@ fn fit(page: &mut ws::Page, ask: &Ask, setup: &Setup) {
     if setup.source == "builtin" {
         look_fit::page(page, setup.looks.look, ask::profile_kind(&ask.viewer) == "adult");
     }
+}
+
+/// Adds the rows of a music library's Home tab to the page's list of what can be customised, after the tabs that hold
+/// them.
+fn list_home_rows(doc: &mut ws::Document, rows: Vec<builtin::HomeRow>, words: &Words) {
+    fn drawn(node: &ws::Node, out: &mut Vec<String>) {
+        if node.id == "home" && node.component == "Tab" {
+            out.extend(node.children.iter().map(|c| c.id.clone()));
+        }
+        node.children.iter().for_each(|c| drawn(c, out));
+    }
+    let mut shown = Vec::new();
+    drawn(&doc.root, &mut shown);
+    let Some(info) = doc.personal.as_mut() else { return };
+    let at = info.sections.iter().position(|s| s.id == "views").map_or(info.sections.len(), |n| n + 1);
+    let rows = rows.into_iter().map(|row| {
+        let mut title = row.title;
+        words.put(&mut title);
+        ws::PersonalSection {
+            // With another tab open, there is no telling what Home has nothing in.
+            empty: !row.hidden && !shown.is_empty() && !shown.contains(&row.id),
+            id: row.id,
+            title,
+            hidden: row.hidden,
+            pinned: row.pinned,
+            locked: false,
+        }
+    });
+    info.sections.splice(at..at, rows);
 }
 
 /// An entity tag for one language: a page with nothing to translate is still not the same page in another one.

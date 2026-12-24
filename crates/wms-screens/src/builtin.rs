@@ -82,6 +82,15 @@ const MOST_PLAYED: &str = "Most played";
 const PLAYED_LATELY: &str = "Played lately";
 const LIKED_SONGS: &str = "Liked songs";
 const YOUR_ARTISTS: &str = "Your artists";
+/// What that row is called for someone who has played nothing yet.
+pub(crate) const ARTISTS: &str = "Artists";
+const MIXES: &str = "Mixes";
+const REDISCOVER: &str = "Rediscover";
+const HOME_TAB: &str = "Home";
+/// What a song's card offers besides playing it.
+const GO_TO_SONG: &str = "Go to song";
+const GO_TO_ALBUM: &str = "Go to album";
+const NO_MUSIC: &str = "No albums here.";
 
 /// The server's words this file puts on pages that a page's own texts don't show the words' scanner.
 pub(crate) const WORDS: &[&str] = &[
@@ -109,6 +118,13 @@ pub(crate) const WORDS: &[&str] = &[
     PLAYED_LATELY,
     LIKED_SONGS,
     YOUR_ARTISTS,
+    ARTISTS,
+    MIXES,
+    REDISCOVER,
+    HOME_TAB,
+    GO_TO_SONG,
+    GO_TO_ALBUM,
+    NO_MUSIC,
 ];
 
 const NEWEST_VIDEOS: &str = "Newest music videos";
@@ -146,7 +162,20 @@ pub(crate) fn declaration() -> ws::ModuleUi {
             source("musicVideos", MUSIC_VIDEOS, "video", "landscape", &["filterable", "sort", "desc", "limit"]),
             source("musicQuick", QUICK, "album", "tile", &["library"]),
             source("musicMixes", MADE_FOR_YOU, "track", "square", &["library"]),
-            source("musicYourArtists", YOUR_ARTISTS, "artist", "person", &["library"]),
+            source("musicGenreMixes", MIXES, "track", "square", &["library"]),
+            SourceSpec {
+                see_all: "/library/{library}?tab=albums&sort=added".into(),
+                ..source("musicNewest", NEW_MUSIC, "album", "album", &["library", "limit"])
+            },
+            SourceSpec {
+                see_all: "/library/{library}?tab={tab}".into(),
+                ..source("musicSongs", LIKED_SONGS, "track", "square", &["library", "view", "limit", "tab"])
+            },
+            SourceSpec {
+                see_all: "/library/{library}?tab=artists".into(),
+                ..source("musicYourArtists", YOUR_ARTISTS, "artist", "circle", &["library"])
+            },
+            source("musicRediscover", REDISCOVER, "album", "album", &["library"]),
             source("titleLinks", "Where a title leads", "view", "tile", &["item"]),
         ],
         ..ws::ModuleUi::default()
@@ -294,31 +323,132 @@ fn tab(id: &str, label: &str, icon: &str, children: Vec<ws::Section>) -> ws::Sec
     ws::Section { children, ..section(id, "Tab", json!({"label": label, "icon": icon}), Value::Null) }
 }
 
-/// Puts the rows of a front page above a music library's tabs: quick tiles (the section `quick`, drawn as tiles), mixes
-/// from the person's own plays, what is new, what they play and like, and their artists. A row with nothing is left out.
+/// Gives the Songs tab's views of the most played and the played lately IDs of their own, as its other views have:
+/// the Home tab's rows are called `most-played` and `played-lately`, and a page's sections each have one ID.
+fn songs_views_apart(sections: &mut [ws::Section]) {
+    for s in sections {
+        if s.component == "Tab" && matches!(s.id.as_str(), "most-played" | "played-lately") {
+            s.id.push_str("-songs");
+        }
+        songs_views_apart(&mut s.children);
+    }
+}
+
+/// Puts a Home tab first among a music library's tabs, with the rows of a front page: quick tiles (the section `quick`,
+/// drawn as tiles), mixes, what is new, what the person plays and likes, their artists and albums to come back to. A row
+/// with nothing is left out. It is the tab a page opens on when its address names none.
 fn music_rows(page: &mut ws::Page) {
-    if has(page, "quick") {
+    let Some(views) = page.sections.iter_mut().find(|s| s.id == "views" && s.component == "Tabs") else { return };
+    if views.children.iter().any(|t| t.id == "home") {
         return;
     }
     let row = |id: &str, title: &str, card: &str, source: Value| {
         section(id, "Shelf", json!({"title": title, "cardStyle": card, "empty": "hide"}), source)
     };
     let own = |name: &str| json!({"type": format!("{}.{name}", crate::SERVER), "library": "$library"});
-    let songs = |view: &str| json!({"type": "songs", "library": "$library", "view": view, "limit": 24});
-    let newest = json!({"type": "albums", "library": "$library", "sort": "added", "limit": 30});
-    let rows = [
+    let songs = |view: &str, tab: &str| {
+        let mut source = own("musicSongs");
+        source["view"] = view.into();
+        source["tab"] = tab.into();
+        source["limit"] = 24.into();
+        source
+    };
+    let mut newest = own("musicNewest");
+    newest["limit"] = 30.into();
+    let mut rows = vec![
         row("quick", QUICK, "tile", own("musicQuick")),
         row("made-for-you", MADE_FOR_YOU, "square", own("musicMixes")),
+        row("mixes", MIXES, "square", own("musicGenreMixes")),
         row("newest", NEW_MUSIC, "album", newest),
-        row("most-played", MOST_PLAYED, "square", songs("played")),
-        row("played-lately", PLAYED_LATELY, "square", songs("recent")),
-        row("liked", LIKED_SONGS, "square", songs("liked")),
-        row("your-artists", YOUR_ARTISTS, "person", own("musicYourArtists")),
+        row("most-played", MOST_PLAYED, "square", songs("played", "most-played-songs")),
+        row("played-lately", PLAYED_LATELY, "square", songs("recent", "played-lately-songs")),
+        row("liked", LIKED_SONGS, "square", songs("liked", "liked-songs")),
+        row("your-artists", YOUR_ARTISTS, "circle", own("musicYourArtists")),
+        row("rediscover", REDISCOVER, "album", own("musicRediscover")),
     ];
-    // These take the place of the catalogue's one row of what was played.
+    // A library with nothing in it says so.
+    rows[0].props.insert("empty".into(), "message".into());
+    rows[0].props.insert("emptyText".into(), NO_MUSIC.into());
+    // These two lead on even when everything they have fits the row.
+    for row in rows.iter_mut().filter(|r| r.id == "newest" || r.id == "your-artists") {
+        row.props.insert("seeAll".into(), "always".into());
+    }
+    views.children.insert(0, tab("home", HOME_TAB, "home", rows));
+    // The Home tab takes the place of the catalogue's one row of what was played.
     page.sections.retain(|s| s.id != "played");
-    let at = page.sections.iter().position(|s| s.id == "views").unwrap_or(0);
-    page.sections.splice(at..at, rows);
+}
+
+/// One row of a music library's Home tab, as a person arranged it.
+pub(crate) struct HomeRow {
+    pub id: String,
+    pub title: String,
+    pub pinned: bool,
+    pub hidden: bool,
+}
+
+/// Arranges the rows of a music library's Home tab as the person chose: the renderer moves and hides only the sections
+/// a page has at its top, not what is inside a tab. Hidden ones are taken out, so nothing is asked for them. Gives every
+/// row in its order, for the page's list of what can be customised.
+pub(crate) fn arrange_home(page: &mut ws::Page, personal: Option<&ws::Personal>) -> Vec<HomeRow> {
+    let policy = page.personal.clone();
+    let open = |what: &str| policy.as_ref().is_none_or(|p| p.allow.iter().any(|a| a == what));
+    let Some(home) = page
+        .sections
+        .iter_mut()
+        .find(|s| s.id == "views" && s.component == "Tabs")
+        .and_then(|views| views.children.iter_mut().find(|t| t.id == "home"))
+    else {
+        return Vec::new();
+    };
+    let none = ws::Personal::default();
+    let p = personal.unwrap_or(&none);
+    let listed = |what: &str, list: &[String], id: &str| list.iter().position(|x| x == id).filter(|_| open(what));
+    let mut rows: Vec<_> = std::mem::take(&mut home.children).into_iter().enumerate().collect();
+    // Pinned first, then as the person ordered them, then the rest as the page has them. A locked row stays put.
+    let rank = |(n, s): &(usize, ws::Section)| {
+        if let Some(at) = listed("pin", &p.pinned, &s.id) {
+            (0, at)
+        } else if let Some(at) = listed("reorder", &p.order, &s.id) {
+            (1, at)
+        } else {
+            (2, *n)
+        }
+    };
+    let mut free: Vec<_> = rows.iter().filter(|(_, s)| !s.locked).cloned().collect();
+    free.sort_by_key(rank);
+    let mut free = free.into_iter();
+    for row in rows.iter_mut().filter(|(_, s)| !s.locked) {
+        if let Some(next) = free.next() {
+            *row = next;
+        }
+    }
+    let mut all = Vec::new();
+    for (_, s) in rows {
+        let hidden = !s.locked && listed("hide", &p.hidden, &s.id).is_some();
+        all.push(HomeRow {
+            id: s.id.clone(),
+            title: s.props.get("title").and_then(Value::as_str).unwrap_or_default().to_owned(),
+            pinned: !s.locked && listed("pin", &p.pinned, &s.id).is_some(),
+            hidden,
+        });
+        if !hidden {
+            home.children.push(s);
+        }
+    }
+    all
+}
+
+/// Calls the row of artists just "Artists": they are not yet anybody's own.
+pub(crate) fn nobodys_artists(page: &mut ws::Page) {
+    fn find(sections: &mut [ws::Section]) {
+        for s in sections {
+            if s.id == "your-artists" && s.props.get("title").is_some_and(|t| t == YOUR_ARTISTS) {
+                s.props.insert("title".into(), ARTISTS.into());
+            }
+            find(&mut s.children);
+        }
+    }
+    find(&mut page.sections);
 }
 
 /// Has every tab of the music library searched in place (its songs' views are so already), and adds its tabs of
@@ -326,15 +456,17 @@ fn music_rows(page: &mut ws::Page) {
 /// the music-video libraries, and without one there is no tab.
 fn more_music(page: &mut ws::Page) {
     let Some(views) = page.sections.iter_mut().find(|s| s.id == "views" && s.component == "Tabs") else { return };
+    // Artists are round, as their pictures are everywhere else.
+    for tab in &mut views.children {
+        for artists in tab.children.iter_mut().filter(|s| s.id == "artists-grid") {
+            artists.props.insert("cardStyle".into(), "circle".into());
+        }
+    }
     if views.children.iter().any(|t| t.id == "playlists") {
         return;
     }
     for (id, grid, placeholder) in [("albums", "albums-grid", FIND_ALBUM), ("artists", "artists-grid", FIND_ARTIST)] {
         if let Some(found) = views.children.iter_mut().find(|t| t.id == id) {
-            // Artists are round, as their pictures are everywhere else.
-            for artists in found.children.iter_mut().filter(|s| s.id == "artists-grid") {
-                artists.props.insert("cardStyle".into(), "circle".into());
-            }
             found.children.insert(0, search_box(grid, placeholder));
         }
     }
@@ -428,6 +560,7 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
         "library-games" => games_in_order(&mut page),
         "library-music" => {
             more_music(&mut page);
+            songs_views_apart(&mut page.sections);
             music_rows(&mut page);
         }
         // A film, and whatever else plays, can be sent to another device and watched together, as an episode can.
@@ -540,7 +673,8 @@ mod tests {
     fn home_greets_once() {
         let page = finished(stock_page("home").expect("home"));
         assert_eq!(page.sections.iter().filter(|s| s.id == "greeting").count(), 1);
-        assert_eq!(page.sections[0].id, "greeting");
+        let at = |id: &str| page.sections.iter().position(|s| s.id == id);
+        assert!(at("greeting") < at("libraries"));
     }
 
     #[test]

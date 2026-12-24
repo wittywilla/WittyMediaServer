@@ -14,6 +14,9 @@ use wms_db::rusqlite::{Connection, OptionalExtension, params_from_iter, types::V
 
 use crate::{Error, Library, canvases, items, loudness};
 
+mod front;
+pub use front::FrontMix;
+
 /// The most songs, albums or artists one page holds.
 const MAX_PAGE: u32 = 500;
 /// The page when nothing says.
@@ -478,6 +481,15 @@ impl Plan {
         sql.push_str(&format!(" ORDER BY {} LIMIT ?", order.join(", ")));
         args.push(Value::Integer(limit as i64));
         Ok((sql, args))
+    }
+
+    /// The ids of the first rows, without counting how many there are in all.
+    fn ids(&self, c: &Connection, limit: usize) -> Result<Vec<i64>, Error> {
+        let (sql, args) = self.sql(None, limit)?;
+        let id = self.keys.len() - 1;
+        let mut q = c.prepare(&sql)?;
+        let rows = q.query_map(params_from_iter(&args), |r| r.get(id))?.collect::<Result<_, _>>()?;
+        Ok(rows)
     }
 
     /// The ids of one page, how many there are in all (on the first page) and the cursor for the next.
@@ -1149,24 +1161,6 @@ impl Library {
     pub async fn music_home(&self, viewer: &Viewer, library: Option<i64>) -> Result<MusicHome, Error> {
         let viewer = viewer.clone();
         self.db.read(move |c| home(c, &viewer, library)).await
-    }
-
-    /// The albums for the quick tiles of the music front page: played lately, then played most.
-    pub async fn music_quick(&self, viewer: &Viewer, library: Option<i64>) -> Result<Vec<i64>, Error> {
-        let viewer = viewer.clone();
-        self.db.read(move |c| quick(c, &viewer, library)).await
-    }
-
-    /// Mixes made from what this account plays.
-    pub async fn music_mixes(&self, viewer: &Viewer, library: Option<i64>) -> Result<Vec<Mix>, Error> {
-        let viewer = viewer.clone();
-        self.db.read(move |c| mixes(c, &viewer, library)).await
-    }
-
-    /// The artists this account plays, the most played first.
-    pub async fn music_your_artists(&self, viewer: &Viewer, library: Option<i64>) -> Result<Vec<i64>, Error> {
-        let viewer = viewer.clone();
-        self.db.read(move |c| your_artists(c, &viewer, library)).await
     }
 
     /// An artist's page.

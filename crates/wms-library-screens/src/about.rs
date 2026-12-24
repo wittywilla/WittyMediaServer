@@ -175,7 +175,10 @@ impl LibrarySources {
                     id: format!("scene-{at}"),
                     kind: "photo".into(),
                     title: time_of(at),
-                    images: [("still".to_owned(), format!("/api/v2/pictures/{id}-scene-{at}"))].into(),
+                    // `backdrop` is what a card draws; `still` is what a row that names stills draws.
+                    images: ["backdrop", "still"]
+                        .map(|kind| (kind.to_owned(), format!("/api/v2/pictures/{id}-scene-{at}")))
+                        .into(),
                     action: plays.then(|| ws::Action::play(id.clone()).with("at", at)),
                     ..ws::Item::default()
                 }

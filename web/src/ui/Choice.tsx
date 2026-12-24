@@ -11,7 +11,9 @@ import { t } from '../i18n'
 // remote carries on to whatever is beside the control (see spatial.ts).
 
 function moveAlong(e: KeyboardEvent, count: number, index: number, go: (i: number) => void, vertical = false, both = false) {
-  const back = vertical ? 'ArrowUp' : 'ArrowLeft', on = vertical ? 'ArrowDown' : 'ArrowRight'
+  // Right to left, a row runs the other way, and so do its arrows.
+  const rtl = !vertical && getComputedStyle(e.currentTarget).direction === 'rtl'
+  const back = vertical ? 'ArrowUp' : rtl ? 'ArrowRight' : 'ArrowLeft', on = vertical ? 'ArrowDown' : rtl ? 'ArrowLeft' : 'ArrowRight'
   let to = -1
   if ((e.key === back || (both && e.key === 'ArrowLeft')) && index > 0) to = index - 1
   else if ((e.key === on || (both && e.key === 'ArrowRight')) && index < count - 1) to = index + 1

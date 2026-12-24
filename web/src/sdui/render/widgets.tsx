@@ -26,22 +26,24 @@ export function WidgetGridView({ view, draw }: { view: ViewOf<'WidgetGrid'>; dra
   // Rows with nothing in them take no room: the rows tiles ask for are counted off in order (a tile hidden for this
   // profile, or one with nothing to show, leaves no gap).
   const rows = [...new Set(tiles.map((c) => int(c.node.props?.y, 0, 0, 40)))].sort((a, b) => a - b)
+  // The same for columns: those left of every tile, when the ones placed there are hidden, are no hole at the start.
+  const left = Math.min(...tiles.map((c) => int(c.node.props?.x, 0, 0, 11)))
   return (
     <>
     <div {...drawn(view)} className={'sdui-widgets' + (flow ? ' flow' : '')} role="group" aria-label={view.label} style={flow ? undefined : { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, '--widget-cols': columns } as CSSProperties} data-sdui-section={view.id} data-columns={asked}>
-      {tiles.map((c) => <WidgetCell key={c.id} view={c} columns={columns} phone={phone} draw={draw} rows={rows} flow={flow} />)}
+      {tiles.map((c) => <WidgetCell key={c.id} view={c} columns={columns} phone={phone} draw={draw} rows={rows} left={left} flow={flow} />)}
     </div>
     </>
   )
 }
 
-function WidgetCell({ view, columns, phone, draw, rows, flow }: { view: ViewOf<'Widget'>; columns: number; phone: boolean; draw: (child: View) => ReactNode; rows: number[]; flow: boolean }) {
+function WidgetCell({ view, columns, phone, draw, rows, left, flow }: { view: ViewOf<'Widget'>; columns: number; phone: boolean; draw: (child: View) => ReactNode; rows: number[]; left: number; flow: boolean }) {
   const { kind = 'continue', ...p } = view.node.props || {}
   const w = Math.min(columns, int(p.w, 1, 1, 12))
   const h = int(p.h, 1, 1, 8)
   // Placed by its column and row, clamped so it stays inside the grid. A phone has no room for columns of its own: its
   // tiles take the order they have and a width of one column, or the whole row when they are wider than one.
-  const x = Math.min(int(p.x, 0, 0, 11), columns - w)
+  const x = Math.min(int(p.x, 0, 0, 11) - left, columns - w)
   const y = int(p.y, 0, 0, 40)
   // In a grid that flows, a row's cells share all of it by their widths: flex gives each w/used of what its row leaves.
   // (Half a pixel short, so that rounding never sends a row's last cell to the next.)

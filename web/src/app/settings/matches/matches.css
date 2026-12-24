@@ -7,7 +7,7 @@
 .mx-find { flex: 1 1 16rem; max-inline-size: 26rem; }
 .mx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-block: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); }
 .mx-bar > span { flex: 1 1 12rem; min-inline-size: 0; }
-.mx-bar.sticky { position: sticky; inset-block-end: var(--sp-3); z-index: 2; border-color: var(--accent-line); }
+.mx-bar.sticky { position: sticky; inset-block-end: calc(var(--sp-3) + var(--dock-space) + var(--frame-bottom, 0px)); z-index: 2; border-color: var(--accent-line); }
 .mx-keys { margin: var(--sp-2) 0; color: var(--fg-3); font-size: var(--text-sm); }
 .mx-list { list-style: none; margin: 0; padding: 0; border-block-start: 1px solid var(--border); }
 .mx-item { border-block-end: 1px solid var(--border); }

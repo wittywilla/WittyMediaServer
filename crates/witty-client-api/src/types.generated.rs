@@ -28828,6 +28828,10 @@ pub struct Settings {
     /// Whether there is a TMDB key. The key itself is never shown.
     #[serde(rename = "tmdbKeySet")]
     pub tmdb_key_set: bool,
+    /// Set while there is no TMDB key: what that means for film posters and how to add one, to show where posters are set up.
+    #[serde(rename = "filmPosterNote")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub film_poster_note: Option<String>,
     /// Whether there is a TheTVDB key. The key itself is never shown.
     #[serde(rename = "tvdbKeySet")]
     pub tvdb_key_set: bool,

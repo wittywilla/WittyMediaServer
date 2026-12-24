@@ -211,6 +211,18 @@ impl App {
         }
     }
 
+    /// A key for posters was just saved: the films and shows without one are asked about now, not hours from now.
+    pub(super) async fn ask_posters_again(&self) {
+        match self.library.ask_posters_again().await {
+            Ok(libraries) => {
+                for library in libraries {
+                    self.scan_after_change(library).await;
+                }
+            }
+            Err(error) => tracing::warn!(%error, "posters couldn't be asked for again"),
+        }
+    }
+
     pub(super) async fn scan_of(&self, caller: &Caller, library: &str) -> Result<api::ScanStatus, Problem> {
         let viewer = caller.viewer()?;
         let id = number(library)?;

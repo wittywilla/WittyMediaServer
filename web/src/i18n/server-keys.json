@@ -1770,6 +1770,7 @@
   "Most data for a shared stream",
   "Most data through a relay",
   "Most entries kept",
+  "Most films only get their poster with your own free key for The Movie Database. Add it in Settings under Titles and artwork.",
   "Most played",
   "Most video data",
   "Most watched",
@@ -4970,7 +4971,7 @@
   "{who} isn't allowed to open {path}.",
   "{who} isn't in group {group}, which owns {path}.",
   "{who} isn't installed or is turned off. The library's titles are kept as they are.",
-  "{who} no real poster: no key for The Movie Database is saved. With your own free key, added in Settings under Titles and artwork, most films get their poster, wide picture and cast.",
+  "{who} no real poster. {way}",
   "{who} tried {how}",
   "{who}: {speed}, and the file fits it comfortably, so it's sent as it is, with a larger buffer and patient retries.",
   "“DVD” is a trademark of DVD Format/Logo Licensing Corporation. “Blu-ray” and “Blu-ray Disc” are trademarks of the Blu-ray Disc Association. This software isn't a licensed or certified DVD or Blu-ray product, and it uses neither organization's logos. FFmpeg is a trademark of Fabrice Bellard. The names of game consoles belong to the companies that make them."

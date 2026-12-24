@@ -13,7 +13,7 @@ import { changesOf, draftOf, formOf, type Draft, type Setting } from './schema.t
 import './modules.css'
 
 /** One scope of one module's settings, as a form. Saved all at once; the server checks every value. */
-export function SettingsForm({ module, scope, title, saved, changed }: { module: string; scope: ModuleSettingsScope; title: string; saved: ModuleSettings; changed: (now: ModuleSettings) => void }) {
+export function SettingsForm({ module, scope, title, saved, changed }: { module: string; scope: ModuleSettingsScope; title?: string; saved: ModuleSettings; changed: (now: ModuleSettings) => void }) {
   const { http } = useSession()
   const pages = useMemo(() => formOf(saved.page), [saved.page])
   const was = useMemo(() => draftOf(pages, saved.values as Record<string, unknown>), [pages, saved.values])
@@ -62,7 +62,7 @@ export function SettingsForm({ module, scope, title, saved, changed }: { module:
 function Field({ row, value, set, cleared, change, takeAway }: { row: Setting; value: string | boolean; set: boolean; cleared: boolean; change: (v: string | boolean) => void; takeAway: () => void }) {
   if (row.control === 'switch') return <Switch label={row.title} checked={value === true} onChange={change} />
   const text = String(value)
-  if (row.control === 'choice') return <Select aria-label={row.title} value={text} onChange={(e) => change(e.target.value)} options={row.options.map((o) => ({ value: String(o.value), label: o.label }))} />
+  if (row.control === 'choice') return <Select aria-label={row.title} value={text} onChange={(e) => change(e.target.value)} options={row.options.map((o) => ({ value: String(o.value), label: o.label || t('Not set') }))} />
   if (row.control === 'number') return <Input type="number" aria-label={row.title} value={text} min={row.min} max={row.max} step={row.whole ? 1 : 'any'} onChange={(e) => change(e.target.value)} />
   if (row.control === 'list') return <Textarea aria-label={t('{label}, one on each line', { label: row.title })} rows={4} value={text} onChange={(e) => change(e.target.value)} />
   if (row.control === 'secret') return (

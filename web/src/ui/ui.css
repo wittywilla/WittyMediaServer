@@ -241,47 +241,18 @@
    their docked bar, one above them). Menus, tooltips and toasts stay above it. */
 .modal-backdrop { z-index: calc(var(--z-fullscreen) + 2); }
 
-/* A notice at the top of Home or Settings stands clear of what follows, a picture that opens the page included. */
-/* One distance in every look and size: --sp-6 under the notice, whatever follows (a billboard, a greeting, a page's title);
-   two notices sit --sp-3 apart. The billboard then starts on its own line, not pulled up under the notice. */
-.upd-banner { margin-block: 0 var(--sp-6); }
-.upd-banner:has(+ .upd-banner) { margin-block-end: var(--sp-3); }
-/* Several at once share a row where there is room, so the page itself stays in sight. */
-.upd-stack { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: var(--sp-3); }
-.upd-stack:has(> .upd-banner) { margin-block-end: var(--sp-6); }
-@media (max-width: 600px) {
-  .upd-stack:has(> .upd-banner ~ .upd-banner) { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 88%; overflow-x: auto; scroll-snap-type: x proximity; overscroll-behavior-x: contain; scrollbar-width: none; }
-  .upd-stack > .upd-banner { scroll-snap-align: start; }
-}
-.upd-stack > .upd-banner { margin: 0; display: grid; }
-.upd-stack > .upd-banner ~ .upd-banner .ui-notice, .upd-stack > .upd-banner:has(~ .upd-banner) .ui-notice { padding-block: var(--sp-2); }
-.content:has(.upd-banner) .sdui > .hero:first-child, .content:has(.upd-banner) .sdui > .sr-only + .hero, .content:has(.upd-banner) .sdui > .sdui-detail:first-child .detail-hero { margin-top: 0; }
-.upd-banner .ui-notice { align-items: center; }
-.upd-banner-actions { flex: none; max-inline-size: 100%; }
-/* The legal notice is a short line: what it is, its heading, and the button that opens the whole of the words in a dialog
-   (the confirmation is only there, under the words). Nothing on the line is cut: it wraps when it has to. */
-.legal-banner .ui-notice { padding-block: var(--sp-2); }
-.legal-banner .ui-notice-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-3); overflow-wrap: anywhere; }
-.legal-banner .ui-notice-text > strong { margin: 0; }
-.legal-banner-kind { order: -1; color: var(--fg-2); font-size: var(--text-sm); }
-.legal-banner .upd-banner-actions { flex-wrap: wrap; justify-content: flex-end; }
-/* The dialog: the words wrapped at reading width in a body that scrolls by itself when they are long; the buttons stay under it. */
-.modal.ui-dialog.legal-dialog { display: flex; flex-direction: column; overflow: hidden; }
-.legal-dialog-words { flex: 1 1 auto; min-block-size: 4.5rem; overflow-y: auto; overscroll-behavior: contain; padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-3); color: var(--fg); font-size: var(--text-md); line-height: var(--leading-body); white-space: pre-wrap; overflow-wrap: anywhere; }
-.legal-dialog-words:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: -2px; }
-.legal-dialog-page { flex: none; display: flex; margin-block-start: var(--sp-3); }
-.legal-dialog .actions { flex: none; }
-/* TV: the line's words at the size its buttons have. */
-html.tv-mode .legal-banner .ui-notice-text { font-size: var(--text-lg); }
-html.tv-mode .legal-banner-kind { font-size: var(--text-md); }
-/* A phone: the words, then the buttons on one row under them. */
-@media (max-width: 600px) {
-  .upd-banner { margin-block-end: var(--sp-4); }
-  .upd-banner .ui-notice { padding: var(--sp-3); gap: var(--sp-2); }
-  .upd-banner-actions { flex: 1 1 100%; flex-wrap: nowrap; gap: var(--sp-1); }
-  .upd-banner-actions .btn { flex: 0 1 auto; min-inline-size: 0; padding-inline: var(--sp-2); overflow: hidden; text-overflow: ellipsis; }
-  .upd-banner-actions .btn.ghost { margin-inline-start: auto; border-color: transparent; }
-}
+/* What an administrator still has to do: one line, 48 high, over Settings (.todo-line) and on Home under its
+   billboard, or at the top without one (the server's notice "to-do"). The words may be cut on a phone; the number and the button never are. */
+.ui-notice.todo-line, .sdui-notice[data-sdui-section="to-do"] { flex-wrap: nowrap; align-items: center; gap: var(--sp-3); min-block-size: 48px; margin: 0 0 var(--sp-4); padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-4); background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-md); color: var(--fg); }
+/* As wide as the settings menu under it (.sm-home). */
+.ui-notice.todo-line { max-inline-size: 1080px; margin-inline: auto; }
+.ui-notice.todo-line > strong { flex: 1 1 auto; min-inline-size: 0; margin: 0; font-size: var(--text-md); }
+.sdui-notice[data-sdui-section="to-do"] .ui-notice-text { flex: 1 1 auto; min-inline-size: 0; display: flex; align-items: baseline; gap: var(--sp-3); }
+.sdui-notice[data-sdui-section="to-do"] .ui-notice-text > strong { flex: none; margin: 0; }
+.sdui-notice[data-sdui-section="to-do"] .ui-notice-text > span { min-inline-size: 0; overflow: hidden; color: var(--fg-2); text-overflow: ellipsis; white-space: nowrap; }
+.sdui-notice[data-sdui-section="to-do"] .sdui-notice-actions, .ui-notice.todo-line > .btn { flex: none; }
+.sdui-notice[data-sdui-section="to-do"] .sdui-notice-actions .btn { flex: none; }
+.sdui > .sdui-notice[data-sdui-section="to-do"] { margin-block-end: calc(-.4 * var(--sdui-sec)); }
 
 /* The menu that opens from a Pop button. */
 .mp-menu { display: grid; gap: 1px; }

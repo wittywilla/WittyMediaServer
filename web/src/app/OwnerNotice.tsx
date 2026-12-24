@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { t } from '../i18n'
-import { Button, LinkButton } from '../ui/Button'
+import { Button } from '../ui/Button'
 import { Field, Input, Textarea } from '../ui/Field'
-import { Notice } from '../ui/Notice'
-import { Dialog } from '../ui/Overlay'
 import { toast } from '../ui/Toast'
-import { acknowledgeLegalNotice, getLegalAcknowledgement, getLegalNotices, LIMITS, setOwnerNotice, type OwnerNotice as Owner } from './api/client.generated'
+import { getLegalNotices, LIMITS, setOwnerNotice, type OwnerNotice as Owner } from './api/client.generated'
 import { useFormState, useReload } from './forms'
 import { useSession } from './session'
 import { Row, Section } from './ui/parts'
-import { why } from './words'
 
 // What whoever runs this server tells the people using it, at the top of the Legal page for anyone who can reach the
 // server; and the form an administrator writes it in. Plain text, drawn as text.
@@ -56,66 +53,5 @@ function OwnerForm({ owner, saved }: { owner: Owner; saved: () => void }) {
         <div><Button type="submit" variant="primary" busy={f.busy} disabled={notice === owner.notice && contact === owner.contact}>{t('Save')}</Button></div>
       </form>
     </Section>
-  )
-}
-
-// An administrator reads what they take on, once for each version of the words: said at the top of Home and Settings until
-// they say they have. The line names it and opens the whole of the words in a dialog; the button that says they were read is
-// only there, under the words, so nobody confirms what they can't see. The server keeps when. "Later" only puts it away until the app is next opened in this tab: it
-// records nothing.
-const LATER = 'wms.legalLater.'
-// Kept in memory too, for a browser that refuses storage.
-const putOff = new Set<string>()
-const isPutOff = (id: string) => { try { return putOff.has(id) || sessionStorage.getItem(LATER + id) === '1' } catch { return putOff.has(id) } }
-const putAway = (id: string) => { putOff.add(id); try { sessionStorage.setItem(LATER + id, '1') } catch { /* the set has it */ } }
-
-// Long words scroll under the arrow keys (a remote has nothing else) before focus moves on to the buttons.
-const scrollWords = (e: KeyboardEvent<HTMLDivElement>) => {
-  const el = e.currentTarget, by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
-  if (!by || e.target !== el) return
-  if (by > 0 ? el.scrollHeight - el.clientHeight - el.scrollTop <= 1 : el.scrollTop <= 0) return
-  e.preventDefault(); e.stopPropagation()
-  el.scrollBy({ top: by * Math.max(40, el.clientHeight * 0.8) })
-}
-
-export function LegalBanner() {
-  const { http, me } = useSession()
-  const who = String(me?.id ?? '')
-  const [later, setLater] = useState(() => isPutOff(who))
-  const [words, setWords] = useState<{ ack: string; page: string } | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [open, setOpen] = useState(false)
-  useEffect(() => {
-    if (later) return
-    let on = true
-    getLegalAcknowledgement(http).then((a) => (a.needed ? getLegalNotices(http) : null)).then((n) => { if (on && n) setWords(n) }, () => { /* asked again on the next visit */ })
-    return () => { on = false }
-  }, [http, later])
-  if (!words || later) return null
-  const read = async () => {
-    setBusy(true)
-    try { await acknowledgeLegalNotice(http); setWords(null) } catch (e) { toast(why(e), { tone: 'danger' }); setBusy(false) }
-  }
-  const putOffNow = () => { putAway(who); setOpen(false); setLater(true) }
-  return (
-    <div className="upd-banner legal-banner" role="region" aria-label={t('Legal notice')}>
-      <Notice tone="info" title={t('Before you share this server')} action={
-        <div className="upd-banner-actions">
-          <Button variant="primary" size="sm" aria-haspopup="dialog" onClick={() => setOpen(true)}>{t('Read the legal notice')}</Button>
-          <Button variant="ghost" size="sm" onClick={putOffNow}>{t('Later')}</Button>
-        </div>
-      }><span className="legal-banner-kind">{t('Legal notice')}</span></Notice>
-      {/* The whole of the words, and only under them the button that says they were read. Escape or Close only shuts it. */}
-      {open && (
-        <Dialog className="legal-dialog" title={t('Before you share this server')} onClose={() => setOpen(false)}
-          actions={<>
-            <Button variant="ghost" onClick={putOffNow}>{t('Later')}</Button>
-            <Button variant="primary" busy={busy} onClick={() => void read()}>{t('I’ve read this')}</Button>
-          </>}>
-          <div className="legal-dialog-words" dir="auto" tabIndex={0} role="group" aria-label={t('Legal notice')} onKeyDown={scrollWords}>{words.ack}</div>
-          <div className="legal-dialog-page"><LinkButton variant="ghost" size="sm" to={words.page} onClick={() => setOpen(false)}>{t('Read the legal page')}</LinkButton></div>
-        </Dialog>
-      )}
-    </div>
   )
 }

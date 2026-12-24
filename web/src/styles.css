@@ -979,7 +979,6 @@ main.content:focus { outline: none; }
 .upd-dot { display: inline-block; width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / .25); flex: none; }
 
 /* A newer version, for admins, at the top of Home and Settings. */
-.upd-banner-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 
 /* People who ask their system for more contrast get stronger secondary
    text and borders. */

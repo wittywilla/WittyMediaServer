@@ -396,7 +396,10 @@ async fn choices_about_the_look_follow_each_profile_and_change_one_by_one() {
     let (status, usual) = call(&server, "GET", path, &adult, None).await;
     assert_eq!(status, StatusCode::OK, "{usual}");
     let shown = |name: &str| usual[name].clone();
-    assert_eq!((shown("posterTilt"), shown("legalNotes"), shown("spoilers")), (json!(true), json!(true), json!("shown")));
+    assert_eq!(
+        (shown("posterTilt"), shown("legalNotes"), shown("spoilers")),
+        (json!(true), json!(true), json!("shown"))
+    );
     // Two devices change different things: neither undoes the other's.
     for change in [json!({"keyLegend": false}), json!({"legalNotes": false}), json!({"updateLater": "0.10.1"})] {
         let (status, now) = call(&server, "PATCH", path, &adult, Some(change)).await;

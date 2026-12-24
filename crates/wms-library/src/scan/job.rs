@@ -202,6 +202,14 @@ pub struct Scanner {
     pub(crate) inner: Arc<Inner>,
 }
 
+impl Scanner {
+    /// Whether this kind of library waits for a module: none that looks through it is installed and turned on.
+    pub async fn waits_for_module(&self, kind: wms_core::LibraryKind) -> bool {
+        let word = kind.word();
+        !super::modules::own_scan(word) && !matches!(self.inner.scan_module(word).await, Ok(Some(m)) if m.on)
+    }
+}
+
 impl std::fmt::Debug for Scanner {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Scanner").finish_non_exhaustive()

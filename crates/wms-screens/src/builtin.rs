@@ -4,8 +4,6 @@
 //! The built-in pages as this server shows them: WittyScreens' own, with what this server can do and they don't ask for
 //! yet. A page an administrator saved is left as they made it.
 
-use std::collections::BTreeMap;
-
 use serde_json::{Value, json};
 use witty_screens as ws;
 use witty_screens::catalogue::{PropSpec, SourceSpec};
@@ -18,50 +16,27 @@ const NOTHING_HINT: &str = "Check the spelling, or search for fewer words.";
 /// Home's greeting. The renderer says `{greeting}` by the time of day, and `{user}` is the profile's name.
 const GREETING: &str = "{greeting}, {user}";
 
+/// What Home says when there is no library to see.
+const ADD_LIBRARY: &str = "Say which folders your films, shows, music or photos are in, and they appear here.";
+const FINISH_SETUP: &str =
+    "Until then only administrators can sign in. Open this server's address in a web browser and setup carries on.";
+const ADD_LIBRARY_BUTTON: &str = "Add a library";
+const NOTHING_SHARED: &str =
+    "There is nothing here for you yet. Ask whoever looks after this server to open a library for you.";
+
+/// Said of a library no module looks after, to an administrator and to everyone else.
+const NEEDS_MODULE: &str = "This library needs a module";
+const NEEDS_MODULE_ADMIN: &str =
+    "The module that looks through it and plays it isn't installed or is turned off. What was in the library is kept.";
+const NEEDS_MODULE_ASK: &str = "It is turned off or not installed. Ask whoever looks after this server.";
+const OPEN_MODULES: &str = "Open Modules";
+
 /// The row of what the live-TV modules say is on.
 const ON_TV_NOW: &str = "On TV now";
 
 /// The orders of a games library that are the server's own.
 const LAST_PLAYED: &str = "Last played";
 const PLATFORM: &str = "Platform";
-
-/// The rows of a library shown as shelves, after its categories: (which, heading).
-const CARD_ROWS: [(&str, &str); 4] =
-    [("collections", "Collections"), ("studios", "Studios"), ("networks", "Networks"), ("services", "Streaming on")];
-
-/// The most categories a library shown as shelves has a row for.
-const MOST_SHELVES: usize = 24;
-
-/// How a person chose to see a library, kept in their arrangement of the library page under `view`, by
-/// `library-<number>`: `shelves` or `grid`.
-pub(crate) const SHELVES: &str = "shelves";
-
-/// The page parameters that narrow a library's grid. Shelves can't be narrowed, so any of them shows the grid.
-const NARROWING: [&str; 23] = [
-    "sort",
-    "desc",
-    "genre",
-    "decade",
-    "year",
-    "content",
-    "resolution",
-    "watched",
-    "studio",
-    "network",
-    "tag",
-    "service",
-    "series",
-    "kind",
-    "disc",
-    "minRating",
-    "within",
-    "audio",
-    "subtitle",
-    "audioFormat",
-    "format",
-    "edition",
-    "search",
-];
 
 /// The words of the music library's own tabs.
 const PLAYLISTS: &str = "Playlists";
@@ -97,7 +72,12 @@ const COMING_UP: &str = "Coming up";
 const ASK_FOR_IT: &str = "Not here? Ask for it";
 /// Finding something for everyone on the sofa.
 const WHAT_TO_WATCH: &str = "What shall we watch?";
-const NO_MUSIC: &str = "No albums here.";
+const EMPTY_MUSIC: &str = "No music yet.";
+const EMPTY_BOOKS: &str = "No audiobooks yet.";
+const EMPTY_PODCASTS: &str = "Your podcasts will live here.";
+const FILL_AND_SCAN: &str = "Add files to this library's folders. They appear after a scan.";
+const FOLLOW_A_PODCAST: &str = "Follow a podcast, or add episodes to this library's folders. They appear after a scan.";
+const SCAN: &str = "Scan for changes";
 /// The rows and buttons this server adds to the pages of titles, songs and audiobooks.
 const WHERE_TO_WATCH: &str = "Where to watch";
 const TOP_SONGS: &str = "Top songs";
@@ -117,13 +97,17 @@ const BY_PLAYS: &str = "Most played";
 
 /// The server's words this file puts on pages that a page's own texts don't show the words' scanner.
 pub(crate) const WORDS: &[&str] = &[
+    ADD_LIBRARY,
+    ADD_LIBRARY_BUTTON,
+    FINISH_SETUP,
+    NOTHING_SHARED,
+    NEEDS_MODULE,
+    NEEDS_MODULE_ADMIN,
+    NEEDS_MODULE_ASK,
+    OPEN_MODULES,
     ON_TV_NOW,
     LAST_PLAYED,
     PLATFORM,
-    CARD_ROWS[0].1,
-    CARD_ROWS[1].1,
-    CARD_ROWS[2].1,
-    CARD_ROWS[3].1,
     PLAYLISTS,
     MUSIC_VIDEOS,
     FIND_ALBUM,
@@ -150,7 +134,12 @@ pub(crate) const WORDS: &[&str] = &[
     WHAT_TO_WATCH,
     ASK_FOR_IT,
     COMING_UP,
-    NO_MUSIC,
+    EMPTY_MUSIC,
+    EMPTY_BOOKS,
+    EMPTY_PODCASTS,
+    FILL_AND_SCAN,
+    FOLLOW_A_PODCAST,
+    SCAN,
     WHERE_TO_WATCH,
     TOP_SONGS,
     SINGLES,
@@ -198,7 +187,6 @@ pub(crate) fn declaration() -> ws::ModuleUi {
         sdui: ws::VERSION,
         module: crate::SERVER.into(),
         sources: vec![
-            source("libraryCards", "A library's groups", "genre", "tile", &["library", "part"]),
             source("musicPlaylists", PLAYLISTS, "collection", "tile", &["library", "filterable"]),
             source("musicVideos", MUSIC_VIDEOS, "video", "landscape", &["filterable", "sort", "desc", "limit"]),
             source("musicQuick", QUICK, "album", "tile", &["library"]),
@@ -218,54 +206,17 @@ pub(crate) fn declaration() -> ws::ModuleUi {
             },
             source("musicRediscover", REDISCOVER, "album", "album", &["library"]),
             source("artistTop", TOP_SONGS, "track", "square", &["library", "artist"]),
-            source("artistAlbums", "An artist's albums", "album", "album", &["library", "artist", "part", "filterable"]),
+            source(
+                "artistAlbums",
+                "An artist's albums",
+                "album",
+                "album",
+                &["library", "artist", "part", "filterable"],
+            ),
             source("albumVersions", OTHER_VERSIONS, "album", "album", &["library", "artist", "album"]),
             source("titleLinks", "Where a title leads", "view", "tile", &["item"]),
         ],
         ..ws::ModuleUi::default()
-    }
-}
-
-/// Whether this person chose to see this library as shelves and nothing in the page's address asks for its grid.
-pub(crate) fn wants_shelves(chosen: Option<&ws::Personal>, params: &BTreeMap<String, String>, library: i64) -> bool {
-    chosen.and_then(|p| p.view.get(&format!("library-{library}"))).is_some_and(|v| v == SHELVES)
-        && !NARROWING.iter().any(|n| params.get(*n).is_some_and(|v| !v.is_empty()))
-}
-
-/// An arrangement as the renderer's checker knows it: the choice of shelves for a library is this server's own, which
-/// is checked as a grid.
-pub(crate) fn checkable(page: &str, personal: &ws::Personal) -> ws::Personal {
-    let mut out = personal.clone();
-    if page == "library" {
-        for (key, way) in &mut out.view {
-            if key.starts_with("library-") && way == SHELVES {
-                *way = "grid".into();
-            }
-        }
-    }
-    out
-}
-
-/// Shows a library's page as shelves in place of its grid: a row for each category, then its collections, studios,
-/// networks and streaming services. Each row is asked for within the person's limits, and one with nothing is left out.
-/// Nothing changes for a page without the grid, or a library without categories.
-pub(crate) fn as_shelves(page: &mut ws::Page, library: i64, categories: &[String]) {
-    let is_grid =
-        |s: &ws::Section| s.id == "all" && s.component == "Grid" && s.source.get("type").is_some_and(|t| t == "browse");
-    // A name that starts with `$` would be read as one of the page's variables.
-    let names: Vec<&String> = categories.iter().filter(|n| !n.starts_with('$')).take(MOST_SHELVES).collect();
-    if names.is_empty() || !page.sections.iter().any(is_grid) {
-        return;
-    }
-    let bar = |s: &ws::Section| s.component == "FilterBar" && s.props.get("target").is_some_and(|t| t == "all");
-    page.sections.retain(|s| !is_grid(s) && !bar(s));
-    for (n, name) in names.iter().enumerate() {
-        let shows = json!({"type": "genre", "genre": name, "library": library.to_string()});
-        page.sections.push(section(&format!("shelf-{n}"), "Shelf", json!({"title": "{genre}"}), shows));
-    }
-    for (part, title) in CARD_ROWS {
-        let shows = json!({"type": "server.libraryCards", "library": library.to_string(), "part": part});
-        page.sections.push(section(&format!("shelf-{part}"), "Shelf", json!({"title": title}), shows));
     }
 }
 
@@ -298,6 +249,21 @@ pub(crate) fn on_tv_now(page: &mut ws::Page, ui: &ws::ModuleSet) {
             sections.insert(at, row);
             at += 1;
         }
+    }
+}
+
+/// Says at the top of a library's page that a module is missing, and to an administrator where to get it.
+pub(crate) fn needs_module(page: &mut ws::Page, admin: bool) {
+    let mut props = json!({"tone": "warning", "icon": "modules", "title": NEEDS_MODULE});
+    if admin {
+        props["text"] = NEEDS_MODULE_ADMIN.into();
+        props["buttonLabel"] = OPEN_MODULES.into();
+        props["to"] = "/settings/modules".into();
+    } else {
+        props["text"] = NEEDS_MODULE_ASK.into();
+    }
+    for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
+        sections.insert(0, section("needs-module", "Notice", props.clone(), Value::Null));
     }
 }
 
@@ -358,6 +324,33 @@ fn greets(page: &mut ws::Page) {
         variant.sections.insert(0, hello.clone());
     }
     page.sections.insert(0, hello);
+}
+
+/// Home with no library: an administrator is taken to where one is added, and anyone else is told whom to ask.
+fn welcomes(page: &mut ws::Page) {
+    for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
+        // The web app opens an unfinished setup by itself; anywhere else this says where it is.
+        if let Some(setup) = sections.iter_mut().find(|s| s.id == "setup" && s.component == "Notice") {
+            setup.props.remove("native");
+            setup.props.remove("buttonLabel");
+            setup.props.insert("text".into(), FINISH_SETUP.into());
+        }
+        let Some(at) = sections.iter().position(|s| s.id == "welcome" && s.component == "Notice") else { continue };
+        let mut other = sections[at].clone();
+        let mine = &mut sections[at];
+        mine.when = serde_json::from_value(json!({"admin": true, "flag": "librariesEmpty"})).ok();
+        mine.props.remove("native");
+        for (name, value) in [("text", ADD_LIBRARY), ("buttonLabel", ADD_LIBRARY_BUTTON), ("to", "/settings/libraries")]
+        {
+            mine.props.insert(name.into(), value.into());
+        }
+        other.id = "welcome-guest".into();
+        other.when = serde_json::from_value(json!({"flag": "librariesEmpty", "not": {"admin": true}})).ok();
+        other.props.remove("native");
+        other.props.remove("buttonLabel");
+        other.props.insert("text".into(), NOTHING_SHARED.into());
+        sections.insert(at + 1, other);
+    }
 }
 
 /// Gives a games library its orders: its grid follows a bar that sorts by name, year, when added, when last played
@@ -438,8 +431,7 @@ fn music_rows(page: &mut ws::Page) {
         row("rediscover", REDISCOVER, "album", own("musicRediscover")),
     ];
     // A library with nothing in it says so.
-    rows[0].props.insert("empty".into(), "message".into());
-    rows[0].props.insert("emptyText".into(), NO_MUSIC.into());
+    says_when_empty(&mut rows[0], EMPTY_MUSIC, FILL_AND_SCAN);
     // These two lead on even when everything they have fits the row.
     for row in rows.iter_mut().filter(|r| r.id == "newest" || r.id == "your-artists") {
         row.props.insert("seeAll".into(), "always".into());
@@ -612,7 +604,8 @@ fn where_to_watch(page: &mut ws::Page, item: &str) {
 fn artist_rows(page: &mut ws::Page) {
     let Some(at) = page.sections.iter().position(|s| s.id == "albums" && s.component == "Shelf") else { return };
     let own = |name: &str, more: Value| {
-        let mut source = json!({"type": format!("{}.{name}", crate::SERVER), "library": "$library", "artist": "$artist"});
+        let mut source =
+            json!({"type": format!("{}.{name}", crate::SERVER), "library": "$library", "artist": "$artist"});
         if let (Some(source), Value::Object(more)) = (source.as_object_mut(), more) {
             source.extend(more);
         }
@@ -657,17 +650,27 @@ fn album_rows(page: &mut ws::Page) {
 /// Puts Play and Shuffle above each of a music library's lists of songs, for what that list holds.
 fn play_the_songs(sections: &mut [ws::Section]) {
     for s in sections {
-        let songs = s.children.iter().find(|c| c.component == "List" && c.source.get("type").is_some_and(|t| t == "songs"));
+        let songs =
+            s.children.iter().find(|c| c.component == "List" && c.source.get("type").is_some_and(|t| t == "songs"));
         let view = songs.and_then(|c| c.source.get("view")).and_then(Value::as_str).map(str::to_owned);
         if let Some(view) = view {
             let button = |name: &str, label: &str, icon: &str, shuffle: bool| {
                 let params = json!({"view": view, "shuffle": shuffle});
-                let props = json!({"label": label, "icon": icon, "op": "queue.play", "item": "$library", "params": params});
+                let props =
+                    json!({"label": label, "icon": icon, "op": "queue.play", "item": "$library", "params": params});
                 section(&format!("{}-{name}", s.id), "Button", props, Value::Null)
             };
             let row = ws::Section {
-                children: vec![button("play", PLAY_ALL, "play", false), button("shuffle", SHUFFLE_ALL, "shuffle", true)],
-                ..section(&format!("{}-buttons", s.id), "Stack", json!({"direction": "row", "gap": "s", "wrap": true}), Value::Null)
+                children: vec![
+                    button("play", PLAY_ALL, "play", false),
+                    button("shuffle", SHUFFLE_ALL, "shuffle", true),
+                ],
+                ..section(
+                    &format!("{}-buttons", s.id),
+                    "Stack",
+                    json!({"direction": "row", "gap": "s", "wrap": true}),
+                    Value::Null,
+                )
             };
             s.children.insert(0, row);
         }
@@ -691,10 +694,11 @@ fn audiobook_tabs(page: &mut ws::Page) {
     let shelf = |id: &str, title: &str, source: Value| {
         section(id, "Shelf", json!({"title": title, "cardStyle": "square", "empty": "hide"}), source)
     };
-    let home = vec![
+    let mut home = vec![
         shelf("listening", CONTINUE_LISTENING, json!({"type": "continueWatching", "media": "listen"})),
         shelf("new-books", NEW_BOOKS, json!({"type": "albums", "library": "$library", "sort": "added", "limit": 30})),
     ];
+    says_when_empty(&mut home[1], EMPTY_BOOKS, FILL_AND_SCAN);
     let author = json!([{"value": "artist", "label": AUTHORS}]);
     let books = vec![
         search_box("books-grid", FIND_BOOK),
@@ -713,6 +717,15 @@ fn audiobook_tabs(page: &mut ws::Page) {
     };
     page.sections.retain(|s| s.id != "listening" && s.id != "all");
     page.sections.push(tabs);
+}
+
+/// What the first row of a library says when nothing is in it, and a scan for whoever may start one.
+fn says_when_empty(row: &mut ws::Section, text: &str, hint: &str) {
+    let scan = json!({"label": SCAN, "op": "library.scan", "item": "$library", "when": {"admin": true}});
+    row.props.insert("empty".into(), "message".into());
+    row.props.insert("emptyText".into(), text.into());
+    row.props.insert("emptyHint".into(), hint.into());
+    row.props.insert("emptyAction".into(), scan);
 }
 
 /// Home ends with the newest music videos, when there are any.
@@ -754,6 +767,11 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
         "detail-artist" => artist_rows(&mut page),
         "detail-album" => album_rows(&mut page),
         "library-audiobooks" => audiobook_tabs(&mut page),
+        "library-podcasts" => {
+            for shows in page.sections.iter_mut().filter(|s| s.id == "all") {
+                says_when_empty(shows, EMPTY_PODCASTS, FOLLOW_A_PODCAST);
+            }
+        }
         "detail-show" => {
             title_links(&mut page, "$show");
             where_to_watch(&mut page, "$show");
@@ -764,6 +782,7 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
     match page.id.as_str() {
         "home" => {
             greets(&mut page);
+            welcomes(&mut page);
             newest_music_videos(&mut page);
         }
         "library-shows" | "library-anime" => coming_up(&mut page),
@@ -865,29 +884,6 @@ mod tests {
     }
 
     #[test]
-    fn a_library_is_shelves_only_when_chosen_and_not_narrowed() {
-        let chosen: ws::Personal =
-            serde_json::from_value(json!({"view": {"library-3": "shelves"}})).expect("an arrangement");
-        let mut params = BTreeMap::new();
-        assert!(wants_shelves(Some(&chosen), &params, 3));
-        assert!(!wants_shelves(Some(&chosen), &params, 4) && !wants_shelves(None, &params, 3));
-        params.insert("genre".into(), "Drama".into());
-        assert!(!wants_shelves(Some(&chosen), &params, 3));
-        assert_eq!(checkable("library", &chosen).view["library-3"], "grid");
-        assert_eq!(checkable("home", &chosen).view["library-3"], SHELVES);
-
-        let mut page = finished(stock_page("library-movies").expect("films"));
-        as_shelves(&mut page, 3, &[]);
-        assert!(page.sections.iter().any(|s| s.id == "all"), "no categories, the grid stays");
-        as_shelves(&mut page, 3, &["Drama".into()]);
-        assert!(page.sections.iter().all(|s| s.id != "all" && s.component != "FilterBar"));
-        let ui = ws::ModuleSet::new(vec![declaration()]);
-        let wrong: Vec<_> =
-            ws::validate_page(&page, &ui).into_iter().filter(|i| i.severity == ws::Severity::Error).collect();
-        assert!(wrong.is_empty(), "{wrong:?}");
-    }
-
-    #[test]
     fn home_greets_once() {
         let page = finished(stock_page("home").expect("home"));
         assert_eq!(page.sections.iter().filter(|s| s.id == "greeting").count(), 1);
@@ -898,7 +894,15 @@ mod tests {
     #[test]
     fn the_pages_stay_ones_the_checker_takes() {
         let ui = ws::ModuleSet::new(vec![declaration()]);
-        for id in ["home", "library-games", "library-music", "detail-show", "search"] {
+        for id in [
+            "home",
+            "library-games",
+            "library-music",
+            "library-audiobooks",
+            "library-podcasts",
+            "detail-show",
+            "search",
+        ] {
             let page = stock_page(id).expect("a built-in page");
             let wrong: Vec<_> =
                 ws::validate_page(&page, &ui).into_iter().filter(|i| i.severity == ws::Severity::Error).collect();

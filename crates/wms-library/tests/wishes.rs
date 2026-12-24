@@ -9,7 +9,7 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use wms_core::{AgeLimit, Core, Limits, Origin, Role, Viewer};
 use wms_db::Db;
-use wms_library::{Wished, Error, Library, NewWish};
+use wms_library::{Error, Library, NewWish, Wished};
 
 const HERE: Origin =
     Origin { address: IpAddr::V4(Ipv4Addr::LOCALHOST), here: true, home: true, secure: false, proxied: false };
@@ -27,12 +27,13 @@ async fn world() -> World {
     let dir = tempfile::tempdir().unwrap();
     let db = Db::open(&dir.path().join("data")).unwrap();
     let core = Core::new(db.clone()).await.unwrap();
-    let made = core.create_first_account("Owner", "a long password here".into(), "test".into(), None, HERE).await.unwrap();
+    let made =
+        core.create_first_account("Owner", "a long password here".into(), "test".into(), None, HERE).await.unwrap();
     let library = Library::start(db.clone(), core.clone()).await.unwrap();
     let owner = core.viewer_for(made.account.id).await.unwrap().unwrap();
     let write = db.write(|tx| {
         tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0)", [])?;
-        tx.execute("INSERT INTO accounts (id, name, name_key, role, created_at) VALUES (7, 'kid', 'kid', 'kids', 0)", [])?;
+        tx.execute("INSERT INTO accounts (id, name, name_key, password_hash, role, created_at) VALUES (7, 'kid', 'kid', '', 'kids', 0)", [])?;
         Ok::<_, wms_db::Error>(())
     });
     write.await.unwrap();
@@ -51,7 +52,12 @@ impl World {
                  VALUES (1, 'movie', ?1, ?1, ?1, ?2, '[]', 0, 0)",
                 wms_db::rusqlite::params![title, age],
             )?;
-            Ok::<_, wms_db::Error>(tx.last_insert_rowid())
+            let id = tx.last_insert_rowid();
+            tx.execute(
+                "INSERT INTO items_search (rowid, title, original_title, people) VALUES (?1, ?2, '', '')",
+                wms_db::rusqlite::params![id, title],
+            )?;
+            Ok::<_, wms_db::Error>(id)
         });
         write.await.unwrap()
     }
@@ -102,7 +108,9 @@ async fn a_wish_ends_when_its_title_comes_and_only_its_maker_and_administrators_
     let mine = w.library.my_wishes(&w.kid).await.unwrap();
     assert_eq!((mine[0].state.as_str(), mine[0].item), ("here", Some(came)));
 
-    let Wished::Listed(own) = w.library.wish(&w.owner, film("Tin Orchard")).await.unwrap() else { panic!("not listed") };
+    let Wished::Listed(own) = w.library.wish(&w.owner, film("Tin Orchard")).await.unwrap() else {
+        panic!("not listed")
+    };
     assert!(matches!(w.library.drop_wish(&w.kid, own).await, Err(Error::NotFound)));
     w.library.drop_wish(&w.owner, id).await.unwrap();
 }

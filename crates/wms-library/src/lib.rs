@@ -16,8 +16,8 @@ mod browse;
 mod browse_music;
 mod canvases;
 mod categories;
-mod coming;
 mod collections;
+mod coming;
 mod comments;
 mod convert;
 mod convert_auto;
@@ -90,6 +90,7 @@ pub use browse_music::{
 pub use canvases::{CanvasFrom, CanvasMark, CanvasPlace, CanvasRow};
 pub use categories::{Category, CategoryChange};
 pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRule, MAX_BATCH, NewCollection};
+pub use coming::{CalendarLink, Coming, MissingEpisode, MissingOf};
 pub use comments::{Comment, ImportedComment, MAX_COMMENT_CHARS};
 pub use convert::{ConvertCounts, ConvertOptions, ConvertReport};
 pub use convert_auto::ConvertHooks;
@@ -140,6 +141,7 @@ pub use queue::{
     QueueCurrent, QueueEntry, Reason, Repeat, Start as QueueStart,
 };
 pub use repair::Repair;
+pub use room::{HELD_FOR, HeldTitle, Moved, RoomTitle, RoomView};
 pub use rules::TRY_FILES;
 pub use scan::{
     Boxed, Claimer, DiscKind, Ending, HashKind, Hashes, HealthGuard, MAX_FOLDER_BATCH, ModuleArtwork, ModuleFile,
@@ -148,17 +150,15 @@ pub use scan::{
     Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
 };
 pub use search::fts_query;
-pub use coming::{CalendarLink, Coming, MissingEpisode, MissingOf};
-pub use room::{HELD_FOR, HeldTitle, Moved, RoomTitle, RoomView};
 pub use sofa::SofaWish;
 pub use stock::TitleExtras;
 pub use title_cast::{CastLine, CastRole, MAX_CAST};
 pub use title_reactions::MAX_REACTIONS;
 pub use told::{DescribedBy, Told as ItemTold};
 pub use upload::{Incoming, Sender as UploadSender, UploadError};
-pub use wishes::{NewWish, Wish, Wished};
 pub use videos::{Video, VideoChange, VideoQuery, VideoSort};
 pub use watch::{Fallback, SETTLE, Watch, WatchConfig, WatchState, default_max_folders, scope_of};
+pub use wishes::{NewWish, Wish, Wished};
 pub use wittyinfo::{InfoOrigin, InfoSaved, InfoTarget, LoadedInfo};
 pub use wittyinfo_play::{FileChapter, InfoFilter, InfoPlayback, InfoScene, InfoSummary, ItemInfos};
 use wms_core::Core;

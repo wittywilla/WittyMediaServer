@@ -398,6 +398,10 @@ impl App {
             }
             op if op.starts_with("admin.look.") => self.look_command(c, op, request, &form, upload).await,
             op if op.starts_with("admin.agents.") => self.agents_command(op, request, &form).await,
+            "admin.restart" => {
+                self.restart_server(c).await?;
+                Ok(done("The server is restarting. It is back in a minute."))
+            }
             op if op.starts_with("admin.backup.") => self.backup_command(c, op, request, &form, upload).await,
             op if op.starts_with("admin.logs.") => self.logs_command(c, op, request, &form).await,
             op if op.starts_with("admin.update.") => {
@@ -601,17 +605,17 @@ impl App {
                 // those in the folder.
                 let file = match upload {
                     Some(sent) => self.keep_backup(&c, sent).await?,
-                    None => form.text("file").unwrap_or_default(),
+                    None => id_of(form, request, "file")?,
                 };
                 let inspect: BackupInspect = body(json!({"file": file, "password": form.typed("password")}))?;
                 self.inspect_backup(c, inspect).await?;
-                Ok(done("Looking inside the backup."))
+                Ok(done("Looking inside the backup. What is in it, and Restore, come up on this page."))
             }
             "admin.backup.restore" => {
                 let start: BackupRestoreStart =
                     body(json!({"confirm": form.text("confirm").unwrap_or_default(), "parts": form.chosen("part-")}))?;
                 self.start_restore(c, start).await?;
-                Ok(done("The restore will happen when the server restarts."))
+                Ok(done("The server restarts by itself to bring the backup in."))
             }
             "admin.backup.cancelRestore" => {
                 self.cancel_restore(c).await?;

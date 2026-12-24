@@ -127,7 +127,11 @@ impl Pages for SofaPages {
                 let again = Looking { draw: looking.draw % 1_000_000 + 1, ..looking.clone() };
                 let mut buttons = section("buttons", "Stack", json!({"direction": "row", "gap": "s", "wrap": true}));
                 buttons.children = vec![
-                    section("others", "Button", json!({"label": "Three others", "icon": "shuffle", "to": again.page()})),
+                    section(
+                        "others",
+                        "Button",
+                        json!({"label": "Three others", "icon": "shuffle", "to": again.page()}),
+                    ),
                     section(
                         "chance",
                         "Button",
@@ -141,8 +145,11 @@ impl Pages for SofaPages {
                 "Form",
                 json!({"title": "Who is watching, and how long have you got?", "op": "sofa.look", "submitLabel": "Find something"}),
             );
-            form.children =
-                vec![asks(section("ask-rows", "List", json!({"headingStyle": "plain"})), "server.sofaAsk", looking.props())];
+            form.children = vec![asks(
+                section("ask-rows", "List", json!({"headingStyle": "plain"})),
+                "server.sofaAsk",
+                looking.props(),
+            )];
             s.push(form);
             if alone {
                 s.push(section("nobody", "Text", json!({"text": NOBODY, "role": "caption", "format": "plain"})));
@@ -192,7 +199,8 @@ pub(crate) fn row(id: &str, title: &str, help: &str, control: ws::Control) -> ws
 
 fn person(v: &Viewer, on: bool) -> ws::Item {
     let name = format!("person-{}", v.account.id);
-    let control = ws::Control { kind: "switch".into(), name: name.clone(), value: Some(on.into()), ..ws::Control::default() };
+    let control =
+        ws::Control { kind: "switch".into(), name: name.clone(), value: Some(on.into()), ..ws::Control::default() };
     row(&name, &wms_words::isolate(v.account.shown_name()), "", control)
 }
 

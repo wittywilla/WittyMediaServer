@@ -1254,7 +1254,11 @@ async fn an_account_past_its_last_day_is_out_everywhere_until_the_day_is_moved()
     owner.set_limits(&guest.id, &lasts(Some("2020-01-31"))).await.unwrap();
     assert_eq!(code(device.get_me().await), "signed_out");
     assert_eq!(code(server.client().create_session(&typed("visitor", PASSWORD)).await), "account_ended");
-    assert_eq!(code(server.client().create_session(&typed("visitor", "wrong")).await), "wrong_password", "nothing told");
+    assert_eq!(
+        code(server.client().create_session(&typed("visitor", "wrong")).await),
+        "wrong_password",
+        "nothing told"
+    );
     let listed = owner.list_accounts().await.unwrap().accounts;
     let shown = listed.iter().find(|a| a.id == guest.id).unwrap();
     assert_eq!(shown.last_day.as_deref(), Some("2020-01-31"));

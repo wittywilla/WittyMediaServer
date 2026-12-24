@@ -42,8 +42,10 @@ fn likes(c: &Connection, account: i64) -> Result<HashMap<String, f64>, Error> {
          JOIN items i ON i.id = w.item_id LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id
          JOIN json_each(CASE WHEN i.genres <> '[]' THEN i.genres ELSE coalesce(g.genres, p.genres, '[]') END) v
          WHERE v.type = 'text' GROUP BY 1";
-    let counted: HashMap<String, f64> =
-        c.prepare(sql)?.query_map([account], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as f64)))?.collect::<Result<_, _>>()?;
+    let counted: HashMap<String, f64> = c
+        .prepare(sql)?
+        .query_map([account], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as f64)))?
+        .collect::<Result<_, _>>()?;
     let most = counted.values().copied().fold(1.0, f64::max);
     Ok(counted.into_iter().map(|(genre, n)| (genre, n / most)).collect())
 }
@@ -88,8 +90,7 @@ fn picks(c: &Connection, people: &[Viewer], wish: &SofaWish) -> Result<Vec<i64>,
         .query_map(params_from_iter(&args), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
         .collect::<Result<_, _>>()?;
 
-    let tastes: Vec<HashMap<String, f64>> =
-        people.iter().map(|p| likes(c, p.account.id)).collect::<Result<_, _>>()?;
+    let tastes: Vec<HashMap<String, f64>> = people.iter().map(|p| likes(c, p.account.id)).collect::<Result<_, _>>()?;
     let mut weighed: Vec<(f64, i64, Vec<String>)> = rows
         .into_iter()
         .enumerate()

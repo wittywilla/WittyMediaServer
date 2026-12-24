@@ -116,10 +116,8 @@ mod tests {
 
     #[test]
     fn the_apps_own_fields_are_taken_out_and_checked() {
-        let mut personal = json!({"grouped": true, "entryGroups": {"b": "Watch"}, "inForce": {}})
-            .as_object()
-            .unwrap()
-            .clone();
+        let mut personal =
+            json!({"grouped": true, "entryGroups": {"b": "Watch"}, "inForce": {}}).as_object().unwrap().clone();
         take(&mut personal).unwrap();
         assert_eq!(serde_json::Value::from(personal), json!({"grouped": true}));
         let mut none = json!({"entryGroups": {"a": ""}}).as_object().unwrap().clone();

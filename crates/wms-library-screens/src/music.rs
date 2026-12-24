@@ -72,13 +72,8 @@ impl LibrarySources {
         };
         match req.source.text("type") {
             "server.artistTop" => {
-                let query = Browse {
-                    kinds: vec![ItemKind::Track],
-                    sort: BrowseSort::Plays,
-                    played: true,
-                    limit: TOP,
-                    ..query
-                };
+                let query =
+                    Browse { kinds: vec![ItemKind::Track], sort: BrowseSort::Plays, played: true, limit: TOP, ..query };
                 let found = self.library.browse(&ask.viewer, query).await.map_err(failed)?;
                 let mut shown = self.shown(ask).items(found.items).await.map_err(failed)?;
                 self.song_actions(ask, &mut shown).await?;
@@ -154,7 +149,9 @@ mod tests {
 
     #[test]
     fn versions_of_an_album_have_one_name() {
-        for title in ["Quiet Rooms", "Quiet Rooms (Deluxe Edition)", "quiet rooms [Remastered 2011]", "Quiet Rooms - Live"] {
+        for title in
+            ["Quiet Rooms", "Quiet Rooms (Deluxe Edition)", "quiet rooms [Remastered 2011]", "Quiet Rooms - Live"]
+        {
             assert_eq!(bare(title), "quiet rooms", "{title}");
         }
         assert_ne!(bare("Quiet Rooms II"), "quiet rooms");

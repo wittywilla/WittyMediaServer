@@ -324,8 +324,7 @@ impl LibrarySources {
     /// The episode after this one: the next of its season, or the first of the season that follows.
     async fn episode_after(&self, ask: &Ask, item: &Item) -> Result<Option<i64>, SourceError> {
         let (viewer, Ok(show)) = (&ask.viewer, item.show_id.parse::<i64>()) else { return Ok(None) };
-        let (here, _) =
-            self.library.season_episodes(viewer, show, Some(item.season), 0, 5000).await.map_err(failed)?;
+        let (here, _) = self.library.season_episodes(viewer, show, Some(item.season), 0, 5000).await.map_err(failed)?;
         let at = here.items.iter().position(|e| e.id.to_string() == item.id);
         if let Some(next) = at.and_then(|n| here.items.get(n + 1)) {
             return Ok(Some(next.id));
@@ -470,10 +469,9 @@ impl LibrarySources {
                     ));
                 }
                 "minRating" => out.push(min_rating.clone()),
-                "within" if matches!(kind.word(), "movies" | "shows" | "videos") => out.push(facet(
-                    "Time you have",
-                    crate::sofa::LENGTHS.iter().map(|(v, l)| option(v, l)).collect(),
-                )),
+                "within" if matches!(kind.word(), "movies" | "shows" | "videos") => {
+                    out.push(facet("Time you have", crate::sofa::LENGTHS.iter().map(|(v, l)| option(v, l)).collect()))
+                }
                 "watched" => out.push(facet("Watched", vec![option("no", "Unwatched"), option("yes", "Watched")])),
                 _ => {}
             }
@@ -658,17 +656,6 @@ fn part_label(part: &str) -> String {
 }
 
 impl Titles for LibrarySources {
-    fn categories<'a>(&'a self, ask: &'a Ask, library: i64) -> Answer<'a, Vec<String>> {
-        Box::pin(async move {
-            match self.library.categories(&ask.viewer, library, false).await {
-                Ok(found) => Ok(found.into_iter().map(|c| c.name).collect()),
-                // A library that isn't theirs has no rows for them.
-                Err(wms_library::Error::NotFound) => Ok(Vec::new()),
-                Err(e) => Err(failed(e)),
-            }
-        })
-    }
-
     fn subject<'a>(&'a self, ask: &'a Ask) -> Answer<'a, Subject> {
         Box::pin(self.subject_of(ask))
     }
@@ -691,6 +678,13 @@ impl Titles for LibrarySources {
             }
             if page == "search" && self.library.recent_searches(&ask.viewer).await.is_ok_and(|r| !r.is_empty()) {
                 flags.push("hasRecentSearches");
+            }
+            if page == "library"
+                && let Some(library) = ask.params.get("library").and_then(|l| l.parse::<i64>().ok())
+                && let (Some(scan), Some(kind)) = (&self.scanning, self.shown(ask).library_kinds().await.get(&library))
+                && scan.waits_for_module(*kind).await
+            {
+                flags.push(wms_screens::WAITS_FOR_MODULE);
             }
             // What a library's page may draw, worked out for this person. Neither holds when it isn't known.
             if let Some(library) = ask.params.get("library").and_then(|l| l.parse::<i64>().ok()) {

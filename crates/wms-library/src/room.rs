@@ -86,7 +86,8 @@ pub struct Moved {
 }
 
 /// The whole of a title: what is in it, and the extras that are filed with it.
-const WHOLE: &str = "WITH RECURSIVE under (id) AS (SELECT ?1 UNION SELECT i.id FROM items i JOIN under u ON i.parent_id = u.id
+const WHOLE: &str =
+    "WITH RECURSIVE under (id) AS (SELECT ?1 UNION SELECT i.id FROM items i JOIN under u ON i.parent_id = u.id
      UNION SELECT l.item_id FROM item_links l JOIN under u ON l.main_id = u.id WHERE l.link = 'extra')";
 
 fn only_admins(viewer: &Viewer) -> Result<(), Error> {
@@ -182,7 +183,8 @@ fn place(roots: &[PathBuf], file: &str) -> Result<Option<Place>, String> {
     if path.symlink_metadata().is_err() {
         return Ok(None);
     }
-    let root = roots.iter().filter(|r| path.starts_with(r)).max_by_key(|r| r.components().count()).ok_or_else(outside)?;
+    let root =
+        roots.iter().filter(|r| path.starts_with(r)).max_by_key(|r| r.components().count()).ok_or_else(outside)?;
     let inside = path.strip_prefix(root).map_err(|_| outside())?;
     // The library folder itself never goes.
     if inside.as_os_str().is_empty() {
@@ -197,11 +199,14 @@ fn place(roots: &[PathBuf], file: &str) -> Result<Option<Place>, String> {
 
 /// The files that only go with this one by their name: `Film.nfo` and `Film-poster.jpg` of `Film.mkv`.
 fn named_after(file: &Path) -> Vec<PathBuf> {
-    let (Some(folder), Some(stem)) = (file.parent(), file.file_stem().and_then(|s| s.to_str())) else { return Vec::new() };
+    let (Some(folder), Some(stem)) = (file.parent(), file.file_stem().and_then(|s| s.to_str())) else {
+        return Vec::new();
+    };
     if file.is_dir() || stem.len() < 2 {
         return Vec::new();
     }
-    let known = ["nfo", "wittyinfo", "srt", "ass", "ssa", "vtt", "sub", "idx", "sup", "jpg", "jpeg", "png", "webp", "txt"];
+    let known =
+        ["nfo", "wittyinfo", "srt", "ass", "ssa", "vtt", "sub", "idx", "sup", "jpg", "jpeg", "png", "webp", "txt"];
     let Ok(all) = std::fs::read_dir(folder) else { return Vec::new() };
     all.flatten()
         .map(|e| e.path())
@@ -386,10 +391,8 @@ impl Library {
 
         // Written down before anything moves: a power cut in between leaves a title that can be put back.
         let (path, _) = self.remove_title(id).await.map_err(words)?;
-        let kept: Vec<(String, String)> = places
-            .iter()
-            .map(|(r, p)| (r.to_string_lossy().into_owned(), p.to_string_lossy().into_owned()))
-            .collect();
+        let kept: Vec<(String, String)> =
+            places.iter().map(|(r, p)| (r.to_string_lossy().into_owned(), p.to_string_lossy().into_owned())).collect();
         let json = serde_json::to_string(&kept).map_err(|e| e.to_string())?;
         let (name, size, token, under) = (title.title.clone(), title.size, folder.clone(), path.clone());
         let wrote = self
@@ -468,8 +471,8 @@ impl Library {
             })
             .await?;
         let (path, folder, files) = row.ok_or(Error::NotFound)?;
-        let files: Vec<(PathBuf, PathBuf)> =
-            serde_json::from_str(&files).map_err(|_| Error::Conflict("The holding folder's list can't be read.".into()))?;
+        let files: Vec<(PathBuf, PathBuf)> = serde_json::from_str(&files)
+            .map_err(|_| Error::Conflict("The holding folder's list can't be read.".into()))?;
         // Written by this server; checked all the same, as files are moved and deleted by it.
         let plain = folder.len() == 24 && folder.bytes().all(|b| b.is_ascii_hexdigit());
         let inside = |p: &Path| p.components().all(|c| matches!(c, Component::Normal(_)));

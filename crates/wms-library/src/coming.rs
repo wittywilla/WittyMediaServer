@@ -200,7 +200,8 @@ impl Library {
         self.db
             .read(move |c| {
                 let mut listed: BTreeMap<i64, Vec<MissingEpisode>> = BTreeMap::new();
-                let mut q = c.prepare("SELECT show_id, season, number, title, aired FROM listed_episodes WHERE season > 0")?;
+                let mut q =
+                    c.prepare("SELECT show_id, season, number, title, aired FROM listed_episodes WHERE season > 0")?;
                 let mut rows = q.query([])?;
                 while let Some(r) = rows.next()? {
                     let aired: String = r.get(4)?;
@@ -227,11 +228,10 @@ impl Library {
                         Err(Error::NotFound) => continue,
                         Err(error) => return Err(error),
                     };
-                    let (source, quiet) = c.query_row(
-                        "SELECT source, quiet FROM listed_shows WHERE show_id = ?1",
-                        [show],
-                        |r| Ok((r.get(0)?, r.get(1)?)),
-                    )?;
+                    let (source, quiet) =
+                        c.query_row("SELECT source, quiet FROM listed_shows WHERE show_id = ?1", [show], |r| {
+                            Ok((r.get(0)?, r.get(1)?))
+                        })?;
                     out.push(MissingOf { show, title: item.title, source, quiet, episodes });
                 }
                 out.sort_by_cached_key(|m| (m.quiet, m.title.to_lowercase()));
@@ -324,7 +324,8 @@ impl Library {
         self.db
             .read(move |c| {
                 let sql = "SELECT base, secret FROM calendar_links WHERE account_id = ?1";
-                Ok(c.query_row(sql, [account], |r| Ok(CalendarLink { base: r.get(0)?, secret: r.get(1)? })).optional()?)
+                Ok(c.query_row(sql, [account], |r| Ok(CalendarLink { base: r.get(0)?, secret: r.get(1)? }))
+                    .optional()?)
             })
             .await
     }

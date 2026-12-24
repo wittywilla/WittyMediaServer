@@ -522,7 +522,7 @@ mod tests {
             module: module.into(),
             screens: vec![
                 serde_json::from_value(json!({"sdui": ws::VERSION, "module": module, "sources": [
-                    {"type": format!("{module}.all"), "label": "All", "yields": yields}]}))
+                    {"type": format!("{module}.all"), "label": "All", "yields": yields, "cardStyle": "tile"}]}))
                 .expect("a module's screens"),
             ],
             categories: categories.iter().map(|c| (*c).to_owned()).collect(),

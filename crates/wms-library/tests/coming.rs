@@ -55,8 +55,8 @@ async fn world() -> World {
     let write = db.write(move |tx| {
         tx.execute_batch(
             "INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Shows', 'shows', 0);
-             INSERT INTO accounts (id, name, name_key, role, created_at)
-               VALUES (7, 'kid', 'kid', 'kids', 0), (8, 'friend', 'friend', 'adult', 0), (9, 'guest', 'guest', 'guest', 0);
+             INSERT INTO accounts (id, name, name_key, password_hash, role, created_at)
+               VALUES (7, 'kid', 'kid', '', 'kids', 0), (8, 'friend', 'friend', '', 'adult', 0), (9, 'guest', 'guest', '', 'guest', 0);
              INSERT INTO items (id, library_id, kind, key, title, sort_title, min_age, genres, added_at, updated_at)
                VALUES (1, 1, 'show', 'a', 'Night Harbour', 'a', 18, '[]', 0, 0),
                       (2, 1, 'show', 'b', 'Moon Garden', 'b', 0, '[]', 0, 0);",

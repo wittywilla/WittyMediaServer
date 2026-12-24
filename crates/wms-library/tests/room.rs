@@ -28,7 +28,8 @@ async fn world() -> World {
     let dir = tempfile::tempdir().unwrap();
     let db = Db::open(&dir.path().join("data")).unwrap();
     let core = Core::new(db.clone()).await.unwrap();
-    let made = core.create_first_account("Owner", "a long password here".into(), "test".into(), None, HERE).await.unwrap();
+    let made =
+        core.create_first_account("Owner", "a long password here".into(), "test".into(), None, HERE).await.unwrap();
     let library = Library::start(db.clone(), core.clone()).await.unwrap();
     let owner = core.viewer_for(made.account.id).await.unwrap().unwrap();
     let films = std::fs::canonicalize(dir.path()).unwrap().join("films");
@@ -37,7 +38,7 @@ async fn world() -> World {
     let write = db.write(move |tx| {
         tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0)", [])?;
         tx.execute("INSERT INTO library_folders (library_id, position, path) VALUES (1, 0, ?1)", [&root])?;
-        tx.execute("INSERT INTO accounts (id, name, name_key, role, created_at) VALUES (7, 'ann', 'ann', 'adult', 0)", [])?;
+        tx.execute("INSERT INTO accounts (id, name, name_key, password_hash, role, created_at) VALUES (7, 'ann', 'ann', '', 'adult', 0)", [])?;
         Ok::<_, wms_db::Error>(())
     });
     write.await.unwrap();
@@ -61,7 +62,10 @@ impl World {
                 wms_db::rusqlite::params![title, path],
             )?;
             let id = tx.last_insert_rowid();
-            tx.execute("INSERT INTO media_files (item_id, path, size, modified) VALUES (?1, ?2, 1000, 0)", wms_db::rusqlite::params![id, path])?;
+            tx.execute(
+                "INSERT INTO media_files (item_id, path, size, modified) VALUES (?1, ?2, 1000, 0)",
+                wms_db::rusqlite::params![id, path],
+            )?;
             Ok::<_, wms_db::Error>(id)
         });
         write.await.unwrap()

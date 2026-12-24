@@ -302,10 +302,7 @@ mod tests {
             ids: [("a".to_owned(), "7".to_owned())].into(),
             ..Kept::default()
         };
-        assert_eq!(
-            told_by(&film),
-            [(0, "id/movie/a/7".to_owned()), (2, "name/movie/thekiteagain/2020".to_owned())]
-        );
+        assert_eq!(told_by(&film), [(0, "id/movie/a/7".to_owned()), (2, "name/movie/thekiteagain/2020".to_owned())]);
         let part = Kept {
             kind: "episode".into(),
             show: Some("Kites".into()),

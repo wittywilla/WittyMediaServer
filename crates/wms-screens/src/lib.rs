@@ -61,6 +61,8 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// Where the main menu's arrangement and stored versions are kept: no page has this ID.
 pub const MENU_PAGE: &str = ":menu";
+/// The flag of a library that waits for a module that isn't there or is turned off.
+pub const WAITS_FOR_MODULE: &str = "waitsForModule";
 /// Where the groups people gave the menu's entries are kept: no page has this ID either.
 pub const MENU_GROUPS: &str = ":menu-extras";
 
@@ -112,11 +114,6 @@ pub trait Titles: Send + Sync {
         kinds: Vec<String>,
         limit: usize,
     ) -> BoxFuture<'a, Result<Vec<ws::Each>, SourceError>>;
-    /// The names of a library's categories this person may see something in, as they are arranged: the rows of the
-    /// library shown as shelves.
-    fn categories<'a>(&'a self, _ask: &'a Ask, _library: i64) -> BoxFuture<'a, Result<Vec<String>, SourceError>> {
-        Box::pin(async { Ok(Vec::new()) })
-    }
     /// Which of the conditions' flags that only the library knows hold for this person on this page: `scanning`, and on
     /// the search page `hasRecentSearches`.
     fn flags<'a>(&'a self, _ask: &'a Ask, _page: &'a str) -> BoxFuture<'a, Vec<&'static str>> {
@@ -594,7 +591,7 @@ impl Screens {
     ) -> Result<(), Error> {
         let personal: ws::Personal = serde_json::from_value(serde_json::Value::Object(personal))
             .map_err(|e| Error::Invalid(vec![("/personal".into(), format!("isn't an arrangement: {e}"))]))?;
-        let wrong: Vec<(String, String)> = ws::validate_personal(&builtin::checkable(page, &personal))
+        let wrong: Vec<(String, String)> = ws::validate_personal(&personal)
             .into_iter()
             .filter(|i| matches!(i.severity, ws::Severity::Error))
             .map(|i| (format!("/personal{}", i.path), i.message))
@@ -825,6 +822,9 @@ impl Screens {
         if time.is_ok_and(|t| !t.allowed) {
             flags.push("screenTimeUp");
         }
+        if id == "home" && ask.viewer.is_admin() && self.0.core.first_run().await.is_ok_and(|r| !r.complete) {
+            flags.push("setupIncomplete");
+        }
         if vars.get("query").is_some_and(|q| q.trim().chars().count() >= 2) {
             flags.push("hasQuery");
         }
@@ -1025,7 +1025,11 @@ impl Screens {
                 builtin::ask_for_it(&mut page);
             }
             if id == "library" {
-                self.shelve(ask, &mut page).await?;
+                if let Some(titles) = &self.0.titles
+                    && titles.flags(ask, id).await.contains(&WAITS_FOR_MODULE)
+                {
+                    builtin::needs_module(&mut page, ask.viewer.is_admin());
+                }
                 let library = number(ask.params.get("library"))?;
                 let kind = vars.get("libraryKind").map(String::as_str).unwrap_or_default();
                 let who = (ask.viewer.is_admin(), modules::is_child(&ask.viewer));
@@ -1120,18 +1124,6 @@ impl Screens {
         let asked = json!({"type": "server.musicVideos"}).as_object().cloned().unwrap_or_default();
         let req = SourceRequest { source: asked, limit: 1, ..SourceRequest::default() };
         source.items(ask, req).await.is_ok_and(|found| !found.items.is_empty())
-    }
-
-    /// Shows a library's page as shelves when this person chose that for the library.
-    async fn shelve(&self, ask: &Ask, page: &mut ws::Page) -> Result<(), Error> {
-        let library = number(ask.params.get("library"))?;
-        let chosen = self.arranged(ask, "library").await?;
-        let Some(titles) = self.0.titles.as_ref() else { return Ok(()) };
-        if builtin::wants_shelves(chosen.as_ref(), &ask.params, library) {
-            let categories = titles.categories(ask, library).await.map_err(|e| Error::Failed(e.to_string()))?;
-            builtin::as_shelves(page, library, &categories);
-        }
-        Ok(())
     }
 }
 

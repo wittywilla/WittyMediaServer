@@ -4,25 +4,26 @@
 //! What the buttons of the server's pages do. Each command goes through the same operation the API has for it, so what a
 //! person may do is decided in one place, and each is held to that operation's own rule about who may use it.
 
+use http::StatusCode;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use witty_client_api::types::{
     AddToQueueQuery, CategoryArrangement, CategoryChange, CollectionInput, CollectionKind, CollectionRule,
     CollectionTitles, CommandRequest, CommentInput, DefaultModuleChannel, ForgetRecentSearchesQuery, ForgetRequest,
-    IntroRequest, LibraryInput, MatchChoice, ModuleChannelChoice, PreferencesChange, QueueAdd, QueuePlace, Reaction, ScanMode,
-    ScanRequest, SettingsChange, SubscribeInput,
+    IntroRequest, LibraryInput, MatchChoice, ModuleChannelChoice, PreferencesChange, QueueAdd, QueuePlace, Reaction,
+    ScanMode, ScanRequest, SettingsChange, SubscribeInput,
 };
 use witty_client_api::{Invalid, Validate};
 use witty_screens as ws;
 use wms_api::{
     Operation, Problem,
     server::{
-        AccountsApi, ActivityApi, ArtworkCheckApi, BrowseApi, CollectionsApi, CommentsApi, CreatorsApi, ItemsApi, LibrariesApi,
-        MetaApi, QueueApi, SettingsApi, StoreApi,
+        AccountsApi, ActivityApi, ArtworkCheckApi, BrowseApi, CollectionsApi, CommentsApi, CreatorsApi, ItemsApi,
+        LibrariesApi, MetaApi, QueueApi, SettingsApi, StoreApi,
     },
 };
 use wms_core::Viewer;
-use wms_library::{Wished, NewWish, PlayAll, SongView};
+use wms_library::{NewWish, PlayAll, SongView, Wished};
 use wms_words::isolate;
 
 use super::module_confirm::Given;
@@ -212,7 +213,9 @@ impl App {
             "room.pick" | "room.leave" | "room.none" | "room.hold" | "room.back" | "room.delete" => {
                 self.room_command(me, op, &said).await
             }
-            "calendar.make" | "calendar.end" | "missing.hush" | "missing.tell" => self.coming_command(me, op, &said).await,
+            "calendar.make" | "calendar.end" | "missing.hush" | "missing.tell" => {
+                self.coming_command(me, op, &said).await
+            }
             "wish.ask" | "wish.drop" | "wish.answer" | "wish.allow" => self.wish_command(me, op, &said).await,
             "song.like" | "song.unlike" => {
                 let value = i32::from(op == "song.like");
@@ -556,7 +559,9 @@ impl App {
                 let title = isolate(&wish.title);
                 let words = if yes { format!("Yes to {title}: it is coming") } else { format!("No to {title}") };
                 self.tell_of_wish(&[wish.account], words, &wish.reply, "/page/wishes%2Fmine", "").await;
-                Ok(json!({"go": ws::Action::navigate("/page/wishes%2Fall"), "message": "They are told", "tone": "success"}))
+                Ok(
+                    json!({"go": ws::Action::navigate("/page/wishes%2Fall"), "message": "They are told", "tone": "success"}),
+                )
             }
             _ => {
                 if !self.core.settings().await.map_err(problem)?.wishes {

@@ -197,7 +197,8 @@ async fn a_history_goes_along_to_another_account_without_telling_what_its_limits
     let owner = server.owner().await;
     let [boats, harbour, light] = stock(&server).await;
     let me = owner.get_me().await.unwrap().id;
-    watched(&server, &me, &[(boats, 20_261_201, 600.0), (harbour, 20_261_202, 700.0), (light, 20_261_203, 800.0)]).await;
+    watched(&server, &me, &[(boats, 20_261_201, 600.0), (harbour, 20_261_202, 700.0), (light, 20_261_203, 800.0)])
+        .await;
     owner.set_watched(&boats.to_string()).await.unwrap();
     let file = owner.export_my_history().await.unwrap();
     assert_eq!(file.titles.len(), 3);
@@ -212,5 +213,8 @@ async fn a_history_goes_along_to_another_account_without_telling_what_its_limits
     let child = server.sign_in("kid").await;
     let came = child.import_my_history(&file).await.unwrap();
     assert_eq!((came.found, came.missing), (2, vec!["Night Harbour".to_owned()]));
-    assert_eq!(titles(&child.get_watch_history(&GetWatchHistoryQuery::default()).await.unwrap()), ["First Light", "Paper Boats"]);
+    assert_eq!(
+        titles(&child.get_watch_history(&GetWatchHistoryQuery::default()).await.unwrap()),
+        ["First Light", "Paper Boats"]
+    );
 }

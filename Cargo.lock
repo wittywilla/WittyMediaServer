@@ -7771,6 +7771,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tokio-rustls",
+ "wms-log",
 ]
 
 [[package]]

@@ -116,8 +116,14 @@ impl ComingPages {
             ));
         }
         s.push(match followed {
-            true => button("every", json!({"label": "Every show here", "to": "/page/coming%2Fevery", "variant": "secondary"})),
-            false => button("mine", json!({"label": "Only shows I follow", "to": "/page/coming%2Fup", "variant": "secondary"})),
+            true => button(
+                "every",
+                json!({"label": "Every show here", "to": "/page/coming%2Fevery", "variant": "secondary"}),
+            ),
+            false => button(
+                "mine",
+                json!({"label": "Only shows I follow", "to": "/page/coming%2Fup", "variant": "secondary"}),
+            ),
         });
         if ask.viewer.account.role != Role::Guest {
             let calendar = json!({"label": "In your own calendar", "icon": "calendar", "to": "/page/coming%2Fcalendar", "variant": "secondary"});
@@ -140,7 +146,11 @@ impl ComingPages {
         match link {
             Some(link) => {
                 let address = format!("{}/api/v2/calendars/{}.ics", link.base, link.secret);
-                s.push(section("address", "Text", json!({"text": isolate(&address), "role": "title", "format": "plain"})));
+                s.push(section(
+                    "address",
+                    "Text",
+                    json!({"text": isolate(&address), "role": "title", "format": "plain"}),
+                ));
                 s.push(button("copy", json!({"label": "Copy the address", "icon": "copy", "copy": address})));
                 s.push(words(
                     "care",
@@ -154,7 +164,9 @@ impl ComingPages {
                     "confirm": "The address stops working. Stop it?"});
                 s.push(button("end", stop));
             }
-            None => s.push(button("make", json!({"label": "Make an address", "icon": "calendar", "op": "calendar.make"}))),
+            None => {
+                s.push(button("make", json!({"label": "Make an address", "icon": "calendar", "op": "calendar.make"})))
+            }
         }
         Some(page(id, "In your own calendar", "calendar", s))
     }
@@ -172,7 +184,10 @@ impl ComingPages {
             words("source", &source),
             list("episodes", "", "server.missingEpisodes", json!({"item": show.to_string()}), "Nothing is missing."),
             button("show", json!({"label": "Go to the show", "to": format!("/show/{show}"), "variant": "secondary"})),
-            button("hush", json!({"label": label, "op": op, "params": {"item": show.to_string()}, "variant": "secondary"})),
+            button(
+                "hush",
+                json!({"label": label, "op": op, "params": {"item": show.to_string()}, "variant": "secondary"}),
+            ),
         ];
         Some(page(id, "Missing episodes", "calendar", s))
     }
@@ -275,7 +290,11 @@ pub(crate) fn declaration() -> ws::ModuleUi {
             source("server.missingEpisodes", "Missing episodes of a show"),
         ],
         commands: vec![
-            command("calendar.make", "Make an address", "Makes a new address for the person's own calendar of episodes."),
+            command(
+                "calendar.make",
+                "Make an address",
+                "Makes a new address for the person's own calendar of episodes.",
+            ),
             command("calendar.end", "Stop this calendar", "Ends the address of the person's own calendar."),
             command("missing.hush", "Don't tell me about this show", "Leaves a show out of what is missing (item)."),
             command("missing.tell", "Tell me what is missing of this show again", "Puts it back (item)."),

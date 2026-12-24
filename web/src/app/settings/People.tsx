@@ -3,7 +3,7 @@
 import { Fragment, useState, type FormEvent, type ReactNode } from 'react'
 import { t, tk, tn, tx } from '../../i18n'
 import { IconPlus } from '../../icons'
-import { Button } from '../../ui/Button'
+import { Button, LinkButton } from '../../ui/Button'
 import { Field, Input, Select, Switch } from '../../ui/Field'
 import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
@@ -22,12 +22,13 @@ import { why } from '../words'
 import { ActivityDialog } from '../people/Activity'
 import { ExceptionRows } from '../people/Exceptions'
 import { namesAny, type Exceptions } from '../people/titleRules'
+import { Addresses } from './Addresses'
 import { canLimit, canLimitStreaming, canManage, isGrownUp, passwordMin, rolesToAdd } from '../people/rules'
 import { StreamDialog } from '../people/StreamLimits'
 import { PickGrid } from '../people/PickGrid'
 import { AgeRows, ageName, AGE_LEVELS, ageOf, rulesOf, TimeRows, timeOf, type Age } from './limits'
 
-type Doing = { is: 'add' } | { is: 'edit' | 'password' | 'limits' | 'time' | 'activity' | 'stream'; account: Account }
+type Doing = { is: 'add' } | { is: 'joins' | 'edit' | 'password' | 'limits' | 'time' | 'activity' | 'stream'; account: Account }
 
 // Kids and guests may sign in with a tap, and are kept on their devices. Everyone but an administrator can be given limits;
 // kids and guests start out with some.
@@ -98,7 +99,8 @@ function PeopleList() {
         )}
       {doing?.is === 'activity' && <ActivityDialog account={doing.account} close={() => setDoing(null)} />}
       {doing?.is === 'stream' && <StreamDialog account={doing.account} close={() => setDoing(null)} />}
-      {doing?.is === 'add' && <AddDialog close={() => setDoing(null)} done={reload} />}
+      {doing?.is === 'add' && <AddDialog close={() => setDoing(null)} done={reload} added={(account) => setDoing({ is: 'joins', account })} />}
+      {doing?.is === 'joins' && <JoinsDialog account={doing.account} close={() => setDoing(null)} />}
       {doing?.is === 'edit' && <EditDialog account={doing.account} close={() => setDoing(null)} done={reload} />}
       {doing?.is === 'password' && <PasswordDialog account={doing.account} close={() => setDoing(null)} />}
       {doing?.is === 'time' && <TimeDialog account={doing.account} close={() => setDoing(null)} />}
@@ -123,7 +125,26 @@ const ABOUT: Record<string, string> = {
   guest: tk('For visitors: fewer titles and no settings. Only administrators look after it.'),
 }
 
-export function AddDialog({ close, done }: Close & { done: () => void }) {
+/** What to tell somebody who was just added: where the server is, and what to sign in with. */
+function JoinsDialog({ account, close }: Close & { account: Account }) {
+  const me = useMe()
+  const name = account.displayName || account.name
+  return (
+    <Dialog title={t('How {name} gets in', { name })} size="sm" onClose={close}>
+      {me.role === 'admin' ? <Addresses /> : <p>{t('Open this server on their device, as you do on yours.')}</p>}
+      <p>{account.hasPassword
+        ? t('There they sign in as {name}, with the password you chose.', { name: account.name })
+        : t('There they tap {name}. It works on the home network only.', { name })}</p>
+      <p className="muted">{t('An app on a TV or phone shows a code instead. Type that code under Connect a device.')}</p>
+      <div className="actions app-actions">
+        <LinkButton to="/away" variant="ghost">{t('Connect a device')}</LinkButton>
+        <Button variant="primary" onClick={close}>{t('Done')}</Button>
+      </div>
+    </Dialog>
+  )
+}
+
+export function AddDialog({ close, done, added }: Close & { done: () => void; added?: (account: Account) => void }) {
   const { http } = useSession()
   const me = useMe()
   // An adult adds kids' accounts; an administrator any kind.
@@ -171,7 +192,8 @@ export function AddDialog({ close, done }: Close & { done: () => void }) {
       } catch (e) {
         toast(t('{name} was added, but not everything about it was saved: {why}', { name: made.name, why: why(e) }), { tone: 'danger' })
       }
-      done(); close()
+      done()
+      if (added) added({ ...made, displayName: shown.trim() || undefined }); else close()
     })
   }
   return (

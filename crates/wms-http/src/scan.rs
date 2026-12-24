@@ -1007,6 +1007,10 @@ impl wms_library_screens::Scanning for Scans {
     fn scanning(&self, library: i64) -> bool {
         self.0.scanner.running(library)
     }
+
+    fn waits_for_module(&self, kind: wms_core::LibraryKind) -> wms_screens::BoxFuture<'_, bool> {
+        Box::pin(self.0.scanner.waits_for_module(kind))
+    }
 }
 
 /// The logos the server keeps and whether it can take stills, for the pages.

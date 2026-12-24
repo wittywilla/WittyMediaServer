@@ -207,7 +207,8 @@ impl App {
                 let typed = |names: &[&str]| -> Map<String, Value> {
                     names.iter().filter_map(|n| Some(((*n).to_owned(), form.typed(n)?.into()))).collect()
                 };
-                let mut change = flags(&["canvases", "posterTilt", "keyLegend", "legalNotes", "together", "activityButton"]);
+                let mut change =
+                    flags(&["canvases", "posterTilt", "keyLegend", "legalNotes", "together", "activityButton"]);
                 change.extend(typed(&["gameTitles", "spoilers"]));
                 let skips = ["intros", "recaps", "credits", "adverts", "previews", "others", "asFileSays"];
                 change.insert("autoSkip".into(), flags(&skips).into());

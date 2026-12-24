@@ -83,7 +83,11 @@ impl Pages for WishPages {
                         list("mine", "Your wishes", "server.wishesMine", json!({}), "Nothing asked for yet."),
                     ];
                     if admin {
-                        s.push(section("all", "Button", json!({"label": "Everyone's wishes", "to": "/page/wishes%2Fall"})));
+                        s.push(section(
+                            "all",
+                            "Button",
+                            json!({"label": "Everyone's wishes", "to": "/page/wishes%2Fall"}),
+                        ));
                     }
                     Some(page(id, "Wishes", "star", s))
                 }
@@ -95,10 +99,7 @@ impl Pages for WishPages {
                         id,
                         "Everyone's wishes",
                         "star",
-                        vec![
-                            list("all", "", "server.wishesAll", json!({}), "Nobody has asked for anything."),
-                            switch,
-                        ],
+                        vec![list("all", "", "server.wishesAll", json!({}), "Nobody has asked for anything."), switch],
                     ))
                 }
                 rest if admin => match rest.strip_prefix("answer/").and_then(|n| n.parse::<i64>().ok()) {
@@ -115,7 +116,8 @@ impl WishPages {
     async fn answer(&self, ask: &Ask, id: &str, number: i64) -> Option<ws::Page> {
         let all = self.0.library.all_wishes(&ask.viewer).await.ok()?;
         let wish = all.into_iter().find(|w| w.id == number)?;
-        let mut s = vec![words("title", "heading", &isolate(&wish.title)), words("who", "caption", &about(&wish, true))];
+        let mut s =
+            vec![words("title", "heading", &isolate(&wish.title)), words("who", "caption", &about(&wish, true))];
         if !wish.note.is_empty() {
             s.push(words("note", "body", &isolate(&wish.note)));
         }
@@ -151,7 +153,8 @@ impl LibrarySources {
     pub(crate) fn wishes<'a>(&'a self, ask: &'a Ask, req: ws::SourceRequest) -> Answer<'a> {
         Box::pin(async move {
             let kind = req.source.text("type");
-            if !(ask.viewer.is_admin() || matches!(kind, "server.wishAsk" | "server.wishesMine") && may_ask(self, ask).await)
+            if !(ask.viewer.is_admin()
+                || matches!(kind, "server.wishAsk" | "server.wishesMine") && may_ask(self, ask).await)
             {
                 return Err(SourceError::NotFound);
             }
@@ -160,7 +163,12 @@ impl LibrarySources {
                     row("kind", "What is it?", "", select("kind", "film", &KINDS)),
                     row("title", "What is it called?", "", field("title", "text", "", 200)),
                     row("year", "Which year is it from?", "If you know it.", field("year", "text", "", 4)),
-                    row("note", "Anything else?", "Which version, or why you'd like it.", field("note", "text", "", 500)),
+                    row(
+                        "note",
+                        "Anything else?",
+                        "Which version, or why you'd like it.",
+                        field("note", "text", "", 500),
+                    ),
                 ],
                 "server.wishesMine" => {
                     let mine = self.library.my_wishes(&ask.viewer).await.map_err(failed)?;
@@ -188,7 +196,12 @@ impl LibrarySources {
                     let mut why = field("reply", "text", "", 500);
                     why.value = Some(wish.reply.into());
                     vec![
-                        row("answer", "Your answer", "", select("answer", answer, &[("yes", "Yes, it is coming"), ("no", "No")])),
+                        row(
+                            "answer",
+                            "Your answer",
+                            "",
+                            select("answer", answer, &[("yes", "Yes, it is coming"), ("no", "No")]),
+                        ),
                         row("reply", "A word with it", "They read it beside your answer.", why),
                     ]
                 }
@@ -222,7 +235,11 @@ fn everyones(w: &Wish) -> ws::Item {
     let id = w.id.to_string();
     let mut actions = Vec::new();
     if w.state == "asked" {
-        actions.push(action("yes", "Yes, it is coming", ws::Action::command("wish.answer", id.clone()).with("answer", "yes")));
+        actions.push(action(
+            "yes",
+            "Yes, it is coming",
+            ws::Action::command("wish.answer", id.clone()).with("answer", "yes"),
+        ));
     }
     if let Some(item) = w.item {
         actions.push(action("open", "Go to the title", ws::Action::navigate(format!("/item/{item}"))));

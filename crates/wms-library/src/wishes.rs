@@ -95,8 +95,8 @@ fn matches(c: &Connection, kind: &str, title: &str, year: Option<i64>) -> Result
         _ => return Ok(Vec::new()),
     };
     let wanted = key(title);
-    // The search finds the few that share its words; the names decide.
-    let Some(words) = crate::search::fts_query(title) else { return Ok(Vec::new()) };
+    // The search finds the few that share its words, but for an article the title here may lack; the names decide.
+    let Some(words) = crate::search::fts_query(&wanted) else { return Ok(Vec::new()) };
     let sql = format!(
         "SELECT i.id, i.title, i.year FROM items i WHERE i.id IN (SELECT rowid FROM items_search WHERE items_search MATCH ?1)
          AND i.kind IN ({kinds}) AND i.missing = 0 AND i.hidden = 0 ORDER BY i.added_at DESC, i.id DESC LIMIT 500"
@@ -204,7 +204,9 @@ impl Library {
         let viewer = viewer.clone();
         self.db
             .read(move |c| {
-                let sql = format!("{FIELDS} WHERE w.account_id = ?1 ORDER BY w.created_at DESC, w.id DESC LIMIT {MOST_LISTED}");
+                let sql = format!(
+                    "{FIELDS} WHERE w.account_id = ?1 ORDER BY w.created_at DESC, w.id DESC LIMIT {MOST_LISTED}"
+                );
                 let mut list: Vec<Wish> =
                     c.prepare_cached(&sql)?.query_map([viewer.account.id], read)?.collect::<Result<_, _>>()?;
                 for wish in &mut list {
@@ -260,8 +262,10 @@ impl Library {
         let (admin, account) = (viewer.is_admin(), viewer.account.id);
         self.db
             .write(move |tx| {
-                let gone =
-                    tx.execute("DELETE FROM wishes WHERE id = ?1 AND (?2 OR account_id = ?3)", params![id, admin, account])?;
+                let gone = tx.execute(
+                    "DELETE FROM wishes WHERE id = ?1 AND (?2 OR account_id = ?3)",
+                    params![id, admin, account],
+                )?;
                 if gone == 0 { Err(Error::NotFound) } else { Ok(()) }
             })
             .await

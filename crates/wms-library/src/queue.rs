@@ -778,9 +778,7 @@ impl Library {
         self.edit(viewer, None, move |c, viewer, state| {
             let wanted = match what {
                 PlayAll::Library(id) => top_of(c, viewer, id, shuffle)?,
-                PlayAll::Songs(library, view) => {
-                    crate::browse_music::song_ids(c, viewer, library, view, MAX_ENTRIES)?
-                }
+                PlayAll::Songs(library, view) => crate::browse_music::song_ids(c, viewer, library, view, MAX_ENTRIES)?,
                 PlayAll::Title(id) => vec![id],
                 PlayAll::List(id) => collections::all_titles(c, viewer, id)?,
             };

@@ -38,6 +38,7 @@ const GROUPS = [tk('Watch'), tk('Listen'), tk('Read'), tk('Play')]
 const WORDS: Record<string, string> = {
   start: tk('Left'), end: tk('Right'), center: tk('Centre'), top: tk('Top'), bottom: tk('Bottom'), side: tk('Side'), nav: tk('In the menu'), dock: tk('In the controls row'),
   floating: tk('Floating'), centre: tk('Centre'), billboard: tk('Billboard'), banner: tk('Banner'), carousel: tk('Carousel'), row: tk('Row'),
+  names: tk('Icons and names'), icons: tk('Icons only'),
 }
 const PRESET_NAMES: Record<string, string> = { left: tk('Menu on the left'), top: tk('Menu on top'), right: tk('Menu on the right'), bottom: tk('Menu at the bottom'), calm: tk('Calm: no clock or key legend'), dockbottom: tk('Controls at the bottom') }
 // Start and end are sides of the line: in a language read right to left they are the other way round.

@@ -12,8 +12,8 @@ use wms_library::{RoomTitle, RoomView};
 use wms_screens::{Ask, BoxFuture, Pages, SourceError};
 use wms_words::{counted, isolate};
 
-use crate::sources::size_words;
 use crate::sofa::{asks, page, section};
+use crate::sources::size_words;
 use crate::{Answer, LibrarySources, failed};
 
 const PREFIX: &str = "room/";
@@ -100,7 +100,11 @@ impl RoomPages {
                              are deleted. The room is free then, or when you delete them sooner. Move them?";
             let hold = json!({"label": "Move to the holding folder", "icon": "folder", "op": "room.hold", "confirm": ask_first, "reauth": "password"});
             s.push(section("hold", "Button", hold));
-            s.push(section("none", "Button", json!({"label": "Pick nothing", "op": "room.none", "variant": "secondary"})));
+            s.push(section(
+                "none",
+                "Button",
+                json!({"label": "Pick nothing", "op": "room.none", "variant": "secondary"}),
+            ));
         }
         if !held.is_empty() {
             let sum = size(held.iter().map(|t| t.size).sum());
@@ -198,7 +202,11 @@ fn title_row(t: &RoomTitle, by_file: bool) -> ws::Item {
             ws::ItemAction {
                 id: "open".into(),
                 label: "Go to the title".into(),
-                action: Some(ws::Action::navigate(format!("/{}/{}", if t.kind == "show" { "show" } else { "item" }, t.id))),
+                action: Some(ws::Action::navigate(format!(
+                    "/{}/{}",
+                    if t.kind == "show" { "show" } else { "item" },
+                    t.id
+                ))),
                 ..ws::ItemAction::default()
             },
         ],

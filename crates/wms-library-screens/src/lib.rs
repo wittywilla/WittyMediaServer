@@ -8,12 +8,12 @@
 mod about;
 mod coming;
 mod music;
+mod room;
 mod shown;
 mod sofa;
 mod sources;
 mod stock;
 mod titles;
-mod room;
 pub mod transcode;
 mod wishes;
 
@@ -52,6 +52,8 @@ pub trait WatchLookup: std::fmt::Debug + Send + Sync {
 pub trait Scanning: std::fmt::Debug + Send + Sync {
     /// Whether a scan of this library is queued or under way.
     fn scanning(&self, library: i64) -> bool;
+    /// Whether a kind of library waits for a module that is not there or turned off.
+    fn waits_for_module(&self, kind: wms_core::LibraryKind) -> BoxFuture<'_, bool>;
 }
 
 /// The pictures only the server has: logos it fetched, and stills it can take.
@@ -118,14 +120,37 @@ impl LibrarySources {
     pub fn register(self, builder: Builder) -> Builder {
         let this = Arc::new(self);
         let about = Arc::new(about::TitleSources(this.clone()));
-        builder.source(this.clone()).source(about).titles(this.clone()).pages(Arc::new(sofa::SofaPages(this.clone()))).declare(sofa::declaration()).pages(Arc::new(wishes::WishPages(this.clone()))).declare(wishes::declaration()).pages(Arc::new(coming::ComingPages(this.clone()))).declare(coming::declaration()).pages(Arc::new(room::RoomPages(this.clone()))).declare(room::declaration()).pages(this)
+        builder
+            .source(this.clone())
+            .source(about)
+            .titles(this.clone())
+            .pages(Arc::new(sofa::SofaPages(this.clone())))
+            .declare(sofa::declaration())
+            .pages(Arc::new(wishes::WishPages(this.clone())))
+            .declare(wishes::declaration())
+            .pages(Arc::new(coming::ComingPages(this.clone())))
+            .declare(coming::declaration())
+            .pages(Arc::new(room::RoomPages(this.clone())))
+            .declare(room::declaration())
+            .pages(this)
     }
 }
 
 impl Source for LibrarySources {
     fn types(&self) -> &[&'static str] {
         static ALL: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
-        ALL.get_or_init(|| sources::TYPES.iter().chain(transcode::TYPES).chain(sofa::TYPES).chain(music::TYPES).chain(wishes::TYPES).chain(coming::TYPES).chain(room::TYPES).copied().collect())
+        ALL.get_or_init(|| {
+            sources::TYPES
+                .iter()
+                .chain(transcode::TYPES)
+                .chain(sofa::TYPES)
+                .chain(music::TYPES)
+                .chain(wishes::TYPES)
+                .chain(coming::TYPES)
+                .chain(room::TYPES)
+                .copied()
+                .collect()
+        })
     }
 
     fn items<'a>(&'a self, ask: &'a Ask, mut req: SourceRequest) -> Answer<'a> {

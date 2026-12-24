@@ -49189,10 +49189,15 @@
             "maxLength": 4,
             "description": "epub, pdf or cbz."
           },
+          "platform": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "The console, for games."
+          },
           "within": {
             "type": "string",
             "maxLength": 4,
-            "description": "Nothing longer than this many minutes."
+            "description": "Nothing longer than this many minutes, 1 to 1440."
           },
           "minRating": {
             "type": "string",

@@ -7432,7 +7432,9 @@ export interface ViewFilter {
   reading?: string
   /** epub, pdf or cbz. */
   format?: string
-  /** Nothing longer than this many minutes. */
+  /** The console, for games. */
+  platform?: string
+  /** Nothing longer than this many minutes, 1 to 1440. */
   within?: string
   /** The lowest score, 1 to 10. */
   minRating?: string
@@ -9890,6 +9892,7 @@ export const LIMITS = {
     service: { maxLength: 100 },
     reading: { maxLength: 8 },
     format: { maxLength: 4 },
+    platform: { maxLength: 100 },
     within: { maxLength: 4 },
     minRating: { maxLength: 2 },
     sort: { maxLength: 20 },

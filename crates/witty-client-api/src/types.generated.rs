@@ -27846,7 +27846,10 @@ pub struct ViewFilter {
     /// epub, pdf or cbz.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
-    /// Nothing longer than this many minutes.
+    /// The console, for games.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+    /// Nothing longer than this many minutes, 1 to 1440.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub within: Option<String>,
     /// The lowest score, 1 to 10.
@@ -27916,6 +27919,9 @@ impl Validate for ViewFilter {
         }
         if let Some(v) = &self.format {
             check::length(v, None, Some(4), &format!("{at}/format"))?;
+        }
+        if let Some(v) = &self.platform {
+            check::length(v, None, Some(100), &format!("{at}/platform"))?;
         }
         if let Some(v) = &self.within {
             check::length(v, None, Some(4), &format!("{at}/within"))?;

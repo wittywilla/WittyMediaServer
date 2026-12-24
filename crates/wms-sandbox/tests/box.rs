@@ -215,6 +215,15 @@ async fn it_reaches_the_server_and_no_other_program() {
     let policy = Policy { sockets: vec![host.clone()], ..p.policy() };
     assert!(p.may(&policy, &["reach", s(&host)]));
     assert!(p.may(&policy, &["answer", s(&p.at("data/own.sock"))]));
+    // A folder of the server's sockets: it reaches what is in it, and makes nothing there.
+    std::fs::create_dir_all(p.at("rooms")).unwrap();
+    let room = p.at("rooms/one.sock");
+    let _room = UnixListener::bind(&room).unwrap();
+    let rooms = Policy { sockets: vec![host.clone(), p.at("rooms")], ..p.policy() };
+    assert!(p.may(&rooms, &["reach", s(&room)]) && p.may(&rooms, &["reach", s(&host)]));
+    if l.files {
+        assert!(!p.may(&rooms, &["answer", s(&p.at("rooms/own.sock"))]));
+    }
     if l.sockets {
         let ports = vec![(9, 9)];
         for network in [

@@ -56,7 +56,9 @@ pub(crate) fn policy(m: &Manifest, capabilities: &[String], platform: &str, give
         libraries: given.libraries.map(Path::to_owned),
         ..Policy::default()
     };
-    p.write.extend(given.data.into_iter().chain(given.cache).chain(given.rooms).map(Path::to_owned));
+    p.write.extend(given.data.into_iter().chain(given.cache).map(Path::to_owned));
+    // It opens the channels that are made there, and makes nothing there itself.
+    p.sockets.extend(given.rooms.map(Path::to_owned));
     if let Some(asked) = granted("programs") {
         for name in &asked.programs {
             if let Some(tool) = name.strip_prefix("tool:") {

@@ -211,3 +211,21 @@ async fn only_administrators_are_told_which_ffmpeg() {
     let told = owner.get_media_types().await.unwrap();
     assert_eq!(told.ffmpeg.as_deref(), Some("ffmpeg version 7.9-test"));
 }
+
+#[tokio::test]
+async fn the_legal_words_come_in_the_callers_language() {
+    let server = Server::start().await;
+    let ask = async |path: &str| {
+        let german = [("accept-language", "de")];
+        let (status, _, body) = server.bytes("GET", path, None, &german, Default::default()).await;
+        assert!(status.is_success(), "{status}");
+        serde_json::from_slice::<serde_json::Value>(&body).unwrap()
+    };
+    let short = ask("/api/v2/legal/notices").await;
+    assert_eq!(short["linkText"], "Rechtliches");
+    let english = server.away().get_legal_notices().await.unwrap();
+    assert_ne!(short["ack"], english.ack.as_str());
+    assert!(short["notices"].to_string().contains("Medien auf diesem Server"), "{short}");
+    let page = ask("/api/v2/legal").await;
+    assert_ne!(page["sections"][0]["title"], server.away().get_legal().await.unwrap().sections[0].title.as_str());
+}

@@ -55,7 +55,7 @@ const LEFT_OUT: [(&str, &str); 17] = [
 /// The texts kept as data, and the names of what a person reads in them.
 const DATA: [(&str, &[&str]); 2] = [
     ("wms-diag/data/legal.json", &["title", "body", "gets", "when", "control"]),
-    ("wms-diag/data/notices.json", &["ack", "text"]),
+    ("wms-diag/data/notices.json", &["ack", "text", "linkText"]),
 ];
 
 #[derive(Parser)]

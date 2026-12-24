@@ -78,7 +78,12 @@ impl LibrarySources {
                 )
                 .await
                 .map_err(failed)?;
+            let album = found.id;
             let mut item = self.shown(ask).item(found).await.map_err(failed)?;
+            // The header says how long it is: its songs together.
+            if let Some(ms) = self.library.album_runtime(viewer, album).await.map_err(failed)? {
+                item.runtime_sec = ms as f64 / 1000.0;
+            }
             // Play starts at the first song; the album page plays on from there.
             if let Some(first) = first.items.first().filter(|_| item.play_id.is_empty()) {
                 item.play_id = first.id.to_string();
@@ -125,7 +130,13 @@ impl LibrarySources {
         // The word of the module that claimed it, which its own buttons and pages are for.
         let claimed = found.module_kind.clone();
         let is_show = found.kind == ItemKind::Show;
+        let album = (found.kind == ItemKind::Album).then_some(found.id);
         let mut item = self.shown(ask).item(found).await.map_err(failed)?;
+        if let Some(album) = album
+            && let Some(ms) = self.library.album_runtime(viewer, album).await.map_err(failed)?
+        {
+            item.runtime_sec = ms as f64 / 1000.0;
+        }
         if is_show {
             // Play starts the next episode to watch, or the first.
             let (episodes, _) = self.library.season_episodes(viewer, id, None, 0, 500).await.map_err(failed)?;

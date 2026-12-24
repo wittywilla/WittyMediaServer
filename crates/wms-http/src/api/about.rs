@@ -32,18 +32,20 @@ fn acknowledgement(kept: core::Acknowledged) -> LegalAcknowledgement {
 }
 
 impl AboutApi for App {
-    async fn get_legal_notices(&self, _: Caller) -> Outcome<LegalNotices> {
+    async fn get_legal_notices(&self, caller: Caller) -> Outcome<LegalNotices> {
+        let words = caller.words(&self.core);
+        let say = |text: &str| wms_words::plain(&words.say(text)).into_owned();
         let short = legal::short();
         let notices = short.notices.iter().map(|(kind, n)| LegalNotice {
             kind: kind.clone(),
-            text: n.text.clone(),
+            text: say(&n.text),
             section: n.section.clone(),
         });
         Ok(LegalNotices {
             version: short.version.into(),
             ack_version: short.ack_version.into(),
-            link_text: short.link_text.clone(),
-            ack: short.ack.clone(),
+            link_text: say(&short.link_text),
+            ack: say(&short.ack),
             notices: notices.collect(),
             page: "/legal".into(),
             owner: self.owner_notice().await?,
@@ -51,19 +53,21 @@ impl AboutApi for App {
         .into())
     }
 
-    async fn get_legal(&self, _: Caller) -> Outcome<LegalText> {
+    async fn get_legal(&self, caller: Caller) -> Outcome<LegalText> {
+        let words = caller.words(&self.core);
+        let say = |text: &str| wms_words::plain(&words.say(text)).into_owned();
         let full = legal::full();
         let sections = full.sections.iter().map(|s| LegalSection {
             id: s.id.clone(),
-            title: s.title.clone(),
-            body: s.body.clone(),
+            title: say(&s.title),
+            body: s.body.iter().map(|p| say(p)).collect(),
         });
         let services = full.services.iter().map(|s| LegalService {
             name: s.name.clone(),
             hosts: s.hosts.clone(),
-            gets: s.gets.clone(),
-            when: s.when.clone(),
-            control: s.control.clone(),
+            gets: say(&s.gets),
+            when: say(&s.when),
+            control: say(&s.control),
         });
         Ok(LegalText {
             updated: full.updated.clone(),

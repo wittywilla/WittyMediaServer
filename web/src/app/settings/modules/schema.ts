@@ -25,12 +25,18 @@ const record = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArr
 const text = (v: unknown) => (typeof v === 'string' ? v : '')
 const number = (v: unknown) => (typeof v === 'number' ? v : undefined)
 
+/** A choice its module gave no name, as words: "noShuffle" is "No shuffle". One with no value at all stays empty. */
+const inWords = (v: string | number) => {
+  const words = String(v).replace(/([a-z])([A-Z])(?=[a-z])/g, (_, a: string, b: string) => a + ' ' + b.toLowerCase()).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+(?=\p{L})/gu, ' ')
+  return words.slice(0, 1).toUpperCase() + words.slice(1)
+}
+
 function choicesOf(p: Json): Setting['options'] {
   if (Array.isArray(p.oneOf)) {
     const all = p.oneOf.map(record).filter((o) => typeof o.const === 'string' || typeof o.const === 'number')
-    return all.map((o) => ({ value: o.const as string | number, label: text(o.title) || String(o.const) }))
+    return all.map((o) => ({ value: o.const as string | number, label: text(o.title) || inWords(o.const as string | number) }))
   }
-  if (Array.isArray(p.enum)) return p.enum.filter((v): v is string | number => typeof v === 'string' || typeof v === 'number').map((value) => ({ value, label: String(value) }))
+  if (Array.isArray(p.enum)) return p.enum.filter((v): v is string | number => typeof v === 'string' || typeof v === 'number').map((value) => ({ value, label: inWords(value) }))
   return []
 }
 

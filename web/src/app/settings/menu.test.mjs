@@ -43,6 +43,8 @@ test('of rows that share a page, the one whose part is in the address is open, e
   assert.equal(isOpen(all[0], '/settings/account', '', all), true)
   assert.equal(isOpen(all[1], '/settings/account', '', all), false)
   assert.equal(isOpen(all[1], '/settings/account', '#password', all), true)
+  assert.equal(isOpen('/settings/mods', '/settings/mods/one', '', ['/settings', '/settings/mods']), true, 'a page under it')
+  assert.equal(isOpen('/settings', '/settings/mods/one', '', ['/settings', '/settings/mods']), false)
   assert.equal(isOpen(all[0], '/settings/account', '#password', all), false)
   assert.equal(isOpen(all[2], '/settings/quality', '', all), true)
   assert.equal(isOpen(all[2], '/settings/account', '', all), false)

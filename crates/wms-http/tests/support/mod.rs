@@ -470,7 +470,6 @@ impl Server {
             App::new(core.clone(), library.clone(), folder.path().join("logos"), "test".into(), network.clone(), scan)
                 .repair(repair.clone())
                 .reset(reset)
-                .after_update(after)
                 .setup_from_home(setup_from_home)
                 .allow_network_paths(network_paths)
                 .backup(backups)
@@ -563,7 +562,8 @@ impl Server {
             }
             app = app.screens(screens.build());
         }
-        let app = build(app);
+        // The first one given counts: a test's own, when it brings one.
+        let app = build(app).after_update(after);
         let limits = app.connections();
         tokio::spawn(wms_http::serve(listener, app.clone().router(), limits, std::future::pending()));
         Server {

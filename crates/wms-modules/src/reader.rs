@@ -166,8 +166,10 @@ async fn read(id: &str, answer: Response<Body>, most: usize) -> Result<BookAnswe
         let said: Value =
             to_bytes(body, MOST_PROBLEM).await.ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let word = |name: &str| said[name].as_str().map(|w| w.chars().take(300).collect::<String>());
-        // What the reader can act on goes on as it is; anything else is the module failing.
-        if matches!(status, 404 | 409 | 413 | 422 | 503) {
+        // A refusal the module gives a title for goes on as it is, and so does what the reader can act on without one.
+        // Anything else is the module failing. A 401 would tell the person to sign in here, which they have done.
+        let refused = (400..500).contains(&status) && status != 401 && word("title").is_some();
+        if refused || matches!(status, 404 | 409 | 413 | 422 | 503) {
             return Err(Problem::new(
                 status,
                 word("code").as_deref().unwrap_or("WM3000"),

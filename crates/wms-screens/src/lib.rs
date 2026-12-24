@@ -46,7 +46,7 @@ pub use ask::{Ask, PersonClock, ServerCan};
 pub use looks::{InForce, LookChoice};
 pub use module_settings::{Settings, Sheet, SheetPage, read_back};
 pub use modules::{
-    Brought, ItemOffer, Modules, NewerServer, SetupStep, kept_from_module, kept_from_views, views_for_grown_ups,
+    Brought, ItemOffer, Matter, Matters, Modules, SetupStep, kept_from_module, kept_from_views, views_for_grown_ups,
 };
 pub use resolver::OutsideStreams;
 pub use store::{Listed, Listing, PageFrom, Stored, storable};
@@ -119,6 +119,15 @@ pub trait Titles: Send + Sync {
     fn flags<'a>(&'a self, _ask: &'a Ask, _page: &'a str) -> BoxFuture<'a, Vec<&'static str>> {
         Box::pin(async { Vec::new() })
     }
+    /// Which of these file endings the titles this person sees in a library have. Nothing when it can't be told.
+    fn file_endings<'a>(
+        &'a self,
+        _ask: &'a Ask,
+        _library: i64,
+        _of: std::collections::BTreeSet<String>,
+    ) -> BoxFuture<'a, Option<std::collections::BTreeSet<String>>> {
+        Box::pin(async { None })
+    }
 }
 
 /// The title a detail page is about, and what chooses its page.
@@ -190,7 +199,8 @@ struct Inner {
     declared: Vec<ws::ModuleUi>,
     /// The installed modules, once the server gives them.
     modules: OnceLock<Arc<dyn Modules>>,
-    newer: OnceLock<Arc<dyn NewerServer>>,
+    /// What of the server's own waits for an administrator.
+    matters: OnceLock<Arc<dyn Matters>>,
     /// Makes this server's addresses of streams outside it.
     outside: OnceLock<Arc<dyn OutsideStreams>>,
     /// What the modules' settings pages are drawn from, once the modules are there.
@@ -260,7 +270,7 @@ impl Builder {
             memo: ws::themes::ThemeMemo::new(),
             declared: self.declared,
             modules: OnceLock::new(),
-            newer: OnceLock::new(),
+            matters: OnceLock::new(),
             outside: OnceLock::new(),
             settings: OnceLock::new(),
             made: Mutex::default(),
@@ -311,8 +321,7 @@ impl Screens {
         let session = ask.viewer.session;
         let can = can(&ask);
         let (mut page, vars, source) = self.choose(&ask, id).await?;
-        self.add_setup_steps(&ask, &mut page).await?;
-        self.add_newer_notice(&ask, &mut page).await;
+        self.add_to_do(&ask, &mut page).await?;
         let (doc, language) = self.document(ask, id, page, vars, source).await?;
         let json = serde_json::to_value(&doc).map_err(looks::failed)?;
         self.0.offered.record(session, id, can, &json);
@@ -751,7 +760,8 @@ impl Screens {
     async fn render_menu(&self, ask: Ask, nav: Option<ws::Navigation>) -> Result<(Value, String, &'static str), Error> {
         let nav = modules::menu_for(nav, &ask.form_factor);
         let ui = self.ui_for(&ask.viewer).await?;
-        let nav = modules::with_entries(nav, &ui, &*self.ui().await?, &ask);
+        let placed = nav.items.iter().map(|i| i.id.clone()).collect();
+        let mut nav = modules::with_entries(nav, &ui, &*self.ui().await?, &ask);
         let named: Vec<String> = nav.items.iter().filter(|i| !i.page.is_empty()).map(|i| i.page.clone()).collect();
         let own: Vec<ws::Page> = read_pages(self.0.core.published_named(named).await?);
         let setup = self.setup(&ask, MENU_PAGE, BTreeMap::new(), "builtin").await?;
@@ -760,19 +770,17 @@ impl Screens {
         let grouped = setup.personal.as_ref().is_some_and(|p| p.grouped);
         let groups = if grouped { self.entry_groups(&ask).await? } else { BTreeMap::new() };
         let libraries = self.0.core.libraries(&ask.viewer).await?;
+        let of = |l: &wms_core::Library| ws::MenuLibrary {
+            id: l.id,
+            name: l.name.clone(),
+            kind: ask::library_kind(l.kind).into(),
+            count: 0,
+        };
+        let mut menu_libraries: Vec<ws::MenuLibrary> = libraries.iter().map(of).collect();
+        // Someone's own order still counts after this.
+        menu_libraries.sort_by_key(|l| !modules::opened_daily(&l.kind));
+        modules::live_tv_among_libraries(&mut nav, &ui, &menu_libraries, &placed, &form_factor);
         self.rendering(ask, setup, move |ctx, words| {
-            let mut menu_libraries: Vec<ws::MenuLibrary> = libraries
-                .iter()
-                .map(|l| ws::MenuLibrary {
-                    id: l.id,
-                    name: l.name.clone(),
-                    kind: ask::library_kind(l.kind).into(),
-                    count: 0,
-                })
-                .collect();
-            // A bar has room for a few: films, shows and music come before what fewer people open every day. Someone's own
-            // order still counts after this.
-            menu_libraries.sort_by_key(|l| !matches!(l.kind.as_str(), "movies" | "shows" | "music"));
             let page = |id: &str| {
                 own.iter().find(|p| p.id == id).or_else(|| ws::catalogue::stock_page(id)).or_else(|| ui.page(id))
             };
@@ -939,6 +947,9 @@ impl Screens {
         if let Some(q) = ask.params.get("q") {
             vars.insert("query".into(), q.clone());
         }
+        if id == modules::TO_DO {
+            return Ok((self.to_do_page(ask).await?, vars, "builtin"));
+        }
         if let Some(maker) = self.0.pages.iter().find(|p| id.starts_with(p.prefix())) {
             let page = maker.page(ask, id).await?.ok_or(Error::NotFound)?;
             return Ok((page, vars, "builtin"));
@@ -1073,7 +1084,12 @@ impl Screens {
             let var = |name: &str| vars.get(name).map(String::as_str).unwrap_or_default();
             let library = (number(ask.params.get("library"))?, var("libraryKind"), var("libraryName"));
             let kept = |page: &str| Self::kept_from(ask, &ui, page).is_some();
-            modules::with_ways_to_modules(&mut page, &ui, kept, library);
+            let read = modules::reads_of(&ui, library.1);
+            let holds = match &self.0.titles {
+                Some(titles) if !read.is_empty() => titles.file_endings(ask, library.0, read).await,
+                _ => None,
+            };
+            modules::with_ways_to_modules(&mut page, &ui, kept, holds.as_ref(), library);
         }
         Ok((page, vars, source))
     }

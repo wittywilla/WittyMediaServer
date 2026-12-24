@@ -348,6 +348,7 @@ impl Shelves {
 
     /// The library over the server's own. The pictures modules give are kept in `pictures`.
     pub fn new(core: Core, db: wms_core::Db, library: wms_library::Library, pictures: PathBuf) -> Shelves {
+        library.keep_module_pictures_in(pictures.clone());
         Shelves { core, db, library, pictures, made: AtomicU64::new(0), again: OnceLock::new() }
     }
 
@@ -613,6 +614,14 @@ impl Catalogue for Shelves {
             let location = match picture {
                 None => None,
                 Some((extension, bytes)) => {
+                    // The same picture again, as a scan gives it, changes nothing.
+                    let has = self.library.module_picture_at(n, kind.clone()).await.map_err(unread)?;
+                    if let Some(has) = has
+                        && tokio::fs::metadata(&has).await.is_ok_and(|m| m.len() == bytes.len() as u64)
+                        && tokio::fs::read(&has).await.is_ok_and(|b| b == bytes)
+                    {
+                        return Ok(true);
+                    }
                     // A name of its own, so nobody is shown an old picture under a new one's address.
                     let (at, turn) = (Timestamp::now().as_microsecond(), self.made.fetch_add(1, Ordering::Relaxed));
                     let path = self.pictures.join(format!("{n}-{kind}-{at}-{turn}.{extension}"));

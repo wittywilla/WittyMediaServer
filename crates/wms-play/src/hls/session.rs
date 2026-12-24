@@ -194,6 +194,13 @@ fn file_ready(p: &Path) -> bool {
     std::fs::metadata(p).is_ok_and(|m| m.len() > 0)
 }
 
+/// Whether a finished segment has neither picture nor sound in it: FFmpeg found nothing it could read there, wrote the
+/// file's first box and ended as if all was well.
+fn holds_nothing(p: &Path) -> bool {
+    let small = std::fs::metadata(p).is_ok_and(|m| m.len() < 512);
+    small && std::fs::read(p).is_ok_and(|b| b.get(4..8) == Some(b"styp") && !b.windows(4).any(|w| w == b"moof"))
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // One run of FFmpeg
 
@@ -742,8 +749,16 @@ impl Session {
 
     /// The path of segment `n`, starting or restarting FFmpeg as needed and waiting (up to the segment wait) until the file
     /// is complete (LIB2-045). Every read first asks the screen-time hook whether the viewer may still watch; if not, the
-    /// session ends.
+    /// session ends. A segment with nothing in it is a failure, except the last, where a file may end a little early.
     pub async fn segment(self: &Arc<Self>, n: u32) -> Result<PathBuf, HlsError> {
+        let p = self.made_segment(n).await?;
+        if !self.spec.growing && n + 1 < self.segment_count() && holds_nothing(&p) {
+            return Err(HlsError::Failed { segment: n, said: "nothing in this part could be read".into() });
+        }
+        Ok(p)
+    }
+
+    async fn made_segment(self: &Arc<Self>, n: u32) -> Result<PathBuf, HlsError> {
         let mgr = self.mgr()?;
         if !self.check_allowed() {
             mgr.stop(&self.spec.id).await;

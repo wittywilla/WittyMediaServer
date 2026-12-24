@@ -814,6 +814,14 @@ async fn a_books_library_of_one_kind_says_so_for_each_person() {
     w.sql("UPDATE media_files SET path = '/b/b.epub' WHERE item_id = 502").await;
     assert_eq!(only(&w.admin).await, None, "a book beside comics");
     assert_eq!(only(&child).await, Some(OnlyBooks::Comics), "a book kept from someone isn't told of");
+    let endings = async |who: &Viewer, library: i64| {
+        let of = ["cbz", "epub", "pdf"].map(str::to_owned).into();
+        let found = w.library.file_endings(who, library, of).await.unwrap();
+        found.into_iter().collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(endings(&w.admin, 1).await, "cbz epub");
+    assert_eq!(endings(&child, 1).await, "cbz", "nor are its files");
+    assert_eq!(endings(&w.admin, 2).await, "", "another library's");
     w.sql("UPDATE media_files SET path = '/b/b.PDF' WHERE item_id = 502").await;
     w.sql("DELETE FROM items WHERE id = 501").await;
     assert_eq!((only(&w.admin).await, only(&child).await), (Some(OnlyBooks::Documents), None));

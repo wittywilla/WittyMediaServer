@@ -120,6 +120,8 @@ pub struct Brought {
     pub views: Vec<(String, String)>,
     /// The kinds of library it looks after, the server's own among them.
     pub library_kinds: Vec<String>,
+    /// The files its readers open: their endings, without the dot.
+    pub reads: Vec<String>,
     /// What it is about, by its manifest: games, discs, music and so on.
     pub categories: Vec<String>,
     /// What it adds to titles' pages.
@@ -299,6 +301,7 @@ impl Modules {
                     actions: item_offers(&id, &manifest, &commands),
                     library_actions: offers(&id, &manifest, &commands, "library"),
                     library_kinds: library_kinds(&manifest),
+                    reads: manifest.extends.readers.iter().flat_map(|r| &r.formats).map(|f| f.to_lowercase()).collect(),
                     categories: crate::guard::about(&m.manifest),
                     name: m.manifest.name.clone(),
                     module: id,

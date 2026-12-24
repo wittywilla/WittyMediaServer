@@ -65,6 +65,7 @@ import { methodWords, qualityChip, qualityRows } from './bar/words'
 import { pressed, StillWatching, useStillWatching } from './features/stillWatching'
 import { useSleepTimer } from './features/sleepTimer'
 import { useWhatSaid } from './features/whatSaid'
+import { CableBox, type CableHandle } from './cable/CableBox'
 import './player.css'
 
 // Only for who opens the words.
@@ -133,6 +134,9 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   const session = useRef(module)
   session.current = module
   const live = module?.stream.live === true
+  // A channel: the cable box draws the controls and takes the keys (cable/CableBox.tsx).
+  const channel = module?.channel
+  const cable = useRef<CableHandle | null>(null)
   const listed = useRef<ListDetails | null>(null)
   const [behind, setBehind] = useState(false)
   // A title that broke is asked for once more, converted: every later request for it asks the same. `broken` is the
@@ -265,6 +269,8 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
 
   // A module's stream that broke is asked for again, at its newest address, from where it was (a live one: at live).
   const again = () => {
+    // A change of channel has let this one go: what it says now is nothing.
+    if (session.current?.channel?.tuning) return
     const wait = RETRY_MS[tries.current]
     const m = video.current
     if (wait === undefined || !m) { setFailed(new Error(t('This couldn’t be played. Open it again from its page.'))); return }
@@ -412,6 +418,10 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   // Where it is in the title, in seconds: the place everything shows, keeps and sends.
   const placeOf = (m: HTMLMediaElement) => m.currentTime + base.current
 
+  // Another channel under the same player: nothing of the last one's is kept.
+  useEffect(() => { setOnNow(null); setBehind(false); tries.current = 0; setTime((was) => ({ ...was, waiting: true })) }, [playing])
+  // A channel that couldn't be tuned shows no picture of the last one.
+  useEffect(() => { if (channel?.failed) { window.clearTimeout(retry.current); unload() } }, [channel?.failed]) // eslint-disable-line react-hooks/exhaustive-deps
   // The title and the first answer; when it goes, the server is told it stopped and where it got to.
   useEffect(() => {
     let on = true
@@ -754,6 +764,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
     // The party's panel has its own keys: typing there steers nothing. Nor does a key pressed in a dialog (the list of
     // keys, a module's question), which is drawn elsewhere but whose keys still come up through here.
     if ((e.target as Element).closest?.('.pt-panel, .modal-backdrop')) return
+    if (channel && cable.current?.key(e)) return
     wake()
     const onPicture = e.target === root.current
     // Escape leaves full screen first.
@@ -785,7 +796,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   const guard = useRef(0)
   useEffect(() => () => window.clearTimeout(guard.current), [])
   const press = (e: PointerEvent<HTMLVideoElement>) => {
-    if (view.docked || e.button > 0) return
+    if (view.docked || channel || e.button > 0) return
     lastPointer.current = e.pointerType
     const box = e.currentTarget.getBoundingClientRect()
     const hidden = !shown
@@ -933,7 +944,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   ) : undefined
   return (
     <>
-    <div ref={root} tabIndex={view.docked ? undefined : -1} className={'ap' + (view.docked ? ' ap-docked' : ' ap-full') + (sound ? ' ap-sound' : '') + (shown || view.docked ? ' ap-shown' : '') + (live ? ' ap-live' : '')}
+    <div ref={root} tabIndex={view.docked ? undefined : -1} className={'ap' + (view.docked ? ' ap-docked' : ' ap-full') + (sound ? ' ap-sound' : '') + (shown || view.docked ? ' ap-shown' : '') + (live ? ' ap-live' : '') + (channel && !view.docked ? ' ap-cable' : '')}
       role={view.docked ? undefined : 'dialog'} aria-modal={view.docked ? undefined : true} aria-label={view.docked ? undefined : title}
       data-panel={party?.aside ? '' : undefined}
       onKeyDown={keys} onPointerMove={view.docked ? undefined : (e) => { if (!isFinger(e.pointerType)) wake() }}>
@@ -960,7 +971,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
           {behind && <button type="button" className="ap-pill ap-accent" onClick={backToLive}>{t('Back to live')}</button>}
         </div>
       )}
-      {!view.docked && !detailed && (module?.previous || module?.next) && shown && (
+      {!channel && !view.docked && !detailed && (module?.previous || module?.next) && shown && (
         <div className="ap-step-box">
           {module.previous && <button type="button" className="ap-pill" onClick={module.previous}>{t('Previous')}</button>}
           {module.next && <button type="button" className="ap-pill" onClick={module.next}>{t('Next')}</button>}
@@ -968,7 +979,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       )}
       {sound && !view.docked && <div className="ap-sound-title" aria-hidden="true">{title}</div>}
       {gaveUp ? <div className="ap-failed"><Unplayable slow={failed === SLOW} docked={view.docked} retry={tryAfresh} back={view.close} quality={choices.length ? () => setChoosing(true) : undefined} /></div>
-        : failed ? <div className="ap-failed"><LoadFailed what={title} why={why(failed)} retry={() => void start(here() || undefined)} /></div> : null}
+        : failed && !(channel && !view.docked) ? <div className="ap-failed"><LoadFailed what={title} why={why(failed)} retry={() => void start(here() || undefined)} /></div> : null}
       {!failed && time.waiting && !view.docked && !party?.needsPress && <div className="ap-wait"><Spinner /></div>}
       {view.docked ? !tv ? (
         <MiniChrome title={title} now={time.now} duration={time.duration} paused={time.paused} needsPress={party?.needsPress} locked={!!party && !party.canControl}
@@ -980,6 +991,15 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
           <button type="button" className="ap-pill" onClick={view.expand} aria-label={t('Back to the player')}><IconExpand /></button>
           <button type="button" className="ap-pill" onClick={view.close} aria-label={t('Stop')}><IconClose /></button>
         </div>
+      ) : channel ? (
+        <CableBox ref={cable} http={http} link={channel} title={title} video={video} root={root} tvMode={tv}
+          paused={time.paused} waiting={time.waiting} behind={behind} time={time} failed={failed ? why(failed) : ''}
+          toggle={toggle} seekBy={seekBy} seek={seekPlace} backToLive={backToLive} close={view.close} dock={view.dock} retry={() => void start(undefined)}
+          full={fullSupported ? { on: full, toggle: toggleFull } : undefined} volume={showVolume ? { muted, toggle: toggleMute } : undefined}
+          fill={view_.picture === 'fill'} setFill={(on) => changeView({ picture: on ? 'fill' : 'fit' })}
+          sound={audio.length > 1 ? audio.find((a) => a.on)?.label ?? '' : ''} captions={subtitles.length > 1}
+          onAudio={audio.length > 1 ? () => (detailed ? setPicker('audio') : openSheet('audio')) : undefined}
+          onSubtitles={subtitles.length > 1 ? () => (detailed ? setPicker('subtitle') : openSheet('subtitles')) : undefined} />
       ) : gaveUp ? null : (
         detailed ? (
         <VideoChrome ref={chrome} holdFilm={scenes.hold} shown={shown} title={title} sub={sub}

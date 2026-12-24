@@ -517,16 +517,67 @@ impl Service {
             protected: false,
             must: Vec::new(),
         };
-        let seed = self.seed().await?;
-        let lock = password.clone();
-        // Locking takes 64 MiB and a moment.
-        let bytes = tokio::task::spawn_blocking(move || contents.write(lock.as_deref(), |text| seed.sign(text)))
-            .await
-            .map_err(|_| Error::Crypto("the file couldn't be made".into()))?
-            .map_err(|e| Error::Crypto(e.to_string()))?;
+        let bytes = self.write_file(contents, password.clone()).await?;
         self.refresh().await;
         let password = password.filter(|_| wish.lock == Lock::Made);
         Ok(MadeFile { id, bytes, password, until: invite.expires_at })
+    }
+
+    /// A relay code as a file, locked with words made here: it works until it is taken back.
+    pub async fn relay_file(&self, code_id: &str, from: &str) -> Result<MadeFile, Error> {
+        let code = self.relay_code(code_id).await?;
+        let contents = Contents {
+            kind: Kind::Relay,
+            server: FromServer {
+                id: self.server_id().await?.ok_or(Error::Off)?,
+                name: store::clean_name(&lock(&self.inner.name).clone(), 80),
+                color: String::new(),
+                picture: String::new(),
+            },
+            addrs: Vec::new(),
+            invite: None,
+            relay: Some(code),
+            from: store::clean_name(from, 80),
+            made: now(),
+            protected: false,
+            must: Vec::new(),
+        };
+        let words = wittyrelay_file::made_words().map_err(|e| Error::Crypto(e.to_string()))?;
+        let bytes = self.write_file(contents, Some(words.clone())).await?;
+        Ok(MadeFile { id: code_id.to_owned(), bytes, password: Some(words), until: 0 })
+    }
+
+    async fn write_file(&self, contents: Contents, password: Option<String>) -> Result<Vec<u8>, Error> {
+        let seed = self.seed().await?;
+        // Locking takes 64 MiB and a moment.
+        tokio::task::spawn_blocking(move || contents.write(password.as_deref(), |text| seed.sign(text)))
+            .await
+            .map_err(|_| Error::Crypto("the file couldn't be made".into()))?
+            .map_err(|e| Error::Crypto(e.to_string()))
+    }
+
+    /// What a file for a relay holds: the code, the name of the server it is from, and who made it. Nothing is
+    /// contacted.
+    pub async fn open_relay_file(&self, bytes: Vec<u8>, password: String) -> Result<(String, String, String), Error> {
+        use wittyrelay_file::{Bad, Opened};
+        let _one_at_a_time = self.inner.unlocking.lock().await;
+        let read = tokio::task::spawn_blocking(move || match wittyrelay_file::open(&bytes)? {
+            Opened::Open(contents) => Ok(Some(*contents)),
+            Opened::Locked(_) if password.is_empty() => Ok(None),
+            Opened::Locked(locked) => locked.unlock(&password).map(Some),
+        });
+        let read = read.await.map_err(|_| Error::Crypto("the file couldn't be read".into()))?;
+        let contents = match read {
+            Ok(Some(contents)) => contents,
+            Ok(None) => return Err(Error::invalid("/filePassword", "This file is locked. Type its password.")),
+            Err(bad @ Bad::Password) => return Err(Error::invalid("/filePassword", bad.to_string())),
+            Err(bad) => return Err(Error::invalid("/file", bad.to_string())),
+        };
+        let Some(code) = contents.relay.filter(|_| contents.kind == Kind::Relay) else {
+            let words = "This file invites a device, not a server. Open it in a WittyMediaServer app.";
+            return Err(Error::invalid("/file", words));
+        };
+        Ok((code, contents.server.name, contents.from))
     }
 
     #[allow(clippy::too_many_arguments)]

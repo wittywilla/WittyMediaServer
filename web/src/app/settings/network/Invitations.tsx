@@ -17,18 +17,8 @@ import { useMe, useSession } from '../../session'
 import { LoadFailed, Row, Section, Spinner, Tick } from '../../ui/parts'
 import { why } from '../../words'
 import { fileNeedsWords, needsPassword, ownPasswordProblem } from './model'
-import { CopyLine, OwnerDialog, type OwnerAsk } from './parts'
+import { CopyLine, OwnerDialog, saveBytes, type OwnerAsk } from './parts'
 import './network.css'
-
-/** Saves base64 as a file on this computer. */
-function saveBytes(base64: string, fileName: string) {
-  const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: 'application/vnd.wittyrelay' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = fileName
-  a.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
-}
 
 const EVERY = 4000
 const PAGE = 6

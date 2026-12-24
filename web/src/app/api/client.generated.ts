@@ -5941,6 +5941,28 @@ export interface P2pInvitationFile {
   until: string
 }
 
+export interface P2pRelayFile {
+  fileName: string
+  /** The file, base64. */
+  file: string
+  /** The words that were made for it. Shown once. */
+  filePassword: string
+}
+
+export interface P2pRelayFileOpen {
+  /** The file, base64. */
+  file: string
+  filePassword?: string
+}
+
+export interface P2pRelayFileContents {
+  code: string
+  /** The name of the server it is from. */
+  server: string
+  /** Who made it; may be empty. */
+  from: string
+}
+
 export interface P2pJoinRequest {
   /** What the device shows: eight letters and digits, in either case, with or without the dash. */
   code: string
@@ -9920,6 +9942,10 @@ export const LIMITS = {
     uses: { minimum: 1, maximum: 20 },
     filePassword: { maxLength: 256 },
   },
+  P2pRelayFileOpen: {
+    file: { maxLength: 180000 },
+    filePassword: { maxLength: 256 },
+  },
   P2pJoinRequest: {
     code: { maxLength: 40 },
     password: { maxLength: 256 },
@@ -13231,6 +13257,12 @@ export const getP2pRelayCode = (http: Http, codeId: string, options?: Options): 
 
 /** Take a relay code back. The servers that came in with it are cut off now. */
 export const takeBackP2pRelayCode = (http: Http, codeId: string, options?: Options): Promise<void> => http.none('DELETE', `/p2p/relay/codes/${segment(codeId)}`, undefined, options)
+
+/** The relay code as a .wittyrelay file, locked with words the server makes. */
+export const createP2pRelayCodeFile = (http: Http, codeId: string, options?: Options): Promise<P2pRelayFile> => http.json('POST', `/p2p/relay/codes/${segment(codeId)}/file`, undefined, options)
+
+/** Read a .wittyrelay file that lets this server use a relay. Nothing is contacted and nothing changes. */
+export const openP2pRelayFile = (http: Http, body: P2pRelayFileOpen, options?: Options): Promise<P2pRelayFileContents> => http.json('POST', '/p2p/relays/file', body, options)
 
 /** The tries devices made at connecting from away, the newest first, with the step where each failed. */
 export const listP2pAttempts = (http: Http, query?: ListP2pAttemptsQuery, options?: Options): Promise<P2pAttemptList> => http.json('GET', `/p2p/attempts${search(query)}`, undefined, options)

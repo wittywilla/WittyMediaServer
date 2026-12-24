@@ -2679,6 +2679,16 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["p2p", "relay", "codes", code_id])?, None::<&()>).await
     }
 
+    /// The relay code as a .wittyrelay file, locked with words the server makes.
+    pub async fn create_p2p_relay_code_file(&self, code_id: &str) -> Result<P2pRelayFile, Error> {
+        self.send(Method::POST, path(&["p2p", "relay", "codes", code_id, "file"])?, None::<&()>).await
+    }
+
+    /// Read a .wittyrelay file that lets this server use a relay. Nothing is contacted and nothing changes.
+    pub async fn open_p2p_relay_file(&self, body: &P2pRelayFileOpen) -> Result<P2pRelayFileContents, Error> {
+        self.send(Method::POST, path(&["p2p", "relays", "file"])?, Some(body)).await
+    }
+
     /// The tries devices made at connecting from away, the newest first, with the step where each failed.
     pub async fn list_p2p_attempts(&self, query: &ListP2pAttemptsQuery) -> Result<P2pAttemptList, Error> {
         self.send(Method::GET, with_query(path(&["p2p", "attempts"])?, query)?, None::<&()>).await

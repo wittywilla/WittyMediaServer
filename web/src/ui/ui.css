@@ -25,7 +25,7 @@
 .ui-menu-heading { padding: var(--sp-2) var(--sp-3) var(--sp-1); color: var(--fg-3); font-size: var(--text-2xs); font-weight: 600; text-transform: uppercase; letter-spacing: var(--tracking-label); }
 .ui-menu-sep { height: 1px; margin: var(--sp-1) var(--sp-2); background: var(--border); }
 .ui-menu-item { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: var(--control-h); padding: var(--sp-1) var(--sp-3); border: 0; border-radius: var(--r-md); background: none; color: var(--fg); font-size: var(--text-md); text-align: start; }
-.ui-menu-item svg { width: 18px; height: 18px; color: var(--fg-3); }
+.ui-menu-item svg { width: 1.125rem; height: 1.125rem; color: var(--fg-3); }
 .ui-menu-item:hover, .ui-menu-item:focus { background: var(--hover); outline: none; }
 .ui-menu-item:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: -2px; }
 .ui-menu-item.on { font-weight: 600; background: var(--accent-soft); }
@@ -129,11 +129,11 @@
 .ui-rows > :is(.ui-row, .btn, a):active { background: var(--pressed); transform: none; }
 .ui-rows > :is(.ui-row, .btn, a):focus-visible { outline-offset: calc(-1 * var(--focus-width)); }
 .ui-rows > :is(.ui-row, .btn)[disabled] { opacity: .45; }
-.ui-rows > :is(.ui-row, .btn, a) svg { flex: none; width: 20px; height: 20px; color: var(--fg-2); }
+.ui-rows > :is(.ui-row, .btn, a) svg { flex: none; width: 1.25rem; height: 1.25rem; color: var(--fg-2); }
 .ui-rows > .btn.active, .ui-rows > .btn[aria-pressed="true"] { color: var(--accent-text); }
 .ui-row-ic { display: grid; place-items: center; flex: none; width: 20px; }
 .ui-row-text { flex: 1; min-width: 0; }
-.ui-rows svg.ui-row-go { width: 18px; height: 18px; color: var(--fg-3); }
+.ui-rows svg.ui-row-go { width: 1.125rem; height: 1.125rem; color: var(--fg-3); }
 .ui-row.danger, .ui-row.danger svg { color: var(--danger); }
 .ui-rows .lib-badge { margin-inline-start: auto; }
 

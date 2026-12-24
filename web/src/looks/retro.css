@@ -25,7 +25,9 @@
    in place of one line across the whole width for a name and a year. ---- */
 .app[data-experience="retro"] .sdui-list-section .sdui-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); column-gap: var(--sp-4); }
 .app[data-experience="retro"] .sdui-list-section .sdui-list li { box-shadow: none; border-block-end: 1px solid var(--border-strong); }
-.app[data-experience="retro"] .sdui-list-section .sdui-row { block-size: 100%; border-radius: 0; }
+/* Rows beside each other are as tall as each other; a row's own buttons under it keep their room. */
+.app[data-experience="retro"] .sdui-list-section .sdui-list > li { display: flex; flex-direction: column; min-inline-size: 0; }
+.app[data-experience="retro"] .sdui-list-section .sdui-row { flex: 1 0 auto; inline-size: 100%; border-radius: 0; }
 .app[data-experience="retro"] .sdui-list-section .sdui-row-text b { text-transform: uppercase; letter-spacing: var(--tracking-label); }
 .app[data-experience="retro"] .sdui-list-section .sdui-row:is(:hover, :focus-visible) { background: var(--accent); color: var(--accent-fg); text-shadow: none; }
 .app[data-experience="retro"] .sdui-list-section .sdui-row:is(:hover, :focus-visible) :is(.muted, .sdui-row-go, .sdui-row-num) { color: inherit; }

@@ -76,9 +76,10 @@ export function useDialogs() {
  * After the page changes, moves focus to the new page's heading, as a full page load would start there, and for a screen
  * reader says where it is. A page that is still loading has no heading yet, so it is looked for a few times. Not on the
  * first page of a visit unless `first` is set (a page the person had already chosen to be on), and never away from a
- * dialog.
+ * dialog. `place` returns to where the page was left, after going back (place.ts): the heading is only gone to when that
+ * can't be done.
  */
-export function useHeadingFocus(key: string, first = false) {
+export function useHeadingFocus(key: string, first = false, place: (() => boolean) | null = null) {
   const started = useRef(false)
   useEffect(() => {
     if (!started.current) { started.current = true; if (!first) return }
@@ -89,6 +90,10 @@ export function useHeadingFocus(key: string, first = false) {
       if (document.querySelector(DIALOGS)) return
       // A field of the page that has the cursor keeps it: a password asked for, or a search being typed.
       if (document.activeElement?.matches('#main input, #main textarea, #main select')) return
+      if (place && performance.now() - began < 2500) {
+        if (!place()) timer = window.setTimeout(look, 50)
+        return
+      }
       const heading = document.querySelector<HTMLElement>('#main h1')
       if (heading && heading !== had) {
         heading.tabIndex = -1; heading.focus({ preventScroll: true })

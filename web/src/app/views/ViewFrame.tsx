@@ -93,6 +93,12 @@ type Props = {
   params: Record<string, unknown>
   /** Fills the page around it; otherwise its height is what the view asks for with resize. */
   fill?: boolean
+  /** It stands in a page among other things: focus stays where it is until the person goes in. */
+  placed?: boolean
+  /** Escape or a remote's Back that a placed view had no use for: the person comes out of it, and the page stays. */
+  onOut?: () => void
+  /** Whether Tab and the arrows stop at the frame itself; without it, what is around it is the stop. */
+  stop?: boolean
   /** The view closed itself, with what it gives when it gives something. */
   onClose: (result: unknown) => void
   control?: MutableRefObject<ViewControl | null>
@@ -158,7 +164,7 @@ async function problemFrom(answer: Response): Promise<Problem> {
   }
 }
 
-export function ViewFrame({ module, view, params, fill, onClose, control, onControls }: Props) {
+export function ViewFrame({ module, view, params, fill, placed, onOut, stop = true, onClose, control, onControls }: Props) {
   const { http, me } = useSession()
   const nav = useNavigate()
   const device = useDevice()
@@ -220,8 +226,8 @@ export function ViewFrame({ module, view, params, fill, onClose, control, onCont
     getModuleSettings(http, live.current.module.module, { scope: 'person' }).then((r) => bridge.current?.tell('settings', { values: r.values }), () => {})
   })
   // The latest of what the handlers read, so the bridge needn't be made again as the page draws.
-  const live = useRef({ module, view, params, device, me, nav, onClose, onControls, player, renewed })
-  live.current = { module, view, params, device, me, nav, onClose, onControls, player, renewed }
+  const live = useRef({ module, view, params, device, me, nav, onClose, onOut, onControls, player, renewed })
+  live.current = { module, view, params, device, me, nav, onClose, onOut, onControls, player, renewed }
 
   const handlers = useMemo<Handlers>(() => {
     const id = () => live.current.module.module
@@ -357,6 +363,7 @@ export function ViewFrame({ module, view, params, fill, onClose, control, onCont
       key: (name) => {
         // Escape and Back leave the view (or its dialog), as the app's Back would, without asking the view again.
         if (isBackKeyName(name)) {
+          if (live.current.onOut) { setTimeout(() => live.current.onOut?.()); return }
           setTimeout(() => { const close = () => live.current.onClose(undefined); void mayClose(self, close).then((yes) => { if (yes) close() }) })
           return
         }
@@ -415,8 +422,8 @@ export function ViewFrame({ module, view, params, fill, onClose, control, onCont
     port.current = mine
     win.postMessage({ witty: 7 }, '*', [channel.port2])
     // Keys go to the view at once, so a remote or a keyboard drives it.
-    frame.current?.focus()
-  }, [handlers, password.cancel])
+    if (!placed) frame.current?.focus()
+  }, [handlers, password.cancel, placed])
 
   useEffect(() => () => {
     live.current.onControls?.(null)
@@ -481,7 +488,7 @@ export function ViewFrame({ module, view, params, fill, onClose, control, onCont
       referrerPolicy="no-referrer"
       title={title}
       onLoad={connect}
-      tabIndex={0}
+      tabIndex={stop ? 0 : -1}
       style={!fill && height !== null ? { height } : undefined}
     />
     {password.dialog}

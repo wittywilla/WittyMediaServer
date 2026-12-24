@@ -10,7 +10,7 @@ import type { StyledPart } from '../../brandStyle'
 import type { Menu } from '../screens'
 import { clockAt, followAddress, untilNextMinute, type FrameState } from './act'
 import { frameCode, type Pkg } from './code'
-import { currentEntry, measure, windowJson } from './inputs'
+import { currentEntry, measure, textScale, windowJson } from './inputs'
 import { useThemeJson } from './useThemeJson'
 import { cornerClosed, cornerState, currentCorner, setCornerPlace, useCorner } from './corner'
 import { usePageDock } from '../regions'
@@ -21,8 +21,12 @@ type Frame = InstanceType<Pkg['Frame']>
 // Where the page sat last time, for this look and width. Frame::page answers it only once the frame's code is here,
 // so until then the first paint keeps the page where it was, and nothing jumps when the frame arrives.
 const INSETS = 'wms.frameInsets'
-const keptInsets = (key: string): number[] => { try { return JSON.parse(localStorage.getItem(INSETS) || '{}')[key] || [0, 0, 0, 0] } catch { return [0, 0, 0, 0] } }
-const keepInsets = (key: string, v: number[]) => { try { const all = JSON.parse(localStorage.getItem(INSETS) || '{}'); all[key] = v; localStorage.setItem(INSETS, JSON.stringify(all)) } catch { /* only for the next first paint */ } }
+// The menu itself comes from the server, so before it is known the room is that of the last menu in this window (LAST).
+const LAST = 'last '
+// A window that is dragged larger passes many sizes: only the newest are kept.
+const KEPT = 16
+const keptInsets = (key: string, last: string): number[] => { try { const all = JSON.parse(localStorage.getItem(INSETS) || '{}'); return all[key] || all[LAST + last] || [0, 0, 0, 0] } catch { return [0, 0, 0, 0] } }
+const keepInsets = (key: string, last: string, v: number[]) => { try { const all = JSON.parse(localStorage.getItem(INSETS) || '{}'); for (const k of [key, LAST + last]) { delete all[k]; all[k] = v } localStorage.setItem(INSETS, JSON.stringify(Object.fromEntries(Object.entries(all).slice(-KEPT)))) } catch { /* only for the next first paint */ } }
 
 // The server's name as the frame draws it: the server's own colouring, part by part, so it survives every look.
 function serverName(name: string, colouring: string, served: StyledPart[] | undefined, mark: string | undefined): string {
@@ -55,16 +59,22 @@ export function useFrame(menu: Menu | null, doc: string, at: { pathname: string;
 
   // What the frame is laid out for. The window and the person's settings are read again when they change.
   const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl'
-  const [size, setSize] = useState(() => windowJson(rtl))
+  const [size, setSize] = useState(() => windowJson(rtl, textScale()))
   useEffect(() => {
     let t = 0
-    const again = () => { clearTimeout(t); t = window.setTimeout(() => setSize(windowJson(document.documentElement.dir === 'rtl')), 120) }
+    const again = () => { clearTimeout(t); t = window.setTimeout(() => setSize(windowJson(document.documentElement.dir === 'rtl', textScale())), 120) }
     window.addEventListener('resize', again)
     const queries = ['(prefers-reduced-motion: reduce)', '(prefers-contrast: more)'].map((q) => matchMedia(q))
     queries.forEach((q) => q.addEventListener('change', again))
     const dir = new MutationObserver(again)
-    dir.observe(document.documentElement, { attributes: true, attributeFilter: ['dir'] })
-    return () => { clearTimeout(t); window.removeEventListener('resize', again); queries.forEach((q) => q.removeEventListener('change', again)); dir.disconnect() }
+    dir.observe(document.documentElement, { attributes: true, attributeFilter: ['dir', 'class', 'style'] })
+    // The browser says nothing when its text size changes, but a box measured in it changes size.
+    const rule = document.createElement('div')
+    rule.style.cssText = 'position:absolute;visibility:hidden;inline-size:1rem;block-size:0'
+    document.body.append(rule)
+    const text = new ResizeObserver(again)
+    text.observe(rule)
+    return () => { clearTimeout(t); text.disconnect(); rule.remove(); window.removeEventListener('resize', again); queries.forEach((q) => q.removeEventListener('change', again)); dir.disconnect() }
   }, [])
   const theme = useThemeJson()
   const server = serverName(brand.name, brand.colouring, brand.parts, brand.mark || '')
@@ -129,9 +139,9 @@ export function useFrame(menu: Menu | null, doc: string, at: { pathname: string;
   const lookKey = (menu?.shell?.experience || '') + ' ' + (menu?.shell?.nav || '') + ' ' + size
   const insets = useMemo<number[]>(() => {
     if (failed) return [0, 0, 0, 0]
-    if (!frame) return keptInsets(lookKey)
-    try { const v = (JSON.parse(frame.page(docJson)).insets as number[]).map(Math.round); keepInsets(lookKey, v); return v } catch { return [0, 0, 0, 0] }
-  }, [frame, docJson, lookKey, failed])
+    if (!frame) return keptInsets(lookKey, size)
+    try { const v = (JSON.parse(frame.page(docJson)).insets as number[]).map(Math.round); keepInsets(lookKey, size, v); return v } catch { return [0, 0, 0, 0] }
+  }, [frame, docJson, lookKey, size, failed])
 
   // Choosing a stop: what the frame says it does (an action for the app, or only a change of what is open).
   const pick = (stop: number): { type: string; to?: string; [k: string]: unknown } | null => {

@@ -4,6 +4,7 @@
 // sections' further items and its pressed things handed to whoever draws it (handlers). Loading pages and acting on them
 // is the app's: the old shell's SduiPage, the app's app/screens.
 
+import { bringCard } from './render/longGrid'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { EmptyState } from '../ui/EmptyState'
 import { slot } from './host'
@@ -234,7 +235,9 @@ function creditLinesIn(page: HTMLElement, id: string): string[][] | undefined {
 }
 
 function movePage(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTMLElement) => void, map: ReturnType<typeof focusMap>, left: Record<string, string>): boolean | undefined {
-  const byId = (id: string) => page.querySelector<HTMLElement>(`[data-sdui-focus="${CSS.escape(id)}"]`)
+  const drawnNow = (id: string) => page.querySelector<HTMLElement>(`[data-sdui-focus="${CSS.escape(id)}"]`)
+  // A long grid leaves out the cards far from the window (render/longGrid.ts): one that is gone to is put back first.
+  const byId = (id: string) => { const el = drawnNow(id); if (el) return el; bringCard(id); return drawnNow(id) }
   const parts = (stop: HTMLElement) => Array.from(stop.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled])')).filter((el) => !el.hasAttribute('data-nav-skip') && el.tabIndex >= 0 && el.getClientRects().length > 0)
   const into = (id: string | null): boolean | undefined => {
     if (!id) return undefined

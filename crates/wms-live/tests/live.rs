@@ -154,6 +154,7 @@ async fn a_playout_plays_its_pieces_one_after_another() {
         start,
         deinterlace: false,
         aspect: None,
+        over: Default::default(),
     };
     let gone = file("gone.mkv");
     std::fs::write(&gone, "not a film").unwrap();

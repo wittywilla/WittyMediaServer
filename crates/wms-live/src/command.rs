@@ -3,6 +3,7 @@
 
 //! FFmpeg's command line for one run of a live stream: a pure function, tested without FFmpeg.
 
+use crate::source::Over;
 use std::{
     ffi::{OsStr, OsString},
     path::Path,
@@ -76,6 +77,10 @@ pub enum Work<'a> {
         aspect: Option<(u32, u32)>,
         /// The picture makes room for a card.
         squeeze: Option<Shrink<'a>>,
+        /// What is drawn and mixed over it.
+        over: &'a Over,
+        /// How many seconds into the piece this run starts.
+        into: f64,
     },
     /// A picture.
     Still(&'a Path),
@@ -230,8 +235,10 @@ impl Work<'_> {
         // A limit is kept by copying only what is known to be under it.
         let under = |kbps: Option<i64>| shape.max_kbps.is_none_or(|most| kbps.is_some_and(|k| k <= i64::from(most)));
         match self {
-            Work::File { start, facts, deinterlace, aspect, squeeze, .. } => {
+            Work::File { start, facts, deinterlace, aspect, squeeze, over, .. } => {
                 facts.plain
+                    && !over.subtitle
+                    && over.second.picture.is_none()
                     && !deinterlace
                     && aspect.is_none()
                     && squeeze.is_none()
@@ -372,6 +379,25 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
         Work::File { squeeze, .. } if !sound => *squeeze,
         _ => None,
     };
+    // A second sound and picture have inputs of their own, after all the others.
+    let (mut subtitle, mut sound_over, mut picture_over, mut from) = (false, None, None, 0.0);
+    if let Work::File { over, into, .. } = &r.work {
+        from = *into;
+        sound_over = over.second.sound.as_ref().filter(|_| !(sound && r.work.silent()));
+        picture_over = over.second.picture.as_ref().filter(|_| !sound);
+        subtitle = over.subtitle && !sound;
+    }
+    let sound_at = inputs;
+    if let Some(s) = sound_over {
+        a.add(s.timed.args(from));
+        inputs += 1;
+    }
+    let picture_at = inputs;
+    if let Some(p) = picture_over {
+        a.add(p.timed.args(from));
+        inputs += 1;
+    }
+    let drawn = subtitle || picture_over.is_some();
     let video = match squeeze {
         Some(s) => {
             // One picture, which stays for as long as it is needed.
@@ -381,17 +407,32 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
         }
         None => video,
     };
+    if drawn {
+        // Drawn on the picture as it comes in, so that the filters that bring it to size take it along.
+        let mut graph = format!("[{video}]null");
+        if subtitle {
+            graph = format!("[{video}][0:s:0]overlay=eof_action=pass");
+        }
+        if let Some(p) = picture_over {
+            graph = format!("{graph}[v1];{}", p.graph("v1", picture_at as usize, from));
+        }
+        let graph = format!("{graph},{}[drawn]", filters(r, &facts, deinterlaces));
+        a.add(["-filter_complex", &graph]);
+    }
     if sound {
         a.add(["-vn"]);
     } else {
-        a.add(["-map", &video]);
+        a.add(["-map", if drawn { "[drawn]" } else { &video }]);
     }
-    a.add(["-map", &audio, "-map_metadata", "-1", "-map_chapters", "-1", "-sn", "-dn"]);
+    if sound_over.is_none() {
+        a.add(["-map", &audio]);
+    }
+    a.add(["-map_metadata", "-1", "-map_chapters", "-1", "-sn", "-dn"]);
 
     if copy {
         a.add(["-c:v", "copy"]);
     } else if !sound {
-        if squeeze.is_none() {
+        if squeeze.is_none() && !drawn {
             a.add(["-vf".to_owned(), filters(r, &facts, deinterlaces)]);
         }
         a.add(["-c:v", &enc.codec]);
@@ -422,7 +463,14 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
     if r.length.is_some() && !copy {
         af.push_str(",apad");
     }
-    a.add(["-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "160k", "-af", &af]);
+    a.add(["-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "160k"]);
+    match sound_over {
+        Some(s) => {
+            let graph = s.graph(audio.trim_end_matches('?'), sound_at as usize, from, &af);
+            a.add(["-filter_complex", &graph, "-map", "[aout]"]);
+        }
+        None => a.add(["-af", &af]),
+    }
     if let Some(l) = r.length {
         a.add(["-t".to_owned(), format!("{l:.3}")]);
     }
@@ -573,6 +621,32 @@ mod tests {
     }
 
     #[test]
+    fn a_subtitle_and_second_streams_are_laid_over_a_stretch() {
+        use wms_play::hls::{Second, SecondPicture, SecondSound, Timed};
+        let i = input();
+        let timed = || Timed { input: input(), skip: 0.0, at: 5.0 };
+        let sound = SecondSound { timed: timed(), gain: -3.0 };
+        let picture = SecondPicture { timed: timed(), x: 0.5, y: 0.5, width: 0.25 };
+        let over = Over { subtitle: true, second: Second { sound: Some(sound), picture: Some(picture) } };
+        let facts = Facts::from(&info("h264", 1080, |_| {}));
+        let work = Work::File {
+            input: &i,
+            start: 0.0,
+            facts,
+            deinterlace: false,
+            aspect: None,
+            squeeze: None,
+            over: &over,
+            into: 2.0,
+        };
+        assert!(!work.copies(Shape { max_height: None, sound: false, convert: false, max_kbps: None }));
+        let l = line(work, Shape { max_height: None, sound: false, convert: false, max_kbps: None }, Some(4.0));
+        assert!(l.contains("[0:v:0][0:s:0]overlay=eof_action=pass") && l.contains("-map [drawn]"), "{l}");
+        assert!(l.contains("adelay=3000:all=1") && l.contains("-map [aout]") && !l.contains("-af "), "{l}");
+        assert!(l.contains("overlay=x=W*0.5000:y=H*0.5000"), "{l}");
+    }
+
+    #[test]
     fn a_plain_file_from_its_start_is_copied() {
         let i = input();
         let facts = Facts::from(&info("h264", 1080, |_| {}));
@@ -582,6 +656,8 @@ mod tests {
             facts,
             deinterlace,
             aspect: None,
+            over: Box::leak(Box::default()),
+            into: 0.0,
             squeeze: None,
         };
         let any = Shape::default();
@@ -610,7 +686,16 @@ mod tests {
     fn a_stretch_is_converted_and_holds_its_last_picture() {
         let i = input();
         let facts = Facts::from(&info("hevc", 2160, |v| v.color_transfer = Some("smpte2084".into())));
-        let work = Work::File { input: &i, start: 30.5, facts, deinterlace: false, aspect: None, squeeze: None };
+        let work = Work::File {
+            input: &i,
+            start: 30.5,
+            facts,
+            deinterlace: false,
+            aspect: None,
+            squeeze: None,
+            over: Box::leak(Box::default()),
+            into: 0.0,
+        };
         let l = line(work, Shape::default(), Some(8.0));
         assert!(l.contains("-ss 30.500 ") && l.contains("tpad=stop_mode=clone:stop=-1") && l.contains(",apad"), "{l}");
         assert!(l.contains("zscale") && l.contains("-c:v libx264") && l.contains("-output_ts_offset 12.000"), "{l}");
@@ -627,7 +712,16 @@ mod tests {
         let alone = Shape { sound: true, ..Shape::default() };
         let mut both = info("h264", 1080, |_| {});
         both.streams.push(StreamInfo { kind: StreamKind::Audio, video: None, ..both.streams[0].clone() });
-        let file = |facts| Work::File { input: &i, start: 3.0, facts, deinterlace: true, aspect: None, squeeze: None };
+        let file = |facts| Work::File {
+            input: &i,
+            start: 3.0,
+            facts,
+            deinterlace: true,
+            aspect: None,
+            squeeze: None,
+            over: Box::leak(Box::default()),
+            into: 0.0,
+        };
         let bare = |l: &str| {
             assert!(l.contains(" -vn -map 0:a:0") && l.contains("-c:a aac"), "{l}");
             for not in ["-c:v", "-vf", "0:v", "color=", "-force_key_frames", "filter_complex"] {
@@ -660,7 +754,16 @@ mod tests {
 
     fn credits(input: &Input, facts: Facts, since: f64) -> Work<'_> {
         let squeeze = Some(Shrink { card: Path::new("/t/card.png"), since });
-        Work::File { input, start: since, facts, deinterlace: false, aspect: None, squeeze }
+        Work::File {
+            input,
+            start: since,
+            facts,
+            deinterlace: false,
+            aspect: None,
+            squeeze,
+            over: Box::leak(Box::default()),
+            into: 0.0,
+        }
     }
 
     #[test]
@@ -749,7 +852,16 @@ mod tests {
         let i = input();
         let tall = |height, shape| {
             let facts = Facts::from(&info("hevc", height, |_| {}));
-            let work = Work::File { input: &i, start: 0.0, facts, deinterlace: false, aspect: None, squeeze: None };
+            let work = Work::File {
+                input: &i,
+                start: 0.0,
+                facts,
+                deinterlace: false,
+                aspect: None,
+                squeeze: None,
+                over: Box::leak(Box::default()),
+                into: 0.0,
+            };
             line_on(work, shape, Some(8.0), true)
         };
         assert!(tall(2160, Shape::default()).contains("min(ih,720)"));

@@ -64,6 +64,8 @@ pub enum Fix {
     Probe,
     /// It's fine as it is: stop showing it.
     SetAside,
+    /// Rate it as one for all ages.
+    Allow,
 }
 
 /// One of the titles in a group of duplicates.
@@ -205,14 +207,16 @@ pub fn module_row(library: i64, name: &str, module: Option<&str>) -> Row {
 }
 
 /// The row of a title, or a whole show, with an age rating nobody here knows.
-pub fn rating_row(id: i64, show: bool, library: i64, title: &str, year: Option<i32>, rating: &str) -> Row {
-    let target = if show { "show" } else { "item" };
+pub fn rating_row(id: i64, kind: &str, library: i64, title: &str, year: Option<i32>, rating: &str) -> Row {
+    let target = if kind == "show" { "show" } else { "item" };
     let mut row = Row::new(format!("ratings:{id}:{rating}"), target, id, library, title, year, "");
     row.detail = format!(
         "The age rating {rating} isn't one the server knows, so people with an age limit don't see this. Open it and \
          choose a rating to change that."
     );
-    row.fixes = vec![Fix::Open, Fix::SetAside];
+    // Only what has a rating field of its own can be given one here.
+    let allow = matches!(kind, "movie" | "show" | "episode").then_some(Fix::Allow);
+    row.fixes = [Some(Fix::Open), allow, Some(Fix::SetAside)].into_iter().flatten().collect();
     row
 }
 

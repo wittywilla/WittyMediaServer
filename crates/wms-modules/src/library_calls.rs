@@ -11,6 +11,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, PoisonError},
 };
+use wms_media::places::{Found as Place, Patches};
 
 use axum::{
     body::{Body, Bytes},
@@ -413,10 +414,6 @@ fn check_kind(held: bool, declared: &[&str], kind: &str) -> Result<(), Option<Pr
                 .fix("List the kinds the module gives items in extends.scan.itemKinds."),
         ));
     }
-    if !["movie", "show"].contains(&kind) {
-        // It would need a place in a show or an album, which nobody gave.
-        return Err(Some(Problem::not_answered("updateItem with a kind but movie and show")));
-    }
     Ok(())
 }
 
@@ -499,6 +496,7 @@ async fn send_file(
     start: u64,
     length: Option<u64>,
     most_range: u64,
+    written: Option<Arc<Patches>>,
     headers: &HeaderMap,
 ) -> Result<Response, Problem> {
     let gone = |e: std::io::Error| {
@@ -506,15 +504,27 @@ async fn send_file(
         Problem::new(404, "WM4001", "It isn't there", "the file can't be read now")
     };
     let file = tokio::fs::File::open(path).await.map_err(gone)?;
-    send_open(file, start, length, most_range, headers).await.map_err(gone)
+    send_written(file, start, length, most_range, written, headers).await.map_err(gone)
 }
 
 /// The same for a file that is open already.
 pub(crate) async fn send_open(
+    file: tokio::fs::File,
+    start: u64,
+    length: Option<u64>,
+    most_range: u64,
+    headers: &HeaderMap,
+) -> Result<Response, std::io::Error> {
+    send_written(file, start, length, most_range, None, headers).await
+}
+
+/// [`send_open`], with `written` standing in for some of the file's bytes.
+async fn send_written(
     mut file: tokio::fs::File,
     start: u64,
     length: Option<u64>,
     most_range: u64,
+    written: Option<Arc<Patches>>,
     headers: &HeaderMap,
 ) -> Result<Response, std::io::Error> {
     let whole = file.metadata().await?.len().saturating_sub(start);
@@ -531,10 +541,13 @@ pub(crate) async fn send_open(
     };
     file.seek(SeekFrom::Start(start + from)).await?;
     let left = file.take(to - from);
-    let body = futures_util::stream::try_unfold(left, |mut left| async move {
+    let body = futures_util::stream::try_unfold((left, from, written), |(mut left, at, written)| async move {
         let mut part = Vec::with_capacity(CHUNK.min(usize::try_from(left.limit()).unwrap_or(CHUNK)));
         let read = (&mut left).take(CHUNK as u64).read_to_end(&mut part).await?;
-        Ok::<_, std::io::Error>((read > 0).then(|| (Bytes::from(part), left)))
+        if let Some(written) = &written {
+            written.apply(at, &mut part);
+        }
+        Ok::<_, std::io::Error>((read > 0).then(|| (Bytes::from(part), (left, at + read as u64, written))))
     });
     let size = (header::CONTENT_LENGTH, (to - from).to_string());
     let mut answer = (status, [kind, takes, size], Body::from_stream(body)).into_response();
@@ -1014,6 +1027,17 @@ impl Inner {
         Ok(paths.into_iter().zip(ids).map(|(path, id)| LibraryItemId { path, id }).collect())
     }
 
+    /// Whether a module may change an item's pictures: of a library it holds, or one its scan hook identified.
+    async fn may_picture(&self, c: &Call, id: &str) -> Result<(), Problem> {
+        let found = self.found(c, id).await?;
+        let own = found.identified_by.as_deref() == Some(&c.module)
+            || self.holder(&found.item.library).await?.as_deref() == Some(&c.module);
+        if !own {
+            tracing::warn!(module = c.module, item = id, "a module may not change this item's picture");
+        }
+        own.then_some(()).ok_or_else(|| not_held("item", id))
+    }
+
     /// `putItemPicture`. A picture's id is its item's with its kind.
     pub(crate) async fn put_item_picture(
         self: &Arc<Self>,
@@ -1035,7 +1059,7 @@ impl Inner {
         if let Some(said) = said.filter(|t| t != found) {
             return Err(wrong(format!("Content-Type says {said}, but the picture is {found}")));
         }
-        self.held_item(c, &id).await?;
+        self.may_picture(c, &id).await?;
         self.catalogue()?.set_picture(id.clone(), kind.clone(), Some((extension, data.into()))).await?;
         Ok(PictureMade { id: format!("{id}-{kind}") })
     }
@@ -1048,7 +1072,7 @@ impl Inner {
         kind: String,
     ) -> Result<(), Problem> {
         check_picture_kind(&kind)?;
-        self.held_item(c, &id).await?;
+        self.may_picture(c, &id).await?;
         if !self.catalogue()?.set_picture(id, kind.clone(), None).await? {
             return Err(missing("picture", &kind));
         }
@@ -1077,7 +1101,7 @@ impl Inner {
         if headers.get(header::IF_NONE_MATCH).is_some_and(|v| v.as_bytes() == tag.as_bytes()) {
             return Ok((StatusCode::NOT_MODIFIED, [(header::ETAG, tag)]).into_response());
         }
-        let mut answer = send_file(&path, 0, None, u64::MAX, headers).await?;
+        let mut answer = send_file(&path, 0, None, u64::MAX, None, headers).await?;
         if let Ok(tag) = tag.parse() {
             answer.headers_mut().insert(header::ETAG, tag);
         }
@@ -1109,7 +1133,24 @@ impl Inner {
         let (file, place) = found.item.files.get(at).zip(found.places.get(at)).ok_or_else(|| missing("file", id))?;
         // A file inside an image ends where it ends, and not where the image does.
         let length = (place.offset > 0).then(|| u64::try_from(file.size).unwrap_or(0));
-        send_file(&place.path, place.offset, length, MOST_RANGE, headers).await
+        // What a module is handed for someone goes on to them: where it was recorded is written over for who may
+        // not see that, and a file that can't be sent so isn't handed over.
+        let mut written = None;
+        if let Some(person) = self.person_now(c).await?
+            && person.sees_places != Some(true)
+        {
+            let (path, offset) = (place.path.clone(), place.offset);
+            let looked = tokio::task::spawn_blocking(move || wms_media::places::find(&path, offset, length));
+            written = match looked.await.map_err(|e| Problem::new(500, "WM5000", "It failed", &e.to_string()))? {
+                Place::Nowhere => None,
+                Place::Written(patches) => Some(patches),
+                Place::Withheld(_) => {
+                    let why = "the file may hold where it was recorded, which this person may not see";
+                    return Err(Problem::new(403, "WM2003", "Not for this person", why));
+                }
+            };
+        }
+        send_file(&place.path, place.offset, length, MOST_RANGE, written, headers).await
     }
 }
 
@@ -1147,7 +1188,7 @@ mod tests {
     #[test]
     fn a_kind_is_only_for_own_items_declared_and_known() {
         assert!(check_kind(true, &["show"], "show").is_ok());
-        assert_eq!(check_kind(true, &["episode"], "episode").unwrap_err().unwrap().status, 501, "not done here");
+        assert!(check_kind(true, &["episode"], "episode").is_ok());
         assert!(check_kind(false, &["show"], "show").unwrap_err().is_none(), "not the module's item");
         for (declared, kind) in [(&["show"][..], "movie"), (&[][..], "show")] {
             assert_eq!(check_kind(true, declared, kind).unwrap_err().unwrap().code, "WM4064", "{kind}");

@@ -416,10 +416,10 @@ async fn a_webhook_gets_the_servers_language_and_no_marks() {
     let (_dir, db) = open().await;
     let (port, mut got) = fake_web(OK).await;
     let sender = Sender::new(db.clone());
-    let mut note = Note::new(Kind::Server, "Every title is matched.");
+    let mut note = Note::new(Kind::Server, "Choose at least one folder.");
     note.body = format!("Update to {}", wms_words::isolate("Settings"));
-    let german = ("Jeder Titel ist zugeordnet.", "Auf Settings aktualisieren");
-    let english = ("Every title is matched.", "Update to Settings");
+    let german = ("Wähle mindestens einen Ordner.", "Auf Settings aktualisieren");
+    let english = ("Choose at least one folder.", "Update to Settings");
     for (language, (title, body)) in [("", english), ("de", german), ("en", english)] {
         db.write(move |tx| -> Result<(), Error> {
             tx.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('uiLanguage', ?1)", [language])?;

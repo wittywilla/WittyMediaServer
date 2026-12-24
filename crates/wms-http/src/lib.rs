@@ -240,6 +240,8 @@ pub struct Caller {
     secure: bool,
     /// The server's address as the request named it, such as `http://media-box.lan:9797`.
     site: Option<String>,
+    /// The connection ID of the device, when the request came through the connection helper.
+    device_key: Option<String>,
     /// How it came, for the modules.
     road: gate::Road,
     /// The time zone and clock the app says its person goes by, as `X-Witty-Time-Zone` and `X-Witty-Clock` say them.
@@ -684,11 +686,13 @@ impl App {
     /// Adds private connections away from home. The service stays idle until the owner turns them on.
     pub fn p2p(self, service: wms_p2p::Service) -> App {
         let core = self.core.clone();
-        service.signs_in_with(std::sync::Arc::new(move |account, by| match core.invite_listed_device(account, by) {
-            Ok(code) => Some(code),
-            Err(error) => {
-                tracing::warn!(%error, "a device was put on the list without a code to sign in with");
-                None
+        service.signs_in_with(std::sync::Arc::new(move |account, by, device: &str| {
+            match core.invite_listed_device(account, by, device) {
+                Ok(code) => Some(code),
+                Err(error) => {
+                    tracing::warn!(%error, "a device was put on the list without a code to sign in with");
+                    None
+                }
             }
         }));
         App { p2p: Some(service), ..self }
@@ -888,8 +892,10 @@ impl Host for App {
         let person_clock = wms_screens::PersonClock { zone, hours: header("x-witty-clock") };
         let home_host = if origin.home && !origin.here { header("host") } else { None };
         let site = api::site(&request.headers, secure);
+        let device_key = request.extensions.get::<trust::DeviceKey>().map(|key| key.0.clone());
         Ok(Caller {
             viewer,
+            device_key,
             origin,
             token,
             page,

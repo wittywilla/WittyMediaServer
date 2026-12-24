@@ -22,7 +22,7 @@ use crate::{
     forward,
     frame::{SMALL, read_message, write_message},
     shared::{Ctx, StreamGuard},
-    wire::{EnrolRequest, EnrolResponse, JoinAnswer, JoinChallenge, JoinHello, NONCE_LEN, join_proof},
+    wire::{EnrolRequest, EnrolResponse, JoinAnswer, JoinChallenge, JoinHello, NONCE_LEN, Where, join_proof},
 };
 
 const BAD_REQUEST: &[u8] = b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
@@ -114,14 +114,7 @@ const RELAY_WAIT: Duration = Duration::from_secs(7);
 async fn answer_enrol(stream: &mut Stream, ctx: &Ctx, got: Option<EnrolAnswer>, deadline: Instant) {
     let response = match got {
         Some(a) if a.ok => {
-            let addrs = if a.addrs.is_empty() {
-                let mut addrs = ctx.handle.status.addrs();
-                let whole = ctx.shared.live(|l| l.community.clone());
-                crate::community::best_first(&mut addrs, |relay| whole.contains(relay));
-                addrs.iter().map(ToString::to_string).collect()
-            } else {
-                a.addrs
-            };
+            let addrs = if a.addrs.is_empty() { best_addrs(ctx) } else { a.addrs };
             // The server sent the list with the device on it before its answer: the relays hear of it before the
             // device does, so its next connection, with its own key, gets through them at once.
             let left = deadline.saturating_duration_since(Instant::now()).min(RELAY_WAIT);
@@ -139,6 +132,25 @@ async fn answer_enrol(stream: &mut Stream, ctx: &Ctx, got: Option<EnrolAnswer>, 
         None => EnrolResponse::no("refused", "The server couldn't answer just now. Try again."),
     };
     let _ = write_message(stream, &response, SMALL).await;
+}
+
+/// Where this server can be found, the best first.
+fn best_addrs(ctx: &Ctx) -> Vec<String> {
+    let mut addrs = ctx.handle.status.addrs();
+    let whole = ctx.shared.live(|l| l.community.clone());
+    crate::community::best_first(&mut addrs, |relay| whole.contains(relay));
+    addrs.iter().map(ToString::to_string).collect()
+}
+
+/// Tells a listed device where this server can be found now.
+pub async fn serve_where(ctx: Ctx, peer: PeerId, mut stream: Stream) {
+    if !ctx.shared.listed(&peer) {
+        return;
+    }
+    let mut addrs = best_addrs(&ctx);
+    addrs.truncate(16);
+    let _ = timeout(Duration::from_secs(10), write_message(&mut stream, &Where { v: 1, addrs }, SMALL)).await;
+    let _ = stream.close().await;
 }
 
 /// Takes a device's invite.

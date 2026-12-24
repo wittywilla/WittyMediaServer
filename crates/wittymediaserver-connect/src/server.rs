@@ -26,11 +26,11 @@ use crate::{
     frame::{SMALL, write_message},
     node::{Handle, Node, NodeConfig, RelayLimits},
     pinholes::{PinholeReport, Pinholes},
-    registrar::{keep_registered, parse_relay_addr},
+    registrar::{keep_registered, parse_relay_addr, read_code},
     selftest,
     shared::{Ctx, Shared, now},
-    streams::{serve_enrol, serve_http, serve_join},
-    wire::{PROTO_ENROL, PROTO_HTTP, PROTO_JOIN, PROTO_RELAY, PROTO_RELAY_INFO, join_key, relay_key},
+    streams::{serve_enrol, serve_http, serve_join, serve_where},
+    wire::{PROTO_ENROL, PROTO_HTTP, PROTO_JOIN, PROTO_RELAY, PROTO_RELAY_INFO, PROTO_WHERE, join_key, relay_key},
 };
 
 /// How the server-mode helper is made. The defaults are for the real thing.
@@ -51,6 +51,7 @@ enum Kind {
     Http,
     Enrol,
     Join,
+    Where,
 }
 
 struct Running {
@@ -58,11 +59,14 @@ struct Running {
     sig: String,
     tasks: Vec<AbortHandle>,
     pinholes: Option<Pinholes>,
+    /// The codes of the owner's relays, and the tasks that keep this server registered with them.
+    own: Vec<String>,
+    own_tasks: Vec<AbortHandle>,
 }
 
 impl Drop for Running {
     fn drop(&mut self) {
-        for task in &self.tasks {
+        for task in self.tasks.iter().chain(&self.own_tasks) {
             task.abort();
         }
         // The router's IPv6 firewall is closed again, behind: nothing waits for it.
@@ -82,9 +86,8 @@ struct Server {
 
 /// What makes the node have to be made again when it changes. Everything else is taken in while it runs.
 fn signature(s: &HelperSettings) -> String {
-    let own: Vec<(&str, &str)> = s.own_relays.iter().map(|r| (r.addr.as_str(), r.key.as_str())).collect();
     let lending = (s.relay_for_others, s.share_kbps, s.share_max_height);
-    serde_json::to_string(&(&s.key, s.port, s.layers, &s.static_relays, own, lending)).unwrap_or_default()
+    serde_json::to_string(&(&s.key, s.port, s.layers, &s.static_relays, lending)).unwrap_or_default()
 }
 
 fn listen_addrs(port: u16) -> Vec<Multiaddr> {
@@ -99,20 +102,63 @@ fn listen_addrs(port: u16) -> Vec<Multiaddr> {
     .collect()
 }
 
+impl Running {
+    /// Registers with these relays from now on, and no others. Nothing else is disturbed: a film being watched goes on.
+    fn keep_own(&mut self, shared: &Arc<Shared>, codes: &[String]) {
+        if self.own == codes {
+            return;
+        }
+        for task in self.own_tasks.drain(..) {
+            task.abort();
+        }
+        let handle = self.node.handle();
+        let ids = |list: &[String]| -> Vec<_> { list.iter().filter_map(|c| read_code(c).ok()).map(|r| r.id).collect() };
+        let now = ids(codes);
+        for gone in ids(&self.own).into_iter().filter(|id| !now.contains(id)) {
+            handle.release(gone);
+            shared.live(|l| {
+                l.community.remove(&gone);
+                l.offers.remove(&gone);
+            });
+        }
+        shared.live(|l| {
+            l.own = codes
+                .iter()
+                .map(|code| OwnRelayState {
+                    id: read_code(code).map(|r| r.id.to_string()).unwrap_or_default(),
+                    state: "wait".into(),
+                    ..OwnRelayState::default()
+                })
+                .collect();
+        });
+        shared.reset_passes(codes.len());
+        for (index, code) in codes.iter().enumerate() {
+            let task = tokio::spawn(keep_registered(shared.clone(), handle.clone(), index, code.clone()));
+            self.own_tasks.push(task.abort_handle());
+        }
+        self.own = codes.to_vec();
+        handle.status.changed.notify_one();
+    }
+}
+
 impl Server {
     fn apply(&mut self, s: HelperSettings) {
         let sig = signature(&s);
         if self.running.as_ref().is_some_and(|r| r.sig != sig) {
             self.running = None;
         }
-        self.shared.apply(&s);
+        let gone = self.shared.apply(&s);
         if self.running.is_none() {
             match self.start(&s, sig) {
                 Ok(running) => self.running = Some(running),
                 Err(words) => self.shared.fail(&words, true),
             }
         }
-        if let Some(running) = &self.running {
+        if let Some(running) = &mut self.running {
+            for device in gone {
+                running.node.handle().disconnect(device);
+            }
+            running.keep_own(&self.shared, &s.own_relays);
             sync_joins(&self.shared, &running.node.handle(), false);
         }
     }
@@ -146,11 +192,7 @@ impl Server {
         let port =
             if s.port != 0 { s.port } else { handle.status.read(|st| st.listen.iter().find_map(port_of)).unwrap_or(0) };
         self.shared.live(|l| {
-            l.own = s
-                .own_relays
-                .iter()
-                .map(|r| OwnRelayState { addr: r.addr.clone(), state: "wait".into(), error: String::new() })
-                .collect();
+            l.own = Vec::new();
             l.community = community;
             l.port = port;
             l.started = now();
@@ -160,26 +202,18 @@ impl Server {
             l.lending = lending;
             l.pinholes = PinholeReport::default();
         });
-        self.shared.reset_passes(s.own_relays.len());
+        self.shared.reset_passes(0);
         let ctx = Ctx { shared: self.shared.clone(), handle: handle.clone() };
         let mut tasks = Vec::new();
-        for (proto, kind) in [(PROTO_HTTP, Kind::Http), (PROTO_ENROL, Kind::Enrol), (PROTO_JOIN, Kind::Join)] {
+        for (proto, kind) in
+            [(PROTO_HTTP, Kind::Http), (PROTO_ENROL, Kind::Enrol), (PROTO_JOIN, Kind::Join), (PROTO_WHERE, Kind::Where)]
+        {
             let incoming = handle
                 .control
                 .clone()
                 .accept(StreamProtocol::new(proto))
                 .map_err(|_| "A second connection node started in this program.".to_owned())?;
             let task = tokio::spawn(accept_loop(ctx.clone(), incoming, kind));
-            tasks.push(task.abort_handle());
-        }
-        for (index, relay) in s.own_relays.iter().enumerate() {
-            let task = tokio::spawn(keep_registered(
-                self.shared.clone(),
-                handle.clone(),
-                index,
-                relay.addr.clone(),
-                relay.key.clone(),
-            ));
             tasks.push(task.abort_handle());
         }
         if let Some(limits) = lending {
@@ -223,7 +257,7 @@ impl Server {
             protocol: PROTOCOL,
             version: self.opts.version.clone(),
         }));
-        Ok(Running { node, sig, tasks, pinholes })
+        Ok(Running { node, sig, tasks, pinholes, own: Vec::new(), own_tasks: Vec::new() })
     }
 }
 
@@ -274,6 +308,7 @@ async fn accept_loop(ctx: Ctx, mut incoming: libp2p_stream::IncomingStreams, kin
             Kind::Http => set.spawn(serve_http(ctx, peer, stream)),
             Kind::Enrol => set.spawn(serve_enrol(ctx, peer, stream)),
             Kind::Join => set.spawn(serve_join(ctx, peer, stream)),
+            Kind::Where => set.spawn(serve_where(ctx, peer, stream)),
         };
     }
 }
@@ -472,13 +507,6 @@ where
                 tokio::spawn(async move {
                     let tested = selftest::connection_test(ctx, ask.reference).await;
                     shared.say(Event::Tested(tested));
-                });
-            }
-            Command::RelayCheck(ask) => {
-                let (shared, local) = (shared.clone(), server.opts.local);
-                tokio::spawn(async move {
-                    let checked = selftest::relay_check(&ask.addr, ask.reference, local).await;
-                    shared.say(Event::RelayChecked(checked));
                 });
             }
             Command::Quit => break,

@@ -13,7 +13,7 @@ use tokio::{
     net::{TcpListener, TcpStream},
 };
 use wms_db::rusqlite::params;
-use wms_p2p::{DEVICE_HEADER, OwnRelayChange, PATH_HEADER, ProcessHelper, SECRET_HEADER, Service, SettingsChange};
+use wms_p2p::{DEVICE_HEADER, PATH_HEADER, ProcessHelper, SECRET_HEADER, Service, SettingsChange};
 
 const BIG: u64 = 200 * 1024 * 1024;
 
@@ -46,7 +46,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .await?;
     service.set_http_port(port);
-    service.signs_in_with(Arc::new(|_, _| Some("LAB".into())));
+    service.signs_in_with(Arc::new(|_, _, _| Some("LAB".into())));
     let requests = service.clone();
     tokio::spawn(async move {
         while let Ok((stream, _)) = web.accept().await {
@@ -59,19 +59,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             listener.event(event).await;
         }
     });
-    let rest_relay: Vec<String> = rest.first().cloned().into_iter().collect();
-    let relays = match rest {
-        [addr, key] => vec![OwnRelayChange { addr: addr.clone(), key: Some(key.clone()) }],
-        _ => Vec::new(),
-    };
-    let change = SettingsChange {
-        enabled: Some(true),
-        accept: true,
-        own_relays: Some(relays),
-        relay_kbps: Some(0),
-        ..SettingsChange::default()
-    };
+    let rest_relay: Vec<String> = rest.iter().filter_map(|c| wms_p2p::own_relay(c).ok()).map(|r| r.id).collect();
+    let change = SettingsChange { enabled: Some(true), accept: true, relay_kbps: Some(0), ..SettingsChange::default() };
     service.change_settings(change, "Home").await?;
+    for code in rest {
+        service.add_relay(code, true, "Home").await?;
+    }
 
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     while let Some(line) = lines.next_line().await? {
@@ -80,8 +73,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "invite" => {
                 let invite = service.make_invite(account, session, account).await?;
                 let status = service.status().await?;
-                let own: Vec<String> =
-                    rest_relay.iter().filter_map(|a| a.rsplit("/p2p/").next().map(str::to_owned)).collect();
+                let own: Vec<String> = rest_relay.clone();
                 let addrs = wms_p2p::invite_addrs(&status.addrs, &own);
                 println!("invite {}", invite.link(&status.server_id, "Home", &addrs));
             }

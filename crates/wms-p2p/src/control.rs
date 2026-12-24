@@ -31,8 +31,6 @@ pub enum Command {
     /// would. The answer is a `tested` event.
     Test(Ask),
     /// Ask one relay what it allows, from a node made for the purpose, before the owner adds it. The answer is a
-    /// `relayChecked` event.
-    RelayCheck(RelayAsk),
     /// Stop. The helper also stops when its input closes.
     Quit,
 }
@@ -57,8 +55,6 @@ pub enum Event {
     Counters(Counters),
     /// The answer to a `test` command.
     Tested(Tested),
-    /// The answer to a `relayCheck` command.
-    RelayChecked(RelayChecked),
 }
 
 /// What the helper is to be. All of it is rebuilt from the database, so a helper that starts again gets it afresh.
@@ -90,8 +86,8 @@ pub struct HelperSettings {
     pub share_max_height: u32,
     /// Relays the owner chose.
     pub static_relays: Vec<String>,
-    /// WittyRelays, with their keys. Secret.
-    pub own_relays: Vec<RelayKey>,
+    /// The codes of the owner's WittyRelays. Secret.
+    pub own_relays: Vec<String>,
     /// The IDs of the devices that may connect.
     pub devices: Vec<String>,
     /// The enrol keys of the open invites, which the owner's relays are told to admit.
@@ -111,21 +107,6 @@ impl std::fmt::Debug for HelperSettings {
             .field("devices", &self.devices.len())
             .field("joins", &self.joins.len())
             .finish_non_exhaustive()
-    }
-}
-
-/// A WittyRelay and its access key.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RelayKey {
-    /// Where it is.
-    pub addr: String,
-    /// The key. Secret.
-    pub key: String,
-}
-
-impl std::fmt::Debug for RelayKey {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RelayKey").field("addr", &self.addr).finish_non_exhaustive()
     }
 }
 
@@ -190,16 +171,6 @@ pub struct Ask {
     pub reference: u64,
 }
 
-/// A request to look at one relay.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RelayAsk {
-    /// A number the answer repeats.
-    #[serde(rename = "ref")]
-    pub reference: u64,
-    /// The relay's address, as the owner pasted it: ending in `/p2p/` and its ID, or the same with `wittyrelay://` before it.
-    pub addr: String,
-}
-
 /// One step of the connection test.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -221,21 +192,6 @@ pub struct Tested {
     pub reference: u64,
     /// The steps, in order.
     pub steps: Vec<TestStep>,
-}
-
-/// What one relay said.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct RelayChecked {
-    /// The `ref` of the `relayCheck` command.
-    #[serde(rename = "ref")]
-    pub reference: u64,
-    /// The relay answered, and says what it allows.
-    pub ok: bool,
-    /// Why not, in words.
-    pub error: String,
-    /// What it allows, in words.
-    pub allows: String,
 }
 
 /// How a device that showed an invite or a code is answered.
@@ -351,8 +307,8 @@ pub struct RelayState {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct OwnRelayState {
-    /// Where it is.
-    pub addr: String,
+    /// Its ID. Empty when its code can't be read.
+    pub id: String,
     /// `ok`, `wait` or `fail`.
     pub state: String,
     /// What went wrong.
@@ -506,7 +462,7 @@ mod tests {
             share_kbps: 8000,
             share_max_height: 720,
             static_relays: vec!["/ip4/203.0.113.7/tcp/4001/p2p/x".into()],
-            own_relays: vec![RelayKey { addr: "/ip4/203.0.113.8/tcp/4001/p2p/y".into(), key: "relay-secret".into() }],
+            own_relays: vec!["wittyrelay:relay-secret".into()],
             devices: vec!["a".into(), "b".into()],
             enrol_ids: vec!["e".into()],
             joins: vec![Join { find: "f1".into(), proof: "proof-secret".into(), enrol_id: "j".into(), expires_at: 99 }],
@@ -539,11 +495,6 @@ mod tests {
         assert_eq!(round(Command::Addrs), r#"{"type":"addrs"}"#);
         assert_eq!(round(Command::Quit), r#"{"type":"quit"}"#);
         assert_eq!(round(Command::Test(Ask { reference: 4 })), r#"{"type":"test","ref":4}"#);
-        let line = round(Command::RelayCheck(RelayAsk {
-            reference: 5,
-            addr: "/dns4/r.example/udp/4001/quic-v1/p2p/x".into(),
-        }));
-        assert!(line.starts_with(r#"{"type":"relayCheck","ref":5,"addr":"#), "{line}");
     }
 
     #[test]
@@ -557,7 +508,7 @@ mod tests {
             dht_peers: 12,
             reachable: vec!["/ip4/203.0.113.1/tcp/24000".into()],
             relays: vec![RelayState { id: "r".into(), community: true, allows: "A film at 720 lines.".into() }],
-            own_relays: vec![OwnRelayState { addr: "a".into(), state: "ok".into(), error: String::new() }],
+            own_relays: vec![OwnRelayState { id: "a".into(), state: "ok".into(), error: String::new() }],
             mapping: Mapping { on: true, protocol: "UPnP".into(), pinholes: 1, ..Mapping::default() },
             devices: vec![Connected { id: "d".into(), path: "direct".into(), limited: false }],
             relay_service: true,
@@ -587,12 +538,6 @@ mod tests {
         round(Event::Tested(Tested {
             reference: 4,
             steps: vec![TestStep { name: "Finding this server".into(), state: "ok".into(), detail: "Found.".into() }],
-        }));
-        round(Event::RelayChecked(RelayChecked {
-            reference: 5,
-            ok: true,
-            error: String::new(),
-            allows: "Up to 4 Mbit/s per connection.".into(),
         }));
     }
 

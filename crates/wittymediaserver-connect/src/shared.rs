@@ -297,8 +297,11 @@ impl Shared {
     }
 
     /// Takes in the settings that can change without the node being made again.
-    pub fn apply(&self, s: &HelperSettings) {
-        let new_invite = self.live(|l| {
+    /// Returns the devices that may no longer connect: what they have open is to be closed.
+    pub fn apply(&self, s: &HelperSettings) -> Vec<PeerId> {
+        let (gone, new_invite) = self.live(|l| {
+            let was: Vec<PeerId> =
+                l.devices.iter().filter_map(|id| id.parse().ok()).chain(l.streams.keys().copied()).collect();
             let new_invite = s.enrol_ids.iter().any(|id| !l.enrol_ids.contains(id));
             l.name.clone_from(&s.name);
             l.server_id.clone_from(&s.id);
@@ -313,13 +316,20 @@ impl Shared {
                 l.limits = s.limits;
                 l.windows = Arc::new(Windows::new(&s.limits));
             }
-            new_invite
+            let now = Instant::now();
+            let may = |peer: &PeerId| {
+                !l.devices_only
+                    || l.devices.contains(&peer.to_string())
+                    || l.temp.get(peer).is_some_and(|until| *until > now)
+            };
+            (was.into_iter().filter(|peer| !may(peer)).collect(), new_invite)
         });
         if new_invite {
             // It may be opened the moment it is made: the relays hear of it without settling first.
             self.asked.send_modify(|n| *n += 1);
         }
         self.poke();
+        gone
     }
 
     /// Starts the count of registrations afresh, for this many of the owner's relays.

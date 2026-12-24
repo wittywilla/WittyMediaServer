@@ -2847,6 +2847,7 @@ dependencies = [
  "libp2p-relay",
  "libp2p-swarm",
  "libp2p-tcp",
+ "libp2p-tls",
  "libp2p-upnp",
  "libp2p-yamux",
  "multiaddr",
@@ -3387,6 +3388,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
 dependencies = [
  "autocfg",
+]
+
+[[package]]
+name = "memory-stats"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c73f5c649995a115e1a0220b35e4df0a1294500477f97a91d0660fb5abeb574a"
+dependencies = [
+ "libc",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4522,6 +4533,12 @@ name = "pxfm"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9d5207175643fe365c695fd1305b42d6092df342c55a9e9468fed7f65b6ad54f"
+
+[[package]]
+name = "qrcode"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ace1a365f55004297f2cf24acfd96d02966246ca423385273b58a7dc873ee14d"
 
 [[package]]
 name = "quick-error"
@@ -7219,6 +7236,7 @@ dependencies = [
  "bytes",
  "futures",
  "getrandom 0.4.4",
+ "hickory-resolver",
  "hmac",
  "http-body-util",
  "hyper-util",
@@ -7235,6 +7253,7 @@ dependencies = [
  "subtle",
  "tokio",
  "tokio-util",
+ "wittyrelay",
  "wms-p2p",
  "xmltree 0.12.0",
 ]
@@ -7265,6 +7284,69 @@ dependencies = [
  "thiserror 2.0.21",
  "wittymediaserver-tray",
  "wms-update",
+]
+
+[[package]]
+name = "wittyrelay"
+version = "0.3.0"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#39b1a30c56057ff076a715f59af9e360a829c070"
+dependencies = [
+ "asynchronous-codec",
+ "base64 0.23.1",
+ "bytes",
+ "either",
+ "futures",
+ "futures-bounded",
+ "futures-timer",
+ "getrandom 0.4.4",
+ "hmac",
+ "libp2p",
+ "libp2p-stream",
+ "memory-stats",
+ "prost",
+ "prost-codec",
+ "qrcode",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tracing",
+ "wittyrelay-code",
+ "wittyrelay-quic",
+]
+
+[[package]]
+name = "wittyrelay-code"
+version = "0.3.0"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#39b1a30c56057ff076a715f59af9e360a829c070"
+dependencies = [
+ "bs58",
+ "sha2",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "wittyrelay-quic"
+version = "0.3.0"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#39b1a30c56057ff076a715f59af9e360a829c070"
+dependencies = [
+ "futures",
+ "futures-timer",
+ "if-watch",
+ "libp2p-core",
+ "libp2p-identity",
+ "libp2p-tls",
+ "quinn",
+ "quinn-proto",
+ "rand 0.10.5",
+ "ring",
+ "socket2",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -7502,6 +7584,7 @@ dependencies = [
  "witty-manifest",
  "witty-screens",
  "wittymediaserver-tray",
+ "wittyrelay-code",
  "wms-admin-screens",
  "wms-api",
  "wms-backup",
@@ -7836,6 +7919,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "wittyrelay-code",
  "wms-db",
  "zeroize",
 ]

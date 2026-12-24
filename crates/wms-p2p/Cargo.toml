@@ -24,6 +24,8 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 wms-db.workspace = true
+# What is in a relay code, without the relay.
+wittyrelay-code.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]

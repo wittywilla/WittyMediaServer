@@ -35,7 +35,7 @@ fn none() -> P2pSettingsChange {
         static_relays: None,
         share_kbps: None,
         share_max_height: None,
-        own_relays: None,
+
         accept: None,
     }
 }
@@ -142,8 +142,8 @@ async fn the_owner_turns_it_on_after_reading_who_is_contacted() {
 }
 
 #[tokio::test]
-async fn settings_keep_their_limits_and_relay_keys_stay_in_the_server() {
-    let (server, owner) = running().await;
+async fn settings_keep_their_limits() {
+    let (_server, owner) = running().await;
     let low = P2pSettingsChange { port: Some(80), ..none() };
     assert_eq!(code(owner.update_p2p_settings(&low).await), "invalid");
     let slow = P2pSettingsChange { relay_kbps: Some(100), ..none() };
@@ -152,23 +152,35 @@ async fn settings_keep_their_limits_and_relay_keys_stay_in_the_server() {
     assert_eq!(code(owner.update_p2p_settings(&tall).await), "invalid");
     let nonsense = P2pSettingsChange { static_relays: Some(vec!["not an address".into()]), ..none() };
     assert_eq!(code(owner.update_p2p_settings(&nonsense).await), "invalid");
-    let id = key();
-    let addr = format!("/ip4/203.0.113.7/tcp/4001/p2p/{id}");
-    let own = P2pOwnRelayChange { addr: addr.clone(), key: Some("a-relay-access-key".into_secret()) };
-    let change =
-        P2pSettingsChange { own_relays: Some(vec![own]), relay_kbps: Some(2000), share_kbps: Some(0), ..none() };
+    let change = P2pSettingsChange { relay_kbps: Some(2000), share_kbps: Some(0), ..none() };
     let view = owner.update_p2p_settings(&change).await.unwrap();
     assert_eq!((view.settings.relay_kbps, view.settings.share_kbps), (2000, 0));
-    assert_eq!(view.settings.own_relays.len(), 1);
-    assert!(view.settings.own_relays[0].has_key && view.settings.own_relays[0].addr == addr);
-    // Neither the answer nor a later read holds the key; the helper has it.
-    let text = serde_json::to_string(&owner.get_p2p_settings().await.unwrap().settings).unwrap();
-    assert!(!text.contains("a-relay-access-key"), "{text}");
-    assert_eq!(server.helper.as_ref().unwrap().last_settings().unwrap().own_relays.len(), 1);
-    // The same address with no key keeps the one saved.
-    let again = P2pOwnRelayChange { addr: addr.clone(), key: None };
-    let view = owner.update_p2p_settings(&P2pSettingsChange { own_relays: Some(vec![again]), ..none() }).await.unwrap();
-    assert!(view.settings.own_relays[0].has_key);
+}
+
+#[tokio::test]
+async fn a_relay_is_added_by_its_code_which_stays_in_the_server() {
+    use wms_p2p::control::{Event, OwnRelayState, State};
+    let (server, owner) = running().await;
+    let places = vec![wittyrelay_code::Place::read("203.0.113.7").unwrap()];
+    let relay = wittyrelay_code::RelayCode { relay: [5; 32], key: [9; 16], port: 443, places };
+    let new = |code: String| P2pRelayNew { code: code.into_secret(), accept: None };
+    assert_eq!(code(owner.add_p2p_relay(&new("wittyrelay:nonsense".into())).await), "invalid");
+    let feed = async {
+        while server.helper.as_ref().unwrap().last_settings().is_none_or(|s| s.own_relays.is_empty()) {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        let own_relays = vec![OwnRelayState { id: relay.id(), state: "ok".into(), error: String::new() }];
+        server.p2p.as_ref().unwrap().event(Event::State(Box::new(State { own_relays, ..State::default() }))).await;
+    };
+    let ask = new(relay.text());
+    let (added, ()) = tokio::join!(owner.add_p2p_relay(&ask), feed);
+    let added = added.unwrap();
+    assert_eq!((added.state, added.places[0].as_str(), added.port), (P2pRelayState::Ok, "203.0.113.7", 443));
+    let listed = serde_json::to_string(&owner.list_p2p_relays().await.unwrap()).unwrap();
+    assert!(listed.contains(&relay.id()) && !listed.contains("wittyrelay:"), "{listed}");
+    owner.remove_p2p_relay(&relay.id()).await.unwrap();
+    assert!(owner.list_p2p_relays().await.unwrap().relays.is_empty());
+    assert_eq!(code(owner.remove_p2p_relay(&relay.id()).await), "not_found");
 }
 
 #[tokio::test]
@@ -184,7 +196,9 @@ async fn only_administrators_reach_the_owners_pages() {
     let confirmation = Confirmation { password: PASSWORD.into_secret(), code: None };
     assert_eq!(code(server_ada.rotate_p2p(&confirmation).await), "forbidden");
     assert_eq!(code(server_ada.list_p2p_attempts(&ListP2pAttemptsQuery { device: None }).await), "forbidden");
-    assert_eq!(code(server_ada.check_p2p_relay(&P2pRelayCheck { addr: "x".into() }).await), "forbidden");
+    let relay = P2pRelayNew { code: "wittyrelay:x".into_secret(), accept: None };
+    assert_eq!(code(server_ada.add_p2p_relay(&relay).await), "forbidden");
+    assert_eq!(code(server_ada.list_p2p_relays().await), "forbidden");
     assert_eq!(code(server_ada.list_p2p_devices(&devices(true)).await), "forbidden");
     // What anyone signed in may ask.
     assert!(server_ada.get_p2p(&query()).await.unwrap().enabled);
@@ -214,16 +228,13 @@ async fn answer_when<T>(
 }
 
 #[tokio::test]
-async fn the_connection_test_and_relay_check_need_an_administrator_and_peer_to_peer_on() {
+async fn the_connection_test_needs_an_administrator_and_peer_to_peer_on() {
     let server = Server::start_p2p().await;
     let owner = server.owner().await;
     account(&owner, "ada", Role::Adult).await;
     let ada = server.sign_in("ada").await;
-    let ask = P2pRelayCheck { addr: "/ip4/203.0.113.7/tcp/4001/p2p/x".into() };
     assert_eq!(code(ada.test_p2p().await), "forbidden");
-    assert_eq!(code(ada.check_p2p_relay(&ask).await), "forbidden");
     assert_eq!(code(owner.test_p2p().await), "p2p_off");
-    assert_eq!(code(owner.check_p2p_relay(&ask).await), "p2p_off");
     assert!(server.helper.as_ref().unwrap().seen().is_empty());
 }
 
@@ -251,50 +262,6 @@ async fn the_connection_test_gives_the_helpers_steps() {
     );
     assert_eq!(result.steps[1].name, "Opening a stream");
     assert!(result.verdict.is_some());
-}
-
-#[tokio::test]
-async fn the_relay_check_says_what_the_relay_allows_or_why_not() {
-    use wms_p2p::control::{Command, Event, RelayChecked};
-    let (server, owner) = running().await;
-    let ask = P2pRelayCheck { addr: "/ip4/203.0.113.7/tcp/4001/p2p/x".into() };
-    let feed = answer_when(
-        &server,
-        |c| if let Command::RelayCheck(a) = c { Some(a.reference) } else { None },
-        |reference| {
-            Event::RelayChecked(RelayChecked {
-                reference,
-                ok: true,
-                error: String::new(),
-                allows: "A film at 720 lines.".into(),
-            })
-        },
-    );
-    let (result, ()) = tokio::join!(owner.check_p2p_relay(&ask), feed);
-    let result = result.unwrap();
-    assert!(result.ok && result.error.is_none());
-    assert_eq!(result.allows.as_deref(), Some("A film at 720 lines."));
-    // A relay that said no.
-    let feed = answer_when(
-        &server,
-        |c| match c {
-            Command::RelayCheck(a) if a.reference > 1 => Some(a.reference),
-            _ => None,
-        },
-        |reference| {
-            Event::RelayChecked(RelayChecked {
-                reference,
-                ok: false,
-                error: "It didn't answer.".into(),
-                allows: String::new(),
-            })
-        },
-    );
-    let (result, ()) = tokio::join!(owner.check_p2p_relay(&ask), feed);
-    let result = result.unwrap();
-    assert!(!result.ok && result.allows.is_none());
-    assert_eq!(result.error.as_deref(), Some("It didn't answer."));
-    assert_eq!(code(owner.check_p2p_relay(&P2pRelayCheck { addr: " ".into() }).await), "invalid");
 }
 
 #[tokio::test]
@@ -420,11 +387,26 @@ async fn an_invited_device_is_signed_in_as_the_profile_it_was_for() {
     let phone = key();
     let answer = show(&server, &invite, &phone).await;
     assert!(answer.ok && !answer.code.is_empty(), "{}", answer.error);
-    let used = |code: &str| InviteCode { code: code.into(), device: "Phone".into(), platform: "android".into() };
-    let signed_in = server.client().redeem_invite(&used(&answer.code)).await.unwrap();
+    let secret = server.helper.as_ref().unwrap().secrets().pop().unwrap();
+    let redeem = async |code: &str, from: &str| {
+        let body = InviteCode { code: code.into(), device: "Phone".into(), platform: "android".into() };
+        let headers = [(DEVICE_HEADER, from), (SECRET_HEADER, secret.as_str())];
+        let headers = if from.is_empty() { &headers[..0] } else { &headers[..] };
+        let body = serde_json::to_string(&body).unwrap();
+        let (status, _, answer) = server.send_json("POST", "/api/v2/pairings/redeem", headers, &body).await;
+        (status, answer)
+    };
+    // The code is for that phone alone: not for another device on the list, nor for one that came another way.
+    let tablet = key();
+    owner.add_p2p_device(&new_device(&tablet, "Tablet")).await.unwrap();
+    assert_eq!(redeem(&answer.code, &tablet).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(redeem(&answer.code, "").await.0, StatusCode::NOT_FOUND);
+    let (status, body) = redeem(&answer.code, &phone).await;
+    assert!(status.is_success(), "{body}");
+    let signed_in: SignedIn = serde_json::from_str(&body).unwrap();
     assert_eq!(signed_in.account.id, kid.id);
     server.client().with_token(signed_in.token).get_me().await.unwrap();
-    assert_eq!(code(server.client().redeem_invite(&used(&answer.code)).await), "not_found", "once only");
+    assert_eq!(redeem(&answer.code, &phone).await.0, StatusCode::NOT_FOUND, "once only");
 
     // The same device may ask again, as its first answer may have been lost. Another gets neither place nor code.
     let again = show(&server, &invite, &phone).await;
@@ -432,9 +414,15 @@ async fn an_invited_device_is_signed_in_as_the_profile_it_was_for() {
     let stranger = show(&server, &invite, &key()).await;
     assert!(!stranger.ok && stranger.code.is_empty());
 
+    // Taken off the list, the phone can't come back with the invite that put it there.
+    owner.remove_p2p_device(&phone).await.unwrap();
+    assert!(!show(&server, &invite, &phone).await.ok);
+
     // A code that wasn't used goes with the account.
+    let again = show(&server, &owner.create_p2p_invite(&for_kid).await.unwrap(), &phone).await;
+    assert!(again.ok);
     owner.delete_account(&kid.id).await.unwrap();
-    assert_eq!(code(server.client().redeem_invite(&used(&again.code)).await), "not_found");
+    assert!(!redeem(&again.code, &phone).await.0.is_success());
 }
 
 #[tokio::test]

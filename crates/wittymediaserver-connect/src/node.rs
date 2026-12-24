@@ -12,7 +12,7 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     net::IpAddr,
-    num::NonZeroU32,
+    num::{NonZeroU8, NonZeroU32},
     sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant},
 };
@@ -25,7 +25,7 @@ use libp2p::{
     identity::Keypair,
     kad::{self, store::MemoryStore},
     multiaddr::Protocol,
-    noise, ping, quic, relay,
+    noise, ping, relay,
     swarm::{
         ConnectionId, DialError, NetworkBehaviour, Swarm, SwarmEvent,
         behaviour::toggle::Toggle,
@@ -42,6 +42,11 @@ use wms_p2p::{Layers, control::Mapping};
 
 use crate::lend::{self, Lent};
 use crate::wire::{Offer, PROTO_RELAY, USER_AGENT};
+
+/// A connection that says nothing for this long is dead, whatever its transport still thinks: a router that forgot it,
+/// or an address that changed. The film waits for the new one, so it is found out soon.
+const PING_EVERY: Duration = Duration::from_secs(6);
+const PING_WAIT: Duration = Duration::from_secs(8);
 
 /// The well-known computers of the public address book, to start from. Their names are looked up when they are used.
 const BOOTSTRAP: [(&str, &str); 4] = [
@@ -333,14 +338,12 @@ pub fn path_in(s: &StatusInner, peer: &PeerId) -> Option<(&'static str, Option<P
     best
 }
 
-/// An address uses a transport these nodes have: QUIC or plain TCP, and is a real one.
+/// An address uses a transport these nodes have: QUIC, TCP, or TCP that is TLS from its first byte; and is a real one.
 pub fn spoken(a: &Multiaddr) -> bool {
     let mut quic_or_tcp = false;
     for p in a.iter() {
         match p {
-            Protocol::Ws(_) | Protocol::Wss(_) | Protocol::Tls | Protocol::WebTransport | Protocol::Quic => {
-                return false;
-            }
+            Protocol::Ws(_) | Protocol::Wss(_) | Protocol::WebTransport | Protocol::Quic => return false,
             Protocol::QuicV1 | Protocol::Tcp(_) => quic_or_tcp = true,
             Protocol::Ip4(ip) if ip.is_unspecified() || ip.is_link_local() => return false,
             Protocol::Ip6(ip) if ip.is_unspecified() || ip.is_unicast_link_local() => return false,
@@ -570,6 +573,8 @@ impl Node {
             )
         });
         let autonat_server = config.server.then(autonat::server::Behaviour::default);
+        // Relays also answer as TLS on port 443, for networks that let nothing else out.
+        let tls = wittyrelay::tls::transport(&config.keypair)?;
         // TCP and QUIC, as libp2p puts them together itself, but for the pace of what is lent.
         let secure = noise::Config::new(&config.keypair).map_err(|e| e.to_string())?;
         let tcp = tcp::tokio::Transport::new(tcp::Config::default())
@@ -577,10 +582,10 @@ impl Node {
             .authenticate(secure)
             .multiplex(yamux::Config::default())
             .map(|(peer, connection), _| (peer, StreamMuxerBox::new(connection)));
-        let quic = quic::tokio::Transport::new(quic::Config::new(&config.keypair))
-            .map(|(peer, connection), _| (peer, StreamMuxerBox::new(connection)));
+        let quic = wittyrelay::quic::transport(&config.keypair);
         let pace = lent.clone();
-        let transport = quic.or_transport(tcp).map(move |either, _| {
+        let known = quic.or_transport(tcp).map(|either, _| either.into_inner());
+        let transport = known.or_transport(tls).map(move |either, _| {
             let (peer, connection) = either.into_inner();
             match &pace {
                 Some(lent) => (peer, lend::paced(peer, connection, lent.clone())),
@@ -588,17 +593,21 @@ impl Node {
             }
         });
         let transport = transport.boxed();
+        // A computer without name settings still reaches everything given as a number.
+        let names = hickory_resolver::system_conf::read_system_conf().unwrap_or_else(|_| {
+            let none = hickory_resolver::config::ResolverConfig::from_parts(None, Vec::new(), Vec::new());
+            (none, hickory_resolver::config::ResolverOpts::default())
+        });
         let mut swarm = SwarmBuilder::with_existing_identity(config.keypair)
             .with_tokio()
             .with_other_transport(|_| transport)
             .unwrap_or_else(|never| match never {})
-            .with_dns()
-            .map_err(|e| e.to_string())?
+            .with_dns_config(names.0, names.1)
             .with_relay_client(noise::Config::new, yamux::Config::default)
             .map_err(|e| e.to_string())?
             .with_behaviour(|_, relay| Behaviour {
                 identify,
-                ping: ping::Behaviour::new(ping::Config::new().with_interval(Duration::from_secs(10))),
+                ping: ping::Behaviour::new(ping::Config::new().with_interval(PING_EVERY).with_timeout(PING_WAIT)),
                 stream: streams,
                 relay,
                 dcutr: dcutr.into(),
@@ -609,7 +618,11 @@ impl Node {
                 autonat_server: autonat_server.into(),
             })
             .unwrap_or_else(|never| match never {})
-            .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(120)))
+            .with_swarm_config(|c| {
+                // Every address known is tried at once: a few that lead nowhere don't hold up the one that does.
+                c.with_idle_connection_timeout(Duration::from_secs(120))
+                    .with_dial_concurrency_factor(NonZeroU8::new(32).unwrap_or(NonZeroU8::MIN))
+            })
             .build();
         let status = Arc::new(Status::default());
         status.write(|s| s.me = Some(peer_id));
@@ -680,7 +693,7 @@ enum Later {
 /// How long requests under way on a relayed connection have before it is closed for the straight one.
 const UNRELAY_AFTER: Duration = Duration::from_secs(2);
 const MOVE_SETTLES: Duration = Duration::from_millis(500);
-const RESERVE_AGAIN: Duration = Duration::from_secs(10);
+const RESERVE_AGAIN: Duration = Duration::from_secs(3);
 
 impl Loop {
     fn after(&mut self, wait: Duration, what: Later) {

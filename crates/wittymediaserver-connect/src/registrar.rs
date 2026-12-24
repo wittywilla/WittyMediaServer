@@ -21,7 +21,7 @@ pub const RENEW: Duration = Duration::from_secs(300);
 /// How soon a registration the relay didn't take is tried again, when it doesn't say.
 pub const RETRY: Duration = Duration::from_secs(65);
 /// How soon a relay that couldn't be reached is tried again the first time; each try after waits twice as long.
-pub const UNREACHABLE_FIRST: Duration = Duration::from_secs(10);
+pub const UNREACHABLE_FIRST: Duration = Duration::from_secs(2);
 /// The longest between tries of a relay that can't be reached, so it is used again soon after it comes back.
 pub const UNREACHABLE_MOST: Duration = Duration::from_secs(30);
 /// How long a change to the list waits for more before the relays are told.
@@ -55,6 +55,28 @@ pub fn parse_relay_addr(text: &str) -> Result<(Multiaddr, PeerId), &'static str>
     Ok((addr, id))
 }
 
+/// A WittyRelay of the owner's, as its code says it.
+pub struct OwnRelay {
+    /// Its ID.
+    pub id: PeerId,
+    /// Every way to reach it, QUIC first.
+    pub at: Vec<Multiaddr>,
+    /// What lets this server in. Secret.
+    pub key: String,
+}
+
+/// Reads a relay code. Why it can't be read is said in words for the person.
+pub fn read_code(text: &str) -> Result<OwnRelay, String> {
+    let code = wittyrelay::code::RelayCode::read(text).map_err(|e| e.to_string())?;
+    let damaged = || wittyrelay::code::Bad::Damaged.to_string();
+    let id = code.id().parse().map_err(|_| damaged())?;
+    let at: Vec<Multiaddr> = code.addrs().iter().filter_map(|a| a.parse().ok()).collect();
+    if at.is_empty() {
+        return Err(damaged());
+    }
+    Ok(OwnRelay { id, at, key: code.access() })
+}
+
 /// How a pass went.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pass {
@@ -65,6 +87,9 @@ pub struct Pass {
     /// What a busy relay asked for.
     pub retry_after: Duration,
 }
+
+/// The pause before a lost place is asked for again. Short: devices are waiting for it.
+const LOST: Duration = Duration::from_millis(200);
 
 /// How long to wait after a pass for the next one.
 pub fn next_wait(pass: &Pass, unreachable_before: Option<Duration>) -> Duration {
@@ -89,14 +114,8 @@ fn stuck(reason: &str) -> bool {
 }
 
 /// Registers with one relay once.
-async fn register_once(
-    shared: &Shared,
-    handle: &Handle,
-    index: usize,
-    addr: &Multiaddr,
-    relay: PeerId,
-    key: &str,
-) -> Pass {
+async fn register_once(shared: &Shared, handle: &Handle, index: usize, own: &OwnRelay) -> Pass {
+    let relay = own.id;
     let set = |state: &str, error: &str| {
         shared.live(|l| {
             if let Some(own) = l.own.get_mut(index) {
@@ -107,7 +126,7 @@ async fn register_once(
         handle.status.changed.notify_one();
     };
     let pass = |reason: &str| Pass { ok: reason.is_empty(), reason: reason.into(), retry_after: Duration::ZERO };
-    if let Err(e) = handle.dial(addr.clone(), relay, Duration::from_secs(30)).await {
+    if let Err(e) = crate::client::dial_relay(handle, relay, &own.at, Duration::from_secs(12)).await {
         shared.count(|c| {
             c.registrations += 1;
             c.registrations_failed += 1;
@@ -116,7 +135,7 @@ async fn register_once(
         return pass("unreachable");
     }
     let name = shared.live(|l| l.name.clone());
-    let request = RegisterRequest { v: 1, key: key.to_owned(), name, devices: shared.registration_list() };
+    let request = RegisterRequest { v: 1, key: own.key.clone(), name, devices: shared.registration_list() };
     let mut control = handle.control.clone();
     let talk = async {
         let mut stream = control
@@ -159,7 +178,7 @@ async fn register_once(
     });
     // A place on it, asked for here rather than left to the search for relays, which only starts once other computers
     // have said this one can't be reached: with few of them about, that may never happen.
-    match handle.reserve(addr.clone(), relay, Duration::from_secs(30)).await {
+    match handle.reserve(own.at[0].clone(), relay, Duration::from_secs(30)).await {
         Ok(()) => {
             set("ok", "");
             pass("")
@@ -173,20 +192,14 @@ async fn register_once(
 }
 
 /// Keeps one relay registered, until the task is stopped.
-pub async fn keep_registered(
-    shared: std::sync::Arc<Shared>,
-    handle: Handle,
-    index: usize,
-    addr_text: String,
-    key: String,
-) {
-    let (addr, relay) = match parse_relay_addr(&addr_text) {
+pub async fn keep_registered(shared: std::sync::Arc<Shared>, handle: Handle, index: usize, code: String) {
+    let own = match read_code(&code) {
         Ok(found) => found,
         Err(words) => {
             shared.live(|l| {
                 if let Some(own) = l.own.get_mut(index) {
                     own.state = "fail".into();
-                    own.error = words.into();
+                    own.error = words;
                 }
             });
             handle.status.changed.notify_one();
@@ -195,13 +208,14 @@ pub async fn keep_registered(
             return;
         }
     };
+    let relay = own.id;
     let mut changes = shared.changed.subscribe();
     let mut asked = shared.asked.subscribe();
     let mut unreachable_before: Option<Duration> = None;
     loop {
         asked.mark_unchanged();
         let number = shared.pass_begins(index);
-        let pass = register_once(&shared, &handle, index, &addr, relay, &key).await;
+        let pass = register_once(&shared, &handle, index, &own).await;
         shared.pass_ends(index, number, pass.ok);
         let wait = next_wait(&pass, unreachable_before);
         unreachable_before = (pass.reason == "unreachable").then_some(wait);
@@ -217,7 +231,7 @@ pub async fn keep_registered(
             lost.as_mut().enable();
             // The relay stopped, or this computer slept or changed network: the place is asked for again at once.
             if pass.ok && !handle.status.read(|s| s.reserved.contains(&relay)) {
-                sleep(SETTLE).await;
+                sleep(LOST).await;
                 break;
             }
             tokio::select! {
@@ -284,7 +298,7 @@ mod tests {
         assert_eq!(next_wait(&pass("busy", 1), None), Duration::from_secs(5));
         assert_eq!(next_wait(&pass("busy", 99_999), None), Duration::from_secs(600));
         assert_eq!(next_wait(&pass("unreachable", 0), None), UNREACHABLE_FIRST);
-        assert_eq!(next_wait(&pass("unreachable", 0), Some(Duration::from_secs(10))), Duration::from_secs(20));
+        assert_eq!(next_wait(&pass("unreachable", 0), Some(Duration::from_secs(8))), Duration::from_secs(16));
         assert_eq!(next_wait(&pass("unreachable", 0), Some(Duration::from_secs(20))), UNREACHABLE_MOST);
         assert_eq!(next_wait(&pass("full", 0), None), RETRY);
         assert_eq!(next_wait(&pass("key", 0), None), RENEW);

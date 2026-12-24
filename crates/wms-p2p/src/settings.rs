@@ -4,6 +4,7 @@
 //! The owner's choices, kept in the area's own table. Peer to peer is off until the owner turns it on.
 
 use serde::{Deserialize, Serialize};
+use wittyrelay_code::RelayCode;
 use wms_db::rusqlite::{Connection, params};
 
 use crate::{Error, identity};
@@ -30,24 +31,25 @@ impl Default for Layers {
     }
 }
 
-/// A WittyRelay the owner named, and the key to use it.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// A WittyRelay of the owner's, from its code: what may be shown of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwnRelay {
-    /// Where it is, ending in `/p2p/` and its ID.
-    pub addr: String,
-    /// Its access key. Never sent back to a page.
-    #[serde(default)]
-    pub key: String,
+    /// Its ID.
+    pub id: String,
+    /// Its addresses or names, as a person writes them.
+    pub places: Vec<String>,
+    /// Its port.
+    pub port: u16,
 }
 
-impl std::fmt::Debug for OwnRelay {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("OwnRelay").field("addr", &self.addr).field("has_key", &!self.key.is_empty()).finish()
-    }
+/// What a relay code says, without its key. Why it can't be read is said in words for the person.
+pub fn own_relay(code: &str) -> Result<OwnRelay, Error> {
+    let code = RelayCode::read(code).map_err(|e| Error::invalid("/code", e.to_string()))?;
+    Ok(OwnRelay { id: code.id(), places: code.places.iter().map(ToString::to_string).collect(), port: code.port })
 }
 
 /// Everything the owner chooses.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Settings {
     /// Whether peer to peer is on. While off, no helper runs and nothing is listened on or contacted.
     pub enabled: bool,
@@ -67,8 +69,22 @@ pub struct Settings {
     pub share_kbps: u32,
     /// The picture size streams through this server's relay keep to, in lines. 0 means any.
     pub share_max_height: u32,
-    /// WittyRelays: registered with, and given a place before any other relay. At most 4.
-    pub own_relays: Vec<OwnRelay>,
+    /// The codes of the owner's WittyRelays: registered with, and given a place before any other relay. At most 4.
+    /// Secret.
+    pub own_relays: Vec<String>,
+}
+
+/// Without the relays' codes.
+impl std::fmt::Debug for Settings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Settings")
+            .field("enabled", &self.enabled)
+            .field("port", &self.port)
+            .field("layers", &self.layers)
+            .field("devices_only", &self.devices_only)
+            .field("own_relays", &self.own().iter().map(|r| r.id.clone()).collect::<Vec<_>>())
+            .finish_non_exhaustive()
+    }
 }
 
 impl Default for Settings {
@@ -117,6 +133,11 @@ pub fn relay_addr(text: &str) -> Result<String, String> {
 }
 
 impl Settings {
+    /// The owner's WittyRelays, as they may be shown.
+    pub fn own(&self) -> Vec<OwnRelay> {
+        self.own_relays.iter().filter_map(|code| own_relay(code).ok()).collect()
+    }
+
     /// Brings them to what can be kept: names and addresses trimmed, empty ones dropped, and what can't be right
     /// refused, with the field it is in.
     pub fn check(&mut self) -> Result<(), Error> {
@@ -156,21 +177,13 @@ impl Settings {
         }
         self.static_relays = clean;
         if self.own_relays.len() > MAX_OWN_RELAYS {
-            return bad("/ownRelays", "At most 4 WittyRelays.");
+            return bad("/code", "There are four relays already. Take one away first.");
         }
-        let mut own = Vec::new();
-        for relay in self.own_relays.drain(..) {
-            if relay.addr.trim().is_empty() {
-                continue;
-            }
-            let addr = relay_addr(&relay.addr).map_err(|m| Error::invalid("/ownRelays", format!("WittyRelay: {m}")))?;
-            let key = relay.key.trim().to_owned();
-            if key.len() > 200 {
-                return bad("/ownRelays", "That access key is too long.");
-            }
-            own.push(OwnRelay { addr, key });
+        for code in &mut self.own_relays {
+            own_relay(code)?;
+            // Pasted from anywhere, it may have line breaks in it.
+            code.retain(|c| !c.is_whitespace());
         }
-        self.own_relays = own;
         // A hole punch is arranged through a relay.
         if !self.layers.relay {
             self.layers.hole_punch = false;
@@ -264,6 +277,11 @@ mod tests {
         }
     }
 
+    fn code(relay: u8) -> String {
+        let place = wittyrelay_code::Place::read("203.0.113.7").expect("an address");
+        RelayCode { relay: [relay; 32], key: [9; 16], port: 443, places: vec![place] }.text()
+    }
+
     fn invalid(mut s: Settings) -> String {
         match s.check() {
             Err(Error::Invalid { field, .. }) => field,
@@ -281,11 +299,8 @@ mod tests {
         assert_eq!(invalid(Settings { share_max_height: 100, ..base() }), "/shareMaxHeight");
         assert_eq!(invalid(Settings { static_relays: vec!["nowhere".into()], ..base() }), "/staticRelays");
         assert_eq!(invalid(Settings { static_relays: vec!["x".into(); 9], ..base() }), "/staticRelays");
-        let own = |addr: &str| OwnRelay { addr: addr.into(), key: String::new() };
-        assert_eq!(invalid(Settings { own_relays: vec![own("nowhere")], ..base() }), "/ownRelays");
-        assert_eq!(invalid(Settings { own_relays: vec![own("x"); 5], ..base() }), "/ownRelays");
-        let long = OwnRelay { addr: format!("/ip4/203.0.113.7/tcp/4001/p2p/{ID}"), key: "k".repeat(201) };
-        assert_eq!(invalid(Settings { own_relays: vec![long], ..base() }), "/ownRelays");
+        assert_eq!(invalid(Settings { own_relays: vec!["wittyrelay:nothing".into()], ..base() }), "/code");
+        assert_eq!(invalid(Settings { own_relays: vec![code(1); 5], ..base() }), "/code");
     }
 
     #[test]
@@ -305,22 +320,20 @@ mod tests {
         let addr = format!("/ip4/203.0.113.7/tcp/4001/p2p/{ID}");
         let mut s = Settings {
             static_relays: vec!["  ".into(), format!(" {addr} ")],
-            own_relays: vec![
-                OwnRelay { addr: String::new(), key: "k".into() },
-                OwnRelay { addr: addr.clone(), key: " key ".into() },
-            ],
+            own_relays: vec![format!("  {}\n", code(1))],
             layers: Layers { relay: false, ..Layers::default() },
             ..Settings::default()
         };
         s.check().expect("fine");
         assert_eq!(s.static_relays, vec![addr.clone()]);
-        assert_eq!(s.own_relays, vec![OwnRelay { addr, key: "key".into() }]);
+        assert_eq!(s.own_relays, vec![code(1)]);
+        assert_eq!(s.own()[0].places, ["203.0.113.7"]);
         assert!(!s.layers.hole_punch, "arranged through a relay, so off with them");
     }
 
     #[test]
-    fn a_relay_key_stays_out_of_a_log() {
-        let relay = OwnRelay { addr: "/ip4/1.2.3.4/tcp/1/p2p/x".into(), key: "very-secret".into() };
-        assert!(!format!("{relay:?}").contains("very-secret"));
+    fn a_relay_code_stays_out_of_a_log() {
+        let s = Settings { own_relays: vec![code(1)], ..Settings::default() };
+        assert!(!format!("{s:?}").contains("wittyrelay:"));
     }
 }

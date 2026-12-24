@@ -17633,7 +17633,7 @@
         "tags": [
           "p2p"
         ],
-        "summary": "The owner's choices for private connections. WittyRelay keys are never sent back.",
+        "summary": "The owner's choices for private connections.",
         "x-witty-auth": "admin",
         "responses": {
           "200": {
@@ -17799,35 +17799,87 @@
         }
       }
     },
-    "/p2p/relay-check": {
-      "post": {
-        "operationId": "checkP2pRelay",
+    "/p2p/relays": {
+      "get": {
+        "operationId": "listP2pRelays",
         "tags": [
           "p2p"
         ],
-        "summary": "Ask one relay, a WittyRelay or a public one, what it allows, before it is added.",
-        "description": "The helper asks the relay from a node of its own, which registers nothing there, and says what the relay allows. Needs private connections to be on.",
+        "summary": "The owner's WittyRelays and how each is doing. Their codes are never sent back.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The relays.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pRelayList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addP2pRelay",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Add a WittyRelay by its code, and check it.",
+        "description": "The code says where the relay is and lets this server in. A new code of a relay that is there already takes the old one's place. Private connections are turned on with it, which takes accept when they are off. The answer comes when the relay has given this server a place, or said why not, within half a minute.",
         "x-witty-auth": "admin",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/P2pRelayCheck"
+                "$ref": "#/components/schemas/P2pRelayNew"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "What the relay said.",
+            "description": "The relay, and whether it works.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/P2pRelayCheckResult"
+                  "$ref": "#/components/schemas/P2pOwnRelay"
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/relays/{relayId}": {
+      "delete": {
+        "operationId": "removeP2pRelay",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Stop using one of the owner's WittyRelays.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "relayId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It is no longer used."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -44309,38 +44361,83 @@
           }
         }
       },
+      "P2pRelayState": {
+        "type": "string",
+        "description": "ok means it holds a place for this server, wait that it is being asked, off that private connections are.",
+        "enum": [
+          "ok",
+          "wait",
+          "fail",
+          "off"
+        ]
+      },
       "P2pOwnRelay": {
         "type": "object",
         "required": [
-          "addr",
-          "hasKey"
+          "id",
+          "places",
+          "port",
+          "state"
         ],
         "properties": {
-          "addr": {
+          "id": {
             "type": "string"
           },
-          "hasKey": {
-            "type": "boolean",
-            "description": "Whether an access key is kept. It is never sent back."
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its addresses or names."
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "state": {
+            "$ref": "#/components/schemas/P2pRelayState"
+          },
+          "error": {
+            "type": "string",
+            "description": "Why it doesn't work, in words."
+          },
+          "allows": {
+            "type": "string",
+            "description": "What the relay allows, in words."
           }
         }
       },
-      "P2pOwnRelayChange": {
+      "P2pRelayList": {
+        "type": "object",
+        "required": [
+          "relays"
+        ],
+        "properties": {
+          "relays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pOwnRelay"
+            }
+          }
+        }
+      },
+      "P2pRelayNew": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "addr"
+          "code"
         ],
         "properties": {
-          "addr": {
-            "type": "string",
-            "maxLength": 300
-          },
-          "key": {
+          "code": {
             "type": "string",
             "format": "password",
-            "maxLength": 200,
-            "description": "Left out or empty keeps the one saved for the same address."
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "What wittyrelay code shows, beginning with wittyrelay:"
+          },
+          "accept": {
+            "type": "boolean",
+            "description": "The owner read who is contacted. Needed when private connections are off."
           }
         }
       },
@@ -44355,8 +44452,7 @@
           "relayForOthers",
           "staticRelays",
           "shareKbps",
-          "shareMaxHeight",
-          "ownRelays"
+          "shareMaxHeight"
         ],
         "properties": {
           "enabled": {
@@ -44398,12 +44494,6 @@
             "type": "integer",
             "format": "int32",
             "description": "The picture size through this server's relay, in lines. 0 for any."
-          },
-          "ownRelays": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/P2pOwnRelay"
-            }
           }
         }
       },
@@ -44459,13 +44549,6 @@
             "minimum": 0,
             "maximum": 4320,
             "description": "0, or 144 to 4320."
-          },
-          "ownRelays": {
-            "type": "array",
-            "maxItems": 4,
-            "items": {
-              "$ref": "#/components/schemas/P2pOwnRelayChange"
-            }
           },
           "accept": {
             "type": "boolean",
@@ -44785,37 +44868,6 @@
           },
           "verdict": {
             "$ref": "#/components/schemas/P2pVerdict"
-          }
-        }
-      },
-      "P2pRelayCheck": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "addr"
-        ],
-        "properties": {
-          "addr": {
-            "type": "string",
-            "maxLength": 300
-          }
-        }
-      },
-      "P2pRelayCheckResult": {
-        "type": "object",
-        "required": [
-          "ok"
-        ],
-        "properties": {
-          "ok": {
-            "type": "boolean"
-          },
-          "error": {
-            "type": "string"
-          },
-          "allows": {
-            "type": "string",
-            "description": "What the relay allows, in words."
           }
         }
       },

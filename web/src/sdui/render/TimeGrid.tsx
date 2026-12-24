@@ -240,7 +240,7 @@ const Slot = memo(function Slot({ view, w, now, past, progress, second }: { view
         {view.text.title && <b data-part="title" dir="auto">{view.text.title}</b>}
         {/* What this look doesn't show is there still, for what reads the page. */}
         {view.text.subtitle && <span className="sdui-guide-sub" data-part="subtitle" dir="auto" hidden={second !== 'subtitle'}>{view.text.subtitle}</span>}
-        {second === 'details' ? (p.time || view.text.details) && <span className="sdui-guide-sub" dir="auto">{p.time}{p.time && view.text.details ? ' · ' : ''}{view.text.details && <span data-part="details">{view.text.details}</span>}</span>
+        {second === 'details' ? (p.time || view.text.details) && <span className="sdui-guide-sub" dir="auto">{p.time && <bdi>{p.time}</bdi>}{p.time && view.text.details ? ' · ' : ''}{view.text.details && <bdi data-part="details">{view.text.details}</bdi>}</span>
           : view.text.details && <span data-part="details" hidden>{view.text.details}</span>}
       </span>
       {!!p.flags?.length && <span className="sdui-guide-marks" aria-hidden="true">{p.flags.map((f) => MARKS[f] && <span key={f} data-flag={f}>{sduiIcon(MARKS[f])}</span>)}</span>}
@@ -294,12 +294,18 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
   useLayoutEffect(() => {
     const el = whole.current, box = el?.parentElement
     if (!el || !box) return
-    const tell = () => box.style.setProperty('--g-preview-h', el.offsetHeight + 'px')
+    const tell = () => {
+      box.style.setProperty('--g-preview-h', el.offsetHeight + 'px')
+      // And, for a television, the room between where the grid starts and the page's bar (guide.css): its bottom rows
+      // and the preview are then on screen together.
+      const bar = box.closest('.sdui')?.querySelector<HTMLElement>('.sdui-dock')
+      box.style.setProperty('--g-room', Math.floor(window.innerHeight - box.getBoundingClientRect().top - window.scrollY - (bar?.offsetHeight || 0)) + 'px')
+    }
     tell()
-    if (typeof ResizeObserver === 'undefined') return
-    const seen = new ResizeObserver(tell)
-    seen.observe(el)
-    return () => { seen.disconnect(); box.style.removeProperty('--g-preview-h') }
+    window.addEventListener('resize', tell)
+    const seen = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(tell)
+    seen?.observe(el)
+    return () => { seen?.disconnect(); window.removeEventListener('resize', tell); box.style.removeProperty('--g-preview-h'); box.style.removeProperty('--g-room') }
   }, [])
   const resize = (by: number) => {
     const next = Math.round(Math.max(180, (screen.current?.offsetWidth || 0) / page.pt * by))
@@ -327,9 +333,9 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
       <div className="sdui-guide-about">
         <p className="sdui-guide-of">{row.number && <span className="sdui-guide-number">{row.number}</span>}<span dir="auto">{row.title}</span></p>
         <b dir="auto">{p.title}</b>
-        {p.time && <p className="sdui-guide-small">{p.time}</p>}
+        {p.time && <p className="sdui-guide-small" dir="auto">{p.time}</p>}
         {p.text && <p className="sdui-guide-text" dir="auto">{p.text}</p>}
-        {p.rating && <p className="sdui-guide-small">{p.rating}</p>}
+        {p.rating && <p className="sdui-guide-small" dir="auto">{p.rating}</p>}
         {p.description && <p className="sdui-guide-text sdui-guide-told" dir="auto" tabIndex={0}>{p.description}</p>}
         {p.next && <p className="sdui-guide-small" dir="auto">{p.next}</p>}
       </div>

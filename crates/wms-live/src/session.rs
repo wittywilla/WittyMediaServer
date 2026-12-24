@@ -17,16 +17,17 @@ use tokio::{
     sync::{Notify, mpsc, watch},
 };
 use wms_media::hw::encoder_cap;
-use wms_media::{Child, Tools};
+use wms_media::{Child, MediaInfo, Tools};
 use wms_play::hls::{
     ChoiceRequest, EncoderSelector, HwChoice, HwSource, Level, Load, Quality, Work as Making, step_down,
 };
 
 use crate::{
-    command::{Facts, Run, Shape, Shrink, Work, command_line},
+    command::{Facts, Run, Shape, Shrink, Work, command_line, sound_dir},
     feed::Feed,
     rolling::{Rolling, run_dir, written},
     source::{End, Origin, Piece, What, gated},
+    tracks::{Tracks, cues},
 };
 
 /// How often a run's new segments are looked for.
@@ -106,20 +107,20 @@ struct Inner {
 
 /// What probes found of sources lately, by how they are opened.
 #[derive(Clone, Default)]
-struct Known(Arc<Mutex<HashMap<Vec<std::ffi::OsString>, (Instant, Facts)>>>);
+struct Known(Arc<Mutex<HashMap<Vec<std::ffi::OsString>, (Instant, (Facts, Tracks))>>>);
 
 impl Known {
-    fn get(&self, of: &[std::ffi::OsString]) -> Option<Facts> {
-        lock(&self.0).get(of).filter(|(at, _)| at.elapsed() < REMEMBER).map(|(_, f)| *f)
+    fn get(&self, of: &[std::ffi::OsString]) -> Option<(Facts, Tracks)> {
+        lock(&self.0).get(of).filter(|(at, _)| at.elapsed() < REMEMBER).map(|(_, found)| found.clone())
     }
 
-    fn keep(&self, of: Vec<std::ffi::OsString>, facts: Facts) {
+    fn keep(&self, of: Vec<std::ffi::OsString>, found: (Facts, Tracks)) {
         let mut all = lock(&self.0);
         all.retain(|_, (at, _)| at.elapsed() < REMEMBER);
         if all.len() >= REMEMBERED {
             all.clear();
         }
-        all.insert(of, (Instant::now(), facts));
+        all.insert(of, (Instant::now(), found));
     }
 
     fn forget(&self, of: &[std::ffi::OsString]) {
@@ -159,9 +160,19 @@ pub enum NotYet {
     Over,
 }
 
+/// What a stream offers to choose from, and the playlists of the sound tracks.
+struct Offer {
+    tracks: Tracks,
+    sound: Vec<Rolling>,
+}
+
 /// A live stream.
 pub struct Live {
     rolling: Mutex<Rolling>,
+    /// Decided by the first source that plays; taken after `rolling`, never before it.
+    offer: Mutex<Option<Offer>>,
+    dir: PathBuf,
+    window: f64,
     /// The playlist changed.
     news: Notify,
     seen: Mutex<Instant>,
@@ -186,6 +197,52 @@ impl Live {
     /// # Errors
     /// [`NotYet`] when nothing was made in time, or ever will be.
     pub async fn playlist(&self) -> Result<String, NotYet> {
+        self.once(|r| (!r.is_empty()).then(|| r.text())).await
+    }
+
+    /// The playlist that names the picture's and every sound track and subtitle there is to choose from.
+    ///
+    /// # Errors
+    /// As [`Live::playlist`].
+    pub async fn master(&self) -> Result<String, NotYet> {
+        self.once(|r| {
+            (!r.is_empty()).then(|| lock(&self.offer).as_ref().map(|o| o.tracks.clone()).unwrap_or_default().master())
+        })
+        .await
+    }
+
+    /// The playlist of a sound track (`a0.m3u8`) or a subtitle (`s0.m3u8`), or a subtitle's words for one segment
+    /// (`s0-r1-2.vtt`). None when the name is none of these.
+    ///
+    /// # Errors
+    /// As [`Live::playlist`].
+    pub async fn track(&self, name: &str) -> Option<Result<String, NotYet>> {
+        let number = |s: &str| s.bytes().all(|b| b.is_ascii_digit()).then(|| s.parse::<usize>().ok())?;
+        if let Some(n) = name.strip_prefix('a').and_then(|s| s.strip_suffix(".m3u8")).and_then(number) {
+            lock(&self.offer).as_ref()?.sound.get(n)?;
+            let list = self.once(|_| {
+                let offer = lock(&self.offer);
+                offer.as_ref()?.sound.get(n).filter(|r| !r.is_empty()).map(Rolling::text)
+            });
+            return Some(list.await);
+        }
+        let rest = name.strip_prefix('s')?;
+        let offered = |n: usize| lock(&self.offer).as_ref().is_some_and(|o| n < o.tracks.subtitles.len());
+        if let Some(n) = rest.strip_suffix(".m3u8").and_then(number) {
+            if !offered(n) {
+                return None;
+            }
+            return Some(self.once(|r| (!r.is_empty()).then(|| r.words(&format!("s{n}-")))).await);
+        }
+        let (n, segment) = rest.split_once("-r")?;
+        let n = number(n).filter(|n| offered(*n))?;
+        self.see();
+        let (run, from, to) = lock(&self.rolling).span(segment)?;
+        Some(Ok(cues(&run_dir(&self.dir, run).join(format!("s{n}.vtt")), from, to)))
+    }
+
+    /// What `read` makes of the picture's playlist, once it makes something.
+    async fn once(&self, read: impl Fn(&Rolling) -> Option<String>) -> Result<String, NotYet> {
         self.see();
         let wait = async {
             let mut began = None;
@@ -194,10 +251,10 @@ impl Live {
                 let over = self.end.borrow().is_some();
                 {
                     let r = lock(&self.rolling);
-                    if !r.is_empty() {
+                    if let Some(made) = read(&r) {
                         let left = BEGIN_WAIT.saturating_sub(began.get_or_insert_with(Instant::now).elapsed());
                         if over || r.length() >= BEGIN_WITH || left.is_zero() {
-                            return Ok(r.text());
+                            return Ok(made);
                         }
                     }
                 }
@@ -214,10 +271,16 @@ impl Live {
         tokio::time::timeout(FIRST_SEGMENT, wait).await.unwrap_or(Err(NotYet::Starting))
     }
 
+    /// Whether there is more than one sound track to choose from, once the first source has been looked at.
+    pub fn sound_apart(&self) -> bool {
+        lock(&self.offer).as_ref().is_some_and(|o| !o.sound.is_empty())
+    }
+
     /// A file the playlist names.
     pub fn file(&self, name: &str) -> Option<PathBuf> {
         self.see();
-        lock(&self.rolling).file(name)
+        let picture = lock(&self.rolling).file(name);
+        picture.or_else(|| lock(&self.offer).as_ref()?.sound.iter().find_map(|r| r.file(name)))
     }
 
     /// What converts it now, or did last: the encoder, or `copy`. Asking doesn't count as watching.
@@ -247,6 +310,9 @@ impl Engine {
         let dir = self.0.cfg.root.join(format!("{}-r1", s.id));
         let live = Arc::new(Live {
             rolling: Mutex::new(Rolling::new(dir.clone(), s.window, 2)),
+            offer: Mutex::default(),
+            dir: dir.clone(),
+            window: s.window,
             news: Notify::new(),
             seen: Mutex::new(Instant::now()),
             making: Mutex::default(),
@@ -418,6 +484,7 @@ impl Maker {
         let mut what = piece.what.clone();
         let mut squeeze = piece.squeeze.as_ref().filter(|_| until - due >= LEAST_SQUEEZED);
         let mut facts = None;
+        let mut tracks = Tracks::default();
         let mut failures = 0;
         loop {
             let now = self.elapsed();
@@ -435,17 +502,18 @@ impl Maker {
                         Some(f) => f,
                         None => {
                             let args = input.args();
-                            let f = match self.known.get(&args) {
-                                Some(f) => f,
+                            let (f, t) = match self.known.get(&args) {
+                                Some(known) => known,
                                 None => match self.cfg.tools.probe_input(&args).await {
                                     Ok(info) => {
-                                        let f = Facts::from(&info);
-                                        self.known.keep(args, f);
-                                        f
+                                        let found = (Facts::from(&info), Tracks::of(&info));
+                                        self.known.keep(args, found.clone());
+                                        found
                                     }
-                                    Err(_) => Facts::default(),
+                                    Err(_) => Default::default(),
                                 },
                             };
+                            tracks = t;
                             *facts.insert(f)
                         }
                     };
@@ -465,7 +533,12 @@ impl Maker {
                 What::Nothing => Work::Nothing,
             };
             let before = self.at;
-            let ran = self.run(work, Some(left), None, None, None).await?;
+            // A second sound drawn into it leaves nothing to choose, and a dark frame has nothing of its own.
+            let have = match &work {
+                Work::File { over, .. } if over.second.sound.is_none() => Some(&tracks),
+                _ => None,
+            };
+            let ran = self.run(work, have, Some(left), None, None, None).await?;
             let gap = until - self.at;
             match ran {
                 Ran::Changed => {}
@@ -529,9 +602,15 @@ impl Maker {
             self.at = self.at.max(self.elapsed());
             let before = self.at;
             self.radio = head.radio;
-            let facts = if head.hevc { self.look_at(&head.bytes).await } else { Facts::default() };
+            let chosen = lock(&self.live.offer).as_ref().is_some_and(|o| !o.tracks.choice());
+            let info = if head.hevc || !chosen { self.look_at(&head.bytes).await } else { None };
+            let facts = match &info {
+                Some(i) if head.hevc => Facts::of_head(i),
+                _ => Facts::default(),
+            };
+            let have = info.as_ref().map(Tracks::of);
             let work = Work::Transport { picture: head.picture, facts };
-            match self.run(work, None, Some((&mut feed, head.bytes)), None, None).await? {
+            match self.run(work, have.as_ref(), None, Some((&mut feed, head.bytes)), None, None).await? {
                 Ran::Changed => {}
                 Ran::Finished | Ran::Dropped => {
                     if self.at - before > 20.0 {
@@ -548,14 +627,12 @@ impl Maker {
     }
 
     /// Probes the start of a transport stream. One that can't be read is taken for an ordinary picture.
-    async fn look_at(&self, head: &[u8]) -> Facts {
+    async fn look_at(&self, head: &[u8]) -> Option<MediaInfo> {
         let p = self.dir.join("head.ts");
-        if tokio::fs::write(&p, head).await.is_err() {
-            return Facts::default();
-        }
+        tokio::fs::write(&p, head).await.ok()?;
         let info = self.cfg.tools.probe(&p).await;
         let _ = tokio::fs::remove_file(&p).await;
-        info.as_ref().map(Facts::of_head).unwrap_or_default()
+        info.ok()
     }
 
     async fn playlist(&mut self, address: &str, home: bool, dash: bool) -> Result<(), End> {
@@ -571,20 +648,20 @@ impl Maker {
             let (tools, known) = (self.cfg.tools.clone(), self.known.get(&source));
             let opening = async move {
                 tokio::time::sleep(lost.unwrap_or_default()).await;
-                if let Some(facts) = known {
-                    return Ok(facts);
+                if let Some(found) = known {
+                    return Ok(found);
                 }
                 tokio::select! {
                     biased;
                     why = no(&mut said_no) => Err(why),
                     p = tokio::time::timeout(FIRST_SEGMENT, tools.probe_input(&options)) => {
-                        p.ok().and_then(Result::ok).map(|i| Facts::from(&i)).ok_or(End::Unreachable)
+                        p.ok().and_then(Result::ok).map(|i| (Facts::from(&i), Tracks::of(&i))).ok_or(End::Unreachable)
                     }
                 }
             };
-            let facts = self.opened(lost.is_some(), opening).await?;
+            let found = self.opened(lost.is_some(), opening).await?;
             lost = None;
-            let facts = match facts {
+            let (facts, have) = match found {
                 Ok(f) => f,
                 Err(End::Unreachable) => {
                     lost = Some(self.again(&mut tries, End::Unreachable)?);
@@ -596,8 +673,8 @@ impl Maker {
             let before = self.at;
             let work = Work::Playlist { input: &input, facts };
             self.radio = work.sound_alone(Shape::default());
-            self.known.keep(source.clone(), facts);
-            let ran = self.run(work, None, None, Some(&refused), None).await;
+            self.known.keep(source.clone(), (facts, have.clone()));
+            let ran = self.run(work, Some(&have), None, None, Some(&refused), None).await;
             // Something may be different about it now, unless it was simply left: the next time it is looked at anew.
             if self.at <= before || !matches!(ran, Err(End::Stopped)) {
                 self.known.forget(&source);
@@ -646,7 +723,7 @@ impl Maker {
             }
             self.at = self.at.max(self.elapsed());
             let back = || opening.0.is_finished();
-            let ran = self.run(Work::Nothing, Some(MOST_AWAY), None, None, Some(&back)).await?;
+            let ran = self.run(Work::Nothing, None, Some(MOST_AWAY), None, None, Some(&back)).await?;
             cover = !matches!(ran, Ran::Failed(_));
         }
     }
@@ -673,6 +750,8 @@ impl Maker {
     async fn run(
         &mut self,
         work: Work<'_>,
+        // The tracks its source has, when it is one that can offer them.
+        have: Option<&Tracks>,
         length: Option<f64>,
         mut feed: Option<(&mut Feed, Vec<u8>)>,
         refused: Option<&watch::Sender<Option<End>>>,
@@ -688,11 +767,19 @@ impl Maker {
         // A dark frame or a picture costs next to nothing, and keeps whatever place the stream has.
         if !matches!(work, Work::Still(_) | Work::Nothing) {
             if copies {
-                self.slot = None;
+                // A channel keeps its place: the next piece may have to be converted, and by then it may be taken.
+                if !paced {
+                    self.slot = None;
+                }
             } else if self.slot.is_none() {
                 let (lines, tone_map) = work.size();
                 let chip = hw.work(false).gpu_encode.then(|| encoder_cap(&hw.encoder.codec).unwrap_or(usize::MAX));
-                self.slot = Some((self.cfg.room)(Load { lines, tone_map, light: false, chip }).ok_or(End::Refused)?);
+                match (self.cfg.room)(Load { lines, tone_map, light: false, chip }) {
+                    Some(place) => self.slot = Some(place),
+                    // A channel that is on already goes dark for this piece and goes on; it doesn't end.
+                    None if paced && self.made > 0.0 => return Ok(Ran::Failed("no room to convert it".into())),
+                    None => return Err(End::Refused),
+                }
             }
         }
         let run = self.run;
@@ -701,10 +788,34 @@ impl Maker {
         tokio::fs::create_dir_all(&dir).await.map_err(|_| End::Disk)?;
         // Short ones are ready sooner, which a small computer needs.
         let segment = if paced && !small && enough.is_none() { 4.0 } else { 2.0 };
-        if !copies {
-            lock(&self.live.rolling).expect(segment);
+        let picks = {
+            let mut offer = lock(&self.live.offer);
+            if offer.is_none()
+                && !work.sound_alone(shape)
+                && let Some(have) = have
+            {
+                let tracks = have.clone().offered();
+                let sound = (0..tracks.audio.len())
+                    .map(|n| {
+                        let base = self.live.dir.join(format!("a{n}"));
+                        Rolling::named(base, format!("a{n}-"), self.live.window, 2)
+                    })
+                    .collect();
+                *offer = Some(Offer { tracks, sound });
+            }
+            if !copies {
+                lock(&self.live.rolling).expect(segment);
+                offer.iter_mut().flat_map(|o| &mut o.sound).for_each(|r| r.expect(segment));
+            }
+            let none = Tracks::default();
+            offer.as_ref().filter(|o| o.tracks.choice()).map(|o| o.tracks.picks(have.unwrap_or(&none)))
+        };
+        let sounds = picks.as_ref().map_or(0, |p| p.audio.len());
+        for n in 0..sounds {
+            tokio::fs::create_dir_all(sound_dir(&dir, n)).await.map_err(|_| End::Disk)?;
         }
         let args = command_line(&Run {
+            extra: picks.as_ref(),
             work,
             length,
             offset: self.made,
@@ -736,6 +847,8 @@ impl Maker {
         let mut pipe = feed.as_ref().and_then(|_| feeder(&mut child));
         let mut waiting = feed.as_mut().map(|(_, head)| std::mem::take(head));
         let mut taken = None;
+        // For each sound track: its last segment taken, and how long its segments of this run are so far.
+        let mut heard = vec![(None, 0.0); sounds];
         let started = self.at;
         let mut fresh = Instant::now();
         let mut look = tokio::time::interval(FIRST_LOOK);
@@ -773,6 +886,7 @@ impl Maker {
                 }
                 _ = look.tick() => {
                     let first = taken.is_none();
+                    self.take_sound(run, started, &mut heard).await;
                     if self.take(run, &dir, &mut taken).await {
                         fresh = Instant::now();
                         // The next few come quickly too, and are waited for as well.
@@ -830,12 +944,33 @@ impl Maker {
                 },
             }
         };
+        self.take_sound(run, started, &mut heard).await;
         self.take(run, &dir, &mut taken).await;
         if taken.is_none() {
             let _ = tokio::fs::remove_dir_all(&dir).await;
+            for n in 0..sounds {
+                let _ = tokio::fs::remove_dir_all(sound_dir(&dir, n)).await;
+            }
         }
         tracing::debug!(run, seconds = self.at - started, "a live run ended");
         Ok(ran)
+    }
+
+    /// Takes the segments of the sound tracks that a run has finished since the last look.
+    async fn take_sound(&mut self, run: u32, started: f64, heard: &mut [(Option<u32>, f64)]) {
+        for (n, (taken, long)) in heard.iter_mut().enumerate() {
+            let list = sound_dir(&run_dir(&self.dir, run), n).join("list.m3u8");
+            let Ok(list) = tokio::fs::read_to_string(list).await else { continue };
+            let mut offer = lock(&self.live.offer);
+            let Some(rolling) = offer.as_mut().and_then(|o| o.sound.get_mut(n)) else { continue };
+            let last = *taken;
+            for w in written(&list).into_iter().filter(|w| last.is_none_or(|t| w.n > t)) {
+                let on = self.clock.checked_add(SignedDuration::from_secs_f64(started + *long)).unwrap_or(self.clock);
+                rolling.push(run, w, on, 0.0);
+                *long += w.length;
+                *taken = Some(w.n);
+            }
+        }
     }
 
     /// Takes the segments a run has finished since the last look. True when there were some.
@@ -847,7 +982,7 @@ impl Maker {
             let last = *taken;
             for w in written(&list).into_iter().filter(|w| last.is_none_or(|t| w.n > t)) {
                 let on = self.clock.checked_add(SignedDuration::from_secs_f64(self.at)).unwrap_or(self.clock);
-                rolling.push(run, w, on);
+                rolling.push(run, w, on, self.made);
                 self.at += w.length;
                 self.made += w.length;
                 *taken = Some(w.n);

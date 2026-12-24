@@ -29,6 +29,7 @@ mod record;
 mod rolling;
 mod session;
 mod source;
+mod tracks;
 
 pub use command::{Facts, Run, Shape, Shrink, Work, command_line};
 pub use record::{RecordTo, record};

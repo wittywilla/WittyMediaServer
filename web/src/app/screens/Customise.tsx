@@ -70,7 +70,7 @@ export function Customise({ page, info, root, label, changed }: { page: string; 
     return () => setOver({ more: null })
   }, [joined, label])
   return (<TvPart id="page.customise">
-    {!joined ? <Button size="sm" variant="ghost" data-tv-options="" onClick={open}>{label}</Button>
+    {!joined ? <Button size="sm" variant="ghost" data-tv-options="" data-customise="" onClick={open}>{label}</Button>
       : !manage && at && createPortal(<IconButton label={label} hideTip size="sm" onClick={open}><IconEdit size={16} /></IconButton>, at)}
     {rows && (
       <Dialog title={label} onClose={done} description={t('Drag sections, or use the arrows. Hidden sections stay here until you show them again.')}

@@ -3,7 +3,7 @@
 
 //! FFmpeg's command line for one run of a live stream: a pure function, tested without FFmpeg.
 
-use crate::source::Over;
+use crate::{source::Over, tracks::Picks};
 use std::{
     ffi::{OsStr, OsString},
     path::Path,
@@ -281,6 +281,8 @@ pub struct Run<'a> {
     pub segment: f64,
     /// This is a small computer.
     pub small: bool,
+    /// The tracks made beside it, when the stream offers a choice.
+    pub(crate) extra: Option<&'a Picks>,
 }
 
 #[derive(Default)]
@@ -426,7 +428,9 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
     } else {
         a.add(["-map", if drawn { "[drawn]" } else { &video }]);
     }
-    if sound_over.is_none() {
+    // Where there is a choice of sound the picture is made alone: a player can't take one out of a muxed segment.
+    let apart = !sound && sound_over.is_none() && r.extra.is_some_and(|e| !e.audio.is_empty());
+    if sound_over.is_none() && !apart {
         a.add(["-map", &audio]);
     }
     a.add(["-map_metadata", "-1", "-map_chapters", "-1", "-sn", "-dn"]);
@@ -471,25 +475,75 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
     if r.length.is_some() && !copy {
         af.push_str(",apad");
     }
-    a.add(["-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "160k"]);
+    const SOUND: [&str; 8] = ["-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "160k"];
+    if !apart {
+        a.add(SOUND);
+    }
     match sound_over {
         Some(s) => {
             let graph = s.graph(audio.trim_end_matches('?'), sound_at as usize, from, &af);
             a.add(["-filter_complex", &graph, "-map", "[aout]"]);
         }
-        None => a.add(["-af", &af]),
+        None if !apart => a.add(["-af", &af]),
+        None => {}
     }
     if let Some(l) = r.length {
         a.add(["-t".to_owned(), format!("{l:.3}")]);
     }
-    a.add(["-output_ts_offset".to_owned(), format!("{:.3}", r.offset)]);
+    let offset = ["-output_ts_offset".to_owned(), format!("{:.3}", r.offset)];
     // One ends at every keyframe that far on, and those are where they were asked for.
     let least = if quick { 1.0 } else { r.segment };
-    a.add(["-f".to_owned(), "hls".into(), "-hls_time".into(), format!("{least}")]);
-    a.add(["-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", "init.mp4", "-hls_list_size", LISTED]);
-    a.add(["-hls_flags", "temp_file+independent_segments", "-hls_segment_filename"]);
-    a.add([r.dir.join("seg%05d.m4s"), r.dir.join("list.m3u8")]);
+    let hls = |a: &mut Args, dir: &Path, long: f64| {
+        a.add(["-f".to_owned(), "hls".into(), "-hls_time".into(), format!("{long}")]);
+        a.add(["-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", "init.mp4", "-hls_list_size", LISTED]);
+        // The stream's own clock is written into the segments themselves. FFmpeg would otherwise start every run at 0
+        // and put where it is into an edit list of the init segment, which a browser adds to what its player has
+        // placed: the picture lands far past the playhead, and the channel stands still.
+        a.add(["-hls_segment_options", "movflags=+frag_discont"]);
+        a.add(["-hls_flags", "temp_file+independent_segments", "-hls_segment_filename"]);
+        a.add([dir.join("seg%05d.m4s"), dir.join("list.m3u8")]);
+    };
+    a.add(&offset);
+    hls(&mut a, r.dir, least);
+    // The tracks to choose from, each an output of its own of the same run.
+    if let Some(extra) = r.extra {
+        for (n, pick) in extra.audio.iter().enumerate() {
+            // A source without it gives what it plays anyway, so the track never stops.
+            let of = match pick {
+                Some(at) if facts.audio => format!("0:a:{at}"),
+                _ => audio.trim_end_matches('?').to_owned(),
+            };
+            a.add(["-map", &of, "-map_metadata", "-1", "-map_chapters", "-1", "-vn", "-sn", "-dn"]);
+            a.add(SOUND);
+            a.add(["-af", &af]);
+            if let Some(l) = r.length {
+                a.add(["-t".to_owned(), format!("{l:.3}")]);
+            }
+            a.add(&offset);
+            if quick {
+                // Sound can be cut anywhere, so its first ones are told to be as short as the picture's.
+                a.add(["-hls_init_time", "1"]);
+            }
+            hls(&mut a, &sound_dir(r.dir, n), r.segment);
+        }
+        for (n, pick) in extra.subtitles.iter().enumerate() {
+            let Some(at) = pick else { continue };
+            a.add(["-map".to_owned(), format!("0:s:{at}"), "-vn".into(), "-an".into(), "-dn".into()]);
+            a.add(["-c:s", "webvtt"]);
+            if let Some(l) = r.length {
+                a.add(["-t".to_owned(), format!("{l:.3}")]);
+            }
+            a.add(&offset);
+            a.add(["-flush_packets", "1", "-f", "webvtt"]);
+            a.add([r.dir.join(format!("s{n}.vtt"))]);
+        }
+    }
     a.0
+}
+
+/// The folder of one run of a sound track that is offered beside the picture's run folder.
+pub(crate) fn sound_dir(run: &Path, n: usize) -> std::path::PathBuf {
+    run.with_file_name(format!("a{n}")).join(run.file_name().unwrap_or_default())
 }
 
 /// The filters every picture starts with: whole pictures, of square pixels.
@@ -624,8 +678,18 @@ mod tests {
 
     fn line_on(work: Work<'_>, shape: Shape, length: Option<f64>, small: bool) -> String {
         let hw = HwChoice::software(EncoderChoice::software("h264", &Quality::default(), None, false));
-        let r =
-            Run { work, length, offset: 12.0, burst: 12.0, dir: Path::new("/t"), hw: &hw, shape, segment: 4.0, small };
+        let r = Run {
+            work,
+            length,
+            offset: 12.0,
+            burst: 12.0,
+            dir: Path::new("/t"),
+            hw: &hw,
+            shape,
+            segment: 4.0,
+            small,
+            extra: None,
+        };
         let l: Vec<String> = command_line(&r).iter().map(|a| a.to_string_lossy().into_owned()).collect();
         l.join(" ")
     }

@@ -65,6 +65,8 @@ function caretMoves(el: Element, dir: Dir): boolean {
 // keys to themselves anyway); a closed one must not change value just because
 // focus is passing through. OK opens it.
 let openSelect: Element | null = null
+/** Whether this drop-down's own list is open: the arrows are the list's then. */
+export const listIsOpen = (el: Element) => el === openSelect
 function openList(el: HTMLSelectElement) {
   openSelect = el
   try { el.showPicker() } catch { /* the browser opens it by itself, or can't */ }
@@ -283,8 +285,8 @@ export function focusFirst(): boolean {
   // Still arriving: there's nothing yet that the page is about, so leave it for the next look.
   if (main.querySelector('.loading-box, .skeleton-grid')) return false
   const all = Array.from(main.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !el.hasAttribute('data-nav-skip') && !el.closest('.legal-note'))
-  // A page starts on what it is about, not in the menu or the column beside it.
-  const page = all.filter((el) => !el.closest('.set-nav, [data-sdui-section="room-bar"]'))
+  // A page starts on what it is about, not in the menu, the column beside it, its title's buttons or the title it was opened from.
+  const page = all.filter((el) => !el.closest('.set-nav, .screen-title-tools, [data-sdui-section="room-bar"], [data-sdui-section="the-title"]'))
   const list = page.length ? page : all
   const first = firstOf(list, new Map(list.map((el) => [el, el.getBoundingClientRect()])))
   if (!first) return false

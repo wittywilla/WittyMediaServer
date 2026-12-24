@@ -223,7 +223,7 @@ export function FormView({ view, children }: { view: ViewOf<'Form'>; children: R
     <ScopeCtx.Provider value={scope}>
       <RowsCtx.Provider value={rows}>
         <form {...drawn(view)} ref={box} noValidate className="sdui-form" aria-labelledby={title ? id : undefined} aria-label={title ? undefined : view.label} onSubmit={(e) => { e.preventDefault(); void save() }}>
-          {title && <h2 id={id} className="sdui-form-title" data-part="title">{title}</h2>}
+          {title && <div className="hub-head"><div className="sdui-head-text"><h2 id={id} data-part="title">{title}</h2></div></div>}
           {children}
           {action && <div className="sdui-form-actions">
             <Button type="submit" variant="primary" data-button="main" busy={busy} disabled={!ready || page.inert}>{tx(submitLabel) || t('Save')}</Button>

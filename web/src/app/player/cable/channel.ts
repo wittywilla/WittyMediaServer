@@ -4,7 +4,7 @@
 // the channels seen lately, and what is on. Pure.
 
 export type Channel = { key: string; number: string; name: string; logo?: string; /** The logo the guide draws for a channel without one. */ made?: string; favourite?: boolean; encrypted?: boolean }
-export type Programme = { start: number; end: number; title: string; sub?: string; desc?: string; rating?: string; genre?: string; year?: number; kind?: string; itemId?: number; season?: number; episode?: number }
+export type Programme = { start: number; end: number; title: string; sub?: string; desc?: string; rating?: string; genre?: string; year?: number; kind?: string; itemId?: number; season?: number; episode?: number; /** The profile may not watch it. */ locked?: boolean; picture?: string }
 export type Row = Channel & { hd?: boolean; description?: string; notices?: string[]; canRecord?: boolean; programmes: Programme[] }
 
 /** What the player is given to change channel with: the one asked for, and where that has got to. */

@@ -366,7 +366,9 @@ export function ViewFrame({ module, view, params, fill, placed, onOut, onArrow, 
           if (to.display === 'dialog') void openViewDialog(id(), p.view, p.params ?? {})
           else live.current.nav(viewPath(id(), p.view, p.params))
         } else {
-          live.current.nav(pagePath(p.page, p.params, ROUTES))
+          // The app's own pages a view may ask for, by name: the view never gives an address.
+          const own: Record<string, string> = { 'app:libraries': '/settings/libraries', 'app:modules': '/settings/modules', 'app:module': '/settings/modules/' + encodeURIComponent(id()) }
+          live.current.nav(Object.hasOwn(own, String(p.page)) ? own[String(p.page)] : pagePath(p.page, p.params, ROUTES))
         }
       },
       // The app's own player. Without at it resumes where the person got to; at is seconds in (0, the start). mini plays

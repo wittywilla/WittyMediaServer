@@ -32,7 +32,7 @@ test('what only Settings loads is used only by Settings', () => {
   for (const [sheet, by] of importers) {
     if (!by.every(inside)) continue
     const css = readFileSync(sheet, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-    const rules = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].map((m) => m[1].trim()).filter((h) => !h.startsWith('@'))
+    const rules = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].map((m) => m[1].trim()).filter((h) => !h.startsWith('@') && !/^(?:from|to|[\d.%,\s]+)$/.test(h))
     checked += rules.length
     for (const head of rules) {
       for (const sel of head.split(',')) {

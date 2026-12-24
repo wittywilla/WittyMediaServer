@@ -19,13 +19,8 @@ pub const PROTO_JOIN: &str = "/wittymedia/join/1.0.0";
 pub const PROTO_WHERE: &str = "/wittymedia/where/1.0.0";
 /// How a server registers with a WittyRelay.
 pub const PROTO_REGISTER: &str = "/wittyrelay/register/1.0.0";
-/// Marks a server that lends its connection as a relay: one that carries whole connections, not only introductions.
-/// Nothing is said on it; the stream is closed at once.
-pub const PROTO_RELAY: &str = "/wittymedia/relay/1.0.0";
 /// What a relay that passes on whole connections says it allows.
 pub const PROTO_RELAY_INFO: &str = "/wittymedia/relay-info/1.0.0";
-/// What community relays announce themselves under on the public address book.
-pub const RELAY_NAMESPACE: &str = "wittymedia-community-relay-v1";
 /// What other nodes are told this is.
 pub const USER_AGENT: &str = "wittymedia/1";
 
@@ -328,11 +323,6 @@ fn minutes(m: i64) -> String {
     }
 }
 
-/// The key community relays are found under on the public address book: the multihash of the namespace.
-pub fn relay_key() -> Vec<u8> {
-    multihash(RELAY_NAMESPACE.as_bytes())
-}
-
 /// The key a waiting code is found under: the multihash of its label and lookup key.
 pub fn join_key(find: &[u8]) -> Vec<u8> {
     let mut input = b"wittymedia-join-v1\n".to_vec();
@@ -402,8 +392,8 @@ mod tests {
 
     #[test]
     fn address_book_keys_are_multihashes() {
-        assert_eq!(&relay_key()[..2], &[0x12, 0x20]);
-        assert_eq!(relay_key().len(), 34);
+        assert_eq!(&join_key(b"a")[..2], &[0x12, 0x20]);
+        assert_eq!(join_key(b"a").len(), 34);
         assert_ne!(join_key(b"a"), join_key(b"b"));
     }
 }

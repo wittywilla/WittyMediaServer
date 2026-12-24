@@ -7,7 +7,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 
 use super::*;
 use crate::{
-    control::{Addrs, Connected, Failure, Ready, TestStep, Tested},
+    control::{Addrs, Connected, Failure, Ready, RelayJoined, RelaySettings, TestStep, Tested},
     helper::FakeHelper,
 };
 
@@ -684,6 +684,75 @@ async fn what_the_helper_reports_is_kept_and_served() {
     // A problem is kept to be shown.
     rig.service.event(Event::Error(Failure { message: "The port is in use.".into(), fatal: false })).await;
     assert_eq!(rig.service.status().await.unwrap().error, "The port is in use.");
+}
+
+/// Says that others reached this server at an address of its own on the internet.
+async fn reached_from_outside(rig: &Rig) {
+    let state = State {
+        reachability: "public".into(),
+        reachable: vec!["/ip4/81.21.7.9/udp/24000/quic-v1".into()],
+        ..State::default()
+    };
+    rig.service.event(Event::State(Box::new(state))).await;
+}
+
+fn relay_told(rig: &Rig) -> RelaySettings {
+    rig.helper.last_settings().unwrap().relay.expect("the relay is on")
+}
+
+#[tokio::test]
+async fn a_relay_code_lets_servers_in_until_it_is_taken_back() {
+    use wittyrelay_code::{RelayCode, key_text, relay_of};
+    let rig = rig().await;
+    assert!(matches!(rig.service.make_relay_code("Sam", 1).await, Err(Error::Off)));
+    turn_on(&rig).await;
+    assert_eq!(relay_told(&rig).codes, [], "on from the start, and letting nobody in");
+    let refused = rig.service.make_relay_code("Sam", 1).await;
+    assert!(matches!(refused, Err(Error::Conflict(_))), "it would lead nowhere: {refused:?}");
+    reached_from_outside(&rig).await;
+    assert!(rig.service.make_relay_code("  ", 1).await.is_err());
+    assert!(rig.service.make_relay_code("Sam", 21).await.is_err());
+
+    let made = rig.service.make_relay_code("Sam", 2).await.unwrap();
+    let text = rig.service.relay_code(&made.id).await.unwrap();
+    let code = RelayCode::read(&text).unwrap();
+    let me = rig.service.server_id().await.unwrap().unwrap();
+    assert_eq!((Some(code.relay), code.port), (relay_of(&me), 24000));
+    let told = relay_told(&rig).codes.remove(0);
+    assert_eq!((&told.id, told.key, told.most), (&made.id, key_text(&code.key), 2));
+
+    // A server comes in, and still belongs to the code after a restart.
+    let friend = a_device();
+    for _ in 0..2 {
+        let joined = RelayJoined { code: made.id.clone(), server: friend.clone() };
+        rig.service.event(Event::RelayJoined(joined)).await;
+    }
+    rig.service.restart("Home").await.unwrap();
+    assert_eq!(relay_told(&rig).codes[0].servers, std::slice::from_ref(&friend));
+    assert_eq!(rig.service.relay_page().await.unwrap().codes[0].servers, std::slice::from_ref(&friend));
+
+    rig.service.take_back_relay_code(&made.id).await.unwrap();
+    assert_eq!(relay_told(&rig).codes, []);
+    assert!(matches!(rig.service.take_back_relay_code(&made.id).await, Err(Error::NotFound)));
+    // One that comes in while its code goes isn't kept.
+    rig.service.event(Event::RelayJoined(RelayJoined { code: made.id, server: friend })).await;
+    assert_eq!(rig.service.relay_page().await.unwrap().codes, []);
+}
+
+#[tokio::test]
+async fn a_relay_that_is_turned_off_is_not_run() {
+    let rig = rig().await;
+    turn_on(&rig).await;
+    reached_from_outside(&rig).await;
+    rig.service.make_relay_code("Sam", 1).await.unwrap();
+    let off = SettingsChange { relay_on: Some(false), ..Default::default() };
+    rig.service.change_settings(off, "Home").await.unwrap();
+    assert_eq!(rig.helper.last_settings().unwrap().relay, None);
+    assert_eq!(rig.service.relay_page().await.unwrap().reached, crate::relay::Reached::Off);
+    assert!(rig.service.make_relay_code("Ann", 1).await.is_err());
+    let on = SettingsChange { relay_on: Some(true), ..Default::default() };
+    rig.service.change_settings(on, "Home").await.unwrap();
+    assert_eq!(relay_told(&rig).codes.len(), 1, "the codes are kept");
 }
 
 #[tokio::test]

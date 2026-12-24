@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// The relay in this server: whether friends' servers can reach it, the codes that let them in, who uses it now, what it
+// may use of the connection, and what happened.
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { date, num, t, tn } from '../../../i18n'
+import { QrCode } from '../../../components/QrCode'
+import { IconPlus } from '../../../icons'
+import { Button } from '../../../ui/Button'
+import { Field, Input, Select, Switch } from '../../../ui/Field'
+import { ask, Dialog } from '../../../ui/Overlay'
+import { toast } from '../../../ui/Toast'
+import {
+  createP2pRelayCode, getP2pRelay, getP2pRelayCode, getP2pSettings, restartP2pRelay, takeBackP2pRelayCode, updateP2pSettings, LIMITS,
+  type P2pRelay, type P2pRelayCode, type P2pRelayHappened, type P2pSettingsChange,
+} from '../../api/client.generated'
+import { useFormState, useReload } from '../../forms'
+import { useSession } from '../../session'
+import { LoadFailed, PageHead, Row, Section, Spinner } from '../../ui/parts'
+import { why } from '../../words'
+import { fileSizeText } from '../../../sizeText'
+import { State } from './AwayFromHome'
+import { choicesWith, relaySays, speedWord } from './relayModel'
+import { CopyLine } from './parts'
+import './network.css'
+
+const AWAY = '/settings/p2p'
+const EVERY = 5000
+
+export function RelayPage() {
+  const { http } = useSession()
+  const go = useNavigate()
+  const relay = useReload(() => getP2pRelay(http))
+  const settings = useReload(() => getP2pSettings(http))
+  const [busy, setBusy] = useState(false)
+  const [making, setMaking] = useState(false)
+  const [shown, setShown] = useState<{ name: string; code: string } | null>(null)
+  const again = useRef(relay.reload)
+  again.current = relay.reload
+  useEffect(() => {
+    const timer = window.setInterval(() => { if (!document.hidden) again.current() }, EVERY)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const head = <PageHead title={t('Relay')} desc={t('Let a friend’s server use yours as its way in from outside. Only servers you give a code to can, and yours can’t read what passes.')} />
+  const failed = relay.failed || settings.failed
+  const r = relay.value, s = settings.value?.settings
+  if (!r || !s) return <>{head}{failed ? <LoadFailed what={t('Relay')} why={why(failed)} retry={() => { relay.reload(); settings.reload() }} /> : <Spinner />}</>
+
+  const act = async (run: () => Promise<unknown>, done: string) => {
+    setBusy(true)
+    try { await run(); toast(done) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false); relay.reload() }
+  }
+  const save = (change: P2pSettingsChange, done = t('Saved')) => act(async () => {
+    const now = await updateP2pSettings(http, change)
+    settings.set(now)
+    if (now.error) throw new Error(now.error)
+  }, done)
+  const turn = async (on: boolean) => {
+    const cut = r.codes.reduce((n, c) => n + c.used, 0)
+    if (!on && !await ask({
+      title: t('Turn the relay off?'),
+      body: cut
+        ? tn('One friend’s server uses it. That server’s devices may no longer get in from outside until you turn it on again. Your own devices don’t need it.', '{count} friends’ servers use it. Their devices may no longer get in from outside until you turn it on again. Your own devices don’t need it.', cut)
+        : t('Nobody uses it now. Your own devices don’t need it, so nothing changes for you.'),
+      confirm: t('Turn it off'), danger: cut > 0,
+    })) return
+    await save({ relayOn: on }, on ? t('The relay is on') : t('The relay is off'))
+  }
+  const says = relaySays(r, s.enabled)
+  const live = r.on && s.enabled
+  const made = (name: string, code: string) => { setMaking(false); setShown({ name, code }); relay.reload() }
+
+  return (
+    <>
+      {head}
+      <State tone={says.tone} title={says.title} text={says.text}>
+        {says.next === 'code' && <Button variant="primary" size="big" onClick={() => setMaking(true)}>{t('Make a code')}</Button>}
+        {says.next === 'on' && <Button variant="primary" size="big" busy={busy} onClick={() => void turn(true)}>{t('Turn the relay on')}</Button>}
+        {says.next === 'away' && <Button variant="primary" size="big" onClick={() => void go(AWAY)}>{t('Open Away from home')}</Button>}
+        {says.next === 'port' && <Button size="big" onClick={() => void go(AWAY)}>{t('See what gets in from outside')}</Button>}
+      </State>
+
+      {r.codes.length > 0 && <Codes relay={r} make={() => setMaking(true)} show={setShown} reload={relay.reload} />}
+      {live && r.codes.length > 0 && <Now relay={r} />}
+      {live && (r.reached === 'yes' || r.codes.length > 0) && (
+        <Section title={t('What it may use')} desc={t('So that friends watching through your server don’t slow your own internet down.')}>
+          <Row label={t('Most speed, for everyone together')}>
+            <Select value={String(s.shareKbps)} disabled={busy} onChange={(e) => void save({ shareKbps: Number(e.target.value) })}
+              options={choicesWith([2000, 4000, 8000, 16000, 25000, 50000, 100000, 0], s.shareKbps).map((v) => ({ value: String(v), label: speedWord(v) }))} />
+          </Row>
+          <Row label={t('Largest picture')} desc={t('Friends’ servers make films smaller to fit.')}>
+            <Select value={String(s.shareMaxHeight)} disabled={busy} onChange={(e) => void save({ shareMaxHeight: Number(e.target.value) })}
+              options={choicesWith([480, 720, 1080, 2160, 0], s.shareMaxHeight).map((v) => ({ value: String(v), label: v ? t('{lines}p', { lines: v }) : t('Any size') }))} />
+          </Row>
+        </Section>
+      )}
+      {r.happened.length > 0 && <Happened list={r.happened} />}
+      {live && (
+        <Section title={t('Running it')}>
+          <Row label={t('This server’s relay')} desc={t('While nobody has a code it does nothing and lets nobody in.')}>
+            <Switch label={t('This server’s relay')} checked={r.on} disabled={busy} onChange={(v) => void turn(v)} />
+          </Row>
+          <Row label={t('Start it again')} desc={t('Every device connected from outside, yours too, is back within seconds.')}>
+            <Button size="sm" busy={busy} onClick={() => void act(() => restartP2pRelay(http), t('It started again'))}>{t('Restart')}</Button>
+          </Row>
+        </Section>
+      )}
+      {making && <MakeCode close={() => setMaking(false)} made={made} />}
+      {shown && <ShowCode {...shown} close={() => setShown(null)} />}
+    </>
+  )
+}
+
+function Codes({ relay, make, show, reload }: { relay: P2pRelay; make: () => void; show: (c: { name: string; code: string }) => void; reload: () => void }) {
+  const { http } = useSession()
+  const [busy, setBusy] = useState('')
+  const open = async (c: P2pRelayCode) => {
+    setBusy(c.id)
+    try { show({ name: c.name, code: (await getP2pRelayCode(http, c.id)).code }) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy('') }
+  }
+  const back = async (c: P2pRelayCode) => {
+    if (!await ask({
+      title: t('Take back the code for {name}?', { name: c.name }),
+      body: c.used ? t('The servers that came in with it are cut off now, and can’t use your relay any more.') : t('It stops working. No server has used it.'),
+      confirm: t('Take it back'), danger: true,
+    })) return
+    setBusy(c.id)
+    try { await takeBackP2pRelayCode(http, c.id); toast(t('Taken back')) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(''); reload() }
+  }
+  return (
+    <Section title={t('Relay codes')} desc={t('One for each friend, so you can take one back without touching the others.')}
+      actions={relay.reached === 'yes' && <Button size="sm" onClick={make}><IconPlus size={16} />{t('Make a code')}</Button>}>
+      {relay.codes.map((c) => (
+        <Row key={c.id} label={<bdi>{c.name}</bdi>} desc={[
+          c.used >= c.most ? tn('Used by its server', 'Used by all {count} servers it was for', c.most) : c.used ? t('Used by {used} of {most} servers', { used: c.used, most: c.most }) : t('Not used yet'),
+          t('Made {day}', { day: date(c.madeAt, { dateStyle: 'medium' }) }),
+        ].join(' · ')}>
+          <Button size="sm" busy={busy === c.id} disabled={relay.reached === 'off'} onClick={() => void open(c)} aria-label={t('Show the code for {name}', { name: c.name })}>{t('Show')}</Button>
+          <Button size="sm" disabled={busy === c.id} onClick={() => void back(c)} aria-label={t('Take back the code for {name}?', { name: c.name })}>{t('Take back')}</Button>
+        </Row>
+      ))}
+    </Section>
+  )
+}
+
+function Now({ relay }: { relay: P2pRelay }) {
+  return (
+    <Section title={t('Using it now')}>
+      <dl className="away-figures">
+        <div><dt>{t('Devices through it')}</dt><dd>{num(relay.circuits)}</dd></div>
+        <div><dt>{t('Speed now')}</dt><dd>{relay.bps >= 1000 ? speedWord(Math.round(relay.bps / 1000)) : '–'}</dd></div>
+        <div><dt>{t('Passed on since it started')}</dt><dd>{relay.bytes ? fileSizeText(relay.bytes) : '–'}</dd></div>
+      </dl>
+      {!relay.servers.length && <p className="set-prose">{t('No friend’s server is connected to it at the moment.')}</p>}
+      {relay.servers.map((g) => (
+        <Row key={g.id} label={<bdi>{g.name || t('A server without a name')}</bdi>} desc={[
+          g.circuits ? tn('One device through it', '{count} devices through it', g.circuits) : t('Connected, and nobody is using it'),
+          g.bytes ? fileSizeText(g.bytes) : '',
+          t('ID ends in {ending}', { ending: g.id.slice(-8) }),
+        ].filter(Boolean).join(' · ')} />
+      ))}
+    </Section>
+  )
+}
+
+const FEW = 6
+const refusal = (why: string) => why === 'key' ? t('was turned away: its code was taken back, was already used, or never was one of yours')
+  : why === 'full' ? t('was turned away: the relay holds as many servers as it can')
+    : why === 'busy' ? t('was turned away: it asked too often') : t('was turned away: what it sent couldn’t be read')
+
+function Happened({ list }: { list: P2pRelayHappened[] }) {
+  const [all, setAll] = useState(false)
+  return (
+    <Section title={t('What happened')} desc={t('Since the relay started.')}>
+      <ul className="app-pad net-list away-log">
+        {(all ? list : list.slice(0, FEW)).map((h, i) => (
+          <li key={h.at + h.server + i}>
+            <span><bdi><b>{h.name || t('A server without a name')}</b></bdi> {h.refused ? refusal(h.refused) : t('was let in')}</span>
+            <small>{date(h.at, { dateStyle: 'medium', timeStyle: 'short' })} · {t('ID ends in {ending}', { ending: h.server.slice(-8) })}</small>
+          </li>
+        ))}
+      </ul>
+      {!all && list.length > FEW && <div className="app-pad"><Button size="sm" onClick={() => setAll(true)}>{t('Show all')}</Button></div>}
+    </Section>
+  )
+}
+
+function MakeCode({ close, made }: { close: () => void; made: (name: string, code: string) => void }) {
+  const { http } = useSession()
+  const [name, setName] = useState('')
+  const [servers, setServers] = useState('1')
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState('')
+  const { form, problems, check } = useFormState<'name'>()
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy || !check(name.trim() ? {} : { name: t('Say who it is for.') })) return
+    setBusy(true); setFailure('')
+    try { made(name.trim(), (await createP2pRelayCode(http, { name: name.trim(), servers: Number(servers) })).code) } catch (err) { setFailure(why(err)); setBusy(false) }
+  }
+  return (
+    <Dialog title={t('Make a relay code')} size="sm" onClose={close}>
+      <form ref={form} className="ui-dialog-form" noValidate onSubmit={(e) => void submit(e)}>
+        <Field label={t('Who is it for?')} error={problems.name} hint={t('Only you see this.')}>
+          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.P2pRelayCodeNew.name.maxLength} autoComplete="off" autoFocus />
+        </Field>
+        <Field label={t('How many servers may use it?')}>
+          <Select value={servers} onChange={(e) => setServers(e.target.value)} options={[1, 2, 3, 5, 10, 20].map((n) => ({ value: String(n), label: tn('One server', '{count} servers', n) }))} />
+        </Field>
+        {failure && <div className="error" role="alert">{failure}</div>}
+        <div className="actions app-actions">
+          <Button variant="ghost" onClick={close}>{t('Cancel')}</Button>
+          <Button type="submit" variant="primary" busy={busy}>{t('Make the code')}</Button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+function ShowCode({ name, code, close }: { name: string; code: string; close: () => void }) {
+  return (
+    <Dialog title={t('The code for {name}', { name })} onClose={close} actions={<Button variant="primary" autoFocus onClick={close}>{t('Done')}</Button>}>
+      <div className="away-code">
+        <p>{t('On your friend’s server: Settings, Away from home, Add a relay. Scan this there, or paste the code.')}</p>
+        <div className="app-qr"><QrCode text={code} label={t('QR code of the relay code')} /></div>
+        <CopyLine value={code} block />
+        <p className="muted">{t('Send it only to them: whoever has it can use your relay until you take it back.')}</p>
+      </div>
+    </Dialog>
+  )
+}

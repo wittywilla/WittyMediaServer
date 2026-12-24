@@ -17965,6 +17965,149 @@
         }
       }
     },
+    "/p2p/relay": {
+      "get": {
+        "operationId": "getP2pRelay",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "The relay this server is for whoever has one of its codes, and how it is used now.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The relay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pRelay"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/relay/restart": {
+      "post": {
+        "operationId": "restartP2pRelay",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Start the connection helper again, and the relay with it.",
+        "description": "Devices that are connected from away connect again by themselves within seconds.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "204": {
+            "description": "It started again."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/relay/codes": {
+      "post": {
+        "operationId": "createP2pRelayCode",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Make a code that lets other servers use this one as their relay.",
+        "description": "Refused while nothing has shown that this server can be reached from outside, as the code would lead nowhere.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/P2pRelayCodeNew"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The code. It lets servers in until it is taken back.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pRelayCodeText"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/relay/codes/{codeId}": {
+      "get": {
+        "operationId": "getP2pRelayCode",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "A relay code again, with where this server is found now.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "codeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The code.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pRelayCodeText"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "takeBackP2pRelayCode",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Take a relay code back. The servers that came in with it are cut off now.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "codeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It lets nobody in any more."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/p2p/attempts": {
       "get": {
         "operationId": "listP2pAttempts",
@@ -44543,6 +44686,197 @@
           }
         }
       },
+      "P2pRelayReached": {
+        "type": "string",
+        "description": "Whether servers elsewhere can use this relay. yes means another computer reached this server from outside, no that others tried and couldn't, untried that nobody has yet, off that it is turned off.",
+        "enum": [
+          "yes",
+          "no",
+          "untried",
+          "off"
+        ]
+      },
+      "P2pRelay": {
+        "type": "object",
+        "required": [
+          "on",
+          "reached",
+          "circuits",
+          "bytes",
+          "bps",
+          "servers",
+          "codes",
+          "happened"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "The administrator's switch."
+          },
+          "reached": {
+            "$ref": "#/components/schemas/P2pRelayReached"
+          },
+          "circuits": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Connections through it now."
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What it passed on since it started."
+          },
+          "bps": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What it passes on now, in bits a second."
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pRelayServer"
+            },
+            "description": "The servers connected to it now."
+          },
+          "codes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pRelayCode"
+            }
+          },
+          "happened": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pRelayHappened"
+            },
+            "description": "Who came and who was turned away since it started, the newest first."
+          }
+        }
+      },
+      "P2pRelayServer": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "circuits",
+          "bytes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "What the server calls itself."
+          },
+          "circuits": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "P2pRelayCode": {
+        "type": "object",
+        "description": "A code that was given out, without what lets a server in.",
+        "required": [
+          "id",
+          "name",
+          "most",
+          "used",
+          "madeAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Whose it is."
+          },
+          "most": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many servers it lets in."
+          },
+          "used": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many came in with it."
+          },
+          "madeAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "P2pRelayCodeNew": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Whose server it is for."
+          },
+          "servers": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 20,
+            "description": "How many servers it lets in. One when left out."
+          }
+        }
+      },
+      "P2pRelayCodeText": {
+        "type": "object",
+        "required": [
+          "id",
+          "code"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "description": "wittyrelay:... For a QR code too. It lets servers in: keep it out of logs."
+          }
+        }
+      },
+      "P2pRelayHappened": {
+        "type": "object",
+        "required": [
+          "at",
+          "server",
+          "name"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "server": {
+            "type": "string",
+            "description": "The server's ID."
+          },
+          "name": {
+            "type": "string",
+            "description": "What the server calls itself."
+          },
+          "refused": {
+            "type": "string",
+            "description": "Why it was turned away: key (a code that was taken back, or never was one), full, busy or bad. Missing when it was let in."
+          }
+        }
+      },
       "P2pSettings": {
         "type": "object",
         "required": [
@@ -44551,7 +44885,7 @@
           "layers",
           "devicesOnly",
           "relayKbps",
-          "relayForOthers",
+          "relayOn",
           "staticRelays",
           "shareKbps",
           "shareMaxHeight"
@@ -44577,9 +44911,9 @@
             "format": "int32",
             "description": "The most sent through a relay, in kilobits a second. 0 for no limit."
           },
-          "relayForOthers": {
+          "relayOn": {
             "type": "boolean",
-            "description": "This server is offered as a relay to others while it can be reached from outside."
+            "description": "This server is a relay for whoever has one of its relay codes."
           },
           "staticRelays": {
             "type": "array",
@@ -44590,7 +44924,7 @@
           "shareKbps": {
             "type": "integer",
             "format": "int32",
-            "description": "What is lent others as a relay, in kilobits a second. 0 for no limit."
+            "description": "The most that passes through this server as a relay, in kilobits a second. 0 for no limit."
           },
           "shareMaxHeight": {
             "type": "integer",
@@ -44626,7 +44960,7 @@
             "maximum": 1000000,
             "description": "0, or 250 to 1000000."
           },
-          "relayForOthers": {
+          "relayOn": {
             "type": "boolean"
           },
           "staticRelays": {
@@ -44858,14 +45192,6 @@
           "startedAt": {
             "type": "string",
             "format": "date-time"
-          },
-          "relayService": {
-            "type": "boolean",
-            "description": "This server lends its connection to others as a relay now."
-          },
-          "relayOffer": {
-            "type": "string",
-            "description": "What it allows others as a relay, in words, while it lends."
           }
         }
       },

@@ -65,6 +65,7 @@ fn song(s: library::Song) -> MusicSong {
         position_ms: s.position_ms,
         pictures: poster(s.picture_of),
         loudness: known(s.loudness),
+        canvas: s.canvas.map(super::items::canvas),
         video_id: None,
     }
 }
@@ -266,12 +267,20 @@ impl MusicApi for App {
     async fn get_music_home(&self, caller: Caller, query: GetMusicHomeQuery) -> Outcome<MusicHome> {
         let library = optional_number(query.library.as_deref())?;
         let home = self.library.music_home(caller.viewer()?, library).await.map_err(library_problem)?;
+        let mix = |m: library::Mix| MusicMix {
+            seed_song_id: m.seed.to_string(),
+            artist_id: m.artist_id.to_string(),
+            name: m.name,
+            pictures: poster(m.picture_of),
+        };
         Ok(MusicHome {
-            hero: albums(home.hero),
-            albums: albums(home.albums),
-            artists: home.artists.into_iter().map(artist).collect(),
-            songs: self.with_videos(caller.viewer()?, songs(home.songs)).await?,
+            quick: albums(home.quick),
+            mixes: home.mixes.into_iter().map(mix).collect(),
+            newest: albums(home.newest),
+            most_played: self.with_videos(caller.viewer()?, songs(home.most_played)).await?,
             recent: self.with_videos(caller.viewer()?, songs(home.recent)).await?,
+            liked: self.with_videos(caller.viewer()?, songs(home.liked)).await?,
+            your_artists: home.your_artists.into_iter().map(artist).collect(),
             album_count: home.album_count,
             artist_count: home.artist_count,
             song_count: home.song_count,

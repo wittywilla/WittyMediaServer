@@ -240,6 +240,54 @@ impl Library {
             .await
     }
 
+    /// How far looking for missing episodes has got: the shows here, those matched with a service, and those whose
+    /// episodes have been asked for and answered.
+    pub async fn listing_state(&self, viewer: &Viewer) -> Result<(i64, i64, i64), Error> {
+        only_admins(viewer)?;
+        self.db
+            .read(|c| {
+                Ok(c.query_row(
+                    "SELECT count(*), count(*) FILTER (WHERE m.provider <> '' AND m.provider_id <> ''),
+                            count(*) FILTER (WHERE l.source <> '')
+                     FROM items i LEFT JOIN item_meta m ON m.item_id = i.id LEFT JOIN listed_shows l ON l.show_id = i.id
+                     WHERE i.kind = 'show' AND i.missing = 0 AND i.hidden = 0",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )?)
+            })
+            .await
+    }
+
+    /// The shows this person follows (liked, or watched lately) that they may open, by name.
+    pub async fn followed_shows(&self, viewer: &Viewer) -> Result<Vec<(i64, String)>, Error> {
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                let mut q = c.prepare_cached(
+                    "SELECT i.id FROM items i WHERE i.kind = 'show' AND i.missing = 0 AND i.hidden = 0 AND (EXISTS (
+                         SELECT 1 FROM item_reactions r WHERE r.account_id = ?1 AND r.item_id = i.id AND r.value = 1)
+                       OR EXISTS (SELECT 1 FROM progress p JOIN items e ON e.id = p.item_id
+                         LEFT JOIN items s ON s.id = e.parent_id
+                         WHERE p.account_id = ?1 AND p.updated_at > ?2 AND e.kind = 'episode'
+                           AND (e.parent_id = i.id OR s.parent_id = i.id)))
+                     ORDER BY i.title COLLATE NOCASE LIMIT 100",
+                )?;
+                let ids: Vec<i64> = q
+                    .query_map(params![viewer.account.id, now() - FOLLOWED], |r| r.get(0))?
+                    .collect::<Result<_, _>>()?;
+                let mut out = Vec::new();
+                for id in ids {
+                    match items::get(c, &viewer, id) {
+                        Ok(item) => out.push((id, item.title)),
+                        Err(Error::NotFound) => {}
+                        Err(error) => return Err(error),
+                    }
+                }
+                Ok(out)
+            })
+            .await
+    }
+
     /// Whether an administrator wants to hear what is missing of a show.
     pub async fn hush_missing(&self, viewer: &Viewer, show: i64, quiet: bool) -> Result<(), Error> {
         only_admins(viewer)?;

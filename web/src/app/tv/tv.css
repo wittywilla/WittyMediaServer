@@ -34,7 +34,6 @@ html.tv-mode .who-card .who-grid > li { flex: none; }
   .tv-back { display: grid; place-items: center; position: fixed; z-index: var(--z-topbar); inset-block-start: calc(var(--tvu) * 72); inset-inline-start: calc(var(--tvu) * 32); inline-size: max(48px, var(--tvu) * 64); block-size: max(48px, var(--tvu) * 64); border: 0; border-radius: 50%; background: var(--bg-2); color: var(--fg); }
   .tv-back svg { inline-size: 50%; block-size: 50%; }
   .tv-back:hover { background: var(--bg-3); }
-  html[dir=rtl] .tv-back svg { transform: scaleX(-1); }
 }
 
 /* Pages laid out for a desk: across the room their words take a television's sizes. */

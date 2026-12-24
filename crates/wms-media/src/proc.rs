@@ -141,7 +141,12 @@ fn launched(program: &Path, args: &[OsString], low: bool, memory: u64) -> std::i
             let first = line.remove(0);
             return Ok((first, line));
         }
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        #[cfg(windows)]
+        if let Some(p) = policy {
+            let line = crate::boxed::windows::box_args(&p, program, args)?;
+            return Ok((std::env::current_exe()?.into_os_string(), line));
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
         let _ = policy;
     }
     let _ = (low, memory);
@@ -425,7 +430,8 @@ pub mod child_shim {
     static ENABLED: AtomicBool = AtomicBool::new(false);
 
     /// Call first thing in `main`. If this process was started as the shim (Linux) it never returns. Otherwise it
-    /// turns on, for children started from here, the shim on Linux and FFmpeg's box where there is one.
+    /// turns on, for children started from here, the shim on Linux and FFmpeg's box where there is one. On Windows the
+    /// box and its bridge are this program too, started with their own arguments.
     pub fn run_if_asked() {
         #[cfg(target_os = "linux")]
         {
@@ -434,6 +440,8 @@ pub mod child_shim {
                 run_shim(&args[2..]);
             }
         }
+        #[cfg(windows)]
+        crate::boxed::windows::run_if_asked();
         ENABLED.store(true, Ordering::Relaxed);
     }
 

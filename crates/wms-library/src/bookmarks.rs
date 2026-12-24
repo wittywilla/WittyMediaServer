@@ -63,7 +63,7 @@ struct Marked {
 
 fn chapters(c: &Connection, book: i64) -> Result<Vec<i64>, Error> {
     let sql = "SELECT id FROM items WHERE parent_id = ?1 AND kind = 'track' AND missing = 0
-               ORDER BY disc_number, number, id";
+               ORDER BY coalesce(disc_number, 1), number, id";
     let mut q = c.prepare_cached(sql)?;
     let ids = q.query_map([book], |r| r.get(0))?.collect::<Result<Vec<_>, _>>()?;
     Ok(ids)

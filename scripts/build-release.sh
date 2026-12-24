@@ -28,6 +28,8 @@
 #   BUILD_ONLY=1          only build the programs, into BIN_OUT (default dist/bin)/<os>-<arch>/
 #   BIN_DIR=              programs already built, as <dir>/<os>-<arch>/: nothing is compiled for those targets
 #   SKIP_WEB=1            reuse web/dist-app
+#   WITTY_WEB_DIST=       the web build to put in the server, instead of web/dist-app. Either way its
+#                         index.html must be there when packaging, and in every server program packaged.
 #   SKIP_FFMPEG=1         do not bundle FFmpeg (archives then use ffmpeg from PATH)
 #   SKIP_ICONS=1          no icons: for trying a build, never for a release
 #   STRICT_FFMPEG=1       fail if any archive could not get its FFmpeg
@@ -91,6 +93,26 @@ build_web() {
   echo "==> building web client"
   # Exactly what the lock file says, and no install scripts from packages.
   (cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build:app)
+}
+
+# check_web <server program>: the pages are inside the program, so what is packaged is compared with what the web
+# build wrote. A program built before the web app was, or from another build of it, names other files.
+check_web() {
+  local program="$1" web="${WITTY_WEB_DIST:-web/dist-app}" line
+  if [ ! -s "$web/index.html" ]; then
+    echo "error: $web/index.html isn't there, so the web app in $program can't be checked." >&2
+    echo "       Build it (npm run build:app in web/), or point WITTY_WEB_DIST at the build the programs were made with." >&2
+    exit 1
+  fi
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    [ -n "${line//[[:space:]]/}" ] || continue
+    if ! LC_ALL=C grep -aqF -- "$line" "$program"; then
+      echo "error: $program doesn't serve the index.html in $web: it was built without it, or with an older one." >&2
+      echo "       Build the programs again after the web build. Nothing was packaged for it." >&2
+      exit 1
+    fi
+  done < "$web/index.html"
 }
 
 # triple <os> <arch>: Rust's name for the target.
@@ -417,6 +439,7 @@ for t in "${TARGETS[@]}"; do
   ext=""; [ "$os" = windows ] && ext=".exe"
   programs="$BIN_OUT/$os-$arch"
   if [ -n "${BIN_DIR:-}" ] && [ -d "$BIN_DIR/$os-$arch" ]; then programs="$BIN_DIR/$os-$arch"; fi
+  check_web "$programs/wittymediaserver$ext"
   cp "$programs/wittymediaserver$ext" "$out/bin/"
   cp "$programs/wittymediaserver-connect$ext" "$out/bin/"
   # The app people open.

@@ -288,7 +288,7 @@ pub trait Catalogue: Send + Sync + 'static {
     fn delete_library(&self, id: String) -> Answer<'_, ()>;
 
     /// Makes these entries all that a library holds: each stays the item it was, by its path. Gives their ids, in the
-    /// same order.
+    /// same order. An entry's `file` is the whole path of a file the module wrote, which it becomes the item of.
     fn put_items(&self, module: String, library: String, entries: Vec<LibraryEntry>) -> Answer<'_, Vec<String>>;
 }
 
@@ -353,6 +353,7 @@ fn check_entries(module: &str, entries: &mut [LibraryEntry]) -> Result<(), Probl
         return Err(Problem::mismatch(format!("a library has at most {MOST_ITEMS} items")));
     }
     let mut seen = BTreeSet::new();
+    let mut files = BTreeSet::new();
     for (n, e) in entries.iter_mut().enumerate() {
         let bad = |why: &str| Problem::mismatch(format!("entry {n}: {why}"));
         let web = ["file", "http", "https", "data", "ftp"];
@@ -375,8 +376,8 @@ fn check_entries(module: &str, entries: &mut [LibraryEntry]) -> Result<(), Probl
         if e.module_kind.as_ref().is_some_and(|k| !is_kind(k)) {
             return Err(bad("moduleKind is 1 to 32 lowercase letters, digits and dashes"));
         }
-        if e.file.is_some() {
-            return Err(Problem::not_answered("putLibraryItems with a file"));
+        if e.file.as_ref().is_some_and(|f| !files.insert(f.clone())) {
+            return Err(bad("file is another entry's too"));
         }
         check_fields(module, &e.fields).map_err(|why| bad(&why))?;
         e.rating.as_mut().map_or(Ok(()), check_rating).map_err(|why| bad(&why))?;
@@ -1005,8 +1006,11 @@ impl Inner {
     ) -> Result<Vec<LibraryItemId>, Problem> {
         self.check_holds(c, &id).await?;
         check_entries(&c.module, &mut entries)?;
+        self.find_entry_files(c, &id, &mut entries).await?;
         let paths: Vec<String> = entries.iter().map(|e| e.path.clone()).collect();
-        let ids = self.catalogue()?.put_items(c.module.clone(), id, entries).await?;
+        let ids = self.catalogue()?.put_items(c.module.clone(), id.clone(), entries).await?;
+        // A file an entry let go of is an item of its own again, which a scan makes.
+        self.scan_loose_files(c, &id).await?;
         Ok(paths.into_iter().zip(ids).map(|(path, id)| LibraryItemId { path, id }).collect())
     }
 

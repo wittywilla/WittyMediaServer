@@ -264,6 +264,22 @@ fn space(folder: &Path) -> Option<FolderSpace> {
     Some(FolderSpace { free: whole_number(d.available_space()), total: whole_number(d.total_space()) })
 }
 
+/// The most that is ever kept free on a volume.
+const MOST_KEPT_FREE: u64 = 1 << 30;
+
+/// Whether `more` bytes can go on a volume with this much free: a twentieth of the volume, at most 1 GiB, stays free,
+/// so that the database, the logs and the system never find it full.
+fn fits(free: u64, total: u64, more: u64) -> bool {
+    free.checked_sub(more).is_some_and(|left| left >= (total / 20).min(MOST_KEPT_FREE))
+}
+
+/// Whether `more` bytes can be written in a folder and leave the volume its reserve. A volume that can't be asked is
+/// taken to have room: a write that finds none still fails.
+pub fn room_for(folder: &Path, more: u64) -> bool {
+    let number = |n: i64| u64::try_from(n).unwrap_or(0);
+    space(folder).is_none_or(|s| fits(number(s.free), number(s.total), more))
+}
+
 /// Folders nothing is ever written to, nor to anything in them.
 const SYSTEM: [&str; 19] = [
     "/etc",
@@ -745,5 +761,22 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let s = space(&t.path().join("not/yet")).unwrap();
         assert!(s.total > 0 && s.free <= s.total);
+    }
+}
+
+#[cfg(test)]
+mod room_tests {
+    use super::fits;
+
+    #[test]
+    fn a_volume_keeps_its_reserve() {
+        const GIB: u64 = 1 << 30;
+        // A large volume keeps 1 GiB, a small one a twentieth.
+        assert!(fits(10 * GIB, 1000 * GIB, 9 * GIB));
+        assert!(!fits(10 * GIB, 1000 * GIB, 9 * GIB + 1));
+        assert!(fits(2_000, 20_000, 1_000));
+        assert!(!fits(2_000, 20_000, 1_001));
+        assert!(!fits(0, 20_000, 0));
+        assert!(!fits(GIB, 1000 * GIB, u64::MAX));
     }
 }

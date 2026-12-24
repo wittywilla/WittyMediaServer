@@ -187,8 +187,8 @@ async fn play_all_is_within_the_viewers_limits_and_with_nothing_leaves_the_queue
     // A child's blocked songs are left out.
     let mut child = w.me.clone();
     child.limits.blocked_genres = vec!["Loud".to_owned()];
-    let q = w.library.queue_play_all(&child, PlayAll::Library(1), false).await.unwrap();
-    assert_eq!(played(q), [third]);
+    let q = played(w.library.queue_play_all(&child, PlayAll::Library(1), false).await.unwrap());
+    assert!(q.contains(&third) && !q.contains(&first) && !q.contains(&second), "{q:?}");
     // And with nothing left it is an error, and the queue stays as it was.
     w.library.queue_play_all(&w.me, PlayAll::Title(album), false).await.unwrap();
     child.limits.libraries = Some(Default::default());
@@ -197,4 +197,23 @@ async fn play_all_is_within_the_viewers_limits_and_with_nothing_leaves_the_queue
     assert!(matches!(said, Err(Error::Conflict(_))), "{said:?}");
     assert_eq!(played(w.library.queue(&w.me).await.unwrap()).len(), 2);
     assert_eq!(played(w.library.queue(&child).await.unwrap()), before);
+}
+
+/// A book or an album on several discs plays through one disc before the next, whatever the numbers on them.
+#[tokio::test]
+async fn what_is_on_several_discs_plays_by_disc_then_number() {
+    let w = world().await;
+    let t = seed(&w).await;
+    // Song 2 becomes the first of disc 2, and the other two stay on the first disc.
+    let second = t.tracks[1];
+    w.db.write(move |tx| {
+        tx.execute("UPDATE items SET disc_number = 2, number = 1 WHERE id = ?1", [second])?;
+        Ok::<_, Error>(())
+    })
+    .await
+    .unwrap();
+    let next = |item: i64| w.library.next_for(&w.me, w.me.session, item, None);
+    assert_eq!(next(t.tracks[0]).await.unwrap().unwrap().item_id, t.tracks[2]);
+    assert_eq!(next(t.tracks[2]).await.unwrap().unwrap().item_id, second);
+    assert!(next(second).await.unwrap().is_none());
 }

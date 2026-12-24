@@ -547,7 +547,7 @@ fn order_of(b: &Browse, a: &mut Vec<Value>, account: i64) -> String {
                 turned(false)
             );
         }
-        BrowseSort::Number => ("coalesce(i.disc_number, 0) * 100000 + coalesce(i.number, 0)", false),
+        BrowseSort::Number => ("coalesce(i.disc_number, 1) * 100000 + coalesce(i.number, 0)", false),
         BrowseSort::Artist => ("lower(coalesce(i.album_artist, i.artist, ''))", false),
         BrowseSort::Series => ("lower(coalesce(i.album, '')) || printf('%08d', coalesce(i.number, 0))", false),
         BrowseSort::Album => {

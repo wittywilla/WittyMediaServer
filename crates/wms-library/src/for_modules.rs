@@ -4,7 +4,10 @@
 //! The library as modules read and change it: titles of any kind with what a module kept in them, the items of a
 //! library a module holds, and what people watched. Whether a module may is asked before it comes here.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    path::{Path, PathBuf},
+};
 
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, types::Value as Sql};
 use serde_json::Value;
@@ -22,6 +25,10 @@ const MOST_SMART_LISTS: i64 = 200;
 
 /// Where module fields are kept in an item's `extra`.
 const FIELDS: &str = "fields";
+
+/// Whether an item (`i`) is one a module put in a library it holds: its files are the module's to say, and no scan
+/// takes it for gone, renames it or gives its files to another.
+pub(crate) const HELD_ENTRY: &str = "json_extract(i.extra, '$.heldEntry') IS NOT NULL";
 
 /// A title, as modules are told of it.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -288,6 +295,8 @@ pub struct Entry {
     /// Its rating: the system and the value in it. One the server doesn't know keeps the item from everyone with an age
     /// limit. None: it has no rating.
     pub rating: Option<(String, String)>,
+    /// The file in the library's folder that this item is, which the module wrote there. None: it has no file.
+    pub file: Option<PathBuf>,
 }
 
 /// What a module changes about an item.
@@ -543,26 +552,28 @@ fn rated(rating: Option<&(String, String)>) -> Rated {
     (Some(value.clone()), Some(r.age()), kind, Some(serde_json::json!(r).to_string()))
 }
 
-/// An item that is in the library already, and the rating it keeps whatever is put: one an administrator chose
-/// (`true`), or one the module gave the item itself, which stays while the entry has none.
+/// An entry that is in the library already.
 struct Old {
     id: i64,
     kind: String,
-    keeps: Option<(bool, Rated)>,
+    rated: Rated,
+    /// An administrator chose its rating, which stays whatever is put.
+    chosen: bool,
+    /// The module gave the rating to the item itself: it stays while the entry has none.
+    own: bool,
 }
 
 fn old_items(tx: &Connection, library: i64) -> Result<HashMap<String, Old>, Error> {
     let sql = format!(
         "SELECT i.key, i.id, {TOLD_KIND}, i.sources, i.locks, i.content_rating, i.min_age, i.extra ->> '$.ratedAs',
            i.extra -> '$.moduleRating', i.extra ->> '$.moduleRating.own'
-         FROM items i WHERE i.library_id = ?1"
+         FROM items i WHERE i.library_id = ?1 AND {HELD_ENTRY}"
     );
     let row = |r: &Row<'_>| {
         let chosen = module_rating::chosen(&r.get::<_, String>(3)?, &r.get::<_, String>(4)?);
         let own = r.get::<_, Option<bool>>(9)? == Some(true);
         let rated = (r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?);
-        let keeps = (chosen || own).then_some((chosen, rated));
-        Ok((r.get(0)?, Old { id: r.get(1)?, kind: r.get(2)?, keeps }))
+        Ok((r.get(0)?, Old { id: r.get(1)?, kind: r.get(2)?, rated, chosen, own }))
     };
     Ok(tx.prepare_cached(&sql)?.query_map([library], row)?.collect::<Result<_, _>>()?)
 }
@@ -576,18 +587,141 @@ struct Put {
     removed: Vec<ChangedItem>,
 }
 
-/// Puts these entries in a library as all it holds.
-fn put(tx: &Connection, library: i64, module: &str, entries: &[Entry], now: i64) -> Result<Put, Error> {
+/// What a disk says of an entry's file: its size, and when it was changed in nanoseconds.
+type Stamps = HashMap<PathBuf, (i64, i64)>;
+
+fn stamps(entries: &[Entry]) -> Stamps {
+    let one = |file: &PathBuf| {
+        let about = std::fs::metadata(file).ok()?;
+        let changed = about.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+        let size = i64::try_from(about.len()).unwrap_or(i64::MAX);
+        Some((file.clone(), (size, i64::try_from(changed.as_nanos()).unwrap_or(i64::MAX))))
+    };
+    entries.iter().filter_map(|e| one(e.file.as_ref()?)).collect()
+}
+
+fn holder_of(tx: &Connection, file: &str) -> Result<Option<i64>, Error> {
+    let sql = "SELECT item_id FROM media_files WHERE path = ?1";
+    Ok(tx.prepare_cached(sql)?.query_row([file], |r| r.get(0)).optional()?)
+}
+
+/// Notes the limit of every file that these entries take from the ones there are, for whatever item it is next.
+fn let_go(tx: &Connection, library: i64, entries: &[Entry]) -> Result<(), Error> {
+    let sql = format!(
+        "SELECT i.key, i.id, m.path FROM media_files m JOIN items i ON i.id = m.item_id
+         WHERE i.library_id = ?1 AND {HELD_ENTRY}"
+    );
+    let had: Vec<(String, i64, String)> = tx
+        .prepare_cached(&sql)?
+        .query_map([library], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<Result<_, _>>()?;
+    if had.is_empty() {
+        return Ok(());
+    }
+    let keep: HashMap<&str, &Path> = entries.iter().filter_map(|e| Some((&*e.path, e.file.as_deref()?))).collect();
+    for (key, id, path) in had {
+        if keep.get(&*key).is_none_or(|file| *file != Path::new(&path)) {
+            module_rating::let_go(tx, id, &path)?;
+        }
+    }
+    Ok(())
+}
+
+/// Gives an entry its file, and takes out the item the file made by itself, with what held only that.
+fn give_file(
+    tx: &Connection,
+    library: i64,
+    (entry, is_rated): (i64, bool),
+    file: &Path,
+    stamps: &Stamps,
+    now: i64,
+    removed: &mut Vec<ChangedItem>,
+) -> Result<bool, Error> {
+    let path = file.to_string_lossy();
+    let was = holder_of(tx, &path)?;
+    match was {
+        Some(was) if was == entry => return Ok(false),
+        Some(was) => {
+            let sql = "SELECT library_id FROM items WHERE id = ?1";
+            if tx.query_row(sql, [was], |r| r.get::<_, i64>(0))? != library {
+                return Err(Error::Conflict("That file is another library's.".into()));
+            }
+            tx.execute(
+                "UPDATE media_files SET item_id = ?2, part = 0, missing = 0 WHERE path = ?1",
+                params![path, entry],
+            )?;
+            // What was read from the file goes with it.
+            tx.execute(
+                "UPDATE items SET runtime_ms = (SELECT runtime_ms FROM items WHERE id = ?2) WHERE id = ?1",
+                [entry, was],
+            )?;
+            tx.execute(
+                "INSERT OR IGNORE INTO side_files (item_id, role, path, facts)
+                 SELECT ?1, role, path, facts FROM side_files WHERE item_id = ?2",
+                [entry, was],
+            )?;
+            tx.execute(
+                "INSERT OR IGNORE INTO item_pictures (item_id, role, source, location, width, height)
+                 SELECT ?1, role, source, location, width, height FROM item_pictures WHERE item_id = ?2",
+                [entry, was],
+            )?;
+            module_rating::take_in(tx, entry, was, is_rated)?;
+            drop_emptied(tx, was, removed)?;
+        }
+        // Not scanned yet: the scan leaves a file an entry has alone.
+        None => {
+            let (size, modified) = stamps.get(file).copied().ok_or(Error::NotFound)?;
+            tx.execute(
+                "INSERT INTO media_files (item_id, part, path, size, modified, read_at) VALUES (?1, 0, ?2, ?3, ?4, ?5)",
+                params![entry, path, size, modified, now],
+            )?;
+            if !is_rated {
+                module_rating::keep(tx, entry)?;
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// Takes out an item that no longer has a file or anything in it, and then what held only that.
+fn drop_emptied(tx: &Connection, mut item: i64, removed: &mut Vec<ChangedItem>) -> Result<(), Error> {
+    loop {
+        let sql = format!(
+            "SELECT i.parent_id, {TOLD_KIND} FROM items i WHERE i.id = ?1 AND NOT ({HELD_ENTRY})
+               AND NOT EXISTS (SELECT 1 FROM media_files m WHERE m.item_id = i.id)
+               AND NOT EXISTS (SELECT 1 FROM items c WHERE c.parent_id = i.id)"
+        );
+        let found: Option<(Option<i64>, String)> =
+            tx.query_row(&sql, [item], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+        let Some((parent, kind)) = found else { return Ok(()) };
+        take_out(tx, &[item])?;
+        removed.push(ChangedItem { id: item.to_string(), kind });
+        let Some(parent) = parent else { return Ok(()) };
+        item = parent;
+    }
+}
+
+/// Puts these entries in a library as all the module holds there. What a scan made of files stays, unless an entry
+/// names the file.
+fn put(
+    tx: &Connection,
+    library: i64,
+    module: &str,
+    entries: &[Entry],
+    stamps: &Stamps,
+    now: i64,
+) -> Result<Put, Error> {
     let there = tx.prepare_cached("SELECT 1 FROM libraries WHERE id = ?1")?.exists([library])?;
     if !there {
         return Err(Error::NotFound);
     }
     let mut old = old_items(tx, library)?;
+    let_go(tx, library, entries)?;
     let mut add = tx.prepare_cached(
         "INSERT INTO items (library_id, kind, key, title, sort_title, tags, extra, match_state, added_at, updated_at,
            content_rating, min_age, identified_by)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-           json_patch(json_object('fields', json(?7)), json_object('ratedAs', ?11, 'moduleWord', ?12, 'moduleRating', json(?14))),
+           json_patch(json_object('fields', json(?7)), json_object('ratedAs', ?11, 'moduleWord', ?12, 'moduleRating', json(?14), 'heldEntry', 1)),
            'manual', ?8, ?8, ?9, ?10, ?13)",
     )?;
     // Only what changed is written: a module may put the same thousands of items every hour.
@@ -601,12 +735,15 @@ fn put(tx: &Connection, library: i64, module: &str, entries: &[Entry], now: i64)
            IS NOT (?2, ?3, ?5, json(?6), ?8, ?9, ?10, ?11, ?12, json(?13))",
     )?;
     let mut done = Put { ids: Vec::with_capacity(entries.len()), ..Put::default() };
+    let mut said = BTreeSet::new();
     for e in entries {
         let sort = wms_scan::names::sort_title(&e.title).to_lowercase();
         let (tags, fields) = (serde_json::json!(e.tags).to_string(), serde_json::json!(e.fields).to_string());
         let before = old.remove(&e.path);
-        let keeps = before.as_ref().and_then(|o| o.keeps.as_ref());
-        let kept = keeps.filter(|(chosen, _)| *chosen || e.rating.is_none()).map(|(_, kept)| kept.clone());
+        // One with a file and no rating of its own keeps what it has, which may be the file's: a limit never falls away
+        // by taking a file in.
+        let keeps = before.as_ref().filter(|o| o.chosen || e.rating.is_none() && (o.own || e.file.is_some()));
+        let kept = keeps.map(|o| o.rated.clone());
         let (rating, age, rated_as, given) = kept.unwrap_or_else(|| rated(e.rating.as_ref()));
         let word = &e.module_kind;
         let (id, told) = match before {
@@ -626,6 +763,7 @@ fn put(tx: &Connection, library: i64, module: &str, entries: &[Entry], now: i64)
         if let Some(told) = told {
             search::index(tx, id)?;
             told.push(ChangedItem { id: id.to_string(), kind: e.kind.clone() });
+            said.insert(id);
         }
         done.ids.push(id);
     }
@@ -633,6 +771,19 @@ fn put(tx: &Connection, library: i64, module: &str, entries: &[Entry], now: i64)
     gone.sort_unstable();
     take_out(tx, &gone.iter().map(|(id, _)| *id).collect::<Vec<_>>())?;
     done.removed = gone.into_iter().map(|(id, kind)| ChangedItem { id: id.to_string(), kind }).collect();
+    // All that entries let go of first, so that a file can go from one to another.
+    for (e, id) in entries.iter().zip(&done.ids) {
+        let keep = e.file.as_ref().map(|f| f.to_string_lossy().into_owned());
+        tx.execute("DELETE FROM media_files WHERE item_id = ?1 AND path IS NOT ?2", params![id, keep])?;
+    }
+    for (e, id) in entries.iter().zip(&done.ids) {
+        if let Some(file) = &e.file {
+            let new = give_file(tx, library, (*id, e.rating.is_some()), file, stamps, now, &mut done.removed)?;
+            if new && !said.contains(id) {
+                done.changed.push(ChangedItem { id: id.to_string(), kind: e.kind.clone() });
+            }
+        }
+    }
     Ok(done)
 }
 
@@ -854,11 +1005,49 @@ impl Library {
         self.db.read(read).await
     }
 
-    /// Makes these entries all that a library `module` holds has. Each stays the item it was, by its path.
+    /// Takes every item out of a library that is going.
+    pub async fn empty(&self, library: i64) -> Result<(), Error> {
+        let write = move |tx: &Connection| -> Result<Vec<ChangedItem>, Error> {
+            let sql = format!("SELECT i.id, {TOLD_KIND} FROM items i WHERE i.library_id = ?1");
+            let all: Vec<(i64, String)> = tx
+                .prepare_cached(&sql)?
+                .query_map([library], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<Result<_, _>>()?;
+            take_out(tx, &all.iter().map(|(id, _)| *id).collect::<Vec<_>>())?;
+            Ok(all.into_iter().map(|(id, kind)| ChangedItem { id: id.to_string(), kind }).collect())
+        };
+        let gone = self.db.write(move |tx| write(tx)).await?;
+        self.core.library_changed(library);
+        self.emit_known(library, ItemChange::Removed, gone);
+        self.removed.notify_one();
+        Ok(())
+    }
+
+    /// A file a module wrote was deleted: the item it made goes, and an entry that had it stays, without it.
+    pub async fn file_deleted(&self, path: String) -> Result<(), Error> {
+        let write = move |tx: &Connection| -> Result<Option<(i64, i64, bool)>, Error> {
+            let Some(id) = holder_of(tx, &path)? else { return Ok(None) };
+            let sql = format!("SELECT i.library_id, {HELD_ENTRY} FROM items i WHERE i.id = ?1");
+            let (library, entry) = tx.query_row(&sql, [id], |r| Ok((r.get(0)?, r.get::<_, bool>(1)?)))?;
+            if entry {
+                tx.execute("DELETE FROM media_files WHERE path = ?1", [&path])?;
+            }
+            Ok(Some((id, library, entry)))
+        };
+        match self.db.write(move |tx| write(tx)).await? {
+            Some((id, library, true)) => self.items_changed(library, &[id]).await,
+            Some((id, _, false)) => self.take_out(id).await?,
+            None => {}
+        }
+        Ok(())
+    }
+
+    /// Makes these entries all that a module's library holds. Each stays the item it was, by its path, and has the file
+    /// it names.
     pub async fn put_entries(&self, library: i64, module: &str, entries: Vec<Entry>) -> Result<Vec<i64>, Error> {
         let now = crate::now();
-        let module = module.to_owned();
-        let done = self.db.write(move |tx| put(tx, library, &module, &entries, now)).await?;
+        let (module, stamped) = (module.to_owned(), stamps(&entries));
+        let done = self.db.write(move |tx| put(tx, library, &module, &entries, &stamped, now)).await?;
         self.core.library_changed(library);
         self.emit_known(library, ItemChange::Removed, done.removed);
         self.emit_known(library, ItemChange::Added, done.added);

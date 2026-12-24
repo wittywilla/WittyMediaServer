@@ -299,3 +299,42 @@ async fn a_task_is_the_modules_own_and_three_reports_of_failure_are_counted() {
     h.report_version(&VersionReport { works: true, reason: None }).await.unwrap();
     assert_eq!(count(dir.path(), kept), 0, "what worked clears what failed before it");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_entry_names_only_a_file_the_module_wrote_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let shelves = Arc::new(Folders {
+        data: dir.path().join("data"),
+        all: Mutex::default(),
+        read_only: Mutex::default(),
+        told: Mutex::default(),
+        rated: Mutex::default(),
+    });
+    m.set_catalogue(shelves.clone()).unwrap();
+    let asks = [("library.write", false), ("library.files.write", false)];
+    let h = on(&m, dir.path(), &manifest("pod", &asks, json!({}))).await;
+    let new = LibraryNew { name: "Shows".into(), kind: "podcasts".into(), folder: Some(true) };
+    let made = h.create_library(&new).await.unwrap();
+    let root = PathBuf::from(shelves.all.lock().unwrap()[0].1.clone().unwrap());
+    put(&h, &made.id, "one.mp3", "one").await.unwrap();
+    std::fs::write(root.join("theirs.mp3"), b"theirs").unwrap();
+
+    let entry = |path: &str, file: &str| LibraryEntry {
+        path: path.into(),
+        kind: "program".into(),
+        title: "One".into(),
+        file: Some(file.into()),
+        ..LibraryEntry::default()
+    };
+    for file in ["theirs.mp3", "gone.mp3", "../one.mp3", "/etc/hostname", ""] {
+        let got = h.put_library_items(&made.id, &vec![entry("pod://1", file)]).await;
+        assert_eq!(code(got), "WM4059", "{file:?}");
+    }
+    let twice = vec![entry("pod://1", "one.mp3"), entry("pod://2", "one.mp3")];
+    assert_eq!(code(h.put_library_items(&made.id, &twice).await), "WM3002");
+    std::fs::remove_file(root.join("one.mp3")).unwrap();
+    let got = h.put_library_items(&made.id, &vec![entry("pod://1", "one.mp3")]).await;
+    assert_eq!(code(got), "WM4059", "taken away since");
+    m.stop().await;
+}

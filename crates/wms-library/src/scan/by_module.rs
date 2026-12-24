@@ -260,6 +260,9 @@ pub(super) fn save(
     let mut versions = Vec::new();
     let mut all = Vec::with_capacity(items.len());
     for (d, it) in items {
+        if store::entry_holding(tx, &d.files)?.is_some() {
+            continue;
+        }
         let before = as_it_is(tx, library, &d.key)?;
         let mut saved = store::save(tx, library, d, run, at)?;
         // The route another module played it by isn't this one's.
@@ -328,6 +331,7 @@ pub(crate) async fn scan(r: &mut Runner, m: &ModuleInfo) -> R<()> {
             }
         }
     }
+    files.retain(|f| !r.taken.contains(&f.path));
     let library = r.library;
     let mut offered: Vec<PathBuf> = Vec::new();
     let said = |e: String| Error::invalid("module", format!("{} couldn't say what the files are: {e}", m.name));

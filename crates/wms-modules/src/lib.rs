@@ -124,6 +124,7 @@ use wms_db::Db;
 pub use activities::MOST_ACTIVITIES;
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use failure::Failure;
+pub use folders::room_for;
 pub use gathered::ItemChange;
 pub use guard::{PartsOff, Want, parts_off};
 pub use library_calls::{Catalogue, FacetCounts, ItemsAsked, LibraryPlace, SortBy, kind_word, route_module};

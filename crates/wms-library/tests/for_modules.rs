@@ -442,3 +442,75 @@ async fn a_modules_rating_outlives_the_details_being_written_again() {
     w.library.set_kind(id, "show".into()).await.unwrap();
     assert!(w.told_to(&kids).await.is_empty());
 }
+
+/// The rating that is kept for the next item of a file.
+async fn rating_of_file(w: &World, file: &std::path::Path) -> Option<(String, String)> {
+    let path = file.to_string_lossy().into_owned();
+    let sql = "SELECT system, value FROM file_ratings WHERE path = ?1";
+    let read = move |c: &wms_db::rusqlite::Connection| {
+        Ok::<_, wms_library::Error>(c.query_row(sql, [&path], |r| Ok((r.get(0)?, r.get(1)?))).ok())
+    };
+    w.db.read(read).await.unwrap()
+}
+
+/// An administrator's rating of a file's own item goes with the file, whatever its module says of the entry.
+#[tokio::test]
+async fn an_entry_takes_in_what_an_administrator_chose_for_its_file() {
+    let w = world().await;
+    w.run(
+        "INSERT INTO items (id, library_id, kind, key, title, sort_title, content_rating, min_age, sources, added_at, updated_at)
+         VALUES (10, 1, 'movie', 'a', 'From the file', 'a', '18', 18, '{\"contentRating\":\"you\"}', 0, 0);
+         INSERT INTO media_files (item_id, part, path, size, modified) VALUES (10, 0, '/x/one.mp3', 3, 0);",
+    )
+    .await;
+    let taking = Entry { file: Some("/x/one.mp3".into()), ..entry("1", "Episode", Some(("age", "3"))) };
+    let young = Limits { ages: Some(AgeLimit { age: 7, unrated: true }), ..Limits::default() };
+    for _ in 0..2 {
+        w.library.put_entries(1, "shelf", vec![taking.clone()]).await.unwrap();
+        assert!(w.told_to(&young).await.is_empty());
+    }
+}
+
+/// A file a module wrote becomes its entry's, keeps the limit it came with, and is let go again. What the scan made of
+/// other files is left as it is.
+#[tokio::test]
+async fn an_entry_takes_in_a_file_and_never_loses_its_limit_by_it() {
+    let w = world().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (mine, theirs) = (dir.path().join("one.mp3"), dir.path().join("theirs.mp3"));
+    std::fs::write(&mine, b"one").unwrap();
+    w.run(
+        "INSERT INTO items (id, library_id, kind, key, title, sort_title, content_rating, min_age, added_at, updated_at)
+         VALUES (10, 1, 'movie', 'a', 'From the file', 'a', 'R', 17, 0, 0),
+           (11, 1, 'movie', 'b', 'Theirs', 'b', NULL, NULL, 0, 0)",
+    )
+    .await;
+    w.run(&format!(
+        "INSERT INTO media_files (item_id, part, path, size, modified) VALUES
+           (10, 0, '{}', 3, 0), (11, 0, '{}', 6, 0)",
+        mine.display(),
+        theirs.display()
+    ))
+    .await;
+    let taking = Entry { file: Some(mine.clone()), ..entry("1", "Episode", None) };
+    let ids = w.library.put_entries(1, "shelf", vec![taking.clone()]).await.unwrap();
+    let held = || async { w.library.item_at(mine.to_string_lossy().into_owned()).await.unwrap() };
+    assert_eq!(held().await, Some(ids[0]), "the item of the file it made by itself is gone");
+    let everyone = Limits::default();
+    assert_eq!(w.told_to(&everyone).await, ["Theirs", "Episode"]);
+    let young = Limits { ages: Some(AgeLimit { age: 7, unrated: true }), ..Limits::default() };
+    for _ in 0..2 {
+        w.library.put_entries(1, "shelf", vec![taking.clone()]).await.unwrap();
+        assert!(!w.told_to(&young).await.contains(&"Episode".to_owned()), "the file's rating stays");
+    }
+    // Let go, it is the scan's to make an item of again, which is held to the same.
+    w.library.put_entries(1, "shelf", vec![entry("1", "Episode", None)]).await.unwrap();
+    assert_eq!(held().await, None);
+    assert_eq!(rating_of_file(&w, &mine).await, Some(("age".into(), "17".into())));
+    w.library.put_entries(1, "shelf", vec![taking.clone()]).await.unwrap();
+    assert!(!w.told_to(&young).await.contains(&"Episode".to_owned()), "and so is an entry that takes it in later");
+    w.library.file_deleted(mine.to_string_lossy().into_owned()).await.unwrap();
+    assert_eq!((held().await, w.told_to(&everyone).await.len()), (None, 2), "the entry stays, without it");
+    w.library.put_entries(1, "shelf", vec![]).await.unwrap();
+    assert_eq!(w.told_to(&everyone).await, ["Theirs"]);
+}

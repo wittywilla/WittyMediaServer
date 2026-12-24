@@ -7,6 +7,7 @@
 //! what it wrote itself.
 
 use std::{
+    collections::HashMap,
     io::ErrorKind,
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -22,13 +23,13 @@ use rusqlite::{OptionalExtension, params};
 use tokio::io::AsyncWriteExt;
 use witty_api::{
     Problem,
-    host::{LibraryFileWritten, RatingValue},
+    host::{LibraryEntry, LibraryFileWritten, RatingValue},
 };
 
 use crate::{
     Inner,
     data::{self, Failed},
-    folders::library_folder,
+    folders::{library_folder, room_for},
     host::Call,
     manage::{Actor, note},
     scans::ScanAsker,
@@ -57,8 +58,21 @@ fn no_folder(why: &str) -> Problem {
     Problem::new(409, "WM4044", "The library takes no files", why)
 }
 
+fn no_such_file(file: &str) -> Problem {
+    Problem::new(404, "WM4059", "The module wrote no such file", format!("{file:?}"))
+        .fix("Write it with putLibraryFile first, and name it by the same path.")
+}
+
 fn exists() -> Problem {
     Problem::new(409, "WM4043", "That file is there already", "a file is never replaced")
+}
+
+/// How much arrives before the room left is looked at again: others write to the volume too.
+const LOOK_AGAIN: u64 = 64 << 20;
+
+fn too_full() -> Problem {
+    let why = "it would leave the library's disk too little free space";
+    Problem::new(507, "WM4045", "There is no room", why).fix("Free some space on that disk, then send it again.")
 }
 
 fn unwritten(e: &std::io::Error) -> Problem {
@@ -137,12 +151,19 @@ async fn receive(part: &Path, data: Body, length: u64) -> Result<(), Problem> {
     let wrong = || Problem::mismatch("the body isn't as long as Content-Length says");
     let mut file =
         tokio::fs::OpenOptions::new().write(true).create_new(true).open(part).await.map_err(|e| unwritten(&e))?;
-    let (mut stream, mut got) = (data.into_data_stream(), 0_u64);
+    let (mut stream, mut got, mut look) = (data.into_data_stream(), 0_u64, LOOK_AGAIN);
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|_| wrong())?;
         got = got.saturating_add(chunk.len() as u64);
         if got > length {
             return Err(wrong());
+        }
+        if got >= look {
+            look = got.saturating_add(LOOK_AGAIN);
+            let (folder, left) = (part.parent().map(Path::to_path_buf), length - got + chunk.len() as u64);
+            if !apart(move || Ok(folder.is_some_and(|f| room_for(&f, left)))).await? {
+                return Err(too_full());
+            }
         }
         file.write_all(&chunk).await.map_err(|e| unwritten(&e))?;
     }
@@ -242,6 +263,9 @@ impl Inner {
             if std::fs::symlink_metadata(&target).is_ok() {
                 return Err(exists());
             }
+            if !target.parent().is_some_and(|folder| room_for(folder, length)) {
+                return Err(too_full());
+            }
             Ok(target)
         })
         .await?;
@@ -293,6 +317,68 @@ impl Inner {
         }
         self.note_file(c, "file-written", format!("library {id}: {rel}")).await?;
         self.scanned(c, id, &target).await
+    }
+
+    /// The files this module wrote into a library: each by its place in it, with the folder it went into.
+    async fn written(&self, c: &Call, library: i64) -> Result<HashMap<String, String>, Problem> {
+        let module = c.module.clone();
+        let read = self.db.read(move |db| {
+            let sql = "SELECT path, root FROM module_files WHERE library = ?1 AND module = ?2";
+            let mut q = db.prepare_cached(sql)?;
+            let rows = q.query_map(params![library, module], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            Ok::<_, Failed>(rows.collect::<Result<_, _>>()?)
+        });
+        Ok(read.await?)
+    }
+
+    /// Makes the `file` of each entry of `putLibraryItems` the whole path of the file it names, which must be one this
+    /// module wrote into the library and that is still there.
+    pub(crate) async fn find_entry_files(
+        &self,
+        c: &Call,
+        library: &str,
+        entries: &mut [LibraryEntry],
+    ) -> Result<(), Problem> {
+        if entries.iter().all(|e| e.file.is_none()) {
+            return Ok(());
+        }
+        let id: i64 = library.parse().map_err(|_| no_such_file(library))?;
+        let place = self.catalogue()?.place(id).await?.ok_or_else(|| no_such_file(library))?;
+        let written = self.written(c, id).await?;
+        let mut asked: Vec<Option<String>> = entries.iter().map(|e| e.file.clone()).collect();
+        let found = apart(move || {
+            for file in &mut asked {
+                let Some(rel) = file else { continue };
+                let root = written.get(rel.as_str()).filter(|root| place.folders.contains(root));
+                let parts = names(rel).ok();
+                let target = root.zip(parts).and_then(|(root, parts)| reach(Path::new(root), &parts, false).ok());
+                let target = target.filter(|t| std::fs::symlink_metadata(t).is_ok_and(|m| m.is_file()));
+                *rel = target.ok_or_else(|| no_such_file(rel))?.to_string_lossy().into_owned();
+            }
+            Ok(asked)
+        })
+        .await?;
+        entries.iter_mut().zip(found).for_each(|(e, file)| e.file = file);
+        Ok(())
+    }
+
+    /// Has the library scanned when a file the module wrote there is no item's.
+    pub(crate) async fn scan_loose_files(&self, c: &Call, library: &str) -> Result<(), Problem> {
+        let Ok(id) = library.parse::<i64>() else { return Ok(()) };
+        for (rel, root) in self.written(c, id).await? {
+            let mut file = PathBuf::from(root);
+            rel.split('/').for_each(|name| file.push(name));
+            if file.is_file() && self.catalogue()?.item_at(file).await?.is_none() {
+                let Some(scans) = self.scans.get() else { return Ok(()) };
+                let name = self.module_of(c)?.manifest.name.clone();
+                let person = c.person.as_ref().map(|p| account(&p.id)).transpose()?;
+                if let Err(error) = scans.start(id, ScanAsker { module: c.module.clone(), name, person }).await {
+                    tracing::warn!(module = c.module, library = id, %error, "what a module let go of couldn't be scanned now");
+                }
+                return Ok(());
+            }
+        }
+        Ok(())
     }
 
     /// Has the library scanned, and answers with the item when that doesn't take long.

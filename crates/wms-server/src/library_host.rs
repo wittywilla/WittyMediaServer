@@ -639,9 +639,8 @@ impl Catalogue for Shelves {
 
     fn take_out_at(&self, file: PathBuf) -> Answer<'_, ()> {
         Box::pin(async move {
-            let found = self.library.item_at(file.to_string_lossy().into_owned()).await.map_err(unread)?;
-            let Some(id) = found else { return Ok(()) };
-            self.library.take_out(id).await.map_err(of("item", &id.to_string()))
+            let path = file.to_string_lossy().into_owned();
+            self.library.file_deleted(path.clone()).await.map_err(of("file", &path))
         })
     }
 
@@ -699,7 +698,7 @@ impl Catalogue for Shelves {
             let n = number(&id).ok_or_else(|| missing("library", &id))?;
             let pictures = self.library.module_pictures(n).await.map_err(unread)?;
             // Its items first, so they leave the search index too.
-            self.library.put_entries(n, "", vec![]).await.map_err(of("library", &id))?;
+            self.library.empty(n).await.map_err(of("library", &id))?;
             self.core.delete_library(n).await.map_err(problem)?;
             self.forget(pictures).await;
             Ok(())
@@ -717,6 +716,8 @@ impl Catalogue for Shelves {
                 tags: e.tags,
                 fields: e.fields,
                 rating: e.rating.map(|r| (r.system, r.value)),
+                // The module host has checked it, and made it the whole path.
+                file: e.file.map(PathBuf::from),
             };
             let before = self.library.module_pictures(n).await.map_err(unread)?;
             let entries = entries.into_iter().map(one).collect();

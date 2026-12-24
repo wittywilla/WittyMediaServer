@@ -13,7 +13,7 @@ use wms_scan::markers::Marker;
 use wms_scan::names::{ExtraType, MatchRule, RuleSet};
 
 use super::types::ScanMode;
-use crate::Error;
+use crate::{Error, for_modules::HELD_ENTRY};
 
 /// What one run of a scan is, as the database remembers it (LIB-002, LIB-006).
 #[derive(Debug, Clone, Copy)]
@@ -268,7 +268,8 @@ pub(crate) fn moved_from(
         Some(id) => {
             let mut q = c.prepare_cached(
                 "SELECT m.item_id, m.path FROM media_files m JOIN items i ON i.id = m.item_id
-                 WHERE i.library_id = ?1 AND m.file_id = ?2 AND m.size = ?3 LIMIT 4",
+                 WHERE i.library_id = ?1 AND m.file_id = ?2 AND m.size = ?3
+                   AND json_extract(i.extra, '$.heldEntry') IS NULL LIMIT 4",
             )?;
             let rows = q.query_map(params![library, id, size as i64], |r| Ok((r.get(0)?, r.get(1)?)))?;
             rows.collect::<Result<_, _>>()?
@@ -277,7 +278,7 @@ pub(crate) fn moved_from(
             let mut q = c.prepare_cached(
                 "SELECT m.item_id, m.path FROM media_files m JOIN items i ON i.id = m.item_id
                  WHERE i.library_id = ?1 AND m.file_id IS NULL AND m.size = ?2 AND m.modified = ?3 AND m.part = 0
-                 LIMIT 8",
+                   AND json_extract(i.extra, '$.heldEntry') IS NULL LIMIT 8",
             )?;
             let rows = q.query_map(params![library, size as i64, modified], |r| Ok((r.get(0)?, r.get(1)?)))?;
             rows.collect::<Result<_, _>>()?
@@ -386,9 +387,34 @@ fn json_list(v: &[String]) -> String {
     serde_json::to_string(v).unwrap_or_else(|_| "[]".into())
 }
 
+/// The entry of a module that has one of these files.
+pub(crate) fn entry_holding(c: &Connection, files: &[FileRow]) -> Result<Option<i64>, Error> {
+    let sql =
+        format!("SELECT i.id FROM media_files m JOIN items i ON i.id = m.item_id WHERE m.path = ?1 AND {HELD_ENTRY}");
+    for f in files {
+        if let Some(id) = c.prepare_cached(&sql)?.query_row([&f.path], |r| r.get(0)).optional()? {
+            return Ok(Some(id));
+        }
+    }
+    Ok(None)
+}
+
+/// The files that entries of modules have in this library.
+pub(crate) fn entry_files(c: &Connection, library: i64) -> Result<Vec<String>, Error> {
+    let sql = format!(
+        "SELECT m.path FROM media_files m JOIN items i ON i.id = m.item_id WHERE i.library_id = ?1 AND {HELD_ENTRY}"
+    );
+    let found = c.prepare_cached(&sql)?.query_map([library], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    Ok(found)
+}
+
 /// Saves an item: adds it, or brings what the scan owns up to date. A title the owner locked, or one that has been
 /// matched, keeps its details; what the scan reads from the files (numbers, files, markers) is always current.
 pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64) -> Result<Saved, Error> {
+    // A module gave this file to an item of its own while the scan was reading it.
+    if let Some(id) = entry_holding(c, &d.files)? {
+        return Ok(Saved { id, is_new: false, changed: false });
+    }
     // What sits inside a title belongs where the title is: a show moved to another library keeps its new episodes.
     let scanning = library;
     let library = match d.parent {
@@ -648,6 +674,9 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
 /// (its matches, what was watched) is kept. Says whether the claim is what the library already has.
 pub(crate) fn hand_over(c: &Connection, library: i64, d: &Draft, module: &str) -> Result<bool, Error> {
     let Some(first) = d.files.first() else { return Ok(false) };
+    if entry_holding(c, &d.files)?.is_some() {
+        return Ok(true);
+    }
     let held: Option<i64> = c
         .query_row(
             "SELECT id FROM items WHERE library_id = ?1 AND kind = ?2 AND key = ?3",
@@ -807,6 +836,17 @@ fn locked_pictures(c: &Connection, item: i64) -> Result<Vec<&'static str>, Error
 
 // ------------------------------------------------------------------------------------------------ tidying
 
+/// A module's entry stays whatever became of its file, which is looked for by name: the walk leaves it out.
+fn entry_files_seen(c: &Connection, library: i64, offline: &[std::path::PathBuf]) -> Result<(), Error> {
+    for path in entry_files(c, library)? {
+        if !offline.iter().any(|o| Path::new(&path).starts_with(o)) {
+            let gone = !Path::new(&path).is_file();
+            c.execute("UPDATE media_files SET missing = ?2 WHERE path = ?1 AND missing != ?2", params![path, gone])?;
+        }
+    }
+    Ok(())
+}
+
 /// Marks what a scan didn't see as missing, and what it saw again as back (LIB-011). `offline` are places that
 /// couldn't be looked at: what they held is kept (LIB-010).
 /// The titles of a library that are there, as far as the last scan saw.
@@ -827,7 +867,7 @@ pub(crate) fn mark_missing(
     {
         let mut q = c.prepare(
             "SELECT m.id, m.path FROM media_files m JOIN items i ON i.id = m.item_id
-             WHERE i.library_id = ?1 AND m.missing = 0 AND m.seen != ?2
+             WHERE i.library_id = ?1 AND m.missing = 0 AND m.seen != ?2 AND json_extract(i.extra, '$.heldEntry') IS NULL
                AND NOT EXISTS (SELECT 1 FROM library_moves lm WHERE lm.item_id = i.id AND lm.to_library = ?1)",
         )?;
         for row in q.query_map(params![library, run.token], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))? {
@@ -839,6 +879,7 @@ pub(crate) fn mark_missing(
             }
         }
     }
+    entry_files_seen(c, library, offline)?;
     let n = gone.len() as u64;
     for chunk in gone.chunks(CHUNK) {
         let marks = vec!["?"; chunk.len()].join(",");
@@ -849,14 +890,14 @@ pub(crate) fn mark_missing(
     }
     // Files first, then what holds them, then what holds those.
     c.execute(
-        "UPDATE items SET missing = 1 WHERE library_id = ?1 AND missing = 0
+        "UPDATE items SET missing = 1 WHERE library_id = ?1 AND missing = 0 AND json_extract(extra, '$.heldEntry') IS NULL
            AND EXISTS (SELECT 1 FROM media_files m WHERE m.item_id = items.id)
            AND NOT EXISTS (SELECT 1 FROM media_files m WHERE m.item_id = items.id AND m.missing = 0)",
         [library],
     )?;
     // A title whose files all went to another one, as when a module makes one item of several discs.
     c.execute(
-        "UPDATE items SET missing = 1 WHERE library_id = ?1 AND missing = 0
+        "UPDATE items SET missing = 1 WHERE library_id = ?1 AND missing = 0 AND json_extract(extra, '$.heldEntry') IS NULL
            AND kind IN ('movie', 'extra', 'episode', 'video', 'track')
            AND NOT EXISTS (SELECT 1 FROM media_files m WHERE m.item_id = items.id)",
         [library],
@@ -871,6 +912,7 @@ pub(crate) fn mark_missing(
         c.execute(
             &format!(
                 "UPDATE items SET missing = 1 WHERE library_id = ?1 AND missing = 0 AND kind IN ({list})
+                   AND json_extract(extra, '$.heldEntry') IS NULL
                    AND NOT EXISTS (SELECT 1 FROM items k WHERE k.parent_id = items.id AND k.missing = 0)"
             ),
             [library],
@@ -888,7 +930,11 @@ pub(crate) fn mark_missing(
 
 /// Queues every item of the library to be described again (a full rescan, LIB-003).
 pub(crate) fn queue_all(c: &Connection, library: i64) -> Result<(), Error> {
-    c.execute("UPDATE items SET describe = 1 WHERE library_id = ?1 AND missing = 0", [library])?;
+    c.execute(
+        "UPDATE items SET describe = 1
+         WHERE library_id = ?1 AND missing = 0 AND json_extract(extra, '$.heldEntry') IS NULL",
+        [library],
+    )?;
     mark_queued(c, library)
 }
 

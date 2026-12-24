@@ -984,7 +984,7 @@ impl ScanModules for Games {
 
 /// Someone with these limits, signed in.
 async fn profile(w: &World, name: &str, limits: Limits) -> wms_core::Viewer {
-    let made = w.core.create_account(&w.admin, name, Role::Adult, None, None).await.unwrap();
+    let made = w.core.create_account(&w.admin, name, Role::Kids, None, None).await.unwrap();
     w.core.set_limits(&w.admin, made.id, limits).await.unwrap();
     let signed = w.core.sign_in(name, None, None, "test".into(), HERE).await.unwrap();
     w.core.viewer(&signed.token).await.unwrap().unwrap()

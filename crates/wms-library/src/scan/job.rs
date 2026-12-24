@@ -991,6 +991,10 @@ impl Runner {
             let now = self.inner.scan_module(self.word).await?;
             self.module = Some(now.unwrap_or(super::modules::ModuleInfo { on: false, ..m }));
         }
+        // Files that entries of a module have are its items already: nothing is made of them again.
+        let library = self.library;
+        let entries = self.read(move |c| store::entry_files(c, library)).await?;
+        self.taken.extend(entries.into_iter().map(PathBuf::from));
         if let Some(m) = self.module.clone().filter(|m| m.on) {
             Box::pin(super::by_module::scan(self, &m)).await?;
         } else if let Some(m) = self.module.clone() {

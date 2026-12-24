@@ -1,0 +1,11 @@
+{
+  "Notification settings": "Ρυθμίσεις ειδοποιήσεων",
+  "Mark all read": "Σήμανση όλων ως διαβασμένων",
+  "Nothing new": "Τίποτα νέο",
+  "New episodes, finished recordings, invitations and sign-ins show up here.": "Νέα επεισόδια, ολοκληρωμένες εγγραφές, προσκλήσεις και συνδέσεις εμφανίζονται εδώ.",
+  "Unread": "Μη αναγνωσμένες",
+  "{name}, {n} unread notifications": {
+    "one": "{name}, {n} μη αναγνωσμένη ειδοποίηση",
+    "other": "{name}, {n} μη αναγνωσμένες ειδοποιήσεις"
+  }
+}

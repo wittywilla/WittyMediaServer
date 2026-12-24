@@ -1,0 +1,13 @@
+{
+  "Notification settings": "Nastavení oznámení",
+  "Mark all read": "Označit vše jako přečtené",
+  "Nothing new": "Nic nového",
+  "New episodes, finished recordings, invitations and sign-ins show up here.": "Nové díly, dokončené nahrávky, pozvánky a přihlášení se zobrazí zde.",
+  "Unread": "Nepřečtené",
+  "{name}, {n} unread notifications": {
+    "one": "{name}, {n} nepřečtené oznámení",
+    "few": "{name}, {n} nepřečtená oznámení",
+    "many": "{name}, {n} nepřečtených oznámení",
+    "other": "{name}, {n} nepřečtených oznámení"
+  }
+}

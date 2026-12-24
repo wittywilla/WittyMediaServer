@@ -1,0 +1,10 @@
+{
+  "Notification settings": "Cài đặt thông báo",
+  "Mark all read": "Đánh dấu tất cả là đã đọc",
+  "Nothing new": "Không có gì mới",
+  "New episodes, finished recordings, invitations and sign-ins show up here.": "Tập mới, bản ghi đã xong, lời mời và đăng nhập sẽ hiển thị ở đây.",
+  "Unread": "Chưa đọc",
+  "{name}, {n} unread notifications": {
+    "other": "{name}, {n} thông báo chưa đọc"
+  }
+}

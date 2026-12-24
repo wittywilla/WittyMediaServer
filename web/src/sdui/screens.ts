@@ -71,8 +71,10 @@ export interface PageInfo {
   params?: Record<string, string>;
   /** How much of it a television offers. */
   tv?: string;
-  /** app or fullscreen. A fullscreen page is drawn without the app's bars. */
+  /** app, fullscreen or world. A fullscreen page is drawn without the app's bars; one in a world has the world's (`layout.shell.world`). */
   frame?: string;
+  /** The world it is in. */
+  world?: string;
 }
 
 /** One component of a rendered page. */
@@ -322,6 +324,8 @@ export interface Shell {
   drawer?: number;
   /** Where every region is. */
   placements?: Record<string, Placement>;
+  /** The module's world the page is in: the frame is that world's, and not the server's. */
+  world?: WorldShell;
 }
 
 /** Where one region of the app's frame is. */
@@ -334,12 +338,97 @@ export interface Placement {
   style?: string;
 }
 
+/** The world a document's page is in, as the frame draws it. */
+export interface WorldShell {
+  /** The module it is of. */
+  module: string;
+  /** Its name. */
+  id: string;
+  /** What it is called. */
+  title: string;
+  /** Its icon. */
+  icon: string;
+  /** The route of its first page. */
+  home: string;
+  /** The widest its content gets, in points. */
+  width?: number;
+  /** This is its first page: Back leaves the world. */
+  atHome?: boolean;
+  /** The entry of the menu the page is, or belongs under. */
+  current?: string;
+  /** What is in the menu for this person. */
+  menu?: DockEntry[];
+  /** The way back to the server. None: the app has no server. */
+  back?: WorldBack;
+}
+
+/** One destination of the system dock. */
+export interface DockEntry {
+  /** Its name. */
+  id: string;
+  /** What it is called. */
+  label: string;
+  /** Its icon. */
+  icon: string;
+  /** The place it opens. */
+  route: string;
+  /** "layer" shows the place over the screen. */
+  as?: string;
+  /** Marks the entry a page belongs under when none opens it. */
+  current?: boolean;
+}
+
+/** The way back to the server. */
+export interface WorldBack {
+  /** What it says, the server's name in it: "Back to Riverside". */
+  label: string;
+}
+
 /** A theme scope and the colours it changes. */
 export interface ThemeScope {
   /** Its name. */
   scope: string;
-  /** Token to colour. */
+  /** Token to colour. In a world, every colour of its theme. */
   tokens?: Record<string, string>;
+  /** The look of the world the page is in, besides its colours. */
+  world?: WorldLook;
+}
+
+/** The look a world's page is drawn in, besides its colours, which are the scope's `tokens`. */
+export interface WorldLook {
+  /** The theme's name. */
+  id: string;
+  /** What it is called. */
+  label: string;
+  /** dark or light. */
+  scheme: Scheme;
+  /** Its corners and its focus ring, in points, by part. */
+  shape?: Record<string, number>;
+  /** The weights of its type: body, medium, strong and heading. */
+  weights?: Record<string, number>;
+  /** What is read in: plain, narrow, mono or serif. */
+  body?: string;
+  /** What headings are in. */
+  heading?: string;
+  /** What is behind its pages. None: the page's colour alone. */
+  background?: WorldBackdrop;
+  /** Plain words, numbers and switches for the module's own views and drawings. */
+  values?: Record<string, unknown>;
+}
+
+/** Dark or light: which way text and outlines move to stay readable, and which a device that follows its own setting picks. */
+export type Scheme = 'dark' | 'light';
+
+/** What is behind a world's page, ready to draw: every text of the theme can be read on it. */
+export interface WorldBackdrop {
+  /** gradient, glow or picture. */
+  kind: string;
+  /** A gradient's from the top; a glow's, as see-through as they are drawn; what covers a picture. */
+  colours?: string[];
+  /** Where a picture is. */
+  url?: string;
+  /** An app that can move it for next to nothing may, slowly. */
+  moves?: boolean;
 }
 
 /** A profile's own arrangement of a page. */
@@ -390,22 +479,6 @@ export interface StatusItem {
   text?: string;
 }
 
-/** One destination of the system dock. */
-export interface DockEntry {
-  /** Its name. */
-  id: string;
-  /** What it is called. */
-  label: string;
-  /** Its icon. */
-  icon: string;
-  /** The place it opens. */
-  route: string;
-  /** "layer" shows the place over the screen. */
-  as?: string;
-  /** Marks the entry a page belongs under when none opens it. */
-  current?: boolean;
-}
-
 /** A profile's time for playing is over. */
 export interface ScreenTime {
   /** Says so, in words to show. */
@@ -444,10 +517,10 @@ export interface PageProps {
 
 /** A large rotating spotlight of a few titles: backdrop, title or logo, a line of facts, a synopsis and buttons. */
 export interface HeroProps {
-  /** Named to assistive technology; not drawn. */
+  /** Named to assistive technology; drawn only with the style continue, as the small line over the name: "Go on where you stopped". */
   title?: string;
-  /** A full billboard, or a shorter banner. */
-  style?: 'billboard' | 'banner';
+  /** A full billboard, a shorter banner, or one wide piece that goes on with the first title: its cover in its form, the title prop as a small line over its name, what the source says of it, its buttons, and what was on the screen when it was left. */
+  style?: 'billboard' | 'banner' | 'continue';
   /** How long each title stays before the next one. 0 never moves by itself. */
   autoAdvanceSec?: number;
   /** Two or three lines about the title. */
@@ -472,6 +545,8 @@ export interface ShelfProps {
   subtitle?: string;
   /** How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses. */
   headingStyle?: 'plain' | 'band' | 'underline';
+  /** A row, or a cover flow: the card with focus large in the middle with its name and facts under it, the others turned aside and overlapping. It moves with keys, wheel, drag and a controller; with reduced motion it jumps. */
+  layout?: 'row' | 'flow';
   /** How each item is drawn. Auto uses the style that suits the source. */
   cardStyle?: 'auto' | 'poster' | 'landscape' | 'progress' | 'episode' | 'square' | 'circle' | 'album' | 'person' | 'book' | 'game' | 'case' | 'cart' | 'spine' | 'photo' | 'channel' | 'tile' | 'chip' | 'plate' | 'block' | 'logo';
   /** Small, medium or large cards. A profile may choose its own. */
@@ -610,6 +685,12 @@ export interface CardProps {
   group?: string;
   /** A game's console */
   console?: string;
+  /** The form its cover is drawn in */
+  form?: 'cartridge' | 'cartridge-wide' | 'cartridge-notched' | 'card' | 'disc' | 'box' | 'tape' | 'marquee' | 'floppy';
+  /** The colour of that form, #rrggbb */
+  formColour?: string;
+  /** What was on the screen when it was left */
+  screen?: Picture;
   /** Control */
   control?: Control;
 }
@@ -902,7 +983,7 @@ export interface TrackProps {
 export interface TimeGridProps {
   /** Heading */
   title?: string;
-  /** How much of the timeline is in view at once. Else 120 (90 on a phone). */
+  /** How much of the timeline is in view at once. Else 120 (90 on a phone). A screen more than twice as wide as it is high shows more, with now near the middle. */
   span?: number;
   /** In seconds since 1970. */
   start?: number;
@@ -916,14 +997,38 @@ export interface TimeGridProps {
   rowsPerPage?: number;
   /** The look it is drawn in */
   look?: GuideLook;
-  /** Proportions, corners and rules, when they aren't the look's own. */
-  shape?: 'auto' | 'box' | 'modern' | 'receiver' | 'teletext' | 'listings' | 'cinema' | 'outline' | 'compact';
+  /** Proportions, corners, rules, clock and focus, when they aren't the look's own. */
+  shape?: 'auto' | 'box' | 'modern' | 'receiver' | 'teletext' | 'newspaper' | 'cinema' | 'outline' | 'compact' | 'daytime' | 'latenight';
   /** Type */
   typeface?: 'auto' | 'plain' | 'narrow' | 'mono' | 'serif';
   /** Row size */
   density?: 'compact' | 'normal' | 'large';
-  /** Any of background, programmes, onNow, highlight, accent and text, each as #rrggbb, over the look's own. Everything else is worked out from them, and words are moved until they can be read. */
+  /** Any of background, programmes, onNow, highlight, accent, text and panel (behind what lies over a picture), each as #rrggbb, over the look's own. Everything else is worked out from them, and words are moved until they can be read. */
   colors?: GuideColors;
+  /** A big clock with the day under it, between the words and the preview. Left out on a phone and where there is no room. */
+  clock?: 'auto' | 'none' | 'big';
+  /** Which side of the preview it stands on, as the language is read. */
+  clockSide?: 'auto' | 'start' | 'end';
+  /** Clock figures */
+  clockStyle?: 'auto' | 'type' | 'digits' | 'blocks';
+  /** How the highlighted programme is marked. */
+  focusStyle?: 'auto' | 'ring' | 'fill' | 'invert';
+  /** In points, at a desk; a television's is half as thick again. */
+  focusWidth?: number;
+  /** How much of what is on has gone by, where showProgress is on. */
+  progressStyle?: 'auto' | 'bar' | 'blocks' | 'line';
+  /** How marks such as New and the certificate are drawn. */
+  badge?: 'auto' | 'outline' | 'solid';
+  /** Said before the channel, as on a teletext screen. Else as the look has it. */
+  pageNumber?: boolean;
+  /** The guide's buttons have the colours of a remote's keys. Else as the look has it. */
+  keyColours?: boolean;
+  /** The shape of a channel's banner over a picture. */
+  banner?: 'auto' | 'bar' | 'box' | 'strip';
+  /** How much of the picture they hide, in percent; never so little that their words can't be read. Else as the look has it. */
+  panelOpacity?: number;
+  /** How long a movement takes, in milliseconds; 0 is none. Else as the look has it. A person who asked for less movement gets none. */
+  motionMs?: number;
   /** Line at now */
   nowLine?: boolean;
   /** Progress on what is on */
@@ -1138,7 +1243,7 @@ export interface ButtonProps {
   label?: string;
   /** One of the built-in icons. */
   icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'close' | 'collection' | 'comic' | 'copy' | 'devices' | 'disc' | 'download' | 'expand' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'move' | 'movie' | 'music' | 'notifications' | 'pause' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'signout' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
-  /** Look */
+  /** One primary button a page, for what most people come to do. Name the look of every other one. */
   variant?: 'primary' | 'secondary' | 'ghost';
   /** A place in the app, such as /library/3 or /page/family-night. */
   to?: string;
@@ -1256,6 +1361,12 @@ export interface ListItemProps {
   confirm?: string;
   /** Closes the page: Back. */
   back?: boolean;
+  /** What runs once the highlight rests on the row, before it is chosen: showing what it would do. */
+  onHighlight?: Action;
+  /** What runs when the highlight goes elsewhere, or the page is closed, without the row having been chosen: taking back what onHighlight did. */
+  onLeave?: Action;
+  /** A small drawn picture of a guide's look in place of an icon: its name in name, and what is changed in it by a TimeGrid's own names. */
+  guideLook?: GuideLook;
   /** Buttons */
   actions?: ActionButton[];
   /** Badges */
@@ -1750,6 +1861,8 @@ export interface GuideColors {
   accent?: string;
   /** Words on the background */
   text?: string;
+  /** Behind what lies over a picture */
+  panel?: string;
 }
 
 /** The look a guide is drawn in: what was chosen, for the renderer to work the rest out from. */
@@ -1780,6 +1893,30 @@ export interface GuideLook {
   art?: boolean;
   /** The preview's side, when it isn't the look's own */
   side?: string;
+  /** none or big, when it isn't the look's own */
+  clock?: string;
+  /** start or end: the clock's side of the preview */
+  clockSide?: string;
+  /** type, digits or blocks */
+  clockStyle?: string;
+  /** ring, fill or invert */
+  focus?: string;
+  /** A ring's width, in points */
+  focusWidth?: number;
+  /** How long a movement takes, in milliseconds */
+  motionMs?: number;
+  /** bar, blocks or line */
+  progressStyle?: string;
+  /** outline or solid */
+  badge?: string;
+  /** The page number */
+  pageNumber?: boolean;
+  /** Buttons in the colours of a remote's keys */
+  keyColours?: boolean;
+  /** bar, box or strip: a channel's banner */
+  banner?: string;
+  /** How much of a picture a panel over it hides, in percent */
+  panelOpacity?: number;
 }
 
 /** How a time grid's preview behaves. */

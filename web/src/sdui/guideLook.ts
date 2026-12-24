@@ -8,12 +8,14 @@ import type { GuideLook, GuidePreview } from './screens.ts'
 export type GuideShape = {
   name: string; rows: number[]; column: number[]; preview: number; tall: number; left: boolean; art: boolean; details: boolean; rowHighlight: boolean
   family: string; numbers: string; capitals: boolean; weight: number; corner: string; edges: string; rule: number; stripes: boolean; title: string
+  titleWeight?: number; titleScale?: number; titleFamily?: string; split?: boolean; plate?: boolean; doubleRule?: boolean; flat?: boolean
+  numberBlocks?: boolean; accentWords?: boolean; clock?: 'none' | 'big'; clockSide?: 'start' | 'end'; clockStyle?: 'type' | 'digits' | 'blocks'
+  focus?: 'ring' | 'fill' | 'invert'; focusWidth?: number; progress?: 'bar' | 'blocks' | 'line'; motionMs?: number
 }
 export type DrawnLook = { shape: GuideShape; tones: Record<string, string> }
 
 const FAMILY: Record<string, string> = { narrow: '"Witty Narrow", "Arial Narrow", sans-serif', mono: '"Witty Mono", monospace', serif: '"Witty Serif", serif' }
 const FACES: Record<string, string> = { plain: 'body', narrow: 'narrow', mono: 'mono', serif: 'serif' }
-const DENSITY: Record<string, number> = { compact: 0.8, large: 1.25 }
 const ROLES: Record<string, string> = { pageTitle: 'var(--sdui-text-pageTitle)', title: 'var(--sdui-text-title)' }
 const CORNERS: Record<string, string> = { slot: 'var(--r-sm)', card: 'var(--radius)' }
 const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())
@@ -29,8 +31,14 @@ export function lookVars({ shape, tones }: DrawnLook, look: GuideLook | undefine
   vars['--g-weight'] = String(shape.weight)
   vars['--g-corner'] = CORNERS[shape.corner] || '0px'
   vars['--g-rule'] = shape.rule + 'px'
-  vars['--g-title'] = ROLES[shape.title] || ROLES.title
-  vars['--g-row'] = Math.round(shape.rows[device] * (DENSITY[look?.density || ''] ?? 1)) + 'px'
+  const role = ROLES[shape.title] || ROLES.title, scale = device ? shape.titleScale ?? 1 : 1
+  vars['--g-title'] = scale === 1 ? role : `calc(${role} * ${Math.round(scale * 100) / 100})`
+  vars['--g-title-weight'] = String(shape.titleWeight ?? 700)
+  vars['--g-title-family'] = FAMILY[face || shape.titleFamily || ''] || 'inherit'
+  vars['--g-focus-width'] = (shape.focusWidth ?? 2) + 'px'
+  if (shape.motionMs !== undefined) vars['--g-motion'] = shape.motionMs + 'ms'
+  // witty-screens has already made the rows lower or higher for the density chosen.
+  vars['--g-row'] = shape.rows[device] + 'px'
   vars['--g-column'] = shape.column[device] + 'px'
   vars['--g-tall'] = String(shape.tall)
   return vars

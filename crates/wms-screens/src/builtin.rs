@@ -408,6 +408,15 @@ fn newest_music_videos(page: &mut ws::Page) {
     page.sections.push(row);
 }
 
+/// Has a show's list of episodes open on the season the page is about, when it is about one (a season's own page is
+/// this page too). Without one the list picks the season to watch.
+fn opens_on_the_season(page: &mut ws::Page) {
+    let episodes = |s: &&mut ws::Section| s.component == "SeasonList";
+    for list in page.sections.iter_mut().filter(episodes) {
+        list.source.entry("season").or_insert_with(|| "$season".into());
+    }
+}
+
 /// A built-in page, by its ID.
 pub(crate) fn stock_page(id: &str) -> Option<ws::Page> {
     ws::catalogue::stock_page(id).cloned().map(finished)
@@ -417,7 +426,10 @@ pub(crate) fn stock_page(id: &str) -> Option<ws::Page> {
 pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
     match page.id.as_str() {
         "detail" | "detail-episode" => title_links(&mut page, "$item"),
-        "detail-show" => title_links(&mut page, "$show"),
+        "detail-show" => {
+            title_links(&mut page, "$show");
+            opens_on_the_season(&mut page);
+        }
         _ => {}
     }
     match page.id.as_str() {
@@ -473,6 +485,13 @@ mod tests {
         let header = page.sections.iter().find(|s| s.component == "DetailHeader").expect("a header");
         let actions = header.props["actions"].as_array().expect("actions");
         assert_eq!(actions.iter().filter(|a| *a == "playOn").count(), 1);
+    }
+
+    #[test]
+    fn a_shows_episodes_open_on_the_pages_season() {
+        let page = stock_page("detail-show").expect("a show has a page");
+        let list = page.sections.iter().find(|s| s.component == "SeasonList").expect("episodes");
+        assert_eq!(list.source["season"], "$season");
     }
 
     #[test]

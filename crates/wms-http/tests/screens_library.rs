@@ -2493,3 +2493,174 @@ async fn a_disc_title_says_how_it_is_kept_so_a_disc_modules_buttons_are_for_it()
         assert_eq!(w.sources.subject(&ask).await.unwrap().kinds, [word]);
     }
 }
+
+/// The facts a page's header has, by id.
+fn header_facts(page: &Value) -> BTreeMap<String, String> {
+    header_of(page)["facts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|f| (f["id"].as_str().unwrap().to_owned(), f["value"].as_str().unwrap().to_owned()))
+        .collect()
+}
+
+fn node_of<'a>(v: &'a Value, kind: &str) -> Option<&'a Value> {
+    if v["type"] == kind {
+        return Some(v);
+    }
+    let children = v.pointer("/document/root").or_else(|| v.get("root")).into_iter();
+    let under = v["children"].as_array().into_iter().flatten();
+    children.chain(under).find_map(|c| node_of(c, kind))
+}
+
+fn header_of(page: &Value) -> &Value {
+    &node_of(page, "DetailHeader").unwrap()["props"]
+}
+
+/// What the header's main button plays.
+fn plays(page: &Value) -> Option<String> {
+    let buttons = header_of(page)["actions"].as_array()?;
+    let play = buttons.iter().find(|b| b["id"] == "play")?;
+    play["action"]["item"].as_str().map(str::to_owned)
+}
+
+async fn set_overview(w: &World, item: i64, words: &'static str) {
+    w.server
+        .db
+        .write(move |tx| {
+            tx.execute("UPDATE items SET overview = ?2 WHERE id = ?1", wms_db::rusqlite::params![item, words])?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_season_has_play_its_episodes_and_the_shows_pictures() {
+    let w = world().await;
+    let season = w.library.season_of(&w.ask.viewer, w.ids.show, 1).await.unwrap().unwrap();
+    let show = w.ids.show;
+    w.server
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, 'backdrop', 'beside', '/s.jpg')",
+                [show],
+            )?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+    set_overview(&w, w.ids.episodes[1], "The lamps come on again.").await;
+    let page = page_on(&w, "web", "detail", json!({"item": season.to_string()})).await;
+    assert_eq!(header_of(&page)["title"], "Season 1");
+    assert_eq!(header_of(&page)["tagline"], "Moon Garden");
+    let backdrop = header_of(&page)["images"]["backdrop"]["url"].as_str().unwrap();
+    assert!(backdrop.contains(&format!("/pictures/{show}-backdrop")), "{backdrop}");
+    // The first episode is finished, so the second is next: the button plays it and its card is that one.
+    let next = w.ids.episodes[1].to_string();
+    assert_eq!(plays(&page), Some(next.clone()));
+    let episodes = node_of(&page, "SeasonList").unwrap();
+    let cards = episodes["children"].as_array().unwrap();
+    assert_eq!(cards.len(), 2);
+    let card = cards.iter().find(|c| c["props"]["playId"] == next.as_str()).unwrap();
+    assert_eq!(card["props"]["synopsis"], "The lamps come on again.");
+    // The list is of the season that was opened, not of the one to watch.
+    let two = w.library.season_of(&w.ask.viewer, show, 2).await.unwrap().unwrap();
+    let page = page_on(&w, "web", "detail", json!({"item": two.to_string()})).await;
+    assert_eq!(plays(&page), Some(w.ids.episodes[2].to_string()));
+    assert_eq!(node_of(&page, "SeasonList").unwrap()["children"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_season_is_held_to_ages_and_screen_time() {
+    use witty_client_api::types::TimeRules;
+
+    let w = world().await;
+    let season = w.library.season_of(&w.ask.viewer, w.ids.show, 1).await.unwrap().unwrap();
+    let owner = w.server.sign_in("owner").await;
+    let account =
+        NewAccount { name: "Child".into(), password: Some(PASSWORD.into_secret()), role: Role::Kids, picture: None };
+    let child = owner.create_account(&account).await.unwrap();
+    let limits = owner.get_limits(&child.id).await.unwrap();
+    let time = TimeRules { school_day_minutes: Some(1), weekend_minutes: Some(1), ..TimeRules::default() };
+    owner.set_limits(&child.id, &Limits { time: Some(time), ..limits }).await.unwrap();
+    let viewer = viewer_of(&w.server, "Child").await;
+    let ask = ask_for(viewer.clone(), &[("item", &season.to_string())]);
+    let before = w.sources.subject(&ask).await.unwrap().item;
+    assert_eq!(before.next_id, w.ids.episodes[0].to_string());
+
+    // Midday, so the minutes below never cross into the next day.
+    let now = jiff::ZonedDateTime::now();
+    let to_noon = (12 * 3600 - i64::from(now.hour()) * 3600 - i64::from(now.minute()) * 60).rem_euclid(24 * 3600);
+    w.server.core.turn_screen_clock(std::time::Duration::from_secs(to_noon.unsigned_abs()));
+    let _playing = w.server.core.start_playing(&viewer).await.unwrap();
+    w.server.core.turn_screen_clock(std::time::Duration::from_secs(70));
+    w.server.core.still_watching(&viewer).await;
+    let over = w.sources.subject(&ask).await.unwrap().item;
+    assert!(over.next_id.is_empty() && over.play_id.is_empty(), "{over:?}");
+    assert!(!over.can.iter().any(|c| c == "play" || c == "playOn"), "{:?}", over.can);
+
+    // A show above their age has no season's page for them either.
+    let show = w.ids.show;
+    w.server
+        .db
+        .write(move |tx| {
+            tx.execute("UPDATE items SET min_age = 18 WHERE id = ?1", [show])?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+    assert!(w.sources.subject(&ask).await.is_err());
+}
+
+#[tokio::test]
+async fn a_started_titles_header_says_how_long_is_left() {
+    let w = world().await;
+    let page = page_on(&w, "web", "detail", json!({"item": w.ids.lantern.to_string()})).await;
+    // 100 minutes, 30 of them watched.
+    assert_eq!(header_facts(&page)["remaining"], "1 hr 10 min left");
+    let page = page_on(&w, "web", "detail", json!({"item": w.ids.kite.to_string()})).await;
+    assert!(!header_facts(&page).contains_key("remaining"));
+}
+
+/// Stills can be taken, and there are no logos.
+#[derive(Debug)]
+struct Stills;
+
+impl wms_library_screens::Art for Stills {
+    fn stills(&self) -> bool {
+        true
+    }
+
+    fn logos<'a>(
+        &'a self,
+        _: &'static str,
+        _: Vec<String>,
+    ) -> wms_screens::BoxFuture<'a, std::collections::HashMap<String, String>> {
+        Box::pin(async { Default::default() })
+    }
+}
+
+#[tokio::test]
+async fn a_scenes_card_has_the_still_the_picture_route_serves() {
+    let w = world().await;
+    let film = w.ids.lantern;
+    w.server
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?1, 0, '/films/Paper Lantern.mkv', 1, 0)",
+                [film],
+            )?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+    let sources = LibrarySources::new(w.library.clone(), w.server.core.clone()).with_art(std::sync::Arc::new(Stills));
+    let asked = request(json!({"type": "scenes", "item": film.to_string()}));
+    let found = sources.about(&w.ask, asked).await.unwrap();
+    let first = &found.items[0];
+    let at = first.id.strip_prefix("scene-").unwrap();
+    assert_eq!(first.images["backdrop"], format!("/api/v2/pictures/{film}-scene-{at}"));
+}

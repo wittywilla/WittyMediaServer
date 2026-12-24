@@ -109,28 +109,19 @@ impl LibrarySources {
         // The word of the module that claimed it, which its own buttons and pages are for.
         let claimed = found.module_kind.clone();
         let is_show = found.kind == ItemKind::Show;
+        // The show a season is of.
+        let season_of = found.parent_id.filter(|_| found.kind == ItemKind::Season);
         let mut item = match found.kind {
             ItemKind::Album => self.album(ask, found).await?,
             _ => self.shown(ask).item(found).await.map_err(failed)?,
         };
         if is_show {
-            // Play starts the next episode to watch, or the first.
-            let (episodes, _) = self.library.season_episodes(viewer, id, None, 0, 500).await.map_err(failed)?;
-            let ids: Vec<i64> = episodes.items.iter().map(|e| e.id).collect();
-            let kept = self.library.progress_of(viewer, &ids).await.map_err(failed)?;
-            let next =
-                episodes.items.iter().find(|e| !kept.get(&e.id).is_some_and(|p| p.watched)).or(episodes.items.first());
-            if let Some(next) = next {
-                item.next_id = next.id.to_string();
-                item.can.insert(0, "play".into());
-                // Another device plays that same episode.
-                if viewer.limits.can(wms_core::Feature::RemoteControl) {
-                    item.can.push("playOn".into());
-                }
-                if self.shown(ask).no_play().await {
-                    crate::shown::unplayable(&mut item);
-                }
-            }
+            self.plays_next(ask, id, None, &mut item).await?;
+        }
+        if let Some(show) = season_of {
+            self.of_its_show(ask, show, &mut item).await?;
+            let season = Some(item.season);
+            self.plays_next(ask, show, season, &mut item).await?;
         }
         item.actions.extend(self.title_buttons(ask, id, &item, library).await?);
         let mut about = subject(item, library);
@@ -150,6 +141,72 @@ impl LibrarySources {
             about.kinds.push(word);
         }
         Ok(about)
+    }
+
+    /// Play on a show's or a season's page starts the next episode to watch there, or the first. The episodes are read
+    /// under the viewer's limits, and nothing is offered once screen time is over.
+    async fn plays_next(&self, ask: &Ask, show: i64, season: Option<i64>, item: &mut Item) -> Result<(), SourceError> {
+        let viewer = &ask.viewer;
+        // A show's page looks through every season; `season_episodes` without one would pick one.
+        let seasons = match season {
+            Some(n) => vec![n],
+            None => {
+                self.library.seasons(viewer, show).await.map_err(failed)?.iter().map(|s| s.number).collect::<Vec<_>>()
+            }
+        };
+        let (mut first, mut next) = (None, None);
+        for number in seasons {
+            let (episodes, _) =
+                self.library.season_episodes(viewer, show, Some(number), 0, 500).await.map_err(failed)?;
+            let ids: Vec<i64> = episodes.items.iter().map(|e| e.id).collect();
+            let kept = self.library.progress_of(viewer, &ids).await.map_err(failed)?;
+            first = first.or_else(|| ids.first().copied());
+            next = ids.iter().copied().find(|e| !kept.get(e).is_some_and(|p| p.watched));
+            if next.is_some() {
+                break;
+            }
+        }
+        if let Some(next) = next.or(first) {
+            item.next_id = next.to_string();
+            item.can.insert(0, "play".into());
+            // Another device plays that same episode.
+            if viewer.limits.can(wms_core::Feature::RemoteControl) {
+                item.can.push("playOn".into());
+            }
+            if self.shown(ask).no_play().await {
+                crate::shown::unplayable(item);
+            }
+        }
+        Ok(())
+    }
+
+    /// A season's page says whose it is, and has the show's pictures and facts where it has none of its own.
+    async fn of_its_show(&self, ask: &Ask, show: i64, item: &mut Item) -> Result<(), SourceError> {
+        let found = self.library.item(&ask.viewer, show).await.map_err(failed)?;
+        let of = self.shown(ask).item(found).await.map_err(failed)?;
+        for (kind, url) in of.images {
+            item.images.entry(kind).or_insert(url);
+        }
+        if item.title.is_empty() {
+            item.title = season_title(item.season);
+        }
+        if item.tagline.is_empty() {
+            item.tagline.clone_from(&of.title);
+        }
+        (item.show_id, item.show_title) = (of.id, of.title);
+        if item.year == 0 {
+            item.year = of.year;
+        }
+        if item.content_rating.is_empty() {
+            item.content_rating = of.content_rating;
+        }
+        if item.genres.is_empty() {
+            item.genres = of.genres;
+        }
+        if item.rating <= 0.0 {
+            item.rating = of.rating;
+        }
+        Ok(())
     }
 
     /// An album for its page: as long as its songs together, and played from the first.
@@ -216,7 +273,7 @@ impl LibrarySources {
         if attached.iter().any(|a| a.link == Link::Version) {
             out.push(button("versions", "Versions", ws::Action::navigate(format!("/versions/{id}"))));
         }
-        if item.kind == "episode" && !item.show_id.is_empty() {
+        if matches!(item.kind.as_str(), "episode" | "season") && !item.show_id.is_empty() {
             out.push(button("toShow", "Go to the show", ws::Action::navigate(format!("/show/{}", item.show_id))));
         }
         if library > 0 {
@@ -254,11 +311,7 @@ impl LibrarySources {
         Ok(rows
             .into_iter()
             .map(|s| {
-                let title = match (s.title.is_empty(), s.number) {
-                    (false, _) => s.title.clone(),
-                    (true, 0) => "Specials".to_owned(),
-                    (true, n) => format!("Season {n}"),
-                };
+                let title = if s.title.is_empty() { season_title(s.number) } else { s.title.clone() };
                 Item {
                     id: format!("season-{}", s.number),
                     kind: "season".into(),
@@ -510,6 +563,14 @@ impl LibrarySources {
             out.push(ws::Each { key: key.into(), label: "No results".into(), kind: key.into(), ..ws::Each::default() });
         }
         Ok(out)
+    }
+}
+
+/// What a season without a name of its own is called.
+fn season_title(number: i64) -> String {
+    match number {
+        0 => "Specials".to_owned(),
+        n => format!("Season {n}"),
     }
 }
 

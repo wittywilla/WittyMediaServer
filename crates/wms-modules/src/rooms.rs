@@ -4,13 +4,12 @@
 //! Rooms: a module names one of its programs and the files it needs (`startRoom`), and the host kit starts it in a
 //! closed room. The module never starts it itself.
 //!
-//! What closes a room, holds a start to the manifest and opens its files is behind [`Rooms`] (`standin.rs` until the
-//! host kit has it). Here is the server's side: which media and native files a module may name (`find.rs`), how many
+//! What closes a room, holds a start to the manifest and opens its files is the host kit's, behind [`Rooms`] (`kit.rs`). Here is the server's side: which media and native files a module may name (`find.rs`), how many
 //! rooms there are in all, that a room ends with the process that asked for it and with the module, that the module
 //! hears of each end once, and the list an administrator sees.
 
 mod find;
-mod standin;
+mod kit;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -28,7 +27,7 @@ use witty_api::{
 use witty_hostkit::process::Process;
 
 pub use find::Finder;
-pub use standin::{Doing, Ended, Find, NoRooms, Owner, Rooms};
+pub use kit::{Doing, Ended, Find, Owner, Rooms};
 
 use crate::{
     Inner, Modules, Running, events,
@@ -54,7 +53,7 @@ impl Making {
 
 impl Default for Making {
     fn default() -> Making {
-        Making::new(|dir, ended| Arc::new(NoRooms::new(dir, ended)))
+        Making::new(kit::made)
     }
 }
 
@@ -151,7 +150,7 @@ impl Keeper {
 
     /// The folder a module's channels are in, there before the module starts. Its box opens this one and no other.
     pub(crate) fn folder(&self, module: &str) -> std::io::Result<PathBuf> {
-        crate::boxed::own(self.maker.folder(module))
+        self.maker.folder(module)
     }
 
     /// A room has ended: it goes off the list, and its module hears of it, once.
@@ -275,12 +274,14 @@ impl Inner {
         {
             return Err(find::refused("the module may not keep data"));
         }
-        let owner = Owner {
-            module: c.module.clone(),
-            rooms: m.manifest.rooms.clone(),
-            package: m.dir.clone(),
-            data: self.data.join(&c.module),
+        // One without data of its own has nothing to name there: its folder is one that stays empty.
+        let data = if c.capabilities.iter().any(|x| x == "data") {
+            self.data.join(&c.module)
+        } else {
+            let none = crate::boxed::own(self.run.path().join(".none"));
+            none.map_err(|e| Problem::new(500, "WM5001", "The process didn't start", e.to_string()))?
         };
+        let owner = Owner { module: c.module.clone(), rooms: m.manifest.rooms.clone(), package: m.dir.clone(), data };
         let finder = Finder::new(self.me.clone(), c, m.clone());
         let taken = self.take_room(c, &m, &b)?;
         // Apart from the call: one that is given up neither leaves a room nobody knows of nor keeps the place.

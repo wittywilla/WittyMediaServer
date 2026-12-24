@@ -106,7 +106,9 @@ pub(crate) fn profile(policy: &Policy, program: &Path, real: impl Fn(&Path) -> P
         rule(format_args!("(allow network-outbound (remote unix-socket (subpath {p})))"));
     }
     for p in &policy.sockets {
-        rule(format_args!("(allow network-outbound (remote unix-socket (literal {})))", path(p)));
+        // One socket, or a folder of them.
+        let what = if p.is_dir() { "subpath" } else { "literal" };
+        rule(format_args!("(allow network-outbound (remote unix-socket ({what} {})))", path(p)));
     }
     let mut out = |port: u16| rule(format_args!("(allow network-outbound (remote tcp \"localhost:{port}\"))"));
     match &policy.network {

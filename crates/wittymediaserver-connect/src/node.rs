@@ -831,6 +831,16 @@ fn reserve_on(
     }
 }
 
+/// What a relay's refusal is called. A relay says the same of a device that isn't on the server's list and of a server
+/// it doesn't know now, so that nobody learns from it which servers there are.
+pub const TURNED_AWAY: &str = "the relay didn't let this device through";
+
+/// Whether a relay refused the way to the server. The library wraps its answer several times over, some of them
+/// without a way in, so it is looked for in what the whole error is made of.
+fn turned_away(error: &impl std::fmt::Debug) -> bool {
+    format!("{error:?}").contains("Connect(PermissionDenied)")
+}
+
 /// Why a connection didn't come up, for a person: never what the network library says about it.
 fn plainly(error: &DialError) -> String {
     match error {
@@ -839,6 +849,9 @@ fn plainly(error: &DialError) -> String {
         DialError::Denied { .. } => "it has as many connections as it may",
         DialError::LocalPeerId { .. } => "that is this device itself",
         DialError::Aborted | DialError::DialPeerConditionFalse(_) => "the try was broken off",
+        DialError::Transport(tried) if tried.iter().any(|(at, e)| relay_of(at).is_some() && turned_away(e)) => {
+            TURNED_AWAY
+        }
         DialError::Transport(_) => "nothing answered there",
     }
     .to_owned()

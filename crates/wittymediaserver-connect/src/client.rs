@@ -79,9 +79,7 @@ pub async fn connect_any(
         {
             Ok(()) => true,
             Err(e) => {
-                if !e.is_empty() {
-                    *last = e;
-                }
+                tell(last, e);
                 false
             }
         };
@@ -105,6 +103,13 @@ pub async fn connect_any(
         Err(if last.is_empty() { "no address is known for the server yet".to_owned() } else { last })
     };
     timeout(wait, stages).await.unwrap_or_else(|_| Err("it wasn't found in time".into()))
+}
+
+/// Keeps the reason that says the most: a relay's refusal stays over an address that didn't answer.
+fn tell(last: &mut String, why: String) {
+    if !why.is_empty() && last != crate::node::TURNED_AWAY {
+        *last = why;
+    }
 }
 
 /// How long a relay is tried over QUIC alone.
@@ -160,7 +165,7 @@ async fn dial_ways(handle: &Handle, server: PeerId, list: &[Multiaddr], wait: Du
     while let Some(way) = ways.next().await {
         match way {
             Ok(()) => return Ok(()),
-            Err(e) => last = e,
+            Err(e) => tell(&mut last, e),
         }
     }
     Err(last)
@@ -356,8 +361,13 @@ async fn relay_allows(handle: &Handle, relay: PeerId) -> Option<RelayAllows> {
 }
 
 /// Why the server is reached the way it is, in words for the person.
-fn why(path: &str, limits: Option<RelayAllows>, knows_relay: bool) -> String {
+fn why(path: &str, error: &str, limits: Option<RelayAllows>, knows_relay: bool) -> String {
     match path {
+        "offline" if error == crate::node::TURNED_AWAY => {
+            "The server can't be reached through its relay. Check that it is on. If it is, this device may have been \
+             taken off its list: ask for a new invitation."
+                .into()
+        }
         "local" => "This device and the server are on the same network.".into(),
         "direct" => "Straight to the server, as fast as the two connections allow.".into(),
         "relayed" => {
@@ -633,6 +643,17 @@ where
                             addrs: r.addrs,
                             relay_ready: r.relay_ready,
                         },
+                        Err(why) if why == crate::node::TURNED_AWAY => ClientEvent::Enrol {
+                            ok: false,
+                            reason: "turned-away".into(),
+                            error: "The server didn't take this invitation. Check that the server is on. If it is, the \
+                                    invitation was used already or ran out: ask for a new one."
+                                .into(),
+                            code: String::new(),
+                            server_name: String::new(),
+                            addrs: Vec::new(),
+                            relay_ready: false,
+                        },
                         Err(why) => ClientEvent::Enrol {
                             ok: false,
                             reason: "unreachable".into(),
@@ -672,6 +693,8 @@ struct Way<'a> {
 /// known; and in all.
 const RELAY_AFTER: Duration = Duration::from_secs(3);
 const DIRECT_WAIT: Duration = Duration::from_secs(20);
+/// How long an invite is tried again when no way takes it: the owner's relay hears of a new one within this.
+const RELAY_HEARS: Duration = Duration::from_secs(12);
 
 /// Shows an invite as an app does: with the device's own connection if that gets through, else from the invite's own
 /// key (a relay of the owner's admits only keys the server lists, and this device isn't listed yet). With a relay
@@ -715,7 +738,8 @@ async fn show_invite(way: &Way<'_>, request: EnrolRequest) -> (Result<EnrolRespo
     match (own_done, key_done) {
         (Some(Ok(r)), _) => (Ok(r), false),
         (_, Some(Ok(r))) => (Ok(r), true),
-        (Some(Err(e)), _) | (_, Some(Err(e))) => (Err(e), false),
+        // The device's own key is turned away by any relay before it is listed; the invite's own key says more.
+        (_, Some(Err(e))) | (Some(Err(e)), _) => (Err(e), false),
         (None, None) => (Err("the server wasn't found".into()), false),
     }
 }
@@ -729,7 +753,14 @@ async fn by_invite_key(way: &Way<'_>, mut request: EnrolRequest) -> Result<Enrol
     let layers = Layers { dht: false, ..Layers::default() };
     let node = device_node(keypair, layers, way.relays.clone(), &way.opts)?;
     let by_invite = node.handle();
-    connect_any(&by_invite, way.server, &way.hints, &way.relays, Duration::from_secs(40)).await?;
+    // A relay that was only just told of the invite may turn it away at first.
+    let until = tokio::time::Instant::now() + RELAY_HEARS;
+    while let Err(why) = connect_any(&by_invite, way.server, &way.hints, &way.relays, Duration::from_secs(40)).await {
+        if tokio::time::Instant::now() >= until {
+            return Err(why);
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
     request.device = way.device.id();
     request.device_sig = STANDARD
         .encode(way.device.sign(&identity::enrol_binding(&way.server.to_string(), &by_invite.peer_id.to_string())));
@@ -786,7 +817,7 @@ async fn keep(
         let event = ClientEvent::State {
             path: path.into(),
             error: error.into(),
-            reason: why(path, limits, knows_relay),
+            reason: why(path, error, limits, knows_relay),
             relay_limits: limits,
         };
         let key = format!("{event:?}");

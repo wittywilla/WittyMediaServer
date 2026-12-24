@@ -35,9 +35,7 @@ use serde::{Deserialize, Serialize};
 
 pub use cmd::{DoctorArgs, DoctorCommand, Hooks, run, run_with};
 pub use env::{DoctorEnv, ModuleHost, ModuleOps};
-pub use features::{
-    FeatureState, Features, ModuleFinding, ModuleHealth, OverrideState, P2pState, SduiState, SeparatorState,
-};
+pub use features::{FeatureState, Features, ModuleFinding, ModuleHealth, OverrideState, P2pState, SduiState};
 pub use install::{AppControl, AppControlState};
 pub use metadata::{ArtRef, DuplicateSet, ItemRow, MatchRow, MetadataSource, NoMetadata, sidecar_problem};
 pub use remap::{RemapPlan, apply_remap, plan_remap};

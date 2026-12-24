@@ -21,9 +21,6 @@ pub struct FeatureState {
     /// Every installed module.
     #[serde(default)]
     pub modules: Vec<ModuleHealth>,
-    /// The karaoke separator.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub separator: Option<SeparatorState>,
     /// The pages' configuration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sdui: Option<SduiState>,
@@ -85,22 +82,6 @@ pub struct OverrideState {
     pub at: i64,
     /// Where it came from.
     pub source: String,
-}
-
-/// The program that separates vocals for karaoke.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct SeparatorState {
-    /// Karaoke may separate songs.
-    pub wanted: bool,
-    /// One was found.
-    pub found: bool,
-    /// Its name.
-    pub name: String,
-    /// Its version.
-    pub version: String,
-    /// How many folders were searched.
-    pub looked: u32,
 }
 
 /// One installed module as the running server sees it, with what its own checks found.
@@ -182,13 +163,6 @@ pub(super) fn checks() -> Vec<Check> {
             area: Area::Features,
             title: "Is any module running under a manual override?",
             run: check_overrides,
-            fix: None,
-        },
-        Check {
-            id: "separator",
-            area: Area::Features,
-            title: "Can karaoke separate vocals?",
-            run: check_separator,
             fix: None,
         },
     ]
@@ -309,22 +283,6 @@ fn date_words(unix: i64) -> String {
         .ok()
         .map(|t| t.strftime("%-d %b %Y").to_string())
         .unwrap_or_else(|| "an earlier day".into())
-}
-
-fn check_separator(env: &DoctorEnv) -> Vec<Issue> {
-    let Some(f) = env.feature_state() else { return vec![] }; // said once, by the first check
-    let Some(s) = f.separator.filter(|s| s.wanted && !s.found) else { return vec![] };
-    vec![
-        Issue::new("separator", Severity::Warn, Safety::Manual, "Karaoke can't separate vocals: no separator was found")
-            .what(format!(
-                "None of Demucs, Spleeter or audio-separator was found in the {} places the server looks. Karaoke uses the quick version instead, which turns the singer down but can't remove them.",
-                s.looked
-            ))
-            .steps([
-                "In Settings, Metadata agents, Lyrics and music information, press Install Demucs: it says what it downloads before it starts.",
-                "Or install Demucs (pip install demucs), Spleeter or audio-separator yourself for the account that runs the server, then press Look again on that page.",
-            ]),
-    ]
 }
 
 fn check_module_health(env: &DoctorEnv) -> Vec<Issue> {

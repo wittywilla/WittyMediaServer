@@ -1195,24 +1195,9 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["items", item_id, "stems", stem])?, None::<&()>).await
     }
 
-    /// The separator the server can install, and the one it has.
-    pub async fn get_karaoke_separator(&self) -> Result<KaraokeSeparator, Error> {
-        self.send(Method::GET, path(&["karaoke", "separator"])?, None::<&()>).await
-    }
-
-    /// Remove the installed separator, or stop installing it.
-    pub async fn remove_karaoke_separator(&self) -> Result<KaraokeSeparator, Error> {
-        self.send(Method::DELETE, path(&["karaoke", "separator"])?, None::<&()>).await
-    }
-
-    /// Install Demucs into the server's own folder.
-    pub async fn install_karaoke_separator(&self, body: &KaraokeInstall) -> Result<KaraokeSeparator, Error> {
-        self.send(Method::POST, path(&["karaoke", "separator", "install"])?, Some(body)).await
-    }
-
-    /// Which separator there is, and what the karaoke made takes.
-    pub async fn get_karaoke_status(&self, query: &GetKaraokeStatusQuery) -> Result<KaraokeStatus, Error> {
-        self.send(Method::GET, with_query(path(&["karaoke", "status"])?, query)?, None::<&()>).await
+    /// The ways of taking the voice out, and what the karaoke made takes.
+    pub async fn get_karaoke_status(&self) -> Result<KaraokeStatus, Error> {
+        self.send(Method::GET, path(&["karaoke", "status"])?, None::<&()>).await
     }
 
     /// The libraries this account may open.

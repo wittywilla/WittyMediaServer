@@ -39,7 +39,7 @@ setting up a server; this page is for whoever changes setup.
 
 **Defaults**: language and disc tracks follow the browser; the computer's time zone; details saved beside
 files; one library per kind; the folder browser ticked; module updates "tell me"; each look's own theme; apps
-at home find the server by name; away from home, logos, online lyrics, artist pages, Demucs and streaming lists off.
+at home find the server by name; away from home, logos, online lyrics, artist pages and streaming lists off.
 
 **Connect a device** is the same component as Settings, Remote access (`components/ConnectDevice.tsx`): a QR
 code first when the server is used away from home, a short code for a device at home otherwise, with the details

@@ -1788,10 +1788,7 @@
     "planned": "karaoke: what separation runs on",
     "by": "SET-158"
   },
-  "setting karaokeLibrary": {
-    "planned": "karaoke: making it for the whole library when idle",
-    "by": "SET-155"
-  },
+  "setting karaokeLibrary": "dropped SET-155",
   "setting libraryEndsEarly": {
     "covered-by": "the scan keeps a file's early end with its title, shown in the library health check + crates/wms-library/tests/scan.rs: a_file_that_ends_before_its_header_says_is_given_where_it_really_ends + crates/wms-scan/src/sidecars/health.rs: finds_each_kind",
     "differs": "kept on the title, not as one setting"

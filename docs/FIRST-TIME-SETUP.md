@@ -146,7 +146,6 @@ Advanced setup asks everything quick setup leaves in **Customize**, on pages of 
 | | Posters and details | The free sources, two optional keys, and details already beside your media | Settings → Metadata agents |
 | | Logos | Real logos instead of plain names, downloaded from Wikimedia Commons | Settings → Metadata agents → Logos |
 | | Lyrics and artists | Lyrics and artist pages from the web | Settings → Metadata agents → Lyrics |
-| | Karaoke voices | Demucs, to take the singer out more cleanly | Settings → Metadata agents → Lyrics |
 | | Streaming lists | Sort your titles by which streaming service lists them | Settings → Metadata agents → Streaming listings |
 | Look | Look, Colours, TV guide | The layout, a theme for all looks, and with WittyTuner the TV guide's look | Settings → Appearance |
 | Finish | Home network | Found automatically, its address, and its port | Settings → Network |

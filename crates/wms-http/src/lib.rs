@@ -239,6 +239,8 @@ pub struct Caller {
     secure: bool,
     /// The server's address as the request named it, such as `http://media-box.lan:9797`.
     site: Option<String>,
+    /// How it came, for the modules.
+    road: gate::Road,
 }
 
 impl Caller {
@@ -251,6 +253,17 @@ impl Caller {
     /// The words of the language the server is set to, or when it is set to none, of the one the device asks for.
     fn words(&self, core: &Core) -> wms_words::Words {
         wms_words::Words::of(wms_words::chosen(core.ui_language(), self.languages.as_deref().unwrap_or_default()))
+    }
+
+    /// How the request came, as a module is told of it. No password came with it as far as this knows.
+    fn came(&self) -> wms_modules::Came {
+        let reached = self.road.reached.clone();
+        wms_modules::Came {
+            session: self.viewer.as_ref().map(|v| v.session),
+            away: Some(self.road.away),
+            reached: reached.map(|(host, port)| wms_modules::Reached { host, port: port.into() }),
+            confirmed: false,
+        }
     }
 
     /// What the request's Range header says, if it has one.
@@ -282,6 +295,7 @@ fn library_screens(core: &Core, library: &Library, scan: &Arc<Scan>) -> wms_scre
     wms_library_screens::LibrarySources::new(library.clone(), core.clone())
         .with_watch(Arc::new(scan::WatchOffers(Arc::clone(scan))))
         .with_scanning(Arc::new(scan::Scans(Arc::clone(scan))))
+        .with_art(Arc::new(scan::PageArt(Arc::clone(scan))))
         .register(wms_screens::Screens::builder(core.clone()))
 }
 
@@ -296,6 +310,7 @@ impl App {
         let scan = Arc::new(scan);
         let engine: Arc<std::sync::OnceLock<Arc<play::Engine>>> = Arc::default();
         let playbacks: Arc<play::Playbacks> = Arc::default();
+        playbacks.end_with_limits(&core);
         let page_updater = Arc::default();
         let page_modules = Arc::default();
         let module_watching: Arc<module_watching::ModuleWatching> = Arc::default();
@@ -369,6 +384,7 @@ impl App {
             figures: Arc::default(),
         };
         app.bring_newer_notice();
+        app.screens.set_outside_streams(app.signed.clone());
         app
     }
 
@@ -437,6 +453,7 @@ impl App {
     /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
     pub fn screens(self, screens: wms_screens::Screens) -> App {
         let app = App { screens, ..self };
+        app.screens.set_outside_streams(app.signed.clone());
         app.bring_newer_notice();
         app.bring_module_pages();
         app
@@ -465,7 +482,8 @@ impl App {
     /// Lets the installed modules bring their pages, once there are both.
     fn bring_module_pages(&self) {
         if let Some(m) = &self.modules {
-            let pages = std::sync::Arc::new(api::module_pages::ModulePages(m.clone(), self.core.clone()));
+            let pages =
+                std::sync::Arc::new(api::module_pages::ModulePages(m.clone(), self.core.clone(), self.library.clone()));
             self.screens.set_modules(pages.clone());
             self.screens.set_settings(pages);
         }
@@ -598,7 +616,9 @@ impl App {
     /// Lets playbacks go after `idle` without being asked for, instead of the default five minutes. For tests.
     #[must_use]
     pub fn playback_idle(self, idle: std::time::Duration) -> App {
-        App { playbacks: Arc::new(play::Playbacks::idle_after(idle)), ..self }
+        let playbacks = Arc::new(play::Playbacks::idle_after(idle));
+        playbacks.end_with_limits(&self.core);
+        App { playbacks, ..self }
     }
 
     /// The hardware encoders that were tried and work, such as `h264_nvenc`. Nothing until the tests at the start have
@@ -772,6 +792,8 @@ impl Host for App {
         let Some(gate::Sender(origin)) = request.extensions.get().copied() else {
             return Err(Problem::internal(&"a request came round the gate"));
         };
+        // Away until the gate says otherwise.
+        let road = request.extensions.get::<gate::Road>().cloned().unwrap_or_default();
         let secure = request.extensions.get::<Secure>().is_some();
         let page = own_page(&request.headers).map(str::to_owned);
         let token = bearer(&request.headers).map(Secret::new);
@@ -845,6 +867,7 @@ impl Host for App {
             languages,
             secure,
             site,
+            road,
         })
     }
 }
@@ -921,6 +944,13 @@ fn is_here(address: IpAddr, headers: &HeaderMap) -> bool {
 /// own public one (`public_host`).
 fn is_home(headers: &HeaderMap, public_host: &str) -> bool {
     let Some(host) = headers.get(header::HOST).and_then(|h| h.to_str().ok()) else { return false };
+    // A browser says which page asked. It has to be this server's own.
+    our_name(host, public_host) && (!headers.contains_key(header::ORIGIN) || own_page(headers).is_some())
+}
+
+/// Whether a name and port are ones this server is known by: an address, a name of a home network, or its own public
+/// one.
+fn our_name(host: &str, public_host: &str) -> bool {
     let name = match host.rsplit_once(':') {
         Some((name, port)) if port.bytes().all(|b| b.is_ascii_digit()) => name,
         _ => host,
@@ -928,12 +958,10 @@ fn is_home(headers: &HeaderMap, public_host: &str) -> bool {
     let name = name.trim_start_matches('[').trim_end_matches(']').trim_end_matches('.').to_ascii_lowercase();
     const LOCAL: [&str; 9] =
         [".localhost", ".local", ".localdomain", ".lan", ".home", ".home.arpa", ".fritz.box", ".internal", ".intranet"];
-    let local = name.parse::<IpAddr>().is_ok()
+    name.parse::<IpAddr>().is_ok()
         || (!name.is_empty() && !name.contains('.'))
         || LOCAL.iter().any(|end| name.ends_with(end))
-        || (!public_host.is_empty() && host.eq_ignore_ascii_case(public_host));
-    // A browser says which page asked. It has to be this server's own.
-    local && (!headers.contains_key(header::ORIGIN) || own_page(headers).is_some())
+        || (!public_host.is_empty() && host.eq_ignore_ascii_case(public_host))
 }
 
 /// `GET /server` alone may be read by a page from any origin, so that a web page elsewhere can tell what is at an

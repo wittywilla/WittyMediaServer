@@ -33,9 +33,14 @@ test('the walk does reach what the app is made of', () => {
 })
 
 test('the walk would catch a forbidden import', () => {
-  // The old app's own entry reaches the old API at once: proof that the check is not blind.
-  const reached = walk(join(src, 'App.tsx'))
-  assert.ok([...reached.keys()].some(forbidden))
+  // The old app and its entry (src/App.tsx) are gone, so nothing in src can show it now. The proof that the check is not
+  // blind: the walk from the app's root (src/app/App.tsx) follows imports out of its own folder and through lazy
+  // import()s, and every name on the list, wherever such a file is reached, is caught.
+  const reached = [...walk(join(src, 'app/App.tsx')).keys()]
+  assert.ok(reached.length > 20, 'the walk leaves the root')
+  assert.ok(reached.some((f) => !relative(src, f).startsWith('app')), 'the walk leaves src/app')
+  for (const name of [...FORBIDDEN, 'shell/Bar.tsx']) assert.ok([...reached, join(src, name)].some(forbidden), name)
+  assert.ok(!reached.some(forbidden))
 })
 
 test('every file of the new app has its licence header', () => {

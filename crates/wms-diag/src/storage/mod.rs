@@ -156,13 +156,9 @@ pub struct SystemProbe;
 
 fn disk_of(path: &Path) -> Option<(String, String, bool, bool, u64, u64)> {
     let path = crate::machine::info::plain(fs::canonicalize(path).ok()?);
-    let disks = sysinfo::Disks::new_with_refreshed_list();
-    disks
-        .list()
-        .iter()
-        .filter(|d| path.starts_with(d.mount_point()))
-        .max_by_key(|d| d.mount_point().as_os_str().len())
-        .map(|d| {
+    let disks = sysinfo::Disks::new_with_refreshed_list().ok()?;
+    disks.iter().filter(|d| path.starts_with(d.mount_point())).max_by_key(|d| d.mount_point().as_os_str().len()).map(
+        |d| {
             (
                 d.mount_point().to_string_lossy().into_owned(),
                 d.file_system().to_string_lossy().to_lowercase(),
@@ -171,7 +167,8 @@ fn disk_of(path: &Path) -> Option<(String, String, bool, bool, u64, u64)> {
                 d.available_space(),
                 d.total_space(),
             )
-        })
+        },
+    )
 }
 
 impl StorageProbe for SystemProbe {

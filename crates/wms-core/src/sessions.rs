@@ -110,7 +110,7 @@ pub fn limits_of(c: &Connection, account: i64) -> Result<Option<Limits>, Error> 
         .query_row([account], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))
         .optional()?;
     let Some((role, limits)) = row else { return Ok(None) };
-    Limits::kept(Role::kept(&role), limits.as_deref()).map(Some).map_err(|e| Error::Kept(e.to_string()))
+    crate::limits::now(c, account, Role::kept(&role), limits.as_deref()).map(Some)
 }
 
 impl Viewer {
@@ -450,7 +450,7 @@ impl Core {
                 Ok((Account::read(r)?, limits, r.get(NEXT + 1)?, r.get(NEXT + 2)?, r.get(NEXT + 3)?))
             });
             let Some((account, limits, session, confirmed_until, home)) = row.optional()? else { return Ok(None) };
-            let limits = Limits::kept(account.role, limits.as_deref()).map_err(|e| Error::Kept(e.to_string()))?;
+            let limits = crate::limits::now(c, account.id, account.role, limits.as_deref())?;
             let rules = crate::TwoFactorRules::read(c)?;
             Ok::<_, Error>(Some((Viewer { account, session, limits, confirmed_until, rules, refusals }, home)))
         });

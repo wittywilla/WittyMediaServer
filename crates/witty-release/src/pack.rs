@@ -99,7 +99,7 @@ pub fn pack(folder: &Path, out: &Path) -> Result<(), Error> {
 }
 
 fn write_zip(to: File, entries: &[Entry]) -> Result<(), Error> {
-    let now = jiff::Zoned::now();
+    let now = jiff::ZonedDateTime::now();
     let time = zip::DateTime::from_date_and_time(
         u16::try_from(now.year()).unwrap_or(1980),
         now.month().unsigned_abs(),

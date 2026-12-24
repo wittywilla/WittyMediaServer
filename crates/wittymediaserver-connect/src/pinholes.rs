@@ -187,7 +187,8 @@ impl Failure {
 
 /// Looks for the router and its IPv6 firewall service.
 async fn find_firewall() -> Result<Firewall, Failure> {
-    let options = SearchOptions { timeout: Some(SEARCH_WAIT), ..SearchOptions::default() };
+    let mut options = SearchOptions::default();
+    options.timeout = Some(SEARCH_WAIT);
     let gateway = igd_next::aio::tokio::search_gateway(options)
         .await
         .map_err(|_| Failure { words: "The router didn't answer to UPnP.", wait: RETRY_SOON })?;

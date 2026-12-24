@@ -39,6 +39,10 @@ pub struct Problem {
     #[serde(rename = "retryAt")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_at: Option<String>,
+    /// How many seconds to wait before trying again, when waiting helps. Retry-After says the same.
+    #[serde(rename = "retryAfter")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_after: Option<i32>,
 }
 
 impl Validate for Problem {
@@ -56,6 +60,9 @@ impl Validate for Problem {
         }
         if let Some(v) = &self.tries_left {
             check::range(i64::from(*v), Some(0), None, &format!("{at}/triesLeft"))?;
+        }
+        if let Some(v) = &self.retry_after {
+            check::range(i64::from(*v), Some(1), None, &format!("{at}/retryAfter"))?;
         }
         Ok(())
     }
@@ -2267,7 +2274,7 @@ pub struct ModuleSwitch {
     pub label: String,
     /// Whether it is turned off for this account.
     pub off: bool,
-    /// Nobody who looks after this account has decided on it yet. It is on until they do.
+    /// Nobody who looks after this account has decided on it yet. It is as 'off' says until they do.
     pub new: bool,
 }
 
@@ -4105,16 +4112,23 @@ impl Validate for Cancelled {
     }
 }
 
-/// `Bookmark`
+/// The place is positionMs in a book or comic, and seconds (with track in an audiobook) elsewhere.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Bookmark {
     /// `id`
     pub id: String,
     /// `name`
     pub name: String,
-    /// The place, counted as saveProgress counts a book's: the reader's own number.
+    /// The place in a book, counted as saveProgress counts it: the reader's own number.
     #[serde(rename = "positionMs")]
-    pub position_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position_ms: Option<i64>,
+    /// Seconds from the start of the video, or of the chapter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<i64>,
+    /// The chapter of an audiobook, counted from 0 in play order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track: Option<i64>,
     /// `createdAt`
     #[serde(rename = "createdAt")]
     pub created_at: String,
@@ -4155,7 +4169,14 @@ pub struct BookmarkInput {
     pub name: String,
     /// `positionMs`
     #[serde(rename = "positionMs")]
-    pub position_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position_ms: Option<i64>,
+    /// `seconds`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<i64>,
+    /// `track`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track: Option<i64>,
 }
 
 impl Validate for BookmarkInput {
@@ -4163,9 +4184,15 @@ impl Validate for BookmarkInput {
         let v = &self.name;
         check::length(v, Some(1), Some(200), &format!("{at}/name"))?;
 
-        let v = &self.position_ms;
-        check::range(*v, Some(0), None, &format!("{at}/positionMs"))?;
-
+        if let Some(v) = &self.position_ms {
+            check::range(*v, Some(0), None, &format!("{at}/positionMs"))?;
+        }
+        if let Some(v) = &self.seconds {
+            check::range(*v, Some(0), None, &format!("{at}/seconds"))?;
+        }
+        if let Some(v) = &self.track {
+            check::range(*v, Some(0), None, &format!("{at}/track"))?;
+        }
         Ok(())
     }
 }
@@ -14636,6 +14663,9 @@ pub enum HealthFixKind {
     /// `setaside`
     #[serde(rename = "setaside")]
     Setaside,
+    /// `update`
+    #[serde(rename = "update")]
+    Update,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -14655,6 +14685,7 @@ impl HealthFixKind {
             Self::Refresh => "refresh",
             Self::Probe => "probe",
             Self::Setaside => "setaside",
+            Self::Update => "update",
             Self::Unknown => "unknown",
         }
     }
@@ -14665,7 +14696,7 @@ impl Validate for HealthFixKind {
         match self {
             Self::Unknown => Err(Invalid::new(
                 at,
-                "must be one of forget, scan, match, leave, versions, open, rules, refresh, probe, setaside",
+                "must be one of forget, scan, match, leave, versions, open, rules, refresh, probe, setaside, update",
             )),
             _ => Ok(()),
         }
@@ -14698,7 +14729,7 @@ impl Validate for HealthMember {
 pub struct HealthRow {
     /// Stable, to set it aside.
     pub key: String,
-    /// item, show or library.
+    /// item, show, library or module. A module row has its id, no library and no path.
     pub target: String,
     /// `id`
     pub id: String,
@@ -17172,6 +17203,20 @@ impl Validate for BatchRef {
     }
 }
 
+/// `TitleKindInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TitleKindInput {
+    /// movie (a film) or show (a series).
+    pub kind: String,
+}
+
+impl Validate for TitleKindInput {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `TitleEdit`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -18275,6 +18320,73 @@ impl Validate for MatchQueue {
     }
 }
 
+/// `ModuleBox`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleBox {
+    /// `parts`
+    pub parts: Vec<ModuleBoxPart>,
+    /// Whether this system has a box at all.
+    pub any: bool,
+    /// Whether modules start: no part is missing that wasn't let go.
+    pub starts: bool,
+}
+
+impl Validate for ModuleBox {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.parts;
+        {
+            let at = &format!("{at}/parts");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ModuleBoxPart`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleBoxPart {
+    /// What the waiver calls it, such as files.
+    pub name: String,
+    /// Whether this system has it.
+    pub there: bool,
+    /// What a module could do without it, in plain words.
+    pub without: String,
+    /// Whether modules may run without it.
+    pub waived: bool,
+}
+
+impl Validate for ModuleBoxPart {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ModuleBoxWaiver`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModuleBoxWaiver {
+    /// The names of the parts.
+    pub without: Vec<String>,
+}
+
+impl Validate for ModuleBoxWaiver {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.without;
+        check::count(v.len(), None, Some(16), &format!("{at}/without"))?;
+        {
+            let at = &format!("{at}/without");
+            for (i, v) in v.iter().enumerate() {
+                check::length(v, Some(1), Some(32), &format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// What picking an entry does. Exactly one of the three is given.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -18567,6 +18679,63 @@ impl Validate for ModuleActionList {
     }
 }
 
+/// Exactly one of item and key.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModulePlay {
+    /// `module`
+    pub module: String,
+    /// `item`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    /// The module's own name of it, such as station/7.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// Seconds in to begin at, 0 or more. Left out, where the person stopped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<f64>,
+}
+
+impl Validate for ModulePlay {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.module;
+        check::length(v, Some(1), Some(64), &format!("{at}/module"))?;
+
+        if let Some(v) = &self.item {
+            check::length(v, Some(1), Some(200), &format!("{at}/item"))?;
+        }
+        if let Some(v) = &self.key {
+            check::length(v, Some(1), Some(200), &format!("{at}/key"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `ModulePlayProgress`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModulePlayProgress {
+    /// Seconds in, 0 or more.
+    pub position: f64,
+    /// Whether it was played to the end, when that is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watched: Option<bool>,
+    /// `paused`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<bool>,
+    /// Which of the queue plays now, from 0, when the player went on by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<i32>,
+}
+
+impl Validate for ModulePlayProgress {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.place {
+            check::range(i64::from(*v), Some(0), None, &format!("{at}/place"))?;
+        }
+        Ok(())
+    }
+}
+
 /// `ModuleStepRan`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ModuleStepRan {
@@ -18678,6 +18847,9 @@ pub struct Module {
     /// Why it is in that state, when that says more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// Whether exportModuleData would give its data as a file now: it is on, and can.
+    #[serde(rename = "exportsData")]
+    pub exports_data: bool,
 }
 
 impl Validate for Module {
@@ -18704,6 +18876,8 @@ pub struct ModuleList {
     pub modules: Vec<Module>,
     /// What a module could still do on this system that it was not allowed, in plain words, because the system lacks a part of the box modules run in. Empty when it has all of it.
     pub unprotected: Vec<String>,
+    /// Which of those an administrator lets modules run without, in the same words. While something is unprotected and not here, no module with programs starts.
+    pub waived: Vec<String>,
 }
 
 impl Validate for ModuleList {
@@ -18897,11 +19071,14 @@ impl Validate for View {
     }
 }
 
-/// From extends.players: Play of an item of one of these kinds opens the view with params {item}.
+/// From extends.players: Play of an item of one of these kinds opens the view with params {item}, or with open is asked for with openModulePlay.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ViewPlayer {
-    /// `view`
+    /// Empty for a player that has no view.
     pub view: String,
+    /// The app's own player plays what openModulePlay answers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<bool>,
     /// `mediaKinds`
     #[serde(rename = "mediaKinds")]
     pub media_kinds: Vec<String>,
@@ -18962,6 +19139,8 @@ pub struct ModuleViews {
     pub name: String,
     /// The bridge version its views speak, for hello.
     pub api: String,
+    /// What the server can do, for hello: people when there is more than one person. The app adds what it can do itself, such as cast and share.
+    pub can: Vec<String>,
     /// `views`
     pub views: Vec<View>,
     /// `players`
@@ -19013,6 +19192,8 @@ impl Validate for ModuleViews {
 /// `ViewList`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ViewList {
+    /// Another one than before once this person's limits, modules' switches included, or their role changed. The sockets of the views that are open may have ended then. An app that sees another mark asks for the menu and the pages it shows again, and opens each view it has open again: from a new files address, with a new hello. A view that isn't in the list any more closes.
+    pub mark: String,
     /// `modules`
     pub modules: Vec<ModuleViews>,
 }
@@ -23797,6 +23978,8 @@ impl Validate for PhotoPlace {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PhotoDetails {
+    /// 0, 90, 180 or 270: how far clockwise the original file is to be turned to be upright: its orientation tag, plus any turn a person made. A viewer that goes by the tag itself (a browser does) adds only the rest. Mirroring isn't said.
+    pub rotation: i32,
     /// By the camera's own clock: YYYY-MM-DDTHH:MM:SS, with +HH:MM behind it only when the camera noted that. Show it as it is, not moved to another time zone.
     #[serde(rename = "takenAt")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -24918,6 +25101,9 @@ pub struct RemoteDeviceState {
     /// Where in its interface it is, when it isn't playing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screen: Option<String>,
+    /// The ids of the controls of what it has open (a module's view): a controller shows exactly these. At most 32, of at most 64 characters each; more are dropped and longer ones cut, and empty ones are left out. Kept when the device is idle; left out when the caller may not see what it plays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actions: Option<Vec<String>>,
 }
 
 impl Validate for RemoteDeviceState {
@@ -27151,6 +27337,9 @@ pub struct ScreenParams {
     /// The name of a studio, network or category.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// What a page that is for many things is about, in the page's own words: `$of` in its sources.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<String>,
     /// What is searched for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub q: Option<String>,
@@ -27187,6 +27376,9 @@ impl Validate for ScreenParams {
         }
         if let Some(v) = &self.name {
             check::length(v, Some(1), Some(300), &format!("{at}/name"))?;
+        }
+        if let Some(v) = &self.of {
+            check::length(v, Some(1), Some(300), &format!("{at}/of"))?;
         }
         if let Some(v) = &self.q {
             check::length(v, Some(1), Some(300), &format!("{at}/q"))?;
@@ -30097,7 +30289,7 @@ impl Validate for StationStart {
     }
 }
 
-/// What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed.
+/// What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed. publisher: it's new here, and signed with a key this server hasn't seen before, which its detail tells to compare by eye.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ModuleRisk {
     /// `unfinished`
@@ -30118,6 +30310,9 @@ pub enum ModuleRisk {
     /// `key`
     #[serde(rename = "key")]
     Key,
+    /// `publisher`
+    #[serde(rename = "publisher")]
+    Publisher,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -30133,6 +30328,7 @@ impl ModuleRisk {
             Self::Older => "older",
             Self::Server => "server",
             Self::Key => "key",
+            Self::Publisher => "publisher",
             Self::Unknown => "unknown",
         }
     }
@@ -30141,7 +30337,9 @@ impl ModuleRisk {
 impl Validate for ModuleRisk {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of unfinished, broken, failed, older, server, key")),
+            Self::Unknown => {
+                Err(Invalid::new(at, "must be one of unfinished, broken, failed, older, server, key, publisher"))
+            }
             _ => Ok(()),
         }
     }
@@ -30462,6 +30660,9 @@ pub struct ManagedModule {
     pub withdrawn: Option<String>,
     /// Versions that kept failing here.
     pub failed: Vec<FailedVersion>,
+    /// What is wrong with its files, when they aren't the ones that were installed. It stays stopped until it is installed again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub damaged: Option<String>,
 }
 
 impl Validate for ManagedModule {
@@ -30510,7 +30711,7 @@ pub struct ModuleStore {
     #[serde(rename = "checkedAt")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checked_at: Option<String>,
-    /// Why the last look failed. What it said before is still used.
+    /// Why the last look failed, such as a catalogue older than the last one. What it said before is still used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
 }
@@ -36397,6 +36598,9 @@ pub struct GetSectionItemsQuery {
     /// `name`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// `of`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<String>,
     /// `q`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub q: Option<String>,
@@ -36456,6 +36660,9 @@ impl Validate for GetSectionItemsQuery {
         }
         if let Some(v) = &self.name {
             check::length(v, None, Some(300), &format!("{at}/name"))?;
+        }
+        if let Some(v) = &self.of {
+            check::length(v, None, Some(300), &format!("{at}/of"))?;
         }
         if let Some(v) = &self.q {
             check::length(v, None, Some(300), &format!("{at}/q"))?;
@@ -36603,6 +36810,24 @@ impl Validate for StartStationQuery {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         if let Some(v) = &self.version {
             check::range(*v, Some(0), None, &format!("{at}/version"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `getStorePicture` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetStorePictureQuery {
+    /// The id of the store, when more than one offers the module.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub store: Option<String>,
+}
+
+impl Validate for GetStorePictureQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.store {
+            check::length(v, Some(1), Some(64), &format!("{at}/store"))?;
         }
         Ok(())
     }

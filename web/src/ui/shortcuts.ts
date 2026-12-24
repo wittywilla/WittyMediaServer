@@ -15,7 +15,7 @@ const typingIn = (el: Element | null) => {
 }
 const shown = (el: HTMLElement) => el.getClientRects().length > 0 && !el.closest('[inert], [aria-hidden="true"]')
 // Whatever is open as a dialog, menu or the full-screen player has the keys; the app-wide ones wait.
-const BUSY = '[role=dialog], [role=alertdialog], [role=menu], .modal, .picker-backdrop, .player:not(.mini):not(.inline), .reader, .wp-playing, .wp-capture'
+const BUSY = '[role=dialog], [role=alertdialog], [role=menu], .modal, .picker-backdrop, .player:not(.mini):not(.inline), .dp:not(.mini), .reader, .wp-playing, .wp-capture'
 
 // The search field: marked data-app-search, as its aria-label is in the app's language (English "Search" still found).
 function search(): boolean {
@@ -117,8 +117,8 @@ export function installShortcuts() {
     const a = shortcut(e, typingIn(e.target as Element | null))
     if (!a) return
     // Search and help are wanted even from the page behind nothing; with a dialog or the player open the keys are
-    // theirs, except Ctrl+K and ?.
-    if (document.querySelector(BUSY) && a !== 'help') return
+    // theirs, except Ctrl+K and ?; the player's bar (.pb) has a list of its own keys, and ? opens that one.
+    if (document.querySelector(BUSY) && (a !== 'help' || document.querySelector('.pb'))) return
     if (a === 'back' && !(e.target as Element | null)?.closest?.('[data-nav-zone="dock"]')) return
     if (runAction(a, e)) { e.preventDefault(); e.stopImmediatePropagation() }
   }, true)

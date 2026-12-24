@@ -11,12 +11,18 @@
 .app[data-experience="compact"] { --section-gap: var(--sp-6); --head-gap: var(--sp-2); --page-title: var(--text-2xl); }
 
 /* The greeting is a quiet line above the first list, not a heading over a heading. */
-.app[data-experience="compact"] .sdui-greet { margin: 0 0 var(--sp-2); font-size: var(--text-md); font-weight: 500; letter-spacing: 0; color: var(--fg-2); }
+.app[data-experience="compact"] :is(.sdui-greet, .sdui.kind-home > h1.sdui-text.role-pageTitle) { margin: 0 0 var(--sp-2); font-size: var(--text-md); font-weight: 500; letter-spacing: 0; color: var(--fg-2); }
+/* The server's own greeting is a child of the page, whose sections stand a section gap apart: the first list follows it at a heading's step instead. */
+.app[data-experience="compact"] .sdui.kind-home > h1.sdui-text.role-pageTitle + * { margin-block-start: calc(var(--sp-2) - var(--sdui-sec)); }
 
 /* ---- lists: a line took the whole width for a name and a year. The lines now stand in columns of at least 20rem, read
-   down each column (one on a phone, two on a tablet, three on a desk, four on a wide screen); a television keeps one. ---- */
+   down each column (one on a phone, two on a tablet, three on a desk, four on a wide screen); a television has two. ---- */
 .app[data-experience="compact"] .sdui:not(.ff-tv) .sdui-list-section .sdui-list { display: block; columns: 4 20rem; column-gap: var(--sp-6); }
 .app[data-experience="compact"] .sdui:not(.ff-tv) .sdui-list-section .sdui-list > li { break-inside: avoid; }
+/* A television: two columns (one made a line 1560 wide for a name and a year). Focus follows them: sdui/focus.ts reads
+   the columns as drawn, so up and down stay in a column and left and right cross. */
+html.tv-mode .app[data-experience="compact"] .sdui.ff-tv .sdui-list-section .sdui-list { display: block; columns: 2; column-gap: calc(var(--tvu) * 32); }
+html.tv-mode .app[data-experience="compact"] .sdui.ff-tv .sdui-list-section .sdui-list > li { break-inside: avoid; }
 /* A line's picture is as small as it can be and still be told apart (a poster 32x48, was 40x60; a square 44, was 54). */
 .app[data-experience="compact"] .sdui:not(.ff-tv) .sdui-row-art.poster { inline-size: 2rem; block-size: 3rem; }
 .app[data-experience="compact"] .sdui:not(.ff-tv) .sdui-row-art.square { inline-size: 2.75rem; block-size: 2.75rem; }
@@ -29,9 +35,10 @@
 @media (max-width: 520px) { .app[data-experience="compact"] { --card-w: 96px; --card-wide-w: 168px; } }
 html.ten-foot .app[data-experience="compact"], html.using-controller .app[data-experience="compact"] { --card-w: 168px; --card-wide-w: 280px; }
 .app[data-experience="compact"] .br-page { gap: var(--section-gap); }
-.app[data-experience="compact"] .br-page .hub { margin-block-end: 0; }
 .app[data-experience="compact"] :is(.br-page, .sdui) .hub-head :is(h2, h3) { color: var(--accent-text); letter-spacing: 0; }
-html:not(.tv-mode) .app[data-experience="compact"] :is(.br-page, .sdui) .hub-head :is(h2, h3) { font-size: var(--text-md); }
+html:not(.tv-mode) .app[data-experience="compact"] .br-page .hub-head :is(h2, h3) { font-size: var(--text-md); }
+/* A title page's cast heading is a section heading like the others, at the size the page sends (the shared rule, sdui.css, draws it a role larger). */
+html:not(.tv-mode) .app[data-experience="compact"] .sdui .sdui-credits .hub-head h2[data-part="title"] { font-size: var(--sdui-text-title); }
 .app[data-experience="compact"] .br-page .row { display: block; columns: 4 20rem; column-gap: var(--sp-6); margin: 0; padding: 0; overflow: visible; }
 .app[data-experience="compact"] .br-page .row > .card { display: grid; grid-template-columns: 2rem minmax(0, 1fr); grid-template-rows: 1fr 1fr; column-gap: var(--sp-2); row-gap: 2px; align-items: center; inline-size: auto; min-block-size: 3.5rem; padding: var(--sp-1) var(--sp-2); border-block-end: 1px solid var(--border); border-radius: var(--r-sm); break-inside: avoid; }
 .app[data-experience="compact"] .br-page .row > .card > .poster { grid-row: 1 / -1; inline-size: 2rem; block-size: 3rem; aspect-ratio: auto; border-radius: var(--r-sm); box-shadow: none; transform: none; }
@@ -51,7 +58,7 @@ html.tv-mode .app[data-experience="compact"] .br-page .row > .card > .poster { i
 html.tv-mode .app[data-experience="compact"] .br-page .row > .card > .title { font-size: var(--tvm-body); }
 html.tv-mode .app[data-experience="compact"] .br-page .row > .card > .sub { font-size: var(--tvm-caption); }
 html.tv-mode .app[data-experience="compact"] :is(.br-page, .sdui) .hub-head :is(h2, h3) { font-size: var(--tvm-section); }
-html.tv-mode .app[data-experience="compact"] .sdui-greet { font-size: var(--tvm-caption); }
+html.tv-mode .app[data-experience="compact"] :is(.sdui-greet, .sdui.kind-home > h1.sdui-text.role-pageTitle) { font-size: var(--tvm-caption); }
 .app[data-experience="compact"] .sdui .row .card > .title { -webkit-line-clamp: 1; font-size: var(--text-sm); margin-block-start: var(--sp-1); }
 
 /* ---- songs and episodes: lines as tight as a list's (44, was 52), lit as a list's line is ---- */
@@ -59,8 +66,6 @@ html.tv-mode .app[data-experience="compact"] .sdui-greet { font-size: var(--tvm-
 .app[data-experience="compact"] .track-list li > button:not(.btn):is(:hover, :focus-visible) { background: var(--accent); color: var(--accent-fg); }
 .app[data-experience="compact"] .track-list li > button:not(.btn):is(:hover, :focus-visible) :is(.muted, .tl-n, .tl-d) { color: inherit; }
 
-/* A library's title row (the app's own shelves page): the title was the browser's own size with its own margins (a row
-   74 high over a 34 title), and "All titles" floated in the middle between the title and the tools. The title is the
-   page title every other page has, and "All titles" sits beside it; the tools keep the end edge. */
-.app[data-experience="compact"] .br-tools > h1 { margin-block: 0; margin-inline-end: 0; font-size: var(--page-title); line-height: var(--leading-tight); letter-spacing: var(--tracking-display); }
-.app[data-experience="compact"] .br-tools:not(:has(> .screen-title-tools)) > h1 { margin-inline-end: auto; }
+/* Right-to-left: a line's words start beside its picture (the shared .sdui-row says text-align: left, which put a name
+   at the far end of the line from its picture; lists are this look's home, so it is set right here). */
+.app[data-experience="compact"] .sdui-row { text-align: start; }

@@ -25,6 +25,8 @@ export interface Problem {
   triesLeft?: number
   /** With too_many_tries: when to try again. Retry-After says the same in seconds. */
   retryAt?: string
+  /** How many seconds to wait before trying again, when waiting helps. Retry-After says the same. */
+  retryAfter?: number
 }
 
 /** One wrong field of a request. */
@@ -669,7 +671,7 @@ export interface ModuleSwitch {
   label: string
   /** Whether it is turned off for this account. */
   off: boolean
-  /** Nobody who looks after this account has decided on it yet. It is on until they do. */
+  /** Nobody who looks after this account has decided on it yet. It is as 'off' says until they do. */
   new: boolean
 }
 
@@ -1174,11 +1176,16 @@ export interface Cancelled {
   cancelled: boolean
 }
 
+/** The place is positionMs in a book or comic, and seconds (with track in an audiobook) elsewhere. */
 export interface Bookmark {
   id: string
   name: string
-  /** The place, counted as saveProgress counts a book's: the reader's own number. */
-  positionMs: number
+  /** The place in a book, counted as saveProgress counts it: the reader's own number. */
+  positionMs?: number
+  /** Seconds from the start of the video, or of the chapter. */
+  seconds?: number
+  /** The chapter of an audiobook, counted from 0 in play order. */
+  track?: number
   createdAt: string
 }
 
@@ -1188,7 +1195,9 @@ export interface BookmarkList {
 
 export interface BookmarkInput {
   name: string
-  positionMs: number
+  positionMs?: number
+  seconds?: number
+  track?: number
 }
 
 export interface BookmarkName {
@@ -3973,7 +3982,7 @@ export interface ForgetResult {
 export type HealthSectionId = 'missing' | 'unmatched' | 'duplicates' | 'names' | 'nfo' | 'artwork' | 'unreadable' | 'endsearly' | 'modules' | (string & {})
 
 /** The fixes a row offers. */
-export type HealthFixKind = 'forget' | 'scan' | 'match' | 'leave' | 'versions' | 'open' | 'rules' | 'refresh' | 'probe' | 'setaside' | (string & {})
+export type HealthFixKind = 'forget' | 'scan' | 'match' | 'leave' | 'versions' | 'open' | 'rules' | 'refresh' | 'probe' | 'setaside' | 'update' | (string & {})
 
 export interface HealthMember {
   id: string
@@ -3986,7 +3995,7 @@ export interface HealthMember {
 export interface HealthRow {
   /** Stable, to set it aside. */
   key: string
-  /** item, show or library. */
+  /** item, show, library or module. A module row has its id, no library and no path. */
   target: string
   id: string
   libraryId: string
@@ -4628,6 +4637,11 @@ export interface BatchRef {
   batch: string
 }
 
+export interface TitleKindInput {
+  /** movie (a film) or show (a series). */
+  kind: string
+}
+
 export interface TitleEdit {
   fields?: FieldValue[]
   lock?: string[]
@@ -4943,6 +4957,30 @@ export interface MatchQueue {
   counts: QueueCount[]
 }
 
+export interface ModuleBox {
+  parts: ModuleBoxPart[]
+  /** Whether this system has a box at all. */
+  any: boolean
+  /** Whether modules start: no part is missing that wasn't let go. */
+  starts: boolean
+}
+
+export interface ModuleBoxPart {
+  /** What the waiver calls it, such as files. */
+  name: string
+  /** Whether this system has it. */
+  there: boolean
+  /** What a module could do without it, in plain words. */
+  without: string
+  /** Whether modules may run without it. */
+  waived: boolean
+}
+
+export interface ModuleBoxWaiver {
+  /** The names of the parts. */
+  without: string[]
+}
+
 /** What picking an entry does. Exactly one of the three is given. */
 export interface ModuleEntryRun {
   /** Open this view of the module. */
@@ -5008,6 +5046,26 @@ export interface ModuleActionList {
   playerControls: ModulePlayerControl[]
 }
 
+/** Exactly one of item and key. */
+export interface ModulePlay {
+  module: string
+  item?: string
+  /** The module's own name of it, such as station/7. */
+  key?: string
+  /** Seconds in to begin at, 0 or more. Left out, where the person stopped. */
+  at?: number
+}
+
+export interface ModulePlayProgress {
+  /** Seconds in, 0 or more. */
+  position: number
+  /** Whether it was played to the end, when that is known. */
+  watched?: boolean
+  paused?: boolean
+  /** Which of the queue plays now, from 0, when the player went on by itself. */
+  place?: number
+}
+
 export interface ModuleStepRan {
   /** The route of the app to open, such as /page/x or /views/module/view. */
   to?: string
@@ -5045,12 +5103,16 @@ export interface Module {
   state?: ModuleState
   /** Why it is in that state, when that says more. */
   why?: string
+  /** Whether exportModuleData would give its data as a file now: it is on, and can. */
+  exportsData: boolean
 }
 
 export interface ModuleList {
   modules: Module[]
   /** What a module could still do on this system that it was not allowed, in plain words, because the system lacks a part of the box modules run in. Empty when it has all of it. */
   unprotected: string[]
+  /** Which of those an administrator lets modules run without, in the same words. While something is unprotected and not here, no module with programs starts. */
+  waived: string[]
 }
 
 export interface ModuleChange {
@@ -5078,9 +5140,12 @@ export interface View {
   features: ViewFeature[]
 }
 
-/** From extends.players: Play of an item of one of these kinds opens the view with params {item}. */
+/** From extends.players: Play of an item of one of these kinds opens the view with params {item}, or with open is asked for with openModulePlay. */
 export interface ViewPlayer {
+  /** Empty for a player that has no view. */
   view: string
+  /** The app's own player plays what openModulePlay answers. */
+  open?: boolean
   mediaKinds: string[]
   /** The operation the app's own player plays the item from, so playback goes on when the view closes. Left out, playback ends with the view. */
   stream?: string
@@ -5113,6 +5178,8 @@ export interface ModuleViews {
   name: string
   /** The bridge version its views speak, for hello. */
   api: string
+  /** What the server can do, for hello: people when there is more than one person. The app adds what it can do itself, such as cast and share. */
+  can: string[]
   views: View[]
   players: ViewPlayer[]
   readers: ViewReader[]
@@ -5121,6 +5188,8 @@ export interface ModuleViews {
 }
 
 export interface ViewList {
+  /** Another one than before once this person's limits, modules' switches included, or their role changed. The sockets of the views that are open may have ended then. An app that sees another mark asks for the menu and the pages it shows again, and opens each view it has open again: from a new files address, with a new hello. A view that isn't in the list any more closes. */
+  mark: string
   modules: ModuleViews[]
 }
 
@@ -6289,6 +6358,8 @@ export interface PhotoPlace {
 }
 
 export interface PhotoDetails {
+  /** 0, 90, 180 or 270: how far clockwise the original file is to be turned to be upright: its orientation tag, plus any turn a person made. A viewer that goes by the tag itself (a browser does) adds only the rest. Mirroring isn't said. */
+  rotation: number
   /** By the camera's own clock: YYYY-MM-DDTHH:MM:SS, with +HH:MM behind it only when the camera noted that. Show it as it is, not moved to another time zone. */
   takenAt?: string
   cameraMake?: string
@@ -6616,6 +6687,8 @@ export interface RemoteDeviceState {
   queueIndex?: number
   /** Where in its interface it is, when it isn't playing. */
   screen?: string
+  /** The ids of the controls of what it has open (a module's view): a controller shows exactly these. At most 32, of at most 64 characters each; more are dropped and longer ones cut, and empty ones are left out. Kept when the device is idle; left out when the caller may not see what it plays. */
+  actions?: string[]
 }
 
 export interface RemoteDevice {
@@ -7233,6 +7306,8 @@ export interface ScreenParams {
   artist?: string
   /** The name of a studio, network or category. */
   name?: string
+  /** What a page that is for many things is about, in the page's own words: `$of` in its sources. */
+  of?: string
   /** What is searched for. */
   q?: string
   /** The tab that is open, by its id: what selectTab asks for. The page's first tab when left out. */
@@ -7898,8 +7973,8 @@ export interface StationStart {
   limit?: number
 }
 
-/** What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed. */
-export type ModuleRisk = 'unfinished' | 'broken' | 'failed' | 'older' | 'server' | 'key' | (string & {})
+/** What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed. publisher: it's new here, and signed with a key this server hasn't seen before, which its detail tells to compare by eye. */
+export type ModuleRisk = 'unfinished' | 'broken' | 'failed' | 'older' | 'server' | 'key' | 'publisher' | (string & {})
 
 /** Why a version can't be installed here at all. */
 export type ModuleRefusal = 'no-build' | 'newer-server' | 'older-server' | 'withdrawn' | 'fork' | (string & {})
@@ -7990,6 +8065,8 @@ export interface ManagedModule {
   withdrawn?: string
   /** Versions that kept failing here. */
   failed: FailedVersion[]
+  /** What is wrong with its files, when they aren't the ones that were installed. It stays stopped until it is installed again. */
+  damaged?: string
 }
 
 export interface ModuleStore {
@@ -8003,7 +8080,7 @@ export interface ModuleStore {
   enabled: boolean
   fingerprint: string
   checkedAt?: string
-  /** Why the last look failed. What it said before is still used. */
+  /** Why the last look failed, such as a catalogue older than the last one. What it said before is still used. */
   problem?: string
 }
 
@@ -8804,6 +8881,7 @@ export type SettingsFileMistakeKind = 'name' | 'value' | 'syntax' | (string & {}
 export const LIMITS = {
   Problem: {
     triesLeft: { minimum: 0 },
+    retryAfter: { minimum: 1 },
   },
   OwnerNotice: {
     notice: { maxLength: 8000 },
@@ -8972,6 +9050,8 @@ export const LIMITS = {
   BookmarkInput: {
     name: { minLength: 1, maxLength: 200 },
     positionMs: { minimum: 0 },
+    seconds: { minimum: 0 },
+    track: { minimum: 0 },
   },
   BookmarkName: {
     name: { minLength: 1, maxLength: 200 },
@@ -9319,6 +9399,17 @@ export const LIMITS = {
   EpisodeRemap: {
     episodes: { minItems: 1, maxItems: 5000 },
   },
+  ModuleBoxWaiver: {
+    without: { maxItems: 16 },
+  },
+  ModulePlay: {
+    module: { minLength: 1, maxLength: 64 },
+    item: { minLength: 1, maxLength: 200 },
+    key: { minLength: 1, maxLength: 200 },
+  },
+  ModulePlayProgress: {
+    place: { minimum: 0 },
+  },
   ModuleChange: {
     grants: { maxItems: 64 },
   },
@@ -9579,6 +9670,7 @@ export const LIMITS = {
     album: { minLength: 1, maxLength: 300 },
     artist: { minLength: 1, maxLength: 300 },
     name: { minLength: 1, maxLength: 300 },
+    of: { minLength: 1, maxLength: 300 },
     q: { minLength: 1, maxLength: 300 },
     tab: { minLength: 1, maxLength: 100 },
   },
@@ -10797,6 +10889,7 @@ export interface GetSectionItemsQuery {
   album?: string
   artist?: string
   name?: string
+  of?: string
   q?: string
   /** The rest of the page's address, as an address writes it: sort=added&genre=Drama. */
   query?: string
@@ -10851,6 +10944,12 @@ export interface GetSharedPictureQuery {
 export interface StartStationQuery {
   /** The version this is based on. */
   version?: number
+}
+
+/** What `getStorePicture` can be asked. */
+export interface GetStorePictureQuery {
+  /** The id of the store, when more than one offers the module. */
+  store?: string
 }
 
 /** What `removeModule` can be asked. */
@@ -11047,6 +11146,12 @@ export const getLimits = (http: Http, accountId: string, options?: Options): Pro
 /** Set an account's limits, in place of the ones it had. An administrator can't have any. */
 export const setLimits = (http: Http, accountId: string, body: Limits, options?: Options): Promise<Limits> => http.json('PUT', `/accounts/${segment(accountId)}/limits`, body, options)
 
+/** Give an account whose saved limits can't be read a new, strict set, to change from there. */
+export const startLimitsAnew = (http: Http, accountId: string, options?: Options): Promise<Limits> => http.json('POST', `/accounts/${segment(accountId)}/limits/anew`, undefined, options)
+
+/** The parental switches the installed modules bring, as a new Kids profile starts with them, all of them off. */
+export const listNewModuleSwitches = (http: Http, options?: Options): Promise<ModuleSwitches> => http.json('GET', '/module-switches', undefined, options)
+
 /** The parental switches the installed modules bring, as they are for an account you look after. */
 export const getModuleSwitches = (http: Http, accountId: string, options?: Options): Promise<ModuleSwitches> => http.json('GET', `/accounts/${segment(accountId)}/module-switches`, undefined, options)
 
@@ -11191,6 +11296,9 @@ export const getAlbumExtraPath = (albumId: string, query: GetAlbumExtraQuery): s
 /** One of those files. */
 export const getAlbumExtra = (http: Http, albumId: string, query: GetAlbumExtraQuery, options?: Options): Promise<Response> => http.raw('GET', getAlbumExtraPath(albumId, query), undefined, options)
 
+/** Choose posters and backgrounds from the files beside each title again, in the background. */
+export const checkLibraryArtwork = (http: Http, libraryId: string, options?: Options): Promise<Task> => http.json('POST', `/libraries/${segment(libraryId)}/check-artwork`, undefined, options)
+
 /** The backups kept, the folder and schedule, and how the job going is. */
 export const getBackup = (http: Http, options?: Options): Promise<BackupView> => http.json('GET', '/backup', undefined, options)
 
@@ -11243,7 +11351,7 @@ export const undoRestore = (http: Http, body: BackupUndo, options?: Options): Pr
 /** Bring back an earlier copy made by a reset, and restart. Takes a confirmed session. */
 export const restoreResetCopy = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/reset/restore', body, options)
 
-/** This profile's bookmarks in a book or comic, in the order of their places. */
+/** This profile's bookmarks in a book, comic, audiobook or video, in the order of their places. */
 export const listBookmarks = (http: Http, itemId: string, options?: Options): Promise<BookmarkList> => http.json('GET', `/items/${segment(itemId)}/bookmarks`, undefined, options)
 
 /** Mark a place. Tells this profile's other devices as saving progress does. */
@@ -11968,7 +12076,7 @@ export const forgetLibraryMetadata = (http: Http, libraryId: string, body: Forge
 /** Forget what was downloaded about every library. */
 export const forgetAllMetadata = (http: Http, body: ForgetRequest, options?: Options): Promise<ForgetResult> => http.json('POST', '/libraries/forget-metadata', body, options)
 
-/** What in the libraries needs a look. */
+/** What in the libraries, and among the modules, needs a look. */
 export const getLibraryHealth = (http: Http, query?: GetLibraryHealthQuery, options?: Options): Promise<LibraryHealth> => http.json('GET', `/health/library${search(query)}`, undefined, options)
 
 /** Read the NFO and JSON files beside the titles, and list those that cannot be used. */
@@ -12251,6 +12359,9 @@ export const previewTitleMatch = (http: Http, target: string, id: string, body: 
 /** Fetch a title's details again from its match. */
 export const refreshTitle = (http: Http, target: string, id: string, body: RefreshInput, options?: Options): Promise<EditorResult> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/refresh`, body, options)
 
+/** Make a title a film or a series, and keep it so. */
+export const setTitleKind = (http: Http, target: string, id: string, body: TitleKindInput, options?: Options): Promise<TitleEditor> => http.json('PUT', `/meta/${segment(target)}/${segment(id)}/kind`, body, options)
+
 /** Search for likely matches to one title and keep the best as its suggestions. */
 export const suggestTitleMatches = (http: Http, target: string, id: string, options?: Options): Promise<MatchSuggestions> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/suggest`, undefined, options)
 
@@ -12328,6 +12439,12 @@ export const previewArtwork = (http: Http, query: PreviewArtworkQuery, options?:
 /** The titles that need a match decision, the least sure first, with the counts for each tab. */
 export const getMatchQueue = (http: Http, query?: GetMatchQueueQuery, options?: Options): Promise<MatchQueue> => http.json('GET', `/match/queue${search(query)}`, undefined, options)
 
+/** Which parts of the box this system has, and which modules may run without. */
+export const getModuleBox = (http: Http, options?: Options): Promise<ModuleBox> => http.json('GET', '/store/box', undefined, options)
+
+/** Let modules run without the parts named, and no others. An empty list takes it back. Letting go of more takes a session whose password was given lately (403 confirm_needed). Modules that are on start again, or stop. */
+export const setModuleBoxWaiver = (http: Http, body: ModuleBoxWaiver, options?: Options): Promise<ModuleBox> => http.json('PUT', '/store/box', body, options)
+
 /**
  * Everything a module keeps, as the ZIP the module makes of it.
  *
@@ -12343,6 +12460,31 @@ export const listModuleMenus = (http: Http, options?: Options): Promise<ModuleMe
 
 /** The buttons modules add to titles and libraries, and the controls they add to the player, for this person. */
 export const listModuleActions = (http: Http, options?: Options): Promise<ModuleActionList> => http.json('GET', '/modules/actions', undefined, options)
+
+/** Play something of a module's in the app's own player. */
+export const openModulePlay = (http: Http, body: ModulePlay, options?: Options): Promise<Response> => http.raw('POST', '/module-plays', body, options)
+
+/** Fresh addresses for what a module plays. Ask 60 seconds before ttl runs out. */
+export const renewModulePlay = (http: Http, playbackId: string, options?: Options): Promise<Response> => http.raw('POST', `/playbacks/${segment(playbackId)}/renew`, undefined, options)
+
+/**
+ * What is on now, such as a station's song. Ask every 15 seconds while it plays, when the stream says nowPlaying.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getModulePlayNowPath = (playbackId: string): string => `/playbacks/${segment(playbackId)}/now`
+
+/** What is on now, such as a station's song. Ask every 15 seconds while it plays, when the stream says nowPlaying. */
+export const getModulePlayNow = (http: Http, playbackId: string, options?: Options): Promise<Response> => http.raw('GET', getModulePlayNowPath(playbackId), undefined, options)
+
+/** Go on with what comes next. */
+export const nextModulePlay = (http: Http, playbackId: string, options?: Options): Promise<Response> => http.raw('POST', `/playbacks/${segment(playbackId)}/next`, undefined, options)
+
+/** Go back to what came before, as nextModulePlay goes on. */
+export const previousModulePlay = (http: Http, playbackId: string, options?: Options): Promise<Response> => http.raw('POST', `/playbacks/${segment(playbackId)}/previous`, undefined, options)
+
+/** How far the player is. Send it every 10 seconds, when it is paused or goes on, and when stopping. */
+export const saveModulePlayProgress = (http: Http, playbackId: string, body: ModulePlayProgress, options?: Options): Promise<void> => http.none('PUT', `/playbacks/${segment(playbackId)}/progress`, body, options)
 
 /** Run a module's setup step. 404 for a step no installed module declares; 409 while the module is off. */
 export const runModuleStep = (http: Http, moduleId: string, stepId: string, options?: Options): Promise<ModuleStepRan> => http.json('POST', `/setup/module-steps/${segment(moduleId)}/${segment(stepId)}/run`, undefined, options)
@@ -12887,13 +13029,13 @@ export const saveMenuPersonal = (http: Http, body: PersonalChange, query: SaveMe
 export const resetMenuPersonal = (http: Http, query: ResetMenuPersonalQuery, options?: Options): Promise<void> => http.none('DELETE', `/menu/personal${search(query)}`, undefined, options)
 
 /**
- * The next items of one section of a page, as WittyScreens' SectionItems. A section's more.url points here.
+ * One section of a page, as it is now or its next items, as WittyScreens' SectionItems. A section's live.url and more.url point here.
  *
  * This only makes the address, without the base, for the app to open with its own reader.
  */
 export const getSectionItemsPath = (screenId: string, sectionId: string, query?: GetSectionItemsQuery): string => `/screens/${segment(screenId)}/sections/${segment(sectionId)}/items${search(query)}`
 
-/** The next items of one section of a page, as WittyScreens' SectionItems. A section's more.url points here. */
+/** One section of a page, as it is now or its next items, as WittyScreens' SectionItems. A section's live.url and more.url point here. */
 export const getSectionItems = (http: Http, screenId: string, sectionId: string, query?: GetSectionItemsQuery, options?: Options): Promise<Response> => http.raw('GET', getSectionItemsPath(screenId, sectionId, query), undefined, options)
 
 /**
@@ -13106,6 +13248,16 @@ export const setSongVideo = (http: Http, songId: string, body: SongVideoChange, 
 
 /** Start the queue over with a station: a song, then others like it. */
 export const startStation = (http: Http, body: StationStart, query?: StartStationQuery, options?: Options): Promise<Queue> => http.json('POST', `/queue/station${search(query)}`, body, options)
+
+/**
+ * A picture of a module a store offers. 0 is its icon, 1 and up are its screenshots.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getStorePicturePath = (moduleId: string, index: string, query?: GetStorePictureQuery): string => `/store/pictures/${segment(moduleId)}/${segment(index)}${search(query)}`
+
+/** A picture of a module a store offers. 0 is its icon, 1 and up are its screenshots. */
+export const getStorePicture = (http: Http, moduleId: string, index: string, query?: GetStorePictureQuery, options?: Options): Promise<Response> => http.raw('GET', getStorePicturePath(moduleId, index, query), undefined, options)
 
 /** What every store in use offers, as they said last, and how the installed modules are looked after. Nothing is asked of a store. */
 export const getStore = (http: Http, options?: Options): Promise<StoreOverview> => http.json('GET', '/store', undefined, options)

@@ -20,9 +20,12 @@ use witty_hostkit::{
     withdrawals::{Withdrawals, read_withdrawals},
 };
 
+use wms_words::isolate;
+
 use crate::{
     Error, Modules,
     fetch::{Reach, address},
+    local_store::LOCAL,
     manage::{Actor, blocking, note},
     said,
 };
@@ -33,7 +36,7 @@ const OFFICIAL_NAME: &str = "WittyMediaServer modules";
 /// Format 7 has a release of its own, as servers before 0.10 read the older format at the older address.
 const OFFICIAL_URL: &str = "https://github.com/wittywilla/WittyModuleCatalog/releases/download/catalog-7/catalog.json";
 /// The key that signs modules, and can't sign a server.
-const OFFICIAL_KEY: &str = "ed25519:oITeMfo/k0yM4l5saoL1ypTfXxdacZTfa0kg5PNmf6s=";
+pub(crate) const OFFICIAL_KEY: &str = "ed25519:oITeMfo/k0yM4l5saoL1ypTfXxdacZTfa0kg5PNmf6s=";
 
 /// Why another's module is refused.
 const ONLY_OFFICIAL: &str = "Whoever runs this computer allows only this project's own modules here. They can change that \
@@ -42,7 +45,7 @@ const ONLY_OFFICIAL: &str = "Whoever runs this computer allows only this project
 /// The most stores.
 const MOST: usize = 20;
 /// The most of a signature that is read.
-const SIGNATURE: usize = 4 << 10;
+pub(crate) const SIGNATURE: usize = 4 << 10;
 /// The most of a list of withdrawn versions that is read.
 const WITHDRAWN: usize = 2 << 20;
 
@@ -53,7 +56,7 @@ pub struct Store {
     pub id: String,
     /// What it's called.
     pub name: String,
-    /// Its catalogue's address.
+    /// Its catalogue's address, or the folder of the store that is one.
     pub url: String,
     /// The keys its catalogue may be signed with.
     pub keys: Vec<String>,
@@ -71,6 +74,12 @@ impl Store {
     /// Whether it's this project's own.
     pub fn official(&self) -> bool {
         self.id == OFFICIAL
+    }
+
+    /// Whether what it offers is vouched for by this project: its own store, or a folder whose catalogue has to be
+    /// signed with its key.
+    pub(crate) fn ours(&self) -> bool {
+        self.official() || (self.id == LOCAL && self.keys == [OFFICIAL_KEY])
     }
 
     /// Its first key, short enough to compare by eye.
@@ -108,6 +117,39 @@ pub struct NewStore {
     pub key: String,
     /// Whether it may be on the home network, or this computer.
     pub private: bool,
+}
+
+/// How new a catalogue is.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Age {
+    /// Its number, when it has one.
+    number: Option<i64>,
+    /// Its date, or its newest release's.
+    date: Option<Timestamp>,
+}
+
+impl Age {
+    fn of(c: &Catalog) -> Age {
+        let date = |v: &serde_json::Value| v.as_str().and_then(|t| t.parse::<Timestamp>().ok());
+        let released = || c.modules.iter().flat_map(|m| &m.versions).filter_map(|v| v.published.parse().ok()).max();
+        Age {
+            number: c.extra.get("number").and_then(serde_json::Value::as_i64),
+            date: ["date", "generated"].iter().find_map(|k| c.extra.get(*k).and_then(date)).or_else(released),
+        }
+    }
+
+    /// Why a catalogue this old isn't taken after one of the age `last`, when it isn't. What only one of them says
+    /// can't be compared; but one that had a number, a date or a release and has none now is older.
+    fn older_than(&self, last: &Age) -> Option<String> {
+        let number = last.number.filter(|n| self.number.is_none_or(|is| is < *n));
+        // The number says it better: a store may take its newest release back.
+        let date = last.date.filter(|d| last.number.is_none() && self.date.is_none_or(|is| is < *d));
+        let than = number.map(|n| format!("number {n}")).or_else(|| date.map(|d| format!("the one of {d}")))?;
+        Some(format!(
+            "The store answered with an older catalogue than {than}, which this server has already. That one is still \
+             used."
+        ))
+    }
 }
 
 fn read(c: &Connection, id: Option<&str>) -> Result<Vec<Store>, Error> {
@@ -166,7 +208,9 @@ impl Modules {
             return Ok(());
         }
         let listed = |c: Catalog| c.modules.iter().any(|m| m.id == id && m.publisher == key);
-        if self.catalog(&self.store(OFFICIAL).await?).is_ok_and(listed) { Ok(()) } else { self.others_may() }
+        let ours = self.stores().await?.into_iter().filter(Store::ours);
+        let mut in_use = ours.filter(|s| s.official() || s.enabled);
+        if in_use.any(|s| self.catalog(&s).is_ok_and(listed)) { Ok(()) } else { self.others_may() }
     }
 
     /// Every store, this project's own first.
@@ -210,7 +254,7 @@ impl Modules {
             return Err(Error::Invalid("That store is on the list already.".into()));
         }
         let (bytes, sig) = self.fetch_catalog(&url, new.private).await?;
-        read_catalog(&bytes, &sig, &[&key]).map_err(said)?;
+        let age = Age::of(&read_catalog(&bytes, &sig, &[&key]).map_err(said)?);
         let id = format!("s{}", &witty_hostkit::secret()[..10]);
         self.keep_catalog(&id, &bytes, &sig)?;
         let row = id.clone();
@@ -222,13 +266,14 @@ impl Modules {
             note(tx, "", "store-added", None, &by, Some(&url))
         });
         write.await?;
+        self.keep_age(&id, age).await?;
         self.store(&id).await
     }
 
     /// Uses a store, or stops using it. What came from it stays.
     pub async fn set_store(&self, id: &str, enabled: bool, by: Actor) -> Result<Store, Error> {
         let store = self.store(id).await?;
-        if enabled && !store.official() {
+        if enabled && !store.ours() {
             self.others_may()?;
         }
         let write = self.0.db.write(move |tx| {
@@ -245,6 +290,11 @@ impl Modules {
         if store.official() {
             return Err(Error::Invalid("This store comes with the server. It can be turned off.".into()));
         }
+        if store.id == LOCAL {
+            let why = "This folder is named where the server is started, and is taken off the list there. It can be \
+                       turned off.";
+            return Err(Error::Invalid(why.into()));
+        }
         let row = id.to_owned();
         let write = self.0.db.write(move |tx| {
             tx.execute("DELETE FROM module_stores WHERE id = ?1", [&row])?;
@@ -258,9 +308,16 @@ impl Modules {
     /// Looks at a store now. Why it failed, when it does, is kept with the store.
     pub async fn check_store(&self, id: &str) -> Result<Store, Error> {
         let store = self.store(id).await?;
-        let problem = self.look(&store).await.err().map(|e| e.to_string());
+        let failed = self.look(&store).await.err();
+        let older = matches!(failed, Some(Error::Older(_)));
+        let problem = failed.map(|e| e.to_string());
         if let Some(why) = &problem {
             tracing::warn!(store = store.url, why, "a module store couldn't be read");
+        }
+        if let Some(why) = problem.as_ref().filter(|why| older && store.problem.as_ref() != Some(*why)) {
+            let title = format!("The module store {} went back in time", isolate(&store.name));
+            let about = format!("module-store-older:{id}:{}", Timestamp::now().as_second());
+            self.tell(title, why.clone(), &about).await;
         }
         let (row, now) = (id.to_owned(), Timestamp::now().as_second());
         let write = self.0.db.write(move |tx| {
@@ -273,10 +330,15 @@ impl Modules {
     }
 
     async fn look(&self, store: &Store) -> Result<(), Error> {
-        let (bytes, sig) = self.fetch_catalog(&store.url, store.private).await?;
+        let (bytes, sig) = self.catalog_now(store).await?;
         let keys: Vec<&str> = store.keys.iter().map(String::as_str).collect();
         let catalog = read_catalog(&bytes, &sig, &keys).map_err(said)?;
+        let age = Age::of(&catalog);
+        if let Some(why) = age.older_than(&self.last_age(store).await?) {
+            return Err(Error::Older(why));
+        }
         self.keep_catalog(&store.id, &bytes, &sig)?;
+        self.keep_age(&store.id, age).await?;
         // Only of what is installed: the rest is asked for when it's installed.
         for module in catalog.modules.iter().filter(|m| self.0.root.join(&m.id).is_dir()) {
             if let Err(error) = self.look_withdrawn(store, module).await {
@@ -286,11 +348,35 @@ impl Modules {
         Ok(())
     }
 
+    /// How new the last catalogue taken from a store was: as kept, or as the file from before it was kept says.
+    async fn last_age(&self, store: &Store) -> Result<Age, Error> {
+        let id = store.id.clone();
+        let read = self.0.db.read(move |c| {
+            let sql = "SELECT catalog_number, catalog_date FROM module_stores WHERE id = ?1";
+            let kept = c.query_row(sql, [id], |r| Ok((r.get(0)?, r.get::<_, Option<String>>(1)?))).optional()?;
+            Ok::<_, Error>(kept.unwrap_or_default())
+        });
+        let (number, date) = read.await?;
+        let kept = Age { number, date: date.and_then(|d| d.parse().ok()) };
+        // A file that was changed since is no word on it.
+        Ok(if kept == Age::default() { self.catalog(store).map(|c| Age::of(&c)).unwrap_or_default() } else { kept })
+    }
+
+    async fn keep_age(&self, id: &str, age: Age) -> Result<(), Error> {
+        let id = id.to_owned();
+        let write = self.0.db.write(move |tx| {
+            let sql = "UPDATE module_stores SET catalog_number = ?2, catalog_date = ?3 WHERE id = ?1";
+            tx.execute(sql, params![id, age.number, age.date.map(|d| d.to_string())])?;
+            Ok::<_, Error>(())
+        });
+        write.await
+    }
+
     /// Fetches a module's list of withdrawn versions, checks it, and keeps it.
     pub(crate) async fn look_withdrawn(&self, store: &Store, module: &Module) -> Result<Option<Withdrawals>, Error> {
         let Some(url) = &module.withdrawn else { return Ok(None) };
-        let bytes = self.0.fetcher.small(url, Reach::of(&store.url, store.private), WITHDRAWN).await?;
-        let sig = self.0.fetcher.small(&format!("{url}.sig"), Reach::of(&store.url, store.private), SIGNATURE).await?;
+        let bytes = self.small_from(store, url, WITHDRAWN).await?;
+        let sig = self.small_from(store, &format!("{url}.sig"), SIGNATURE).await?;
         let list = read_withdrawals(&bytes, &sig, Some(&module.publisher)).map_err(said)?;
         if list.module != module.id {
             return Err(Error::Package(format!("the list of withdrawn versions is of {}", list.module)));
@@ -326,7 +412,7 @@ impl Modules {
                 None
             }
         };
-        let use_it = |s: &Store| s.enabled && (s.official() || !self.0.only_official);
+        let use_it = |s: &Store| s.enabled && (s.ours() || !self.0.only_official);
         let mut all: Vec<_> = stores.into_iter().filter(use_it).filter_map(read).collect();
         if self.0.no_forks
             && let Some(ours) = all.iter().find(|(s, _)| s.official()).map(|(_, c)| c.clone())
@@ -347,7 +433,7 @@ impl Modules {
         Ok(ours.is_some_and(|(_, c)| c.modules.iter().any(|m| m.id == id && m.publisher != by)))
     }
 
-    async fn fetch_catalog(&self, url: &str, private: bool) -> Result<(Vec<u8>, Vec<u8>), Error> {
+    pub(crate) async fn fetch_catalog(&self, url: &str, private: bool) -> Result<(Vec<u8>, Vec<u8>), Error> {
         let reach = Reach::of(url, private);
         let bytes = self.0.fetcher.small(url, reach, LARGEST).await?;
         let sig = self.0.fetcher.small(&format!("{url}.sig"), reach, SIGNATURE).await?;
@@ -419,4 +505,30 @@ pub(crate) async fn cleared(folder: PathBuf) -> Result<(), Error> {
 pub(crate) fn label(c: &Connection, kind: &str) -> Result<Option<String>, Error> {
     let sql = "SELECT label FROM module_kind_labels WHERE kind = ?1";
     Ok(c.query_row(sql, [kind], |r| r.get(0)).optional()?)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn age(more: serde_json::Value) -> Age {
+        let mut c = Catalog::new();
+        c.extra = more.as_object().unwrap().clone();
+        Age::of(&c)
+    }
+
+    #[test]
+    fn an_older_catalogue_is_told_by_its_number_or_its_date() {
+        let (one, two) = (json!({"date": "2026-12-01T00:00:00Z"}), json!({"date": "2026-12-02T01:00:00+02:00"}));
+        assert!(age(one.clone()).older_than(&age(two.clone())).is_some());
+        assert!(age(two.clone()).older_than(&age(one.clone())).is_none());
+        assert!(age(one.clone()).older_than(&age(one.clone())).is_none(), "the same one again");
+        assert!(age(json!({})).older_than(&age(one.clone())).is_some(), "one that stopped saying");
+        assert!(age(one).older_than(&Age::default()).is_none(), "the first");
+        let numbered = |n: i64, day: &str| age(json!({"number": n, "date": format!("2026-12-{day}T00:00:00Z")}));
+        assert!(numbered(6, "09").older_than(&numbered(7, "01")).unwrap().contains("number 7"));
+        assert!(numbered(8, "01").older_than(&numbered(7, "09")).is_none(), "the number says it");
+    }
 }

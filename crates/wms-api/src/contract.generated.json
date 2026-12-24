@@ -1205,6 +1205,68 @@
         }
       }
     },
+    "/accounts/{accountId}/limits/anew": {
+      "post": {
+        "operationId": "startLimitsAnew",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Give an account whose saved limits can't be read a new, strict set, to change from there.",
+        "description": "Only while getLimits answers 409 limits_unreadable: until then everything is refused for the account, and afterwards this is a 409 conflict. A Kids or Guest account gets what a new one starts with, any other what a Guest starts with, and every parental switch of the modules is off. It is never without limits. Ask the person first: what the account was limited to before is gone.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The limits it has now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Limits"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/module-switches": {
+      "get": {
+        "operationId": "listNewModuleSwitches",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "The parental switches the installed modules bring, as a new Kids profile starts with them, all of them off.",
+        "description": "For whoever may add a Kids profile, to choose from while adding one: setModuleSwitches then turns on what was chosen. 403 for anyone else.",
+        "x-witty-auth": "adult",
+        "responses": {
+          "200": {
+            "description": "The switches.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleSwitches"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/accounts/{accountId}/module-switches": {
       "get": {
         "operationId": "getModuleSwitches",
@@ -1212,7 +1274,7 @@
           "accounts"
         ],
         "summary": "The parental switches the installed modules bring, as they are for an account you look after.",
-        "description": "404 for any other account, your own included, and 409 for an administrator's. A switch nobody has touched is on. Limits say nothing of these switches, and setLimits leaves them as they are.",
+        "description": "404 for any other account, your own included, and 409 for an administrator's. A switch nobody has touched is on, except in a Kids profile, where it is off. Limits say nothing of these switches, and setLimits leaves them as they are.",
         "x-witty-auth": "adult",
         "parameters": [
           {
@@ -2781,6 +2843,42 @@
         }
       }
     },
+    "/libraries/{libraryId}/check-artwork": {
+      "post": {
+        "operationId": "checkLibraryArtwork",
+        "tags": [
+          "artwork-check"
+        ],
+        "summary": "Choose posters and backgrounds from the files beside each title again, in the background.",
+        "description": "For every film, show and extra whose picture came from a file beside it, the scan's choice is made again. Pictures a person chose are kept. A title left without a poster gets one as the settings say.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/backup": {
       "get": {
         "operationId": "getBackup",
@@ -3262,7 +3360,8 @@
         "tags": [
           "bookmarks"
         ],
-        "summary": "This profile's bookmarks in a book or comic, in the order of their places.",
+        "summary": "This profile's bookmarks in a book, comic, audiobook or video, in the order of their places.",
+        "description": "An audiobook's chapter answers the whole book's. 404 for titles that take none.",
         "x-witty-auth": "user",
         "parameters": [
           {
@@ -3296,7 +3395,7 @@
           "bookmarks"
         ],
         "summary": "Mark a place. Tells this profile's other devices as saving progress does.",
-        "description": "At most 500 in one book (409 after that).",
+        "description": "At most 500 in one title (409 after that). A book or comic takes positionMs; an audiobook or video takes seconds, and an audiobook named as a whole takes track too.",
         "x-witty-auth": "user",
         "parameters": [
           {
@@ -7522,6 +7621,7 @@
     "/items/{itemId}/disc-titles/{title}": {
       "put": {
         "operationId": "saveDiscTitle",
+        "x-witty-max-body": 4096,
         "tags": [
           "items"
         ],
@@ -11374,8 +11474,8 @@
         "tags": [
           "health"
         ],
-        "summary": "What in the libraries needs a look.",
-        "description": "Read from what is stored, not from the media, except the NFO section, which shows the last check.",
+        "summary": "What in the libraries, and among the modules, needs a look.",
+        "description": "Read from what is stored, not from the media, except the NFO section, which shows the last check. The modules section lists libraries whose module is gone, and modules that are not working; the latter are left out when one library is asked for.",
         "x-witty-auth": "admin",
         "parameters": [
           {
@@ -14082,6 +14182,61 @@
         }
       }
     },
+    "/meta/{target}/{id}/kind": {
+      "put": {
+        "operationId": "setTitleKind",
+        "tags": [
+          "meta"
+        ],
+        "summary": "Make a title a film or a series, and keep it so.",
+        "description": "What is set here is locked: scans and modules leave it alone. A title that holds others, or is part of one, keeps its kind. The answer's target and kind are the new ones.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "item or show."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TitleKindInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleEditor"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/meta/{target}/{id}/suggest": {
       "post": {
         "operationId": "suggestTitleMatches",
@@ -15044,6 +15199,64 @@
         }
       }
     },
+    "/store/box": {
+      "get": {
+        "operationId": "getModuleBox",
+        "tags": [
+          "module-box"
+        ],
+        "summary": "Which parts of the box this system has, and which modules may run without.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The box.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleBox"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setModuleBoxWaiver",
+        "tags": [
+          "module-box"
+        ],
+        "summary": "Let modules run without the parts named, and no others. An empty list takes it back. Letting go of more takes a session whose password was given lately (403 confirm_needed). Modules that are on start again, or stop.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModuleBoxWaiver"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The box, as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleBox"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/module-exports/{moduleId}": {
       "get": {
         "operationId": "exportModuleData",
@@ -15090,7 +15303,7 @@
           "moduleMenus"
         ],
         "summary": "The menu entries modules add, for this person, in their language.",
-        "description": "In the order the modules were installed. Entries of the admin menu, and those marked admin, only go to administrators. A module this person's limits keep them from has none of its entries. Ask again when the modules change (the module.changed event).",
+        "description": "In the order the modules were installed. Entries of the admin menu, and those marked admin, only go to administrators. A module this person's limits keep them from has none of its entries. Ask again when the modules change (the module.changed event). The commands in the answer are offered to the session it is answered to, as a page's buttons are: runCommand runs them (with any screen), until the list is asked again, the session ends or the server forgets the oldest offers.",
         "x-witty-auth": "user",
         "responses": {
           "200": {
@@ -15116,7 +15329,7 @@
           "moduleMenus"
         ],
         "summary": "The buttons modules add to titles and libraries, and the controls they add to the player, for this person.",
-        "description": "By the same rules as listModuleMenus.",
+        "description": "By the same rules as listModuleMenus, offering the commands of actions and player controls alike. To run the command of an action on a library, say which library in params.library: its number (a string of digits is read too). It has to be a library this person may open (404 otherwise), of one of the action's libraryKinds (400 otherwise); the module gets it as a number.",
         "x-witty-auth": "user",
         "responses": {
           "200": {
@@ -15128,6 +15341,229 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/module-plays": {
+      "post": {
+        "operationId": "openModulePlay",
+        "tags": [
+          "module-plays"
+        ],
+        "summary": "Play something of a module's in the app's own player.",
+        "description": "For a play action that names a module and a key, with its params as they are; and for an item of a kind that a player of a module's opens (open in listViews), with the item. The answer is a play action of a stream, as WittyScreens has it: its addresses carry their own ticket, and are good for ttl seconds. Its session is the playback's id: tell how far it is every 10 seconds, when it is paused or goes on, and before it is stopped with stopPlayback. 404 when this person may not see it, 403 when their time is up or that kind is off for them, 501 when no player of the module's opens it, and 502 WM4058 when the player can't play what the module gives.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModulePlay"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The play action.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/renew": {
+      "post": {
+        "operationId": "renewModulePlay",
+        "tags": [
+          "module-plays"
+        ],
+        "summary": "Fresh addresses for what a module plays. Ask 60 seconds before ttl runs out.",
+        "description": "A Stream, as WittyScreens has it. Whether the person may still play it is asked again: 404 when they may not, or when it is over. What is being read isn't cut when an address runs out.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stream.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/now": {
+      "get": {
+        "operationId": "getModulePlayNow",
+        "tags": [
+          "module-plays"
+        ],
+        "summary": "What is on now, such as a station's song. Ask every 15 seconds while it plays, when the stream says nowPlaying.",
+        "description": "title, subtitle and picture, each left out when it stayed as it was. An empty subtitle says that there is none any more, and an empty picture the same.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What changed, or 204 without a body when nothing changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/next": {
+      "post": {
+        "operationId": "nextModulePlay",
+        "tags": [
+          "module-plays"
+        ],
+        "summary": "Go on with what comes next.",
+        "description": "A play action as openModulePlay answers it. In a queue its session stays the same; past the end it is another one, and the one before is over.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The play action, or 204 without a body when nothing comes next.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/previous": {
+      "post": {
+        "operationId": "previousModulePlay",
+        "tags": [
+          "module-plays"
+        ],
+        "summary": "Go back to what came before, as nextModulePlay goes on.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The play action, or 204 without a body when nothing came before.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/progress": {
+      "put": {
+        "operationId": "saveModulePlayProgress",
+        "tags": [
+          "module-plays"
+        ],
+        "summary": "How far the player is. Send it every 10 seconds, when it is paused or goes on, and when stopping.",
+        "description": "Send it for every stream of a module's: with keep it is where the person begins the next time, and without it the server knows that it still plays. 404 when it is over, 403 when that is because their screen time is up: the player stops then.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModulePlayProgress"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Taken."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -15262,7 +15698,7 @@
           "modules"
         ],
         "summary": "The views of every module that is on, which of them open items and books, and the routes a view may call.",
-        "description": "For every signed-in person, as listModules is for administrators. An app reads it once, and again when the modules change (the module.changed event). A module with no views isn't in it. Modules are in the order they were installed: when two players or readers claim the same kind or format, the first in the list is the one to open.",
+        "description": "For every signed-in person, as listModules is for administrators. An app reads it once, and again when the modules change (the module.changed event) or something of the person's does (the me event). A module with no views this person may open isn't in it, nor is a view or a route a parent turned off. Modules are in the order they were installed: when two players or readers claim the same kind or format, the first in the list is the one to open.",
         "x-witty-auth": "user",
         "responses": {
           "200": {
@@ -20501,7 +20937,7 @@
           "screens"
         ],
         "summary": "Arrange the main menu. Only what the menu allows is kept.",
-        "description": "For everyone takes an administrator. Sends the event me, or server for everyone. Beside WittyScreens' fields, personal takes sideFolded (boolean), foldedShows (icons or nothing), entryGroups (up to 100 entry IDs, each with a group's name of up to 40 characters) and menuStyle (side, top or both). getMenuPersonal answers them too, and for me also inForce: the ones to go by, the person's own or else everyone's.",
+        "description": "For everyone takes an administrator. Sends the event me, or server for everyone. Beside WittyScreens' fields, personal takes sideFolded (boolean), foldedShows (icons or nothing), entryGroups (up to 100 entry IDs, each with a group's name of up to 40 characters, or with an empty string to put it in no group; an entry left out keeps the group it has of itself) and menuStyle (side, top or both). getMenuPersonal answers them too, and for me also inForce: the ones to go by, the person's own or else everyone's.",
         "x-witty-auth": "user",
         "parameters": [
           {
@@ -20581,8 +21017,8 @@
         "tags": [
           "screens"
         ],
-        "summary": "The next items of one section of a page, as WittyScreens' SectionItems. A section's more.url points here.",
-        "description": "The query is what the page was opened with and where to carry on (cursor), as more.url gives it; the device may add what it is, which otherwise is a web browser's. The answer's next is where the items after these are.",
+        "summary": "One section of a page, as it is now or its next items, as WittyScreens' SectionItems. A section's live.url and more.url point here.",
+        "description": "The query is what the page was opened with and where to carry on (cursor), as live.url and more.url give it; the device may add what it is, which otherwise is a web browser's. With no cursor, or 0, the answer is the section as it is now and takes its place (replace), with how it is kept so from here on (live); after that it is the items that follow. The answer's next is where the items after these are.",
         "x-witty-auth": "user",
         "x-witty-raw": true,
         "parameters": [
@@ -20687,6 +21123,15 @@
           },
           {
             "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          {
+            "name": "of",
             "in": "query",
             "required": false,
             "schema": {
@@ -20934,7 +21379,7 @@
           "screens"
         ],
         "summary": "Run a button's command from a page, and answer with what the app should do next.",
-        "description": "Every command an app sends from a page comes here: apps never map a command to another route. Server commands are bare (library.rescan); a module's are <module>:<op>, which the server passes to that module. The server runs the command only if the page named by screen offers it to this person, then checks the person may run it. A command's confirmation and upload ride in params (params.confirm, and params.upload, an upload made for this same screen and action). The answer is always WittyScreens' Answer (refresh when there's nothing more to say); read it with the witty-screens crate. 404 is a command this server doesn't know, 403 one this person may not run (or a page that doesn't offer it), 410 (upload_gone) a params.upload that is wrong, already used, out of time, or for another account or command, answered before the command runs, 400 (in_the_app) a command the app does itself, such as selectTab, and 501 a command this server lists but doesn't run yet. A form's field errors are an Answer's errors, in a 200.",
+        "description": "Every command an app sends from a page comes here: apps never map a command to another route. Server commands are bare (library.rescan); a module's are <module>:<op>, which the server passes to that module: to its uiCommand, or to the route the command names, asked as this person. The server runs the command only if the page named by screen (or a list of module entries, listModuleMenus and listModuleActions) offers it to this person, then checks the person may run it. A command's confirmation and upload ride in params (params.confirm, and params.upload, an upload made for this same screen and action). The answer is always WittyScreens' Answer (refresh when there's nothing more to say); read it with the witty-screens crate. 404 is a command this server doesn't know, 403 one this person may not run (or a page that doesn't offer it), 410 (upload_gone) a params.upload that is wrong, already used, out of time, or for another account or command, answered before the command runs, 400 (in_the_app) a command the app does itself, such as selectTab, and 501 a command this server lists but doesn't run yet. A form's field errors are an Answer's errors, in a 200.",
         "x-witty-auth": "user",
         "x-witty-raw": true,
         "parameters": [
@@ -20983,7 +21428,7 @@
           "screens"
         ],
         "summary": "Send a file for a page's upload action, for its command to use.",
-        "description": "The body is the file's bytes as they are, streamed, never held in memory. action is <screen>/<name>: the page that screen last sent this person has to have offered an upload action of that name (403 otherwise), and the action's maxMb is the most it takes (413 above it, refused up front when Content-Length says so, and on the body as it arrives when not), and its accept names the types taken (415 wrong_type otherwise: a type, a type/* wildcard, */*, or a file ending, which takes application/octet-stream). At most 4 files wait for one account and 64 in all (429 too_many). The file is written to a temporary folder as it arrives, never held in memory, and is deleted when its command is done or after an hour. The answer is {\"upload\": id}. The action's command takes the id as params.upload: once, within an hour, and for this account and this command only; any other answers 410 upload_gone from runCommand, before the command runs. Whatever the refusal, what is left of the body is read first (up to 1 MiB), or the connection is closed after the answer. Served before the router, as the generated code can't hand a handler a body that isn't JSON.",
+        "description": "The body is the file's bytes as they are, streamed, never held in memory. action is <screen>/<name>: the page that screen last sent this person has to have offered an upload action of that name (403 otherwise), and the action's maxMb is the most it takes (413 above it, refused up front when Content-Length says so, and on the body as it arrives when not), and its accept names the types taken (415 wrong_type otherwise: a type, a type/* wildcard, */*, or a file ending, which takes application/octet-stream). One account can have 4 files arriving and waiting, and 16 with those a module's command took; there are 64 places in all (429 too_many). A file the disk has no room for is refused before it is sent, or while it arrives (507 no_room). The file is written to a temporary folder as it arrives, never held in memory, and is deleted when its command is done or after an hour. The answer is {\"upload\": id}. The action's command takes the id as params.upload: once, within an hour, and for this account and this command only; any other answers 410 upload_gone from runCommand, before the command runs. Whatever the refusal, what is left of the body is read first (up to 1 MiB), or the connection is closed after the answer. Served before the router, as the generated code can't hand a handler a body that isn't JSON.",
         "x-witty-auth": "user",
         "x-witty-raw": true,
         "parameters": [
@@ -22378,6 +22823,66 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/store/pictures/{moduleId}/{index}": {
+      "get": {
+        "operationId": "getStorePicture",
+        "tags": [
+          "store-pictures"
+        ],
+        "summary": "A picture of a module a store offers. 0 is its icon, 1 and up are its screenshots.",
+        "description": "The server fetches the address in the store's verified catalogue, from the public internet by https only, and serves what arrives only when it is the PNG, JPEG or WebP the catalogue describes. It is kept on the server.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 3
+            }
+          },
+          {
+            "name": "store",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "description": "The id of the store, when more than one offers the module."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -25114,6 +25619,12 @@
             "type": "string",
             "format": "date-time",
             "description": "With too_many_tries: when to try again. Retry-After says the same in seconds."
+          },
+          "retryAfter": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "description": "How many seconds to wait before trying again, when waiting helps. Retry-After says the same."
           }
         }
       },
@@ -27064,7 +27575,7 @@
           },
           "new": {
             "type": "boolean",
-            "description": "Nobody who looks after this account has decided on it yet. It is on until they do."
+            "description": "Nobody who looks after this account has decided on it yet. It is as 'off' says until they do."
           }
         }
       },
@@ -28727,10 +29238,10 @@
       },
       "Bookmark": {
         "type": "object",
+        "description": "The place is positionMs in a book or comic, and seconds (with track in an audiobook) elsewhere.",
         "required": [
           "id",
           "name",
-          "positionMs",
           "createdAt"
         ],
         "properties": {
@@ -28743,7 +29254,17 @@
           "positionMs": {
             "type": "integer",
             "format": "int64",
-            "description": "The place, counted as saveProgress counts a book's: the reader's own number."
+            "description": "The place in a book, counted as saveProgress counts it: the reader's own number."
+          },
+          "seconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds from the start of the video, or of the chapter."
+          },
+          "track": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The chapter of an audiobook, counted from 0 in play order."
           },
           "createdAt": {
             "type": "string",
@@ -28769,8 +29290,7 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "name",
-          "positionMs"
+          "name"
         ],
         "properties": {
           "name": {
@@ -28779,6 +29299,16 @@
             "maxLength": 200
           },
           "positionMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "track": {
             "type": "integer",
             "format": "int64",
             "minimum": 0
@@ -37648,7 +38178,8 @@
           "rules",
           "refresh",
           "probe",
-          "setaside"
+          "setaside",
+          "update"
         ]
       },
       "HealthMember": {
@@ -37700,7 +38231,7 @@
           },
           "target": {
             "type": "string",
-            "description": "item, show or library."
+            "description": "item, show, library or module. A module row has its id, no library and no path."
           },
           "id": {
             "type": "string"
@@ -39639,6 +40170,19 @@
           }
         }
       },
+      "TitleKindInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "movie (a film) or show (a series)."
+          }
+        }
+      },
       "TitleEdit": {
         "type": "object",
         "additionalProperties": false,
@@ -40730,6 +41274,76 @@
           }
         }
       },
+      "ModuleBox": {
+        "type": "object",
+        "required": [
+          "parts",
+          "any",
+          "starts"
+        ],
+        "properties": {
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleBoxPart"
+            }
+          },
+          "any": {
+            "type": "boolean",
+            "description": "Whether this system has a box at all."
+          },
+          "starts": {
+            "type": "boolean",
+            "description": "Whether modules start: no part is missing that wasn't let go."
+          }
+        }
+      },
+      "ModuleBoxPart": {
+        "type": "object",
+        "required": [
+          "name",
+          "there",
+          "without",
+          "waived"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What the waiver calls it, such as files."
+          },
+          "there": {
+            "type": "boolean",
+            "description": "Whether this system has it."
+          },
+          "without": {
+            "type": "string",
+            "description": "What a module could do without it, in plain words."
+          },
+          "waived": {
+            "type": "boolean",
+            "description": "Whether modules may run without it."
+          }
+        }
+      },
+      "ModuleBoxWaiver": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "without"
+        ],
+        "properties": {
+          "without": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            },
+            "description": "The names of the parts."
+          }
+        }
+      },
       "ModuleEntryRun": {
         "type": "object",
         "description": "What picking an entry does. Exactly one of the three is given.",
@@ -40941,6 +41555,61 @@
           }
         }
       },
+      "ModulePlay": {
+        "type": "object",
+        "description": "Exactly one of item and key.",
+        "required": [
+          "module"
+        ],
+        "properties": {
+          "module": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "item": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The module's own name of it, such as station/7."
+          },
+          "at": {
+            "type": "number",
+            "description": "Seconds in to begin at, 0 or more. Left out, where the person stopped."
+          }
+        }
+      },
+      "ModulePlayProgress": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "position"
+        ],
+        "properties": {
+          "position": {
+            "type": "number",
+            "description": "Seconds in, 0 or more."
+          },
+          "watched": {
+            "type": "boolean",
+            "description": "Whether it was played to the end, when that is known."
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "place": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Which of the queue plays now, from 0, when the player went on by itself."
+          }
+        }
+      },
       "ModuleStepRan": {
         "type": "object",
         "properties": {
@@ -41002,6 +41671,7 @@
           "enabled",
           "asks",
           "grants",
+          "exportsData",
           "builtOn",
           "usedBy"
         ],
@@ -41054,6 +41724,10 @@
           "why": {
             "type": "string",
             "description": "Why it is in that state, when that says more."
+          },
+          "exportsData": {
+            "type": "boolean",
+            "description": "Whether exportModuleData would give its data as a file now: it is on, and can."
           }
         }
       },
@@ -41061,7 +41735,8 @@
         "type": "object",
         "required": [
           "modules",
-          "unprotected"
+          "unprotected",
+          "waived"
         ],
         "properties": {
           "modules": {
@@ -41073,6 +41748,13 @@
           "unprotected": {
             "type": "array",
             "description": "What a module could still do on this system that it was not allowed, in plain words, because the system lacks a part of the box modules run in. Empty when it has all of it.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "waived": {
+            "type": "array",
+            "description": "Which of those an administrator lets modules run without, in the same words. While something is unprotected and not here, no module with programs starts.",
             "items": {
               "type": "string"
             }
@@ -41161,14 +41843,19 @@
       },
       "ViewPlayer": {
         "type": "object",
-        "description": "From extends.players: Play of an item of one of these kinds opens the view with params {item}.",
+        "description": "From extends.players: Play of an item of one of these kinds opens the view with params {item}, or with open is asked for with openModulePlay.",
         "required": [
           "view",
           "mediaKinds"
         ],
         "properties": {
           "view": {
-            "type": "string"
+            "type": "string",
+            "description": "Empty for a player that has no view."
+          },
+          "open": {
+            "type": "boolean",
+            "description": "The app's own player plays what openModulePlay answers."
           },
           "mediaKinds": {
             "type": "array",
@@ -41241,6 +41928,7 @@
           "module",
           "name",
           "api",
+          "can",
           "views",
           "players",
           "readers",
@@ -41257,6 +41945,13 @@
           "api": {
             "type": "string",
             "description": "The bridge version its views speak, for hello."
+          },
+          "can": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the server can do, for hello: people when there is more than one person. The app adds what it can do itself, such as cast and share."
           },
           "views": {
             "type": "array",
@@ -41288,9 +41983,14 @@
       "ViewList": {
         "type": "object",
         "required": [
-          "modules"
+          "modules",
+          "mark"
         ],
         "properties": {
+          "mark": {
+            "type": "string",
+            "description": "Another one than before once this person's limits, modules' switches included, or their role changed. The sockets of the views that are open may have ended then. An app that sees another mark asks for the menu and the pages it shows again, and opens each view it has open again: from a new files address, with a new hello. A view that isn't in the list any more closes."
+          },
           "modules": {
             "type": "array",
             "items": {
@@ -44935,9 +45635,15 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "sizeBytes"
+          "sizeBytes",
+          "rotation"
         ],
         "properties": {
+          "rotation": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0, 90, 180 or 270: how far clockwise the original file is to be turned to be upright: its orientation tag, plus any turn a person made. A viewer that goes by the tag itself (a browser does) adds only the rest. Mirroring isn't said."
+          },
           "takenAt": {
             "type": "string",
             "description": "By the camera's own clock: YYYY-MM-DDTHH:MM:SS, with +HH:MM behind it only when the camera noted that. Show it as it is, not moved to another time zone."
@@ -45935,6 +46641,13 @@
           "screen": {
             "type": "string",
             "description": "Where in its interface it is, when it isn't playing."
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the controls of what it has open (a module's view): a controller shows exactly these. At most 32, of at most 64 characters each; more are dropped and longer ones cut, and empty ones are left out. Kept when the device is idle; left out when the caller may not see what it plays."
           }
         }
       },
@@ -47821,6 +48534,12 @@
             "minLength": 1,
             "maxLength": 300,
             "description": "The name of a studio, network or category."
+          },
+          "of": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "What a page that is for many things is about, in the page's own words: `$of` in its sources."
           },
           "q": {
             "type": "string",
@@ -49817,14 +50536,15 @@
       },
       "ModuleRisk": {
         "type": "string",
-        "description": "What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed.",
+        "description": "What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed. publisher: it's new here, and signed with a key this server hasn't seen before, which its detail tells to compare by eye.",
         "enum": [
           "unfinished",
           "broken",
           "failed",
           "older",
           "server",
-          "key"
+          "key",
+          "publisher"
         ]
       },
       "ModuleRefusal": {
@@ -50111,6 +50831,10 @@
               "$ref": "#/components/schemas/FailedVersion"
             },
             "description": "Versions that kept failing here."
+          },
+          "damaged": {
+            "type": "string",
+            "description": "What is wrong with its files, when they aren't the ones that were installed. It stays stopped until it is installed again."
           }
         }
       },
@@ -50155,7 +50879,7 @@
           },
           "problem": {
             "type": "string",
-            "description": "Why the last look failed. What it said before is still used."
+            "description": "Why the last look failed, such as a catalogue older than the last one. What it said before is still used."
           }
         }
       },

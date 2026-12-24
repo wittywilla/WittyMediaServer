@@ -49,6 +49,8 @@ pub struct Told {
     pub play_route: Option<String>,
     /// The module whose scan hook identified it.
     pub identified_by: Option<String>,
+    /// The module's own word for what it is, when it gave one.
+    pub module_kind: Option<String>,
     /// Whether its files are gone.
     pub missing: bool,
     /// The pictures it has, by role.
@@ -94,6 +96,10 @@ pub struct Asked {
     pub kind: Option<String>,
     /// Only what is in libraries of this kind.
     pub library_kind: Option<String>,
+    /// Only this module's: what its scan hook identified, and what is in these libraries, which it holds.
+    pub module: Option<(String, Vec<i64>)>,
+    /// Only what a module calls by this word of its own.
+    pub module_kind: Option<String>,
     /// Only what has at least this score, out of 10.
     pub min_score: Option<f64>,
     /// What to put them in order by, instead of their numbers.
@@ -238,6 +244,8 @@ pub struct Entry {
     pub path: String,
     /// What it is.
     pub kind: String,
+    /// The module's own word for what it is.
+    pub module_kind: Option<String>,
     /// Its name.
     pub title: String,
     /// Its tags.
@@ -277,6 +285,9 @@ fn json<T: for<'de> serde::Deserialize<'de> + Default>(text: &str) -> T {
     serde_json::from_str(text).unwrap_or_default()
 }
 
+/// Where an item keeps its module's own word for what it is. `moduleKind` beside it is the kind the module gave.
+pub(crate) const MODULE_WORD: &str = "moduleWord";
+
 /// What [`told`] reads. `{TOLD_KIND}` is put in by [`list`].
 const COLUMNS: &str = "i.id, i.library_id, {TOLD_KIND}, i.title, i.sort_title, i.year, i.parent_id, i.added_at, \
     i.updated_at, i.tags, i.extra, i.play_route, i.identified_by, i.missing, i.genres, i.studios, i.released, \
@@ -289,6 +300,7 @@ fn told(r: &Row<'_>) -> rusqlite::Result<Told> {
     let text = |n| r.get::<_, String>(n);
     let mut extra: serde_json::Map<String, Value> = json(&text(10)?);
     let network = extra.get("network").and_then(Value::as_str).filter(|n| !n.is_empty()).map(str::to_owned);
+    let module_kind = extra.get(MODULE_WORD).and_then(Value::as_str).map(str::to_owned);
     let fields = extra.remove(FIELDS).and_then(|f| serde_json::from_value(f).ok()).unwrap_or_default();
     let pictures: Option<String> = r.get(26)?;
     Ok(Told {
@@ -306,6 +318,7 @@ fn told(r: &Row<'_>) -> rusqlite::Result<Told> {
         network,
         play_route: r.get(11)?,
         identified_by: r.get(12)?,
+        module_kind,
         missing: r.get(13)?,
         genres: json(&text(14)?),
         studio: json::<Vec<String>>(&text(15)?).into_iter().next(),
@@ -348,6 +361,14 @@ fn conditions(asked: &Asked) -> Option<(Vec<String>, Vec<Sql>)> {
     if let Some(kind) = &asked.library_kind {
         filters.push("i.library_id IN (SELECT id FROM libraries WHERE kind = ?)".into());
         args.push(Sql::Text(kind.clone()));
+    }
+    if let Some((module, held)) = &asked.module {
+        filters.push("(i.identified_by = ? OR i.library_id IN (SELECT value FROM json_each(?)))".into());
+        args.extend([Sql::Text(module.clone()), Sql::Text(serde_json::json!(held).to_string())]);
+    }
+    if let Some(word) = &asked.module_kind {
+        filters.push(format!("json_extract(i.extra, '$.{MODULE_WORD}') = ?"));
+        args.push(Sql::Text(word.clone()));
     }
     if let Some(score) = asked.min_score {
         filters.push("i.rating >= ?".into());
@@ -480,28 +501,31 @@ fn put(tx: &Connection, library: i64, entries: &[Entry], now: i64) -> Result<Put
         "INSERT INTO items (library_id, kind, key, title, sort_title, tags, extra, match_state, added_at, updated_at,
            content_rating, min_age)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-           json_patch(json_object('fields', json(?7)), json_object('ratedAs', ?11)), 'manual', ?8, ?8, ?9, ?10)",
+           json_patch(json_object('fields', json(?7)), json_object('ratedAs', ?11, 'moduleWord', ?12)), 'manual', ?8, ?8, ?9, ?10)",
     )?;
     // Only what changed is written: a module may put the same thousands of items every hour.
     let mut change = tx.prepare_cached(
         "UPDATE items SET kind = ?2, title = ?3, sort_title = ?4, tags = ?5,
-           extra = json_patch(json_set(extra, '$.fields', json(?6)), json_object('ratedAs', ?10)), updated_at = ?7,
+           extra = json_patch(json_set(extra, '$.fields', json(?6)), json_object('ratedAs', ?10, 'moduleWord', ?11)), updated_at = ?7,
            content_rating = ?8, min_age = ?9
          WHERE id = ?1 AND (kind, title, tags, coalesce(extra ->> '$.fields', '{}'), content_rating, min_age,
-           extra ->> '$.ratedAs') IS NOT (?2, ?3, ?5, json(?6), ?8, ?9, ?10)",
+           extra ->> '$.ratedAs', extra ->> '$.moduleWord') IS NOT (?2, ?3, ?5, json(?6), ?8, ?9, ?10, ?11)",
     )?;
     let mut done = Put { ids: Vec::with_capacity(entries.len()), ..Put::default() };
     for e in entries {
         let sort = wms_scan::names::sort_title(&e.title).to_lowercase();
         let (tags, fields) = (serde_json::json!(e.tags).to_string(), serde_json::json!(e.fields).to_string());
         let (rating, age, rated_as) = held_to(e.rating.as_ref());
+        let word = &e.module_kind;
         let (id, told) = match old.remove(&e.path) {
             Some((id, _)) => {
-                let new = params![id, e.kind, e.title, sort, tags, fields, now, rating, age, rated_as];
+                let new = params![id, e.kind, e.title, sort, tags, fields, now, rating, age, rated_as, word];
                 (id, (change.execute(new)? > 0).then_some(&mut done.changed))
             }
             None => {
-                add.execute(params![library, e.kind, e.path, e.title, sort, tags, fields, now, rating, age, rated_as])?;
+                let new =
+                    params![library, e.kind, e.path, e.title, sort, tags, fields, now, rating, age, rated_as, word];
+                add.execute(new)?;
                 (tx.last_insert_rowid(), Some(&mut done.added))
             }
         };
@@ -518,9 +542,11 @@ fn put(tx: &Connection, library: i64, entries: &[Entry], now: i64) -> Result<Put
     Ok(done)
 }
 
-/// Makes a film a show or a show a film, forgetting what it was matched as. False when nothing changed: it is that
-/// already, or someone fixed what it is.
-fn rekind(tx: &Connection, id: i64, kind: &str, now: i64) -> Result<bool, Error> {
+/// Makes a film a show or a show a film, forgetting what it was matched as. False when it is that already.
+///
+/// # Errors
+/// [`Error::Conflict`] when someone fixed what it is, and this isn't done `by_hand`.
+fn rekind(tx: &Connection, id: i64, kind: &str, by_hand: bool, now: i64) -> Result<bool, Error> {
     if !["movie", "show"].contains(&kind) {
         return Err(Error::invalid("kind", "A title is made a movie or a show."));
     }
@@ -529,14 +555,24 @@ fn rekind(tx: &Connection, id: i64, kind: &str, now: i64) -> Result<bool, Error>
     let row = |r: &Row<'_>| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, bool>(2)?, r.get(3)?));
     let found: Option<(String, String, bool, bool)> = tx.prepare_cached(sql)?.query_row([id], row).optional()?;
     let (was, locks, holds, inside) = found.ok_or(Error::NotFound)?;
-    if was == kind || json::<Vec<String>>(&locks).iter().any(|l| l == "kind") {
+    // What an administrator fixed wins over a module, and over nothing they do themselves.
+    if !by_hand && json::<Vec<String>>(&locks).iter().any(|l| l == "kind") {
+        return Err(Error::Conflict("Someone fixed what this title is.".into()));
+    }
+    if was == kind {
         return Ok(false);
+    }
+    if by_hand && !["movie", "show"].contains(&was.as_str()) {
+        return Err(Error::invalid("kind", "Only a film or a series changes its kind."));
     }
     if holds || inside {
         return Err(Error::invalid("kind", "A title that holds others, or is part of one, keeps its kind."));
     }
     tx.execute(
-        "UPDATE items SET kind = ?2, match_state = 'auto', updated_at = ?3 WHERE id = ?1",
+        // The kind its module gave it is what modules and limits by kind are told, so it follows.
+        "UPDATE items SET kind = ?2, match_state = 'auto', updated_at = ?3,
+           extra = CASE WHEN extra ->> '$.moduleKind' IS NULL THEN extra ELSE json_set(extra, '$.moduleKind', ?2) END
+         WHERE id = ?1",
         params![id, kind, now],
     )?;
     let mut title = crate::describe::store::load(tx, id)?;
@@ -576,7 +612,8 @@ fn edit(tx: &Connection, id: i64, e: &Edit, now: i64) -> Result<i64, Error> {
         lock("title");
     }
     if e.year.is_some() {
-        year = e.year;
+        // 0 takes the year away.
+        year = e.year.filter(|y| *y != 0);
         lock("year");
     }
     let mut extra: serde_json::Map<String, Value> = json(&extra);
@@ -740,9 +777,10 @@ impl Library {
         let (library, rekinded) = self
             .db
             .write(move |tx| {
+                // All of it or nothing: what fails here takes the rest back.
                 let library = edit(tx, id, &change, now)?;
                 let rekinded = match &change.kind {
-                    Some(kind) => rekind(tx, id, kind, now)?,
+                    Some(kind) => rekind(tx, id, kind, false, now)?,
                     None => false,
                 };
                 Ok::<_, Error>((library, rekinded))
@@ -750,6 +788,33 @@ impl Library {
             .await?;
         self.items_changed(library, &[id]).await;
         Ok(rekinded.then_some(library))
+    }
+
+    /// Makes a title a film (`movie`) or a series (`show`) as an administrator says, and keeps it so: `kind` is locked,
+    /// which scans and modules leave alone. Gives the title's library when the kind changed, so it is looked up again.
+    pub async fn set_kind(&self, id: i64, kind: String) -> Result<Option<i64>, Error> {
+        let now = crate::now();
+        let (library, changed) = self
+            .db
+            .write(move |tx| {
+                let sql = "SELECT library_id, kind FROM items WHERE id = ?1";
+                let row = |r: &Row<'_>| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?));
+                let found = tx.prepare_cached(sql)?.query_row([id], row).optional()?;
+                let (library, was) = found.ok_or(Error::NotFound)?;
+                if !["movie", "show"].contains(&was.as_str()) {
+                    return Err(Error::invalid("kind", "Only a film or a series has its kind set."));
+                }
+                let changed = rekind(tx, id, &kind, true, now)?;
+                tx.execute(
+                    "UPDATE items SET locks = json_insert(locks, '$[#]', 'kind')
+                     WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM json_each(locks) WHERE value = 'kind')",
+                    [id],
+                )?;
+                Ok::<_, Error>((library, changed))
+            })
+            .await?;
+        self.items_changed(library, &[id]).await;
+        Ok(changed.then_some(library))
     }
 
     /// Takes one item out of its library, with what it holds. Files stay.

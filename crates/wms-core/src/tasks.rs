@@ -249,7 +249,7 @@ pub enum Unfinished {
 impl From<Error> for Unfinished {
     fn from(error: Error) -> Self {
         match error {
-            Error::Database(_) | Error::Crypto(_) | Error::Kept(_) => {
+            Error::Database(_) | Error::Crypto(_) | Error::Kept(_) | Error::LimitsUnread(_) => {
                 tracing::error!(%error, "a task failed");
                 Unfinished::Failed("Something went wrong on the server. Its log has the details.".into())
             }
@@ -881,6 +881,13 @@ impl Core {
                 task.clone_from(now);
             }
         });
+    }
+
+    /// The task of this kind and key that is running now, when there is one: what a title's page shows of work on it.
+    /// Its detail can name files, so it is for administrators' eyes.
+    pub fn running_task(&self, kind: &str, key: &str) -> Option<Task> {
+        let slot: Slot = (Arc::from(kind), Some(key.to_owned()));
+        self.inner.tasks.with(|running| running.get(&slot).and_then(|r| r.task.clone()))
     }
 
     /// Asks a task to stop at its next safe place.

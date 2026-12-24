@@ -7,6 +7,8 @@
 
 #![allow(clippy::unwrap_used)]
 
+#[path = "../../wms-modules/tests/support/package.rs"]
+mod package;
 mod support;
 
 use std::sync::Arc;
@@ -102,6 +104,8 @@ async fn authored(server: &Server, app: &App, token: &str, id: &str) -> Option<P
         capabilities: Vec::new(),
         native_views: Vec::new(),
         params: Default::default(),
+        away: None,
+        reached: None,
     };
     let backend = Arc::new(app.clone());
     let pages = if id.starts_with("you/") { PeoplePages::you(backend) } else { PeoplePages::profiles(backend) };
@@ -871,4 +875,88 @@ async fn what_the_server_does_is_shown_to_those_the_settings_let_see_it() {
     assert!(body.contains("you%2Factivity"), "{body}");
     let (_, body) = page(&server, &kid, "you/activity").await;
     assert!(body.contains("Tidying pictures") && !body.contains("admin.tasks."), "{body}");
+}
+
+#[tokio::test]
+async fn a_profiles_page_has_the_modules_switches_and_starts_unreadable_limits_anew() {
+    let (server, _, [owner, adult, kid, _]) = household().await;
+    let dir = tempfile::tempdir().unwrap();
+    let declared = json!({"declares": {"parental": [{"id": "loud", "label": "Loud echoes"}, {"id": "far", "label": "Far echoes"}]}});
+    let file = package::package(dir.path(), &package::manifest("echo", &[], declared), &[]);
+    server.modules.install_trusted(&file, &wms_modules::Actor::default()).await.unwrap();
+    let id = id_of(&server, "kid").await;
+    let screen = format!("profiles/{id}");
+    let states = async || {
+        let all = server.sign_in("adult").await.get_module_switches(&id).await.unwrap();
+        all.modules.iter().flat_map(|m| &m.switches).map(|s| (s.off, s.new)).collect::<Vec<_>>()
+    };
+
+    // Never touched, they are off for a child and marked as new, also while the module is off.
+    let (_, body) = page_on_tab(&server, &adult, &screen, "do").await;
+    assert_eq!(control(&body, "switch-echo.loud").unwrap()["value"], false, "{body}");
+    assert!(body.contains("Loud echoes") && body.contains("New. It is off until you turn it on."), "{body}");
+    assert_eq!(states().await, [(true, true), (true, true)]);
+    let save = async |who: &str, params: Value| command(&server, who, "profiles.do", &screen, Some(&id), params).await;
+    let (status, answer) = save(&adult, json!({"switch-echo.loud": false, "switch-echo.far": true})).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(states().await, [(true, false), (false, false)]);
+    let (_, body) = page_on_tab(&server, &adult, &screen, "do").await;
+    assert_eq!(control(&body, "switch-echo.loud").unwrap()["value"], false, "{body}");
+    // A form without them turns none on, and a value that isn't plainly on is off.
+    assert_eq!(save(&adult, json!({"feature-games": false})).await.0, StatusCode::OK);
+    assert_eq!(states().await[0], (true, false));
+    assert_eq!(save(&adult, json!({"switch-echo.far": null})).await.0, StatusCode::OK);
+    assert_eq!(states().await, [(true, false), (true, false)]);
+    assert_ne!(save(&kid, json!({"switch-echo.loud": true})).await.0, StatusCode::OK, "not their own to turn on");
+    assert_eq!(states().await, [(true, false), (true, false)]);
+
+    // Limits that can't be read: the page says so, saving a part doesn't write over them, and starting anew does.
+    let (_, body) = page(&server, &owner, &screen).await;
+    assert!(!body.contains("profiles.anew"), "{body}");
+    let spoil = |tx: &wms_db::rusqlite::Transaction<'_>| {
+        tx.execute("UPDATE accounts SET limits = '{' WHERE name = 'kid'", []).map(|_| ()).map_err(wms_db::Error::from)
+    };
+    server.db.write(spoil).await.unwrap();
+    let (status, body) = page(&server, &adult, &screen).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("profiles.anew") && body.contains("Start the limits anew?"), "asked first: {body}");
+    assert_ne!(save(&adult, json!({"switch-echo.loud": true})).await.0, StatusCode::OK);
+    let (status, answer) = command(&server, &adult, "profiles.anew", &screen, None, json!({"account": id})).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(states().await, [(true, false), (true, false)]);
+    let limits = server.sign_in("adult").await.get_limits(&id).await.unwrap();
+    assert!(limits.ages.is_some() && limits.time.is_some(), "a Kids profile's own start: {limits:?}");
+
+    // The page that adds a child lists them all, off, and a parent turns on what they want.
+    let (status, body) = page(&server, &owner, "profiles/all").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    for name in ["switch-echo.loud", "switch-echo.far"] {
+        let shown = control(&body, name).unwrap();
+        assert_eq!((&shown["value"], &shown["showIf"]["equals"]), (&json!(false), &json!("kids")), "{body}");
+    }
+    let add = async |params: Value| command(&server, &owner, "profiles.add", "profiles/all", None, params).await;
+    let of = async |name: &str| {
+        let id = id_of(&server, name).await;
+        let all = server.sign_in("owner").await.get_module_switches(&id).await.unwrap();
+        all.modules.iter().flat_map(|m| &m.switches).map(|s| (s.off, s.new)).collect::<Vec<_>>()
+    };
+    let (status, answer) =
+        add(json!({"role": "kids", "name": "lea", "switch-echo.loud": true, "switch-echo.far": false})).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(of("lea").await, [(false, false), (true, false)]);
+    // A page from before the module came says nothing of them: they are off, and still to be decided on.
+    assert_eq!(add(json!({"role": "kids", "name": "tim"})).await.0, StatusCode::OK);
+    assert_eq!(of("tim").await, [(true, true), (true, true)]);
+    // A grown-up has them on, whatever a field that wasn't shown says.
+    let grown = json!({"role": "adult", "name": "max", "password": "a long password", "switch-echo.loud": false});
+    assert_eq!(add(grown).await.0, StatusCode::OK);
+    assert_eq!(of("max").await, [(false, true), (false, true)]);
+
+    // A switch that comes with an update is off and new for a child, and what was decided on stays.
+    let more = json!({"version": "1.1.0", "declares": {"parental": [{"id": "loud", "label": "Loud echoes"},
+        {"id": "far", "label": "Far echoes"}, {"id": "shop", "label": "Shop"}]}});
+    let file = package::package(dir.path(), &package::manifest("echo", &[], more), &[]);
+    server.modules.install_trusted(&file, &wms_modules::Actor::default()).await.unwrap();
+    assert_eq!(of("lea").await, [(false, false), (true, false), (true, true)]);
+    assert_eq!(of("max").await, [(false, true), (false, true), (false, true)]);
 }

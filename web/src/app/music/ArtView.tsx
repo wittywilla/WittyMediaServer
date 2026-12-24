@@ -2,10 +2,12 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // The cover in the chosen shape, its colour, and a small pulse with the low notes. All in CSS; motion is off for
 // someone who asked for less.
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { useMedia } from '../../ui/useMedia'
+import { Cover } from './cover'
 import type { Graph } from './graph'
-import type { Look } from './look'
+import { ART_PARTS, type Look } from './look'
+import './art.css'
 
 const colours = new Map<string, string>()
 
@@ -44,8 +46,10 @@ export function useArtColour(url: string) {
   return colour
 }
 
-export function ArtView({ src, look, playing, title, graph, canvas }: {
+export function ArtView({ src, look, playing, title, graph, canvas, songKey }: {
   src: string; look: Look; playing: boolean; title: string; graph: Graph | null
+  /** Which song this is: a change of it slides the record in and out, also between songs with one cover. */
+  songKey?: string
   /** A canvas in the cover's place. */
   canvas?: ReactNode
 }) {
@@ -75,11 +79,46 @@ export function ArtView({ src, look, playing, title, graph, canvas }: {
     el.style.setProperty('--ty', String((e.clientY - r.top) / r.height - 0.5))
   }
   const rest = () => { box.current?.style.removeProperty('--tx'); box.current?.style.removeProperty('--ty') }
+  // A look made of parts (look.ts): a platter that turns, and a sleeve it stands out of. The platter is out once the
+  // song has played, and goes in and comes out again around a change of song, the sleeve changing while it is in.
+  const parts = ART_PARTS[look.art]
+  const slides = !!parts?.sleeve && !still
+  const [started, setStarted] = useState(playing)
+  const song = songKey ?? src
+  const [seated, setSeated] = useState({ song, src })
+  useEffect(() => { if (playing) setStarted(true) }, [playing])
+  useEffect(() => {
+    if (seated.song === song && seated.src === src) return
+    // The same song with another picture (it came late), or no slide at all: change in place.
+    if (!slides || seated.song === song) { setSeated({ song, src }); return }
+    const timer = window.setTimeout(() => setSeated({ song, src }), 420)
+    return () => window.clearTimeout(timer)
+  }, [song, src, seated, slides])
+  if (parts) {
+    const shown = slides ? seated.src : src
+    const out = !slides || (started && seated.song === song)
+    const sizes = { '--ar-out': parts.out, '--ar-size': parts.size, '--ar-label': parts.label, '--ar-hole': parts.hole, '--ar-turn': parts.turn + 's' } as CSSProperties
+    const onPlatter = parts.sleeve ? <Cover className="mu-art" src={shown || undefined} /> : canvas ?? <Cover className="mu-art" src={src || undefined} />
+    return (
+      <div ref={box} style={sizes} className={'mu-cover ar ar-look-' + look.art + (out ? ' ar-out' : '') + (look.reflection ? ' mu-reflect' : '') + (playing ? ' mu-turning' : '') + (pulse ? ' mu-pulse' : '')}>
+        <div className="mu-cover-in">
+          <div className="ar-slide" aria-hidden={parts.sleeve || undefined}>
+            <div className={'ar-platter ar-' + parts.platter}>
+              <div className="ar-label">{onPlatter}</div>
+              <span className="ar-hole" aria-hidden="true" />
+            </div>
+            <span className="ar-sheen" aria-hidden="true" />
+          </div>
+          {parts.sleeve && <div className="ar-sleeve-face">{canvas ?? <Cover className="mu-art" src={shown || undefined} />}</div>}
+        </div>
+      </div>
+    )
+  }
   return (
     <div ref={box} className={'mu-cover mu-cover-' + look.art + (look.reflection ? ' mu-reflect' : '') + (playing ? ' mu-turning' : '') + (pulse ? ' mu-pulse' : '')}
       onPointerMove={tilt} onPointerLeave={rest}>
       <div className="mu-cover-in">
-        {canvas ?? (src ? <img className="mu-art" src={src} alt="" /> : <span className="mu-art mu-noart" aria-hidden="true">♪</span>)}
+        {canvas ?? <Cover className="mu-art" src={src || undefined} />}
       </div>
       {look.art === 'polaroid' && <bdi className="mu-caption" aria-hidden="true">{title}</bdi>}
     </div>

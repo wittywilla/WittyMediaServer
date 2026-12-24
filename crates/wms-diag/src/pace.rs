@@ -229,10 +229,13 @@ impl Pace {
     /// Measures this machine (processors, memory, a container's limits). `forced` is the class from the
     /// `WITTY_MACHINE` setting, which wins over the measured one.
     pub fn new(forced: Option<MachineClass>) -> Self {
-        let mut sys = sysinfo::System::new();
-        sys.refresh_memory();
+        // Nothing is known of the memory of a system that can't be asked.
+        let memory = sysinfo::System::new().map_or(0, |mut sys| {
+            sys.refresh_memory();
+            sys.total_memory()
+        });
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
-        Self::with_machine(forced, cores, machine_memory_mb(sys.total_memory() >> 20, container_limit()))
+        Self::with_machine(forced, cores, machine_memory_mb(memory >> 20, container_limit()))
     }
 
     /// A pace for a machine with these processors and this much memory, which tests and tools can name.

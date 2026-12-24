@@ -36,42 +36,42 @@ test('a mouse plays and pauses, and brings a faded bar back when it clicks where
   assert.equal(pictureTap({ pointerType: '', hidden: false, paused: true }), 'toggle-play')
 })
 
-const { sideOf, tapRun, DOUBLE_TAP_MS, SKIP_SECONDS } = await import('./gestures.ts')
+const { sideOf, tapRun, DOUBLE_TAP_MS, MORE_TAPS_MS, SKIP_SECONDS } = await import('./gestures.ts')
+const taps = (...all) => all.reduce((step, [at, side]) => tapRun(step?.run ?? null, { at, side }), null)
 
 test('the picture is three thirds', () => {
   assert.equal(sideOf(0.1), 'left'); assert.equal(sideOf(0.5), 'middle'); assert.equal(sideOf(0.9), 'right')
 })
 
-test('a single tap is a single tap', () => {
-  const a = tapRun(null, { at: 1000, side: 'left', hidden: true })
-  assert.equal(a.skip, 0); assert.equal(a.restoreHidden, null); assert.equal(a.run.hiddenBefore, true)
-  // The next one comes too late to be a double tap.
-  const b = tapRun(a.run, { at: 1000 + DOUBLE_TAP_MS + 1, side: 'left', hidden: false })
-  assert.equal(b.skip, 0); assert.equal(b.run.count, 1); assert.equal(b.run.hiddenBefore, false)
+test('a single tap is a single tap, and so is one that comes too late', () => {
+  assert.equal(taps([1000, 'left']).skip, 0)
+  const late = taps([1000, 'left'], [1000 + DOUBLE_TAP_MS + 1, 'left'])
+  assert.equal(late.skip, 0); assert.equal(late.run.count, 1)
 })
 
-test('a double tap on a side skips, and puts the controls back as they were', () => {
-  for (const [side, dir] of [['left', -1], ['right', 1]]) for (const hidden of [true, false]) {
-    const a = tapRun(null, { at: 0, side, hidden })
-    const b = tapRun(a.run, { at: 200, side, hidden: !hidden })
-    assert.equal(b.skip, dir); assert.equal(b.total, SKIP_SECONDS); assert.equal(b.restoreHidden, hidden)
+test('a double tap on a side skips, and the controls go', () => {
+  for (const [side, dir] of [['left', -1], ['right', 1]]) {
+    const step = taps([0, side], [200, side])
+    assert.equal(step.skip, dir); assert.equal(step.total, SKIP_SECONDS); assert.equal(step.begins, true)
   }
 })
 
-test('more taps in the run skip more, and leave the controls alone', () => {
-  let s = tapRun(null, { at: 0, side: 'right', hidden: true })
-  s = tapRun(s.run, { at: 200, side: 'right', hidden: false })
-  s = tapRun(s.run, { at: 400, side: 'right', hidden: true })
-  assert.equal(s.skip, 1); assert.equal(s.total, 2 * SKIP_SECONDS); assert.equal(s.restoreHidden, null)
-  s = tapRun(s.run, { at: 600, side: 'right', hidden: true })
-  assert.equal(s.total, 3 * SKIP_SECONDS)
+test('while it skips, each more tap adds ten seconds, with a little longer to make it', () => {
+  const three = taps([0, 'right'], [200, 'right'], [200 + MORE_TAPS_MS, 'right'])
+  assert.equal(three.skip, 1); assert.equal(three.total, 2 * SKIP_SECONDS); assert.equal(three.begins, false)
+  assert.equal(taps([0, 'right'], [200, 'right'], [400, 'right'], [600, 'right']).total, 3 * SKIP_SECONDS)
+  assert.equal(taps([0, 'right'], [200, 'right'], [201 + MORE_TAPS_MS, 'right']).skip, 0)
+})
+
+test('while it skips, one tap on the other side turns round and counts anew', () => {
+  const back = taps([0, 'right'], [200, 'right'], [400, 'right'], [800, 'left'])
+  assert.equal(back.skip, -1); assert.equal(back.total, SKIP_SECONDS)
 })
 
 test('the middle has no double tap, and neither have two different sides', () => {
-  const a = tapRun(null, { at: 0, side: 'middle', hidden: true })
-  assert.equal(tapRun(a.run, { at: 100, side: 'middle', hidden: false }).skip, 0)
-  const l = tapRun(null, { at: 0, side: 'left', hidden: true })
-  assert.equal(tapRun(l.run, { at: 100, side: 'right', hidden: false }).skip, 0)
+  assert.equal(taps([0, 'middle'], [100, 'middle']).skip, 0)
+  assert.equal(taps([0, 'left'], [100, 'right']).skip, 0)
+  assert.equal(taps([0, 'right'], [100, 'right'], [200, 'middle']).skip, 0)
 })
 
 const { cueLift } = await import('./gestures.ts')

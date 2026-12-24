@@ -38,6 +38,7 @@ use crate::hls::{
     HlsAttr, hls_key_protection, keeps_tag, looks_like_hls, looks_like_manifest, parse_hls_attrs, strip_bom,
 };
 use crate::names::{Address, Kind, Names};
+use crate::picture::{self, Pictures};
 use crate::upstream::{Body, NetClient, Upstream, UpstreamError, UpstreamRequest};
 
 /// More than any real live playlist.
@@ -45,6 +46,9 @@ pub const MAX_GATE_PLAYLIST: usize = 2 << 20;
 /// How much of a segment is looked at before any of it is passed on.
 pub const GATE_SNIFF: usize = 32 << 10;
 
+/// How long the stream's server has to answer a request as far as the gate reads it: its headers, the start of what it
+/// sends, and the whole of a playlist. A playlist that trickles in, or never ends, is given up.
+const ANSWER_TIME: Duration = Duration::from_secs(45);
 const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_HEADER_BYTES: usize = 16 << 10;
 
@@ -55,7 +59,9 @@ pub type Refuse = Arc<dyn Fn(&str) + Send + Sync>;
 pub struct GateOptions {
     home: bool,
     refuse: Refuse,
+    changed: Option<Changed>,
     upstream: Option<Arc<dyn Upstream>>,
+    answer_time: Duration,
 }
 
 impl GateOptions {
@@ -63,7 +69,21 @@ impl GateOptions {
     /// lead to the home network; anything else stays on the internet. `refuse` hears why a stream is
     /// refused.
     pub fn new(home: bool, refuse: impl Fn(&str) + Send + Sync + 'static) -> GateOptions {
-        GateOptions { home, refuse: Arc::new(refuse), upstream: None }
+        GateOptions { home, refuse: Arc::new(refuse), changed: None, upstream: None, answer_time: ANSWER_TIME }
+    }
+
+    /// Hears that the picture's codec changed, so that whatever reads the stream can start over.
+    #[must_use]
+    pub fn changed(mut self, changed: impl Fn() + Send + Sync + 'static) -> GateOptions {
+        self.changed = Some(Arc::new(changed));
+        self
+    }
+
+    /// Gives the stream's server this long to answer, rather than the usual time.
+    #[cfg(test)]
+    pub(crate) fn answer_time(mut self, time: Duration) -> GateOptions {
+        self.answer_time = time;
+        self
     }
 
     /// Reaches the stream's server some other way than the checked client of its [`Reach`].
@@ -73,6 +93,9 @@ impl GateOptions {
         self
     }
 }
+
+/// Hears that the picture's codec changed.
+type Changed = Arc<dyn Fn() + Send + Sync>;
 
 /// What reading a playlist came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,7 +115,10 @@ pub(crate) struct Shared {
     pub local: SocketAddr,
     pub secret: String,
     pub entry: String,
+    pub answer_time: Duration,
     pub names: Mutex<Names>,
+    changed: Option<Changed>,
+    pictures: Mutex<Pictures>,
 }
 
 /// A gate for one stream. Dropping it ends it.
@@ -126,6 +152,7 @@ impl HlsGate {
         let mut names = Names::default();
         let entry = names.name(addr, Kind::Entry);
         let shared = Arc::new(Shared {
+            answer_time: options.answer_time,
             upstream: options.upstream.unwrap_or_else(|| Arc::new(NetClient::new(reach))),
             ua,
             headers,
@@ -135,6 +162,8 @@ impl HlsGate {
             secret: secret().map_err(GateError::Listen)?,
             entry,
             names: Mutex::new(names),
+            changed: options.changed,
+            pictures: Mutex::default(),
         });
         let (shutdown, rx) = watch::channel(false);
         tokio::spawn(accept(listener, shared.clone(), rx));
@@ -338,7 +367,9 @@ impl Shared {
         };
         let range = req.headers().get(header::RANGE).cloned();
         let head = req.method() == Method::HEAD;
-        match self.pass(range, head, a).await {
+        let passed = tokio::time::timeout(self.answer_time, self.pass(range, head, a)).await;
+        let passed = passed.unwrap_or_else(|_| Err((StatusCode::GATEWAY_TIMEOUT, "it took too long".to_owned())));
+        match passed {
             Ok(r) => r,
             Err((status, why)) => {
                 // What the stream's server gave that wasn't passed on, for the log, without its address.
@@ -393,6 +424,12 @@ impl Shared {
         if head_is_scrambled(&head) {
             self.stop(SCRAMBLED_REASON);
             return Ok(empty(StatusCode::FORBIDDEN));
+        }
+        if let Some(from) = &a.from
+            && status.is_success()
+            && let Some(codec) = picture::of_head(&head)
+        {
+            self.picture(|p| p.seen(from, codec));
         }
         let mut out = Response::new(Empty::new().map_err(|never| match never {}).boxed_unsync());
         *out.status_mut() = status;
@@ -467,6 +504,14 @@ impl Shared {
         }
     }
 
+    /// Notes what was said of a picture, and tells when that is a change.
+    fn picture(&self, note: impl FnOnce(&mut Pictures) -> bool) {
+        let changed = note(&mut self.pictures.lock().unwrap_or_else(PoisonError::into_inner));
+        if changed && let Some(tell) = &self.changed {
+            tell();
+        }
+    }
+
     fn stop(&self, why: &str) {
         if self.refused.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
             (self.refuse)(why);
@@ -480,6 +525,7 @@ impl Shared {
         let mut buf = String::new();
         let mut next = Kind::Segment;
         let mut mapped = false;
+        let mut declared = None;
         for line in strip_bom(&text).split_inclusive('\n') {
             let l = line.trim();
             if l.is_empty() {
@@ -507,6 +553,8 @@ impl Shared {
             }
             if l.starts_with("#EXT-X-STREAM-INF:") {
                 next = Kind::Playlist;
+                let attrs = parse_hls_attrs(l.strip_prefix("#EXT-X-STREAM-INF:").unwrap_or(l));
+                declared = attrs.iter().find(|a| a.key == "CODECS").and_then(|a| picture::of_codecs(&a.value));
                 buf.push_str(l);
                 buf.push('\n');
                 continue;
@@ -522,6 +570,11 @@ impl Shared {
             let mut name = self.name(&addr, next);
             if mapped && next == Kind::Segment && name.ends_with(".ts") {
                 name = self.rename(&name, ".m4s");
+            }
+            if next == Kind::Segment {
+                self.names().listed(&name, base.as_str());
+            } else if let Some(codec) = declared.take() {
+                self.picture(|p| p.declared(&addr, codec));
             }
             buf.push_str(&self.url(&name));
             buf.push('\n');
@@ -546,6 +599,9 @@ impl Shared {
             let mut name = self.name(&addr, kind);
             if !ext.is_empty() && name.ends_with(".ts") {
                 name = self.rename(&name, ext);
+            }
+            if kind == Kind::Segment {
+                self.names().listed(&name, base.as_str());
             }
             b.push_str(&format!("URI=\"{}\"", self.url(&name)));
         }

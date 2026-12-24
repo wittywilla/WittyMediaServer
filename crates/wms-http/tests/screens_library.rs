@@ -246,6 +246,8 @@ fn ask_for(viewer: wms_core::Viewer, params: &[(&str, &str)]) -> Ask {
         capabilities: Vec::new(),
         native_views: Vec::new(),
         params: params.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect::<BTreeMap<_, _>>(),
+        away: None,
+        reached: None,
     }
 }
 
@@ -450,6 +452,11 @@ async fn every_source_type_gives_the_titles_it_names() {
         // Each has a test of its own.
         "savedView",
         "statistics",
+        "songs",
+        "games",
+        "playlists",
+        "musicVideos",
+        "brands",
     ]
     .into_iter()
     .collect();
@@ -459,6 +466,13 @@ async fn every_source_type_gives_the_titles_it_names() {
             "{t} isn't asked"
         );
     }
+}
+
+#[tokio::test]
+async fn a_type_nobody_answers_is_an_error_and_not_an_empty_list() {
+    let w = world().await;
+    let said = w.sources.items(&w.ask, request(json!({"type": "nothingOfTheSort"}))).await;
+    assert!(matches!(said, Err(wms_screens::SourceError::Failed(_))), "{said:?}");
 }
 
 #[tokio::test]
@@ -1504,12 +1518,11 @@ async fn the_servers_own_pages_say_what_it_is_doing() {
     // The rows of the page, on either of its tabs.
     let rows = async |tab: &str| {
         let page = me.page("activity", json!({"query": {"tab": tab}})).await;
-        let refresh = page["meta"]["refreshSec"].as_i64().unwrap_or_default();
         let mut found = Vec::new();
         let tabs = page["root"]["children"][0]["children"].as_array().unwrap();
         let shown = tabs.iter().find(|t| t["id"] == tab).unwrap_or_else(|| panic!("no tab {tab}: {page}"));
         collect(shown, "Counting kites", &mut found);
-        (found, refresh)
+        (found, live(shown))
     };
     let gate = std::sync::Arc::new(tokio::sync::Notify::new());
     let wait = std::sync::Arc::clone(&gate);
@@ -1533,7 +1546,13 @@ async fn the_servers_own_pages_say_what_it_is_doing() {
     }
     assert!(!now.0.is_empty(), "nothing is running: {}", me.page("activity", json!({})).await);
     assert_eq!((&now.0[0]["subtitle"], &now.0[0]["trailing"]), (&json!("Over the hill"), &json!("40%")));
-    assert!(now.1 > 0, "the page asks again while it goes on");
+    let (every, url) = now.1.clone().expect("the section asks again while it goes on");
+    assert!(every > 0 && url.starts_with("/api/v2/screens/activity/sections/"), "{every} {url}");
+    let (status, _, again) = w.server.send("GET", &url, &[("authorization", me.token.as_str())]).await;
+    assert_eq!(status, http::StatusCode::OK, "{again}");
+    let again: Value = serde_json::from_str(&again).unwrap();
+    assert_eq!((&again["replace"], &again["live"]["url"]), (&json!(true), &json!(url)), "{again}");
+    assert!(again["items"].to_string().contains("Over the hill"), "the section as it is now: {again}");
     gate.notify_one();
     for _ in 0..100 {
         if now.0.is_empty() {
@@ -1542,11 +1561,18 @@ async fn the_servers_own_pages_say_what_it_is_doing() {
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         now = rows("now").await;
     }
-    assert_eq!((now.0.len(), now.1), (0, 0), "it is over, and the page rests");
+    assert!(now.0.is_empty(), "it is over: {:?}", now.0);
     let done = rows("history").await;
     assert_eq!(done.0[0]["subtitle"], "12 kites \u{b7} Just now");
     let canvas = me.page("canvas", json!({"item": w.ids.kite.to_string()})).await.to_string();
     assert!(canvas.contains("Canvas video") && canvas.contains("None"), "{canvas}");
+}
+
+/// How often the first live section in a node is asked for again, in seconds, and where.
+fn live(node: &Value) -> Option<(i64, String)> {
+    let own =
+        node["live"]["url"].as_str().map(|u| (node["live"]["everySec"].as_i64().unwrap_or_default(), u.to_owned()));
+    own.or_else(|| node["children"].as_array().into_iter().flatten().find_map(live))
 }
 
 /// The properties of every node with this title.
@@ -2301,5 +2327,124 @@ async fn every_music_tab_is_searched_and_words_hold_together_with_filters() {
     for (tab, grid) in [("albums", "albums-grid"), ("artists", "artists-grid"), ("playlists", "playlists-grid")] {
         let page = page_on(&w, "web", "library", json!({"library": "3", "tab": tab})).await.to_string();
         assert!(page.contains(&format!("{grid}-find")), "{tab}: {page}");
+    }
+}
+
+/// A child who may see what is for ages up to seven, and no more.
+async fn little(w: &World) -> Ask {
+    let owner = w.server.sign_in("owner").await;
+    let made = owner
+        .create_account(&NewAccount {
+            name: "Little".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Kids,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let limits = Limits { ages: Some(AgeLimit { age: 7, unrated: true }), ..Limits::default() };
+    owner.set_limits(&made.id, &limits).await.unwrap();
+    ask_for(viewer_of(&w.server, "Little").await, &[])
+}
+
+#[tokio::test]
+async fn the_stock_pages_sources_keep_to_a_childs_limits() {
+    let w = world().await;
+    games(&w, &[("Comet Run", 1994, "beta", 3), ("Acorn Quest", 2001, "gamma", 1)]).await;
+    w.server
+        .db
+        .write(|tx| {
+            tx.execute("UPDATE items SET min_age = 18 WHERE title = 'Comet Run'", [])?;
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    let kid = little(&w).await;
+    let got = ask_source(&w, &kid, json!({"type": "games", "sort": "title"})).await;
+    assert_eq!(names(&got), ["Acorn Quest"]);
+    assert_eq!((got.total, got.items[0].console.as_str()), (1, "gamma"));
+    // Night Heron is the only title past a child's age in the films, and is counted nowhere.
+    let brands = async |ask: &Ask| {
+        let got = ask_source(&w, ask, json!({"type": "brands", "library": "1"})).await;
+        got.items.first().map(|i| i.count)
+    };
+    assert_eq!(brands(&w.ask).await, Some(4));
+    assert_eq!(brands(&kid).await, Some(3));
+    // Facts, notes, scenes and the task of a title they can't open are not found, never empty.
+    for kind in ["facts", "notes", "scenes", "itemTask", "server.titleLinks"] {
+        let source = json!({"type": kind, "item": w.ids.heron.to_string()});
+        let got = w.sources.about(&kid, request(source)).await;
+        assert!(matches!(got, Err(wms_screens::SourceError::NotFound)), "{kind}: {got:?}");
+    }
+    let open = json!({"type": "facts", "item": w.ids.lantern.to_string()});
+    let got = w.sources.about(&kid, request(open)).await.unwrap();
+    assert!(got.items.iter().any(|i| i.id == "studio"), "{:?}", names(&got));
+    assert!(!got.items.iter().any(|i| i.id == "file"), "where a file is, is for administrators");
+    for kind in ["itemTask", "server.titleLinks"] {
+        let source = json!({"type": kind, "item": w.ids.lantern.to_string()});
+        assert!(w.sources.about(&kid, request(source)).await.unwrap().items.is_empty(), "{kind}");
+    }
+    let edit = json!({"type": "server.titleLinks", "item": w.ids.lantern.to_string()});
+    assert_eq!(names(&w.sources.about(&w.ask, request(edit)).await.unwrap()), ["Edit details"]);
+}
+
+#[tokio::test]
+async fn a_film_can_be_watched_together_and_a_video_leads_to_its_song() {
+    let w = world().await;
+    let film = page_on(&w, "web", "detail", json!({"item": w.ids.lantern.to_string()})).await.to_string();
+    assert!(film.contains("watchParty") && film.contains("playOn"), "{film}");
+    let song = w.ids.tracks[0];
+    let video = w
+        .server
+        .db
+        .write(|tx| {
+            tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (9, 'Clips', 'musicvideos', 0)", [])?;
+            tx.execute(
+                "INSERT INTO items (library_id, kind, key, title, sort_title, artist, min_age, added_at, updated_at)
+                 VALUES (9, 'video', 'v-Paper Waltz', 'Paper Waltz', 'paper waltz', 'Paper Birds', 0, 0, 0)",
+                [],
+            )?;
+            Ok::<_, wms_db::Error>(tx.last_insert_rowid())
+        })
+        .await
+        .unwrap();
+    w.library.tie_music(song, video, None, false, "owner").await.unwrap();
+    let videos = json!({"type": "server.musicVideos", "sort": "added", "desc": true});
+    let got = ask_source(&w, &w.ask, videos.clone()).await;
+    assert!(got.items[0].actions.iter().any(|a| a.id == "song"), "{:?}", got.items[0].actions);
+    let home = page_on(&w, "web", "home", json!({})).await.to_string();
+    assert!(home.contains("Newest music videos") && home.contains("Paper Waltz"), "{home}");
+    // A song they may not hear is as if the video had none.
+    w.server
+        .db
+        .write(move |tx| {
+            tx.execute("UPDATE items SET min_age = 18 WHERE id = ?1", [song])?;
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    let kid = little(&w).await;
+    let got = ask_source(&w, &kid, videos).await;
+    assert_eq!(names(&got), ["Paper Waltz"]);
+    assert!(got.items[0].actions.iter().all(|a| a.id != "song"), "{:?}", got.items[0].actions);
+}
+
+#[tokio::test]
+async fn a_disc_title_says_how_it_is_kept_so_a_disc_modules_buttons_are_for_it() {
+    let w = world().await;
+    let id = w.ids.lantern;
+    let owner = viewer_of(&w.server, "owner").await;
+    for (from, word) in [("folder", "dvd-folder"), ("image", "dvd-iso")] {
+        let extra = json!({"disc": {"format": "dvd", "source": from}}).to_string();
+        w.server
+            .db
+            .write(move |tx| {
+                tx.execute("UPDATE items SET extra = ?2 WHERE id = ?1", (id, extra))?;
+                Ok::<_, wms_db::Error>(())
+            })
+            .await
+            .unwrap();
+        let ask = ask_for(owner.clone(), &[("item", &id.to_string())]);
+        assert_eq!(w.sources.subject(&ask).await.unwrap().kinds, [word]);
     }
 }

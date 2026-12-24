@@ -394,6 +394,72 @@ fn summarize(c: &Connection, viewer: &Viewer, found: &mut Collection) -> Result<
     Ok(())
 }
 
+/// Whether a collection of somebody else's holds nothing this person's limits let them see. It isn't there for them
+/// then: its name and its description may tell of what is kept from them.
+fn tells_nothing(viewer: &Viewer, found: &Collection) -> bool {
+    found.owner_id != viewer.account.id && found.count == 0 && viewer.limits != wms_core::Limits::default()
+}
+
+/// The viewer's and the shared collections with a title within `within` that they may see. `manual` picks what a list
+/// made by hand holds, with the list's number as each of its `numbers` arguments.
+fn holding(
+    c: &Connection,
+    viewer: &Viewer,
+    within: &str,
+    manual: &str,
+    numbers: usize,
+) -> Result<Vec<Collection>, Error> {
+    let sql = format!(
+        "SELECT {COLLECTION} FROM {COLLECTION_FROM} WHERE c.owner_id = ?1 OR c.shared = 1
+         ORDER BY c.name COLLATE NOCASE, c.id LIMIT 1000"
+    );
+    let all: Vec<Collection> =
+        c.prepare(&sql)?.query_map([viewer.account.id], collection)?.collect::<Result<_, _>>()?;
+    let mut out = Vec::new();
+    for mut one in all {
+        let hidden = one.owner_id != viewer.account.id && viewer.limits.blocked.collections.contains(&one.id);
+        if hidden || one.system.is_some() {
+            continue;
+        }
+        let (filter, args, most) = match (&one.kind, &one.rule) {
+            (CollectionKind::Smart, Some(rule)) => {
+                let (filter, args) = smart_filter(rule, viewer.account.id);
+                (filter, args, rule.limit.clamp(1, MAX_SMART_ITEMS))
+            }
+            (CollectionKind::Smart, None) => continue,
+            (CollectionKind::Manual, _) => (manual.to_owned(), vec![Value::Integer(one.id); numbers], i64::MAX),
+        };
+        let filter = format!("({filter}) AND {within}");
+        let (count, _) = count_items(c, viewer, &filter, args.clone())?;
+        if count > 0 {
+            one.count = count.min(most);
+            one.cover_id = pictured(c, viewer, &filter, args)?;
+            out.push(one);
+        }
+    }
+    Ok(out)
+}
+
+/// A title with a picture among those a condition picks for the viewer: itself, or what holds it (a song's album).
+fn pictured(c: &Connection, viewer: &Viewer, filter: &str, filter_args: Vec<Value>) -> Result<Option<i64>, Error> {
+    let (limits_sql, mut args) = items::limits(viewer);
+    args.extend(filter_args);
+    let has = "EXISTS (SELECT 1 FROM item_pictures x WHERE x.role IN ('poster', 'cover') AND x.item_id";
+    let sql = format!(
+        "SELECT CASE WHEN {has} = i.id) THEN i.id ELSE p.id END FROM {FROM} \
+         WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) AND {filter} AND {has} IN (i.id, p.id)) \
+         ORDER BY i.id DESC LIMIT 1"
+    );
+    Ok(c.query_row(&sql, params_from_iter(&args), |r| r.get(0)).optional()?)
+}
+
+/// The titles of a collection the viewer can see, within their limits and as many as a queue holds.
+pub(crate) fn all_titles(c: &Connection, viewer: &Viewer, id: i64) -> Result<Vec<i64>, Error> {
+    let found = visible(c, viewer, id)?;
+    let limit = i64::try_from(crate::MAX_QUEUE_ENTRIES).unwrap_or(i64::MAX);
+    Ok(page(c, viewer, &found, limit, 0)?.into_iter().map(|i| i.id).collect())
+}
+
 /// A collection the viewer may see: their own, a shared one, or any for an administrator. A collection their limits
 /// hide isn't there for them.
 pub(crate) fn visible(c: &Connection, viewer: &Viewer, id: i64) -> Result<Collection, Error> {
@@ -495,55 +561,46 @@ impl Library {
                         continue;
                     }
                     summarize(c, &viewer, &mut one)?;
-                    out.push(one);
+                    if !tells_nothing(&viewer, &one) {
+                        out.push(one);
+                    }
                 }
                 Ok(out)
             })
             .await
     }
 
-    /// The lists that hold music of a library the viewer may see, each counting only that music. Watch later is none of
-    /// them, and a list with nothing of it for this viewer isn't there.
-    pub async fn music_playlists(&self, viewer: &Viewer, library: i64) -> Result<Vec<Collection>, Error> {
+    /// The playlists the viewer can open that hold a song they may play from these music libraries, by name. Each
+    /// counts only those songs, and takes its picture from one. Watch later is none of them.
+    pub async fn playlists(&self, viewer: &Viewer, libraries: &[i64]) -> Result<Vec<Collection>, Error> {
+        let (viewer, libraries) = (viewer.clone(), libraries.to_vec());
+        self.db
+            .read(move |c| {
+                let ids: Vec<String> =
+                    libraries.iter().filter(|l| viewer.limits.allows_library(**l)).map(i64::to_string).collect();
+                if ids.is_empty() {
+                    return Ok(Vec::new());
+                }
+                let within = format!("i.kind = 'track' AND i.library_id IN ({})", ids.join(", "));
+                // A list may name songs, albums or artists.
+                let held = "(SELECT item_id FROM collection_items WHERE collection_id = ?)";
+                let songs = format!("i.id IN {held} OR i.parent_id IN {held} OR p.parent_id IN {held}");
+                holding(c, &viewer, &within, &songs, 3)
+            })
+            .await
+    }
+
+    /// The viewer's own and the shared collections that hold a title of this library that they may see, by name. Each
+    /// counts only those, and takes its picture from one. Watch later is none of them.
+    pub async fn collections_of(&self, viewer: &Viewer, library: i64) -> Result<Vec<Collection>, Error> {
         let viewer = viewer.clone();
         self.db
             .read(move |c| {
                 if !viewer.limits.allows_library(library) {
-                    return Err(Error::NotFound);
+                    return Ok(Vec::new());
                 }
-                let sql = format!(
-                    "SELECT {COLLECTION} FROM {COLLECTION_FROM} WHERE c.owner_id = ?1 OR c.shared = 1
-                     ORDER BY c.name COLLATE NOCASE, c.id LIMIT 1000"
-                );
-                let all: Vec<Collection> =
-                    c.prepare(&sql)?.query_map([viewer.account.id], collection)?.collect::<Result<_, _>>()?;
-                let mut out = Vec::new();
-                for mut one in all {
-                    let hidden =
-                        one.owner_id != viewer.account.id && viewer.limits.blocked.collections.contains(&one.id);
-                    if hidden || one.system.is_some() {
-                        continue;
-                    }
-                    let (filter, mut args, most) = match (&one.kind, &one.rule) {
-                        (CollectionKind::Smart, Some(rule)) => {
-                            let (filter, args) = smart_filter(rule, viewer.account.id);
-                            (filter, args, rule.limit.clamp(1, MAX_SMART_ITEMS))
-                        }
-                        (CollectionKind::Smart, None) => continue,
-                        (CollectionKind::Manual, _) => {
-                            (MANUAL_FILTER.to_owned(), vec![Value::Integer(one.id)], i64::MAX)
-                        }
-                    };
-                    args.push(Value::Integer(library));
-                    let music = format!("({filter}) AND i.library_id = ? AND i.kind IN ('artist', 'album', 'track')");
-                    let (count, cover) = count_items(c, &viewer, &music, args)?;
-                    if count > 0 {
-                        one.count = count.min(most);
-                        one.cover_id = cover;
-                        out.push(one);
-                    }
-                }
-                Ok::<_, Error>(out)
+                let within = items::listed_in(c, library)?.replace('?', &library.to_string());
+                holding(c, &viewer, &within, MANUAL_FILTER, 1)
             })
             .await
     }
@@ -555,7 +612,7 @@ impl Library {
             .read(move |c| {
                 let mut found = visible(c, &viewer, id)?;
                 summarize(c, &viewer, &mut found)?;
-                Ok(found)
+                if tells_nothing(&viewer, &found) { Err(Error::NotFound) } else { Ok(found) }
             })
             .await
     }

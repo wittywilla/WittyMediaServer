@@ -2,9 +2,15 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // Small pieces the disc player is built on: the video's state, hiding the controls, full screen, a media query and
 // moving focus between the player's own buttons.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { isBackKey } from '../../ui/spatial'
+import { commandFor } from './plan'
 
-export function useVideoState(video: React.RefObject<HTMLVideoElement | null>) {
+/**
+ * The video's state. `clock` off leaves the time and what is buffered alone, so a player that only needs to know whether
+ * it plays or waits is not drawn again as the time goes by. Nothing is drawn for a page nobody sees.
+ */
+export function useVideoState(video: React.RefObject<HTMLVideoElement | null>, clock = true) {
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
   const [buffered, setBuffered] = useState(0)
@@ -14,24 +20,27 @@ export function useVideoState(video: React.RefObject<HTMLVideoElement | null>) {
     if (!v) return
     const upd = () => {
       setPlaying(!v.paused && !v.ended)
+      if (!clock || document.hidden) return
       setTime(v.currentTime)
       try { setBuffered(v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0) } catch { /* not ready */ }
     }
     const ev = ['play', 'pause', 'timeupdate', 'progress', 'ended', 'seeking', 'seeked', 'loadedmetadata']
     ev.forEach((e) => v.addEventListener(e, upd))
+    document.addEventListener('visibilitychange', upd)
     const wait = () => setWaiting(true), go = () => setWaiting(false)
     v.addEventListener('waiting', wait); v.addEventListener('playing', go); v.addEventListener('canplay', go); v.addEventListener('seeked', go)
     upd()
     return () => {
       ev.forEach((e) => v.removeEventListener(e, upd))
+      document.removeEventListener('visibilitychange', upd)
       v.removeEventListener('waiting', wait); v.removeEventListener('playing', go); v.removeEventListener('canplay', go); v.removeEventListener('seeked', go)
     }
-  }, [video])
+  }, [video, clock])
   return { playing, time, buffered, waiting }
 }
 
 // Something open over the picture keeps the controls up: a menu or panel would fade away under the pointer.
-const OVER_PICTURE = '.dp-picker, .dp-remote, .dp-remote-bar, .dp-seek.scrubbing'
+const OVER_PICTURE = '.dp-picker, .dp-remote, .dp-remote-bar, .pb-pop, .pb-scenes, .pb-scrubbing'
 
 /**
  * Hides the controls after `ms` without activity (0 or less: never): the class goes on the element itself. Pointer, touch
@@ -73,6 +82,40 @@ export function useIdle(ms: number, deps: unknown[] = []) {
   return ref
 }
 
+/** Every way a keyboard or a television's remote says Back. */
+export const isBack = (e: { key: string; keyCode?: number }) => isBackKey(e) || commandFor(e.key) === 'back'
+
+/** Whether the page is out of sight. */
+export function useHidden(): boolean {
+  const [hidden, setHidden] = useState(() => document.hidden)
+  useEffect(() => {
+    const change = () => setHidden(document.hidden)
+    change()
+    document.addEventListener('visibilitychange', change)
+    return () => document.removeEventListener('visibilitychange', change)
+  }, [])
+  return hidden
+}
+
+/**
+ * When something that opened over the player closes, focus goes back to what had it, else to the player: never nowhere.
+ * Focus that has already gone somewhere else stays there.
+ */
+export function useFocusBack(open: boolean, player: React.RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    if (!open) return
+    const from = document.activeElement as HTMLElement | null
+    return () => {
+      requestAnimationFrame(() => {
+        const at = document.activeElement
+        if (at && at !== document.body) return
+        const to = from?.isConnected && from !== document.body ? from : player.current
+        to?.focus({ preventScroll: true })
+      })
+    }
+  }, [open, player])
+}
+
 export function toggleFullscreen(el: HTMLElement | null) {
   if (!el) return
   if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return }
@@ -100,7 +143,7 @@ export const onTv = () => document.documentElement.classList.contains('tv-mode')
 /** Phones, a window as short as one on its side, and a television: the remote is a sheet along the bottom. */
 export const useSheetLayout = () => { const small = useMedia('(max-width: 700px), (max-height: 560px)'); return onTv() || small }
 
-const NAV = '.dp-msg button, .dp-top button, .dp-bottom button, .dp-remote button, .dp-remote-bar button'
+const NAV = '.dp-bigplay button, .dp-msg button, .dp-top button, .dp-bottom button, .dp-remote button, .dp-remote-bar button'
 const usable = (e: HTMLElement) => !(e as HTMLButtonElement).disabled && e.tabIndex >= 0 && e.offsetParent !== null
 
 /** The player's own buttons, in the order they are on screen. */

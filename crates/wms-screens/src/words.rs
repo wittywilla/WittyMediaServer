@@ -21,7 +21,7 @@ use wms_words::isolate;
 pub type Each<'f> = dyn FnMut(&mut String) + 'f;
 
 /// The filters whose choices come from the media itself: a genre, a studio or a series is a name, not a word.
-const NAMED_FACETS: [&str; 6] = ["genre", "studio", "network", "tag", "series", "service"];
+const NAMED_FACETS: [&str; 7] = ["genre", "studio", "network", "tag", "series", "service", "platform"];
 
 /// What the renderer calls a property the page left out, by component and property.
 const USUAL: [(&str, &str, &[&str]); 6] = [
@@ -121,7 +121,7 @@ pub const COUNTS: [(&str, &str); 4] = [
 pub fn screens_texts() -> Vec<String> {
     let catalogue = ws::catalogue::catalogue();
     let mut all: Vec<String> = BUTTONS.iter().chain(&OTHERS).chain(&MENU).map(|s| (*s).to_owned()).collect();
-    all.extend(crate::builtin::WORDS.iter().map(|s| (*s).to_owned()));
+    all.extend(crate::builtin::WORDS.iter().chain(crate::look_fit::WORDS).map(|s| (*s).to_owned()));
     all.extend(USUAL.iter().flat_map(|(_, _, texts)| *texts).map(|s| (*s).to_owned()));
     for page in &catalogue.stock_pages {
         page_texts(&mut crate::builtin::finished(page.clone()), &mut |s| all.push(s.clone()));

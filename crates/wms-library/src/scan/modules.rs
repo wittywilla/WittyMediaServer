@@ -70,6 +70,8 @@ pub struct ModuleArtwork {
 pub struct ModuleItem {
     /// The module's word for what it is (a game's kind).
     pub kind: String,
+    /// The module's own word for it, beside the kind.
+    pub word: Option<String>,
     /// Its title.
     pub title: String,
     /// The title for sorting; empty to derive it.

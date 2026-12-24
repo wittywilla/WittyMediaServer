@@ -758,6 +758,7 @@ impl PlaybackApi for App {
             .start_one(caller.clone(), item_id.clone(), body, info.start_at_ms, FilePrefs::of(&info))
             .await?
             .into_value();
+        self.playbacks.judged(&self.core, &viewer, &playback.id).await?;
         self.show_stream(&caller, item, &playback).await;
         let settings = self.core.settings().await.map_err(problem)?;
         playback.max_speed_percent = i32::try_from(settings.playback.max_speed_percent).ok();
@@ -851,6 +852,9 @@ impl PlaybackApi for App {
 
     async fn stop_playback(&self, caller: Caller, playback_id: String, query: StopPlaybackQuery) -> Outcome<()> {
         let viewer = caller.viewer()?;
+        if self.stop_module_play(&caller, &playback_id)? {
+            return Ok(().into());
+        }
         let entry = self.playback(&playback_id).await?;
         if entry.account != viewer.account.id && !viewer.is_admin() {
             return Err(Problem::not_found());
@@ -1139,6 +1143,7 @@ impl App {
         let media = rules.disc_media(media, height);
         let (login, account) = (viewer.session, viewer.account.id);
         self.launch_disc(account, login, playing, &media, listed, from_seg, &shown, "a disc", &id, quality).await?;
+        self.playbacks.judged(&self.core, viewer, &id).await?;
         let url = address(&id, "master.m3u8");
         Ok(StartedDisc { id, url })
     }
@@ -1170,6 +1175,16 @@ impl App {
             // The module plays it, so nothing is counted here; a person whose time is up is told now, as for a file.
             self.core.may_play_for(viewer.account.id, &viewer.limits).await.map_err(problem)?;
             let saved = self.library.progress(viewer, item.id).await.map_err(library_problem)?;
+            let mut route = route;
+            let mut position = body.position_ms.unwrap_or_else(|| lib::resume_at(saved, item.runtime_ms));
+            // A series disc goes on with its own episode, wherever it was last played, unless a place was asked for.
+            if body.position_ms.is_none() && item.kind.playable() {
+                let titles = self.library.disc_titles(viewer, item.id).await.map_err(library_problem)?;
+                if let Some(next) = lib::next_title(&titles) {
+                    route = lib::title_route(&route, next.title, next.position_ms);
+                    position = next.position_ms;
+                }
+            }
             return Ok(Playback {
                 id: new_id()?,
                 kind,
@@ -1185,7 +1200,7 @@ impl App {
                 reasons: Vec::new(),
                 url: witty_client_api::Secret::new(String::new()),
                 mime_type: String::new(),
-                position_ms: body.position_ms.unwrap_or_else(|| lib::resume_at(saved, item.runtime_ms)),
+                position_ms: position,
                 runtime_ms: item.runtime_ms,
                 audio_track: None,
                 subtitle_track: None,

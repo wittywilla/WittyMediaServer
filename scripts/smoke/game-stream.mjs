@@ -26,16 +26,16 @@ const call = async (method, path, body) => {
 
 let sid
 const verdict = await (async () => {
-  const libs = await call('GET', '/api/libraries')
-  const games = libs.find((l) => l.type === 'games')
-  const items = await call('GET', `/api/items?library=${games.id}`)
+  const libs = await call('GET', '/api/v2/libraries')
+  const games = (libs.libraries || libs).find((l) => l.kind === 'games')
+  const items = await call('GET', `/api/v2/items?library=${games.id}`)
   const game = (items.items || items)[0]
   log(`game: ${game.id} ${game.title}`)
-  const started = await call('POST', `/api/v1/modules/wittyplay/games/${game.id}/play`, { client: 'android', device: 'smoke-probe' })
+  const started = await call('POST', `/api/v2/modules/wittyplay/games/${game.id}/play`, { client: 'android', device: 'smoke-probe' })
   sid = started.id || started.sid || started.session?.id
   log(`session: ${sid}`)
   if (!sid) throw new Error('no session in ' + JSON.stringify(started).slice(0, 300))
-  const url = `${server.replace(/^http/, 'ws')}/api/modules/wittyplay/play/${sid}/stream?token=${encodeURIComponent(token)}`
+  const url = `${server.replace(/^http/, 'ws')}/api/v2/modules/wittyplay/play/${sid}/stream?token=${encodeURIComponent(token)}`
   return await new Promise((resolve) => {
     const ws = new WebSocket(url)
     ws.binaryType = 'arraybuffer'
@@ -62,7 +62,7 @@ const verdict = await (async () => {
   })
 })().catch((e) => e.message)
 
-if (sid) await call('DELETE', `/api/v1/modules/wittyplay/play/${sid}`).catch((e) => log('stopping it: ' + e.message))
+if (sid) await call('DELETE', `/api/v2/modules/wittyplay/play/${sid}`).catch((e) => log('stopping it: ' + e.message))
 if (verdict) {
   log('FAILED: ' + verdict)
   console.log(`FAIL  game stream: a button press before the hello: ${verdict}`)

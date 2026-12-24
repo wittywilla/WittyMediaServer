@@ -19,8 +19,8 @@ use tempfile::{NamedTempFile, TempDir};
 use witty_hostkit::catalog;
 use witty_manifest::release::Release;
 use wms_modules::{
-    Actor, AfterUpdate, Channel, Due, Error, Modules, NewStore, OFFICIAL, Refusal, Risk, Setup, Situation, StepState,
-    Store, WaitReason, Wanted,
+    Actor, AfterUpdate, Channel, Due, Error, LOCAL, Layers, LocalStore, Modules, NewStore, OFFICIAL, Refusal, Risk,
+    Setup, Situation, StepState, Store, WaitReason, Wanted,
 };
 
 /// The server the modules run on.
@@ -245,11 +245,24 @@ async fn open_as(db: &wms_db::Db, data: &Path, version: &str, no_forks: bool) ->
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
     let setup = Setup { launcher: launcher(), command: Some(command), no_forks, ..Setup::default() };
-    Modules::open_with(db.clone(), data, version, setup).await.unwrap()
+    let m = Modules::open_with(db.clone(), data, version, setup).await.unwrap();
+    // These tests are about something else than what this system lacks.
+    m.waive(&Layers::NAMES.map(Into::into), &by()).await.unwrap();
+    m
 }
 
 impl Server {
+    /// The publisher is one this server had a module of.
     async fn with(offer: &[Made]) -> Server {
+        let s = Server::new(offer).await;
+        let maker = s.shop.maker.1.clone();
+        let sql =
+            "INSERT INTO modules (id, version, signed_by, installed_at, removed) VALUES ('before', '1.0.0', ?1, 0, 1)";
+        s.db.write(move |tx| Ok::<_, Error>(tx.execute(sql, [maker])?)).await.unwrap();
+        s
+    }
+
+    async fn new(offer: &[Made]) -> Server {
         let (shop, data) = (Shop::open().await, tempfile::tempdir().unwrap());
         shop.offer(offer);
         let db = wms_db::Db::open(data.path()).unwrap();
@@ -662,7 +675,7 @@ async fn a_file_is_held_until_its_sender_decides() {
     assert_eq!(s.managed("one").await.latest, None, "the first maker's versions don't update it");
     // Straight from a file, only its own maker's newer versions go in.
     let f = send(made("one", "2.0.0"), &s.shop.maker);
-    assert!(matches!(s.m.install(f.path(), &by()).await, Err(Error::Package(_))));
+    assert!(matches!(s.m.install(f.path(), BTreeSet::new(), &by()).await, Err(Error::Package(_))));
     // Back to the first maker is agreed to the same way, and then its store counts again.
     let held = s.m.hold(send(made("one", "0.9.5"), &s.shop.maker)).await.unwrap();
     assert_eq!(held.warnings.iter().map(|w| w.risk).collect::<Vec<_>>(), [Risk::Key]);
@@ -693,7 +706,7 @@ async fn data_that_was_kept_is_for_its_maker() {
     let other = Key::new(s.data.path(), "other.key");
     let f = NamedTempFile::new_in(s.data.path()).unwrap();
     made("one", "1.0.0").pack(f.path(), &other);
-    assert!(matches!(s.m.install(f.path(), &by()).await, Err(Error::Package(_))));
+    assert!(matches!(s.m.install(f.path(), BTreeSet::new(), &by()).await, Err(Error::Package(_))));
     let held = s.m.hold(f).await.unwrap();
     assert_eq!(held.warnings.iter().map(|w| w.risk).collect::<Vec<_>>(), [Risk::Key]);
 
@@ -765,10 +778,13 @@ async fn a_newer_server_leaves_a_module_for_the_older_one_off() {
     let there = m.get("one").await.unwrap();
     assert!(there.enabled && there.state.is_none(), "it's on, and doesn't run");
     assert!(m.managed().await.unwrap()[0].1.needs_update);
+    let ails = m.ailing().await.unwrap();
+    assert!(ails.len() == 1 && ails[0].id == "one" && ails[0].newer && ails[0].why.contains("update"), "{ails:?}");
     assert!(matches!(m.set("one", true, vec!["data".into()], &by()).await, Err(Error::Invalid(_))));
     let plan = m.plan(want("one")).await.unwrap();
     let now = m.carry_out(plan, &by(), &|_, _| {}).await.unwrap();
     assert!(now.enabled && now.state.is_some(), "the version for this server runs");
+    assert!(m.ailing().await.unwrap().is_empty());
     m.stop().await;
 }
 
@@ -1042,7 +1058,7 @@ async fn whoever_runs_the_computer_can_keep_others_modules_out() {
     assert!(m.offers().await.unwrap().is_empty());
     let file = tempfile::NamedTempFile::new().unwrap();
     made("two", "1.0.0").pack(file.path(), &s.shop.maker);
-    refused(m.install(file.path(), &by()).await.unwrap_err());
+    refused(m.install(file.path(), BTreeSet::new(), &by()).await.unwrap_err());
     refused(m.hold(file).await.unwrap_err());
     m.stop().await;
 }
@@ -1202,4 +1218,289 @@ async fn a_module_waits_where_its_data_cant_go() {
     s.m.look_once().await.unwrap();
     assert_eq!(s.version("one").await, "1.0.1");
     s.m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_publisher_nobody_knows_is_asked_about_once() {
+    let s = Server::new(&[made("one", "1.0.0"), made("two", "1.0.0"), made("three", "1.0.0")]).await;
+    let print = wms_modules::fingerprint(&s.shop.maker.1);
+    // From a store.
+    for wanted in [want("one"), want_version("one", "1.0.0", &[])] {
+        let refused = s.m.plan(wanted).await.unwrap_err();
+        assert!(refused.to_string().contains(&print), "the key is there to compare: {refused}");
+        assert_eq!(risks(refused), [Risk::Publisher]);
+    }
+    let offer = s.m.offers().await.unwrap().remove(0);
+    assert_eq!(offer.versions[0].warnings[0].risk, Risk::Publisher);
+    // From a file, either way in.
+    let send = |id: &'static str, key: &Key| {
+        let f = NamedTempFile::new_in(s.data.path()).unwrap();
+        made(id, "1.0.0").pack(f.path(), key);
+        f
+    };
+    let f = send("one", &s.shop.maker);
+    assert_eq!(risks(s.m.install(f.path(), BTreeSet::new(), &by()).await.unwrap_err()), [Risk::Publisher]);
+    let held = s.m.hold(f).await.unwrap();
+    assert_eq!(held.warnings.iter().map(|w| w.risk).collect::<Vec<_>>(), [Risk::Publisher]);
+    let refused = s.m.install_held(&held.token, BTreeSet::from([Risk::Key]), &by()).await.unwrap_err();
+    assert_eq!(risks(refused), [Risk::Publisher]);
+    assert!(s.m.list().await.unwrap().is_empty());
+
+    s.install(want_version("one", "1.0.0", &[Risk::Publisher])).await.unwrap();
+    let now = s.managed("one").await;
+    assert!(now.accepted.is_empty() && !now.pinned, "it is about the publisher, not the version");
+    let line = s.m.audit(Some("one".into()), None, 1).await.unwrap().remove(0);
+    assert_eq!((line.what.as_str(), line.detail.as_deref()), ("installed", Some("publisher")));
+    // Known from here on, on every way in, even once the module is gone.
+    s.m.remove("one", true, &by()).await.unwrap();
+    s.install(want("two")).await.unwrap();
+    s.m.install(send("three", &s.shop.maker).path(), BTreeSet::new(), &by()).await.unwrap();
+    let other = Key::new(s.data.path(), "other.key");
+    let refused = s.m.install(send("four", &other).path(), BTreeSet::new(), &by()).await.unwrap_err();
+    assert_eq!(risks(refused), [Risk::Publisher]);
+    s.m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_was_accepted_is_accepted_for_what_the_module_needs() {
+    let needs = made("one", "1.0.0").with(json!({"requires": {"two": "^1.0.0"}}));
+    let s = Server::new(&[needs, made("two", "1.0.0")]).await;
+    let wanted = Wanted { with_needed: true, ..want_version("one", "1.0.0", &[Risk::Publisher]) };
+    s.install(wanted).await.unwrap();
+    assert_eq!(s.m.list().await.unwrap().len(), 2);
+    s.m.stop().await;
+}
+
+/// The same server, on a system with these parts of the box.
+async fn on(s: &Server, layers: Layers) -> Modules {
+    let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+    let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
+    let setup = Setup { command: Some(command), layers: Some(layers), ..Setup::default() };
+    Modules::open_with(s.db.clone(), s.data.path(), SERVER, setup).await.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_module_starts_without_a_part_of_the_box_nobody_let_go() {
+    let s = Server::with(&[made("one", "1.0.0")]).await;
+    s.install_on("one").await;
+    s.m.waive(&[], &by()).await.unwrap();
+    s.m.stop().await;
+
+    let m = on(&s, Layers { sockets: false, packets: false, ..Layers::ALL }).await;
+    let why = |i: wms_modules::Installed| i.state.unwrap().1;
+    let told = why(m.get("one").await.unwrap());
+    assert!(told.contains("sockets, packets"), "on from before, it says why it doesn't run: {told}");
+    let on = async || m.set("one", true, vec!["data".into()], &by()).await;
+    assert!(matches!(on().await, Err(Error::Unboxed(_))));
+    // Another part, or only one of them, doesn't do.
+    m.waive(&["files".into(), "sockets".into()], &by()).await.unwrap();
+    assert!(matches!(on().await, Err(Error::Unboxed(w)) if w.ends_with("without: packets.")));
+    assert!(matches!(m.waive(&["everything".into()], &by()).await, Err(Error::Invalid(_))));
+    let now = m.waive(&["sockets".into(), "packets".into()], &by()).await.unwrap();
+    assert!(now.starts() && now.waived().len() == 2);
+    on().await.unwrap();
+    let line = m.audit(None, None, 100).await.unwrap().into_iter().find(|l| l.what == "box-waived").unwrap();
+    assert_eq!((line.actor.as_deref(), line.detail.as_deref()), (Some("Ada"), Some("sockets packets")));
+    // Taken back, it stops at once.
+    assert!(!m.waive(&[], &by()).await.unwrap().starts());
+    assert!(why(m.get("one").await.unwrap()).contains("lacks parts of the box"));
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn where_there_is_no_box_others_modules_dont_run() {
+    let s = Server::with(&[made("one", "1.0.0")]).await;
+    s.install_on("one").await;
+    s.m.stop().await;
+    let m = on(&s, Layers::default()).await;
+    assert!(m.box_state().await.unwrap().starts(), "every part was let go");
+    let refused = m.set("one", true, vec!["data".into()], &by()).await.unwrap_err();
+    assert!(refused.to_string().contains("only modules by this project itself"), "{refused}");
+    m.stop().await;
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_whose_files_were_changed_isnt_started_until_its_installed_again() {
+    let s = Server::with(&[made("one", "1.0.0").file("LICENSE", "Do as you like.")]).await;
+    s.install_on("one").await;
+    s.m.stop().await;
+    // Of the same size, so only its digest tells.
+    let changed = s.data.path().join("modules/one/1.0.0/LICENSE");
+    std::fs::write(&changed, "Do as we like..").unwrap();
+    let m = open(&s.db, s.data.path(), SERVER).await;
+    let mut damaged = None;
+    for _ in 0..200 {
+        damaged = m.managed().await.unwrap().remove(0).1.damaged;
+        if damaged.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(damaged.as_deref(), Some("LICENSE was changed"));
+    assert!(matches!(m.set("one", true, vec!["data".into()], &by()).await, Err(Error::Damaged(_))));
+    let plan = m.plan(want("one")).await.unwrap();
+    m.carry_out(plan, &by(), &|_, _| {}).await.unwrap();
+    assert_eq!(m.managed().await.unwrap()[0].1.damaged, None);
+    let now = m.set("one", true, vec!["data".into()], &by()).await.unwrap();
+    assert!(now.enabled && std::fs::read_to_string(&changed).unwrap() == "Do as you like.");
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_store_that_goes_back_in_time_isnt_followed() {
+    let s = Server::new(&[made("one", "1.1.0")]).await;
+    let admin = administrator(&s.db).await;
+    let dated = |date: &str| {
+        let file = s.shop.path("catalog.json");
+        let mut all: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        all["date"] = date.into();
+        std::fs::write(&file, all.to_string()).unwrap();
+        s.shop.key.sign(&file);
+    };
+    dated("2026-12-20T00:00:00Z");
+    assert_eq!(s.m.check_store(&s.store).await.unwrap().problem, None);
+    s.shop.offer(&[made("one", "1.0.0")]);
+    dated("2026-12-19T00:00:00Z");
+    for _ in 0..2 {
+        let looked = s.m.check_store(&s.store).await.unwrap();
+        assert!(looked.problem.unwrap().contains("older catalogue"));
+    }
+    assert_eq!(s.m.offers().await.unwrap()[0].versions[0].version, "1.1.0", "the newer one is still used");
+    let told = notes(&s.db, admin).await.into_iter().filter(|(title, _)| title.contains("back in time")).count();
+    assert_eq!(told, 1, "administrators are told once");
+    dated("2026-12-21T00:00:00Z");
+    assert_eq!(s.m.check_store(&s.store).await.unwrap().problem, None);
+    s.m.stop().await;
+}
+
+impl Shop {
+    /// The same store as a folder: the catalogue names its packages with `before` in front of their names.
+    fn in_folder(&self, before: &str) {
+        let file = self.path("catalog.json");
+        let text = std::fs::read_to_string(&file).unwrap().replace(&format!("{}/", self.base), before);
+        std::fs::write(&file, text).unwrap();
+        self.key.sign(&file);
+    }
+}
+
+/// A server told at its start of a store that is a folder, with no other store in use.
+async fn open_local(db: &wms_db::Db, data: &Path, folder: &Shop) -> Modules {
+    let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+    let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
+    let local_store = Some(LocalStore { folder: folder.dir.path().to_owned(), key: Some(folder.key.1.clone()) });
+    let setup = Setup { launcher: launcher(), command: Some(command), local_store, ..Setup::default() };
+    let m = Modules::open_with(db.clone(), data, SERVER, setup).await.unwrap();
+    m.set_store(OFFICIAL, false, by()).await.unwrap();
+    m
+}
+
+fn offered(offers: Vec<wms_modules::Offer>) -> Vec<String> {
+    offers.into_iter().map(|o| o.id).collect()
+}
+
+#[tokio::test]
+async fn a_folder_named_at_the_start_is_a_store() {
+    let (shop, data) = (Shop::open().await, tempfile::tempdir().unwrap());
+    shop.offer(&[made("one", "1.0.0")]);
+    shop.in_folder("");
+    let db = wms_db::Db::open(data.path()).unwrap();
+    let m = open_local(&db, data.path(), &shop).await;
+    assert_eq!(offered(m.offers().await.unwrap()), ["one"]);
+    assert_eq!(risks(m.plan(want("one")).await.unwrap_err()), [Risk::Publisher], "asked here as anywhere");
+    let plan = m.plan(want_version("one", "1.0.0", &[Risk::Publisher])).await.unwrap();
+    m.carry_out(plan, &by(), &|_, _| {}).await.unwrap();
+    assert_eq!(m.get("one").await.unwrap().version, "1.0.0");
+    assert!(matches!(m.remove_store(LOCAL, by()).await, Err(Error::Invalid(_))), "it's named where it starts");
+
+    // Nobody can name a folder through the calls the web API has.
+    let path = shop.dir.path().to_string_lossy().into_owned();
+    let sneaked = NewStore { url: path.clone(), ..new_store(&shop) };
+    assert!(matches!(m.add_store(sneaked, by()).await, Err(Error::Invalid(_))));
+    assert!(matches!(m.preview_store(&path, true).await, Err(Error::Invalid(_))));
+    drop(m);
+
+    // Started without it, the store is gone and what came from it stays.
+    let m = open(&db, data.path(), SERVER).await;
+    assert!(m.stores().await.unwrap().iter().all(|s| s.id != LOCAL));
+    assert_eq!(m.get("one").await.unwrap().version, "1.0.0");
+}
+
+#[tokio::test]
+async fn a_folders_catalogue_and_packages_are_checked_like_any_other() {
+    let (shop, data) = (Shop::open().await, tempfile::tempdir().unwrap());
+    shop.offer(&[made("one", "1.0.0")]);
+    // Named by an address, as `witty catalog add` writes them: the folder's own file is what is read.
+    shop.in_folder("https://example.invalid/releases/");
+    std::fs::remove_file(shop.path("catalog.json.sig")).unwrap();
+    let db = wms_db::Db::open(data.path()).unwrap();
+    let m = open_local(&db, data.path(), &shop).await;
+    assert!(m.offers().await.unwrap().is_empty(), "an unsigned catalogue offers nothing");
+    assert!(m.store(LOCAL).await.unwrap().problem.is_some());
+
+    let other = Key::new(data.path(), "other.key");
+    other.sign(&shop.path("catalog.json"));
+    let look = m.check_store(LOCAL).await.unwrap();
+    assert!(look.problem.is_some(), "signed with another key");
+    assert!(m.offers().await.unwrap().is_empty());
+
+    shop.key.sign(&shop.path("catalog.json"));
+    assert_eq!(m.check_store(LOCAL).await.unwrap().problem, None);
+    let package = shop.path("one-1.0.0.wmod");
+    let mut bytes = std::fs::read(&package).unwrap();
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 1;
+    std::fs::write(&package, bytes).unwrap();
+    let plan = m.plan(want_version("one", "1.0.0", &[Risk::Publisher])).await.unwrap();
+    let refused = m.carry_out(plan, &by(), &|_, _| {}).await;
+    assert!(matches!(refused, Err(Error::Package(_))), "a changed package is refused");
+    assert!(m.get("one").await.is_err());
+}
+
+#[tokio::test]
+async fn a_folder_that_goes_back_in_time_isnt_followed() {
+    let (shop, data) = (Shop::open().await, tempfile::tempdir().unwrap());
+    let dated = |version: &'static str, date: &str| {
+        shop.offer(&[made("one", version)]);
+        shop.in_folder("");
+        let file = shop.path("catalog.json");
+        let mut all: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        all["date"] = date.into();
+        std::fs::write(&file, all.to_string()).unwrap();
+        shop.key.sign(&file);
+    };
+    dated("1.1.0", "2026-12-20T00:00:00Z");
+    let db = wms_db::Db::open(data.path()).unwrap();
+    let m = open_local(&db, data.path(), &shop).await;
+    assert_eq!(m.store(LOCAL).await.unwrap().problem, None);
+    dated("1.0.0", "2026-12-19T00:00:00Z");
+    assert!(m.check_store(LOCAL).await.unwrap().problem.unwrap().contains("older catalogue"));
+    drop(m);
+    // Nor when the server starts again.
+    let m = open_local(&db, data.path(), &shop).await;
+    assert!(m.store(LOCAL).await.unwrap().problem.unwrap().contains("older catalogue"));
+    assert_eq!(m.offers().await.unwrap()[0].versions[0].version, "1.1.0");
+}
+
+#[tokio::test]
+async fn a_store_that_cant_be_reached_says_so_and_what_is_installed_stays() {
+    let s = Server::with(&[made("one", "1.0.0")]).await;
+    s.install_on("one").await;
+    let list = s.shop.path("catalog.json");
+    let kept = std::fs::read(&list).unwrap();
+    std::fs::remove_file(&list).unwrap();
+    let look = s.m.check_store(&s.store).await.unwrap();
+    assert!(look.problem.unwrap().contains("has nothing at"), "the store answers 404, and that is said");
+    assert_eq!(s.version("one").await, "1.0.0");
+    s.managed("one").await;
+    assert_eq!(offered(s.m.offers().await.unwrap()), ["one"], "the last catalogue read is still offered");
+
+    // With none ever kept, the answer still lists what is installed.
+    std::fs::remove_dir_all(s.data.path().join("module-stores").join(&s.store)).unwrap();
+    assert!(s.m.offers().await.unwrap().is_empty());
+    s.managed("one").await;
+    assert!(s.m.stores().await.unwrap().iter().any(|x| x.id == s.store && x.problem.is_some()));
+
+    std::fs::write(&list, kept).unwrap();
+    assert_eq!(s.m.check_store(&s.store).await.unwrap().problem, None, "trying again reads it");
 }

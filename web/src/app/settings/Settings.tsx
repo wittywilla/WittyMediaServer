@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { inSettings } from '../shared/settings/open'
-import { Suspense, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode } from 'react'
+import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import '../shared/settings/settings.css'
 import '../shared/settings/menu/menu.css'
@@ -93,6 +93,30 @@ const NARROW = '(max-width: 760px)'
 const watchNarrow = (changed: () => void) => { const q = matchMedia(NARROW); q.addEventListener('change', changed); return () => q.removeEventListener('change', changed) }
 const useNarrow = () => useSyncExternalStore(watchNarrow, () => matchMedia(NARROW).matches)
 
+// The room Settings has is what counts, not the window: beside a look's side column, or at larger text, the frame's
+// content box can be narrow in a wide window. Under this many CSS px of it the menu is a page of its own too (shell.css
+// folds the columns at the same width of the same box). The window's width answers until the box has been measured,
+// which is before the first paint.
+const ROOM = 640
+const roomOf = (box: HTMLElement) => { const cs = getComputedStyle(box); return box.clientWidth - parseFloat(cs.paddingInlineStart) - parseFloat(cs.paddingInlineEnd) }
+function useSmall() {
+  const narrow = useNarrow()
+  const [tight, setTight] = useState(false)
+  useLayoutEffect(() => {
+    const box = document.getElementById('main')
+    if (!box) return
+    setTight(roomOf(box) < ROOM)
+    if (typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver((seen) => {
+      const at = seen[seen.length - 1]
+      setTight((at?.contentBoxSize?.[0]?.inlineSize ?? roomOf(box)) < ROOM)
+    })
+    watch.observe(box)
+    return () => watch.disconnect()
+  }, [])
+  return narrow || tight
+}
+
 const inRow = (r: MenuLine) => (
   <>
     <span className="sm-ic" style={{ '--tint': r.tint } as CSSProperties} aria-hidden="true">{r.icon}</span>
@@ -157,7 +181,7 @@ function useMenu() {
   useChanges(['me', 'accounts'], limits.reload)
   useChanges(['module', 'server'], modules.reload)
   const here = modules.value?.here ?? []
-  const can = modules.value?.features ?? server.features
+  const can = modules.value?.features ?? server.features ?? []
   const has = [...HAS, ...can.flatMap((f) => (Object.hasOwn(SERVER_HAS, f) ? [SERVER_HAS[f]] : []))]
   const off = offFor(me.role, limits.value?.features, choices.value?.shareLinks)
   return { menu: menuOf(me, { role: me.role, has, off }, here), modules: modules.value?.here ?? (modules.failed ? [] : undefined) }
@@ -318,7 +342,7 @@ function CrashNotice() {
 
 export default function Settings() {
   const me = useMe()
-  const small = useNarrow()
+  const small = useSmall()
   const tv = useTvMode()
   // Across the room a page has the whole screen, and the menu is a page of its own.
   const narrow = small || tv

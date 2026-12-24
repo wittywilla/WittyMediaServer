@@ -23,6 +23,8 @@ pub struct ItemOffer {
     pub label: String,
     /// Only an administrator gets it.
     pub admin: bool,
+    /// A child's profile never gets it, such as a disc's settings.
+    pub grown_ups: bool,
     /// The kinds of title it is for; empty for any.
     pub media_kinds: Vec<String>,
     /// The kinds of library it is for; empty for any.
@@ -33,12 +35,12 @@ pub struct ItemOffer {
 
 impl ItemOffer {
     /// The button for this title, when it is for it and for who asks.
-    fn button(&self, about: &Subject, admin: bool) -> Option<ws::ItemAction> {
+    fn button(&self, about: &Subject, admin: bool, child: bool) -> Option<ws::ItemAction> {
         let any = |wanted: &[String], is: &[&str]| wanted.is_empty() || wanted.iter().any(|w| is.contains(&w.as_str()));
         let mut kinds = vec![about.media_kind.as_str(), about.item.kind.as_str()];
         kinds.extend(about.kinds.iter().map(String::as_str));
-        if self.admin && !admin || !any(&self.media_kinds, &kinds) || !any(&self.library_kinds, &[&about.library_kind])
-        {
+        let kept = self.admin && !admin || self.grown_ups && child;
+        if kept || !any(&self.media_kinds, &kinds) || !any(&self.library_kinds, &[&about.library_kind]) {
             return None;
         }
         let mut action = self.action.clone();
@@ -57,9 +59,16 @@ impl ItemOffer {
 }
 
 /// Puts the buttons modules add to a library's page above what is on it.
-pub(crate) fn with_library_buttons(page: &mut ws::Page, offers: &[ItemOffer], library: i64, kind: &str, admin: bool) {
+pub(crate) fn with_library_buttons(
+    page: &mut ws::Page,
+    offers: &[ItemOffer],
+    (library, kind): (i64, &str),
+    (admin, child): (bool, bool),
+) {
     let fits = |o: &&ItemOffer| {
-        (admin || !o.admin) && (o.library_kinds.is_empty() || o.library_kinds.iter().any(|k| k == kind))
+        (admin || !o.admin)
+            && !(o.grown_ups && child)
+            && (o.library_kinds.is_empty() || o.library_kinds.iter().any(|k| k == kind))
     };
     let buttons: Vec<ws::Section> = offers
         .iter()
@@ -82,8 +91,8 @@ pub(crate) fn with_library_buttons(page: &mut ws::Page, offers: &[ItemOffer], li
 }
 
 /// The title with the buttons modules add to its page after its own.
-pub(crate) fn with_buttons(mut about: Subject, offers: &[ItemOffer], admin: bool) -> ws::Item {
-    let buttons: Vec<_> = offers.iter().filter_map(|o| o.button(&about, admin)).collect();
+pub(crate) fn with_buttons(mut about: Subject, offers: &[ItemOffer], admin: bool, child: bool) -> ws::Item {
+    let buttons: Vec<_> = offers.iter().filter_map(|o| o.button(&about, admin, child)).collect();
     about.item.actions.extend(buttons);
     about.item
 }
@@ -97,6 +106,8 @@ pub struct Brought {
     pub screens: Vec<ws::ModuleUi>,
     /// Its views: each one's name and title.
     pub views: Vec<(String, String)>,
+    /// The kinds of library it looks after, the server's own among them.
+    pub library_kinds: Vec<String>,
     /// Its categories.
     pub categories: Vec<String>,
     /// What it adds to titles' pages.
@@ -119,11 +130,22 @@ pub fn kept_from_module(viewer: &Viewer, categories: &[String]) -> bool {
 /// Whether a module lists or plays channels this person's limits turn off. The module is asked to hold to that too;
 /// this holds for one that doesn't. WittyTuner's channels come from tuners, WittyTV's are made from the libraries.
 pub fn kept_from_channels(viewer: &Viewer, module: &str) -> bool {
-    match module {
-        "wittytuner" => !viewer.limits.allows_channels(true),
-        "wittytv" => !viewer.limits.allows_channels(false),
-        _ => false,
+    CHANNELS.iter().any(|(m, tuner)| *m == module && !viewer.limits.allows_channels(*tuner))
+}
+
+/// The modules that are about channels, and whether those come from tuners.
+const CHANNELS: [(&str, bool); 2] = [("wittytuner", true), ("wittytv", false)];
+
+/// Takes off a page what shows a source of a module's that whoever `ui` was made for is kept from: `all` has it, and
+/// `ui` doesn't. An empty row would still say that there is something.
+pub(crate) fn without_kept(page: &mut ws::Page, ui: &InUse, all: &InUse) {
+    fn prune(sections: &mut Vec<ws::Section>, kept: &impl Fn(&str) -> bool) {
+        sections.retain(|s| !kept(s.source_type()));
+        sections.iter_mut().for_each(|s| prune(&mut s.children, kept));
     }
+    let kept = |source: &str| !source.is_empty() && all.source(source).is_some() && ui.source(source).is_none();
+    prune(&mut page.sections, &kept);
+    page.variants.iter_mut().for_each(|v| prune(&mut v.sections, &kept));
 }
 
 /// The kinds of item these modules say they give: what their sources yield, and games for a module about games.
@@ -134,6 +156,23 @@ fn gives(brought: &[Brought]) -> BTreeSet<String> {
         kinds.insert("game".into());
     }
     kinds
+}
+
+/// Whether a module's views, and the buttons that open them, are for grown-ups alone: the dialogs of a module about
+/// discs, such as a disc's settings.
+pub fn views_for_grown_ups(categories: &[String]) -> bool {
+    categories.iter().any(|c| c == "discs")
+}
+
+/// Whether a profile is a child's.
+pub(crate) fn is_child(viewer: &Viewer) -> bool {
+    viewer.account.role == wms_core::Role::Kids
+}
+
+/// Whether a profile is kept from a module's views: it is kept from the module, or the views are for grown-ups and it
+/// is a child's. The module's other routes, which play a disc, are not views.
+pub fn kept_from_views(viewer: &Viewer, categories: &[String]) -> bool {
+    kept_from_module(viewer, categories) || is_child(viewer) && views_for_grown_ups(categories)
 }
 
 /// A module's step in setting the server up that is still to do.
@@ -155,8 +194,9 @@ pub struct SetupStep {
 pub trait Modules: Send + Sync {
     /// A number that changes whenever a module is turned on or off.
     fn generation(&self) -> u64;
-    /// What every module that is on brings. Called on a blocking thread.
-    fn brought(&self) -> Vec<Brought>;
+    /// What every module that is on brings, for someone with these modules' parental switches and these features off
+    /// (none: all of it). Called on a blocking thread.
+    fn brought(&self, off: &[String], features: &[&str]) -> Vec<Brought>;
     /// One question to a data source of a module's, `name` being the source's without the module's.
     fn items<'a>(
         &'a self,
@@ -194,8 +234,36 @@ impl std::ops::Deref for InUse {
 #[derive(Default)]
 pub(crate) struct Made {
     generation: u64,
-    /// By the features that are off for whoever asks.
-    sets: HashMap<Vec<&'static str>, Arc<InUse>>,
+    /// By what is off for whoever asks.
+    sets: HashMap<Off, Arc<InUse>>,
+}
+
+/// The most ways of having things off that are kept made. Past it they are made anew.
+const MOST_SETS: usize = 32;
+
+/// What keeps someone from modules, or from parts of them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+struct Off {
+    /// The features that are off.
+    features: Vec<&'static str>,
+    /// The modules whose channels are off.
+    channels: Vec<&'static str>,
+    /// The modules' own parental switches that are off.
+    switches: Vec<String>,
+}
+
+impl InUse {
+    /// Whether a page is a module's that whoever this was made for is kept from: `all` has it, and this doesn't. A page
+    /// of the server's own stays, also where a module brings one by its name.
+    pub(crate) fn keeps_from(&self, all: &InUse, page: &str) -> bool {
+        ws::catalogue::stock_page(page).is_none() && all.page_module(page).is_some() && self.page_module(page).is_none()
+    }
+
+    /// Whether a menu entry is a module's that whoever this was made for is kept from.
+    fn keeps_entry(&self, all: &InUse, entry: &ws::NavItem) -> bool {
+        let same = |n: &ws::NavItem| n.id == entry.id && n.kind == entry.kind && n.page == entry.page;
+        all.navigation().any(same) && !self.navigation().any(same)
+    }
 }
 
 /// Which newer version of the server there is to tell an administrator of, which only the server's updater knows.
@@ -215,6 +283,11 @@ impl Screens {
         let _ = self.0.modules.set(modules);
     }
 
+    /// Lets cards play streams from outside, by addresses of this server's. Given once, as the modules are.
+    pub fn set_outside_streams(&self, outside: Arc<dyn crate::OutsideStreams>) {
+        let _ = self.0.outside.set(outside);
+    }
+
     /// Lets the installed modules' settings be drawn. Given once, as the modules are.
     pub fn set_settings(&self, settings: Arc<dyn crate::Settings>) {
         let _ = self.0.settings.set(settings);
@@ -222,16 +295,18 @@ impl Screens {
 
     /// What the server's areas and the modules that are on bring, for the page editor.
     pub(crate) async fn ui(&self) -> Result<Arc<InUse>, crate::Error> {
-        self.ui_without(Vec::new()).await
+        self.ui_without(Off::default()).await
     }
 
-    /// The same, without the modules this person is kept from.
+    /// The same, without the modules this person is kept from, and without the parts that are off for them.
     pub(crate) async fn ui_for(&self, viewer: &Viewer) -> Result<Arc<InUse>, crate::Error> {
-        self.ui_without(kept_from(viewer)).await
+        let switches = viewer.limits.modules_off.iter().cloned().collect();
+        let channels = CHANNELS.iter().map(|(m, _)| *m).filter(|m| kept_from_channels(viewer, m)).collect();
+        self.ui_without(Off { features: kept_from(viewer), channels, switches }).await
     }
 
     /// It is made when a page first needs it, and again once a module was turned on or off.
-    async fn ui_without(&self, off: Vec<&'static str>) -> Result<Arc<InUse>, crate::Error> {
+    async fn ui_without(&self, off: Off) -> Result<Arc<InUse>, crate::Error> {
         let generation = self.0.modules.get().map_or(0, |m| m.generation());
         {
             let made = self.0.made.lock().unwrap_or_else(PoisonError::into_inner);
@@ -241,8 +316,11 @@ impl Screens {
         }
         let inner = self.0.clone();
         let make = move || {
-            let mut brought = inner.modules.get().map(|m| m.brought()).unwrap_or_default();
-            brought.retain(|b| !b.categories.iter().any(|c| off.contains(&c.as_str())));
+            let mut brought = inner.modules.get().map(|m| m.brought(&off.switches, &off.features)).unwrap_or_default();
+            brought.retain(|b| {
+                !off.channels.contains(&b.module.as_str())
+                    && !b.categories.iter().any(|c| off.features.contains(&c.as_str()))
+            });
             brought.sort_by(|a, b| a.module.cmp(&b.module));
             let mut uis = inner.declared.clone();
             for b in &brought {
@@ -250,7 +328,9 @@ impl Screens {
             }
             let mut set = ws::ModuleSet::new(uis).with_server_commands(inner.commands.values().cloned());
             for b in &brought {
-                set = set.with_views(&b.module, b.views.iter().map(|(n, t)| (n, t)));
+                set = set
+                    .with_views(&b.module, b.views.iter().map(|(n, t)| (n, t)))
+                    .with_library_kinds(&b.module, &b.library_kinds);
             }
             let actions = brought.iter().flat_map(|b| b.actions.clone()).collect();
             let gives = gives(&brought);
@@ -260,6 +340,9 @@ impl Screens {
             let mut made = inner.made.lock().unwrap_or_else(PoisonError::into_inner);
             if made.generation != generation {
                 *made = Made { generation, sets: HashMap::new() };
+            }
+            if made.sets.len() >= MOST_SETS {
+                made.sets.clear();
             }
             made.sets.insert(off, set.clone());
             set
@@ -414,8 +497,10 @@ fn needs(c: &ws::Condition, limits: &wms_core::Limits) -> Option<Feature> {
 }
 
 /// The menu with the modules' entries, before Settings when it is there. One whose id is taken stays out, and so do
-/// those to pages this person is kept from, an administrator's own entries included.
-pub(crate) fn with_entries(mut nav: ws::Navigation, ui: &InUse, ask: &Ask) -> ws::Navigation {
+/// those to pages this person is kept from, an administrator's own entries included. `all` is what `ui` is for someone
+/// kept from nothing.
+pub(crate) fn with_entries(mut nav: ws::Navigation, ui: &InUse, all: &InUse, ask: &Ask) -> ws::Navigation {
+    nav.items.retain(|i| !ui.keeps_from(all, &i.page) && !ui.keeps_entry(all, i));
     nav.items.retain(|i| i.page.is_empty() || Screens::kept_from(ask, ui, &i.page).is_none());
     for item in ui.navigation() {
         if !item.page.is_empty() && Screens::kept_from(ask, ui, &item.page).is_some() {
@@ -460,6 +545,7 @@ mod tests {
         let offers = [
             ItemOffer {
                 media_kinds: vec!["dvd-iso".into()],
+                grown_ups: true,
                 ..offer("discs.view", ws::Action::navigate("/views/discs/names"))
             },
             ItemOffer { admin: true, ..offer("discs.forget", ws::Action::command("discs:forget", "")) },
@@ -480,12 +566,21 @@ mod tests {
             ..Subject::default()
         };
         let ids = |item: &ws::Item| item.actions.iter().map(|a| a.id.clone()).collect::<Vec<_>>();
-        let all = with_buttons(film(&["dvd-iso"]), &offers, true);
+        let all = with_buttons(film(&["dvd-iso"]), &offers, true, false);
         assert_eq!(ids(&all), ["own", "discs.view", "discs.forget"]);
         let does = |at: usize| all.actions[at].action.clone().unwrap_or_default();
         assert_eq!(does(1).to, "/views/discs/names?item=7");
         assert_eq!((does(2).op.as_str(), does(2).item.as_str()), ("discs:forget", "7"));
-        assert_eq!(ids(&with_buttons(film(&["dvd-iso"]), &offers, false)), ["own", "discs.view"]);
-        assert_eq!(ids(&with_buttons(film(&[]), &offers, false)), ["own"]);
+        assert_eq!(ids(&with_buttons(film(&["dvd-iso"]), &offers, false, false)), ["own", "discs.view"]);
+        assert_eq!(ids(&with_buttons(film(&["dvd-iso"]), &offers, false, true)), ["own"], "not for a child");
+        assert_eq!(ids(&with_buttons(film(&[]), &offers, false, false)), ["own"]);
+
+        // The same on a library's page.
+        let shown = |child: bool| {
+            let mut page = ws::Page::default();
+            with_library_buttons(&mut page, &offers[..1], (1, "movies"), (false, child));
+            page.sections.len()
+        };
+        assert_eq!((shown(false), shown(true)), (1, 0), "nor there for a child");
     }
 }

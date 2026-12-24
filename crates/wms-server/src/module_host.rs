@@ -8,13 +8,13 @@ use std::{future::Future, net::SocketAddr, pin::Pin, sync::Arc};
 use serde::{Serialize, de::DeserializeOwned};
 
 use wms_config::Config;
-use wms_core::{Core, Feature, Happened, Limits, Playing, Showing, TaskState};
+use wms_core::{Core, Feature, Happened, Limits, MediaKind, Playing, Showing, TaskState};
 use wms_diag::service::{self as diag, Diag};
 use wms_modules::{
     Answer, Cancel, ChannelKind, LibraryFolders, ModuleProblem, Modules, Person, Play, Server,
     host_api::{
         ActivityPut, Library, PlayStartKind, RatingValue, ServerInfo, StatsAccess, StatsCatalog, StatsDrives,
-        StatsHistory, StatsNow, StatsReport, StatsReportLibrary, TaskPatchState, User,
+        StatsHistory, StatsNow, StatsReport, StatsReportLibrary, TaskPatchState, User, events,
     },
 };
 
@@ -189,6 +189,20 @@ impl Server for ForModules {
         })
     }
 
+    fn unrated_allowed(&self, person: i64, kind: PlayStartKind) -> Answer<'_, bool> {
+        Box::pin(async move {
+            let (_, limits) = self.core.account_for_server(person).await.map_err(problem)?;
+            let kinds: &[MediaKind] = match kind {
+                PlayStartKind::Music => &[MediaKind::Music],
+                // It may be either: nobody says which.
+                PlayStartKind::Video => &[MediaKind::Film, MediaKind::Tv],
+                PlayStartKind::Game => &[MediaKind::Game],
+                PlayStartKind::Read => &[MediaKind::Book],
+            };
+            Ok(kinds.iter().all(|k| limits.allows_outside(*k, None, &[])))
+        })
+    }
+
     fn channel_allowed(&self, person: i64, channel: ChannelKind) -> Answer<'_, bool> {
         Box::pin(async move {
             let (_, limits) = self.core.account_for_server(person).await.map_err(problem)?;
@@ -351,8 +365,10 @@ pub fn listen(core: &Core, modules: &Modules) {
     let m = modules.clone();
     core.listen(move |h| match h {
         Happened::AccountChanged(id) => m.person_changed(*id),
-        // Told to modules once the SDK this server is built with knows the event.
-        Happened::LimitsChanged(_) => {}
+        // Whose they are and nothing more: a module that needs to know what they are now asks.
+        Happened::LimitsChanged(id) => {
+            m.publish(events::USER_LIMITS_CHANGED, serde_json::json!({ "user": id.to_string() }));
+        }
         Happened::AccountDeleted(id) => m.publish("user.deleted", serde_json::json!({ "user": id.to_string() })),
         Happened::SessionEnded(session) => {
             let (m, session) = (m.clone(), *session);
@@ -398,8 +414,9 @@ mod tests {
     use wms_modules::{
         Transcoding, Watcher,
         host_api::{
-            AllowedRequest, GetItemParams, HistoryPut, ItemPatch, LibraryEntry, LibraryNew, LibraryRename,
-            ListItemsParams, PlayRoute, PlayStart, RatingsAllowedRequest, ReadItemFileParams, TranscodeRequest,
+            AllowedRequest, GetItemParams, HistoryPut, ItemPatch, ItemPatchKind, LibraryEntry, LibraryNew,
+            LibraryRename, ListItemsParams, ListStoreParams, PlayRoute, PlayStart, PutStoreParams,
+            RatingsAllowedRequest, ReadItemFileParams, StorePut, TranscodeRequest,
         },
     };
     use wms_play::hls;
@@ -425,7 +442,14 @@ mod tests {
             let libraries = h.list_libraries().await?.libraries;
             Ok(Json(json!({ "server": h.get_server().await?, "libraries": libraries, "users": users })))
         }
-        let _ = Module::new().routes(Router::new().route("/hello", get(about))).run().await;
+        /// Keeps each event it hears, as `got/<type>/<id>`.
+        async fn record(cx: Cx, e: witty_api::module::Event) -> Result<(), Problem> {
+            let key = format!("got/{}/{}", e.r#type, e.id);
+            cx.host().put_store(&key, &PutStoreParams::default(), &StorePut { value: e.data }).await?;
+            Ok(())
+        }
+        let module = Module::new().routes(Router::new().route("/hello", get(about)));
+        let _ = module.event(events::USER_LIMITS_CHANGED, record).run().await;
     }
 
     async fn ask(m: &Modules, person: &Person) -> Value {
@@ -480,9 +504,12 @@ mod tests {
             ("data", false),
             ("sessions", false),
         ];
-        m.install(&package(dir.path(), &manifest("about", &asks, json!({})), &[]), &wms_modules::Actor::default())
-            .await
-            .unwrap();
+        m.install_trusted(
+            &package(dir.path(), &manifest("about", &asks, json!({})), &[]),
+            &wms_modules::Actor::default(),
+        )
+        .await
+        .unwrap();
         m.set("about", true, asks.iter().map(|(c, _)| (*c).into()).collect(), &wms_modules::Actor::default())
             .await
             .unwrap();
@@ -577,6 +604,58 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn a_module_that_listens_hears_whose_limits_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        let db = wms_core::Db::open(&data).unwrap();
+        let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+        let command = [&exe, "--exact", "module_host::tests::child", "--nocapture"].map(Into::into).to_vec();
+        let m = Modules::open_with(db.clone(), &data, "0.10.0-alpha", setup(command)).await.unwrap();
+        let core = Core::new(db.clone()).await.unwrap();
+        listen(&core, &m);
+        let code = Some(core.setup_code());
+        let ada =
+            core.create_first_account("Ada", "a long password".into(), "tests".into(), code, home()).await.unwrap();
+        let ada = core.viewer(&ada.token).await.unwrap().unwrap();
+        core.finish_first_run("0.10.0").await.unwrap();
+        let kim = core.create_account(&ada, "Kim", Role::Kids, None, None).await.unwrap();
+        // One that listens, one that doesn't say it does, and one that may not know people.
+        let hears = json!({"events": {"subscribe": [{"type": events::USER_LIMITS_CHANGED, "wake": true}]}});
+        for (id, asks, more) in [
+            ("ear", vec!["store", "users.read"], hears.clone()),
+            ("deaf", vec!["store", "users.read"], json!({})),
+            ("shy", vec!["store"], hears),
+        ] {
+            let by = wms_modules::Actor::default();
+            let asked: Vec<_> = asks.iter().map(|a| (*a, false)).collect();
+            m.install_trusted(&package(dir.path(), &manifest(id, &asked, more), &[]), &by).await.unwrap();
+            m.set(id, true, asks.iter().map(|a| (*a).into()).collect(), &by).await.unwrap();
+        }
+        let heard = async |id: &str| -> Vec<Value> {
+            let q = ListStoreParams { prefix: Some("got/".into()), cursor: None };
+            let all = m.host_client(id, None).unwrap().list_store(&q).await.unwrap().entries;
+            all.into_iter().map(|e| e.value).collect()
+        };
+        // Each way they change is told once: the limits, and the modules' own switches, another module's here.
+        let mut limits = core.limits(&ada, kim.id).await.unwrap();
+        limits.off.insert(Feature::Games);
+        core.set_limits(&ada, kim.id, limits).await.unwrap();
+        core.set_module_switches(&ada, kim.id, vec![("other.shop".into(), true)]).await.unwrap();
+        for _ in 0..200 {
+            if heard("ear").await.len() >= 2 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        // Long enough for one that is told twice.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let whose = json!({"user": kim.id.to_string()});
+        assert_eq!(heard("ear").await, [whose.clone(), whose], "whose they are, and nothing else");
+        assert!(heard("deaf").await.is_empty() && heard("shy").await.is_empty());
+        m.stop().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn a_module_fills_the_library_it_holds_and_reads_what_its_person_may_see() {
         let dir = tempfile::tempdir().unwrap();
         let (data, media) = (dir.path().join("data"), dir.path().join("media"));
@@ -604,9 +683,12 @@ mod tests {
         let asks = ["library.read", "library.write", "history.read", "history.write", "media.read"];
         for id in ["shelf", "other"] {
             let asks = asks.map(|a| (a, false));
-            m.install(&package(dir.path(), &manifest(id, &asks, json!({})), &[]), &wms_modules::Actor::default())
-                .await
-                .unwrap();
+            m.install_trusted(
+                &package(dir.path(), &manifest(id, &asks, json!({})), &[]),
+                &wms_modules::Actor::default(),
+            )
+            .await
+            .unwrap();
             m.set(id, true, asks.iter().map(|(c, _)| (*c).into()).collect(), &wms_modules::Actor::default())
                 .await
                 .unwrap();
@@ -638,6 +720,8 @@ mod tests {
         ] {
             assert_eq!(h.put_library_items(&made.id, &vec![wrong]).await.map_err(code).unwrap_err(), "WM3002");
         }
+        let filed = LibraryEntry { file: Some("a.bin".into()), ..entry(4, "Filed") };
+        assert_eq!(h.put_library_items(&made.id, &vec![filed]).await.map_err(code).unwrap_err(), "WM3001");
         assert_eq!(other.put_library_items(&made.id, &vec![]).await.map_err(code).unwrap_err(), "WM4009");
         assert_eq!(h.put_library_items("9999", &vec![]).await.map_err(code).unwrap_err(), "WM4001");
 
@@ -660,8 +744,18 @@ mod tests {
         let ids = Some(format!("{},9999,{}", again[0].id, again[1].id));
         assert_eq!(titles(ListItemsParams { ids, ..Default::default() }).await, ["Bread", "Green tea"]);
 
+        // Whose an item is, and only a module's own, by its own word for them.
+        assert_eq!(page.items[0].module.as_deref(), Some("shelf"));
+        let of = |m: &str| ListItemsParams { module: Some(m.into()), ..Default::default() };
+        assert_eq!(titles(of("shelf")).await, ["Green tea", "Bread"]);
+        assert!(titles(of("other")).await.is_empty());
+        assert!(titles(ListItemsParams { module_kind: Some("spot".into()), ..of("shelf") }).await.is_empty());
+
         // Changes, and a picture, which every reader gets by its id.
         let tea = again[1].id.clone();
+        let show = ItemPatch { kind: Some(ItemPatchKind::Show), ..Default::default() };
+        assert_eq!(other.update_item(&tea, &show).await.map_err(code).unwrap_err(), "WM4009");
+        assert_eq!(h.update_item(&tea, &show).await.map_err(code).unwrap_err(), "WM4064", "it never listed it");
         let patch = ItemPatch {
             year: Some(1999),
             fields: [("other.seen".to_owned(), json!(true))].into(),

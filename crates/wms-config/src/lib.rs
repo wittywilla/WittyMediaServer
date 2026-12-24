@@ -42,8 +42,6 @@ pub use started::{MachineClass, Started, StartedBy};
 
 /// The address used when nothing says otherwise: every network card, on port 9797.
 pub const DEFAULT_LISTEN: &str = "[::]:9797";
-/// How many transcodes run at once when nothing says otherwise.
-pub const DEFAULT_MAX_TRANSCODES: u32 = 4;
 /// How many connections can be open at once when nothing says otherwise.
 pub const DEFAULT_MAX_CONNECTIONS: u32 = 2048;
 /// The fewest connections that make sense: one browser opens this many.
@@ -125,6 +123,13 @@ pub struct Options {
     /// computer when that is someone else.
     #[arg(long, env = "WITTY_ONLY_OFFICIAL_MODULES", num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = BoolishValueParser::new(), global = true)]
     pub only_official_modules: Option<bool>,
+    /// A folder with a signed module catalogue (catalog.json, catalog.json.sig) and its packages, offered beside the
+    /// stores. Only the config file or this flag names one: it can't be set from another device.
+    #[arg(long, value_name = "FOLDER", global = true)]
+    pub local_module_store: Option<PathBuf>,
+    /// The key that folder's catalogue has to be signed with, as ed25519:…. Without it: this project's own.
+    #[arg(long, value_name = "KEY", global = true)]
+    pub local_module_store_key: Option<String>,
     /// Serve the web app from web/dist-app on disk, instead of the copy inside the program.
     #[arg(long, env = "WITTY_DEV", num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = BoolishValueParser::new(), global = true)]
     pub dev: Option<bool>,
@@ -163,6 +168,8 @@ struct File {
     allow_network_paths: Option<bool>,
     gaming_custom_cores: Option<bool>,
     only_official_modules: Option<bool>,
+    local_module_store: Option<PathBuf>,
+    local_module_store_key: Option<String>,
     stem_separator: Option<String>,
     trusted_proxies: Option<String>,
     open_browser: Option<bool>,
@@ -202,7 +209,7 @@ pub struct Config {
     pub ffmpeg: Option<PathBuf>,
     /// The ffprobe program, when one was named.
     pub ffprobe: Option<PathBuf>,
-    /// How many transcodes run at once.
+    /// How many transcodes run at once; 0 when nobody said, for the computer to decide.
     pub max_transcodes: u32,
     /// How many connections can be open at once.
     pub max_connections: u32,
@@ -220,6 +227,10 @@ pub struct Config {
     pub gaming_custom_cores: bool,
     /// Only this project's own modules may be added or run.
     pub only_official_modules: bool,
+    /// A module store that is a folder on this computer, when one was named.
+    pub local_module_store: Option<PathBuf>,
+    /// The key its catalogue has to be signed with, when it isn't this project's own.
+    pub local_module_store_key: Option<String>,
     /// The command line of the program that splits songs into stems, when there is one.
     pub stem_separator: Option<String>,
     /// The reverse proxies whose forwarded address is believed.
@@ -407,6 +418,8 @@ impl Config {
         let transcode_dir = folder(options.transcode_dir, file.transcode_dir.take(), data_dir.join("transcode"))?;
         let log_dir = folder(options.log_dir, file.log_dir.take(), data_dir.join("logs"))?;
 
+        let local_module_store = folder(options.local_module_store, file.local_module_store.take(), PathBuf::new())?;
+
         // Programs. A name with no folder in it is looked up on the path, so it stays as it is.
         let program = |command: Option<PathBuf>, in_file: Option<PathBuf>| {
             command.filter(|p| !p.as_os_str().is_empty()).or_else(|| {
@@ -422,14 +435,11 @@ impl Config {
             let n = command.or(in_file).unwrap_or(default.into());
             u32::try_from(n).ok().filter(|n| *n >= least).ok_or(Error::Invalid { name, message })
         };
-        let max_transcodes = number(
-            "max-transcodes",
-            options.max_transcodes,
-            file.max_transcodes,
-            DEFAULT_MAX_TRANSCODES,
-            1,
-            "must be at least 1.".into(),
-        )?;
+        // 0 when nothing is said: the server then goes by the computer.
+        let max_transcodes = match options.max_transcodes.or(file.max_transcodes) {
+            None => 0,
+            said => number("max-transcodes", said, None, 1, 1, "must be at least 1.".into())?,
+        };
         let max_connections = number(
             "max-connections",
             options.max_connections,
@@ -495,6 +505,8 @@ impl Config {
             allow_network_paths: on(options.allow_network_paths, file.allow_network_paths),
             gaming_custom_cores: on(options.gaming_custom_cores, file.gaming_custom_cores),
             only_official_modules: on(options.only_official_modules, file.only_official_modules),
+            local_module_store: Some(local_module_store).filter(|p| !p.as_os_str().is_empty()),
+            local_module_store_key: text(options.local_module_store_key, file.local_module_store_key.take()),
             stem_separator: text(options.stem_separator, file.stem_separator.take()),
             trusted_proxies,
             dev: on(options.dev, None),

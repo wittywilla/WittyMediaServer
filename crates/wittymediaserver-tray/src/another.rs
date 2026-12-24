@@ -66,7 +66,7 @@ pub trait Desk {
 pub fn decide(desk: &mut impl Desk, running: &Running, dir: &Path) -> Choice {
     let text = match wms_instance::probe::started(running) {
         Some(at) => {
-            let at = at.to_zoned(jiff::tz::TimeZone::system()).strftime("%-d %B, %H:%M").to_string();
+            let at = at.to_zoned_datetime(jiff::tz::TimeZone::system()).strftime("%-d %B, %H:%M").to_string();
             format!("It's at {} and has been running since {at}.", running.url)
         }
         None => format!("It's at {}.", running.url),

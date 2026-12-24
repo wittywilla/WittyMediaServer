@@ -23,8 +23,8 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use witty_api::{
     Problem,
     host::{
-        HistoryPut, Item, ItemFacet, ItemFacetValue, ItemFacets, ItemPage, ItemPatch, ItemWatched, Library,
-        LibraryEntry, LibraryItemId, LibraryNew, ListFacetsParams, ListItemsParams, PictureMade,
+        HistoryPut, Item, ItemFacet, ItemFacetValue, ItemFacets, ItemPage, ItemPatch, ItemPatchKind, ItemWatched,
+        Library, LibraryEntry, LibraryItemId, LibraryNew, ListFacetsParams, ListItemsParams, PictureMade,
     },
 };
 
@@ -97,6 +97,10 @@ pub struct ItemsAsked {
     pub kind: Option<String>,
     /// Only what is in libraries of this kind.
     pub library_kind: Option<String>,
+    /// Only this module's: what its scan hook identified, and what is in these libraries, which it holds.
+    pub module: Option<(String, Vec<i64>)>,
+    /// Only what a module calls by this word of its own.
+    pub module_kind: Option<String>,
     /// Only what has at least this score, out of 10.
     pub min_score: Option<f64>,
     /// What to put them in order by. None: the server's own order.
@@ -220,7 +224,8 @@ pub trait Catalogue: Send + Sync + 'static {
     /// Sets where a person got to in an item, in seconds, and whether they watched it to the end.
     fn set_watched(&self, person: i64, item: String, position: Option<f64>, done: Option<bool>) -> Answer<'_, ()>;
 
-    /// Changes an item's title, year and module fields.
+    /// Changes an item's title, year, module fields and kind. A kind someone fixed is 409 with WM4065, and then nothing
+    /// changes.
     fn change_item(&self, id: String, change: ItemPatch) -> Answer<'_, ()>;
 
     /// Sets or clears the route an item plays with, for `module`. One that doesn't own the item may only when its
@@ -347,19 +352,48 @@ fn check_entries(module: &str, entries: &mut [LibraryEntry]) -> Result<(), Probl
         if e.tags.len() > 64 || e.tags.iter().any(|t| t.chars().count() > 64) {
             return Err(bad("tags are at most 64, of at most 64 characters"));
         }
+        if e.module_kind.as_ref().is_some_and(|k| !is_kind(k)) {
+            return Err(bad("moduleKind is 1 to 32 lowercase letters, digits and dashes"));
+        }
+        if e.file.is_some() {
+            return Err(Problem::not_answered("putLibraryItems with a file"));
+        }
         check_fields(module, &e.fields).map_err(|why| bad(&why))?;
     }
     Ok(())
 }
 
-/// Whether a module may say an item is `kind`: only its own items, a kind its manifest declares, and one the server
-/// knows. `None` is for an item that isn't the module's.
+/// A kind as the library writes it.
+pub fn kind_word(kind: ItemPatchKind) -> &'static str {
+    match kind {
+        ItemPatchKind::Movie => "movie",
+        ItemPatchKind::Show => "show",
+        ItemPatchKind::Season => "season",
+        ItemPatchKind::Episode => "episode",
+        ItemPatchKind::Video => "video",
+        ItemPatchKind::Extra => "extra",
+        ItemPatchKind::Artist => "artist",
+        ItemPatchKind::Album => "album",
+        ItemPatchKind::Track => "track",
+    }
+}
+
+/// Whether a module may say an item is `kind`: only its own items, and a kind its manifest lists for what it scans.
+/// `None` is for an item that isn't the module's.
 fn check_kind(held: bool, declared: &[&str], kind: &str) -> Result<(), Option<Problem>> {
     if !held {
         return Err(None);
     }
-    if !["movie", "show"].contains(&kind) || !declared.contains(&kind) {
-        return Err(Some(Problem::mismatch("kind is movie or show, and one the manifest declares in mediaKinds")));
+    if !declared.contains(&kind) {
+        let why = format!("extends.scan.itemKinds has no {kind}");
+        return Err(Some(
+            Problem::new(400, "WM4064", "The module didn't declare that kind", why)
+                .fix("List the kinds the module gives items in extends.scan.itemKinds."),
+        ));
+    }
+    if !["movie", "show"].contains(&kind) {
+        // It would need a place in a show or an album, which nobody gave.
+        return Err(Some(Problem::not_answered("updateItem with a kind but movie and show")));
     }
     Ok(())
 }
@@ -373,7 +407,11 @@ fn check_route(module: &str, route: &str) -> Result<(), Problem> {
         && parts.next() == Some(module)
         && parts.next().is_some();
     let lower = route.to_ascii_lowercase();
-    let leaves = lower.contains("..") || lower.contains("%2e") || lower.contains("//") || lower.contains("://");
+    let leaves = lower.contains("..")
+        || lower.contains("%2e")
+        || lower.contains("//")
+        || lower.contains("://")
+        || crate::routes::climbs(route);
     let odd = route.chars().any(|c| c == '#' || c == '\\' || c.is_whitespace() || c.is_control());
     if !starts || leaves || odd || route.len() > 512 {
         let why = format!("a play route starts /play/<kind>/{module}/, has at most 512 characters, and no .. or #");
@@ -496,6 +534,28 @@ impl Inner {
         Ok(read.await?)
     }
 
+    /// The libraries a module holds.
+    async fn holds(&self, module: &str) -> Result<Vec<i64>, Problem> {
+        let module = module.to_owned();
+        let read = self.db.read(move |c| {
+            let mut q = c.prepare_cached("SELECT library FROM module_libraries WHERE module = ?1")?;
+            Ok::<_, Failed>(q.query_map([module], |r| r.get(0))?.collect::<Result<Vec<i64>, _>>()?)
+        });
+        Ok(read.await?)
+    }
+
+    /// Says of items in libraries that modules hold which module that is. Of the rest the library knows it.
+    async fn say_whose(&self, items: &mut [Item]) -> Result<(), Problem> {
+        let mut known: BTreeMap<String, Option<String>> = BTreeMap::new();
+        for i in items.iter_mut().filter(|i| i.module.is_none()) {
+            if !known.contains_key(&i.library) {
+                known.insert(i.library.clone(), self.holder(&i.library).await?);
+            }
+            i.module = known.get(&i.library).cloned().flatten();
+        }
+        Ok(())
+    }
+
     /// Whether the calling module holds a library.
     pub(crate) async fn check_holds(&self, c: &Call, library: &str) -> Result<(), Problem> {
         match self.holder(library).await? {
@@ -601,6 +661,11 @@ impl Inner {
             library: q.library,
             kind: q.kind,
             library_kind: q.library_kind,
+            module: match q.module {
+                Some(m) => Some((m.clone(), self.holds(&m).await?)),
+                None => None,
+            },
+            module_kind: q.module_kind,
             min_score: q.min_score,
             sort,
             desc: q.desc == Some(true),
@@ -661,6 +726,7 @@ impl Inner {
                 }
             }
         }
+        self.say_whose(&mut items).await?;
         self.add_watched(&mut items, people).await?;
         self.add_reactions(c, &mut items).await?;
         Ok(ItemPage { items, next })
@@ -696,6 +762,11 @@ impl Inner {
             library: q.library,
             kind: q.kind,
             library_kind: q.library_kind,
+            module: match q.module {
+                Some(m) => Some((m.clone(), self.holds(&m).await?)),
+                None => None,
+            },
+            module_kind: q.module_kind,
             min_score: q.min_score,
             words: q.q,
             wanted: wanted(q.r#where.as_deref())?,
@@ -728,19 +799,21 @@ impl Inner {
                 return Err(Problem::mismatch("title is 1 to 500 characters"));
             }
         }
-        if b.year.is_some_and(|y| !(1..=9999).contains(&y)) {
-            return Err(Problem::mismatch("year is 1 to 9999"));
+        if b.year.is_some_and(|y| !(0..=9999).contains(&y)) {
+            return Err(Problem::mismatch("year is 1 to 9999, or 0 for none"));
+        }
+        if b.rating.is_some() {
+            // Said to be kept when it isn't, it would leave the item there for people it isn't for.
+            return Err(Problem::not_answered("updateItem with a rating"));
         }
         check_fields(&c.module, &b.fields).map_err(Problem::mismatch)?;
         let found = self.found(c, id).await?;
-        // The kind asked for, if any. The request's field comes with the SDK's next pin.
-        let kind: Option<&str> = None;
-        if let Some(kind) = kind {
+        if let Some(kind) = b.kind.map(kind_word) {
             let held = found.identified_by.as_deref() == Some(&c.module)
                 || self.holder(&found.item.library).await?.as_deref() == Some(&c.module);
             let running = self.running.read().unwrap_or_else(PoisonError::into_inner).get(&c.module).cloned();
-            let declared: Vec<&str> =
-                running.iter().flat_map(|m| m.manifest.declares.media_kinds.iter().map(|k| k.id.as_str())).collect();
+            let scan = running.as_ref().and_then(|m| m.manifest.extends.scan.as_ref());
+            let declared: Vec<&str> = scan.iter().flat_map(|s| s.item_kinds.iter().map(String::as_str)).collect();
             check_kind(held, &declared, kind).map_err(|why| why.unwrap_or_else(|| not_held("item", id)))?;
         }
         let names: BTreeSet<&String> = found.item.fields.keys().chain(b.fields.keys()).collect();
@@ -1014,9 +1087,10 @@ mod tests {
     #[test]
     fn a_kind_is_only_for_own_items_declared_and_known() {
         assert!(check_kind(true, &["show"], "show").is_ok());
+        assert_eq!(check_kind(true, &["episode"], "episode").unwrap_err().unwrap().status, 501, "not done here");
         assert!(check_kind(false, &["show"], "show").unwrap_err().is_none(), "not the module's item");
-        for (declared, kind) in [(&["show"][..], "movie"), (&["episode"][..], "episode"), (&[][..], "show")] {
-            assert_eq!(check_kind(true, declared, kind).unwrap_err().unwrap().code, "WM3002", "{kind}");
+        for (declared, kind) in [(&["show"][..], "movie"), (&[][..], "show")] {
+            assert_eq!(check_kind(true, declared, kind).unwrap_err().unwrap().code, "WM4064", "{kind}");
         }
     }
 

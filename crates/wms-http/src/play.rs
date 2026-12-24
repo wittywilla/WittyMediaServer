@@ -324,7 +324,8 @@ impl Engine {
     pub(crate) fn start(p: Playback) -> Engine {
         let selector = HardwareSelector::from_tools(&p.tools);
         let mut config = Config::new(p.tools.ffmpeg.clone(), p.transcode_dir.clone());
-        config.max_transcodes = p.max_transcodes.max(1);
+        // 0 is filled in by what the machine can carry.
+        config.max_transcodes = p.max_transcodes;
         config.readrate_burst = p.readrate_burst;
         let machine = p.machine.unwrap_or_else(wms_media::hw::Machine::current);
         wms_play::hw::configure(&mut config, &selector, &machine);
@@ -609,6 +610,9 @@ impl Drop for Entry {
 pub(crate) const IDLE: Duration = Duration::from_secs(5 * 60);
 
 /// Everything playing.
+/// The most addresses one sign-in holds at once.
+const MOST_PER_SIGN_IN: usize = 32;
+
 pub(crate) struct Playbacks {
     map: Mutex<HashMap<String, Arc<Entry>>>,
     idle: Duration,
@@ -699,7 +703,20 @@ impl Playbacks {
         entry.stream = Some(stream);
         let mut map = self.map();
         map.retain(|_, e| used(e).elapsed() < self.idle);
+        // One sign-in can't pile them up: past the most, the one longest unused goes.
+        let mut gone = Vec::new();
+        loop {
+            let mine = map.iter().filter(|(_, e)| e.login == entry.login);
+            if mine.clone().count() < MOST_PER_SIGN_IN {
+                break;
+            }
+            let Some(oldest) = mine.min_by_key(|(_, e)| *used(e)).map(|(id, _)| id.clone()) else { break };
+            gone.extend(map.remove(&oldest));
+        }
         map.insert(id, Arc::new(entry));
+        // Dropped outside the lock: that is what stops them.
+        drop(map);
+        drop(gone);
     }
 
     /// The playback at exactly this address, counted as used. Nothing else is looked at: not a start of an address, not a
@@ -729,6 +746,47 @@ impl Playbacks {
             return None;
         }
         Some(left)
+    }
+
+    /// Ends every playback of an account, for when what it may watch changes.
+    pub(crate) fn end_account(&self, account: i64) {
+        let old: Vec<Arc<Entry>> = {
+            let mut map = self.map();
+            let ids: Vec<String> = map.iter().filter(|(_, e)| e.account == account).map(|(id, _)| id.clone()).collect();
+            ids.iter().filter_map(|id| map.remove(id)).collect()
+        };
+        drop(old);
+    }
+
+    /// Ends an account's playbacks at every change of what it may see or do, however that came about: the one place all
+    /// of them pass through.
+    pub(crate) fn end_with_limits(self: &Arc<Self>, core: &wms_core::Core) {
+        let playbacks = Arc::downgrade(self);
+        core.listen(move |h| {
+            if let (wms_core::Happened::LimitsChanged(account), Some(p)) = (h, playbacks.upgrade()) {
+                p.end_account(*account);
+            }
+        });
+    }
+
+    /// Asked once a playback is in the list: whether whoever it is for still has the limits it was judged by. A change
+    /// from here on ends it with the others; one from before then found nothing to end, so it ends now.
+    pub(crate) async fn judged(
+        &self,
+        core: &wms_core::Core,
+        viewer: &wms_core::Viewer,
+        id: &str,
+    ) -> Result<(), Problem> {
+        let now = core.viewer_of(viewer.session).await;
+        let same = |v: &wms_core::Viewer| v.limits == viewer.limits && v.account.role == viewer.account.role;
+        if matches!(&now, Ok(Some(v)) if same(v)) {
+            return Ok(());
+        }
+        // Dropped here: that is what stops what converts it.
+        drop(self.remove(id));
+        now.map_err(crate::api::problem)?;
+        Err(Problem::new(http::StatusCode::CONFLICT, "limits_changed", "What this profile may watch just changed")
+            .detail("Start it again."))
     }
 
     /// Ends every playback that a sign-in (session) started, and what converts them.
@@ -969,6 +1027,55 @@ mod tests {
         assert!(sending[2].has_changed().is_ok());
         assert!(playbacks.get("v-a").is_err() && playbacks.get("v-b").is_err());
         assert!(playbacks.get("v-c").is_ok(), "another sign-in's playback goes on");
+    }
+
+    /// Whatever changes the limits ends what the account plays; and what was judged by the old ones, but only entered
+    /// after that, doesn't live on.
+    #[tokio::test]
+    async fn a_play_ends_with_the_limits_it_was_judged_by() {
+        let folder = tempfile::tempdir().unwrap();
+        let core = wms_core::Core::new(wms_db::Db::open(folder.path()).unwrap()).await.unwrap();
+        let here = wms_core::Origin {
+            address: std::net::Ipv4Addr::LOCALHOST.into(),
+            here: true,
+            home: true,
+            secure: false,
+            proxied: false,
+        };
+        let password = || "a long enough password".to_owned();
+        let made = core.create_first_account("owner", password(), "one".into(), None, here).await.unwrap();
+        let owner = core.viewer(&made.token).await.unwrap().unwrap();
+        core.finish_first_run("0.10.0").await.unwrap();
+        let sam = core.create_account(&owner, "Sam", wms_core::Role::Adult, Some(password()), None).await.unwrap().id;
+        let token = core.sign_in("Sam", Some(password()), None, "two".into(), here).await.unwrap().token;
+        let playbacks = Arc::new(Playbacks::default());
+        playbacks.end_with_limits(&core);
+        let enter = async |viewer: &wms_core::Viewer, id: &str| {
+            let playing = core.start_playing(viewer).await.unwrap();
+            let entry = Entry::new(viewer.account.id, viewer.session, How::Hls, PathBuf::new(), playing);
+            playbacks.insert(id.into(), entry);
+            playbacks.judged(&core, viewer, id).await
+        };
+        enter(&owner, "v-owner").await.unwrap();
+        let mut limits = wms_core::Limits::default();
+        for (n, way) in ["limits", "switch"].into_iter().enumerate() {
+            let before = core.viewer(&token).await.unwrap().unwrap();
+            let (first, late) = (format!("v-{n}a"), format!("v-{n}b"));
+            enter(&before, &first).await.unwrap();
+            assert!(playbacks.get(&first).is_ok());
+            if way == "limits" {
+                limits.off.insert(wms_core::Feature::Games);
+                core.set_limits(&owner, sam, limits.clone()).await.unwrap();
+            } else {
+                core.set_module_switches(&owner, sam, vec![("tv.live".into(), true)]).await.unwrap();
+            }
+            assert!(playbacks.get(&first).is_err(), "{way}: ended");
+            assert!(enter(&before, &late).await.is_err(), "{way}: judged by the old limits");
+            assert!(playbacks.get(&late).is_err(), "{way}: it doesn't live on");
+        }
+        let now = core.viewer(&token).await.unwrap().unwrap();
+        enter(&now, "v-now").await.unwrap();
+        assert!(playbacks.get("v-owner").is_ok(), "nobody else's ends");
     }
 
     #[test]

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! Which commands, and which uploads, the last page of each screen (and the last list of module entries) offered
-//! each session.
+//! each session, and what the app a page was made for can do.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Mutex, PoisonError};
@@ -21,9 +21,17 @@ struct State {
     order: VecDeque<(i64, String)>,
 }
 
+/// What the app a page was made for can do: its capabilities, and the built-in views it draws.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Can {
+    pub capabilities: Vec<String>,
+    pub native_views: Vec<String>,
+}
+
 /// What one page offered.
 #[derive(Default)]
 struct Page {
+    can: Can,
     ops: HashSet<String>,
     /// Each upload action, by its name.
     uploads: HashMap<String, crate::UploadAction>,
@@ -31,11 +39,12 @@ struct Page {
 
 impl Offered {
     /// Keeps what a page sent to a session offers, in place of what its last one did.
-    pub fn record(&self, session: i64, screen: &str, page: &Value) {
+    pub fn record(&self, session: i64, screen: &str, can: Can, page: &Value) {
         let (mut found, mut uploads) = (Vec::new(), Vec::new());
         crate::commands(page, &mut found);
         crate::uploads(page, &mut uploads);
         let offered = Page {
+            can,
             ops: found.into_iter().collect(),
             uploads: uploads.into_iter().map(|u| (u.name.clone(), u)).collect(),
         };
@@ -73,6 +82,13 @@ impl Offered {
             page.ops.extend(found);
             page.uploads.extend(uploads.into_iter().map(|u| (u.name.clone(), u)));
         }
+    }
+
+    /// What the app the last page of this screen was made for can do. A section is asked for again by its address
+    /// alone, which doesn't say.
+    pub fn can(&self, session: i64, screen: &str) -> Option<Can> {
+        let s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        s.ops.get(&(session, screen.to_owned())).map(|p| p.can.clone())
     }
 
     pub fn has(&self, session: i64, screen: &str, op: &str) -> bool {

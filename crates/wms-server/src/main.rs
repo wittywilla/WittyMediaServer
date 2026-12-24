@@ -191,9 +191,19 @@ async fn start(
     let diag = commands::diag::start(&config, &db, kept).await;
     let diagnoser = commands::diag::diagnoser(&config, &db);
     // Without them the server still runs: Settings says why modules aren't.
+    let noted = db.clone();
+    let knows = wms_modules::Knows::new(move |switches| {
+        let db = noted.clone();
+        async move { wms_core::know_module_switches(&db, switches).await.map_err(|e| e.to_string()) }
+    });
     let setup = |launcher| wms_modules::Setup {
         launcher,
+        knows: Some(knows),
         only_official: config.only_official_modules,
+        local_store: config
+            .local_module_store
+            .clone()
+            .map(|folder| wms_modules::LocalStore { folder, key: config.local_module_store_key.clone() }),
         no_forks: config.started.no_module_forks,
         tuner_commands: config.started.tuner_commands,
         tuner_files: config.tuner_files.clone(),
@@ -203,7 +213,7 @@ async fn start(
     // Without the program that puts them in their boxes they don't run at all, rather than outside.
     let opened = match wms_modules::Launcher::here() {
         Ok(launcher) => {
-            let (version, setup) = (env!("CARGO_PKG_VERSION"), setup(launcher));
+            let (version, setup) = (env!("CARGO_PKG_VERSION"), setup(Some(launcher)));
             wms_modules::Modules::open_with(db.clone(), &config.data_dir, version, setup).await
         }
         Err(error) => Err(error.into()),
@@ -451,6 +461,12 @@ async fn start(
         app = app.updater(updater);
     }
     if let Some(diag) = diag {
+        if let Some(m) = &modules {
+            match diag.module_topics().await {
+                Ok(on) => m.set_log_topics(on),
+                Err(error) => tracing::warn!(%error, "which log topics of modules are on couldn't be read"),
+            }
+        }
         app = app.diag(diag);
     }
     let together = wms_together::Service::new(

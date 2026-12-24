@@ -3,7 +3,6 @@
 
 //! What an administrator chooses about one show.
 
-use witty_client_api::types::*;
 use wms_api::{Outcome, server::ShowsApi};
 use wms_core as core;
 

@@ -7,6 +7,10 @@
 //! There is no way to ask for an address of an outside stream: the server makes one only while it writes out a page or
 //! a command's answer that names it, so this is no open proxy. Each address is for one sign-in and one thing, and every
 //! use looks at that sign-in again. Outside streams are fetched from public addresses only.
+//!
+//! Nobody can tell from an outside address whose page named it, or whether that page would still be shown. So one works
+//! only while the person's limits, the modules' switches with them, are the ones it was made under: after any change the
+//! page is asked for again, and names only what they may have now.
 
 use std::{
     collections::HashMap,
@@ -32,6 +36,8 @@ use crate::{App, Caller};
 
 /// How long an address of an outside stream works. A station may be left on for an evening.
 const STREAM: Duration = Duration::from_secs(6 * 3600);
+/// How often the limits are looked at again while an outside stream is handed on.
+const LOOK: Duration = Duration::from_secs(10);
 /// How long an address of a book's file works.
 const BOOK: Duration = Duration::from_secs(3600);
 /// The most addresses held at once.
@@ -47,9 +53,31 @@ enum Target {
     Book(i64),
 }
 
+/// Whom an address is for: a sign-in, and a sum of what the person may have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Holder {
+    session: i64,
+    may: [u8; 32],
+}
+
+impl Holder {
+    pub(crate) fn of(viewer: &wms_core::Viewer) -> Holder {
+        let mut sum = Sha256::new();
+        sum.update(viewer.account.role.to_string());
+        // Limits are plain words and numbers, which can always be written.
+        sum.update(serde_json::to_vec(&viewer.limits).unwrap_or_default());
+        Holder { session: viewer.session, may: sum.finalize().into() }
+    }
+
+    fn sum(&self, sum: &mut Sha256) {
+        sum.update(self.session.to_le_bytes());
+        sum.update(self.may);
+    }
+}
+
 #[derive(Debug)]
 struct Entry {
-    session: i64,
+    holder: Holder,
     target: Target,
     expires: Instant,
 }
@@ -78,21 +106,21 @@ impl Default for Signed {
 }
 
 impl Signed {
-    /// A short mark of this run of the server and this sign-in, for a page's tag: a page kept from another sign-in, or
-    /// from before a restart, holds addresses that don't work any more.
-    pub(crate) fn mark(&self, session: i64) -> String {
+    /// A short mark of this run of the server, this sign-in and its limits, for a page's tag: a page kept from another
+    /// sign-in, or from before a restart or a change of the limits, holds addresses that don't work any more.
+    pub(crate) fn mark(&self, holder: Holder) -> String {
         let mut sum = Sha256::new();
         sum.update(self.key);
         sum.update(b"mark");
-        sum.update(session.to_le_bytes());
+        holder.sum(&mut sum);
         sum.finalize().iter().take(4).map(|b| format!("{b:02x}")).collect()
     }
 
     /// The ticket for one thing and one sign-in. Asked again, it is the same one and lasts anew.
-    fn sign(&self, session: i64, target: Target, life: Duration) -> String {
+    fn sign(&self, holder: Holder, target: Target, life: Duration) -> String {
         let mut sum = Sha256::new();
         sum.update(self.key);
-        sum.update(session.to_le_bytes());
+        holder.sum(&mut sum);
         match &target {
             Target::Outside(url) => {
                 sum.update(b"o");
@@ -118,45 +146,56 @@ impl Signed {
                 }
             }
         }
-        all.insert(ticket.clone(), Entry { session, target, expires: now + life });
+        all.insert(ticket.clone(), Entry { holder, target, expires: now + life });
         ticket
     }
 
-    fn open(&self, ticket: &str) -> Option<(i64, Target)> {
+    fn open(&self, ticket: &str) -> Option<(Holder, Target)> {
         let all = self.all.lock().unwrap_or_else(PoisonError::into_inner);
-        all.get(ticket).filter(|e| e.expires > Instant::now()).map(|e| (e.session, e.target.clone()))
+        all.get(ticket).filter(|e| e.expires > Instant::now()).map(|e| (e.holder, e.target.clone()))
     }
 
     /// The address of this server a player may fetch `url` by, for this sign-in. `None` for one that is never fetched:
     /// not `http` or `https`, with a name and password in it, or written as an address that isn't a public one.
-    fn outside(&self, session: i64, url: &str) -> Option<String> {
+    fn outside(&self, holder: Holder, url: &str) -> Option<String> {
         if !may_be_fetched(url) {
             return None;
         }
-        let ticket = self.sign(session, Target::Outside(url.to_owned()), STREAM);
+        let ticket = self.sign(holder, Target::Outside(url.to_owned()), STREAM);
         Some(format!("{BASE_PATH}/streams/outside/{ticket}"))
+    }
+
+    /// [`Signed::outside`], unless what the request said names its host.
+    fn unasked(&self, holder: Holder, url: &str, asked: &[&str]) -> Option<String> {
+        let echoed = asked.iter().any(|a| names_host_of(a, url));
+        self.outside(holder, url).filter(|_| !echoed)
     }
 
     /// Puts a signed address in place of every outside one that a `play` action names. One that can't be fetched loses
     /// its address. `asked` is what the request itself said: an address on a host named there may be the asker's own and
     /// not the page's source's, so it is not signed.
-    pub(crate) fn sign_plays(&self, session: i64, document: &mut Value, asked: &[&str]) {
+    pub(crate) fn sign_plays(&self, holder: Holder, document: &mut Value, asked: &[&str]) {
         match document {
-            Value::Array(all) => all.iter_mut().for_each(|v| self.sign_plays(session, v, asked)),
+            Value::Array(all) => all.iter_mut().for_each(|v| self.sign_plays(holder, v, asked)),
             Value::Object(map) => {
                 let play = map.get("type").and_then(Value::as_str) == Some("play");
                 let outside = map.get("url").and_then(Value::as_str).filter(|u| play && is_outside(u));
                 if let Some(url) = outside.map(str::to_owned) {
-                    let echoed = asked.iter().any(|a| names_host_of(a, &url));
-                    match self.outside(session, &url).filter(|_| !echoed) {
+                    match self.unasked(holder, &url, asked) {
                         Some(signed) => drop(map.insert("url".into(), signed.into())),
                         None => drop(map.remove("url")),
                     }
                 }
-                map.values_mut().for_each(|v| self.sign_plays(session, v, asked));
+                map.values_mut().for_each(|v| self.sign_plays(holder, v, asked));
             }
             _ => {}
         }
+    }
+}
+
+impl wms_screens::OutsideStreams for Signed {
+    fn address(&self, viewer: &wms_core::Viewer, url: &str, asked: &[&str]) -> Option<String> {
+        self.unasked(Holder::of(viewer), url, asked)
     }
 }
 
@@ -235,11 +274,11 @@ fn is_playlist(kind: &str) -> bool {
 
 impl Signed {
     /// A playlist with every address in it signed for the same sign-in.
-    fn playlist(&self, session: i64, base: &str, text: &str) -> String {
+    fn playlist(&self, holder: Holder, base: &str, text: &str) -> String {
         let base = url::Url::parse(base).ok();
         let sign = |address: &str| {
             let whole = base.as_ref().and_then(|b| b.join(address).ok());
-            whole.and_then(|w| self.outside(session, w.as_str())).unwrap_or_default()
+            whole.and_then(|w| self.outside(holder, w.as_str())).unwrap_or_default()
         };
         let mut out = String::with_capacity(text.len());
         for line in text.lines() {
@@ -271,20 +310,30 @@ impl App {
     /// What a ticket opens, for the sign-in it was made in as it is now. A request signed in as someone else is
     /// refused.
     async fn opened(&self, caller: &Caller, ticket: &str) -> Result<(wms_core::Viewer, Target), Problem> {
-        let (session, target) = self.signed.open(ticket).ok_or_else(Problem::not_found)?;
-        let viewer = self.core.viewer_of(session).await.map_err(problem)?.ok_or_else(Problem::signed_out)?;
+        let (holder, target) = self.signed.open(ticket).ok_or_else(Problem::not_found)?;
+        let viewer = self.core.viewer_of(holder.session).await.map_err(problem)?.ok_or_else(Problem::signed_out)?;
         // An address is open to anyone who holds it, so what the server's rules ask of the sign-in is asked here.
         viewer.two_factor_met(&caller.origin).map_err(problem)?;
         if caller.viewer.as_ref().is_some_and(|other| other.account.id != viewer.account.id) {
             return Err(Problem::forbidden());
         }
+        // A book is looked up again by whoever hands it on. Of an outside stream there is only this.
+        if matches!(target, Target::Outside(_)) && Holder::of(&viewer) != holder {
+            return Err(Problem::not_found());
+        }
         Ok((viewer, target))
+    }
+
+    /// Whether whoever an address was made for is still signed in, with the same limits.
+    async fn unchanged(&self, holder: Holder) -> bool {
+        matches!(self.core.viewer_of(holder.session).await, Ok(Some(viewer)) if Holder::of(&viewer) == holder)
     }
 
     async fn outside_stream(&self, caller: &Caller, ticket: &str) -> Result<Response, Problem> {
         let (viewer, Target::Outside(url)) = self.opened(caller, ticket).await? else {
             return Err(Problem::not_found());
         };
+        let holder = Holder::of(&viewer);
         let uri: Uri = url.parse().map_err(|_| unreachable_source())?;
         let mut request = Request::get(uri).follow(Redirects::new(5, |to| may_be_fetched(&to.to_string())));
         if let Some(range) = caller.range() {
@@ -301,16 +350,25 @@ impl App {
             let base = answer.uri().to_string();
             let body = answer.read_all(MOST_PLAYLIST).await.map_err(|_| unreachable_source())?;
             let text = String::from_utf8_lossy(&body);
-            Response::new(Body::from(self.signed.playlist(viewer.session, &base, &text)))
+            Response::new(Body::from(self.signed.playlist(holder, &base, &text)))
         } else {
             let kept: Vec<_> = [header::CONTENT_LENGTH, header::CONTENT_RANGE, header::ACCEPT_RANGES]
                 .into_iter()
                 .filter_map(|name| answer.headers().get(&name).cloned().map(|v| (name, v)))
                 .collect();
-            let pieces = futures_util::stream::unfold(Some(answer.into_body()), |body| async move {
-                let mut body = body?;
-                match body.chunk().await {
-                    Ok(Some(piece)) => Some((Ok::<Bytes, std::io::Error>(piece), Some(body))),
+            // A station goes on for hours, so the limits are looked at again while it does.
+            let from = Some((answer.into_body(), self.clone(), Instant::now()));
+            let pieces = futures_util::stream::unfold(from, move |from| async move {
+                let (mut body, app, mut looked) = from?;
+                let piece = body.chunk().await;
+                if looked.elapsed() >= LOOK {
+                    if !app.unchanged(holder).await {
+                        return Some((Err(std::io::Error::other("the limits changed")), None));
+                    }
+                    looked = Instant::now();
+                }
+                match piece {
+                    Ok(Some(piece)) => Some((Ok::<Bytes, std::io::Error>(piece), Some((body, app, looked)))),
                     Ok(None) => None,
                     Err(e) => Some((Err(std::io::Error::other(e)), None)),
                 }
@@ -374,7 +432,7 @@ impl AddressesApi for App {
         let viewer = caller.viewer()?;
         let id = number(&item_id)?;
         self.book_path(viewer, id).await?;
-        let ticket = self.signed.sign(viewer.session, Target::Book(id), BOOK);
+        let ticket = self.signed.sign(Holder::of(viewer), Target::Book(id), BOOK);
         let ends = i64::try_from(BOOK.as_secs()).unwrap_or(0);
         let expires = Timestamp::from_second(Timestamp::now().as_second() + ends).unwrap_or(Timestamp::now());
         let url = Secret::new(format!("{BASE_PATH}/book-files/{ticket}"));
@@ -391,6 +449,10 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    fn holder(session: i64) -> Holder {
+        Holder { session, may: [0; 32] }
+    }
 
     fn ticket(address: &str) -> &str {
         address.rsplit('/').next().unwrap_or_default()
@@ -421,16 +483,18 @@ mod tests {
     #[test]
     fn a_ticket_is_for_one_address_and_one_sign_in() {
         let signed = Signed::default();
-        let one = signed.outside(1, "https://media.example.com/a").expect("signed");
-        let other_url = signed.outside(1, "https://media.example.com/b").expect("signed");
-        let other_session = signed.outside(2, "https://media.example.com/a").expect("signed");
+        let one = signed.outside(holder(1), "https://media.example.com/a").expect("signed");
+        let other_url = signed.outside(holder(1), "https://media.example.com/b").expect("signed");
+        let other_session = signed.outside(holder(2), "https://media.example.com/a").expect("signed");
         assert_ne!(one, other_url);
         assert_ne!(one, other_session);
+        let other_limits = Holder { may: [1; 32], ..holder(1) };
+        assert_ne!(one, signed.outside(other_limits, "https://media.example.com/a").expect("signed"));
         let opened = signed.open(ticket(&one));
-        assert_eq!(opened, Some((1, Target::Outside("https://media.example.com/a".into()))));
+        assert_eq!(opened, Some((holder(1), Target::Outside("https://media.example.com/a".into()))));
         assert_eq!(signed.open("0000"), None);
         assert_eq!(signed.open("https://media.example.com/a"), None);
-        let gone = signed.sign(1, Target::Book(3), Duration::ZERO);
+        let gone = signed.sign(holder(1), Target::Book(3), Duration::ZERO);
         assert_eq!(signed.open(&gone), None, "run out");
     }
 
@@ -442,7 +506,7 @@ mod tests {
             {"action": {"type": "play", "url": "http://192.168.1.1/s"}},
             {"action": {"type": "play", "url": "/api/v2/modules/x/s"}},
             {"action": {"type": "play", "url": "https://other.example.com/asked"}}]});
-        signed.sign_plays(7, &mut page, &["https://other.example.com/asked"]);
+        signed.sign_plays(holder(7), &mut page, &["https://other.example.com/asked"]);
         let at = |n: usize| page["sections"][n]["action"].get("url").and_then(Value::as_str);
         assert!(at(0).is_some_and(|u| u.starts_with("/api/v2/streams/outside/")));
         assert_eq!(at(1), Some("https://media.example.com/page"));
@@ -468,16 +532,16 @@ mod tests {
     #[test]
     fn a_pages_tag_is_another_for_another_sign_in() {
         let signed = Signed::default();
-        assert_eq!(signed.mark(1), signed.mark(1));
-        assert_ne!(signed.mark(1), signed.mark(2));
-        assert_ne!(signed.mark(1), Signed::default().mark(1));
+        assert_eq!(signed.mark(holder(1)), signed.mark(holder(1)));
+        assert_ne!(signed.mark(holder(1)), signed.mark(holder(2)));
+        assert_ne!(signed.mark(holder(1)), Signed::default().mark(holder(1)));
     }
 
     #[test]
     fn a_playlist_keeps_nothing_outside() {
         let signed = Signed::default();
         let text = "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key\"\nseg1.ts\nhttp://127.0.0.1/x.ts\n";
-        let out = signed.playlist(1, "https://media.example.com/live/a.m3u8", text);
+        let out = signed.playlist(holder(1), "https://media.example.com/live/a.m3u8", text);
         assert!(!out.contains("media.example.com"), "{out}");
         assert!(!out.contains("127.0.0.1"), "{out}");
         assert_eq!(out.matches("/streams/outside/").count(), 2, "{out}");

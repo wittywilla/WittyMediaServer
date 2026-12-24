@@ -165,6 +165,7 @@ pub const COMMANDS: &[Command] = &[
     cmd("admin.agents.first", "Ask this one first", "Puts a custom metadata agent (params.id) before the others."),
     cmd("admin.agents.remove", "Remove an agent", "Removes a custom metadata agent (params.id)."),
     cmd("admin.agents.test", "Try an agent", "Asks a custom metadata agent about a title (params.title, year)."),
+    cmd("admin.title.save", "Save details", "Saves a title's details (item: the title); what changes is locked."),
     cmd("admin.legal.save", "Save your notice", "Saves the owner's own notice and contact, shown on the Legal page."),
     cmd(
         "you.confirm",
@@ -226,6 +227,7 @@ pub const COMMANDS: &[Command] = &[
     cmd("profiles.find", "Find a title", "Looks titles up by their names (item: the profile)."),
     cmd("profiles.forget", "Forget the report", "Forgets what a profile watched and was refused (params.account)."),
     cmd("profiles.do", "Save what they can do", "Saves what a profile may do (item: the profile)."),
+    cmd("profiles.anew", "Start the limits anew", "Gives a profile whose limits can't be read new, strict ones."),
     cmd("profiles.time", "Save screen time", "Saves a profile's daily allowance and hours (item: the profile)."),
     cmd("profiles.extra", "Give more time", "Gives a profile more time today (params.account, params.minutes)."),
     cmd("profiles.remove", "Remove a profile", "Removes a profile and its watch history (params.account)."),
@@ -255,6 +257,7 @@ pub fn is_command(op: &str) -> bool {
 const SOURCES: &[(&str, &str, &[&str])] = &[
     ("server.confirmFields", "The password to confirm", &[]),
     ("server.settings", "A section of the settings", &["section"]),
+    ("server.editFields", "A title's details to edit", &["title"]),
     ("server.backupJob", "What a backup job is doing", &[]),
     ("server.backupParts", "What a backup holds", &[]),
     ("server.backupFiles", "The backups there are", &[]),
@@ -336,6 +339,7 @@ const SOURCES: &[(&str, &str, &[&str])] = &[
     ("server.profileName", "A profile's name and picture", &["account"]),
     ("server.profilePassword", "A profile's new password", &["account"]),
     ("server.profileSee", "What a profile sees", &["account"]),
+    ("server.profileUnread", "Whether a profile's limits can't be read", &["account"]),
     ("server.profileDo", "What a profile can do", &["account"]),
     ("server.profileTime", "A profile's screen time", &["account"]),
     ("server.profileToday", "A profile's screen time today", &["account"]),

@@ -1,13 +1,43 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
+import { useLayoutEffect, useRef } from 'react'
 import { keyGlyph, legend, type ServerKey } from './inputModel'
 import { useInput } from './useInput'
 import { HELP_EVENT } from './KeyHelp.event'
 import { useTvMode } from '../tvmode/mode'
 import { IconInfo, IconClose } from '../icons'
-import { t, tx } from '../i18n'
+import { t, tk, tx } from '../i18n'
 import { toast } from './Toast'
 import { useKeyLegendShown } from './keyLegendPref'
+import '../sdui/guide.css'
+
+// A remote's colour keys: drawn as a filled cap with the colour's name in it (colour alone tells too little), and
+// what the key does beside it. A page names them by colour, whatever comes before the word.
+const COLOURS: Record<string, string> = { red: tk('Red'), green: tk('Green'), yellow: tk('Yellow'), blue: tk('Blue') }
+const colourOf = (action: string) => /(red|green|yellow|blue)$/.exec(action.toLowerCase())?.[1]
+// Keys a page may name that the input table has no glyph for yet.
+const NAMED: Record<string, string> = { info: tk('Info') }
+
+// One line of hints, the most important first. When the line would lose a hint it is first drawn tighter
+// (data-tight: smaller caps and gaps, sdui/guide.css); what still doesn't fit goes whole, from the end.
+function useTight(deps: string) {
+  const list = useRef<HTMLUListElement | null>(null)
+  useLayoutEffect(() => {
+    const ul = list.current
+    if (!ul) return
+    const fit = () => {
+      ul.removeAttribute('data-tight')
+      const items = ul.children
+      if (items.length > 1 && (items[items.length - 1] as HTMLElement).offsetTop > (items[0] as HTMLElement).offsetTop + 1) ul.setAttribute('data-tight', '')
+    }
+    fit()
+    if (typeof ResizeObserver === 'undefined') return
+    const seen = new ResizeObserver(fit)
+    seen.observe(ul)
+    return () => seen.disconnect()
+  }, [deps])
+  return list
+}
 
 // The key legend: what each key, button or remote key does here, drawn for the input in use and hidden when there
 // is none (touch only). It sits in a screen's Dock. docs/plans/DESIGN-2.md section 3.
@@ -45,15 +75,19 @@ export function ServerKeyLegend({ entries, ...data }: { entries: { action: Serve
   const { kind, family } = useInput()
   const tv = useTvMode()
   const [shown, setShown] = useKeyLegendShown()
-  if (!shown || !entries.length) return null
   const input = kind === 'pad' ? 'pad' : tv || kind === 'remote' ? 'remote' : 'keys'
+  const list = useTight(entries.map((e) => e.action + e.label).join('|') + input + family + shown)
+  if (!shown || !entries.length) return null
   return (
     <div className="key-legend sdui-legend" {...data}>
-      <ul className="key-legend" aria-hidden="true">
+      <ul ref={list} className="key-legend" aria-hidden="true">
         {entries.map((e) => {
           // A key named for what it does (a remote's Back, for "Back") is said once, not "Back Back".
-          const key = tx(keyGlyph(e.action, input, family)), label = tx(e.label)
-          return <li key={e.action}><kbd>{key}</kbd>{key.trim().toLowerCase() !== label.trim().toLowerCase() && <span data-key>{label}</span>}</li>
+          const colour = colourOf(e.action), label = tx(e.label)
+          if (colour) return <li key={e.action}><kbd data-colour={colour}>{tx(COLOURS[colour])}</kbd><span data-key>{label}</span></li>
+          const key = tx(keyGlyph(e.action, input, family) || NAMED[e.action] || '')
+          // A key this app has no name for is not drawn as an empty cap: what it does is still said.
+          return <li key={e.action}>{key && <kbd>{key}</kbd>}{key.trim().toLowerCase() !== label.trim().toLowerCase() && <span data-key>{label}</span>}</li>
         })}
       </ul>
       {!tv && <HideKeys hide={() => hideKeys(setShown)} />}

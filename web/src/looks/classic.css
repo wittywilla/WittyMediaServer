@@ -6,11 +6,20 @@
    html[data-fx-*], html[data-card-set], html[data-type], html[data-focus-style] (finish.css answers those for every look:
    put here only what the data cannot say). Tokens only (scripts/design-check.py); logical properties; no blur in lists. */
 
-/* A shelf's own foot margin and the page's gap were added together (80 between shelves): the page's gap alone. */
-.app[data-experience="classic"] .br-page .hub { margin-block-end: 0; }
-
-/* A library's title row (the app's own shelves page): the title was the browser's own size with its own margins (a row
-   74 high over a 34 title), and "All titles" floated in the middle between the title and the tools. The title is the
-   page title every other page has, and "All titles" sits beside it; the tools keep the end edge. */
-.app[data-experience="classic"] .br-tools > h1 { margin-block: 0; margin-inline-end: 0; font-size: var(--page-title); line-height: var(--leading-tight); letter-spacing: var(--tracking-display); }
-.app[data-experience="classic"] .br-tools:not(:has(> .screen-title-tools)) > h1 { margin-inline-end: auto; }
+/* The side menu's look: the same billboard and rows as Lumen, drawn a size quieter beside the menu, with one heading size on every page.
+   Values this look sets (the apps copy them; the report of the design pass lists old and new):
+   - the spotlight's title is --text-4xl (38) from a tablet up and --text-2xl (24) on a phone, not the page title's 28 (it was the greeting's twin);
+   - a section's heading is --text-lg (17) on every page (home drew 16, a library's shelves 20);
+   - a phone's spotlight is 3:2 (at least 15rem tall) and a tablet's 2:1, not the wide 1600:620 strip that hid the picture behind its words;
+   - the greeting over the spotlight is --text-xl (20) on a phone and --text-2xl (24) on a tablet (the page title's 28 and 34 stood level with the spotlight's own title beside the menu). */
+.app[data-experience="classic"] .sdui:not(.ff-tv) .sdui-hero h1[data-part="title"] { font-size: var(--text-4xl); line-height: var(--leading-tight); text-wrap: balance; }
+.app[data-experience="classic"] .sdui:not(.ff-tv) .hub-head h2[data-part="title"], html:not(.tv-mode) .app[data-experience="classic"] .br-page .hub-head h2 { font-size: var(--text-lg); letter-spacing: var(--tracking-heading); }
+.app[data-experience="classic"] .sdui.ff-tablet .hero.sdui-hero { aspect-ratio: 2 / 1; }
+.app[data-experience="classic"] .sdui.ff-phone .hero.sdui-hero { aspect-ratio: 3 / 2; min-height: 15rem; }
+.app[data-experience="classic"] .sdui.ff-phone .sdui-hero h1[data-part="title"] { font-size: var(--text-2xl); }
+.app[data-experience="classic"] .sdui.ff-phone.kind-home > h1.sdui-text.role-pageTitle:has(+ .hero.sdui-hero) { font-size: var(--text-xl); }
+.app[data-experience="classic"] .sdui.ff-tablet.kind-home > h1.sdui-text.role-pageTitle:has(+ .hero.sdui-hero) { font-size: var(--text-2xl); }
+/* The picture leads here too: Lumen's lighter side shade (the shared one dimmed the left half of the billboard). The words keep their own scrim (.info::before). Light themes draw the picture clear with the words on a plate (finish.css). */
+@media (min-width: 701px) {
+  html:not([data-scheme="light"]) .app[data-experience="classic"] .sdui:not(.ff-tv) .hero.sdui-hero .shade { background: linear-gradient(90deg, rgb(var(--bg-rgb) / .8) 0%, rgb(var(--bg-rgb) / .46) 36%, rgb(var(--bg-rgb) / 0) 70%), linear-gradient(0deg, var(--bg) 0%, rgb(var(--bg-rgb) / .9) 7%, rgb(var(--bg-rgb) / .68) 17%, rgb(var(--bg-rgb) / .42) 28%, rgb(var(--bg-rgb) / .2) 40%, rgb(var(--bg-rgb) / .06) 52%, rgb(var(--bg-rgb) / 0) 62%); }
+}

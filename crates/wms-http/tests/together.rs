@@ -276,6 +276,28 @@ async fn the_feature_says_what_it_offers_and_to_whom() {
 }
 
 #[tokio::test]
+async fn a_profile_with_remote_control_off_sees_and_steers_no_devices() {
+    let w = world(LONG).await;
+    let (ada, token) = login(&w.server, "ada").await;
+    let id = tv(&ada, "Test TV").await;
+    let mut watching = open(&w.server, "/api/v2/remote-control/events", &token).await.unwrap();
+    watching.expect("snapshot").await;
+
+    let off = witty_client_api::types::Limits { off: Some(vec![LimitFeature::RemoteControl]), ..Default::default() };
+    w.owner.set_limits(&w.ada_id.to_string(), &off).await.unwrap();
+
+    // A stream that was open ends, and nothing of the controlling side answers.
+    until_bye(&mut watching, "disabled").await;
+    is(ada.list_remote_devices().await, 403, "feature_off");
+    is(ada.send_remote_command(&id, &command(json!({ "type": "pause" }))).await, 403, "feature_off");
+    let (status, said) = open(&w.server, "/api/v2/remote-control/events", &token).await.err().unwrap();
+    assert_eq!((status, said["code"].as_str()), (StatusCode::FORBIDDEN, Some("feature_off")));
+    assert!(!ada.get_remote_control().await.unwrap().can_control);
+    // The profile's own screen can still be a device, for whoever may steer it.
+    tv(&ada, "Other TV").await;
+}
+
+#[tokio::test]
 async fn a_device_is_steered_from_another_sign_in_and_forgotten() {
     let w = world(LONG).await;
     let (device, token) = login(&w.server, "ada").await;

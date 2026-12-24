@@ -53,7 +53,7 @@ fn defaults_need_no_file() {
     assert_eq!(c.cache_dir, p.data().join("cache"));
     assert_eq!(c.metadata_dir, p.data().join("cache/images"));
     assert_eq!(c.transcode_dir, p.data().join("transcode"));
-    assert_eq!((c.log_level.as_str(), c.max_transcodes, c.max_connections, c.p2p_port), ("info", 4, 2048, 0));
+    assert_eq!((c.log_level.as_str(), c.max_transcodes, c.max_connections, c.p2p_port), ("info", 0, 2048, 0));
     assert!(c.open_browser && !c.remote_access && !c.setup_from_home && !c.allow_network_paths && !c.dev);
     assert!(!c.gaming_custom_cores && !c.only_official_modules && !c.watch_stdin && !c.portable && !c.file_exists);
     assert_eq!((c.ffmpeg, c.public_url, c.stem_separator, c.memory_limit, c.machine), (None, None, None, None, None));
@@ -474,4 +474,17 @@ fn is_name(text: &str) -> bool {
     !text.is_empty()
         && !text.ends_with('_')
         && text.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+}
+
+#[test]
+fn a_folder_of_modules_is_named_in_the_file_or_on_the_command_line() {
+    let p = Place::new();
+    assert_eq!(p.load(p.options()).expect("config").local_module_store, None);
+    let text = "local-module-store = \"shelf\"\nlocal-module-store-key = \"ed25519:abc\"\n";
+    let c = p.with(text, |_| {}).expect("from the file");
+    assert_eq!(c.local_module_store, Some(p.dir.path().join("conf/shelf")), "from the file's folder");
+    assert_eq!(c.local_module_store_key.as_deref(), Some("ed25519:abc"));
+    let flag = p.dir.path().join("other");
+    let c = p.with(text, |o| o.local_module_store = Some(flag.clone())).expect("the flag wins");
+    assert_eq!(c.local_module_store, Some(flag));
 }

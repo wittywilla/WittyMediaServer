@@ -27,6 +27,13 @@ jobs:
             v0.[0-9].*) echo "a 0.9 or older tag: the Go server, no gate" ;;
             *) python3 scripts/rust/go-left.py --release ;;
           esac
+      # GATE-025: what the server will actually read is published, signed, and holds the modules tested against it.
+      - name: The published module catalogue
+        run: |
+          case "$GITHUB_REF_NAME" in
+            v0.[0-9].*) echo "a 0.9 or older tag: the Go server reads an older catalogue" ;;
+            *) python3 scripts/rust/catalogue-check.py --published ;;
+          esac
 
   # FreeBSD has no prebuilt static FFmpeg; build one in a FreeBSD VM so the
   # FreeBSD archive is as self-contained as the others. If this job fails the

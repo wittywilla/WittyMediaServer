@@ -15,6 +15,7 @@
 mod ask;
 mod builtin;
 mod episodes;
+mod look_fit;
 mod looks;
 mod module_settings;
 mod modules;
@@ -43,7 +44,11 @@ use wms_words::{Words, isolate};
 pub use ask::Ask;
 pub use looks::{InForce, LookChoice};
 pub use module_settings::{Settings, Sheet, SheetPage, read_back};
-pub use modules::{Brought, ItemOffer, Modules, NewerServer, SetupStep, kept_from_channels, kept_from_module};
+pub use modules::{
+    Brought, ItemOffer, Modules, NewerServer, SetupStep, kept_from_channels, kept_from_module, kept_from_views,
+    views_for_grown_ups,
+};
+pub use resolver::OutsideStreams;
 pub use store::{Listed, Listing, PageFrom, Stored, storable};
 pub use themes::{MOST_OWN_THEMES, NameWarning, ThemeFile, ThemeInfo, name_warnings};
 pub use ws::{Each, Facet, Item, SourceError, SourceRequest, SourceResult};
@@ -187,6 +192,8 @@ struct Inner {
     /// The installed modules, once the server gives them.
     modules: OnceLock<Arc<dyn Modules>>,
     newer: OnceLock<Arc<dyn NewerServer>>,
+    /// Makes this server's addresses of streams outside it.
+    outside: OnceLock<Arc<dyn OutsideStreams>>,
     /// What the modules' settings pages are drawn from, once the modules are there.
     settings: OnceLock<Arc<dyn Settings>>,
     /// What the areas and the modules that are on bring, once a page needed it.
@@ -255,6 +262,7 @@ impl Builder {
             declared: self.declared,
             modules: OnceLock::new(),
             newer: OnceLock::new(),
+            outside: OnceLock::new(),
             settings: OnceLock::new(),
             made: Mutex::default(),
             commands,
@@ -283,6 +291,10 @@ struct Setup {
     personal: Option<ws::Personal>,
     source: &'static str,
     looks: InForce,
+    /// The look of live TV the theme suggests.
+    tv_theme: String,
+    /// Whether confirming with the password takes a code too.
+    second_factor: bool,
     /// The colours of each module's pages, by module.
     scopes: BTreeMap<String, BTreeMap<String, String>>,
     /// The conditions' flags that hold.
@@ -298,21 +310,42 @@ impl Screens {
     /// A page for this person on this device.
     pub async fn page(&self, ask: Ask, id: &str) -> Result<Rendered, Error> {
         let session = ask.viewer.session;
+        let can = can(&ask);
         let (mut page, vars, source) = self.choose(&ask, id).await?;
         self.add_setup_steps(&ask, &mut page).await?;
         self.add_newer_notice(&ask, &mut page).await;
         let (doc, language) = self.document(ask, id, page, vars, source).await?;
         let json = serde_json::to_value(&doc).map_err(looks::failed)?;
-        self.0.offered.record(session, id, &json);
+        self.0.offered.record(session, id, can, &json);
         Ok(Rendered { json: serde_json::to_vec(&json).map_err(looks::failed)?, etag: doc.meta.etag, language })
     }
 
-    /// The next items of one section of a page, from where `offset` says: what a section's `more.url` answers.
-    pub async fn section(&self, ask: Ask, id: &str, node: &str, offset: usize, season: &str) -> Result<Vec<u8>, Error> {
+    /// One section of a page as it is now, or with an `offset` the items from there on: what a section's `live.url` and
+    /// `more.url` answer.
+    pub async fn section(
+        &self,
+        mut ask: Ask,
+        id: &str,
+        node: &str,
+        offset: usize,
+        season: &str,
+    ) -> Result<Vec<u8>, Error> {
         let session = ask.viewer.session;
         let (mut page, vars, source) = self.choose(&ask, id).await?;
+        // A section's address names the page itself, and the app may have opened it as the page of its kind.
+        let mut screens = vec![id.to_owned()];
+        if matches!(page.kind.as_str(), "library" | "detail") && page.kind != id {
+            screens.push(page.kind.clone());
+        }
+        if ask.capabilities.is_empty()
+            && ask.native_views.is_empty()
+            && let Some(can) = screens.iter().find_map(|s| self.0.offered.can(session, s))
+        {
+            (ask.capabilities, ask.native_views) = (can.capabilities, can.native_views);
+        }
         self.lay_out_episodes(&ask, &mut page).await?;
         let setup = self.setup(&ask, id, vars, source).await?;
+        fit(&mut page, &ask, &setup);
         let (node, season) = (node.to_owned(), season.to_owned());
         let items = self
             .rendering(ask, setup, move |ctx, words| {
@@ -321,25 +354,31 @@ impl Screens {
                 if !words.is_english() {
                     // What the renderer wrote into them itself, as on the page they belong to.
                     let mut held = ws::Document::default();
+                    held.root.component = component_of(&page, &node).unwrap_or_default().to_owned();
+                    held.root.props = std::mem::take(&mut items.props);
                     held.root.children = std::mem::take(&mut items.items);
                     words::rendered_texts(&mut held, &page, &mut |s| words.put(s));
+                    items.props = held.root.props;
                     items.items = held.root.children;
                 }
                 Ok(items)
             })
             .await?;
         let json = serde_json::to_value(&items).map_err(looks::failed)?;
-        // The items' buttons are the page's too.
-        self.0.offered.add(session, id, &json);
+        // The section's buttons, and its items', are the page's too.
+        for screen in &screens {
+            self.0.offered.add(session, screen, &json);
+        }
         serde_json::to_vec(&json).map_err(looks::failed)
     }
 
     /// The main menu for this person on this device.
     pub async fn menu(&self, ask: Ask) -> Result<Rendered, Error> {
         let session = ask.viewer.session;
+        let can = can(&ask);
         let nav = self.published_menu().await?;
         let (json, etag, language) = self.render_menu(ask, nav).await?;
-        self.0.offered.record(session, MENU, &json);
+        self.0.offered.record(session, MENU, can, &json);
         Ok(Rendered { json: serde_json::to_vec(&json).map_err(looks::failed)?, etag, language })
     }
 
@@ -354,7 +393,9 @@ impl Screens {
             return Ok(Rendered { json: serde_json::to_vec(&json).map_err(looks::failed)?, etag, language });
         }
         let vars = ask.params.clone();
-        let (doc, language) = self.document(ask, page, page_of(doc)?, vars, "draft").await?;
+        let mut draft = page_of(doc)?;
+        modules::without_kept(&mut draft, &*self.ui_for(&ask.viewer).await?, &*self.ui().await?);
+        let (doc, language) = self.document(ask, page, draft, vars, "draft").await?;
         Ok(Rendered { json: serde_json::to_vec(&doc).map_err(looks::failed)?, etag: doc.meta.etag, language })
     }
 
@@ -403,6 +444,8 @@ impl Screens {
             capabilities: Vec::new(),
             native_views: Vec::new(),
             params: BTreeMap::new(),
+            away: None,
+            reached: None,
         };
         // The shelf's own words are said in the server's language: tvOS asks for it without saying one.
         let words = Words::of(wms_words::chosen(self.0.core.settings().await?.ui_language, &ask.locale));
@@ -485,7 +528,7 @@ impl Screens {
         let form_factor = if form_factor.is_empty() { "web" } else { form_factor }.to_owned();
         let job = tokio::task::spawn_blocking(move || {
             let viewport = ws::Viewport { width: viewport.0, height: viewport.1 };
-            let ctx = ws::RenderContext {
+            let mut ctx = ws::RenderContext {
                 platform: "web".into(),
                 profile: ws::profile_for(&form_factor, "").with_viewport(&viewport),
                 viewport,
@@ -496,9 +539,11 @@ impl Screens {
                 base_path: "/api/v2".into(),
                 source: "preview".into(),
                 experience: Some(look),
+                tv_theme: theme.file.tv_theme.clone(),
                 resolver: Some(&sample::Sample),
                 ..ws::RenderContext::default()
             };
+            look_fit::sizes(&mut ctx.profile, &look.id);
             let home = ws::catalogue::stock_page("home").ok_or(Error::NotFound)?;
             let document = ws::render(home, &ctx).map_err(render_error)?;
             let libraries: Vec<ws::MenuLibrary> = sample::LIBRARIES
@@ -658,11 +703,13 @@ impl Screens {
     ) -> Result<(ws::Document, &'static str), Error> {
         self.lay_out_episodes(&ask, &mut page).await?;
         let setup = self.setup(&ask, id, vars, source).await?;
+        fit(&mut page, &ask, &setup);
         // Arrangements go through the API's own route.
         let url = format!("/api/v2/screens/{id}/personal");
         self.rendering(ask, setup, move |ctx, words| {
             words::page_texts(&mut page, &mut |s| words.put(s));
             let mut doc = ws::render(&page, ctx).map_err(render_error)?;
+            look_fit::document(&mut doc, &ctx.profile, ctx.experience.map_or("", |l| &l.id));
             if let Some(p) = doc.personal.as_mut() {
                 // Someone who only sees an arrangement (a guest gets what the owner arranged for everyone) isn't told
                 // what it hides.
@@ -685,7 +732,7 @@ impl Screens {
     async fn render_menu(&self, ask: Ask, nav: Option<ws::Navigation>) -> Result<(Value, String, &'static str), Error> {
         let nav = nav.unwrap_or_else(|| ws::Navigation::clone(&ws::catalogue::catalogue().stock_navigation));
         let ui = self.ui_for(&ask.viewer).await?;
-        let nav = modules::with_entries(nav, &ui, &ask);
+        let nav = modules::with_entries(nav, &ui, &*self.ui().await?, &ask);
         let named: Vec<String> = nav.items.iter().filter(|i| !i.page.is_empty()).map(|i| i.page.clone()).collect();
         let own: Vec<ws::Page> = read_pages(self.0.core.published_named(named).await?);
         let setup = self.setup(&ask, MENU_PAGE, BTreeMap::new(), "builtin").await?;
@@ -732,6 +779,8 @@ impl Screens {
     ) -> Result<Setup, Error> {
         let personal = self.arranged(ask, id).await?;
         let looks = self.in_force(&ask.viewer, &ask.form_factor).await?;
+        let tv_theme = self.tv_theme(&ask.viewer, &looks).await?;
+        let second_factor = self.0.core.two_factor(&ask.viewer).await?.on;
         let ui = self.ui_for(&ask.viewer).await?;
         let mut scopes = self.scopes(&ask.viewer, &looks).await?;
         // A module's own colours, where nobody chose others.
@@ -753,7 +802,7 @@ impl Screens {
         if vars.get("query").is_some_and(|q| q.trim().chars().count() >= 2) {
             flags.push("hasQuery");
         }
-        Ok(Setup { ui, vars, personal, source, looks, scopes, flags })
+        Ok(Setup { ui, vars, personal, source, looks, tv_theme, second_factor, scopes, flags })
     }
 
     /// Runs `work` on a blocking thread with the render context for this person, its sources answered, and the words
@@ -779,6 +828,7 @@ impl Screens {
                 settings: inner.settings.get().map(AsRef::as_ref),
                 ui: &setup.ui.set,
                 titles: inner.titles.as_deref(),
+                outside: inner.outside.get().map(AsRef::as_ref),
                 offers: &setup.ui.actions,
                 libraries: &libraries,
             };
@@ -801,6 +851,9 @@ impl Screens {
             ctx.resolver = Some(&bridge);
             ctx.source = setup.source.into();
             ctx.experience = Some(setup.looks.look);
+            look_fit::sizes(&mut ctx.profile, &setup.looks.look.id);
+            ctx.tv_theme = setup.tv_theme;
+            ctx.second_factor = setup.second_factor;
             ctx.placements = setup.looks.placements;
             ctx.scopes = setup.scopes;
             work(&ctx, &words)
@@ -863,7 +916,10 @@ impl Screens {
         let brought: Vec<ws::Page> = ui.pages().filter(|p| !stock.iter().any(|s| s.id == p.id)).cloned().collect();
         let theirs = &brought;
         let kind = if matches!(id, "library" | "detail") { id } else { "" };
-        let own = self.published(id, kind).await?;
+        let mut own = self.published(id, kind).await?;
+        // A module's page this person is kept from isn't there, nor what an administrator made of it.
+        let whole = self.ui().await?;
+        own.retain(|p| !ui.keeps_from(&whole, &p.id));
         // An administrator's page comes before the built-in one it replaces.
         let mine = &own;
         let all = move || {
@@ -871,8 +927,12 @@ impl Screens {
                 .chain(theirs.iter().filter(move |s| !mine.iter().any(|o| o.id == s.id)))
                 .chain(stock.iter().filter(move |s| !mine.iter().any(|o| o.id == s.id)))
         };
-        let page = match id {
-            "library" => {
+        // A page asked for by its own ID, as its sections' addresses do, knows as much of what it was opened with as
+        // one asked for by its kind.
+        let named = all().find(|p| p.id == id);
+        let about = named.map_or(id, |p| p.kind.as_str());
+        let page = match about {
+            "library" if id == "library" || ask.params.contains_key("library") => {
                 let library = number(ask.params.get("library"))?;
                 let l = self
                     .0
@@ -885,40 +945,33 @@ impl Screens {
                 let kind = ask::library_kind(l.kind);
                 vars.insert("libraryKind".into(), kind.into());
                 vars.insert("libraryName".into(), l.name.clone());
-                ws::select_page(all(), "library", l.id, kind, "")
+                if id == "library" {
+                    let best = ws::select_page(all(), "library", l.id, kind, "");
+                    // A module's own kind of library opens that module's page, unless an administrator made one for it.
+                    let made = best.is_some_and(|b| mine.iter().any(|o| std::ptr::eq(o, b)));
+                    ui.library_page(kind).filter(|_| !made).or(best)
+                } else {
+                    named
+                }
             }
-            "detail" => {
+            "detail" if id == "detail" => {
                 let titles = self.0.titles.as_ref().ok_or(Error::NotFound)?;
-                let s = titles.subject(ask).await.map_err(|e| match e {
-                    SourceError::NotFound => Error::NotFound,
-                    SourceError::Failed(m) | SourceError::Said(m) => Error::Failed(m),
-                })?;
-                if s.library != 0 {
-                    vars.insert("library".into(), s.library.to_string());
-                }
-                vars.insert("libraryKind".into(), s.library_kind.clone());
-                // A title opened by its number is the same page as one opened by its show or its names.
-                let mut known = |name: &str, value: String| {
-                    if !value.is_empty() {
-                        vars.entry(name.to_owned()).or_insert(value);
-                    }
-                };
-                match s.media_kind.as_str() {
-                    "show" => known("show", s.item.id.clone()),
-                    "episode" => {
-                        known("show", s.item.show_id.clone());
-                        known("season", s.item.season.to_string());
-                    }
-                    "album" => {
-                        known("album", s.item.title.clone());
-                        known("artist", s.item.artist.clone());
-                    }
-                    "artist" => known("artist", s.item.title.clone()),
-                    _ => {}
-                }
+                let s = titles.subject(ask).await.map_err(subject_failed)?;
+                know_title(&mut vars, &s);
                 ws::select_page(all(), "detail", s.library, &s.library_kind, &s.media_kind)
             }
-            _ => all().find(|p| p.id == id),
+            "detail" => {
+                // It may be about something that isn't a title, such as a page a module made for things of its own.
+                if let Some(titles) = &self.0.titles {
+                    match titles.subject(ask).await {
+                        Ok(s) => know_title(&mut vars, &s),
+                        Err(SourceError::NotFound) => {}
+                        Err(e) => return Err(subject_failed(e)),
+                    }
+                }
+                named
+            }
+            _ => named,
         };
         let page = page.ok_or(Error::NotFound)?;
         if let Some(feature) = Self::kept_from(ask, &ui, &page.id) {
@@ -933,18 +986,72 @@ impl Screens {
                 self.shelve(ask, &mut page).await?;
                 let library = number(ask.params.get("library"))?;
                 let kind = vars.get("libraryKind").map(String::as_str).unwrap_or_default();
+                let who = (ask.viewer.is_admin(), modules::is_child(&ask.viewer));
                 // The page of every music video is the web app's own, so only it is sent there.
                 if kind == "music" && ask.platform == "web" && self.has_music_videos(ask).await {
                     builtin::to_music_videos(&mut page);
                 }
-                modules::with_library_buttons(&mut page, &ui.library_actions, library, kind, ask.viewer.is_admin());
+                modules::with_library_buttons(&mut page, &ui.library_actions, (library, kind), who);
             }
             page
         } else {
-            page.clone()
+            let mut page = page.clone();
+            modules::without_kept(&mut page, &ui, &whole);
+            page
         };
         Ok((page, vars, source))
     }
+}
+
+/// Why a title's page can't say what it is about.
+fn subject_failed(e: SourceError) -> Error {
+    match e {
+        SourceError::NotFound => Error::NotFound,
+        SourceError::Failed(m) | SourceError::Said(m) => Error::Failed(m),
+    }
+}
+
+/// Tells a title's page what is known of the title.
+fn know_title(vars: &mut BTreeMap<String, String>, s: &Subject) {
+    if s.library != 0 {
+        vars.insert("library".into(), s.library.to_string());
+    }
+    vars.insert("libraryKind".into(), s.library_kind.clone());
+    // A title opened by its number is the same page as one opened by its show or its names.
+    let mut known = |name: &str, value: String| {
+        if !value.is_empty() {
+            vars.entry(name.to_owned()).or_insert(value);
+        }
+    };
+    match s.media_kind.as_str() {
+        "show" => known("show", s.item.id.clone()),
+        "episode" => {
+            known("show", s.item.show_id.clone());
+            known("season", s.item.season.to_string());
+        }
+        "album" => {
+            known("album", s.item.title.clone());
+            known("artist", s.item.artist.clone());
+        }
+        "artist" => known("artist", s.item.title.clone()),
+        _ => {}
+    }
+}
+
+/// What the app that asks can do.
+fn can(ask: &Ask) -> offered::Can {
+    offered::Can { capabilities: ask.capabilities.clone(), native_views: ask.native_views.clone() }
+}
+
+/// The component of the section a node of a page was drawn from: the one with its ID, or the repeated one it is a copy of.
+fn component_of<'p>(page: &'p ws::Page, node: &str) -> Option<&'p str> {
+    fn find<'p>(sections: &'p [ws::Section], node: &str) -> Option<&'p str> {
+        sections.iter().find_map(|s| {
+            let copy = s.repeat.is_some() && node.strip_prefix(s.id.as_str()).is_some_and(|rest| rest.starts_with('-'));
+            if s.id == node || copy { Some(s.component.as_str()) } else { find(&s.children, node) }
+        })
+    }
+    page.variants.iter().map(|v| &v.sections).chain([&page.sections]).find_map(|s| find(s, node))
 }
 
 /// Says in each item of a Top Shelf how long its title is, in seconds, when that is known.
@@ -983,6 +1090,13 @@ impl Screens {
             builtin::as_shelves(page, library, &categories);
         }
         Ok(())
+    }
+}
+
+/// What a built-in page needs for the person's look. An administrator's own page is left as they made it.
+fn fit(page: &mut ws::Page, ask: &Ask, setup: &Setup) {
+    if setup.source == "builtin" {
+        look_fit::page(page, setup.looks.look, ask::profile_kind(&ask.viewer) == "adult");
     }
 }
 

@@ -1,0 +1,13 @@
+{
+  "Picture {n} of {total}": "第 {n} 张图片，共 {total} 张",
+  "Note (optional)": "备注（可选）",
+  "Add bookmark here": "在此处添加书签",
+  "Bookmark added": "已添加书签",
+  "No bookmarks yet.": "还没有书签。",
+  "Bookmark deleted": "已删除书签",
+  "Pictures beside your files": "文件旁的图片",
+  "Choose posters and backgrounds from the files beside each title again.": "从每个项目旁的文件中重新选择海报和背景。",
+  "Check pictures": "检查图片",
+  "Check the pictures of {name}": "检查 {name} 的图片",
+  "Checking the pictures. Tasks shows how it’s going.": "正在检查图片。可在“任务”中查看进度。"
+}

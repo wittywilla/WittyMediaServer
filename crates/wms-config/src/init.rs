@@ -38,6 +38,8 @@ pub fn starter(portable: bool) -> String {
      # allow-network-paths = false\n\
      # gaming-custom-cores = false\n\
      # only-official-modules = false\n\
+     # local-module-store = \"\"\n\
+     # local-module-store-key = \"\"\n\
      # stem-separator = \"\"\n\
      # trusted-proxies = \"\"\n\
      # open-browser = true\n"

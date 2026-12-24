@@ -18,7 +18,7 @@
    box before anything moves), the actions at the end edge. When they can't share the line the actions wrap under the
    title and still hug the end edge, so every page's buttons are found in the same place. */
 .sdui-title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); min-block-size: var(--control-h); }
-.sdui-title-row > :is(h1, .sdui-page-title, .set-head) { flex: 1 1 auto; min-inline-size: min(100%, 12rem); margin: 0; overflow-wrap: anywhere; }
+.sdui-title-row > :is(h1, .sdui-page-title, .set-head) { flex: 1 1 auto; min-inline-size: min(100%, 5rem); margin: 0; overflow-wrap: anywhere; }
 .sdui-title-row > :not(h1, .sdui-page-title, .set-head, .sr-only) { flex: 0 1 auto; margin-inline-start: auto; max-inline-size: 100%; }
 /* The title is for screen readers only (a billboard or a title's header opens the page): the row takes no room, and the
    actions lie over the picture's top corner. */
@@ -80,8 +80,6 @@
 .sdui-tile.pictured { position: relative; display: block; padding: 0; overflow: hidden; aspect-ratio: 16 / 9; }
 .sdui-tile-art { position: absolute; inset: 0; }
 .sdui-tile-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.sdui-tile.pictured .lib-tile-txt { position: absolute; left: 0; right: 0; bottom: 0; padding: var(--sp-6) var(--sp-3) var(--sp-3); background: linear-gradient(0deg, var(--scrim), transparent); color: var(--on-image); }
-.sdui-tile.pictured .lib-tile-txt .muted { color: var(--on-image); opacity: .85; }
 button.lib-tile, button.sdui-row, button.sdui-banner { font: inherit; cursor: pointer; }
 
 /* Placeholders: grey cards of the card's size, pulsing unless motion is reduced. */
@@ -143,19 +141,32 @@ button.lib-tile, button.sdui-row, button.sdui-banner { font: inherit; cursor: po
 .sdui-overview .overview { margin-bottom: var(--sp-2); }
 .sdui-overview { margin-bottom: var(--sp-5); }
 .sdui-extras { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
+/* A film, a show, an episode (detailActions.ts): Play, at most three actions beside it and one round "…" with all the
+   rest. Two parts: Play, and the others as ONE group. They share a line; where the group has no room for its names
+   (large text on a phone) the whole group goes under Play and shares that line in equal parts: none can stand alone. */
+.sdui-detail .sdui-detail-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.sdui-detail-bar > .btn.primary { flex: 0 0 auto; }
+.sdui-detail-beside { flex: 0 1 auto; display: flex; align-items: center; gap: var(--sp-2); min-inline-size: min(100%, calc(var(--beside, 0) * 4.25rem + 2.75rem)); }
+.sdui-detail-beside > .sdui-action { flex: 0 1 auto; }
+.sdui-detail-beside > .sdui-action-more { flex: 0 0 auto; inline-size: 2.75rem; min-inline-size: 44px; block-size: 2.75rem; min-block-size: 44px; padding: 0; justify-content: center; border: 1px solid var(--border-strong); border-radius: var(--r-full); }
+.sdui-detail-beside > .sdui-action-more .sdui-action-icon { inline-size: auto; block-size: auto; }
 @media (max-width: 760px) {
   .sdui-detail .detail { grid-template-columns: minmax(0, 1fr); }
   .sdui-detail .detail > :first-child:not(:last-child) { width: clamp(120px, 34vw, 170px); }
-  /* A phone: Play across the width, then every other action in one even grid under it (the page's own and the app's:
-     Play on…, Watch party), names on two lines where they need them. They were two rows of different widths. */
-  .sdui-detail .sdui-detail-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(3.5rem, 1fr)); gap: var(--sp-2) var(--sp-1); align-items: start; }
+  /* A phone, a title that keeps the page's own order (an album, a book): Play across the width, then every other
+     action in one even grid under it, names on two lines where they need them. */
+  .sdui-detail .sdui-detail-actions:not(.sdui-detail-bar) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-1); align-items: start; }
   .sdui-detail-actions .btn.primary { grid-column: 1 / -1; }
   .sdui-detail-more { display: contents; }
   .sdui-detail-actions .sdui-action { min-inline-size: 0; padding: 0; }
   .sdui-detail-actions .sdui-action-label { white-space: normal; text-align: center; font-size: var(--text-2xs); line-height: 1.2; hyphens: auto; }
-  .sdui-detail-actions > .btn:not(.primary) { justify-self: center; } /* "⋯" and Canvas keep their size instead of full-width pills */
+  .sdui-detail-actions > .btn:not(.primary) { justify-self: center; } /* Canvas keeps its size instead of a full-width pill */
+  /* A film, a show, an episode: Play takes the room that is left, the others share theirs in equal parts. */
+  .sdui-detail-bar > .btn.primary { flex: 1 1 auto; min-inline-size: 0; justify-content: center; }
+  .sdui-detail-beside { flex: 1 1 auto; }
+  .sdui-detail-beside > .sdui-action:not(.sdui-action-more) { flex: 1 1 0; }
+  .sdui-detail-beside .sdui-action-label { overflow-wrap: anywhere; }
 }
-
 /* Seasons, episodes, tracks. */
 /* The bar above a show's episodes: seasons as underlined tabs on a hairline (one season: its name as a
    heading), and the Cards / Playlist switch at the far end. */
@@ -249,12 +260,18 @@ button.lib-tile, button.sdui-row, button.sdui-banner { font: inherit; cursor: po
    box, its filters and its kinds are one header too. */
 .sdui:not(.ff-tv) > :is(.sdui-page-title, .sdui-title-row:not(:has(> .sr-only:first-child))) + :not(.sdui-tools, .sdui-filters) { margin-top: calc(var(--sp-5) - var(--sdui-sec)); }
 .sdui:not(.ff-tv) > :is(.sdui-search, :has(> .sdui-search), .sdui-filters) + :is(.sdui-filters, .sdui-tabs, .seg) { margin-top: calc(var(--sp-4) - var(--sdui-sec)); }
-/* On a phone a page's filters are one line that scrolls sideways, not a column that fills the first screen. */
-@media (max-width: 700px) {
-  .sdui-filters { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin-inline: calc(-1 * var(--gutter)); padding: var(--sp-1) var(--gutter); scroll-padding-inline: var(--gutter); }
-  .sdui-filters::-webkit-scrollbar { display: none; }
-  .sdui-filters > * { flex: none; }
-}
+/* A page's filters are ONE line at every width (a dozen of them took three rows at 1440 and a whole screen on a phone):
+   the line scrolls sideways, starts under the page's start edge so a filter can be scrolled clear of it, and fades out at
+   its end where more is to come. The number of titles they leave is not part of the line: it stays in sight at the end. */
+.sdui-filters { flex-wrap: nowrap; }
+.sdui-filters > .count { flex: none; margin-inline-start: auto; white-space: nowrap; }
+.sdui-filters-line { flex: 1 1 auto; min-inline-size: 0; display: flex; align-items: center; gap: var(--sp-4); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin-block: calc(-1 * var(--sp-2)); padding-block: var(--sp-2); margin-inline-start: calc(-1 * var(--gutter)); padding-inline: var(--gutter) var(--sp-8); scroll-padding-inline: var(--gutter) var(--sp-8);
+  -webkit-mask-image: linear-gradient(to var(--line-end, right), #000 calc(100% - var(--sp-8)), transparent); mask-image: linear-gradient(to var(--line-end, right), #000 calc(100% - var(--sp-8)), transparent); } /* design-ok: a mask takes only alpha; black is fully shown, not a colour */
+[dir="rtl"] .sdui-filters-line { --line-end: left; }
+.sdui-filters-line::-webkit-scrollbar { display: none; }
+/* A phone's line is too short to share: the number stands under it, at the end. */
+@media (max-width: 700px) { .sdui-filters { flex-wrap: wrap; row-gap: var(--sp-1); } .sdui-filters-line { flex-basis: 100%; margin-inline-end: calc(-1 * var(--gutter)); padding-inline-end: var(--gutter); scroll-padding-inline-end: var(--gutter); } .sdui-filters > .count { font-size: var(--text-sm); } }
+.sdui-filters-line > * { flex: none; }
 .sdui-filter { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--text-sm); color: var(--fg-2); }
 .sdui-filter .select { width: auto; }
 .sdui-search { display: flex; position: relative; align-items: center; max-width: 560px; margin: 0; }
@@ -308,7 +325,7 @@ button.lib-tile, button.sdui-row, button.sdui-banner { font: inherit; cursor: po
 .sdui-image-link { display: block; border-radius: var(--r-lg); padding: 0; border: 0; background: none; }
 .sdui-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .sdui-list li + li { box-shadow: 0 -1px var(--border); }
-.sdui-row { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 56px; padding: var(--sp-2); border: 0; border-radius: var(--r-md); background: none; color: var(--fg); text-align: left; }
+.sdui-row { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 56px; padding: var(--sp-2); border: 0; border-radius: var(--r-md); background: none; color: var(--fg); text-align: start; }
 .dense .sdui-row { min-height: 44px; }
 a.sdui-row:hover, button.sdui-row:hover { background: var(--hover); }
 .sdui-row-art { position: relative; flex: none; width: 48px; height: 48px; border-radius: var(--r-sm); overflow: hidden; background: var(--bg-3); }
@@ -372,7 +389,7 @@ a.sdui-row:hover, button.sdui-row:hover { background: var(--hover); }
 /* A spotlight on a title with no backdrop (a poster is never stretched into one): no empty band
    of picture above its words, just room for them under the top bar. */
 .sdui:not(.ff-tv) .hero.bare { height: auto; min-height: 0; max-height: none !important; padding-top: calc(var(--bar-space) + var(--sp-6)); display: flex; flex-direction: column; justify-content: flex-end; }
-.sdui:not(.ff-tv) .hero.bare .info, .sdui:not(.ff-tv) .hero.bare .dots { position: relative; left: auto; right: auto; top: auto; bottom: auto; margin: 0 var(--gutter) var(--sp-4); width: auto; }
+.sdui:not(.ff-tv) .hero.bare .info, .sdui:not(.ff-tv) .hero.bare .dots { position: relative; inset-inline: auto; top: auto; bottom: auto; margin: 0 var(--gutter) var(--sp-4); width: auto; }
 
 /* Cast and crew (Credits): every part (the cast, guest stars, each department) as a heading and a
    row of the same round portrait cards. A person with no picture shows their initials. */
@@ -426,6 +443,17 @@ html.tv-mode .sdui-credits-more { font-size: var(--tvm-caption); }
 .sdui-empty-state { display: grid; justify-items: start; gap: var(--sp-2, 8px); padding: var(--sp-3, 12px) 0; }
 .sdui-empty-text { margin: 0; font-weight: 600; }
 .sdui-empty-hint { margin: 0; max-width: 60ch; }
+.sdui-empty-ic { display: none; }
+/* Where the empty (or failed) section is the only one a page has (a library with nothing in it, a filter that leaves
+   nothing, no collections yet) it is the page's state, in the form every state has (.empty, styles.css): the icon, the
+   message as the heading, the advice as one line, the one action, in the middle of the page's free room. A section
+   among others keeps its quiet line. */
+.sdui > section:only-of-type > :is(.sdui-empty-state, .sdui-error) { box-sizing: border-box; display: grid; justify-items: center; align-content: center; gap: 0; text-align: center; min-block-size: clamp(16rem, calc(100vh - var(--frame-top, 0px) - var(--frame-bottom, 0px) - 22rem), 36rem); padding: var(--sp-8) var(--sp-5); }
+.sdui > section:only-of-type > .sdui-empty-state > .sdui-empty-ic { display: grid; }
+.sdui > section:only-of-type > .sdui-empty-state > .sdui-empty-text, .sdui > section:only-of-type > .sdui-error > span { color: var(--fg); font-size: var(--text-xl); font-weight: 700; line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); margin: 0 0 var(--sp-2); text-wrap: balance; }
+.sdui > section:only-of-type > .sdui-empty-state > .sdui-empty-hint { max-inline-size: 46ch; margin: 0 0 var(--sp-4); font-size: var(--text-md); line-height: var(--leading-snug); color: var(--fg-2); text-wrap: pretty; }
+.sdui > section:only-of-type > .sdui-empty-state > :last-child { margin-block-end: 0; }
+.sdui > section:only-of-type > .sdui-error > .btn { margin-block-start: var(--sp-2); }
 
 /* The page's own sizes (SDUI 9: the layout it comes with), over the app's usual ones: what every app draws a page with.
    Text sizes are the layout's roles (--sdui-text-*); a card is the width the page gives it, with the picture in its shape. */
@@ -460,7 +488,15 @@ html.tv-mode .sdui-credits-more { font-size: var(--tvm-caption); }
 .sdui [data-card-style] .sdui-tile { position: relative; display: flex; flex-direction: column; justify-content: flex-end; inline-size: var(--card-w); block-size: auto; aspect-ratio: var(--sdui-card-ar, 16 / 9); box-sizing: border-box; padding: var(--sp-3); border-radius: var(--r-md); background: var(--bg-3); overflow: hidden; }
 /* A phone's grid has narrower places than the card is wide. */
 .sdui .sdui-grid > .sdui-item .sdui-tile { max-inline-size: 100%; }
-.sdui [data-card-style] .sdui-tile:not(.pictured) .sdui-tile-art { position: absolute; inset: 0 0 auto; block-size: 60%; display: grid; place-items: center; }
+/* With no picture, the icon stands in the flow above the words and the tile is 16:9 at the least: where the words
+   need more (text at 200%, a long name on a phone) the tile grows instead of the icon lying over them. (overflow: clip,
+   not hidden, so the shape is a least size and not a fixed one.) */
+.sdui [data-card-style] .sdui-tile:not(.pictured) { overflow: clip; gap: var(--sp-2); }
+.sdui [data-card-style] .sdui-tile:not(.pictured) .sdui-tile-art { position: relative; inset: auto; flex: 1 1 auto; min-block-size: 4.5rem; margin: calc(-1 * var(--sp-3)) calc(-1 * var(--sp-3)) 0; }
+/* With a picture, in every look: it fills the tile and the name lies over its foot on the image plate. */
+.sdui [data-card-style] .sdui-tile.pictured .sdui-tile-art:has(img) .sdui-noart { display: none; }
+.sdui [data-card-style] .sdui-tile.pictured .sdui-tile-txt { margin: 0 calc(-1 * var(--sp-3)) calc(-1 * var(--sp-3)); padding: var(--sp-8) var(--sp-3) var(--sp-3); background: linear-gradient(0deg, var(--scrim) 35%, transparent); color: var(--on-image); }
+.sdui [data-card-style] .sdui-tile.pictured .sdui-tile-txt .muted { color: var(--on-image); }
 .sdui [data-card-style] .sdui-tile:not(.pictured) .sdui-tile-art svg { inline-size: 2.5rem; block-size: 2.5rem; color: var(--fg-2); }
 .sdui [data-card-style] .sdui-tile .sdui-tile-txt { position: relative; display: grid; min-inline-size: 0; }
 /* A carousel's cards keep their width (the row scrolls; they never squeeze to fit it). */
@@ -637,6 +673,8 @@ html.tv-mode .sdui-credits-more { font-size: var(--tvm-caption); }
 
 /* A song's heart and menu beside its row, and what a list of songs can be asked. */
 .sdui-tracks .tl-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-block-end: var(--sp-3); }
+/* Like all and Station are pictures with their names as labels and tooltips; a finger gets the full 44px. */
+@media (pointer: coarse) { .sdui-tracks .tl-tools .tl-tool { min-inline-size: 44px; min-block-size: 44px; } }
 .tl-all { display: inline-flex; align-items: center; gap: var(--sp-2); min-block-size: var(--control-h); margin-block-end: var(--sp-2); font-size: var(--text-sm); color: var(--fg-2); }
 .sdui-tracks .track-list li.has-tools { display: flex; flex-wrap: wrap; align-items: center; }
 .sdui-tracks .track-list li.has-tools > button:not(.btn) { flex: 1 1 0; min-width: 0; }
@@ -662,6 +700,15 @@ html.tv-mode .sdui-credits-more { font-size: var(--tvm-caption); }
 .tl-t b, .tl-t .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .tl-t b { font-size: var(--text-md); }
 .tl-t .muted { font-size: var(--text-xs); }
+/* A phone: the song's name has the flexible column and up to two lines (the server's one-line clamp is an inline
+   style, hence !important); its number, length and buttons keep their size. Where they would leave the name less than
+   14rem (text at 200%), the line's buttons go under it, at the end edge, instead of the name having no width at all. */
+@media (max-width: 760px) {
+  .sdui .track-list .tl-t b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2 !important; white-space: normal; overflow-wrap: anywhere; }
+  .sdui .track-list li { flex-wrap: wrap; justify-content: flex-end; }
+  .sdui .track-list li > button:not(.btn), .sdui .sdui-tracks .track-list li.has-tools > button:not(.btn) { flex: 1 1 14rem; min-inline-size: min(100%, 14rem); }
+  .sdui .track-list li > button:not(.btn) > :is(.tl-n, .tl-d, .tl-note) { flex: none; white-space: nowrap; }
+}
 .tl-prog { position: absolute; inset-inline: 0; inset-block-end: -4px; block-size: 2px; background: var(--bg-4); border-radius: var(--r-full); overflow: hidden; }
 .tl-prog i { display: block; block-size: 100%; background: var(--accent); border-radius: inherit; }
 .tl-d { display: inline-flex; align-items: center; gap: var(--sp-1); font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
@@ -723,7 +770,7 @@ html.tv-mode .sdui-action { min-inline-size: calc(var(--tvu) * 132); min-block-s
 html.tv-mode .sdui-action-icon { inline-size: calc(var(--tvu) * 56); block-size: calc(var(--tvu) * 44); }
 html.tv-mode .sdui-action-icon svg { inline-size: calc(var(--tvu) * 36); block-size: calc(var(--tvu) * 36); }
 html.tv-mode .sdui-action-label { font-size: var(--tvm-caption); }
-html.tv-mode .sdui-detail-more { gap: calc(var(--tvu) * 16); }
+html.tv-mode .sdui-detail-more, html.tv-mode .sdui-detail .sdui-detail-bar { gap: calc(var(--tvu) * 16); }
 @media (pointer: coarse) { .sdui-credits-more { min-block-size: 44px; } }
 /* A television: list lines, songs and episodes in the TV's type (the name at body size, the second line at caption
    size): they were the desk's 14 and 12px under 29px buttons. */

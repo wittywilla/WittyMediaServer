@@ -45,7 +45,7 @@ async fn bookmarks_are_each_profiles_own_and_go_when_deleted() {
     std::fs::write(&file, b"%PDF-1.4 a story").unwrap();
     let id = add_book(&server, &file).await.to_string();
 
-    let new = |name: &str, at| BookmarkInput { name: name.into(), position_ms: at };
+    let new = |name: &str, at| BookmarkInput { name: name.into(), position_ms: Some(at), seconds: None, track: None };
     let second = owner.add_bookmark(&id, &new("Later", 2000)).await.unwrap();
     let first = owner.add_bookmark(&id, &new("Start", 1000)).await.unwrap();
     let all = owner.list_bookmarks(&id).await.unwrap().bookmarks;
@@ -63,6 +63,57 @@ async fn bookmarks_are_each_profiles_own_and_go_when_deleted() {
     owner.delete_bookmark(&id, &first.id).await.unwrap();
     let left = owner.list_bookmarks(&id).await.unwrap().bookmarks;
     assert_eq!(left.iter().map(|b| b.name.as_str()).collect::<Vec<_>>(), ["End"]);
+}
+
+#[tokio::test]
+async fn videos_and_audiobooks_keep_times_and_other_titles_keep_nothing() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let ids = server
+        .db
+        .write(|tx| {
+            tx.execute_batch(
+                "INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0);
+                 INSERT INTO libraries (id, name, kind, created_at) VALUES (2, 'Heard', 'audiobooks', 0);
+                 INSERT INTO libraries (id, name, kind, created_at) VALUES (3, 'Songs', 'music', 0);",
+            )?;
+            let add = |library: i64, parent: Option<i64>, kind: &str, key: &str, number: i64| {
+                tx.execute(
+                    "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, number, min_age, added_at,
+                                        updated_at) VALUES (?1, ?2, ?3, ?4, ?4, ?4, ?5, 0, 0, 0)",
+                    wms_db::rusqlite::params![library, parent, kind, key, number],
+                )?;
+                Ok::<_, wms_db::Error>(tx.last_insert_rowid())
+            };
+            let film = add(1, None, "movie", "Film", 0)?;
+            let book = add(2, None, "album", "Book", 0)?;
+            add(2, Some(book), "track", "One", 1)?;
+            let two = add(2, Some(book), "track", "Two", 2)?;
+            let record = add(3, None, "album", "Record", 0)?;
+            Ok::<_, wms_db::Error>([film, book, two, record].map(|id| id.to_string()))
+        })
+        .await
+        .unwrap();
+    let [film, book, two, record] = ids;
+
+    let at = |seconds, track| BookmarkInput { name: "Here".into(), position_ms: None, seconds: Some(seconds), track };
+    let in_film = owner.add_bookmark(&film, &at(90, None)).await.unwrap();
+    assert_eq!((in_film.seconds, in_film.track, in_film.position_ms), (Some(90), None, None));
+    let place = BookmarkInput { name: "No".into(), position_ms: Some(5), seconds: None, track: None };
+    assert!(owner.add_bookmark(&film, &place).await.is_err(), "a video's place is a time");
+
+    owner.add_bookmark(&two, &at(30, None)).await.unwrap();
+    owner.add_bookmark(&book, &at(60, Some(0))).await.unwrap();
+    assert!(owner.add_bookmark(&book, &at(60, None)).await.is_err(), "which chapter?");
+    assert!(owner.add_bookmark(&book, &at(60, Some(2))).await.is_err(), "there are two");
+    let heard = owner.list_bookmarks(&book).await.unwrap().bookmarks;
+    assert_eq!(
+        heard.iter().map(|b| (b.track, b.seconds)).collect::<Vec<_>>(),
+        [(Some(0), Some(60)), (Some(1), Some(30))]
+    );
+    assert_eq!(owner.list_bookmarks(&two).await.unwrap().bookmarks, heard);
+
+    assert!(owner.list_bookmarks(&record).await.is_err(), "music takes none");
 }
 
 #[tokio::test]

@@ -24,7 +24,7 @@ use wms_pictures::{Rounding, SmallCopy, fit_width, read_header, snap_width, snif
 use wms_screens::{Ask, Error, MENU_PAGE, Rendered, words::answer_texts};
 use wms_words::counted;
 
-use crate::api::{library_problem, number, problem};
+use crate::api::{library_problem, number, problem, signed::Holder};
 use crate::{App, Caller};
 
 /// The biggest picture file sent whole.
@@ -150,6 +150,7 @@ impl ScreensApi for App {
             album,
             artist,
             name,
+            of,
             q,
             query: rest,
             platform,
@@ -164,10 +165,22 @@ impl ScreensApi for App {
                 .map(|(k, v)| (k.into_owned(), Value::from(v.into_owned())))
                 .collect()
         });
-        let params =
-            params(ScreenParams { item, show, library, collection, person, album, artist, name, q, tab: None, query });
+        let params = params(ScreenParams {
+            item,
+            show,
+            library,
+            collection,
+            person,
+            album,
+            artist,
+            name,
+            of,
+            q,
+            tab: None,
+            query,
+        });
         let asked = params.values().cloned().collect::<Vec<_>>();
-        let session = viewer.session;
+        let holder = Holder::of(&viewer);
         // A device that doesn't say what it is gets a web browser's items.
         let ask = Ask {
             viewer,
@@ -180,12 +193,14 @@ impl ScreensApi for App {
             capabilities: Vec::new(),
             native_views: Vec::new(),
             params,
+            away: Some(caller.road.away),
+            reached: caller.road.reached.clone(),
         };
         let offset = usize::try_from(cursor.unwrap_or(0)).unwrap_or(0);
         let season = season.unwrap_or_default();
         let mut items =
             self.screens.section(ask, &screen_id, &section_id, offset, &season).await.map_err(screen_problem)?;
-        self.sign_outside(session, &mut items, &asked);
+        self.sign_outside(holder, &mut items, &asked);
         let private = (header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
         let json = (header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
         Ok(([private, json], items).into_response().into())
@@ -221,7 +236,7 @@ impl ScreensApi for App {
         Ok(TvSummary { id: summary_id, lines, addresses }.into())
     }
 
-    async fn run_command(&self, caller: Caller, op: String, body: CommandRequest) -> Outcome<Response> {
+    async fn run_command(&self, caller: Caller, op: String, mut body: CommandRequest) -> Outcome<Response> {
         let viewer = caller.viewer()?;
         if !valid_op(&op) {
             return Err(no_such_command());
@@ -234,6 +249,19 @@ impl ScreensApi for App {
             return Err(Problem::new(StatusCode::FORBIDDEN, "not_offered", "That page didn't offer this command")
                 .detail("Ask for the page again: the command has to be on the page this device was last sent."));
         }
+        // A module's command that is off for this person is refused before the module can have the file.
+        self.may_command(viewer, &op).await?;
+        let module = op.split_once(':').map(|(module, _)| module);
+        // A command that one of the module's routes answers is confirmed on the way to the route.
+        let route = match module {
+            Some(_) => self.screens.module_command_route(&op).await.map_err(|e| Problem::internal(&e))?,
+            None => None,
+        };
+        // Before a file is taken, which waits for one try: the app sends the command again with the password.
+        let confirmed = match module {
+            Some(module) if route.is_none() => self.confirmed_command(&caller, module, &op, &mut body).await?,
+            _ => false,
+        };
         // A file sent for this command is taken now, so a wrong or used ticket is refused before anything runs. It's
         // deleted when this is done with it.
         let upload = match body.params.as_ref().and_then(|p| p.get("upload")).filter(|t| !t.is_null()) {
@@ -246,15 +274,18 @@ impl ScreensApi for App {
                 })?,
             ),
         };
-        let session = viewer.session;
+        let holder = Holder::of(viewer);
         let mut asked = Vec::new();
         texts_in(&serde_json::to_value(&body).map_err(|e| Problem::internal(&e))?, &mut asked);
-        let answer = match op.split_once(':') {
-            Some((module, _)) => self.module_command(&caller, module, &op, body).await?,
+        let answer = match module {
+            Some(module) => match &route {
+                Some((method, path)) => self.routed_command(&caller, module, &op, (method, path), body).await?,
+                None => self.module_command(&caller, module, &op, confirmed, body).await?,
+            },
             None => self.area_command(&caller, &op, &body, upload.as_ref()).await?,
         };
         let (mut json, language) = self.said(&caller, answer)?;
-        self.sign_outside(session, &mut json, &asked);
+        self.sign_outside(holder, &mut json, &asked);
         let headers = [
             (header::CONTENT_TYPE, HeaderValue::from_static("application/json")),
             (header::CONTENT_LANGUAGE, HeaderValue::from_static(language)),
@@ -270,7 +301,7 @@ impl ScreensApi for App {
     async fn get_picture(&self, caller: Caller, picture_id: String, query: GetPictureQuery) -> Outcome<Response> {
         let viewer = caller.viewer()?;
         let none = || Problem::not_found().detail("There is no such picture.");
-        // The id is a title and a role: "12-poster", "12-backdrop", "12-logo" or "12-thumbnail"; a chapter's still,
+        // The id is a title and a role: "12-poster" (or "12-cover"), "12-backdrop", "12-logo" or "12-thumbnail"; a chapter's still,
         // "12-chapter-3"; a frame at a second, "12-scene-95"; a season's poster, "7-season-2"; or a person: "person-7".
         let person = match picture_id.strip_prefix("person-") {
             Some(n) => Some(number(n).map_err(|_| none())?),
@@ -308,6 +339,8 @@ impl ScreensApi for App {
                         }
                     }
                     None if scene.is_some() => (item, "chapter-0"),
+                    // An album's or a song's cover, as lists and queues name it: the same picture as its poster.
+                    None if role == "cover" => (item, "poster"),
                     None => (item, role),
                 };
                 match role.strip_prefix("chapter-") {
@@ -496,14 +529,14 @@ impl ScreensApi for App {
 impl App {
     /// Gives every `play` action of a document that names an outside address a signed one of this server's, for this
     /// sign-in. Whether anything changed.
-    fn sign_outside(&self, session: i64, json: &mut Vec<u8>, asked: &[String]) -> bool {
+    fn sign_outside(&self, holder: Holder, json: &mut Vec<u8>, asked: &[String]) -> bool {
         if !json.windows(6).any(|w| w == b"\"play\"") {
             return false;
         }
         let Ok(mut document) = serde_json::from_slice::<Value>(json) else { return false };
         let before = document.clone();
         let asked: Vec<&str> = asked.iter().map(String::as_str).collect();
-        self.signed.sign_plays(session, &mut document, &asked);
+        self.signed.sign_plays(holder, &mut document, &asked);
         match serde_json::to_vec(&document) {
             Ok(after) if document != before => {
                 *json = after;
@@ -726,6 +759,8 @@ pub(crate) fn ask(caller: &Caller, body: ScreenRequest) -> Result<Ask, Problem> 
         capabilities: body.capabilities.unwrap_or_default(),
         native_views: body.native_views.unwrap_or_default(),
         params: body.params.map(params).unwrap_or_default(),
+        away: Some(caller.road.away),
+        reached: caller.road.reached.clone(),
     })
 }
 
@@ -749,7 +784,7 @@ const QUERY_VALUES: usize = 40;
 /// What a page is about, by the routes table's names, and the rest of its address (tab, sort, a filter), which never
 /// replaces those. A value that isn't a text, or is too long, is left out.
 pub(crate) fn params(p: ScreenParams) -> BTreeMap<String, String> {
-    let ScreenParams { item, show, library, collection, person, album, artist, name, q, tab, query } = p;
+    let ScreenParams { item, show, library, collection, person, album, artist, name, of, q, tab, query } = p;
     let mut all: BTreeMap<String, String> = query
         .unwrap_or_default()
         .into_iter()
@@ -768,6 +803,7 @@ pub(crate) fn params(p: ScreenParams) -> BTreeMap<String, String> {
         ("album", album),
         ("artist", artist),
         ("name", name),
+        ("of", of),
         ("q", q),
         ("tab", tab),
     ];
@@ -852,13 +888,13 @@ impl App {
         body: ScreenRequest,
     ) -> Result<Rendered, Problem> {
         let ask = ask(caller, body)?;
-        let (session, asked) = (ask.viewer.session, ask.params.values().cloned().collect::<Vec<_>>());
+        let (holder, asked) = (Holder::of(&ask.viewer), ask.params.values().cloned().collect::<Vec<_>>());
         let mut page = self.screens.page(ask, screen_id).await.map_err(screen_problem)?;
-        if self.sign_outside(session, &mut page.json, &asked) {
-            // Signed addresses are for this sign-in and end with the server's run, so the tag changes with both.
+        if self.sign_outside(holder, &mut page.json, &asked) {
+            // Signed addresses are for this sign-in and its limits, and end with the server's run: so does the tag.
             let tag = page.etag.trim_end_matches('"');
             let quote = if tag.len() < page.etag.len() { "\"" } else { "" };
-            page.etag = format!("{tag}.{}{quote}", self.signed.mark(session));
+            page.etag = format!("{tag}.{}{quote}", self.signed.mark(holder));
         }
         Ok(page)
     }
@@ -877,6 +913,8 @@ impl App {
             capabilities: Vec::new(),
             native_views: Vec::new(),
             params: BTreeMap::new(),
+            away: Some(caller.road.away),
+            reached: caller.road.reached.clone(),
         };
         let all = self.screens.module_routes(&ask).await.map_err(screen_problem)?;
         let modules = all

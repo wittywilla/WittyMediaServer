@@ -30,7 +30,7 @@ export function OwnLimits() {
       {!l ? (mine.failed ? <LoadFailed what={t('Your limits')} why={why(mine.failed)} retry={mine.reload} /> : <Spinner />) : <>
         <Row label={t('Highest age rating')}>{l.ages ? l.ages.age : t('No limit')}</Row>
         <Row label={t('Screen time today')}>{l.screenTime.allowanceSeconds === undefined ? minutes(l.screenTime.usedSeconds) : t('{used} of {all}', { used: minutes(l.screenTime.usedSeconds), all: minutes(l.screenTime.allowanceSeconds) })}</Row>
-        {server.features.includes('liveTv') && <LiveTvRows mine={l} />}
+        {(server.features ?? []).includes('liveTv') && <LiveTvRows mine={l} />}
         <Row label={t('Most picture sent to this account')}>{streamText(l.stream)}</Row>
         {l.stream?.away && <Row label={t('Away from home')}>{capText(l.stream.away)}</Row>}
         {open && <ParentDialog mine={l} close={() => setOpen(false)} saved={mine.reload} />}

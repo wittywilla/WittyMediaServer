@@ -33,7 +33,7 @@ async fn start() -> Option<Server> {
     let asks = [("transcode", false), ("data", false)];
     let file = package::package(&server.data, &package::manifest("tv", &asks, json!({})), &[]);
     let by = wms_modules::Actor::default();
-    server.modules.install(&file, &by).await.unwrap();
+    server.modules.install_trusted(&file, &by).await.unwrap();
     server.modules.set("tv", true, vec!["transcode".into(), "data".into()], &by).await.unwrap();
     let clip = server.data.join("module-data/tv/clip.mkv");
     std::fs::create_dir_all(clip.parent().unwrap()).unwrap();
@@ -46,7 +46,7 @@ async fn start() -> Option<Server> {
         .unwrap();
     assert!(made.success());
     // Midday, so nothing here crosses into the next day.
-    let now = jiff::Zoned::now();
+    let now = jiff::ZonedDateTime::now();
     let to_noon = (12 * 3600 - i64::from(now.hour()) * 3600 - i64::from(now.minute()) * 60).rem_euclid(24 * 3600);
     server.core.turn_screen_clock(Duration::from_secs(to_noon.unsigned_abs()));
     Some(server)
@@ -217,7 +217,7 @@ async fn a_live_tv_module_is_not_there_for_whom_its_channels_are_off() {
     let by = wms_modules::Actor::default();
     for id in ["wittytuner", "wittytv"] {
         let file = package::package(&server.data, &package::manifest(id, &[("data", false)], json!({})), &[]);
-        server.modules.install(&file, &by).await.unwrap();
+        server.modules.install_trusted(&file, &by).await.unwrap();
         server.modules.set(id, true, vec!["data".into()], &by).await.unwrap();
     }
     let owner = server.owner().await;

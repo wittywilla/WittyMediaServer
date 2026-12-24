@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
 //! Cutting a byte stream into packets, the way every processor here does it.
 
 use crate::packet::PACKET_SIZE;

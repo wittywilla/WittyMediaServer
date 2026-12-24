@@ -499,11 +499,17 @@ fn describe_by_modules(shared: &Arc<Shared>, library: i64, items: Vec<i64>) {
             return;
         };
         for t in taken {
-            let (item, lib) = (t.item.to_string(), library.to_string());
             if let Err(error) = shared.library.mark_described(t.item, t.module.clone()).await {
                 tracing::warn!(item = t.item, %error, "who describes a title couldn't be kept");
             }
-            match modules.describe(&t.module, &item, &lib, &t.kind, &t.path, DESCRIBE_TIME).await {
+            let ask = wms_modules::Describe {
+                item: t.item.to_string(),
+                library: library.to_string(),
+                kind: t.kind,
+                module_kind: t.module_kind,
+                path: t.path,
+            };
+            match modules.describe(&t.module, &ask, DESCRIBE_TIME).await {
                 Ok(Some(said)) => {
                     let said = wms_library::Description { title: said.title, year: said.year, fields: said.fields };
                     if let Err(error) = shared.library.apply_description(t.item, said).await {
@@ -533,8 +539,14 @@ async fn ask_about_discs(shared: &Shared, modules: &wms_modules::Modules, librar
                 tracing::warn!(item, %error, "who describes a title couldn't be kept");
                 continue;
             }
-            let (id, lib) = (item.to_string(), library.to_string());
-            if let Err(error) = modules.describe(module, &id, &lib, &disc, &path, DESCRIBE_TIME).await {
+            let ask = wms_modules::Describe {
+                item: item.to_string(),
+                library: library.to_string(),
+                kind: disc.clone(),
+                module_kind: None,
+                path: path.clone(),
+            };
+            if let Err(error) = modules.describe(module, &ask, DESCRIBE_TIME).await {
                 tracing::warn!(item, module = %module, ?error, "a disc couldn't be described")
             }
         }
@@ -925,6 +937,35 @@ impl std::fmt::Debug for Scans {
 impl wms_library_screens::Scanning for Scans {
     fn scanning(&self, library: i64) -> bool {
         self.0.scanner.running(library)
+    }
+}
+
+/// The logos the server keeps and whether it can take stills, for the pages.
+pub struct PageArt(pub Arc<Scan>);
+
+impl std::fmt::Debug for PageArt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PageArt")
+    }
+}
+
+impl wms_library_screens::Art for PageArt {
+    fn stills(&self) -> bool {
+        self.0.ffmpeg().is_some()
+    }
+
+    fn logos<'a>(
+        &'a self,
+        kind: &'static str,
+        names: Vec<String>,
+    ) -> wms_screens::BoxFuture<'a, std::collections::HashMap<String, String>> {
+        Box::pin(async move {
+            let Some(service) = self.0.shared.logos.get() else { return Default::default() };
+            let refs: Vec<_> =
+                names.into_iter().map(|name| wms_pictures::logos::LogoRef { kind: kind.to_owned(), name }).collect();
+            let Ok(found) = service.lookup(&refs, false).await else { return Default::default() };
+            found.into_iter().filter(|g| g.has).map(|g| (g.name, format!("/api/v2/logos/{}/image", g.id))).collect()
+        })
     }
 }
 

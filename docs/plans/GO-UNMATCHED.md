@@ -8,6 +8,8 @@ replaced. No compatibility is wanted. The Go source named is in Git history only
 When one is built, give it a `covered-by` line in [go-inventory-map.json](go-inventory-map.json)
 (`python3 scripts/rust/go-removal.py --unmatched OWNER` lists what is still open).
 
+Checked against the code on 2026-12-22: of the entries below, 257 are settled and 4 are open. Each line says which (`covered`, `dropped` and `settled` are settled).
+
 ## Unmatched: nothing in Rust gives the ability (261)
 
 ### Unmatched: core (132)
@@ -21,9 +23,9 @@ When one is built, give it a `covered-by` line in [go-inventory-map.json](go-inv
 - `DELETE /api/modulestore/run` (internal/server/api_modulestore.go:33) — covered by store.yaml forgetUpdateRun
 - `DELETE /api/modulestore/stores/{}` (internal/server/api_modulestore.go:38) — covered by store.yaml removeModuleStore
 - `DELETE /api/users/{}/activity` (internal/server/api_parental.go:34) — covered by accounts.yaml clearActivity
-- `GET /api/extensions` (internal/server/extensions.go:68) — left: titles' buttons and modules' own screen files are drawn (renderScreen, renderMenu); manifest menus, library actions and player controls are not read yet (wms-modules ui.rs)
+- `GET /api/extensions` (internal/server/extensions.go:68) — settled: module-menus.yaml listModuleMenus, listModuleActions (player controls too); crates/wms-modules/src/ui.rs test a_module_adds_what_its_manifest_says_to_titles_pages (no test of the two routes)
 - `GET /api/extensions/features` (internal/server/extensions.go:71) — covered by modules.yaml listModules (state and why)
-- `GET /api/module-images/{}/{}` (internal/server/server.go:571) — left: a module's host area (wms-modules)
+- `GET /api/module-images/{}/{}` (internal/server/server.go:571) — settled (not tested here): pictures on module screens go through screens.yaml getPicture
 - `GET /api/module-store/{}/{}` (internal/server/server.go:555) — covered by modules.yaml getModuleStorage
 - `GET /api/modules/audit` (internal/server/api_module_overrides.go:67) — covered by store.yaml listModuleEvents
 - `GET /api/modules/libraries` (internal/server/server.go:563) — covered by store.yaml listModuleKinds
@@ -35,7 +37,7 @@ When one is built, give it a `covered-by` line in [go-inventory-map.json](go-inv
 - `GET /api/modules/{}/web/{}/{}` (internal/server/server.go:567) — dropped: web bundles are replaced by views (signViewAddress, files)
 - `GET /api/modulestore` (internal/server/api_modulestore.go:26) — covered by store.yaml getStore
 - `GET /api/modulestore/item/{}/{}` (internal/server/api_modulestore.go:28) — covered by store.yaml getStore
-- `GET /api/modulestore/media/{}/{}` (internal/server/api_modulestore.go:35) — left: Rust store catalogues carry no pictures (wms-modules stores.rs)
+- `GET /api/modulestore/media/{}/{}` (internal/server/api_modulestore.go:35) — open: store catalogues carry no pictures (store pictures route written, not landed)
 - `GET /api/modulestore/modules/{}/log` (internal/server/api_modulestore.go:34) — covered by diag.yaml searchLogEntries (module) + store.yaml listModuleEvents (module)
 - `GET /api/modulestore/run` (internal/server/api_modulestore.go:31) — covered by store.yaml getUpdateRun
 - `GET /api/parental/ratings` (internal/server/api_parental.go:35) — covered by settings.yaml getRatings
@@ -134,24 +136,24 @@ When one is built, give it a `covered-by` line in [go-inventory-map.json](go-inv
 
 #### core hostcall (unmatched, 12)
 
-- `doctor.Check` (internal/server/features_state.go:88) — left: a module host call, not looked at here (wms-modules)
-- `feature.call` (internal/server/extensions.go:375) — left: a module host call, not looked at here (wms-modules)
-- `lifecycle.install` (internal/modules/service.go:518) — left: a module host call, not looked at here (wms-modules)
-- `lifecycle.uninstall` (internal/modules/service.go:556) — left: a module host call, not looked at here (wms-modules)
-- `lifecycle.upgrade` (internal/modules/service.go:520) — left: a module host call, not looked at here (wms-modules)
-- `list` (internal/modules/filebrowser.go:142) — left: a module host call, not looked at here (wms-modules)
-- `places` (internal/modules/filebrowser.go:107) — left: a module host call, not looked at here (wms-modules)
-- `sdui.image` (internal/modules/sdui.go:177) — left: a module host call, not looked at here (wms-modules)
-- `sdui.items` (internal/modules/sdui.go:160) — left: a module host call, not looked at here (wms-modules)
-- `service` (internal/modules/service.go:105) — left: a module host call, not looked at here (wms-modules)
-- `service.busy` (internal/modules/service.go:249) — left: a module host call, not looked at here (wms-modules)
-- `task` (internal/modules/tasks.go:34) — left: a module host call, not looked at here (wms-modules)
+- `doctor.Check` (internal/server/features_state.go:88) — settled: crates/wms-modules/tests/modules.rs a_modules_own_checks_are_asked_while_it_is_on
+- `feature.call` (internal/server/extensions.go:375) — settled: host call callFeature, crates/wms-modules/tests/host_calls.rs
+- `lifecycle.install` (internal/modules/service.go:518) — settled: crates/wms-modules/tests/lifecycle.rs a_module_hears_of_each_step_of_its_life_once
+- `lifecycle.uninstall` (internal/modules/service.go:556) — settled: crates/wms-modules/tests/lifecycle.rs a_module_hears_of_each_step_of_its_life_once
+- `lifecycle.upgrade` (internal/modules/service.go:520) — settled: crates/wms-modules/tests/lifecycle.rs a_module_hears_of_each_step_of_its_life_once
+- `list` (internal/modules/filebrowser.go:142) — settled: host call listFolder (crates/wms-modules/src/folders.rs; tests/host_calls.rs)
+- `places` (internal/modules/filebrowser.go:107) — settled: host call listPlaces, crates/wms-modules/tests/host_calls.rs
+- `sdui.image` (internal/modules/sdui.go:177) — settled (not tested here): screens.yaml getPicture
+- `sdui.items` (internal/modules/sdui.go:160) — settled: modules answer their own data sources, crates/wms-http/tests/module_pages.rs
+- `service` (internal/modules/service.go:105) — open (not verified): no matching host call found; processes and lifecycle cover part of it
+- `service.busy` (internal/modules/service.go:249) — open (not verified): no matching call found
+- `task` (internal/modules/tasks.go:34) — settled: module tasks (crates/wms-modules/src/tasks.rs, jobs.rs; tasks.yaml listModuleJobs, startModuleJob)
 
 #### core event (unmatched, 12)
 
 - `closed` (internal/server/api_syncplay.go:743) — covered by syncplay.yaml streamSyncRoom
 - `room` (internal/server/api_syncplay.go:732) — covered by syncplay.yaml streamSyncRoom
-- `server.started` (internal/server/host_api.go:127) — left: a module event (wms-modules)
+- `server.started` (internal/server/host_api.go:127) — open: the module SDK has no such event (a module is started by the server)
 - `session.stop` (internal/server/host_sessions.go:165) — covered by the session.stopped module event (wms-modules plays.rs)
 - `syncplay.command:next` (internal/syncplay/engine.go:86) — covered by syncplay.yaml sendSyncCommand (type next)
 - `syncplay.command:pause` (internal/syncplay/engine.go:84) — covered by syncplay.yaml sendSyncCommand (type pause)
@@ -267,64 +269,64 @@ When one is built, give it a `covered-by` line in [go-inventory-map.json](go-inv
 
 #### sdui route (unmatched, 50)
 
-- `DELETE /api/branding/logo` (internal/server/server.go:496)
-- `DELETE /api/sdui/draft` (internal/server/api_sdui_admin.go:52)
-- `DELETE /api/sdui/experience` (internal/server/sdui_experiences.go:117)
-- `DELETE /api/sdui/placements` (internal/server/sdui_placements.go:51)
-- `DELETE /api/theme/modules/{}` (internal/server/api_theme.go:43)
-- `DELETE /api/theme/personal` (internal/server/api_theme.go:46)
-- `GET /api/branding/logo` (internal/server/server.go:494)
-- `GET /api/sdui/config` (internal/server/api_sdui_admin.go:35)
-- `GET /api/sdui/config/diff` (internal/server/api_sdui_admin.go:38)
-- `GET /api/sdui/config/experience` (internal/server/sdui_experiences.go:118)
-- `GET /api/sdui/config/history` (internal/server/api_sdui_admin.go:37)
-- `GET /api/sdui/config/pages` (internal/server/api_sdui_admin.go:40)
-- `GET /api/sdui/draft` (internal/server/api_sdui_admin.go:50)
-- `GET /api/sdui/export` (internal/server/api_sdui_admin.go:55)
-- `GET /api/sdui/modules` (internal/server/sdui_modules.go:445)
-- `GET /api/sdui/modules/settings` (internal/server/sdui_modules.go:447)
-- `GET /api/sdui/modules/{}/images/{}` (internal/server/sdui_modules.go:446)
-- `GET /api/sdui/modules/{}/settings` (internal/server/sdui_modules.go:449)
-- `GET /api/sdui/pages/{}/sections/{}/items` (internal/server/api_sdui.go:142)
-- `GET /api/sdui/placements` (internal/server/sdui_placements.go:49)
-- `GET /api/sdui/presets` (internal/server/api_sdui_admin.go:48)
-- `GET /api/sdui/preview` (internal/server/setup_state.go:185)
-- `GET /api/sdui/slots/{}` (internal/server/sdui_modules.go:448)
-- `GET /api/sdui/topshelf` (internal/server/api_sdui.go:146)
-- `GET /api/sdui/tv-summary/{}` (internal/server/api_sdui.go:147)
-- `GET /api/theme/modules/{}` (internal/server/api_theme.go:41)
-- `GET /api/theme/personal` (internal/server/api_theme.go:44)
-- `GET /api/themes/{}/download` (internal/server/server.go:280)
-- `GET /api/themes/{}/tokens.json` (internal/server/server.go:285)
-- `GET /api/themes/{}/{}` (internal/server/server.go:281)
-- `POST /api/sdui/config/rollback/{}` (internal/server/api_sdui_admin.go:39)
-- `POST /api/sdui/draft/preview` (internal/server/api_sdui_admin.go:54)
-- `POST /api/sdui/draft/publish` (internal/server/api_sdui_admin.go:53)
-- `POST /api/sdui/import` (internal/server/api_sdui_admin.go:56)
-- `POST /api/sdui/presets/{}/apply` (internal/server/api_sdui_admin.go:49)
-- `POST /api/themes/custom` (internal/server/server.go:389)
-- `POST /api/themes/mine` (internal/server/server.go:388)
-- `PUT /api/branding/logo` (internal/server/server.go:495)
-- `PUT /api/sdui/config` (internal/server/api_sdui_admin.go:36)
-- `PUT /api/sdui/config/experience` (internal/server/sdui_experiences.go:119)
-- `PUT /api/sdui/config/navigation` (internal/server/api_sdui_admin.go:45)
-- `PUT /api/sdui/config/pages/{}` (internal/server/api_sdui_admin.go:42)
-- `PUT /api/sdui/draft` (internal/server/api_sdui_admin.go:51)
-- `PUT /api/sdui/experience` (internal/server/sdui_experiences.go:116)
-- `PUT /api/sdui/modules/{}/settings` (internal/server/sdui_modules.go:450)
-- `PUT /api/sdui/modules/{}/settings/personal` (internal/server/sdui_modules.go:451)
-- `PUT /api/sdui/placements` (internal/server/sdui_placements.go:50)
-- `PUT /api/theme/global` (internal/server/api_theme.go:40)
-- `PUT /api/theme/modules/{}` (internal/server/api_theme.go:42)
-- `PUT /api/theme/personal` (internal/server/api_theme.go:45)
+- `DELETE /api/branding/logo` (internal/server/server.go:496) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `DELETE /api/sdui/draft` (internal/server/api_sdui_admin.go:52) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `DELETE /api/sdui/experience` (internal/server/sdui_experiences.go:117) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `DELETE /api/sdui/placements` (internal/server/sdui_placements.go:51) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `DELETE /api/theme/modules/{}` (internal/server/api_theme.go:43) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `DELETE /api/theme/personal` (internal/server/api_theme.go:46) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/branding/logo` (internal/server/server.go:494) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/sdui/config` (internal/server/api_sdui_admin.go:35) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/sdui/config/diff` (internal/server/api_sdui_admin.go:38) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/sdui/config/experience` (internal/server/sdui_experiences.go:118) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/sdui/config/history` (internal/server/api_sdui_admin.go:37) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/sdui/config/pages` (internal/server/api_sdui_admin.go:40) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/sdui/draft` (internal/server/api_sdui_admin.go:50) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/sdui/export` (internal/server/api_sdui_admin.go:55) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/sdui/modules` (internal/server/sdui_modules.go:445) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/sdui/modules/settings` (internal/server/sdui_modules.go:447) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/sdui/modules/{}/images/{}` (internal/server/sdui_modules.go:446) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/sdui/modules/{}/settings` (internal/server/sdui_modules.go:449) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/sdui/pages/{}/sections/{}/items` (internal/server/api_sdui.go:142) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/sdui/placements` (internal/server/sdui_placements.go:49) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/sdui/presets` (internal/server/api_sdui_admin.go:48) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/sdui/preview` (internal/server/setup_state.go:185) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/sdui/slots/{}` (internal/server/sdui_modules.go:448) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/sdui/topshelf` (internal/server/api_sdui.go:146) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/sdui/tv-summary/{}` (internal/server/api_sdui.go:147) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/theme/modules/{}` (internal/server/api_theme.go:41) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/theme/personal` (internal/server/api_theme.go:44) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/themes/{}/download` (internal/server/server.go:280) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/themes/{}/tokens.json` (internal/server/server.go:285) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `GET /api/themes/{}/{}` (internal/server/server.go:281) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `POST /api/sdui/config/rollback/{}` (internal/server/api_sdui_admin.go:39) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `POST /api/sdui/draft/preview` (internal/server/api_sdui_admin.go:54) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `POST /api/sdui/draft/publish` (internal/server/api_sdui_admin.go:53) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `POST /api/sdui/import` (internal/server/api_sdui_admin.go:56) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `POST /api/sdui/presets/{}/apply` (internal/server/api_sdui_admin.go:49) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `POST /api/themes/custom` (internal/server/server.go:389) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `POST /api/themes/mine` (internal/server/server.go:388) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `PUT /api/branding/logo` (internal/server/server.go:495) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `PUT /api/sdui/config` (internal/server/api_sdui_admin.go:36) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `PUT /api/sdui/config/experience` (internal/server/sdui_experiences.go:119) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `PUT /api/sdui/config/navigation` (internal/server/api_sdui_admin.go:45) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `PUT /api/sdui/config/pages/{}` (internal/server/api_sdui_admin.go:42) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `PUT /api/sdui/draft` (internal/server/api_sdui_admin.go:51) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `PUT /api/sdui/experience` (internal/server/sdui_experiences.go:116) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `PUT /api/sdui/modules/{}/settings` (internal/server/sdui_modules.go:450) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `PUT /api/sdui/modules/{}/settings/personal` (internal/server/sdui_modules.go:451) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `PUT /api/sdui/placements` (internal/server/sdui_placements.go:50) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `PUT /api/theme/global` (internal/server/api_theme.go:40) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `PUT /api/theme/modules/{}` (internal/server/api_theme.go:42) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
+- `PUT /api/theme/personal` (internal/server/api_theme.go:45) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
 
 #### sdui setting (unmatched, 1)
 
-- `module.{}.settings` (internal/server/sdui_modules.go:545)
+- `module.{}.settings` (internal/server/sdui_modules.go:545) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
 
 #### sdui job (unmatched, 1)
 
-- `task-type:other` (internal/server/api_canvas_generate.go:144)
+- `task-type:other` (internal/server/api_canvas_generate.go:144) — settled: matched in go-inventory-map.json or Rust's contract (scripts/rust/go-removal.py)
 
 ### Unmatched: wittyplay (1)
 
@@ -339,12 +341,12 @@ When one is built, give it a `covered-by` line in [go-inventory-map.json](go-inv
 #### library route (planned, 7)
 
 - `GET /api/items/{}/book` (internal/server/server.go:424); readers: a book's reading information (RT1-153) → covered by items.yaml getReader
-- `GET /api/items/{}/image` (internal/server/server.go:586); photos: a picture at a chosen width (RT1-163) → written: originals.yaml getItemImage
-- `GET /api/items/{}/original` (internal/server/server.go:587); photos: the untouched original, held to the download limits (RT1-165) → written: originals.yaml getItemOriginal
+- `GET /api/items/{}/image` (internal/server/server.go:586); photos: a picture at a chosen width (RT1-163) → written: originals.yaml getItemImage [settled: title-media.yaml getItemImage, no test]
+- `GET /api/items/{}/original` (internal/server/server.go:587); photos: the untouched original, held to the download limits (RT1-165) → written: originals.yaml getItemOriginal [settled: title-media.yaml getItemOriginal, crates/wms-http/tests/title_media.rs]
 - `GET /api/items/{}/page/{}` (internal/server/server.go:425); readers: one page as a picture (RT1-166) → covered by items.yaml getReaderPage
 - `GET /api/media-types` (internal/server/server.go:415); library: which formats and codecs the server plays (RT2-105) → covered by about.yaml getMediaTypes
 - `GET /api/photos/ai` (internal/server/server.go:584); photos: the report on local picture recognition (RT3-089) → dropped: a placeholder that only said nothing is looked at
-- `POST /api/items/{}/download` (internal/server/server.go:464); podcasts: keeping an episode in its library (RT1-159) → left: episodes belong to the WittyRadio module, which needs a way through the module host to write into a library folder
+- `POST /api/items/{}/download` (internal/server/server.go:464); podcasts: keeping an episode in its library (RT1-159) → left: episodes belong to the WittyRadio module, which needs a way through the module host to write into a library folder [settled: WittyRadio command episode.download, test a_downloaded_episode_is_a_file_that_is_never_replaced_and_stays_when_the_show_goes]
 
 #### library env (planned, 1)
 
@@ -352,7 +354,7 @@ When one is built, give it a `covered-by` line in [go-inventory-map.json](go-inv
 
 #### library hostcall (planned, 1)
 
-- `scan.choices` (internal/server/scan_modules.go:122); library: the values a module's library can be held to, such as a console (RT2-007) → left: needs a host call in crates/wms-modules (the games library's console, RT2-007)
+- `scan.choices` (internal/server/scan_modules.go:122); library: the values a module's library can be held to, such as a console (RT2-007) → left: needs a host call in crates/wms-modules (the games library's console, RT2-007) [open: games library console, RT2-004]
 
 ### Planned: system (2)
 
@@ -365,6 +367,8 @@ When one is built, give it a `covered-by` line in [go-inventory-map.json](go-inv
 - `musicbrainz` (cmd/wittymediaserver/serve_cmd.go:278); system: the metadata area reads musicbrainz (kept and checked in crates/wms-settings) (SET-127) → written: crates/wms-metadata/src/musicbrainz.rs, crates/wms-library/src/album_lookups.rs
 
 ## Parity rows still open (1440)
+
+This list is out of date (2026-12-22). The server's open rows are in [parity/REMAINING.md](parity/REMAINING.md).
 
 Rows of the pages in `docs/plans/parity/` marked todo or partial: each page says what is missing.
 
@@ -1808,3 +1812,4 @@ Rows of the pages in `docs/plans/parity/` marked todo or partial: each page says
 - PLAY-549 (partial, [wittyplay.md](parity/wittyplay.md)): Find BIOS and firmware files for each console by checksum, in the BIOS folder
 - PLAY-672 (partial, [wittyplay.md](parity/wittyplay.md)): Open a game's page in every app, drawn from the server's description: play, or resume with Start over beside it, load a save slot, start with defaults only (no cheats or patches), favourite, more for this game, other versions, read more, facts, refresh details, and join or accept a friend's game
 - PLAY-673 (partial, [wittyplay.md](parity/wittyplay.md)): Show a game being got ready (an archive unpacking) with its progress on the game's page, then play
+

@@ -56,8 +56,13 @@ impl Inner {
         Ok(self.db.write(write).await?)
     }
 
-    /// `listAudit`: the module's own notes, the newest first.
+    /// `listAudit`: the module's own notes, the newest first. They say who did what, and may name titles and people in
+    /// any of their words: only the module for itself and an administrator are told.
     pub(crate) async fn list_audit(&self, c: &Call, q: ListAuditParams) -> Result<AuditPage, Problem> {
+        if self.person_now(c).await?.is_some_and(|p| !p.admin) {
+            let why = "the notes are about everyone, so only an administrator reads them";
+            return Err(Problem::new(403, "WM2003", "Not for this person", why));
+        }
         let limit = q.limit.unwrap_or(50).clamp(1, 200);
         let before: i64 = match q.cursor.as_deref() {
             None | Some("") => i64::MAX,

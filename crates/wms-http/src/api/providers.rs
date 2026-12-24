@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use witty_client_api::{Invalid, types::*};
+use witty_client_api::Invalid;
 use wms_api::{Outcome, Problem, server::ProvidersApi};
 use wms_metadata::{Config, Error, Fetch, FetchError, HttpFetch, Secret, Sources, Urls};
 

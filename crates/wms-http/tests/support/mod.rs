@@ -208,7 +208,7 @@ impl Server {
         Server::start_opts(Opts { fake: Some(answer), ..Opts::default() }).await
     }
 
-    /// With the first account made already, named `owner`, so a test signs in with `sign_in`.
+    /// With setup done and the first account made already, named `owner`, so a test signs in with `sign_in`.
     pub async fn start_scanning() -> Server {
         Server::start_opts(Opts { scanning: true, ..Opts::default() }).await
     }
@@ -274,6 +274,12 @@ impl Server {
     /// As `start_scanning`, with every module's process running `command` in place of its package's program.
     pub async fn start_modules(command: Vec<String>) -> Server {
         Server::start_opts(Opts { scanning: true, module_command: Some(command), ..Opts::default() }).await
+    }
+
+    /// Told at its start of a module store that is a folder.
+    pub async fn start_with_store(folder: &std::path::Path, key: Option<String>) -> Server {
+        let local_store = Some(wms_modules::LocalStore { folder: folder.to_owned(), key });
+        Server::start_opts(Opts { local_store, ..Opts::default() }).await
     }
 
     /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
@@ -371,6 +377,7 @@ impl Server {
             small,
             roomy,
             module_command,
+            local_store,
             closed,
             bare,
             checkers,
@@ -381,7 +388,19 @@ impl Server {
         let turn = tools.is_some().then(Turn::take);
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
-        let setup = wms_modules::Setup { command: module_command, ..Default::default() };
+        let noted = db.clone();
+        let knows = wms_modules::Knows::new(move |switches| {
+            let db = noted.clone();
+            async move { wms_core::know_module_switches(&db, switches).await.map_err(|e| e.to_string()) }
+        });
+        let setup = wms_modules::Setup {
+            command: module_command,
+            // Whatever this system lacks: these tests run no module in a box.
+            layers: Some(wms_modules::Layers::ALL),
+            local_store,
+            knows: Some(knows),
+            ..Default::default()
+        };
         let modules = wms_modules::Modules::open_with(db.clone(), folder.path(), "0.10.0-alpha", setup);
         let modules = modules.await.unwrap();
         let after = wms_modules::AfterUpdate::look(modules.clone()).await.unwrap();
@@ -401,6 +420,8 @@ impl Server {
         };
         if scanning {
             core.create_first_account("owner", PASSWORD.into(), "test".into(), None, here).await.unwrap();
+            // Until setup is finished nobody but the owner can sign in.
+            core.finish_first_run("test").await.unwrap();
         }
         // Nothing here asks the internet: the services answer from fixtures.
         let fetch = std::sync::Arc::new(fetch.unwrap_or_default());
@@ -910,6 +931,8 @@ struct Opts {
     offline_look: Option<std::time::Duration>,
     manager: Option<Arc<dyn wms_play::convert::manager::Transport>>,
     module_command: Option<Vec<String>>,
+    /// A module store that is a folder.
+    local_store: Option<wms_modules::LocalStore>,
     /// Remote access is off, as on a new server.
     closed: bool,
     /// Without the areas' services.

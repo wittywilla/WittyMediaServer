@@ -4,7 +4,6 @@
 //! Private connections away from home: the owner's choices, the devices on the list, invites and codes.
 
 use http::StatusCode;
-use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::P2pApi};
 use wms_core as core;
 use wms_p2p as p2p;

@@ -8,6 +8,13 @@ import type { ItemKind, Playback, Track } from '../api/client.generated'
 export const isHls = (p: Pick<Playback, 'mimeType'>) => /mpegurl/i.test(p.mimeType)
 
 /**
+ * Whether the browser's own HLS can be given a list that still grows. Apple's can (told by AirPlay, which only its
+ * player has). The one in Chromium says it plays HLS, but on a growing list it names nowhere to seek to and stops with
+ * DEMUXER_ERROR_COULD_NOT_PARSE as soon as playbackRate changes: there hls.js plays it.
+ */
+export const ownHlsWhole = () => typeof window !== 'undefined' && 'WebKitPlaybackTargetAvailabilityEvent' in window
+
+/**
  * A title a module plays (a disc, with its menus) is answered with that module's page in place of an address to play:
  * the server has started nothing. `page` is the page when it is one of this app's; null is a route this app can't open.
  * undefined: an ordinary answer. A route beside an address is only information.
@@ -51,6 +58,19 @@ export function progressOf(seconds: number, duration: number): { positionMs: num
   // The last minute or 95% counts as the end: credits aren't watched.
   const ended = Number.isFinite(duration) && duration > 0 && (seconds >= duration - 60 || seconds / duration >= 0.95)
   return ended ? { positionMs, watched: true } : { positionMs }
+}
+
+/**
+ * The length of a title in seconds, the one figure every part of the player counts with. A growing HLS list says
+ * Infinity (a browser's own HLS) or only what is listed so far (hls.js): then it is the item's runtime from the server.
+ * Once the list is complete, or for a file played as it is, the element's own finite length is the truth. 0: not known.
+ */
+export const LENGTH_SLACK_S = 5
+export function titleLength(elementDuration: number, runtimeMs: number | undefined, complete: boolean): number {
+  const runtime = runtimeMs && Number.isFinite(runtimeMs) && runtimeMs > 0 ? runtimeMs / 1000 : 0
+  if (!Number.isFinite(elementDuration) || elementDuration <= 0) return runtime
+  if (!complete && elementDuration < runtime - LENGTH_SLACK_S) return runtime
+  return elementDuration
 }
 
 /** h:mm:ss or m:ss. */

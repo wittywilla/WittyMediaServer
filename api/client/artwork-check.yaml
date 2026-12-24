@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# Choosing local artwork again. openapi.yaml says how these files fit together.
+paths:
+  /libraries/{libraryId}/check-artwork:
+    post:
+      operationId: checkLibraryArtwork
+      tags: [artwork-check]
+      summary: Choose posters and backgrounds from the files beside each title again, in the background.
+      description: >-
+        For every film, show and extra whose picture came from a file beside it, the scan's choice is made again.
+        Pictures a person chose are kept. A title left without a poster gets one as the settings say.
+      x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      responses:
+        '202':
+          description: Started.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        default: { $ref: '#/components/responses/Problem' }

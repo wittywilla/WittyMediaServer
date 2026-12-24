@@ -4,6 +4,8 @@
 .pt { display: grid; gap: var(--sp-4); }
 .pt p { margin: 0; }
 .pt-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+/* A field with its label above it: the button beside it stands on the field's own line, not half a label higher. */
+.pt-row:has(> .ui-field) { align-items: flex-end; }
 .pt-panel { display: grid; gap: var(--sp-4); min-width: 0; }
 .pt-name { margin: 0; overflow-wrap: anywhere; }
 .pt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
@@ -33,3 +35,13 @@
 .ap-over button { pointer-events: auto; }
 .ap-note { position: absolute; inset-inline: var(--sp-3); inset-block-start: 6em; margin: 0; text-align: center; pointer-events: none; }
 .ap-note:not(:empty) { padding: var(--sp-2); border-radius: var(--r-sm); background: var(--scrim); color: var(--on-image); }
+
+/* The page's title sits where every page's does (sdui.css .sdui-title-row / .sdui-page-title): no margin of the
+   browser's above it, the shared size, centred in a row as tall as a control; its one line of words under it. */
+.pt > .set-head { display: block; margin: 0; }
+.pt > .set-head h1 { display: flex; align-items: center; min-block-size: var(--control-h); margin: 0; font-size: var(--page-title); letter-spacing: var(--tracking-display); overflow-wrap: anywhere; }
+.pt > .set-head p { margin: var(--sp-1) 0 0; color: var(--fg-2); font-size: var(--text-md); max-width: 62ch; }
+html.tv-mode .pt > .set-head h1 { font-size: var(--tvm-pagetitle); }
+html.tv-mode .pt > .set-head p { font-size: var(--tvm-caption); }
+/* The code's field and its button are one height, whatever each would take alone. */
+.pt-row:has(> .ui-field) > .btn, .pt-row > .ui-field :is(.input, input) { min-height: max(var(--control-h), 44px); }

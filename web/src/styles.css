@@ -39,7 +39,10 @@
   --font-intl: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP",
     "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", "PingFang SC", "PingFang TC", "Microsoft YaHei", "Microsoft JhengHei",
     "Noto Sans CJK SC", "Noto Sans", "Droid Sans Fallback";
-  --font: "Inter", "Segoe UI Variable Text", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, var(--font-intl), sans-serif;
+  /* --font-theme: the theme's own face (appearance/apply.ts). --font-plain is the face before any look's; a look's
+     face (html[data-type], finish.css) outranks it in --font. */
+  --font-plain: var(--font-theme, "Inter", "Segoe UI Variable Text", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, var(--font-intl), sans-serif);
+  --font: var(--font-plain);
   /* Channels of --bg and --accent for translucent mixes: rgb(var(--bg-rgb) / .5) */
   --bg-rgb: 15 17 21;
   --accent-rgb: 121 85 255;
@@ -454,23 +457,27 @@ html:not(.tv-mode) :is(.hero, .detail-hero) .bg::after { content: ''; position: 
   background: linear-gradient(180deg, rgb(var(--bg-rgb) / .45), rgb(var(--bg-rgb) / .42) calc(var(--bar-space) * .7), rgb(var(--bg-rgb) / .32) calc(var(--bar-space) * 1.2), rgb(var(--bg-rgb) / .18) calc(var(--bar-space) * 1.8), rgb(var(--bg-rgb) / .07) calc(var(--bar-space) * 2.4), rgb(var(--bg-rgb) / .015) calc(var(--bar-space) * 2.9), rgb(var(--bg-rgb) / 0) calc(var(--bar-space) * 3.2)); }
 /* The bottom fades into the page colour along an eased curve (no bend that reads as a line), the same across the whole width. */
 .hero .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgb(var(--bg-rgb) / .94) 0%, rgb(var(--bg-rgb) / .78) 40%, rgb(var(--bg-rgb) / 0) 82%), linear-gradient(0deg, var(--bg) 0%, rgb(var(--bg-rgb) / .9) 7%, rgb(var(--bg-rgb) / .68) 17%, rgb(var(--bg-rgb) / .42) 28%, rgb(var(--bg-rgb) / .2) 40%, rgb(var(--bg-rgb) / .06) 52%, rgb(var(--bg-rgb) / 0) 62%); }
-.hero .info { position: absolute; left: var(--hero-inset); bottom: var(--sp-10); width: min(620px, calc(100% - 2 * var(--hero-inset))); isolation: isolate; }
+.hero .info { position: absolute; inset-inline-start: var(--hero-inset); bottom: var(--sp-10); width: min(620px, calc(100% - 2 * var(--hero-inset))); isolation: isolate; }
 /* Words over a picture read over any picture: behind them, a scrim in the theme's own page colour, as solid as the
    theme's --hero-scrim (scripts/theme-contrast.py checks its text reads over a white and a black picture under it).
    A light theme gets a light scrim under dark words, a dark theme a dark one under light words. It belongs to the words,
    not the picture, so a fade or mask on the picture and its shade (a scene's soft bottom edge) never thins it. Its own
    edges fade out (gradients and a mask, painted once): no box, no blur. */
-.hero .info::before { content: ''; position: absolute; z-index: -1; inset: calc(-1 * var(--sp-16)) calc(-1 * var(--hero-scrim-fade)) calc(-1 * var(--sp-16)) calc(-1 * var(--hero-inset)); pointer-events: none;
+.hero .info::before { content: ''; position: absolute; z-index: -1; inset-block: calc(-1 * var(--sp-16)); inset-inline: calc(-1 * var(--hero-inset)) calc(-1 * var(--hero-scrim-fade)); pointer-events: none;
   background: linear-gradient(90deg, rgb(var(--bg-rgb) / var(--hero-scrim)) calc(100% - var(--hero-scrim-fade)), rgb(var(--bg-rgb) / 0));
   -webkit-mask-image: linear-gradient(180deg, transparent, #000 var(--sp-12)); mask-image: linear-gradient(180deg, transparent, #000 var(--sp-12)); } /* design-ok: a mask takes only alpha; black is fully shown, not a colour */
 .hero { --hero-scrim-fade: clamp(96px, 14vw, 220px); }
+/* Right to left: the words, their scrim, the side shade and the dots change sides with the rest of the page. The words
+   and the dots are placed from the line's start and end; the two paints that fade sideways (the shade and the words'
+   scrim) are turned over as a whole, so a look that paints its own shade is mirrored too without a rule of its own. */
+[dir="rtl"] .hero .shade, [dir="rtl"] .hero .info::before { transform: scaleX(-1); }
 .hero.bare .info::before { content: none; }
 .hero h1 { font-size: var(--display); margin: 0 0 var(--sp-3); letter-spacing: var(--tracking-display); }
 .hero :is(h1, .meta, p) { text-shadow: 0 1px 2px rgb(var(--bg-rgb) / .5); }
 .hero .meta { margin-bottom: var(--sp-3); }
 .hero p { color: var(--fg); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 0 0 var(--sp-5); max-width: 58ch; }
 .hero .actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-.hero .dots { position: absolute; right: var(--hero-inset); bottom: var(--sp-10); display: flex; align-items: center; gap: 2px; }
+.hero .dots { position: absolute; inset-inline-end: var(--hero-inset); bottom: var(--sp-10); display: flex; align-items: center; gap: 2px; }
 /* The dots look small, but the button around each is a proper target (WCAG 2.5.8). */
 .hero .dots button { position: relative; display: grid; place-items: center; width: 24px; height: 24px; border: 0; background: none; padding: 0; color: inherit; border-radius: 50%; }
 .hero .dots button::before { content: ''; width: 8px; height: 8px; border-radius: var(--r-full); background: color-mix(in srgb, var(--fg) 45%, transparent); transition: width var(--dur-2), background var(--dur-2); }
@@ -478,10 +485,17 @@ html:not(.tv-mode) :is(.hero, .detail-hero) .bg::after { content: ''; position: 
 .hero .dots button:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: 0; }
 .hero .dots button:active::before { background: var(--fg); transform: scale(.85); }
 .hero .dots button.active::before { width: 18px; background: var(--fg); }
-.hero .dots button.hero-pause { color: var(--fg-2); margin-right: var(--sp-1); }
+.hero .dots button.hero-pause { color: var(--fg-2); margin-inline-end: var(--sp-1); }
 .hero .dots button.hero-pause::before { content: none; }
 .hero .dots button.hero-pause svg { width: 16px; height: 16px; }
 .hero .dots button.hero-pause:hover { color: var(--fg); }
+/* Touch: each keeps its 24px look and gets a 44px target. It grows up and down; sideways the dots share the 2px between
+   them, and only the row's two ends grow outwards, so no target lies over a neighbour's. */
+@media (pointer: coarse) {
+  .hero .dots button::after { content: ''; position: absolute; inset-block: -10px; inset-inline: -1px; }
+  .hero .dots button.hero-pause::after { inset-inline: -10px -3px; }
+  .hero .dots button:last-child::after { inset-inline-end: -10px; }
+}
 @media (max-width: 700px) {
   .hero { height: 66vh; min-height: 380px; }
   /* A narrow hero has its words over the picture, not beside it. */
@@ -490,6 +504,8 @@ html:not(.tv-mode) :is(.hero, .detail-hero) .bg::after { content: ''; position: 
   .hero p { -webkit-line-clamp: 2; }
   /* The dots sit in the picture's top corner, clear of the title (the bar takes its own room above the page). */
   .hero .dots { bottom: auto; top: var(--sp-2); }
+  /* 8px from the picture's top edge: the target grows more downwards, to stay whole inside the picture. */
+  .hero .dots button::after { inset-block: -8px -12px; }
 }
 
 /* ---------------------------------------------------------------- hubs */
@@ -750,11 +766,17 @@ h3.section-title { font-size: var(--text-lg); margin-top: var(--sp-6); }
 .ok { color: var(--ok); }
 .muted { color: var(--fg-3); }
 .center { display: grid; place-items: center; min-height: 100vh; min-height: 100dvh; padding: var(--sp-5); }
-.empty { display: grid; justify-items: center; text-align: center; color: var(--fg-2); padding: var(--sp-16) var(--sp-5); }
+/* The one form of an empty or failed state in every look: an icon, one heading, one line, one action. Where it is all a
+   page has to show (nothing found, a page that is gone or could not be read) it stands in the middle of the room the
+   page has left, not as a line under the top bar; inside a card or a panel it keeps to its own height. */
+.empty { display: grid; justify-items: center; align-content: center; text-align: center; color: var(--fg-2); padding: var(--sp-16) var(--sp-5); }
+:is(.content, .sdui-nothing, .screen-state) > .empty { box-sizing: border-box; min-block-size: clamp(16rem, calc(100vh - var(--frame-top, 0px) - var(--frame-bottom, 0px) - 22rem), 36rem); padding-block: var(--sp-8); }
+.empty > .btn { margin-block-start: var(--sp-1); }
 .empty-ic { display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: var(--sp-4); border-radius: 50%; background: var(--bg-3); color: var(--fg-3); }
 .empty-ic svg { width: 26px; height: 26px; }
-.empty .empty-title { color: var(--fg); font-size: var(--text-lg); margin: 0 0 var(--sp-1); }
-.empty p { margin: 0 0 var(--sp-4); max-width: 46ch; font-size: var(--text-md); }
+.empty .empty-title { color: var(--fg); font-size: var(--text-xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); margin: 0 0 var(--sp-2); text-wrap: balance; overflow-wrap: anywhere; }
+.empty p { margin: 0 0 var(--sp-4); max-width: 46ch; font-size: var(--text-md); line-height: var(--leading-snug); text-wrap: pretty; }
+.empty p:last-child { margin-block-end: 0; }
 .toast { position: fixed; bottom: calc(var(--sp-5) + var(--dock-space) + var(--tabbar-space)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); background: var(--bg-4); color: var(--fg); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); border: 1px solid var(--border); box-shadow: var(--e-3); z-index: var(--z-toast); font-size: var(--text-md); font-weight: 500; animation: toast-in var(--dur-3) var(--ease-out); }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
 .modal-backdrop { position: fixed; inset: 0; background: var(--overlay); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; z-index: var(--z-modal); padding: var(--sp-5) var(--sp-5) calc(var(--sp-5) + var(--overlay-foot)); animation: fade-in var(--dur-2) ease-out; overflow: auto; overscroll-behavior: contain; }
@@ -905,8 +927,10 @@ h3.section-title { font-size: var(--text-lg); margin-top: var(--sp-6); }
 
 /* ---------------------------------------------------------------- accessibility */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.skip-link { position: fixed; left: var(--sp-3); top: -60px; z-index: 1000; background: var(--accent); color: var(--accent-fg); padding: 10px var(--sp-4); border-radius: var(--r-md); font-weight: 700; }
-.skip-link:focus { top: var(--sp-3); }
+/* Hidden by its own height, whatever the text size makes that (at 200% it is taller than any fixed offset). */
+.skip-link { position: fixed; left: var(--sp-3); top: 0; transform: translateY(-120%); transition: transform var(--dur-2); z-index: 1000; background: var(--accent); color: var(--accent-fg); padding: 10px var(--sp-4); border-radius: var(--r-md); font-weight: 700; }
+.skip-link:is(:focus, :focus-visible) { top: var(--sp-3); transform: none; }
+@media (prefers-reduced-motion: reduce) { .skip-link { transition: none; } }
 /* Keyboard, remote and controller focus is always visible, in a colour that
    reads on every surface. */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }

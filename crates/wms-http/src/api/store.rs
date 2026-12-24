@@ -10,7 +10,6 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use http::{HeaderValue, StatusCode, header};
-use witty_client_api::types::*;
 use wms_api::{Host, OPERATIONS, Outcome, Problem, server::StoreApi};
 use wms_core::{Progress, TaskSpec, Unfinished};
 use wms_modules::{self as modules, Actor, Modules, Risk};
@@ -358,7 +357,7 @@ pub(super) fn actor(caller: &Caller) -> Result<Actor, Problem> {
 }
 
 /// The risks accepted. The serious ones need the password again.
-fn accepted(caller: &Caller, risks: Option<Vec<ModuleRisk>>) -> Result<BTreeSet<Risk>, Problem> {
+pub(super) fn accepted(caller: &Caller, risks: Option<Vec<ModuleRisk>>) -> Result<BTreeSet<Risk>, Problem> {
     let known = |r: ModuleRisk| match r {
         ModuleRisk::Unfinished => Some(Risk::Unfinished),
         ModuleRisk::Broken => Some(Risk::Broken),
@@ -366,6 +365,7 @@ fn accepted(caller: &Caller, risks: Option<Vec<ModuleRisk>>) -> Result<BTreeSet<
         ModuleRisk::Older => Some(Risk::Older),
         ModuleRisk::Server => Some(Risk::Server),
         ModuleRisk::Key => Some(Risk::Key),
+        ModuleRisk::Publisher => Some(Risk::Publisher),
         // The contract's checks have refused it already.
         ModuleRisk::Unknown => None,
     };
@@ -392,6 +392,7 @@ fn risk(r: Risk) -> ModuleRisk {
         Risk::Older => ModuleRisk::Older,
         Risk::Server => ModuleRisk::Server,
         Risk::Key => ModuleRisk::Key,
+        Risk::Publisher => ModuleRisk::Publisher,
     }
 }
 
@@ -522,6 +523,7 @@ fn managed((id, m): (String, modules::Managed)) -> ManagedModule {
         needs_update: m.needs_update,
         withdrawn: m.withdrawn,
         failed: m.failed.into_iter().map(|(version, why)| FailedVersion { version, why }).collect(),
+        damaged: m.damaged,
     }
 }
 

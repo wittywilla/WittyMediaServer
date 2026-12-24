@@ -19,6 +19,9 @@ on:
       - "web/app/**"
       - "web/src/app/**"
       - "web/src/sdui/**"
+      - "web/src/i18n/**"
+      - "scripts/rust/privacy-hosts.py"
+      - "scripts/rust/library-budgets*"
       - "web/scripts/test-app.mjs"
       - "web/scripts/bidi-check.mjs"
       - "web/scripts/cdp.mjs"
@@ -78,8 +81,12 @@ jobs:
       - run: cargo fmt --all --check
       - name: The generated code is what the contract says
         run: cargo run --locked -p wms-contract -- --check
+      # GATE-024: fails when a sentence the server sends isn't in the list the catalogues translate.
       - name: The list of the server's texts is current (docs/TRANSLATION.md)
         run: cargo run --locked -p wms-words-scan
+      # GATE-019.
+      - name: Every address in the code is on the privacy list
+        run: python3 scripts/rust/privacy-hosts.py
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: The brand pictures are what the drawings make
         run: cargo run --locked --release -p witty-icons -- --reference --check
@@ -138,7 +145,7 @@ jobs:
           node-version: 26
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
           cache-dependency-path: web/package-lock.json
-      # The app draws pages through witty-screens' frame, built as WebAssembly from the pinned WittyModule.
+      # The app draws pages through witty-screens' frame, built as WebAssembly from the pinned WittyMediaSDK.
       - uses: ./.github/actions/frame-wasm
       - name: The web app, which is part of the program
         run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build:app
@@ -160,6 +167,13 @@ jobs:
           "${scope[@]}" --scope --quiet -p CPUQuota=100% -p MemoryMax=256M -p MemorySwapMax=0 \
             env "GITHUB_STEP_SUMMARY=$GITHUB_STEP_SUMMARY" \
             python3 scripts/rust/budgets.py "$RUNNER_TEMP/wittymediaserver" "$RUNNER_TEMP/wittymediaserver-connect"
+      # GATE-009: scanning, a conversion's start and the pages, on one core (scripts/rust/library-budgets.py).
+      - name: Library budgets
+        run: |
+          command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then scope=(systemd-run --user); else scope=(sudo systemd-run); fi
+          "${scope[@]}" --scope --quiet -p CPUQuota=100% \
+            env "GITHUB_STEP_SUMMARY=$GITHUB_STEP_SUMMARY" python3 scripts/rust/library-budgets.py "$RUNNER_TEMP/wittymediaserver"
       # The app inside that program, used as people use it: a headless, muted browser signs in, sets things up and reads
       # its pages, in Arabic and Hebrew too (web/scripts/test-app.mjs).
       - name: The web app, on the real server

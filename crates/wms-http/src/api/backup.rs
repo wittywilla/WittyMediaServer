@@ -18,7 +18,6 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use http::{HeaderValue, Method, StatusCode, header};
-use witty_client_api::types::*;
 use wms_api::{Host, OPERATIONS, Outcome, Problem, server::BackupApi};
 use wms_backup as backup;
 use wms_core as core;
@@ -515,6 +514,7 @@ impl BackupApi for App {
         let service = self.backups()?;
         caller.viewer()?.confirmed().map_err(problem)?;
         service.ask_undo(&body.copy).map_err(|_| Problem::not_found())?;
+        service.close_modules().await.map_err(backup_problem)?;
         tracing::warn!(copy = %body.copy, by = caller.viewer()?.account.id, "a restore is being undone");
         self.restart_soon(wms_instance::StopReason::RestartSetting, "restoring a backup");
         Ok(Restarting { restarting: true }.into())

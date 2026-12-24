@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// Copied from wittywilla/WittyModule: schemas/sdui/9/catalogue/settingsMenu.json
+// Copied from wittywilla/WittyMediaSDK: schemas/sdui/9/catalogue/settingsMenu.json
 // by web/scripts/sdui-sdk.mjs. Don't edit it: change the SDK, then run `node scripts/sdui-sdk.mjs --update` in web/.
 // web/sdui-sdk.json says which commit it is from, and CI checks that it is the same.
 
@@ -35,6 +35,7 @@ export const SETTINGS_MENU: MenuGroup[] = [
   { id: "modules", key: "groupModules", title: "Modules", rows: [
     {"id":"moduleSettings","key":"rowModuleSettings","title":"Module settings","icon":"Plug","tint":"#7f46b8","native":"modules","path":"/settings/module-settings","when":["moduleSettings"]},
     {"id":"moduleStore","key":"rowModuleStore","title":"Module store","icon":"Download","tint":"#7f46b8","path":"/settings/modules","when":["admin"],"summary":"modules"},
+    {"id":"moduleChannels","key":"rowModuleChannels","title":"Module channels","icon":"RefreshCw","tint":"#7f46b8","path":"/manage/channels","when":["admin"],"sdui":true},
   ] },
   { id: "device", key: "groupDevice", title: "On this device", rows: [
     {"id":"look","key":"rowLayout","title":"Layout","icon":"Sidebar","tint":"#0e7c6f","native":"look","path":"/settings/appearance#look","when":["looks"]},
@@ -46,16 +47,20 @@ export const SETTINGS_MENU: MenuGroup[] = [
     {"id":"playingHere","key":"rowPlayingHere","title":"Playing on this device","icon":"Play","tint":"#3e5bd0","native":"playingHere","path":"/settings/appearance#player"},
   ] },
   { id: "server", key: "groupServer", title: "Server", rows: [
+    {"id":"general","key":"rowGeneral","title":"General","icon":"Settings","tint":"#5d6474","path":"/settings/general","when":["admin"]},
     {"id":"libraries","key":"rowLibraries","title":"Libraries","icon":"Library","tint":"#5d6474","path":"/manage/libraries","when":["admin"],"summary":"libraries","sdui":true},
     {"id":"pages","key":"rowPages","title":"Pages and menu","icon":"Sidebar","tint":"#5d6474","path":"/settings/pages","when":["admin"]},
     {"id":"metadata","key":"rowMetadata","title":"Metadata and artwork","icon":"Image","tint":"#5d6474","path":"/settings/metadata","when":["admin"],"summary":"metadata"},
     {"id":"fixMatches","key":"rowFixMatches","title":"Fix matches","icon":"Wand","tint":"#5d6474","path":"/fix-matches","when":["admin"]},
+    {"id":"language","key":"rowLanguage","title":"Language and region","icon":"Globe","tint":"#5d6474","path":"/settings/language","when":["admin"]},
     {"id":"playback","key":"rowPlayback","title":"Playback and discs","icon":"Play","tint":"#5d6474","path":"/settings/playback","when":["admin"]},
     {"id":"liveTv","key":"rowLiveTv","title":"Live TV and tuners","icon":"Channels","tint":"#5d6474","path":"/settings/channels","when":["admin"],"summary":"channels"},
     {"id":"gaming","key":"rowGaming","title":"Consoles and cores","icon":"Gamepad","tint":"#5d6474","path":"/settings/gaming","when":["admin"]},
     {"id":"gamePcs","key":"rowGamePcs","title":"Game PCs","icon":"Devices","tint":"#5d6474","path":"/settings/couch","when":["admin"]},
     {"id":"transcoding","key":"rowTranscoding","title":"Live transcoding","icon":"Bolt","tint":"#5d6474","path":"/settings/transcoding","when":["admin"],"summary":"transcoding"},
     {"id":"libraryTranscoding","key":"rowLibraryTranscoding","title":"Library transcoding","icon":"Refresh","tint":"#5d6474","path":"/settings/library-transcoding","when":["admin"]},
+    {"id":"formats","key":"rowFormats","title":"File formats","icon":"File","tint":"#5d6474","path":"/settings/formats","when":["admin"]},
+    {"id":"tasks","key":"rowTasks","title":"Scheduled tasks","icon":"Clock","tint":"#5d6474","path":"/settings/tasks","when":["admin"]},
     {"id":"network","key":"rowNetwork","title":"Network","icon":"Network","tint":"#5d6474","path":"/settings/network","when":["admin"],"summary":"network"},
     {"id":"dataFolder","key":"rowDataFolder","title":"Data folder","icon":"Drive","tint":"#5d6474","path":"/settings/data-folder","when":["admin"],"summary":"data-folder"},
     {"id":"remote","key":"rowRemote","title":"Remote access","icon":"Globe","tint":"#5d6474","path":"/settings/remote","when":["admin"],"summary":"remote"},

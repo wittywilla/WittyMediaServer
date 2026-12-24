@@ -3,7 +3,7 @@
 
 //! What a person sees and chooses about themselves.
 
-use witty_client_api::{Invalid, Secret, types::*};
+use witty_client_api::{Invalid, Secret};
 use wms_api::{Outcome, Problem, server::MeApi};
 use wms_play::plan::Choice;
 

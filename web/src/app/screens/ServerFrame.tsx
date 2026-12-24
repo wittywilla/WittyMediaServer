@@ -8,7 +8,7 @@ import { useMemo, useEffect, useState, type CSSProperties, type ReactNode } from
 import { tvMenu } from '../tv/rules'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
-import { fetchNavigation, keptNavigation } from '../../sdui/client'
+import { fetchNavigation, keptNavigation, onChange } from '../../sdui/client'
 import { act, hrefFor } from '../../sdui/frame/act'
 import FrameView from '../../sdui/frame/FrameView'
 import { useFrameDocument } from '../../sdui/frame/pageDocument'
@@ -50,6 +50,16 @@ function MenuFrame({ children }: { children: ReactNode }) {
     fetchNavigation(device).then((m) => { if (on) setMenu(m) }, (e) => { if (on) setFailed(e) })
     return () => { on = false }
   }, [device, tries])
+  useEffect(() => onChange(() => setTries((n) => n + 1)), [])
+  // The look's id is on <html> too, where the theme engine's finishes are (html[data-experience=…] in finish.css and a
+  // look's own file never matched without it), and off again when the frame goes (signing out).
+  const experience = menu?.shell?.experience || ''
+  useEffect(() => {
+    if (!experience) return
+    const root = document.documentElement
+    root.dataset.experience = experience
+    return () => { delete root.dataset.experience }
+  }, [experience])
   const mark = server.mark.kind !== 'image' ? server.mark.shown : ''
   const tv = useTvMode()
   // A TV's bar holds four tabs; the rest go under More.
@@ -72,7 +82,7 @@ function MenuFrame({ children }: { children: ReactNode }) {
   }
   const hrefOf = (s: Stop) => hrefFor(s.action as Action | undefined)
   return (
-    <div className="app app-framed" data-experience={menu?.shell?.experience || undefined} data-nav-style={menu?.shell?.nav || undefined}
+    <div className="app app-framed" data-experience={experience || undefined} data-nav-style={menu?.shell?.nav || undefined}
       style={{ '--frame-top': top + 'px', '--frame-right': right + 'px', '--frame-bottom': bottom + 'px', '--frame-left': left + 'px' } as CSSProperties}>
       <a className="skip-link" data-nav-skip={tv ? '' : undefined} href="#main">{t('Skip to content')}</a>
       {frame.scene && <FrameView scene={frame.scene} rightToLeft={frame.rightToLeft} onPick={(i) => run(frame.pick(i) as Action | null)} hrefOf={hrefOf} />}

@@ -149,10 +149,12 @@ paths:
     get:
       operationId: getSectionItems
       tags: [screens]
-      summary: The next items of one section of a page, as WittyScreens' SectionItems. A section's more.url points here.
+      summary: One section of a page, as it is now or its next items, as WittyScreens' SectionItems. A section's live.url and more.url point here.
       description: >-
-        The query is what the page was opened with and where to carry on (cursor), as more.url gives it; the device
-        may add what it is, which otherwise is a web browser's. The answer's next is where the items after these are.
+        The query is what the page was opened with and where to carry on (cursor), as live.url and more.url give it; the
+        device may add what it is, which otherwise is a web browser's. With no cursor, or 0, the answer is the section
+        as it is now and takes its place (replace), with how it is kept so from here on (live); after that it is the
+        items that follow. The answer's next is where the items after these are.
       x-witty-auth: user
       x-witty-raw: true
       parameters:
@@ -168,6 +170,7 @@ paths:
         - { name: album, in: query, required: false, schema: { type: string, maxLength: 300 } }
         - { name: artist, in: query, required: false, schema: { type: string, maxLength: 300 } }
         - { name: name, in: query, required: false, schema: { type: string, maxLength: 300 } }
+        - { name: of, in: query, required: false, schema: { type: string, maxLength: 300 } }
         - { name: q, in: query, required: false, schema: { type: string, maxLength: 300 } }
         - name: query
           in: query
@@ -297,8 +300,9 @@ paths:
         that screen last sent this person has to have offered an upload action of that name (403 otherwise), and the
         action's maxMb is the most it takes (413 above it, refused up front when Content-Length says so, and on the body
         as it arrives when not), and its accept names the types taken (415 wrong_type otherwise: a type, a type/*
-        wildcard, */*, or a file ending, which takes application/octet-stream). At most 4 files wait for one account and
-        64 in all (429 too_many). The file is written to a temporary folder as it arrives, never held in memory, and is
+        wildcard, */*, or a file ending, which takes application/octet-stream). One account can have 4 files arriving and
+        waiting, and 16 with those a module's command took; there are 64 places in all (429 too_many). A file the disk
+        has no room for is refused before it is sent, or while it arrives (507 no_room). The file is written to a temporary folder as it arrives, never held in memory, and is
         deleted when its command is done or after an hour. The answer is {"upload": id}. The action's command takes
         the id as params.upload: once, within an hour, and for this account and this command only; any other answers
         410 upload_gone from runCommand, before the command runs. Whatever the refusal, what is left of the body is
@@ -351,6 +355,7 @@ components:
         album: { type: string, minLength: 1, maxLength: 300 }
         artist: { type: string, minLength: 1, maxLength: 300 }
         name: { type: string, minLength: 1, maxLength: 300, description: 'The name of a studio, network or category.' }
+        of: { type: string, minLength: 1, maxLength: 300, description: 'What a page that is for many things is about, in the page''s own words: `$of` in its sources.' }
         q: { type: string, minLength: 1, maxLength: 300, description: 'What is searched for.' }
         tab: { type: string, minLength: 1, maxLength: 100, description: 'The tab that is open, by its id: what selectTab asks for. The page''s first tab when left out.' }
         query: { type: object, description: 'The rest of the page''s address, by name: tab, sort, desc (1 or 0), search, at, season, a filter such as genre, and whatever a module''s own page reads, each a text of at most 300 characters. One a page doesn''t know is left out.' }

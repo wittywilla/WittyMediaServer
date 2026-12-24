@@ -227,7 +227,7 @@ fn split(name: &str) -> (&str, &str) {
 
 /// Writes the element's opening tag if it may stay. `None` when it must go with all it holds.
 fn open(e: &BytesStart<'_>, first: bool) -> Option<(String, &'static str)> {
-    let full = String::from_utf8_lossy(e.name().as_ref()).into_owned();
+    let full = e.name().as_ref().to_owned();
     let (prefix, local) = split(&full);
     if !prefix.is_empty() && !prefix.eq_ignore_ascii_case("svg") {
         return None;
@@ -240,7 +240,7 @@ fn open(e: &BytesStart<'_>, first: bool) -> Option<(String, &'static str)> {
     // A namespace the element declares for itself that is not SVG's makes it foreign.
     let mut seen_attr = Vec::<&'static str>::new();
     for a in e.html_attributes().flatten() {
-        let key = String::from_utf8_lossy(a.key.as_ref()).into_owned();
+        let key = a.key.as_ref().to_owned();
         let value = a.normalized_value(quick_xml::XmlVersion::Implicit1_0).map(|v| v.into_owned()).unwrap_or_default();
         if key == "xmlns" {
             if !value.is_empty() && !value.to_ascii_lowercase().contains("svg") {
@@ -300,7 +300,9 @@ pub fn sanitize_svg(src: &[u8]) -> Result<String, SvgError> {
     } else {
         src
     };
-    let mut reader = Reader::from_reader(src);
+    // Bytes that aren't UTF-8 become U+FFFD, which is on no list; the reader itself would stop at them.
+    let text = String::from_utf8_lossy(src);
+    let mut reader = Reader::from_str(&text);
     {
         let c = reader.config_mut();
         c.check_end_names = false;
@@ -333,7 +335,7 @@ pub fn sanitize_svg(src: &[u8]) -> Result<String, SvgError> {
                     }
                     continue;
                 }
-                let local = String::from_utf8_lossy(e.local_name().as_ref()).into_owned();
+                let local = e.local_name().as_ref().to_owned();
                 if local.eq_ignore_ascii_case("a") {
                     // A link goes; what it wraps is still the picture. Its end is dropped with it.
                     if !empty {
@@ -373,25 +375,21 @@ pub fn sanitize_svg(src: &[u8]) -> Result<String, SvgError> {
                 }
             }
             Event::Text(t) if skip == 0 && stack.iter().any(|s| !s.is_empty()) => {
-                if let Ok(raw) = t.decode() {
-                    escape(&mut out, &raw);
-                }
+                escape(&mut out, &t);
             }
             Event::CData(t) if skip == 0 && stack.iter().any(|s| !s.is_empty()) => {
-                if let Ok(raw) = t.decode() {
-                    escape(&mut out, &raw);
-                }
+                escape(&mut out, &t);
             }
             Event::GeneralRef(r) if skip == 0 && stack.iter().any(|s| !s.is_empty()) => {
                 // &amp; and the like, and numbers. A name the file declared itself (an entity that reads another
                 // file) is not known here and is dropped.
                 {
                     let c = match r.as_ref() {
-                        b"amp" => Some('&'),
-                        b"lt" => Some('<'),
-                        b"gt" => Some('>'),
-                        b"quot" => Some('"'),
-                        b"apos" => Some('\''),
+                        "amp" => Some('&'),
+                        "lt" => Some('<'),
+                        "gt" => Some('>'),
+                        "quot" => Some('"'),
+                        "apos" => Some('\''),
                         _ => r.resolve_char_ref().ok().flatten(),
                     };
                     if let Some(c) = c {
@@ -429,9 +427,9 @@ pub fn svg_size(src: &[u8]) -> (u32, u32) {
     for a in e.attributes().flatten() {
         let v = a.normalized_value(quick_xml::XmlVersion::Implicit1_0).map(|v| v.into_owned()).unwrap_or_default();
         match a.key.as_ref() {
-            b"width" => w = leading_number(&v),
-            b"height" => h = leading_number(&v),
-            b"viewBox" => view = v,
+            "width" => w = leading_number(&v),
+            "height" => h = leading_number(&v),
+            "viewBox" => view = v,
             _ => {}
         }
     }

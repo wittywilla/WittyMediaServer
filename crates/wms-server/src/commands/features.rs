@@ -138,6 +138,7 @@ fn skipped(i: &Installed, kept: &Managed) -> Option<OverrideState> {
         Risk::Older => "it's older than the one it replaced",
         Risk::Server => "it isn't made for this version of the server",
         Risk::Key => "it's by another maker than the one before",
+        Risk::Publisher => "its publisher was new to this server",
     };
     (!kept.accepted.is_empty()).then(|| OverrideState {
         module: i.id.clone(),
@@ -185,6 +186,7 @@ mod tests {
             asks: Vec::new(),
             grants: Vec::new(),
             state,
+            exports_data: false,
         }
     }
 

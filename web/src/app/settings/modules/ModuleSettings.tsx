@@ -57,12 +57,12 @@ function One({ id }: { id: string }) {
   const { http } = useSession()
   const admin = useMe().role === 'admin'
   const { value, set, failed, reload } = useReload(async () => {
-    const [server, person, name] = await Promise.all([
+    const [server, person, mod] = await Promise.all([
       admin ? getModuleSettings(http, id, { scope: 'server' }) : undefined,
       getModuleSettings(http, id, { scope: 'person' }),
-      admin ? listModules(http).then((l) => l.modules.find((m) => m.id === id)?.name) : listViews(http).then((l) => l.modules.find((m) => m.module === id)?.name),
+      admin ? listModules(http).then((l) => l.modules.find((m) => m.id === id)) : listViews(http).then((l) => { const m = l.modules.find((m) => m.module === id); return m && { name: m.name, exportsData: false } }),
     ])
-    return { server: server as Sheet | undefined, person, name: name ?? id }
+    return { server: server as Sheet | undefined, person, name: mod?.name ?? id, exportsData: !!mod?.exportsData }
   })
   const back = <p><Link to={BASE}>{t('All module settings')}</Link>{admin && <> · <Link to={'/settings/modules/' + encodeURIComponent(id)}>{t('The module’s page')}</Link> · <Link to={'/settings/modules/' + encodeURIComponent(id) + '#channel'}>{t('Release channel')}</Link></>}</p>
   if (!value) return <>{back}{failed ? <LoadFailed what={t('Module settings')} why={why(failed)} retry={reload} /> : <Spinner />}</>
@@ -74,7 +74,7 @@ function One({ id }: { id: string }) {
       {!has(value.server) && !has(value.person) && <EmptyState icon={<IconPlug />} title={t('No settings')} text={t('This module has nothing to set.')} />}
       {has(value.server) && <><h2>{t('For the whole server')}</h2><SettingsForm module={id} scope="server" title={t('Settings')} saved={value.server!} changed={(server) => set({ ...value, server })} /></>}
       {has(value.person) && <><h2>{t('For you')}</h2><SettingsForm module={id} scope="person" title={t('Settings')} saved={value.person} changed={(person) => set({ ...value, person })} /></>}
-      {admin && <ModuleData id={id} />}
+      {admin && value.exportsData && <ModuleData id={id} />}
     </>
   )
 }

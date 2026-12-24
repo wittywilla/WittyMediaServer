@@ -82,8 +82,9 @@ fn words(dir: &Path, locales: &str, language: &str) -> BTreeMap<String, String> 
 }
 
 impl Modules {
-    /// What every module that is on adds, in the order the modules were installed, with labels in `language`.
-    pub async fn entries(&self, language: &str) -> Result<Entries, crate::Error> {
+    /// What every module that is on adds, in the order the modules were installed, with labels in `language`, for
+    /// someone with this off.
+    pub async fn entries(&self, language: &str, off: &crate::PartsOff) -> Result<Entries, crate::Error> {
         let order = self.0.db.read(|c| {
             let mut q = c.prepare_cached("SELECT id FROM modules WHERE enabled = 1 ORDER BY installed_at, id")?;
             let ids = q.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?;
@@ -96,7 +97,7 @@ impl Modules {
         };
         let mut all = Entries::default();
         for (module, m) in on {
-            let manifest = &m.manifest;
+            let manifest = &m.guards.manifest_for(&m.manifest, off);
             let e = &manifest.extends;
             if e.menus.is_empty() && e.actions.is_empty() && e.player_controls.is_empty() {
                 continue;
@@ -104,7 +105,7 @@ impl Modules {
             let words = words(&m.dir, &manifest.locales, language);
             // The command each operation is called by, as the screens files have it before their addresses are filled
             // in; a module names commands under its own id only.
-            let commands = crate::ui::screens(&module, &m).1;
+            let commands = crate::ui::screens(&module, &m, off).1;
             let own = format!("{module}:");
             let said = |text: &str| words.get(text).cloned().unwrap_or_else(|| text.to_owned());
             let entry = |c: &Contribution| {

@@ -1,0 +1,12 @@
+{
+  "about": "Budgets for library-budgets.py, on one processor core. First values, set before any run: tighten them to what the first runs measure.",
+  "atLeast": {"scanFilesPerSecond": 5},
+  "atMost": {
+    "scanPeakMB": 256,
+    "transcodeStartMs": 8000,
+    "transcodePeakMB": 256,
+    "homeP95Ms": 500,
+    "menuP95Ms": 250,
+    "libraryPageP95Ms": 250
+  }
+}

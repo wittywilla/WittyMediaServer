@@ -238,13 +238,26 @@
 .content:has(.upd-banner) .sdui > .hero:first-child, .content:has(.upd-banner) .sdui > .sr-only + .hero, .content:has(.upd-banner) .sdui > .sdui-detail:first-child .detail-hero { margin-top: 0; }
 .upd-banner .ui-notice { align-items: center; }
 .upd-banner-actions { flex: none; max-inline-size: 100%; }
-/* The legal notice says its first lines; the whole of it is on the legal page its button opens. */
-.legal-banner-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-/* A phone: the words in two lines, the buttons on one row under them (three wrapped buttons made the notice a third of the screen). */
+/* The legal notice is a short line: what it is, its heading, and the button that opens the whole of the words in a dialog
+   (the confirmation is only there, under the words). Nothing on the line is cut: it wraps when it has to. */
+.legal-banner .ui-notice { padding-block: var(--sp-2); }
+.legal-banner .ui-notice-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-3); overflow-wrap: anywhere; }
+.legal-banner .ui-notice-text > strong { margin: 0; }
+.legal-banner-kind { order: -1; color: var(--fg-2); font-size: var(--text-sm); }
+.legal-banner .upd-banner-actions { flex-wrap: wrap; justify-content: flex-end; }
+/* The dialog: the words wrapped at reading width in a body that scrolls by itself when they are long; the buttons stay under it. */
+.modal.ui-dialog.legal-dialog { display: flex; flex-direction: column; overflow: hidden; }
+.legal-dialog-words { flex: 1 1 auto; min-block-size: 4.5rem; overflow-y: auto; overscroll-behavior: contain; padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-3); color: var(--fg); font-size: var(--text-md); line-height: var(--leading-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.legal-dialog-words:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: -2px; }
+.legal-dialog-page { flex: none; display: flex; margin-block-start: var(--sp-3); }
+.legal-dialog .actions { flex: none; }
+/* TV: the line's words at the size its buttons have. */
+html.tv-mode .legal-banner .ui-notice-text { font-size: var(--text-lg); }
+html.tv-mode .legal-banner-kind { font-size: var(--text-md); }
+/* A phone: the words, then the buttons on one row under them. */
 @media (max-width: 600px) {
   .upd-banner { margin-block-end: var(--sp-4); }
   .upd-banner .ui-notice { padding: var(--sp-3); gap: var(--sp-2); }
-  .legal-banner-words { -webkit-line-clamp: 2; }
   .upd-banner-actions { flex: 1 1 100%; flex-wrap: nowrap; gap: var(--sp-1); }
   .upd-banner-actions .btn { flex: 0 1 auto; min-inline-size: 0; padding-inline: var(--sp-2); overflow: hidden; text-overflow: ellipsis; }
   .upd-banner-actions .btn.ghost { margin-inline-start: auto; border-color: transparent; }

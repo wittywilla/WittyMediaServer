@@ -243,3 +243,12 @@ img.mu-behind { object-fit: cover; opacity: .25; }
 .mu-ties li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .mu-info { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-3); margin: 0; }
 .mu-info dd { margin: 0; }
+
+/* A station or a streamed episode (listen/StreamPlayer.tsx): the same room, with a sign where it has no picture. */
+.mu-listen { --lay-under: 24rem; --lay-art: 30rem; }
+.mu-sign { background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 42%, var(--bg-3)), var(--bg-3) 70%); color: var(--fg); }
+.mu-sign svg { inline-size: 34%; block-size: 34%; }
+.mu-live { display: flex; align-items: center; gap: var(--sp-2); color: var(--fg-2); font-size: var(--text-sm); font-weight: 700; }
+.mu-live::before { content: ''; inline-size: .5rem; block-size: .5rem; border-radius: var(--r-full); background: var(--danger); }
+@media (forced-colors: active) { .mu-live::before { background: CanvasText; } .mu-sign { border: 1px solid CanvasText; } }
+.mu-listen .mu-under > .mu-row { margin-block-start: var(--sp-2); }

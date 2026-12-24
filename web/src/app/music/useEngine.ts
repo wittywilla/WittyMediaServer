@@ -22,7 +22,7 @@ import { tellTimeOver } from '../timeover'
 import { why } from '../words'
 import { currentEntry, isSong, nextEntry } from './model'
 import { keepMuted, keepSpeed, keepVolume, mutedKept, speedKept, volumeKept } from './prefs'
-import { onRequest, takeRequest, waitingRequest, type Asked } from './request'
+import { onRequest, QUEUED, takeRequest, waitingRequest, type Asked } from './request'
 import { useQueue } from './useQueue'
 import { openGraph, type Graph } from './graph'
 import { fadeLevels, gainShare, isAppleMobile, loadSound, saveSound, trimOf, type Sound } from './sound'
@@ -530,9 +530,22 @@ export function useEngine(http: Http, silenced: boolean) {
     } catch (x) { setFailed(x); trouble(x) } finally { busy.current-- }
   }, [http, store, seek, load, trouble])
 
+  /** The queue the server has now, which someone just made: played from where it is at. */
+  const openQueued = useCallback(async () => {
+    const autoplay = pressed()
+    busy.current++
+    try {
+      const target = currentEntry(await store.reload())
+      if (!target) return
+      // The change may have been heard already, and its first title be here, paused.
+      if (slots.current[active.current]?.entry.entryId === target.entryId) { if (autoplay) void element()?.play().catch(() => {}) }
+      else void load(target, { play: autoplay, ...(isSong(target) ? { atMs: 0 } : {}) })
+    } catch (x) { setFailed(x); trouble(x) } finally { busy.current-- }
+  }, [store, load, trouble])
+
   useEffect(() => {
     media.current = element()
-    const go = () => { const want = takeRequest(); if (want) void open(want) }
+    const go = () => { const want = takeRequest(); if (want === QUEUED) void openQueued(); else if (want) void open(want) }
     const off = onRequest(go)
     // Nothing asked: the queue as it was left, paused.
     if (waitingRequest()) go()

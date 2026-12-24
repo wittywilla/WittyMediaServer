@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 // A module's station or episode in the app's own player: asked for by the module's key or an item
-// (openModulePlay), gone on through its queue, its place told to the server and its addresses renewed.
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+// (openModulePlay), gone on through its queue, its place told to the server and its addresses renewed. Sound is
+// StreamPlayer's, a picture the video player's (MediaPlayer), each with this session.
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { t } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { toast } from '../../ui/Toast'
+import { Spinner } from '../ui/parts'
 import { nextModulePlay, openModulePlay, previousModulePlay, renewModulePlay, saveModulePlayProgress, stopPlayback } from '../api/client.generated'
 import type { Http } from '../api/http'
-import { streamPath } from '../player/media'
 import type { PlayerView } from '../player/PlayerHost'
 import { why } from '../words'
 import { moduleStream, type ModuleStream } from './modulePlay'
@@ -17,21 +17,20 @@ import { pressed } from '../music/useEngine'
 import StreamPlayer from './StreamPlayer'
 import '../music/music.css'
 
+const MediaPlayer = lazy(() => import('../player/MediaPlayer'))
+
 export default function ModulePlayer({ http, module, what, view }: { http: Http; module: string; what: { key?: string; item?: string }; view: PlayerView }) {
   const [now, setNow] = useState<{ stream: ModuleStream; count: number } | null>(null)
   const [failed, setFailed] = useState('')
-  const nav = useNavigate()
   const address = useRef('')
   const session = useRef('')
   const asked = useRef(pressed())
 
-  // A video is the video player's: it goes there by its address.
   const take = useCallback((next: { stream: ModuleStream; count: number }) => {
     session.current = next.stream.session
-    if (next.stream.kind === 'video') { void nav(streamPath(next.stream.url, { title: next.stream.title ?? '' }), { replace: true }); return }
     address.current = next.stream.url
     setNow(next)
-  }, [nav])
+  }, [])
 
   useEffect(() => {
     let gone = false
@@ -91,9 +90,16 @@ export default function ModulePlayer({ http, module, what, view }: { http: Http;
   }
   const s = now.stream
   const many = now.count > 1
+  const mine = { pressed: asked.current, stream: s, address: () => address.current, report, ...(many || s.previous ? { previous: () => void step(false) } : {}), ...(many || s.next ? { next: () => void step(true) } : {}) }
+  if (s.kind === 'video') {
+    return (
+      <Suspense fallback={view.docked ? null : <Spinner />}>
+        <MediaPlayer key={s.url} http={http} source={{ stream: s.url, title: s.title, muted: s.muted }} view={view} module={mine} />
+      </Suspense>
+    )
+  }
   return (
     <StreamPlayer key={s.url} http={http} url={s.url} title={s.title} view={view}
-      what={s.live ? { kind: 'station', now: '' } : { kind: 'episode', place: '' }}
-      module={{ pressed: asked.current, stream: s, address: () => address.current, report, ...(many || s.previous ? { previous: () => void step(false) } : {}), ...(many || s.next ? { next: () => void step(true) } : {}) }} />
+      what={s.live ? { kind: 'station', now: '' } : { kind: 'episode', place: '' }} module={mine} />
   )
 }

@@ -18,7 +18,13 @@ fn state(s: BoxState) -> ModuleBox {
         without: p.could.into(),
         waived: p.waived,
     };
-    ModuleBox { state, parts: s.parts.into_iter().map(part).collect(), any, starts }
+    ModuleBox {
+        state,
+        parts: s.parts.into_iter().map(part).collect(),
+        any,
+        starts,
+        test_key: wms_modules::trusts_test_key().then_some(true),
+    }
 }
 
 impl ModuleBoxApi for App {

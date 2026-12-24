@@ -52,7 +52,8 @@ impl ModulesApi for App {
         let waived = self.running_modules()?.box_state().await.map_err(trouble)?.waived();
         let waived = waived.into_iter().map(Into::into).collect();
         let modules = self.related(list.into_iter().map(module).collect()).await?;
-        Ok(ModuleList { modules, unprotected, waived }.into())
+        let test_key = modules::trusts_test_key().then_some(true);
+        Ok(ModuleList { modules, unprotected, waived, test_key }.into())
     }
 
     async fn list_views(&self, caller: Caller) -> Outcome<ViewList> {

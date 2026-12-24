@@ -7782,6 +7782,7 @@ dependencies = [
  "http",
  "jiff",
  "rcgen 0.14.12",
+ "ring",
  "rustls",
  "serde",
  "serde_json",

@@ -21,5 +21,5 @@ pub use body::Body;
 pub use client::{AddressFilter, Client, Options, ProxyMode, Request, Response};
 pub use error::Error;
 pub use proxy::ProxyConfig;
-pub use reach::{is_owner_reachable, wraps_link_local};
+pub use reach::{is_owner_reachable, is_public, wraps_link_local};
 pub use redirect::Redirects;

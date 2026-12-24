@@ -5,6 +5,7 @@
 // open; everything that plays, seeks or chooses is the player's, given here as state and handlers.
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
 import { t } from '../../../i18n'
+import type { HoldFilm } from '../../../player/useScenesPause'
 import { IconAudio, IconBolt, IconChapters, IconInfo, IconMini, IconNext, IconPrev, IconRemote, IconSettings, IconSubs, IconTag, IconTune } from '../../../icons'
 import type { Where } from '../quality'
 import { MoreMenu, SpeedMenu, type MorePick, type MoreRow, type MoreSwitch } from './MoreMenu'
@@ -35,6 +36,8 @@ export type ChromeProps = {
   framePicture?: string; onAim?: (seconds: number | null) => void
   onSeek: (seconds: number) => void
   scenePicture?: (i: number) => string | undefined
+  /** For the scenes panel: see useScenesPause. */
+  holdFilm?: HoldFilm
   // ---- the bar
   paused: boolean; onToggle: () => void; onSeekBy: (seconds: number) => void
   muted: boolean; volume: number; onMute: () => void; onVolume: (v: number) => void
@@ -133,7 +136,7 @@ export const VideoChrome = forwardRef<ChromeHandle, ChromeProps>(function VideoC
         {pop === 'more' && <MoreMenu rows={rows} switches={p.switches} picks={p.picks} modules={p.modules?.map((m) => ({ ...m, icon: m.icon ?? <IconBolt />, run: then(m.run) }))} onClose={close} />}
         {pop === 'info' && p.playInfo && <PlayInfo info={p.playInfo} onClose={close} />}
         {pop === null && p.panel}
-        {pop === 'chapters' && <ScenePanel marks={p.marks} current={current} picture={p.scenePicture} onPick={(s) => { p.onSeek(s); close(true) }} onClose={close} />}
+        {pop === 'chapters' && <ScenePanel marks={p.marks} current={current} picture={p.scenePicture} hold={p.holdFilm} onPick={(s) => { p.onSeek(s); close(true) }} onClose={close} />}
       </div>
       {help && <ShortcutHelp remote={!!p.onRemote} onClose={() => { setHelp(false); root.current?.closest<HTMLElement>('.ap')?.focus({ preventScroll: true }) }} />}
     </div>

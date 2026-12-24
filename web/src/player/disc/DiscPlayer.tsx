@@ -18,6 +18,7 @@ import { planMusic, type MusicSource } from './music'
 import { Picker, type Tile } from './Picker'
 import { buttonsOn, commandFor, filmTitle, framePoint, javaKeyFor, neighbour, pictureRect, savesProgress, seriesTitles, stepChapter, type Rect } from './plan'
 import { isLocked, withDefaults, type DiscPrefs } from './prefs'
+import { useScenesPause } from '../useScenesPause'
 import { RemoteBar, RemoteFloat, RemoteSheet } from './Remote'
 import { gapAhead, stallStep } from './stall'
 import type { Action, Answer, BdjPoll, Info, OpenRequest, Presentation, Start, Stream } from './types'
@@ -124,6 +125,8 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const [music, setMusic] = useState<MusicSource | null>(null)
   const musicRef = useRef<MusicSource | null>(null)
   const musicHeld = useRef(false) // paused by the viewer or the disc
+  // The scenes panel's pause, where the disc allows one.
+  const scenes = useScenesPause(video, prefs.scenesPause, () => !locked('pause'))
   const [fail, setFail] = useState<{ kind: Failure; said: string } | null>(null)
   // Counts the times the disc is opened again after a failure.
   const [attempt, setAttempt] = useState(0)
@@ -264,7 +267,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     // A stop says its reason in its own box. A repeat of the same screen's reason, as a Java menu's updates bring, is said once.
     const why = [p.kind !== 'stop' && !(p.serial === prev?.serial && p.reason === prev?.reason) ? p.reason : '', ...(a.info?.notes ?? [])].filter(Boolean).join(' ')
     if (why) setNote({ text: why })
-    if (p.pause != null) { const v = video.current; if (v) { if (p.pause) v.pause(); else v.play().catch(() => {}) } musicHeld.current = p.pause; const m = audio.current; if (m) { if (p.pause) m.pause(); else m.play().catch(() => {}) } }
+    if (p.pause != null) { scenes.forget(); const v = video.current; if (v) { if (p.pause) v.pause(); else v.play().catch(() => {}) } musicHeld.current = p.pause; const m = audio.current; if (m) { if (p.pause) m.pause(); else m.play().catch(() => {}) } }
     const token = a.stream ? a.stream.token : p.media?.type === 'clip' ? tokenRef.current : null
     const sameStream = token === tokenRef.current
     // Same screen, same stream: only the highlight (or a message) changed.
@@ -375,7 +378,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
           if (r.presentation) showRef.current({ presentation: r.presentation, music: musicRef.current ?? undefined }) // the poll says nothing of the music: it goes on
           r.sounds?.forEach((id) => playSound(id + 1))
           const v = video.current
-          if (v && r.pause != null) { if (r.pause) v.pause(); else v.play().catch(() => {}) }
+          if (v && r.pause != null) { scenes.forget(); if (r.pause) v.pause(); else v.play().catch(() => {}) }
           if (v && r.seek != null) v.currentTime = r.seek
           if (r.gone) return
         } catch {
@@ -758,6 +761,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   }, [title])
 
   const togglePlay = () => {
+    scenes.forget()
     const v = video.current
     const m = audio.current
     // A picture with music and no clip: the song is what plays or pauses.
@@ -843,9 +847,9 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       case 'next': if (pres?.kind === 'title') seekChapter(1); else act({ type: 'chapter', chapter: 1 }); break
       case 'rew': { const c = pres?.media?.type !== 'clip' && music && audio.current ? audio.current : v; if (c && !locked('seek')) c.currentTime = Math.max(0, c.currentTime - 10); break }
       case 'ff': { const c = pres?.media?.type !== 'clip' && music && audio.current ? audio.current : v; if (c && !locked('seek')) c.currentTime += 30; break }
-      case 'play': setStopped(false); musicHeld.current = false; v?.play().catch(() => {}); audio.current?.play().catch(() => {}); break
-      case 'pause': musicHeld.current = true; v?.pause(); audio.current?.pause(); break
-      case 'stop': musicHeld.current = true; v?.pause(); audio.current?.pause(); setStopped(true); break
+      case 'play': scenes.forget(); setStopped(false); musicHeld.current = false; v?.play().catch(() => {}); audio.current?.play().catch(() => {}); break
+      case 'pause': scenes.forget(); musicHeld.current = true; v?.pause(); audio.current?.pause(); break
+      case 'stop': scenes.forget(); musicHeld.current = true; v?.pause(); audio.current?.pause(); setStopped(true); break
       default:
         if (k.startsWith('digit')) {
           const d = Number(k.slice(5))
@@ -1170,7 +1174,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
               ? <RemoteBar below={prefs.remoteStyle === 'barBelow'} onKey={onRemote} enabled={remoteEnabled} note={keysNote} form={form} why={why} />
               : <RemoteFloat onKey={onRemote} enabled={remoteEnabled} onClose={() => setRemote(false)} form={form} note={keysNote} why={why} />)}
           {pres?.kind === 'title' && (
-            <Controls video={video} duration={title?.durationSec || 0} chapters={chapters} onSeek={seek}
+            <Controls video={video} duration={title?.durationSec || 0} chapters={chapters} onSeek={seek} holdFilm={scenes.hold}
               chapterNames={names && names.ttn === title?.ttn ? names.names : undefined}
               chapterPic={title ? (n) => chapterPicUrl(base, item, title.ttn, n) : undefined}
               onPrev={() => seekChapter(-1)} onNext={() => seekChapter(1)} onTogglePlay={togglePlay}

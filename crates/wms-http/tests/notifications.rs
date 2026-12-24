@@ -173,11 +173,17 @@ async fn kinds_for_administrators_are_theirs_alone() {
 
     let kinds = |list: &NotificationChoices| list.choices.iter().map(|c| c.kind).collect::<Vec<_>>();
     let mine = adult.get_notification_choices().await.unwrap();
-    assert_eq!(kinds(&mine), [NotificationKind::Episodes, NotificationKind::Recordings, NotificationKind::Messages]);
+    let hidden = [NotificationKind::Scans, NotificationKind::Modules, NotificationKind::Server];
+    assert!(kinds(&mine).len() == 7 && kinds(&mine).iter().all(|k| !hidden.contains(k)));
     assert!(mine.choices.iter().all(|c| c.on), "every kind is on until it is turned off");
-    assert_eq!(owner.get_notification_choices().await.unwrap().choices.len(), 6);
+    assert_eq!(owner.get_notification_choices().await.unwrap().choices.len(), 10);
 
-    let scans = NotificationChoices { choices: vec![NotificationChoice { kind: NotificationKind::Scans, on: false }] };
+    let one = |kind| NotificationChoices {
+        choices: vec![NotificationChoice { kind, on: false }],
+        quiet_hours: None,
+        lock_screen: None,
+    };
+    let scans = one(NotificationKind::Scans);
     let refused = problem(adult.set_notification_choices(&scans).await);
     assert_eq!((refused.code.as_str(), i64::from(refused.status)), ("not_allowed", 403));
     owner.set_notification_choices(&scans).await.unwrap();
@@ -185,9 +191,13 @@ async fn kinds_for_administrators_are_theirs_alone() {
     assert!(!theirs.choices.iter().find(|c| c.kind == NotificationKind::Scans).unwrap().on);
 
     // Turned off, a kind is no longer kept for the profile.
-    let off = NotificationChoices { choices: vec![NotificationChoice { kind: NotificationKind::Episodes, on: false }] };
+    let off = one(NotificationKind::Episodes);
     let after = adult.set_notification_choices(&off).await.unwrap();
-    assert!(!after.choices[0].on && after.choices[1].on, "the kinds that aren't named stay as they were");
+    let on = |kind| after.choices.iter().find(|c| c.kind == kind).unwrap().on;
+    assert!(
+        !on(NotificationKind::Episodes) && on(NotificationKind::Recordings),
+        "the kinds that aren't named stay as they were"
+    );
     let uid = id_of(&adult).await;
     assert_eq!(say(&server, uid, "Ignored", "i").await, 0);
     assert_eq!(adult.count_notifications().await.unwrap().unread, 0);
@@ -401,10 +411,89 @@ async fn without_the_service_every_operation_says_so() {
     assert_eq!(gone(problem(owner.count_notifications().await)), want);
     assert_eq!(gone(problem(owner.read_notifications(&NotificationsRead { ids: None }).await)), want);
     assert_eq!(gone(problem(owner.get_notification_choices().await)), want);
-    assert_eq!(gone(problem(owner.set_notification_choices(&NotificationChoices { choices: vec![] }).await)), want);
+    let none = NotificationChoices { choices: vec![], quiet_hours: None, lock_screen: None };
+    assert_eq!(gone(problem(owner.set_notification_choices(&none).await)), want);
     assert_eq!(gone(problem(owner.remove_notification("1").await)), want);
     assert_eq!(gone(problem(owner.get_notification_channels().await)), want);
     let save = NotificationChannelsSave { smtp: None, channel: NotificationChannelSave::default() };
     assert_eq!(gone(problem(owner.save_notification_channels(&save).await)), want);
     assert_eq!(gone(problem(owner.test_notification_channels().await)), want);
+}
+
+/// A push address on a real service's kind of name, with the example keys of RFC 8291.
+fn push_address(endpoint: &str) -> NotificationPushAddress {
+    NotificationPushAddress {
+        kind: NotificationPushKind::Unified,
+        endpoint: endpoint.into_secret(),
+        p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4".into(),
+        auth: "BTBZMqHH6r4Tts7J_aSIgg".into_secret(),
+    }
+}
+
+#[tokio::test]
+async fn what_is_read_on_one_device_goes_from_the_others() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let other = server.sign_in("owner").await;
+    let uid = id_of(&owner).await;
+    owner.clear_notifications().await.unwrap();
+    let ask =
+        |since: &str| ListNotificationChangesQuery { since: Some(since.into()).filter(|s: &String| !s.is_empty()) };
+    let start = other.list_notification_changes(&ask("")).await.unwrap();
+    assert!(start.whole && start.notifications.is_empty());
+
+    // Two scans that found episodes of one show are one notification, as new again.
+    let notes = server.notify.as_ref().unwrap().notes();
+    for (count, key) in [(2, "a"), (3, "b")] {
+        let mut note = Note::new(Kind::Episodes, format!("{count} new episodes"));
+        note.count = count;
+        let words = std::sync::Arc::new(|n: i64| (format!("{n} new episodes"), String::new()));
+        let join = wms_notify::Join { key: "show".into(), words };
+        assert_eq!(notes.send_joined(&[uid], note, key, Some(join)).await.unwrap(), 1);
+    }
+    let news = other.list_notification_changes(&ask(&start.version)).await.unwrap();
+    assert!(!news.whole && news.gone.is_empty());
+    let one = &news.notifications[0];
+    assert_eq!((news.notifications.len(), one.title.as_str(), one.count, news.unread), (1, "5 new episodes", 5, 1));
+    assert_eq!(one.show, NotificationShow::Alert);
+
+    // Put off, it goes from every device; so does one that is read.
+    owner.remind_notification_later(&one.id, &NotificationLater { minutes: 60 }).await.unwrap();
+    let later = other.list_notification_changes(&ask(&news.version)).await.unwrap();
+    assert_eq!((later.gone.as_slice(), later.unread), ([one.id.clone()].as_slice(), 0));
+    say(&server, uid, "Another", "c").await;
+    let another = other.list_notification_changes(&ask(&later.version)).await.unwrap();
+    owner.read_notifications(&NotificationsRead { ids: None }).await.unwrap();
+    let read = other.list_notification_changes(&ask(&another.version)).await.unwrap();
+    assert_eq!(read.gone, [another.notifications[0].id.clone()]);
+    // A version that isn't one of this server's is told everything.
+    assert!(other.list_notification_changes(&ask("999999")).await.unwrap().whole);
+}
+
+#[tokio::test]
+async fn a_device_is_reached_only_on_the_internet_and_only_while_signed_in() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let set = |push| NotificationDeviceChange { push: Some(push), ..Default::default() };
+    for home in ["https://127.0.0.1/x", "https://10.0.0.4/x", "http://push.example.net/x"] {
+        assert_eq!(code(owner.set_notification_device(&set(push_address(home))).await), "invalid", "{home}");
+    }
+    let device = owner.set_notification_device(&set(push_address("https://push.example.net/x"))).await.unwrap();
+    assert!(device.push && device.push_key.len() == 87);
+    let muted = NotificationDeviceChange { muted: Some(vec![NotificationKind::Episodes]), ..Default::default() };
+    let device = owner.set_notification_device(&muted).await.unwrap();
+    assert!(device.push, "what isn't named stays");
+    say(&server, id_of(&owner).await, "Quietly", "q").await;
+    let query = ListNotificationChangesQuery { since: None };
+    let shown = owner.list_notification_changes(&query).await.unwrap().notifications;
+    assert!(shown.iter().any(|n| n.title == "Quietly" && n.show == NotificationShow::List));
+    // Signing out takes the address with it.
+    let left = async || {
+        let count = "SELECT count(*) FROM notify_devices";
+        let read = server.db.read(move |c| Ok::<_, wms_db::Error>(c.query_row(count, [], |r| r.get::<_, i64>(0))?));
+        read.await.unwrap()
+    };
+    assert_eq!(left().await, 1);
+    server.db.write(|tx| Ok::<_, wms_db::Error>(tx.execute("DELETE FROM sessions", [])?)).await.unwrap();
+    assert_eq!(left().await, 0);
 }

@@ -3,7 +3,7 @@
 // What was taken out of libraries, and what was changed lately; each can be put back.
 
 import { useState } from 'react'
-import { date, t, tn, tx } from '../../../i18n'
+import { date, t, tn } from '../../../i18n'
 import { Button } from '../../../ui/Button'
 import { EmptyState } from '../../../ui/EmptyState'
 import { toast } from '../../../ui/Toast'
@@ -14,6 +14,22 @@ import { LoadFailed, Row, Section, Spinner } from '../../ui/parts'
 import { why } from '../../words'
 
 const when = (at: string) => date(at, { dateStyle: 'medium', timeStyle: 'short' })
+
+/** The server names a kind of change by a short code; these are the words for each. One it adds later shows as it is. */
+function changeName(action: string): string {
+  switch (action) {
+    case 'match': return t('Matched')
+    case 'remove-match': return t('Match removed')
+    case 'leave': return t('Left as it is')
+    case 'edit': return t('Details edited')
+    case 'bulk': return t('Edited together')
+    case 'revert': return t('Changes reverted')
+    case 'refresh': return t('Details fetched again')
+    case 'renumber': return t('Episodes renumbered')
+    case 'metadata folder': return t('Read from the metadata folder')
+    default: return action
+  }
+}
 
 export function Removed({ library, libraries }: { library: string; libraries: Library[] }) {
   const { http } = useSession()
@@ -60,10 +76,10 @@ export function History({ changed }: { changed: () => void }) {
   return (
     <Section>
       {history.map((h) => (
-        <Row key={h.batch} label={<><span>{tx(h.action)}</span>{h.title && <>: <bdi>{h.title}</bdi></>}</>}
+        <Row key={h.batch} label={<span>{changeName(h.action)}{h.title && <>: <bdi>{h.title}</bdi></>}</span>}
           desc={<>{h.count > 1 && <span>{tn('{count} title', '{count} titles', h.count)} · </span>}{h.user && <span><bdi>{h.user}</bdi> · </span>}<span>{when(h.at)}</span></>}>
           {h.undone ? <span className="set-pill">{t('Undone')}</span>
-            : <Button size="sm" busy={busy === h.batch} onClick={() => void undo(h.batch)} aria-label={t('Undo {action}: {title}', { action: tx(h.action), title: h.title })}>{t('Undo')}</Button>}
+            : <Button size="sm" busy={busy === h.batch} onClick={() => void undo(h.batch)} aria-label={t('Undo {action}: {title}', { action: changeName(h.action), title: h.title })}>{t('Undo')}</Button>}
         </Row>
       ))}
     </Section>

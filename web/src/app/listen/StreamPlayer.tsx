@@ -18,6 +18,7 @@ import { pressed, SPEEDS } from '../music/useEngine'
 import { NOW_MS, RETRY_MS, STALL_MS, type Listened } from './model'
 import { underApi, type ModuleStream } from './modulePlay'
 import { serverStream } from '../../sdui/routes'
+import type { ChannelLink } from '../player/cable/channel'
 import '../music/music.css'
 
 const placeKey = (at: string) => 'wms.listen.place.' + at
@@ -43,6 +44,8 @@ export type ModuleSession = {
   at: (position: number) => void
   previous?: () => void
   next?: () => void
+  /** A channel: how to change it (player/cable). */
+  channel?: ChannelLink
 }
 
 export default function StreamPlayer({ http, url, what, title, view, module }: { http: Http; url: string; what: Listened; title: string | undefined; view: PlayerView; module?: ModuleSession }) {

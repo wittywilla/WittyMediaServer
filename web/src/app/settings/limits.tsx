@@ -50,10 +50,11 @@ export function AgeRows({ title, desc, value, set, ageOnly, guide, kinds }: { ti
   )
 }
 
-export type Time = { on: boolean; school: string; weekend: string; from: string; schoolNight: string; weekendUntil: string }
+export type Time = { on: boolean; school: string; weekend: string; from: string; schoolNight: string; weekendUntil: string; episodes: string }
 export const timeOf = (rules: Limits['time']): Time => ({
   on: !!rules, school: String(rules?.schoolDayMinutes ?? 0), weekend: String(rules?.weekendMinutes ?? 0),
   from: rules?.from ?? '', schoolNight: rules?.schoolNightUntil ?? '', weekendUntil: rules?.weekendUntil ?? '',
+  episodes: String(rules?.episodesADay ?? 0),
 })
 const minutesOf = (text: string): number | undefined => {
   const n = Number(text.trim() || '0')
@@ -64,11 +65,13 @@ const minutesOf = (text: string): number | undefined => {
 export function rulesOf(time: Time): TimeRules | undefined {
   if (!time.on) return {}
   const school = minutesOf(time.school), weekend = minutesOf(time.weekend)
-  if (school === undefined || weekend === undefined) return undefined
+  const episodes = Number(time.episodes.trim() || '0')
+  if (school === undefined || weekend === undefined || !Number.isInteger(episodes) || episodes < 0 || episodes > 100) return undefined
   return {
     ...(school ? { schoolDayMinutes: school } : {}), ...(weekend ? { weekendMinutes: weekend } : {}),
     ...(time.from ? { from: time.from } : {}), ...(time.schoolNight ? { schoolNightUntil: time.schoolNight } : {}),
     ...(time.weekendUntil ? { weekendUntil: time.weekendUntil } : {}),
+    ...(episodes ? { episodesADay: episodes } : {}),
   }
 }
 
@@ -85,6 +88,9 @@ export function TimeRows({ value, set, problem }: { value: Time; set: (time: Tim
         </Field>
         <Field label={t('Minutes at the weekend')} hint={t('Saturday and Sunday.')}>
           <Input inputMode="numeric" value={value.weekend} onChange={(e) => set({ ...value, weekend: e.target.value })} />
+        </Field>
+        <Field label={t('Episodes a day')} hint={t('No more episodes are started after this many. 0 is no limit. Extra time lifts it while it runs.')}>
+          <Input inputMode="numeric" value={value.episodes} onChange={(e) => set({ ...value, episodes: e.target.value })} />
         </Field>
         <Field label={t('Not before')} hint={t('Left empty, the day starts at 6:00 when there is a bedtime.')}>
           <Input type="time" value={value.from} onChange={(e) => set({ ...value, from: e.target.value })} />

@@ -1247,6 +1247,9 @@ pub struct Preferences {
     /// The version of a server update to say nothing more about. Empty: none.
     #[serde(rename = "updateLater")]
     pub update_later: String,
+    /// After how many episodes played by themselves, with nothing pressed, the player asks whether anyone is still watching. 0 for never; apps offer 0, 2, 3 and 5. 3 until chosen.
+    #[serde(rename = "stillWatching")]
+    pub still_watching: i32,
 }
 
 impl Validate for Preferences {
@@ -1265,6 +1268,9 @@ impl Validate for Preferences {
 
         let v = &self.update_later;
         check::length(v, None, Some(60), &format!("{at}/updateLater"))?;
+
+        let v = &self.still_watching;
+        check::range(i64::from(*v), Some(0), Some(5), &format!("{at}/stillWatching"))?;
 
         Ok(())
     }
@@ -1314,6 +1320,10 @@ pub struct PreferencesChange {
     #[serde(rename = "updateLater")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_later: Option<String>,
+    /// After how many episodes played by themselves, with nothing pressed, the player asks whether anyone is still watching. 0 for never; apps offer 0, 2, 3 and 5. 3 until chosen.
+    #[serde(rename = "stillWatching")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub still_watching: Option<i32>,
 }
 
 impl Validate for PreferencesChange {
@@ -1332,6 +1342,9 @@ impl Validate for PreferencesChange {
         }
         if let Some(v) = &self.update_later {
             check::length(v, None, Some(60), &format!("{at}/updateLater"))?;
+        }
+        if let Some(v) = &self.still_watching {
+            check::range(i64::from(*v), Some(0), Some(5), &format!("{at}/stillWatching"))?;
         }
         Ok(())
     }
@@ -2582,6 +2595,10 @@ pub struct TimeRules {
     #[serde(rename = "weekendUntil")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weekend_until: Option<String>,
+    /// How many different episodes may be started a day. 0 for no limit.
+    #[serde(rename = "episodesADay")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub episodes_a_day: Option<i32>,
 }
 
 impl Validate for TimeRules {
@@ -2600,6 +2617,9 @@ impl Validate for TimeRules {
         }
         if let Some(v) = &self.weekend_until {
             check::length(v, Some(5), Some(5), &format!("{at}/weekendUntil"))?;
+        }
+        if let Some(v) = &self.episodes_a_day {
+            check::range(i64::from(*v), Some(0), Some(100), &format!("{at}/episodesADay"))?;
         }
         Ok(())
     }
@@ -2841,7 +2861,7 @@ impl Validate for StreamLimits {
     }
 }
 
-/// allowance is today's time used up, bedtime past the last hour, and early before the first.
+/// allowance is today's time used up, bedtime past the last hour, early before the first, and episodes today's episodes used up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ScreenTimeReason {
     /// `allowance`
@@ -2853,6 +2873,9 @@ pub enum ScreenTimeReason {
     /// `early`
     #[serde(rename = "early")]
     Early,
+    /// `episodes`
+    #[serde(rename = "episodes")]
+    Episodes,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -2865,6 +2888,7 @@ impl ScreenTimeReason {
             Self::Allowance => "allowance",
             Self::Bedtime => "bedtime",
             Self::Early => "early",
+            Self::Episodes => "episodes",
             Self::Unknown => "unknown",
         }
     }
@@ -2873,7 +2897,7 @@ impl ScreenTimeReason {
 impl Validate for ScreenTimeReason {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of allowance, bedtime, early")),
+            Self::Unknown => Err(Invalid::new(at, "must be one of allowance, bedtime, early, episodes")),
             _ => Ok(()),
         }
     }
@@ -27955,6 +27979,14 @@ pub struct SavedView {
     pub pinned: bool,
     /// Its place among the views, from 0.
     pub position: i32,
+    /// The first day of each year (MM-DD) it is a row on Home. Left out: all year.
+    #[serde(rename = "seasonFrom")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season_from: Option<String>,
+    /// The last such day (MM-DD). Before the first when it runs over New Year.
+    #[serde(rename = "seasonTo")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season_to: Option<String>,
     /// The library page it opens, with the filter as parameters.
     pub link: String,
 }
@@ -28003,6 +28035,14 @@ pub struct SavedViewInput {
     /// `pinned`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pinned: Option<bool>,
+    /// MM-DD, given with seasonTo.
+    #[serde(rename = "seasonFrom")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season_from: Option<String>,
+    /// `seasonTo`
+    #[serde(rename = "seasonTo")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season_to: Option<String>,
 }
 
 impl Validate for SavedViewInput {
@@ -28013,6 +28053,12 @@ impl Validate for SavedViewInput {
         let v = &self.filter;
         v.validate(&format!("{at}/filter"))?;
 
+        if let Some(v) = &self.season_from {
+            check::length(v, None, Some(5), &format!("{at}/seasonFrom"))?;
+        }
+        if let Some(v) = &self.season_to {
+            check::length(v, None, Some(5), &format!("{at}/seasonTo"))?;
+        }
         Ok(())
     }
 }
@@ -28034,6 +28080,14 @@ pub struct SavedViewChange {
     /// `pinned`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pinned: Option<bool>,
+    /// MM-DD, given with seasonTo. Both empty: all year.
+    #[serde(rename = "seasonFrom")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season_from: Option<String>,
+    /// `seasonTo`
+    #[serde(rename = "seasonTo")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season_to: Option<String>,
     /// Its new place, from 0. Past the end is the end.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<i32>,
@@ -28046,6 +28100,12 @@ impl Validate for SavedViewChange {
         }
         if let Some(v) = &self.filter {
             v.validate(&format!("{at}/filter"))?;
+        }
+        if let Some(v) = &self.season_from {
+            check::length(v, None, Some(5), &format!("{at}/seasonFrom"))?;
+        }
+        if let Some(v) = &self.season_to {
+            check::length(v, None, Some(5), &format!("{at}/seasonTo"))?;
         }
         if let Some(v) = &self.position {
             check::range(i64::from(*v), Some(0), Some(1000), &format!("{at}/position"))?;

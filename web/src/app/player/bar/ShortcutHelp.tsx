@@ -15,6 +15,7 @@ const KEYS: [string, string][] = [
   ['Q', tk('Quality: picture size and data')],
   ['< and >', tk('Slower or faster')],
   ['F', tk('Fullscreen')],
+  ['W', tk('What did they say?')],
   ['R', tk('Show or hide the remote')],
   [tk('Esc'), tk('Close a window, or shrink the player')],
   ['?', tk('This list')],

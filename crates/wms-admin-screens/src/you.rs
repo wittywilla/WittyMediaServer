@@ -777,6 +777,18 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
             ]
             .into_iter()
             .map(|(id, title, about, on)| with_control(item(id, title, about), switch(id, on)))
+            .chain([with_control(
+                item(
+                    "stillWatching",
+                    "Ask if anyone is still watching",
+                    "After this many episodes in a row that started by themselves, with nothing pressed.",
+                ),
+                select(
+                    "stillWatching",
+                    &p.still_watching.to_string(),
+                    &[("0", "Off"), ("2", "After 2 episodes"), ("3", "After 3 episodes"), ("5", "After 5 episodes")],
+                ),
+            )])
             .collect::<Vec<_>>()
             .into()
         }

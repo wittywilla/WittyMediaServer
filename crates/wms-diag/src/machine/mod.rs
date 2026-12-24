@@ -14,5 +14,5 @@ pub mod info;
 pub mod live;
 
 pub use fsinfo::{FsInfo, FsKind, fs_info};
-pub use info::{DiskSpace, Info, disk_usage, free_bytes, read_info};
+pub use info::{DiskSpace, Info, disk_at, disk_usage, free_bytes, read_info};
 pub use live::{Reader, Sample};

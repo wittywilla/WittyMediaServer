@@ -207,13 +207,24 @@ impl ComingPages {
         let all = self.0.library.missing_episodes(&ask.viewer).await.ok()?;
         let of = all.into_iter().find(|m| m.show == show)?;
         let (label, op) = match of.quiet {
-            true => ("Tell me what is missing of this show again", "missing.tell"),
-            false => ("Don't tell me about this show", "missing.hush"),
+            true => ("Collect this show again", "missing.tell"),
+            false => ("I don't collect this show", "missing.hush"),
         };
         let source = format!("As {} lists them.", isolate(&of.source));
-        let s = vec![
+        let season = |op: &str, label: &str, n: i64| {
+            let props = json!({"label": label.replace("{season}", &n.to_string()), "op": op,
+                "params": {"item": show.to_string(), "season": n.to_string()}, "variant": "secondary"});
+            button(&format!("season-{n}"), props)
+        };
+        let mut lacking: Vec<i64> = of.episodes.iter().map(|e| e.season).collect();
+        lacking.dedup();
+        let mut seasons: Vec<ws::Section> =
+            lacking.iter().map(|n| season("missing.skip", "I don't collect season {season}", *n)).collect();
+        seasons.extend(of.skipped.iter().map(|n| season("missing.collect", "Collect season {season} again", *n)));
+        let mut s = vec![
             section("title", "Text", json!({"text": isolate(&of.title), "role": "heading", "format": "plain"})),
             words("source", &source),
+            words("count", &here_of(&of)),
             list("episodes", "", "server.missingEpisodes", json!({"item": show.to_string()}), "Nothing is missing."),
             side_by_side(
                 "about",
@@ -229,6 +240,9 @@ impl ComingPages {
                 ],
             ),
         ];
+        if !seasons.is_empty() {
+            s.push(side_by_side("seasons", seasons));
+        }
         Some(page(id, "Missing episodes", "calendar", s))
     }
 }
@@ -305,13 +319,19 @@ fn comes(c: &Coming, dated: bool) -> ws::Item {
     }
 }
 
+/// How much of what came out is here.
+fn here_of(m: &MissingOf) -> String {
+    let (here, out) = (m.here, m.out);
+    format!("{here} of {out} episodes are here")
+}
+
 fn lacks(m: &MissingOf) -> ws::Item {
-    let count = counted("{count} episode", "{count} episodes", m.episodes.len() as u64);
+    let count = here_of(m);
     ws::Item {
         id: format!("lacks-{}", m.show),
         kind: "view".into(),
         title: isolate(&m.title),
-        subtitle: if m.quiet { format!("{count} \u{b7} Not told about") } else { count },
+        subtitle: if m.quiet { format!("{count} \u{b7} Not collected") } else { count },
         images: poster(m.show),
         route: format!("/page/coming%2Fmissing%2F{}", m.show),
         ..ws::Item::default()
@@ -350,8 +370,14 @@ pub(crate) fn declaration() -> ws::ModuleUi {
                 "Makes a new address for the person's own calendar of episodes.",
             ),
             command("calendar.end", "Stop this calendar", "Ends the address of the person's own calendar."),
-            command("missing.hush", "Don't tell me about this show", "Leaves a show out of what is missing (item)."),
-            command("missing.tell", "Tell me what is missing of this show again", "Puts it back (item)."),
+            command("missing.hush", "I don't collect this show", "Leaves a show out of what is missing (item)."),
+            command("missing.tell", "Collect this show again", "Puts it back (item)."),
+            command(
+                "missing.skip",
+                "I don't collect a season",
+                "Leaves a season out of what is missing (item, season).",
+            ),
+            command("missing.collect", "Collect a season again", "Puts a season back (item, season)."),
         ],
         ..ws::ModuleUi::default()
     }

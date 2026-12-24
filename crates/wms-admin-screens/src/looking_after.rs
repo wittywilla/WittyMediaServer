@@ -323,6 +323,7 @@ fn refused(report: &Activity, account: &str) -> Vec<Item> {
             _ => match r.reason {
                 Some(ScreenTimeReason::Bedtime) => "Watching past bedtime".into(),
                 Some(ScreenTimeReason::Early) => "Watching before the first hour".into(),
+                Some(ScreenTimeReason::Episodes) => "Another episode after the last one for the day".into(),
                 _ => "Watching with no screen time left".into(),
             },
         };

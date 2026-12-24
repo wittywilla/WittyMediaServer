@@ -205,7 +205,7 @@ impl LibrarySources {
             .collect())
     }
 
-    /// Where a title leads besides its own page: a music video's song.
+    /// Where a title leads besides its own page (a music video's song), and what a show offers once watched.
     async fn title_links(&self, ask: &Ask, item: &Item) -> Result<Vec<ws::Item>, SourceError> {
         let row = |id: &str, title: &str, subtitle: String, route: String| ws::Item {
             id: id.into(),
@@ -221,6 +221,28 @@ impl LibrarySources {
             && let Some(song) = self.song_of(ask, item.id).await?
         {
             rows.push(row("song", "Go to the song", song.title, song.route));
+        }
+        // Offered only once there is something to start again from.
+        if item.kind == ItemKind::Show && self.library.has_watched_in(&ask.viewer, item.id).await.map_err(failed)? {
+            let mut does = ws::Action::command("watched.clear", item.id.to_string());
+            does.confirm = "Every episode is marked unwatched, so the show starts from the beginning. Your history \
+                            stays. Start again?"
+                .into();
+            rows.push(ws::Item {
+                id: "again".into(),
+                kind: "view".into(),
+                title: "Start again".into(),
+                subtitle: "Mark every episode unwatched".into(),
+                icon: "restart".into(),
+                action: Some(does),
+                ..ws::Item::default()
+            });
+        }
+        // For a film, an episode or a show, when there is someone to leave it for.
+        let sendable = matches!(item.kind, ItemKind::Movie | ItemKind::Episode | ItemKind::Video | ItemKind::Show);
+        if sendable && !self.library.note_people(&ask.viewer, item.id).await.map_err(failed)?.is_empty() {
+            let page = format!("/page/note%2F{}", item.id);
+            rows.push(row("note", "Send to someone here", "It shows on their Home".into(), page));
         }
         Ok(rows)
     }

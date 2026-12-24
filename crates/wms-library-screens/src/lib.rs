@@ -49,6 +49,28 @@ pub trait WatchLookup: std::fmt::Debug + Send + Sync {
     fn offers<'a>(&'a self, target: wms_library::ListingTarget) -> BoxFuture<'a, Option<(String, Vec<WatchOffer>)>>;
 }
 
+/// One title a lookup found that somebody may mean.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Suggestion {
+    /// Its name.
+    pub title: String,
+    /// The year it came out, when known.
+    pub year: Option<i32>,
+    /// Whether it is a show; otherwise a film.
+    pub show: bool,
+    /// Where its picture is on this server; empty when it has none.
+    pub picture: String,
+}
+
+/// Looks up titles by name for someone about to wish for one, which only the server's metadata services can.
+pub trait TitleLookup: std::fmt::Debug + Send + Sync {
+    /// Whether any service can be asked.
+    fn on(&self) -> BoxFuture<'_, bool>;
+    /// What the words may mean, best first; nothing when they can't be looked up, or `account` has asked too often.
+    /// The caller has checked that this person may be shown titles nothing is known about.
+    fn suggest<'a>(&'a self, account: i64, words: String) -> BoxFuture<'a, Vec<Suggestion>>;
+}
+
 /// Whether a library is being scanned, which only the server's scan knows.
 pub trait Scanning: std::fmt::Debug + Send + Sync {
     /// Whether a scan of this library is queued or under way.
@@ -76,6 +98,7 @@ pub struct LibrarySources {
     pub(crate) watch: Option<Arc<dyn WatchLookup>>,
     pub(crate) scanning: Option<Arc<dyn Scanning>>,
     pub(crate) art: Option<Arc<dyn Art>>,
+    pub(crate) lookup: Option<Arc<dyn TitleLookup>>,
 }
 
 /// A failure of the library, told to the page without the details: they are for the log.
@@ -92,7 +115,7 @@ pub(crate) fn failed(error: wms_library::Error) -> SourceError {
 impl LibrarySources {
     /// Answers for this library, for people of this server's rules.
     pub fn new(library: Library, core: Core) -> LibrarySources {
-        LibrarySources { library, core, watch: None, scanning: None, art: None }
+        LibrarySources { library, core, watch: None, scanning: None, art: None, lookup: None }
     }
 
     /// Says how to ask where a title can be watched. Without it `watchOptions` is empty.
@@ -113,6 +136,13 @@ impl LibrarySources {
     #[must_use]
     pub fn with_art(mut self, art: Arc<dyn Art>) -> LibrarySources {
         self.art = Some(art);
+        self
+    }
+
+    /// Says how to look a title up by name. Without it the wishes page suggests nothing.
+    #[must_use]
+    pub fn with_lookup(mut self, lookup: Arc<dyn TitleLookup>) -> LibrarySources {
+        self.lookup = Some(lookup);
         self
     }
 

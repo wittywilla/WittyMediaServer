@@ -46,6 +46,8 @@ pub(crate) struct Work {
     pub(crate) formats: Arc<Formats>,
     /// What the metadata services remember between two uses: sign-ins, when each may be asked again, and answers.
     kept: Arc<wms_metadata::Kept>,
+    /// What people wishing for a title have looked up.
+    pub(crate) wishes: crate::wish_lookup::Looked,
     /// A round of matching songs with music videos is waiting its turn: one waiting round sees every scan.
     music_queued: AtomicBool,
     /// One round of matching at a time.

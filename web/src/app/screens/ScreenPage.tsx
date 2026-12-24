@@ -19,6 +19,7 @@ import { withAddLibrary, EmptyHome, Greeting, saysTitle, ShufflePlace, Welcome }
 import { AppLibraries } from './libraries'
 import { LibraryShelves, SHELVED } from '../browse/Shelves'
 import { LibraryViews } from './LibraryViews'
+import { MusicSide } from './MusicSide'
 import { MoreFilters } from './MoreFilters'
 import { emptyHome, emptyLibrary, noResults } from './outcome'
 import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
@@ -94,7 +95,17 @@ function WindowTitle({ name }: { name: string }) {
   return null
 }
 
-export default function ScreenPage({ page, params, place }: { page: string; params: Record<string, string>; place?: Place }) {
+type PageProps = { page: string; params: Record<string, string>; place?: Place }
+
+// The column of the music pages is drawn beside the page, not in it: the page's own waiting and errors come and go
+// under it, and it stays as it is from one music page to the next.
+export default function ScreenPage(props: PageProps) {
+  // The music library the column's Home leads to; '' on any other page.
+  const [music, setMusic] = useState('')
+  return <>{music && !props.place ? <MusicSide library={music} /> : null}<Page {...props} onMusic={setMusic} /></>
+}
+
+function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library: string) => void }) {
   const device = useDevice()
   const tv = useTvMode()
   const { user, libraries } = useHost()
@@ -118,6 +129,8 @@ export default function ScreenPage({ page, params, place }: { page: string; para
   const { http } = useSession()
   const key = JSON.stringify(params)
   const [doc, setDoc] = useState<Document | null>(() => kept(page, device, params))
+  // Which address `doc` answers: after going somewhere, the last page stays drawn until the next one has arrived.
+  const [drawnFor, setDrawnFor] = useState(() => doc ? page + key : '')
   const [problem, setProblem] = useState<Problem | null>(null)
   const [busy, setBusy] = useState<Set<string>>(() => new Set())
   const [failed, setFailed] = useState<Set<string>>(() => new Set())
@@ -157,7 +170,7 @@ export default function ScreenPage({ page, params, place }: { page: string; para
   useEffect(() => onChange(() => setN((x) => x + 1)), [])
   useEffect(() => {
     const stop = new AbortController()
-    fetchPage(page, device, params, { signal: stop.signal }).then((d) => { setDoc(d); setProblem(null) }, (e) => {
+    fetchPage(page, device, params, { signal: stop.signal }).then((d) => { setDoc(d); setDrawnFor(page + key); setProblem(null) }, (e) => {
       if (stop.signal.aborted) return
       const found = problemOf(e)
       // What is gone (a title taken out of its library), or turned off for this person, isn't left standing.
@@ -179,6 +192,15 @@ export default function ScreenPage({ page, params, place }: { page: string; para
 
   // A photo has no page of the server's worth showing: the app's viewer is it.
   const header = doc ? firstOf(doc.root, 'DetailHeader')?.props as { itemId?: string; kind?: string } | undefined : undefined
+  // Whether this is a music page: a music library's, or an album's, artist's or playlist's. Not known yet keeps what
+  // was there, so the column doesn't go and come back between two of them.
+  const musicHome = allLibraries?.find((l) => l.kind === 'music')?.id
+  const musicLibrary = page === 'library' ? allLibraries?.find((l) => l.kind === 'music' && String(l.id) === params.library)?.id : undefined
+  const known = page === 'library' ? !!allLibraries : drawnFor === page + key || !!problem
+  const musicTitle = doc?.page.kind === 'detail' && drawnFor === page + key && ['album', 'artist', 'playlist'].includes(header?.kind ?? '')
+  const musicOf = musicLibrary ?? (musicTitle ? musicHome : undefined)
+  useEffect(() => { if (known) onMusic(musicOf === undefined ? '' : String(musicOf)) }, [known, musicOf, onMusic])
+
   const photo = !place && doc?.page.kind === 'detail' && header?.kind === 'photo' && header.itemId && header.itemId === params.item ? header.itemId : ''
   useEffect(() => { if (photo) void navigate('/photo/' + encodeURIComponent(photo), { replace: true }) }, [photo, navigate])
 

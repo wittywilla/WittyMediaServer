@@ -1,0 +1,38 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The column beside the music pages (MusicSide.tsx). It stands in the room the page leaves at its starting edge, as tall
+   as the page, and what is in it stays in sight while the page scrolls. Colours and radii are the look's tokens. */
+
+.content:has(> .ms-side) { --ms-w: min(18rem, 24vw); --ms-foot: var(--dock-space, 0px); position: relative; padding-inline-start: calc(var(--ms-w) + 2 * var(--gutter)); }
+:root:has(.mu-bar) .content:has(> .ms-side) { --ms-foot: 8rem; }
+.content > .ms-side { position: absolute; z-index: 1; inset-block: var(--page-top) 0; inset-inline-start: var(--gutter); inline-size: var(--ms-w); }
+
+.ms-panel { --ms-top: calc(var(--frame-top, var(--bar-space)) + var(--sp-3)); position: sticky; inset-block-start: var(--ms-top); display: flex; flex-direction: column; gap: var(--sp-2); block-size: calc(100dvh - var(--ms-top) - var(--frame-bottom, 0px) - var(--ms-foot) - var(--sp-3)); min-block-size: 16rem; padding: var(--sp-2); border-radius: var(--r-lg); background: var(--bg-2); overflow-y: auto; overscroll-behavior: contain; }
+.ms-places, .ms-list { margin: 0; padding: 0; list-style: none; }
+.ms-place, .ms-row { display: flex; align-items: center; gap: var(--sp-3); min-block-size: 2.75rem; border-inline-start: 3px solid transparent; border-radius: var(--r-sm); color: var(--fg); text-decoration: none; }
+.ms-place { padding-inline: var(--sp-3); font-weight: 700; }
+.ms-place > svg { flex: none; inline-size: 1.25rem; block-size: 1.25rem; }
+:is(.ms-place, .ms-row):hover { background: var(--hover); }
+:is(.ms-place, .ms-row):focus-visible { outline-offset: -2px; }
+:is(.ms-place, .ms-row)[aria-current="page"] { border-inline-start-color: var(--accent); background: var(--bg-3); }
+.ms-head { margin: var(--sp-2) 0 0; padding-inline: var(--sp-3); font-size: var(--text-base); font-weight: 800; }
+.ms-panel .ms-tabs { flex: none; flex-wrap: wrap; max-inline-size: 100%; }
+.ms-panel .ms-tabs > [role="tab"] { flex: 1 1 auto; min-block-size: 2.75rem; }
+.ms-search { flex: none; box-sizing: border-box; inline-size: 100%; min-block-size: 2.75rem; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg); color: var(--fg); font: inherit; font-size: var(--text-sm); }
+.ms-search::placeholder { color: var(--fg-2); }
+/* The list is what scrolls. Where the text is very large and there is no room for it, the whole column scrolls. */
+.ms-scroll { flex: 1 1 0; min-block-size: 12rem; overflow-y: auto; overscroll-behavior: contain; }
+.ms-list > li { content-visibility: auto; contain-intrinsic-size: auto 3.5rem; }
+.ms-row { min-block-size: 3.5rem; padding: var(--sp-1) var(--sp-2); }
+.ms-art { flex: none; inline-size: 2.75rem; block-size: 2.75rem; object-fit: cover; border-radius: var(--r-sm); background: var(--bg-3); }
+.ms-art.round { border-radius: 50%; }
+.ms-art.mu-noart { display: grid; place-items: center; color: var(--fg-2); font-size: var(--text-xl); }
+.ms-words { display: grid; min-inline-size: 0; }
+/* A name may take two lines (very large text); what is under it takes one. */
+.ms-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-weight: 600; }
+.ms-second { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+[aria-current="page"] .ms-name { font-weight: 800; }
+.ms-second { color: var(--fg-2); font-size: var(--text-sm); }
+.ms-note { margin: 0; padding: var(--sp-3); color: var(--fg-2); font-size: var(--text-sm); }
+.ms-end { block-size: 1px; }
+@media (forced-colors: active) { :is(.ms-place, .ms-row)[aria-current="page"] { border-inline-start-color: Highlight; } .ms-panel { border: 1px solid CanvasText; } }

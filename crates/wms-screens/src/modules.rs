@@ -142,8 +142,8 @@ pub(crate) fn menu_for(published: Option<ws::Navigation>, form_factor: &str) -> 
 }
 
 /// A library and a module's page of the same name are one entry where the module draws that library: the module's,
-/// where the library's stood. Where entries of one name stay apart, a library keeps the plain name and each module's
-/// entry says whose it is.
+/// where the library's stood. Where it looks after such libraries without drawing them, the library's is the one. Other
+/// entries of one name stay apart: a library keeps the plain name and each module's entry says whose it is.
 pub(crate) fn one_of_each(menu: &mut ws::Menu, ui: &InUse, libraries: &[ws::MenuLibrary], words: &Words) {
     // The modules' entries that stand for a library, which are named as it was.
     let mut as_libraries = BTreeSet::new();
@@ -179,7 +179,41 @@ pub(crate) fn one_of_each(menu: &mut ws::Menu, ui: &InUse, libraries: &[ws::Menu
             p.sections.retain(|s| s.id != gone);
         }
     }
+    library_stands_for_module(menu, ui, libraries, &as_libraries);
     say_whose(menu, ui, &as_libraries, words);
+}
+
+/// Takes a module's entry away where a library of the same name, of a kind the module looks after, is in the menu too.
+fn library_stands_for_module(
+    menu: &mut ws::Menu,
+    ui: &InUse,
+    libraries: &[ws::MenuLibrary],
+    as_libraries: &BTreeSet<String>,
+) {
+    let named: Vec<(String, &str)> = menu
+        .items
+        .iter()
+        .filter(|e| e.page == "library")
+        .filter_map(|e| {
+            let library = libraries.iter().find(|l| e.params.get("library") == Some(&l.id.to_string()))?;
+            Some((e.label.to_lowercase(), library.kind.as_str()))
+        })
+        .collect();
+    let mut gone = BTreeSet::new();
+    menu.items.retain(|e| {
+        let kinds = ui.page_module(&e.page).and_then(|m| ui.looks_after.get(m));
+        let name = e.label.to_lowercase();
+        let doubled = e.page != "library"
+            && !as_libraries.contains(&e.id)
+            && kinds.is_some_and(|k| named.iter().any(|(n, kind)| *n == name && k.iter().any(|k| k == kind)));
+        if doubled {
+            gone.insert(e.id.clone());
+        }
+        !doubled
+    });
+    if let Some(p) = menu.personal.as_mut() {
+        p.sections.retain(|s| !gone.contains(&s.id));
+    }
 }
 
 /// Adds its module's name to each module's entry whose name another entry has too.
@@ -288,6 +322,8 @@ pub(crate) struct InUse {
     pub set: ws::ModuleSet,
     /// What each module that is on calls itself, by its id.
     pub names: BTreeMap<String, String>,
+    /// The kinds of library each module that is on looks after, by its id.
+    pub looks_after: BTreeMap<String, Vec<String>>,
     /// The modules that are on, whatever they bring.
     pub on: Vec<String>,
     /// The modules' own parental switches that are on for whoever this was made for, each as `<module>.<switch>`.
@@ -423,8 +459,9 @@ impl Screens {
             let switches_on = switches_on(&brought, &off.switches);
             let library_actions = brought.iter().flat_map(|b| b.library_actions.clone()).collect();
             let names = brought.iter().map(|b| (b.module.clone(), b.name.clone())).collect();
+            let looks_after = brought.iter().map(|b| (b.module.clone(), b.library_kinds.clone())).collect();
             let on = brought.into_iter().map(|b| b.module).collect();
-            let set = Arc::new(InUse { set, names, on, switches_on, actions, gives, library_actions });
+            let set = Arc::new(InUse { set, names, looks_after, on, switches_on, actions, gives, library_actions });
             let mut made = inner.made.lock().unwrap_or_else(PoisonError::into_inner);
             if made.generation != generation {
                 *made = Made { generation, sets: HashMap::new() };
@@ -700,6 +737,11 @@ mod tests {
             names: [("aerial", "Sky Reader"), ("arcade", "Game Corner")]
                 .map(|(id, name)| (id.to_owned(), name.to_owned()))
                 .into(),
+            looks_after: [
+                ("aerial".to_owned(), vec!["music".to_owned()]),
+                ("arcade".to_owned(), vec!["games".to_owned()]),
+            ]
+            .into(),
             on: Vec::new(),
             switches_on: Vec::new(),
             actions: Vec::new(),
@@ -713,13 +755,19 @@ mod tests {
             params: [("library".to_owned(), "1".to_owned())].into(),
             ..ws::MenuEntry::default()
         };
-        let libraries = [ws::MenuLibrary { id: 1, name: "Shelves".into(), kind: "books".into(), count: 0 }];
-        let labels = |entries: Vec<ws::MenuEntry>| {
+        let labels_with = |kind: &str, entries: Vec<ws::MenuEntry>| {
+            let libraries = [ws::MenuLibrary { id: 1, name: "Shelves".into(), kind: kind.into(), count: 0 }];
             let mut menu = ws::Menu { items: entries, ..ws::Menu::default() };
             one_of_each(&mut menu, &ui, &libraries, &Words::of("en"));
             menu.items.into_iter().map(|e| e.label).collect::<Vec<_>>()
         };
+        let labels = |entries| labels_with("books", entries);
         let all = vec![entry("lib-1", "library"), entry("a", "aerial.shelves"), entry("b", "arcade.shelves")];
+        assert_eq!(
+            labels_with("games", all.clone()),
+            ["Shelves", "Shelves (Sky Reader)"],
+            "the library is the one entry where the module looks after its kind"
+        );
         assert_eq!(labels(all), ["Shelves", "Shelves (Sky Reader)", "Shelves (Game Corner)"]);
         assert_eq!(labels(vec![entry("a", "aerial.shelves")]), ["Shelves"], "alone, it needs no telling apart");
     }

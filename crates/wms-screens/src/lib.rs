@@ -761,7 +761,7 @@ impl Screens {
         let groups = if grouped { self.entry_groups(&ask).await? } else { BTreeMap::new() };
         let libraries = self.0.core.libraries(&ask.viewer).await?;
         self.rendering(ask, setup, move |ctx, words| {
-            let menu_libraries: Vec<ws::MenuLibrary> = libraries
+            let mut menu_libraries: Vec<ws::MenuLibrary> = libraries
                 .iter()
                 .map(|l| ws::MenuLibrary {
                     id: l.id,
@@ -770,6 +770,9 @@ impl Screens {
                     count: 0,
                 })
                 .collect();
+            // A bar has room for a few: films, shows and music come before what fewer people open every day. Someone's own
+            // order still counts after this.
+            menu_libraries.sort_by_key(|l| !matches!(l.kind.as_str(), "movies" | "shows" | "music"));
             let page = |id: &str| {
                 own.iter().find(|p| p.id == id).or_else(|| ws::catalogue::stock_page(id)).or_else(|| ui.page(id))
             };

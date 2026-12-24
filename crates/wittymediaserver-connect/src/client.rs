@@ -7,7 +7,11 @@
 use std::{io, sync::Arc, time::Duration};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use futures::io::{AsyncReadExt, AsyncWriteExt};
+use futures::{
+    FutureExt, StreamExt,
+    io::{AsyncReadExt, AsyncWriteExt},
+    stream::FuturesUnordered,
+};
 use libp2p::{Multiaddr, PeerId, Stream, StreamProtocol, identity::Keypair, multiaddr::Protocol};
 use serde::{Deserialize, Serialize};
 use subtle::ConstantTimeEq;
@@ -29,8 +33,8 @@ use crate::{
     frame::{SMALL, read_message, write_message},
     node::{Handle, Node, NodeConfig},
     wire::{
-        EnrolRequest, EnrolResponse, JoinAnswer, JoinChallenge, JoinHello, NONCE_LEN, PROTO_ENROL, PROTO_HTTP,
-        PROTO_JOIN, join_proof,
+        EnrolRequest, EnrolResponse, JoinAnswer, JoinChallenge, JoinHello, NONCE_LEN, Offer, PROTO_ENROL, PROTO_HTTP,
+        PROTO_JOIN, PROTO_RELAY_INFO, join_proof,
     },
 };
 
@@ -71,13 +75,15 @@ pub async fn connect_any(
     }
     let via = circuits(relays, server);
     let try_list = async |list: &[Multiaddr], each: Duration, last: &mut String| {
-        for addr in list {
-            match handle.dial(with_peer(addr, server), server, each).await {
-                Ok(()) => return true,
-                Err(e) => *last = e,
+        match dial_ways(handle, server, list, each).await {
+            Ok(()) => true,
+            Err(e) => {
+                if !e.is_empty() {
+                    *last = e;
+                }
+                false
             }
         }
-        false
     };
     let stages = async {
         let mut last = String::new();
@@ -99,6 +105,65 @@ pub async fn connect_any(
         Err(if last.is_empty() { "no address is known for the server yet".to_owned() } else { last })
     };
     timeout(wait, stages).await.unwrap_or_else(|_| Err("it wasn't found in time".into()))
+}
+
+/// How long a relay is tried over QUIC alone.
+const QUIC_FIRST: Duration = Duration::from_secs(4);
+
+/// Tries every way in the list at once and keeps the first that gets through. A relay is connected to first, at
+/// whichever of its addresses answers, and the server is then asked for through it: libp2p keeps only one such asking
+/// at a time for a relay it isn't connected to yet.
+async fn dial_ways(handle: &Handle, server: PeerId, list: &[Multiaddr], wait: Duration) -> Result<(), String> {
+    // A dial made before the listeners are up leaves from another port than a hole is later punched from.
+    let _ = timeout(Duration::from_secs(1), async {
+        while handle.status.read(|s| s.listen.is_empty()) {
+            sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await;
+    let mut straight = Vec::new();
+    let mut relays: Vec<(PeerId, Vec<Multiaddr>)> = Vec::new();
+    for addr in list {
+        let Some(relay) = crate::node::relay_of(addr) else {
+            straight.push(with_peer(addr, server));
+            continue;
+        };
+        let at = addr.iter().take_while(|p| !matches!(p, Protocol::P2p(_))).collect::<Multiaddr>();
+        let at = with_peer(&at, relay);
+        match relays.iter_mut().find(|(r, _)| *r == relay) {
+            Some((_, known)) if !known.contains(&at) => known.push(at),
+            Some(_) => {}
+            None => relays.push((relay, vec![at])),
+        }
+    }
+    let mut ways: FuturesUnordered<_> = relays
+        .into_iter()
+        .map(|(relay, at)| {
+            async move {
+                let through = at[0].clone().with(Protocol::P2pCircuit);
+                // QUIC first: a straight connection is made far more often from the address the relay saw over UDP.
+                // TCP is for networks that let no UDP out.
+                let quic: Vec<Multiaddr> =
+                    at.iter().filter(|a| a.iter().any(|p| matches!(p, Protocol::QuicV1))).cloned().collect();
+                if quic.is_empty() || handle.dial_any(quic, relay, QUIC_FIRST).await.is_err() {
+                    handle.dial_any(at, relay, wait).await?;
+                }
+                handle.dial(with_peer(&through, server), server, wait).await
+            }
+            .boxed()
+        })
+        .collect();
+    if !straight.is_empty() {
+        ways.push(handle.dial_any(straight, server, wait).boxed());
+    }
+    let mut last = String::new();
+    while let Some(way) = ways.next().await {
+        match way {
+            Ok(()) => return Ok(()),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
 }
 
 /// Sends one request to the server's HTTP and reads its status code. A way to know the whole path works.
@@ -265,6 +330,51 @@ pub enum ClientCommand {
     Quit,
 }
 
+/// The most a connection through a relay carries, as the relay says it. Nothing left out is limited.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct RelayAllows {
+    /// Kilobits a second, each way.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kbps: Option<i64>,
+    /// The tallest picture, in lines.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<i64>,
+}
+
+/// What a relay says it allows. `None` when it says nothing, as a relay that only introduces does.
+async fn relay_allows(handle: &Handle, relay: PeerId) -> Option<RelayAllows> {
+    let mut control = handle.control.clone();
+    let ask = async {
+        let mut stream = control.open_stream(relay, StreamProtocol::new(PROTO_RELAY_INFO)).await.ok()?;
+        read_message::<_, Offer>(&mut stream, SMALL).await.ok()
+    };
+    let offer = timeout(Duration::from_secs(5), ask).await.ok()??.cleaned();
+    let said = |v: i64| (v > 0).then_some(v);
+    Some(RelayAllows { kbps: said(offer.kbps), height: said(offer.max_height) })
+}
+
+/// Why the server is reached the way it is, in words for the person.
+fn why(path: &str, limits: Option<RelayAllows>, knows_relay: bool) -> String {
+    match path {
+        "local" => "This device and the server are on the same network.".into(),
+        "direct" => "Straight to the server, as fast as the two connections allow.".into(),
+        "relayed" => {
+            let mut words = "Through a relay, because these two networks don't allow a straight connection.".to_owned();
+            if let Some(kbps) = limits.and_then(|l| l.kbps) {
+                words.push_str(&format!(" The relay allows up to {} Mbit/s.", kbps as f64 / 1000.0));
+            } else {
+                words.push_str(" It may be slower than usual.");
+            }
+            words
+        }
+        "offline" if knows_relay => "The server can't be reached. It may be switched off or asleep, or this network \
+             blocks the way to it."
+            .into(),
+        "offline" => "The server can't be reached. No straight way was found, and it has no relay to go through.".into(),
+        _ => "Looking for the server.".into(),
+    }
+}
+
 /// What client mode tells the app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -289,6 +399,11 @@ pub enum ClientEvent {
         /// Why the last try failed.
         #[serde(skip_serializing_if = "String::is_empty")]
         error: String,
+        /// Why it is this way, for the person: in particular why it may be slow.
+        reason: String,
+        /// What the relay it goes through allows, when it says.
+        #[serde(skip_serializing_if = "Option::is_none", rename = "relayLimits")]
+        relay_limits: Option<RelayAllows>,
     },
     /// Where the server can be found, to keep for next time.
     Addrs {
@@ -477,7 +592,6 @@ where
             ClientCommand::Quit => break,
             ClientCommand::NetworkChanged => {
                 handle.network_changed();
-                handle.disconnect(server);
                 kick.notify_one();
             }
             ClientCommand::Addrs => {
@@ -648,6 +762,9 @@ fn known_addrs(handle: &Handle, server: PeerId, hints: &[Multiaddr]) -> Vec<Stri
     out
 }
 
+/// The longest a device waits between tries, while the app is open.
+const MOST_WAIT: Duration = Duration::from_secs(10);
+
 /// Keeps the connection to the server, and says how it is, and where the server is once it is reached.
 async fn keep(
     handle: Handle,
@@ -659,49 +776,72 @@ async fn keep(
 ) {
     let mut wait = Duration::from_secs(1);
     let mut last = String::new();
-    let say = |path: &str, error: &str, last: &mut String| {
-        let key = format!("{path}|{error}");
+    let mut allows: Option<(PeerId, Option<RelayAllows>)> = None;
+    let say = |path: &str, error: &str, limits: Option<RelayAllows>, last: &mut String| {
+        let knows_relay = !relays.is_empty() || hints_now(&hints).iter().any(|h| crate::node::relay_of(h).is_some());
+        let event = ClientEvent::State {
+            path: path.into(),
+            error: error.into(),
+            reason: why(path, limits, knows_relay),
+            relay_limits: limits,
+        };
+        let key = format!("{event:?}");
         if *last == key {
             return false;
         }
         *last = key;
-        let _ = out.send(ClientEvent::State { path: path.into(), error: error.into() });
+        let _ = out.send(event);
         true
     };
     loop {
-        if let Some((path, _)) = handle.status.path_of(&server) {
-            if say(path, "", &mut last) {
+        if let Some((path, through)) = handle.status.path_of(&server) {
+            let limits = match through {
+                Some(relay) => {
+                    if allows.is_none_or(|(asked, _)| asked != relay) {
+                        allows = Some((relay, relay_allows(&handle, relay).await));
+                    }
+                    allows.and_then(|(_, said)| said)
+                }
+                None => None,
+            };
+            if say(path, "", limits, &mut last) {
                 let _ = out.send(ClientEvent::Addrs { addrs: known_addrs(&handle, server, &hints_now(&hints)) });
             }
             wait = Duration::from_secs(1);
             tokio::select! {
                 () = handle.status.changed.notified() => {}
                 () = kick.notified() => {}
+                () = handle.status.moved.notified() => {}
             }
             sleep(Duration::from_millis(300)).await;
             continue;
         }
-        say("connecting", "", &mut last);
+        say("connecting", "", None, &mut last);
         let known = hints_now(&hints);
         let connecting = connect_any(&handle, server, &known, &relays, Duration::from_secs(90));
         let tried = tokio::select! {
             tried = connecting => Some(tried),
             // A change of network ends this try wherever it is.
             () = kick.notified() => None,
+            () = handle.status.moved.notified() => None,
         };
         match tried {
             Some(Ok(())) | None => wait = Duration::from_secs(1),
             Some(Err(e)) => {
-                say("offline", &e, &mut last);
+                say("offline", &e, None, &mut last);
                 tokio::select! {
                     () = sleep(wait) => {}
                     () = kick.notified() => {}
+                    () = handle.status.moved.notified() => {}
                 }
-                wait = (wait * 2).min(Duration::from_secs(60));
+                wait = (wait * 2).min(MOST_WAIT);
             }
         }
     }
 }
+
+/// The longest a request waits for a way to the server.
+const OPEN_WAIT: Duration = Duration::from_secs(10);
 
 const FORBIDDEN: &str = "This address is for the WittyMediaServer app on this device only.";
 
@@ -777,7 +917,7 @@ async fn proxy(listener: TcpListener, handle: Handle, server: PeerId, secret: Ar
     let port = listener.local_addr().map_or(0, |a| a.port());
     loop {
         let Ok((mut local, _)) = listener.accept().await else { return };
-        let (mut control, secret) = (handle.control.clone(), secret.clone());
+        let (handle, secret) = (handle.clone(), secret.clone());
         tokio::spawn(async move {
             let Ok(Ok((head, rest))) = timeout(crate::forward::HEAD_WAIT, crate::forward::read_head(&mut local)).await
             else {
@@ -791,7 +931,14 @@ async fn proxy(listener: TcpListener, handle: Handle, server: PeerId, secret: Ar
                 let _ = local.write_all(answer.as_bytes()).await;
                 return;
             };
-            let Ok(stream) = control.open_stream(server, StreamProtocol::new(PROTO_HTTP)).await else {
+            // While there is no way through, a request waits for one rather than for a stream that leads nowhere.
+            let open = async {
+                while handle.status.path_of(&server).is_none() {
+                    sleep(Duration::from_millis(100)).await;
+                }
+                handle.control.clone().open_stream(server, StreamProtocol::new(PROTO_HTTP)).await
+            };
+            let Ok(Ok(stream)) = timeout(OPEN_WAIT, open).await else {
                 let words = "Can't reach your server right now. The app keeps trying.";
                 let answer = format!(
                     "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain; charset=utf-8\r\nX-Witty-Connect-Error: 1\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{words}",
@@ -801,7 +948,12 @@ async fn proxy(listener: TcpListener, handle: Handle, server: PeerId, secret: Ar
                 return;
             };
             let mut remote = stream.compat();
-            let _ = crate::forward::pipe(&mut local, &mut remote, &head, &rest).await;
+            let mut left = handle.status.left.subscribe();
+            // A request from a network left behind is ended at once, so that the app asks again.
+            tokio::select! {
+                _ = crate::forward::pipe(&mut local, &mut remote, &head, &rest) => {}
+                _ = left.changed() => {}
+            }
         });
     }
 }

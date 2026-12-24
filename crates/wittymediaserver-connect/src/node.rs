@@ -10,11 +10,11 @@
 #![allow(unreachable_code)]
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     net::IpAddr,
     num::NonZeroU32,
     sync::{Arc, Mutex, PoisonError},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use futures::StreamExt;
@@ -35,8 +35,8 @@ use libp2p::{
 };
 use libp2p_autonat::v2 as autonat;
 use tokio::{
-    sync::{Notify, mpsc, oneshot},
-    task::JoinHandle,
+    sync::{Notify, mpsc, oneshot, watch},
+    task::{JoinHandle, JoinSet},
 };
 use wms_p2p::{Layers, control::Mapping};
 
@@ -192,6 +192,10 @@ pub struct StatusInner {
     pub learnt: HashMap<PeerId, Vec<Multiaddr>>,
     /// This node tells others it is a relay they may use (it lends, and other computers can reach it).
     pub lending: bool,
+    /// Where each WittyRelay says it can be reached, on every network it has.
+    pub relay_addrs: HashMap<PeerId, Vec<Multiaddr>>,
+    /// This node's own ID.
+    pub me: Option<PeerId>,
 }
 
 impl StatusInner {
@@ -230,6 +234,12 @@ pub struct Status {
     inner: Mutex<StatusInner>,
     /// Poked when the status changes.
     pub changed: Notify,
+    /// Wakes everyone waiting when a place on a relay is lost.
+    pub lost: Notify,
+    /// Poked when this computer's own addresses change: it is on another network.
+    pub moved: Notify,
+    /// Counts the networks left behind: what was under way on one is over.
+    pub left: watch::Sender<u64>,
 }
 
 impl Status {
@@ -250,6 +260,16 @@ impl Status {
             for a in s.external.iter().chain(s.listen.iter()) {
                 if spoken(a) && !out.contains(a) {
                     out.push(a.clone());
+                }
+            }
+            // A relay is dialled here at one address; a device on a network of the other family needs the others.
+            let Some(me) = s.me else { return out };
+            for relay in &s.reserved {
+                for at in s.relay_addrs.get(relay).into_iter().flatten() {
+                    let via = at.clone().with(Protocol::P2p(*relay)).with(Protocol::P2pCircuit).with(Protocol::P2p(me));
+                    if !out.contains(&via) {
+                        out.push(via);
+                    }
                 }
             }
             out
@@ -322,8 +342,8 @@ pub fn spoken(a: &Multiaddr) -> bool {
                 return false;
             }
             Protocol::QuicV1 | Protocol::Tcp(_) => quic_or_tcp = true,
-            Protocol::Ip4(ip) if ip.is_unspecified() => return false,
-            Protocol::Ip6(ip) if ip.is_unspecified() => return false,
+            Protocol::Ip4(ip) if ip.is_unspecified() || ip.is_link_local() => return false,
+            Protocol::Ip6(ip) if ip.is_unspecified() || ip.is_unicast_link_local() => return false,
             _ => {}
         }
     }
@@ -396,7 +416,7 @@ struct Behaviour {
 
 /// What the rest of the program asks of the node.
 enum Cmd {
-    Dial(Multiaddr, PeerId, oneshot::Sender<Result<(), String>>),
+    Dial(Vec<Multiaddr>, PeerId, oneshot::Sender<Result<(), String>>),
     DialPeer(PeerId, oneshot::Sender<Result<(), String>>),
     Reserve(Multiaddr, PeerId, oneshot::Sender<Result<(), String>>),
     Release(PeerId),
@@ -423,8 +443,13 @@ pub struct Handle {
 impl Handle {
     /// Connects to a peer at an address (ending in `/p2p/` and its ID) and says when it is connected.
     pub async fn dial(&self, addr: Multiaddr, peer: PeerId, wait: Duration) -> Result<(), String> {
+        self.dial_any(vec![addr], peer, wait).await
+    }
+
+    /// The same at several addresses at once: the first that answers is kept, so one that leads nowhere costs nothing.
+    pub async fn dial_any(&self, addrs: Vec<Multiaddr>, peer: PeerId, wait: Duration) -> Result<(), String> {
         let (tx, rx) = oneshot::channel();
-        self.cmd.send(Cmd::Dial(addr, peer, tx)).map_err(|_| "the node has stopped".to_owned())?;
+        self.cmd.send(Cmd::Dial(addrs, peer, tx)).map_err(|_| "the node has stopped".to_owned())?;
         match tokio::time::timeout(wait, rx).await {
             Ok(Ok(result)) => result,
             Ok(Err(_)) => Err("the node has stopped".into()),
@@ -573,7 +598,7 @@ impl Node {
             .map_err(|e| e.to_string())?
             .with_behaviour(|_, relay| Behaviour {
                 identify,
-                ping: ping::Behaviour::default(),
+                ping: ping::Behaviour::new(ping::Config::new().with_interval(Duration::from_secs(10))),
                 stream: streams,
                 relay,
                 dcutr: dcutr.into(),
@@ -587,6 +612,7 @@ impl Node {
             .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(120)))
             .build();
         let status = Arc::new(Status::default());
+        status.write(|s| s.me = Some(peer_id));
         for addr in &config.listen {
             if swarm.listen_on(addr.clone()).is_err() {
                 status.write(|s| s.listen_failed += 1);
@@ -608,7 +634,9 @@ impl Node {
         }
         let (cmd, rx) = mpsc::unbounded_channel();
         let handle = Handle { cmd, control, peer_id, status: status.clone() };
-        let task = tokio::spawn(run(swarm, rx, status, config.static_relays, config.layers, config.local, lent));
+        let device = !config.server;
+        let task =
+            tokio::spawn(run(swarm, rx, status, config.static_relays, config.layers, config.local, lent, device));
         Ok(Node { handle, task })
     }
 
@@ -624,13 +652,43 @@ struct Loop {
     status: Arc<Status>,
     layers: Layers,
     local: bool,
-    dialing: HashMap<PeerId, Vec<oneshot::Sender<Result<(), String>>>>,
+    dialing: HashMap<ConnectionId, (PeerId, oneshot::Sender<Result<(), String>>)>,
     reserving: HashMap<libp2p::core::transport::ListenerId, (PeerId, oneshot::Sender<Result<(), String>>)>,
     circuits: HashMap<libp2p::core::transport::ListenerId, PeerId>,
     asking: HashMap<kad::QueryId, (Vec<PeerId>, oneshot::Sender<Vec<PeerId>>)>,
     finding: HashMap<kad::QueryId, (PeerId, oneshot::Sender<Vec<Multiaddr>>)>,
     outbound: HashSet<ConnectionId>,
-    externals: usize,
+    externals: VecDeque<Multiaddr>,
+    /// A device's node, which takes a change of its addresses as a change of network.
+    device: bool,
+    later: JoinSet<Later>,
+    /// When each open connection was made.
+    made: HashMap<ConnectionId, Instant>,
+    static_relays: Vec<Multiaddr>,
+}
+
+/// What is done a little after what led to it.
+enum Later {
+    /// A straight connection to this peer is up: its relayed ones are closed.
+    Unrelay(PeerId),
+    /// The network changed at this moment and has settled.
+    Moved(Instant),
+    /// A place on a relay was lost: it is asked for again.
+    Reserve(Multiaddr, PeerId),
+}
+
+/// How long requests under way on a relayed connection have before it is closed for the straight one.
+const UNRELAY_AFTER: Duration = Duration::from_secs(2);
+const MOVE_SETTLES: Duration = Duration::from_millis(500);
+const RESERVE_AGAIN: Duration = Duration::from_secs(10);
+
+impl Loop {
+    fn after(&mut self, wait: Duration, what: Later) {
+        self.later.spawn(async move {
+            tokio::time::sleep(wait).await;
+            what
+        });
+    }
 }
 
 impl Loop {
@@ -655,6 +713,7 @@ async fn run(
     layers: Layers,
     local: bool,
     lent: Option<Arc<Lent>>,
+    device: bool,
 ) {
     let mut me = Loop {
         lent,
@@ -667,7 +726,11 @@ async fn run(
         asking: HashMap::new(),
         finding: HashMap::new(),
         outbound: HashSet::new(),
-        externals: 0,
+        externals: VecDeque::new(),
+        device,
+        later: JoinSet::new(),
+        made: HashMap::new(),
+        static_relays: static_relays.clone(),
     };
     if layers.relay {
         for addr in static_relays {
@@ -683,8 +746,50 @@ async fn run(
                 Some(cmd) => command(&mut swarm, &mut me, cmd),
             },
             event = swarm.select_next_some() => happened(&mut swarm, &mut me, event),
+            Some(Ok(due)) = me.later.join_next() => later(&mut swarm, &mut me, due),
         }
     }
+}
+
+fn later(swarm: &mut Swarm<Behaviour>, me: &mut Loop, due: Later) {
+    match due {
+        Later::Unrelay(peer) => {
+            let relayed: Vec<ConnectionId> = me.status.read(|s| {
+                let straight = s.conns.values().any(|(p, a)| *p == peer && relay_of(a).is_none());
+                s.conns
+                    .iter()
+                    .filter(|(_, (p, a))| straight && *p == peer && relay_of(a).is_some())
+                    .map(|(id, _)| *id)
+                    .collect()
+            });
+            for id in relayed {
+                swarm.close_connection(id);
+            }
+        }
+        Later::Moved(at) => leave(swarm, me, at),
+        Later::Reserve(addr, relay) => reserve_on(swarm, me, addr, relay, None),
+    }
+}
+
+/// The device is on another network. What was open before then left from an address that is gone, and would only find
+/// that out in time; what was made since stays.
+fn leave(swarm: &mut Swarm<Behaviour>, me: &mut Loop, at: Instant) {
+    let old: Vec<ConnectionId> = me.made.iter().filter(|(_, made)| **made < at).map(|(id, _)| *id).collect();
+    for id in old {
+        me.made.remove(&id);
+        swarm.close_connection(id);
+    }
+    me.status.left.send_modify(|times| *times += 1);
+    me.status.moved.notify_one();
+}
+
+/// An address of this computer that leads somewhere else than to itself or to the wire it is on.
+fn outward(addr: &Multiaddr) -> bool {
+    relay_of(addr).is_none()
+        && ip_of(addr).is_some_and(|ip| match ip {
+            IpAddr::V4(a) => !a.is_loopback() && !a.is_link_local(),
+            IpAddr::V6(a) => !a.is_loopback() && !a.is_unicast_link_local(),
+        })
 }
 
 /// The ID the address ends in, if it has one.
@@ -725,34 +830,38 @@ fn reserve_on(
     }
 }
 
+fn dial(
+    swarm: &mut Swarm<Behaviour>,
+    me: &mut Loop,
+    opts: DialOpts,
+    peer: PeerId,
+    reply: oneshot::Sender<Result<(), String>>,
+) {
+    if swarm.is_connected(&peer) {
+        let _ = reply.send(Ok(()));
+        return;
+    }
+    let id = opts.connection_id();
+    match swarm.dial(opts) {
+        Ok(()) => {
+            me.dialing.insert(id, (peer, reply));
+        }
+        Err(e) => {
+            let _ = reply.send(Err(e.to_string()));
+        }
+    }
+}
+
 fn command(swarm: &mut Swarm<Behaviour>, me: &mut Loop, cmd: Cmd) {
     match cmd {
-        Cmd::Dial(addr, peer, reply) => {
-            if swarm.is_connected(&peer) {
-                let _ = reply.send(Ok(()));
-            } else {
-                match swarm.dial(addr) {
-                    Ok(()) => me.dialing.entry(peer).or_default().push(reply),
-                    Err(e) => {
-                        let _ = reply.send(Err(e.to_string()));
-                    }
-                }
-            }
+        // Each dial stands for itself: one that leads nowhere doesn't answer for another under way.
+        Cmd::Dial(addrs, peer, reply) => {
+            let opts = DialOpts::peer_id(peer).condition(PeerCondition::Always).addresses(addrs).build();
+            dial(swarm, me, opts, peer, reply);
         }
         Cmd::DialPeer(peer, reply) => {
-            if swarm.is_connected(&peer) {
-                let _ = reply.send(Ok(()));
-            } else {
-                match swarm.dial(DialOpts::peer_id(peer).build()) {
-                    // One already under way (the address book's own, say) is waited for.
-                    Ok(()) | Err(DialError::DialPeerConditionFalse(_)) => {
-                        me.dialing.entry(peer).or_default().push(reply)
-                    }
-                    Err(e) => {
-                        let _ = reply.send(Err(e.to_string()));
-                    }
-                }
-            }
+            let opts = DialOpts::peer_id(peer).condition(PeerCondition::Always).build();
+            dial(swarm, me, opts, peer, reply);
         }
         Cmd::Reserve(addr, relay, reply) => reserve_on(swarm, me, addr, relay, Some(reply)),
         Cmd::Release(relay) => {
@@ -794,6 +903,9 @@ fn command(swarm: &mut Swarm<Behaviour>, me: &mut Loop, cmd: Cmd) {
             if let Some(k) = swarm.behaviour_mut().kad.as_mut() {
                 let _ = k.bootstrap();
             }
+            if me.device {
+                leave(swarm, me, Instant::now());
+            }
             me.snapshot(swarm);
         }
         Cmd::Disconnect(peer) => {
@@ -813,11 +925,23 @@ fn happened(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: SwarmEvent<Behav
             if endpoint.is_dialer() && me.outbound.len() < 4096 {
                 me.outbound.insert(connection_id);
             }
+            let both = me.status.read(|s| {
+                let relayed = relay_of(&addr).is_some();
+                s.conns.values().any(|(p, a)| *p == peer_id && relay_of(a).is_some() != relayed)
+            });
+            me.made.insert(connection_id, Instant::now());
+            // Only the device opens streams, and libp2p picks any of its connections for one: it is the end that lets
+            // the relayed one go.
+            if me.device && both {
+                me.after(UNRELAY_AFTER, Later::Unrelay(peer_id));
+            }
             me.status.write(|s| {
                 s.conns.insert(connection_id, (peer_id, addr.clone()));
                 learn(s, peer_id, &addr);
             });
-            for reply in me.dialing.remove(&peer_id).unwrap_or_default() {
+            let done: Vec<ConnectionId> =
+                me.dialing.iter().filter(|(_, (p, _))| *p == peer_id).map(|(id, _)| *id).collect();
+            for (_, reply) in done.iter().filter_map(|id| me.dialing.remove(id)) {
                 let _ = reply.send(Ok(()));
             }
             me.snapshot(swarm);
@@ -827,11 +951,12 @@ fn happened(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: SwarmEvent<Behav
                 lent.gone(&peer_id);
             }
             me.outbound.remove(&connection_id);
+            me.made.remove(&connection_id);
             me.status.write(|s| {
                 s.conns.remove(&connection_id);
             });
         }
-        SwarmEvent::OutgoingConnectionError { peer_id: Some(peer), error, .. } => {
+        SwarmEvent::OutgoingConnectionError { connection_id, peer_id: Some(peer), error } => {
             if let DialError::Transport(tried) = &error {
                 me.status.write(|s| {
                     for (addr, _) in tried {
@@ -839,7 +964,7 @@ fn happened(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: SwarmEvent<Behav
                     }
                 });
             }
-            for reply in me.dialing.remove(&peer).unwrap_or_default() {
+            if let Some((_, reply)) = me.dialing.remove(&connection_id) {
                 let _ = reply.send(Err(error.to_string()));
             }
         }
@@ -847,11 +972,17 @@ fn happened(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: SwarmEvent<Behav
             // A place on a relay is an address others can use, announced as this node's own; so is, in a test,
             // every address on this computer.
             if relay_of(&address).is_some() || (me.local && spoken(&address)) {
-                swarm.add_external_address(address);
+                swarm.add_external_address(address.clone());
+            }
+            if me.device && outward(&address) {
+                me.status.moved.notify_one();
             }
             me.snapshot(swarm);
         }
         SwarmEvent::ExpiredListenAddr { address, .. } => {
+            if me.device && outward(&address) {
+                me.after(MOVE_SETTLES, Later::Moved(Instant::now()));
+            }
             if relay_of(&address).is_some() || me.local {
                 swarm.remove_external_address(&address);
             }
@@ -863,9 +994,15 @@ fn happened(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: SwarmEvent<Behav
             // internet routes to (or, for tests, any), and only a few are kept.
             let usable = relay_of(&address).is_none()
                 && (me.local || ip_of(&address).is_some_and(public_ip))
-                && me.externals < 8;
+                && !me.externals.contains(&address);
             if usable && (me.layers.dht || me.layers.relay || me.layers.port_map || me.local) {
-                me.externals += 1;
+                // The newest are kept: after a change of address the old ones are no longer this computer's.
+                if me.externals.len() >= 8
+                    && let Some(old) = me.externals.pop_front()
+                {
+                    swarm.remove_external_address(&old);
+                }
+                me.externals.push_back(address.clone());
                 swarm.add_external_address(address);
             }
         }
@@ -880,6 +1017,10 @@ fn happened(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: SwarmEvent<Behav
                 me.status.write(|s| {
                     s.reserved.remove(&relay);
                 });
+                me.status.lost.notify_waiters();
+                if let Some(addr) = me.static_relays.iter().find(|a| last_peer(a) == Some(relay)).cloned() {
+                    me.after(RESERVE_AGAIN, Later::Reserve(addr, relay));
+                }
             } else {
                 me.status.write(|s| s.listen_failed += 1);
             }
@@ -895,6 +1036,12 @@ fn happened(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: SwarmEvent<Behav
 
 fn behaviour_event(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: BehaviourEvent) {
     match event {
+        // A connection that answers nothing is dead, whatever its transport still thinks.
+        BehaviourEvent::Ping(ping::Event { connection, result: Err(e), .. })
+            if !matches!(e, ping::Failure::Unsupported) =>
+        {
+            swarm.close_connection(connection);
+        }
         BehaviourEvent::Relay(relay::client::Event::ReservationReqAccepted { relay_peer_id, .. }) => {
             me.status.write(|s| {
                 s.reserved.insert(relay_peer_id);
@@ -989,6 +1136,17 @@ fn behaviour_event(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: Behaviour
             me.status.write(|s| {
                 if registrar && s.registrars.len() < 256 {
                     s.registrars.insert(peer_id);
+                    let mut at: Vec<Multiaddr> = info
+                        .listen_addrs
+                        .iter()
+                        .filter(|a| spoken(a) && relay_of(a).is_none() && last_peer(a).is_none())
+                        .filter(|a| ip_of(a).is_none_or(|ip| me.local || public_ip(ip)))
+                        .cloned()
+                        .collect();
+                    // QUIC before TCP, and each family early: a link holds only the first few.
+                    at.sort_by_key(|a| (a.iter().any(|p| matches!(p, Protocol::Tcp(_))), matches!(ip_of(a), Some(IpAddr::V6(_)))));
+                    at.truncate(8);
+                    s.relay_addrs.insert(peer_id, at);
                 }
                 if lender && s.lenders.len() < 256 {
                     s.lenders.insert(peer_id);

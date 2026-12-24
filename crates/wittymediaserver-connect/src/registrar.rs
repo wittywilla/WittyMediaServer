@@ -22,6 +22,8 @@ pub const RENEW: Duration = Duration::from_secs(300);
 pub const RETRY: Duration = Duration::from_secs(65);
 /// How soon a relay that couldn't be reached is tried again the first time; each try after waits twice as long.
 pub const UNREACHABLE_FIRST: Duration = Duration::from_secs(10);
+/// The longest between tries of a relay that can't be reached, so it is used again soon after it comes back.
+pub const UNREACHABLE_MOST: Duration = Duration::from_secs(30);
 /// How long a change to the list waits for more before the relays are told.
 pub const SETTLE: Duration = Duration::from_millis(1500);
 
@@ -75,7 +77,7 @@ pub fn next_wait(pass: &Pass, unreachable_before: Option<Duration>) -> Duration 
                 pass.retry_after.clamp(Duration::from_secs(5), Duration::from_secs(600))
             }
         }
-        "unreachable" => unreachable_before.map_or(UNREACHABLE_FIRST, |d| (d * 2).min(RENEW)),
+        "unreachable" => unreachable_before.map_or(UNREACHABLE_FIRST, |d| (d * 2).min(UNREACHABLE_MOST)),
         "full" | "place" => RETRY,
         _ => RENEW,
     }
@@ -210,8 +212,17 @@ pub async fn keep_registered(
             continue;
         }
         loop {
+            let lost = handle.status.lost.notified();
+            tokio::pin!(lost);
+            lost.as_mut().enable();
+            // The relay stopped, or this computer slept or changed network: the place is asked for again at once.
+            if pass.ok && !handle.status.read(|s| s.reserved.contains(&relay)) {
+                sleep(SETTLE).await;
+                break;
+            }
             tokio::select! {
                 () = sleep_until(due) => break,
+                () = &mut lost => continue,
                 // Someone waits for the relays to hear the list: no settling.
                 changed = asked.changed() => {
                     if changed.is_err() {
@@ -274,7 +285,7 @@ mod tests {
         assert_eq!(next_wait(&pass("busy", 99_999), None), Duration::from_secs(600));
         assert_eq!(next_wait(&pass("unreachable", 0), None), UNREACHABLE_FIRST);
         assert_eq!(next_wait(&pass("unreachable", 0), Some(Duration::from_secs(10))), Duration::from_secs(20));
-        assert_eq!(next_wait(&pass("unreachable", 0), Some(Duration::from_secs(200))), RENEW);
+        assert_eq!(next_wait(&pass("unreachable", 0), Some(Duration::from_secs(20))), UNREACHABLE_MOST);
         assert_eq!(next_wait(&pass("full", 0), None), RETRY);
         assert_eq!(next_wait(&pass("key", 0), None), RENEW);
     }

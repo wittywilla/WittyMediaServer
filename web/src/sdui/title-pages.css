@@ -18,6 +18,23 @@
 .sdui-title .screen-way > :not(nav) { flex: 1 1 100%; }
 .sdui-title .screen-way nav + nav a { color: var(--fg-2); }
 
+/* A title nothing is written about (a home video, a sample) and without a wide picture: its poster is as tall as the few
+   words beside it, on a phone too, so what follows isn't pushed down by an empty space. With large text on a phone
+   there is no room for two beside each other: it stands over them. */
+@container (min-width: 18rem) {
+  .sdui:not(.ff-tv) .sdui-title:has(> .detail-hero.bare):not(:has(.overview)) > .detail:not(.compact, .solo) { grid-template-columns: clamp(7rem, 12vw, 10rem) minmax(0, 1fr); gap: clamp(var(--sp-4), 2.5vw, var(--sp-8)); align-items: center; }
+  .sdui:not(.ff-tv) .sdui-title:has(> .detail-hero.bare):not(:has(.overview)) > .detail:not(.compact, .solo) > :first-child, .sdui:not(.ff-tv) .sdui-title:has(> .detail-hero.bare):not(:has(.overview)) > .detail:not(.compact, .solo) > :first-child > .poster { inline-size: 100%; }
+  @media (max-width: 760px) {
+    /* The poster beside the title and its facts; the buttons and the rest over the whole width. */
+    .sdui:not(.ff-tv) .sdui-title:has(> .detail-hero.bare):not(:has(.overview)) > .detail:not(.compact, .solo) { grid-template-columns: 7rem minmax(0, 1fr); grid-template-rows: auto auto; gap: 0 var(--sp-4); }
+    .sdui:not(.ff-tv) .sdui-title:has(> .detail-hero.bare):not(:has(.overview)) > .detail:not(.compact, .solo) > :first-child { grid-area: 1 / 1 / span 2; margin-block-end: var(--sp-4); }
+    .sdui:not(.ff-tv) .sdui-title:has(> .detail-hero.bare):not(:has(.overview)) > .detail:not(.compact, .solo) > :last-child { display: contents; }
+    .sdui:not(.ff-tv) .sdui-title:has(> .detail-hero.bare):not(:has(.overview)) > .detail:not(.compact, .solo) > :last-child > * { grid-column: 1 / -1; }
+    .sdui:not(.ff-tv) .sdui-title:has(> .detail-hero.bare):not(:has(.overview)) > .detail:not(.compact, .solo) > :last-child > h1 { grid-area: 1 / 2; align-self: end; -webkit-line-clamp: 4 !important; /* the page writes its line count inline */ }
+    .sdui:not(.ff-tv) .sdui-title:has(> .detail-hero.bare):not(:has(.overview)) > .detail:not(.compact, .solo) > :last-child > .meta { grid-area: 2 / 2; align-self: start; }
+  }
+}
+
 /* A phone: the wide picture on top (the poster would show it twice), the title, Play over the whole width and the
    other actions in a row under it. */
 @media (max-width: 760px) {

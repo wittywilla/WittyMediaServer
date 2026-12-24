@@ -233,7 +233,7 @@ impl LibrarySources {
                 kind: "view".into(),
                 title: "Start again".into(),
                 subtitle: "Mark every episode unwatched".into(),
-                icon: "restart".into(),
+                icon: "history".into(),
                 action: Some(does),
                 ..ws::Item::default()
             });

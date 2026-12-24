@@ -14,7 +14,7 @@ import { toast } from '../../ui/Toast'
 import { changeMyInterface, getMyInterface, type InterfaceChange } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
-import { SUBTITLE_SIZES } from '../player/subtitles'
+import { SUBTITLE_SIZES, SUBTITLE_STYLES } from '../player/subtitles'
 import { useSession } from '../session'
 import { changeLook, readLook } from './accountLook'
 import { LoadFailed, Row, Section, Spinner } from '../ui/parts'
@@ -95,6 +95,7 @@ function PlayerChoices() {
       {pick<0 | 2 | 3.5 | 6>(t('Hide the controls after'), p.hideAfter ?? 3.5, [[2, t('{n} s', { n: num(2) })], [3.5, t('{n} s', { n: num(3.5) })], [6, t('{n} s', { n: num(6) })], [0, t('Never')]], (hideAfter) => void change({ hideAfter }))}
       {pick(t('Picture'), p.picture ?? 'fit', [['fit', t('Fit')], ['fill', t('Fill screen')]], (picture) => void change({ picture }))}
       {pick(t('Subtitle size'), p.subtitleSize ?? 1, SUBTITLE_SIZES(), (subtitleSize) => void change({ subtitleSize }))}
+      {pick(t('Subtitle style'), p.subtitleStyle ?? 'shaded', SUBTITLE_STYLES(), (subtitleStyle) => void change({ subtitleStyle }))}
       <h3>{t('Discs and remote')}</h3>
       {flag(t('Disc remote'), p.remote ?? false, (remote) => void change({ remote }))}
       {pick(t('Remote style'), p.remoteStyle ?? 'floating', [['floating', t('Floating')], ['bar', t('Above the timeline')], ['barBelow', t('Below the timeline')]], (remoteStyle) => void change({ remoteStyle }))}

@@ -39,14 +39,31 @@
 .br-switch { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); }
 .br-preview { display: flex; flex-wrap: wrap; gap: var(--sp-2); list-style: none; padding: 0; }
 .br-preview img { inline-size: 64px; border-radius: var(--r-md); }
-.br-totals { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--sp-4); }
-.br-totals dd { margin: 0; font-size: var(--text-xl); font-weight: 700; display: flex; flex-direction: column; }
+/* The year: its numbers as tiles, its months as bars, and its lists two beside two. */
+.br-year { max-inline-size: 72rem; }
+.br-year > .set-head { flex-direction: column; align-items: center; margin: 0; text-align: center; }
+.br-year > .set-head > div:first-child { flex: none; inline-size: fit-content; max-inline-size: 100%; margin-inline: auto; }
+.br-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(calc(50% - var(--sp-3)), 11rem), 1fr)); gap: var(--sp-3); margin: 0; }
+@media (min-width: 601px) { .br-totals { grid-template-columns: repeat(6, minmax(0, 1fr)); } .br-totals > div { grid-column: span 2; } .br-totals > :nth-child(n + 4) { grid-column: span 3; } }
+@media (min-width: 1000px) { .br-totals { grid-template-columns: repeat(5, minmax(0, 1fr)); } .br-totals > div, .br-totals > :nth-child(n + 4) { grid-column: auto; } }
+.br-totals > div { display: grid; align-content: start; gap: var(--sp-1); padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); text-align: center; }
+.br-totals dt { color: var(--fg-2); font-size: var(--text-sm); }
+.br-totals dd { margin: 0; font-size: var(--text-2xl); font-weight: 700; line-height: var(--leading-tight); display: flex; flex-direction: column; gap: var(--sp-1); }
 .br-totals dd span { font-size: var(--text-sm); font-weight: 400; }
 .br-months { display: flex; align-items: flex-end; gap: var(--sp-2); list-style: none; padding: 0; margin: 0; }
-.br-months li { flex: 1; display: flex; flex-direction: column; align-items: center; font-size: var(--text-sm); }
-.br-bar { block-size: 8rem; inline-size: 100%; display: flex; align-items: flex-end; }
+.br-months li { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); font-size: var(--text-sm); }
+.br-bar { block-size: 9rem; inline-size: 100%; display: flex; align-items: flex-end; border-radius: var(--r-md); background: var(--bg-3); overflow: hidden; }
 .br-bar i { display: block; inline-size: 100%; background: var(--accent); border-radius: var(--r-sm); }
-.br-top li > span { margin-inline-end: var(--sp-3); }
+.br-spent { min-block-size: 1.4em; color: var(--fg-2); font-size: var(--text-xs); }
+.br-tops { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: var(--section-gap) var(--sp-6); }
+.br-top { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
+.br-top li { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-3); align-items: baseline; }
+.br-top li > i { grid-column: 2 / -1; block-size: .375rem; min-inline-size: .375rem; border-radius: var(--r-full); background: var(--accent); }
+.br-place { color: var(--fg-3); font-variant-numeric: tabular-nums; text-align: end; }
+.br-who { overflow-wrap: anywhere; font-weight: 600; }
+.br-who .muted { font-weight: 400; }
+.br-year > .br-tools { justify-content: center; }
+@media (max-width: 600px) { .br-totals > :last-child:nth-child(odd) { grid-column: 1 / -1; } .br-months { gap: var(--sp-1); } .br-months li { font-size: var(--text-xs); } }
 .br-videos { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--sp-5) var(--sp-4); list-style: none; padding: 0; margin: 0; }
 .br-video { display: flex; flex-direction: column; gap: var(--sp-1); text-align: start; }
 /* One line each: the maker, then how often and when. A date is never cut in two. */
@@ -66,16 +83,43 @@
 .br-text { white-space: pre-line; }
 .br-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .br-by { display: inline-flex; align-items: center; gap: var(--sp-2); }
-.br-watch { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: var(--sp-4); align-items: start; }
-.br-watch.theatre { grid-template-columns: minmax(0, 1fr); }
+.br-watch { display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr) 24rem; gap: var(--sp-6); align-items: start; }
+.br-watch.theatre { grid-template-rows: none; grid-template-columns: minmax(0, 1fr); }
 .br-watch.theatre .br-stage { grid-column: 1 / -1; }
 .br-stage { grid-column: 1; }
-.br-stage video { inline-size: 100%; max-block-size: 75vh; background: var(--picture-bg); border-radius: var(--r-md); }
+.br-stage video { display: block; aspect-ratio: 16 / 9; inline-size: 100%; max-block-size: 75vh; background: var(--picture-bg); border-radius: var(--r-md); }
 .br-about { grid-column: 1; min-inline-size: 0; }
 .br-next { grid-column: 2; grid-row: 1 / span 2; }
-.br-next .br-videos { grid-template-columns: 1fr; }
+.br-next .br-videos { grid-template-columns: 1fr; gap: var(--sp-3); }
+/* What comes next is a list, not posters: the picture at the start, the words beside it. */
+.br-next h2 { margin-block: 0 var(--sp-3); font-size: var(--text-lg); }
+.br-next .br-video { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); column-gap: var(--sp-3); align-content: start; }
+.br-next .br-shot { grid-row: 1 / span 4; align-self: start; }
+.br-next .br-video > b { font-size: var(--text-sm); }
+/* The video's own page: what sets the picture close under it, its title, one row of who made it and what to do with it,
+   then its facts and words in one box. */
+.br-stage { position: relative; }
+.br-screen { position: absolute; inset-block-start: 0; inset-inline: 0; aspect-ratio: 16 / 9; border-radius: var(--r-lg); }
+.br-tune { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2) var(--sp-4); margin-block-start: var(--sp-2); }
+.br-tune:empty { display: none; }
+.br-tune .ui-field { display: flex; flex-direction: row; align-items: center; gap: var(--sp-2); margin: 0; }
+.br-about { display: grid; gap: var(--sp-3); }
+.br-about > h1 { margin: 0; font-size: var(--page-title); line-height: var(--leading-tight); overflow-wrap: anywhere; }
+.br-doing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.br-doing > .br-by { flex-wrap: wrap; margin-inline-end: auto; gap: var(--sp-2) var(--sp-4); }
+.br-doing > .br-tools { justify-content: flex-start; gap: var(--sp-2); }
+.br-desc { display: grid; gap: var(--sp-2); justify-items: start; padding: var(--sp-4); border-radius: var(--r-lg); background: var(--bg-2); }
+.br-desc p { margin: 0; max-inline-size: 80ch; }
+.br-facts { font-weight: 600; }
+.br-facts:empty { display: none; }
+.br-comments > h2 { margin-block: var(--sp-4) var(--sp-3); font-size: var(--text-lg); }
+.br-maker { flex-wrap: nowrap; gap: var(--sp-4); }
+.br-maker > .br-avatar { inline-size: 5.5rem; block-size: 5.5rem; font-size: var(--text-2xl); }
+.br-maker h1 { margin: 0; font-size: var(--page-title); overflow-wrap: anywhere; }
+.br-maker p { margin: var(--sp-1) 0 0; }
+@media (max-width: 600px) { .br-maker { flex-wrap: wrap; } .br-maker > .br-avatar { inline-size: 4rem; block-size: 4rem; } .br-maker > div { flex: 1 1 60%; } }
 .br-watch.theatre .br-next { grid-column: 1; grid-row: auto; }
-@media (max-width: 900px) { .br-watch { grid-template-columns: minmax(0, 1fr); } .br-next { grid-column: 1; grid-row: auto; } }
+@media (max-width: 900px) { .br-watch { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; } .br-next { grid-column: 1; grid-row: auto; } .br-wide { display: none; } }
 .br-comments ul { list-style: none; padding-inline-start: 0; }
 .br-comments li ul { padding-inline-start: var(--sp-5); }
 .br-comments form { display: flex; flex-direction: column; gap: var(--sp-2); align-items: flex-start; }

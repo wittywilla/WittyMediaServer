@@ -8,7 +8,7 @@ import { date, num, t, tn } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { toast } from '../../ui/Toast'
-import { getCreatorArtPath, getPicturePath, listVideos, subscribeToCreator, type Creator, type ListVideosQuery, type Video } from '../api/client.generated'
+import { getCreator, getCreatorArtPath, getPicturePath, listVideos, subscribeToCreator, type Creator, type ListVideosQuery, type Video } from '../api/client.generated'
 import { BASE } from '../api/http'
 import { clock } from '../player/media'
 import { useMe, useSession } from '../session'
@@ -117,4 +117,16 @@ export function Subscribe({ id, subscribed, count }: { id: string; subscribed: b
     setBusy(false)
   }
   return <Button size="sm" variant={on ? 'default' : 'primary'} aria-pressed={on} busy={busy} onClick={() => void flip()}>{on ? t('Subscribed') : t('Subscribe')}{count ? <span className="muted"> {num(count)}</span> : null}</Button>
+}
+
+// Whether you follow this creator is the creator's to say, not the video's.
+export function Subscribed({ id }: { id: string }) {
+  const { http } = useSession()
+  const [on, setOn] = useState<boolean | null>(null)
+  useEffect(() => {
+    let live = true
+    getCreator(http, id).then((p) => { if (live) setOn(p.creator.subscribed) }, () => {})
+    return () => { live = false }
+  }, [http, id])
+  return on === null ? null : <Subscribe id={id} subscribed={on} />
 }

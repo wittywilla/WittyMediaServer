@@ -11,12 +11,13 @@ import { Dialog } from '../../ui/Overlay'
 import { editVideo, getVideo, listRelatedVideos, type Playback, type Video } from '../api/client.generated'
 import { useMe, useSession } from '../session'
 import { LoadFailed, Spinner } from '../ui/parts'
+import { useTvMode } from '../../tvmode/mode'
 import { useTitle } from '../ui/a11y'
 import { why } from '../words'
 import { trackName } from '../player/media'
 import { deviceChoice, setDeviceChoice, type Where } from '../player/quality'
 import { ladderOptions, streamingSoon, trackWords } from '../player/streaming'
-import { Avatar, uploaded, VideoCard } from './cards'
+import { Avatar, Subscribed, uploaded, VideoCard } from './cards'
 import { Clip } from './Clip'
 import { Comments } from './Comments'
 import { creatorPath, listed, mayCreate, sourceOf } from './model'
@@ -30,6 +31,7 @@ export function Watch({ id }: { id: string }) {
   const { http } = useSession()
   const me = useMe()
   const go = useNavigate()
+  const tv = useTvMode()
   const [video, setVideo] = useState<Video | null>(null)
   const [next, setNext] = useState<Video[]>([])
   const [failed, setFailed] = useState<unknown>(null)
@@ -65,8 +67,10 @@ export function Watch({ id }: { id: string }) {
   return (
     <div className={'br-watch' + (wide ? ' theatre' : '')}>
       <div className="br-stage">
-        <Clip key={id} id={id} label={video.item.title} controls subtitle={subtitle} quality={asks} onPlayback={setPlayback} onEnded={() => { if (next[0]) go('/video/' + encodeURIComponent(next[0].item.id)) }} />
-        <div className="br-tools">
+        <Clip key={id} id={id} label={video.item.title} controls={!tv} subtitle={subtitle} quality={asks} onPlayback={setPlayback} onEnded={() => { if (next[0]) go('/video/' + encodeURIComponent(next[0].item.id)) }} />
+        {/* A remote can't work a video's own controls: here the picture is one stop, which opens the full player. */}
+        {tv && <Link className="br-screen" data-tv-first to={'/play/' + encodeURIComponent(id)} aria-label={t('Full screen')} />}
+        <div className="br-tune">
           {!!playback?.subtitleTracks.length && (
             <Field label={t('Subtitles')}><Select value={String(subtitle === undefined ? playback.subtitleTrack ?? playback.subtitleTracks.find((s) => s.default && s.url)?.index ?? '' : subtitle ?? '')}
               onChange={(e) => setSubtitle(e.target.value === '' ? null : Number(e.target.value))}
@@ -78,24 +82,26 @@ export function Watch({ id }: { id: string }) {
       </div>
       <div className="br-about">
         <h1><bdi>{video.item.title}</bdi></h1>
-        <p className="muted">{tn('{count} view', '{count} views', views)}{video.uploadDate ? ' · ' + uploaded(video.uploadDate) : ''}{video.platform ? ' · ' + video.platform : ''}</p>
-        <div className="br-tools">
-          <Link className="br-by" to={creatorPath(video.creatorId)}><Avatar id={video.creatorId} has={video.hasAvatar} name={video.creator} /> <b><bdi>{video.creator}</bdi></b></Link>
+        <div className="br-doing">
+          <span className="br-by"><Link className="br-by" to={creatorPath(video.creatorId)}><Avatar id={video.creatorId} has={video.hasAvatar} name={video.creator} /> <b><bdi>{video.creator}</bdi></b></Link><Subscribed key={video.creatorId} id={video.creatorId} /></span>
           <Reactions video={video} />
           {mayCreate(me) && <Button size="sm" onClick={() => setDialog('share')}>{t('Share')}</Button>}
-          <Button size="sm" aria-pressed={wide} onClick={() => setWide((x) => !x)}>{t('Theatre mode')}</Button>
+          {!tv && <Button size="sm" className="br-wide" aria-pressed={wide} onClick={() => setWide((x) => !x)}>{t('Theatre mode')}</Button>}
           {me?.role === 'admin' && <>
             <Button size="sm" onClick={() => setDialog('edit')}>{t('Edit details')}</Button>
             <Button size="sm" onClick={() => setDialog('video')}>{t('Source and tags')}</Button>
           </>}
         </div>
+        <div className="br-desc">
+        <p className="br-facts">{[views > 0 && tn('{count} view', '{count} views', views), video.uploadDate && uploaded(video.uploadDate), video.platform].filter(Boolean).join(' · ')}</p>
         {overview && <p className={open ? 'br-text' : 'br-text br-clamp'} dir="auto">{overview}</p>}
         {overview.length > 200 && <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen((x) => !x)}>{open ? t('Show less') : t('Show more')}</Button>}
         {source && <p><a href={source} target="_blank" rel="noopener noreferrer">{t('Source')}</a>{video.origViews > 0 && <span className="muted"> · {t('{count} views there', { count: num(video.origViews) })}</span>}</p>}
         {!!video.custom?.length && <dl className="br-custom">{video.custom.map((c) => <div key={c.name}><dt>{c.name}</dt><dd>{c.value}</dd></div>)}</dl>}
+        </div>
         <Comments id={id} />
       </div>
-      <aside className="br-next" aria-label={t('Up next')}>
+      <aside className="br-next" data-nav-column aria-label={t('Up next')}>
         <h2>{t('Up next')}</h2>
         <ul className="br-videos">{next.map((v) => <VideoCard key={v.item.id} v={v} />)}</ul>
       </aside>

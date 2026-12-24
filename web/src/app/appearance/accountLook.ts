@@ -13,7 +13,7 @@ import { useSession } from '../session'
 
 export type KeptLook = { player?: PlayerLook; music?: Record<string, unknown> }
 
-const SAME = ['seekBar', 'chapterMarks', 'hideAfter', 'subtitleSize', 'picture', 'remote', 'forcedSubs', 'discLocks', 'controls', 'scenesPause'] as const
+const SAME = ['seekBar', 'chapterMarks', 'hideAfter', 'subtitleSize', 'subtitleStyle', 'picture', 'remote', 'forcedSubs', 'discLocks', 'controls', 'scenesPause'] as const
 
 export function toView(look: PlayerLook): Partial<ViewPrefs> {
   const out: Record<string, unknown> = {}

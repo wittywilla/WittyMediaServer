@@ -10,6 +10,7 @@ html.tv-mode :is(.set-row-label, .sm-name) { font-size: var(--tvm-body); }
 html.tv-mode :is(.set-row-desc, .set-head p, .set-card-head p, .sm-group-h) { font-size: var(--tvm-caption); }
 html.tv-mode .set-head h1 { font-size: var(--tvm-pagetitle); }
 html.tv-mode .set-card-head h2 { font-size: var(--tvm-title); }
+html.tv-mode .back-link { font-size: var(--tvm-secondary); }
 /* Settings' search field and the rows' marks were a desk's (a 40 field with 14 words, 32 marks holding 18 icons). */
 html.tv-mode .set-search { min-block-size: var(--tvm-pill-h); padding-inline: calc(var(--tvu) * 24); gap: calc(var(--tvu) * 16); border-radius: var(--tvm-r-key); }
 html.tv-mode .set-search input { font-size: var(--tvm-body); }

@@ -42,7 +42,12 @@ export function ownSlug(row: MenuRow, byRow: Record<string, string>, slugs: Set<
 /** Whether a row is the one open now. Rows that share a page are told apart by the part after #; with none, the first is it. */
 export function isOpen(to: string, pathname: string, hash: string, all: string[]): boolean {
   const [path, part = ''] = to.split('#')
-  if (path !== pathname) return false
+  if (path !== pathname) {
+    // A page under this one, such as one module's settings, unless it or a nearer one has a row of its own.
+    const under = (p: string) => p.split('/').length > 2 && pathname.startsWith(p + '/')
+    const near = all.map((x) => x.split('#')[0]).filter((p) => p === pathname || under(p)).sort((a, b) => b.length - a.length)[0]
+    return !part && under(path) && near === path
+  }
   if (hash.length > 1) return part ? '#' + part === hash : !all.some((x) => x === path + hash)
   return all.find((x) => x.split('#')[0] === path) === to
 }

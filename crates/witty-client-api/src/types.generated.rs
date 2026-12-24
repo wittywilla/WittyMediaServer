@@ -1221,8 +1221,9 @@ pub struct Preferences {
     /// `autoSkip`
     #[serde(rename = "autoSkip")]
     pub auto_skip: AutoSkip,
-    /// `content`
-    pub content: ContentChoices,
+    /// `contentFilters`
+    #[serde(rename = "contentFilters")]
+    pub content_filters: ContentFilters,
     /// `gameTitles`
     #[serde(rename = "gameTitles")]
     pub game_titles: GameTitleChoice,
@@ -1257,8 +1258,8 @@ impl Validate for Preferences {
         let v = &self.auto_skip;
         v.validate(&format!("{at}/autoSkip"))?;
 
-        let v = &self.content;
-        v.validate(&format!("{at}/content"))?;
+        let v = &self.content_filters;
+        v.validate(&format!("{at}/contentFilters"))?;
 
         let v = &self.game_titles;
         v.validate(&format!("{at}/gameTitles"))?;
@@ -1284,9 +1285,10 @@ pub struct PreferencesChange {
     #[serde(rename = "autoSkip")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_skip: Option<AutoSkipChange>,
-    /// `content`
+    /// `contentFilters`
+    #[serde(rename = "contentFilters")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub content: Option<ContentChoicesChange>,
+    pub content_filters: Option<ContentFiltersChange>,
     /// `gameTitles`
     #[serde(rename = "gameTitles")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1331,8 +1333,8 @@ impl Validate for PreferencesChange {
         if let Some(v) = &self.auto_skip {
             v.validate(&format!("{at}/autoSkip"))?;
         }
-        if let Some(v) = &self.content {
-            v.validate(&format!("{at}/content"))?;
+        if let Some(v) = &self.content_filters {
+            v.validate(&format!("{at}/contentFilters"))?;
         }
         if let Some(v) = &self.game_titles {
             v.validate(&format!("{at}/gameTitles"))?;
@@ -1449,34 +1451,31 @@ impl Validate for AutoSkipChange {
     }
 }
 
-/// What the player does at parts of a video someone marked. Videos without such marks play as they are.
+/// What the player does at parts of a video its .wittyinfo file marks, by kind of content. Videos without such marks play as they are. A Kids or Guest profile can't change its own: whoever looks after it does.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ContentChoices {
+pub struct ContentFilters {
     /// `violence`
-    pub violence: ContentAct,
+    pub violence: ContentFilter,
     /// `language`
-    pub language: ContentAct,
+    pub language: ContentFilter,
     /// `nudity`
-    pub nudity: ContentAct,
+    pub nudity: ContentFilter,
     /// `sex`
-    pub sex: ContentAct,
+    pub sex: ContentFilter,
     /// `drugs`
-    pub drugs: ContentAct,
+    pub drugs: ContentFilter,
     /// `frightening`
-    pub frightening: ContentAct,
+    pub frightening: ContentFilter,
     /// `flashing`
-    pub flashing: ContentAct,
+    pub flashing: ContentFilter,
     /// `discrimination`
-    pub discrimination: ContentAct,
+    pub discrimination: ContentFilter,
     /// `other`
-    pub other: ContentAct,
-    /// `atLeast`
-    #[serde(rename = "atLeast")]
-    pub at_least: ContentStrength,
+    pub other: ContentFilter,
 }
 
-impl Validate for ContentChoices {
+impl Validate for ContentFilters {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.violence;
         v.validate(&format!("{at}/violence"))?;
@@ -1505,9 +1504,6 @@ impl Validate for ContentChoices {
         let v = &self.other;
         v.validate(&format!("{at}/other"))?;
 
-        let v = &self.at_least;
-        v.validate(&format!("{at}/atLeast"))?;
-
         Ok(())
     }
 }
@@ -1515,41 +1511,37 @@ impl Validate for ContentChoices {
 /// The kinds of content to change.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
-pub struct ContentChoicesChange {
+pub struct ContentFiltersChange {
     /// `violence`
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub violence: Option<ContentAct>,
+    pub violence: Option<ContentFilterChange>,
     /// `language`
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub language: Option<ContentAct>,
+    pub language: Option<ContentFilterChange>,
     /// `nudity`
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub nudity: Option<ContentAct>,
+    pub nudity: Option<ContentFilterChange>,
     /// `sex`
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sex: Option<ContentAct>,
+    pub sex: Option<ContentFilterChange>,
     /// `drugs`
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub drugs: Option<ContentAct>,
+    pub drugs: Option<ContentFilterChange>,
     /// `frightening`
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub frightening: Option<ContentAct>,
+    pub frightening: Option<ContentFilterChange>,
     /// `flashing`
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub flashing: Option<ContentAct>,
+    pub flashing: Option<ContentFilterChange>,
     /// `discrimination`
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub discrimination: Option<ContentAct>,
+    pub discrimination: Option<ContentFilterChange>,
     /// `other`
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub other: Option<ContentAct>,
-    /// `atLeast`
-    #[serde(rename = "atLeast")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub at_least: Option<ContentStrength>,
+    pub other: Option<ContentFilterChange>,
 }
 
-impl Validate for ContentChoicesChange {
+impl Validate for ContentFiltersChange {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         if let Some(v) = &self.violence {
             v.validate(&format!("{at}/violence"))?;
@@ -1578,8 +1570,51 @@ impl Validate for ContentChoicesChange {
         if let Some(v) = &self.other {
             v.validate(&format!("{at}/other"))?;
         }
-        if let Some(v) = &self.at_least {
-            v.validate(&format!("{at}/atLeast"))?;
+        Ok(())
+    }
+}
+
+/// What to do about one kind of content, and from how strong a mark.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContentFilter {
+    /// `action`
+    pub action: ContentAct,
+    /// The mildest strength acted on: 1 mild, 2 moderate, 3 strong. A mark that says no strength (0) always counts.
+    pub from: i32,
+}
+
+impl Validate for ContentFilter {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.action;
+        v.validate(&format!("{at}/action"))?;
+
+        let v = &self.from;
+        check::range(i64::from(*v), Some(1), Some(3), &format!("{at}/from"))?;
+
+        Ok(())
+    }
+}
+
+/// What to change about one kind. What is left out stays as it is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ContentFilterChange {
+    /// `action`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<ContentAct>,
+    /// The mildest strength acted on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<i32>,
+}
+
+impl Validate for ContentFilterChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.action {
+            v.validate(&format!("{at}/action"))?;
+        }
+        if let Some(v) = &self.from {
+            check::range(i64::from(*v), Some(1), Some(3), &format!("{at}/from"))?;
         }
         Ok(())
     }
@@ -1588,9 +1623,9 @@ impl Validate for ContentChoicesChange {
 /// What the player does at a marked part.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ContentAct {
-    /// `play`
-    #[serde(rename = "play")]
-    Play,
+    /// `off`
+    #[serde(rename = "off")]
+    Off,
     /// `warn`
     #[serde(rename = "warn")]
     Warn,
@@ -1609,7 +1644,7 @@ impl ContentAct {
     /// The word on the wire.
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Play => "play",
+            Self::Off => "off",
             Self::Warn => "warn",
             Self::Mute => "mute",
             Self::Skip => "skip",
@@ -1621,45 +1656,7 @@ impl ContentAct {
 impl Validate for ContentAct {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of play, warn, mute, skip")),
-            _ => Ok(()),
-        }
-    }
-}
-
-/// How strong a marked part has to be before anything is done about it. A part that doesn't say how strong it is always counts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum ContentStrength {
-    /// `any`
-    #[serde(rename = "any")]
-    Any,
-    /// `moderate`
-    #[serde(rename = "moderate")]
-    Moderate,
-    /// `strong`
-    #[serde(rename = "strong")]
-    Strong,
-    /// A value from a newer server.
-    #[serde(other, rename = "unknown")]
-    Unknown,
-}
-
-impl ContentStrength {
-    /// The word on the wire.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Any => "any",
-            Self::Moderate => "moderate",
-            Self::Strong => "strong",
-            Self::Unknown => "unknown",
-        }
-    }
-}
-
-impl Validate for ContentStrength {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of any, moderate, strong")),
+            Self::Unknown => Err(Invalid::new(at, "must be one of off, warn, mute, skip")),
             _ => Ok(()),
         }
     }

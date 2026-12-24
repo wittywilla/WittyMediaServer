@@ -261,6 +261,7 @@ impl App {
             Read::Sessions => value(self.list_sessions(c).await),
             Read::TwoFactor => value(self.get_two_factor(c).await),
             Read::Limits(id) => value(self.get_limits(c, id).await),
+            Read::ContentFilters(id) => value(self.get_content_filters(c, id).await),
             Read::ModuleSwitches(id) => value(self.get_module_switches(c, id).await),
             Read::NewModuleSwitches => value(self.list_new_module_switches(c).await),
             Read::ScreenTime(id) => value(self.get_screen_time(c, id).await),

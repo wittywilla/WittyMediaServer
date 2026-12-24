@@ -8,8 +8,8 @@ import { Field, Input, Select, Switch } from '../../ui/Field'
 import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import {
-  createAccount, deleteAccount, getLimits, getModuleSwitches, getRatings, getScreenTime, giveExtraTime, getBrowseFilters, getMyLimits, listGenres, LIMITS, listAccounts, listLibraries, listNewModuleSwitches, removePassword, resetPassword, resetTwoFactor, setLimits, setModuleSwitches, startLimitsAnew, updateAccount,
-  type Account, type LimitFeature, type Limits, type ModuleSwitches, type ModuleSwitchGroup, type Picture, type RatingGuide, type Role,
+  createAccount, deleteAccount, getContentFilters, setContentFilters, getLimits, getModuleSwitches, getRatings, getScreenTime, giveExtraTime, getBrowseFilters, getMyLimits, listGenres, LIMITS, listAccounts, listLibraries, listNewModuleSwitches, removePassword, resetPassword, resetTwoFactor, setLimits, setModuleSwitches, startLimitsAnew, updateAccount,
+  type Account, type ContentFiltersChange, type LimitFeature, type Limits, type ModuleSwitches, type ModuleSwitchGroup, type Picture, type RatingGuide, type Role,
 } from '../api/client.generated'
 import { Failed } from '../api/http'
 import { useChanges } from '../events'
@@ -26,9 +26,10 @@ import { Addresses } from './Addresses'
 import { canLimit, canLimitStreaming, canManage, isGrownUp, passwordMin, rolesToAdd } from '../people/rules'
 import { StreamDialog } from '../people/StreamLimits'
 import { PickGrid } from '../people/PickGrid'
+import { ContentFilterRows } from './server/ContentFilterRows'
 import { AgeRows, ageName, AGE_LEVELS, ageOf, rulesOf, TimeRows, timeOf, type Age } from './limits'
 
-type Doing = { is: 'add' } | { is: 'joins' | 'edit' | 'password' | 'limits' | 'time' | 'activity' | 'stream'; account: Account }
+type Doing = { is: 'add' } | { is: 'joins' | 'edit' | 'password' | 'filters' | 'limits' | 'time' | 'activity' | 'stream'; account: Account }
 
 // Kids and guests may sign in with a tap, and are kept on their devices. Everyone but an administrator can be given limits;
 // kids and guests start out with some.
@@ -88,6 +89,7 @@ function PeopleList() {
                   {manage && !mine && young(a.role) && a.hasPassword && <Button size="sm" onClick={() => void tapOnly(a)} aria-label={t('Take {name}’s password away', { name })}>{t('No password')}</Button>}
                   {admin && !mine && a.twoFactor && a.role !== 'admin' && <Button size="sm" onClick={() => void resetCode(a)} aria-label={t('Turn off {name}’s two-factor sign-in', { name })}>{t('Reset two-factor')}</Button>}
                   {limit && <Button size="sm" onClick={() => setDoing({ is: 'limits', account: a })} aria-label={t('Limits for {name}', { name })}>{t('Limits')}</Button>}
+                  {manage && !mine && young(a.role) && <Button size="sm" onClick={() => setDoing({ is: 'filters', account: a })} aria-label={t('Content filters for {name}', { name })}>{t('Content filters')}</Button>}
                   {limit && <Button size="sm" onClick={() => setDoing({ is: 'time', account: a })} aria-label={t('Screen time for {name}', { name })}>{t('Screen time')}</Button>}
                   {limit && <Button size="sm" onClick={() => setDoing({ is: 'activity', account: a })} aria-label={t('What {name} watched', { name })}>{t('Report')}</Button>}
                   {canLimitStreaming(me, a) && <Button size="sm" onClick={() => setDoing({ is: 'stream', account: a })} aria-label={t('Streaming limits for {name}', { name })}>{t('Streaming')}</Button>}
@@ -104,6 +106,7 @@ function PeopleList() {
       {doing?.is === 'edit' && <EditDialog account={doing.account} close={() => setDoing(null)} done={reload} />}
       {doing?.is === 'password' && <PasswordDialog account={doing.account} close={() => setDoing(null)} />}
       {doing?.is === 'time' && <TimeDialog account={doing.account} close={() => setDoing(null)} />}
+      {doing?.is === 'filters' && <FiltersDialog account={doing.account} close={() => setDoing(null)} />}
       {doing?.is === 'limits' && <LimitsDialog account={doing.account} close={() => setDoing(null)} />}
     </>
   )
@@ -380,6 +383,21 @@ type Kind = (typeof KINDS)[number]['kind']
 
 // What an account may see: its age ratings, separate ones for single kinds of title, which libraries, genres and tags. What
 // the person doesn't change goes back as it was, so a limit this page doesn't show isn't lost.
+/** A Kids or Guest profile's content filters, which only whoever looks after it chooses. Each change is saved at once. */
+function FiltersDialog({ account, close }: Close & { account: Account }) {
+  const { http } = useSession()
+  const { value, failed, reload, set } = useReload(() => getContentFilters(http, account.id))
+  const name = account.displayName || account.name
+  const change = async (c: ContentFiltersChange) => {
+    try { set(await setContentFilters(http, account.id, c)) } catch (e) { toast(why(e), { tone: 'danger' }); reload() }
+  }
+  return (
+    <Dialog title={t('Content filters for {name}', { name })} size="wide" className="set-modal" onClose={close} description={t('What to do about parts of a video. Titles only have these when their .wittyinfo file marks them. {name} can’t change this.', { name })}>
+      {value ? <ContentFilterRows value={value} change={(c) => void change(c)} /> : failed ? <LoadFailed what={t('Content filters')} why={why(failed)} retry={reload} /> : <Spinner />}
+    </Dialog>
+  )
+}
+
 function LimitsDialog({ account, close }: Close & { account: Account }) {
   const { http } = useSession()
   const loaded = useReload(() => getLimits(http, account.id))

@@ -68,7 +68,7 @@ pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as
 pub use pagestore::{MOST_PAGE, NEVER_SAVED, PageHead, PageToSave, PageVersion};
 pub use pairing::{Answer, Asking, Challenge, Claim, Invite, InviteState, Pairing, Pin, Proof, code_keys, prove};
 pub use play_settings::{EncoderPreset, PlaybackSettings, PlaybackSettingsChange, QualityMode, QualityProfile};
-pub use preferences::{AutoSkip, ContentAct, ContentChoices, GameTitles, Preferences, Spoilers, Strength};
+pub use preferences::{AutoSkip, ContentAct, ContentFilter, ContentFilters, GameTitles, Preferences, Spoilers};
 pub use prefs::{Acknowledged, STREAMING, WHATS_NEW_HIDDEN};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use security::{Finding, TwoFactorRules, TwoFactorRulesChange, Waiting, lift_two_factor_rules};

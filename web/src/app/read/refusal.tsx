@@ -5,10 +5,10 @@
 import { tx } from '../../i18n'
 import { Failed } from '../api/http'
 
-export type Refusal = { title: string; detail?: string }
+export type Refusal = { title: string; detail?: string; code?: string }
 
 /** The refusal in a failure; null when the server gave it no heading (no answer, say). */
-export const refusalOf = (e: unknown): Refusal | null => (e instanceof Failed && e.title ? { title: e.title, detail: e.detail } : null)
+export const refusalOf = (e: unknown): Refusal | null => (e instanceof Failed && e.title ? { title: e.title, detail: e.detail, code: e.code } : null)
 
 export function RefusalWords({ of }: { of: Refusal }) {
   return <><strong>{tx(of.title)}</strong>{of.detail && <p>{tx(of.detail)}</p>}</>

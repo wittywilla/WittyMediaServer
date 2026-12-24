@@ -48,39 +48,65 @@ impl Default for AutoSkip {
 #[allow(missing_docs)]
 pub enum ContentAct {
     #[default]
-    Play,
+    Off,
     Warn,
     Mute,
     Skip,
 }
 
-/// How strong a marked part has to be before anything is done about it. A part that doesn't say counts as strong.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[allow(missing_docs)]
-pub enum Strength {
-    #[default]
-    Any,
-    Moderate,
-    Strong,
+/// What to do about one kind of content, and from how strong a mark: 1 mild, 2 moderate, 3 strong. A mark that
+/// doesn't say how strong it is always counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ContentFilter {
+    /// What is done.
+    pub action: ContentAct,
+    /// The mildest strength it is done for.
+    pub from: u8,
+}
+
+impl Default for ContentFilter {
+    fn default() -> Self {
+        ContentFilter { action: ContentAct::Off, from: 1 }
+    }
 }
 
 /// What to do about each kind of content.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 #[allow(missing_docs)]
-pub struct ContentChoices {
-    pub violence: ContentAct,
-    pub language: ContentAct,
-    pub nudity: ContentAct,
-    pub sex: ContentAct,
-    pub drugs: ContentAct,
-    pub frightening: ContentAct,
-    pub flashing: ContentAct,
-    pub discrimination: ContentAct,
-    pub other: ContentAct,
-    pub at_least: Strength,
+pub struct ContentFilters {
+    pub violence: ContentFilter,
+    pub language: ContentFilter,
+    pub nudity: ContentFilter,
+    pub sex: ContentFilter,
+    pub drugs: ContentFilter,
+    pub frightening: ContentFilter,
+    pub flashing: ContentFilter,
+    pub discrimination: ContentFilter,
+    pub other: ContentFilter,
 }
+
+impl ContentFilters {
+    fn strengths_are_real(&self) -> bool {
+        [
+            self.violence,
+            self.language,
+            self.nudity,
+            self.sex,
+            self.drugs,
+            self.frightening,
+            self.flashing,
+            self.discrimination,
+            self.other,
+        ]
+        .iter()
+        .all(|f| (1..=3).contains(&f.from))
+    }
+}
+
+/// The choice only an adult makes: a Kids or Guest profile's is made by whoever looks after it.
+const FILTERS: &str = "contentFilters";
 
 /// Which of a game's names to show.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,7 +139,7 @@ pub enum Spoilers {
 #[allow(missing_docs)]
 pub struct Preferences {
     pub auto_skip: AutoSkip,
-    pub content: ContentChoices,
+    pub content_filters: ContentFilters,
     pub game_titles: GameTitles,
     /// Moving pictures behind music.
     pub canvases: bool,
@@ -135,7 +161,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Preferences {
             auto_skip: AutoSkip::default(),
-            content: ContentChoices::default(),
+            content_filters: ContentFilters::default(),
             game_titles: GameTitles::default(),
             canvases: true,
             poster_tilt: true,
@@ -160,6 +186,14 @@ fn put_over(kept: &mut Map<String, Value>, change: Map<String, Value>) {
                 kept.insert(key, value);
             }
         }
+    }
+}
+
+/// The account is one this person looks after, and not an adult's.
+fn young(c: &rusqlite::Connection, viewer: &Viewer, id: i64) -> Result<(), Error> {
+    match crate::accounts::looked_after(c, viewer, id)?.role.is_adult() {
+        true => Err(Error::NotAllowed("An adult chooses their own content filters.")),
+        false => Ok(()),
     }
 }
 
@@ -231,7 +265,39 @@ impl Core {
         if viewer.account.role == crate::Role::Guest {
             return Err(Error::NotAllowed("A guest can't keep choices."));
         }
-        let id = viewer.account.id;
+        // What a child may see is not the child's to choose. Refused whole, whatever the change holds.
+        if change.contains_key(FILTERS) && !viewer.account.role.is_adult() {
+            return Err(Error::NotAllowed("Whoever looks after this profile chooses its content filters."));
+        }
+        self.keep_choices(viewer.account.id, change).await
+    }
+
+    /// The content filters of a Kids or Guest profile this person looks after.
+    pub async fn content_filters_of(&self, viewer: &Viewer, id: i64) -> Result<ContentFilters, Error> {
+        let asking = viewer.clone();
+        let read_one = self.inner.db.read(move |c| {
+            young(c, &asking, id)?;
+            let ui: String = c.query_row("SELECT ui FROM accounts WHERE id = ?1", [id], |r| r.get(0))?;
+            Ok::<_, Error>(Preferences::of_ui(&ui).content_filters)
+        });
+        read_one.await
+    }
+
+    /// Changes the content filters of a Kids or Guest profile this person looks after. An adult's are their own.
+    pub async fn set_content_filters(
+        &self,
+        viewer: &Viewer,
+        id: i64,
+        change: Map<String, Value>,
+    ) -> Result<ContentFilters, Error> {
+        let asking = viewer.clone();
+        self.inner.db.read(move |c| young(c, &asking, id)).await?;
+        let change = Map::from_iter([(FILTERS.to_owned(), Value::Object(change))]);
+        Ok(self.keep_choices(id, change).await?.content_filters)
+    }
+
+    /// Puts a change over an account's kept choices. Whoever calls has decided that it may be made.
+    async fn keep_choices(&self, id: i64, change: Map<String, Value>) -> Result<Preferences, Error> {
         let write = self.inner.db.write(move |tx| {
             let text: String = tx.query_row("SELECT ui FROM accounts WHERE id = ?1", [id], |r| r.get(0))?;
             let mut ui: Map<String, Value> = serde_json::from_str(&text).unwrap_or_default();
@@ -242,6 +308,9 @@ impl Core {
             put_over(&mut kept, change);
             let now: Preferences = serde_json::from_value(Value::Object(kept.clone()))
                 .map_err(|e| Error::invalid("", format!("That isn't a choice there is: {e}.")))?;
+            if !now.content_filters.strengths_are_real() {
+                return Err(Error::invalid("", "A strength is 1, 2 or 3."));
+            }
             ui.insert(KEY.into(), Value::Object(kept));
             let text = serde_json::to_string(&ui).map_err(|e| Error::Kept(e.to_string()))?;
             tx.execute("UPDATE accounts SET ui = ?1 WHERE id = ?2", params![text, id])?;

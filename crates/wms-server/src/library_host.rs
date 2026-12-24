@@ -488,6 +488,22 @@ impl wms_modules::Library for Shelves {
             Ok(found.map(|(item, places)| Found { item, own_kind, places, identified_by, holder: None }))
         })
     }
+
+    fn credits<'a>(
+        &'a self,
+        id: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<(f64, f64)>, ModuleProblem>> + Send + 'a>> {
+        Box::pin(async move {
+            let Some(number) = number(id) else { return Ok(None) };
+            let (limits, _) = self.asker(None).await?;
+            let asked = Asked { limits, ids: Some(vec![number]), limit: 1, ..Asked::default() };
+            let runtime = self.library.told(asked).await.map_err(unread)?.first().and_then(|t| t.runtime_ms);
+            let info = self.library.wittyinfo_playback(number).await.map_err(unread)?;
+            let merged = self.library.merged_markers(number, &info, runtime).await.map_err(unread)?;
+            let marked = merged.one(wms_scan::markers::Kind::Credits);
+            Ok(marked.filter(|m| m.end_ms > m.start_ms).map(|m| (seconds(m.start_ms), seconds(m.end_ms))))
+        })
+    }
 }
 
 impl Catalogue for Shelves {

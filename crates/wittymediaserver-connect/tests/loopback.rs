@@ -266,7 +266,12 @@ async fn a_device_that_is_not_listed_is_refused() {
     client::connect(&stranger, server, &[addr], Duration::from_secs(10)).await.expect("connects");
 
     let answer = ask(&stranger, server, "GET /api/v2/me HTTP/1.1\r\nHost: x\r\n\r\n").await;
-    assert!(answer.is_empty(), "{}", String::from_utf8_lossy(&answer));
+    // It is told so by the helper itself: nothing of the server's is in the answer.
+    let answer = String::from_utf8_lossy(&answer);
+    assert!(
+        answer.starts_with("HTTP/1.1 403") && answer.contains("X-Witty-Connect-Error: device_not_listed"),
+        "{answer}"
+    );
     assert!(timeout(Duration::from_millis(500), seen.recv()).await.is_err(), "the server was asked");
     let attempt = helper
         .wait_for(10, |e| if let Event::Attempt(a) = e { (a.code == "not-listed").then(|| a.clone()) } else { None })
@@ -295,6 +300,9 @@ async fn a_device_taken_off_the_list_is_cut_off_at_once() {
     let addr = helper.up(settings(&server_seed, http, vec![device_id.to_string()])).await;
     client::connect(&device, server, &[addr], Duration::from_secs(10)).await.expect("connects");
     assert!(device.status.path_of(&server).is_some());
+    // An answer shows that the helper has the connection too: the device's end of one is up a moment earlier.
+    let answer = ask(&device, server, "GET /api/v2/me HTTP/1.1\r\nHost: x\r\n\r\n").await;
+    assert!(String::from_utf8_lossy(&answer).starts_with("HTTP/1.1 200"));
     helper.send(&Command::Settings(Box::new(settings(&server_seed, http, Vec::new())))).await;
     timeout(Duration::from_secs(3), async {
         while device.status.path_of(&server).is_some() {

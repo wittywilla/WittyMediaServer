@@ -553,6 +553,15 @@ pub struct System {
     pub ratings: &'static [Rating],
 }
 
+/// The rating for all ages that a country’s film or television board writes.
+pub fn all_ages(country: &str, television: bool) -> &'static str {
+    let kind = if television { KIND_TV } else { KIND_FILM };
+    let board = SYSTEMS.iter().find(|s| s.country == country && s.kinds.contains(&kind));
+    let step = board.and_then(|b| b.ratings.iter().rev().find(|r| r.age == 0));
+    // A board without such a step: the general one, which every country reads.
+    step.map(|r| r.label).filter(|l| age_for(l, Some(country)) == Some(0)).unwrap_or("G")
+}
+
 /// The kind of media for films.
 pub const KIND_FILM: &str = "film";
 /// The kind of media for television.
@@ -860,6 +869,16 @@ mod tests {
         }
         assert_eq!(pick_certificate(Some("GB"), |_| String::new()), "");
         assert_eq!(pick_certificate(Some("US"), |_| String::new()), "");
+    }
+
+    // Allowing a title must let every limit see it, in every country offered.
+    #[test]
+    fn the_rating_for_all_ages_is_one_every_limit_lets_through() {
+        for c in RATING_COUNTRIES {
+            for television in [false, true] {
+                assert_eq!(kept_age(all_ages(c.code, television), Some(c.code)), Some(0), "{}", c.code);
+            }
+        }
     }
 
     // A song's parental advisory, once read from its tags, is an age.

@@ -460,3 +460,42 @@ async fn one_side_or_none_asked_keeps_the_shape_and_the_stored_size() {
     assert_eq!(status, StatusCode::OK);
     assert!(!body.is_empty());
 }
+
+#[tokio::test]
+async fn a_photo_is_its_own_picture_without_what_the_camera_noted() {
+    let server = Server::start_scanning().await;
+    let s = seed(&server).await;
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("a.jpg");
+    // The camera's notes come first in the file: a place, in words here.
+    let note = b"Exif\0\0SOMEWHERE";
+    let mut noted = vec![0xFF, 0xD8, 0xFF, 0xE1, 0, u8::try_from(note.len() + 2).unwrap()];
+    noted.extend(note);
+    noted.extend(&s.original[2..]);
+    std::fs::write(&file, &noted).unwrap();
+    let path = file.to_string_lossy().into_owned();
+    let write = server.db.write(move |tx| {
+        tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (2, 'Photos', 'photos', 0)", [])?;
+        tx.execute(
+            "INSERT INTO items (library_id, kind, key, title, sort_title, added_at, updated_at)
+             VALUES (2, 'photo', ?1, 'a', 'a', 0, 0)",
+            [&path],
+        )?;
+        let item = tx.last_insert_rowid();
+        tx.execute(
+            "INSERT INTO media_files (item_id, path, size, modified) VALUES (?1, ?2, 1, 0)",
+            wms_db::rusqlite::params![item, path],
+        )?;
+        Ok::<_, wms_db::Error>(item)
+    });
+    let photo = write.await.unwrap();
+    let token = server.token("owner").await;
+    for role in ["thumbnail", "poster"] {
+        let ask = asked(&format!("{photo}-{role}"), 160, 160);
+        let (status, headers, body) = server.fetch_bytes("GET", &ask, token.expose()).await;
+        assert_eq!((status, headers["content-type"].to_str().unwrap()), (StatusCode::OK, "image/jpeg"), "{role}");
+        let made = read_header(std::io::Cursor::new(body.to_vec())).unwrap();
+        assert!(made.width <= 160, "{}", made.width);
+        assert!(!body.windows(9).any(|w| w == b"SOMEWHERE"));
+    }
+}

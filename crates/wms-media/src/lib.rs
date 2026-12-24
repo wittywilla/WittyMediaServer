@@ -13,6 +13,7 @@ pub mod headers;
 pub mod hw;
 mod info;
 pub mod mpegts;
+pub mod places;
 mod probe;
 pub mod proc;
 mod redact;

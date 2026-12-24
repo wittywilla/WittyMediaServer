@@ -14,8 +14,8 @@ use wms_db::rusqlite::params;
 use wms_pictures::{
     CacheLimits, FailurePolicy, FileState, Frames, ImageCache, PosterFallback, Rounding, Slots, SmallCopy, StaleArt,
     Thumbnailer, TitlePoster, TrimReport, best_frame, decide_stale_art, find_art, frame_poster, grab_frame,
-    is_local_art, local_artwork, made_poster_name, poster_frame_time, render_title_poster, scan_still_time, small_copy,
-    thumb_key, wide_poster,
+    is_local_art, local_artwork, made_poster_name, photo_copy, poster_frame_time, render_title_poster, scan_still_time,
+    small_copy, thumb_key, wide_poster,
 };
 use wms_scan::sidecars::pictures::FolderPictures;
 
@@ -87,6 +87,24 @@ impl PictureStore {
     /// the picture is sent as it is.
     pub fn turned(&self, at: &std::path::Path, turn: u32, width: Option<u32>, height: Option<u32>) -> Option<PathBuf> {
         wms_pictures::turned_copy(at, self.images.dir(), turn, width, height, &self.slots).ok()
+    }
+
+    /// A photo's own picture, small and upright, with nothing the camera noted. Made the first time it is asked for and
+    /// kept; a file that keeps failing is given up.
+    pub fn photo(
+        &self,
+        of: &StillOf<'_>,
+        turn: u32,
+        (width, height): (Option<u32>, Option<u32>),
+        run: Option<&Ffmpeg>,
+    ) -> Result<PathBuf, Error> {
+        let key = thumb_key(&format!("photo:{}|r{turn}|h{height:?}", of.path), of.mtime, of.size, width.unwrap_or(0));
+        self.thumbs
+            .get(&key, |out| {
+                let run = run.map(|r| &**r as &dyn Fn(&[String]) -> Result<(), String>);
+                photo_copy(Path::new(of.path), out, turn, width, height, run).map_err(|e| e.to_string())
+            })
+            .map_err(|e| Error::invalid("picture", e.to_string()))
     }
 
     /// A video still for a thumbnail, made the first time it is asked for and kept; a file that keeps failing is

@@ -14,6 +14,7 @@ mod encoder;
 mod error;
 pub mod filters;
 mod limit;
+mod mix;
 mod names;
 pub mod pace;
 pub mod playlist;
@@ -30,6 +31,7 @@ pub use encoder::{
 };
 pub use error::{HlsError, Meaning};
 pub use limit::{Load, places};
+pub use mix::{Second, SecondPicture, SecondSound, Timed};
 pub use names::{clean_root, is_session_dir, session_dir_name, valid_id};
 pub use pace::Pace;
 pub use playlist::{LadderEntry, rewrite_growing};

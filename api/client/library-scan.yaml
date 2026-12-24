@@ -616,7 +616,7 @@ components:
     HealthFixKind:
       type: string
       description: The fixes a row offers.
-      enum: [forget, scan, match, leave, versions, open, rules, refresh, probe, setaside, update]
+      enum: [forget, scan, match, leave, versions, open, rules, refresh, probe, setaside, update, allow]
     HealthMember:
       type: object
       required: [id, title, path, height, size]
@@ -664,8 +664,8 @@ components:
         check: { $ref: '#/components/schemas/HealthCheckState' }
     HealthFixAction:
       type: string
-      description: versions makes the listed copies versions of the first; forget removes a title whose file is gone; probe reads a file's details again; setaside stops showing a problem; bringback shows one again.
-      enum: [versions, forget, probe, setaside, bringback]
+      description: versions makes the listed copies versions of the first; forget removes a title whose file is gone; probe reads a file's details again; setaside stops showing a problem; bringback shows one again; allow rates a title whose age rating isn't known as one for all ages.
+      enum: [versions, forget, probe, setaside, bringback, allow]
     HealthFix:
       type: object
       required: [action]

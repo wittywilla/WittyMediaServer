@@ -188,7 +188,7 @@ impl HealthApi for App {
         Ok(().into())
     }
 
-    async fn fix_library_health(&self, _: Caller, body: HealthFix) -> Outcome<()> {
+    async fn fix_library_health(&self, caller: Caller, body: HealthFix) -> Outcome<()> {
         match body.action {
             HealthFixAction::Forget => {
                 let target = body.target.as_deref().unwrap_or_default();
@@ -229,6 +229,14 @@ impl HealthApi for App {
                 Some(key) => self.library.health_set_aside(key, false).await.map_err(library_problem)?,
                 None => self.library.health_bring_back_all().await.map_err(library_problem)?,
             },
+            HealthFixAction::Allow => {
+                let item = number(body.id.as_deref().ok_or_else(|| invalid("/id", "Which title?"))?)?;
+                let country = self.core.settings().await.map_err(super::problem)?.rating_country;
+                let s = self.scan.sources().await.map_err(super::problem)?;
+                let by = super::meta::account_of(&caller)?;
+                self.library.allow_for_all(item, country, by, &s).await.map_err(library_problem)?;
+                self.persist(item, &s).await;
+            }
             HealthFixAction::Unknown => return Err(invalid("/action", "That fix isn't known.")),
         }
         Ok(().into())

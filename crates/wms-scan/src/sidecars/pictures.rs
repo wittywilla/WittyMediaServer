@@ -6,12 +6,15 @@
 //! 20 MB is not read.
 //!
 //! A film's or a show's poster has to be upright and its backdrop wide, whatever the file is called: contact sheets
-//! and frames are often saved under a poster's name. Only the picture's header is read to measure it.
+//! and frames are often saved under a poster's name. Only the picture's header is read to measure it. A picture that
+//! would be chosen is then looked at, and left out when it is a grid of scenes ([`grid`](super::grid)). Music covers
+//! and other pictures found with [`FolderPictures::find`] are not judged so.
 
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+use super::grid::is_scene_grid;
 use super::{MAX_PICTURE, size_words};
 use crate::names::kinds::{FileClass, classify};
 
@@ -169,7 +172,7 @@ fn shape(path: &Path) -> Option<f64> {
 
 /// Whether nothing says this picture isn't a poster. One whose size can't be read isn't measured to be wrong.
 fn upright(path: &Path) -> bool {
-    shape(path).is_none_or(|s| POSTER_SHAPE.contains(&s))
+    shape(path).is_none_or(|s| POSTER_SHAPE.contains(&s)) && !is_scene_grid(path)
 }
 
 /// The pictures in one folder, read once, by lower-cased name.
@@ -261,7 +264,7 @@ impl FolderPictures {
             })
             .collect();
         names.sort();
-        let poster = |p: &&PathBuf| shape(p).is_some_and(|s| POSTER_SHAPE.contains(&s));
+        let poster = |p: &&PathBuf| shape(p).is_some_and(|s| POSTER_SHAPE.contains(&s)) && !is_scene_grid(p);
         names.into_iter().filter_map(|n| self.by_name.get(n)).find(poster).map(PathBuf::as_path)
     }
 
@@ -270,8 +273,11 @@ impl FolderPictures {
         if self.sheets {
             return None;
         }
-        let wide = |p: &&PathBuf| shape(p).is_none_or(|s| s >= BACKDROP_SHAPE);
-        let folder = || self.by_name.get("folder").filter(|p| shape(p).is_some_and(|s| s >= BACKDROP_SHAPE));
+        let wide = |p: &&PathBuf| shape(p).is_none_or(|s| s >= BACKDROP_SHAPE) && !is_scene_grid(p);
+        let folder = || {
+            let wide = |p: &&PathBuf| shape(p).is_some_and(|s| s >= BACKDROP_SHAPE) && !is_scene_grid(p);
+            self.by_name.get("folder").filter(wide)
+        };
         names_for(Role::Backdrop, base)
             .iter()
             .filter_map(|n| self.by_name.get(n))

@@ -217,12 +217,13 @@ pub(crate) fn known(c: &Connection, paths: &[String]) -> Result<HashMap<String, 
 
 /// Whether a known file may be left as it is: same size and time, read before, and, in a full rescan, read since it
 /// began (LIB-002).
+/// Times are whole seconds: one read in the second the full rescan began may have been read before it, so it is read.
 pub(crate) fn unchanged(k: &Known, size: u64, mtime_ns: i64, run: &Run) -> bool {
     !k.taken
         && k.size == size as i64
         && k.modified == mtime_ns
         && k.read_at > 0
-        && (!run.full() || k.read_at >= run.since)
+        && (!run.full() || k.read_at > run.since)
 }
 
 /// Says a folder's unchanged files were seen, and brings back any that had gone.

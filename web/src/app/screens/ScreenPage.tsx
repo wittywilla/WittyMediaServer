@@ -20,6 +20,7 @@ import { AppLibraries } from './libraries'
 import { LibraryViews } from './LibraryViews'
 import { MusicSide } from './MusicSide'
 import { MoreFilters, SHELVED } from './MoreFilters'
+import { PageSkeleton } from './PageSkeleton'
 import { emptyHome, emptyLibrary, noResults } from './outcome'
 import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
 import { SduiError } from '../../sdui/errors'
@@ -81,6 +82,9 @@ const problemOf = (e: unknown): Problem => ({
 })
 
 /** Where a page is when that isn't the window's own address: in a layer over another page (Layer.tsx). */
+// Brought into view, a message ends above whatever stands at the foot: the phone's bar, the mini player.
+const ABOVE_FOOT = { scrollMarginBlockEnd: 'calc(var(--frame-bottom, 0px) + var(--tabbar-space) + var(--dock-space) + var(--sp-3))' }
+
 export type Place = {
   pathname: string
   search: string
@@ -528,7 +532,8 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
     const what = home ? t('Home') : page === 'search' ? t('The search') : t('This page')
     return <LoadFailed what={what} why={why(problem.error)} retry={reread} />
   }
-  if (!doc || !drawn || photo) return <Spinner />
+  if (photo) return <Spinner />
+  if (!doc || !drawn) return <PageSkeleton page={page} />
   // The server's shuffle has no year, length or another go: the app's own card takes its place.
   const shuffle = home && !!findNode(doc.root, 'shuffle')
   const personal = !place && doc.personal?.editable && doc.personal.sections?.length ? doc.personal : null
@@ -560,7 +565,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   ) : !place && (page === 'collections' || params.collection) ? <div className="screen-title-tools"><CollectionTools key={params.collection} id={params.collection} onChanged={reread} go={nav} />{inRow && customise}</div>
     : inRow ? <div className="screen-title-tools">{customise}</div> : undefined
   const refusal = refused && (
-    <div ref={intoView}>
+    <div ref={intoView} style={ABOVE_FOOT}>
       <Notice tone="danger" title={tx(refused.why.title)} action={<button type="button" className="btn sm" onClick={() => setRefused(null)}>{t('Dismiss')}</button>}>
         {refused.why.detail && tx(refused.why.detail)}
       </Notice>

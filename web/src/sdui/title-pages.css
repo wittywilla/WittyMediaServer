@@ -92,3 +92,20 @@ html.tv-mode .sdui-season-head .sdui-season-one .muted { font-size: var(--tvm-ca
   html[data-scheme="light"] .sdui:not(.ff-tv) .sdui-title .detail-hero:not(.bare) { --hero-fade-from: 82%; }
   html[data-scheme="light"] .sdui:not(.ff-tv) .sdui-title .detail-hero:not(.bare) + .detail:not(.compact) { margin-block-start: var(--sp-2); }
 }
+
+/* A phone: a title with no wide picture stands its poster in the middle, large, with its name under it, not a small
+   picture in a corner with an empty half beside it. */
+@media (max-width: 760px) {
+  .sdui:not(.ff-tv) .sdui-title:has(> .detail-hero.bare):has(.overview) > .detail:not(.compact, .solo) > :first-child:not(:last-child) { inline-size: clamp(9rem, 44vw, 13rem); justify-self: center; }
+  .sdui:not(.ff-tv) .sdui-title:has(> .detail-hero.bare):has(.overview) > .detail:not(.compact, .solo) > :first-child:not(:last-child) > .poster { inline-size: 100%; }
+  .sdui:not(.ff-tv) .sdui-title:has(> .detail-hero.bare):has(.overview) > .detail:not(.compact, .solo) > :last-child > :is(h1, .tagline) { text-align: center; }
+  /* The facts' own line keeps its width: centring its items would show the dot the line hides before its first. */
+  .sdui:not(.ff-tv) .sdui-title:has(> .detail-hero.bare):has(.overview) > .detail:not(.compact, .solo) > :last-child > .meta { inline-size: fit-content; max-inline-size: 100%; margin-inline: auto; }
+  /* The other actions stand together in the middle, not flung to the two edges. */
+  .sdui:not(.ff-tv) .sdui-title .sdui-detail-beside { justify-content: center; gap: var(--sp-4); }
+  .sdui:not(.ff-tv) .sdui-title .sdui-detail-beside > .sdui-action:not(.sdui-action-more) { flex: 0 1 5.5rem; }
+  .sdui:not(.ff-tv) .sdui-title .sdui-detail-beside .sdui-action-label { font-size: var(--text-xs); }
+  .sdui:not(.ff-tv) .sdui-title .sdui-detail-beside > .sdui-action-more { align-self: center; }
+}
+/* A computer: the wide picture leaves the episodes in sight under the title. */
+@media (min-width: 761px) and (max-width: 2500px) { .sdui:not(.ff-tv) .sdui-title-wide .detail-hero { height: 38vh; min-height: 300px; } }

@@ -17,6 +17,7 @@ import { Section } from '../ui/parts'
 import { added, moved, removed, whole, type Edit } from './party'
 import { partyWhy } from './seat'
 import { useTitles } from './useTitles'
+import { serverOrigin } from '../api/http.ts'
 
 const stateWords = (m: SyncMember) => {
   switch (m.state) {
@@ -64,7 +65,7 @@ export default function Room({ room, limits, offered, onOffered, send, run, take
       <h2 className="pt-name">{room.name}</h2>
       {problem && <p className="error" role="alert">{problem}</p>}
 
-      {offered && room.canControl && whole(room.queue) && (
+      {offered && offered.id !== room.queue[room.state.index] && room.canControl && whole(room.queue) && (
         <Section title={offered.title}>
           <div className="pt-row">
             <Button variant="primary" onClick={() => addTitle('now')}>{t('Play in the party now')}</Button>
@@ -128,7 +129,7 @@ function Invite({ room, host }: { room: SyncRoom; host: boolean }) {
   useEffect(() => { if (host) listProfiles(http).then((p) => setProfiles(p.shown ? p.profiles : []), () => {}) }, [http, host])
   const here = new Set([me.id, ...room.members.map((m) => m.userId)])
   const others = profiles.filter((p) => !here.has(p.id))
-  const link = `${window.location.origin}/party/${encodeURIComponent(room.code)}`
+  const link = `${serverOrigin()}/party/${encodeURIComponent(room.code)}`
   const make = async (accounts: string[]) => {
     setBusy(true); setProblem(''); setSaid('')
     try {

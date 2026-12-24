@@ -2351,5 +2351,9 @@
   },
   "All settings and API keys, Remote access, TV tuners, channels and scheduled recordings.": "Все настройки и API-ключи, удалённый доступ, ТВ-тюнеры, каналы и запланированные записи.",
   "Remote access": "Удалённый доступ",
-  "Signing in also asks for a 6-digit code from an app on your phone, so a stolen password isn't enough. It is optional, and worth having if you use Remote access. Any authenticator app works.": "При входе также запрашивается 6-значный код из приложения на вашем телефоне, поэтому украденного пароля недостаточно. Это необязательно, но стоит включить, если вы пользуетесь удалённым доступом. Подойдёт любое приложение-аутентификатор."
+  "Signing in also asks for a 6-digit code from an app on your phone, so a stolen password isn't enough. It is optional, and worth having if you use Remote access. Any authenticator app works.": "При входе также запрашивается 6-значный код из приложения на вашем телефоне, поэтому украденного пароля недостаточно. Это необязательно, но стоит включить, если вы пользуетесь удалённым доступом. Подойдёт любое приложение-аутентификатор.",
+  "A profile’s own rule wins over the rule for its kind, and that wins over the rule for everyone. Look and theme are decided separately.": "Правило самого профиля важнее правила для его вида, а оно важнее правила для всех. Оформление и тема определяются по отдельности.",
+  "Required by {name} for adults": "Требуется {name} для взрослых",
+  "Required by {name} for guest profiles": "Требуется {name} для гостевых профилей",
+  "Guests": "Гости"
 }

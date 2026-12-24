@@ -74,13 +74,17 @@
   border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); color: var(--fg);
 }
 .ap-tabs { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
-.ap-tab { flex: 1; min-block-size: 2.6em; border: 0; border-radius: var(--r-full); background: transparent; color: var(--fg-2); font: inherit; font-weight: 600; cursor: pointer; }
+.ap-tab { flex: 1 0 auto; min-block-size: 2.6em; padding-inline: .9em; border: 0; border-radius: var(--r-full); background: transparent; color: var(--fg-2); font: inherit; font-weight: 600; cursor: pointer; }
 .ap-tab.on { background: var(--accent); color: var(--accent-fg); }
 .ap-list { display: grid; gap: var(--sp-1); overflow: auto; }
 .ap-choice { display: flex; align-items: center; justify-content: space-between; min-block-size: 2.8em; padding: 0 1em; border: 0; border-radius: var(--r-md); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .ap-choice:hover { background: var(--hover); }
 .ap-choice.on { font-weight: 700; }
 .ap-none { margin: 0; color: var(--fg-3); }
+.ap-sheet .ap-choice:focus-visible { outline-offset: calc(-1 * var(--focus-width-keys, 3px)); } /* the list cuts off what stands outside it */
+.app .ap-sheet :is(.input, .btn) { font-size: inherit; min-block-size: 2.4em; }
+.ap-sheet form { flex-wrap: wrap; }
+.ap-sheet form .input { min-inline-size: 0; }
 
 .ap-docked {
   z-index: var(--z-dock);

@@ -182,11 +182,7 @@ impl SofaPages {
     async fn seen(&self, ask: &Ask, id: &str, item: &str) -> Option<ws::Page> {
         let title = self.0.library.item(&ask.viewer, item.parse().ok()?).await.ok()?;
         let others = self.0.sees_too(ask, title.id).await.ok()?;
-        let mut s = vec![section(
-            "about",
-            "Text",
-            json!({"text": wms_words::isolate(&title.title), "role": "heading", "format": "plain"}),
-        )];
+        let mut s = vec![crate::notes::the_title(title.id)];
         if others.is_empty() {
             s.push(section("nobody", "Text", json!({"text": NOBODY, "role": "body", "format": "plain"})));
         } else {

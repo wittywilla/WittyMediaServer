@@ -97,12 +97,20 @@ html.tv-mode .sdui-shelf.focus-grow { --grow: 1.45; }
 .sdui-colour { inline-size: var(--sp-8); block-size: var(--sp-6); padding: 0; border: 1px solid var(--border); border-radius: var(--r-sm); background: none; }
 /* A button that stands by itself on a page is as wide as its words. */
 .sdui > .btn, .sdui .sdui-tabs > [role="tabpanel"] > .btn { align-self: flex-start; justify-self: start; inline-size: fit-content; max-inline-size: 100%; }
-/* A page of settings, links or a form, with no pictures on it: one column in the middle, so a row's name and its control stay together. */
-@media (min-width: 1000px) { html:not(.tv-mode) .sdui.kind-custom:has(.sdui-row, .sdui-form, .sdui-notice, .sdui-empty-state):not(:has(.hub, .grid, .sdui-table, .card, .hero, .detail-hero, .sdui-widgets, .sdui-guide, iframe, canvas)) { max-inline-size: 60rem; margin-inline: auto; } }
+/* A page of words, settings, links or a form: one column in the middle, so a row's name and its control stay together. A form
+   may have a row of pictures over it (What shall we watch?). */
+@media (min-width: 1000px) {
+  .sdui.kind-custom:is(:has(> .sdui-text, > .btn, .sdui-row, .sdui-form, .sdui-notice, .sdui-empty-state):not(:has(.hub, .grid, .card)), :has(> .sdui-form)):not(:has(.grid, .sdui-table, .hero, .detail-hero, .sdui-widgets, .sdui-guide, iframe, canvas)) { max-inline-size: 60rem; margin-inline: auto; }
+  html.tv-mode .sdui.kind-custom:is(:has(> .sdui-text, > .btn, .sdui-row, .sdui-form, .sdui-notice, .sdui-empty-state):not(:has(.hub, .grid, .card)), :has(> .sdui-form)):not(:has(.grid, .sdui-table, .hero, .detail-hero, .sdui-widgets, .sdui-guide, iframe, canvas)) { max-inline-size: 72rem; }
+}
 .sdui-form { display: grid; gap: var(--sp-4); max-inline-size: 60rem; }
-.sdui-form-title { margin: 0; font-size: var(--text-xl); }
+html.tv-mode .sdui-form { max-inline-size: 72rem; }
+.sdui-form > .hub-head { margin: 0; }
+/* A form's questions stand under each other, also in a look whose lists have two columns. */
+.app.app.app .sdui-form .sdui-list-section .sdui-list, html.tv-mode .app.app .sdui-form .sdui-list-section .sdui-list { grid-template-columns: minmax(0, 1fr); columns: 1; }
+html.tv-mode .sdui .sdui-control-row .select { padding-inline-end: calc(var(--tvu) * 56); }
 .sdui-form-actions { display: flex; gap: var(--sp-3); justify-content: flex-end; }
-@media (max-width: 599px) { .sdui-form-actions { position: sticky; inset-block-end: calc(var(--frame-bottom, 0px) + var(--dock-space) + env(safe-area-inset-bottom)); z-index: 1; padding-block: var(--sp-3); background: var(--bg); } }
+@media (max-width: 599px) { .sdui-form-actions { position: sticky; inset-block-end: calc(var(--frame-bottom, 0px) + var(--dock-space) + env(safe-area-inset-bottom)); z-index: 1; padding-block: var(--sp-3); background: var(--bg); } .sdui-form-actions > .btn { flex: 1; } }
 
 /* A track list's tick boxes: one above them all, and one before each row. */
 .tl-all { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); }

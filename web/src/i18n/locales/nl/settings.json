@@ -2253,5 +2253,9 @@
   },
   "All settings and API keys, Remote access, TV tuners, channels and scheduled recordings.": "Alle instellingen en API-sleutels, Toegang op afstand, tv-tuners, zenders en geplande opnames.",
   "Remote access": "Toegang op afstand",
-  "Signing in also asks for a 6-digit code from an app on your phone, so a stolen password isn't enough. It is optional, and worth having if you use Remote access. Any authenticator app works.": "Bij het inloggen wordt ook gevraagd om een 6-cijferige code uit een app op je telefoon, zodat een gestolen wachtwoord niet genoeg is. Het is optioneel, en de moeite waard als je Toegang op afstand gebruikt. Elke authenticator-app werkt."
+  "Signing in also asks for a 6-digit code from an app on your phone, so a stolen password isn't enough. It is optional, and worth having if you use Remote access. Any authenticator app works.": "Bij het inloggen wordt ook gevraagd om een 6-cijferige code uit een app op je telefoon, zodat een gestolen wachtwoord niet genoeg is. Het is optioneel, en de moeite waard als je Toegang op afstand gebruikt. Elke authenticator-app werkt.",
+  "A profile’s own rule wins over the rule for its kind, and that wins over the rule for everyone. Look and theme are decided separately.": "De eigen regel van een profiel gaat boven die voor zijn soort, en die gaat boven die voor iedereen. Uiterlijk en thema worden apart bepaald.",
+  "Required by {name} for adults": "Verplicht door {name} voor volwassenen",
+  "Required by {name} for guest profiles": "Verplicht door {name} voor gastprofielen",
+  "Guests": "Gasten"
 }

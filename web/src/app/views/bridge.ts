@@ -626,7 +626,9 @@ export function themeFrom(read: (variable: string) => string, mode: string): The
 export type Device = 'tv' | 'phone' | 'tablet' | 'desktop' | 'web'
 export type Platform = 'web' | 'ios' | 'tvos' | 'macos' | 'android' | 'androidtv' | 'windows' | 'linux'
 export type Person = { id: string; name: string; profile?: string; admin: boolean }
-export type Hello = { api: string; module: string; view: string; params?: Record<string, unknown>; person: Person; device: Device; platform: Platform; theme: Theme; locale: string; can: string[] }
+/** The server's name in its parts, so that a view can say where it goes back to in the name's own colours. */
+export type ServerName = { name: string; parts: { text: string; accent?: boolean }[] }
+export type Hello = { api: string; module: string; view: string; server?: ServerName; params?: Record<string, unknown>; person: Person; device: Device; platform: Platform; theme: Theme; locale: string; can: string[] }
 
 // What this app can do that not every host can (hello's can). It has no cast or share dialog for views.
 const CAN = ['people']
@@ -647,14 +649,14 @@ export function platformOf(desktopShell: boolean, userAgent: string): Platform {
 export function buildHello(o: {
   module: Pick<ModuleViews, 'module' | 'api'>; view: string; params?: Record<string, unknown>
   person: { id: string; name: string; profile?: string; admin: boolean }
-  device: string; platform: Platform; theme: Theme; locale: string
+  device: string; platform: Platform; theme: Theme; locale: string; server?: ServerName
 }): Hello {
   const params = o.params ?? {}
   if (jsonBytes(params) > LIMITS.openParams) throw misfit('What opened the view is more than 16 KB')
   return {
     api: o.module.api, module: o.module.module, view: o.view, params,
     person: { id: o.person.id, name: o.person.name, ...(o.person.profile ? { profile: o.person.profile } : {}), admin: o.person.admin },
-    device: deviceOf(o.device), platform: o.platform, theme: o.theme, locale: o.locale || 'en', can: [...CAN],
+    device: deviceOf(o.device), platform: o.platform, theme: o.theme, locale: o.locale || 'en', can: [...CAN], ...(o.server ? { server: o.server } : {}),
   }
 }
 

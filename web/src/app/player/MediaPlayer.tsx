@@ -977,7 +977,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       {!view.docked && <SkipMark mark={skips.mark} />}
       {!view.docked && !tv && !sound && !failed && playback && <SkipButton segments={playback.segments ?? []} now={time.now} duration={time.duration} onSeek={seekPlace} aside={previewing}
         raised={!!nextEpisode && !!playback.next && upNextGone !== playback.next.itemId && time.duration > 0 && time.now >= upNextAt(playback.next, time.duration, creditsStart(playback.segments ?? []))} />}
-      {!sound && !failed && !!playback?.filters?.length && <ContentFilterNote key={`filters ${playing}`} http={http} filters={playback.filters} now={time.now} duration={time.duration} live={!time.paused && !time.waiting && scrub === null}
+      {!sound && !failed && !!playback && <ContentFilterNote key={`filters ${playing}`} http={http} filters={playback.filters ?? []} now={time.now} duration={time.duration} live={!time.waiting && scrub === null && time.duration > 0}
         docked={view.docked} maySteer={!party || party.canControl} video={video} seek={seekPlace} />}
       {!sound && !failed && playback && <AutoSkip key={playing} http={http} segments={playback.segments ?? []} now={time.now} duration={time.duration} live={!time.paused && !time.waiting && scrub === null} rate={speed}
         docked={view.docked} party={!party ? 'none' : party.canControl ? 'control' : 'follow'} seek={seekPlace} onNext={autoNext} onCountdown={() => setUpNextGone(playback.next?.itemId ?? null)} />}

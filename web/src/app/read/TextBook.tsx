@@ -16,6 +16,7 @@ import { Bookmarks } from './Bookmarks'
 import { fromLocator, locator, resolveHref, rtlLanguage } from './model'
 import { usePrefs, type ReadPrefs } from './prefs'
 import { chapterNodes, findQuote } from './sanitize'
+import { refusalOf, RefusalWords } from './refusal'
 import { Shell, useLeave, usePlace, useReadingKeys, useSwipe } from './shell'
 
 type Target = { fraction?: number; anchor?: string; quote?: { quote: string; prefix: string } }
@@ -194,7 +195,7 @@ export function TextBook({ item, reading, start }: { item: string; reading: Read
           <article ref={text} className="rd-text" lang={reading.language} onClick={clicked} style={{ fontSize: prefs.size + '%', lineHeight: prefs.line }} />
           {!paged && ready === chapter && chapter + 1 < spine.length && <p className="rd-more"><Button onClick={() => goChapter(chapter + 1)}>{t('Next chapter')}</Button></p>}
         </div>
-        {failed ? <div className="rd-over" role="alert"><p>{t('This chapter couldn’t be loaded.')} {why(failed)}</p><Button onClick={() => setAgain((n) => n + 1)}>{t('Try again')}</Button></div>
+        {failed ? <div className="rd-over" role="alert">{refusalOf(failed) ? <RefusalWords of={refusalOf(failed)!} /> : <p>{t('This chapter couldn’t be loaded.')} {why(failed)}</p>}<Button onClick={() => setAgain((n) => n + 1)}>{t('Try again')}</Button></div>
           : ready !== chapter && <div className="rd-over"><Spinner /></div>}
       </div>
       {panel === 'contents' && (
@@ -223,13 +224,13 @@ function Search({ item, close, go }: { item: string; close: () => void; go: (h: 
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<ReaderHit[] | null>(null)
   const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState('')
+  const [problem, setProblem] = useState<unknown>(null)
   const search = async (e: FormEvent) => {
     e.preventDefault()
     if (!q.trim()) return
-    setBusy(true); setProblem('')
+    setBusy(true); setProblem(null)
     try { setHits((await searchReader(http, item, { q: q.trim() })).hits) }
-    catch (x) { setProblem(why(x)) }
+    catch (x) { setProblem(x) }
     finally { setBusy(false) }
   }
   return (
@@ -238,7 +239,7 @@ function Search({ item, close, go }: { item: string; close: () => void; go: (h: 
         <Field label={t('Words to find')}><Input type="search" value={q} maxLength={200} onChange={(e) => setQ(e.target.value)} /></Field>
         <Button type="submit" busy={busy}>{t('Search')}</Button>
       </form>
-      {problem && <p role="alert">{problem}</p>}
+      {!!problem && <div role="alert">{refusalOf(problem) ? <RefusalWords of={refusalOf(problem)!} /> : <p>{why(problem)}</p>}</div>}
       {hits && <p role="status">{hits.length ? tn('{count} place found', '{count} places found', hits.length) : t('Nothing found')}</p>}
       <ul className="rd-list">
         {hits?.map((h, n) => <li key={n}><button type="button" className="btn ghost rd-entry" onClick={() => go(h)}>

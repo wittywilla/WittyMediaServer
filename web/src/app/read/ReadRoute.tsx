@@ -16,6 +16,7 @@ import { why } from '../words'
 import { readerParams, readerTarget, viewPath } from '../views/bridge'
 import { loadViews } from '../views/catalog'
 import { PageBook } from './PageBook'
+import { refusalOf, RefusalWords } from './refusal'
 import { Shell, useLeave, useReadingKeys } from './shell'
 import { TextBook } from './TextBook'
 
@@ -66,9 +67,16 @@ function Book({ id }: { id: string }) {
 
 function Waiting({ leave, failed, retry }: { leave: () => void; failed: unknown; retry: () => void }) {
   useReadingKeys({ next: () => {}, previous: () => {}, first: () => {}, last: () => {}, leave }, false, true)
+  const refused = refusalOf(failed)
   return (
     <Shell title={t('Reading')} leave={leave}>
-      {failed ? <LoadFailed what={t('This book')} why={why(failed)} retry={retry} /> : <Spinner />}
+      {refused ? (
+        <div className="rd-over" role="alert">
+          <RefusalWords of={refused} />
+          <Button onClick={retry}>{t('Try again')}</Button>
+          <Button variant="ghost" onClick={leave}>{t('Back')}</Button>
+        </div>
+      ) : failed ? <LoadFailed what={t('This book')} why={why(failed)} retry={retry} /> : <Spinner />}
     </Shell>
   )
 }

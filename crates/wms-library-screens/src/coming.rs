@@ -254,8 +254,11 @@ impl LibrarySources {
             let items = match req.source.text("type") {
                 "server.comingUp" => {
                     let wanted = req.source.text("part");
-                    let Some((_, _, from, to)) = PARTS.into_iter().find(|p| p.0 == wanted) else {
-                        return Err(SourceError::NotFound);
+                    // "all" is the whole of what is known, for the view beside a library's shelves.
+                    let (from, to) = match PARTS.into_iter().find(|p| p.0 == wanted) {
+                        Some((_, _, from, to)) => (from, to),
+                        None if wanted == "all" => (0, i32::MAX),
+                        None => return Err(SourceError::NotFound),
                     };
                     let known = self.library.coming(viewer, req.source.flag("followed", true)).await.map_err(failed)?;
                     let dated = to > 1;

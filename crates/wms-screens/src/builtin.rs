@@ -324,17 +324,45 @@ pub(crate) fn needs_module(page: &mut ws::Page, admin: bool) {
     }
 }
 
-/// Ends the search with a way to ask for what isn't here.
-pub(crate) fn ask_for_it(page: &mut ws::Page) {
-    let props = json!({"label": ASK_FOR_IT, "icon": "star", "variant": "secondary", "to": "/page/wishes%2Fmine"});
+/// Text as it goes into an address.
+fn in_address(text: &str) -> String {
+    text.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => char::from(b).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// The address of the wishes page with its form filled in: the page `wishes/mine/<kind>/<year>/<title>`, the title
+/// encoded once inside the page's ID and the ID once more in the address. A year of 0 is none.
+pub fn wish_address(kind: &str, year: i32, title: &str) -> String {
+    let title: String = title.chars().take(200).collect();
+    let id = format!("wishes/mine/{kind}/{year}/{}", in_address(&title));
+    format!("/page/{}", in_address(&id))
+}
+
+/// Ends the search with a way to ask for what isn't here, carrying the words searched for into the form.
+pub(crate) fn ask_for_it(page: &mut ws::Page, words: &str) {
+    let to = match words.trim() {
+        "" => "/page/wishes%2Fmine".to_owned(),
+        words => wish_address("any", 0, words),
+    };
+    let props = json!({"label": ASK_FOR_IT, "icon": "star", "variant": "secondary", "to": to});
     page.sections.push(section("ask-for-it", "Button", props, Value::Null));
 }
 
-/// Puts the way to what comes when over a library of shows.
+/// Adds what comes when to a library of shows, as a third view beside its shelves and all its titles.
 fn coming_up(page: &mut ws::Page) {
-    let props = json!({"label": COMING_UP, "icon": "calendar", "variant": "secondary", "to": "/page/coming%2Fup"});
+    let list = json!({"headingStyle": "plain", "empty": "message",
+        "emptyText": "No new episodes are known of the shows you watch or like."});
+    let source = json!({"type": format!("{}.comingUp", crate::SERVER), "part": "all"});
+    let more = json!({"label": "Calendar and every show", "icon": "calendar", "variant": "secondary", "to": "/page/coming%2Fup"});
+    let rows = vec![section("coming-list", "List", list, source), section("coming-more", "Button", more, Value::Null)];
     for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
-        sections.insert(0, section("coming-up", "Button", props.clone(), Value::Null));
+        if let Some(views) = sections.iter_mut().find(|s| s.id == "views" && s.component == "Tabs") {
+            views.children.push(tab("coming", COMING_UP, "calendar", rows.clone()));
+        }
     }
 }
 

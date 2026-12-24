@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
+import { ownAddress } from './screens/natives'
 import { useLayoutShortcut } from './appearance/shortcut'
 import { AudioKeeper } from './audio/AudioKeeper'
 import { RestoreMusic } from './music/RestoreMusic'
@@ -159,6 +160,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
               <Route path="play/:item" element={<PlayRoute />} />
               <Route path="stream/:url" element={<StreamRoute />} />
               <Route path="play-module/:module" element={<ModuleRoute />} />
+              <Route path="tv/watch/:key" element={<Navigate to={ownAddress(here)} replace />} />
               <Route path="m/:module/:page" element={<ModulePageRoute />} />
               <Route path="review" element={<Navigate to="/settings/year" replace />} />
               <Route path="canvas/:item" element={<CanvasStudioPage />} />

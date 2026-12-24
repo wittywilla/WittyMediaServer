@@ -894,3 +894,11 @@ html:not(.tv-mode, [data-scheme="light"]) .app:not([data-experience="aero"], [da
 @container (max-width: 14rem) { .sdui .sdui-list .sdui-row-text > .sdui-clamp:first-child { -webkit-line-clamp: 3 !important; } }
 /* Stage lifts the words clear of the row that overlaps the banner, so its banner needs that much more. */
 html:not(.tv-mode, [data-scheme="light"]) .app.app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero:not(.bare) { padding-block-start: max(0px, calc((1rem - 16px) * 48)); }
+
+/* Make room: the lists in two columns where there is width, and the bar with what is picked stays at the foot. */
+[id^="sdui-in-room-"] { container-type: inline-size; }
+@container (min-width: 1100px) {
+  [id^="sdui-in-room-"] > .sdui-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+}
+[data-sdui-section="room-bar"] { position: sticky; bottom: calc(var(--dock-space) + var(--tabbar-space)); z-index: 5; min-height: 64px; align-items: center !important; justify-content: flex-end; padding: var(--sp-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+[data-sdui-section="room-bar"] > :first-child { margin-inline-end: auto; }

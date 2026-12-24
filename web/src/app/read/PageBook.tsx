@@ -10,6 +10,8 @@ import { Button } from '../../ui/Button'
 import { Select } from '../../ui/Field'
 import { getReaderPagePath, type Reading } from '../api/client.generated'
 import { BASE } from '../api/http'
+import { refusalOf, RefusalWords, type Refusal } from './refusal'
+import { useSession } from '../session'
 import { Bookmarks } from './Bookmarks'
 import { rtlLanguage, spread, turned } from './model'
 import { usePrefs, type ReadPrefs } from './prefs'
@@ -34,6 +36,10 @@ export function PageBook({ item, reading, start }: { item: string; reading: Read
   const double = prefs.comic === 'double'
   const shown = count ? spread(Math.min(page, count - 1), count, double) : []
   const box = useRef<HTMLDivElement | null>(null)
+  // A picture says nothing of why it failed, so a page that still fails is asked for once more to hear a refusal.
+  const { http } = useSession()
+  const [refused, setRefused] = useState<{ page: number; why: Refusal } | null>(null)
+  const ask = (n: number) => void http.raw('GET', getReaderPagePath(item, String(n))).then(() => {}, (e) => { const why = refusalOf(e); if (why) setRefused({ page: n, why }) })
   const jump = useRef(true)
 
   const src = useCallback((n: number) => BASE + getReaderPagePath(item, String(n)) + (broken[n] ? `?try=${broken[n]}` : ''), [item, broken])
@@ -84,7 +90,7 @@ export function PageBook({ item, reading, start }: { item: string; reading: Read
     const alt = t('Page {n} of {total}', { n: n + 1, total: count })
     return <img key={n} className="rd-img" src={src(n)} alt={alt} draggable={false}
       onLoad={(e) => sizes.current.set(n, `${e.currentTarget.naturalWidth} / ${e.currentTarget.naturalHeight}`)}
-      onError={() => { if ((broken[n] ?? 0) < 2) setBroken((b) => ({ ...b, [n]: (b[n] ?? 0) + 1 })) }} />
+      onError={() => { if ((broken[n] ?? 0) < 2) setBroken((b) => ({ ...b, [n]: (b[n] ?? 0) + 1 })); else ask(n) }} />
   }
 
   const windowStart = Math.max(0, page - THUMBS)
@@ -118,6 +124,12 @@ export function PageBook({ item, reading, start }: { item: string; reading: Read
     </>}>
       {marks && <Bookmarks item={item} close={() => setMarks(false)} here={() => Math.min(page, count - 1)}
         describe={(p) => t('Page {n}', { n: Math.floor(p) + 1 })} go={(p) => go(Math.floor(p))} />}
+      {refused && (strip || shown.includes(refused.page)) && (
+        <div className="rd-over" role="alert" style={{ zIndex: 1 }}>
+          <RefusalWords of={refused.why} />
+          <Button onClick={() => { setRefused(null); setBroken({}) }}>{t('Try again')}</Button>
+        </div>
+      )}
       {!count ? <Spinner /> : (
         <div ref={box} className={'rd-pages ' + (strip ? 'rd-strip' : 'rd-fit-' + prefs.fit)} tabIndex={0} aria-label={t('Pages')} data-pans={zoom > 100 || undefined} {...swipe}>
           <div className="rd-sheet" dir={rtl && !strip ? 'rtl' : 'ltr'} style={{ ['--rd-zoom' as string]: zoom / 100 }}>

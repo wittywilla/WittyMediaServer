@@ -303,6 +303,10 @@ impl ScreensApi for App {
     async fn get_picture(&self, caller: Caller, picture_id: String, query: GetPictureQuery) -> Outcome<Response> {
         let viewer = caller.viewer()?;
         let none = || Problem::not_found().detail("There is no such picture.");
+        // A picture of a title somebody looked up to wish for it.
+        if let Some(token) = picture_id.strip_prefix("wish-") {
+            return self.wish_picture(viewer, token).await;
+        }
         // The id is a title and a role: "12-poster" (or "12-cover"), "12-backdrop", "12-logo" or "12-thumbnail"; a chapter's still,
         // "12-chapter-3"; a frame at a second, "12-scene-95"; a season's poster, "7-season-2"; or a person: "person-7".
         let person = match picture_id.strip_prefix("person-") {

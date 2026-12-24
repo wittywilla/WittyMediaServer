@@ -455,7 +455,28 @@ pub(crate) fn time_rows(t: TimeRules) -> Vec<Item> {
         let opts: Vec<(String, String)> = list.iter().map(|m| (m.to_string(), allowance(*m))).collect();
         with_control(item(name, label, about), select(name, &now.to_string(), &pairs(&opts)))
     };
+    let episodes = {
+        let now = t.episodes_a_day.unwrap_or(0);
+        let mut list: Vec<i32> = vec![0, 1, 2, 3, 4, 5, 6, 8, 10];
+        if !list.contains(&now) {
+            list.push(now);
+            list.sort_unstable();
+        }
+        let opts: Vec<(String, String)> = list
+            .iter()
+            .map(|n| {
+                let label = if *n == 0 { "No limit".to_owned() } else { n.to_string() };
+                (n.to_string(), label)
+            })
+            .collect();
+        let about = "After that the player says good night.";
+        with_control(
+            item("episodesADay", "Episodes a day", about),
+            select("episodesADay", &now.to_string(), &pairs(&opts)),
+        )
+    };
     vec![
+        episodes,
         minutes("schoolDayMinutes", "School days", "Monday to Friday.", t.school_day_minutes.unwrap_or(0)),
         minutes("weekendMinutes", "Weekends", "Saturday and Sunday.", t.weekend_minutes.unwrap_or(0)),
         with_control(

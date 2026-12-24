@@ -900,6 +900,7 @@ async fn a_stream_plays_only_for_the_session_it_was_made_for() {
     };
     let dir = tempfile::tempdir().unwrap();
     let (m, _, tv, _) = discs(dir.path(), None).await;
+    m.set_server(std::sync::Arc::new(House::default())).unwrap();
     picture(&tools, &dir.path().join("data/module-data/tv/clips/test.mkv"), 6, &[]);
     let sessions = wms_play::hls::Sessions::new(wms_play::hls::Config::new(tools.ffmpeg.clone(), dir.path().join("t")));
     m.set_transcoding(Transcoding { tools: tools.clone(), sessions: sessions.clone() }).unwrap();

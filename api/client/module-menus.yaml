@@ -77,14 +77,14 @@ components:
     ModuleAction:
       type: object
       additionalProperties: false
-      required: [module, id, label, admin, on, mediaKinds, libraryKinds, run]
+      required: [module, id, label, admin, "on", mediaKinds, libraryKinds, run]
       properties:
         module: { type: string }
         id: { type: string }
         label: { type: string }
         icon: { type: string }
         admin: { type: boolean }
-        on: { $ref: '#/components/schemas/ModuleActionOn' }
+        "on": { $ref: '#/components/schemas/ModuleActionOn' }
         mediaKinds: { type: array, items: { type: string }, description: 'The kinds of title it is for; empty for any.' }
         libraryKinds: { type: array, items: { type: string }, description: 'The kinds of library it is for; empty for any.' }
         confirm: { type: string, description: 'A question to ask before it runs.' }

@@ -721,14 +721,16 @@ mod tests {
             assert_eq!(h.put_library_items(&made.id, &vec![wrong]).await.map_err(code).unwrap_err(), "WM3002");
         }
         let filed = LibraryEntry { file: Some("a.bin".into()), ..entry(4, "Filed") };
-        assert_eq!(h.put_library_items(&made.id, &vec![filed]).await.map_err(code).unwrap_err(), "WM3001");
+        assert_eq!(h.put_library_items(&made.id, &vec![filed]).await.map_err(code).unwrap_err(), "WM4059");
         assert_eq!(other.put_library_items(&made.id, &vec![]).await.map_err(code).unwrap_err(), "WM4009");
         assert_eq!(h.put_library_items("9999", &vec![]).await.map_err(code).unwrap_err(), "WM4001");
 
         let mine = h.list_libraries().await.unwrap().libraries;
         assert_eq!(mine.iter().map(|l| (l.name.as_str(), l.item_count)).collect::<Vec<_>>(), [("Breaks", 2)]);
         let folder = LibraryNew { folder: Some(true), ..new("commercials") };
-        assert_eq!(h.create_library(&folder).await.map_err(|p| p.status).unwrap_err(), 501);
+        let roomed = h.create_library(&folder).await.unwrap();
+        assert!(roomed.paths.is_empty(), "a module is told no paths");
+        h.delete_library(&roomed.id).await.unwrap();
 
         // What is listed, page by page, searched, and in the order asked.
         let all = ListItemsParams { library: Some(made.id.clone()), limit: Some(1), ..Default::default() };

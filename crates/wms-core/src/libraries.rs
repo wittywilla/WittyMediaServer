@@ -159,10 +159,10 @@ pub struct LibraryDraft {
 }
 
 impl LibraryDraft {
-    /// Looks at the disk, so it runs where waiting is allowed.
-    fn check(self) -> Result<LibraryDraft, Error> {
+    /// Looks at the disk, so it runs where waiting is allowed. `bare` says it may have no folder whatever its kind.
+    fn check(self, bare: bool) -> Result<LibraryDraft, Error> {
         let name = clean_name(&self.name, "/name")?;
-        if self.folders.is_empty() && !self.kind.needs_no_folder() {
+        if self.folders.is_empty() && !bare && !self.kind.needs_no_folder() {
             return Err(Error::invalid("/folders", "Give the full path of at least one folder."));
         }
         for (i, folder) in self.folders.iter().enumerate() {
@@ -257,7 +257,16 @@ impl Core {
 
     /// Adds a library.
     pub async fn create_library(&self, draft: LibraryDraft) -> Result<Library, Error> {
-        let library = self.inner.db.write(move |tx| insert(tx, draft.check()?)).await?;
+        self.create(draft, false).await
+    }
+
+    /// Adds a library for a module to fill with entries of its own, which may have no folder.
+    pub async fn create_module_library(&self, draft: LibraryDraft) -> Result<Library, Error> {
+        self.create(draft, true).await
+    }
+
+    async fn create(&self, draft: LibraryDraft, bare: bool) -> Result<Library, Error> {
+        let library = self.inner.db.write(move |tx| insert(tx, draft.check(bare)?)).await?;
         self.tell(Change::Libraries(library.id));
         Ok(library)
     }
@@ -276,10 +285,10 @@ impl Core {
             };
             let Some(library) = joined else {
                 let name = add.name.ok_or_else(|| Error::invalid("/name", "Give the new library a name."))?;
-                return insert(tx, LibraryDraft { name, kind: add.kind, folders: add.folders }.check()?);
+                return insert(tx, LibraryDraft { name, kind: add.kind, folders: add.folders }.check(false)?);
             };
             let mut library = for_viewer(tx, library, true)?;
-            let new = LibraryDraft { name: library.name.clone(), kind: add.kind, folders: add.folders }.check()?;
+            let new = LibraryDraft { name: library.name.clone(), kind: add.kind, folders: add.folders }.check(false)?;
             let there = |f: &String| library.folders.iter().any(|have| Path::new(have) == Path::new(f));
             if let Some(i) = new.folders.iter().position(there) {
                 let message = format!("This folder is in {} already.", library.name);
@@ -299,7 +308,9 @@ impl Core {
         let write = self.inner.db.write(move |tx| {
             let sql = "SELECT id, name, kind, created_at FROM libraries WHERE id = ?1";
             let library = tx.query_row(sql, [id], read).optional()?.ok_or(Error::NotFound)?;
-            let draft = draft.check()?;
+            // One that has no folder, as a module's may, can be changed without getting one.
+            let bare = for_viewer(tx, library.clone(), true)?.folders.is_empty();
+            let draft = draft.check(bare)?;
             if draft.kind != library.kind {
                 return Err(Error::invalid("/kind", "A library's kind can't change. Add another library instead."));
             }

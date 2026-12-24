@@ -31534,7 +31534,7 @@
           "level",
           "categories",
           "levels",
-          true,
+          "on",
           "fixed",
           "files",
           "canOpen",
@@ -41354,7 +41354,7 @@
           "id",
           "label",
           "admin",
-          true,
+          "on",
           "mediaKinds",
           "libraryKinds",
           "run"

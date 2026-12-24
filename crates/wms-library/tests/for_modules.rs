@@ -648,3 +648,18 @@ async fn what_a_module_describes_is_kept_as_its_own_and_discs_are_found() {
         assert_eq!(found.iter().map(|t| t.id).collect::<Vec<_>>(), wanted, "{facet} {value}");
     }
 }
+
+#[tokio::test]
+async fn a_commercial_off_the_menus_is_told_by_number_and_still_held_to_limits() {
+    let w = world().await;
+    w.run("INSERT INTO libraries (id, name, kind, created_at) VALUES (2, 'Breaks', 'commercials', 0)").await;
+    let ids = w.library.put_entries(2, "shelf", vec![entry("1", "A break", Some(("us-tv", "TV-14")))]).await.unwrap();
+    let film = w.library.put_entries(1, "shelf", vec![entry("2", "Hidden film", None)]).await.unwrap();
+    w.run("UPDATE items SET hidden = 1").await;
+    assert!(w.told_to(&Limits::default()).await.is_empty(), "off every list");
+    let by_number = |limits: Limits| Asked { limits: Some(limits), ids: Some(vec![ids[0], film[0]]), limit: 2, ..Asked::default() };
+    let told = w.library.told(by_number(Limits::default())).await.unwrap();
+    assert_eq!(told.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), ["A break"], "nothing else that is hidden");
+    let strict = Limits { ages: Some(AgeLimit { age: 7, unrated: false }), ..Limits::default() };
+    assert!(w.library.told(by_number(strict)).await.unwrap().is_empty());
+}

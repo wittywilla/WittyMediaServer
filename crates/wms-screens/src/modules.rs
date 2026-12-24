@@ -11,7 +11,7 @@ use std::{
 use serde_json::json;
 use witty_screens as ws;
 use wms_core::{Channels, Feature, Limits, Viewer};
-use wms_words::Words;
+use wms_words::{Words, counted};
 
 use crate::{Ask, BoxFuture, Screens, SourceError, SourceRequest, SourceResult, Subject, looks};
 
@@ -91,30 +91,45 @@ pub(crate) fn with_library_buttons(
     page.sections.splice(0..0, buttons);
 }
 
-/// Puts, above what is on a library's page, a button to the page of each module whose menu entry the library stands for
-/// ([`library_stands_for_module`]): that page has what the library's doesn't, such as someone's notes in a book.
-/// `kept` says which pages this person is kept from.
+/// The files that the readers of the modules looking after a kind of library open.
+pub(crate) fn reads_of(ui: &InUse, kind: &str) -> BTreeSet<String> {
+    let after = ui.looks_after.iter().filter(|(_, kinds)| kinds.iter().any(|k| k == kind));
+    after.filter_map(|(module, _)| ui.reads.get(module)).flatten().cloned().collect()
+}
+
+/// Puts, above what is on a library's page, a button to the page of each module that has more for such libraries, such as
+/// someone's notes in a book: a page that is about this kind of library, whatever the library is called, and one whose
+/// menu entry the library stands for ([`library_stands_for_module`]). One for each module; `kept` says which pages this
+/// person is kept from. `holds` is which files of [`reads_of`] this person finds in the library: a module that reads none
+/// of them would show an empty page. When it isn't known, nothing is left out for it.
 pub(crate) fn with_ways_to_modules(
     page: &mut ws::Page,
     ui: &InUse,
     kept: impl Fn(&str) -> bool,
+    holds: Option<&BTreeSet<String>>,
     (library, kind, name): (i64, &str, &str),
 ) {
     let draws = ui.library_page(kind).and_then(|p| ui.page_module(&p.id));
-    let stands_for = |entry: &&ws::NavItem| {
+    let mut led = BTreeSet::new();
+    let leads = |entry: &&ws::NavItem| {
         let label = if entry.label.is_empty() {
             ui.page(&entry.page).map(|p| p.title.as_str())
         } else {
             Some(entry.label.as_str())
         };
-        let module = ui.page_module(&entry.page).filter(|m| draws != Some(m));
-        module.and_then(|m| ui.looks_after.get(m)).is_some_and(|kinds| kinds.iter().any(|k| k == kind))
-            && label.is_some_and(|l| l.to_lowercase() == name.to_lowercase())
+        let Some(module) = ui.page_module(&entry.page).filter(|m| draws != Some(m)) else { return false };
+        // A page for looking after the libraries is no more of what is in them.
+        let about = entry.when.as_ref().is_some_and(|w| w.has_library == kind && w.admin != Some(true));
+        let named = label.is_some_and(|l| l.to_lowercase() == name.to_lowercase());
+        ui.looks_after.get(module).is_some_and(|kinds| kinds.iter().any(|k| k == kind))
+            && (about || named)
             && !kept(&entry.page)
+            && ui.reads.get(module).zip(holds).is_none_or(|(reads, held)| reads.iter().any(|f| held.contains(f)))
+            && led.insert(module.to_owned())
     };
     let buttons: Vec<ws::Section> = ui
         .navigation()
-        .filter(stands_for)
+        .filter(leads)
         .filter_map(|entry| {
             let module = ui.names.get(ui.page_module(&entry.page)?)?;
             let props = json!({
@@ -157,6 +172,8 @@ pub struct Brought {
     pub views: Vec<(String, String)>,
     /// The kinds of library it looks after, the server's own among them.
     pub library_kinds: Vec<String>,
+    /// The files its readers open: their endings, in lower case and without the dot.
+    pub reads: Vec<String>,
     /// What it is about: its categories, and `games` when it scans games.
     pub categories: Vec<String>,
     /// What it adds to titles' pages.
@@ -364,12 +381,17 @@ pub trait Modules: Send + Sync {
 }
 
 /// What the server's areas and the modules that are on bring.
+#[derive(Default)]
 pub(crate) struct InUse {
     pub set: ws::ModuleSet,
     /// What each module that is on calls itself, by its id.
     pub names: BTreeMap<String, String>,
     /// The kinds of library each module that is on looks after, by its id.
     pub looks_after: BTreeMap<String, Vec<String>>,
+    /// The files the readers of each module that has some open, by its id.
+    pub reads: BTreeMap<String, Vec<String>>,
+    /// The modules that are about live TV.
+    pub live_tv: BTreeSet<String>,
     /// The modules that are on, whatever they bring.
     pub on: Vec<String>,
     /// The modules' own parental switches that are on for whoever this was made for, each as `<module>.<switch>`.
@@ -434,16 +456,30 @@ impl InUse {
     }
 }
 
-/// Which newer version of the server there is to tell an administrator of, which only the server's updater knows.
-pub trait NewerServer: std::fmt::Debug + Send + Sync {
-    /// The version, unless there is none or it was put off.
-    fn newer(&self) -> BoxFuture<'_, Option<String>>;
+/// One thing that waits for an administrator.
+#[derive(Debug, Clone, Default)]
+pub struct Matter {
+    /// Its section's id on the page of them.
+    pub id: String,
+    /// A word or two for it, for the one line on Home.
+    pub name: String,
+    /// What its `Notice` is given.
+    pub notice: serde_json::Value,
 }
 
+/// What of the server's own waits for an administrator, in the order to go through it.
+pub trait Matters: std::fmt::Debug + Send + Sync {
+    /// All of it. Empty with nothing left.
+    fn matters(&self) -> BoxFuture<'_, Vec<Matter>>;
+}
+
+/// The page of what waits for an administrator.
+pub(crate) const TO_DO: &str = "admin/to-do";
+
 impl Screens {
-    /// Lets Home say that a newer server is ready. Given once.
-    pub fn set_newer_server(&self, newer: Arc<dyn NewerServer>) {
-        let _ = self.0.newer.set(newer);
+    /// Lets Home and the page of what is left to do say what of the server's own waits. Given once.
+    pub fn set_matters(&self, matters: Arc<dyn Matters>) {
+        let _ = self.0.matters.set(matters);
     }
 
     /// Lets the installed modules bring their pages. Given once: later ones are passed over.
@@ -506,8 +542,23 @@ impl Screens {
             let library_actions = brought.iter().flat_map(|b| b.library_actions.clone()).collect();
             let names = brought.iter().map(|b| (b.module.clone(), b.name.clone())).collect();
             let looks_after = brought.iter().map(|b| (b.module.clone(), b.library_kinds.clone())).collect();
+            let readers = brought.iter().filter(|b| !b.reads.is_empty());
+            let reads = readers.map(|b| (b.module.clone(), b.reads.clone())).collect();
+            let about_tv = brought.iter().filter(|b| b.categories.iter().any(|c| c == "tv"));
+            let live_tv = about_tv.map(|b| b.module.clone()).collect();
             let on = brought.into_iter().map(|b| b.module).collect();
-            let set = Arc::new(InUse { set, names, looks_after, on, switches_on, actions, gives, library_actions });
+            let set = Arc::new(InUse {
+                set,
+                names,
+                looks_after,
+                reads,
+                live_tv,
+                on,
+                switches_on,
+                actions,
+                gives,
+                library_actions,
+            });
             let mut made = inner.made.lock().unwrap_or_else(PoisonError::into_inner);
             if made.generation != generation {
                 *made = Made { generation, sets: HashMap::new() };
@@ -597,66 +648,110 @@ impl Screens {
         (!kept.is_empty() && kept.len() == entries.len()).then(|| kept[0])
     }
 
-    /// Says on an administrator's Home that a newer server is ready (CLI-190, CLI-191). Later puts it off until the
-    /// next version.
-    pub(crate) async fn add_newer_notice(&self, ask: &Ask, page: &mut ws::Page) {
-        let Some(newer) = self.0.newer.get().filter(|_| page.kind == "home" && ask.viewer.is_admin()) else { return };
-        let Some(version) = newer.newer().await else { return };
-        let props = json!({
-            "tone": "info",
-            "title": "A newer server is ready",
-            "text": format!("Version {version} of the server is ready to install."),
-            "buttonLabel": "How to update",
-            "to": "/settings/updates",
-            "dismissLabel": "Later",
-            "dismissOp": "update.later",
-            "dismissParams": {"version": version},
-        });
-        let Some(props) = props.as_object().cloned() else { return };
-        let notice =
-            ws::Section { id: "newer-server".into(), component: "Notice".into(), props, ..ws::Section::default() };
-        for variant in &mut page.variants {
-            variant.sections.insert(0, notice.clone());
-        }
-        page.sections.insert(0, notice);
-    }
-
-    /// Puts the modules' setup steps still to do at the top of Home, for an administrator.
-    pub(crate) async fn add_setup_steps(&self, ask: &Ask, page: &mut ws::Page) -> Result<(), crate::Error> {
-        let Some(modules) = self.0.modules.get().filter(|_| page.kind == "home" && ask.viewer.is_admin()) else {
-            return Ok(());
+    /// What waits for an administrator: the server's own things, then the modules' setup steps.
+    async fn matters(&self, ask: &Ask) -> Result<Vec<Matter>, crate::Error> {
+        let mut found = match self.0.matters.get() {
+            Some(server) => server.matters().await,
+            None => Vec::new(),
         };
+        // A module's own name is in no list of words, the server's things are.
+        let words = Words::of(wms_words::chosen(self.0.core.settings().await?.ui_language, &ask.locale));
+        found.iter_mut().for_each(|m| words.put(&mut m.name));
+        let Some(modules) = self.0.modules.get() else { return Ok(found) };
         let steps = modules.setup_steps().await;
         if steps.is_empty() {
-            return Ok(());
+            return Ok(found);
         }
         let ui = self.ui().await?;
-        let notices: Vec<ws::Section> = steps
-            .into_iter()
-            .filter(|s| ui.page_module(&s.page) == Some(s.module.as_str()))
-            .filter_map(|s| {
-                let props = json!({
+        found.extend(steps.into_iter().filter(|s| ui.page_module(&s.page) == Some(s.module.as_str())).map(|s| {
+            Matter {
+                id: format!("module-setup-{}-{}", s.module, s.id),
+                notice: json!({
                     "tone": "info",
                     "title": format!("Finish setting up {}", s.name),
-                    "text": format!("{} is ready to set up.", s.label),
+                    // What the step is for, where its name says more than the title does.
+                    "text": if s.label.contains(&s.name) { "" } else { s.label.as_str() },
                     "buttonLabel": "Set up",
                     "to": format!("/page/{}", s.page),
                     "dismissLabel": "Dismiss",
                     "dismissOp": "setup.skip",
                     "dismissParams": {"module": s.module, "step": s.id},
-                });
-                Some(ws::Section {
-                    id: format!("module-setup-{}-{}", s.module, s.id),
-                    component: "Notice".into(),
-                    props: props.as_object()?.clone(),
-                    ..ws::Section::default()
-                })
+                }),
+                name: s.name,
+            }
+        }));
+        Ok(found)
+    }
+
+    /// The page of what waits for an administrator, one notice for each thing.
+    pub(crate) async fn to_do_page(&self, ask: &Ask) -> Result<ws::Page, crate::Error> {
+        if !ask.viewer.is_admin() {
+            return Err(crate::Error::NotFound);
+        }
+        let mut sections: Vec<ws::Section> = self
+            .matters(ask)
+            .await?
+            .into_iter()
+            .map(|m| ws::Section {
+                id: m.id,
+                component: "Notice".into(),
+                props: m.notice.as_object().cloned().unwrap_or_default(),
+                ..ws::Section::default()
             })
             .collect();
-        for variant in &mut page.variants {
-            variant.sections.splice(0..0, notices.iter().cloned());
+        if sections.is_empty() {
+            let props = json!({"text": "Nothing left to do", "role": "body", "format": "plain"});
+            sections.push(ws::Section {
+                id: "nothing".into(),
+                component: "Text".into(),
+                props: props.as_object().cloned().unwrap_or_default(),
+                ..ws::Section::default()
+            });
         }
-        page.sections.splice(0..0, notices);
+        Ok(ws::Page {
+            id: "admin-to-do".into(),
+            kind: "custom".into(),
+            title: "Things to finish".into(),
+            icon: "check".into(),
+            description: "An administrator's screen".into(),
+            sections,
+            ..ws::Page::default()
+        })
+    }
+
+    /// Says on an administrator's Home, in one line, how many things wait for them. Not where there is no comfortable
+    /// way to go through them: a television and a headset.
+    pub(crate) async fn add_to_do(&self, ask: &Ask, page: &mut ws::Page) -> Result<(), crate::Error> {
+        if page.kind != "home" || !ask.viewer.is_admin() || matches!(ask.form_factor.as_str(), "tv" | "headset") {
+            return Ok(());
+        }
+        let waiting = self.matters(ask).await?;
+        if waiting.is_empty() {
+            return Ok(());
+        }
+        let count = waiting.len() as u64;
+        // Two steps of one module are one name.
+        let mut names: Vec<String> = waiting.into_iter().map(|m| m.name).collect();
+        names.dedup();
+        let props = json!({
+            "tone": "info",
+            "title": counted("{count} thing to finish", "{count} things to finish", count),
+            "text": names.join(", "),
+            "buttonLabel": "Show",
+            "to": "/page/admin%2Fto-do",
+        });
+        let notice = ws::Section {
+            id: "to-do".into(),
+            component: "Notice".into(),
+            props: props.as_object().cloned().unwrap_or_default(),
+            ..ws::Section::default()
+        };
+        // The big title stays at the very top.
+        let below = |sections: &[ws::Section]| usize::from(sections.first().is_some_and(|s| s.component == "Hero"));
+        for variant in &mut page.variants {
+            variant.sections.insert(below(&variant.sections), notice.clone());
+        }
+        page.sections.insert(below(&page.sections), notice);
         Ok(())
     }
 }
@@ -686,9 +781,84 @@ pub(crate) fn with_entries(mut nav: ws::Navigation, ui: &InUse, all: &InUse, ask
     nav
 }
 
+/// Whether a kind of library is one most people open every day: films, shows and music. A bar has room for a few.
+pub(crate) fn opened_daily(kind: &str) -> bool {
+    matches!(kind, "movies" | "shows" | "music")
+}
+
+/// Stands the entries of the modules about live TV among the libraries: after the films, shows and music, and before the
+/// others. `libraries` has those first. An entry an administrator put in the menu (`placed`) stays where it was put.
+pub(crate) fn live_tv_among_libraries(
+    nav: &mut ws::Navigation,
+    ui: &InUse,
+    libraries: &[ws::MenuLibrary],
+    placed: &BTreeSet<String>,
+    form_factor: &str,
+) {
+    let Some(at) = nav.items.iter().position(|i| i.kind == "libraries") else { return };
+    let live =
+        |i: &ws::NavItem| !placed.contains(&i.id) && ui.page_module(&i.page).is_some_and(|m| ui.live_tv.contains(m));
+    if !nav.items.iter().any(live) {
+        return;
+    }
+    let mut place = nav.items[at].placement.clone();
+    // What a list of libraries has where nothing is said, which a single library's entry hasn't.
+    if !place.contains_key(form_factor) && !(form_factor == "web" && place.contains_key("desktop")) {
+        place.insert(form_factor.into(), "more".into());
+    }
+    let (first, rest) = libraries.split_at(libraries.partition_point(|l| opened_daily(&l.kind)));
+    let entry = |l: &ws::MenuLibrary| ws::NavItem {
+        id: format!("lib-{}", l.id),
+        kind: "library".into(),
+        library: l.id,
+        placement: place.clone(),
+        when: nav.items[at].when.clone(),
+        ..ws::NavItem::default()
+    };
+    let mut among: Vec<ws::NavItem> = first.iter().map(entry).collect();
+    let mut tv: Vec<ws::NavItem> = nav.items.iter().filter(|i| live(i)).cloned().collect();
+    tv.iter_mut().for_each(|i| i.placement.clone_from(&place));
+    among.extend(tv);
+    among.extend(rest.iter().map(entry));
+    let after: Vec<ws::NavItem> = nav.items.split_off(at).into_iter().skip(1).filter(|i| !live(i)).collect();
+    nav.items.retain(|i| !live(i));
+    nav.items.extend(among);
+    nav.items.extend(after);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn live_tv_stands_after_music_and_before_the_other_libraries() {
+        let page = json!({"sdui": ws::VERSION, "module": "aerial",
+            "navigation": [{"id": "aerial", "type": "page", "page": "aerial", "placement": {"desktop": "more"}}],
+            "pages": [{"id": "aerial", "kind": "custom", "title": "Live TV", "sections": []}]});
+        let ui = InUse {
+            set: ws::ModuleSet::new(vec![serde_json::from_value(page).expect("a module's screens")]),
+            live_tv: ["aerial".to_owned()].into(),
+            ..InUse::default()
+        };
+        let library = |(id, kind): (i64, &str)| ws::MenuLibrary { id, kind: kind.into(), ..ws::MenuLibrary::default() };
+        let libraries = [(1, "movies"), (3, "music"), (2, "books")].map(library);
+        let stock = || {
+            let mut nav = ws::Navigation::clone(&ws::catalogue::catalogue().stock_navigation);
+            nav.items.extend(ui.navigation().cloned());
+            nav
+        };
+        let ids = |nav: &ws::Navigation| nav.items.iter().map(|i| i.id.clone()).collect::<Vec<_>>().join(" ");
+        let mut nav = stock();
+        live_tv_among_libraries(&mut nav, &ui, &libraries, &BTreeSet::new(), "desktop");
+        assert!(ids(&nav).contains("lib-1 lib-3 aerial lib-2 collections"), "{}", ids(&nav));
+        assert_eq!(ids(&nav).matches("aerial").count(), 1);
+        let tv = nav.items.iter().find(|i| i.id == "aerial").expect("there");
+        assert_eq!(tv.placement["desktop"], "primary", "where the libraries are");
+        // Where an administrator put it, it stays.
+        let mut nav = stock();
+        live_tv_among_libraries(&mut nav, &ui, &libraries, &["aerial".to_owned()].into(), "desktop");
+        assert_eq!(ids(&nav), ids(&stock()));
+    }
 
     fn offer(id: &str, action: ws::Action) -> ItemOffer {
         ItemOffer { id: id.into(), label: id.into(), action, ..ItemOffer::default() }
@@ -789,6 +959,8 @@ mod tests {
                 ("arcade".to_owned(), vec!["games".to_owned()]),
             ]
             .into(),
+            reads: BTreeMap::new(),
+            live_tv: BTreeSet::new(),
             on: Vec::new(),
             switches_on: Vec::new(),
             actions: Vec::new(),
@@ -821,12 +993,41 @@ mod tests {
         // Where the library is the one entry, its page leads to the module's.
         let ways = |library: (i64, &str, &str), kept: bool| {
             let mut page = ws::Page::default();
-            with_ways_to_modules(&mut page, &ui, |_| kept, library);
+            with_ways_to_modules(&mut page, &ui, |_| kept, None, library);
             page.sections.iter().map(|s| (s.props["label"].clone(), s.props["to"].clone())).collect::<Vec<_>>()
         };
         let way = (json!("More in Game Corner"), json!("/page/arcade-shelves?of=1"));
         assert_eq!(ways((1, "games", "shelves"), false), [way]);
         assert!(ways((1, "games", "shelves"), true).is_empty(), "not to a page this person is kept from");
+        // A page that is about such libraries is led to from each of them, whatever its name; the one for administrators
+        // isn't, and each module has one button.
+        let entry = |id: &str, when: serde_json::Value| json!({"id": id, "type": "page", "page": id, "when": when});
+        let screens = json!({"sdui": ws::VERSION, "module": "folio", "navigation": [
+                entry("folio-admin", json!({"admin": true, "hasLibrary": "books"})),
+                entry("folio", json!({"hasLibrary": "books"})),
+                entry("folio-notes", json!({"hasLibrary": "books"}))],
+            "pages": [{"id": "folio-admin", "kind": "custom", "title": "Folio", "sections": []},
+                {"id": "folio", "kind": "custom", "title": "Ebooks", "sections": []},
+                {"id": "folio-notes", "kind": "custom", "title": "Notes", "sections": []}]});
+        let folio = InUse {
+            set: ws::ModuleSet::new(vec![serde_json::from_value(screens).expect("a module's screens")]),
+            names: [("folio".to_owned(), "Folio".to_owned())].into(),
+            looks_after: [("folio".to_owned(), vec!["books".to_owned()])].into(),
+            reads: [("folio".to_owned(), vec!["epub".to_owned()])].into(),
+            ..InUse::default()
+        };
+        assert_eq!(reads_of(&folio, "books"), ["epub".to_owned()].into());
+        assert!(reads_of(&folio, "music").is_empty());
+        let led_with = |kind: &str, holds: Option<&BTreeSet<String>>| {
+            let mut page = ws::Page::default();
+            with_ways_to_modules(&mut page, &folio, |_| false, holds, (4, kind, "More Books"));
+            page.sections.iter().map(|s| s.props["to"].clone()).collect::<Vec<_>>()
+        };
+        let led = |kind: &str| led_with(kind, None);
+        assert_eq!(led("books"), [json!("/page/folio?of=4")]);
+        assert_eq!(led_with("books", Some(&["epub".to_owned()].into())).len(), 1);
+        assert!(led_with("books", Some(&BTreeSet::new())).is_empty(), "not to a page with nothing on it");
+        assert!(led("music").is_empty());
         assert!(ways((1, "games", "Another"), false).is_empty() && ways((1, "books", "Shelves"), false).is_empty());
     }
 }

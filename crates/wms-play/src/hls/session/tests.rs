@@ -724,6 +724,17 @@ async fn a_damaged_file_fails_the_segment() {
     r.sessions.stop_all().await;
 }
 
+/// A file whose start is well and whose rest is junk: the first part with nothing in it is a failure, not an empty answer.
+#[test]
+fn a_segment_with_nothing_in_it_is_told_from_one_that_plays() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("seg1.m4s");
+    std::fs::write(&p, b"\0\0\0\x18stypmsdh\0\0\0\0msdhmsix").unwrap();
+    assert!(file_ready(&p) && holds_nothing(&p));
+    std::fs::write(&p, b"\0\0\0\x18stypmsdh\0\0\0\0msdhmsix\0\0\0\x08moof\0\0\0\x08mdat").unwrap();
+    assert!(!holds_nothing(&p));
+}
+
 /// The viewer said they were done while the page's last segment request still waited: the request ends, and nothing starts
 /// FFmpeg again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

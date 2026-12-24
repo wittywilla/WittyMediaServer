@@ -782,7 +782,7 @@ fn parent_differs(c: &Connection, id: i64, parent: Option<i64>) -> Result<bool, 
 
 /// Keeps the pictures beside an item as the scan found them. A picture someone chose or a service gave stays unless
 /// there is a picture beside the media for its role: beside wins (LIB-059 order), and a picture beside that is gone is
-/// dropped, so the next describe looks for another. A picture a person chose by hand, and the roles of a locked poster
+/// dropped, so the next describe looks for another. One a module gave stays for as long as the item is a module's. A picture a person chose by hand, and the roles of a locked poster
 /// or backdrop field, are never touched.
 pub(crate) fn save_pictures(c: &Connection, item: i64, pics: &[Pic]) -> Result<(), Error> {
     let locked = locked_pictures(c, item)?;
@@ -801,7 +801,9 @@ pub(crate) fn save_pictures(c: &Connection, item: i64, pics: &[Pic]) -> Result<(
     let mut stale = Vec::new();
     {
         let mut q = c.prepare(
-            "SELECT role FROM item_pictures WHERE item_id = ?1 AND source IN ('beside', 'embedded', 'module')",
+            "SELECT p.role FROM item_pictures p JOIN items i ON i.id = p.item_id
+             WHERE p.item_id = ?1 AND (p.source IN ('beside', 'embedded')
+               OR (p.source = 'module' AND json_extract(i.extra, '$.moduleKind') IS NULL))",
         )?;
         for row in q.query_map([item], |r| r.get::<_, String>(0))? {
             let role = row?;

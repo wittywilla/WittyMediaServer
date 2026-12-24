@@ -55,7 +55,7 @@ impl App {
     fn waiting(&self) -> Result<&modules::AfterUpdate, Problem> {
         // It goes with the modules: without them the server says why they can't run.
         self.running_modules()?;
-        self.after_update.as_ref().ok_or_else(|| unavailable("What waits after an update couldn't be read."))
+        self.after_update.get().ok_or_else(|| unavailable("What waits after an update couldn't be read."))
     }
 }
 

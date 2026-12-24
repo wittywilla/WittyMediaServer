@@ -176,6 +176,7 @@ impl wms_screens::Modules for ModulePages {
                 screens: b.screens,
                 views: b.views,
                 library_kinds: b.library_kinds,
+                reads: b.reads,
                 categories: b.categories,
                 actions: b.actions.into_iter().map(|o| offer(o, grown_ups)).collect(),
                 library_actions: b.library_actions.into_iter().map(|o| offer(o, grown_ups)).collect(),
@@ -478,7 +479,7 @@ impl App {
         let who = caller.viewer()?.account.id;
         tracing::info!(module, step, skipped, account = who, "a module's setup step is over");
         Ok(match (skipped, later.is_empty()) {
-            (false, _) => json!({"go": "/"}),
+            (false, _) => json!({"go": witty_screens::Action::navigate("/")}),
             (true, true) => json!({"refresh": true}),
             (true, false) => json!({"refresh": true, "message": later}),
         })

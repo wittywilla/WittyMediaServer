@@ -40,7 +40,11 @@ pub const COMMANDS: &[Command] = &[
     cmd("admin.settings.clearSecret", "Take a key away", "Removes a saved key or PIN (params.key)."),
     cmd("admin.logo.set", "Choose a picture", "Shows the picture just sent (params.upload) beside the server's name."),
     cmd("admin.logo.remove", "Remove the picture", "Takes the server's own picture away."),
-    cmd("admin.legal.read", "I've read this", "Notes that the legal notice was read, in the wording shown (params.version)."),
+    cmd(
+        "admin.legal.read",
+        "I've read this",
+        "Notes that the legal notice was read, in the wording shown (params.version).",
+    ),
     cmd("admin.restart", "Restart the server", "Stops the server and starts it again."),
     cmd("admin.backup.run", "Back up now", "Makes a backup of the parts chosen, with a password when one is typed."),
     cmd("admin.backup.cancel", "Stop", "Stops the backup, check or restore that is running."),

@@ -7,12 +7,12 @@
 use std::sync::{Arc, OnceLock};
 
 use serde_json::{Value, json};
+use witty_client_api::types::CommandRequest;
 use wms_api::Problem;
 use wms_core::{Core, StepOutcome};
 use wms_diag::legal;
 use wms_screens::Matter;
 use wms_words::{counted, isolate};
-use witty_client_api::types::CommandRequest;
 
 use crate::{App, Caller};
 

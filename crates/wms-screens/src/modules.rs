@@ -526,7 +526,8 @@ impl Screens {
             let about_tv = brought.iter().filter(|b| b.categories.iter().any(|c| c == "tv"));
             let live_tv = about_tv.map(|b| b.module.clone()).collect();
             let on = brought.into_iter().map(|b| b.module).collect();
-            let set = Arc::new(InUse { set, names, looks_after, live_tv, on, switches_on, actions, gives, library_actions });
+            let set =
+                Arc::new(InUse { set, names, looks_after, live_tv, on, switches_on, actions, gives, library_actions });
             let mut made = inner.made.lock().unwrap_or_else(PoisonError::into_inner);
             if made.generation != generation {
                 *made = Made { generation, sets: HashMap::new() };
@@ -631,20 +632,22 @@ impl Screens {
             return Ok(found);
         }
         let ui = self.ui().await?;
-        found.extend(steps.into_iter().filter(|s| ui.page_module(&s.page) == Some(s.module.as_str())).map(|s| Matter {
-            id: format!("module-setup-{}-{}", s.module, s.id),
-            notice: json!({
-                "tone": "info",
-                "title": format!("Finish setting up {}", s.name),
-                // What the step is for, where its name says more than the title does.
-                "text": if s.label.contains(&s.name) { "" } else { s.label.as_str() },
-                "buttonLabel": "Set up",
-                "to": format!("/page/{}", s.page),
-                "dismissLabel": "Dismiss",
-                "dismissOp": "setup.skip",
-                "dismissParams": {"module": s.module, "step": s.id},
-            }),
-            name: s.name,
+        found.extend(steps.into_iter().filter(|s| ui.page_module(&s.page) == Some(s.module.as_str())).map(|s| {
+            Matter {
+                id: format!("module-setup-{}-{}", s.module, s.id),
+                notice: json!({
+                    "tone": "info",
+                    "title": format!("Finish setting up {}", s.name),
+                    // What the step is for, where its name says more than the title does.
+                    "text": if s.label.contains(&s.name) { "" } else { s.label.as_str() },
+                    "buttonLabel": "Set up",
+                    "to": format!("/page/{}", s.page),
+                    "dismissLabel": "Dismiss",
+                    "dismissOp": "setup.skip",
+                    "dismissParams": {"module": s.module, "step": s.id},
+                }),
+                name: s.name,
+            }
         }));
         Ok(found)
     }
@@ -762,9 +765,8 @@ pub(crate) fn live_tv_among_libraries(
     form_factor: &str,
 ) {
     let Some(at) = nav.items.iter().position(|i| i.kind == "libraries") else { return };
-    let live = |i: &ws::NavItem| {
-        !placed.contains(&i.id) && ui.page_module(&i.page).is_some_and(|m| ui.live_tv.contains(m))
-    };
+    let live =
+        |i: &ws::NavItem| !placed.contains(&i.id) && ui.page_module(&i.page).is_some_and(|m| ui.live_tv.contains(m));
     if !nav.items.iter().any(live) {
         return;
     }

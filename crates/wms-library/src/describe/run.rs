@@ -222,13 +222,19 @@ fn real_poster(t: &TitleState) -> bool {
 
 /// Wikidata has a poster only where a free one exists, which for most films is nowhere. With a key for The Movie
 /// Database, a film that Wikidata matched gets its pictures there: pictures only, the match stays.
-async fn tmdb_art(s: &Sources, inp: &Inputs, t: &TitleState, found: &Details) -> Option<Details> {
+async fn tmdb_art(s: &Sources, inp: &Inputs, t: &TitleState, found: &Details, missed: &mut bool) -> Option<Details> {
     if inp.title.state.kind != TitleKind::Film || s.meta.config().tmdb().is_none() {
         return None;
     }
     let title = if found.title.is_empty() { t.field("title") } else { found.title.as_str() };
     let year = found.year.or(inp.file_year);
-    let got = Box::pin(s.meta.lookup_film(title, year)).await.ok()?;
+    let got = match Box::pin(s.meta.lookup_film(title, year)).await {
+        Ok(got) => got,
+        Err(e) => {
+            *missed |= !matches!(e, wms_metadata::Error::NotFound);
+            return None;
+        }
+    };
     let near = match (year, got.year) {
         (Some(a), Some(b)) => a.abs_diff(b) <= 1,
         _ => got.title.eq_ignore_ascii_case(title),
@@ -244,7 +250,9 @@ async fn tmdb_art(s: &Sources, inp: &Inputs, t: &TitleState, found: &Details) ->
         ..Details::default()
     };
     let wanted = ["poster", "backdrop"].map(str::to_owned).into();
+    let had = art.poster.starts_with("http");
     art::localize(s, &mut art, t, &wanted).await;
+    *missed |= had && art.poster == t.field("poster");
     Some(art)
 }
 
@@ -303,6 +311,8 @@ pub(crate) struct Found {
     pub art_credits: BTreeMap<String, Value>,
     pub failure: Option<String>,
     pub asked: bool,
+    /// A source or a picture couldn't be reached: worth asking again later.
+    pub missed: bool,
     /// The title has no credits kept: take the service's even though nothing else is missing.
     pub backfill: bool,
 }
@@ -376,11 +386,14 @@ pub(crate) async fn find_details(s: &Sources, inp: &Inputs, full: bool) -> Found
         Some(o) => art_in(o),
         None => ART_FIELDS.iter().map(|f| (*f).to_string()).filter(|f| t.has_field(f)).collect(),
     };
+    let had = d.poster.starts_with("http");
     out.art_credits = Box::pin(art::localize(s, &mut d, t, &wanted)).await;
+    // A picture that couldn't be fetched leaves the title with the one it had.
+    out.missed = had && d.poster == t.field("poster");
     if d.source == Some(Source::Wikidata)
         && d.poster.is_empty()
         && !real_poster(t)
-        && let Some(art) = tmdb_art(s, inp, t, &d).await
+        && let Some(art) = tmdb_art(s, inp, t, &d, &mut out.missed).await
     {
         out.agents.push(art);
     }
@@ -510,6 +523,10 @@ fn apply_described(
     }
     t.state.meta.suggestions.clear();
     t.extra.remove(ART_REFILL);
+    if found.asked {
+        let again = (found.missed || found.failure.is_some()) && !real_poster(&t.state);
+        super::recheck::note_try(&mut t.extra, again, crate::now());
+    }
     store::save(tx, &mut t, country)?;
     tx.execute("UPDATE items SET describe = 0 WHERE id = ?1", [id])?;
     let mut filled = 0;

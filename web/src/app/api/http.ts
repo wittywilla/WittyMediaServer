@@ -26,6 +26,12 @@ export interface Http {
 
 export const BASE = '/api/v2'
 
+/**
+ * The server's address as given to other people and devices: links, QR codes, "open this on a computer". Requests don't
+ * use it; they are paths on the page's own origin (BASE).
+ */
+export const serverOrigin = () => window.location.origin
+
 /** Why a call failed, in words fit to show. `code` is the contract's word for it, or `unreachable`. */
 export class Failed extends Error {
   readonly code: string

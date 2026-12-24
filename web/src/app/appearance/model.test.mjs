@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cleanPolicy, effectiveChoice, mayDelete, place, placementsToSave, pushHistory, redoHistory, startHistory, stepPosition, undoHistory, wrongDefaults } from './model.ts'
+import { cleanPolicy, effectiveChoice, mayDelete, place, placementsToSave, pushHistory, redoHistory, startHistory, stepPosition, undoHistory, wrongDefaults, kindsOf } from './model.ts'
 
 test('a built-in theme is never deleted, and only an owner or an administrator deletes another', () => {
   assert.equal(mayDelete({ builtin: true, own: true }, 'admin'), false)
@@ -16,6 +16,13 @@ test('empty requirements require nothing, and others are kept', () => {
   const p = cleanPolicy({ required: { everyone: {}, kids: { theme: 'light', by: 'x' }, profiles: { a: {}, b: { experience: 'rail' } } } })
   assert.deepEqual(p.required, { kids: { theme: 'light' }, profiles: { b: { experience: 'rail' } } })
   assert.equal(p.profileThemes, false)
+})
+
+test('the kinds asked about are what the server names, and none is lost on saving', () => {
+  assert.deepEqual(kindsOf({}), ['everyone', 'kids'])
+  const p = { required: { guests: {}, adults: { theme: 'light' }, profiles: {} } }
+  assert.deepEqual(kindsOf(p), ['everyone', 'adults', 'kids', 'guests'])
+  assert.deepEqual(cleanPolicy(p).required, { adults: { theme: 'light' } })
 })
 
 test('a starting look that is not allowed is found', () => {

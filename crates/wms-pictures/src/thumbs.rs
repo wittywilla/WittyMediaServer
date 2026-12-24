@@ -218,7 +218,7 @@ impl Thumbnailer {
             }
             Err(reason) => {
                 if leader {
-                    tracing::warn!(thumbnail = key, error = %reason, "could not make a thumbnail");
+                    tracing::debug!(thumbnail = key, error = %reason, "could not make a thumbnail");
                     self.failures.note(key, &reason, now);
                 }
                 Err(PictureError::Failed(reason))

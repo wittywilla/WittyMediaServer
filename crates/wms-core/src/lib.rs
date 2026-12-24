@@ -67,9 +67,7 @@ pub use looks::{Choice, Chosen, MOST_THEMES, ThemeKept, theme_scale};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
 pub use pagestore::{MOST_PAGE, NEVER_SAVED, PageHead, PageToSave, PageVersion};
 pub use pairing::{Answer, Asking, Challenge, Claim, Invite, InviteState, Pairing, Pin, Proof, code_keys, prove};
-pub use play_settings::{
-    EncoderPreset, PlaybackSettings, PlaybackSettingsChange, QualityMode, QualityProfile, SoundCodec,
-};
+pub use play_settings::{EncoderPreset, PlaybackSettings, PlaybackSettingsChange, QualityMode, QualityProfile};
 pub use preferences::{AutoSkip, ContentAct, ContentChoices, GameTitles, Preferences, Spoilers, Strength};
 pub use prefs::{Acknowledged, STREAMING, WHATS_NEW_HIDDEN};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};

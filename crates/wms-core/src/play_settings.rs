@@ -78,17 +78,6 @@ impl EncoderPreset {
     }
 }
 
-/// What converted sound becomes, on a device that plays both.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum SoundCodec {
-    /// AAC.
-    #[default]
-    Aac,
-    /// MP3, always in stereo.
-    Mp3,
-}
-
 /// The playback settings. Kept as one value, as JSON.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -115,8 +104,6 @@ pub struct PlaybackSettings {
     pub video_max_kbps: u32,
     /// The rate of converted stereo sound in kbit/s, for the other modes. 0 is the usual one.
     pub audio_kbps: u32,
-    /// What converted sound becomes.
-    pub sound_codec: SoundCodec,
     /// The owner's own encoder options, for [`QualityMode::Expert`]. They replace the server's.
     pub video_args: String,
     /// The owner's own output options, for [`QualityMode::Expert`]. They are added to the server's.
@@ -147,7 +134,6 @@ impl Default for PlaybackSettings {
             crf: 21,
             video_max_kbps: 0,
             audio_kbps: 0,
-            sound_codec: SoundCodec::default(),
             video_args: String::new(),
             output_args: String::new(),
             gpu_paths_off: Vec::new(),
@@ -176,7 +162,6 @@ pub struct PlaybackSettingsChange {
     pub crf: Option<u32>,
     pub video_max_kbps: Option<u32>,
     pub audio_kbps: Option<u32>,
-    pub sound_codec: Option<SoundCodec>,
     pub video_args: Option<String>,
     pub output_args: Option<String>,
     pub gpu_paths_off: Option<Vec<String>>,
@@ -214,7 +199,6 @@ impl PlaybackSettingsChange {
             match key.as_str() {
                 "directPlay" => change.direct_play = Some(text == "1"),
                 "maxHeight" => change.max_height = text.parse().ok(),
-                "audioCodec" => change.sound_codec = Some(word(text).unwrap_or_default()),
                 "qualityMode" => change.quality_mode = word(text),
                 "qualityProfile" => change.quality_profile = word(text),
                 "x264Preset" => change.preset = word(text),
@@ -247,7 +231,6 @@ impl PlaybackSettingsChange {
         [
             ("directPlay", self.direct_play.map(|on| if on { "1" } else { "0" }.to_owned())),
             ("maxHeight", self.max_height.map(|n| n.to_string())),
-            ("audioCodec", self.sound_codec.and_then(said)),
             ("qualityMode", self.quality_mode.and_then(said)),
             ("qualityProfile", self.quality_profile.and_then(said)),
             ("x264Preset", self.preset.and_then(said)),
@@ -335,7 +318,6 @@ impl PlaybackSettings {
         put(&mut self.crf, change.crf);
         put(&mut self.video_max_kbps, change.video_max_kbps);
         put(&mut self.audio_kbps, change.audio_kbps);
-        put(&mut self.sound_codec, change.sound_codec);
         put(&mut self.video_args, change.video_args.map(|v| v.trim().to_owned()));
         put(&mut self.output_args, change.output_args.map(|v| v.trim().to_owned()));
         put(&mut self.gpu_paths_off, change.gpu_paths_off);

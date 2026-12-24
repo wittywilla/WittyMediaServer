@@ -7922,7 +7922,6 @@ export interface PlaybackSettings {
   videoMaxKbps: number
   /** The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one. */
   audioKbps: number
-  soundCodec: SoundCodec
   /** FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server's own. Only options that tune the encoder are allowed. */
   videoArgs: string
   /** FFmpeg output options for the expert mode, by the same rules. They are added to the server's own. */
@@ -7960,7 +7959,6 @@ export interface PlaybackSettingsChange {
   videoMaxKbps?: number
   /** The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one. */
   audioKbps?: number
-  soundCodec?: SoundCodec
   /** FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server's own. Only options that tune the encoder are allowed. */
   videoArgs?: string
   /** FFmpeg output options for the expert mode, by the same rules. They are added to the server's own. */
@@ -7985,9 +7983,6 @@ export type QualityProfile = 'speed' | 'balanced' | 'quality' | (string & {})
 
 /** How much time the encoder takes over a picture, for the advanced and expert modes. Slower is smaller at the same quality. */
 export type EncoderPreset = 'ultrafast' | 'superfast' | 'veryfast' | 'faster' | 'fast' | 'medium' | 'slow' | 'slower' | 'veryslow' | (string & {})
-
-/** What converted sound becomes on a device that plays both. mp3 is always stereo. */
-export type SoundCodec = 'aac' | 'mp3' | (string & {})
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
 export type NameColourKind = 'fg' | 'accent' | 'token' | 'static' | 'gradient' | (string & {})

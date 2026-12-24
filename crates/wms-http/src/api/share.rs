@@ -151,7 +151,6 @@ impl App {
             limits: rules.limits,
             remote_limits: rules.remote_limits,
             file_parts: u32::try_from(files.len()).unwrap_or(1),
-            mp3_sound: rules.mp3_sound,
             audio_kbps: rules.audio_kbps,
             ..PlanRequest::default()
         };
@@ -175,21 +174,21 @@ impl App {
         turn: u32,
     ) -> Result<PathBuf, Problem> {
         let engine = self.engine.get().ok_or_else(Problem::not_found)?;
-        let input = wms_pictures::foreign_input(&source).ok_or_else(Problem::not_found)?;
         let _turn = self.shared_streams.picture_turn.acquire().await.map_err(|e| Problem::internal(&e))?;
         let folder = tempfile::Builder::new().prefix("shared-").tempdir().map_err(|e| Problem::internal(&e))?;
         let made = folder.path().join("picture.jpg");
-        let side = wms_pictures::SHARED_MAX_WIDTH;
-        let fit = format!("scale='min({side},iw)':-2,format=yuvj444p");
-        let mut args = run::args(["-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file"]);
-        args.extend(run::args(input));
-        args.push("-i".into());
-        args.push(source.clone().into());
-        args.extend(run::args(["-an", "-sn", "-frames:v", "1", "-vf", &fit, "-q:v", "2", "-update", "1"]));
-        args.push(made.clone().into());
         let options = run::RunOptions { timeout: Some(Duration::from_secs(60)), ..run::RunOptions::default() };
-        if let Err(error) = run::run_checked(&engine.tools.ffmpeg, &args, &options).await {
-            tracing::debug!(%error, "a shared picture can't be read");
+        let mut read = false;
+        for way in wms_pictures::foreign_reads(&source, &made, wms_pictures::SHARED_MAX_WIDTH) {
+            match run::run_checked(&engine.tools.ffmpeg, &run::args(&way), &options).await {
+                Ok(_) => {
+                    read = true;
+                    break;
+                }
+                Err(error) => tracing::debug!(%error, "a shared picture can't be read this way"),
+            }
+        }
+        if !read {
             return Err(Problem::not_found());
         }
         shares.picture_from(source, made, width, turn).await.map_err(share_problem)

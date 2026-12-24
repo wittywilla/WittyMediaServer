@@ -18,11 +18,12 @@ use super::streaming::{
 };
 use super::tracks::{AudioCandidate, SubtitleCandidate, choose_tracks};
 
-/// Codecs HLS can carry unchanged.
+/// Codecs HLS can carry unchanged. MP3 isn't one: a browser plays an MP3 file, but refuses MP3 in the MP4 pieces of a
+/// stream.
 const HLS_VIDEO: [&str; 4] = ["h264", "hevc", "vp9", "av1"];
-const HLS_AUDIO: [&str; 7] = ["aac", "mp3", "ac3", "eac3", "flac", "alac", "opus"];
-/// Sound codecs a converted track may use, best first.
-const CONVERT_AUDIO: [&str; 4] = ["aac", "mp3", "opus", "flac"];
+const HLS_AUDIO: [&str; 6] = ["aac", "ac3", "eac3", "flac", "alac", "opus"];
+/// What sound is converted to: what every device plays in a stream.
+const CONVERTED_SOUND: &str = "aac";
 /// Video codecs a converted picture may use, best first.
 const CONVERT_VIDEO: [&str; 4] = ["h264", "hevc", "vp9", "av1"];
 
@@ -91,7 +92,7 @@ pub enum SubtitleWish {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackRef {
-    /// Position among sound (or subtitle) tracks, from 0.
+    /// Position among the tracks of its kind, from 0, as FFmpeg counts them: a cover is a picture to it.
     pub ordinal: u32,
     /// FFmpeg's stream index in the file.
     pub stream_index: u32,
@@ -141,8 +142,6 @@ pub struct PlanRequest {
     pub file_parts: u32,
     /// The server's streaming setting.
     pub server_stream_mode: Option<StreamMode>,
-    /// The owner wants converted sound to be MP3, where the device plays it.
-    pub mp3_sound: bool,
     /// The owner's rate for converted stereo sound, kbit/s; 0 is the usual one.
     pub audio_kbps: u32,
     /// The device's own choice.
@@ -174,7 +173,6 @@ impl Default for PlanRequest {
             video_track: 0,
             file_parts: 0,
             server_stream_mode: None,
-            mp3_sound: false,
             audio_kbps: 0,
             device_stream_mode: None,
             measured_kbps: None,
@@ -684,18 +682,8 @@ pub fn plan(info: &MediaInfo, device: &PlaybackDevice, req: &PlanRequest) -> Pla
     };
 
     // The sound.
-    let aac_ok = device.audio_support("aac").is_some_and(|a| a.plays());
-    let target_audio = if req.mp3_sound && device.audio_support("mp3").is_some_and(|a| a.plays()) {
-        "mp3"
-    } else if aac_ok {
-        "aac"
-    } else {
-        CONVERT_AUDIO.iter().copied().find(|c| device.audio_support(c).is_some_and(|a| a.plays())).unwrap_or("aac")
-    };
-    // MP3 has two channels at most.
-    let surround = device.surround
-        && target_audio != "mp3"
-        && device.audio_support(target_audio).is_none_or(|a| a.max_channels.is_none_or(|m| m >= 6));
+    let surround =
+        device.surround && device.audio_support(CONVERTED_SOUND).is_none_or(|a| a.max_channels.is_none_or(|m| m >= 6));
     let out_channels = audio.map_or(2, |a| if a.channels > 2 && surround { 6 } else { 2 });
     let copy_audio = match method {
         Method::Direct => true,
@@ -727,7 +715,7 @@ pub fn plan(info: &MediaInfo, device: &PlaybackDevice, req: &PlanRequest) -> Pla
             AudioPlan {
                 action: AudioAction::Convert,
                 source_codec: a.codec.clone(),
-                codec: target_audio.to_string(),
+                codec: CONVERTED_SOUND.to_string(),
                 channels: out_channels,
                 bitrate_kbps: Some(audio_kbps),
             }
@@ -736,7 +724,7 @@ pub fn plan(info: &MediaInfo, device: &PlaybackDevice, req: &PlanRequest) -> Pla
 
     // The picture.
     let video_plan = src.video.as_ref().map(|v| {
-        let track = TrackRef { ordinal: req.video_track, stream_index: v.stream_index };
+        let track = TrackRef { ordinal: v.position, stream_index: v.stream_index };
         if method != Method::Transcode {
             return VideoPlan { action: VideoAction::Copy, track, source_codec: v.codec.clone(), target: None };
         }

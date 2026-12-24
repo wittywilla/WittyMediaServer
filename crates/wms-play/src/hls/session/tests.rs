@@ -907,8 +907,8 @@ async fn a_place_is_taken_at_once_and_given_back_when_nobody_comes() {
     let claim = Duration::from_millis(200);
     let rig = Rig::with(1, |c| c.timings.claim = claim);
     let hd = Load { lines: 1080, ..Load::default() };
-    let first = rig.sessions.ensure(rig.spec("first", 60.0)).await.unwrap();
-    let second = rig.sessions.ensure(rig.spec("second", 60.0)).await.unwrap();
+    let first = rig.sessions.ensure(rig.spec("v-first", 60.0)).await.unwrap();
+    let second = rig.sessions.ensure(rig.spec("v-second", 60.0)).await.unwrap();
     assert!(rig.sessions.hold(&first) && !rig.sessions.hold(&second));
     assert!(rig.sessions.slot(hd).is_none());
     tokio::time::sleep(claim * 2).await;

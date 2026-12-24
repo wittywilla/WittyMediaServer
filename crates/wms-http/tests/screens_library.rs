@@ -1456,7 +1456,11 @@ async fn lists_playlists_and_comments_are_made_from_their_forms() {
     assert_eq!(held().await, ["Paper Lantern", "Night Heron"]);
 
     let form = me.page("smart-list", json!({})).await.to_string();
-    assert!(form.contains("rule.libraryTypes[]") && form.contains("rule.watched"), "{form}");
+    for control in ["rule.libraryTypes", "rule.genres.0", "rule.watched"] {
+        assert!(form.contains(control), "{control}: {form}");
+    }
+    let ticked = json!({"name": "Ticked", "rule.libraryTypes": ["movies"], "rule.genres.0": ["Drama"]});
+    me.does("smart-list", "collection.createSmart", Value::Null, ticked).await;
     let rule = json!({"name": "Good dramas", "rule": {"genres": ["Drama"], "ratingMin": "7", "search": ""}});
     me.does("smart-list", "collection.createSmart", Value::Null, rule).await;
     let wrong = json!({"name": "When?", "rule": {"yearFrom": "soon"}});
@@ -2240,13 +2244,21 @@ async fn a_games_library_is_put_in_order_and_kept_from_who_may_not_play() {
 }
 
 #[tokio::test]
-async fn a_library_opens_on_its_shelves_and_keeps_each_ones_limits() {
+async fn a_library_opens_on_the_tab_its_person_chose() {
     let w = world().await;
-    let shelves = outline(&page_on(&w, "web", "library", json!({"library": "1"})).await);
+    let token = w.server.token("owner").await;
+    let path = "/api/v2/screens/library/personal?for=me";
+    let chosen = json!({"personal": {"view": {"library-1": "grid"}}}).to_string();
+    let (status, _, said) = w.server.raw("PUT", path, Some(token.expose()), Some(("application/json", &chosen))).await;
+    assert!(status.is_success(), "{status}: {said}");
+    let grid = outline(&page_on(&w, "web", "library", json!({"library": "1"})).await);
+    assert!(grid.iter().any(|l| l.starts_with("all Grid")), "{grid:#?}");
+    // The other tab is still there to open, and a filter shows the grid it narrows.
+    let shelves = outline(&page_on(&w, "web", "library", json!({"library": "1", "tab": "shelves"})).await);
     assert!(shelves.iter().any(|l| l.contains("Comedy") && l.ends_with("Moon Pie")), "{shelves:#?}");
-    // Narrowed, it opens on the grid that follows its filters.
-    let grid = outline(&page_on(&w, "web", "library", json!({"library": "1", "query": {"genre": "Drama"}})).await);
-    assert!(grid.iter().any(|l| l.trim_start().starts_with("all Grid")), "{grid:#?}");
+    assert!(!shelves.iter().any(|l| l.starts_with("all Grid")), "{shelves:#?}");
+    let narrowed = outline(&page_on(&w, "web", "library", json!({"library": "1", "query": {"genre": "Drama"}})).await);
+    assert!(narrowed.iter().any(|l| l.trim_start().starts_with("all Grid")), "{narrowed:#?}");
 
     // A child's rows have only what they may see.
     let owner = w.server.sign_in("owner").await;

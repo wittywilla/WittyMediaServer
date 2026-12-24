@@ -36,6 +36,7 @@ const TYPES: &[&str] = &[
     "matchCandidates",
     "formField",
     "smartRule",
+    "server.ruleChoices",
     "canvas",
 ];
 
@@ -113,6 +114,18 @@ fn field(name: &str, input: &str, placeholder: &str, max: i64) -> ws::Control {
         max_length: max,
         ..ws::Control::default()
     }
+}
+
+/// A row to tick: `option` is one of the values chosen under `name`.
+fn tick(kind: &str, name: &str, option: &str, label: String) -> ws::Item {
+    let control = ws::Control {
+        kind: "check".into(),
+        name: name.into(),
+        option: option.into(),
+        value: Some(false.into()),
+        ..ws::Control::default()
+    };
+    ws::Item { control: Some(control), ..row(format!("{kind}-{option}"), label, "", "") }
 }
 
 /// A select of these values and labels, the first one chosen.
@@ -207,7 +220,11 @@ fn task_row(t: Task, now: i64) -> ws::Item {
     out
 }
 
-/// The fields of a smart playlist: its name, then its rule's own (`rule.x`; `[]` splits a list written with commas).
+/// The most genres one list of a smart playlist's form holds: no device draws fewer rows of a list.
+const GENRES_A_LIST: usize = 30;
+
+/// The fields of a smart playlist that are typed or picked: its name, then its rule's own (`rule.x`). The page draws
+/// the ticks for kinds of library and genres after them.
 fn smart_rule() -> Vec<ws::Item> {
     let text = |id: &str, label: &str, help: &str, name: &str, input: &str, example: &str| ws::Item {
         control: Some(field(name, input, example, 200)),
@@ -219,15 +236,6 @@ fn smart_rule() -> Vec<ws::Item> {
     };
     vec![
         text("name", "Name", "", "name", "text", "Short films from the 2020s"),
-        text(
-            "types",
-            "Kinds of library",
-            "Separate with commas: movies, shows, music.",
-            "rule.libraryTypes[]",
-            "text",
-            "movies",
-        ),
-        text("genres", "Genres", "Any of these, separated by commas.", "rule.genres[]", "text", "Drama, Short"),
         text("words", "Words", "In the title or the synopsis.", "rule.search", "text", ""),
         text("from", "From year", "", "rule.yearFrom", "number", "2020"),
         text("to", "To year", "", "rule.yearTo", "number", "2025"),
@@ -259,6 +267,7 @@ impl ServerSources {
             "interface" => self.interface(ask).await,
             "canvas" => self.canvas(ask, &source.id("item")).await,
             "smartRule" => still(smart_rule()),
+            "server.ruleChoices" => self.rule_choices(ask, source).await,
             "formField" => {
                 let name = source.text("name");
                 let max = source.int("maxLength", 200).max(1);
@@ -283,6 +292,22 @@ impl ServerSources {
             "matchCandidates" => self.candidates(&source.id("item")).await,
             _ => still(Vec::new()),
         }
+    }
+
+    /// Ticks for a smart playlist's rule: the kinds of library, or one list's worth of the genres this person may see.
+    async fn rule_choices(&self, ask: &Ask, source: &ws::Props) -> Rows {
+        let rows = if source.text("part") == "kinds" {
+            let kinds = LibraryKind::ALL.into_iter();
+            kinds.map(|k| tick("kind", "rule.libraryTypes", k.word(), kind_label(k))).collect()
+        } else {
+            let page = usize::try_from(source.int("page", 0)).unwrap_or_default();
+            let genres = self.library.genres(&ask.viewer, None).await.map_err(failed)?;
+            // Each list's ticks have a name of their own: an app gathers the ticks of one list.
+            let name = format!("rule.genres.{page}");
+            let shown = genres.into_iter().skip(page.saturating_mul(GENRES_A_LIST)).take(GENRES_A_LIST);
+            shown.map(|g| tick("genre", &name, &g.name, g.name.clone())).collect()
+        };
+        Ok((rows, false))
     }
 
     /// What a person chose about how the app looks, each saved as soon as it changes.

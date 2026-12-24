@@ -19,8 +19,8 @@ use std::io::{self, BufRead as _, BufReader};
 use std::os::windows::io::{AsHandle as _, OwnedHandle};
 use std::path::{Path, PathBuf};
 
-use wms_sandbox::{Network, Policy};
 use witty_sandbox::{Launch, Room, Sandbox, Stdio, bridge_port, withdraw};
+use wms_sandbox::{Network, Policy};
 
 /// The argument that asks for the box, followed by the policy, the program and its arguments.
 pub const BOX: &str = "--wms-box-child";
@@ -126,12 +126,7 @@ fn folder() -> Result<PathBuf, String> {
 }
 
 fn lock_file(path: &Path) -> Result<File, String> {
-    File::options()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(path)
-        .map_err(|e| format!("{}: {e}", path.display()))
+    File::options().create(true).truncate(false).write(true).open(path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// A place no other job is in: its AppContainer's name, and the note of what that was let at.
@@ -266,14 +261,15 @@ fn way_out(sandbox: &Sandbox, port: u16) -> Result<String, String> {
 }
 
 /// Starts the bridge in the room, and gives the port it listens on in there.
-fn bridge_in(room: &Room, program: &Path, pipe: &str, env: &[(OsString, OsString)]) -> Result<(witty_sandbox::Sandboxed, u16), String> {
+fn bridge_in(
+    room: &Room,
+    program: &Path,
+    pipe: &str,
+    env: &[(OsString, OsString)],
+) -> Result<(witty_sandbox::Sandboxed, u16), String> {
     let (said, stdout) = io::pipe().map_err(|e| e.to_string())?;
-    let launch = Launch {
-        program: program.to_path_buf(),
-        args: vec![BRIDGE.into(), pipe.into()],
-        env: env.to_vec(),
-        dir: None,
-    };
+    let launch =
+        Launch { program: program.to_path_buf(), args: vec![BRIDGE.into(), pipe.into()], env: env.to_vec(), dir: None };
     let io = Stdio { stdin: None, stdout: Some(stdout.into()), stderr: own_handle(io::stderr()) };
     let bridge = room.spawn(&launch, io).map_err(|e| format!("its way out: {e}"))?;
     let mut line = String::new();
@@ -359,12 +355,7 @@ fn boxed(rest: &[OsString]) -> Result<u32, String> {
     }
 
     let here = std::env::current_dir().ok().filter(|d| policy.write.contains(d));
-    let launch = Launch {
-        dir: here.or_else(|| program.parent().map(Path::to_path_buf)),
-        program,
-        args,
-        env,
-    };
+    let launch = Launch { dir: here.or_else(|| program.parent().map(Path::to_path_buf)), program, args, env };
     let io = Stdio {
         stdin: match stdin {
             Some(file) => Some(file.into()),

@@ -16,7 +16,7 @@ const NARROW: i64 = 700;
 const SMALL_CARDS: i64 = 520;
 
 /// What an empty Collections page tells someone who may make one.
-const MAKE_HINT: &str = "A smart playlist fills itself from a rule.";
+const MAKE_HINT: &str = "Put titles that belong together in a collection. A smart playlist fills itself from a rule.";
 const MAKE_LABEL: &str = "Make a smart playlist";
 
 /// The words put on pages here, for the server's words.

@@ -10,6 +10,8 @@ use super::device::HdrFormat;
 /// The picture of the file.
 #[derive(Debug, Clone)]
 pub(super) struct VideoView {
+    /// Which of the file's pictures it is, from 0, covers counted, as FFmpeg's `v:N` has it.
+    pub position: u32,
     pub stream_index: u32,
     pub codec: String,
     pub tag: String,
@@ -67,7 +69,7 @@ fn lower(s: &str) -> String {
     s.trim().to_lowercase()
 }
 
-fn video_view(s: &StreamInfo) -> VideoView {
+fn video_view((position, s): (u32, &StreamInfo)) -> VideoView {
     let f = s.video.clone().unwrap_or_default();
     let mut hdr: Vec<HdrFormat> = Vec::new();
     for h in &f.hdr {
@@ -90,6 +92,7 @@ fn video_view(s: &StreamInfo) -> VideoView {
     }
     let dolby_vision = f.dolby_vision.or(if f.hdr.contains(&Hdr::DolbyVision) { Some((0, 0)) } else { None });
     VideoView {
+        position,
         stream_index: s.index,
         codec: lower(&s.codec),
         tag: lower(&s.codec_tag),
@@ -115,7 +118,10 @@ impl Source {
         let video = info
             .streams
             .iter()
-            .filter(|s| s.kind == StreamKind::Video && !s.video.as_ref().is_some_and(|v| v.still))
+            .filter(|s| s.kind == StreamKind::Video)
+            .zip(0u32..)
+            .map(|(s, position)| (position, s))
+            .filter(|(_, s)| !s.video.as_ref().is_some_and(|v| v.still))
             .nth(video_track as usize)
             .map(video_view);
         let audio = info

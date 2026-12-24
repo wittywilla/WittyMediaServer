@@ -2021,11 +2021,10 @@ async fn the_owners_quality_settings_reach_ffmpeg() {
         quality_mode: Some(QualityMode::Easy),
         quality_profile: Some(QualityProfile::Balanced),
         max_kbps: Some(0),
-        sound_codec: Some(SoundCodec::Mp3),
         gpu_paths_off: Some(vec!["pipeline:cuda".into(), "tonemap:libplacebo".into()]),
         ..Default::default()
     };
-    has(&command(back).await, &["-preset veryfast -crf 21", "-c:a libmp3lame"]);
+    has(&command(back).await, &["-preset veryfast -crf 21", "-c:a aac"]);
     // FFmpeg takes it, and what comes out is what was asked for.
     let (_, played) = post(&server, &path, token, &body).await;
     let base = played["url"].as_str().unwrap().strip_suffix("master.m3u8").unwrap();
@@ -2039,7 +2038,7 @@ async fn the_owners_quality_settings_reach_ffmpeg() {
     std::fs::write(&file, made).unwrap();
     let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.unwrap();
     let info = tools.probe(&file).await.unwrap();
-    assert_eq!(info.audio().next().map(|a| a.codec.as_str()), Some("mp3"));
+    assert_eq!(info.audio().next().map(|a| a.codec.as_str()), Some("aac"));
     // The chip's paths that are off (SET-110).
     assert_eq!(server.app.gpu_paths_off(), ["pipeline:cuda", "tonemap:libplacebo"]);
     command(PlaybackSettingsChange { gpu_paths_off: Some(Vec::new()), ..Default::default() }).await;

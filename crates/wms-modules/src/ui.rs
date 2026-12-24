@@ -112,6 +112,8 @@ pub struct ItemOffer {
 pub struct Brought {
     /// The module's id.
     pub module: String,
+    /// What it calls itself.
+    pub name: String,
     /// Its screens files.
     pub screens: Vec<ws::ModuleUi>,
     /// The views its manifest declares: each one's name and title.
@@ -298,6 +300,7 @@ impl Modules {
                     library_actions: offers(&id, &manifest, &commands, "library"),
                     library_kinds: library_kinds(&manifest),
                     categories: crate::guard::about(&m.manifest),
+                    name: m.manifest.name.clone(),
                     module: id,
                 }
             })

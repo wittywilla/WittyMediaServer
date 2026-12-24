@@ -816,17 +816,27 @@ impl Core {
     /// Whether someone may see what the server is doing, as the settings have it: administrators, unless it is turned
     /// off, and whoever else they chose.
     pub(crate) async fn sees_tasks(&self, viewer: &Viewer) -> Result<bool, Error> {
+        Ok(self.tasks_kept_from(viewer).await?.is_none())
+    }
+
+    /// Why this viewer isn't shown what the server is doing, saying who is; nothing for one who is.
+    pub async fn tasks_kept_from(&self, viewer: &Viewer) -> Result<Option<&'static str>, Error> {
         let role = viewer.account.role;
         let read = self.inner.db.read(move |c| {
             if settings::get(c, "activityEnabled")?.as_deref() == Some("0") {
-                return Ok::<_, Error>(false);
+                return Ok::<_, Error>(Some("Activity is turned off on this server. An administrator can turn it on."));
             }
             let who = ActivityViewers::of(settings::get(c, settings::ACTIVITY_VIEWERS)?.as_deref());
-            Ok(match role {
+            let may = match role {
                 Role::Admin => true,
                 Role::Adult => who != ActivityViewers::Admins,
                 Role::Kids | Role::Guest => who == ActivityViewers::Everyone,
-            })
+            };
+            Ok((!may).then_some(if who == ActivityViewers::Admins {
+                "Only administrators may see what the server is doing."
+            } else {
+                "Only administrators and adults may see what the server is doing."
+            }))
         });
         read.await
     }

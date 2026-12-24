@@ -1000,6 +1000,17 @@ impl Screens {
             return Err(Error::Core(wms_core::Error::FeatureOff(feature)));
         }
         let source = if own.iter().any(|o| std::ptr::eq(o, page)) { "config" } else { "builtin" };
+        // Who may not see what the server is doing is told who may, with nothing to try again.
+        if source == "builtin"
+            && page.id == "activity"
+            && let Some(why) = self.0.core.tasks_kept_from(&ask.viewer).await?
+        {
+            let mut page = page.clone();
+            let notice = json!({"tone": "info", "title": "Not shown to you", "text": why});
+            page.sections = vec![module_settings::section("kept".into(), "Notice", notice)];
+            page.variants.clear();
+            return Ok((page, vars, source));
+        }
         // An administrator's own page is left as they made it.
         let page = if source == "builtin" {
             let mut page = ui.with_inserts(builtin::finished(page.clone()));

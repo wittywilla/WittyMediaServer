@@ -963,6 +963,24 @@ mod tests {
             assert_eq!((shapes.count, shapes.facets[0].values.len()), (2, 1), "{who}");
         }
 
+        // Its player and its fields name it too, and so may the kind it gave.
+        let route = PlayRoute { route: format!("/play/clips/fetch/{fetched}") };
+        m.host_client("fetch", None).unwrap().set_play_route(&fetched, &route).await.unwrap();
+        let named = |i: wms_modules::host_api::Item| (i.kind, i.play_route.is_some(), i.fields.len());
+        let one = as_ada.get_item(&fetched, &GetItemParams::default()).await.unwrap();
+        assert_eq!(named(one), ("commercial".into(), true, 1));
+        let one = as_kim.get_item(&fetched, &GetItemParams::default()).await.unwrap();
+        assert_eq!(named(one), ("video".into(), false, 0));
+        let all = as_kim.list_items(&ListItemsParams::default()).await.unwrap().items;
+        let all: Vec<_> = all.into_iter().map(named).collect();
+        assert_eq!(all, [("video".into(), false, 0), ("commercial".into(), false, 1)]);
+        let theirs = ListItemsParams { kind: Some("commercial".into()), ..Default::default() };
+        assert_eq!(as_kim.list_items(&theirs).await.unwrap().items.len(), 1, "a kind finds what it is told of alone");
+        assert_eq!(as_ada.list_items(&theirs).await.unwrap().items.len(), 2);
+        let kinds = as_kim.list_facets(&count(None, None, "kind")).await.unwrap();
+        let kinds: Vec<_> = kinds.facets[0].values.iter().map(|v| (v.value.as_str(), v.count)).collect();
+        assert_eq!(kinds, [("commercial", 1), ("video", 1)]);
+
         for by in [Some("fetch"), None] {
             claim(by).await;
             // The item itself stays there for Kim: only whose it is isn't told.

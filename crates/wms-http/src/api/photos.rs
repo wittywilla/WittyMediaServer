@@ -82,11 +82,12 @@ impl PhotosApi for App {
             .neighbours(viewer, number(&item_id)?, place, order, descending)
             .await
             .map_err(library_problem)?;
+        let told = self.told_modules(viewer);
         let ids: Vec<i64> = previous.iter().chain(&next).map(|i| i.id).collect();
         let mut kept = self.library.progress_of(viewer, &ids).await.map_err(library_problem)?;
         let mut shown = |i: lib::Item| {
             let started = kept.remove(&i.id).map(super::items::progress);
-            super::items::item(i, started)
+            super::items::item(i, started, told.as_deref())
         };
         let previous = previous.map(&mut shown);
         let next = next.map(&mut shown);

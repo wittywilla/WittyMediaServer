@@ -218,6 +218,8 @@ pub struct Query {
     pub module: Option<String>,
     /// Only what a module calls this, such as `game`.
     pub module_kind: Option<String>,
+    /// The modules the viewer may be told of: the two above find nothing by another one. None: every module.
+    pub told_of: Option<Vec<String>>,
     /// The order.
     pub sort: Sort,
     /// Reversed.
@@ -435,6 +437,10 @@ pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Pag
     if let Some(word) = &query.module_kind {
         filters.push("json_extract(i.extra, '$.moduleKind') = ?".into());
         args.push(Value::Text(word.clone()));
+    }
+    if let Some(told) = query.told_of.as_ref().filter(|_| query.module.is_some() || query.module_kind.is_some()) {
+        filters.push("i.identified_by IN (SELECT value FROM json_each(?))".into());
+        args.push(Value::Text(serde_json::json!(told).to_string()));
     }
     let base = filters.join(" AND ");
     let total: i64 =

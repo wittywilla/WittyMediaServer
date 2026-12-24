@@ -527,6 +527,7 @@ fn found(id: &str, holder: Option<&str>, file: &Path, path: &str) -> Found {
             detail: Some(ItemDetail { runtime: Some(12.0), ..ItemDetail::default() }),
             ..Item::default()
         },
+        own_kind: "movie".into(),
         holder: holder.map(Into::into),
         identified_by: None,
         places: vec![Place { path: file.to_owned(), offset: 0 }],

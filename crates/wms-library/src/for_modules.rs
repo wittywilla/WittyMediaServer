@@ -29,6 +29,8 @@ pub struct Told {
     pub library: i64,
     /// What it is. A module's own library may hold kinds the server doesn't know.
     pub kind: String,
+    /// What the server itself calls it, whatever a module made it: a kind it doesn't know is a `video`.
+    pub own_kind: String,
     /// Its name.
     pub title: String,
     /// The name it sorts by.
@@ -130,6 +132,20 @@ impl Asked {
         self.told_of.as_ref().is_some_and(|told| !told.iter().any(|m| m == module))
     }
 
+    /// [`ToldFacet::sql`], with the server's own kind for the titles of a module nothing may be said of.
+    fn sql(&self, facet: &ToldFacet) -> (Option<&'static str>, String, Option<String>) {
+        match (facet, &self.told_of) {
+            (ToldFacet::Kind, Some(told)) => {
+                let theirs = "i.identified_by IN (SELECT value FROM json_each(?))";
+                let own = items::ItemKind::ALL.map(|k| format!("'{}'", k.word())).join(", ");
+                let own = format!("WHEN i.kind IN ({own}) THEN i.kind ELSE 'video'");
+                let value = format!("CASE WHEN {theirs} THEN {TOLD_KIND} {own} END");
+                (None, value, Some(serde_json::json!(told).to_string()))
+            }
+            _ => facet.sql(),
+        }
+    }
+
     /// Whether this is a field of a module nothing may be said of.
     fn untold_field(&self, facet: &ToldFacet) -> bool {
         matches!(facet, ToldFacet::Field(name) if self.untold(name.split_once('.').map_or(name.as_str(), |(m, _)| m)))
@@ -186,7 +202,7 @@ impl ToldFacet {
     }
 
     /// The table of its values joined beside a title, when it has several, the value of one as text, and the argument
-    /// the table takes.
+    /// the table takes. See [`Asked::sql`].
     fn sql(&self) -> (Option<&'static str>, String, Option<String>) {
         let one = |value: &str| (None, format!("CAST({value} AS TEXT)"), None);
         match self {
@@ -308,7 +324,7 @@ const COLUMNS: &str = "i.id, i.library_id, {TOLD_KIND}, i.title, i.sort_title, i
     i.content_rating, i.min_age, i.rating, i.runtime_ms, i.ids, i.number, i.number_end, \
     CASE WHEN p.kind = 'season' THEN p.number END, \
     CASE WHEN p.kind = 'show' THEN p.id WHEN g.kind = 'show' THEN g.id END, \
-    (SELECT group_concat(role) FROM item_pictures x WHERE x.item_id = i.id)";
+    (SELECT group_concat(role) FROM item_pictures x WHERE x.item_id = i.id), i.kind";
 
 fn told(r: &Row<'_>) -> rusqlite::Result<Told> {
     let text = |n| r.get::<_, String>(n);
@@ -324,6 +340,7 @@ fn told(r: &Row<'_>) -> rusqlite::Result<Told> {
         id: r.get(0)?,
         library: r.get(1)?,
         kind: r.get(2)?,
+        own_kind: items::ItemKind::from_word(&text(27)?).unwrap_or(items::ItemKind::Video).word().to_owned(),
         title: r.get(3)?,
         sort_title: r.get(4)?,
         year: r.get(5)?,
@@ -377,7 +394,9 @@ fn conditions(asked: &Asked) -> Option<(Vec<String>, Vec<Sql>)> {
         args.push(Sql::Integer(library));
     }
     if let Some(kind) = &asked.kind {
-        filters.push(format!("{TOLD_KIND} = ?"));
+        let (_, value, told) = asked.sql(&ToldFacet::Kind);
+        filters.push(format!("{value} = ?"));
+        args.extend(told.map(Sql::Text));
         args.push(Sql::Text(kind.clone()));
     }
     if let Some(kind) = &asked.library_kind {
@@ -418,7 +437,7 @@ fn conditions(asked: &Asked) -> Option<(Vec<String>, Vec<Sql>)> {
         args.extend([Sql::Integer(account), Sql::Integer(value)]);
     }
     for (facet, values) in &asked.wanted {
-        let (table, value, argument) = facet.sql();
+        let (table, value, argument) = asked.sql(facet);
         let one_of = format!("{value} IN (SELECT value FROM json_each(?))");
         filters.push(match table {
             Some(table) => format!("EXISTS (SELECT 1 FROM {table} AS v WHERE {one_of})"),
@@ -454,6 +473,10 @@ fn list(c: &Connection, asked: &Asked) -> Result<Vec<Told>, Error> {
     let mut files =
         c.prepare_cached("SELECT path, size FROM media_files WHERE item_id = ?1 AND missing = 0 ORDER BY part")?;
     for t in &mut all {
+        // A module's kind is told with the module, or not at all.
+        if !t.identified_by.as_ref().is_some_and(|m| !asked.untold(m)) && asked.told_of.is_some() {
+            t.kind.clone_from(&t.own_kind);
+        }
         t.files = files.query_map([t.id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
     }
     Ok(all)
@@ -473,7 +496,7 @@ fn count(c: &Connection, asked: &Asked, by: &[ToldFacet]) -> Result<Counted, Err
             facets.push(Vec::new());
             continue;
         }
-        let (table, value, argument) = facet.sql();
+        let (table, value, argument) = asked.sql(facet);
         let beside = table.map(|t| format!(", {t} AS v")).unwrap_or_default();
         // A title with a value twice counts once.
         let sql = format!(
@@ -482,7 +505,7 @@ fn count(c: &Connection, asked: &Asked, by: &[ToldFacet]) -> Result<Counted, Err
              WHERE word IS NOT NULL AND word <> '' GROUP BY word ORDER BY n DESC, word LIMIT {MOST_VALUES}",
             items::FROM
         );
-        // The table's argument comes before the conditions'.
+        // The argument of the value or its table comes before the conditions'.
         let values: Vec<Sql> = argument.map(Sql::Text).into_iter().chain(args.iter().cloned()).collect();
         let one = |r: &Row<'_>| -> wms_db::rusqlite::Result<(String, i64)> { Ok((r.get(0)?, r.get(1)?)) };
         facets.push(c.prepare(&sql)?.query_map(params_from_iter(&values), one)?.collect::<Result<_, _>>()?);

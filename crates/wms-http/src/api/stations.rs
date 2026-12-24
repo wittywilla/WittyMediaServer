@@ -20,6 +20,6 @@ impl StationsApi for App {
         let limit = body.limit.and_then(|n| u32::try_from(n).ok()).unwrap_or(USUAL);
         let songs = self.library.radio(viewer, number(&body.song_id)?, limit).await.map_err(library_problem)?;
         let start = Start::Items { items: songs.into_iter().map(|s| s.id).collect(), start: None, shuffle: false };
-        Ok(queue::queue(self.library.queue_start(viewer, wanted, start).await.map_err(library_problem)?).into())
+        self.queue_answer(viewer, self.library.queue_start(viewer, wanted, start).await)
     }
 }

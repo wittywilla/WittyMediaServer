@@ -280,7 +280,10 @@ mod tests {
         let shelf = m(json!({"id": "shelf", "categories": ["books"]}));
         let kept = |p: &Person| [&fetch, &roms, &tuner, &shelf].map(|m| kept_out(m, p));
         assert_eq!(kept(&Person::default()), [false; 4]);
-        assert_eq!(kept(&Person { limits: vec!["downloads".into()], ..Person::default() }), [true, false, false, false]);
+        assert_eq!(
+            kept(&Person { limits: vec!["downloads".into()], ..Person::default() }),
+            [true, false, false, false]
+        );
         let games = Person { kinds_off: vec![PersonKindsOff::Game], ..Person::default() };
         assert_eq!(kept(&games), [false, true, false, false], "it scans games, whatever it says");
         let channels = Person { channels_off: vec![PersonChannelsOff::Tuner], ..Person::default() };

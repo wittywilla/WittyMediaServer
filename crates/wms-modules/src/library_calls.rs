@@ -402,6 +402,11 @@ fn check_kind(held: bool, declared: &[&str], kind: &str) -> Result<(), Option<Pr
     Ok(())
 }
 
+/// The module whose player a play route is: `/play/<kind>/<module>/…`. None: it names none.
+pub fn route_module(route: &str) -> Option<&str> {
+    route.strip_prefix("/play/")?.split('/').nth(1).filter(|m| !m.is_empty())
+}
+
 /// A play route: `/play/<kind>/<module>/…`, inside the app.
 fn check_route(module: &str, route: &str) -> Result<(), Problem> {
     let mut parts = route.split('/');
@@ -562,7 +567,7 @@ impl Inner {
     }
 
     /// An item no module claimed is the module's that holds its library. A module that isn't among `told_of` is left
-    /// out of its items, with its word for them ([`Inner::told_of`]).
+    /// out of its items, with its word for them, its player and its fields ([`Inner::told_of`]).
     pub(crate) async fn add_holders(&self, items: &mut [Item], told_of: Option<&[String]>) -> Result<(), Problem> {
         let mut holders: BTreeMap<String, Option<String>> = BTreeMap::new();
         for item in items.iter_mut().filter(|i| i.module.is_none()) {
@@ -573,8 +578,16 @@ impl Inner {
             item.module = holders.get(&item.library).cloned().flatten();
         }
         if let Some(told) = told_of {
-            for item in items.iter_mut().filter(|i| !i.module.as_ref().is_some_and(|m| told.contains(m))) {
-                (item.module, item.module_kind) = (None, None);
+            let is_told = |m: Option<&str>| m.is_some_and(|m| told.iter().any(|t| t == m));
+            for item in items {
+                if !is_told(item.module.as_deref()) {
+                    (item.module, item.module_kind) = (None, None);
+                }
+                // What names a module names it here too: its player, and what it keeps in the item.
+                if !item.play_route.as_deref().is_none_or(|r| is_told(route_module(r))) {
+                    item.play_route = None;
+                }
+                item.fields.retain(|name, _| is_told(name.split_once('.').map(|(m, _)| m)));
             }
         }
         Ok(())

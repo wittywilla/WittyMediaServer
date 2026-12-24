@@ -442,10 +442,13 @@ impl wms_modules::Library for Shelves {
             let (limits, lists) = self.asker(person).await?;
             let asked = Asked { limits, ids: Some(vec![number]), limit: 1, ..Asked::default() };
             let all = self.library.told(asked).await.map_err(unread)?;
-            let identified_by = all.first().and_then(|t| t.identified_by.clone());
+            let (identified_by, own_kind) = match all.first() {
+                Some(t) => (t.identified_by.clone(), t.own_kind.clone()),
+                None => (None, String::new()),
+            };
             let found = self.items_of(all, Some(lists)).await?.pop();
             // Who holds its library, the module host knows itself.
-            Ok(found.map(|(item, places)| Found { item, places, identified_by, holder: None }))
+            Ok(found.map(|(item, places)| Found { item, own_kind, places, identified_by, holder: None }))
         })
     }
 }

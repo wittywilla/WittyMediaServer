@@ -139,6 +139,7 @@ impl BrowseApi for App {
             ..Default::default()
         };
         let found = self.library.browse(viewer, query).await.map_err(library_problem)?;
+        let told = self.told_modules(viewer);
         let ids: Vec<i64> = found.items.iter().map(|i| i.id).collect();
         let mut kept = self.library.progress_of(viewer, &ids).await.map_err(library_problem)?;
         let items = found
@@ -146,7 +147,7 @@ impl BrowseApi for App {
             .into_iter()
             .map(|i| {
                 let started = kept.remove(&i.id).map(items::progress);
-                items::item(i, started)
+                items::item(i, started, told.as_deref())
             })
             .collect();
         Ok(BrowsePage { items, total: i64::try_from(found.total).unwrap_or(i64::MAX) }.into())

@@ -26,7 +26,7 @@ use witty_api::host::{
     HostClient, ItemPatch, ItemWatched, Library, LibraryEntry, LibraryNew, PutLibraryFileParams, TaskNew, TaskPatch,
     TaskPatchState, VersionReport,
 };
-use wms_modules::{Answer, Catalogue, FacetCounts, ItemsAsked, LibraryPlace, Modules};
+use wms_modules::{Answer, Catalogue, FacetCounts, ItemsAsked, LibraryPlace, Modules, Person};
 
 /// Not a test: the module.
 #[tokio::test]
@@ -36,11 +36,13 @@ async fn child() {
     }
 }
 
-/// A catalogue that only keeps libraries and their folders.
+/// A catalogue that only keeps libraries and their folders, and is told what items to answer with.
 struct Folders {
     data: PathBuf,
     all: Mutex<Vec<(i64, Option<String>)>>,
     read_only: Mutex<bool>,
+    /// What the library answers with, whatever is asked.
+    told: Mutex<Vec<witty_api::host::Item>>,
 }
 
 fn unused<T: Send + 'static>() -> Answer<'static, T> {
@@ -49,7 +51,8 @@ fn unused<T: Send + 'static>() -> Answer<'static, T> {
 
 impl Catalogue for Folders {
     fn items(&self, _: ItemsAsked) -> Answer<'_, Vec<witty_api::host::Item>> {
-        unused()
+        let told = self.told.lock().unwrap().clone();
+        Box::pin(async move { Ok(told) })
     }
     fn facets(&self, _: ItemsAsked, _: Vec<String>) -> Answer<'_, FacetCounts> {
         unused()
@@ -145,8 +148,12 @@ async fn put(h: &HostClient, library: &str, path: &str, data: &'static str) -> R
 async fn a_module_writes_into_its_own_library_and_deletes_only_what_it_wrote() {
     let dir = tempfile::tempdir().unwrap();
     let (_, m) = open(dir.path()).await;
-    let shelves =
-        Arc::new(Folders { data: dir.path().join("data"), all: Mutex::default(), read_only: Mutex::default() });
+    let shelves = Arc::new(Folders {
+        data: dir.path().join("data"),
+        all: Mutex::default(),
+        read_only: Mutex::default(),
+        told: Mutex::default(),
+    });
     m.set_catalogue(shelves.clone()).unwrap();
     let asks = [("library.write", false), ("library.files.write", false)];
     let small = json!({"libraryFiles": {"maxBytes": 8}});
@@ -191,6 +198,41 @@ async fn a_module_writes_into_its_own_library_and_deletes_only_what_it_wrote() {
 
     let plain = on(&m, dir.path(), &manifest("tv", &[], json!({}))).await;
     assert_eq!(code(put(&plain, &made.id, "a.mp3", "x").await), "WM2003", "without the capability");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_module_is_named_when_who_asks_cannot_be_looked_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let shelves = Arc::new(Folders {
+        data: dir.path().join("data"),
+        all: Mutex::default(),
+        read_only: Mutex::default(),
+        told: Mutex::default(),
+    });
+    m.set_catalogue(shelves.clone()).unwrap();
+    let _ = m.set_server(Arc::new(House::default()));
+    on(&m, dir.path(), &manifest("asks", &[("library.read", false)], json!({}))).await;
+    *shelves.told.lock().unwrap() = vec![witty_api::host::Item {
+        id: "5".into(),
+        library: "1".into(),
+        kind: "video".into(),
+        module: Some("asks".into()),
+        module_kind: Some("clip".into()),
+        title: "Kite".into(),
+        play_route: Some("/play/clips/asks/5".into()),
+        fields: [("asks.shape".to_owned(), json!("round"))].into(),
+        ..Default::default()
+    }];
+    let named = async |id: &str| {
+        let who = Person { id: id.into(), name: "someone".into(), ..Default::default() };
+        let mut page = m.host_client("asks", Some(who)).unwrap().list_items(&Default::default()).await.unwrap();
+        let i = page.items.remove(0);
+        (i.module.is_some(), i.module_kind.is_some(), i.play_route.is_some(), i.fields.len())
+    };
+    assert_eq!(named("1").await, (true, true, true, 1));
+    // The house knows nobody of this number: what they are kept from can't be worked out.
+    assert_eq!(named("99").await, (false, false, false, 0));
 }
 
 #[tokio::test(flavor = "multi_thread")]

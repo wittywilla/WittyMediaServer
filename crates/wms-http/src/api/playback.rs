@@ -827,6 +827,8 @@ impl PlaybackApi for App {
             .await
             .map_err(library_problem)?
         {
+            let told = self.told_modules(&viewer);
+            let (module, module_kind) = super::items::by_module(next.module, next.module_kind, told.as_deref());
             playback.next = Some(NextUp {
                 entry_id: next.entry_id.map(|e| e.to_string()),
                 item_id: next.item_id.to_string(),
@@ -834,8 +836,8 @@ impl PlaybackApi for App {
                 subtitle: next.subtitle,
                 picture: next.picture,
                 kind: super::items::kind(next.kind),
-                module: next.module,
-                module_kind: next.module_kind,
+                module,
+                module_kind,
                 reason: match next.reason {
                     lib::Reason::Queue => NextReason::Queue,
                     lib::Reason::Episode => NextReason::Episode,
@@ -1170,6 +1172,7 @@ impl App {
                     .detail("Only songs, films, episodes and videos play."));
             }
         };
+        self.check_player(viewer, item.id).await?;
         // A title a module plays, such as a disc with its menus, is not played by the server: the app is sent to the module.
         if let Some(route) = self.library.item_modules(item.id).await.map_err(library_problem)?.play_route {
             // The module plays it, so nothing is counted here; a person whose time is up is told now, as for a file.

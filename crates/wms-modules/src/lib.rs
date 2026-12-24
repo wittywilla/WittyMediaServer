@@ -125,7 +125,7 @@ pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use failure::Failure;
 pub use gathered::ItemChange;
 pub use guard::{PartsOff, Want, parts_off};
-pub use library_calls::{Catalogue, FacetCounts, ItemsAsked, LibraryPlace, SortBy, kind_word};
+pub use library_calls::{Catalogue, FacetCounts, ItemsAsked, LibraryPlace, SortBy, kind_word, route_module};
 pub use open_play::PlayReport;
 pub use plays::{MOST_PLAYS, NowPlaying, Play};
 pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};

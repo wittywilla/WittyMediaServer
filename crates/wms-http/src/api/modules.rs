@@ -221,7 +221,9 @@ impl App {
     /// that isn't on is asked for by its manifest.
     pub(super) async fn may_use_module(&self, viewer: &wms_core::Viewer, id: &str) -> Result<(), Problem> {
         let games = [Feature::Games.word().to_owned()];
-        if viewer.limits.keeps_from(id, &games) && self.running_modules()?.scans(id, &games[0]).await.map_err(trouble)? {
+        if viewer.limits.keeps_from(id, &games)
+            && self.running_modules()?.scans(id, &games[0]).await.map_err(trouble)?
+        {
             return Err(super::problem(wms_core::Error::FeatureOff(Feature::Games)));
         }
         Ok(())

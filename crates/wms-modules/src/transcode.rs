@@ -81,6 +81,8 @@ pub trait Library: Send + Sync + 'static {
 pub struct Found {
     /// The item, as `getItem` answers it, with its detail.
     pub item: Item,
+    /// What the server itself calls the item, for someone who mayn't be told of the module that made it something else.
+    pub own_kind: String,
     /// The module that holds the item's library, if one does. The server may leave it to the module host, which knows
     /// what modules made.
     pub holder: Option<String>,
@@ -704,6 +706,9 @@ impl Inner {
         let mut item = found.item;
         let told_of = self.told_of(c).await;
         self.add_holders(std::slice::from_mut(&mut item), told_of.as_deref()).await?;
+        if told_of.is_some() && item.module.is_none() {
+            item.kind = found.own_kind;
+        }
         if !detail {
             item.detail = None;
         } else if let Some(d) = disc {

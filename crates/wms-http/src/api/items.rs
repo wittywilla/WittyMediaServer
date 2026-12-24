@@ -59,7 +59,21 @@ fn link(l: lib::Link) -> LinkKind {
     }
 }
 
-pub(super) fn item(i: lib::Item, progress: Option<Progress>) -> Item {
+/// The module an item is by and its kind for it, for someone who may be told of these modules alone. None: every one.
+pub(super) fn by_module(
+    module: Option<String>,
+    kind: Option<String>,
+    told: Option<&[String]>,
+) -> (Option<String>, Option<String>) {
+    match told {
+        Some(told) if !module.as_ref().is_some_and(|m| told.contains(m)) => (None, None),
+        _ => (module, kind),
+    }
+}
+
+/// An item as someone sees it who may be told of these modules ([`App::told_modules`]).
+pub(super) fn item(i: lib::Item, progress: Option<Progress>, told: Option<&[String]>) -> Item {
+    let (module, module_kind) = by_module(i.module, i.module_kind, told);
     let pictures = pictures(i.id, &i.pictures);
     let tmdb_id = i.ids.get("tmdb").filter(|id| !id.is_empty()).cloned();
     let service_ids: Vec<ItemServiceId> =
@@ -69,8 +83,8 @@ pub(super) fn item(i: lib::Item, progress: Option<Progress>) -> Item {
         library_id: i.library_id.to_string(),
         parent_id: i.parent_id.map(|p| p.to_string()),
         kind: kind(i.kind),
-        module: i.module,
-        module_kind: i.module_kind,
+        module,
+        module_kind,
         library_kind: same(&i.library_kind),
         title: i.title,
         index: i.number.and_then(|n| i32::try_from(n).ok()),
@@ -108,6 +122,8 @@ impl App {
     /// A page of titles with where the caller got to in each.
     async fn item_page(&self, caller: &Caller, query: lib::Query) -> Result<ItemPage, Problem> {
         let viewer = caller.viewer()?;
+        let told = self.told_modules(viewer);
+        let query = lib::Query { told_of: told.clone(), ..query };
         let page = self.library.items(viewer, query).await.map_err(library_problem)?;
         let ids: Vec<i64> = page.items.iter().map(|i| i.id).collect();
         let mut kept = self.library.progress_of(viewer, &ids).await.map_err(library_problem)?;
@@ -116,7 +132,7 @@ impl App {
             .into_iter()
             .map(|i| {
                 let started = kept.remove(&i.id).map(progress);
-                item(i, started)
+                item(i, started, told.as_deref())
             })
             .collect();
         Ok(ItemPage { items, total: page.total, next_cursor: page.next_cursor })
@@ -143,7 +159,9 @@ impl ItemsApi for App {
         let viewer = caller.viewer()?;
         let id = number(&item_id)?;
         let kept = self.library.disc_titles(viewer, id).await.map_err(library_problem)?;
+        // A player of a module they are kept from isn't there for them.
         let route = self.library.item_modules(id).await.map_err(library_problem)?.play_route;
+        let route = route.filter(|r| self.may_play_with(viewer, r));
         let short = |n: i64| i32::try_from(n).unwrap_or(i32::MAX);
         let titles = kept
             .into_iter()
@@ -202,7 +220,8 @@ impl ItemsApi for App {
         let id = number(&item_id)?;
         let found = self.library.item(viewer, id).await.map_err(library_problem)?;
         let kept = self.library.progress_of(viewer, &[id]).await.map_err(library_problem)?;
-        let mut shown = item(found, kept.get(&id).copied().map(progress));
+        let told = self.told_modules(viewer);
+        let mut shown = item(found, kept.get(&id).copied().map(progress), told.as_deref());
         // What is attached, and where the file comes from, are told here, where a person has chosen a title.
         let others = self.library.attached_to(viewer, id, None).await.map_err(library_problem)?;
         shown.attached = (!others.is_empty()).then(|| others.into_iter().map(attached).collect());
@@ -350,16 +369,39 @@ impl ItemsApi for App {
 }
 
 impl App {
+    /// The modules someone may be told of by name, which are those they aren't kept from. None: every module. When the
+    /// modules aren't running nobody can say what one is about, so none is told of.
+    pub(super) fn told_modules(&self, viewer: &wms_core::Viewer) -> Option<Vec<String>> {
+        match &self.modules {
+            Some(modules) => modules.told(&super::modules::acting(viewer)),
+            None => viewer.limits.keeps_from_some().then(Vec::new),
+        }
+    }
+
+    /// Whether someone may use the module whose player this route is.
+    pub(super) fn may_play_with(&self, viewer: &wms_core::Viewer, route: &str) -> bool {
+        let module = wms_modules::route_module(route);
+        self.told_modules(viewer).is_none_or(|told| module.is_some_and(|m| told.iter().any(|t| t == m)))
+    }
+
+    /// Refuses a title that plays in a module they are kept from: not in the server's own player instead either, and
+    /// without naming it.
+    pub(crate) async fn check_player(&self, viewer: &wms_core::Viewer, item: i64) -> Result<(), Problem> {
+        let route = self.library.item_modules(item).await.map_err(library_problem)?.play_route;
+        if route.is_some_and(|r| !self.may_play_with(viewer, &r)) { Err(Problem::forbidden()) } else { Ok(()) }
+    }
+
     /// Titles as the caller sees them, each with where they got to.
     pub(super) async fn shown(&self, caller: &Caller, found: Vec<lib::Item>) -> Result<Vec<Item>, Problem> {
         let viewer = caller.viewer()?;
+        let told = self.told_modules(viewer);
         let ids: Vec<i64> = found.iter().map(|i| i.id).collect();
         let mut kept = self.library.progress_of(viewer, &ids).await.map_err(library_problem)?;
         Ok(found
             .into_iter()
             .map(|i| {
                 let started = kept.remove(&i.id).map(progress);
-                item(i, started)
+                item(i, started, told.as_deref())
             })
             .collect())
     }

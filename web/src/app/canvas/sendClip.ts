@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 // cutCanvasFromUpload with how much has gone, which fetch can't say and a clip of half a gigabyte needs.
-import { BASE, Failed, noteRefusal } from '../api/http'
+import { BASE, Failed, deviceTime, noteRefusal } from '../api/http'
 import type { Task } from '../api/client.generated'
 
 export function sendClip(itemId: string, file: Blob, cut: { startMs: number; durationMs: number; crossfade: boolean }, progress: (percent: number) => void): Promise<Task> {
@@ -12,6 +12,7 @@ export function sendClip(itemId: string, file: Blob, cut: { startMs: number; dur
     x.setRequestHeader('Content-Type', 'application/octet-stream')
     x.setRequestHeader('Accept', 'application/json')
     if (document.documentElement.lang) x.setRequestHeader('Accept-Language', document.documentElement.lang)
+    for (const [name, value] of Object.entries(deviceTime())) x.setRequestHeader(name, value)
     x.upload.onprogress = (e) => { if (e.lengthComputable) progress(Math.round((e.loaded / e.total) * 100)) }
     x.onerror = () => failed(new Failed('unreachable', 0, ''))
     x.onload = () => {

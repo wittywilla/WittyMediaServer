@@ -768,6 +768,22 @@ fn rehome(f: &Folders, copy: &str, aside: &Path, target: &Path) -> (PathBuf, Pat
 }
 
 /// Opens what was put in place, the way the server is about to.
+fn end_sign_ins(data: &Path) -> Result<(), Error> {
+    let c = Connection::open(data.join(wms_db::FILE))?;
+    // What hangs on a sign-in goes with it.
+    c.pragma_update(None, "foreign_keys", true)?;
+    for table in ["notify_devices", "sessions"] {
+        let there: bool =
+            c.query_row("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1", [table], |r| {
+                r.get(0)
+            })?;
+        if there {
+            c.execute(&format!("DELETE FROM {table}"), [])?;
+        }
+    }
+    Ok(())
+}
+
 fn check_restored_db(data: &Path) -> Result<(), Error> {
     let path = data.join(wms_db::FILE);
     if !path.exists() {
@@ -935,6 +951,14 @@ pub fn apply(f: &Folders) -> Option<RestoreResult> {
         && let Err(e) = check_restored_db(&f.data)
     {
         outcome = Err(Error::Failed(format!("the restored database didn't open: {e}")));
+    }
+    // An undo swaps the whole database back, and the sign-ins of that day with it. Nobody is let back in that way.
+    if outcome.is_ok()
+        && db_in
+        && req.mode == "undo"
+        && let Err(e) = end_sign_ins(&f.data)
+    {
+        outcome = Err(Error::Failed(format!("the old sign-ins couldn't be ended: {e}")));
     }
     if let Err(err) = outcome {
         let trouble = undo_swaps(&mut j);

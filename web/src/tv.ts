@@ -232,7 +232,9 @@ function move(dir: Dir): boolean {
 function firstOf(list: HTMLElement[], boxes: Map<HTMLElement, DOMRect>): HTMLElement | undefined {
   const shown = list.filter((el) => visible(el, boxes.get(el)!) && !hiddenInScroller(el, boxes.get(el)!, document.body))
   const onScreen = (el: HTMLElement) => { const r = boxes.get(el)!; return r.top >= 0 && r.bottom <= window.innerHeight }
-  return shown.find((el) => el.matches('[data-tv-first]')) || shown.find((el) => el.matches('.btn.primary') && onScreen(el)) || shown.find((el) => !typing(el) && !el.matches('select') && !el.closest('.hub-head, .mh-shelf-head') && onScreen(el)) || shown[0]
+  // The music bar stands over every page: its Play is not the page's main action.
+  const own = (el: HTMLElement) => onScreen(el) && !el.closest('.mu-bar')
+  return shown.find((el) => el.matches('[data-tv-first]')) || shown.find((el) => el.matches('.btn.primary') && own(el)) || shown.find((el) => !typing(el) && !el.matches('select') && !el.closest('.hub-head, .mh-shelf-head') && own(el)) || shown[0]
 }
 
 // Up with nothing above it, on the page itself: an app showing this page under a bar of its own (Android TV's

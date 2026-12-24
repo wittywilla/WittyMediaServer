@@ -1145,6 +1145,10 @@ impl Clock {
 }
 
 impl Pieces for Playing {
+    fn length(&self, n: usize) -> Option<f64> {
+        self.list.get(n).map(place)
+    }
+
     fn piece(&self, n: usize) -> Fut<'_, Option<Piece>> {
         Box::pin(async move {
             let e = self.list.get(n)?;
@@ -1157,13 +1161,18 @@ impl Pieces for Playing {
                 Ok(p) => Some(p),
                 Err(problem) => {
                     // It keeps its place in the schedule.
-                    let length = e.to.map_or(0.0, |t| t - e.from.unwrap_or(0.0));
+                    let length = place(e);
                     tracing::info!(module = self.call.module, entry = n, %problem, "an entry can't be played; it stays dark");
                     Some(Piece { what: What::Nothing, length, squeeze: None })
                 }
             }
         })
     }
+}
+
+/// How long an entry's place in the schedule is, as the list alone says: nothing when it runs to its file's end.
+fn place(e: &PlayoutEntry) -> f64 {
+    e.to.map_or_else(|| e.seconds.unwrap_or(0.0), |t| t - e.from.unwrap_or(0.0))
 }
 
 /// Whose route is read.

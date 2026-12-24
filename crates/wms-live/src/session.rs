@@ -48,6 +48,10 @@ const LATE: f64 = 10.0;
 const AHEAD: f64 = 12.0;
 /// The same for a copied picture, whose segments are as long as its keyframes are apart. It costs next to nothing.
 const AHEAD_COPIED: f64 = 24.0;
+/// How long the look-up of a playout's next piece may take: less than [`AHEAD`], so players see nothing of it.
+const LOOKUP: Duration = Duration::from_secs(8);
+/// How long a playout stays dark before a piece that couldn't be looked up is asked for again, seconds.
+const ASK_AGAIN: f64 = 20.0;
 /// The least worth a run of its own, seconds.
 const SHORT: f64 = 0.5;
 /// The shortest credits worth squeezing, seconds: in less, the picture has hardly come to rest.
@@ -445,7 +449,7 @@ impl Maker {
             return End::Disk;
         }
         let r = match origin {
-            Origin::Playout(p) => self.playout(&*p).await,
+            Origin::Playout(p) => self.playout(p).await,
             Origin::Transport(o) => self.transport(Feed::new(o)).await,
             Origin::Playlist { url, home, dash } => self.playlist(url.as_str(), home, dash).await,
         };
@@ -468,15 +472,43 @@ impl Maker {
 
     // --------------------------------------------------------------------------------------------------- playouts
 
-    async fn playout(&mut self, pieces: &dyn crate::Pieces) -> Result<(), End> {
+    async fn playout(&mut self, pieces: Arc<dyn crate::Pieces>) -> Result<(), End> {
         let mut due = 0.0;
-        for n in 0.. {
-            let Some(piece) = pieces.piece(n).await else { break };
-            let until = due + piece.length.max(0.0);
-            self.one(&piece, due, until).await?;
-            due = until;
+        let mut n = 0;
+        loop {
+            if let Some(found) = self.look_up(&pieces, n).await? {
+                let Some(piece) = found else { break };
+                let until = due + piece.length.max(0.0);
+                self.one(&piece, due, until).await?;
+                due = until;
+                n += 1;
+            } else {
+                // The channel doesn't wait for it: dark for a while, then it is asked for again while its place lasts.
+                let Some(length) = pieces.length(n) else { break };
+                let until = due + length.max(0.0);
+                tracing::warn!(entry = n, "looking up a piece of a channel takes too long; it stays dark");
+                let dark = Piece { what: What::Nothing, length, squeeze: None };
+                self.one(&dark, due, until.min(self.at.max(self.elapsed()) + ASK_AGAIN)).await?;
+                if until - self.at < SHORT {
+                    due = until;
+                    n += 1;
+                }
+            }
         }
         Ok(())
+    }
+
+    /// Looks up piece `n`, apart, so that a look-up that hangs, even one that holds its thread, can't hold the channel.
+    /// None when it didn't answer in time, or broke.
+    async fn look_up(&mut self, pieces: &Arc<dyn crate::Pieces>, n: usize) -> Result<Option<Option<Piece>>, End> {
+        let pieces = pieces.clone();
+        let mut looking = Opening(tokio::spawn(async move { pieces.piece(n).await }));
+        let mut stop = self.stop.clone();
+        tokio::select! {
+            biased;
+            () = told(&mut stop) => Err(End::Stopped),
+            found = tokio::time::timeout(LOOKUP, &mut looking.0) => Ok(found.ok().and_then(Result::ok)),
+        }
     }
 
     /// Plays a piece that is on from `due` to `until`.

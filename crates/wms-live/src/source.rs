@@ -127,6 +127,10 @@ pub trait Pieces: Send + Sync + 'static {
     /// The piece `n`, from 0; None after the last. One that can't be played is the maker's to replace with
     /// [`What::Nothing`] of the same length.
     fn piece(&self, n: usize) -> Fut<'_, Option<Piece>>;
+
+    /// How many seconds the place of piece `n` lasts, known without looking anything up; None after the last. It holds
+    /// the schedule while [`Pieces::piece`] doesn't answer.
+    fn length(&self, n: usize) -> Option<f64>;
 }
 
 /// Where a live stream comes from.

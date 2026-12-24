@@ -130,6 +130,9 @@ body:has(.sdui-guide[data-whole]) [data-customise], body:has(.sdui-guide[data-wh
    as channels are added. A size the person chose is kept. */
 .sdui-guide.sdui-guide[data-whole]:not([data-strip]) .sdui-guide-preview:not([data-own], [data-compact]) .sdui-guide-box { width: max(clamp(180px, var(--g-wide), var(--g-most)), min(60%, 60rem, var(--guide-spare, 0px) * 16 / 9)); }
 .sdui-guide.sdui-guide[data-roomy] .sdui-guide-preview .sdui-guide-about .sdui-guide-text { -webkit-line-clamp: 8; }
+/* Beside the big preview: up to five lines of what it is about, and two of who is in it. */
+.sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-about .sdui-guide-told { -webkit-line-clamp: 5; }
+.sdui-guide.sdui-guide[data-roomy] .sdui-guide-preview:not([data-compact]) .sdui-guide-about .sdui-guide-cast { -webkit-line-clamp: 2; }
 .sdui-guide.sdui-guide[data-roomy] .sdui-guide-preview:not([data-compact]) .sdui-guide-about b { font-size: calc(1.4 * var(--g-title)); }
 /* A phone with room to spare: the picture across, the words under it in full. */
 .sdui-guide.sdui-guide[data-roomy] .sdui-guide-preview[data-compact] { grid-template-columns: minmax(0, 1fr); }

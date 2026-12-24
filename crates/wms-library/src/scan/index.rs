@@ -244,7 +244,8 @@ impl Runner {
             match info {
                 Ok(info) => out[i] = Some(info),
                 Err(why) => {
-                    self.problem(&path.to_string_lossy(), &format!("This file's details couldn't be read: {why}."));
+                    let said = wms_media::unreadable::explain(&path, &why, None);
+                    self.problem(&path.to_string_lossy(), &format!("{} {}", said.detail, said.fix));
                 }
             }
         }

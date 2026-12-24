@@ -50,14 +50,24 @@ export function useVisualizerWithPlayer(http: Http, open: boolean, turnOn: () =>
   }, [http, open])
 }
 
-export function VisualizerSlot({ http, engine, person, off }: { http: Http; engine: Engine; person: string; off: () => void }) {
+/** What of the visualizer's own stands before the light show: `front` is its notice about flashing lights, or its settings
+ * and list of effects, and nothing of the player's may lie over those or take their presses; `card` is a message in the
+ * picture's place (why it can't draw here), which the player's title makes room for; `waits` is nothing to see yet, as the
+ * song is paused. */
+export type VizShows = 'show' | 'front' | 'card' | 'waits'
+
+export function VisualizerSlot({ http, engine, person, off, shows }: { http: Http; engine: Engine; person: string; off: () => void; shows: (what: VizShows) => void }) {
+  const tell = useRef(shows)
+  tell.current = shows
   const place = useRef<HTMLDivElement>(null)
   const shown = useRef<Mounted | null>(null)
+  const look = useRef(() => {})
   const paused = useRef(engine.time.paused)
   paused.current = engine.time.paused
   useEffect(() => {
     let gone = false, wait = 0
     let last: Saved | null = null
+    let watch: MutationObserver | null = null
     const keep = () => {
       window.clearTimeout(wait)
       const s = last
@@ -95,10 +105,22 @@ export function VisualizerSlot({ http, engine, person, off }: { http: Http; engi
       // A controller's buttons are the visualizer's first; what it doesn't take goes on as the app's own.
       setPadTaker(mounted.pad)
       mounted.turnOn()
+      // It draws its own controls and says nothing when they change, so they are watched.
+      const inside = mounted.element.shadowRoot
+      look.current = () => {
+        const phase = mounted.phase()
+        const sheet = !!inside?.querySelector('[role="dialog"]:not([hidden])')
+        const front = phase === 'notice' || sheet
+        tell.current(front ? 'front' : phase === 'noGuard' || phase === 'checking' ? 'card' : paused.current && inside?.querySelector('canvas')?.hidden ? 'waits' : 'show')
+        // The button that was pressed to get here is hidden now: the keyboard goes on in what is in front.
+        if (front && !mounted.element.matches(':focus-within') && !mounted.element.contains(document.activeElement)) inside?.querySelector<HTMLElement>('[role="dialog"]:not([hidden]) button, .over button')?.focus({ preventScroll: true })
+      }
+      if (inside) { watch = new MutationObserver(() => look.current()); watch.observe(inside, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] }) }
+      look.current()
       mounted.setPlayback(paused.current ? 'paused' : 'playing')
     })().catch(() => { if (!gone) { toast(t('The visualizer couldn’t be loaded.'), { tone: 'danger' }); off() } })
-    return () => { gone = true; keep(); setPadTaker(null); shown.current?.unmount(); shown.current = null }
+    return () => { gone = true; watch?.disconnect(); keep(); setPadTaker(null); shown.current?.unmount(); shown.current = null }
   }, [http, person]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => shown.current?.setPlayback(engine.time.paused ? 'paused' : 'playing'), [engine.time.paused])
+  useEffect(() => { shown.current?.setPlayback(engine.time.paused ? 'paused' : 'playing'); look.current() }, [engine.time.paused])
   return <div ref={place} className="mu-viz" />
 }

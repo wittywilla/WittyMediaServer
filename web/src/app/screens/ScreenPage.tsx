@@ -17,10 +17,9 @@ import { mayMakeCollection, mayManage } from '../edit/rules.ts'
 import { Customise } from './Customise'
 import { withAddLibrary, EmptyHome, Greeting, saysTitle, ShufflePlace, Welcome } from './Home'
 import { AppLibraries } from './libraries'
-import { LibraryShelves, SHELVED } from '../browse/Shelves'
 import { LibraryViews } from './LibraryViews'
 import { MusicSide } from './MusicSide'
-import { MoreFilters } from './MoreFilters'
+import { MoreFilters, SHELVED } from './MoreFilters'
 import { emptyHome, emptyLibrary, noResults } from './outcome'
 import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
 import { SduiError } from '../../sdui/errors'
@@ -32,7 +31,7 @@ import { firstOf } from '../../sdui/model'
 import { UpdateScreen } from '../../sdui/render/UpdateScreen'
 import { plan, withQuery } from '../../sdui/routes'
 import { ControlErrors, ControlSets } from '../../sdui/render/forms'
-import { addToQueue, startQueue, getAppChoices, getItem, getMyLimits, runCommand } from '../api/client.generated'
+import { addToQueue, startQueue, getAppChoices, getItem, getMyLimits, getSongRadio, runCommand } from '../api/client.generated'
 import { mediaKind } from '../remote/rules'
 import { useRemote } from '../remote/RemoteProvider'
 import { Failed } from '../api/http'
@@ -378,6 +377,11 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
     if (step.do === 'play') {
       const about = docRef.current && firstOf(docRef.current.root, 'DetailHeader')?.props as { itemId?: string; kind?: string } | undefined
       const kind = typeof a?.params?.kind === 'string' ? a.params.kind : about && about.itemId === step.item ? about.kind : undefined
+      // A mix: the song and others like it, as one queue. When that can't be made, the song itself still plays.
+      if (step.radio) {
+        void getSongRadio(http, step.item).then((mix) => startQueue(http, { items: mix.items.map((song) => song.id) })).then(() => nav('/play/now'), () => play(step.item, step.resume, kind))
+        return
+      }
       // Shuffle of an album, artist or playlist: the server makes the shuffled queue, and the music player plays it.
       if (step.shuffle) {
         // On an album's or artist's own page the button names its first song: the whole page's title is what is shuffled.
@@ -454,9 +458,8 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   // (a picture where the title row would be) keep it at their foot; so does a television, where it is a notice, and a phone, whose title row has room for a library's two buttons and no third.
   const customise = personal && <Customise key={page} page={page} info={personal} root={doc.root} label={home ? t('Customize home') : t('Customize this page')} changed={reread} />
   const inRow = !!customise && !home && !tv && !narrow && doc.page.kind !== 'detail'
-  const toolsWith = (first?: ReactNode) => about?.page === 'library' ? (
+  const tools = about?.page === 'library' ? (
     <div className="screen-title-tools">
-      {first}
       <LibraryViews key={about.id} library={about.id} search={loc.search} go={nav} />
       {shelved && <MoreFilters key={'more' + about.id} library={about.id} search={loc.search} go={nav} />}
       {inRow && customise}
@@ -464,7 +467,6 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
     </div>
   ) : !place && (page === 'collections' || params.collection) ? <div className="screen-title-tools"><CollectionTools key={params.collection} id={params.collection} onChanged={reread} go={nav} />{inRow && customise}</div>
     : inRow ? <div className="screen-title-tools">{customise}</div> : undefined
-  const tools = toolsWith()
   return (
     <ControlErrors.Provider value={errors}>
       {!place && <WindowTitle name={said(doc.page.title) || (firstOf(doc.root, 'DetailHeader')?.props as { title?: string } | undefined)?.title || ''} />}
@@ -477,9 +479,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
       {about && inMenu && <TitleManage key={about.kind + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />}
       {home && !firstOf(doc.root, 'Hero') && !saysTitle(doc.root) && <Greeting />}
       <ControlSets.Provider value={sets}>
-        {about && shelved
-          ? <LibraryShelves key={about.id} library={about.id} name={name} search={loc.search} tools={tools}>{(back) => <PageView doc={drawn} device={device} handlers={handlers} headTools={toolsWith(back)} />}</LibraryShelves>
-          : <><PageView doc={drawn} device={device} handlers={handlers} headTools={tools} />{shuffle && <ShufflePlace changed={doc} play={(item) => play(item, true)} />}</>}
+        <PageView doc={drawn} device={device} handlers={handlers} headTools={tools} />{!shelved && shuffle && <ShufflePlace changed={doc} play={(item) => play(item, true)} />}
       </ControlSets.Provider>
       {home && !!allLibraries?.length && emptyHome(doc.root) && <EmptyHome libraries={allLibraries.map((l) => l.id)} />}
       {!place && page === 'search' && noResults(doc.root, params.q) && <div className="screen-state" role="status"><EmptyState icon={<IconSearch />} title={t('No results')} text={t('Nothing matches “{words}”. Check the spelling, or try fewer or other words.', { words: (params.q ?? '').trim() })} /></div>}

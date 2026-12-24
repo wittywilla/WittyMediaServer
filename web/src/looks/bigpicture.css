@@ -43,8 +43,6 @@ html:not(.tv-mode) .app[data-experience="bigpicture"] .card .sub { font-size: va
 .app[data-experience="bigpicture"] .sdui [data-card-style] .sdui-tile .sdui-tile-txt b { font-size: var(--text-lg); line-height: var(--leading-snug); -webkit-line-clamp: 2; }
 .app[data-experience="bigpicture"] .sdui [data-card-style] .sdui-tile .sdui-tile-txt .muted { font-size: var(--text-sm); }
 .app[data-experience="bigpicture"] .sdui [data-card-style] .sdui-tile:has(.sdui-tile-art img) .sdui-tile-txt .muted { color: var(--on-image); }
-/* A phone shows one huge tile across, not two small ones whose names are cut short. */
-.app[data-experience="bigpicture"] .sdui.ff-phone .sdui-grid.sdui-tiles { grid-template-columns: minmax(0, 1fr) !important; }
 /* A song's name wraps onto a second line rather than being cut after a few letters (larger words, the same column). */
 html:not(.tv-mode) .app[data-experience="bigpicture"] .track-list .tl-t b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2 !important; /* over the server's one-line clamp, an inline style */ white-space: normal; overflow: hidden; overflow-wrap: anywhere; }
 html.tv-mode .app[data-experience="bigpicture"] .sdui [data-card-style] .sdui-tile .sdui-tile-txt b { font-size: var(--tvm-body); }

@@ -60,5 +60,3 @@ html:not([data-scheme="light"]) .app[data-experience="aero"] .detail h1 { text-s
 .app[data-experience="aero"] :is(.track-list, .sdui-search) .btn.icon[aria-pressed=true] { color: var(--accent-text); }
 /* A library's film series and studios: the tiles were the picture ground (black) under the page's text colour, which in
    a light theme is dark words on black (1.3:1). A tile is a surface of the theme. */
-.app[data-experience="aero"] .br-tiles a { background: var(--bg-2); border: 1px solid var(--border-strong); border-radius: var(--r-lg); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--on-image) 80%, transparent); color: var(--fg); }
-.app[data-experience="aero"] .br-tiles a:hover { background: var(--bg-3); }

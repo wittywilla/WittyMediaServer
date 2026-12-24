@@ -1,0 +1,61 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* A film's, a show's and an episode's page (.sdui-title), a show's seasons and episodes, and a title's facts.
+   Imported first by sdui.css: the rules that change one of its own name one class more. */
+
+/* The header. */
+.sdui:not(.ff-tv) .sdui-detail.sdui-title .detail h1[data-part="title"] { font-size: max(var(--sdui-text-pageTitle), var(--text-4xl)); line-height: var(--leading-snug); } /* design-ok: tokens both; the larger of the page's own title size and this */
+.sdui-title .sdui-detail-resume { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin-block-end: var(--sp-3); }
+.sdui-title .sdui-detail-resume .sdui-detail-progress { flex: 0 1 15rem; margin: 0; }
+.sdui-detail-left { color: var(--fg-2); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.sdui-title .sdui-overview { max-inline-size: 68ch; }
+.sdui-title .detail .sdui-overview .overview { margin-block-end: var(--sp-1); }
+/* "More" under a cut-short text is part of the text, not one more button. */
+.sdui .sdui-detail.sdui-title .sdui-overview .btn { border-color: transparent; background: none; padding-inline: 0; color: var(--accent-text); }
+.sdui .sdui-detail.sdui-title .sdui-overview .btn:hover { text-decoration: underline; }
+/* Where this is and its genres: one quiet line, not two loose ones. */
+.sdui-title .screen-way { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--sp-6); font-size: var(--text-sm); }
+.sdui-title .screen-way > :not(nav) { flex: 1 1 100%; }
+.sdui-title .screen-way nav + nav a { color: var(--fg-2); }
+
+/* A phone: the wide picture on top (the poster would show it twice), the title, Play over the whole width and the
+   other actions in a row under it. */
+@media (max-width: 760px) {
+  .sdui:not(.ff-tv) .sdui-detail.sdui-title .detail h1[data-part="title"] { font-size: max(var(--sdui-text-pageTitle), var(--text-3xl)); } /* design-ok: tokens both; the larger of the page's own title size and this */
+  .sdui:not(.ff-tv) .sdui-title-wide .detail:not(.compact, .solo) > :first-child:not(:last-child) { display: none; }
+  .sdui:not(.ff-tv) .sdui-title .sdui-detail-bar > .btn.primary { flex: 1 1 100%; }
+  .sdui:not(.ff-tv) .sdui-title .sdui-detail-beside { flex: 1 1 100%; flex-wrap: wrap; align-items: flex-start; }
+  /* In rem, so with large text they go two to a row and no word is broken. */
+  .sdui:not(.ff-tv) .sdui-title .sdui-detail-beside > .sdui-action:not(.sdui-action-more) { flex: 1 1 4.5rem; min-inline-size: 4.5rem; }
+  .sdui:not(.ff-tv) .sdui-seasons .sdui-episode-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); }
+  .sdui:not(.ff-tv) .sdui-title .sdui-detail-resume .sdui-detail-progress { flex: 1 1 8rem; }
+}
+
+/* A show: the seasons to choose from, then the chosen one's heading with the view switch at its end. */
+.sdui-seasons .sdui-season-bar { flex-direction: column; align-items: stretch; gap: var(--sp-3); }
+.sdui-seasons .sdui-season-tabs { border-block-end: 1px solid var(--border); margin-block-end: 0; flex: 0 0 auto; }
+.sdui-season-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); }
+.sdui-season-head .sdui-season-one { padding: 0; }
+.sdui-season-head .sdui-episode-view { margin-inline-start: auto; padding: 0; }
+.sdui-seasons .sdui-season-bar { padding-block-end: var(--sp-3); }
+
+html.tv-mode .sdui-season-head .sdui-season-one { font-size: var(--tvm-body); }
+html.tv-mode .sdui-season-head .sdui-season-one .muted { font-size: var(--tvm-caption); }
+
+/* The next one to watch: said above its name, and its still framed. */
+.ep-next { display: inline-block; margin-block-end: var(--sp-1); padding: 0 var(--sp-2); border-radius: var(--r-xs); background: var(--accent); color: var(--accent-fg); font-size: var(--text-xs); font-weight: 700; }
+.sdui-seasons .episode.next .thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* A title's facts: two quiet columns in a readable measure. The column names are there for a screen reader only. */
+.sdui-table[data-look="facts"] table { max-inline-size: 44rem; }
+.sdui-table[data-look="facts"] thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sdui-table[data-look="facts"] tbody th { inline-size: 11rem; color: var(--fg-2); font-weight: 500; }
+.sdui-table[data-look="facts"] :is(th, td) { padding-inline: 0 var(--sp-3); overflow-wrap: anywhere; }
+.sdui-table[data-look="facts"] caption { font-size: var(--sdui-text-heading); }
+
+/* A short header (a collection, a playlist): its cover at an album cover's size, the words beside it. Without the
+   limit the cover took the page's whole width. */
+.sdui .sdui-detail .detail.compact:not(.solo) { grid-template-columns: clamp(11rem, 24vw, 17rem) minmax(0, 1fr); gap: clamp(var(--sp-4), 2.5vw, var(--sp-8)); align-items: end; margin-block-start: 0; }
+.sdui .sdui-detail .detail.compact:not(.solo) > :first-child { inline-size: 100%; }
+.sdui .sdui-detail .detail.compact .poster { inline-size: 100%; }
+@media (max-width: 760px) { .sdui:not(.ff-tv) .sdui-detail .detail.compact:not(.solo) { grid-template-columns: minmax(0, 1fr); } .sdui:not(.ff-tv) .sdui-detail .detail.compact:not(.solo) > :first-child { inline-size: clamp(120px, 34vw, 170px); } }

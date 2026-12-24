@@ -678,7 +678,8 @@ function HeaderCanvas({ header, doc }: { header: ViewOf<'DetailHeader'>['node'];
 }
 
 // Titles whose cover is square: what stands in for a missing one is square too.
-const SQUARE_KINDS = ['album', 'podcast', 'audiobook']
+const SQUARE_KINDS = ['album', 'podcast', 'audiobook', 'collection', 'playlist']
+const COVERED_KINDS = ['collection', 'playlist']
 // The titles whose page has the music look (music-pages.css): a header tinted by the cover, and the kind over the title.
 const MUSIC_KINDS = ['album', 'playlist', 'artist']
 const musicKind = (kind: string | undefined) => (kind === 'album' ? t('Album') : kind === 'playlist' ? t('Playlist') : kind === 'artist' ? t('Artist') : '')
@@ -713,7 +714,8 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   ] as (MenuEntry & { key: string })[]).map((e, n) => ({ e, n, at: menuPlace(e.key.replace(/^own-/, '')) })).sort((x, y) => x.at - y.at || x.n - y.n).map((x) => x.e)
   // With no backdrop the header is short, and a title with no poster stands a placeholder of its own in the poster's
   // place. Without either column the words have the whole width, never the narrow poster column.
-  const stands = !poster && (layout === 'poster' || (!backdrop && layout !== 'compact'))
+  // A collection's or a playlist's short header keeps the placeholder too, so the page isn't just a name.
+  const stands = !poster && (layout === 'poster' || (!backdrop && layout !== 'compact') || (layout === 'compact' && COVERED_KINDS.includes(p.kind || '')))
   const music = MUSIC_KINDS.includes(p.kind || '')
   const cover = music ? picture(poster) : ''
   const button = (b: (typeof buttons)[number]) => {
@@ -728,7 +730,7 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
     return <button key={b.id} type="button" className={cls} aria-pressed={on} data-button={b.primary ? 'main' : ''} data-tv-first={b === primary || undefined} onClick={() => !page.inert && page.act(b.action, view)}>{body}</button>
   }
   return (
-    <div {...drawn(view)} {...stop(view)} className={'sdui-detail layout-' + layout} data-kind={p.kind || undefined} role="region" aria-label={view.label} style={scopeStyle(view.node)}>
+    <div {...drawn(view)} {...stop(view)} className={'sdui-detail layout-' + layout + (bar ? ' sdui-title' + (backdrop && layout !== 'compact' ? ' sdui-title-wide' : '') : '')} data-kind={p.kind || undefined} role="region" aria-label={view.label} style={scopeStyle(view.node)}>
       {/* The cover once more, large and out of focus, as the header's colour: one still layer (music-pages.css). */}
       {music && cover && !backdrop && <div className="sdui-music-tint" aria-hidden="true" style={{ '--cover': `url("${cover}")` } as CSSProperties} />}
       {layout !== 'compact' && (
@@ -746,7 +748,13 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
           {logo ? <h1 className="sdui-logo" data-part="title"><img src={logo} alt={view.text.title || ''} /></h1> : <h1 className="sdui-clamp" data-part="title" style={clamp(view.lines.title)}>{view.text.title}</h1>}
           {view.text.tagline && <div className="tagline" data-part="tagline">{view.text.tagline}</div>}
           <Facts facts={p.facts} detail={!!slot('detailExtras')} />
-          {view.progress !== undefined && <div className="sdui-detail-progress" data-part="progress" role="progressbar" aria-label={t('Watched')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.progress}><i style={{ width: view.progress + '%' }} /></div>}
+          {/* How far it was watched, right above Resume; beside it the app writes the time left (DetailExtras.tsx). */}
+          {view.progress !== undefined && (
+            <div className="sdui-detail-resume">
+              <div className="sdui-detail-progress" data-part="progress" role="progressbar" aria-label={t('Watched')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.progress}><i style={{ width: view.progress + '%' }} /></div>
+              {bar && <span className="sdui-detail-left" data-sdui-left="" />}
+            </div>
+          )}
           {bar ? (
             /* A film, a show, an episode: Play, at most three actions beside it, and one "…" with all the rest, the
                app's own included (detailActions.ts). One container, never more than five parts: none can stand alone. */
@@ -955,6 +963,9 @@ function SeasonListView({ view }: { view: ViewOf<'SeasonList'> }) {
   const showId = showOf(page.doc.root)
   // Cards or a playlist: the server draws the profile's choice, else the show's, else its default.
   const list = p.style === 'list'
+  // The episode the show's Play button starts is the next one to watch: its card says so.
+  const next = showId ? buttonsOf(firstOf(page.doc.root, 'DetailHeader')?.props?.actions).find((b) => b.primary && b.action.type === 'play')?.action.item : undefined
+  const chosen = seasons.find((s) => s.selected) ?? seasons[0]
   const url = page.doc.personal?.url
   const mayChoose = !!url && (page.doc.personal?.allow || []).includes('view')
   const pick = (v: EpisodeView) => {
@@ -977,42 +988,40 @@ function SeasonListView({ view }: { view: ViewOf<'SeasonList'> }) {
   }, [list, view.id]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <section className="sdui-seasons" {...drawn(view)} role="region" aria-label={view.label} style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-sdui-section={view.id}>
-      {/* One bar above the episodes: the seasons as tabs (or, with one season, its name as a heading), and the
+      {/* The seasons to choose from (more than one), then the chosen one's name with how many episodes it has, and the
           Cards / Playlist switch at the far end. */}
       {(seasons.length > 0 || (showId && !page.inert)) && (
         <div className="sdui-season-bar" data-sdui-head data-nav-group>
-          {seasons.length === 1 && (
-            <h2 className="sdui-season-one"><span data-button={seasons[0].selected ? 'main' : ''}>{tx(seasons[0].title)}</span>{!!seasons[0].count && <span className="muted">{seasonCount(seasons[0])}</span>}</h2>
-          )}
           {seasons.length > 1 && (
             <div className="sdui-season-tabs" role="group" aria-label={t('Seasons')}>
               {seasons.map((s) => {
                 const on = s.selected === true
-                const count = seasonCount(s)
                 return (
-                  <button key={s.number} type="button" className={'sdui-season' + (on ? ' active' : '')} aria-pressed={on} aria-label={seasonName(tx(s.title), count, on)}
+                  <button key={s.number} type="button" className={'sdui-season' + (on ? ' active' : '')} aria-pressed={on} aria-label={seasonName(tx(s.title), seasonCount(s), on)}
                     onClick={() => { if (!on && s.url) page.more(view.id, s.url, true) }}>
                     <span className="t" data-button={on ? 'main' : ''}>{tx(s.title)}</span>
-                    {count && <span className="sub" aria-hidden="true">{count}</span>}
                   </button>
                 )
               })}
             </div>
           )}
-          {showId && !page.inert && (
-            <div className="sdui-episode-view">
-              <div className="seg" role="group" aria-label={t('Show episodes as')}>
-                <button type="button" className={!list ? 'active' : ''} aria-pressed={!list} onClick={() => pick('cards')}>{t('Cards')}</button>
-                <button type="button" className={list ? 'active' : ''} aria-pressed={list} onClick={() => pick('list')}>{t('Playlist')}</button>
+          <div className="sdui-season-head">
+            {chosen && <h2 className="sdui-season-one"><span data-button={seasons.length === 1 && chosen.selected ? 'main' : ''}>{tx(chosen.title)}</span>{!!chosen.count && <span className="muted">{seasonCount(chosen)}</span>}</h2>}
+            {showId && !page.inert && (
+              <div className="sdui-episode-view">
+                <div className="seg" role="group" aria-label={t('Show episodes as')}>
+                  <button type="button" className={!list ? 'active' : ''} aria-pressed={!list} onClick={() => pick('cards')}>{t('Cards')}</button>
+                  <button type="button" className={list ? 'active' : ''} aria-pressed={list} onClick={() => pick('list')}>{t('Playlist')}</button>
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
       <StateLine view={view} />
       <div ref={box} className={list ? 'sdui-episode-list' : 'sdui-episode-grid'} role="list" aria-label={t('Episodes')} data-nav-group aria-busy={page.busy(view.id) || undefined}>
         {waiting ? Array.from({ length: list ? 4 : 6 }, (_, k) => <div key={k} className={'episode sdui-ph' + (list ? '' : ' ep-card')} aria-hidden="true"><span className="thumb"><i className="skel" /></span><div className="info" /></div>)
-          : cardsOf(view).map((c) => <div role="listitem" key={c.id}><EpisodeRow view={c} compact={list} synopsis={p.showSynopsis !== false} picture={p.playlistPictures !== false} /></div>)}
+          : cardsOf(view).map((c) => <div role="listitem" key={c.id}><EpisodeRow view={c} next={!!next && c.node.props?.playId === next} compact={list} synopsis={p.showSynopsis !== false} picture={p.playlistPictures !== false} /></div>)}
       </div>
       {view.hasMore && !waiting && <Near more onNear={() => page.more(view.id)} />}
     </section>
@@ -1036,7 +1045,7 @@ function seasonName(title: string, count: string, on: boolean): string {
 // One episode. As a card: its still (which plays it) with the running time and how far it was watched on it, then its name
 // as the page has it ("5. …") and a short synopsis. In a playlist: a row, with a small still at the left (how far through and
 // the watched tick on it) unless the page turns playlistPictures off.
-function EpisodeRow({ view, compact, synopsis, picture }: { view: CardDrawn; compact: boolean; synopsis: boolean; picture: boolean }) {
+function EpisodeRow({ view, next, compact, synopsis, picture }: { view: CardDrawn; next: boolean; compact: boolean; synopsis: boolean; picture: boolean }) {
   const page = usePage()
   const p = view.node.props || {}
   const { text, lines } = view
@@ -1052,11 +1061,13 @@ function EpisodeRow({ view, compact, synopsis, picture }: { view: CardDrawn; com
   const press = () => { if (!page.inert) page.act(p.playId ? { type: 'play', item: p.playId } : view.node.action, view) }
   const words = synopsis && text.synopsis && <p className="sdui-clamp" data-part="synopsis" style={clamp(lines.synopsis)}>{text.synopsis}</p>
   const name = <Pressable part view={view} className="t" title={text.title}><span className="sdui-clamp" data-part="title" style={clamp(lines.title)}>{text.title}</span></Pressable>
+  const upNext = next && !watched && <span className="ep-next">{t('Up next')}</span>
   if (compact) {
     return (
-      <div {...drawn(view)} data-style={p.style} className={'episode compact' + (picture ? ' has-still' : '') + (watched ? ' seen' : '')} data-around={view.id}>
+      <div {...drawn(view)} data-style={p.style} className={'episode compact' + (picture ? ' has-still' : '') + (watched ? ' seen' : '') + (upNext ? ' next' : '')} data-around={view.id}>
         {picture && <button type="button" className="thumb" tabIndex={-1} aria-hidden="true" onClick={press}>{still}</button>}
         <div className="info">
+          {upNext}
           {name}
           {text.subtitle && <div className="sub sdui-clamp" data-part="subtitle" style={clamp(lines.subtitle)}>{text.subtitle}</div>}
           {words}
@@ -1065,13 +1076,14 @@ function EpisodeRow({ view, compact, synopsis, picture }: { view: CardDrawn; com
     )
   }
   return (
-    <div {...drawn(view)} data-style={p.style} className={'episode ep-card' + (watched ? ' seen' : '')} data-around={view.id}>
+    <div {...drawn(view)} data-style={p.style} className={'episode ep-card' + (watched ? ' seen' : '') + (upNext ? ' next' : '')} data-around={view.id}>
       <button type="button" className="thumb" tabIndex={-1} aria-hidden="true" onClick={press}>
         {still}
         {p.playId && <span className="play"><span><IconPlay /></span></span>}
         {text.subtitle && <span className="ep-time sdui-clamp" data-part="subtitle" style={clamp(lines.subtitle)}>{text.subtitle}</span>}
       </button>
       <div className="info">
+        {upNext}
         {name}
         {words}
       </div>

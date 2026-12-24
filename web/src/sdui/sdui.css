@@ -5,6 +5,9 @@
    styles.css; this file holds what only these pages need. Sizes that come from the
    page (card widths, spacing steps) arrive as custom properties set on .sdui. */
 
+/* A film's, a show's and an episode's page, the season bar and the facts table. */
+@import './title-pages.css';
+
 /* One rhythm between a page's sections: --sdui-sec. On a television it is the layout's own step (--sdui-gap); elsewhere
    the app's --section-gap from :root (32 on a phone, 40 from 700px), since a row no longer adds its own padding to it. */
 .sdui { --sdui-sec: var(--sdui-gap); display: flex; flex-direction: column; gap: var(--sdui-sec); min-width: 0; }

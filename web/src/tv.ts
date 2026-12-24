@@ -37,6 +37,8 @@ export const OWN_BACK = `[role=dialog], [role=alertdialog], [role=menu], .modal,
 // for an answer, then the controls.
 const PLAYER_FIRST = ['.big-play button', '.overlay-msg button', '.pick-intro button', '.skip-intro', '.auto-skip button', '.watch-next button', '.bottom .big', '.bottom button:not([disabled])', '.top button:not([disabled])']
 
+const OPEN_LIST = ':is([data-frame-node="frame.nav.more"], [data-frame-node="frame.nav.group"])[role=list]'
+
 const DIRS: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }
 
 export function typing(el: Element | null): boolean {
@@ -147,7 +149,10 @@ function move(dir: Dir): boolean {
   }
   // data-nav-skip: part of something with its own arrows, such as a programme grid,
   // which is one stop from outside however many cells are drawn.
-  const all = Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !(el.closest(FULL_PLAYER) && !el.closest(PLAYER_CONTROLS)) && !el.hasAttribute('data-nav-skip'))
+  // The list under the bar's More, or under a group, stands over the page: while it is open the arrows reach it and the
+  // frame, never what it covers.
+  const list = cur?.closest('.sdui-frame-stop') ? document.querySelector(OPEN_LIST) : null
+  const all = Array.from(scope.querySelectorAll<HTMLElement>(list ? '.sdui-frame-stop' : FOCUSABLE)).filter((el) => !(el.closest(FULL_PLAYER) && !el.closest(PLAYER_CONTROLS)) && !el.hasAttribute('data-nav-skip'))
   if (!all.length) return false
   // Read every position first, in one go, then look closer only at the likeliest few:
   // a library can have thousands of cards, and this runs on every key press.
@@ -164,6 +169,20 @@ function move(dir: Dir): boolean {
   }
   const others = all.filter((el) => el !== cur && !el.contains(cur) && !cur.contains(el))
   const can = (el: HTMLElement) => visible(el, boxes.get(el)!) && !hiddenInScroller(el, boxes.get(el)!, cur)
+  // It can stand in columns: up and down stay in the column they are in, past a heading in it too.
+  if (list?.contains(cur) && (dir === 'up' || dir === 'down')) {
+    const x = boxes.get(cur)!.left
+    const next = ranked(boxes.get(cur)!, others.filter((el) => list.contains(el) && Math.abs(boxes.get(el)!.left - x) < 2), (el) => boxes.get(el)!, dir)[0]
+    if (next) { focus(next); return true }
+  }
+  // Sideways it goes to the next column, or to a menu that stands beside the list; never up into the bar.
+  if (list?.contains(cur) && (dir === 'left' || dir === 'right')) {
+    const l = list.getBoundingClientRect()
+    const beside = others.filter((el) => { const b = boxes.get(el)!; return list.contains(el) || (b.bottom > l.top && b.top < l.bottom) })
+    const next = ranked(boxes.get(cur)!, beside, (el) => boxes.get(el)!, dir).find((el) => list.contains(el) || can(el))
+    if (next) focus(next)
+    return !!next
+  }
   // A row's own heading: the row is what's under it, even with few cards and See all far off to
   // the right, where what's straight down is the next row's See all and to the left the side menu.
   const head = cur.closest('.hub-head, [data-nav-head]')

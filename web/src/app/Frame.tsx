@@ -38,11 +38,9 @@ const Notices = lazy(() => import('./notify/Notices'))
 const NotificationsPage = lazy(() => import('./notify/NotificationsPage'))
 // The guides.
 const Help = lazy(() => import('./help/Help'))
-const UpdateBanner = lazy(() => import('./UpdateBanner').then((m) => ({ default: m.UpdateBanner })))
-const ModuleChoiceBanner = lazy(() => import('./UpdateBanner').then((m) => ({ default: m.ModuleChoiceBanner })))
+const TodoLine = lazy(() => import('./TodoLine').then((m) => ({ default: m.TodoLine })))
 // Only for accounts that can have time rules.
 const ScreenTime = lazy(() => import('./ScreenTime').then((m) => ({ default: m.ScreenTime })))
-const LegalBanner = lazy(() => import('./OwnerNotice').then((m) => ({ default: m.LegalBanner })))
 const ConnectDevice = lazy(() => import('./Away').then((m) => ({ default: m.ConnectDevice })))
 const RemotePage = lazy(() => import('./remote/RemotePage'))
 const PlayRoute = lazy(() => import('./player/PlayRoute'))
@@ -143,7 +141,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
           <RestoreMusic key={'music-' + me.id} />
           <AudioKeeper key={'audio-' + me.id} />
           <Suspense fallback={null}><Notices key={me.id} /></Suspense>
-          {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><div className="upd-stack"><LegalBanner />{here !== '/settings/updates' && here !== '/settings/about' && <UpdateBanner />}{here.startsWith('/settings') && here !== '/settings/about' && <ModuleChoiceBanner />}</div></Suspense>}
+          {me.role === 'admin' && !tv && here === '/settings' && <Suspense fallback={null}><TodoLine /></Suspense>}
           <Suspense fallback={<Spinner />}>
             <Routes>
               <Route path="settings/*" element={<Settings />} />

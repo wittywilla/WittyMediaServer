@@ -37,7 +37,7 @@
 .app[data-experience="classicCable"] .sdui :is(.row, .sdui-grid) .card > .sub { padding-inline: var(--sp-2); padding-block-end: var(--sp-2); color: var(--fg-2); }
 .app[data-experience="classicCable"] .sdui :is(.row, .sdui-grid) .card > .title:last-child { padding-block-end: var(--sp-2); }
 .app[data-experience="classicCable"] .sdui :is(.row, .sdui-grid) .card:is(:hover, :focus-visible) { background: var(--accent); color: var(--accent-fg); }
-.app[data-experience="classicCable"] .sdui :is(.row, .sdui-grid) .card:is(:hover, :focus-visible) > .sub { color: inherit; }
+.app[data-experience="classicCable"] .sdui :is(.row, .sdui-grid) .card:is(:hover, :focus-visible) :is(.sub, .sdui-seeall-in, .sdui-seeall-in *) { color: inherit; }
 .app[data-experience="classicCable"] .sdui :is(.row, .sdui-grid) .card:active { background: var(--accent-2); }
 
 /* ---- a title's page: square keys (the rounded pill was Lumen's), songs and episodes lit as rows are ---- */

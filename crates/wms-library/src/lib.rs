@@ -14,6 +14,7 @@ mod beside;
 mod bookmarks;
 mod browse;
 mod browse_music;
+mod canvases;
 mod categories;
 mod collections;
 mod comments;
@@ -77,8 +78,9 @@ pub use browse::{
     credit_in_part,
 };
 pub use browse_music::{
-    Album, AlbumQuery, AlbumSort, Artist, ArtistPage, Listing, MusicHome, Song, SongQuery, SongSort, SongView,
+    Album, AlbumQuery, AlbumSort, Artist, ArtistPage, Listing, Mix, MusicHome, Song, SongQuery, SongSort, SongView,
 };
+pub use canvases::{CanvasFrom, CanvasMark, CanvasPlace, CanvasRow};
 pub use categories::{Category, CategoryChange};
 pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRule, MAX_BATCH, NewCollection};
 pub use comments::{Comment, ImportedComment, MAX_COMMENT_CHARS};
@@ -293,6 +295,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0024_album_lookups.sql"),
     include_str!("../migrations/0025_module_routes.sql"),
     include_str!("../migrations/0026_timed_bookmarks.sql"),
+    include_str!("../migrations/0027_canvases.sql"),
 ];
 
 /// Seconds since 1970.

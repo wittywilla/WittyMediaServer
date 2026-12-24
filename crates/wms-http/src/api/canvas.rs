@@ -42,24 +42,24 @@ pub(crate) struct Canvases {
 
 /// What a clip is.
 #[derive(Debug, Clone, Default)]
-struct Clip {
+pub(super) struct Clip {
     mime: Option<&'static str>,
-    duration_ms: Option<i64>,
+    pub(super) duration_ms: Option<i64>,
     size: Option<(i32, i32)>,
 }
 
 /// A canvas that was found.
-struct Found {
-    path: PathBuf,
-    source: CanvasSource,
+pub(super) struct Found {
+    pub(super) path: PathBuf,
+    pub(super) source: CanvasSource,
     bytes: u64,
     /// Its length and date: another clip has another.
-    tag: String,
-    clip: Clip,
+    pub(super) tag: String,
+    pub(super) clip: Clip,
 }
 
 impl Found {
-    fn refused(&self) -> Option<CanvasRefusal> {
+    pub(super) fn refused(&self) -> Option<CanvasRefusal> {
         let longest = i64::from(extras::MAX_CANVAS_SECONDS) * 1000;
         if self.bytes > extras::MAX_CANVAS_SIDECAR {
             Some(CanvasRefusal::TooBig)
@@ -78,7 +78,8 @@ fn no_canvas() -> Problem {
 }
 
 fn needs_kind() -> Problem {
-    Problem::new(StatusCode::BAD_REQUEST, "invalid", "That has no canvas").detail("Only songs and videos have one.")
+    Problem::new(StatusCode::BAD_REQUEST, "invalid", "That has no canvas")
+        .detail("Only songs, albums and videos have one.")
 }
 
 /// Writes what is sent to `to`, a piece at a time; nothing is left there when it fails.
@@ -132,7 +133,7 @@ impl Drop for Sent {
 }
 
 /// The encoders a canvas may be made with: the ones that need no graphics chip, and the chip's that the owner allows.
-fn allowed_encoders(setting: &str, mut have: Vec<&'static str>) -> Vec<&'static str> {
+pub(super) fn allowed_encoders(setting: &str, mut have: Vec<&'static str>) -> Vec<&'static str> {
     let setting = setting.trim();
     if setting != "auto" {
         have.retain(|e| e.starts_with("lib") || setting.split(',').any(|name| name.trim() == *e));
@@ -142,7 +143,10 @@ fn allowed_encoders(setting: &str, mut have: Vec<&'static str>) -> Vec<&'static 
 
 /// The kinds that have a canvas.
 fn has_canvas(kind: ItemKind) -> bool {
-    matches!(kind, ItemKind::Track | ItemKind::Movie | ItemKind::Episode | ItemKind::Video | ItemKind::Extra)
+    matches!(
+        kind,
+        ItemKind::Track | ItemKind::Album | ItemKind::Movie | ItemKind::Episode | ItemKind::Video | ItemKind::Extra
+    )
 }
 
 /// What a canvas is cut from.
@@ -150,12 +154,17 @@ fn has_video(kind: ItemKind) -> bool {
     matches!(kind, ItemKind::Movie | ItemKind::Episode | ItemKind::Video | ItemKind::Extra)
 }
 
-fn machine() -> canvas::Machine {
+pub(super) fn machine() -> canvas::Machine {
     match wms_media::hw::Machine::current().class {
         wms_media::hw::Class::Tiny => canvas::Machine::Tiny,
         wms_media::hw::Class::Small => canvas::Machine::Small,
         wms_media::hw::Class::Roomy => canvas::Machine::Roomy,
     }
+}
+
+/// The address of a title's ready copy.
+pub(super) fn ready_url(item: i64, key: &str) -> String {
+    format!("{}/items/{item}/canvas/ready?v={key}", witty_client_api::BASE_PATH)
 }
 
 /// Where a title's canvas is looked for.
@@ -279,7 +288,7 @@ impl App {
     }
 
     /// See [`Finder::canvas_of`]. The caller has checked that the viewer may see the title.
-    async fn canvas_of(&self, item: i64, kind: ItemKind) -> Result<Option<Found>, Problem> {
+    pub(super) async fn canvas_of(&self, item: i64, kind: ItemKind) -> Result<Option<Found>, Problem> {
         self.finder().canvas_of(item, kind).await
     }
 
@@ -347,11 +356,15 @@ impl App {
             url: None,
             loop_start_ms: None,
             loop_end_ms: None,
+            ready: None,
+            ready_url: None,
             refused: None,
             limited: (!caller.origin.home && (playing.remote_max_kbps > 0 || playing.remote_max_height > 0))
                 .then_some(true),
             can_make: viewer.is_admin().then_some(can_make),
         };
+        // What is asked about is written down too, and its copy made when it has none.
+        self.canvas_refresh(item).await?;
         let Some(found) = self.canvas_of(item, title.kind).await? else { return Ok(out.into()) };
         out.refused = found.refused();
         if out.refused.is_some() {
@@ -366,6 +379,10 @@ impl App {
         (out.width, out.height) = (found.clip.size.map(|s| s.0), found.clip.size.map(|s| s.1));
         out.url = Some(format!("{}/items/{item}/canvas/file", witty_client_api::BASE_PATH));
         (out.loop_start_ms, out.loop_end_ms) = (part.map(|p| p.0), part.map(|p| p.1));
+        let row = self.library.canvas_row(item).await.map_err(library_problem)?;
+        let ready = row.filter(|r| r.ready.as_ref().is_some_and(|n| !n.is_empty()));
+        out.ready = Some(ready.is_some());
+        out.ready_url = ready.map(|r| ready_url(item, &r.key));
         Ok(out.into())
     }
 
@@ -395,7 +412,11 @@ impl App {
     }
 
     pub(super) async fn canvas_delete(&self, _: Caller, item_id: String) -> Outcome<()> {
-        if !self.canvas_forget(number(&item_id)?, None).await {
+        let item = number(&item_id)?;
+        let removed = self.canvas_forget(item, None).await;
+        // Its ready copy goes with it; a clip beside the media may show now.
+        self.canvas_refresh(item).await?;
+        if !removed {
             return Err(Problem::not_found().detail(
                 "This server keeps no canvas for this title. One beside the media is removed from its folder.",
             ));
@@ -559,7 +580,8 @@ impl App {
         // By default a quarter of the way in: past the logos and titles, before any ending.
         let start_ms = start_ms.map_or(runtime_ms / 4, |s| u64::try_from(s).unwrap_or(0));
         let fade = crossfade.unwrap_or(true);
-        let cut = canvas::Cut { start_ms, duration_ms, fade, crop: None };
+        let fade_ms = if fade { canvas::FADE_MS } else { 0 };
+        let cut = canvas::Cut { start_ms, duration_ms, fade_ms, crop: None };
         if runtime_ms > 0 && start_ms + cut.needs_ms() > runtime_ms {
             return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "The clip has to fit inside the video")
                 .field("/startMs"));
@@ -597,8 +619,8 @@ impl App {
                 for encoder in encoders {
                     made = canvas::make(&engine.tools, shape, &cut, encoder, &path, &tmp, tell).await;
                     // A build of FFmpeg without the blend still makes a canvas, just without it.
-                    if matches!(&made, Err(canvas::Error::Failed(text)) if cut.fade && text.contains("xfade")) {
-                        let plain = canvas::Cut { fade: false, ..cut.clone() };
+                    if matches!(&made, Err(canvas::Error::Failed(text)) if cut.fade_ms > 0 && text.contains("xfade")) {
+                        let plain = canvas::Cut { fade_ms: 0, ..cut.clone() };
                         made = canvas::make(&engine.tools, shape, &plain, encoder, &path, &tmp, tell).await;
                     }
                     if !matches!(made, Err(canvas::Error::Failed(_))) {
@@ -609,6 +631,9 @@ impl App {
                     Ok(()) => {
                         tokio::fs::rename(&tmp, &out).await.map_err(|e| Unfinished::Failed(e.to_string()))?;
                         app.canvas_forget(item, Some(&out)).await;
+                        // Lists say so from now on. The turn is given back first: a copy to make would wait for it.
+                        drop(_turn);
+                        let _ = app.canvas_refresh(item).await;
                         Ok("Made".to_owned())
                     }
                     Err(canvas::Error::Cancelled) => {

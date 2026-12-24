@@ -74,6 +74,15 @@ const NO_VIDEOS: &str = "No music videos here.";
 const BY_ARTIST: &str = "Artist";
 const BY_ADDED: &str = "Date added";
 
+/// The rows of the music library's front page.
+const QUICK: &str = "Jump back in";
+const MADE_FOR_YOU: &str = "Made for you";
+const NEW_MUSIC: &str = "New in your library";
+const MOST_PLAYED: &str = "Most played";
+const PLAYED_LATELY: &str = "Played lately";
+const LIKED_SONGS: &str = "Liked songs";
+const YOUR_ARTISTS: &str = "Your artists";
+
 /// The server's words this file puts on pages that a page's own texts don't show the words' scanner.
 pub(crate) const WORDS: &[&str] = &[
     ON_TV_NOW,
@@ -93,6 +102,13 @@ pub(crate) const WORDS: &[&str] = &[
     NO_VIDEOS,
     BY_ARTIST,
     BY_ADDED,
+    QUICK,
+    MADE_FOR_YOU,
+    NEW_MUSIC,
+    MOST_PLAYED,
+    PLAYED_LATELY,
+    LIKED_SONGS,
+    YOUR_ARTISTS,
 ];
 
 const NEWEST_VIDEOS: &str = "Newest music videos";
@@ -128,6 +144,9 @@ pub(crate) fn declaration() -> ws::ModuleUi {
             source("libraryCards", "A library's groups", "genre", "tile", &["library", "part"]),
             source("musicPlaylists", PLAYLISTS, "collection", "tile", &["library", "filterable"]),
             source("musicVideos", MUSIC_VIDEOS, "video", "landscape", &["filterable", "sort", "desc", "limit"]),
+            source("musicQuick", QUICK, "album", "tile", &["library"]),
+            source("musicMixes", MADE_FOR_YOU, "track", "square", &["library"]),
+            source("musicYourArtists", YOUR_ARTISTS, "artist", "person", &["library"]),
             source("titleLinks", "Where a title leads", "view", "tile", &["item"]),
         ],
         ..ws::ModuleUi::default()
@@ -275,6 +294,33 @@ fn tab(id: &str, label: &str, icon: &str, children: Vec<ws::Section>) -> ws::Sec
     ws::Section { children, ..section(id, "Tab", json!({"label": label, "icon": icon}), Value::Null) }
 }
 
+/// Puts the rows of a front page above a music library's tabs: quick tiles (the section `quick`, drawn as tiles), mixes
+/// from the person's own plays, what is new, what they play and like, and their artists. A row with nothing is left out.
+fn music_rows(page: &mut ws::Page) {
+    if has(page, "quick") {
+        return;
+    }
+    let row = |id: &str, title: &str, card: &str, source: Value| {
+        section(id, "Shelf", json!({"title": title, "cardStyle": card, "empty": "hide"}), source)
+    };
+    let own = |name: &str| json!({"type": format!("{}.{name}", crate::SERVER), "library": "$library"});
+    let songs = |view: &str| json!({"type": "songs", "library": "$library", "view": view, "limit": 24});
+    let newest = json!({"type": "albums", "library": "$library", "sort": "added", "limit": 30});
+    let rows = [
+        row("quick", QUICK, "tile", own("musicQuick")),
+        row("made-for-you", MADE_FOR_YOU, "square", own("musicMixes")),
+        row("newest", NEW_MUSIC, "album", newest),
+        row("most-played", MOST_PLAYED, "square", songs("played")),
+        row("played-lately", PLAYED_LATELY, "square", songs("recent")),
+        row("liked", LIKED_SONGS, "square", songs("liked")),
+        row("your-artists", YOUR_ARTISTS, "person", own("musicYourArtists")),
+    ];
+    // These take the place of the catalogue's one row of what was played.
+    page.sections.retain(|s| s.id != "played");
+    let at = page.sections.iter().position(|s| s.id == "views").unwrap_or(0);
+    page.sections.splice(at..at, rows);
+}
+
 /// Has every tab of the music library searched in place (its songs' views are so already), and adds its tabs of
 /// playlists and music videos, each with a search of its own. The videos are those of
 /// the music-video libraries, and without one there is no tab.
@@ -380,7 +426,10 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
             newest_music_videos(&mut page);
         }
         "library-games" => games_in_order(&mut page),
-        "library-music" => more_music(&mut page),
+        "library-music" => {
+            more_music(&mut page);
+            music_rows(&mut page);
+        }
         // A film, and whatever else plays, can be sent to another device and watched together, as an episode can.
         "detail" => {
             for header in page.sections.iter_mut().filter(|s| s.component == "DetailHeader") {

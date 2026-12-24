@@ -20,6 +20,7 @@ import { AppLibraries } from './libraries'
 import { LibraryViews } from './LibraryViews'
 import { MusicSide } from './MusicSide'
 import { MoreFilters, SHELVED } from './MoreFilters'
+import { PageSkeleton } from './PageSkeleton'
 import { emptyHome, emptyLibrary, noResults } from './outcome'
 import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
 import { SduiError } from '../../sdui/errors'
@@ -531,7 +532,8 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
     const what = home ? t('Home') : page === 'search' ? t('The search') : t('This page')
     return <LoadFailed what={what} why={why(problem.error)} retry={reread} />
   }
-  if (!doc || !drawn || photo) return <Spinner />
+  if (photo) return <Spinner />
+  if (!doc || !drawn) return <PageSkeleton page={page} />
   // The server's shuffle has no year, length or another go: the app's own card takes its place.
   const shuffle = home && !!findNode(doc.root, 'shuffle')
   const personal = !place && doc.personal?.editable && doc.personal.sections?.length ? doc.personal : null

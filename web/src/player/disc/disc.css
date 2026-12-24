@@ -24,7 +24,7 @@
 .dp-layer .hit.fallback.selected { outline: 3px solid var(--acc); outline-offset: -3px; background: var(--dp-c3); }
 .dp-layer .hit:focus-visible { outline: 3px solid var(--on); outline-offset: -3px; }
 .dp-bdj { position: absolute; pointer-events: none; }
-.dp-note { position: absolute; z-index: 7; left: 50%; top: 76px; translate: -50% 0; width: max-content; max-width: min(520px, calc(100% - 32px)); padding: var(--sp-2) var(--sp-4); border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--line-strong); font-size: var(--text-sm); text-align: center; pointer-events: none; }
+.dp-note { position: absolute; z-index: 7; left: 50%; top: calc(max(var(--sp-3), env(safe-area-inset-top)) + var(--sp-8) + var(--sp-8)); translate: -50% 0; width: max-content; max-width: min(520px, calc(100% - 32px)); padding: var(--sp-2) var(--sp-4); border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--line-strong); font-size: var(--text-sm); text-align: center; pointer-events: none; }
 .dp-sub-layer { position: absolute; z-index: 1; pointer-events: none; transition: translate .2s ease; }
 .dp:not(.controls-hidden) .dp-sub-layer { translate: 0 calc(-1 * var(--lift, 0px)); }
 .dp-sub-layer img { position: absolute; }

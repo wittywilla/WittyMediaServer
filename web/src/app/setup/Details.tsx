@@ -80,17 +80,17 @@ export function LogosStep({ head, actions }: StepProps) {
     <section className="su-narrow">
       {head}
       {!v ? (logos.failed ? <LoadFailed what={t('Logos')} why={why(logos.failed)} retry={logos.reload} /> : <Spinner />) : (
-        <>
+        <div className="set-card su-logos">
           <p>{t('The server can download the logos of studios, networks and channels. They belong to their owners.')}</p>
-          <p>{v.source} <a href={v.sourceUrl} target="_blank" rel="noopener noreferrer">{t('What may be done with them')}<span className="sr-only"> {t('(opens in a new tab)')}</span></a></p>
+          <p className="muted">{v.source} · <a href={v.sourceUrl} target="_blank" rel="noopener noreferrer">{t('What may be done with them')}<span className="sr-only"> {t('(opens in a new tab)')}</span></a></p>
           <p role="status">{v.consent === 'yes' ? t('Logos are downloaded.') : v.consent === 'no' ? t('Logos are not downloaded.') : t('Nothing is downloaded until you agree.')}</p>
-          <div className="actions">
+          <div className="su-row">
             <Button variant="primary" busy={busy} disabled={v.consent === 'yes'} onClick={() => void answer(true)}>{t('I understand: download the logos')}</Button>
             {v.consent === 'yes'
               ? <Button variant="danger" disabled={busy} onClick={() => void answer(false, true)}>{t('Stop and delete the downloaded logos')}</Button>
               : <Button disabled={busy} onClick={() => void answer(false)}>{t('Not now')}</Button>}
           </div>
-        </>
+        </div>
       )}
       {actions}
     </section>

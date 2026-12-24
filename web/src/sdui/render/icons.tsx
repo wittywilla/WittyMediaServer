@@ -8,7 +8,7 @@ import { ICON_BOX, ICON_PATHS, type IconName } from '../iconPaths'
 const isIcon = (name: unknown): name is IconName => typeof name === 'string' && Object.hasOwn(ICON_PATHS, name)
 
 export const sduiIcon = (name: unknown): ReactNode => isIcon(name)
-  ? <svg viewBox={`0 0 ${ICON_BOX} ${ICON_BOX}`} width="20" height="20" fill="currentColor" aria-hidden="true"><path d={ICON_PATHS[name]} /></svg>
+  ? <svg viewBox={`0 0 ${ICON_BOX} ${ICON_BOX}`} width="1.25rem" height="1.25rem" fill="currentColor" aria-hidden="true"><path d={ICON_PATHS[name]} /></svg>
   : null
 
 // The icon for a kind of item, where a card has no picture.

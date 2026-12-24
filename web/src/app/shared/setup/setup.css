@@ -300,6 +300,9 @@ html.ten-foot .su-option > summary, html.using-controller .su-option > summary {
 /* The voice removal ways on the Karaoke voices page, padded like the other rounded setup panels. Two classes, because
    settings.css loads after this file and its .set-card has no padding (#513). */
 .set-card.su-ways { padding: var(--sp-1) var(--sp-4); }
+.set-card.su-logos { padding: var(--sp-3) var(--sp-4); }
+/* A link in a sentence is told from the words around it by more than its place. */
+.oobe :is(p, li) > a:not(.btn) { color: var(--accent-text, var(--accent)); text-decoration: underline; }
 
 /* Welcome: the language with its Customize button beside it, the same width as the buttons below. */
 .su-welcome-locale { display: flex; align-items: flex-end; gap: var(--sp-3); flex-wrap: wrap; margin: var(--sp-4) auto 0; max-inline-size: 30rem; text-align: start; }

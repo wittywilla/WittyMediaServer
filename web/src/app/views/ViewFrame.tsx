@@ -37,7 +37,7 @@ import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import {
   badResult, BridgeError, buildHello, createBridge, fillRoute, findOperation, isBinaryType, isBytes, misfit, moduleStreamPath, pagePath, platformOf,
-  themeFrom, viewPath, wholeAddress, isBackKeyName, readerInfo, readerOf, sizeFromRange, type Bridge, type ControlParams, type Handlers,
+  themeFrom, viewPath, wholeAddress, isArrowName, isBackKeyName, readerInfo, readerOf, sizeFromRange, type Bridge, type ControlParams, type Handlers,
   type Problem, type Reading, type Theme, type ViewAnswer,
 } from './bridge'
 
@@ -97,6 +97,10 @@ type Props = {
   placed?: boolean
   /** Escape or a remote's Back that a placed view had no use for: the person comes out of it, and the page stays. */
   onOut?: () => void
+  /** An arrow a placed view had no use for: focus goes on from that side of it. */
+  onArrow?: (key: string) => void
+  /** How wide the page's buttons over the view's first row are (theme.headingEnd); 0 for none. */
+  headingEnd?: number
   /** Whether Tab and the arrows stop at the frame itself; without it, what is around it is the stop. */
   stop?: boolean
   /** The view closed itself, with what it gives when it gives something. */
@@ -164,7 +168,7 @@ async function problemFrom(answer: Response): Promise<Problem> {
   }
 }
 
-export function ViewFrame({ module, view, params, fill, placed, onOut, stop = true, onClose, control, onControls }: Props) {
+export function ViewFrame({ module, view, params, fill, placed, onOut, onArrow, headingEnd = 0, stop = true, onClose, control, onControls }: Props) {
   const { http, me } = useSession()
   const nav = useNavigate()
   const device = useDevice()
@@ -226,8 +230,15 @@ export function ViewFrame({ module, view, params, fill, placed, onOut, stop = tr
     getModuleSettings(http, live.current.module.module, { scope: 'person' }).then((r) => bridge.current?.tell('settings', { values: r.values }), () => {})
   })
   // The latest of what the handlers read, so the bridge needn't be made again as the page draws.
-  const live = useRef({ module, view, params, device, me, nav, onClose, onOut, onControls, player, renewed })
-  live.current = { module, view, params, device, me, nav, onClose, onOut, onControls, player, renewed }
+  const live = useRef({ module, view, params, device, me, nav, onClose, onOut, onArrow, headingEnd, onControls, player, renewed })
+  live.current = { module, view, params, device, me, nav, onClose, onOut, onArrow, headingEnd, onControls, player, renewed }
+  const themeNow = useCallback((): Theme => {
+    const end = live.current.headingEnd
+    return end ? { ...readTheme(), headingEnd: end } : readTheme()
+  }, [])
+  // Tells the view its look again, if it changed.
+  const lookAgain = useRef(() => {})
+  useEffect(() => { lookAgain.current() }, [headingEnd])
 
   const handlers = useMemo<Handlers>(() => {
     const id = () => live.current.module.module
@@ -273,10 +284,10 @@ export function ViewFrame({ module, view, params, fill, placed, onOut, stop = tr
           // After a renewed address the view starts again: it gets the place as it is now, not as it was opened.
           params: again ? await paramsNow(http, live.current.module, name(), opened) : opened,
           person: { id: who.id, name: shownName(who), admin: who.role === 'admin' },
-          device: d.formFactor, platform: platformOf(d.platform === 'desktop', navigator.userAgent), theme: readTheme(), locale: language(),
+          device: d.formFactor, platform: platformOf(d.platform === 'desktop', navigator.userAgent), theme: themeNow(), locale: language(),
         })
       },
-      theme: readTheme,
+      theme: themeNow,
       // The module's own route, through the server's proxy, with the app's session. Not through http: a body may be
       // bytes, an answer may be bytes, and a failure goes to the view as the whole problem the module gave.
       call: async (p) => {
@@ -367,6 +378,14 @@ export function ViewFrame({ module, view, params, fill, placed, onOut, stop = tr
           setTimeout(() => { const close = () => live.current.onClose(undefined); void mayClose(self, close).then((yes) => { if (yes) close() }) })
           return
         }
+        if (isArrowName(name)) {
+          setTimeout(() => {
+            if (live.current.onArrow) live.current.onArrow(name)
+            // A view over the whole window has only its bar above it.
+            else if (name === 'ArrowUp') document.querySelector<HTMLElement>('.view-bar button')?.focus()
+          })
+          return
+        }
         const again = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })
         handedBack.add(again)
         setTimeout(() => document.dispatchEvent(again))
@@ -400,7 +419,7 @@ export function ViewFrame({ module, view, params, fill, placed, onOut, stop = tr
         return now
       },
     }
-  }, [http, password.ask, self])
+  }, [http, password.ask, self, themeNow])
 
   // Each load of the frame gets a port of its own: a view that loads again starts over.
   const connect = useCallback(() => {
@@ -441,18 +460,19 @@ export function ViewFrame({ module, view, params, fill, placed, onOut, stop = tr
 
   // Told to the view: the look when it changes, and whether the page is seen.
   useEffect(() => {
-    let last = JSON.stringify(readTheme())
+    let last = JSON.stringify(themeNow())
     let timer = 0
     const check = () => {
       window.clearTimeout(timer)
       timer = window.setTimeout(() => {
-        const theme = readTheme()
+        const theme = themeNow()
         const now = JSON.stringify(theme)
         if (now === last) return
         last = now
         bridge.current?.tell('theme.changed', theme as unknown as Record<string, unknown>)
       }, 50)
     }
+    lookAgain.current = check
     const watch = new MutationObserver(check)
     watch.observe(document.documentElement, { attributes: true })
     watch.observe(document.head, { childList: true, subtree: true, characterData: true })
@@ -463,10 +483,11 @@ export function ViewFrame({ module, view, params, fill, placed, onOut, stop = tr
     return () => {
       window.clearTimeout(timer)
       watch.disconnect()
+      lookAgain.current = () => {}
       scheme.removeEventListener('change', check)
       document.removeEventListener('visibilitychange', seen)
     }
-  }, [])
+  }, [themeNow])
 
   const features = view.features ?? []
   const sandbox = ['allow-scripts', features.includes('pointer-lock') && 'allow-pointer-lock'].filter(Boolean).join(' ')

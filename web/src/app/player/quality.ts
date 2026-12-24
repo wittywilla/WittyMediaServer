@@ -89,3 +89,13 @@ export function setDeviceStreaming(v: DeviceStreaming) {
 }
 /** What a request to play says of it: nothing while this device follows the server. */
 export const streamingAsked = (v: DeviceStreaming = deviceStreaming()): Pick<PlaybackRequest, 'streaming'> => (v === 'auto' ? {} : { streaming: v })
+
+// Two more of this device's own, both on unless turned off: whether a video goes on while its tab or app is out of
+// sight, and whether a stream that comes in several qualities follows the connection (off: the best one is held).
+export type DeviceSwitch = 'backgroundPlay' | 'autoQuality'
+export function deviceSwitch(name: DeviceSwitch): boolean {
+  try { return localStorage.getItem('wms.' + name) !== 'off' } catch { return true }
+}
+export function setDeviceSwitch(name: DeviceSwitch, on: boolean) {
+  try { if (on) localStorage.removeItem('wms.' + name); else localStorage.setItem('wms.' + name, 'off') } catch { /* no storage: it stays on */ }
+}

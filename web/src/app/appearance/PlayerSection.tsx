@@ -2,6 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // Playing and moving on this device, and the choices of this kind that follow a profile everywhere.
 
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { num, t } from '../../i18n'
 import type { PlayerLook } from '../../sdui/screens'
@@ -14,6 +15,7 @@ import { toast } from '../../ui/Toast'
 import { changeMyPreferences, getMyPreferences, type PreferencesChange } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
+import { deviceSwitch, setDeviceSwitch, type DeviceSwitch } from '../player/quality'
 import { SUBTITLE_SIZES, SUBTITLE_STYLES } from '../player/subtitles'
 import { useSession } from '../session'
 import { changeLook, readLook } from './accountLook'
@@ -27,6 +29,8 @@ export function PlayerSection() {
   const density = useDensity()
   const tv = useTvMode()
   const go = useNavigate()
+  const [here, setHere] = useState(() => ({ backgroundPlay: deviceSwitch('backgroundPlay'), autoQuality: deviceSwitch('autoQuality') }))
+  const keep = (name: DeviceSwitch, on: boolean) => { setDeviceSwitch(name, on); setHere((was) => ({ ...was, [name]: on })) }
   const names: Record<Density, string> = { comfortable: t('Comfortable'), compact: t('Compact'), spacious: t('Spacious') }
   const change = async (c: PreferencesChange) => {
     try { set(await changeMyPreferences(http, c)) } catch (e) { toast(why(e), { tone: 'danger' }) }
@@ -35,6 +39,12 @@ export function PlayerSection() {
     <Section id="player" title={t('Playing on this device')} desc={t('How this device shows and plays things.')}>
       <Row label={t('Video quality')} desc={t('The picture size videos play at here, at home and away.')}>
         <LinkButton to="/settings/quality">{t('Choose quality…')}</LinkButton>
+      </Row>
+      <Row label={t('Automatic picture quality')} desc={t('Where a stream comes in several qualities, as live TV can, the picture follows the connection. Off holds the best one. Only on this device.')}>
+        <Switch label={t('Automatic picture quality')} checked={here.autoQuality} onChange={(on) => keep('autoQuality', on)} />
+      </Row>
+      <Row label={t('Keep playing in the background')} desc={t('Off pauses a video when you switch to another tab or app, and goes on when you come back. Only on this device.')}>
+        <Switch label={t('Keep playing in the background')} checked={here.backgroundPlay} onChange={(on) => keep('backgroundPlay', on)} />
       </Row>
       <Row label={t('Spacing')} desc={t('How closely things sit on this device. Touch screens keep their full-size buttons.')}>
         <Segmented<Density> label={t('Spacing')} value={density} onChange={setDensity} options={DENSITIES.map((v) => ({ value: v, label: names[v] }))} />

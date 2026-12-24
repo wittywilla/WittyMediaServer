@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useState } from 'react'
-import { t } from '../../i18n'
+import { t, tx } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Input, Switch } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
@@ -31,6 +31,7 @@ export function DetailsStep({ head, actions }: StepProps) {
             <Switch label={t('Look up films on Wikidata and Wikipedia')} checked={value.values.wikidata === true} onChange={(wikidata) => void save({ values: { wikidata } })} />
           </Row>
           <Row label={t('Look up anime on AniList')} desc={t('No key needed.')}><span className="set-pill">{t('Always on')}</span></Row>
+          {value.filmPosterNote && <p className="set-prose">{tx(value.filmPosterNote)}</p>}
           <Key name={t('TMDB key')} provider="tmdb" set={value.tmdbKeySet} save={(key) => save({ tmdbKey: key })} />
           <Key name={t('TheTVDB key')} provider="tvdb" set={value.tvdbKeySet} save={(key, pin) => save({ tvdbKey: key, ...(pin ? { tvdbPin: pin } : {}) })} withPin />
         </Section>

@@ -23,6 +23,15 @@ const CONTROLS = 'a[href], button:not([disabled]), summary, input:not([disabled]
 const controls = () => Array.from(document.querySelectorAll<HTMLElement>(`#main :is(${CONTROLS})`)).filter((el) => !el.hasAttribute('data-nav-skip') && el.getClientRects().length > 0)
 const sigOf = (el: HTMLElement) => [el.getAttribute('href'), el.getAttribute('data-sdui-focus'), el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 60)].join('|')
 
+/** A module's view that the page begins with (only the page's own buttons over it before it): focus goes into it. */
+function intoView(): boolean {
+  const box = document.querySelector<HTMLElement>('#main .view-placed')
+  const frame = box?.querySelector('iframe')
+  if (!box || !frame || controls().some((el) => !el.closest('.sdui-over') && !box.contains(el) && box.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING)) return false
+  frame.focus({ preventScroll: true })
+  return document.activeElement === frame
+}
+
 /** Focuses where focus was left on a page; false when that control isn't there (yet). */
 function restore(spot: Spot | undefined): boolean {
   if (!spot) return false
@@ -76,7 +85,7 @@ export function useTvKeys(on: boolean, menu: Menu | null, frame: MenuFrame): { t
       }
       if (now.current.side) now.current.frame.setOpen(inMenu(el))
     }
-    const intoPage = () => restore(left.current.get(location.pathname)) || focusFirst()
+    const intoPage = () => intoView() || restore(left.current.get(location.pathname)) || focusFirst()
     const pressed = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.metaKey || (e.ctrlKey && e.key !== '[' && e.key !== ']') || document.querySelector(BUSY)) return
       const stop = () => { e.preventDefault(); e.stopImmediatePropagation() }

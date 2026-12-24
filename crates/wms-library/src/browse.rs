@@ -1191,6 +1191,25 @@ impl Library {
             .await
     }
 
+    /// Whether what the viewer may see of a library is comics and no other books.
+    pub async fn comics_only(&self, viewer: &Viewer, library: i64) -> Result<bool, Error> {
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                let (limits_sql, mut args) = items::limits(&viewer);
+                args.push(Value::Integer(library));
+                let n = args.len();
+                let sql = format!(
+                    "SELECT DISTINCT i.kind FROM {FROM} WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql})
+                       AND i.library_id = ?{n}"
+                );
+                let kinds: Vec<String> =
+                    c.prepare(&sql)?.query_map(params_from_iter(&args), |r| r.get(0))?.collect::<Result<_, _>>()?;
+                Ok(kinds == ["comic"])
+            })
+            .await
+    }
+
     /// The series, or the authors, of the books and comics in a library the viewer may see, by name.
     pub async fn book_groups(&self, viewer: &Viewer, library: i64, authors: bool) -> Result<Vec<String>, Error> {
         let viewer = viewer.clone();

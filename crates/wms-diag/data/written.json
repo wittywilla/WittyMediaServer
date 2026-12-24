@@ -4,7 +4,7 @@
   "name": "FFmpeg",
   "license": "GPL-2.0-or-later",
   "url": "https://ffmpeg.org/legal.html",
-  "note": "Bundled with release downloads as bin/ffmpeg and bin/ffprobe, to convert video. Those builds include libx264 (GPL-2.0-or-later), LAME (LGPL-2.1) and Opus (BSD-3-Clause). Source: ffmpeg.org. The Docker image uses Debian's ffmpeg package instead (GPL-2.0-or-later, with x264 and x265). Set WITTY_FFMPEG to use a different build."
+  "note": "Bundled with release downloads as bin/ffmpeg and bin/ffprobe, to convert video. Those builds include libx264 (GPL-2.0-or-later), LAME (LGPL-2.1) and Opus (BSD-3-Clause). Source: ffmpeg.org. The Docker image on x86-64 has FFmpeg built from WittyMedia's shared recipe (GPL-3.0-or-later; its libraries are listed here), and on other processors Debian's ffmpeg package (GPL-2.0-or-later, with x264 and x265). Set WITTY_FFMPEG to use a different build."
  },
  {
   "group": "programs",
@@ -19,6 +19,286 @@
   "license": "GPL-3.0",
   "url": "https://github.com/moonlight-stream",
   "note": "WittyCouch Host, a separate program, is built on its code; its source is offered beside each release. Moonlight's own apps aren't bundled, and are only linked."
+ },
+ {
+  "group": "programs",
+  "name": "zlib",
+  "license": "Zlib",
+  "url": "https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.gz",
+  "note": "Version 1.4. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "bzip2",
+  "license": "bzip2-1.0.6",
+  "url": "https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz",
+  "note": "Version 1.0.8. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "xz",
+  "license": "0BSD",
+  "url": "https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz",
+  "note": "Version 5.8.5. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz"
+ },
+ {
+  "group": "programs",
+  "name": "libxml2",
+  "license": "MIT",
+  "url": "https://download.gnome.org/sources/libxml2/2.15/libxml2-2.15.4.tar.xz",
+  "note": "Version 2.15.4. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://download.gnome.org/sources/libxml2/2.15/libxml2-2.15.4.tar.xz"
+ },
+ {
+  "group": "programs",
+  "name": "freetype",
+  "license": "FTL",
+  "url": "https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.xz",
+  "note": "Portions of this software are copyright © The FreeType Project (www.freetype.org). All rights reserved. Version 2.15.0. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.xz"
+ },
+ {
+  "group": "programs",
+  "name": "fribidi",
+  "license": "LGPL-2.1-or-later",
+  "url": "https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz",
+  "note": "Version 1.0.18. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz"
+ },
+ {
+  "group": "programs",
+  "name": "harfbuzz",
+  "license": "MIT",
+  "url": "https://github.com/harfbuzz/harfbuzz/releases/download/15.2.0/harfbuzz-15.2.0.tar.xz",
+  "note": "Version 15.2.0. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/harfbuzz/harfbuzz/releases/download/15.2.0/harfbuzz-15.2.0.tar.xz"
+ },
+ {
+  "group": "programs",
+  "name": "fontconfig",
+  "license": "HPND-sell-variant",
+  "url": "https://gitlab.freedesktop.org/api/v4/projects/890/packages/generic/fontconfig/2.18.4/fontconfig-2.18.4.tar.xz",
+  "note": "Version 2.18.4. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://gitlab.freedesktop.org/api/v4/projects/890/packages/generic/fontconfig/2.18.4/fontconfig-2.18.4.tar.xz"
+ },
+ {
+  "group": "programs",
+  "name": "libass",
+  "license": "ISC",
+  "url": "https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.xz",
+  "note": "Version 0.17.5. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.xz"
+ },
+ {
+  "group": "programs",
+  "name": "zvbi",
+  "license": "LGPL-2.0-or-later",
+  "url": "https://github.com/zapping-vbi/zvbi/archive/refs/tags/v0.2.47.tar.gz",
+  "note": "Version 0.2.47. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/zapping-vbi/zvbi/archive/refs/tags/v0.2.47.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "davs2",
+  "license": "GPL-2.0-or-later",
+  "url": "https://github.com/pkuvcl/davs2/archive/refs/tags/1.7.tar.gz",
+  "note": "Version 1.7. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/pkuvcl/davs2/archive/refs/tags/1.7.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "libaribcaption",
+  "license": "MIT",
+  "url": "https://github.com/xqq/libaribcaption/archive/refs/tags/v1.1.2.tar.gz",
+  "note": "Version 1.1.2. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/xqq/libaribcaption/archive/refs/tags/v1.1.2.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "dav1d",
+  "license": "BSD-2-Clause",
+  "url": "https://code.videolan.org/videolan/dav1d/-/archive/1.5.5/dav1d-1.5.5.tar.gz",
+  "note": "Version 1.5.5. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://code.videolan.org/videolan/dav1d/-/archive/1.5.5/dav1d-1.5.5.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "libvpx",
+  "license": "BSD-3-Clause",
+  "url": "https://github.com/webmproject/libvpx/archive/refs/tags/v1.17.0.tar.gz",
+  "note": "Version 1.17.0. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/webmproject/libvpx/archive/refs/tags/v1.17.0.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "uavs3d",
+  "license": "BSD-3-Clause",
+  "url": "https://github.com/uavs3/uavs3d/archive/refs/tags/1.2.tar.gz",
+  "note": "Version 1.2. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/uavs3/uavs3d/archive/refs/tags/1.2.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "xevd",
+  "license": "BSD-3-Clause",
+  "url": "https://github.com/mpeg5/xevd/archive/refs/tags/v0.8.0.tar.gz",
+  "note": "Version 0.8.0. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/mpeg5/xevd/archive/refs/tags/v0.8.0.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "highway",
+  "license": "Apache-2.0 OR BSD-3-Clause",
+  "url": "https://github.com/google/highway/archive/refs/tags/1.4.0.tar.gz",
+  "note": "Version 1.4.0. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/google/highway/archive/refs/tags/1.4.0.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "brotli",
+  "license": "MIT",
+  "url": "https://github.com/google/brotli/archive/refs/tags/v1.2.0.tar.gz",
+  "note": "Version 1.2.0. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/google/brotli/archive/refs/tags/v1.2.0.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "lcms2",
+  "license": "MIT",
+  "url": "https://github.com/mm2/Little-CMS/releases/download/lcms2.19.1/lcms2-2.19.1.tar.gz",
+  "note": "Version 2.19.1. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/mm2/Little-CMS/releases/download/lcms2.19.1/lcms2-2.19.1.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "libjxl",
+  "license": "BSD-3-Clause",
+  "url": "https://github.com/libjxl/libjxl/archive/refs/tags/v0.12.0.tar.gz",
+  "note": "Version 0.12.0. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/libjxl/libjxl/archive/refs/tags/v0.12.0.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "libopenmpt",
+  "license": "BSD-3-Clause",
+  "url": "https://lib.openmpt.org/files/libopenmpt/src/libopenmpt-0.8.11+release.autotools.tar.gz",
+  "note": "Version 0.8.11. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://lib.openmpt.org/files/libopenmpt/src/libopenmpt-0.8.11+release.autotools.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "game-music-emu",
+  "license": "LGPL-2.1-or-later",
+  "url": "https://github.com/libgme/game-music-emu/archive/refs/tags/0.6.6.tar.gz",
+  "note": "Version 0.6.6. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/libgme/game-music-emu/archive/refs/tags/0.6.6.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "codec2",
+  "license": "LGPL-2.1-only",
+  "url": "https://github.com/drowe67/codec2/archive/refs/tags/1.2.0.tar.gz",
+  "note": "Version 1.2.0. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/drowe67/codec2/archive/refs/tags/1.2.0.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "zimg",
+  "license": "WTFPL",
+  "url": "https://github.com/sekrit-twc/zimg/archive/refs/tags/release-3.0.6.tar.gz",
+  "note": "Version 3.0.6. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/sekrit-twc/zimg/archive/refs/tags/release-3.0.6.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "libogg",
+  "license": "BSD-3-Clause",
+  "url": "https://downloads.xiph.org/releases/ogg/libogg-1.3.6.tar.gz",
+  "note": "Version 1.3.6. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://downloads.xiph.org/releases/ogg/libogg-1.3.6.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "libvorbis",
+  "license": "BSD-3-Clause",
+  "url": "https://downloads.xiph.org/releases/vorbis/libvorbis-1.3.7.tar.gz",
+  "note": "Version 1.3.7. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://downloads.xiph.org/releases/vorbis/libvorbis-1.3.7.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "opus",
+  "license": "BSD-3-Clause",
+  "url": "https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz",
+  "note": "Version 1.6.1. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "lame",
+  "license": "LGPL-2.0-or-later",
+  "url": "https://downloads.sourceforge.net/project/lame/lame/4.1/lame-4.1.tar.gz",
+  "note": "Version 4.1. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://downloads.sourceforge.net/project/lame/lame/4.1/lame-4.1.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "libdrm",
+  "license": "MIT",
+  "url": "https://dri.freedesktop.org/libdrm/libdrm-2.4.134.tar.xz",
+  "note": "Version 2.4.134. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://dri.freedesktop.org/libdrm/libdrm-2.4.134.tar.xz"
+ },
+ {
+  "group": "programs",
+  "name": "libva",
+  "license": "MIT",
+  "url": "https://github.com/intel/libva/releases/download/2.24.1/libva-2.24.1.tar.bz2",
+  "note": "Version 2.24.1. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/intel/libva/releases/download/2.24.1/libva-2.24.1.tar.bz2"
+ },
+ {
+  "group": "programs",
+  "name": "Vulkan-Headers",
+  "license": "Apache-2.0 OR MIT",
+  "url": "https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/v1.4.369.tar.gz",
+  "note": "Version 1.4.369. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/v1.4.369.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "x264",
+  "license": "GPL-2.0-or-later",
+  "url": "https://code.videolan.org/videolan/x264.git",
+  "note": "Version b35605ace3dd. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://code.videolan.org/videolan/x264.git"
+ },
+ {
+  "group": "programs",
+  "name": "x265",
+  "license": "GPL-2.0-or-later",
+  "url": "https://bitbucket.org/multicoreware/x265_git/downloads/x265_4.2.tar.gz",
+  "note": "Version 4.2. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://bitbucket.org/multicoreware/x265_git/downloads/x265_4.2.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "SVT-AV1",
+  "license": "BSD-3-Clause-Clear AND AOM Patent License 1.0",
+  "url": "https://gitlab.com/AOMediaCodec/SVT-AV1/-/archive/v4.3.0/SVT-AV1-v4.3.0.tar.gz",
+  "note": "Version 4.3.0. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://gitlab.com/AOMediaCodec/SVT-AV1/-/archive/v4.3.0/SVT-AV1-v4.3.0.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "mbedtls",
+  "license": "Apache-2.0 OR GPL-2.0-or-later",
+  "url": "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2",
+  "note": "Version 3.6.8. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2"
+ },
+ {
+  "group": "programs",
+  "name": "srt",
+  "license": "MPL-2.0",
+  "url": "https://github.com/Haivision/srt/archive/refs/tags/v1.5.7.tar.gz",
+  "note": "Version 1.5.7. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/Haivision/srt/archive/refs/tags/v1.5.7.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "nv-codec-headers",
+  "license": "MIT",
+  "url": "https://github.com/FFmpeg/nv-codec-headers/archive/refs/tags/n13.0.19.1.tar.gz",
+  "note": "Version 13.0.19.1. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/FFmpeg/nv-codec-headers/archive/refs/tags/n13.0.19.1.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "amf-headers",
+  "license": "MIT",
+  "url": "https://github.com/GPUOpen-LibrariesAndSDKs/AMF/releases/download/v1.5.3/AMF-headers-v1.5.3.tar.gz",
+  "note": "Version 1.5.3. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/GPUOpen-LibrariesAndSDKs/AMF/releases/download/v1.5.3/AMF-headers-v1.5.3.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "libvpl",
+  "license": "MIT",
+  "url": "https://github.com/intel/libvpl/archive/refs/tags/v2023.4.0.tar.gz",
+  "note": "Version 2023.4.0. Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64). Source: https://github.com/intel/libvpl/archive/refs/tags/v2023.4.0.tar.gz"
+ },
+ {
+  "group": "programs",
+  "name": "GCC runtime libraries (libstdc++)",
+  "license": "GPL-3.0 with the GCC Runtime Library Exception",
+  "url": "https://gcc.gnu.org/",
+  "note": "Inside FFmpeg where it is built from the shared recipe (today the Docker image on x86-64)."
  },
  {
   "group": "data",

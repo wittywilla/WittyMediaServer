@@ -304,6 +304,26 @@ async fn a_failed_source_leaves_the_title_unmatched_not_broken() {
     assert_eq!(fields(&w, id).await["title"], "The Paper Lantern");
 }
 
+#[tokio::test]
+async fn a_failed_lookup_is_tried_again_later() {
+    let w = world().await;
+    let id = add_film(&w, "The Paper Lantern (2011).mkv").await;
+    let tries = || async {
+        w.db.read(move |c| {
+            let sql = "SELECT json_extract(extra, '$.posterTries') FROM items WHERE id = ?1";
+            Ok::<_, wms_library::Error>(c.query_row(sql, [id], |r| r.get::<_, Option<i64>>(0))?)
+        })
+        .await
+        .unwrap()
+    };
+    let (s, _) = sources(&w, FixtureFetch::new().status("/search/movie", 500, "boom"), config());
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    assert_eq!(tries().await, Some(1));
+    let (s, _) = sources(&w, lantern_fetch(), config());
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    assert_eq!(tries().await, None);
+}
+
 /// The owner's own agents go first and services fill what they left, never what they said (LIB-032).
 #[tokio::test]
 async fn the_owners_agents_are_asked_before_the_services() {

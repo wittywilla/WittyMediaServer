@@ -241,6 +241,13 @@ pub struct Caller {
     site: Option<String>,
     /// How it came, for the modules.
     road: gate::Road,
+    /// The time zone and clock the app says its person goes by, as `X-Witty-Time-Zone` and `X-Witty-Clock` say them.
+    person_clock: wms_screens::PersonClock,
+}
+
+/// A clock of twelve hours or of twenty-four, by its word: h12 or h24.
+fn hours(word: &str) -> Option<wms_modules::Clock> {
+    serde_json::from_value(word.into()).ok()
 }
 
 impl Caller {
@@ -263,6 +270,8 @@ impl Caller {
             away: Some(self.road.away),
             reached: reached.map(|(host, port)| wms_modules::Reached { host, port: port.into() }),
             confirmed: false,
+            zone: self.person_clock.zone.clone(),
+            clock: self.person_clock.hours.as_deref().and_then(hours),
         }
     }
 
@@ -865,6 +874,8 @@ impl Host for App {
         // A player that is told to start somewhere else than the start of a file doesn't ask for the rest of it.
         let range = header("range").filter(|_| !request.headers.contains_key(http::header::IF_RANGE));
         let (agent, languages) = (header("user-agent"), header("accept-language"));
+        let zone = header("x-witty-time-zone").filter(|z| z.len() <= 64);
+        let person_clock = wms_screens::PersonClock { zone, hours: header("x-witty-clock") };
         let home_host = if origin.home && !origin.here { header("host") } else { None };
         let site = api::site(&request.headers, secure);
         Ok(Caller {
@@ -882,6 +893,7 @@ impl Host for App {
             secure,
             site,
             road,
+            person_clock,
         })
     }
 }

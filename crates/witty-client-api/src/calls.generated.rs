@@ -1147,6 +1147,11 @@ impl<T: Transport> Client<T> {
         with_query(path(&["items", item_id, "reader", "chapter"])?, query)
     }
 
+    /// The words of a page, and where they stand on it.
+    pub async fn get_reader_words(&self, item_id: &str, n: &str) -> Result<ReaderWords, Error> {
+        self.send(Method::GET, path(&["items", item_id, "reader", "pages", n, "words"])?, None::<&()>).await
+    }
+
     /// Find words in a book.
     pub async fn search_reader(&self, item_id: &str, query: &SearchReaderQuery) -> Result<ReaderHits, Error> {
         self.send(Method::GET, with_query(path(&["items", item_id, "reader", "search"])?, query)?, None::<&()>).await

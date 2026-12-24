@@ -84,6 +84,8 @@ fn asker(ask: &Ask) -> Asker {
         away: ask.away,
         reached: ask.reached.clone().map(|(host, port)| Reached { host, port: port.into() }),
         confirmed: false,
+        zone: ask.clock.zone.clone(),
+        clock: ask.clock.hours.as_deref().and_then(crate::hours),
     };
     Asker { person: acting(&ask.viewer), came, locale: ask.locale.clone() }
 }

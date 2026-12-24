@@ -88,7 +88,20 @@ export function plainText(s: string): string {
 }
 
 // The buttons a header, a slide or a row carries, named in the app's language.
-export const buttonsOf = (actions: ActionButton[] | undefined): ActionButton[] => (actions || []).map((b) => ({ ...b, label: tx(b.label) }))
+export const buttonsOf = (actions: ActionButton[] | undefined): ActionButton[] => (actions || []).filter((b) => b.action?.type !== 'launch').map((b) => ({ ...b, label: tx(b.label) }))
+
+/**
+ * A page without what only starts an installed Android app (`launch`), which a browser can't: a Button or a row that did
+ * only that goes, anything else loses the action. The same node comes back where nothing changes.
+ */
+export function withoutLaunch(node: Node): Node {
+  const kids = node.children?.filter((c) => !((c.type === 'Button' || c.type === 'ListItem') && c.action?.type === 'launch')).map(withoutLaunch)
+  const changed = !!kids && (kids.length !== node.children!.length || kids.some((k, i) => k !== node.children![i]))
+  if (node.action?.type !== 'launch' && !changed) return node
+  const out = { ...node, ...(changed ? { children: kids } : {}) } as Node
+  if (out.action?.type === 'launch') delete out.action
+  return out
+}
 
 export const factsOf = (facts: Fact[] | undefined): string[] => (facts || []).map((f) => f.value)
 

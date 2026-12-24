@@ -131,5 +131,8 @@ export function setControls(root: Node, values: Record<string, unknown>): Node {
   return walk(root)
 }
 
+/** `queue.play` made the queue and answers with a play of its first title: what plays is the queue, not that title alone. */
+export const playsQueue = (a: Action, go: Action): boolean => a.op === 'queue.play' && go.type === 'play'
+
 /** What the person must give before a command runs: a yes, their password (and sign-in code), a phrase typed out. */
 export const asksFirst = (a: Action): boolean => !!(a.confirm || a.reauth || a.phrase)

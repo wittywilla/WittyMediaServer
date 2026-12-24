@@ -2239,21 +2239,21 @@ async fn a_games_library_is_put_in_order_and_kept_from_who_may_not_play() {
 }
 
 #[tokio::test]
-async fn a_library_is_shelves_for_who_chose_that_within_their_limits() {
+async fn a_library_opens_on_the_tab_its_person_chose() {
     let w = world().await;
     let token = w.server.token("owner").await;
     let path = "/api/v2/screens/library/personal?for=me";
-    let chosen = json!({"personal": {"view": {"library-1": "shelves"}}}).to_string();
+    let chosen = json!({"personal": {"view": {"library-1": "grid"}}}).to_string();
     let (status, _, said) = w.server.raw("PUT", path, Some(token.expose()), Some(("application/json", &chosen))).await;
     assert!(status.is_success(), "{status}: {said}");
-    let shelves = outline(&page_on(&w, "web", "library", json!({"library": "1"})).await);
+    let grid = outline(&page_on(&w, "web", "library", json!({"library": "1"})).await);
+    assert!(grid.iter().any(|l| l.starts_with("all Grid")), "{grid:#?}");
+    // The other tab is still there to open, and a filter shows the grid it narrows.
+    let shelves = outline(&page_on(&w, "web", "library", json!({"library": "1", "tab": "shelves"})).await);
     assert!(shelves.iter().any(|l| l.contains("Comedy") && l.ends_with("Moon Pie")), "{shelves:#?}");
     assert!(!shelves.iter().any(|l| l.starts_with("all Grid")), "{shelves:#?}");
-    // Another library keeps its grid, and so does this one once it is narrowed.
-    for params in [json!({"library": "2"}), json!({"library": "1", "genre": "Drama"})] {
-        let grid = outline(&page_on(&w, "web", "library", params).await);
-        assert!(grid.iter().any(|l| l.starts_with("all Grid")), "{grid:#?}");
-    }
+    let narrowed = outline(&page_on(&w, "web", "library", json!({"library": "1", "genre": "Drama"})).await);
+    assert!(narrowed.iter().any(|l| l.starts_with("all Grid")), "{narrowed:#?}");
 
     // A child's rows have only what they may see.
     let owner = w.server.sign_in("owner").await;
@@ -2269,13 +2269,8 @@ async fn a_library_is_shelves_for_who_chose_that_within_their_limits() {
     let limits = Limits { ages: Some(AgeLimit { age: 7, unrated: false }), ..Limits::default() };
     owner.set_limits(&made.id, &limits).await.unwrap();
     let kid = ask_for(viewer_of(&w.server, "Little").await, &[]);
-    for source in [
-        json!({"type": "genre", "genre": "Drama", "library": "1"}),
-        json!({"type": "server.libraryCards", "library": "1", "part": "collections"}),
-    ] {
-        let got = ask_source(&w, &kid, source.clone()).await;
-        assert!(!names(&got).contains(&"Night Heron"), "{source}: {:?}", names(&got));
-    }
+    let got = ask_source(&w, &kid, json!({"type": "genre", "genre": "Drama", "library": "1"})).await;
+    assert!(!names(&got).contains(&"Night Heron"), "{:?}", names(&got));
 }
 
 #[tokio::test]

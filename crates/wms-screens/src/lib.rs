@@ -110,11 +110,6 @@ pub trait Titles: Send + Sync {
         kinds: Vec<String>,
         limit: usize,
     ) -> BoxFuture<'a, Result<Vec<ws::Each>, SourceError>>;
-    /// The names of a library's categories this person may see something in, as they are arranged: the rows of the
-    /// library shown as shelves.
-    fn categories<'a>(&'a self, _ask: &'a Ask, _library: i64) -> BoxFuture<'a, Result<Vec<String>, SourceError>> {
-        Box::pin(async { Ok(Vec::new()) })
-    }
     /// Which of the conditions' flags that only the library knows hold for this person on this page: `scanning`, and on
     /// the search page `hasRecentSearches`.
     fn flags<'a>(&'a self, _ask: &'a Ask, _page: &'a str) -> BoxFuture<'a, Vec<&'static str>> {
@@ -1116,15 +1111,11 @@ impl Screens {
         source.items(ask, req).await.is_ok_and(|found| !found.items.is_empty())
     }
 
-    /// Shows a library's page as shelves when this person chose that for the library.
+    /// Opens a library's page on the tab this person chose for the library.
     async fn shelve(&self, ask: &Ask, page: &mut ws::Page) -> Result<(), Error> {
         let library = number(ask.params.get("library"))?;
         let chosen = self.arranged(ask, "library").await?;
-        let Some(titles) = self.0.titles.as_ref() else { return Ok(()) };
-        if builtin::wants_shelves(chosen.as_ref(), &ask.params, library) {
-            let categories = titles.categories(ask, library).await.map_err(|e| Error::Failed(e.to_string()))?;
-            builtin::as_shelves(page, library, &categories);
-        }
+        builtin::opens_as_chosen(page, chosen.as_ref(), library);
         Ok(())
     }
 }

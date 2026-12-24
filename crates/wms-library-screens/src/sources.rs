@@ -66,7 +66,6 @@ pub(crate) const TYPES: &[&str] = &[
     "recentSearches",
     "savedView",
     "statistics",
-    "server.libraryCards",
     "server.musicPlaylists",
     "server.musicVideos",
     "server.musicQuick",
@@ -314,7 +313,6 @@ impl LibrarySources {
             "year" => Box::pin(self.year(ask, req)),
             "savedView" => Box::pin(self.saved_view(ask, req)),
             "statistics" => Box::pin(self.statistics(ask, req)),
-            "server.libraryCards" => Box::pin(self.library_cards(ask, req)),
             "server.musicQuick" | "server.musicYourArtists" | "server.musicNewest" => {
                 Box::pin(self.music_row(ask, req, kind.clone()))
             }
@@ -716,54 +714,6 @@ impl LibrarySources {
                 ..ws::Item::default()
             })
             .collect();
-        Ok(cut(all, &req))
-    }
-
-    /// A library's collections, studios, networks or streaming services, each with what of it the person may see.
-    async fn library_cards(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
-        let Some((library, _)) = self.library_of(ask, &req.source).await else {
-            return Ok(ws::SourceResult::default());
-        };
-        let shelves = self.library.shelves(&ask.viewer, Some(library), false).await.map_err(failed)?;
-        let card = |id: String, title: String, count: i64, route: String| ws::Item {
-            id,
-            kind: "genre".into(),
-            title,
-            count,
-            route,
-            ..ws::Item::default()
-        };
-        let narrowed = |by: &str, list: Vec<wms_library::Facet>| -> Vec<ws::Item> {
-            list.into_iter()
-                .enumerate()
-                .map(|(n, f)| {
-                    let route = format!("/library/{library}?{by}={}", encode(&f.value));
-                    card(format!("{by}-{n}"), f.label, f.count, route)
-                })
-                .collect()
-        };
-        let all = match req.source.text("part") {
-            "studios" => narrowed("studio", shelves.studios),
-            "networks" => narrowed("network", shelves.networks),
-            "services" => narrowed("service", shelves.services),
-            "collections" => shelves
-                .collections
-                .into_iter()
-                .enumerate()
-                .map(|(n, c)| {
-                    let route = match c.collection {
-                        Some(id) => format!("/collections/{id}"),
-                        None => format!("/library/{library}?series={}", encode(&c.name)),
-                    };
-                    let picture = c.picture.map(|p| ("backdrop".to_owned(), format!("/api/v2/pictures/{p}")));
-                    ws::Item {
-                        images: picture.into_iter().collect(),
-                        ..card(format!("set-{n}"), c.name, c.count, route)
-                    }
-                })
-                .collect(),
-            _ => Vec::new(),
-        };
         Ok(cut(all, &req))
     }
 

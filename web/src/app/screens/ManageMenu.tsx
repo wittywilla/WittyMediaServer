@@ -3,7 +3,9 @@
 // The Manage menu of a title's or a library's page, beside the page and not part of what the server drew. Who gets which
 // entry is manage.ts's (edit/rules.ts); with none there is no button.
 
+import { useEffect } from 'react'
 import { num, t } from '../../i18n'
+import { setOver, useOver } from '../../sdui/overHead'
 import { IconMore } from '../../icons'
 import { Button, IconButton } from '../../ui/Button'
 import { Menu, type MenuEntry } from '../../ui/Menu'
@@ -49,6 +51,14 @@ export function Manage({ about, open, small }: { about: About; open: (what: Mana
   const queue = useReload(async () => (library ? (await getMatchQueue(http, { library, limit: 1 })).counts.find((c) => c.state === 'review')?.count ?? 0 : 0))
   const waiting = queue.value ?? 0
   const groups = manageEntries(about, me, value ?? {})
+  // On a phone over a view's own heading, Customize is in this menu: one button.
+  const { more } = useOver()
+  const there = !!small && !!groups.length
+  useEffect(() => {
+    if (!there) return
+    setOver({ manage: true })
+    return () => setOver({ manage: false })
+  }, [there])
   if (!groups.length) return null
   const items = groups.flatMap((keys, n): MenuEntry[] => [
     ...(n ? [{ kind: 'separator' as const, key: 'sep' + n }] : []),
@@ -56,6 +66,7 @@ export function Manage({ about, open, small }: { about: About; open: (what: Mana
       ? { key, label: label(key), hint: waiting ? t('{count} waiting', { count: num(waiting) }) : undefined, to: '/settings/matches?library=' + encodeURIComponent(about.id) }
       : { key, label: label(key), onSelect: () => open(key) })),
   ])
+  if (small && more) items.push({ kind: 'separator', key: 'sepMore' }, { key: 'customise', label: more.label, onSelect: more.open })
   return (
     <div className="screen-manage">
       <Menu label={t('Manage')} items={items} trigger={(p) => (small ? <IconButton {...p} label={t('Manage')} hideTip size="sm"><IconMore size={16} /></IconButton> : <Button {...p} size="sm" icon={<IconMore size={16} />}>{t('Manage')}</Button>)} />

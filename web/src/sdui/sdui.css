@@ -164,6 +164,8 @@ html.tv-mode .sdui.ff-tv > .sdui-hero { margin-inline: calc(-1 * var(--gutter));
      action in one even grid under it, names on two lines where they need them. */
   .sdui-detail .sdui-detail-actions:not(.sdui-detail-bar) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-1); align-items: start; }
   .sdui-detail-actions .btn.primary { grid-column: 1 / -1; }
+  /* A button with words (a module's "Mark as played") is wider than a quarter of the line: it ran off the screen. */
+  .sdui-detail-actions > .btn[data-button]:not(.primary) { grid-column: span 2; min-inline-size: 0; max-inline-size: 100%; white-space: normal; }
   .sdui-detail-more { display: contents; }
   .sdui-detail-actions .sdui-action { min-inline-size: 0; padding: 0; }
   .sdui-detail-actions .sdui-action-label { white-space: normal; text-align: center; font-size: var(--text-2xs); line-height: 1.2; hyphens: auto; }

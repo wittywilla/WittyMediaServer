@@ -23,6 +23,7 @@ import { useDevice } from '../../sdui/useDevice'
 import { VersionError } from '../../sdui/version'
 import { useSession } from '../session'
 import { useBellBadges, withBell } from '../notify/bell'
+import { withArrange } from './arrange'
 import { LevelGate } from '../tv/OnAComputer'
 import { useTvKeys } from '../tv/useTvKeys'
 import { IconBack } from '../../icons'
@@ -66,7 +67,7 @@ function MenuFrame({ children }: { children: ReactNode }) {
   // The bell is the app's own entry: the server's menu has none.
   const belled = useMemo(() => menu && withBell(menu, t('Notifications')), [menu, t('Notifications')]) // eslint-disable-line react-hooks/exhaustive-deps
   // A TV's bar holds four tabs; the rest go under More.
-  const shown = useMemo(() => (tv && belled ? tvMenu(belled) : belled), [tv, belled])
+  const shown = useMemo(() => belled && (tv ? tvMenu(belled) : withArrange(belled, t('Edit menu'))), [tv, belled, t('Edit menu')]) // eslint-disable-line react-hooks/exhaustive-deps
   const page = useFrameDocument()
   const frame = useFrame(shown, page, loc, { name: server.name, colouring: 'auto', parts: styled(server.nameParts), mark })
   const { tab, back } = useTvKeys(tv, belled, frame)

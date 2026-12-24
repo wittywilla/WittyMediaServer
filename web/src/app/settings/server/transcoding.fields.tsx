@@ -28,7 +28,6 @@ export const transcodingSections: SectionSpec[] = [
       { id: 'transcoding-direct-play', name: 'directPlay', in: 'playback', kind: 'switch', title: () => t('Allow direct play'), desc: () => t('Files a device can play as they are get sent untouched: full quality, no processor work, instant seeking. Off sends every file through conversion, which is mainly useful for testing.') },
       { id: 'transcoding-max-height', name: 'maxHeight', in: 'playback', kind: 'choice', numeric: true, title: () => t('Maximum resolution'), desc: () => t('Taller videos are converted down to this while playing. 720p is about half the work of 1080p.'), options: () => heightOptions(t('Source')) },
       { id: 'transcoding-max-rate', name: 'maxKbps', in: 'playback', kind: 'number', zeroOr: 250, zeroMeans: () => t('No limit'), unit: () => t('kb/s'), title: () => t('Most data anyone is sent'), desc: () => t('Picture and sound together. 0 is no limit.') },
-      { id: 'transcoding-sound-codec', name: 'soundCodec', in: 'playback', kind: 'choice', title: () => t('Sound format while converting'), desc: () => t('AAC works nearly everywhere. Choose MP3 only for a browser that can’t play AAC.'), options: () => [{ value: 'aac', label: 'AAC' }, { value: 'mp3', label: 'MP3' }] },
       { id: 'transcoding-low-power', name: 'lowPower', in: 'playback', kind: 'switch', title: () => t('Weak computer'), desc: () => t('Conversions take the least work and scans read one file at a time.') },
     ],
   },

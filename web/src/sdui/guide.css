@@ -214,3 +214,32 @@ html .dock .key-legend.key-legend[data-tight] kbd { padding-inline: var(--sp-1);
 .key-legend kbd[data-colour=yellow] { --key-fill: var(--key-yellow); }
 .key-legend kbd[data-colour=blue] { --key-fill: var(--key-blue); }
 @media (forced-colors: active) { .key-legend.key-legend kbd[data-colour] { forced-color-adjust: none; } }
+
+/* A channel with no logo, or one that didn't load, shows its initials. */
+.sdui-guide .sdui-guide-logo { display: grid; place-items: center; }
+.sdui-guide .sdui-guide-logo .sdui-noart, .sdui-guide .sdui-guide-logo:has(img) .sdui-guide-mono { display: none; }
+.sdui-guide-mono { display: grid; place-items: center; block-size: 100%; aspect-ratio: 1; max-inline-size: 100%; border-radius: var(--g-corner); background: color-mix(in srgb, currentColor 12%, transparent); font-style: normal; font-weight: 700; font-size: var(--sdui-text-caption, .75rem); letter-spacing: .02em; }
+/* The panel's art is a wash behind the words: with none there is nothing, not an icon in the middle of it. */
+.sdui-guide .sdui-guide-art :is(.sdui-noart, .ph) { display: none; }
+.sdui-guide .sdui-guide-now[data-edge] b { transform: none; }
+
+/* The channel's line, with the times at its end; where they don't both fit, the times go under it. */
+.sdui-guide .sdui-guide-line { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sdui-xs, .25rem) var(--sdui-m, 1rem); min-inline-size: 0; }
+.sdui-guide .sdui-guide-line .sdui-guide-of { display: flex; align-items: baseline; gap: var(--sdui-s, .5rem); flex: 1 0 auto; max-inline-size: 100%; min-inline-size: 0; margin: 0; white-space: nowrap; }
+.sdui-guide .sdui-guide-line .sdui-guide-tools { justify-content: flex-end; }
+/* A logo keeps its room in the channel's column, however long the name. */
+.sdui-guide:not([data-narrow]) .sdui-guide-logo { flex: 0 0 calc(var(--guide-row) - 2 * var(--sdui-s, .5rem)); }
+.sdui-guide .sdui-guide-line { font-size: var(--sdui-text-body, .875rem); }
+/* A television's names need the column more than its logos do. */
+html.tv-mode .sdui-guide:not([data-narrow]) .sdui-guide-logo { flex-basis: calc(.7 * var(--guide-row)); }
+
+/* A name is broken between its words, never inside one. */
+.sdui-guide:not([data-narrow]) .sdui-guide-name { overflow-wrap: normal; hyphens: manual; }
+html.tv-mode .sdui-guide.sdui-guide:not([data-narrow]) { --guide-col: max(min(40%, calc(var(--g-column) * var(--sdui-pt, 1))), min(12em, 45%)); }
+/* A narrower window stacks the times under the channel: the band is then high enough to say what is on. */
+@media (max-width: 70em) { html:not(.tv-mode) .sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-side { min-block-size: 14rem; } }
+/* A television keeps the channel and the times on one row, the name giving way, so that the words under the title have room:
+   they are dropped whole, never cut, when there is none. */
+html.tv-mode .sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-side { min-block-size: calc(var(--tvu) * 240); }
+html.tv-mode .sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-line { flex-wrap: nowrap; }
+html.tv-mode .sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-line .sdui-guide-of { flex: 1 1 0; font-size: var(--sdui-text-caption, .75rem); }

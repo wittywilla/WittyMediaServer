@@ -10,7 +10,7 @@
 //
 // Leaving the page asks the view first, as its own page does: a Back it uses itself (an open picture closes) stays here.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Navigate, useBlocker, useNavigate, type BlockerFunction } from 'react-router-dom'
 import { t } from '../../i18n'
 import type { ViewList } from '../api/client.generated'
@@ -21,9 +21,10 @@ import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { fillsWindow, viewPath } from './bridge'
 import { useDevice } from '../../sdui/useDevice'
+import { HeadingEnd, useOver } from '../../sdui/overHead'
 import { loadViews, onLimits } from './catalog'
 import { openDialogs } from './open'
-import { mayClose, ViewFrame, type ViewControl } from './ViewFrame'
+import { handedBack, mayClose, ViewFrame, type ViewControl } from './ViewFrame'
 import './views.css'
 
 export default function PlacedView({ view: id, params, inert }: { view: string; params: Record<string, unknown>; inert: boolean }) {
@@ -96,8 +97,31 @@ export default function PlacedView({ view: id, params, inert }: { view: string; 
   // A television's page with nothing else on it began outside it while this was loading: it begins here.
   useEffect(() => {
     const at = document.activeElement
-    if (placed && tv && (!at || at === document.body || at.closest('.mu-bar'))) box.current?.focus({ preventScroll: true })
+    if (placed && tv && (!at || at === document.body || at.closest('.mu-bar, .sdui-frame-stop, .sdui-over'))) box.current?.focus({ preventScroll: true })
   }, [placed]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const headingEnd = useContext(HeadingEnd)
+  const buttons = useOver().at
+  const endKey = () => (box.current && getComputedStyle(box.current).direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight')
+  // The page's buttons over the view's first row stand beside it for a remote: towards its end.
+  const toButtons = () => {
+    const first = buttons?.querySelector<HTMLElement>('button:not([disabled]), a[href]')
+    first?.focus()
+    return !!first
+  }
+  // An arrow the view handed back: focus goes on from that side of it, and stays in the view where nothing is that way.
+  const onArrow = (key: string) => {
+    const el = box.current
+    if (!el || (key === endKey() && toButtons())) return
+    const stop = el.tabIndex
+    el.tabIndex = 0
+    el.focus({ preventScroll: true })
+    const again = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+    handedBack.add(again)
+    el.dispatchEvent(again)
+    if (document.activeElement === el) el.querySelector('iframe')?.focus()
+    el.tabIndex = stop
+  }
 
   if (failed) return <LoadFailed what={t('This view')} why={why(failed)} retry={() => load(true)} />
   if (!list) return <Spinner />
@@ -109,13 +133,15 @@ export default function PlacedView({ view: id, params, inert }: { view: string; 
       ref={box} className="view-placed" style={{ '--view-room': `${room}px` } as CSSProperties}
       role="group" aria-label={view.title || view.name} tabIndex={tv ? 0 : -1}
       onKeyDown={(e) => {
-        if (e.target !== e.currentTarget || e.key !== 'Enter') return
+        if (e.target !== e.currentTarget || e.defaultPrevented) return
+        if (tv && e.key === endKey() && toButtons()) { e.preventDefault(); e.stopPropagation(); return }
+        if (e.key !== 'Enter') return
         e.preventDefault()
         e.currentTarget.querySelector('iframe')?.focus()
       }}
       onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.querySelector('iframe')?.focus() }}
     >
-      <ViewFrame key={list.mark + told} module={module} view={view} params={opened} placed stop={!tv} onOut={() => box.current?.focus()} onClose={leave} control={control} onControls={setActions} />
+      <ViewFrame key={list.mark + told} module={module} view={view} params={opened} placed stop={!tv} onOut={() => box.current?.focus()} onArrow={onArrow} headingEnd={headingEnd} onClose={leave} control={control} onControls={setActions} />
     </div>
   )
 }

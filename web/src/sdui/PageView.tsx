@@ -4,6 +4,7 @@
 // sections' further items and its pressed things handed to whoever draws it (handlers). Loading pages and acting on them
 // is the app's: the old shell's SduiPage, the app's app/screens.
 
+import { HeadingEnd, setOver } from './overHead'
 import { bringCard } from './render/longGrid'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { EmptyState } from '../ui/EmptyState'
@@ -193,17 +194,34 @@ export function PageView({ doc: sent, device, handlers, width, headTools, childr
   const head = title && (inSettings && !tv && PageHead ? <PageHead title={title} /> : <h1 className={(tv && !titleOnTv(doc.page.kind)) || ownHeading ? 'sr-only' : 'sdui-page-title'}>{title}</h1>)
   // The page's own buttons stand in its title's row, before the app's.
   const actions = buttonsOf(model.root.type === 'Page' ? model.root.node.props?.actions : undefined)
+  // Over a view that draws the heading itself there is no row of ours: the buttons lie over the view's first row, at its
+  // end, and the view is told how wide they are.
+  const over = !inert && drawsOwnHead(first) && !(inSettings && !tv && PageHead)
+  const [end, setEnd] = useState<HTMLDivElement | null>(null)
+  const [endWidth, setEndWidth] = useState(0)
+  useLayoutEffect(() => {
+    if (!end) return
+    setOver({ at: end })
+    const read = () => setEndWidth(Math.ceil(end.getBoundingClientRect().width))
+    read()
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(read)
+    ro?.observe(end)
+    return () => { ro?.disconnect(); setEndWidth(0); setOver({ at: null }) }
+  }, [end])
+  const pageButtons = actions.length ? <ActionButtons buttons={actions} view={model.root} className="screen-title-tools" /> : null
   return (
     <Ctx.Provider value={ctx}>
       <PressContext.Provider value={press}>
       <div ref={box} className={`sdui ff-${l.formFactor} bp-${l.breakpoint} density-${l.density || 'comfortable'} kind-${doc.page.kind}` + (inert ? ' inert' : '')} style={style}
         data-sdui-page={doc.page.id} data-node={model.root.id} data-type="Page" data-scope={model.root.scope || doc.theme?.scope || undefined} data-root-scope={model.root.scope} data-focus-engine={l.focusEngine ? '' : undefined} data-page-scope={doc.theme?.scope || undefined} data-source={doc.meta?.source === 'draft' ? 'draft' : undefined}>
         {/* Opened inside Settings (pages/settings/open.ts), the page has Settings' head, as every Settings page does. */}
-        {actions.length ? (
-          <div className="sdui-title-row">{head}<div className="sdui-title-end" {...stop(model.root)}><ActionButtons buttons={actions} view={model.root} className="screen-title-tools" />{headTools}</div></div>
+        {over ? (
+          <div className="sdui-title-row sdui-over">{head}<div ref={setEnd} className="sdui-over-end" {...(actions.length ? stop(model.root) : {})}>{pageButtons}{headTools}</div></div>
+        ) : actions.length ? (
+          <div className="sdui-title-row">{head}<div className="sdui-title-end" {...stop(model.root)}>{pageButtons}{headTools}</div></div>
         ) : headTools ? <div className="sdui-title-row">{head}{headTools}</div> : head}
         {children}
-        <Sections views={model.root.children} />
+        <HeadingEnd.Provider value={over ? endWidth : 0}><Sections views={model.root.children} /></HeadingEnd.Provider>
         {/* A title's own facts, where else it is listed and the small print go here, after its episodes, cast and more like it (DetailExtras). */}
         {doc.page.kind === 'detail' && <div className="sdui-page-end" data-sdui-end />}
         {blank && <div className="sdui-nothing"><EmptyState icon={<IconInfo />} title={t('Nothing here yet')} text={t('When there is something for this page, it will appear here. Check back after you add media or turn a module on.')} /></div>}

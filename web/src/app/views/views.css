@@ -21,3 +21,9 @@ html:has(.view-page) .ap-docked { z-index: calc(var(--z-fullscreen) + 1); }
 .view-placed { border-radius: var(--r-md); }
 .view-placed:focus { outline: var(--focus-width, 2px) solid var(--focus); outline-offset: 2px; }
 .view-placed.idle { display: grid; place-items: center; min-block-size: 12rem; border: 1px dashed var(--border); border-radius: var(--r-md); }
+/* A view that draws the page's heading: the page's buttons lie over its first row, at its end, as high as on any page. */
+.sdui-title-row.sdui-over { min-block-size: 0; block-size: 0; position: relative; z-index: 3; align-items: flex-start; margin-block: 0 calc(-1 * var(--sdui-sec)); }
+.sdui-title-row > .sdui-over-end { display: flex; flex: 0 1 auto; justify-content: flex-end; align-items: center; gap: var(--sp-3); min-block-size: var(--control-h); margin-inline-start: auto; }
+.sdui-over-end:empty { min-block-size: 0; }
+.sdui.ff-phone .sdui-over-end button { min-inline-size: 44px; min-block-size: 44px; }
+.screen-bar:empty { display: none; }

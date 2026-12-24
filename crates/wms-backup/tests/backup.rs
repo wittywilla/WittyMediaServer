@@ -175,6 +175,7 @@ fn a_backup_makes_a_full_round_trip_and_undo_puts_back_what_was_there() {
     assert!(undone.ok, "{}", undone.error);
     assert_eq!(rows(&b, "SELECT name FROM accounts ORDER BY name"), ["boss", "kid"]);
     assert_eq!(rows(&b, "SELECT name FROM libraries"), ["b films"]);
+    assert_eq!(rows(&b, "SELECT count(*) FROM sessions"), ["0"], "nor when a restore is undone");
     assert_eq!(wms_backup::safety_copies(&b).len(), 1, "the spent copy is gone, and what the restore brought is kept");
 }
 

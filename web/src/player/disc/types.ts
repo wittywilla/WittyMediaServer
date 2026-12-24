@@ -126,7 +126,9 @@ export type Info = {
 
 export type Answer = { sessionId: string; presentation: Presentation; stream?: Stream; info?: Info; chapterNames?: string[]
   /** The presentation's music, played beside `stream` (which stays silent of it). */
-  music?: Stream }
+  music?: Stream
+  /** The module keeps this person's sound, subtitles and angle for the disc and has put them back itself. */
+  remembers?: boolean }
 
 export type ActionKey = '' | 'up' | 'down' | 'left' | 'right' | 'enter' | 'menu' | 'title' | 'resume' | 'return' | 'next' | 'prev'
 

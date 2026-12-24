@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useId, useState } from 'react'
-import { t } from '../../../i18n'
+import { t, tx } from '../../../i18n'
 import { Button } from '../../../ui/Button'
 import { Segmented } from '../../../ui/Choice'
 import { Input, Select, Switch, Textarea } from '../../../ui/Field'
 import { Row } from '../../ui/parts'
 import { limitsOf, type FieldSpec, type Get } from './model'
 
-type Props = { field: FieldSpec; saved: unknown; value: unknown; get: Get; set: (v: unknown) => void; error?: string }
+type Props = { field: FieldSpec; saved: unknown; value: unknown; get: Get; set: (v: unknown) => void; note?: string; error?: string }
 
-export function FieldRow({ field: f, saved, value, get, set, error }: Props) {
+export function FieldRow({ field: f, saved, value, get, set, note, error }: Props) {
   const errorId = useId()
   const title = f.title()
   const disabled = !!f.disabledIf?.(get)
@@ -63,6 +63,7 @@ export function FieldRow({ field: f, saved, value, get, set, error }: Props) {
   }
   return (
     <div className="sf-field" id={f.id}>
+      {note && <p className="set-prose">{tx(note)}</p>}
       <Row label={title} desc={f.desc?.()} stack={stack}>{control}</Row>
       {f.extra?.(get)}
       {error && <p className="ui-field-error" id={errorId} role="alert">{error}</p>}

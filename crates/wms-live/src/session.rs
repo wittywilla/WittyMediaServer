@@ -696,11 +696,19 @@ impl Maker {
         // A dark frame or a picture costs next to nothing, and keeps whatever place the stream has.
         if !matches!(work, Work::Still(_) | Work::Nothing) {
             if copies {
-                self.slot = None;
+                // A channel keeps its place: the next piece may have to be converted, and by then it may be taken.
+                if !paced {
+                    self.slot = None;
+                }
             } else if self.slot.is_none() {
                 let (lines, tone_map) = work.size();
                 let chip = hw.work(false).gpu_encode.then(|| encoder_cap(&hw.encoder.codec).unwrap_or(usize::MAX));
-                self.slot = Some((self.cfg.room)(Load { lines, tone_map, light: false, chip }).ok_or(End::Refused)?);
+                match (self.cfg.room)(Load { lines, tone_map, light: false, chip }) {
+                    Some(place) => self.slot = Some(place),
+                    // A channel that is on already goes dark for this piece and goes on; it doesn't end.
+                    None if paced && self.made > 0.0 => return Ok(Ran::Failed("no room to convert it".into())),
+                    None => return Err(End::Refused),
+                }
             }
         }
         let run = self.run;

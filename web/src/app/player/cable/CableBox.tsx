@@ -69,13 +69,13 @@ const clockOf = (at: number) => new Intl.DateTimeFormat(undefined, { hour: 'nume
 const span = (p: Programme) => `${clockOf(p.start)} – ${clockOf(p.end)}`
 
 /** A control under the banner: its picture with its word. */
-function Key({ icon, word, label, onClick, main, wide }: { icon: ReactNode; word: string; label?: string; onClick: () => void; main?: boolean; wide?: boolean }) {
-  return <button type="button" className={'cb-key' + (main ? ' cb-main' : '') + (wide ? ' cb-wide' : '')} aria-label={label} onClick={onClick}><span aria-hidden="true">{icon}</span><small>{word}</small></button>
+function Key({ icon, word, label, onClick, main, wide, info }: { icon: ReactNode; word: string; label?: string; onClick: () => void; main?: boolean; wide?: boolean; info?: boolean }) {
+  return <button type="button" className={'cb-key' + (main ? ' cb-main' : '') + (wide ? ' cb-wide' : '') + (info ? ' cb-info-key' : '')} aria-label={label} onClick={onClick}><span aria-hidden="true">{icon}</span><small>{word}</small></button>
 }
 
 /** A row of the options. */
-function Item({ label, value, onClick, first, quiet }: { label: string; value?: string; onClick: () => void; first?: boolean; quiet?: boolean }) {
-  return <button type="button" className={quiet ? 'cb-item cb-quiet' : 'cb-item'} data-first={first || undefined} onClick={onClick}><span>{label}</span>{value && <small>{value}</small>}</button>
+function Item({ label, value, onClick, first }: { label: string; value?: string; onClick: () => void; first?: boolean }) {
+  return <button type="button" className="cb-item" data-first={first || undefined} onClick={onClick}><span>{label}</span>{value && <small>{value}</small>}</button>
 }
 
 export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p, ref) {
@@ -469,6 +469,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
                   {failed && <span className="cb-acts">
                     <button type="button" className="ap-pill ap-accent" data-retry onClick={link.failed ? link.retry : p.retry}>{t('Try again')}</button>
                     <button type="button" className="ap-pill" data-first onClick={() => step(1)}>{t('Next channel')}</button>
+                    <button type="button" className="ap-pill" onClick={p.dock}>{t('Back')}</button>
                   </span>}
                 </div>
               </div>
@@ -487,7 +488,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
                 <Key main icon={p.paused ? <IconPlay /> : <IconPause />} word={p.paused ? t('Play') : t('Pause')} onClick={() => { stir(); p.toggle() }} />
                 <div className="cb-side-b">
                   {behind && <Key icon={<IconUp />} word={t('Live')} label={t('Back to live')} onClick={toLive} />}
-                  <Key icon={<IconInfo />} word={t('Info')} onClick={openInfo} />
+                  <Key info icon={<IconInfo />} word={t('Info')} onClick={openInfo} />
                   <Key wide icon={<IconHistory />} word={t('Recent')} onClick={() => open('recent')} />
                   <Key icon={<IconMore />} word={t('Options')} onClick={() => open('options')} />
                   {p.volume && <Key wide={!p.volume.muted} icon={p.volume.muted ? <IconMute /> : <IconVolume />} word={p.volume.muted ? t('Unmute') : t('Mute')} onClick={p.volume.toggle} />}
@@ -547,8 +548,8 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
               {info?.actions.record && <button type="button" className="ap-pill" onClick={() => void doRecord(info.programme as Programme)}>{t('Record')}</button>}
               {info?.actions.remind && <button type="button" className="ap-pill" disabled={info.actions.reminded} onClick={() => void tv.remind(http, link.module, key, info.programme.title, info.programme.start).then(() => { toast(t('Reminder set')); shut() }, (e) => toast(why(e), { tone: 'danger' }))}>{info.actions.reminded ? t('Reminder set') : t('Remind me')}</button>}
               {info?.actions.fromStart && <button type="button" className="ap-pill" onClick={() => { shut(); link.tune(`${key}@${info.programme.start}-${info.programme.end}`) }}>{t('Start over')}</button>}
-              {!!info?.library?.itemId && <button type="button" className="ap-pill" onClick={() => navigate('/item/' + info.library!.itemId)}>{t('Open the title')}</button>}
-              <button type="button" className="ap-pill" data-first onClick={shut}>{t('Close')}</button>
+              {!!info?.library?.itemId && <button type="button" className="ap-pill" data-first onClick={() => navigate('/item/' + info.library!.itemId)}>{t('Open the title')}</button>}
+              <button type="button" className="ap-pill" data-first={!info?.library?.itemId || undefined} onClick={shut}>{t('Close')}</button>
             </div>
           </div>
         )}
@@ -567,8 +568,9 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
               {p.tvMode && <Item label={p.paused ? t('Play') : t('Pause')} onClick={() => { p.toggle(); shut() }} />}
               {p.tvMode && <Item label={t('Back {n} seconds', { n: 10 })} onClick={() => p.seekBy(-10)} />}
               {behind && <Item label={t('Back to live')} onClick={() => { toLive(); shut() }} />}
-              <Item quiet label={t('Stop watching')} onClick={p.close} />
-              <Item quiet label={t('Close')} onClick={shut} />
+              <hr />
+              <Item label={t('Stop watching')} onClick={p.close} />
+              <Item label={t('Close')} onClick={shut} />
             </div>}
             {view === 'tracks' && <div className="cb-menu">
               {p.onAudio && <Item first label={t('Audio & language')} onClick={() => { shut(); p.onAudio!() }} />}

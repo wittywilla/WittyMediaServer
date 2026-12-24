@@ -60,6 +60,8 @@ pub(crate) const SERVED_AT: &str = "/api/v2/module-transcodes";
 
 /// The playlist's name in a session's address.
 pub const PLAYLIST: &str = "index.m3u8";
+/// A live stream's playlist that names its sound tracks and subtitles too.
+pub const MASTER: &str = "master.m3u8";
 
 /// The name, beside the playlist, of what the session is converted with, for the player's stream information.
 pub const WORK: &str = "work.json";
@@ -1273,7 +1275,12 @@ impl Inner {
                 }
             },
             (None, Some(input)) => {
-                let path = inside(self.data.join(&c.module), input, "input").await?;
+                // A file of the data folder, or of a folder the module was given to write, such as a recording's.
+                let path = if input.starts_with("folder:") {
+                    self.output_file(c, input, "input is a file of the data folder, or folder:<setting>/<path>").await?
+                } else {
+                    inside(self.data.join(&c.module), input, "input").await?
+                };
                 if !path.is_file() {
                     return Err(none(&format!("the file {input} in the data folder")));
                 }

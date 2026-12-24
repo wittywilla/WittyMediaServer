@@ -428,7 +428,7 @@ impl Limits {
     }
 
     /// As it is kept for an account: with the later features it was decided on with.
-    fn to_keep(&self) -> Result<String, serde_json::Error> {
+    pub(crate) fn to_keep(&self) -> Result<String, serde_json::Error> {
         let mut value = serde_json::to_value(self)?;
         if let Some(all) = value.as_object_mut() {
             all.insert(DECIDED.into(), Feature::LATER.map(Feature::word).to_vec().into());

@@ -26983,7 +26983,8 @@
           "activityButton",
           "spoilers",
           "together",
-          "updateLater"
+          "updateLater",
+          "stillWatching"
         ],
         "properties": {
           "autoSkip": {
@@ -27026,6 +27027,13 @@
             "type": "string",
             "maxLength": 60,
             "description": "The version of a server update to say nothing more about. Empty: none."
+          },
+          "stillWatching": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 5,
+            "description": "After how many episodes played by themselves, with nothing pressed, the player asks whether anyone is still watching. 0 for never; apps offer 0, 2, 3 and 5. 3 until chosen."
           }
         }
       },
@@ -27074,6 +27082,13 @@
             "type": "string",
             "maxLength": 60,
             "description": "The version of a server update to say nothing more about. Empty: none."
+          },
+          "stillWatching": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 5,
+            "description": "After how many episodes played by themselves, with nothing pressed, the player asks whether anyone is still watching. 0 for never; apps offer 0, 2, 3 and 5. 3 until chosen."
           }
         }
       },
@@ -28074,6 +28089,13 @@
             "minLength": 5,
             "maxLength": 5,
             "description": "Bedtime on Friday and Saturday."
+          },
+          "episodesADay": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "How many different episodes may be started a day. 0 for no limit."
           }
         }
       },
@@ -28293,11 +28315,12 @@
       },
       "ScreenTimeReason": {
         "type": "string",
-        "description": "allowance is today's time used up, bedtime past the last hour, and early before the first.",
+        "description": "allowance is today's time used up, bedtime past the last hour, early before the first, and episodes today's episodes used up.",
         "enum": [
           "allowance",
           "bedtime",
-          "early"
+          "early",
+          "episodes"
         ]
       },
       "ExtraTime": {
@@ -49249,6 +49272,14 @@
             "format": "int32",
             "description": "Its place among the views, from 0."
           },
+          "seasonFrom": {
+            "type": "string",
+            "description": "The first day of each year (MM-DD) it is a row on Home. Left out: all year."
+          },
+          "seasonTo": {
+            "type": "string",
+            "description": "The last such day (MM-DD). Before the first when it runs over New Year."
+          },
           "link": {
             "type": "string",
             "description": "The library page it opens, with the filter as parameters."
@@ -49291,6 +49322,15 @@
           },
           "pinned": {
             "type": "boolean"
+          },
+          "seasonFrom": {
+            "type": "string",
+            "maxLength": 5,
+            "description": "MM-DD, given with seasonTo."
+          },
+          "seasonTo": {
+            "type": "string",
+            "maxLength": 5
           }
         }
       },
@@ -49311,6 +49351,15 @@
           },
           "pinned": {
             "type": "boolean"
+          },
+          "seasonFrom": {
+            "type": "string",
+            "maxLength": 5,
+            "description": "MM-DD, given with seasonTo. Both empty: all year."
+          },
+          "seasonTo": {
+            "type": "string",
+            "maxLength": 5
           },
           "position": {
             "type": "integer",

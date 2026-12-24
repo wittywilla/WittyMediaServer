@@ -357,6 +357,11 @@ async fn start(
         let notify = notify.clone();
         async move { notify.run(std::future::pending()).await }
     });
+    // Looks at the drives once an hour, and tells the administrators of one that is nearly full.
+    tokio::spawn({
+        let (core, db, notify, data) = (core.clone(), db.clone(), notify.clone(), config.data_dir.clone());
+        async move { commands::drives::watch(core, db, notify, data).await }
+    });
     p2p.set_http_port(address.port());
     p2p.set_port_override(config.p2p_port);
     match core.settings().await {

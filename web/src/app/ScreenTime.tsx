@@ -45,6 +45,8 @@ export function ScreenTime() {
   const [limits, setLimits] = useState<MyLimits | null>(null)
   const [telling, setTelling] = useState(false)
   const [asking, setAsking] = useState(false)
+  // Today's episodes are used up: screen time may be left, so it is told apart.
+  const [episodes, setEpisodes] = useState(false)
   const allowed = useRef(true)
   const at = useRef(here)
   at.current = here
@@ -68,7 +70,11 @@ export function ScreenTime() {
   // A parent may change the rules, or give more time, while it is in use.
   useChanges(['me', 'accounts'], read)
   // The server refused to play something: said each time, whatever was known before.
-  useEffect(() => onTimeOver(() => { allowed.current = true; read() }), [read])
+  useEffect(() => onTimeOver((episode) => {
+    if (episode) { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); close(); setEpisodes(true) }
+    allowed.current = true
+    read()
+  }), [read, close])
 
   const st = limits?.screenTime
   // With rules: asked each minute someone may be looking, and at the moment the time runs out.
@@ -85,6 +91,16 @@ export function ScreenTime() {
   }, [timed, until, read])
 
   if (!limits || !st) return null
+  if (episodes && st.allowed) {
+    const done = () => { setEpisodes(false); setAsking(false) }
+    if (asking) return <AskParent pin={limits.parentsPinSet} back={() => setAsking(false)} close={done} given={read} />
+    return (
+      <Dialog title={t('That’s all for today')} size="sm" alert description={t('That’s all the episodes for today. Good night.')} onClose={done}
+        actions={<><Button variant="ghost" onClick={() => { done(); void go('/switch') }}>{t('Switch account')}</Button><Button onClick={() => setAsking(true)}>{t('Ask a parent')}</Button><Button variant="primary" autoFocus onClick={done}>{t('OK')}</Button></>}>
+        {null}
+      </Dialog>
+    )
+  }
   if (telling && !st.allowed) {
     const words = over(st)
     const done = () => { setTelling(false); setAsking(false) }

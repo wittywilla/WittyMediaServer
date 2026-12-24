@@ -94,6 +94,7 @@ async fn a_show_kept_from_someone_is_in_neither_their_list_nor_their_calendar() 
     assert!(w.library.next_of(&kid, 2).await.unwrap().is_some());
     assert!(w.library.missing_episodes(&kid).await.is_err());
     assert!(w.library.listing_state(&kid).await.is_err());
+    assert!(w.library.collect_season(&kid, 2, 1, false).await.is_err());
     // What someone follows is listed within their limits too: no wider than what comes.
     let followed: Vec<i64> = w.library.followed_shows(&kid).await.unwrap().into_iter().map(|s| s.0).collect();
     assert_eq!(followed, [2]);

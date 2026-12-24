@@ -187,6 +187,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     // What each child watched and was refused, for whoever looks after them.
     ("profile_watched", HISTORY),
     ("profile_refused", HISTORY),
+    ("profile_episodes", HISTORY),
     ("stream_limits", USERS),
     ("module_switches_seen", USERS),
     // The libraries' titles and what is known about them.
@@ -257,6 +258,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("collection_items", HISTORY),
     ("item_reactions", HISTORY),
     ("wishes", HISTORY),
+    ("title_notes", HISTORY),
     ("item_comments", HISTORY),
     ("creator_subs", HISTORY),
     // Which modules there are. A restore turns on none that isn't installed already: see `restore.rs`.

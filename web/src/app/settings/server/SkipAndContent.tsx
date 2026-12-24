@@ -32,6 +32,13 @@ export function SkipAndContent() {
           </div>
         ))}
       </Section>
+      <Section title={t('Autoplay')}>
+        <div id="playback-still-watching" className="sf-field">
+          <Row label={t('Are you still watching?')} desc={t('Asked after this many episodes in a row that started by themselves, with nothing pressed.')}>
+            <Select value={String(p.stillWatching)} options={[{ value: '0', label: t('Off') }, ...[2, 3, 5].map((n) => ({ value: String(n), label: t('After {n} episodes', { n }) }))]} onChange={(e) => void change({ stillWatching: Number(e.target.value) })} />
+          </Row>
+        </div>
+      </Section>
       <Section title={t('Content')} desc={t('What to do about parts of a video someone marked, for the profile signed in here. Videos without marks play as they are.')}>
         {CATEGORIES.map((c) => (
           <div key={c.key} id={c.id} className="sf-field">

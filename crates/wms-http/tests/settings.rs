@@ -97,6 +97,7 @@ fn samples() -> Vec<(&'static str, Value, Value)> {
         ("uploadAccountMb", json!(0), json!(1_073_741_825_i64)),
         ("shareLinks", json!(false), json!("x")),
         ("lanDiscovery", json!(false), json!("x")),
+        ("wishes", json!(false), json!("x")),
         ("syncplay", json!(false), json!("x")),
         ("legalOwnerNotice", json!("Our house rules.\nBe kind."), json!("x".repeat(4001))),
         ("legalOwnerContact", json!("owner@example.test"), json!("two\nlines")),

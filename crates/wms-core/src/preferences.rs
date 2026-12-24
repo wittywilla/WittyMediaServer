@@ -163,6 +163,13 @@ fn read(ui: &Map<String, Value>) -> Preferences {
     ui.get(KEY).and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default()
 }
 
+impl Preferences {
+    /// The choices in what is kept of an account's looks (`accounts.ui`), for whoever is reading the database already.
+    pub fn of_ui(ui: &str) -> Preferences {
+        serde_json::from_str(ui).map(|ui| read(&ui)).unwrap_or_default()
+    }
+}
+
 impl Core {
     /// The people this one may count in when watching together: those who said yes to it, and the profiles they look
     /// after. Never one whose account has ended or whose choices or limits can't be read. By name.

@@ -134,22 +134,34 @@ export const mayDelete = (theme: { builtin?: boolean; own?: boolean }, role: str
 // ---------------------------------------------------------------- look policy
 
 export type Requirement = { experience?: string; theme?: string; by?: string; at?: string }
+/** By kind of person (everyone, kids, and whatever else the server has), and by profile. */
+export type Required = { profiles?: Record<string, Requirement>; [kind: string]: Requirement | Record<string, Requirement> | undefined }
 export type Policy = {
   default?: Record<string, string>
   allowed?: string[]
-  required?: { everyone?: Requirement; kids?: Requirement; profiles?: Record<string, Requirement> }
+  required?: Required
   profileThemes?: boolean
 }
+
+const KINDS = ['everyone', 'adults', 'kids', 'guests']
+
+/** The kinds of person to ask about: everyone and kids, and every other kind the server names under `required`. */
+export function kindsOf(p: Policy): string[] {
+  const at = (k: string) => (KINDS.includes(k) ? KINDS.indexOf(k) : KINDS.length)
+  return [...new Set(['everyone', 'kids', ...Object.keys(p.required ?? {})])].filter((k) => k !== 'profiles').sort((a, b) => at(a) - at(b))
+}
+
+export const kindRule = (p: Policy, kind: string): Requirement | undefined => (kind === 'profiles' ? undefined : p.required?.[kind] as Requirement | undefined)
 
 /** The policy as it is sent: empty requirements left out, so an empty one never requires anything. */
 export function cleanPolicy(p: Policy): Policy {
   const need = (r?: Requirement) => (r && (r.experience || r.theme) ? { ...(r.experience ? { experience: r.experience } : {}), ...(r.theme ? { theme: r.theme } : {}) } : undefined)
   const profiles = Object.fromEntries(Object.entries(p.required?.profiles ?? {}).map(([id, r]) => [id, need(r)] as const).filter(([, r]) => r)) as Record<string, Requirement>
-  const everyone = need(p.required?.everyone), kids = need(p.required?.kids)
+  const kinds = Object.fromEntries(kindsOf(p).map((k) => [k, need(kindRule(p, k))] as const).filter(([, r]) => r)) as Record<string, Requirement>
   return {
     default: Object.fromEntries(Object.entries(p.default ?? {}).filter(([, v]) => v)),
     allowed: p.allowed ?? [],
-    required: { ...(everyone ? { everyone } : {}), ...(kids ? { kids } : {}), ...(Object.keys(profiles).length ? { profiles } : {}) },
+    required: { ...kinds, ...(Object.keys(profiles).length ? { profiles } : {}) },
     profileThemes: p.profileThemes === true,
   }
 }

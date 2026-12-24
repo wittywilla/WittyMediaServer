@@ -55,8 +55,8 @@ function languageName(tag: string): string {
 export const SAVE_EVERY_MS = 15000
 export function progressOf(seconds: number, duration: number): { positionMs: number; watched?: boolean } {
   const positionMs = Math.max(0, Math.round(seconds * 1000))
-  // The last minute or 95% counts as the end: credits aren't watched.
-  const ended = Number.isFinite(duration) && duration > 0 && (seconds >= duration - 60 || seconds / duration >= 0.95)
+  // From 95% it counts as the end: credits aren't watched. By share alone, so a short film isn't done halfway through.
+  const ended = Number.isFinite(duration) && duration > 0 && seconds / duration >= 0.95
   return ended ? { positionMs, watched: true } : { positionMs }
 }
 

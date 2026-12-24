@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// For administrators: the look each kind of device starts with, which may be chosen, what is required of whom, and
-// whether profiles may bring themes of their own.
+// For administrators, two parts of one look policy: what is required of whom (RequiredCard), and the look each kind
+// of device starts with, which may be chosen and whether profiles may bring themes of their own (PolicyCard). Each
+// saves only its own part over the policy as the server has it then.
 
 import { useState } from 'react'
 import { t, tk, tx } from '../../i18n'
@@ -14,36 +15,44 @@ import { useReload } from '../forms'
 import { useSession } from '../session'
 import { LoadFailed, Row, SaveBar, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
-import { cleanPolicy, wrongDefaults, type Policy, type Requirement } from './model.ts'
+import { cleanPolicy, kindRule, kindsOf, wrongDefaults, type Policy, type Requirement } from './model.ts'
 
 const DEVICES: [string, string][] = [['web', tk('Web browser')], ['desktop', tk('Computer app')], ['phone', tk('Phone')], ['tablet', tk('Tablet')], ['tv', tk('Television')], ['headset', tk('Headset')]]
 
-export function PolicyCard({ looks, themes }: { looks: LookInfo[]; themes: ThemeSummary[] }) {
+const KIND_NAMES: Record<string, string> = { everyone: tk('Everyone'), adults: tk('Adults'), kids: tk('Kids'), guests: tk('Guests') }
+
+function usePolicy(own: (keyof Policy)[]) {
   const { http } = useSession()
-  const { value, failed, reload } = useReload(async () => ({
-    policy: (await (await getLookPolicy(http)).json()) as Policy,
-    accounts: (await listAccounts(http)).accounts,
-  }))
+  const read = async () => (await (await getLookPolicy(http)).json()) as Policy
+  const { value, failed, reload } = useReload(async () => ({ policy: await read(), accounts: (await listAccounts(http)).accounts }))
   useChanges(['server', 'accounts'], reload)
   const [draft, setDraft] = useState<Policy | null>(null)
   const [busy, setBusy] = useState(false)
-  if (failed && !value) return <LoadFailed what={t('What may be chosen')} why={why(failed)} retry={reload} />
-  if (!value) return <Spinner />
-  const saved = cleanPolicy(value.policy)
+  const saved = cleanPolicy(value?.policy ?? {})
   const now = draft ?? saved
   const dirty = draft !== null && JSON.stringify(cleanPolicy(draft)) !== JSON.stringify(saved)
   const change = (p: Partial<Policy>) => setDraft({ ...now, ...p })
-  const wrong = wrongDefaults(now)
-  const allowed = now.allowed ?? []
   const save = async () => {
-    if (wrong.length) { toast(t('A starting look must be one of the offered looks.'), { tone: 'danger' }); return }
     setBusy(true)
-    try { await setLookPolicy(http, cleanPolicy(now) as LookPolicy); setDraft(null); reload(); toast(t('Saved'), { tone: 'ok' }) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
+    try {
+      const mine = cleanPolicy(now)
+      const next = { ...cleanPolicy(await read()), ...Object.fromEntries(own.map((k) => [k, mine[k]])) }
+      await setLookPolicy(http, next as LookPolicy); setDraft(null); reload(); toast(t('Saved'), { tone: 'ok' })
+    } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
   }
+  return { value, failed, reload, now, change, bar: { dirty, busy, save: () => void save(), discard: () => setDraft(null) } }
+}
+
+/** What an administrator requires: of everyone, of a kind of person, or of one profile. */
+export function RequiredCard({ looks, themes }: { looks: LookInfo[]; themes: ThemeSummary[] }) {
+  const { value, failed, reload, now, change, bar } = usePolicy(['required'])
+  const title = t('Required looks and themes')
+  if (failed && !value) return <LoadFailed what={title} why={why(failed)} retry={reload} />
+  if (!value) return <Spinner />
   const lookOptions = [{ value: '', label: t('Not set') }, ...looks.map((l) => ({ value: l.id, label: l.name }))]
   const themeOptions = [{ value: '', label: t('Not set') }, { value: 'auto', label: t('Automatic') }, ...themes.filter((x) => !x.own).map((x) => ({ value: x.id, label: x.name }))]
-  const required = (label: string, r: Requirement | undefined, set: (r: Requirement) => void, remove?: () => void) => (
-    <Row key={label} label={label} stack>
+  const required = (key: string, label: string, r: Requirement | undefined, set: (r: Requirement) => void, remove?: () => void) => (
+    <Row key={key} label={label} stack>
       <div className="ap-pair">
         <Select aria-label={t('{who}: required look', { who: label })} value={r?.experience ?? ''} options={lookOptions} onChange={(e) => set({ ...r, experience: e.target.value })} />
         <Select aria-label={t('{who}: required theme', { who: label })} value={r?.theme ?? ''} options={themeOptions} onChange={(e) => set({ ...r, theme: e.target.value })} />
@@ -52,8 +61,34 @@ export function PolicyCard({ looks, themes }: { looks: LookInfo[]; themes: Theme
     </Row>
   )
   const profiles = now.required?.profiles ?? {}
-  const setRequired = (p: Partial<NonNullable<Policy['required']>>) => change({ required: { ...now.required, ...p } })
+  const setRequired = (p: NonNullable<Policy['required']>) => change({ required: { ...now.required, ...p } })
   const nameOf = (id: string) => { const a = value.accounts.find((x: Account) => x.id === id); return a?.displayName || a?.name || t('Profile {id}', { id }) }
+  return (
+    <Section id="required" title={title} desc={t('A profile’s own rule wins over the rule for its kind, and that wins over the rule for everyone. Look and theme are decided separately.')}>
+      {kindsOf(value.policy).map((k) => required(k, KIND_NAMES[k] ? tx(KIND_NAMES[k]) : k, kindRule(now, k), (r) => setRequired({ [k]: r })))}
+      {Object.entries(profiles).map(([id, r]) => required(`profile:${id}`, nameOf(id), r, (next) => setRequired({ profiles: { ...profiles, [id]: next } }),
+        () => setRequired({ profiles: Object.fromEntries(Object.entries(profiles).filter(([k]) => k !== id)) })))}
+      <Row label={t('Require something of one profile')}>
+        <Select value="" onChange={(e) => { if (e.target.value) setRequired({ profiles: { ...profiles, [e.target.value]: {} } }) }}
+          options={[{ value: '', label: t('Choose a profile…') }, ...value.accounts.filter((a: Account) => !profiles[a.id]).map((a: Account) => ({ value: a.id, label: a.displayName || a.name }))]} />
+      </Row>
+      <SaveBar {...bar} />
+    </Section>
+  )
+}
+
+/** What may be chosen at all. */
+export function PolicyCard({ looks }: { looks: LookInfo[] }) {
+  const { value, failed, reload, now, change, bar } = usePolicy(['default', 'allowed', 'profileThemes'])
+  if (failed && !value) return <LoadFailed what={t('What may be chosen')} why={why(failed)} retry={reload} />
+  if (!value) return <Spinner />
+  const wrong = wrongDefaults(now)
+  const allowed = now.allowed ?? []
+  const save = () => {
+    if (wrong.length) toast(t('A starting look must be one of the offered looks.'), { tone: 'danger' })
+    else bar.save()
+  }
+  const lookOptions = [{ value: '', label: t('Not set') }, ...looks.map((l) => ({ value: l.id, label: l.name }))]
   return (
     <Section title={t('What people may choose')} desc={t('Applies to everyone on this server.')}>
       <Row label={t('Profiles may bring themes of their own')} desc={t('Up to five each, seen only by that profile.')}>
@@ -71,15 +106,7 @@ export function PolicyCard({ looks, themes }: { looks: LookInfo[]; themes: Theme
           <Select value={now.default?.[id] ?? ''} options={lookOptions} onChange={(e) => change({ default: { ...now.default, [id]: e.target.value } })} />
         </Row>
       ))}
-      {required(t('Required of everyone'), now.required?.everyone, (r) => setRequired({ everyone: r }))}
-      {required(t('Required of kids'), now.required?.kids, (r) => setRequired({ kids: r }))}
-      {Object.entries(profiles).map(([id, r]) => required(nameOf(id), r, (next) => setRequired({ profiles: { ...profiles, [id]: next } }),
-        () => setRequired({ profiles: Object.fromEntries(Object.entries(profiles).filter(([k]) => k !== id)) })))}
-      <Row label={t('Require something of one profile')}>
-        <Select value="" onChange={(e) => { if (e.target.value) setRequired({ profiles: { ...profiles, [e.target.value]: {} } }) }}
-          options={[{ value: '', label: t('Choose a profile…') }, ...value.accounts.filter((a: Account) => !profiles[a.id]).map((a: Account) => ({ value: a.id, label: a.displayName || a.name }))]} />
-      </Row>
-      <SaveBar dirty={dirty} busy={busy} save={() => void save()} discard={() => setDraft(null)} />
+      <SaveBar {...bar} save={save} />
     </Section>
   )
 }

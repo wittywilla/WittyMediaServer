@@ -40,6 +40,7 @@ mod links;
 mod logos;
 mod loudness;
 mod matching;
+mod module_covers;
 mod module_describe;
 mod module_rating;
 mod modules;
@@ -231,6 +232,8 @@ pub struct Library {
     pub(crate) uploads: std::sync::Arc<upload::Waiting>,
     /// What listeners are told (`events.rs`).
     pub(crate) events: events::Sender,
+    /// The folder the pictures modules give are kept in (`module_covers.rs`).
+    module_pictures: std::sync::Arc<std::sync::OnceLock<std::path::PathBuf>>,
 }
 
 impl Library {
@@ -248,6 +251,7 @@ impl Library {
             removed: std::sync::Arc::default(),
             uploads: std::sync::Arc::default(),
             events: events::channel(),
+            module_pictures: std::sync::Arc::default(),
         })
     }
 

@@ -16,7 +16,8 @@ use crate::proc::{self, RunOptions};
 
 /// Where to look for FFmpeg and ffprobe.
 ///
-/// Order, for each: the path configured for it; then the program's own folders (`search_dirs`, which
+/// Order, for each: the path configured for it; for ffprobe, the one beside the FFmpeg in use, as a pair from two builds
+/// doesn't read the same files; then the program's own folders (`search_dirs`, which
 /// [`Locate::from_env`] fills with the folder of the running program, its `bin` and `ffmpeg` folders and the
 /// `ffmpeg` folder beside it); then the `PATH`. A configured path that isn't a file is an error, not a reason
 /// to look elsewhere.
@@ -52,7 +53,17 @@ impl Locate {
         let one = |name, set: &Option<PathBuf>| {
             Some((name, find(name, set.as_deref(), &self.search_dirs, &self.path_var).ok()??))
         };
-        [one("ffmpeg", &self.ffmpeg), one("ffprobe", &self.ffprobe)].into_iter().flatten()
+        let ffmpeg = one("ffmpeg", &self.ffmpeg);
+        let ffprobe = self.ffprobe_with(ffmpeg.as_ref().map(|(_, at)| at.as_path())).ok().flatten();
+        [ffmpeg, ffprobe.map(|at| ("ffprobe", at))].into_iter().flatten()
+    }
+
+    fn ffprobe_with(&self, ffmpeg: Option<&Path>) -> Result<Option<PathBuf>> {
+        let beside = ffmpeg.and_then(Path::parent).map(|d| d.join(exe_name("ffprobe"))).filter(|p| is_file(p));
+        if self.ffprobe.is_none() && beside.is_some() {
+            return Ok(beside);
+        }
+        find("ffprobe", self.ffprobe.as_deref(), &self.search_dirs, &self.path_var)
     }
 }
 
@@ -127,11 +138,7 @@ impl Tools {
         let ffmpeg = find("ffmpeg", l.ffmpeg.as_deref(), &l.search_dirs, &l.path_var)?.ok_or_else(|| {
             MediaError::NotFound("ffmpeg not found: put it in the program's bin folder or set WITTY_FFMPEG".into())
         })?;
-        let ffprobe = match find("ffprobe", l.ffprobe.as_deref(), &l.search_dirs, &l.path_var)? {
-            Some(p) => p,
-            // Beside FFmpeg, where a pair is kept together.
-            None => ffmpeg.parent().map(|d| d.join(exe_name("ffprobe"))).unwrap_or_else(|| exe_name("ffprobe").into()),
-        };
+        let ffprobe = l.ffprobe_with(Some(&ffmpeg))?.unwrap_or_else(|| exe_name("ffprobe").into());
         let slots = if l.probe_slots > 0 {
             l.probe_slots
         } else {
@@ -278,6 +285,16 @@ mod tests {
         std::fs::write(&own, "").unwrap();
         assert_eq!(find("ffmpeg", Some(&own), &[], &path_var).unwrap().unwrap(), own);
         assert!(find("ffmpeg", Some(&beside.path().join("none")), &[], &path_var).is_err());
+        // ffprobe is the one beside the FFmpeg in use, before any other, unless one is configured.
+        let probe = exe_name("ffprobe");
+        std::fs::write(on_path.path().join(&probe), "").unwrap();
+        let mut l = Locate { ffmpeg: Some(own.clone()), path_var: path_var.clone(), ..Locate::default() };
+        let named = |l: &Locate| l.paths().map(|(_, at)| at).nth(1);
+        assert_eq!(named(&l), Some(on_path.path().join(&probe)));
+        std::fs::write(beside.path().join(&probe), "").unwrap();
+        assert_eq!(named(&l), Some(beside.path().join(&probe)));
+        l.ffprobe = Some(on_path.path().join(&probe));
+        assert_eq!(named(&l), l.ffprobe);
         // Nothing anywhere.
         let empty = Some(std::env::join_paths([beside.path().join("x")]).unwrap());
         assert!(find("ffprobe", None, &[], &empty).unwrap().is_none());
@@ -295,8 +312,8 @@ mod tests {
     #[test]
     fn the_environment_names_the_programs() {
         let l = Locate::from_vars(|n| match n {
-            "WMS_FFMPEG" => Some("/x/ffmpeg".into()),
-            "WMS_FFPROBE" => Some(OsString::new()),
+            "WITTY_FFMPEG" => Some("/x/ffmpeg".into()),
+            "WITTY_FFPROBE" => Some(OsString::new()),
             _ => None,
         });
         assert_eq!((l.ffmpeg, l.ffprobe), (Some(PathBuf::from("/x/ffmpeg")), None));

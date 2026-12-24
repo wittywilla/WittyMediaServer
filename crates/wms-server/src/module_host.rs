@@ -668,6 +668,7 @@ mod tests {
         let library = wms_library::Library::start(db.clone(), core.clone()).await.unwrap();
         listen(&core, &m);
         let pictures = data.join("module-pictures");
+        let shown = library.clone();
         let shelves =
             Arc::new(crate::library_host::Shelves::new(core.clone(), db.clone(), library.clone(), pictures.clone()));
         m.set_library(shelves.clone()).unwrap();
@@ -776,7 +777,10 @@ mod tests {
         );
         let poster = h.put_item_picture(&tea, "poster", "image/png", png.clone()).await.unwrap().id;
         h.put_item_picture(&tea, "poster", "image/png", png.clone()).await.unwrap();
-        assert_eq!(std::fs::read_dir(&pictures).unwrap().count(), 1, "the one before went");
+        assert_eq!(std::fs::read_dir(&pictures).unwrap().count(), 1, "the same one again is kept once");
+        // The data folder lies outside every library's folders, and people are shown it all the same.
+        let shown = shown.item_picture(&ada, tea.parse().unwrap(), "poster").await.unwrap().unwrap();
+        assert!(std::path::Path::new(&shown.location).starts_with(&pictures) && !shown.embedded);
         let item = h.get_item(&tea, &GetItemParams::default()).await.unwrap();
         assert_eq!(item.pictures.unwrap().poster.as_deref(), Some(poster.as_str()));
         let got = h.get_picture(&poster, Default::default()).await.unwrap();

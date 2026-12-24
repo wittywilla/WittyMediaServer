@@ -54,6 +54,7 @@ import { Manage } from './ManageMenu'
 import { aboutPage, manageEntries, type About, type ManageKey, type Sharing } from './manage'
 import { ModuleActions } from '../settings/ModuleActions'
 import { actionsFor } from '../settings/actionModel.ts'
+import { useModuleKind } from '../settings/useModuleKind'
 import { readModuleActions } from '../settings/moduleMenus'
 import { useModuleRun } from '../settings/moduleRun'
 import { offerTitleActions, titleBar, type OwnAction } from '../../sdui/render/detailActions'
@@ -544,7 +545,7 @@ function TitleManage({ about, open }: { about: About; open: (what: ManageKey) =>
   const all = useReload(() => readModuleActions(http))
   useChanges(['module'], all.reload)
   const { run, dialog } = useModuleRun(t('A module'))
-  const modules = actionsFor(all.value ?? [], { on: 'item', id: about.id, mediaKind: about.kind }, me.role)
+  const modules = actionsFor(all.value ?? [], useModuleKind(http, { on: 'item', id: about.id, mediaKind: about.kind }, all.value ?? []), me.role)
   const now = useRef({ open, run, modules })
   now.current = { open, run, modules }
   const which = keys.join(' ') + '\n' + modules.map((a) => a.module + '.' + a.id + ' ' + a.label).join('\n')

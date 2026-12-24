@@ -38213,6 +38213,7 @@
         "enum": [
           "missing",
           "unmatched",
+          "ratings",
           "duplicates",
           "names",
           "nfo",

@@ -16,13 +16,15 @@ use crate::names::kinds::LibraryKind;
 use crate::names::title::release_name;
 
 /// The sections, in the order they're shown.
-pub const SECTIONS: [&str; 9] =
-    ["missing", "unmatched", "duplicates", "names", "nfo", "artwork", "unreadable", "endsearly", "modules"];
+pub const SECTIONS: [&str; 10] =
+    ["missing", "unmatched", "ratings", "duplicates", "names", "nfo", "artwork", "unreadable", "endsearly", "modules"];
 
 /// The file has gone, and scans keep what is known in case it comes back.
 pub const MISSING: &str = "missing";
 /// Titles with no match.
 pub const UNMATCHED: &str = "unmatched";
+/// Titles with an age rating nobody here knows.
+pub const RATINGS: &str = "ratings";
 /// The same thing twice.
 pub const DUPLICATES: &str = "duplicates";
 /// Names the scan could not read well.
@@ -177,6 +179,8 @@ pub struct Options {
     pub sidecars: Option<SidecarCheck>,
     /// A row for each library whose module isn't there.
     pub modules: Vec<Row>,
+    /// A row for each title whose age rating isn't known.
+    pub ratings: Vec<Row>,
     /// What keeps libraries from getting artwork, listed first in [`ARTWORK`].
     pub artwork_notes: Vec<Row>,
 }
@@ -197,6 +201,18 @@ pub fn module_row(library: i64, name: &str, module: Option<&str>) -> Row {
     let mut row = Row::new(format!("modules:{library}"), "library", library, library, name, None, "");
     let who = module.map_or_else(|| "The module for this library".to_owned(), |m| format!("The module {m}"));
     row.detail = format!("{who} isn't installed or is turned off. The library's titles are kept as they are.");
+    row
+}
+
+/// The row of a title, or a whole show, with an age rating nobody here knows.
+pub fn rating_row(id: i64, show: bool, library: i64, title: &str, year: Option<i32>, rating: &str) -> Row {
+    let target = if show { "show" } else { "item" };
+    let mut row = Row::new(format!("ratings:{id}:{rating}"), target, id, library, title, year, "");
+    row.detail = format!(
+        "The age rating {rating} isn't one the server knows, so people with an age limit don't see this. Open it and \
+         choose a rating to change that."
+    );
+    row.fixes = vec![Fix::Open, Fix::SetAside];
     row
 }
 
@@ -779,6 +795,7 @@ pub fn health(input: &HealthInput, o: &Options) -> Result<Report, HealthError> {
                 notes.chain(run.artwork()).collect()
             }
             UNREADABLE => run.unreadable(),
+            RATINGS => o.ratings.iter().filter(|r| run.kinds.contains_key(&r.library_id)).cloned().collect(),
             MODULES => o.modules.iter().filter(|r| run.kinds.contains_key(&r.library_id)).cloned().collect(),
             _ => run.ends_early(),
         };

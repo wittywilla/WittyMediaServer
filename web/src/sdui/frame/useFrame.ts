@@ -14,6 +14,7 @@ import { currentEntry, measure, textScale, windowJson } from './inputs'
 import { useThemeJson } from './useThemeJson'
 import { cornerClosed, cornerState, currentCorner, setCornerPlace, useCorner } from './corner'
 import { usePageDock } from '../regions'
+import { dockHasButtons } from './pageDocument'
 import type { Scene } from './scene'
 
 type Frame = InstanceType<Pkg['Frame']>
@@ -143,6 +144,19 @@ export function useFrame(menu: Menu | null, doc: string, at: { pathname: string;
     try { const v = (JSON.parse(frame.page(docJson)).insets as number[]).map(Math.round); keepInsets(lookKey, size, v); return v } catch { return [0, 0, 0, 0] }
   }, [frame, docJson, lookKey, size, failed])
 
+  // Where the look, or the person, has the page's own dock: at the foot, under the bar at the top, a column at the end
+  // edge (the page's room already leaves it out, `side` wide), or nowhere.
+  const dockAt = useMemo<DockPlace>(() => {
+    if (!frame) return { at: 'bottom', side: 0 }
+    try {
+      const r = JSON.parse(frame.dockAt(docJson, 1, 1)) as { x: number; y: number; w: number } | null
+      if (!r) return { at: 'hidden', side: 0 }
+      if (!dockHasButtons(docJson)) return { at: 'bottom', side: 0 }
+      if (r.w <= 1) return { at: 'side', side: Math.round(frame.sideDockWidth(docJson)) }
+      return { at: r.y < window.innerHeight / 2 ? 'top' : 'bottom', side: 0 }
+    } catch { return { at: 'bottom', side: 0 } }
+  }, [frame, docJson])
+
   // Choosing a stop: what the frame says it does (an action for the app, or only a change of what is open).
   const pick = (stop: number): { type: string; to?: string; [k: string]: unknown } | null => {
     if (!frame) return null
@@ -159,9 +173,10 @@ export function useFrame(menu: Menu | null, doc: string, at: { pathname: string;
   const listOpen = state.more || !!state.group || state.drawer !== null
   const shut = useCallback(() => setState((s) => ({ ...s, more: false, group: '', drawer: null })), [])
   const setOpen = useCallback((open: boolean) => setState((s) => (s.open === open ? s : { ...s, open })), [])
-  return { scene, insets, pick, listOpen, shut, setOpen, rightToLeft: rtl, ready: !!scene, failed, retry: () => setTries((n) => n + 1) }
+  return { scene, insets, dockAt, pick, listOpen, shut, setOpen, rightToLeft: rtl, ready: !!scene, failed, retry: () => setTries((n) => n + 1) }
 }
 
+export type DockPlace = { at: 'bottom' | 'top' | 'side' | 'hidden'; side: number }
 type Rect = { x: number; y: number; w: number; h: number }
 // A rectangle as Frame writes it: [x, y, w, h] or {x, y, w, h}.
 const rectOf = (r: number[] | Rect): Rect => (Array.isArray(r) ? { x: r[0], y: r[1], w: r[2], h: r[3] } : r)

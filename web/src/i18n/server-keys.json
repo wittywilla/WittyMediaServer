@@ -3065,6 +3065,7 @@
   "The address's {name} isn't right.",
   "The addresses of the feeds and episodes, asked of the sites that publish them.",
   "The age limit is 0 to 21, or -1 for none.",
+  "The age rating {rating} isn't one the server knows, so people with an age limit don't see this. Open it and choose a rating to change that.",
   "The agent couldn't be asked",
   "The agent found nothing for that title",
   "The agent was added.",

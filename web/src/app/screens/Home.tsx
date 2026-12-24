@@ -86,15 +86,24 @@ export function ShuffleCard({ play }: { play: (item: string) => void }) {
 export function ShufflePlace({ changed, play }: { changed: unknown; play: (item: string) => void }) {
   const marker = useRef<HTMLSpanElement | null>(null)
   const [box, setBox] = useState<HTMLElement | null>(null)
+  // One place for as long as the page is open: a page that refreshes itself keeps the card, its title and the focus on it.
+  const kept = useRef<{ made: HTMLElement; banner: HTMLElement | null } | null>(null)
   useEffect(() => {
-    const banner = marker.current?.parentElement?.querySelector<HTMLElement>('[data-node="shuffle"]')
-    if (!banner) return
-    const made = document.createElement('div')
-    banner.before(made)
+    const banner = marker.current?.parentElement?.querySelector<HTMLElement>('[data-node="shuffle"]') ?? null
+    const k = (kept.current ??= { made: document.createElement('div'), banner: null })
+    if (k.banner && k.banner !== banner) k.banner.style.display = ''
+    k.banner = banner
+    if (!banner) { k.made.remove(); setBox(null); return }
+    if (k.made.nextSibling !== banner) banner.before(k.made)
     banner.style.display = 'none'
-    setBox(made)
-    return () => { banner.style.display = ''; made.remove(); setBox(null) }
+    setBox(k.made)
   }, [changed])
+  useEffect(() => () => {
+    const k = kept.current
+    if (k?.banner) k.banner.style.display = ''
+    k?.made.remove()
+    kept.current = null
+  }, [])
   return (<>
     <span ref={marker} hidden />
     {box && createPortal(<ShuffleCard play={play} />, box)}

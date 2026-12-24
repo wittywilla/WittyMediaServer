@@ -163,7 +163,7 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
           onPointerOver={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(rowOf(e)) }} onPointerLeave={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(null) }}>
           {w && <div className="sdui-guide-times" aria-hidden="true"><div className="sdui-guide-lanes">{(p.ticks || []).map((k) => <span key={k.at} style={{ insetInlineStart: percent(across(k.at, w)), width: percent(1800 / (w.end - w.start)) }}>{k.label}</span>)}</div></div>}
           {waiting ? Array.from({ length: 6 }, (_, i) => <div key={i} className="sdui-guide-row sdui-ph" aria-hidden="true"><i className="skel" /></div>)
-            : w && rows.map((r, i) => <Row key={r.id} view={r} w={w} now={now} picture={picture} striped={!!look?.shape.stripes && i % 2 === 1} logos={p.look?.logos !== false} progress={p.look?.progress !== false} second={second} />)}
+            : w && rows.map((r, i) => <Row key={r.id} view={r} w={w} now={now} picture={picture} striped={!!look?.shape.stripes && i % 2 === 1} logos={p.look?.logos !== false} progress={p.look?.progress !== false} nowLine={p.look?.nowLine !== false} second={second} />)}
           {w && !waiting && now >= w.start && now < w.end && p.look?.nowLine !== false && <i className="sdui-guide-now" aria-hidden="true" style={{ '--at': across(now, w) } as CSSProperties}><b>{clock.format(new Date(now * 1000))}</b></i>}
         </div>
       )}
@@ -259,7 +259,7 @@ function Times({ w, now, go, inert }: { w: Window; now: number; go: (at: number 
 
 type Second = 'details' | 'subtitle' | null
 
-const Row = memo(function Row({ view, w, now, picture, striped, logos, progress, second }: { view: ViewOf<'TimeRow'>; w: Window; now: number; picture: Draw; striped: boolean; logos: boolean; progress: boolean; second: Second }) {
+const Row = memo(function Row({ view, w, now, picture, striped, logos, progress, nowLine, second }: { view: ViewOf<'TimeRow'>; w: Window; now: number; picture: Draw; striped: boolean; logos: boolean; progress: boolean; nowLine: boolean; second: Second }) {
   const p = view.node.props || {}
   return (
     <div {...drawn(view)} role="row" aria-label={view.label} className={'sdui-guide-row' + (p.dim ? ' dim' : '')} data-striped={striped ? '' : undefined}>
@@ -269,7 +269,7 @@ const Row = memo(function Row({ view, w, now, picture, striped, logos, progress,
         <span className="sdui-guide-name" dir="auto" title={p.title}>{p.title}</span>
       </div>
       <div role="presentation" className="sdui-guide-lane">
-        {view.children.map((c) => (c.type === 'TimeSlot' ? <Slot key={c.id} view={c} w={w} now={isOn(c.node.props || {}, now) ? now : 0} past={(c.node.props?.end ?? 0) <= now} progress={progress} second={second} /> : null))}
+        {view.children.map((c) => (c.type === 'TimeSlot' ? <Slot key={c.id} view={c} w={w} now={isOn(c.node.props || {}, now) ? now : 0} past={(c.node.props?.end ?? 0) <= now} progress={progress} nowLine={nowLine} second={second} /> : null))}
       </div>
     </div>
   )
@@ -278,7 +278,7 @@ const Row = memo(function Row({ view, w, now, picture, striped, logos, progress,
 const HOLD_MS = 500
 
 // now: the moment it is while the slot is on, else 0, so that the others aren't drawn again as time passes.
-const Slot = memo(function Slot({ view, w, now, past, progress, second }: { view: ViewOf<'TimeSlot'>; w: Window; now: number; past: boolean; progress: boolean; second: Second }) {
+const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second }: { view: ViewOf<'TimeSlot'>; w: Window; now: number; past: boolean; progress: boolean; nowLine: boolean; second: Second }) {
   const page = usePress()
   const p = view.node.props || {}
   const { action, focus } = view.node
@@ -316,6 +316,8 @@ const Slot = memo(function Slot({ view, w, now, past, progress, second }: { view
       onContextMenu={(e: MouseEvent<HTMLElement>) => { if (more) { e.preventDefault(); stopHold(); open(e.currentTarget, e.clientX, e.clientY); held.current = false } }}
       onPointerDown={(e) => { held.current = false; if (more && e.pointerType === 'touch') { const { currentTarget: el, clientX: x, clientY: y } = e; hold.current = window.setTimeout(() => open(el, x, y), HOLD_MS) } }}
       onPointerUp={stopHold} onPointerCancel={stopHold} onPointerLeave={stopHold}>
+      {/* The line at the current time, inside the cell and before its words, so it passes under them. */}
+      {now > 0 && nowLine && at.wide > 0 && <i className="sdui-guide-nowmark" aria-hidden="true" style={{ insetInlineStart: percent((across(now, w) - at.at) / at.wide) }} />}
       <span className="sdui-guide-words">
         {view.text.title && <b data-part="title" dir="auto">{view.text.title}</b>}
         {/* What this look doesn't show is there still, for what reads the page. */}

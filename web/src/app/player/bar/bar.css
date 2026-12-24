@@ -11,14 +11,18 @@
 .pb-hidden > * { pointer-events: none; }
 
 /* ---- the top */
-.pb-top { display: flex; align-items: center; gap: var(--sp-2); padding-block: calc(var(--sp-3) + env(safe-area-inset-top)) var(--sp-8); padding-inline: calc(var(--sp-4) + env(safe-area-inset-left)) calc(var(--sp-4) + env(safe-area-inset-right)); background: linear-gradient(var(--scrim), transparent); }
+.pb-top { display: flex; align-items: center; gap: var(--sp-2); padding-block: calc(var(--sp-3) + env(safe-area-inset-top)) var(--sp-8); padding-inline: calc(var(--sp-4) + env(safe-area-inset-left)) calc(var(--sp-4) + env(safe-area-inset-right)); background: linear-gradient(var(--scrim), color-mix(in srgb, var(--scrim) 80%, transparent) 60%, transparent); }
+/* White words over any picture, a snowfield too: the shade is full behind the words, and each letter has an edge of its own. */
+.pb-top, .pb-bottom { text-shadow: 0 0 .2em var(--picture-bg), 0 .06em .15em var(--picture-bg); }
+.pb-chip, .pb-ibtn { text-shadow: none; }
+.pb-ibtn svg { filter: drop-shadow(0 0 2px var(--picture-bg)); }
 .pb-head { flex: 1; min-inline-size: 0; }
 .pb-title { margin: 0; font-size: var(--text-md); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pb-sub { margin: 0; font-size: var(--text-xs); color: color-mix(in srgb, var(--on-image) 78%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pb-top .pb-lbl { display: inline; }
 
 /* ---- the bottom: timeline, then the row */
-.pb-bottom { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); container-type: inline-size; container-name: pbar; padding-block: var(--sp-8) calc(var(--sp-3) + env(safe-area-inset-bottom)); padding-inline: calc(var(--sp-4) + env(safe-area-inset-left)) calc(var(--sp-4) + env(safe-area-inset-right)); background: linear-gradient(transparent, var(--scrim)); }
+.pb-bottom { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); container-type: inline-size; container-name: pbar; padding-block: var(--sp-8) calc(var(--sp-3) + env(safe-area-inset-bottom)); padding-inline: calc(var(--sp-4) + env(safe-area-inset-left)) calc(var(--sp-4) + env(safe-area-inset-right)); background: linear-gradient(transparent, color-mix(in srgb, var(--scrim) 80%, transparent) 40%, var(--scrim)); }
 .pb-ctl { display: grid; min-inline-size: 0; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: center; gap: var(--sp-2) var(--sp-3); }
 .pb-left { display: flex; align-items: center; gap: var(--sp-1); min-inline-size: 0; }
 .pb-mid { display: flex; align-items: center; justify-content: center; gap: var(--sp-1); }

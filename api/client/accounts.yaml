@@ -1412,8 +1412,8 @@ components:
         earliest time starts the day at 06:00.
       additionalProperties: false
       properties:
-        schoolDayMinutes: { type: integer, format: int32, minimum: 0, maximum: 1440, description: Minutes a day Monday to Friday. 0 is no allowance. }
-        weekendMinutes: { type: integer, format: int32, minimum: 0, maximum: 1440, description: Minutes a day at the weekend. 0 is no allowance. }
+        schoolDayMinutes: { type: integer, format: int32, minimum: 0, maximum: 1440, description: Minutes a day Monday to Friday. 0 for no daily limit. }
+        weekendMinutes: { type: integer, format: int32, minimum: 0, maximum: 1440, description: Minutes a day at the weekend. 0 for no daily limit. }
         from: { type: string, minLength: 5, maxLength: 5, description: The earliest time of day. }
         schoolNightUntil: { type: string, minLength: 5, maxLength: 5, description: 'Bedtime before a school day, Sunday to Thursday.' }
         weekendUntil: { type: string, minLength: 5, maxLength: 5, description: Bedtime on Friday and Saturday. }

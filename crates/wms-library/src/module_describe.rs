@@ -122,9 +122,9 @@ impl Library {
     ///
     /// # Errors
     /// The item is gone, or the database can't be written.
-    pub async fn apply_description(&self, item: i64, said: Description) -> Result<(), Error> {
+    pub async fn apply_description(&self, item: i64, module: String, said: Description) -> Result<(), Error> {
         let now = crate::now();
-        let library = self.db.write(move |tx| apply(tx, item, &said, now)).await?;
+        let library = self.db.write(move |tx| apply(tx, item, &module, &said, now)).await?;
         if let Some(library) = library {
             self.items_changed(library, &[item]).await;
         }
@@ -138,7 +138,9 @@ impl Library {
     pub async fn reading_direction(&self, item: i64) -> Result<Option<String>, Error> {
         self.db
             .read(move |c| {
-                let sql = "SELECT extra ->> '$.fields.reading' FROM items WHERE id = ?1";
+                // Said by the module that describes it.
+                let sql = "SELECT f.value FROM items i, json_each(i.extra, '$.fields') f
+                           WHERE i.id = ?1 AND f.key LIKE '%.reading' AND f.type = 'text' ORDER BY f.key LIMIT 1";
                 let found: Option<Option<String>> = c.query_row(sql, [item], |r| r.get(0)).optional()?;
                 Ok::<_, Error>(found.flatten())
             })
@@ -157,7 +159,7 @@ fn text(fields: &BTreeMap<String, Value>, name: &str) -> Option<String> {
 }
 
 /// Writes it, and gives the item's library when anything was to be written.
-fn apply(tx: &Connection, item: i64, said: &Description, now: i64) -> Result<Option<i64>, Error> {
+fn apply(tx: &Connection, item: i64, module: &str, said: &Description, now: i64) -> Result<Option<i64>, Error> {
     let sql = "SELECT library_id, match_state, locks, extra FROM items WHERE id = ?1";
     let row = tx
         .query_row(sql, [item], |r| {
@@ -176,7 +178,9 @@ fn apply(tx: &Connection, item: i64, said: &Description, now: i64) -> Result<Opt
     if let Some(kept) = kept.as_object_mut() {
         let small = said.fields.iter().filter(|(_, v)| v.to_string().len() <= LONGEST_FIELD);
         for (name, value) in small.take(MOST_FIELDS) {
-            kept.insert(name.clone(), value.clone());
+            // Kept as its own, as every module's fields are.
+            let own = name.split_once('.').is_some_and(|(m, _)| m == module);
+            kept.insert(if own { name.clone() } else { format!("{module}.{name}") }, value.clone());
         }
     }
     // Scans keep the names of a title that says this.

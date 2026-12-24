@@ -6,7 +6,7 @@
 //! people in a title and the titles of a person. Every list is read with the viewer's limits in the query, so a child
 //! still gets full pages and a true total, and what they may not see is not there.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use wms_core::Viewer;
 use wms_db::rusqlite::{Connection, OptionalExtension, ToSql, params_from_iter, types::Value};
@@ -21,7 +21,9 @@ pub const MAX_BROWSE: usize = 500;
 
 /// The console or system a module says a title is for, over `items i`; NULL when it says none.
 pub(crate) const PLATFORM_OF: &str = "coalesce(nullif(json_extract(i.extra, '$.facets.platform'), ''), \
-    nullif(json_extract(i.extra, '$.facets.console'), ''))";
+    nullif(json_extract(i.extra, '$.facets.console'), ''), \
+    nullif(json_extract(i.extra, '$.fields.\"' || i.identified_by || '.platform\"'), ''), \
+    nullif(json_extract(i.extra, '$.fields.\"' || i.identified_by || '.console\"'), ''))";
 
 /// How a browse is ordered.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -965,7 +967,10 @@ impl Library {
                 let mut all = credits(c, &viewer, show)?;
                 all.retain(|k| k.role != "guest");
                 let crew = all.iter().position(|k| k.role == "crew").unwrap_or(all.len());
-                all.splice(crew..crew, season_guests(c, &viewer, show, season)?);
+                // Whoever is in the cast already isn't said again.
+                let cast: BTreeSet<i64> = all[..crew].iter().map(|k| k.person).collect();
+                let guests = season_guests(c, &viewer, show, season)?.into_iter();
+                all.splice(crew..crew, guests.filter(|g| !cast.contains(&g.person)).collect::<Vec<_>>());
                 Ok(all)
             })
             .await

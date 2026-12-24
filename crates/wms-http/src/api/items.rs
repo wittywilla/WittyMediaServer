@@ -92,7 +92,19 @@ pub(super) fn item(i: lib::Item, progress: Option<Progress>) -> Item {
         described_by: None,
         reaction: None,
         path: None,
+        canvas: i.canvas.map(canvas),
     }
+}
+
+/// The canvas a title has, with the address of its ready copy once that is made.
+pub(super) fn canvas(mark: lib::CanvasMark) -> ItemCanvas {
+    let url = mark.ready.then(|| super::canvas::ready_url(mark.owner, &mark.key));
+    let from = match mark.from {
+        lib::CanvasFrom::Own => ItemCanvasFrom::Own,
+        lib::CanvasFrom::Album => ItemCanvasFrom::Album,
+        lib::CanvasFrom::Show => ItemCanvasFrom::Show,
+    };
+    ItemCanvas { id: mark.key, from, ready: mark.ready, url }
 }
 
 impl App {

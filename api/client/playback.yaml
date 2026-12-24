@@ -653,7 +653,9 @@ components:
         durationMs: { type: integer, format: int64 }
         width: { type: integer, format: int32 }
         height: { type: integer, format: int32 }
-        url: { type: string, description: 'Where the clip is, for getCanvasFile.' }
+        url: { type: string, description: 'Where the clip as it was given is, for getCanvasFile: what the loop editor shows. A player takes readyUrl.' }
+        ready: { type: boolean, description: 'Whether the small ready-to-loop copy is made.' }
+        readyUrl: { type: string, description: 'That copy, for getCanvasReady: already cut and blended, loop it as it is.' }
         loopStartMs: { type: integer, format: int64, description: 'Where the part to loop starts. Left out, all of it loops.' }
         loopEndMs: { type: integer, format: int64 }
         refused: { $ref: '#/components/schemas/CanvasRefusal' }

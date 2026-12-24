@@ -173,6 +173,8 @@ pub struct Item {
     pub module_kind: Option<String>,
     /// The kind of library it is in, in the core's word: what tells an audiobook (an album) from music.
     pub library_kind: String,
+    /// The canvas it has: its own, or (a song) its album's.
+    pub canvas: Option<crate::CanvasMark>,
 }
 
 /// How a list is sorted.
@@ -239,13 +241,30 @@ pub struct Page {
     pub next_cursor: Option<String>,
 }
 
-pub(crate) const COLUMNS: &str = "i.id, i.library_id, i.parent_id, i.kind, i.title, i.sort_title, i.number, i.number_end, \
+/// The canvas of the title `i`, as one column: its own, else (a song) its album's, else what lies in its folder. One
+/// look in the table's own index for each title of a list.
+macro_rules! canvas_column {
+    () => {
+        "(SELECT c.item_id || ' ' || CASE WHEN c.item_id <> i.id THEN 1 ELSE c.place END \
+         || ' ' || c.key || ' ' || (coalesce(c.ready, '') <> '') FROM canvases c \
+         WHERE c.item_id IN (i.id, CASE WHEN i.kind = 'track' THEN coalesce(i.parent_id, i.id) ELSE i.id END) \
+         ORDER BY CASE WHEN c.item_id <> i.id THEN 1 WHEN c.place = 0 THEN 0 ELSE 2 END LIMIT 1)"
+    };
+}
+/// [`canvas_column`], for a list with columns of its own.
+pub(crate) const CANVAS: &str = canvas_column!();
+
+pub(crate) const COLUMNS: &str = concat!(
+    "i.id, i.library_id, i.parent_id, i.kind, i.title, i.sort_title, i.number, i.number_end, \
     i.year, i.overview, i.genres, i.rating, i.content_rating, i.min_age, i.runtime_ms, i.ids, i.added_at, \
     (SELECT group_concat(role) FROM item_pictures p WHERE p.item_id = i.id), \
     i.tagline, i.artist, i.album_artist, i.album, i.studios, i.disc_number, \
     CAST(json_extract(i.extra, '$.width') AS INTEGER), CAST(json_extract(i.extra, '$.height') AS INTEGER), json_extract(i.extra, '$.network'), \
     json_extract(i.extra, '$.format'), i.identified_by, json_extract(i.extra, '$.moduleKind'), \
-    (SELECT l.kind FROM libraries l WHERE l.id = i.library_id) AS library_kind";
+    (SELECT l.kind FROM libraries l WHERE l.id = i.library_id) AS library_kind, ",
+    canvas_column!(),
+    " AS canvas"
+);
 
 fn json<T: for<'de> Deserialize<'de> + Default>(text: Option<String>) -> T {
     text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
@@ -286,6 +305,7 @@ pub(crate) fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
         module: r.get(28)?,
         module_kind: r.get(29)?,
         library_kind: r.get("library_kind")?,
+        canvas: crate::canvases::mark(r.get("canvas")?),
     })
 }
 
@@ -528,6 +548,24 @@ impl Library {
     pub async fn items(&self, viewer: &Viewer, query: Query) -> Result<Page, Error> {
         let viewer = viewer.clone();
         self.db.read(move |c| list(c, &viewer, &query)).await
+    }
+
+    /// The titles among these that the viewer may see, in the order given.
+    pub async fn items_by_ids(&self, viewer: &Viewer, ids: Vec<i64>) -> Result<Vec<Item>, Error> {
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                let mut found = Vec::with_capacity(ids.len());
+                for id in ids {
+                    match get(c, &viewer, id) {
+                        Ok(item) => found.push(item),
+                        Err(Error::NotFound) => {}
+                        Err(error) => return Err(error),
+                    }
+                }
+                Ok(found)
+            })
+            .await
     }
 
     /// One title the viewer may see.

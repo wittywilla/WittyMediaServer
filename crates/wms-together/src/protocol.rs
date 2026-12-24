@@ -15,7 +15,7 @@ pub const MIN_VERSION: u32 = 1;
 pub const KINDS: [&str; 6] = ["web", "tv", "phone", "tablet", "desktop", "other"];
 
 /// Features a device can say it has. One it doesn't name is never asked of it.
-pub const FEATURES: [&str; 7] = ["seek", "volume", "queue", "audio", "subtitles", "navigate", "rate"];
+pub const FEATURES: [&str; 8] = ["seek", "volume", "queue", "audio", "subtitles", "navigate", "rate", "type"];
 
 /// The kinds of item a device can say it plays. Films, episodes and extras are all videos, and music is audio.
 pub const MEDIA_KINDS: [&str; 11] = [
@@ -34,6 +34,9 @@ pub const MEDIA_KINDS: [&str; 11] = [
 
 /// The keys a TV interface is driven with.
 pub const NAVIGATE_KEYS: [&str; 9] = ["up", "down", "left", "right", "select", "back", "home", "menu", "playpause"];
+
+/// The longest text a type command puts into a field, in characters.
+pub const MAX_TEXT_CHARS: usize = 500;
 
 /// The playback states a device reports.
 pub const STATUSES: [&str; 4] = ["idle", "playing", "paused", "buffering"];
@@ -114,7 +117,7 @@ pub struct Command {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub id: String,
     /// `play`, `pause`, `resume`, `stop`, `seek`, `next`, `previous`, `volume`, `mute`, `audio`, `subtitle`, `rate`,
-    /// `navigate`, or `cast` (only ever sent by a controller: the server turns it into a play for the device it is sent
+    /// `navigate`, `type`, or `cast` (only ever sent by a controller: the server turns it into a play for the device it is sent
     /// to, and a stop for the one named in `from`).
     #[serde(rename = "type")]
     pub kind: String,
@@ -151,6 +154,9 @@ pub struct Command {
     /// navigate: one of [`NAVIGATE_KEYS`].
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub key: String,
+    /// type: all the field that has the focus holds from now on. Empty clears it. Never logged: it may be a password.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
     /// cast: the device to take over from.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub from: String,
@@ -245,6 +251,15 @@ impl Command {
                     return Err(format!("navigate needs a key: {}", NAVIGATE_KEYS.join(", ")));
                 }
             }
+            "type" => {
+                let Some(text) = &self.text else { return bad("type needs text") };
+                if text.chars().count() > MAX_TEXT_CHARS {
+                    return Err(format!("text can be at most {MAX_TEXT_CHARS} characters"));
+                }
+                if text.chars().any(char::is_control) {
+                    return bad("text must be one line, with no control characters");
+                }
+            }
             "cast" => {
                 if self.from.is_empty() || self.from.len() > MAX_ID_LEN {
                     return bad("cast needs from: the device to take over from");
@@ -266,6 +281,7 @@ impl Command {
             "subtitle" => Some("subtitles"),
             "rate" => Some("rate"),
             "navigate" => Some("navigate"),
+            "type" => Some("type"),
             "play" if self.queue.len() > 1 => Some("queue"),
             _ => None,
         }
@@ -420,6 +436,22 @@ impl DeviceState {
             out.queue_index = self.queue_index;
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod typing {
+    use super::{Command, MAX_TEXT_CHARS};
+
+    #[test]
+    fn text_is_one_line_within_bounds_and_only_for_a_device_that_takes_it() {
+        let typed = |text: Option<String>| Command { text, ..Command::of("type") };
+        assert_eq!(typed(Some(String::new())).needs(), Some("type"));
+        assert!(typed(Some(String::new())).check().is_ok(), "an empty text clears the field");
+        assert!(typed(Some("\u{e9}".repeat(MAX_TEXT_CHARS))).check().is_ok());
+        for wrong in [None, Some("x".repeat(MAX_TEXT_CHARS + 1)), Some("a\nb".into()), Some("a\u{1b}".into())] {
+            assert!(typed(wrong.clone()).check().is_err(), "{wrong:?}");
+        }
     }
 }
 

@@ -747,7 +747,10 @@ async fn the_front_pages_own_rows_are_held_to_the_persons_limits() {
     let mut shut = little.clone();
     shut.limits.libraries = Some([999].into_iter().collect());
     assert!(w.library.music_quick(&shut, None).await.unwrap().is_empty());
-    assert!(w.library.music_mixes(&shut, None).await.unwrap().is_empty());
+    assert!(w.library.music_made_for_you(&shut, None).await.unwrap().is_empty());
+    assert!(w.library.music_library_mixes(&shut, None).await.unwrap().is_empty());
+    assert!(w.library.music_your_artists(&shut, None).await.unwrap().is_empty());
+    assert!(w.library.music_rediscover(&shut, None, 0).await.unwrap().is_empty());
 }
 
 #[tokio::test]

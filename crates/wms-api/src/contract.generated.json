@@ -2128,6 +2128,36 @@
         }
       }
     },
+    "/me/continue-watching/{itemId}": {
+      "delete": {
+        "operationId": "leaveContinueWatching",
+        "tags": [
+          "activity"
+        ],
+        "summary": "Take a title out of what this account is part way through. An episode takes its show out, from Next up too.",
+        "description": "The place in it is kept, and it comes back when it is played again. Sends the event progress.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 20
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Taken out."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/me/next-up": {
       "get": {
         "operationId": "listNextUp",
@@ -3592,6 +3622,17 @@
               "maxLength": 20
             },
             "description": "A certificate, such as PG."
+          },
+          {
+            "name": "within",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 1440
+            },
+            "description": "Nothing longer than this many minutes. A show counts by its first episode."
           },
           {
             "name": "minRating",
@@ -7249,6 +7290,67 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GenreList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/history/file": {
+      "get": {
+        "operationId": "exportMyHistory",
+        "tags": [
+          "history"
+        ],
+        "summary": "Everything this account watched, liked, is part way through and put aside for later, as a file to keep or take to another server.",
+        "description": "Titles are told by their numbers in the open catalogues and by their names, not by this server's own. Those its limits hide are left out.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryFile"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "importMyHistory",
+        "tags": [
+          "history"
+        ],
+        "summary": "Read in a file that exportMyHistory gave, here or on another server.",
+        "description": "What was watched here later than in the file stays as it is, and the same file read in twice changes nothing. Titles that aren't here are named in the answer. Sends the event progress.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 33554432,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoryFile"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What came of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryRead"
                 }
               }
             }
@@ -13570,66 +13672,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StreamingPrefs"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      }
-    },
-    "/me/interface": {
-      "get": {
-        "operationId": "getMyInterface",
-        "tags": [
-          "me"
-        ],
-        "summary": "What you chose about how the app looks, the same on every device of yours.",
-        "x-witty-auth": "user",
-        "responses": {
-          "200": {
-            "description": "The choices, with the default for what you never changed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Interface"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      },
-      "patch": {
-        "operationId": "changeMyInterface",
-        "tags": [
-          "me"
-        ],
-        "summary": "Change some of those choices. What is left out stays, so two devices never undo each other's change.",
-        "description": "Sends the event me.",
-        "x-witty-auth": "user",
-        "x-witty-max-body": 4096,
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InterfaceChange"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The choices as they are now.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Interface"
                 }
               }
             }
@@ -22334,6 +22376,40 @@
         }
       }
     },
+    "/calendars/{file}": {
+      "get": {
+        "operationId": "getCalendar",
+        "tags": [
+          "share"
+        ],
+        "summary": "Someone's calendar of the episodes that come, for a calendar app.",
+        "description": "No account: the secret in the name opens it, and nothing else. An iCalendar file of the shows its owner watches or likes, as their limits are now. 404 for a secret that is unknown or was replaced, and for an owner who is gone or whose account has ended. An address that keeps trying wrong secrets gets 429 and has to wait.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The secret, with .ics after it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The calendar.",
+            "content": {
+              "text/calendar": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/shared/{secret}": {
       "get": {
         "operationId": "openShare",
@@ -26229,6 +26305,10 @@
             "type": "boolean",
             "description": "Whether the corner of the screen shows the name it signs in with, and not its display name."
           },
+          "lastDay": {
+            "type": "string",
+            "description": "The last day it can be used, only in the list of accounts and only when it ends."
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -26698,6 +26778,8 @@
           "keyLegend",
           "legalNotes",
           "activityButton",
+          "spoilers",
+          "together",
           "updateLater"
         ],
         "properties": {
@@ -26729,6 +26811,13 @@
           "activityButton": {
             "type": "boolean",
             "description": "Show the activity button, for those the server lets see it."
+          },
+          "spoilers": {
+            "$ref": "#/components/schemas/SpoilerChoice"
+          },
+          "together": {
+            "type": "boolean",
+            "description": "Whether others here may count this person in when they look for something to watch, and mark what they watched together. Off until chosen."
           },
           "updateLater": {
             "type": "string",
@@ -26771,12 +26860,28 @@
             "type": "boolean",
             "description": "Show the activity button, for those the server lets see it."
           },
+          "spoilers": {
+            "$ref": "#/components/schemas/SpoilerChoice"
+          },
+          "together": {
+            "type": "boolean",
+            "description": "Whether others here may count this person in when they look for something to watch, and mark what they watched together. Off until chosen."
+          },
           "updateLater": {
             "type": "string",
             "maxLength": 60,
             "description": "The version of a server update to say nothing more about. Empty: none."
           }
         }
+      },
+      "SpoilerChoice": {
+        "type": "string",
+        "description": "What is shown of an episode someone hasn't started - shown: everything. hidden: no picture of it and no summary. namesToo: nor its name.",
+        "enum": [
+          "shown",
+          "hidden",
+          "namesToo"
+        ]
       },
       "AutoSkip": {
         "type": "object",
@@ -27517,6 +27622,12 @@
           },
           "time": {
             "$ref": "#/components/schemas/TimeRules"
+          },
+          "lastDay": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 10,
+            "description": "The last day the account can be used, such as 2026-12-31, on the server's calendar. After it, it is signed out everywhere and can't sign in, until the day is moved. Left out, it doesn't end."
           },
           "keptOnDevice": {
             "type": "boolean",
@@ -33931,6 +34042,200 @@
           }
         }
       },
+      "HistoryFile": {
+        "type": "object",
+        "required": [
+          "format",
+          "titles"
+        ],
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/HistoryFormat"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Whose it was."
+          },
+          "savedAt": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "When it was made."
+          },
+          "titles": {
+            "type": "array",
+            "maxItems": 100000,
+            "items": {
+              "$ref": "#/components/schemas/HistoryTitle"
+            }
+          }
+        }
+      },
+      "HistoryFormat": {
+        "type": "string",
+        "description": "What the file is.",
+        "enum": [
+          "witty-history-1"
+        ]
+      },
+      "HistoryTitle": {
+        "type": "object",
+        "required": [
+          "kind",
+          "title"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ids": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/HistoryNumber"
+            },
+            "description": "Its numbers in the open catalogues."
+          },
+          "show": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "The show an episode is from."
+          },
+          "showIds": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/HistoryNumber"
+            },
+            "description": "That show's numbers in the open catalogues."
+          },
+          "season": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its number in its season or album."
+          },
+          "artist": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "album": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "watched": {
+            "type": "boolean",
+            "description": "Watched to the end. Left out is false."
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "How often."
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Where they are in it."
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When that last changed, in seconds since 1970. Left out: never started."
+          },
+          "liked": {
+            "type": "boolean",
+            "description": "true when they like it, false when they don't. Left out: neither."
+          },
+          "later": {
+            "type": "boolean",
+            "description": "In their Watch later."
+          },
+          "days": {
+            "type": "array",
+            "maxItems": 5000,
+            "items": {
+              "$ref": "#/components/schemas/HistoryDay"
+            }
+          }
+        }
+      },
+      "HistoryNumber": {
+        "type": "object",
+        "required": [
+          "catalogue",
+          "id"
+        ],
+        "properties": {
+          "catalogue": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "HistoryDay": {
+        "type": "object",
+        "required": [
+          "day",
+          "seconds"
+        ],
+        "properties": {
+          "day": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 19000101,
+            "maximum": 29991231,
+            "description": "Such as 20261222."
+          },
+          "seconds": {
+            "type": "number",
+            "description": "How long it was watched that day."
+          }
+        }
+      },
+      "HistoryRead": {
+        "type": "object",
+        "required": [
+          "found",
+          "missing",
+          "more"
+        ],
+        "properties": {
+          "found": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many titles of the file are here."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of those that aren't, at most 500."
+          },
+          "more": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many more aren't here than are named."
+          }
+        }
+      },
       "WatchHistoryEntry": {
         "type": "object",
         "description": "One title on one day.",
@@ -39651,75 +39956,6 @@
           },
           "awayLimits": {
             "$ref": "#/components/schemas/StreamingLimits"
-          }
-        }
-      },
-      "LegalNotes": {
-        "type": "string",
-        "description": "How the legal notices at the foot of a page are drawn - shown: in full. folded: a small button that opens them.",
-        "enum": [
-          "shown",
-          "folded"
-        ]
-      },
-      "Interface": {
-        "type": "object",
-        "required": [
-          "posterTilt",
-          "canvases",
-          "keyLegend",
-          "legalNotes",
-          "guideBarOpen",
-          "updateLater"
-        ],
-        "properties": {
-          "posterTilt": {
-            "type": "boolean",
-            "description": "Posters lean toward the pointer or settle in under a remote."
-          },
-          "canvases": {
-            "type": "boolean",
-            "description": "A song, album or title with a looping silent video plays it behind its page."
-          },
-          "keyLegend": {
-            "type": "boolean",
-            "description": "The keys along the bottom of the screen."
-          },
-          "legalNotes": {
-            "$ref": "#/components/schemas/LegalNotes"
-          },
-          "guideBarOpen": {
-            "type": "boolean",
-            "description": "The TV guide's bar of choices is open."
-          },
-          "updateLater": {
-            "type": "string",
-            "description": "The version of the server whose update notice was put off. Empty for none."
-          }
-        }
-      },
-      "InterfaceChange": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "posterTilt": {
-            "type": "boolean"
-          },
-          "canvases": {
-            "type": "boolean"
-          },
-          "keyLegend": {
-            "type": "boolean"
-          },
-          "legalNotes": {
-            "$ref": "#/components/schemas/LegalNotes"
-          },
-          "guideBarOpen": {
-            "type": "boolean"
-          },
-          "updateLater": {
-            "type": "string",
-            "maxLength": 60
           }
         }
       },
@@ -48368,6 +48604,11 @@
             "type": "string",
             "maxLength": 4,
             "description": "epub, pdf or cbz."
+          },
+          "within": {
+            "type": "string",
+            "maxLength": 4,
+            "description": "Nothing longer than this many minutes."
           },
           "minRating": {
             "type": "string",

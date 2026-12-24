@@ -6,19 +6,25 @@
 //! every query. It holds no questions of its own: each source reads the library through the functions the routes use.
 
 mod about;
+mod coming;
+mod music;
 mod shown;
+mod sofa;
 mod sources;
 mod stock;
 mod titles;
+mod room;
 pub mod transcode;
+mod wishes;
 
 pub use shown::{encode, kinds_for};
+pub use sofa::{Looking, sofa_titles};
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use wms_core::Core;
-use wms_library::Library;
+use wms_library::{ArtistFacts, Library};
 use wms_screens::{Ask, BoxFuture, Builder, Source, SourceError, SourceRequest, SourceResult};
 
 /// An answer to one question.
@@ -55,6 +61,8 @@ pub trait Art: std::fmt::Debug + Send + Sync {
     /// Where the logos of these studios, networks or services (`kind`) are on this server, by name, for those it has.
     /// It never looks for one.
     fn logos<'a>(&'a self, kind: &'static str, names: Vec<String>) -> BoxFuture<'a, HashMap<String, String>>;
+    /// What is known online about an artist this person may see, when the owner has that looked up.
+    fn artist<'a>(&'a self, viewer: &'a wms_core::Viewer, artist: i64) -> BoxFuture<'a, Option<ArtistFacts>>;
 }
 
 /// What answers for the library.
@@ -110,14 +118,14 @@ impl LibrarySources {
     pub fn register(self, builder: Builder) -> Builder {
         let this = Arc::new(self);
         let about = Arc::new(about::TitleSources(this.clone()));
-        builder.source(this.clone()).source(about).titles(this.clone()).pages(this)
+        builder.source(this.clone()).source(about).titles(this.clone()).pages(Arc::new(sofa::SofaPages(this.clone()))).declare(sofa::declaration()).pages(Arc::new(wishes::WishPages(this.clone()))).declare(wishes::declaration()).pages(Arc::new(coming::ComingPages(this.clone()))).declare(coming::declaration()).pages(Arc::new(room::RoomPages(this.clone()))).declare(room::declaration()).pages(this)
     }
 }
 
 impl Source for LibrarySources {
     fn types(&self) -> &[&'static str] {
         static ALL: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
-        ALL.get_or_init(|| sources::TYPES.iter().chain(transcode::TYPES).copied().collect())
+        ALL.get_or_init(|| sources::TYPES.iter().chain(transcode::TYPES).chain(sofa::TYPES).chain(music::TYPES).chain(wishes::TYPES).chain(coming::TYPES).chain(room::TYPES).copied().collect())
     }
 
     fn items<'a>(&'a self, ask: &'a Ask, mut req: SourceRequest) -> Answer<'a> {

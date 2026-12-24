@@ -942,6 +942,23 @@ impl Library {
     }
 }
 
+impl Item {
+    /// Leaves out what would give an episode away to someone who hasn't started it: its picture and summary, and its name
+    /// when they chose that too.
+    pub fn keep_secret(&mut self, how: wms_core::Spoilers) {
+        if self.kind != ItemKind::Episode || how == wms_core::Spoilers::Shown {
+            return;
+        }
+        self.pictures.clear();
+        self.overview = None;
+        self.tagline = None;
+        if how == wms_core::Spoilers::NamesToo {
+            self.title = self.number.map_or_else(|| "Episode".to_owned(), |n| format!("Episode {n}"));
+            self.sort_title.clone_from(&self.title);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

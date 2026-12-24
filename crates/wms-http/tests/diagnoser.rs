@@ -54,7 +54,7 @@ impl DiscCheckers for Fake {
     fn claims(&self, kind: DiscKind) -> Vec<Claim> {
         match kind {
             DiscKind::DvdFolder | DiscKind::Image(wms_diag::diagnoser::ImageFormat::Iso) => {
-                vec![Claim { module: "fakedvd".into(), name: "FakeDVD".into(), command: "fakedvd:diagnose".into() }]
+                vec![Claim { module: "fakedvd".into(), name: "FakeDVD".into(), kind: "fakedvd".into() }]
             }
             _ => Vec::new(),
         }

@@ -153,7 +153,7 @@ impl Core {
         let (child_id, role) = (child.account.id, child.account.role);
         let write = self.inner.db.write(move |tx| {
             let theirs = limits::read(tx, &parent)?;
-            if parent.id == child_id || !accounts::manages(tx, parent.role, &theirs, role)? {
+            if parent.id == child_id || theirs.ended() || !accounts::manages(tx, parent.role, &theirs, role)? {
                 return Err(Error::WrongPassword);
             }
             if two_factor::is_on(tx, parent.id)? {

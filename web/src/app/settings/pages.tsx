@@ -3,6 +3,7 @@
 // The pages Settings has of its own, by the last part of their address: one line each. Which of them the menu lists, in
 // which group, under which words and icon, is the SDK's settings menu (sdui/settingsMenu.ts), the same in every app.
 import { lazy, type ComponentType } from 'react'
+import { Navigate } from 'react-router-dom'
 import { t } from '../../i18n'
 import type { Account } from '../api/client.generated'
 import { LegalSettings } from '../Legal'
@@ -34,6 +35,9 @@ const all = () => true
 // A page comes when it is opened: nobody opens them all, and most people open two or three.
 const named = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) => lazy(() => load().then((m) => ({ default: m[name] })))
 
+// A page the server draws, the same in every app.
+const drawn = (id: string): ComponentType => function Drawn() { return <Navigate to={`/page/${encodeURIComponent(id)}`} replace /> }
+
 export const PAGES: Page[] = [
   // Yours
   { slug: 'account', title: () => t('Your account'), shown: all, page: YourAccount, words: () => t('password name picture devices two-step sign in') },
@@ -46,6 +50,8 @@ export const PAGES: Page[] = [
   { slug: 'notifications', title: () => t('Notifications'), shown: all, page: named(() => import('./network/Notifications'), 'NotificationSettings') },
   { slug: 'appearance', title: () => t('Appearance'), shown: all, page: named(() => import('./AppearanceArea'), 'AppearanceArea'), below: true, words: () => t('theme colours dark light layout look motion television player spacing server name logo') },
   { slug: 'year', title: () => t('Your year'), shown: all, page: named(() => import('./YourYear'), 'YourYear'), words: () => t('watched review statistics') },
+  { slug: 'coming', group: 'yours', icon: 'Calendar', title: () => t('Coming up'), shown: all, page: drawn('coming/up'), words: () => t('new episodes dates calendar') },
+  { slug: 'wishes', group: 'yours', icon: 'Star', title: () => t('Wishes'), shown: (me) => me.role !== 'guest', page: drawn('wishes/mine'), words: () => t('ask for a title request') },
   // Household
   { slug: 'people', title: () => t('People'), shown: adult, page: named(() => import('./People'), 'People'), words: () => t('profiles accounts kids guests parental limits screen time age ratings') },
   // Server
@@ -67,6 +73,9 @@ export const PAGES: Page[] = [
   { slug: 'transcoding', title: () => t('Live transcoding'), shown: admin, page: named(() => import('./server/Transcoding'), 'Transcoding'), words: () => t('convert while playing graphics chip hardware quality codec') },
   { slug: 'library-transcoding', title: () => t('Library transcoding'), shown: admin, page: named(() => import('./server/LibraryTranscoding'), 'LibraryTranscoding'), words: () => t('convert the library ahead of time space saved originals') },
   { slug: 'library-health', group: 'server', icon: 'Activity', title: () => t('Library health'), shown: admin, page: named(() => import('./server/LibraryHealth'), 'LibraryHealth'), words: () => t('missing files broken unmatched duplicates') },
+  { slug: 'missing', group: 'server', icon: 'Calendar', title: () => t('Missing episodes'), shown: admin, page: drawn('coming/missing'), words: () => t('episodes that came out and are not here') },
+  { slug: 'room', group: 'server', icon: 'Folder', title: () => t('Make room'), shown: admin, page: drawn('room/make'), words: () => t('free space delete biggest not watched duplicates holding folder') },
+  { slug: 'all-wishes', group: 'server', icon: 'Star', title: () => t("Everyone's wishes"), shown: admin, page: drawn('wishes/all'), words: () => t('people asked for titles answer') },
   { slug: 'module-settings', title: () => t('Module settings'), shown: all, page: named(() => import('./modules/ModuleSettings'), 'ModuleSettings'), below: true },
   { slug: 'diagnoser', title: () => t('Disc check'), shown: admin, page: named(() => import('../modules/Diagnoser'), 'Diagnoser') },
   // Maintenance

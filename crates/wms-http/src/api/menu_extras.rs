@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! What the app keeps about the main menu beside WittyScreens' arrangement: whether the side menu is folded, what it
-//! shows then, each entry's group and where the menu is.
+//! What the server keeps about the main menu beside WittyScreens' arrangement: the group someone gave an entry.
 
 use std::collections::BTreeMap;
 
@@ -11,14 +10,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use wms_api::Problem;
 use wms_core::{ArrangedFor, Viewer};
+use wms_screens::MENU_GROUPS as PAGE;
 
 use crate::App;
 use crate::api::problem;
 
-/// The arrangement these are kept under. No page can be called this.
-const PAGE: &str = ":menu-extras";
 /// The fields of `personal` that are these and not WittyScreens'.
-const FIELDS: [&str; 4] = ["sideFolded", "foldedShows", "entryGroups", "menuStyle"];
+const FIELDS: [&str; 1] = ["entryGroups"];
 /// What the answer carries beside them, which is not kept.
 const IN_FORCE: &str = "inForce";
 
@@ -26,32 +24,11 @@ const MOST_ENTRIES: usize = 100;
 const MOST_ID: usize = 100;
 const MOST_NAME: usize = 40;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum FoldedShows {
-    Icons,
-    Nothing,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum MenuStyle {
-    Side,
-    Top,
-    Both,
-}
-
 #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct MenuExtras {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    side_folded: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    folded_shows: Option<FoldedShows>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty", default)]
     entry_groups: BTreeMap<String, String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    menu_style: Option<MenuStyle>,
 }
 
 fn wrong(field: &str, why: &str) -> Problem {
@@ -139,7 +116,7 @@ mod tests {
 
     #[test]
     fn the_apps_own_fields_are_taken_out_and_checked() {
-        let mut personal = json!({"grouped": true, "menuStyle": "both", "sideFolded": true, "inForce": {}})
+        let mut personal = json!({"grouped": true, "entryGroups": {"b": "Watch"}, "inForce": {}})
             .as_object()
             .unwrap()
             .clone();
@@ -147,7 +124,7 @@ mod tests {
         assert_eq!(serde_json::Value::from(personal), json!({"grouped": true}));
         let mut none = json!({"entryGroups": {"a": ""}}).as_object().unwrap().clone();
         assert_eq!(take(&mut none).unwrap().entry_groups.get("a").map(String::as_str), Some(""));
-        for bad in [json!({"menuStyle": "under"}), json!({"entryGroups": {"a": "  "}}), json!({"sideFolded": "yes"})] {
+        for bad in [json!({"entryGroups": "Watch"}), json!({"entryGroups": {"a": "  "}})] {
             assert!(take(&mut bad.as_object().unwrap().clone()).is_err());
         }
     }

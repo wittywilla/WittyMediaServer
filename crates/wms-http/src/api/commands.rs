@@ -9,21 +9,23 @@ use serde_json::{Map, Value, json};
 use witty_client_api::types::{
     AddToQueueQuery, CategoryArrangement, CategoryChange, CollectionInput, CollectionKind, CollectionRule,
     CollectionTitles, CommandRequest, CommentInput, DefaultModuleChannel, ForgetRecentSearchesQuery, ForgetRequest,
-    InterfaceChange, IntroRequest, LibraryInput, MatchChoice, ModuleChannelChoice, QueueAdd, QueuePlace, ScanMode,
-    ScanRequest, SubscribeInput,
+    IntroRequest, LibraryInput, MatchChoice, ModuleChannelChoice, PreferencesChange, QueueAdd, QueuePlace, Reaction, ScanMode,
+    ScanRequest, SettingsChange, SubscribeInput,
 };
 use witty_client_api::{Invalid, Validate};
 use witty_screens as ws;
 use wms_api::{
     Operation, Problem,
     server::{
-        ActivityApi, ArtworkCheckApi, BrowseApi, CollectionsApi, CommentsApi, CreatorsApi, ItemsApi, LibrariesApi,
-        MeApi, MetaApi, QueueApi, StoreApi,
+        AccountsApi, ActivityApi, ArtworkCheckApi, BrowseApi, CollectionsApi, CommentsApi, CreatorsApi, ItemsApi, LibrariesApi,
+        MetaApi, QueueApi, SettingsApi, StoreApi,
     },
 };
 use wms_core::Viewer;
-use wms_library::PlayAll;
+use wms_library::{Wished, NewWish, PlayAll, SongView};
+use wms_words::isolate;
 
+use super::module_confirm::Given;
 use super::{number, problem};
 use crate::{App, Caller, channel_rows};
 
@@ -130,7 +132,7 @@ fn typed<T: DeserializeOwned>(value: Value, at: &str) -> Result<T, Problem> {
 }
 
 /// The commands that do what an operation of the API does.
-const SAME_AS: [(&str, &str); 32] = [
+const SAME_AS: [(&str, &str); 35] = [
     ("watched.set", "setWatched"),
     ("watched.clear", "clearWatched"),
     ("watchLater.add", "addToWatchLater"),
@@ -159,7 +161,10 @@ const SAME_AS: [(&str, &str); 32] = [
     ("task.cancel", "cancelTask"),
     ("search.forgetRecent", "forgetRecentSearches"),
     ("history.clear", "clearWatchHistory"),
-    ("interface.save", "changeMyInterface"),
+    ("interface.save", "changeMyPreferences"),
+    ("continue.leave", "leaveContinueWatching"),
+    ("song.like", "setReaction"),
+    ("song.unlike", "setReaction"),
     (channel_rows::FOR_ALL, "setDefaultModuleChannel"),
     (channel_rows::FOR_ONE, "setModuleChannel"),
     ("intros.find", "detectIntros"),
@@ -200,6 +205,21 @@ impl App {
                 self.clear_watched(me, said.title()?).await?;
                 Ok(done("Marked as unwatched"))
             }
+            "continue.leave" => {
+                self.leave_continue_watching(me, said.title()?).await?;
+                Ok(done("Taken out. It comes back when you play it again."))
+            }
+            "room.pick" | "room.leave" | "room.none" | "room.hold" | "room.back" | "room.delete" => {
+                self.room_command(me, op, &said).await
+            }
+            "calendar.make" | "calendar.end" | "missing.hush" | "missing.tell" => self.coming_command(me, op, &said).await,
+            "wish.ask" | "wish.drop" | "wish.answer" | "wish.allow" => self.wish_command(me, op, &said).await,
+            "song.like" | "song.unlike" => {
+                let value = i32::from(op == "song.like");
+                self.set_reaction(me, said.title()?, checked(Reaction { value })?).await?;
+                Ok(done(if value == 1 { "Liked" } else { "No longer liked" }))
+            }
+            "sofa.look" | "sofa.chance" | "sofa.seen" => self.sofa_command(viewer, op, &said).await,
             "watchLater.add" => {
                 self.add_to_watch_later(me, said.titles()?).await?;
                 Ok(done("Added to Watch later"))
@@ -216,7 +236,10 @@ impl App {
                 Ok(json!({"message": message, "tone": "success"}))
             }
             "queue.play" => {
-                let what = play_all(&body.screen, said.item)?;
+                let what = match song_view(&said.text("view")) {
+                    Some(view) => PlayAll::Songs(number(said.item)?, view),
+                    None => play_all(&body.screen, said.item)?,
+                };
                 let shuffle = said.params.get("shuffle").and_then(Value::as_bool).unwrap_or(false);
                 let queue = self.library.queue_play_all(viewer, what, shuffle).await.map_err(super::library_problem)?;
                 let first = queue.items.iter().find(|e| Some(e.entry_id) == queue.current);
@@ -332,8 +355,8 @@ impl App {
             }
             "interface.save" => {
                 let values = said.params.get("values").cloned().unwrap_or_else(|| json!({}));
-                let change: InterfaceChange = checked(typed(values, "/values")?)?;
-                self.change_my_interface(me, change).await?;
+                let change: PreferencesChange = checked(typed(values, "/values")?)?;
+                self.change_my_preferences(me, change).await?;
                 Ok(done("Saved"))
             }
             channel_rows::FOR_ALL => {
@@ -415,6 +438,18 @@ impl App {
     }
 }
 
+/// Which of a music library's songs `queue.play` was asked for, when it was asked for some of them.
+fn song_view(word: &str) -> Option<SongView> {
+    Some(match word {
+        "all" => SongView::All,
+        "liked" => SongView::Liked,
+        "played" => SongView::MostPlayed,
+        "recent" => SongView::Recent,
+        "newest" => SongView::Added,
+        _ => return None,
+    })
+}
+
 /// What `queue.play` is about: on a library's page the library; else a list named `collection-<number>`, or a title
 /// (an album or an artist).
 fn play_all(screen: &str, item: &str) -> Result<PlayAll, Problem> {
@@ -426,6 +461,208 @@ fn play_all(screen: &str, item: &str) -> Result<PlayAll, Problem> {
 }
 
 /// Everything that was downloaded, and a scan afterwards.
+impl App {
+    /// Making room. The library checks that it is an administrator; what deletes files asks for the password again.
+    async fn room_command(&self, me: Caller, op: &str, said: &Said<'_>) -> Result<Value, Problem> {
+        let viewer = me.viewer()?.clone();
+        crate::may_use(wms_api::Auth::Admin, Some(&viewer))?;
+        let failed = super::library_problem;
+        let given = || said.params.get("confirm").and_then(Given::read);
+        match op {
+            "room.pick" | "room.leave" => {
+                self.library.room_pick(&viewer, number(said.item)?, op == "room.pick").await.map_err(failed)?;
+                Ok(json!({"refresh": true}))
+            }
+            "room.none" => {
+                self.library.room_pick_nothing(&viewer).await.map_err(failed)?;
+                Ok(json!({"refresh": true}))
+            }
+            "room.back" => {
+                self.library.put_back(&viewer, number(said.item)?).await.map_err(failed)?;
+                Ok(done("It is back in its library"))
+            }
+            "room.delete" => {
+                self.confirmed(&me, true, given).await?;
+                self.library.delete_held(&viewer, number(said.item)?).await.map_err(failed)?;
+                Ok(done("Deleted"))
+            }
+            _ => {
+                self.confirmed(&me, true, given).await?;
+                let moved = self.library.hold_picked(&viewer).await.map_err(failed)?;
+                match moved.stayed.first() {
+                    Some((title, why)) => {
+                        let message = format!("{} couldn't be moved. {why}", isolate(title));
+                        Ok(json!({"refresh": true, "message": message, "tone": "warning"}))
+                    }
+                    None => Ok(done("Moved to the holding folder")),
+                }
+            }
+        }
+    }
+
+    /// A person's own calendar of episodes, and which shows an administrator wants to hear about.
+    async fn coming_command(&self, me: Caller, op: &str, said: &Said<'_>) -> Result<Value, Problem> {
+        let viewer = me.viewer()?.clone();
+        match op {
+            "calendar.make" => {
+                let Some((host, port)) = me.road.reached.clone() else {
+                    let words = "Open this page on the address your calendar can reach the server by.";
+                    return Err(Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(words));
+                };
+                let scheme = if me.origin.secure { "https" } else { "http" };
+                let host = if host.contains(':') { format!("[{host}]") } else { host };
+                let base = match (scheme, port) {
+                    ("https", 443) | ("http", 80) => format!("{scheme}://{host}"),
+                    _ => format!("{scheme}://{host}:{port}"),
+                };
+                self.library.make_calendar(&viewer, base).await.map_err(super::library_problem)?;
+                Ok(done("Your address is ready"))
+            }
+            "calendar.end" => {
+                self.library.end_calendar(&viewer).await.map_err(super::library_problem)?;
+                Ok(done("The address no longer works"))
+            }
+            _ => {
+                let quiet = op == "missing.hush";
+                self.library.hush_missing(&viewer, number(said.item)?, quiet).await.map_err(super::library_problem)?;
+                Ok(done("Saved"))
+            }
+        }
+    }
+
+    /// What people ask for, and what the administrator says to it. The library checks who may do which.
+    async fn wish_command(&self, me: Caller, op: &str, said: &Said<'_>) -> Result<Value, Problem> {
+        let viewer = me.viewer()?.clone();
+        match op {
+            "wish.allow" => {
+                crate::may_use(wms_api::Auth::Admin, Some(&viewer))?;
+                let on = said.params.get("on").and_then(Value::as_bool).unwrap_or(false);
+                let values = Map::from_iter([("wishes".to_owned(), Value::Bool(on))]);
+                self.change_settings(me, SettingsChange { values: Some(values), ..SettingsChange::default() }).await?;
+                Ok(done("Saved"))
+            }
+            "wish.drop" => {
+                self.library.drop_wish(&viewer, number(said.item)?).await.map_err(super::library_problem)?;
+                Ok(done("Taken off the list"))
+            }
+            "wish.answer" => {
+                let yes = match said.text("answer").as_str() {
+                    "yes" => true,
+                    "no" => false,
+                    _ => return Err(Invalid::new("/params/answer", "Say yes or no.").into()),
+                };
+                let answered = self.library.answer_wish(&viewer, number(said.item)?, yes, &said.text("reply")).await;
+                let wish = answered.map_err(super::library_problem)?;
+                let title = isolate(&wish.title);
+                let words = if yes { format!("Yes to {title}: it is coming") } else { format!("No to {title}") };
+                self.tell_of_wish(&[wish.account], words, &wish.reply, "/page/wishes%2Fmine", "").await;
+                Ok(json!({"go": ws::Action::navigate("/page/wishes%2Fall"), "message": "They are told", "tone": "success"}))
+            }
+            _ => {
+                if !self.core.settings().await.map_err(problem)?.wishes {
+                    return Err(Problem::not_found());
+                }
+                let year = match said.text("year") {
+                    y if y.is_empty() => None,
+                    y => Some(y.parse().unwrap_or(-1)),
+                };
+                let new = NewWish { kind: said.text("kind"), title: said.text("title"), year, note: said.text("note") };
+                let title = isolate(&new.title);
+                let asked = self.library.wish(&viewer, new).await.map_err(super::library_problem);
+                if let Ok(Wished::Here(item)) = asked {
+                    let go = ws::Action::navigate(format!("/item/{item}"));
+                    return Ok(json!({"go": go, "message": "It is here already", "tone": "success"}));
+                }
+                if let Ok(Wished::Listed(id)) = asked {
+                    let everyone = self.core.accounts_for_server().await.map_err(problem)?;
+                    let admins: Vec<i64> = everyone
+                        .iter()
+                        .filter(|a| a.role == wms_core::Role::Admin && a.id != viewer.account.id)
+                        .map(|a| a.id)
+                        .collect();
+                    let words = format!("{} would like {title}", isolate(viewer.account.shown_name()));
+                    let link = format!("/page/wishes%2Fanswer%2F{id}");
+                    self.tell_of_wish(&admins, words, &said.text("note"), &link, "").await;
+                }
+                let controls = [("title", "title"), ("kind", "kind"), ("year", "year"), ("note", "note")];
+                at_control(asked, &controls, |_| done("It is on the list"))
+            }
+        }
+    }
+
+    async fn tell_of_wish(&self, to: &[i64], title: String, body: &str, link: &str, dedupe: &str) {
+        let Some(notify) = &self.notify else { return };
+        let mut note = wms_notify::Note::new(wms_notify::Kind::Messages, title);
+        note.body = if body.is_empty() { String::new() } else { isolate(body) };
+        note.link = link.to_owned();
+        if let Err(error) = notify.notes().send(to, note, dedupe).await {
+            tracing::warn!(%error, "nobody was told of a wish");
+        }
+    }
+
+    /// Watching with others: finding something for everyone chosen, and marking what they watched together.
+    async fn sofa_command(&self, viewer: &Viewer, op: &str, said: &Said<'_>) -> Result<Value, Problem> {
+        use wms_library_screens::{Looking, sofa_titles};
+        if !viewer.account.role.is_adult() {
+            return Err(Problem::not_found());
+        }
+        let named = said.params.iter().filter(|(_, on)| on.as_bool() == Some(true));
+        let mut people: Vec<i64> =
+            named.filter_map(|(key, _)| key.strip_prefix("person-")?.parse().ok()).take(20).collect();
+        people.extend(said.text("people").split('-').filter_map(|p| p.parse::<i64>().ok()).take(20));
+        let draw = said.text("draw").parse().ok().filter(|d| *d > 0);
+        let looking = Looking {
+            people,
+            minutes: said.text("minutes").parse().unwrap_or(0),
+            kind: said.text("kind"),
+            draw: draw.unwrap_or_else(|| jiff::Timestamp::now().as_millisecond() % 1_000_000 + 1),
+        };
+        match op {
+            "sofa.look" => Ok(json!({"go": ws::Action::navigate(looking.page())})),
+            "sofa.chance" => {
+                let found = sofa_titles(&self.core, &self.library, viewer, &looking, 12);
+                let found = found.await.map_err(super::library_problem)?;
+                if found.is_empty() {
+                    return Ok(json!({"message": "Nothing fits all of that.", "tone": "warning"}));
+                }
+                let at = jiff::Timestamp::now().as_microsecond().unsigned_abs() % found.len() as u64;
+                let title = found[usize::try_from(at).unwrap_or(0)];
+                Ok(json!({"go": ws::Action::navigate(format!("/item/{title}"))}))
+            }
+            _ => {
+                let item = number(&said.title()?)?;
+                let seen = wms_library::ProgressInput { position_ms: 0, watched: Some(true) };
+                let title = self.library.item(viewer, item).await.map_err(super::library_problem)?;
+                self.library.save_progress(viewer, item, seen).await.map_err(super::library_problem)?;
+                self.core.tell(wms_core::Change::Progress { account: viewer.account.id });
+                let mut marked = Vec::new();
+                for person in self.core.watches_with(viewer).await.map_err(problem)? {
+                    let id = person.account.id;
+                    // Someone who may not see it is passed over, and nothing is said of it.
+                    if !looking.people.contains(&id) || self.library.save_progress(&person, item, seen).await.is_err() {
+                        continue;
+                    }
+                    self.core.tell(wms_core::Change::Progress { account: id });
+                    marked.push(id);
+                }
+                if let Some(notify) = &self.notify {
+                    let mut note = wms_notify::Note::new(
+                        wms_notify::Kind::Messages,
+                        format!("{} is marked as watched", isolate(&title.title)),
+                    );
+                    note.body = format!("{} says you watched it together.", isolate(viewer.account.shown_name()));
+                    note.link = format!("/item/{item}");
+                    if let Err(error) = notify.notes().send(&marked, note, "").await {
+                        tracing::warn!(%error, "nobody was told of a title marked as watched together");
+                    }
+                }
+                let go = ws::Action::navigate(format!("/item/{item}"));
+                Ok(json!({"go": go, "message": "Marked as watched for all of you", "tone": "success"}))
+            }
+        }
+    }
+}
+
 fn forget_all() -> ForgetRequest {
     ForgetRequest { files: Some(true), details: Some(true), rescan: Some(true) }
 }

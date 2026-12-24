@@ -88,6 +88,7 @@ components:
         service: { type: string, maxLength: 100 }
         reading: { type: string, maxLength: 8, description: 'reading, finished or unread.' }
         format: { type: string, maxLength: 4, description: 'epub, pdf or cbz.' }
+        within: { type: string, maxLength: 4, description: 'Nothing longer than this many minutes.' }
         minRating: { type: string, maxLength: 2, description: 'The lowest score, 1 to 10.' }
         sort: { type: string, maxLength: 20, description: 'One of the orders WittyScreens'' FilterBar offers, such as title or added.' }
         desc: { type: string, maxLength: 1, description: '1 for descending, 0 for ascending.' }

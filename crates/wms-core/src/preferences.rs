@@ -94,6 +94,19 @@ pub enum GameTitles {
     Both,
 }
 
+/// What is shown of an episode someone hasn't started.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Spoilers {
+    /// Everything.
+    #[default]
+    Shown,
+    /// No picture of it, and no summary.
+    Hidden,
+    /// Nor its name.
+    NamesToo,
+}
+
 /// A person's choices, each at its default until they change it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -108,6 +121,9 @@ pub struct Preferences {
     pub key_legend: bool,
     pub legal_notes: bool,
     pub activity_button: bool,
+    pub spoilers: Spoilers,
+    /// Whether others here may count them in when they look for something to watch, and mark what they watched together.
+    pub together: bool,
     /// The version of a server update to say nothing more about.
     pub update_later: String,
 }
@@ -123,6 +139,8 @@ impl Default for Preferences {
             key_legend: true,
             legal_notes: true,
             activity_button: true,
+            spoilers: Spoilers::default(),
+            together: false,
             update_later: String::new(),
         }
     }
@@ -146,6 +164,46 @@ fn read(ui: &Map<String, Value>) -> Preferences {
 }
 
 impl Core {
+    /// The people this one may count in when watching together: those who said yes to it, and the profiles they look
+    /// after. Never one whose account has ended or whose choices or limits can't be read. By name.
+    pub async fn watches_with(&self, viewer: &Viewer) -> Result<Vec<Viewer>, Error> {
+        if !viewer.account.role.is_adult() {
+            return Ok(Vec::new());
+        }
+        let asking = viewer.clone();
+        let read_all = self.inner.db.read(move |c| {
+            let sql = "SELECT id, ui FROM accounts WHERE id <> ?1 ORDER BY name_key";
+            let rows: Vec<(i64, String)> = c
+                .prepare_cached(sql)?
+                .query_map([asking.account.id], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<Result<_, _>>()?;
+            let willing = |ui: &str| {
+                serde_json::from_str::<Map<String, Value>>(ui)
+                    .ok()
+                    .and_then(|ui| ui.get(KEY)?.get("together")?.as_bool())
+                    .unwrap_or(false)
+            };
+            let mut ids = Vec::new();
+            for (id, ui) in rows {
+                // Someone grown up decides for themself, whoever runs the server.
+                let theirs = crate::accounts::looked_after(c, &asking, id).is_ok_and(|a| !a.role.is_adult());
+                if theirs || willing(&ui) {
+                    ids.push(id);
+                }
+            }
+            Ok::<_, Error>(ids)
+        });
+        let mut people = Vec::new();
+        for id in read_all.await? {
+            match self.viewer_for(id).await {
+                Ok(Some(v)) => people.push(v),
+                Ok(None) => {}
+                Err(error) => tracing::warn!(account = id, %error, "an account was left out of watching together"),
+            }
+        }
+        Ok(people)
+    }
+
     /// What the person signed in chose.
     pub async fn my_preferences(&self, viewer: &Viewer) -> Result<Preferences, Error> {
         Ok(read(&self.my_ui(viewer).await?))

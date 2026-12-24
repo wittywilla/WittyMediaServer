@@ -95,6 +95,8 @@ pub enum Start {
 pub enum PlayAll {
     /// Everything in a music library.
     Library(i64),
+    /// The songs of a music library in one of its views: the liked ones, say.
+    Songs(i64, crate::browse_music::SongView),
     /// An album, an artist, or anything else that holds what plays.
     Title(i64),
     /// A collection or a playlist.
@@ -776,6 +778,9 @@ impl Library {
         self.edit(viewer, None, move |c, viewer, state| {
             let wanted = match what {
                 PlayAll::Library(id) => top_of(c, viewer, id, shuffle)?,
+                PlayAll::Songs(library, view) => {
+                    crate::browse_music::song_ids(c, viewer, library, view, MAX_ENTRIES)?
+                }
                 PlayAll::Title(id) => vec![id],
                 PlayAll::List(id) => collections::all_titles(c, viewer, id)?,
             };

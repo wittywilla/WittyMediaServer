@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 INDEX = ROOT / "docs/plans/PARITY.md"
 AREAS = ROOT / "docs/plans/parity"
-STATUSES = ["done", "partial", "todo", "dropped"]
+STATUSES = ["done", "built", "partial", "todo", "dropped"]
 ROW = re.compile(r"^\|\s*[A-Z][A-Z0-9]{1,5}-\d{3,4}\s*\|")
 # A page's "Beyond Go" rows: what the Rust server offers that 0.9 never did (LIB-B001). Counted apart from parity.
 BEYOND = re.compile(r"^\|\s*[A-Z][A-Z0-9]{1,5}-B\d{3}\s*\|")
@@ -62,7 +62,7 @@ def count(page, beyond=None):
 
 
 def table(title_of):
-    lines = ["| Area | Rows | done | partial | todo | dropped | Beyond Go |", "|---|---:|---:|---:|---:|---:|---:|"]
+    lines = ["| Area | Rows | done | built | partial | todo | dropped | Beyond Go |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
     total, beyond_total = Counter(), Counter()
     for page in sorted(AREAS.glob("*.md"), key=lambda p: list(title_of).index(p.name) if p.name in title_of else 999):
         beyond = Counter()

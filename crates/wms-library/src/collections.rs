@@ -525,6 +525,12 @@ fn add(tx: &Connection, viewer: &Viewer, collection: i64, ids: &[i64]) -> Result
     Ok(added)
 }
 
+/// Puts titles the viewer may see into their Watch later.
+pub(crate) fn put_aside(tx: &Connection, viewer: &Viewer, ids: &[i64]) -> Result<i64, Error> {
+    let list = watch_later(tx, viewer.account.id)?;
+    add(tx, viewer, list, ids)
+}
+
 fn remove(tx: &Connection, collection: i64, ids: &[i64]) -> Result<(), Error> {
     for id in ids {
         tx.execute(

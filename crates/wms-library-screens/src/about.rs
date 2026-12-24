@@ -102,8 +102,14 @@ impl LibrarySources {
             _ => String::new(),
         };
         let network = item.network.clone().unwrap_or_default();
+        let next = match item.kind {
+            ItemKind::Show => self.library.next_of(&ask.viewer, item.id).await.map_err(failed)?,
+            _ => None,
+        };
+        let next = next.map(|d| day(&d.to_string())).unwrap_or_default();
         let mut all: Vec<(&str, &str, String, Option<String>)> = vec![
             ("released", "Released", released, None),
+            ("next", "Next episode", next, None),
             ("studio", "Studio", item.studios.join(", "), item.studios.first().and_then(|s| by("studio", s))),
             ("network", "Network", network.clone(), by("network", &network)),
             ("picture", "Picture", picture, None),

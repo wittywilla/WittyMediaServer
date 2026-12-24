@@ -537,6 +537,7 @@ impl Library {
             .read(move |c| {
                 let mut stmt = c.prepare(
                     "SELECT path, title, library_id, at FROM title_removals WHERE (?1 IS NULL OR library_id = ?1)
+                       AND item_id NOT IN (SELECT item_id FROM held_titles WHERE item_id IS NOT NULL)
                      ORDER BY at DESC, item_id DESC LIMIT 500",
                 )?;
                 Ok::<_, Error>(

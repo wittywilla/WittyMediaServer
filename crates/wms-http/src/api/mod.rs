@@ -10,7 +10,6 @@ use wms_api::Problem;
 use wms_core as core;
 
 pub(crate) use canvas::{Canvases, find_canvas};
-pub(crate) use me::{chosen, interface};
 pub(crate) use metafolder::Meta;
 pub(crate) use signed::Signed;
 
@@ -154,6 +153,9 @@ pub(crate) fn problem(error: core::Error) -> Problem {
         core::Error::TwoFactorAway => {
             Problem::new(StatusCode::FORBIDDEN, "two_factor_away", "Only at home").detail(words)
         }
+        core::Error::AccountEnded => {
+            Problem::new(StatusCode::FORBIDDEN, "account_ended", "This account has ended").detail(words)
+        }
         core::Error::ConfirmNeeded => {
             Problem::new(StatusCode::FORBIDDEN, "confirm_needed", "Your password is needed again").detail(words)
         }
@@ -293,6 +295,7 @@ fn account(a: core::Account) -> Account {
         two_factor: a.two_factor,
         show_username: a.show_username,
         created_at: when(a.created_at),
+        last_day: None,
     }
 }
 

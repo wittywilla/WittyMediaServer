@@ -1,0 +1,285 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The pages of what comes when, of the calendar that goes with it, and of what is missing here.
+
+use std::sync::Arc;
+
+use jiff::civil::Date;
+use serde_json::json;
+use witty_screens::catalogue::{CommandSpec, SourceSpec};
+use witty_screens::{self as ws, PropsExt};
+use wms_core::Role;
+use wms_library::{Coming, MissingOf};
+use wms_screens::{Ask, BoxFuture, Pages, SourceError};
+use wms_words::{counted, isolate};
+
+use crate::sofa::{asks, page, section};
+use crate::{Answer, LibrarySources, failed};
+
+const PREFIX: &str = "coming/";
+/// The source types answered here.
+pub(crate) const TYPES: &[&str] = &["server.comingUp", "server.missingShows", "server.missingEpisodes"];
+/// The stretches of time the list is split in: their name for a request, for people, and their first and last day from
+/// today.
+const PARTS: [(&str, &str, i32, i32); 4] = [
+    ("today", "Today", 0, 0),
+    ("tomorrow", "Tomorrow", 1, 1),
+    ("week", "In the next seven days", 2, 7),
+    ("later", "Later", 8, i32::MAX),
+];
+
+fn words(id: &str, text: &str) -> ws::Section {
+    section(id, "Text", json!({"text": text, "role": "body", "format": "plain"}))
+}
+
+fn button(id: &str, props: serde_json::Value) -> ws::Section {
+    section(id, "Button", props)
+}
+
+fn list(id: &str, title: &str, kind: &str, source: serde_json::Value, empty: &str) -> ws::Section {
+    let mut props = json!({"headingStyle": "plain", "empty": "hide"});
+    if !title.is_empty() {
+        props["title"] = title.into();
+    }
+    if !empty.is_empty() {
+        props["empty"] = "message".into();
+        props["emptyText"] = empty.into();
+    }
+    asks(section(id, "List", props), kind, source)
+}
+
+fn day(d: Date) -> String {
+    d.strftime("%-d %b %Y").to_string()
+}
+
+fn days_off(d: Date) -> i32 {
+    jiff::ZonedDateTime::now().date().until(d).map_or(0, |span| span.get_days())
+}
+
+fn numbers(season: i64, number: i64, title: &str) -> String {
+    match title.is_empty() {
+        true => format!("S{season} E{number}"),
+        false => format!("S{season} E{number} \u{b7} {}", isolate(title)),
+    }
+}
+
+pub(crate) struct ComingPages(pub(crate) Arc<LibrarySources>);
+
+impl Pages for ComingPages {
+    fn prefix(&self) -> &str {
+        PREFIX
+    }
+
+    fn page<'a>(&'a self, ask: &'a Ask, id: &'a str) -> BoxFuture<'a, Result<Option<ws::Page>, wms_screens::Error>> {
+        Box::pin(async move {
+            let admin = ask.viewer.is_admin();
+            Ok(match id.strip_prefix(PREFIX).unwrap_or_default() {
+                "up" => self.up(ask, id, true).await,
+                "every" => self.up(ask, id, false).await,
+                "calendar" if ask.viewer.account.role != Role::Guest => self.calendar(ask, id).await,
+                "missing" if admin => Some(page(
+                    id,
+                    "Missing episodes",
+                    "calendar",
+                    vec![
+                        words("about", "Episodes that have come out and aren't here, of the shows a service knows."),
+                        list("shows", "", "server.missingShows", json!({}), "Nothing is missing."),
+                    ],
+                )),
+                rest if admin => match rest.strip_prefix("missing/").and_then(|n| n.parse::<i64>().ok()) {
+                    Some(show) => self.missing(ask, id, show).await,
+                    None => None,
+                },
+                _ => None,
+            })
+        })
+    }
+}
+
+impl ComingPages {
+    async fn up(&self, ask: &Ask, id: &str, followed: bool) -> Option<ws::Page> {
+        let known = self.0.library.coming(&ask.viewer, followed).await.ok()?;
+        let mut s = Vec::new();
+        for (part, title, from, to) in PARTS {
+            if known.iter().any(|c| (from..=to).contains(&days_off(c.day))) {
+                s.push(list(part, title, "server.comingUp", json!({"part": part, "followed": followed}), ""));
+            }
+        }
+        if s.is_empty() {
+            s.push(words(
+                "none",
+                match followed {
+                    true => "No new episodes are known of the shows you watch or like.",
+                    false => "No new episodes are known of the shows here.",
+                },
+            ));
+        }
+        s.push(match followed {
+            true => button("every", json!({"label": "Every show here", "to": "/page/coming%2Fevery", "variant": "secondary"})),
+            false => button("mine", json!({"label": "Only shows I follow", "to": "/page/coming%2Fup", "variant": "secondary"})),
+        });
+        if ask.viewer.account.role != Role::Guest {
+            let calendar = json!({"label": "In your own calendar", "icon": "calendar", "to": "/page/coming%2Fcalendar", "variant": "secondary"});
+            s.push(button("calendar", calendar));
+        }
+        if ask.viewer.is_admin() {
+            let missing = json!({"label": "Missing episodes", "to": "/page/coming%2Fmissing", "variant": "secondary"});
+            s.push(button("missing", missing));
+        }
+        Some(page(id, "Coming up", "calendar", s))
+    }
+
+    async fn calendar(&self, ask: &Ask, id: &str) -> Option<ws::Page> {
+        let link = self.0.library.calendar_link(&ask.viewer).await.ok()?;
+        let mut s = vec![words(
+            "about",
+            "The calendar on your phone or computer can show when new episodes come of the shows you watch or like. \
+             Make an address, copy it, and add it there as a calendar to subscribe to.",
+        )];
+        match link {
+            Some(link) => {
+                let address = format!("{}/api/v2/calendars/{}.ics", link.base, link.secret);
+                s.push(section("address", "Text", json!({"text": isolate(&address), "role": "title", "format": "plain"})));
+                s.push(button("copy", json!({"label": "Copy the address", "icon": "copy", "copy": address})));
+                s.push(words(
+                    "care",
+                    "Whoever has the address can read this calendar, and nothing else. It works where this server can be \
+                     reached the way you reach it now.",
+                ));
+                let again = "The address you have now stops working. Make a new one?";
+                let new = json!({"label": "Make a new address", "op": "calendar.make", "confirm": again, "variant": "secondary"});
+                s.push(button("again", new));
+                let stop = json!({"label": "Stop this calendar", "op": "calendar.end", "variant": "danger",
+                    "confirm": "The address stops working. Stop it?"});
+                s.push(button("end", stop));
+            }
+            None => s.push(button("make", json!({"label": "Make an address", "icon": "calendar", "op": "calendar.make"}))),
+        }
+        Some(page(id, "In your own calendar", "calendar", s))
+    }
+
+    async fn missing(&self, ask: &Ask, id: &str, show: i64) -> Option<ws::Page> {
+        let all = self.0.library.missing_episodes(&ask.viewer).await.ok()?;
+        let of = all.into_iter().find(|m| m.show == show)?;
+        let (label, op) = match of.quiet {
+            true => ("Tell me what is missing of this show again", "missing.tell"),
+            false => ("Don't tell me about this show", "missing.hush"),
+        };
+        let source = format!("As {} lists them.", isolate(&of.source));
+        let s = vec![
+            section("title", "Text", json!({"text": isolate(&of.title), "role": "heading", "format": "plain"})),
+            words("source", &source),
+            list("episodes", "", "server.missingEpisodes", json!({"item": show.to_string()}), "Nothing is missing."),
+            button("show", json!({"label": "Go to the show", "to": format!("/show/{show}"), "variant": "secondary"})),
+            button("hush", json!({"label": label, "op": op, "params": {"item": show.to_string()}, "variant": "secondary"})),
+        ];
+        Some(page(id, "Missing episodes", "calendar", s))
+    }
+}
+
+impl LibrarySources {
+    pub(crate) fn coming_up<'a>(&'a self, ask: &'a Ask, req: ws::SourceRequest) -> Answer<'a> {
+        Box::pin(async move {
+            let viewer = &ask.viewer;
+            let items = match req.source.text("type") {
+                "server.comingUp" => {
+                    let wanted = req.source.text("part");
+                    let Some((_, _, from, to)) = PARTS.into_iter().find(|p| p.0 == wanted) else {
+                        return Err(SourceError::NotFound);
+                    };
+                    let known = self.library.coming(viewer, req.source.flag("followed", true)).await.map_err(failed)?;
+                    let dated = to > 1;
+                    known.iter().filter(|c| (from..=to).contains(&days_off(c.day))).map(|c| comes(c, dated)).collect()
+                }
+                "server.missingShows" => {
+                    let all = self.library.missing_episodes(viewer).await.map_err(failed)?;
+                    all.iter().map(lacks).collect()
+                }
+                _ => {
+                    let show = req.source.id("item").parse::<i64>().map_err(|_| SourceError::NotFound)?;
+                    let all = self.library.missing_episodes(viewer).await.map_err(failed)?;
+                    let of = all.into_iter().find(|m| m.show == show).ok_or(SourceError::NotFound)?;
+                    of.episodes
+                        .iter()
+                        .map(|e| ws::Item {
+                            id: format!("missing-{show}-{}-{}", e.season, e.number),
+                            kind: "view".into(),
+                            title: numbers(e.season, e.number, &e.title),
+                            subtitle: day(e.day),
+                            ..ws::Item::default()
+                        })
+                        .collect()
+                }
+            };
+            Ok(crate::sources::cut(items, &req))
+        })
+    }
+}
+
+fn poster(show: i64) -> std::collections::BTreeMap<String, String> {
+    [("poster".to_owned(), format!("/api/v2/pictures/{show}-poster"))].into()
+}
+
+fn comes(c: &Coming, dated: bool) -> ws::Item {
+    let mut subtitle = numbers(c.season, c.number, &c.title);
+    if dated {
+        subtitle = format!("{} \u{b7} {subtitle}", day(c.day));
+    }
+    ws::Item {
+        id: format!("coming-{}-{}-{}", c.show, c.season, c.number),
+        kind: "view".into(),
+        title: isolate(&c.show_title),
+        subtitle,
+        images: poster(c.show),
+        route: format!("/show/{}", c.show),
+        ..ws::Item::default()
+    }
+}
+
+fn lacks(m: &MissingOf) -> ws::Item {
+    let count = counted("{count} episode", "{count} episodes", m.episodes.len() as u64);
+    ws::Item {
+        id: format!("lacks-{}", m.show),
+        kind: "view".into(),
+        title: isolate(&m.title),
+        subtitle: if m.quiet { format!("{count} \u{b7} Not told about") } else { count },
+        images: poster(m.show),
+        route: format!("/page/coming%2Fmissing%2F{}", m.show),
+        ..ws::Item::default()
+    }
+}
+
+/// The pages' data sources and commands.
+pub(crate) fn declaration() -> ws::ModuleUi {
+    let source = |kind: &str, label: &str| SourceSpec {
+        kind: kind.into(),
+        label: label.into(),
+        yields: vec!["view".into()],
+        card_style: "tile".into(),
+        params: crate::sofa::params(&["item", "part", "followed"]),
+        ..SourceSpec::default()
+    };
+    let command = |op: &str, label: &str, what: &str| CommandSpec {
+        op: op.into(),
+        label: label.into(),
+        description: what.into(),
+        ..CommandSpec::default()
+    };
+    ws::ModuleUi {
+        sdui: ws::VERSION,
+        module: wms_screens::SERVER.into(),
+        sources: vec![
+            source("server.comingUp", "Episodes that come"),
+            source("server.missingShows", "Shows with episodes missing"),
+            source("server.missingEpisodes", "Missing episodes of a show"),
+        ],
+        commands: vec![
+            command("calendar.make", "Make an address", "Makes a new address for the person's own calendar of episodes."),
+            command("calendar.end", "Stop this calendar", "Ends the address of the person's own calendar."),
+            command("missing.hush", "Don't tell me about this show", "Leaves a show out of what is missing (item)."),
+            command("missing.tell", "Tell me what is missing of this show again", "Puts it back (item)."),
+        ],
+        ..ws::ModuleUi::default()
+    }
+}

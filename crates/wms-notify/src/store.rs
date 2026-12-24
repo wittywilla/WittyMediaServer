@@ -43,7 +43,8 @@ pub enum Kind {
     Modules,
     /// A new version of the server (administrators).
     Server,
-    /// What a module has to say, of one of the kinds its manifest declares (`notifyKinds`).
+    /// What a module has to say, of one of the kinds its manifest declares (`notifyKinds`), and what people here have to
+    /// say to each other: a wish and its answer, a title marked as watched together.
     Messages,
 }
 

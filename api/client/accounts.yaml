@@ -925,6 +925,7 @@ components:
         hasPassword: { type: boolean, description: 'False for a kids'' or guest account that signs in with a tap at home.' }
         twoFactor: { type: boolean, description: 'Whether it signs in with a code from an authenticator app as well as its password.' }
         showUsername: { type: boolean, description: 'Whether the corner of the screen shows the name it signs in with, and not its display name.' }
+        lastDay: { type: string, description: 'The last day it can be used, only in the list of accounts and only when it ends.' }
         createdAt: { type: string, format: date-time }
     Picture:
       type: object
@@ -1072,7 +1073,7 @@ components:
       type: object
       additionalProperties: false
       description: 'What a person chose about watching and playing.'
-      required: [autoSkip, content, gameTitles, canvases, posterTilt, keyLegend, legalNotes, activityButton, updateLater]
+      required: [autoSkip, content, gameTitles, canvases, posterTilt, keyLegend, legalNotes, activityButton, spoilers, together, updateLater]
       properties:
         autoSkip: { $ref: '#/components/schemas/AutoSkip' }
         content: { $ref: '#/components/schemas/ContentChoices' }
@@ -1082,6 +1083,8 @@ components:
         keyLegend: { type: boolean, description: 'Show which keys do what.' }
         legalNotes: { type: boolean, description: 'Spell out the legal notices beside content.' }
         activityButton: { type: boolean, description: 'Show the activity button, for those the server lets see it.' }
+        spoilers: { $ref: '#/components/schemas/SpoilerChoice' }
+        together: { type: boolean, description: 'Whether others here may count this person in when they look for something to watch, and mark what they watched together. Off until chosen.' }
         updateLater: { type: string, maxLength: 60, description: 'The version of a server update to say nothing more about. Empty: none.' }
     PreferencesChange:
       type: object
@@ -1096,7 +1099,13 @@ components:
         keyLegend: { type: boolean, description: 'Show which keys do what.' }
         legalNotes: { type: boolean, description: 'Spell out the legal notices beside content.' }
         activityButton: { type: boolean, description: 'Show the activity button, for those the server lets see it.' }
+        spoilers: { $ref: '#/components/schemas/SpoilerChoice' }
+        together: { type: boolean, description: 'Whether others here may count this person in when they look for something to watch, and mark what they watched together. Off until chosen.' }
         updateLater: { type: string, maxLength: 60, description: 'The version of a server update to say nothing more about. Empty: none.' }
+    SpoilerChoice:
+      type: string
+      description: "What is shown of an episode someone hasn't started - shown: everything. hidden: no picture of it and no summary. namesToo: nor its name."
+      enum: [shown, hidden, namesToo]
     AutoSkip:
       type: object
       additionalProperties: false
@@ -1335,6 +1344,7 @@ components:
         channels: { $ref: '#/components/schemas/ChannelLimit' }
         off: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/LimitFeature' }, description: What it may not do. }
         time: { $ref: '#/components/schemas/TimeRules' }
+        lastDay: { type: string, minLength: 10, maxLength: 10, description: 'The last day the account can be used, such as 2026-12-31, on the server''s calendar. After it, it is signed out everywhere and can''t sign in, until the day is moved. Left out, it doesn''t end.' }
         keptOnDevice: { type: boolean, description: 'Leaving the account on a device it''s signed in on takes the parents'' PIN, once one is set.' }
     ModuleSwitches:
       type: object

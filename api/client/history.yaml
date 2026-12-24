@@ -3,6 +3,43 @@
 #
 # getWatchHistory and clearWatchHistory, an account's own, are in activity.yaml.
 paths:
+  /me/history/file:
+    get:
+      operationId: exportMyHistory
+      tags: [history]
+      summary: Everything this account watched, liked, is part way through and put aside for later, as a file to keep or take to another server.
+      description: >-
+        Titles are told by their numbers in the open catalogues and by their names, not by this server's own. Those its
+        limits hide are left out.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HistoryFile' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: importMyHistory
+      tags: [history]
+      summary: Read in a file that exportMyHistory gave, here or on another server.
+      description: >-
+        What was watched here later than in the file stays as it is, and the same file read in twice changes nothing.
+        Titles that aren't here are named in the answer. Sends the event progress.
+      x-witty-auth: user
+      x-witty-max-body: 33554432
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HistoryFile' }
+      responses:
+        '200':
+          description: What came of it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HistoryRead' }
+        default: { $ref: '#/components/responses/Problem' }
   /accounts/{accountId}/history:
     get:
       operationId: getAccountHistory
@@ -39,6 +76,58 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
+    HistoryFile:
+      type: object
+      required: [format, titles]
+      properties:
+        format: { $ref: '#/components/schemas/HistoryFormat' }
+        name: { type: string, maxLength: 100, description: Whose it was. }
+        savedAt: { type: string, maxLength: 40, description: When it was made. }
+        titles: { type: array, maxItems: 100000, items: { $ref: '#/components/schemas/HistoryTitle' } }
+    HistoryFormat:
+      type: string
+      description: What the file is.
+      enum: [witty-history-1]
+    HistoryTitle:
+      type: object
+      required: [kind, title]
+      properties:
+        kind: { $ref: '#/components/schemas/ItemKind' }
+        title: { type: string, maxLength: 1000 }
+        year: { type: integer, format: int32 }
+        ids: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/HistoryNumber' }, description: Its numbers in the open catalogues. }
+        show: { type: string, maxLength: 1000, description: The show an episode is from. }
+        showIds: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/HistoryNumber' }, description: That show's numbers in the open catalogues. }
+        season: { type: integer, format: int32 }
+        number: { type: integer, format: int32, description: Its number in its season or album. }
+        artist: { type: string, maxLength: 1000 }
+        album: { type: string, maxLength: 1000 }
+        watched: { type: boolean, description: Watched to the end. Left out is false. }
+        plays: { type: integer, format: int32, minimum: 0, description: How often. }
+        positionMs: { type: integer, format: int64, minimum: 0, description: Where they are in it. }
+        at: { type: integer, format: int64, description: 'When that last changed, in seconds since 1970. Left out: never started.' }
+        liked: { type: boolean, description: 'true when they like it, false when they don''t. Left out: neither.' }
+        later: { type: boolean, description: In their Watch later. }
+        days: { type: array, maxItems: 5000, items: { $ref: '#/components/schemas/HistoryDay' } }
+    HistoryNumber:
+      type: object
+      required: [catalogue, id]
+      properties:
+        catalogue: { type: string, maxLength: 60 }
+        id: { type: string, maxLength: 200 }
+    HistoryDay:
+      type: object
+      required: [day, seconds]
+      properties:
+        day: { type: integer, format: int32, minimum: 19000101, maximum: 29991231, description: Such as 20261222. }
+        seconds: { type: number, description: How long it was watched that day. }
+    HistoryRead:
+      type: object
+      required: [found, missing, more]
+      properties:
+        found: { type: integer, format: int32, description: How many titles of the file are here. }
+        missing: { type: array, items: { type: string }, description: 'The names of those that aren''t, at most 500.' }
+        more: { type: integer, format: int32, description: How many more aren't here than are named. }
     WatchHistoryEntry:
       type: object
       description: One title on one day.

@@ -23,11 +23,8 @@ pub const WHATS_NEW_HIDDEN: &str = "whatsNewHidden.";
 /// Prefix of an account's streaming choices; the account's id follows.
 pub const STREAMING: &str = "streaming.";
 
-/// Prefix of what an account chose about how the app looks, on every device; the account's id follows.
-pub const INTERFACE: &str = "interface.";
-
 /// Every prefix an account has rows under, so they go when the account does.
-const ACCOUNT_ROWS: [&str; 3] = [WHATS_NEW_HIDDEN, STREAMING, INTERFACE];
+const ACCOUNT_ROWS: [&str; 2] = [WHATS_NEW_HIDDEN, STREAMING];
 
 /// That the legal notice was read.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -141,7 +138,7 @@ impl Core {
         Ok(ack)
     }
 
-    /// One of the account's own choices: `prefix` is [`WHATS_NEW_HIDDEN`], [`STREAMING`] or [`INTERFACE`].
+    /// One of the account's own choices: `prefix` is [`WHATS_NEW_HIDDEN`] or [`STREAMING`].
     pub async fn my_choice(&self, viewer: &Viewer, prefix: &'static str) -> Result<Option<String>, Error> {
         let key = format!("{prefix}{}", viewer.account.id);
         self.inner.db.read(move |c| get(c, &key)).await

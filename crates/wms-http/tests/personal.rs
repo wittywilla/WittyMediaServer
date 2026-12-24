@@ -392,25 +392,24 @@ async fn choices_about_the_look_follow_each_profile_and_change_one_by_one() {
     let admin = owner(&server).await;
     let (_, adult) = account(&server, &admin, "alba", "adult").await;
     let (_, guest) = account(&server, &admin, "visitor", "guest").await;
-    let path = "/me/interface";
+    let path = "/me/preferences";
     let (status, usual) = call(&server, "GET", path, &adult, None).await;
     assert_eq!(status, StatusCode::OK, "{usual}");
-    let first = json!({"posterTilt": true, "canvases": true, "keyLegend": true, "legalNotes": "shown",
-                       "guideBarOpen": true, "updateLater": ""});
-    assert_eq!(usual, first);
+    let shown = |name: &str| usual[name].clone();
+    assert_eq!((shown("posterTilt"), shown("legalNotes"), shown("spoilers")), (json!(true), json!(true), json!("shown")));
     // Two devices change different things: neither undoes the other's.
-    for change in [json!({"keyLegend": false}), json!({"legalNotes": "folded"}), json!({"updateLater": "0.10.1"})] {
+    for change in [json!({"keyLegend": false}), json!({"legalNotes": false}), json!({"updateLater": "0.10.1"})] {
         let (status, now) = call(&server, "PATCH", path, &adult, Some(change)).await;
         assert_eq!(status, StatusCode::OK, "{now}");
     }
     let kept = call(&server, "GET", path, &adult, None).await.1;
     assert_eq!(
         (&kept["keyLegend"], &kept["legalNotes"], &kept["updateLater"]),
-        (&json!(false), &json!("folded"), &json!("0.10.1"))
+        (&json!(false), &json!(false), &json!("0.10.1"))
     );
     assert_eq!(kept["canvases"], true);
     assert_eq!(call(&server, "GET", path, &admin, None).await.1, usual, "another profile's are its own");
-    for wrong in [json!({"keyLegend": "no"}), json!({"legalNotes": "hidden"}), json!({"colour": "red"})] {
+    for wrong in [json!({"keyLegend": "no"}), json!({"spoilers": "some"}), json!({"colour": "red"})] {
         let (status, answer) = call(&server, "PATCH", path, &adult, Some(wrong.clone())).await;
         assert!(status.is_client_error(), "{wrong}: {status} {answer}");
     }

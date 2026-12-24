@@ -218,6 +218,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("wittyinfo", LIBRARY),
     ("beside_files", LIBRARY),
     ("title_removals", LIBRARY),
+    // What is held on its drive for thirty days, and where, so that it can still be put back.
+    ("held_titles", LIBRARY),
     ("library_moves", LIBRARY),
     // How conversions run, each library's rule, what was already tried, and the transcode manager each library goes to.
     // Without a password the manager's key is left out, and the restore takes neither the connection nor automatic runs.
@@ -242,6 +244,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("collections", USERS),
     ("collection_items", USERS),
     ("item_reactions", USERS),
+    // What people asked for.
+    ("wishes", USERS),
     ("item_comments", USERS),
     ("creator_subs", USERS),
     // Which modules there are. A restore turns on none that isn't installed already: see `restore.rs`.
@@ -310,6 +314,12 @@ pub const NEVER_TABLES: &[&str] = &[
     "queues",
     "queue_entries",
     "library_scans",
+    "room_picks",
+    // Asked of the services again.
+    "listed_shows",
+    "listed_episodes",
+    // The address of a person's calendar: a way in, which a backup must not bring back after its owner ended it.
+    "calendar_links",
     "watch_answers",
     "file_hashes",
     "listing_checks",

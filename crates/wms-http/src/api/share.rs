@@ -318,6 +318,21 @@ impl ShareApi for App {
         .into())
     }
 
+    async fn get_calendar(&self, caller: Caller, file: String) -> Outcome<Response> {
+        self.core.link_try(caller.origin.address).map_err(problem)?;
+        let secret = file.strip_suffix(".ics").unwrap_or(&file);
+        let calendar = match self.library.calendar(secret).await {
+            Err(wms_library::Error::NotFound) => {
+                self.core.link_miss(caller.origin.address).map_err(problem)?;
+                return Err(Problem::not_found());
+            }
+            other => other.map_err(library_problem)?,
+        };
+        let kind = HeaderValue::from_static("text/calendar; charset=utf-8");
+        let keep = HeaderValue::from_static("private, no-cache");
+        Ok(([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, keep)], calendar).into_response().into())
+    }
+
     async fn get_shared_picture(
         &self,
         caller: Caller,

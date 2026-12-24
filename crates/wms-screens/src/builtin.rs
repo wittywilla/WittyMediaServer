@@ -37,7 +37,7 @@ const MOST_SHELVES: usize = 24;
 pub(crate) const SHELVES: &str = "shelves";
 
 /// The page parameters that narrow a library's grid. Shelves can't be narrowed, so any of them shows the grid.
-const NARROWING: [&str; 22] = [
+const NARROWING: [&str; 23] = [
     "sort",
     "desc",
     "genre",
@@ -54,6 +54,7 @@ const NARROWING: [&str; 22] = [
     "kind",
     "disc",
     "minRating",
+    "within",
     "audio",
     "subtitle",
     "audioFormat",
@@ -90,7 +91,29 @@ const HOME_TAB: &str = "Home";
 /// What a song's card offers besides playing it.
 const GO_TO_SONG: &str = "Go to song";
 const GO_TO_ALBUM: &str = "Go to album";
+/// The page of new episodes.
+const COMING_UP: &str = "Coming up";
+/// Asking for a title the search didn't find.
+const ASK_FOR_IT: &str = "Not here? Ask for it";
+/// Finding something for everyone on the sofa.
+const WHAT_TO_WATCH: &str = "What shall we watch?";
 const NO_MUSIC: &str = "No albums here.";
+/// The rows and buttons this server adds to the pages of titles, songs and audiobooks.
+const WHERE_TO_WATCH: &str = "Where to watch";
+const TOP_SONGS: &str = "Top songs";
+const SINGLES: &str = "Singles and EPs";
+const OTHER_VERSIONS: &str = "Other versions";
+const PLAY_ALL: &str = "Play all";
+const SHUFFLE_ALL: &str = "Shuffle";
+const BOOKS: &str = "Books";
+const AUTHORS: &str = "Authors";
+const CONTINUE_LISTENING: &str = "Continue listening";
+const NEW_BOOKS: &str = "New audiobooks";
+const FIND_BOOK: &str = "Find an audiobook";
+const FIND_AUTHOR: &str = "Find an author";
+const NO_BOOKS: &str = "No audiobooks here.";
+const NO_AUTHORS: &str = "No authors here.";
+const BY_PLAYS: &str = "Most played";
 
 /// The server's words this file puts on pages that a page's own texts don't show the words' scanner.
 pub(crate) const WORDS: &[&str] = &[
@@ -124,7 +147,25 @@ pub(crate) const WORDS: &[&str] = &[
     HOME_TAB,
     GO_TO_SONG,
     GO_TO_ALBUM,
+    WHAT_TO_WATCH,
+    ASK_FOR_IT,
+    COMING_UP,
     NO_MUSIC,
+    WHERE_TO_WATCH,
+    TOP_SONGS,
+    SINGLES,
+    OTHER_VERSIONS,
+    PLAY_ALL,
+    SHUFFLE_ALL,
+    BOOKS,
+    AUTHORS,
+    CONTINUE_LISTENING,
+    NEW_BOOKS,
+    FIND_BOOK,
+    FIND_AUTHOR,
+    NO_BOOKS,
+    NO_AUTHORS,
+    BY_PLAYS,
 ];
 
 const NEWEST_VIDEOS: &str = "Newest music videos";
@@ -176,6 +217,9 @@ pub(crate) fn declaration() -> ws::ModuleUi {
                 ..source("musicYourArtists", YOUR_ARTISTS, "artist", "circle", &["library"])
             },
             source("musicRediscover", REDISCOVER, "album", "album", &["library"]),
+            source("artistTop", TOP_SONGS, "track", "square", &["library", "artist"]),
+            source("artistAlbums", "An artist's albums", "album", "album", &["library", "artist", "part", "filterable"]),
+            source("albumVersions", OTHER_VERSIONS, "album", "album", &["library", "artist", "album"]),
             source("titleLinks", "Where a title leads", "view", "tile", &["item"]),
         ],
         ..ws::ModuleUi::default()
@@ -254,6 +298,33 @@ pub(crate) fn on_tv_now(page: &mut ws::Page, ui: &ws::ModuleSet) {
             sections.insert(at, row);
             at += 1;
         }
+    }
+}
+
+/// Ends the search with a way to ask for what isn't here.
+pub(crate) fn ask_for_it(page: &mut ws::Page) {
+    let props = json!({"label": ASK_FOR_IT, "icon": "star", "variant": "secondary", "to": "/page/wishes%2Fmine"});
+    page.sections.push(section("ask-for-it", "Button", props, Value::Null));
+}
+
+/// Puts the way to what comes when over a library of shows.
+fn coming_up(page: &mut ws::Page) {
+    let props = json!({"label": COMING_UP, "icon": "calendar", "variant": "secondary", "to": "/page/coming%2Fup"});
+    for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
+        sections.insert(0, section("coming-up", "Button", props.clone(), Value::Null));
+    }
+}
+
+/// Puts the way to something to watch together on Home, after what the person was in the middle of.
+pub(crate) fn what_to_watch(page: &mut ws::Page) {
+    if page.id != "home" {
+        return;
+    }
+    let props = json!({"label": WHAT_TO_WATCH, "icon": "users", "to": "/page/together%2Fpick"});
+    for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
+        let found = |id: &str| sections.iter().position(|s| s.id == id);
+        let at = found("jump").map(|n| n + 1).or_else(|| found("recent")).unwrap_or(sections.len());
+        sections.insert(at, section("what-to-watch", "Button", props.clone(), Value::Null));
     }
 }
 
@@ -526,6 +597,124 @@ fn title_links(page: &mut ws::Page, item: &str) {
     page.sections.insert(at, section("links", "List", props, source));
 }
 
+/// Says under a film or a show which services have it, before what is like it. Left out when none is known.
+fn where_to_watch(page: &mut ws::Page, item: &str) {
+    if shows(&page.sections, "watchOptions") {
+        return;
+    }
+    let at = page.sections.iter().position(|s| s.id == "facts" || s.id == "similar").unwrap_or(page.sections.len());
+    let props = json!({"title": WHERE_TO_WATCH, "cardStyle": "logo", "seeAll": "never", "empty": "hide"});
+    page.sections.insert(at, section("watch-options", "Shelf", props, json!({"type": "watchOptions", "item": item})));
+}
+
+/// Leads an artist's page with their most played songs, and keeps albums apart from singles and EPs, in an order the
+/// person chooses.
+fn artist_rows(page: &mut ws::Page) {
+    let Some(at) = page.sections.iter().position(|s| s.id == "albums" && s.component == "Shelf") else { return };
+    let own = |name: &str, more: Value| {
+        let mut source = json!({"type": format!("{}.{name}", crate::SERVER), "library": "$library", "artist": "$artist"});
+        if let (Some(source), Value::Object(more)) = (source.as_object_mut(), more) {
+            source.extend(more);
+        }
+        source
+    };
+    let title = page.sections[at].props.get("title").cloned().unwrap_or_else(|| "Albums".into());
+    let orders = json!({
+        "fields": [],
+        "sorts": ["year", "title", "added"],
+        "ownSorts": [{"value": "plays", "label": BY_PLAYS, "descFirst": true}],
+        "target": "albums",
+    });
+    let albums = own("artistAlbums", json!({"part": "albums", "filterable": true}));
+    let singles = json!({"title": SINGLES, "cardStyle": "album", "seeAll": "never", "empty": "hide"});
+    let top = json!({"title": TOP_SONGS, "empty": "hide"});
+    page.sections.splice(
+        at..=at,
+        [
+            section("top-songs", "List", top, own("artistTop", json!({}))),
+            section("albums-orders", "FilterBar", orders, Value::Null),
+            section("albums", "Grid", json!({"title": title, "cardStyle": "album", "empty": "hide"}), albums),
+            section("singles", "Shelf", singles, own("artistAlbums", json!({"part": "singles"}))),
+        ],
+    );
+}
+
+/// Has an album's page offer to play it on another device, and show its other versions.
+fn album_rows(page: &mut ws::Page) {
+    for header in page.sections.iter_mut().filter(|s| s.component == "DetailHeader") {
+        if let Some(Value::Array(actions)) = header.props.get_mut("actions")
+            && !actions.iter().any(|a| a == "playOn")
+        {
+            actions.push("playOn".into());
+        }
+    }
+    let at = page.sections.iter().position(|s| s.id == "more").unwrap_or(page.sections.len());
+    let props = json!({"title": OTHER_VERSIONS, "cardStyle": "album", "seeAll": "never", "empty": "hide"});
+    let source = json!({"type": format!("{}.albumVersions", crate::SERVER), "library": "$library", "artist": "$artist", "album": "$album"});
+    page.sections.insert(at, section("versions", "Shelf", props, source));
+}
+
+/// Puts Play and Shuffle above each of a music library's lists of songs, for what that list holds.
+fn play_the_songs(sections: &mut [ws::Section]) {
+    for s in sections {
+        let songs = s.children.iter().find(|c| c.component == "List" && c.source.get("type").is_some_and(|t| t == "songs"));
+        let view = songs.and_then(|c| c.source.get("view")).and_then(Value::as_str).map(str::to_owned);
+        if let Some(view) = view {
+            let button = |name: &str, label: &str, icon: &str, shuffle: bool| {
+                let params = json!({"view": view, "shuffle": shuffle});
+                let props = json!({"label": label, "icon": icon, "op": "queue.play", "item": "$library", "params": params});
+                section(&format!("{}-{name}", s.id), "Button", props, Value::Null)
+            };
+            let row = ws::Section {
+                children: vec![button("play", PLAY_ALL, "play", false), button("shuffle", SHUFFLE_ALL, "shuffle", true)],
+                ..section(&format!("{}-buttons", s.id), "Stack", json!({"direction": "row", "gap": "s", "wrap": true}), Value::Null)
+            };
+            s.children.insert(0, row);
+        }
+        play_the_songs(&mut s.children);
+    }
+}
+
+/// An audiobook library opens on what is being listened to and what is new, with its books and its authors beside it.
+fn audiobook_tabs(page: &mut ws::Page) {
+    if page.sections.iter().any(|s| s.component == "Tabs") {
+        return;
+    }
+    let source = |kind: &str| json!({"type": kind, "library": "$library", "sort": "title", "filterable": true});
+    let grid = |id: &str, style: &str, empty: &str, source: Value| {
+        section(id, "Grid", json!({"cardStyle": style, "empty": "message", "emptyText": empty}), source)
+    };
+    let orders = |target: &str, sorts: Value, own: Value| {
+        let props = json!({"fields": [], "sorts": sorts, "ownSorts": own, "target": target});
+        section(&format!("{target}-orders"), "FilterBar", props, Value::Null)
+    };
+    let shelf = |id: &str, title: &str, source: Value| {
+        section(id, "Shelf", json!({"title": title, "cardStyle": "square", "empty": "hide"}), source)
+    };
+    let home = vec![
+        shelf("listening", CONTINUE_LISTENING, json!({"type": "continueWatching", "media": "listen"})),
+        shelf("new-books", NEW_BOOKS, json!({"type": "albums", "library": "$library", "sort": "added", "limit": 30})),
+    ];
+    let author = json!([{"value": "artist", "label": AUTHORS}]);
+    let books = vec![
+        search_box("books-grid", FIND_BOOK),
+        orders("books-grid", json!(["title", "year", "added"]), author),
+        grid("books-grid", "square", NO_BOOKS, source("albums")),
+    ];
+    let authors =
+        vec![search_box("authors-grid", FIND_AUTHOR), grid("authors-grid", "circle", NO_AUTHORS, source("artists"))];
+    let tabs = ws::Section {
+        children: vec![
+            tab("home", HOME_TAB, "home", home),
+            tab("books", BOOKS, "audiobook", books),
+            tab("authors", AUTHORS, "artist", authors),
+        ],
+        ..section("views", "Tabs", json!({"style": "segments"}), Value::Null)
+    };
+    page.sections.retain(|s| s.id != "listening" && s.id != "all");
+    page.sections.push(tabs);
+}
+
 /// Home ends with the newest music videos, when there are any.
 fn newest_music_videos(page: &mut ws::Page) {
     if page.sections.iter().any(|s| s.id == "new-music-videos") {
@@ -557,9 +746,17 @@ pub(crate) fn stock_page(id: &str) -> Option<ws::Page> {
 /// A built-in page with this server's additions.
 pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
     match page.id.as_str() {
-        "detail" | "detail-episode" => title_links(&mut page, "$item"),
+        "detail" => {
+            title_links(&mut page, "$item");
+            where_to_watch(&mut page, "$item");
+        }
+        "detail-episode" => title_links(&mut page, "$item"),
+        "detail-artist" => artist_rows(&mut page),
+        "detail-album" => album_rows(&mut page),
+        "library-audiobooks" => audiobook_tabs(&mut page),
         "detail-show" => {
             title_links(&mut page, "$show");
+            where_to_watch(&mut page, "$show");
             opens_on_the_season(&mut page);
         }
         _ => {}
@@ -569,10 +766,12 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
             greets(&mut page);
             newest_music_videos(&mut page);
         }
+        "library-shows" | "library-anime" => coming_up(&mut page),
         "library-games" => games_in_order(&mut page),
         "library-music" => {
             more_music(&mut page);
             songs_views_apart(&mut page.sections);
+            play_the_songs(&mut page.sections);
             music_rows(&mut page);
         }
         // A film, and whatever else plays, can be sent to another device and watched together, as an episode can.

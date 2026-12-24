@@ -340,6 +340,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["me", "continue-watching"])?, query)?, None::<&()>).await
     }
 
+    /// Take a title out of what this account is part way through. An episode takes its show out, from Next up too.
+    pub async fn leave_continue_watching(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["me", "continue-watching", item_id])?, None::<&()>).await
+    }
+
     /// The next episode of each show this account is part way through.
     pub async fn list_next_up(&self, query: &ListNextUpQuery) -> Result<ItemList, Error> {
         self.send(Method::GET, with_query(path(&["me", "next-up"])?, query)?, None::<&()>).await
@@ -1048,6 +1053,16 @@ impl<T: Transport> Client<T> {
     /// The genres titles have, and which kinds of title have them. For limits by genre.
     pub async fn list_genres(&self, query: &ListGenresQuery) -> Result<GenreList, Error> {
         self.send(Method::GET, with_query(path(&["genres"])?, query)?, None::<&()>).await
+    }
+
+    /// Everything this account watched, liked, is part way through and put aside for later, as a file to keep or take to another server.
+    pub async fn export_my_history(&self) -> Result<HistoryFile, Error> {
+        self.send(Method::GET, path(&["me", "history", "file"])?, None::<&()>).await
+    }
+
+    /// Read in a file that exportMyHistory gave, here or on another server.
+    pub async fn import_my_history(&self, body: &HistoryFile) -> Result<HistoryRead, Error> {
+        self.send(Method::POST, path(&["me", "history", "file"])?, Some(body)).await
     }
 
     /// What a kids' or guest profile watched and listened to, for whoever looks after it.
@@ -2003,16 +2018,6 @@ impl<T: Transport> Client<T> {
     /// Save your streaming quality choices for home and away.
     pub async fn set_my_streaming(&self, body: &StreamingPrefs) -> Result<StreamingPrefs, Error> {
         self.send(Method::PUT, path(&["me", "streaming"])?, Some(body)).await
-    }
-
-    /// What you chose about how the app looks, the same on every device of yours.
-    pub async fn get_my_interface(&self) -> Result<Interface, Error> {
-        self.send(Method::GET, path(&["me", "interface"])?, None::<&()>).await
-    }
-
-    /// Change some of those choices. What is left out stays, so two devices never undo each other's change.
-    pub async fn change_my_interface(&self, body: &InterfaceChange) -> Result<Interface, Error> {
-        self.send(Method::PATCH, path(&["me", "interface"])?, Some(body)).await
     }
 
     /// Whether the "what's new" notice is hidden for you.
@@ -3315,6 +3320,13 @@ impl<T: Transport> Client<T> {
     /// End a link. Its maker or an administrator; 404 for anyone else.
     pub async fn end_share(&self, share_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["shares", share_id])?, None::<&()>).await
+    }
+
+    /// Someone's calendar of the episodes that come, for a calendar app.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_calendar_path(&self, file: &str) -> Result<String, Error> {
+        path(&["calendars", file])
     }
 
     /// What a share link holds, for whoever has its secret.

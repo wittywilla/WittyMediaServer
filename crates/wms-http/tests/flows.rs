@@ -1235,6 +1235,35 @@ async fn switching_profile() {
 }
 
 #[tokio::test]
+async fn an_account_past_its_last_day_is_out_everywhere_until_the_day_is_moved() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let guest = add(&owner, "visitor", Role::Guest).await;
+    let device = server.sign_in("visitor").await;
+    let typed = |name: &str, password: &str| Credentials {
+        name: name.into(),
+        password: Some(password.into_secret()),
+        code: None,
+        device: "d".into(),
+    };
+    let lasts = |day: Option<&str>| Limits { last_day: day.map(str::to_owned), ..Limits::default() };
+    assert_eq!(code(owner.set_limits(&guest.id, &lasts(Some("whenever!!"))).await), "invalid");
+    owner.set_limits(&guest.id, &lasts(Some("2999-12-31"))).await.unwrap();
+    device.get_me().await.expect("still its time");
+
+    owner.set_limits(&guest.id, &lasts(Some("2020-01-31"))).await.unwrap();
+    assert_eq!(code(device.get_me().await), "signed_out");
+    assert_eq!(code(server.client().create_session(&typed("visitor", PASSWORD)).await), "account_ended");
+    assert_eq!(code(server.client().create_session(&typed("visitor", "wrong")).await), "wrong_password", "nothing told");
+    let listed = owner.list_accounts().await.unwrap().accounts;
+    let shown = listed.iter().find(|a| a.id == guest.id).unwrap();
+    assert_eq!(shown.last_day.as_deref(), Some("2020-01-31"));
+
+    owner.set_limits(&guest.id, &lasts(None)).await.unwrap();
+    device.get_me().await.expect("the day was taken away");
+}
+
+#[tokio::test]
 async fn things_that_cant_be_undone_ask_for_the_password_again() {
     let server = Server::start().await;
     let owner = server.owner().await;

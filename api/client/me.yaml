@@ -85,38 +85,6 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/StreamingPrefs' }
         default: { $ref: '#/components/responses/Problem' }
-  /me/interface:
-    get:
-      operationId: getMyInterface
-      tags: [me]
-      summary: What you chose about how the app looks, the same on every device of yours.
-      x-witty-auth: user
-      responses:
-        '200':
-          description: The choices, with the default for what you never changed.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Interface' }
-        default: { $ref: '#/components/responses/Problem' }
-    patch:
-      operationId: changeMyInterface
-      tags: [me]
-      summary: Change some of those choices. What is left out stays, so two devices never undo each other's change.
-      description: Sends the event me.
-      x-witty-auth: user
-      x-witty-max-body: 4096
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/InterfaceChange' }
-      responses:
-        '200':
-          description: The choices as they are now.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Interface' }
-        default: { $ref: '#/components/responses/Problem' }
   /me/whatsnew:
     get:
       operationId: getMyWhatsNew
@@ -269,30 +237,6 @@ components:
         choice: { $ref: '#/components/schemas/StreamingChoice' }
         away: { type: boolean, description: Whether this request came from away from home. }
         awayLimits: { $ref: '#/components/schemas/StreamingLimits' }
-    LegalNotes:
-      type: string
-      description: 'How the legal notices at the foot of a page are drawn - shown: in full. folded: a small button that opens them.'
-      enum: [shown, folded]
-    Interface:
-      type: object
-      required: [posterTilt, canvases, keyLegend, legalNotes, guideBarOpen, updateLater]
-      properties:
-        posterTilt: { type: boolean, description: Posters lean toward the pointer or settle in under a remote. }
-        canvases: { type: boolean, description: 'A song, album or title with a looping silent video plays it behind its page.' }
-        keyLegend: { type: boolean, description: The keys along the bottom of the screen. }
-        legalNotes: { $ref: '#/components/schemas/LegalNotes' }
-        guideBarOpen: { type: boolean, description: The TV guide's bar of choices is open. }
-        updateLater: { type: string, description: The version of the server whose update notice was put off. Empty for none. }
-    InterfaceChange:
-      type: object
-      additionalProperties: false
-      properties:
-        posterTilt: { type: boolean }
-        canvases: { type: boolean }
-        keyLegend: { type: boolean }
-        legalNotes: { $ref: '#/components/schemas/LegalNotes' }
-        guideBarOpen: { type: boolean }
-        updateLater: { type: string, maxLength: 60 }
     WhatsNewChoice:
       type: object
       additionalProperties: false

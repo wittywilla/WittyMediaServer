@@ -29,6 +29,7 @@ mod boxed;
 mod channels;
 mod copies;
 mod data;
+mod diagnose;
 mod events;
 mod failure;
 mod features;
@@ -76,6 +77,7 @@ pub use after_update::{AfterUpdate, Choice, Situation, Standing};
 pub use ailing::Ailing;
 pub use channels::{Channels, Due, Followed, Installs, Moved, Newest, Wait, WaitReason};
 pub use copies::Prepared;
+pub use diagnose::{CheckStatus, Diagnosed, Diagnoses, Diagnosing};
 pub use jobs::ModuleJob;
 pub use local_store::{LOCAL, LocalStore};
 pub use manage::{
@@ -198,6 +200,16 @@ const DIRECT: &str = "media.read.direct";
 /// What tells WittyTuner that it may run the owner's own programs, when the owner allowed it. No other module hears it.
 fn own_programs(module: &str, allowed: bool) -> Option<(String, String)> {
     (allowed && module == TUNER).then(|| (TUNER_COMMANDS.to_owned(), "1".to_owned()))
+}
+
+/// The module that plays games, and the variable that keeps cores somebody adds off in it.
+const GAMES: &str = "wittyplay";
+const NO_CUSTOM_CORES: &str = "WMS_GAMING_NO_CUSTOM_CORES";
+
+/// What tells WittyPlay that cores somebody adds stay off, unless whoever runs the computer allowed them. A core is a
+/// program, so an administrator's say alone isn't enough.
+fn cores_lock(module: &str, allowed: bool) -> Option<(String, String)> {
+    (!allowed && module == GAMES).then(|| (NO_CUSTOM_CORES.to_owned(), "1".to_owned()))
 }
 
 const TUNER_FILES: &str = "WMS_TUNER_FILES";
@@ -426,6 +438,8 @@ pub struct Setup {
     pub tools: BTreeMap<String, PathBuf>,
     /// WittyTuner may run a program of the owner's as a tuner. Only the server's own environment says so.
     pub tuner_commands: bool,
+    /// Cores somebody adds may be turned on in WittyPlay. Only whoever starts the server says so.
+    pub custom_cores: bool,
     /// The folders whoever started the server named for WittyTuner to read. Those that won't do are left out.
     pub tuner_files: Vec<PathBuf>,
     /// Hears which parental switches a module has, before the module starts.
@@ -520,6 +534,8 @@ pub(crate) struct Inner {
     launcher: Option<Launcher>,
     /// Whether WittyTuner may run the owner's own programs.
     tuner_commands: bool,
+    /// Whether cores somebody adds may be turned on in WittyPlay.
+    custom_cores: bool,
     tuner_files: Vec<PathBuf>,
     /// The server's own tools a module may ask to start, by name.
     tools: BTreeMap<String, PathBuf>,
@@ -758,6 +774,7 @@ impl Modules {
             command,
             tools,
             tuner_commands,
+            custom_cores,
             tuner_files,
             layers,
             knows,
@@ -822,6 +839,7 @@ impl Modules {
             no_forks,
             launcher,
             tuner_commands,
+            custom_cores,
             tuner_files,
             tools,
             only_official,
@@ -1196,6 +1214,7 @@ impl Modules {
                 env.push((witty_api::wire::env::NATIVE.to_owned(), n.dir().to_string_lossy().into_owned()));
             }
             env.extend(own_programs(&row.id, self.0.tuner_commands));
+            env.extend(cores_lock(&row.id, self.0.custom_cores));
             env.extend(own_files(&row.id, &self.0.tuner_files));
             // No administrator can give a module a library of their own here yet, so a helper gets none.
             let helper = p.helper.then(|| Helper { dir: process::bundled_dir(&dir), user_library: None });

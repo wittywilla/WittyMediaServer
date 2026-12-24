@@ -72,6 +72,18 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ItemList' }
         default: { $ref: '#/components/responses/Problem' }
+  /me/continue-watching/{itemId}:
+    delete:
+      operationId: leaveContinueWatching
+      tags: [activity]
+      summary: Take a title out of what this account is part way through. An episode takes its show out, from Next up too.
+      description: The place in it is kept, and it comes back when it is played again. Sends the event progress.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string, maxLength: 20 } }
+      responses:
+        '204': { description: Taken out. }
+        default: { $ref: '#/components/responses/Problem' }
   /me/next-up:
     get:
       operationId: listNextUp

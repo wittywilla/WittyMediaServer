@@ -110,6 +110,14 @@ pub(super) fn item(i: lib::Item, progress: Option<Progress>, told: Option<&[Stri
     }
 }
 
+/// The item as someone sees it who may not want to know what happens in an episode they haven't started.
+pub(super) fn untold(mut i: lib::Item, progress: Option<&Progress>, secret: wms_core::Spoilers) -> lib::Item {
+    if !progress.is_some_and(|p| p.watched || p.position_ms > 0) {
+        i.keep_secret(secret);
+    }
+    i
+}
+
 /// The canvas a title has, with the address of its ready copy once that is made.
 pub(super) fn canvas(mark: lib::CanvasMark) -> ItemCanvas {
     let url = mark.ready.then(|| super::canvas::ready_url(mark.owner, &mark.key));
@@ -131,6 +139,14 @@ impl App {
         Ok(().into())
     }
 
+    /// What the viewer wants kept from them, asked only for a list with episodes in it.
+    pub(super) async fn spoilers(&self, viewer: &wms_core::Viewer, list: &[lib::Item]) -> wms_core::Spoilers {
+        if !list.iter().any(|i| i.kind == lib::ItemKind::Episode) {
+            return wms_core::Spoilers::Shown;
+        }
+        self.core.my_preferences(viewer).await.map(|p| p.spoilers).unwrap_or_default()
+    }
+
     /// A page of titles with where the caller got to in each.
     async fn item_page(&self, caller: &Caller, query: lib::Query) -> Result<ItemPage, Problem> {
         let viewer = caller.viewer()?;
@@ -139,12 +155,13 @@ impl App {
         let page = self.library.items(viewer, query).await.map_err(library_problem)?;
         let ids: Vec<i64> = page.items.iter().map(|i| i.id).collect();
         let mut kept = self.library.progress_of(viewer, &ids).await.map_err(library_problem)?;
+        let secret = self.spoilers(viewer, &page.items).await;
         let items = page
             .items
             .into_iter()
             .map(|i| {
                 let started = kept.remove(&i.id).map(progress);
-                item(i, started, told.as_deref())
+                item(untold(i, started.as_ref(), secret), started, told.as_deref())
             })
             .collect();
         Ok(ItemPage { items, total: page.total, next_cursor: page.next_cursor })
@@ -235,7 +252,9 @@ impl ItemsApi for App {
         let found = self.library.item(viewer, id).await.map_err(library_problem)?;
         let kept = self.library.progress_of(viewer, &[id]).await.map_err(library_problem)?;
         let told = self.told_modules(viewer);
-        let mut shown = item(found, kept.get(&id).copied().map(progress), told.as_deref());
+        let secret = self.spoilers(viewer, std::slice::from_ref(&found)).await;
+        let started = kept.get(&id).copied().map(progress);
+        let mut shown = item(untold(found, started.as_ref(), secret), started, told.as_deref());
         // An album is as long as its songs together.
         if shown.kind == ItemKind::Album {
             let length = self.library.album_runtime(viewer, id).await.map_err(library_problem)?;
@@ -409,11 +428,12 @@ impl App {
         let told = self.told_modules(viewer);
         let ids: Vec<i64> = found.iter().map(|i| i.id).collect();
         let mut kept = self.library.progress_of(viewer, &ids).await.map_err(library_problem)?;
+        let secret = self.spoilers(viewer, &found).await;
         Ok(found
             .into_iter()
             .map(|i| {
                 let started = kept.remove(&i.id).map(progress);
-                item(i, started, told.as_deref())
+                item(untold(i, started.as_ref(), secret), started, told.as_deref())
             })
             .collect())
     }

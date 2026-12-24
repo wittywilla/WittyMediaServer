@@ -257,6 +257,10 @@ pub(crate) fn issue(
     device: &str,
     origin: Option<&Origin>,
 ) -> Result<SignedIn, Error> {
+    // However the device was let in: an account that has ended signs in nowhere.
+    if limits_of(c, account.id)?.is_none_or(|l| l.ended()) {
+        return Err(Error::AccountEnded);
+    }
     let (token, now) = (token(32)?, now());
     let plain = origin.is_some_and(|o| o.plain_away());
     let lasts = if plain { PLAIN_AWAY_LIFETIME } else { LIFETIME };
@@ -342,7 +346,7 @@ impl Core {
             match e {
                 Error::WrongPassword | Error::CodeWrong => self.inner.guessing.refused(),
                 // They knew the password, so it was no guess.
-                Error::TwoFactorAway => self.inner.guessing.right(address, Some(&key)),
+                Error::TwoFactorAway | Error::AccountEnded => self.inner.guessing.right(address, Some(&key)),
                 _ => {}
             }
         })?;
@@ -359,7 +363,10 @@ impl Core {
                 return Ok((false, Vec::new()));
             }
             let sql = format!("SELECT {} FROM accounts a ORDER BY a.name_key", Account::COLUMNS);
-            let accounts = c.prepare_cached(&sql)?.query_map([], Account::read)?.collect::<Result<_, _>>()?;
+            let mut accounts: Vec<Account> =
+                c.prepare_cached(&sql)?.query_map([], Account::read)?.collect::<Result<_, _>>()?;
+            // One whose limits can't be read stays to be picked, and says so when it is.
+            accounts.retain(|a| !matches!(limits_of(c, a.id), Ok(Some(l)) if l.ended()));
             Ok::<_, Error>((true, accounts))
         });
         read.await
@@ -451,6 +458,9 @@ impl Core {
             });
             let Some((account, limits, session, confirmed_until, home)) = row.optional()? else { return Ok(None) };
             let limits = crate::limits::now(c, account.id, account.role, limits.as_deref())?;
+            if limits.ended() {
+                return Ok(None);
+            }
             let rules = crate::TwoFactorRules::read(c)?;
             Ok::<_, Error>(Some((Viewer { account, session, limits, confirmed_until, rules, refusals }, home)))
         });

@@ -2002,8 +2002,8 @@ async fn a_persons_choices_are_switches_that_save_as_they_change() {
     assert_eq!(value("keyLegend").await, true);
     me.does("your-choices", "interface.save", Value::Null, json!({"values": {"keyLegend": false}})).await;
     me.page("your-choices", json!({})).await;
-    me.does("your-choices", "interface.save", Value::Null, json!({"values": {"legalNotes": "folded"}})).await;
-    assert_eq!((value("keyLegend").await, value("legalNotes").await), (json!(false), json!("folded")));
+    me.does("your-choices", "interface.save", Value::Null, json!({"values": {"legalNotes": false}})).await;
+    assert_eq!((value("keyLegend").await, value("legalNotes").await), (json!(false), json!(false)));
     assert_eq!(value("posterTilt").await, true);
 }
 
@@ -2639,6 +2639,14 @@ impl wms_library_screens::Art for Stills {
         _: Vec<String>,
     ) -> wms_screens::BoxFuture<'a, std::collections::HashMap<String, String>> {
         Box::pin(async { Default::default() })
+    }
+
+    fn artist<'a>(
+        &'a self,
+        _: &'a wms_core::Viewer,
+        _: i64,
+    ) -> wms_screens::BoxFuture<'a, Option<wms_library::ArtistFacts>> {
+        Box::pin(async { None })
     }
 }
 

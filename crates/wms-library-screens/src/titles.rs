@@ -93,7 +93,9 @@ impl LibrarySources {
                 )
                 .await
                 .map_err(failed)?;
+            let artist = found.id;
             let mut item = self.shown(ask).item(found).await.map_err(failed)?;
+            self.about_artist(ask, artist, &mut item).await;
             if let Some(first) = first.items.first() {
                 item.play_id = first.id.to_string();
                 item.can = vec!["play".into()];
@@ -109,12 +111,16 @@ impl LibrarySources {
         // The word of the module that claimed it, which its own buttons and pages are for.
         let claimed = found.module_kind.clone();
         let is_show = found.kind == ItemKind::Show;
+        let is_artist = found.kind == ItemKind::Artist;
         // The show a season is of.
         let season_of = found.parent_id.filter(|_| found.kind == ItemKind::Season);
         let mut item = match found.kind {
             ItemKind::Album => self.album(ask, found).await?,
             _ => self.shown(ask).item(found).await.map_err(failed)?,
         };
+        if is_artist {
+            self.about_artist(ask, id, &mut item).await;
+        }
         if is_show {
             self.plays_next(ask, id, None, &mut item).await?;
         }
@@ -214,11 +220,26 @@ impl LibrarySources {
         if let Some(first) = first.items.first().filter(|_| item.play_id.is_empty()) {
             item.play_id = first.id.to_string();
             item.can = vec!["play".into()];
+            if viewer.limits.can(wms_core::Feature::RemoteControl) {
+                item.can.push("playOn".into());
+            }
             if self.shown(ask).no_play().await {
                 crate::shown::unplayable(&mut item);
             }
         }
         Ok(item)
+    }
+
+    /// Fills in an artist's life story from what was looked up, when the library's own files tell none.
+    async fn about_artist(&self, ask: &Ask, artist: i64, item: &mut Item) {
+        if !item.overview.trim().is_empty() {
+            return;
+        }
+        let Some(art) = &self.art else { return };
+        if let Some(facts) = art.artist(&ask.viewer, artist).await.filter(|f| !f.bio.trim().is_empty()) {
+            // The article is free to use when its source is named.
+            item.overview = format!("{}\n\nFrom Wikipedia: {}", facts.bio.trim(), facts.url);
+        }
     }
 
     /// The server's own buttons on a title's page, after those of the header: the trailer and extras (CLI-307,
@@ -262,8 +283,22 @@ impl LibrarySources {
         if matches!(item.kind.as_str(), "episode" | "season") && !item.show_id.is_empty() {
             out.push(button("toShow", "Go to the show", ws::Action::navigate(format!("/show/{}", item.show_id))));
         }
+        if item.kind == "episode"
+            && let Some(next) = self.episode_after(ask, item).await?
+        {
+            out.push(button("nextEpisode", "Next episode", ws::Action::navigate(format!("/item/{next}"))));
+        }
+        if matches!(item.kind.as_str(), "artist" | "album" | "track")
+            && let Some(song) = self.leading_song(ask, id, item).await?
+        {
+            out.push(button("station", "Start a station", ws::Action::play(song).with("radio", true)));
+        }
         if library > 0 {
             out.push(button("toLibrary", "Go to the library", ws::Action::navigate(format!("/library/{library}"))));
+        }
+        if viewer.account.role.is_adult() && matches!(item.kind.as_str(), "movie" | "video" | "episode") {
+            let page = ws::Action::navigate(format!("/page/together%2Fseen%2F{id}"));
+            out.push(button("together", "We watched it together", page));
         }
         if viewer.is_admin() {
             let video = matches!(item.kind.as_str(), "movie" | "video" | "episode");
@@ -284,6 +319,51 @@ impl LibrarySources {
             }
         }
         Ok(out)
+    }
+
+    /// The episode after this one: the next of its season, or the first of the season that follows.
+    async fn episode_after(&self, ask: &Ask, item: &Item) -> Result<Option<i64>, SourceError> {
+        let (viewer, Ok(show)) = (&ask.viewer, item.show_id.parse::<i64>()) else { return Ok(None) };
+        let (here, _) =
+            self.library.season_episodes(viewer, show, Some(item.season), 0, 5000).await.map_err(failed)?;
+        let at = here.items.iter().position(|e| e.id.to_string() == item.id);
+        if let Some(next) = at.and_then(|n| here.items.get(n + 1)) {
+            return Ok(Some(next.id));
+        }
+        let seasons = self.library.seasons(viewer, show).await.map_err(failed)?;
+        // Nothing follows the specials.
+        let after = seasons.iter().filter(|s| item.season > 0 && s.number > item.season).map(|s| s.number).min();
+        let Some(after) = after else { return Ok(None) };
+        let (there, _) = self.library.season_episodes(viewer, show, Some(after), 0, 1).await.map_err(failed)?;
+        Ok(there.items.first().map(|e| e.id))
+    }
+
+    /// The song a station of a song, an album or an artist starts from. None once screen time is over, and none for an
+    /// audiobook or a podcast.
+    async fn leading_song(&self, ask: &Ask, id: i64, item: &Item) -> Result<Option<String>, SourceError> {
+        if self.shown(ask).no_play().await {
+            return Ok(None);
+        }
+        let library = self.library.item(&ask.viewer, id).await.map_err(failed)?.library_id;
+        if self.shown(ask).library_kinds().await.get(&library) != Some(&wms_core::LibraryKind::Music) {
+            return Ok(None);
+        }
+        if item.kind == "track" {
+            return Ok(Some(id.to_string()));
+        }
+        let query = wms_library::SongQuery {
+            album: Some(id).filter(|_| item.kind == "album"),
+            artist: Some(id).filter(|_| item.kind == "artist"),
+            view: wms_library::SongView::MostPlayed,
+            limit: Some(1),
+            ..Default::default()
+        };
+        let mut songs = self.library.songs(&ask.viewer, query.clone()).await.map_err(failed)?.rows;
+        if songs.is_empty() {
+            let any = wms_library::SongQuery { view: wms_library::SongView::All, ..query };
+            songs = self.library.songs(&ask.viewer, any).await.map_err(failed)?.rows;
+        }
+        Ok(songs.first().map(|s| s.id.to_string()))
     }
 
     async fn seasons_of(&self, ask: &Ask, show: String) -> Result<Vec<Item>, SourceError> {
@@ -390,6 +470,10 @@ impl LibrarySources {
                     ));
                 }
                 "minRating" => out.push(min_rating.clone()),
+                "within" if matches!(kind.word(), "movies" | "shows" | "videos") => out.push(facet(
+                    "Time you have",
+                    crate::sofa::LENGTHS.iter().map(|(v, l)| option(v, l)).collect(),
+                )),
                 "watched" => out.push(facet("Watched", vec![option("no", "Unwatched"), option("yes", "Watched")])),
                 _ => {}
             }

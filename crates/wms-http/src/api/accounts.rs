@@ -67,6 +67,7 @@ pub(super) fn shown_limits(l: core::Limits) -> Limits {
             weekend_until: t.weekend_until,
         }),
         kept_on_device: l.kept_on_device.then_some(true),
+        last_day: l.last_day,
     }
 }
 
@@ -148,6 +149,7 @@ fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
         modules_off: std::collections::BTreeSet::new(),
         time: time.filter(|t| !t.is_empty()),
         kept_on_device: l.kept_on_device.unwrap_or(false),
+        last_day: l.last_day,
     })
 }
 
@@ -432,8 +434,14 @@ impl AccountsApi for App {
     }
 
     async fn list_accounts(&self, caller: Caller) -> Outcome<AccountList> {
-        let accounts = self.core.accounts(caller.viewer()?).await.map_err(problem)?;
-        Ok(AccountList { accounts: accounts.into_iter().map(account).collect() }.into())
+        let viewer = caller.viewer()?;
+        let mut accounts = Vec::new();
+        for a in self.core.accounts(viewer).await.map_err(problem)? {
+            // Limits that can't be read are told of where they are changed.
+            let last_day = self.core.limits(viewer, a.id).await.ok().and_then(|l| l.last_day);
+            accounts.push(Account { last_day, ..account(a) });
+        }
+        Ok(AccountList { accounts }.into())
     }
 
     async fn create_account(&self, caller: Caller, body: NewAccount) -> Outcome<Account> {

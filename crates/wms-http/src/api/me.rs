@@ -11,31 +11,6 @@ use super::accounts::{screen_time, shown_limits, time_rules};
 use super::*;
 use crate::{App, Caller, play::PlayRules};
 
-/// What an account changed about how the app looks. One that can't be read counts as nothing changed.
-pub(crate) fn chosen(kept: Option<&str>) -> InterfaceChange {
-    let nothing = InterfaceChange {
-        poster_tilt: None,
-        canvases: None,
-        key_legend: None,
-        legal_notes: None,
-        guide_bar_open: None,
-        update_later: None,
-    };
-    kept.and_then(|k| serde_json::from_str(k).ok()).unwrap_or(nothing)
-}
-
-/// All of it, with the default for what was never changed.
-pub(crate) fn interface(c: &InterfaceChange) -> Interface {
-    Interface {
-        poster_tilt: c.poster_tilt.unwrap_or(true),
-        canvases: c.canvases.unwrap_or(true),
-        key_legend: c.key_legend.unwrap_or(true),
-        legal_notes: c.legal_notes.unwrap_or(LegalNotes::Shown),
-        guide_bar_open: c.guide_bar_open.unwrap_or(true),
-        update_later: c.update_later.clone().unwrap_or_default(),
-    }
-}
-
 /// What the request carries to show a parent agrees. `None` when it carries nothing.
 fn consent(
     pin: Option<Secret>,
@@ -238,24 +213,6 @@ impl MeApi for App {
         let kept = format!("{};{}", home.short(), away.short());
         self.core.set_my_choice(caller.viewer()?, core::STREAMING, kept).await.map_err(problem)?;
         Ok(StreamingPrefs { home: Some(shown_choice(&home)), away: Some(shown_choice(&away)) }.into())
-    }
-
-    async fn get_my_interface(&self, caller: Caller) -> Outcome<Interface> {
-        let kept = self.core.my_choice(caller.viewer()?, core::INTERFACE).await.map_err(problem)?;
-        Ok(interface(&chosen(kept.as_deref())).into())
-    }
-
-    async fn change_my_interface(&self, caller: Caller, body: InterfaceChange) -> Outcome<Interface> {
-        let change = move |kept: Option<String>| {
-            let mut all = serde_json::to_value(chosen(kept.as_deref())).unwrap_or_default();
-            let new = serde_json::to_value(&body).unwrap_or_default();
-            if let (Some(all), serde_json::Value::Object(new)) = (all.as_object_mut(), new) {
-                all.extend(new.into_iter().filter(|(_, v)| !v.is_null()));
-            }
-            Ok(all.to_string())
-        };
-        let now = self.core.change_my_choice(caller.viewer()?, core::INTERFACE, change).await.map_err(problem)?;
-        Ok(interface(&chosen(Some(&now))).into())
     }
 
     async fn get_my_whats_new(&self, caller: Caller) -> Outcome<WhatsNewChoice> {

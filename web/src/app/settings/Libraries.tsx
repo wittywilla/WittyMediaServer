@@ -160,24 +160,27 @@ function One({ library: l, scan, changed, edit, forget }: { library: Library; sc
     try { const r = await purgeLibraryMetadata(http, l.id); toast(tn('{count} file deleted', '{count} files deleted', r.deleted)); changed() } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
   const p = scan?.progress
+  // What is done every now and then is in sight; the rest is one press away, so many libraries still fit a screen.
   const line = scan?.scanning ? (p ? p.phaseWords + (p.total ? ` · ${p.done}/${p.total}` : '') : t('Waiting to be scanned')) : scan?.result
 
   return (
     <Section title={l.name} desc={<>{kindName(l.kind)} · {tn('{count} title', '{count} titles', l.titles)}</>}>
-      <Row label={t('Folders')} desc={folders ? <Folders library={l} /> : t('None')}>
+      <Row label={t('Folders')} desc={<>{folders ? <Folders library={l} /> : t('None')}{folders && line && <span role="status" className="lib-line"><bdi>{line}</bdi></span>}</>}>
+        {folders && (scan?.scanning
+          ? <Button size="sm" busy={busy} onClick={() => void press()} aria-label={t('Stop scanning {name}', { name: l.name })}>{t('Stop')}</Button>
+          : <Button size="sm" busy={busy} onClick={() => void press('changes')} aria-label={`${t('Scan for changes')}: ${l.name}`}>{t('Scan for changes')}</Button>)}
         <Button size="sm" onClick={edit} aria-label={t('Edit {name}', { name: l.name })}>{t('Edit')}</Button>
       </Row>
+      <details className="sf-more">
+      <summary>{t('More')}<span className="sr-only"> · {l.name}</span></summary>
       {folders && (
-        <Row label={t('Scan')} desc={line ? <span role="status"><bdi>{line}</bdi></span> : t('A full scan reads every file and its details again.')}>
-          {scan?.scanning ? <Button size="sm" busy={busy} onClick={() => void press()} aria-label={t('Stop scanning {name}', { name: l.name })}>{t('Stop')}</Button> : <>
-            <Button size="sm" busy={busy} onClick={() => void press('changes')} aria-label={t('Scan {name} for changes', { name: l.name })}>{t('Scan for changes')}</Button>
-            <Button size="sm" disabled={busy} onClick={() => void press('full')} aria-label={t('Full scan of {name}', { name: l.name })}>{t('Full scan')}</Button>
-          </>}
+        <Row label={t('Scan')} desc={t('A full scan reads every file and its details again.')}>
+          <Button size="sm" disabled={busy || scan?.scanning} onClick={() => void press('full')} aria-label={t('Full scan of {name}', { name: l.name })}>{t('Full scan')}</Button>
         </Row>
       )}
       {folders && (
         <Row label={t('Pictures beside your files')} desc={t('Choose posters and backgrounds from the files beside each title again.')}>
-          <Button size="sm" disabled={busy || scanning} onClick={() => void checkArtwork()} aria-label={t('Check the pictures of {name}', { name: l.name })}>{t('Check pictures')}</Button>
+          <Button size="sm" disabled={busy || scanning} onClick={() => void checkArtwork()} aria-label={`${t('Check pictures')}: ${l.name}`}>{t('Check pictures')}</Button>
         </Row>
       )}
       {s && l.kind === 'commercials' && (
@@ -213,6 +216,7 @@ function One({ library: l, scan, changed, edit, forget }: { library: Library; sc
       <Row label={t('Remove this library')} desc={t('Its files stay where they are.')}>
         <Button size="sm" variant="danger" onClick={() => void remove()} aria-label={t('Remove {name}', { name: l.name })}>{t('Remove')}</Button>
       </Row>
+      </details>
     </Section>
   )
 }

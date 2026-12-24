@@ -202,10 +202,12 @@ pub(crate) fn download(url: &str, filename: &str) -> Action {
     Action { kind: "download".into(), url: url.into(), ..Action::default() }.with("filename", filename)
 }
 
-/// Asks for a file of the kind `accept` (such as `.zip`), sends it, then runs `op` with the upload in `params.upload`.
+/// Asks for a file of the kinds in `accept` (such as `application/zip,.zip`), sends it, then runs `op` with the upload in `params.upload`.
 /// `name` is the upload's name on its page, by which the server knows its limit of `max_mb` megabytes.
 pub(crate) fn upload(op: &str, name: &str, accept: &str, max_mb: u64) -> Action {
-    let action = Action::command(op, "").with("name", name).with("accept", accept).with("maxMb", max_mb);
+    // A list: WittyScreens leaves out an upload whose types are anything else.
+    let kinds: Vec<&str> = accept.split(',').map(str::trim).filter(|kind| !kind.is_empty()).collect();
+    let action = Action::command(op, "").with("name", name).with("accept", json!(kinds)).with("maxMb", max_mb);
     Action { kind: "upload".into(), ..action }
 }
 

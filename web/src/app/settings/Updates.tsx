@@ -68,7 +68,7 @@ export function Updates() {
           status.checkError ? t('The last check didn’t work: {why}', { why: status.checkError })
             : latest ? t('Version {version} is available.', { version: latest.version })
             : status.checkedAt ? t('You have the newest version') : t('Not checked yet.')
-        }{status.checkedAt && ' ' + t('Last checked {time}.', { time: date(status.checkedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</span>}>
+        }{status.checkedAt && ' · ' + t('Last checked {time}', { time: date(status.checkedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</span>}>
           <Button busy={busy === 'check'} disabled={working} onClick={() => void act('check', () => checkForUpdate(http))}>{t('Check now')}</Button>
         </Row>
         <Row label={t('Release channel')} desc={status.channelChosen ? t('Which releases the server is offered. Choosing one installs nothing: the next check looks there.') : t('Following the channel of the version you have, {channel}. Choosing one installs nothing: the next check looks there.', { channel: channelName(status.channel as Channel) })}>

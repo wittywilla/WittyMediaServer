@@ -179,7 +179,7 @@ fn all(ask: &Ask) -> Page {
         list("profiles", title, "server.profileList", json!({}), "There are no profiles to look after yet."),
         form(
             "add",
-            "Add a profile",
+            "Add a person",
             "profiles.add",
             "",
             "Add",
@@ -553,6 +553,9 @@ pub(crate) async fn items(
                         Err(_) => {}
                     }
                 }
+                if let Some(day) = &a.last_day {
+                    about.push(format!("last day {day}"));
+                }
                 if !a.has_password {
                     about.push("no password".into());
                 }
@@ -782,6 +785,10 @@ pub(crate) async fn items(
                     switch("keptOnDevice", l.kept_on_device.unwrap_or(false)),
                 ));
             }
+            rows.push(with_control(
+                item("lastDay", "Ends by itself", "After its last day it is signed out everywhere, until you move the day"),
+                last_day(l.last_day.as_deref()),
+            ));
             match get(backend, v, Read::ModuleSwitches(a.id.clone())).await {
                 Ok(switches) => rows.extend(module_rows(&switches)),
                 Err(Fault::Unavailable(_)) => {}
@@ -796,4 +803,24 @@ pub(crate) async fn items(
         }
         _ => looking_after::items(backend, v, kind, &a, words).await?,
     })
+}
+
+/// When an account ends: never, some days from now, or the day it has.
+fn last_day(kept: Option<&str>) -> witty_screens::Control {
+    let today = jiff::ZonedDateTime::now().date();
+    let mut options = vec![(String::new(), "Never".to_owned())];
+    if let Some(day) = kept {
+        let over = day.parse::<jiff::civil::Date>().map_or(true, |d| d < today);
+        options.push((day.to_owned(), format!("{} {day}", if over { "Ended after" } else { "After" })));
+    }
+    for (days, label) in
+        [(0, "After today"), (2, "In 3 days"), (6, "In a week"), (13, "In two weeks"), (29, "In a month"), (89, "In three months")]
+    {
+        let day = today.saturating_add(jiff::Span::new().days(days)).to_string();
+        if kept != Some(day.as_str()) {
+            options.push((day, label.to_owned()));
+        }
+    }
+    let options: Vec<(&str, &str)> = options.iter().map(|(v, l)| (v.as_str(), l.as_str())).collect();
+    select("lastDay", kept.unwrap_or(""), &options)
 }

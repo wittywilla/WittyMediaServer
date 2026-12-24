@@ -262,7 +262,7 @@ It can also be set with `--allow-network-paths` or `WITTY_ALLOW_NETWORK_PATHS=1`
 
 ## Hiding things, and who sees what
 
-**For one person:** go to **Settings → Profiles**, and press **Limits** beside their name. See [Accounts and profiles](ACCOUNTS.md#limits).
+**For one person:** go to **Settings → People and parental limits**, and press **Limits** beside their name. See [Accounts and profiles](ACCOUNTS.md#limits).
 
 | In Limits | What it does |
 |---|---|

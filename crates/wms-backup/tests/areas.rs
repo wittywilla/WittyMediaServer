@@ -351,3 +351,93 @@ fn without_a_password_the_transcode_manager_and_automatic_conversion_are_not_tak
     );
     assert!(config.contains(r#"{\"enabled\":true}"#), "how conversions run stays: {config}");
 }
+
+/// What someone plays now, their notices, and a collection of titles, under the names a server keeps them by.
+fn personal() -> Area {
+    Area::new(
+        "personal",
+        &["CREATE TABLE queues (session_id INTEGER PRIMARY KEY REFERENCES sessions (id) ON DELETE CASCADE) STRICT;
+           CREATE TABLE queue_entries (id INTEGER PRIMARY KEY,
+             session_id INTEGER NOT NULL REFERENCES queues (session_id) ON DELETE CASCADE) STRICT;
+           CREATE TABLE notifications (id INTEGER PRIMARY KEY,
+             account_id INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, title TEXT NOT NULL) STRICT;
+           CREATE TABLE items (id INTEGER PRIMARY KEY,
+             library_id INTEGER NOT NULL REFERENCES libraries (id) ON DELETE CASCADE) STRICT;
+           CREATE TABLE item_history (id INTEGER PRIMARY KEY,
+             item_id INTEGER NOT NULL REFERENCES items (id) ON DELETE CASCADE,
+             account_id INTEGER REFERENCES accounts (id) ON DELETE SET NULL) STRICT;
+           CREATE TABLE collections (id INTEGER PRIMARY KEY,
+             owner_id INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE) STRICT;
+           CREATE TABLE collection_items (collection_id INTEGER NOT NULL REFERENCES collections (id) ON DELETE CASCADE,
+             item_id INTEGER NOT NULL REFERENCES items (id) ON DELETE CASCADE) STRICT;"],
+    )
+}
+
+/// Gives a server's one person a sign-in that is playing, a notice, and a collection with a title in it.
+fn used(f: &Folders) {
+    connect(f)
+        .execute_batch(
+            "INSERT INTO sessions (account_id, token_hash, device, created_at, last_seen_at, expires_at)
+               VALUES (1, x'01', 'phone', 1, 1, 9999999999);
+             INSERT INTO queues SELECT id FROM sessions;
+             INSERT INTO queue_entries (session_id) SELECT id FROM sessions;
+             INSERT INTO notifications (account_id, title) VALUES (1, 'For one person');
+             INSERT INTO items (id, library_id) VALUES (1, 1);
+             INSERT INTO item_history (item_id, account_id) VALUES (1, 1);
+             INSERT INTO collections (id, owner_id) VALUES (1, 1);
+             INSERT INTO collection_items VALUES (1, 1);",
+        )
+        .expect("used");
+}
+
+fn count(c: &Connection, table: &str) -> i64 {
+    c.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)).expect("count")
+}
+
+fn restore_parts(archive: &Path, target: &Folders, parts: &[&str]) {
+    let areas = [wms_db::core_area(), personal()];
+    let inn = inspect(archive, target, &areas).expect("inspected");
+    let parts = parts.iter().map(|p| (*p).to_owned()).collect();
+    inn.stage(target, &StageOptions { parts, hooks: Hooks::default() }).expect("staged");
+    drop(inn);
+    let result = wms_backup::apply(target).expect("something was waiting");
+    assert!(result.ok, "{}", result.error);
+}
+
+#[test]
+fn a_server_in_use_can_be_restored_and_nothing_of_one_person_becomes_anothers() {
+    let dir = tempfile::tempdir().expect("dir");
+    let areas = [wms_db::core_area(), personal()];
+    let a = server(dir.path(), "a", &areas, &[]);
+    let b = server(dir.path(), "b", &areas, &[]);
+    used(&a);
+    used(&b);
+    let archive = make(&a);
+
+    // Its own backup comes back while someone is playing.
+    restore_parts(&archive, &a, &["library", "settings", "users", "history"]);
+    let c = connect(&a);
+    for table in ["sessions", "queues", "queue_entries", "notifications"] {
+        assert_eq!(count(&c, table), 0, "{table}");
+    }
+    assert_eq!((count(&c, "items"), count(&c, "collection_items")), (1, 1));
+
+    // Other accounts: what the people here had doesn't go to whoever has their number now.
+    restore_parts(&archive, &b, &["users"]);
+    let c = connect(&b);
+    for table in ["sessions", "queue_entries", "notifications", "collections", "collection_items"] {
+        assert_eq!(count(&c, table), 0, "{table}");
+    }
+    assert_eq!(count(&c, "items"), 1, "the library stays");
+    let who: Option<i64> = c.query_row("SELECT account_id FROM item_history", [], |r| r.get(0)).expect("history");
+    assert_eq!(who, None, "and forgets who changed a title");
+
+    // Settings alone: everyone stays signed in, with all they had.
+    let d = server(dir.path(), "d", &areas, &[]);
+    used(&d);
+    restore_parts(&archive, &d, &["settings"]);
+    let c = connect(&d);
+    for table in ["sessions", "queue_entries", "notifications", "collection_items"] {
+        assert_eq!(count(&c, table), 1, "{table}");
+    }
+}

@@ -65,10 +65,18 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
     }
     if let Some(p) = &view.pending {
         let words = format!(
-            "A restore of {} is waiting for the server to start again. Nothing has changed yet.",
-            p.name.as_deref().map_or_else(|| "a backup".into(), isolate)
+            "{} is brought in as the server starts again. Nothing has changed yet.",
+            p.name.as_deref().map_or_else(|| "The backup".into(), isolate)
         );
         s.push(notice("pending", "warning", "A restore is waiting", &words));
+        s.push(button(
+            "restart",
+            "Restart now",
+            "admin.restart",
+            json!({}),
+            "Restart the server? Whatever is playing stops, and it is away for a minute.",
+            "primary",
+        ));
         s.push(button(
             "cancel-restore",
             "Take the restore back",
@@ -305,6 +313,7 @@ fn file(f: &BackupFile) -> Item {
     with_actions(
         it,
         vec![
+            ("restore", "Bring back", command("admin.backup.check", json!({"file": f.name}), "")),
             ("download", "Download", command("admin.backup.download", json!({"name": f.name}), "")),
             (
                 "delete",

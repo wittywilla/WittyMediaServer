@@ -29,7 +29,7 @@ const KINDS: [(&str, &str, &str); 6] = [
         "The server",
         "Updates, backups, drives that are filling up and other things only an administrator needs",
     ),
-    ("messages", "Messages from modules", "When a module has something to tell you"),
+    ("messages", "Messages", "What modules and the people here have to tell you"),
 ];
 
 /// How mail is secured with the mail server.

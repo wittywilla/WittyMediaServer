@@ -1,9 +1,9 @@
 # Accounts and profiles
 
-This guide helps you add the people who use your server, decide what each may do, and look after passwords and sign-ins. Everyone's profile is under **Settings → Profiles**, and their own sign-ins under **Settings → Sign-in & security**. Switching profile on a shared screen, screen time and the rest of parental controls are in [Profiles and parental controls](PROFILES.md).
+This guide helps you add the people who use your server, decide what each may do, and look after passwords and sign-ins. Everyone's profile is under **Settings → People and parental limits**, and their own sign-ins under **Settings → Sign-in & security**. Switching profile on a shared screen, screen time and the rest of parental controls are in [Profiles and parental controls](PROFILES.md).
 
 - [Who can do what](#who-can-do-what)
-- [Add a profile](#add-a-profile)
+- [Add a person](#add-a-person)
 - [Limits](#limits)
 - [Profile names and usernames](#profile-names-and-usernames)
 - [Signing in](#signing-in)
@@ -51,23 +51,23 @@ For visitors. A new Guest profile starts at *Teens 13+*, with no Live TV. A pass
 ### Who manages whom
 
 - **Administrators** manage everyone. Nobody can set limits on an administrator.
-- **Adults** manage Kids profiles, unless **Settings → Profiles → Signing in → Who may manage Kids profiles** is set to **Only the administrator**. An adult with limits of their own can't, because that would be a way around those limits.
+- **Adults** manage Kids profiles, unless **Settings → People and parental limits → Signing in → Who may manage Kids profiles** is set to **Only the administrator**. An adult with limits of their own can't, because that would be a way around those limits.
 
-## Add a profile
+## Add a person
 
+![The People page in Settings](images/settings-users.webp)
+*Settings, People, with made-up names.*
 
-![The Profiles page in Settings](images/settings-users.webp)
-*Settings, Profiles, with made-up names.*
-1. Go to **Settings → Profiles** and press **Add profile**. An adult sees **Add a Kids profile** when they have none yet.
-2. Under **Kind of profile**, choose **Adult**, **Kids** or **Guest**. Only an administrator gets this choice.
-3. Type a **Username**, and a **Profile name** if you want them called something else.
-4. Type a **Password**, or for Kids and Guests, a **Password or PIN** if you want one.
-5. For Kids and Guests, choose what they may watch. For an adult, tick **Administrator (can change everything)** only if you mean to, which asks for your own password.
-6. Press **Add profile**.
+1. Go to **Settings → People and parental limits** and press **Add a person**. An adult who isn't an administrator sees **Add a child**.
+2. Type a **Name to sign in with**, and a **Name people see** if you want them called something else.
+3. Under **What kind of account**, choose **Kids**, **Adult**, **Guest** or **Administrator**. Only an administrator gets this choice.
+4. For Kids and Guests, choose what they may watch.
+5. Type a **Password**. For Kids and Guests you can tick **No password** instead, and they sign in with a tap on your home network.
+6. Choose a picture if you like, and press **Add**.
 
 ## Limits
 
-Press **Limits** beside someone under **Settings → Profiles** to set their age limit, the libraries they can open, genres to hide, titles to always or never allow, and their Live TV. [Hiding things, and who sees what](LIBRARIES.md#hiding-things-and-who-sees-what) explains each one. There's also an age for each kind of media, collections and tags, what the profile may do, and screen time: see [Profiles and parental controls](PROFILES.md).
+Press **Limits** beside someone under **Settings → People and parental limits** to set their age limit, the libraries they can open, genres to hide, titles to always or never allow, and their Live TV. [Hiding things, and who sees what](LIBRARIES.md#hiding-things-and-who-sees-what) explains each one. There's also an age for each kind of media, collections and tags, what the profile may do, and screen time: see [Profiles and parental controls](PROFILES.md).
 
 | Age limit | What it allows |
 |---|---|
@@ -85,7 +85,7 @@ Each person has two names.
 - **Username:** what they sign in with. It has to be theirs alone, and `Sam` and `sam` count as the same name. Up to 40 characters.
 - **Profile name:** what they're called around the app, such as on the *Who's watching?* screen. Anyone can have the same one. Up to 60 characters, and optional. Without one, the username is used.
 
-**To change yours,** go to **Settings → Profiles → Your account** and press **Save names**. Adults and administrators can do this for themselves. **To change someone else's,** press **Name and picture** beside them, if you manage them. Kids and Guests keep the names they were given, unless you let them [change their own name and picture](PROFILES.md#a-picture-for-each-profile).
+**To change yours,** go to **Settings → People and parental limits → Your account** and press **Save names**. Adults and administrators can do this for themselves. **To change someone else's,** press **Name and picture** beside them, if you manage them. Kids and Guests keep the names they were given, unless you let them [change their own name and picture](PROFILES.md#a-picture-for-each-profile).
 
 **To choose which shows,** turn on **Show my username at the top right, not my profile name**. It's in the same place, and everyone can choose this for themselves, Kids and Guests too.
 
@@ -95,7 +95,7 @@ On your home network, the server shows *Who's watching?* with a tile for each pr
 
 Away from home, it shows the form, so that strangers can't see who's on your server.
 
-An administrator can change this under **Settings → Profiles → Signing in**:
+An administrator can change this under **Settings → People and parental limits → Signing in**:
 
 | Setting | What it does |
 |---|---|
@@ -109,9 +109,9 @@ An administrator can change this under **Settings → Profiles → Signing in**:
 
 ## Passwords
 
-- **Adults:** at least 8 characters, and no more than 72 bytes. Change yours under **Settings → Profiles → Your account**: type your **Current password** and **New password**, then press **Change password**. Your other devices are signed out.
+- **Adults:** at least 8 characters, and no more than 72 bytes. Change yours under **Settings → People and parental limits → Your account**: type your **Current password** and **New password**, then press **Change password**. Your other devices are signed out.
 - **Kids and Guests:** a password or PIN of at least 4 characters. They can't change their own.
-- **Someone else's:** whoever manages them presses **Password** or **Password or PIN** beside them under **Settings → Profiles**. Type it twice and press **Save**. Their old one stops working, they're signed out on every device, and their two-factor sign-in stays on. For another administrator, it asks for your own password as well, and your code if you use one.
+- **Someone else's:** whoever manages them presses **Password** or **Password or PIN** beside them under **Settings → People and parental limits**. Type it twice and press **Save**. Their old one stops working, they're signed out on every device, and their two-factor sign-in stays on. For another administrator, it asks for your own password as well, and your code if you use one.
 - **Back to a tap:** for a Kids or Guest profile, **Remove it** in that same box, or **Remove the password** under **Limits**, puts it back to a tap on your home network.
 
 Long passwords are worth it if you use the server away from home. See [Remote access](REMOTE.md).
@@ -177,7 +177,7 @@ On the approval page, a wrong PIN or password leaves the request open and puts y
 
 **Signing a device in as an administrator asks for your password again.** A phone left unlocked, or a sign-in someone else got hold of, could otherwise put a new device on the server with every right you have. So when you're an administrator and you approve a device as yourself, the page asks for your password (and your authenticator code, if you use one). Signing it in as a Kids or Guest profile doesn't ask.
 
-**To allow only the PIN way,** turn on **Settings → Profiles → Signing in → Only sign devices in with a PIN**. A device then can't be signed in with a code alone. It's on from the start.
+**To allow only the PIN way,** turn on **Settings → People and parental limits → Signing in → Only sign devices in with a PIN**. A device then can't be signed in with a code alone. It's on from the start.
 
 The page also shows this server's fingerprint. If the app shows one, the two should match. [Apps and devices](APPS.md#signing-in) has what each app shows. The native apps don't yet ask for a two-factor code with a password, so an account with two-factor sign-in uses a code there.
 
@@ -242,7 +242,7 @@ Restoring a backup during setup from another device asks for the same code.
 
 ## Remove a profile
 
-Press the bin beside someone under **Settings → Profiles**. Their watch history and game saves are deleted too, and this can't be undone. Any invite link, TV code or **Connect a device** code made by or for them stops working at once, and so does a sign-in that was approved for them and not yet collected. An account made later never takes over a removed account's place: each account has a number of its own that isn't used again. Removing another administrator also asks for your password. You can't remove the account you're signed in to.
+Press the bin beside someone under **Settings → People and parental limits**. Their watch history and game saves are deleted too, and this can't be undone. Any invite link, TV code or **Connect a device** code made by or for them stops working at once, and so does a sign-in that was approved for them and not yet collected. An account made later never takes over a removed account's place: each account has a number of its own that isn't used again. Removing another administrator also asks for your password. You can't remove the account you're signed in to.
 
 ---
 

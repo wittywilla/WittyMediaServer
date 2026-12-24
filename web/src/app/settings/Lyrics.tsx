@@ -213,7 +213,7 @@ export function VoiceWays({ ways }: { ways: VoiceWay[] }) {
       {ways.map((w) => (
         <li key={w.id} className={w.available ? undefined : 'voice-way-off'}>
           <strong>{tx(w.name)}</strong>
-          {!w.available && <small>{w.id === 'ai' ? t('Not available in this version.') : tx(w.reason)}</small>}
+          {!w.available && w.reason && <small>{tx(w.reason)}</small>}
         </li>
       ))}
     </ul>

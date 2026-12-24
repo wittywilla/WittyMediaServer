@@ -348,7 +348,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const title = entry?.title ?? (q && !q.items.length ? t('Nothing is queued.') : t('Now playing'))
   const after = q ? q.items.slice(q.items.findIndex((x) => x.entryId === q.current) + 1) : []
   const upNext = after.flatMap((x) => (x.picture ? [coverUrl(x.picture, { w: 720 })] : [])).slice(0, 3)
-  const art = (w: number) => <Cover className="mu-art" src={entry?.picture ? coverUrl(entry.picture, { w }) : undefined} />
+  const art = (w: number) => <Cover className="mu-art" src={entry?.picture ? coverUrl(entry.picture, { w }) : undefined} title={entry?.title} />
   const cover = (inPlace?: boolean) => <ArtView src={big && entry?.picture ? coverUrl(entry.picture, { w: 1440 }) : picture} songKey={entry?.itemId} look={big ? { ...look, reflection: false } : look}
     progress={time.duration > 0 ? Math.floor(time.now) / time.duration : 0} next={upNext} playing={!time.paused} title={title} graph={engine.graph.current}
     canvas={inPlace && moving ? canvasHere('mu-art') : undefined} />

@@ -23,6 +23,7 @@ rustls-platform-verifier.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "rt", "time"] }
 tokio-rustls.workspace = true
+wms-log.workspace = true
 
 [dev-dependencies]
 rcgen.workspace = true

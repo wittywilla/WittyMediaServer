@@ -420,7 +420,7 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
               {k.ways.map((w) => (
                 <label key={w.id}>
                   <input type="radio" name="kar-way" checked={w.id === (k.way || k.ways.find((x) => x.available)?.id)} disabled={!w.available} onChange={() => change({ karWay: w.id })} />
-                  <span>{tx(w.name)}{!w.available && <small>{w.id === 'ai' ? t('Not available in this version.') : tx(w.reason)}</small>}</span>
+                  <span>{tx(w.name)}{!w.available && <small>{tx(w.reason)}</small>}</span>
                 </label>
               ))}
             </fieldset>}

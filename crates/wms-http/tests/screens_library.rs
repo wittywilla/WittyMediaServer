@@ -630,7 +630,8 @@ async fn a_list_plays_only_for_who_may_play_something_in_it() {
     assert!(!plays(&grown, late.id).await);
     w.library.add_to_collection(&grown, late.id, &[w.ids.heron]).await.unwrap();
     assert!(plays(&grown, late.id).await);
-    assert!(!plays(&kid, late.id).await);
+    let theirs = ask_for(kid.clone(), &[("collection", &late.id.to_string())]);
+    assert!(w.sources.subject(&theirs).await.is_err(), "a list with nothing for them isn't there");
     // One thing of theirs among the others is enough.
     assert!(plays(&kid, w.ids.list).await);
 }
@@ -2004,8 +2005,8 @@ async fn a_persons_choices_are_switches_that_save_as_they_change() {
     assert_eq!(value("keyLegend").await, true);
     me.does("your-choices", "interface.save", Value::Null, json!({"values": {"keyLegend": false}})).await;
     me.page("your-choices", json!({})).await;
-    me.does("your-choices", "interface.save", Value::Null, json!({"values": {"legalNotes": "folded"}})).await;
-    assert_eq!((value("keyLegend").await, value("legalNotes").await), (json!(false), json!("folded")));
+    me.does("your-choices", "interface.save", Value::Null, json!({"values": {"legalNotes": false}})).await;
+    assert_eq!((value("keyLegend").await, value("legalNotes").await), (json!(false), json!(false)));
     assert_eq!(value("posterTilt").await, true);
 }
 
@@ -2239,21 +2240,13 @@ async fn a_games_library_is_put_in_order_and_kept_from_who_may_not_play() {
 }
 
 #[tokio::test]
-async fn a_library_is_shelves_for_who_chose_that_within_their_limits() {
+async fn a_library_opens_on_its_shelves_and_keeps_each_ones_limits() {
     let w = world().await;
-    let token = w.server.token("owner").await;
-    let path = "/api/v2/screens/library/personal?for=me";
-    let chosen = json!({"personal": {"view": {"library-1": "shelves"}}}).to_string();
-    let (status, _, said) = w.server.raw("PUT", path, Some(token.expose()), Some(("application/json", &chosen))).await;
-    assert!(status.is_success(), "{status}: {said}");
     let shelves = outline(&page_on(&w, "web", "library", json!({"library": "1"})).await);
     assert!(shelves.iter().any(|l| l.contains("Comedy") && l.ends_with("Moon Pie")), "{shelves:#?}");
-    assert!(!shelves.iter().any(|l| l.starts_with("all Grid")), "{shelves:#?}");
-    // Another library keeps its grid, and so does this one once it is narrowed.
-    for params in [json!({"library": "2"}), json!({"library": "1", "genre": "Drama"})] {
-        let grid = outline(&page_on(&w, "web", "library", params).await);
-        assert!(grid.iter().any(|l| l.starts_with("all Grid")), "{grid:#?}");
-    }
+    // Narrowed, it opens on the grid that follows its filters.
+    let grid = outline(&page_on(&w, "web", "library", json!({"library": "1", "query": {"genre": "Drama"}})).await);
+    assert!(grid.iter().any(|l| l.trim_start().starts_with("all Grid")), "{grid:#?}");
 
     // A child's rows have only what they may see.
     let owner = w.server.sign_in("owner").await;
@@ -2269,10 +2262,9 @@ async fn a_library_is_shelves_for_who_chose_that_within_their_limits() {
     let limits = Limits { ages: Some(AgeLimit { age: 7, unrated: false }), ..Limits::default() };
     owner.set_limits(&made.id, &limits).await.unwrap();
     let kid = ask_for(viewer_of(&w.server, "Little").await, &[]);
-    for source in [
-        json!({"type": "genre", "genre": "Drama", "library": "1"}),
-        json!({"type": "server.libraryCards", "library": "1", "part": "collections"}),
-    ] {
+    for source in
+        [json!({"type": "genre", "genre": "Drama", "library": "1"}), json!({"type": "collections", "library": "1"})]
+    {
         let got = ask_source(&w, &kid, source.clone()).await;
         assert!(!names(&got).contains(&"Night Heron"), "{source}: {:?}", names(&got));
     }
@@ -2431,8 +2423,9 @@ async fn the_stock_pages_sources_keep_to_a_childs_limits() {
         let source = json!({"type": kind, "item": w.ids.lantern.to_string()});
         assert!(w.sources.about(&kid, request(source)).await.unwrap().items.is_empty(), "{kind}");
     }
-    let edit = json!({"type": "server.titleLinks", "item": w.ids.lantern.to_string()});
-    assert_eq!(names(&w.sources.about(&w.ask, request(edit)).await.unwrap()), ["Edit details"]);
+    // The editor is one of an administrator's entries in the film's menu.
+    let film = page_on(&w, "web", "detail", json!({"item": w.ids.lantern.to_string()})).await.to_string();
+    assert_eq!(film.matches("Edit details").count(), 1, "{film}");
 }
 
 #[tokio::test]
@@ -2641,6 +2634,14 @@ impl wms_library_screens::Art for Stills {
         _: Vec<String>,
     ) -> wms_screens::BoxFuture<'a, std::collections::HashMap<String, String>> {
         Box::pin(async { Default::default() })
+    }
+
+    fn artist<'a>(
+        &'a self,
+        _: &'a wms_core::Viewer,
+        _: i64,
+    ) -> wms_screens::BoxFuture<'a, Option<wms_library::ArtistFacts>> {
+        Box::pin(async { None })
     }
 }
 

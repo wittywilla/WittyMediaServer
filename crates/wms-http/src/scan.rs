@@ -323,6 +323,25 @@ impl Shared {
         Ok(())
     }
 
+    /// Ends the wishes whose title has come, and tells whoever asked. Only what a person may see counts as come.
+    async fn grant_wishes(&self) -> Result<(), String> {
+        let mut viewers = Vec::new();
+        for (id, _) in self.library.everyone().await.map_err(|e| e.to_string())? {
+            if let Some(viewer) = self.core.viewer_for(id).await.map_err(|e| e.to_string())? {
+                viewers.push(viewer);
+            }
+        }
+        for wish in self.library.grant_wishes(viewers).await.map_err(|e| e.to_string())? {
+            let (Some(notes), Some(item)) = (self.notes.get(), wish.item) else { continue };
+            let title = format!("{} is here", isolate(&wish.title));
+            let mut note = wms_notify::Note::new(wms_notify::Kind::Messages, title);
+            note.body = "You asked for it.".into();
+            note.link = format!("/item/{item}");
+            notes.send(&[wish.account], note, &format!("wish:{}", wish.id)).await.map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
     /// Tells the administrators that a scan failed, in the scan's own words.
     async fn tell_of_failure(&self, library: i64, why: &str) -> Result<(), String> {
         let Some(notes) = self.notes.get() else { return Ok(()) };
@@ -663,6 +682,9 @@ impl ScanHooks for Describing {
             self.0.find_credits_after_scan(library);
         }
         self.0.match_music_after_scan(library);
+        if let Err(error) = self.0.grant_wishes().await {
+            tracing::warn!(library, %error, "wishes couldn't be looked for");
+        }
         // Years and covers for albums that have none, without holding the scan up: the service is asked slowly.
         let online = wms_library::Online::new(Arc::clone(&self.0.fetch), self.0.images.clone());
         let albums = self.0.library.clone();
@@ -952,6 +974,8 @@ impl Scan {
     /// returned task is aborted.
     pub fn keep_going(&self) -> tokio::task::JoinHandle<()> {
         self.start_watching();
+        self.keep_episodes();
+        self.keep_holding();
         // Conversions a restart cut short are put right before anything new starts. Scans wait for that: it moves files.
         let (shared, scanner) = (Arc::clone(&self.shared), self.scanner.clone());
         tokio::spawn(async move {
@@ -959,6 +983,48 @@ impl Scan {
             shared.convert_engine().await;
         });
         self.scanner.keep_going(wms_library::RESCAN_EVERY)
+    }
+
+    /// Deletes what has been in the holding folder for its thirty days, looked at twice an hour.
+    pub fn keep_holding(&self) {
+        let shared = Arc::clone(&self.shared);
+        tokio::spawn(async move {
+            while !shared.work.stop.load(Ordering::SeqCst) {
+                tokio::time::sleep(Duration::from_secs(30 * 60)).await;
+                match shared.library.let_go_due().await {
+                    Ok(0) => {}
+                    Ok(titles) => tracing::info!(titles, "held titles were deleted, their time was up"),
+                    Err(error) => tracing::warn!(%error, "the holding folder couldn't be looked at"),
+                }
+            }
+        });
+    }
+
+    /// Asks for the episodes of the shows here, one show at a time with a rest after each, so that people can see what
+    /// comes when. Each show has its turn once a day or less.
+    pub fn keep_episodes(&self) {
+        let shared = Arc::clone(&self.shared);
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(120)).await;
+            loop {
+                let asked = async {
+                    let Some(show) = shared.library.show_to_ask().await.map_err(|e| e.to_string())? else {
+                        return Ok(false);
+                    };
+                    let sources = shared.sources().await.map_err(|e| e.to_string())?;
+                    shared.library.ask_episodes(show, &sources).await.map_err(|e| e.to_string())?;
+                    Ok::<_, String>(true)
+                };
+                let more = asked.await.unwrap_or_else(|error| {
+                    tracing::warn!(%error, "the shows' episodes couldn't be asked for");
+                    false
+                });
+                if shared.work.stop.load(Ordering::SeqCst) {
+                    return;
+                }
+                tokio::time::sleep(if more { Duration::from_secs(5) } else { Duration::from_secs(30 * 60) }).await;
+            }
+        });
     }
 
     /// Starts watching the libraries' folders, on its own task: counting a big library's folders takes a moment.
@@ -1009,6 +1075,10 @@ impl wms_library_screens::Scanning for Scans {
     fn scanning(&self, library: i64) -> bool {
         self.0.scanner.running(library)
     }
+
+    fn waits_for_module(&self, kind: wms_core::LibraryKind) -> wms_screens::BoxFuture<'_, bool> {
+        Box::pin(self.0.scanner.waits_for_module(kind))
+    }
 }
 
 /// The logos the server keeps and whether it can take stills, for the pages.
@@ -1036,6 +1106,20 @@ impl wms_library_screens::Art for PageArt {
                 names.into_iter().map(|name| wms_pictures::logos::LogoRef { kind: kind.to_owned(), name }).collect();
             let Ok(found) = service.lookup(&refs, false).await else { return Default::default() };
             found.into_iter().filter(|g| g.has).map(|g| (g.name, format!("/api/v2/logos/{}/image", g.id))).collect()
+        })
+    }
+
+    fn artist<'a>(
+        &'a self,
+        viewer: &'a wms_core::Viewer,
+        artist: i64,
+    ) -> wms_screens::BoxFuture<'a, Option<wms_library::ArtistFacts>> {
+        Box::pin(async move {
+            // A page doesn't wait for a slow answer: the lookup goes on and is kept for the next visit.
+            const PAGE: std::time::Duration = std::time::Duration::from_millis(1500);
+            let asked = self.0.shared.library.artist_facts(viewer, artist, self.0.online());
+            let found = tokio::time::timeout(PAGE, asked).await.ok()?;
+            found.inspect_err(|error| tracing::debug!(%error, "an artist's facts couldn't be read")).ok().flatten()
         })
     }
 }

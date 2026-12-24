@@ -10,14 +10,14 @@ import { Field, Input, Select, Switch } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
 import {
   answerPairing, cancelDeviceInvite, clearWatchHistory, getWatchHistory, changeMyPassword, deleteOtherSessions, deleteSession, findPairing, getDeviceInvite, inviteDevice, LIMITS, listAccounts, listSessions, setMyPicture, getMySecurity, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type DeviceInvite, type PairingRequest, type Picture, getMyLimits, setMyCorner, updateAccount,
-  type Session,
+  exportMyHistory, importMyHistory, type HistoryFile, type HistoryRead, type Session,
 } from '../api/client.generated'
 import { ownSessions } from './sessions'
 import { mayEditNames, mayEditSelf, passwordMin, pinOf } from '../people/rules'
 import { useLockout } from '../people/Lockout'
 import { clock } from '../people/time'
 import { useCountdown } from '../people/useCountdown'
-import { copyText } from '../screens/files'
+import { copyText, pickFile, saveFile } from '../screens/files'
 import { CopyByHand } from '../screens/CopyByHand'
 import { QrCode } from '../../components/QrCode'
 import { Failed } from '../api/http'
@@ -496,9 +496,43 @@ function YourPicture() {
 function YourHistory() {
   const { http } = useSession()
   const me = useMe()
+  const [read, setRead] = useState<HistoryRead | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [round, setRound] = useState(0)
+  const [saving, setSaving] = useState(false)
+  const save = async () => {
+    setSaving(true)
+    try {
+      const url = URL.createObjectURL(new Blob([JSON.stringify(await exportMyHistory(http))], { type: 'application/json' }))
+      saveFile(url, 'watch-history.json')
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setSaving(false) }
+  }
+  const readIn = async () => {
+    const file = await pickFile(['.json', 'application/json'])
+    if (!file) return
+    setBusy(true); setRead(null)
+    try {
+      let held: HistoryFile
+      try { held = JSON.parse(await file.text()) as HistoryFile } catch { toast(t('That isn’t a watch history file.'), { tone: 'danger' }); return }
+      if (held?.format !== 'witty-history-1') { toast(t('That isn’t a watch history file.'), { tone: 'danger' }); return }
+      setRead(await importMyHistory(http, held)); setRound((n) => n + 1)
+    } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
+  }
   return (
     <Section title={t('Watch history')} desc={t('What you watched and listened to, and for how long, the newest first.')}>
-      <WatchHistoryList key={me.id} load={(cursor) => getWatchHistory(http, { cursor })}
+      <Row label={t('Take it with you')} desc={t('A file of everything you watched, liked and saved for later. Read it in here or on another server.')}>
+        <Button busy={saving} onClick={() => void save()}>{t('Save as a file')}</Button>
+        <Button busy={busy} onClick={() => void readIn()}>{t('Read a file in')}</Button>
+      </Row>
+      {read && <div className="app-pad" role="status">
+        <p>{tn('{count} title found here.', '{count} titles found here.', read.found)}</p>
+        {!!read.missing.length && <details>
+          <summary>{tn('{count} title isn’t on this server', '{count} titles aren’t on this server', read.missing.length + read.more)}</summary>
+          <ul>{read.missing.map((name, i) => <li key={i} dir="auto">{name}</li>)}{read.more > 0 && <li>{tn('and {count} more', 'and {count} more', read.more)}</li>}</ul>
+        </details>}
+      </div>}
+      <WatchHistoryList key={`${me.id} ${round}`} load={(cursor) => getWatchHistory(http, { cursor })}
         forget={mayForgetOwn(me.role) ? () => clearWatchHistory(http) : undefined}
         question={t('Clear your watch history?')} lost={t('What you watched and listened to is forgotten. Your places, likes and lists stay. This can’t be undone.')} />
     </Section>

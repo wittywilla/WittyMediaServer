@@ -176,17 +176,36 @@ pub(crate) struct Watching {
     songs: Mutex<HashMap<(i64, i64), Arc<Stream>>>,
     next: AtomicU64,
     diag: OnceLock<Diag>,
+    /// How many games modules have going on.
+    games: Games,
+}
+
+/// Says how many games are being played, once the modules are there.
+#[derive(Default)]
+struct Games(OnceLock<Box<dyn Fn() -> usize + Send + Sync>>);
+
+impl std::fmt::Debug for Games {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Games")
+    }
 }
 
 impl Watching {
+    /// Has the statistics count the games too, which only the modules know of.
+    pub(crate) fn count_games(&self, games: impl Fn() -> usize + Send + Sync + 'static) {
+        let _ = self.games.0.set(Box::new(games));
+    }
+
     /// Lets the statistics count what is going on here, and keeps in them what was sent.
     pub(crate) fn tell(self: &Arc<Self>, diag: &Diag) {
         if self.diag.set(diag.clone()).is_ok() {
             let here = Arc::downgrade(self);
             diag.count_with(move || {
-                let list = here.upgrade().map(|w| w.now()).unwrap_or_default();
+                let here = here.upgrade();
+                let games = here.as_ref().and_then(|w| w.games.0.get()).map_or(0, |count| count());
+                let list = here.map(|w| w.now()).unwrap_or_default();
                 let transcodes = list.iter().filter(|s| s.shown().method == TRANSCODE).count();
-                Counts { streams: list.len(), transcodes, ..Counts::default() }
+                Counts { streams: list.len(), transcodes, games, ..Counts::default() }
             });
         }
     }

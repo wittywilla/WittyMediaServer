@@ -156,7 +156,14 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
             }
             if let Some(i) = &u.installer {
                 let mut it = item("installer", &isolate(&i.name), i.error.as_deref().unwrap_or(""));
-                it.trailing = word(&i.phase);
+                it.trailing = match word(&i.phase).as_str() {
+                    "downloading" => "Downloading",
+                    "verifying" => "Checking what was downloaded",
+                    "ready" => "Ready",
+                    "failed" => "Failed",
+                    _ => "",
+                }
+                .into();
                 rows.push(it);
                 if let Some(c) = &i.command {
                     rows.push(item("installer-command", "Run this to install it", &isolate(c)));

@@ -34,7 +34,7 @@ The main menu is arranged the same way in **Settings → Appearance → Arrange
 the menu**. Settings can be moved but is always shown.
 
 **Not offered it?** Whoever manages your profile can turn rearranging off
-(**Settings → Profiles → Limits → What they can do → Rearrange pages for
+(**Settings → People and parental limits → Limits → What they can do → Rearrange pages for
 themselves**), an
 administrator can turn it off for a page, or for the whole server. What you
 had arranged is kept, and comes back if it is turned on again.

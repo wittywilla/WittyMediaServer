@@ -174,7 +174,7 @@ When you press **Define**, your server asks the [Free Dictionary API](https://di
 
 ## Who can read what
 
-Each library can be limited per account, as everywhere. A comic's `AgeRating` in `ComicInfo.xml` sets its rating, and books without a rating are hidden from Kids and Guest profiles unless you allow titles without a rating, under **Settings → Profiles**.
+Each library can be limited per account, as everywhere. A comic's `AgeRating` in `ComicInfo.xml` sets its rating, and books without a rating are hidden from Kids and Guest profiles unless you allow titles without a rating, under **Settings → People and parental limits**.
 
 ## WittyReader
 

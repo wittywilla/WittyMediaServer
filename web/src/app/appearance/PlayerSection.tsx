@@ -12,7 +12,7 @@ import { Segmented } from '../../ui/Choice'
 import { DENSITIES, setDensity, useDensity, type Density } from '../../ui/density'
 import { Select, Switch } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
-import { changeMyInterface, getMyInterface, type InterfaceChange } from '../api/client.generated'
+import { changeMyPreferences, getMyPreferences, type PreferencesChange } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { deviceSwitch, setDeviceSwitch, type DeviceSwitch } from '../player/quality'
@@ -24,7 +24,7 @@ import { why } from '../words'
 
 export function PlayerSection() {
   const { http } = useSession()
-  const { value, failed, reload, set } = useReload(() => getMyInterface(http))
+  const { value, failed, reload, set } = useReload(() => getMyPreferences(http))
   useChanges(['me'], reload)
   const density = useDensity()
   const tv = useTvMode()
@@ -32,8 +32,8 @@ export function PlayerSection() {
   const [here, setHere] = useState(() => ({ backgroundPlay: deviceSwitch('backgroundPlay'), autoQuality: deviceSwitch('autoQuality') }))
   const keep = (name: DeviceSwitch, on: boolean) => { setDeviceSwitch(name, on); setHere((was) => ({ ...was, [name]: on })) }
   const names: Record<Density, string> = { comfortable: t('Comfortable'), compact: t('Compact'), spacious: t('Spacious') }
-  const change = async (c: InterfaceChange) => {
-    try { set(await changeMyInterface(http, c)) } catch (e) { toast(why(e), { tone: 'danger' }) }
+  const change = async (c: PreferencesChange) => {
+    try { set(await changeMyPreferences(http, c)) } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
   return (
     <Section id="player" title={t('Playing on this device')} desc={t('How this device shows and plays things.')}>
@@ -64,8 +64,14 @@ export function PlayerSection() {
             <Switch label={t('Key legend')} checked={value.keyLegend} onChange={(keyLegend) => void change({ keyLegend })} />
           </Row>
           <Row label={t('Legal notices')} desc={t('At the foot of a page. Follows you to your other devices.')}>
-            <Segmented label={t('Legal notices')} value={value.legalNotes} onChange={(legalNotes) => void change({ legalNotes })}
-              options={[{ value: 'shown', label: t('Shown') }, { value: 'folded', label: t('Folded') }]} />
+            <Switch label={t('Legal notices')} checked={value.legalNotes} onChange={(legalNotes) => void change({ legalNotes })} />
+          </Row>
+          <Row label={t('Watching with others')} desc={t('Others here may count you in when they look for something to watch, and mark what you watched together.')}>
+            <Switch label={t('Watching with others')} checked={value.together} onChange={(together) => void change({ together })} />
+          </Row>
+          <Row label={t('Episodes you haven’t seen')} desc={t('Leave out what gives the story away, until you start one. Follows you to your other devices.')}>
+            <Segmented label={t('Episodes you haven’t seen')} value={value.spoilers} onChange={(spoilers) => void change({ spoilers })}
+              options={[{ value: 'shown', label: t('Shown') }, { value: 'hidden', label: t('No picture or summary') }, { value: 'namesToo', label: t('No name either') }]} />
           </Row>
         </>
       )}

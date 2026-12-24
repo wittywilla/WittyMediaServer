@@ -25,7 +25,7 @@ import { why } from '../words'
 import { thisDevice } from './device'
 import { clock, isHls, outsideTicket, ownHlsWhole, playedElsewhere, playPath, progressOf, SAVE_EVERY_MS, plainAudio, plainSubtitle, soundOnly, streamPlayback, titleLength, trackName } from './media'
 import type { PlayerView } from './PlayerHost'
-import { asked, deviceChoice, deviceStreaming, holds, qualityAsked, setDeviceChoice, setDeviceStreaming, streamingAsked, type DeviceStreaming, type Where } from './quality'
+import { asked, deviceChoice, deviceStreaming, deviceSwitch, holds, qualityAsked, setDeviceChoice, setDeviceStreaming, streamingAsked, type DeviceStreaming, type Where } from './quality'
 import type { PartyLink } from './party'
 import { ladderOptions, streamingSoon, trackWords } from './streaming'
 import { useFrame } from './useFrame'
@@ -67,7 +67,7 @@ import './player.css'
 // Only for who opens the words.
 const LyricsPanel = lazy(() => import('./LyricsPanel').then((m) => ({ default: m.LyricsPanel })))
 
-type Hls = { loadSource: (url: string) => void; attachMedia: (m: HTMLMediaElement) => void; destroy: () => void; liveSyncPosition?: number | null; on: (event: string, f: (event: string, data: { details?: ListDetails; fatal?: boolean }) => void) => void }
+type Hls = { levels?: unknown[]; currentLevel: number; loadSource: (url: string) => void; attachMedia: (m: HTMLMediaElement) => void; destroy: () => void; liveSyncPosition?: number | null; on: (event: string, f: (event: string, data: { details?: ListDetails; fatal?: boolean }) => void) => void }
 // Whether this platform lets a page set the volume: iOS doesn't (the device's own buttons do), and reads back 1.
 let volumeSettable: boolean | undefined
 const canSetVolume = () => {
@@ -282,9 +282,13 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       v.removeAttribute('src')
       if (stream) v.muted = stream.muted === true || mutedKept()
       // hls.js unless the browser's own HLS is a whole player (ownHlsWhole): the other kind breaks at a change of speed.
-      if (isHls(p) && !(v.canPlayType('application/vnd.apple.mpegurl') && ownHlsWhole())) {
-        const { default: Hls } = await import('hls.js')
-        const h = new Hls() as unknown as Hls
+      // A module's stream held at its best quality needs hls.js too, where it works: the browser's own picks for itself.
+      const native = isHls(p) && !!v.canPlayType('application/vnd.apple.mpegurl') && ownHlsWhole()
+      const Lib = isHls(p) && (!native || (!!session.current && !deviceSwitch('autoQuality'))) ? (await import('hls.js')).default : null
+      if (Lib && (!native || Lib.isSupported())) {
+        const h = new Lib() as unknown as Hls
+        // Levels come lowest first.
+        if (!deviceSwitch('autoQuality')) h.on('hlsManifestParsed', () => { const n = h.levels?.length ?? 0; if (n > 1) h.currentLevel = n - 1 })
         let first = true
         complete.current = false; base.current = 0
         h.on('hlsLevelLoaded', (_e, data) => {
@@ -412,6 +416,28 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
     document.addEventListener('visibilitychange', ask)
     return () => { on = false; window.clearInterval(id); document.removeEventListener('visibilitychange', ask) }
   }, [http, nowSession])
+
+  // With background play off, a video pauses while its tab or app is out of sight and goes on when it is back (a live one
+  // at live). Not in a party, which goes on for the others, nor while it is in a picture-in-picture window.
+  useEffect(() => {
+    let paused = false
+    const seen = () => {
+      const m = video.current
+      if (!m) return
+      if (document.hidden) {
+        if (deviceSwitch('backgroundPlay') || joined.current || m.paused || !current.current?.hasVideo || document.pictureInPictureElement) return
+        paused = true
+        m.pause()
+      } else if (paused) {
+        paused = false
+        const w = session.current?.stream.live === true ? liveWindow(m) : null
+        if (w) m.currentTime = w.edge
+        void m.play().catch(() => { /* the play button is there */ })
+      }
+    }
+    document.addEventListener('visibilitychange', seen)
+    return () => document.removeEventListener('visibilitychange', seen)
+  }, [playing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Subtitles the browser draws (a sidecar WebVTT): shown or hidden here, with no new request.
   useEffect(() => {

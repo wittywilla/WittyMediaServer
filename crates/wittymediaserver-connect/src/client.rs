@@ -197,7 +197,9 @@ pub async fn enrol(handle: &Handle, server: PeerId, request: &EnrolRequest) -> R
             .open_stream(server, StreamProtocol::new(PROTO_ENROL))
             .await
             .map_err(|_| "that isn't a server that takes invites".to_owned())?;
-        write_message(&mut stream, request, SMALL).await.map_err(|_| "the connection to the server broke off".to_owned())?;
+        write_message(&mut stream, request, SMALL)
+            .await
+            .map_err(|_| "the connection to the server broke off".to_owned())?;
         let response = read_message::<_, EnrolResponse>(&mut stream, SMALL)
             .await
             .map_err(|_| "the server didn't answer".to_owned())?;

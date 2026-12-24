@@ -1158,8 +1158,8 @@ impl<T: Transport> Client<T> {
     }
 
     /// A song's karaoke: what there is to play, or why there is nothing.
-    pub async fn get_karaoke(&self, item_id: &str) -> Result<KaraokeState, Error> {
-        self.send(Method::GET, path(&["items", item_id, "karaoke"])?, None::<&()>).await
+    pub async fn get_karaoke(&self, item_id: &str, query: &GetKaraokeQuery) -> Result<KaraokeState, Error> {
+        self.send(Method::GET, with_query(path(&["items", item_id, "karaoke"])?, query)?, None::<&()>).await
     }
 
     /// Start making what a song is missing, and say how it is now.
@@ -1175,8 +1175,8 @@ impl<T: Transport> Client<T> {
     /// One part of a song, whole or the piece asked for.
     ///
     /// This only makes the address, for the app to open with its own reader.
-    pub fn play_stem_path(&self, item_id: &str, stem: &str) -> Result<String, Error> {
-        path(&["items", item_id, "stems", stem])
+    pub fn play_stem_path(&self, item_id: &str, stem: &str, query: &PlayStemQuery) -> Result<String, Error> {
+        with_query(path(&["items", item_id, "stems", stem])?, query)
     }
 
     /// Upload a part of a song.
@@ -3019,6 +3019,16 @@ impl<T: Transport> Client<T> {
     /// Take back a reset that waits for the next start.
     pub async fn cancel_reset(&self) -> Result<Cancelled, Error> {
         self.send(Method::DELETE, path(&["reset", "request"])?, None::<&()>).await
+    }
+
+    /// The rooms that run now, the oldest first, and whether this server can close a room at all.
+    pub async fn list_module_rooms(&self) -> Result<ModuleRooms, Error> {
+        self.send(Method::GET, path(&["module-rooms"])?, None::<&()>).await
+    }
+
+    /// End a room. Its program is asked to end, and what still runs after 5 seconds is ended. The module hears of it.
+    pub async fn end_module_room(&self, room_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["module-rooms", room_id])?, None::<&()>).await
     }
 
     /// This account's saved views, in its order. Only views of libraries it may open.

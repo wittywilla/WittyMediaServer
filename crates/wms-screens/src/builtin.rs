@@ -285,6 +285,10 @@ fn more_music(page: &mut ws::Page) {
     }
     for (id, grid, placeholder) in [("albums", "albums-grid", FIND_ALBUM), ("artists", "artists-grid", FIND_ARTIST)] {
         if let Some(found) = views.children.iter_mut().find(|t| t.id == id) {
+            // Artists are round, as their pictures are everywhere else.
+            for artists in found.children.iter_mut().filter(|s| s.id == "artists-grid") {
+                artists.props.insert("cardStyle".into(), "circle".into());
+            }
             found.children.insert(0, search_box(grid, placeholder));
         }
     }
@@ -320,6 +324,12 @@ fn more_music(page: &mut ws::Page) {
     );
     tab.when = serde_json::from_value(json!({"hasLibrary": "musicvideos"})).ok();
     views.children.push(tab);
+}
+
+/// Puts a way to the page of every music video above what is on a music library's page.
+pub(crate) fn to_music_videos(page: &mut ws::Page) {
+    let props = json!({"label": MUSIC_VIDEOS, "to": "/music/videos"});
+    page.sections.insert(0, section("music-videos-link", "Button", props, Value::Null));
 }
 
 /// The buttons of a title that plays. Each is drawn only when the title and the profile may use it.
@@ -414,6 +424,14 @@ mod tests {
         let header = page.sections.iter().find(|s| s.component == "DetailHeader").expect("a header");
         let actions = header.props["actions"].as_array().expect("actions");
         assert_eq!(actions.iter().filter(|a| *a == "playOn").count(), 1);
+    }
+
+    #[test]
+    fn the_artists_grid_is_of_circles() {
+        let page = finished(stock_page("library-music").expect("music has a page"));
+        let views = page.sections.iter().find(|s| s.id == "views").expect("tabs");
+        let artists = views.children.iter().flat_map(|t| &t.children).find(|s| s.id == "artists-grid");
+        assert_eq!(artists.expect("a grid").props["cardStyle"], "circle");
     }
 
     /// Modules that offer these sources, as (module, name, what it gives, whether for home screens).

@@ -83,6 +83,8 @@ pub struct House {
     pub no_games: Mutex<bool>,
     /// What broke off there, and why.
     pub failed: Mutex<Vec<(String, String)>>,
+    /// The folder of its library of films, when a test has a real one.
+    pub films: Mutex<Option<String>>,
 }
 
 impl wms_modules::Server for House {
@@ -154,7 +156,8 @@ impl wms_modules::Server for House {
     }
 
     fn library_folders(&self) -> Answer<'_, Vec<wms_modules::LibraryFolders>> {
-        let films = wms_modules::LibraryFolders { id: 1, kind: "movies".into(), folders: vec!["/srv/films".into()] };
+        let folder = self.films.lock().unwrap().clone().unwrap_or_else(|| "/srv/films".into());
+        let films = wms_modules::LibraryFolders { id: 1, kind: "movies".into(), folders: vec![folder] };
         Box::pin(async move { Ok(vec![films]) })
     }
 

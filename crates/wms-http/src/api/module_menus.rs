@@ -3,12 +3,14 @@
 
 //! What modules add to the app's menus, to titles and libraries, and to the player, for whoever asks.
 
+use http::StatusCode;
+use serde_json::{Map, Value};
 use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::ModuleMenusApi};
 use wms_modules::{Entries, Entry, EntryRuns};
-use wms_screens::{kept_from_channels, kept_from_module, kept_from_views};
+use wms_screens::{ModuleList, kept_from_channels, kept_from_module, kept_from_views};
 
-use super::modules::trouble;
+use super::{modules::trouble, problem};
 use crate::{App, Caller};
 
 /// Whether an entry goes to this person: `administrators` is one only they get, `kept` that their limits keep them
@@ -57,12 +59,65 @@ impl App {
         all.player_controls.retain(|e| may(e, e.admin));
         Ok(all)
     }
+
+    /// Records the commands of a list as offered to whoever it is answered to.
+    fn offer_listed<'a>(
+        &self,
+        caller: &Caller,
+        list: ModuleList,
+        runs: impl Iterator<Item = &'a ModuleEntryRun>,
+    ) -> Result<(), Problem> {
+        let viewer = caller.viewer()?;
+        let ops = runs.filter_map(|r| r.command.clone());
+        self.screens.offer_listed(viewer.session, viewer.account.id, list, ops);
+        Ok(())
+    }
+
+    /// `params.library` of a library action: the number of a library there is, that this person may open and that the
+    /// action is for. It is handed on as a number. Any other command's parameters are left as they are.
+    pub(super) async fn about_library(
+        &self,
+        caller: &Caller,
+        op: &str,
+        params: &mut Map<String, Value>,
+    ) -> Result<(), Problem> {
+        let Some(given) = params.get("library").filter(|v| !v.is_null()) else { return Ok(()) };
+        let command = EntryRuns::Command(op.to_owned());
+        let actions = self.module_entries(caller).await?.actions;
+        let kinds: Vec<Vec<String>> =
+            actions.into_iter().filter(|a| a.on == "library" && a.run == command).map(|a| a.library_kinds).collect();
+        if kinds.is_empty() {
+            return Ok(());
+        }
+        let wrong = |why: &str| {
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                .detail(why.to_owned())
+                .field("/params/library")
+        };
+        let id = match given {
+            Value::Number(n) => n.as_i64(),
+            Value::String(s) => s.parse().ok(),
+            _ => None,
+        };
+        let id = id.ok_or_else(|| wrong("`params.library` is a library's number."))?;
+        let library = self.core.library(caller.viewer()?, id).await.map_err(problem)?;
+        if !kinds.iter().any(|k| is_for(k, library.kind.word())) {
+            return Err(wrong("This isn't for a library of that kind."));
+        }
+        params.insert("library".into(), id.into());
+        Ok(())
+    }
+}
+
+/// Whether an action that names these kinds of library is for one of this kind: none named is any.
+fn is_for(kinds: &[String], kind: &str) -> bool {
+    kinds.is_empty() || kinds.iter().any(|k| k == kind)
 }
 
 impl ModuleMenusApi for App {
     async fn list_module_menus(&self, caller: Caller) -> Outcome<ModuleMenuList> {
         let all = self.module_entries(&caller).await?;
-        let menus = all
+        let menus: Vec<ModuleMenu> = all
             .menus
             .into_iter()
             .filter_map(|e| {
@@ -77,12 +132,13 @@ impl ModuleMenusApi for App {
                 })
             })
             .collect();
+        self.offer_listed(&caller, ModuleList::Menus, menus.iter().map(|m| &m.run))?;
         Ok(ModuleMenuList { menus }.into())
     }
 
     async fn list_module_actions(&self, caller: Caller) -> Outcome<ModuleActionList> {
         let all = self.module_entries(&caller).await?;
-        let actions = all
+        let actions: Vec<ModuleAction> = all
             .actions
             .into_iter()
             .filter_map(|e| {
@@ -100,7 +156,7 @@ impl ModuleMenusApi for App {
                 })
             })
             .collect();
-        let player_controls = all
+        let player_controls: Vec<ModulePlayerControl> = all
             .player_controls
             .into_iter()
             .filter_map(|e| {
@@ -116,13 +172,22 @@ impl ModuleMenusApi for App {
                 })
             })
             .collect();
+        let runs = actions.iter().map(|a| &a.run).chain(player_controls.iter().map(|c| &c.run));
+        self.offer_listed(&caller, ModuleList::Actions, runs)?;
         Ok(ModuleActionList { actions, player_controls }.into())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::goes_to;
+    use super::{goes_to, is_for};
+
+    #[test]
+    fn a_library_action_is_for_the_kinds_it_names() {
+        assert!(is_for(&[], "music"));
+        assert!(is_for(&["movies".into()], "movies"));
+        assert!(!is_for(&["movies".into()], "music"));
+    }
 
     #[test]
     fn an_admin_entry_is_for_administrators_alone() {

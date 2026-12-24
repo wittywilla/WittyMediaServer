@@ -76,11 +76,14 @@ pub(crate) fn take(personal: &mut Map<String, Value>) -> Result<MenuExtras, Prob
         !text.trim().is_empty() && text.chars().count() <= most && !text.chars().any(char::is_control)
     };
     if extras.entry_groups.len() > MOST_ENTRIES
-        || extras.entry_groups.iter().any(|(id, group)| !fits(id, MOST_ID) || !fits(group, MOST_NAME))
+        // An empty name puts the entry in no group, over the group it would otherwise be in.
+        || extras.entry_groups.iter().any(|(id, group)| {
+            !fits(id, MOST_ID) || !(group.is_empty() || fits(group, MOST_NAME))
+        })
     {
         return Err(wrong(
             "/personal/entryGroups",
-            "Groups are for up to 100 entries, with names of 1 to 40 characters.",
+            "Groups are for up to 100 entries, with names of up to 40 characters; an empty one is no group.",
         ));
     }
     Ok(extras)
@@ -142,7 +145,9 @@ mod tests {
             .clone();
         take(&mut personal).unwrap();
         assert_eq!(serde_json::Value::from(personal), json!({"grouped": true}));
-        for bad in [json!({"menuStyle": "under"}), json!({"entryGroups": {"a": ""}}), json!({"sideFolded": "yes"})] {
+        let mut none = json!({"entryGroups": {"a": ""}}).as_object().unwrap().clone();
+        assert_eq!(take(&mut none).unwrap().entry_groups.get("a").map(String::as_str), Some(""));
+        for bad in [json!({"menuStyle": "under"}), json!({"entryGroups": {"a": "  "}}), json!({"sideFolded": "yes"})] {
             assert!(take(&mut bad.as_object().unwrap().clone()).is_err());
         }
     }

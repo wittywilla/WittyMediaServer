@@ -31,7 +31,7 @@ impl Given {
     }
 
     /// Takes what came with a command, `params.confirm`, out of it.
-    fn taken(body: &mut CommandRequest) -> Option<Self> {
+    pub(super) fn taken(body: &mut CommandRequest) -> Option<Self> {
         let given = body.params.as_mut()?.remove(CONFIRM)?;
         let text = |name: &str| given.get(name).and_then(Value::as_str).map(str::to_owned);
         Some(Given { password: text("password")?, code: text("code") })

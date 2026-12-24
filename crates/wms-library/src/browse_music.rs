@@ -993,6 +993,13 @@ impl Library {
         self.db.read(move |c| album_list(c, &viewer, &query)).await
     }
 
+    /// The length of an album's songs together, as far as this person may see them; nothing when it isn't known.
+    pub async fn album_runtime(&self, viewer: &Viewer, album: i64) -> Result<Option<i64>, Error> {
+        let viewer = viewer.clone();
+        let found = self.db.read(move |c| albums(c, &viewer, &[album]));
+        Ok(found.await?.first().map(|a| a.runtime_ms).filter(|ms| *ms > 0))
+    }
+
     /// A page of artists, by name.
     pub async fn artists(
         &self,

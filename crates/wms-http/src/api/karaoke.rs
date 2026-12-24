@@ -107,11 +107,18 @@ fn state_out(s: kk::State) -> KaraokeState {
         message: s.message,
         poll_seconds: i32::try_from(s.poll_seconds).unwrap_or(0),
         ways: s.ways.into_iter().map(way_out).collect(),
+        way: s.way.into(),
     }
 }
 
 fn stem_out(s: kk::Stem) -> Stem {
     Stem { name: s.name.into(), source: word(s.source), mime: s.mime.into(), size: count(s.size) }
+}
+
+/// The way an app asked for, when it named one.
+fn picked(way: Option<&str>) -> Result<Option<kk::Pick>, Problem> {
+    let unknown = || Problem::new(StatusCode::BAD_REQUEST, "invalid", "There's no such way");
+    way.filter(|w| !w.is_empty()).map(|w| kk::Pick::parse(w).ok_or_else(unknown)).transpose()
 }
 
 fn way_out(w: kk::Way) -> KaraokeWay {
@@ -223,7 +230,9 @@ impl App {
         caller: &Caller,
         item_id: &str,
         prepare: Option<bool>,
+        way: Option<&str>,
     ) -> Result<KaraokeState, Problem> {
+        let pick = picked(way)?;
         let viewer = caller.viewer()?;
         let (id, path) = self.karaoke_song(viewer, item_id).await?;
         let service = self.karaoke_now().await?;
@@ -237,17 +246,18 @@ impl App {
         let ask = kk::Ask { account: viewer.account.id, admin: viewer.is_admin() };
         let song = kk::Song { id, path };
         self.adopt_uploads(service, &song).await?;
-        Ok(state_out(service.state(&song, ask, prepare).await.map_err(karaoke_problem)?))
+        Ok(state_out(service.state_of(&song, ask, prepare, pick).await.map_err(karaoke_problem)?))
     }
 }
 
 impl KaraokeApi for App {
-    async fn get_karaoke(&self, caller: Caller, item_id: String) -> Outcome<KaraokeState> {
-        Ok(self.karaoke_state(&caller, &item_id, None).await?.into())
+    async fn get_karaoke(&self, caller: Caller, item_id: String, query: GetKaraokeQuery) -> Outcome<KaraokeState> {
+        Ok(self.karaoke_state(&caller, &item_id, None, query.way.as_deref()).await?.into())
     }
 
     async fn prepare_karaoke(&self, caller: Caller, item_id: String, body: KaraokePrepare) -> Outcome<KaraokeState> {
-        Ok(self.karaoke_state(&caller, &item_id, Some(body.quick.unwrap_or(true))).await?.into())
+        let quick = Some(body.quick.unwrap_or(true));
+        Ok(self.karaoke_state(&caller, &item_id, quick, body.way.as_deref()).await?.into())
     }
 
     async fn list_stems(&self, caller: Caller, item_id: String) -> Outcome<StemList> {
@@ -265,12 +275,20 @@ impl KaraokeApi for App {
         Ok(StemList { stems: stems.into_iter().map(stem_out).collect(), names }.into())
     }
 
-    async fn play_stem(&self, caller: Caller, item_id: String, stem: String) -> Outcome<Response> {
+    async fn play_stem(
+        &self,
+        caller: Caller,
+        item_id: String,
+        stem: String,
+        query: PlayStemQuery,
+    ) -> Outcome<Response> {
+        let pick = picked(query.way.as_deref())?;
         let viewer = caller.viewer()?;
         let song = self.song_on_disk(viewer, &item_id).await?;
         let service = self.karaoke_now().await?;
         self.adopt_uploads(service, &song).await?;
-        let found = service.stem_file(&song, &stem).await.map_err(karaoke_problem)?.ok_or_else(Problem::not_found)?;
+        let found =
+            service.stem_file_of(&song, &stem, pick).await.map_err(karaoke_problem)?.ok_or_else(Problem::not_found)?;
         // Counted, and refused when the account's time is up.
         let playing = self.core.start_playing(viewer).await.map_err(problem)?;
         // Every stem of a song heard together is one stream in the statistics, and the same one as the song itself.

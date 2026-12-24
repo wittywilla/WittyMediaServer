@@ -657,6 +657,18 @@ impl Screens {
         self.0.offered.has(session, screen, op) || self.0.offered.has(session, MENU, op)
     }
 
+    /// Keeps the commands that a list of module entries (`list`: its menus, or its actions and controls) answered to
+    /// this session and account, so they run as a page's buttons do.
+    pub fn offer_listed(&self, session: i64, account: i64, list: ModuleList, ops: impl IntoIterator<Item = String>) {
+        self.0.offered.list(session, list.slot(account), ops.into_iter().collect());
+    }
+
+    /// Whether a list of module entries last answered to this session and account had the command.
+    pub fn listed(&self, session: i64, account: i64, op: &str) -> bool {
+        let lists = [ModuleList::Menus, ModuleList::Actions];
+        lists.into_iter().any(|l| self.0.offered.has(session, &l.slot(account), op))
+    }
+
     /// A command the server knows: one of the catalogue's, or one an area declared under [`SERVER`].
     pub fn command(&self, op: &str) -> Option<&ws::catalogue::CommandSpec> {
         ws::catalogue::command(op).or_else(|| self.0.commands.get(op))
@@ -975,6 +987,10 @@ impl Screens {
                 let library = number(ask.params.get("library"))?;
                 let kind = vars.get("libraryKind").map(String::as_str).unwrap_or_default();
                 let who = (ask.viewer.is_admin(), modules::is_child(&ask.viewer));
+                // The page of every music video is the web app's own, so only it is sent there.
+                if kind == "music" && ask.platform == "web" && self.has_music_videos(ask).await {
+                    builtin::to_music_videos(&mut page);
+                }
                 modules::with_library_buttons(&mut page, &ui.library_actions, (library, kind), who);
             }
             page
@@ -1056,6 +1072,14 @@ fn with_lengths(shelf: &mut Value, rows: &[(String, Vec<Item>)]) {
 }
 
 impl Screens {
+    /// Whether there is a music video this person may see. One that can't be told is none.
+    async fn has_music_videos(&self, ask: &Ask) -> bool {
+        let Some(source) = self.0.sources.get("server.musicVideos") else { return false };
+        let asked = json!({"type": "server.musicVideos"}).as_object().cloned().unwrap_or_default();
+        let req = SourceRequest { source: asked, limit: 1, ..SourceRequest::default() };
+        source.items(ask, req).await.is_ok_and(|found| !found.items.is_empty())
+    }
+
     /// Shows a library's page as shelves when this person chose that for the library.
     async fn shelve(&self, ask: &Ask, page: &mut ws::Page) -> Result<(), Error> {
         let library = number(ask.params.get("library"))?;
@@ -1176,6 +1200,25 @@ fn commands(json: &Value, into: &mut Vec<String>) {
             into.push(op.to_owned());
         }
     });
+}
+
+/// One of the two lists of module entries, for [`Screens::offer_listed`].
+#[derive(Debug, Clone, Copy)]
+pub enum ModuleList {
+    /// The menu entries.
+    Menus,
+    /// The buttons of titles and libraries, and the player's controls.
+    Actions,
+}
+
+impl ModuleList {
+    /// Where its commands are kept: no page's id starts with a colon.
+    fn slot(self, account: i64) -> String {
+        match self {
+            ModuleList::Menus => format!(":listed-menus:{account}"),
+            ModuleList::Actions => format!(":listed-actions:{account}"),
+        }
+    }
 }
 
 /// An upload a page offered: its name on the page, the command that takes the file, and what it takes.

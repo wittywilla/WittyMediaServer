@@ -3,8 +3,8 @@
 
 //! Karaoke: the music of a song without its voice.
 //!
-//! FFmpeg alone takes one channel from the other ([`approx`]), which is quick enough for a small
-//! machine and is always labelled as approximate. Whoever runs the server may instead name a program
+//! The quick way ([`witty_voice`], run by [`approx`]) is signal processing of our own, cheap enough for a
+//! small machine and always labelled as approximate. Whoever runs the server may instead name a program
 //! of their own that takes a song apart ([`command`]). What the server makes is a cache with a size cap
 //! ([`cache`]); the owner's own stems, beside the song or uploaded, are never counted or removed
 //! ([`stems`]).
@@ -25,5 +25,5 @@ pub mod stems;
 
 pub use command::CommandLine;
 pub use error::{Error, Result};
-pub use service::{Ask, Config, Karaoke, SettingError, Settings, Song, State, Status, Way, check_setting};
+pub use service::{Ask, Config, Karaoke, Pick, SettingError, Settings, Song, State, Status, Way, check_setting};
 pub use stems::{Source, Stem};

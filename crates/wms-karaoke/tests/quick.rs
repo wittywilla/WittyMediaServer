@@ -9,7 +9,7 @@ mod common;
 
 use common::{ffmpeg, no_ffmpeg, rig, seconds};
 use wms_karaoke::service::Mode;
-use wms_karaoke::{Ask, Song, Source};
+use wms_karaoke::{Ask, Pick, Song, Source};
 
 const ANYONE: Ask = Ask { account: 2, admin: false };
 const ADMIN: Ask = Ask { account: 1, admin: true };
@@ -57,7 +57,31 @@ async fn the_centre_goes_the_side_stays_and_the_length_is_the_songs() {
     assert!(level(&full.path, 440) - centre > 15.0);
     let status = rig.karaoke.status().await.unwrap();
     assert!(status.approximate && status.songs == 1 && status.used_bytes > 0);
-    assert_eq!(status.ways.iter().map(|w| (w.id, w.available)).collect::<Vec<_>>(), [("quick", true), ("ai", false)]);
+    assert_eq!(
+        status.ways.iter().map(|w| (w.id, w.available)).collect::<Vec<_>>(),
+        [("quick", true), ("quick-strong", true), ("own", true), ("ai", false)]
+    );
+}
+
+#[tokio::test]
+async fn the_stronger_way_is_made_and_served_apart() {
+    if no_ffmpeg().await {
+        return;
+    }
+    let rig = rig(|_, _| {}).await;
+    let song = rig.song(1, "Harbour Lights.flac", 2);
+    let strong = Some(Pick::Strong);
+    rig.karaoke.state_of(&song, ANYONE, Some(true), strong).await.unwrap();
+    rig.settle().await;
+    let ready = rig.karaoke.state_of(&song, ANYONE, None, strong).await.unwrap();
+    assert_eq!((ready.state, ready.quality, ready.way), ("ready", "approximate", "quick-strong"), "{ready:?}");
+    assert!(ready.ways.iter().any(|w| w.id == "own" && !w.available && !w.reason.is_empty()));
+    // The normal way wasn't made by asking for the stronger one.
+    assert_eq!(rig.karaoke.state(&song, ANYONE, None).await.unwrap().reason, "not-made");
+    let music = rig.karaoke.stem_file_of(&song, "instrumental", strong).await.unwrap().unwrap();
+    assert!(music.path.parent().unwrap().ends_with("approx-strong"));
+    let own = rig.karaoke.state_of(&song, ANYONE, Some(true), Some(Pick::Own)).await.unwrap();
+    assert_eq!((own.state, own.reason), ("unavailable", "no-parts"), "{own:?}");
 }
 
 #[tokio::test]

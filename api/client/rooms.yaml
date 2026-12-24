@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# The closed rooms that programs of modules run in. A module lists its rooms in its manifest and asks for them with the
+# permission rooms.run; the server starts them, and they end with the module. Here an administrator sees every one.
+paths:
+  /module-rooms:
+    get:
+      operationId: listModuleRooms
+      tags: [module-rooms]
+      summary: The rooms that run now, the oldest first, and whether this server can close a room at all.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The rooms.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModuleRooms' }
+        default: { $ref: '#/components/responses/Problem' }
+  /module-rooms/{roomId}:
+    delete:
+      operationId: endModuleRoom
+      tags: [module-rooms]
+      summary: End a room. Its program is asked to end, and what still runs after 5 seconds is ended. The module hears of it.
+      x-witty-auth: admin
+      parameters:
+        - { name: roomId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: It was asked to end. }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    ModuleRooms:
+      type: object
+      required: [available, missing, rooms]
+      properties:
+        available: { type: boolean, description: 'Whether this server can close a room. Without that, none is started.' }
+        missing: { type: array, items: { type: string }, description: 'What it lacks for it, each in one sentence.' }
+        rooms: { type: array, items: { $ref: '#/components/schemas/ModuleRoom' } }
+    ModuleRoom:
+      type: object
+      required: [id, module, moduleName, room, why, since, memoryMb, seconds, gpu]
+      properties:
+        id: { type: string }
+        module: { type: string, description: 'The id of the module that had it started.' }
+        moduleName: { type: string }
+        room: { type: string, description: 'Its name in the module''s manifest.' }
+        why: { type: string, description: 'What it is for, in the module''s words.' }
+        since: { type: string, format: date-time }
+        memoryMb: { type: integer, format: int64, description: 'The most memory it may use, in MB.' }
+        seconds: { type: integer, format: int64, description: 'The longest it may run, from since.' }
+        gpu: { type: boolean, description: 'Whether it has the graphics card.' }

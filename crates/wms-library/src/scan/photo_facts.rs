@@ -48,16 +48,17 @@ pub struct PhotoFacts {
     pub place: Option<(f64, f64)>,
     /// The size of its file.
     pub size_bytes: i64,
+    /// How far clockwise the original is to be turned to be upright: 0, 90, 180 or 270, from its orientation tag and
+    /// any turn a person made. Only [`Library::photo_details`] fills it in; it isn't kept with the rest.
+    pub rotation: u32,
 }
 
 // ---------------------------------------------------------------------------
 // Reading a file
 // ---------------------------------------------------------------------------
 
-/// Reads a photo's notes. A file that has none, or can't be understood, has no facts; one that can't be opened is an
-/// error, so that it is tried again. Call from a thread that may block.
-fn read(path: &Path) -> std::io::Result<PhotoFacts> {
-    let mut file = BufReader::new(File::open(path)?);
+/// The notes at the head of a file, when it has any that can be understood.
+fn notes(file: &mut BufReader<File>) -> std::io::Result<Option<Exif>> {
     let mut head = Vec::new();
     file.by_ref().take(4).read_to_end(&mut head)?;
     file.seek(SeekFrom::Start(0))?;
@@ -68,9 +69,32 @@ fn read(path: &Path) -> std::io::Result<PhotoFacts> {
         file.by_ref().take(TIFF_HEAD).read_to_end(&mut start)?;
         reader.read_raw(start)
     } else {
-        reader.read_from_container(&mut file)
+        reader.read_from_container(file)
     };
-    let found = found.or_else(|e| e.distill_partial_result(|_| {})).ok();
+    Ok(found.or_else(|e| e.distill_partial_result(|_| {})).ok())
+}
+
+/// How far clockwise an orientation tag says to turn the picture. Some values mirror it too, which isn't said here.
+fn tag_turn(orientation: Option<i64>) -> u32 {
+    match orientation {
+        Some(3 | 4) => 180,
+        Some(5 | 6) => 90,
+        Some(7 | 8) => 270,
+        _ => 0,
+    }
+}
+
+/// [`tag_turn`] of a file; 0 when it can't be read. Call from a thread that may block.
+fn file_turn(path: &Path) -> u32 {
+    let found = File::open(path).and_then(|file| notes(&mut BufReader::new(file)));
+    tag_turn(found.ok().flatten().and_then(|e| uint(&e, Tag::Orientation)))
+}
+
+/// Reads a photo's notes. A file that has none, or can't be understood, has no facts; one that can't be opened is an
+/// error, so that it is tried again. Call from a thread that may block.
+fn read(path: &Path) -> std::io::Result<PhotoFacts> {
+    let mut file = BufReader::new(File::open(path)?);
+    let found = notes(&mut file)?;
     let mut facts = found.as_ref().map(noted).unwrap_or_default();
     // The picture's own header knows its size best; the notes are for what isn't read here (HEIF, RAW).
     file.seek(SeekFrom::Start(0))?;
@@ -241,6 +265,7 @@ fn kept(r: &Row<'_>) -> wms_db::rusqlite::Result<PhotoFacts> {
         height: r.get(9)?,
         place: north.zip(east),
         size_bytes: r.get(12)?,
+        rotation: 0,
     })
 }
 
@@ -288,6 +313,15 @@ impl Library {
     /// What is known of a photo the viewer may see, the place it was taken among it. Anything else, a title that isn't a
     /// photo too, isn't there.
     pub async fn photo_details(&self, viewer: &Viewer, id: i64) -> Result<PhotoFacts, Error> {
+        let (facts, path) = self.noted_facts(viewer, id).await?;
+        // The same two turns the sized copy gets: the camera's, then the person's.
+        let by_hand = self.photo_rotation(viewer, id).await?.unwrap_or(0);
+        let by_tag = tokio::task::spawn_blocking(move || file_turn(&path)).await.unwrap_or(0);
+        Ok(PhotoFacts { rotation: (by_tag + by_hand % 360) % 360, ..facts })
+    }
+
+    /// What is kept of a photo's notes, read now if it wasn't, and where its file is.
+    async fn noted_facts(&self, viewer: &Viewer, id: i64) -> Result<(PhotoFacts, PathBuf), Error> {
         let viewer = viewer.clone();
         let (source, known) = self
             .db
@@ -318,19 +352,19 @@ impl Library {
             })
             .await?;
         if let Some(known) = known {
-            return Ok(known);
+            return Ok((known, source.path));
         }
-        let path = source.path.clone();
+        let (path, at) = (source.path.clone(), source.path.clone());
         let size_bytes = source.size;
         match tokio::task::spawn_blocking(move || read(&path)).await {
             Ok(Ok(facts)) => {
                 let facts = PhotoFacts { size_bytes, ..facts };
                 let new = facts.clone();
                 self.db.write(move |tx| keep(tx, &source, &new)).await?;
-                Ok(facts)
+                Ok((facts, at))
             }
             // Its drive may be away: what the library knows is all there is for now.
-            _ => Ok(PhotoFacts { size_bytes, ..PhotoFacts::default() }),
+            _ => Ok((PhotoFacts { size_bytes, ..PhotoFacts::default() }, at)),
         }
     }
 }
@@ -388,6 +422,25 @@ mod tests {
             (Some("1/250"), Some(2.8), Some(400), Some(35.0))
         );
         assert_eq!(f.place, Some((-10.5, 20.25)));
+    }
+
+    #[test]
+    fn a_files_orientation_says_how_far_to_turn_it() {
+        let turns: Vec<u32> = (1..=8).map(|o| tag_turn(Some(o))).collect();
+        assert_eq!(turns, [0, 0, 180, 180, 90, 90, 270, 270]);
+        assert_eq!(tag_turn(None), 0);
+
+        // A TIFF's notes are its own head, so this is a file with a camera held on its side.
+        let mut w = Writer::new();
+        let held = field(Tag::Orientation, Value::Short(vec![6]));
+        w.push_field(&held);
+        let mut out = std::io::Cursor::new(Vec::new());
+        w.write(&mut out, false).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let at = dir.path().join("sideways.tif");
+        std::fs::write(&at, out.into_inner()).unwrap();
+        assert_eq!(file_turn(&at), 90);
+        assert_eq!(file_turn(&dir.path().join("gone.jpg")), 0);
     }
 
     #[test]

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! Karaoke as the server uses it. An app asks one thing, "the karaoke of this song", and the server
-//! does what is right by itself: it uses the parts the song already has, else FFmpeg's quick version, made
+//! does what is right by itself: it uses the parts the song already has, else the quick version, made
 //! the first time someone asks for one (and, when the owner named a separator program, the real one
 //! behind it); and it keeps what it made under a size cap.
 //!
@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use witty_voice::Strength;
 use wms_config::MachineClass;
 use wms_media::Tools;
 use wms_scan::music::extras::{MULTITRACK, stem_mime};
@@ -176,6 +177,8 @@ pub struct State {
     pub poll_seconds: u32,
     /// The ways there are of taking the voice out, to choose from.
     pub ways: Vec<Way>,
+    /// The way this answer is about: the one playing, else the one asked for; empty when neither.
+    pub way: &'static str,
 }
 
 impl Default for State {
@@ -193,6 +196,7 @@ impl Default for State {
             message: String::new(),
             poll_seconds: 0,
             ways: Vec::new(),
+            way: "",
         }
     }
 }
@@ -205,6 +209,7 @@ fn message(reason: &str) -> &'static str {
         "admin-only" => "On this server, an administrator makes karaoke versions. Ask them for this song.",
         "mono" => "This song is mono, so the quick version has nothing to work with.",
         "no-ffmpeg" => "This server has no FFmpeg, so it can't make a karaoke version.",
+        "no-parts" => "This song has no parts of its own.",
         "busy" => "The server is busy just now. Try again in a little while.",
         "rate-limited" => "You've asked for a lot of karaoke versions in the last hour. Try again later.",
         "failed" => "The karaoke version couldn't be made.",
@@ -216,7 +221,7 @@ fn message(reason: &str) -> &'static str {
 /// One way of taking the voice out of a song.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Way {
-    /// "quick" or "ai".
+    /// What an app asks for it by.
     pub id: &'static str,
     /// What it is called.
     pub name: &'static str,
@@ -226,12 +231,84 @@ pub struct Way {
     pub reason: &'static str,
 }
 
-/// Every way, the default first. "ai" is listed so an app can show it greyed out: nothing downloads or
-/// runs for it.
-fn ways(ffmpeg: bool) -> Vec<Way> {
+/// A way someone chose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pick {
+    /// The quick way.
+    Quick,
+    /// The quick way, taking more.
+    Strong,
+    /// The parts the song has.
+    Own,
+}
+
+impl Pick {
+    /// The way an app named.
+    #[must_use]
+    pub fn parse(id: &str) -> Option<Pick> {
+        match id {
+            "quick" => Some(Pick::Quick),
+            "quick-strong" => Some(Pick::Strong),
+            "own" => Some(Pick::Own),
+            _ => None,
+        }
+    }
+
+    fn id(self) -> &'static str {
+        match self {
+            Pick::Quick => "quick",
+            Pick::Strong => "quick-strong",
+            Pick::Own => "own",
+        }
+    }
+
+    /// The strength of a quick way; none for the song's own parts.
+    fn strength(self) -> Option<Strength> {
+        match self {
+            Pick::Quick => Some(Strength::Normal),
+            Pick::Strong => Some(Strength::Strong),
+            Pick::Own => None,
+        }
+    }
+}
+
+/// The folder a quick version of a strength is kept in.
+fn quick_dir(strength: Strength) -> &'static str {
+    match strength {
+        Strength::Normal => stems::APPROX,
+        Strength::Strong => stems::APPROX_STRONG,
+    }
+}
+
+/// A song's parts as one way has them; with no way chosen, its own and else the quick one.
+fn parts_of(dir: &Path, media: &Path, pick: Option<Pick>) -> Vec<Stem> {
+    let mut list = stems::list(dir, media);
+    match pick {
+        None => {}
+        Some(Pick::Own) => list.retain(|s| s.source != Source::Approximate),
+        Some(p) => {
+            let strength = p.strength().unwrap_or_default();
+            let path = dir.join(quick_dir(strength)).join(approx::INSTRUMENTAL);
+            list.clear();
+            if let Some(size) = stems::plain(&path) {
+                let mime = stem_mime(approx::INSTRUMENTAL);
+                list.push(Stem { name: "instrumental", size, mime, path, source: Source::Approximate });
+            }
+        }
+    }
+    list
+}
+
+/// Every way, the default first. Apps draw what is here, in this order. `own` says whether the song
+/// asked about has parts of its own. "ai" is listed so an app can show it greyed out: nothing
+/// downloads or runs for it.
+fn ways(ffmpeg: bool, own: bool) -> Vec<Way> {
     let quick = if ffmpeg { "" } else { "This server has no FFmpeg." };
+    let parts = if own { "" } else { "This song has no parts of its own." };
     vec![
         Way { id: "quick", name: "Quick", available: ffmpeg, reason: quick },
+        Way { id: "quick-strong", name: "Quick, stronger", available: ffmpeg, reason: quick },
+        Way { id: "own", name: "Your own parts", available: own, reason: parts },
         Way { id: "ai", name: "AI voice removal", available: false, reason: "Coming later" },
     ]
 }
@@ -286,8 +363,8 @@ fn real_key(key: &str) -> String {
     format!("real:{key}")
 }
 
-fn quick_key(key: &str) -> String {
-    format!("quick:{key}")
+fn quick_key(key: &str, strength: Strength) -> String {
+    format!("{}:{key}", quick_dir(strength))
 }
 
 /// Removes a separator's working folder however the job ends.
@@ -310,7 +387,7 @@ fn file_version(path: &Path) -> (u64, String) {
 }
 
 /// Chooses what an app plays from the stems a song has.
-fn mix(stems: &[Stem], item_dir: &Path, media: &Path) -> (&'static str, &'static str, Vec<Part>) {
+fn mix(stems: &[Stem], media: &Path) -> (&'static str, &'static str, Vec<Part>) {
     let get = |n: &str| stems.iter().find(|s| s.name == n);
     let part = |name: &'static str, role, mime, path: &Path| Part { name, role, mime, version: file_version(path).1 };
     let stem = |s: &Stem, role| part(s.name, role, s.mime, &s.path);
@@ -330,7 +407,7 @@ fn mix(stems: &[Stem], item_dir: &Path, media: &Path) -> (&'static str, &'static
     if let Some(i) = instrumental {
         // The copy encoded in the same run lines up with the quick instrumental; real stems line up
         // with the song itself.
-        let copy = item_dir.join(stems::APPROX).join(approx::FULL);
+        let copy = i.path.with_file_name(approx::FULL);
         let approximate = i.source == Source::Approximate;
         let full = if approximate && stems::plain(&copy).is_some() { copy } else { media.to_path_buf() };
         // A MIDI song is played as the WAV file the server makes of it.
@@ -453,12 +530,17 @@ impl Karaoke {
     }
 
     /// What a song has, without the separator's folder while it is being written.
-    async fn current(&self, song: &Song, making: bool) -> Result<(&'static str, &'static str, Vec<Part>)> {
+    async fn current(
+        &self,
+        song: &Song,
+        making: bool,
+        pick: Option<Pick>,
+    ) -> Result<(&'static str, &'static str, Vec<Part>)> {
         let (dir, media) = (self.item_dir(song), song.path.clone());
         blocking(move || {
-            let mut list = stems::list(&dir, &media);
+            let mut list = parts_of(&dir, &media, pick);
             list.retain(|s| s.name != MULTITRACK && !(making && s.source == Source::Separated));
-            mix(&list, &dir, &media)
+            mix(&list, &media)
         })
         .await
     }
@@ -472,14 +554,14 @@ impl Karaoke {
         }
     }
 
-    fn start_quick(&self, song: &Song, tools: Tools) -> Pushed {
+    fn start_quick(&self, song: &Song, tools: Tools, strength: Strength) -> Pushed {
         let key = stems::item_key(song.id, &song.path);
-        let job = quick_key(&key);
+        let job = quick_key(&key, strength);
         let (this, song) = (self.clone(), song.clone());
         self.0.queue.push(job.clone(), true, async move {
-            let dir = this.item_dir(&song).join(stems::APPROX);
+            let dir = this.item_dir(&song).join(quick_dir(strength));
             let started = Instant::now();
-            match approx::make(&tools, &song.path, &dir).await {
+            match approx::make(&tools, &song.path, &dir, strength).await {
                 Ok(()) => {
                     tracing::info!(cat = "extras", item = song.id, took = ?started.elapsed(), "a quick karaoke version was made");
                     this.tidy(&key).await;
@@ -517,7 +599,9 @@ impl Karaoke {
         let kept = blocking(move || stems::collect(&parts, &dst)).await??;
         // Real parts replace the quick pair.
         if kept.iter().any(|k| matches!(*k, "vocals" | "instrumental")) {
-            let _ = tokio::fs::remove_dir_all(item.join(stems::APPROX)).await;
+            for quick in [stems::APPROX, stems::APPROX_STRONG] {
+                let _ = tokio::fs::remove_dir_all(item.join(quick)).await;
+            }
         }
         self.tidy(&key).await;
         Ok(kept)
@@ -543,12 +627,21 @@ impl Karaoke {
     /// value is whether the quick version is wanted: an app that makes its own as the song plays
     /// asks for the real one only.
     pub async fn state(&self, song: &Song, ask: Ask, prepare: Option<bool>) -> Result<State> {
+        self.state_of(song, ask, prepare, None).await
+    }
+
+    /// [`Karaoke::state`] for one way of taking the voice out.
+    pub async fn state_of(&self, song: &Song, ask: Ask, prepare: Option<bool>, pick: Option<Pick>) -> Result<State> {
         let settings = self.settings();
         let mut out = State::default();
         let command = self.command();
-        out.ways = ways(self.0.config.tools.is_some());
+        let strength = pick.and_then(Pick::strength);
+        let quick_chosen = strength.is_some();
+        let own = !self.current(song, false, Some(Pick::Own)).await?.2.is_empty();
+        out.ways = ways(self.0.config.tools.is_some(), own);
+        out.way = pick.map_or("", Pick::id);
         let key = stems::item_key(song.id, &song.path);
-        let (quick_job, real_job) = (quick_key(&key), real_key(&key));
+        let (quick_job, real_job) = (quick_key(&key, strength.unwrap_or_default()), real_key(&key));
         let may = match settings.auto {
             Mode::Auto => true,
             Mode::Admin => ask.admin,
@@ -562,10 +655,17 @@ impl Karaoke {
         let queue = &self.0.queue;
         // What was being made when this answer began: a job that ends while it is worked out must not
         // leave it saying "nothing made", which would tell a player to stop asking.
-        let was_making = queue.holds(&quick_job) || queue.holds(&real_job);
-        let (mut quality, mut how, mut parts) = self.current(song, queue.holds(&real_job)).await?;
-        let mut want_real =
-            is_file && !midi && quality != "stems" && command.is_some() && !tiny && self.failure(&real_job).is_none();
+        // A separator's work is nothing to who asked for a quick way.
+        let separating = || !quick_chosen && queue.holds(&real_job);
+        let was_making = queue.holds(&quick_job) || separating();
+        let (mut quality, mut how, mut parts) = self.current(song, queue.holds(&real_job), pick).await?;
+        let mut want_real = !quick_chosen
+            && is_file
+            && !midi
+            && quality != "stems"
+            && command.is_some()
+            && !tiny
+            && self.failure(&real_job).is_none();
         let mut why = "";
         if let Some(quick) = prepare
             && may
@@ -574,13 +674,14 @@ impl Karaoke {
         {
             if quality.is_empty()
                 && quick
+                && pick != Some(Pick::Own)
                 && let Some(tools) = tools.clone()
                 && self.failure(&quick_job).is_none()
                 && !queue.holds(&quick_job)
             {
                 if !self.allow(true, ask.account) {
                     why = "rate-limited";
-                } else if self.start_quick(song, tools) == Pushed::Full {
+                } else if self.start_quick(song, tools, strength.unwrap_or_default()) == Pushed::Full {
                     why = "busy";
                 }
             }
@@ -597,10 +698,10 @@ impl Karaoke {
                 }
             }
         }
-        let (real, quick) = (queue.holds(&real_job), queue.holds(&quick_job));
+        let (real, quick) = (separating(), queue.holds(&quick_job));
         if was_making && !real && !quick {
             // It finished meanwhile: what it made is there now.
-            (quality, how, parts) = self.current(song, false).await?;
+            (quality, how, parts) = self.current(song, false, pick).await?;
             want_real &= quality != "stems";
         }
         out.can_improve = want_real && may && !real;
@@ -608,6 +709,11 @@ impl Karaoke {
         if !parts.is_empty() {
             (out.state, out.quality, out.mix) = ("ready", quality, how);
             out.version = mix_version(&parts);
+            out.way = match (quality, pick) {
+                ("approximate", Some(p)) => p.id(),
+                ("approximate", None) => Pick::Quick.id(),
+                _ => Pick::Own.id(),
+            };
             out.stems = parts;
             let dir = self.item_dir(song);
             blocking(move || cache::touch(&dir)).await?;
@@ -631,6 +737,8 @@ impl Karaoke {
             ("no-voice", None)
         } else if settings.auto == Mode::Never {
             ("off", None)
+        } else if pick == Some(Pick::Own) && command.is_none() {
+            ("no-parts", None)
         } else if !may {
             ("admin-only", None)
         } else if !why.is_empty() {
@@ -663,15 +771,24 @@ impl Karaoke {
 
     /// The file behind one part, or `full` (the whole song, to blend against an instrumental).
     pub async fn stem_file(&self, song: &Song, name: &str) -> Result<Option<Stem>> {
-        let list = self.stems(song).await?;
+        self.stem_file_of(song, name, None).await
+    }
+
+    /// [`Karaoke::stem_file`] as one way of taking the voice out has it.
+    pub async fn stem_file_of(&self, song: &Song, name: &str, pick: Option<Pick>) -> Result<Option<Stem>> {
+        let (dir, media) = (self.item_dir(song), song.path.clone());
+        let list = blocking(move || parts_of(&dir, &media, pick)).await?;
         if name != "full" {
             return Ok(list.into_iter().find(|s| s.name == name));
         }
-        let approximate = list.iter().any(|s| s.name == "instrumental" && s.source == Source::Approximate);
-        let copy = self.item_dir(song).join(stems::APPROX).join(approx::FULL);
-        let (path, source) = match stems::plain(&copy) {
-            Some(_) if approximate => (copy, Source::Approximate),
-            _ => (song.path.clone(), Source::Beside),
+        let copy = list
+            .iter()
+            .find(|s| s.name == "instrumental" && s.source == Source::Approximate)
+            .map(|s| s.path.with_file_name(approx::FULL))
+            .filter(|copy| stems::plain(copy).is_some());
+        let (path, source) = match copy {
+            Some(copy) => (copy, Source::Approximate),
+            None => (song.path.clone(), Source::Beside),
         };
         let Ok(m) = tokio::fs::metadata(&path).await else { return Ok(None) };
         let mime = stem_mime(&path.to_string_lossy());
@@ -708,7 +825,8 @@ impl Karaoke {
             cache_mb: settings.cache_mb,
             used_bytes,
             songs,
-            ways: ways(c.tools.is_some()),
+            // For the server as a whole, a song's own parts are always a way.
+            ways: ways(c.tools.is_some(), true),
         })
     }
 

@@ -11,6 +11,7 @@ paths:
       x-witty-auth: user
       parameters:
         - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: way, in: query, schema: { type: string }, description: 'quick, quick-strong or own, from ways. Left out: the song''s own parts, else quick.' }
       responses:
         '200':
           description: The answer.
@@ -62,6 +63,7 @@ paths:
       parameters:
         - { name: itemId, in: path, required: true, schema: { type: string } }
         - { name: stem, in: path, required: true, schema: { type: string }, description: 'vocals, instrumental, drums, bass, other or multitrack; playing also takes full, the whole song.' }
+        - { name: way, in: query, schema: { type: string }, description: 'The way the answer named; needed for quick-strong.' }
       responses:
         '200':
           description: The sound.
@@ -127,7 +129,7 @@ components:
     KaraokeState:
       type: object
       description: 'How far a song''s karaoke is, and what there is to play.'
-      required: [state, quality, mix, stems, version, improving, canImprove, reason, message, pollSeconds, ways]
+      required: [state, quality, mix, stems, version, improving, canImprove, reason, message, pollSeconds, ways, way]
       properties:
         state: { type: string, description: 'ready, preparing or unavailable.' }
         quality: { type: string, description: 'stems or approximate; empty when nothing can be played.' }
@@ -137,16 +139,18 @@ components:
         improving: { type: boolean, description: 'A really separated version is being made while this one plays.' }
         progress: { type: integer, format: int32, description: 'Of what is being made, 0 to 100, when known.' }
         canImprove: { type: boolean, description: 'Asking to prepare would start a better version.' }
-        reason: { type: string, description: 'Why nothing can be played: not-a-file, off, admin-only, mono, no-voice (a MIDI song), no-ffmpeg, busy, rate-limited, failed or not-made.' }
+        reason: { type: string, description: 'Why nothing can be played: not-a-file, off, admin-only, mono, no-voice (a MIDI song), no-ffmpeg, no-parts, busy, rate-limited, failed or not-made.' }
         message: { type: string }
         pollSeconds: { type: integer, format: int32, description: 'Ask again after this many seconds; 0 when nothing will change by itself.' }
         ways: { type: array, items: { $ref: '#/components/schemas/KaraokeWay' }, description: 'The ways of taking the voice out, the default first. Draw whatever comes, in the order it comes: more are added over time.' }
+        way: { type: string, description: 'The way this answer is about (quick, quick-strong or own): the one that plays, else the one asked for; empty when neither. Give it to playStem.' }
     KaraokePrepare:
       type: object
       description: 'What to make.'
       additionalProperties: false
       properties:
         quick: { type: boolean, description: 'Whether the quick version is wanted too; false for an app that makes its own while the song plays. True when left out.' }
+        way: { type: string, description: 'quick, quick-strong or own, from ways. Left out: the song''s own parts, else quick.' }
     Stem:
       type: object
       description: 'A separated part of a song.'
@@ -168,7 +172,7 @@ components:
       description: 'One way of taking the voice out of a song. Apps draw every entry of a list of these, in order, with its name; they never expect a fixed set.'
       required: [id, name, available, reason]
       properties:
-        id: { type: string, description: 'quick or ai.' }
+        id: { type: string, description: 'quick, quick-strong, own or ai today.' }
         name: { type: string }
         available: { type: boolean, description: 'False is shown greyed out and can''t be chosen.' }
         reason: { type: string, description: 'Why it can''t; empty when it can.' }

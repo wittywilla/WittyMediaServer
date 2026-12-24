@@ -242,17 +242,25 @@ impl ScreensApi for App {
             return Err(no_such_command());
         }
         // The page this person was sent has to have offered it; the command's own handler checks permission again.
-        if !self.screens.offered(viewer.session, &body.screen, &op) {
+        // A list of module entries answered to this session offers its commands too.
+        if !self.screens.offered(viewer.session, &body.screen, &op)
+            && !self.screens.listed(viewer.session, viewer.account.id, &op)
+        {
             return Err(Problem::new(StatusCode::FORBIDDEN, "not_offered", "That page didn't offer this command")
                 .detail("Ask for the page again: the command has to be on the page this device was last sent."));
         }
         // A module's command that is off for this person is refused before the module can have the file.
         self.may_command(viewer, &op).await?;
         let module = op.split_once(':').map(|(module, _)| module);
+        // A command that one of the module's routes answers is confirmed on the way to the route.
+        let route = match module {
+            Some(_) => self.screens.module_command_route(&op).await.map_err(|e| Problem::internal(&e))?,
+            None => None,
+        };
         // Before a file is taken, which waits for one try: the app sends the command again with the password.
         let confirmed = match module {
-            Some(module) => self.confirmed_command(&caller, module, &op, &mut body).await?,
-            None => false,
+            Some(module) if route.is_none() => self.confirmed_command(&caller, module, &op, &mut body).await?,
+            _ => false,
         };
         // A file sent for this command is taken now, so a wrong or used ticket is refused before anything runs. It's
         // deleted when this is done with it.
@@ -270,7 +278,10 @@ impl ScreensApi for App {
         let mut asked = Vec::new();
         texts_in(&serde_json::to_value(&body).map_err(|e| Problem::internal(&e))?, &mut asked);
         let answer = match module {
-            Some(module) => self.module_command(&caller, module, &op, confirmed, body).await?,
+            Some(module) => match &route {
+                Some((method, path)) => self.routed_command(&caller, module, &op, (method, path), body).await?,
+                None => self.module_command(&caller, module, &op, confirmed, body).await?,
+            },
             None => self.area_command(&caller, &op, &body, upload.as_ref()).await?,
         };
         let (mut json, language) = self.said(&caller, answer)?;
@@ -290,7 +301,7 @@ impl ScreensApi for App {
     async fn get_picture(&self, caller: Caller, picture_id: String, query: GetPictureQuery) -> Outcome<Response> {
         let viewer = caller.viewer()?;
         let none = || Problem::not_found().detail("There is no such picture.");
-        // The id is a title and a role: "12-poster", "12-backdrop", "12-logo" or "12-thumbnail"; a chapter's still,
+        // The id is a title and a role: "12-poster" (or "12-cover"), "12-backdrop", "12-logo" or "12-thumbnail"; a chapter's still,
         // "12-chapter-3"; a frame at a second, "12-scene-95"; a season's poster, "7-season-2"; or a person: "person-7".
         let person = match picture_id.strip_prefix("person-") {
             Some(n) => Some(number(n).map_err(|_| none())?),
@@ -328,6 +339,8 @@ impl ScreensApi for App {
                         }
                     }
                     None if scene.is_some() => (item, "chapter-0"),
+                    // An album's or a song's cover, as lists and queues name it: the same picture as its poster.
+                    None if role == "cover" => (item, "poster"),
                     None => (item, role),
                 };
                 match role.strip_prefix("chapter-") {

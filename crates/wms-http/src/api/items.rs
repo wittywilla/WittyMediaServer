@@ -203,6 +203,11 @@ impl ItemsApi for App {
         let found = self.library.item(viewer, id).await.map_err(library_problem)?;
         let kept = self.library.progress_of(viewer, &[id]).await.map_err(library_problem)?;
         let mut shown = item(found, kept.get(&id).copied().map(progress));
+        // An album is as long as its songs together.
+        if shown.kind == ItemKind::Album {
+            let length = self.library.album_runtime(viewer, id).await.map_err(library_problem)?;
+            shown.runtime_ms = length.or(shown.runtime_ms);
+        }
         // What is attached, and where the file comes from, are told here, where a person has chosen a title.
         let others = self.library.attached_to(viewer, id, None).await.map_err(library_problem)?;
         shown.attached = (!others.is_empty()).then(|| others.into_iter().map(attached).collect());

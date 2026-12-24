@@ -384,16 +384,18 @@ function useLive(set: GuidePreview, rows: ViewOf<'TimeRow'>[], tell: { current: 
   // description and rating: the server sends them; ../screens (generated from the SDK) does not name them yet.
   const p: ChannelPreview & { description?: string; rating?: string } = shown.node.props?.preview || { title: shown.node.props?.title || '' }
   const stream = page.inert || page.reducedMotion || p.slate ? null : serverStream(p.live)
-  const inside = !!on?.inside
+  // Until something is highlighted the preview is of the first row, as its words are, and plays it: opening a guide
+  // and doing nothing is enough.
+  const inside = on ? on.inside : true
   const keep = set.mode === 'last'
   const what = streamName(stream)
   useEffect(() => {
-    if (!on || !stream || (!inside && !keep)) { setLive(''); return }
+    if (!stream || (!inside && !keep)) { setLive(''); return }
     if (!inside) return // the last one goes on
     setLive('')
     const id = window.setTimeout(() => setLive(stream), Math.max(0, set.settleMs))
     return () => window.clearTimeout(id)
-  }, [on?.row, what, inside, keep, set.settleMs]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown.id, what, inside, keep, set.settleMs]) // eslint-disable-line react-hooks/exhaustive-deps
   // A programme other than what is on, highlighted: the words are its own. The picture and the stream stay the channel's.
   const lit = shown.children.find((c): c is ViewOf<'TimeSlot'> => c.type === 'TimeSlot' && c.id === on?.slot)?.node.props as SlotWords | undefined
   const words = lit && lit.progress === undefined && lit.kind !== 'gap' ? { ...p, title: lit.title || '', time: lit.time, text: lit.subtitle, description: lit.description, rating: lit.rating, next: undefined } : p

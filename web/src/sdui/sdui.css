@@ -62,7 +62,7 @@
 .sdui-noart { position: absolute; inset: 0; display: grid; place-items: center; color: var(--fg-2);
   background: radial-gradient(120% 70% at 0% 0%, color-mix(in srgb, var(--fg) 7%, transparent), transparent 60%), linear-gradient(160deg, color-mix(in srgb, var(--accent) 22%, var(--bg-3)), var(--bg-2) 78%); }
 .sdui-noart svg { box-sizing: content-box; width: 26%; height: auto; aspect-ratio: 1; max-width: 2.5rem; padding: clamp(6px, 9%, 14px); border-radius: 50%; background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg-2); }
-.sdui-noart.sdui-nophoto { align-content: center; justify-items: center; gap: .5rem; padding: .5rem; text-align: center; font-size: .8125rem; line-height: 1.3; overflow: hidden; }
+.sdui-noart.sdui-nophoto { align-content: center; justify-items: center; gap: .5rem; padding: .5rem; text-align: center; font-size: var(--text-sm); line-height: 1.3; overflow: hidden; }
 .sdui-row-art .sdui-nophoto > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .sdui-row-art .sdui-noart svg, .sdui-guide-logo .sdui-noart svg { width: 50%; padding: 0; background: none; }
 .sdui .card .poster img, .sdui-detail .poster img { position: relative; }
@@ -266,6 +266,8 @@ html.tv-mode .sdui.ff-tv > .sdui-hero { margin-inline: calc(-1 * var(--gutter));
 /* A page's title, its actions and its filters are one header, not three sections: they sit one step apart instead of a
    section gap apart (the filters were 40px under the buttons). Negative margins take the flex gap down to --sp-3. */
 .sdui-page-title:has(+ .sdui-tools), .sdui-title-row:has(+ .sdui-tools), .sdui-tools:has(+ .sdui-filters) { margin-bottom: calc(var(--sp-3) - var(--sdui-sec)); }
+/* Notices one after another are one list. */
+.sdui:not(.ff-tv) > .sdui-notice + .sdui-notice { margin-block-start: calc(var(--sp-3) - var(--sdui-sec)); }
 .sdui-page-title + .sdui-filters, .sdui-title-row + .sdui-filters { margin-top: calc(var(--sp-3) - var(--sdui-sec)); }
 /* The title (or its row) to the first thing under it is one step of the scale, --sp-5, not a whole section gap; a search
    box, its filters and its kinds are one header too. */
@@ -881,7 +883,7 @@ html.tv-mode .sdui.kind-home > .sdui-text.role-pageTitle { font-size: var(--sdui
 html.tv-mode .app.app .sdui.kind-search.ff-tv .sdui-list-section .sdui-list { grid-template-columns: minmax(0, 1fr); columns: 1; }
 /* The clock's time stays on one line in a narrow widget, at any text size. */
 .sdui .sdui-clock { container-type: inline-size; inline-size: 100%; }
-.sdui .sdui-widget.kind-clock .sdui-clock-time { font-size: min(calc(var(--role-display-size) * 1.15), 21cqi); white-space: nowrap; }
+.sdui .sdui-widget.kind-clock .sdui-clock-time { font-size: min(calc(var(--role-display-size) * 1.15), 21cqi); white-space: nowrap; } /* design-ok: the clock fills its widget */
 /* A banner's words lie over its picture, so large text needs a taller one or their top is cut off. The padding is nothing
    at the usual 16px and makes the least height grow with the text, without undoing a look's own. */
 html:not(.tv-mode, [data-scheme="light"]) .app:not([data-experience="aero"], [data-experience="paper"]) .sdui:not(.ff-tv) > .hero.sdui-hero:not(.bare) { padding-block-start: max(0px, calc((1rem - 16px) * 40)); }

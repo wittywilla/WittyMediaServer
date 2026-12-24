@@ -6,7 +6,7 @@
 // hidden, so nothing is sent for nobody.
 
 import { useEffect, useRef, useState } from 'react'
-import { isHls, streamPlayback } from './media'
+import { isHls, ownHlsWhole, streamPlayback } from './media'
 import { usePlayerRunning } from './PlayerHost'
 
 export default function LivePreview({ url, muted, title }: { url: string; muted: boolean; title: string }) {
@@ -32,7 +32,9 @@ function Stream({ url, muted, title }: { url: string; muted: boolean; title: str
     // Set by hand: React doesn't put `muted` on the element, and a browser starts only a muted video by itself.
     v.muted = muted
     const play = () => { void v.play().catch(() => { if (!on) return; if (v.muted) failed(); else { v.muted = true; void v.play().catch(failed) } }) }
-    if (isHls(streamPlayback(url)) && !v.canPlayType('application/vnd.apple.mpegurl')) {
+    // A live list grows, and only Apple's own HLS takes one (media.ts): Chromium's says it can and then gives up on a
+    // channel that has only just started. There, hls.js waits for it.
+    if (isHls(streamPlayback(url)) && !ownHlsWhole()) {
       void import('hls.js').then(({ default: Hls }) => {
         if (!on) return
         if (!Hls.isSupported()) { failed(); return }

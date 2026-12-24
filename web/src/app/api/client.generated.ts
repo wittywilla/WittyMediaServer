@@ -5287,6 +5287,8 @@ export interface MusicArtist {
   name: string
   albums: number
   songs: number
+  /** Their own picture, or the cover of their newest album. Left out when there is neither. */
+  pictures?: Pictures
 }
 
 export interface MusicSongPage {

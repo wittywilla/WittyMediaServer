@@ -43,8 +43,9 @@ impl World {
         self.dir.path().join("music")
     }
 
-    async fn sql(&self, sql: &'static str) {
-        self.db.write(move |tx| Ok::<_, Error>(tx.execute_batch(sql)?)).await.unwrap();
+    async fn sql(&self, sql: impl Into<String>) {
+        let sql = sql.into();
+        self.db.write(move |tx| Ok::<_, Error>(tx.execute_batch(&sql)?)).await.unwrap();
     }
 
     fn online(&self, fetch: FixtureFetch) -> (Online, Arc<FixtureFetch>) {
@@ -267,6 +268,32 @@ async fn artists_are_those_with_something_to_hear() {
     let little = w.child().await;
     let some = w.library.artists(&little, None, None, None).await.unwrap();
     assert_eq!(titles(&some.rows, |a| &a.name), ["Tin Lantern"]);
+}
+
+#[tokio::test]
+async fn an_artist_is_shown_by_a_picture_the_person_may_see() {
+    let w = world().await;
+    let (first, second, grown) = shelf(&w).await;
+    let faces = async |who: &Viewer| w.library.artist_pictures(who, &[first.artist, grown.artist]).await.unwrap();
+    assert!(faces(&w.admin).await.is_empty());
+    for album in [first.album, second.album, grown.album] {
+        w.sql(format!(
+            "INSERT INTO item_pictures (item_id, role, source, location) VALUES ({album}, 'cover', 'beside', 'x')"
+        ))
+        .await;
+    }
+    // The newest album's cover.
+    let all = faces(&w.admin).await;
+    assert_eq!((all.get(&first.artist), all.get(&grown.artist)), (Some(&first.album), Some(&grown.album)));
+    let some = faces(&w.child().await).await;
+    assert_eq!((some.get(&first.artist), some.get(&grown.artist)), (Some(&first.album), None));
+    // Their own goes first.
+    let own = first.artist;
+    w.sql(format!(
+        "INSERT INTO item_pictures (item_id, role, source, location) VALUES ({own}, 'poster', 'beside', 'y')"
+    ))
+    .await;
+    assert_eq!(faces(&w.admin).await.get(&own), Some(&own));
 }
 
 #[tokio::test]

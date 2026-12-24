@@ -42333,6 +42333,10 @@
           "songs": {
             "type": "integer",
             "format": "int64"
+          },
+          "pictures": {
+            "$ref": "#/components/schemas/Pictures",
+            "description": "Their own picture, or the cover of their newest album. Left out when there is neither."
           }
         }
       },

@@ -106,6 +106,8 @@ pub struct Artist {
     pub albums: i64,
     /// How many songs.
     pub songs: i64,
+    /// The title whose picture shows them: themself, or their newest album with a cover.
+    pub picture_of: Option<i64>,
 }
 
 /// One page of a list.
@@ -637,6 +639,35 @@ fn albums(c: &Connection, viewer: &Viewer, ids: &[i64]) -> Result<Vec<Album>, Er
     Ok(ids.iter().filter_map(|id| found.remove(id)).collect())
 }
 
+/// Whose picture shows each of these artists: their own, or that of their newest album with a cover, of those the
+/// viewer may see.
+fn artist_pictures(c: &Connection, viewer: &Viewer, ids: &[i64]) -> Result<HashMap<i64, i64>, Error> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    const HAS: &str = "SELECT 1 FROM item_pictures x WHERE x.role IN ('cover', 'poster') AND x.item_id =";
+    let sql = format!("SELECT ar.id FROM items ar WHERE ar.id IN ({}) AND EXISTS ({HAS} ar.id)", marks(ids.len()));
+    let mut found: HashMap<i64, i64> = c
+        .prepare(&sql)?
+        .query_map(params_from_iter(ints(ids)), |r| Ok((r.get(0)?, r.get(0)?)))?
+        .collect::<Result<_, _>>()?;
+    let seen = album_seen(viewer);
+    let sql = format!(
+        "SELECT al.parent_id, al.id FROM items al WHERE al.parent_id IN ({}) AND {} AND EXISTS ({HAS} al.id)
+         ORDER BY coalesce(al.year, 0) DESC, al.id DESC",
+        marks(ids.len()),
+        seen.text
+    );
+    let mut args = ints(ids);
+    args.extend(seen.args);
+    let mut q = c.prepare(&sql)?;
+    for row in q.query_map(params_from_iter(&args), |r| Ok((r.get(0)?, r.get(1)?)))? {
+        let (artist, album): (i64, i64) = row?;
+        found.entry(artist).or_insert(album);
+    }
+    Ok(found)
+}
+
 fn artists(c: &Connection, viewer: &Viewer, ids: &[i64]) -> Result<Vec<Artist>, Error> {
     if ids.is_empty() {
         return Ok(Vec::new());
@@ -654,13 +685,21 @@ fn artists(c: &Connection, viewer: &Viewer, ids: &[i64]) -> Result<Vec<Artist>, 
         .prepare(&sql)?
         .query_map(params_from_iter(&args), |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?
         .collect::<Result<_, _>>()?;
+    let pictures = artist_pictures(c, viewer, ids)?;
     let sql = format!("SELECT id, library_id, title FROM items WHERE id IN ({})", marks(ids.len()));
     let mut found: HashMap<i64, Artist> = c
         .prepare(&sql)?
         .query_map(params_from_iter(ints(ids)), |r| {
             let id = r.get(0)?;
             let (albums, songs) = counts.get(&id).copied().unwrap_or_default();
-            Ok(Artist { id, library_id: r.get(1)?, name: r.get(2)?, albums, songs })
+            Ok(Artist {
+                id,
+                library_id: r.get(1)?,
+                name: r.get(2)?,
+                albums,
+                songs,
+                picture_of: pictures.get(&id).copied(),
+            })
         })?
         .map(|a| a.map(|a| (a.id, a)))
         .collect::<Result<_, _>>()?;
@@ -1073,6 +1112,12 @@ impl Library {
     pub async fn albums(&self, viewer: &Viewer, query: AlbumQuery) -> Result<Listing<Album>, Error> {
         let viewer = viewer.clone();
         self.db.read(move |c| album_list(c, &viewer, &query)).await
+    }
+
+    /// Whose picture shows each of these artists: their own, or that of their newest album with a cover.
+    pub async fn artist_pictures(&self, viewer: &Viewer, ids: &[i64]) -> Result<HashMap<i64, i64>, Error> {
+        let (viewer, ids) = (viewer.clone(), ids.to_vec());
+        self.db.read(move |c| artist_pictures(c, &viewer, &ids)).await
     }
 
     /// The length of an album's songs together, as far as this person may see them; nothing when it isn't known.

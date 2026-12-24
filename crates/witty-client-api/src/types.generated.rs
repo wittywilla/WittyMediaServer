@@ -19778,10 +19778,16 @@ pub struct MusicArtist {
     pub albums: i64,
     /// `songs`
     pub songs: i64,
+    /// Their own picture, or the cover of their newest album. Left out when there is neither.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pictures: Option<Pictures>,
 }
 
 impl Validate for MusicArtist {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.pictures {
+            v.validate(&format!("{at}/pictures"))?;
+        }
         Ok(())
     }
 }

@@ -99,6 +99,7 @@ fn artist(a: library::Artist) -> MusicArtist {
         id: a.id.to_string(),
         library_id: a.library_id.to_string(),
         name: a.name,
+        pictures: poster(a.picture_of),
         albums: a.albums,
         songs: a.songs,
     }

@@ -53,6 +53,8 @@ struct Known {
     sources: BTreeMap<i64, ItemSource>,
     homes: HashMap<i64, Home>,
     counts: HashMap<i64, Counts>,
+    /// Whose picture shows an artist.
+    faces: HashMap<i64, i64>,
     kinds: HashMap<i64, LibraryKind>,
     /// Their screen time is over: nothing offers to play.
     no_play: bool,
@@ -94,6 +96,7 @@ impl Shown<'_> {
             sources: self.library.item_sources(&discs).await?,
             homes: self.library.homes_of(&episodes).await?,
             counts: self.library.counts(viewer, &held).await?,
+            faces: self.library.artist_pictures(viewer, &of_kind(&[ItemKind::Artist])).await?,
             kinds: self.library_kinds().await,
             no_play: false,
             send: viewer.is_admin() && self.library.manager_link().await.is_ok_and(|l| l.enabled && !l.url.is_empty()),
@@ -221,6 +224,11 @@ impl Shown<'_> {
                 out.artist = name.clone();
                 out.route = format!("/artist/{}?name={}", i.library_id, encode(&name));
                 out.subtitle.clear();
+                if let Some(face) = known.faces.get(&i.id) {
+                    let url = format!("/api/v2/pictures/{face}-poster");
+                    out.images.insert("poster".into(), url.clone());
+                    out.images.insert("square".into(), url);
+                }
             }
             ItemKind::Album => {
                 let artist = i.album_artist.clone().or_else(|| i.artist.clone()).unwrap_or_default();

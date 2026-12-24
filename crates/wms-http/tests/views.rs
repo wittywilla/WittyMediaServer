@@ -117,7 +117,7 @@ async fn start() -> (Server, Client<Wire>, Client<Wire>) {
     pack(&file, &module("echo", json!({})));
     let by = wms_modules::Actor::default();
     server.modules.install_trusted(&file, &by).await.unwrap();
-    owner.set_module("echo", &ModuleChange { enabled: true, grants: vec![] }).await.unwrap();
+    owner.set_module("echo", &ModuleChange { enabled: true, version: "1.0.0".into(), grants: vec![] }).await.unwrap();
     let ada =
         NewAccount { name: "ada".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
     owner.create_account(&ada).await.unwrap();
@@ -209,7 +209,7 @@ async fn a_view_is_listed_and_its_files_load_without_a_session() {
     ada.delete_session(&mine.id).await.unwrap();
     assert_eq!(get(&server, &url).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(get(&server, &kept).await.0, StatusCode::OK);
-    owner.set_module("echo", &ModuleChange { enabled: false, grants: vec![] }).await.unwrap();
+    owner.set_module("echo", &ModuleChange { enabled: false, version: "1.0.0".into(), grants: vec![] }).await.unwrap();
     assert_eq!(get(&server, &kept).await.0, StatusCode::NOT_FOUND);
     assert!(owner.list_views().await.unwrap().modules.is_empty());
 }

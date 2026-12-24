@@ -299,6 +299,9 @@ pub enum Error {
     /// Libraries or other modules can't do without it.
     #[error("{0}")]
     Needed(String),
+    /// What was agreed to isn't what is there by now.
+    #[error("{0}")]
+    Changed(String),
     /// This system can't keep it in its box, and why that isn't let go.
     #[error("{0}")]
     Unboxed(String),
@@ -1012,6 +1015,24 @@ impl Modules {
     /// Turns a module on, agreeing to `grants`, or off. Every capability it can't do without has to be agreed to.
     pub async fn set(&self, id: &str, enabled: bool, grants: Vec<String>, by: &Actor) -> Result<Installed, Error> {
         let _one = self.0.changing.lock().await;
+        self.set_now(id, enabled, grants, by).await
+    }
+
+    /// The same, when the module is still at the version `seen`: what was shown is what is agreed to.
+    pub async fn set_seen(
+        &self,
+        id: &str,
+        enabled: bool,
+        grants: Vec<String>,
+        seen: &str,
+        by: &Actor,
+    ) -> Result<Installed, Error> {
+        let _one = self.0.changing.lock().await;
+        let now = self.get(id).await?;
+        if now.version != seen {
+            let words = format!("{} is version {} by now. Look at what it asks for.", now.name, now.version);
+            return Err(Error::Changed(words));
+        }
         self.set_now(id, enabled, grants, by).await
     }
 

@@ -4958,6 +4958,8 @@ export interface MatchQueue {
 }
 
 export interface ModuleBox {
+  /** Stands for these parts and what is let go of them. Another one means that something changed. */
+  state: string
   parts: ModuleBoxPart[]
   /** Whether this system has a box at all. */
   any: boolean
@@ -4977,6 +4979,8 @@ export interface ModuleBoxPart {
 }
 
 export interface ModuleBoxWaiver {
+  /** The state that was shown. Needed to let go of more. */
+  state?: string
   /** The names of the parts. */
   without: string[]
 }
@@ -5117,6 +5121,8 @@ export interface ModuleList {
 
 export interface ModuleChange {
   enabled: boolean
+  /** The version whose capabilities were shown. */
+  version: string
   grants: string[]
 }
 
@@ -8203,6 +8209,8 @@ export interface ModuleUpdatesChange {
 }
 
 export interface UpdateAgreement {
+  /** The waiting version whose capabilities were shown. */
+  version: string
   grants: string[]
 }
 
@@ -9396,6 +9404,7 @@ export const LIMITS = {
     episodes: { minItems: 1, maxItems: 5000 },
   },
   ModuleBoxWaiver: {
+    state: { maxLength: 64 },
     without: { maxItems: 16 },
   },
   ModulePlay: {
@@ -9407,6 +9416,7 @@ export const LIMITS = {
     place: { minimum: 0 },
   },
   ModuleChange: {
+    version: { minLength: 1, maxLength: 64 },
     grants: { maxItems: 64 },
   },
   ViewSignRequest: {
@@ -9781,6 +9791,7 @@ export const LIMITS = {
     key: { minLength: 1, maxLength: 100 },
   },
   UpdateAgreement: {
+    version: { minLength: 1, maxLength: 64 },
     grants: { maxItems: 64 },
   },
   PageFailure: {
@@ -12438,7 +12449,7 @@ export const getMatchQueue = (http: Http, query?: GetMatchQueueQuery, options?: 
 /** Which parts of the box this system has, and which modules may run without. */
 export const getModuleBox = (http: Http, options?: Options): Promise<ModuleBox> => http.json('GET', '/store/box', undefined, options)
 
-/** Let modules run without the parts named, and no others. An empty list takes it back. Letting go of more takes a session whose password was given lately (403 confirm_needed). Modules that are on start again, or stop. */
+/** Let modules run without the parts named, and no others. An empty list takes it back. Letting go of more takes a session whose password was given lately (403 confirm_needed), and the state of the box it was decided on (409 changed when it is another by now). Modules that are on start again, or stop. */
 export const setModuleBoxWaiver = (http: Http, body: ModuleBoxWaiver, options?: Options): Promise<ModuleBox> => http.json('PUT', '/store/box', body, options)
 
 /**
@@ -12488,7 +12499,7 @@ export const runModuleStep = (http: Http, moduleId: string, stepId: string, opti
 /** Every installed module, with what it asks for and what was agreed to. */
 export const listModules = (http: Http, options?: Options): Promise<ModuleList> => http.json('GET', '/modules', undefined, options)
 
-/** Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to. */
+/** Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to, 409 changed when it isn't at that version any more. */
 export const setModule = (http: Http, moduleId: string, body: ModuleChange, options?: Options): Promise<Module> => http.json('PUT', `/modules/${segment(moduleId)}`, body, options)
 
 /** The views of every module that is on, which of them open items and books, and the routes a view may call. */
@@ -13312,7 +13323,7 @@ export const setModuleChannel = (http: Http, moduleId: string, body: ModuleChann
 /** Go back to the version before. It stays there until it is unpinned. */
 export const rollBackModule = (http: Http, moduleId: string, options?: Options): Promise<Module> => http.json('POST', `/store/installed/${segment(moduleId)}/rollback`, undefined, options)
 
-/** Agree to what a waiting update asks for, and run it. */
+/** Agree to what a waiting update asks for, and run it. 409 changed when another version is waiting by now. */
 export const agreeToUpdate = (http: Http, moduleId: string, body: UpdateAgreement, options?: Options): Promise<Module> => http.json('POST', `/store/installed/${segment(moduleId)}/pending`, body, options)
 
 /** Let a waiting update go. The next update offers it again. */

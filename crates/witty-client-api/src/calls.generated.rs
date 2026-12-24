@@ -2231,7 +2231,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["store", "box"])?, None::<&()>).await
     }
 
-    /// Let modules run without the parts named, and no others. An empty list takes it back. Letting go of more takes a session whose password was given lately (403 confirm_needed). Modules that are on start again, or stop.
+    /// Let modules run without the parts named, and no others. An empty list takes it back. Letting go of more takes a session whose password was given lately (403 confirm_needed), and the state of the box it was decided on (409 changed when it is another by now). Modules that are on start again, or stop.
     pub async fn set_module_box_waiver(&self, body: &ModuleBoxWaiver) -> Result<ModuleBox, Error> {
         self.send(Method::PUT, path(&["store", "box"])?, Some(body)).await
     }
@@ -2301,7 +2301,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["modules"])?, None::<&()>).await
     }
 
-    /// Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to.
+    /// Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to, 409 changed when it isn't at that version any more.
     pub async fn set_module(&self, module_id: &str, body: &ModuleChange) -> Result<Module, Error> {
         self.send(Method::PUT, path(&["modules", module_id])?, Some(body)).await
     }
@@ -3509,7 +3509,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["store", "installed", module_id, "rollback"])?, None::<&()>).await
     }
 
-    /// Agree to what a waiting update asks for, and run it.
+    /// Agree to what a waiting update asks for, and run it. 409 changed when another version is waiting by now.
     pub async fn agree_to_update(&self, module_id: &str, body: &UpdateAgreement) -> Result<Module, Error> {
         self.send(Method::POST, path(&["store", "installed", module_id, "pending"])?, Some(body)).await
     }

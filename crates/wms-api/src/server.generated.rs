@@ -6850,7 +6850,7 @@ pub trait MetaApi: Host {
 pub trait ModuleBoxApi: Host {
     /// Which parts of the box this system has, and which modules may run without.
     fn get_module_box(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<ModuleBox>> + Send;
-    /// Let modules run without the parts named, and no others. An empty list takes it back. Letting go of more takes a session whose password was given lately (403 confirm_needed). Modules that are on start again, or stop.
+    /// Let modules run without the parts named, and no others. An empty list takes it back. Letting go of more takes a session whose password was given lately (403 confirm_needed), and the state of the box it was decided on (409 changed when it is another by now). Modules that are on start again, or stop.
     fn set_module_box_waiver(
         &self,
         ctx: Self::Ctx,
@@ -6916,7 +6916,7 @@ pub trait ModuleStepsApi: Host {
 pub trait ModulesApi: Host {
     /// Every installed module, with what it asks for and what was agreed to.
     fn list_modules(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<ModuleList>> + Send;
-    /// Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to.
+    /// Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to, 409 changed when it isn't at that version any more.
     fn set_module(
         &self,
         ctx: Self::Ctx,
@@ -7952,7 +7952,7 @@ pub trait StoreApi: Host {
     ) -> impl Future<Output = Outcome<ModuleChannelsChanged>> + Send;
     /// Go back to the version before. It stays there until it is unpinned.
     fn roll_back_module(&self, ctx: Self::Ctx, module_id: String) -> impl Future<Output = Outcome<Module>> + Send;
-    /// Agree to what a waiting update asks for, and run it.
+    /// Agree to what a waiting update asks for, and run it. 409 changed when another version is waiting by now.
     fn agree_to_update(
         &self,
         ctx: Self::Ctx,

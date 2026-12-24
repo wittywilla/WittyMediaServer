@@ -94,7 +94,7 @@ export function ModuleProtection() {
       const now = await getModuleBox(http)
       const list = now.parts.filter(ticked), more = list.filter((p) => !p.waived)
       if (more.some((p) => !agreed.includes(p.name))) throw new More(now, more)
-      return { without: list.map((p) => p.name) }
+      return { state: now.state, without: list.map((p) => p.name) }
     }
     try {
       return await setModuleBoxWaiver(http, await fresh(), { renew: fresh })

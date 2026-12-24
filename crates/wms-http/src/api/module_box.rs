@@ -11,14 +11,14 @@ use super::{modules::trouble, problem, store::actor};
 use crate::{App, Caller};
 
 fn state(s: BoxState) -> ModuleBox {
-    let (starts, any) = (s.starts(), s.any);
+    let (state, starts, any) = (s.state(), s.starts(), s.any);
     let part = |p: wms_modules::BoxPart| ModuleBoxPart {
         name: p.name.into(),
         there: p.there,
         without: p.could.into(),
         waived: p.waived,
     };
-    ModuleBox { parts: s.parts.into_iter().map(part).collect(), any, starts }
+    ModuleBox { state, parts: s.parts.into_iter().map(part).collect(), any, starts }
 }
 
 impl ModuleBoxApi for App {
@@ -33,6 +33,6 @@ impl ModuleBoxApi for App {
         if body.without.iter().any(|w| !now.parts.iter().any(|p| p.name == w && p.waived)) {
             caller.viewer()?.confirmed().map_err(problem)?;
         }
-        Ok(state(m.waive(&body.without, &actor(&caller)?).await.map_err(trouble)?).into())
+        Ok(state(m.waive_seen(&body.without, body.state.as_deref(), &actor(&caller)?).await.map_err(trouble)?).into())
     }
 }

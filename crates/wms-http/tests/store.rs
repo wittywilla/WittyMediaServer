@@ -226,13 +226,23 @@ async fn letting_go_of_a_part_of_the_box_takes_the_password() {
     let owner = server.owner().await;
     let now = owner.get_module_box().await.unwrap();
     assert!(now.starts && now.any && now.parts.iter().all(|p| p.there && !p.waived && !p.without.is_empty()));
-    let without = |names: &[&str]| ModuleBoxWaiver { without: names.iter().map(|n| (*n).into()).collect() };
+    let state = now.state.clone();
+    let seen = |state: Option<&str>, names: &[&str]| ModuleBoxWaiver {
+        state: state.map(Into::into),
+        without: names.iter().map(|n| (*n).into()).collect(),
+    };
+    let without = |names: &[&str]| seen(Some(&state), names);
     assert_eq!(code(owner.set_module_box_waiver(&without(&["sockets"])).await), "confirm_needed");
     confirm(&server).await;
+    // Only what was looked at is let go.
+    assert_eq!(code(owner.set_module_box_waiver(&seen(None, &["sockets"])).await), "changed");
+    assert_eq!(code(owner.set_module_box_waiver(&seen(Some("another"), &["sockets"])).await), "changed");
     assert_eq!(code(owner.set_module_box_waiver(&without(&["everything"])).await), "invalid");
     let now = owner.set_module_box_waiver(&without(&["sockets"])).await.unwrap();
     let waived: Vec<_> = now.parts.iter().filter(|p| p.waived).map(|p| p.name.as_str()).collect();
     assert_eq!(waived, ["sockets"]);
+    assert_ne!(now.state, state);
+    assert_eq!(code(owner.set_module_box_waiver(&without(&["sockets", "files"])).await), "changed", "the old state");
     assert!(owner.list_modules().await.unwrap().waived.is_empty(), "this system has it");
     let query = ListModuleEventsQuery { module: None, before: None, limit: None };
     let line = owner.list_module_events(&query).await.unwrap().events.remove(0);

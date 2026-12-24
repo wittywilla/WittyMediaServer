@@ -33,7 +33,7 @@ paths:
     put:
       operationId: setModule
       tags: [modules]
-      summary: Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to.
+      summary: Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to, 409 changed when it isn't at that version any more.
       x-witty-auth: admin
       parameters:
         - { name: moduleId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
@@ -277,9 +277,10 @@ components:
     ModuleChange:
       type: object
       additionalProperties: false
-      required: [enabled, grants]
+      required: [enabled, version, grants]
       properties:
         enabled: { type: boolean }
+        version: { type: string, minLength: 1, maxLength: 64, description: 'The version whose capabilities were shown.' }
         grants: { type: array, maxItems: 64, items: { type: string, maxLength: 64 } }
     ViewDisplay:
       type: string

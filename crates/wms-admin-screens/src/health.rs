@@ -559,7 +559,7 @@ mod tests {
             waived: *waived,
         };
         let starts = parts.iter().all(|(_, there, waived)| *there || *waived);
-        ModuleBox { parts: parts.iter().map(part).collect(), any: true, starts }
+        ModuleBox { state: String::new(), parts: parts.iter().map(part).collect(), any: true, starts }
     }
 
     #[test]

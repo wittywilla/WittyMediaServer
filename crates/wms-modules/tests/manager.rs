@@ -427,7 +427,12 @@ async fn an_update_that_asks_for_more_waits() {
     }
     s.install(want("one")).await.unwrap();
     assert!(matches!(s.m.agree("one", vec!["data".into()], &by()).await, Err(Error::Invalid(_))), "not all of it");
-    let now = s.m.agree("one", vec!["data".into(), "notify".into()], &by()).await.unwrap();
+    let all = || vec!["data".into(), "notify".into()];
+    assert!(matches!(s.m.agree_seen("one", all(), "0.0.1", &by()).await, Err(Error::Changed(_))), "another version");
+    let now = s.m.agree("one", all(), &by()).await.unwrap();
+    let shown = s.m.set_seen("one", true, all(), "0.0.1", &by()).await;
+    assert!(matches!(shown, Err(Error::Changed(_))), "what another version asked for");
+    s.m.set_seen("one", true, all(), &now.version, &by()).await.unwrap();
     assert_eq!((now.version.as_str(), now.enabled, now.grants.len()), ("2.0.0", true, 2));
     let back = s.m.go_back("one", &by()).await.unwrap();
     assert_eq!((back.version.as_str(), back.grants), ("1.0.0", vec!["data".to_owned()]), "nothing it doesn't ask for");

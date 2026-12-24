@@ -30,6 +30,7 @@ mod store;
 mod themes;
 pub mod words;
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::pin::Pin;
@@ -878,6 +879,7 @@ impl Screens {
                 outside: inner.outside.get().map(AsRef::as_ref),
                 offers: &setup.ui.actions,
                 libraries: &libraries,
+                own: RefCell::default(),
             };
             let mut ctx = ask::context(&ask, &settings, &libraries);
             // The rest of the page's address is its own state: the open tab, the filters and the order.

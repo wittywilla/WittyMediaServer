@@ -24512,6 +24512,55 @@
         }
       }
     },
+    "/store/installed/{moduleId}/world-picture": {
+      "get": {
+        "operationId": "getModuleWorldPicture",
+        "tags": [
+          "store"
+        ],
+        "summary": "A picture behind the pages of a world of a module's.",
+        "description": "Only a picture that a theme of one of the module's worlds names, for whom the module is on.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "file",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/store/installed/{moduleId}/notices": {
       "get": {
         "operationId": "getModuleNotices",

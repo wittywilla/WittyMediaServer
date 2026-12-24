@@ -38446,6 +38446,23 @@ impl Validate for RemoveModuleQuery {
     }
 }
 
+/// What `getModuleWorldPicture` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GetModuleWorldPictureQuery {
+    /// `file`
+    pub file: String,
+}
+
+impl Validate for GetModuleWorldPictureQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.file;
+        check::length(v, Some(1), Some(200), &format!("{at}/file"))?;
+
+        Ok(())
+    }
+}
+
 /// What `listModuleEvents` can be asked.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]

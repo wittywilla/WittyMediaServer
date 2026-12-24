@@ -1402,9 +1402,9 @@ components:
       description: >-
         Something an account can be kept from doing. games also keeps games out of lists. watchParties is starting and
         joining them, remoteControl playing on other devices, away using the server away from home, editProfile changing
-        its own name and picture, editLayout rearranging pages for itself, and activity seeing and clearing its own watch
-        history and year in review.
-      enum: [games, recordings, downloads, sharing, comments, watchParties, remoteControl, away, editProfile, editLayout, activity]
+        its own name and picture, editLayout rearranging pages for itself, activity seeing and clearing its own watch
+        history and year in review, and seePlaces seeing where photos and videos were taken.
+      enum: [games, recordings, downloads, sharing, comments, watchParties, remoteControl, away, editProfile, editLayout, activity, seePlaces]
     TimeRules:
       type: object
       description: >-

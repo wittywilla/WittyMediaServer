@@ -12,9 +12,10 @@ use std::time::SystemTime;
 use sha2::{Digest, Sha256};
 use wms_db::rusqlite::params;
 use wms_pictures::{
-    CacheLimits, FailurePolicy, FileState, ImageCache, PosterFallback, Rounding, Slots, SmallCopy, StaleArt,
-    Thumbnailer, TrimReport, decide_stale_art, find_art, grab_frame, is_local_art, local_artwork, made_poster_name,
-    poster_frame_time, render_title_poster, scan_still_time, small_copy, thumb_key,
+    CacheLimits, FailurePolicy, FileState, Frames, ImageCache, PosterFallback, Rounding, Slots, SmallCopy, StaleArt,
+    Thumbnailer, TitlePoster, TrimReport, best_frame, decide_stale_art, find_art, frame_poster, grab_frame,
+    is_local_art, local_artwork, made_poster_name, poster_frame_time, render_title_poster, scan_still_time, small_copy,
+    thumb_key, wide_poster,
 };
 use wms_scan::sidecars::pictures::FolderPictures;
 
@@ -130,6 +131,111 @@ pub struct PosterReport {
     pub left: usize,
 }
 
+/// What a poster for a film can be made from.
+struct Film {
+    title: String,
+    year: Option<i64>,
+    runtime: f64,
+    /// Its media file, or nothing for a show.
+    media: String,
+    /// Its wide picture on disk, when it has one.
+    wide: Option<PathBuf>,
+}
+
+/// Part of the name of a poster made from a film, so that one made another way is another file.
+const FILM_POSTER: &str = "film-poster-1";
+
+/// How the name of a frame chosen by looking starts, which tells it from one taken blind.
+pub(super) const LOOKED_AT: &str = "thumb-f1-";
+
+/// What names a file as it is now.
+fn as_it_is(path: &Path) -> String {
+    format!("{}|{}|{}", path.display(), mtime_secs(path), std::fs::metadata(path).map_or(0, |m| m.len()))
+}
+
+/// Draws a picture into the image cache under `name`, unless it is there already. `false` when it couldn't be.
+async fn keep_made(s: &Sources, name: String, draw: impl FnOnce() -> Option<Vec<u8>> + Send + 'static) -> bool {
+    let cache = s.images.clone();
+    tokio::task::spawn_blocking(move || {
+        cache.contains(&name)
+            || draw().is_some_and(|bytes| {
+                cache.path_of(&name).ok().is_some_and(|path| wms_pictures::write_atomic(&path, &bytes).is_ok())
+            })
+    })
+    .await
+    .unwrap_or(false)
+}
+
+/// The poster of a film that has none anywhere: its best frame; else its wide picture cut to shape with its name; else,
+/// when it gave only poor frames, its name alone. Gives the cache name and the picture's source. `None` leaves the
+/// title for another scan: nothing to make it from, or someone is watching. A file that hasn't changed is never read
+/// for frames twice.
+async fn film_poster(s: &Sources, ffmpeg: Option<Ffmpeg>, of: Film) -> Option<(String, &'static str)> {
+    let words = TitlePoster {
+        title: of.title.chars().take(120).collect(),
+        line: of.year.filter(|y| *y > 0).map(|y| y.to_string()).unwrap_or_default(),
+        hue: None,
+        frame: false,
+    };
+    let mut poor = false;
+    if let (Some(run), false) = (ffmpeg, of.media.is_empty()) {
+        let key = hex(&Sha256::digest(format!("{FILM_POSTER}|{}", as_it_is(Path::new(&of.media)))));
+        let name = format!("{LOOKED_AT}{}.jpg", &key[..20]);
+        if s.images.contains(&name) {
+            return Some((name, "frame"));
+        }
+        let watched = s.watched.clone();
+        let watching = move || watched.as_ref().is_some_and(|w| w());
+        // Someone watching has the disk and the processor to themselves.
+        if watching() {
+            return None;
+        }
+        let (cache, input, runtime) = (s.images.clone(), vec!["-i".to_string(), of.media.clone()], of.runtime);
+        let kept = name.clone();
+        let found = tokio::task::spawn_blocking(move || {
+            let path = cache.path_of(&kept).ok()?;
+            let work = path.with_extension("work.jpg");
+            Some(match best_frame(&*run, &input, runtime, &work, &watching)? {
+                Frames::Good(frame) => {
+                    let bytes = frame_poster(&frame).ok()?;
+                    wms_pictures::write_atomic(&path, &bytes).ok()?;
+                    Frames::Good(frame)
+                }
+                other => other,
+            })
+        })
+        .await
+        .ok()
+        .flatten();
+        match found {
+            Some(Frames::Good(_)) => return Some((name, "frame")),
+            Some(Frames::Poor) => poor = true,
+            Some(Frames::Unreadable) => {}
+            None => return None,
+        }
+    }
+    if let Some(wide) = of.wide {
+        let key = hex(&Sha256::digest(format!("{FILM_POSTER}|{}|{}|{}", as_it_is(&wide), words.title, words.line)));
+        let name = format!("thumb-{}.jpg", &key[..20]);
+        let (p, from) = (words.clone(), wide);
+        let draw = move || {
+            let bytes = wms_scan::sidecars::pictures::read_picture(&from).ok()?.0;
+            let img = wms_pictures::decode(std::io::Cursor::new(bytes), wms_pictures::MAX_ART_PIXELS).ok()?;
+            wide_poster(&img, &p).ok()
+        };
+        if keep_made(s, name.clone(), draw).await {
+            return Some((name, "made"));
+        }
+    }
+    if poor {
+        let name = made_poster_name(&words, true);
+        if keep_made(s, name.clone(), move || render_title_poster(&words, None).ok()).await {
+            return Some((name, "made"));
+        }
+    }
+    None
+}
+
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
@@ -232,56 +338,60 @@ impl Library {
         Ok(n)
     }
 
+    /// Where a wide picture is on disk.
+    fn wide_of(&self, location: &str, s: &Sources) -> Option<PathBuf> {
+        let at = match location.strip_prefix("cache:") {
+            Some(name) => s.images.path_of(name).ok()?,
+            None if location.is_empty() => return None,
+            None => PathBuf::from(location),
+        };
+        at.is_file().then_some(at)
+    }
+
     /// Gives titles with no poster the one the "noPoster" setting says (LIB-108): a frame from the video, the title
     /// as a poster, or nothing. An episode with no still gets a frame as its thumbnail when the setting says frames
     /// (a title card isn't a still), as the first server did after a scan. A person's choice, a service's picture and one beside the media are never replaced.
     /// `ffmpeg` runs FFmpeg for frames; without it a frame can't be taken and the title is left for the next time.
     pub async fn make_posters(&self, library: i64, s: &Sources, ffmpeg: Option<Ffmpeg>) -> Result<PosterReport, Error> {
-        type Row = (i64, String, Option<i64>, Option<i64>, String, bool);
+        type Row = (i64, String, Option<i64>, Option<i64>, String, bool, String);
         let rows: Vec<Row> = self
             .db
             .read(move |c| {
                 let mut stmt = c.prepare(
                     "SELECT i.id, i.title, i.year, i.runtime_ms,
                         coalesce((SELECT path FROM media_files m WHERE m.item_id = i.id AND m.missing = 0
-                                  ORDER BY part LIMIT 1), ''), i.kind = 'episode'
+                                  ORDER BY part LIMIT 1), ''), i.kind = 'episode',
+                        coalesce((SELECT location FROM item_pictures b WHERE b.item_id = i.id
+                                  AND b.role = 'backdrop'), '')
                      FROM items i WHERE i.library_id = ?1 AND i.kind IN ('movie', 'video', 'show', 'episode')
                        AND i.missing = 0
                        AND NOT EXISTS (SELECT 1 FROM item_pictures p WHERE p.item_id = i.id
                                        AND p.role = CASE WHEN i.kind = 'episode' THEN 'thumbnail' ELSE 'poster' END)",
                 )?;
                 let rows = stmt
-                    .query_map([library], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?
+                    .query_map([library], |r| {
+                        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?))
+                    })?
                     .collect::<Result<Vec<Row>, _>>()?;
                 Ok::<_, Error>(rows)
             })
             .await?;
         let mut rep = PosterReport::default();
         let mut made: Vec<(i64, String, &'static str, &'static str)> = Vec::new();
-        for (id, title, year, runtime, media, episode) in rows {
+        for (id, title, year, runtime, media, episode, backdrop) in rows {
             let role = if episode { "thumbnail" } else { "poster" };
+            let runtime = runtime.unwrap_or(0) as f64 / 1000.0;
             match s.settings.no_poster.fallback(&title, year.map(|y| y as i32), false) {
                 PosterFallback::Title(_) if episode => rep.left += 1,
                 PosterFallback::Nothing => rep.left += 1,
                 PosterFallback::Title(p) => {
                     let name = made_poster_name(&p, true);
-                    let cache = s.images.clone();
-                    let name2 = name.clone();
-                    let ok = tokio::task::spawn_blocking(move || -> bool {
-                        if cache.contains(&name2) {
-                            return true;
-                        }
-                        let Ok(bytes) = render_title_poster(&p, None) else { return false };
-                        cache.path_of(&name2).ok().is_some_and(|path| wms_pictures::write_atomic(&path, &bytes).is_ok())
-                    })
-                    .await
-                    .unwrap_or(false);
-                    if ok {
+                    if keep_made(s, name.clone(), move || render_title_poster(&p, None).ok()).await {
                         made.push((id, format!("cache:{name}"), "made", role));
                         rep.titles += 1;
                     }
                 }
-                PosterFallback::Frame => {
+                PosterFallback::Frame if episode => {
                     let (Some(run), false) = (ffmpeg.clone(), media.is_empty()) else {
                         rep.left += 1;
                         continue;
@@ -289,7 +399,7 @@ impl Library {
                     let key = hex(&Sha256::digest(format!("frame|{media}")));
                     let name = format!("thumb-{}.jpg", &key[..20]);
                     let Ok(path) = s.images.path_of(&name) else { continue };
-                    let at = poster_frame_time(runtime.unwrap_or(0) as f64 / 1000.0);
+                    let at = poster_frame_time(runtime);
                     let input = vec!["-i".to_string(), media.clone()];
                     let ok = tokio::task::spawn_blocking(move || grab_frame(&*run, &input, at, 600, &path).is_ok())
                         .await
@@ -299,6 +409,21 @@ impl Library {
                         rep.frames += 1;
                     } else {
                         rep.left += 1;
+                    }
+                }
+                PosterFallback::Frame => {
+                    let wide = self.wide_of(&backdrop, s);
+                    let of = Film { title, year, runtime, media, wide };
+                    match film_poster(s, ffmpeg.clone(), of).await {
+                        Some((name, source)) => {
+                            made.push((id, format!("cache:{name}"), source, role));
+                            if source == "frame" {
+                                rep.frames += 1;
+                            } else {
+                                rep.titles += 1;
+                            }
+                        }
+                        None => rep.left += 1,
                     }
                 }
             }

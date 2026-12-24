@@ -2417,7 +2417,7 @@ impl Validate for ChannelLimit {
     }
 }
 
-/// Something an account can be kept from doing. games also keeps games out of lists. watchParties is starting and joining them, remoteControl playing on other devices, away using the server away from home, editProfile changing its own name and picture, editLayout rearranging pages for itself, and activity seeing and clearing its own watch history and year in review.
+/// Something an account can be kept from doing. games also keeps games out of lists. watchParties is starting and joining them, remoteControl playing on other devices, away using the server away from home, editProfile changing its own name and picture, editLayout rearranging pages for itself, activity seeing and clearing its own watch history and year in review, and seePlaces seeing where photos and videos were taken.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum LimitFeature {
     /// `games`
@@ -2453,6 +2453,9 @@ pub enum LimitFeature {
     /// `activity`
     #[serde(rename = "activity")]
     Activity,
+    /// `seePlaces`
+    #[serde(rename = "seePlaces")]
+    SeePlaces,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -2473,6 +2476,7 @@ impl LimitFeature {
             Self::EditProfile => "editProfile",
             Self::EditLayout => "editLayout",
             Self::Activity => "activity",
+            Self::SeePlaces => "seePlaces",
             Self::Unknown => "unknown",
         }
     }
@@ -2483,7 +2487,7 @@ impl Validate for LimitFeature {
         match self {
             Self::Unknown => Err(Invalid::new(
                 at,
-                "must be one of games, recordings, downloads, sharing, comments, watchParties, remoteControl, away, editProfile, editLayout, activity",
+                "must be one of games, recordings, downloads, sharing, comments, watchParties, remoteControl, away, editProfile, editLayout, activity, seePlaces",
             )),
             _ => Ok(()),
         }
@@ -16233,6 +16237,9 @@ pub struct MyFeatures {
     pub edit_layout: bool,
     /// See its own watch history and year in review.
     pub activity: bool,
+    /// See where photos and videos were taken.
+    #[serde(rename = "seePlaces")]
+    pub see_places: bool,
     /// Watch channels of any kind: tunerChannels or libraryChannels.
     #[serde(rename = "liveTv")]
     pub live_tv: bool,
@@ -23950,7 +23957,7 @@ impl Validate for QueueCollection {
     }
 }
 
-/// `PhotoPlace`
+/// Where a photo was taken. Left out for someone who may not see places (the seePlaces feature).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PhotoPlace {

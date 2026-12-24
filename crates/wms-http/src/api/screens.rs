@@ -493,8 +493,13 @@ impl ScreensApi for App {
         let (bytes, mtime) = sent;
         // Only pictures are ever sent, by what the bytes are: artwork comes from places the owner doesn't control.
         // A drawing is cleaned of scripts, outside references and the rest first, and sent sandboxed.
+        let may_see = viewer.limits.can(wms_core::Feature::SeePlaces);
         let (mime, bytes, policy) = match sniff(&bytes) {
-            Some(kind) => (kind.mime(), bytes, "default-src 'none'; sandbox"),
+            // A photo's picture can be its own file, with what the camera noted in it.
+            Some(kind) => {
+                let bytes = super::places::picture_for(may_see, bytes).ok_or_else(none)?;
+                (kind.mime(), bytes, "default-src 'none'; sandbox")
+            }
             None => {
                 let clean = wms_pictures::sanitize_svg(&bytes).map_err(|_| none())?;
                 ("image/svg+xml", clean.into_bytes(), wms_pictures::SVG_CSP)

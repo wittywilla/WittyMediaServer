@@ -2,6 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { t, tn } from '../../i18n'
+import { IconDevices, IconPlug, IconUsers } from '../../icons'
 import { Button } from '../../ui/Button'
 import { Field, Input } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
@@ -78,9 +79,9 @@ function Welcome({ start }: { start: (advanced: boolean) => void }) {
       <StepHead title={t('Let’s set up your server')} lead={t('It takes a few minutes, and you can change everything later.')} />
       <div className="app-start-lang"><LanguageSelect /></div>
       <ul className="su-does">
-        <li>{t('Plays your films, shows, music and photos on your phone, computer and TV.')}</li>
-        <li>{t('Keeps what each person watches and may see to themselves.')}</li>
-        <li>{t('Adds more, such as live TV, games and discs, as modules.')}</li>
+        <li><IconDevices />{t('Plays your films, shows, music and photos on your phone, computer and TV.')}</li>
+        <li><IconUsers />{t('Keeps what each person watches and may see to themselves.')}</li>
+        <li><IconPlug />{t('Adds more, such as live TV, games and discs, as modules.')}</li>
       </ul>
       <div className="app-start">
         <Button variant="primary" size="big" onClick={() => start(false)}>{t('Get started')}</Button>
@@ -277,8 +278,8 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
           <div className="su-progress">
             <div className="su-progress-line">
               <p className="su-progress-words" id="su-where">{t('Step {at} of {of}', { at: at + 1, of: steps.length })}<span className="su-where-name"> · {label(step)}</span></p>
+              <a className="help-inline" href="/help/getting-started" target="_blank" rel="noopener">{t('Getting started guide')}<span className="sr-only"> {t('(opens in a new tab)')}</span></a>
             </div>
-            <a className="help-inline" href="/help/getting-started" target="_blank" rel="noopener">{t('Getting started guide')}<span className="sr-only"> {t('(opens in a new tab)')}</span></a>
             <Bar value={((at + 1) / steps.length) * 100} label={t('How far through setup')} />
           </div>
         </header>

@@ -27708,7 +27708,7 @@
       },
       "LimitFeature": {
         "type": "string",
-        "description": "Something an account can be kept from doing. games also keeps games out of lists. watchParties is starting and joining them, remoteControl playing on other devices, away using the server away from home, editProfile changing its own name and picture, editLayout rearranging pages for itself, and activity seeing and clearing its own watch history and year in review.",
+        "description": "Something an account can be kept from doing. games also keeps games out of lists. watchParties is starting and joining them, remoteControl playing on other devices, away using the server away from home, editProfile changing its own name and picture, editLayout rearranging pages for itself, activity seeing and clearing its own watch history and year in review, and seePlaces seeing where photos and videos were taken.",
         "enum": [
           "games",
           "recordings",
@@ -27720,7 +27720,8 @@
           "away",
           "editProfile",
           "editLayout",
-          "activity"
+          "activity",
+          "seePlaces"
         ]
       },
       "TimeRules": {
@@ -39369,7 +39370,8 @@
           "liveTv",
           "tunerChannels",
           "libraryChannels",
-          "activity"
+          "activity",
+          "seePlaces"
         ],
         "properties": {
           "games": {
@@ -39411,6 +39413,10 @@
           "activity": {
             "type": "boolean",
             "description": "See its own watch history and year in review."
+          },
+          "seePlaces": {
+            "type": "boolean",
+            "description": "See where photos and videos were taken."
           },
           "liveTv": {
             "type": "boolean",
@@ -45597,6 +45603,7 @@
       },
       "PhotoPlace": {
         "type": "object",
+        "description": "Where a photo was taken. Left out for someone who may not see places (the seePlaces feature).",
         "additionalProperties": false,
         "required": [
           "latitude",

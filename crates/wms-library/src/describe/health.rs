@@ -34,6 +34,21 @@ pub struct HealthQuery {
     pub scanning: Vec<i64>,
     /// Libraries whose module isn't installed or is off, each with the module's name when the module host knows it.
     pub unscanned: Vec<(i64, Option<String>)>,
+    /// No key for The Movie Database is saved, which is said where films go without a poster for want of it.
+    pub no_film_key: bool,
+}
+
+/// A row for each film library with films whose poster is missing or one this server made.
+fn key_rows(c: &Connection) -> Result<Vec<health::Row>, Error> {
+    let mut q = c.prepare(
+        "SELECT l.id, l.name, count(*) FROM libraries l JOIN items i ON i.library_id = l.id
+         WHERE l.kind = 'movies' AND i.kind = 'movie' AND i.missing = 0 AND i.hidden = 0
+           AND NOT EXISTS (SELECT 1 FROM item_pictures p WHERE p.item_id = i.id AND p.role = 'poster'
+                           AND p.source NOT IN ('frame', 'made'))
+         GROUP BY l.id ORDER BY l.id",
+    )?;
+    let rows = q.query_map([], |r| Ok(health::key_row(r.get(0)?, &r.get::<_, String>(1)?, r.get(2)?)))?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 
 /// A row for each of these libraries, naming the module: the one given, or else the one that made most of its titles.
@@ -211,6 +226,7 @@ impl Library {
                     set_aside: aside,
                     sidecars,
                     modules: module_rows(c, &q.unscanned)?,
+                    artwork_notes: if q.no_film_key { key_rows(c)? } else { Vec::new() },
                 };
                 health::health(&input, &o).map_err(|e| Error::invalid("library", e.to_string()))
             })

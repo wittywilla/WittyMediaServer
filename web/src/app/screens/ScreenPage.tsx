@@ -469,7 +469,8 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   const shelved = about?.page === 'library' && SHELVED.includes(about.kind)
   // Arranging the page is one of the title row's actions on every page that shows its title; Home and a title's page
   // (a picture where the title row would be) keep it at their foot; so does a television, where it is a notice, and a phone, whose title row has room for a library's two buttons and no third.
-  const customise = personal && <Customise key={page} page={page} info={personal} root={doc.root} label={home ? t('Customize home') : t('Customize this page')} changed={reread} />
+  // Moving a page's parts takes a pointer: a television has no button for it that only says to leave.
+  const customise = !tv && personal && <Customise key={page} page={page} info={personal} root={doc.root} label={home ? t('Customize home') : t('Customize this page')} changed={reread} />
   const inRow = !!customise && !home && !tv && !narrow && doc.page.kind !== 'detail'
   const tools = about?.page === 'library' ? (
     <div className="screen-title-tools">

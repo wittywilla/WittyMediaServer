@@ -47,8 +47,19 @@ use crate::Changed;
 /// What a module is told of someone's limits when it asks: the same as in the [`Person`] of a call for them, taken from
 /// that, so the two can't differ. Every field is named, so that one the SDK adds later doesn't build until it is here.
 fn limits_of(module: &str, person: Person) -> PersonLimits {
-    let Person { id: _, name: _, admin: _, profile: _, limits, limited, max_age, kinds_off, channels_off } =
-        crate::told_to(module, person);
+    // Seeing where photos were taken is no limit of age or kind: it is said of the person only.
+    let Person {
+        id: _,
+        name: _,
+        admin: _,
+        profile: _,
+        sees_places: _,
+        limits,
+        limited,
+        max_age,
+        kinds_off,
+        channels_off,
+    } = crate::told_to(module, person);
     PersonLimits { limits, limited, max_age, kinds_off, channels_off }
 }
 

@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { t, tn } from '../../i18n'
-import { Button } from '../../ui/Button'
+import { Button, LinkButton } from '../../ui/Button'
 import { Field, Input, Switch } from '../../ui/Field'
 import { createSyncRoom, getItem, getQueue, getSyncplay, joinSyncRoom, type Item, type SyncJoin, type SyncplayInfo, type SyncRoom } from '../api/client.generated'
 import { useChanges } from '../events'
@@ -18,6 +18,7 @@ import { why } from '../words'
 import { declinedBy, keepDeclined } from './declined'
 import { allowed, inviteIn, keptInStep, queueWindow, tidyCode } from './party'
 import { keepRoom, keptCode, keptRoom, partyChanged, partyWhy, seat, seated, windowName } from './seat'
+import '../shared/settings/settings.css'
 import './together.css'
 
 export function PartyPage() {
@@ -145,8 +146,9 @@ function Lobby({ info, me, code, invite, busy, join, start, changed, item, itemF
   const byCode = (e: FormEvent) => { e.preventDefault(); if (whole) join({ code: typed }) }
   const unfit = !!item && !keptInStep(item.kind)
   const sound = item?.kind === 'track' || item?.kind === 'album'
+  const starts = can.start && ((item && !unfit) || queued > 0 || !!itemFailed)
   return (
-    <>
+    <div className="pt-cols">
       {code && can.join && (
         <Section title={t('Join watch party {code}', { code })}>
           <div className="pt-row"><Button variant="primary" size="big" busy={busy} onClick={() => join(invite ? { invite } : { code })}>{t('Join')}</Button></div>
@@ -169,7 +171,7 @@ function Lobby({ info, me, code, invite, busy, join, start, changed, item, itemF
         </Section>
       )}
       {unfit && <p role="status">{t('A watch party can’t play this kind of title.')}</p>}
-      {can.start && ((item && !unfit) || queued > 0 || itemFailed) && (
+      {starts && (
         <Section title={item && !unfit ? (sound ? t('Start a listening party') : t('Start a watch party')) : t('Start a party')} desc={unfit ? undefined : item?.title}>
           {itemFailed && <p className="error" role="alert">{itemFailed}</p>}
           <label className="pt-switch"><span>{t('Everyone can play, pause and seek')}</span><Switch label={t('Everyone can play, pause and seek')} checked={everyone} onChange={setEveryone} /></label>
@@ -181,13 +183,24 @@ function Lobby({ info, me, code, invite, busy, join, start, changed, item, itemF
         </Section>
       )}
       {can.join && (
-        <Section title={t('Join with a code')}>
+        <Section title={t('Join with a code')} desc={t('Type the code the person who started the party sees on their screen.')}>
           <form className="pt-row" onSubmit={byCode}>
             <Field label={t('Party code')}><Input value={typed} dir="ltr" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={length + 4} onChange={(e) => setTyped(tidyCode(e.target.value, length))} /></Field>
             <Button type="submit" busy={busy} disabled={!whole}>{t('Join')}</Button>
           </form>
         </Section>
       )}
-    </>
+      {/* Nothing to start with yet: how one is started, rather than an empty half of the page. */}
+      {can.start && !starts && !item && (
+        <Section title={t('Start a party')} desc={t('A party starts from what you want to watch or hear.')}>
+          <ol className="app-steps">
+            <li>{t('Open a film, a show or an album.')}</li>
+            <li>{t('Open its menu and choose Watch party.')}</li>
+            <li>{t('Give the others the code you see, or send them an invitation.')}</li>
+          </ol>
+          <div className="pt-row"><LinkButton to="/libraries">{t('Choose something')}</LinkButton></div>
+        </Section>
+      )}
+    </div>
   )
 }

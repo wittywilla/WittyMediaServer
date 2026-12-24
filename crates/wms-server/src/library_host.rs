@@ -143,7 +143,8 @@ fn inside(folder: &Path) -> Vec<(String, PathBuf, i64, Option<Timestamp>)> {
     found
 }
 
-/// A camera's clock as a moment: by what it noted of its zone, or by the server's.
+/// A camera's clock as a moment: by what it noted of its zone, or by the computer's own. Never by the zone chosen for the
+/// server: a module turns it back into the camera's clock with the computer's.
 fn moment(taken: &str) -> Option<Timestamp> {
     let clock = || taken.parse::<jiff::civil::DateTime>().ok()?.to_zoned(jiff::tz::TimeZone::system()).ok();
     taken.parse().ok().or_else(|| clock().map(|z| z.timestamp()))

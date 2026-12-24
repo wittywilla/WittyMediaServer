@@ -67,8 +67,10 @@ async fn server() -> Server {
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let server = Server::start_modules([&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec()).await;
     let folder = tempfile::tempdir().unwrap();
-    let scan = json!({"extends": {"scan": {"libraryKinds": ["games"], "process": "main", "identify": true}}});
-    let play = package::package(folder.path(), &package::manifest("play", &[], scan), &[]);
+    let more = json!({"extends": {"scan": {"libraryKinds": ["games"], "process": "main", "identify": true}},
+        "views": {"player": {"root": "web", "title": "Player", "fallback": false}}});
+    let page = [("web/index.html", json!("a page"))];
+    let play = package::package(folder.path(), &package::manifest("play", &[], more), &page);
     server.modules.install_trusted(&play, &wms_modules::Actor::default()).await.unwrap();
     server
 }
@@ -278,25 +280,8 @@ async fn a_profile_with_games_off_reaches_no_game_while_the_module_is_on_off_or_
     assert_eq!((game.module.as_deref(), game.module_kind.as_deref()), (Some("play"), Some("rom")));
     let other = ListItemsQuery { module: Some("other".into()), ..Default::default() };
     assert!(owner.list_items(&other).await.unwrap().items.is_empty());
-    // A picture, as describing leaves one.
-    let poster = wms_pictures::render_title_poster(
-        &wms_pictures::TitlePoster { title: "Harbour Run".into(), line: String::new(), hue: None, frame: false },
-        None,
-    )
-    .unwrap();
-    let location = server.images().put(&poster).unwrap().reference();
     let id: i64 = game.id.parse().unwrap();
-    server
-        .db
-        .write(move |tx| {
-            tx.execute(
-                "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, 'poster', 'made', ?2)",
-                wms_db::rusqlite::params![id, location],
-            )?;
-            Ok::<_, wms_db::Error>(())
-        })
-        .await
-        .unwrap();
+    give_poster(&server, id).await;
 
     for (name, limits) in [
         ("nogames", Limits { off: Some(vec![LimitFeature::Games]), ..Limits::default() }),
@@ -490,8 +475,8 @@ async fn a_disc_module_takes_the_images_it_knows_in_a_film_library_and_the_rest_
     let theirs = ListItemsQuery { module: Some("discs".into()), ..Default::default() };
     let theirs = owner.list_items(&theirs).await.unwrap().items;
     let told: Vec<_> = theirs.iter().map(|i| (i.title.as_str(), &i.kind, i.module_kind.as_deref())).collect();
-    let film = ItemKind::Movie;
-    assert_eq!(told, [("Night Songs", &film, Some("cd")), ("Paper Lantern", &film, Some("dvd-iso"))]);
+    let (film, music) = (ItemKind::Movie, ItemKind::Track);
+    assert_eq!(told, [("Night Songs", &music, Some("cd")), ("Paper Lantern", &film, Some("dvd-iso"))]);
     let dvds = ListItemsQuery { module_kind: Some("dvd-iso".into()), ..Default::default() };
     assert_eq!(owner.list_items(&dvds).await.unwrap().total, 1);
     for (title, disc) in [(&theirs[0], DiscKind::Cd), (&theirs[1], DiscKind::Dvd)] {
@@ -515,5 +500,79 @@ async fn a_disc_module_takes_the_images_it_knows_in_a_film_library_and_the_rest_
     server.modules.set("discs", false, vec![], &wms_modules::Actor::default()).await.unwrap();
     scan(&owner, &id).await;
     assert_eq!(titles(&server).await, alone);
+    server.modules.stop().await;
+}
+
+/// Gives a title a poster, as describing leaves one.
+async fn give_poster(server: &Server, id: i64) {
+    let poster = wms_pictures::render_title_poster(
+        &wms_pictures::TitlePoster { title: "Harbour Run".into(), line: String::new(), hue: None, frame: false },
+        None,
+    )
+    .unwrap();
+    let location = server.images().put(&poster).unwrap().reference();
+    server
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, 'poster', 'made', ?2)",
+                wms_db::rusqlite::params![id, location],
+            )?;
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+}
+
+/// A frame has no sign-in, so a view is given an address for a picture: of what this person may see, for as long as
+/// they may.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_view_shows_the_picture_of_a_title_its_person_may_see() {
+    let server = server().await;
+    let owner = server.sign_in("owner").await;
+    server.modules.set("play", true, vec![], &wms_modules::Actor::default()).await.unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    write(folder.path(), &["Harbour Run.rom"]);
+    let library = library(&owner, folder.path()).await;
+    scan(&owner, &library).await;
+    let game = owner.list_items(&ListItemsQuery::default()).await.unwrap().items[0].id.clone();
+    give_poster(&server, game.parse().unwrap()).await;
+    let new = NewAccount {
+        name: "ada".into(),
+        password: Some(support::PASSWORD.into_secret()),
+        role: Role::Adult,
+        picture: None,
+    };
+    let account = owner.create_account(&new).await.unwrap().id;
+    let ada = server.sign_in("ada").await;
+    let ask = |item: &str, picture| ViewSignRequest {
+        kind: ViewSignKind::Image,
+        path: None,
+        item: Some(item.into()),
+        picture,
+        width: Some(200),
+    };
+    let sign = async |ask: ViewSignRequest| {
+        ada.sign_view_address("play", "player", &ask).await.map(|a| a.url.expose().to_owned())
+    };
+    let framed = async |url: &str| {
+        let (status, headers, _) = server.raw("GET", url, None, None).await;
+        let kind = headers.get("content-type").map(|v| v.to_str().unwrap().to_owned()).unwrap_or_default();
+        (status.as_u16(), kind, headers.contains_key("access-control-allow-origin"))
+    };
+
+    let url = sign(ask(&game, None)).await.unwrap();
+    let (status, kind, open) = framed(&url).await;
+    assert!(status == 200 && kind.starts_with("image/") && open, "{status} {kind}");
+    assert_ne!(framed(&url.replace("/play/", "/other/")).await.0, 200, "only of this module");
+    assert_ne!(framed(&format!("{url}x")).await.0, 200, "only as it was signed");
+    assert_eq!(code(sign(ask(&game, Some(ViewPicture::Motion))).await), "WM4008");
+    assert_eq!(code(sign(ask("999", None)).await), "not_found");
+
+    // A limit set later holds for an address made before, and no new one is made.
+    let games = KindAges { game: Some(AgeLimit { age: 18, unrated: false }), ..KindAges::default() };
+    owner.set_limits(&account, &Limits { kinds: Some(games), ..Limits::default() }).await.unwrap();
+    assert_eq!(framed(&url).await.0, 404);
+    assert_eq!(code(sign(ask(&game, None)).await), "not_found");
     server.modules.stop().await;
 }

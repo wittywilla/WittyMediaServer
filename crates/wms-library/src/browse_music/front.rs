@@ -5,7 +5,7 @@
 //! genre and decade, and albums to come back to. Every query is bounded, so a big library costs a small server about
 //! what a small one does, and every one holds to the viewer's limits as the lists do.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use wms_core::Viewer;
 use wms_db::rusqlite::{Connection, params_from_iter, types::Value};
@@ -113,15 +113,58 @@ fn by_artist<'a>(songs: &[&'a Sampled]) -> Vec<&'a Sampled> {
     all.into_iter().map(|(song, _)| song).collect()
 }
 
-/// Gives each mix its picture: the seed's artist's, or else the seed's own album cover.
-fn with_pictures(c: &Connection, viewer: &Viewer, mut all: Vec<(FrontMix, i64)>) -> Result<Vec<FrontMix>, Error> {
-    let artists: Vec<i64> = all.iter().map(|(_, artist)| *artist).collect();
+/// What stands between the artists of a joint credit.
+const BETWEEN: [&str; 6] = [", ", " & ", "; ", " / ", " feat. ", " ft. "];
+
+/// Up to `most` artists named by these credits, each once. A joint credit is taken apart where one of its artists is
+/// known by themselves too; else it stays whole, for a name may well hold a comma.
+fn named(credits: &[&str], known: &HashSet<String>, most: usize) -> Vec<String> {
+    let mut all: Vec<String> = Vec::new();
+    for credit in credits {
+        let mut parts = vec![*credit];
+        for between in BETWEEN {
+            parts = parts.into_iter().flat_map(|p| p.split(between)).map(str::trim).filter(|p| !p.is_empty()).collect();
+        }
+        if !parts.iter().any(|p| known.contains(&p.to_lowercase())) {
+            parts = vec![*credit];
+        }
+        for part in parts {
+            if !all.iter().any(|a| a.to_lowercase() == part.to_lowercase()) {
+                all.push(part.to_owned());
+            }
+        }
+    }
+    all.truncate(most);
+    all
+}
+
+/// The artists of these songs by name, as [`named`] compares them.
+fn names_of(songs: &[Sampled]) -> HashSet<String> {
+    songs.iter().map(|s| s.artist.to_lowercase()).collect()
+}
+
+/// The most songs of a mix looked at for a picture of its own.
+const FACES: usize = 8;
+
+/// Gives each mix its picture: the artist's of its songs, given as song and artist with the seed's first, or else their
+/// album's cover. One no other mix of the row has goes first.
+fn with_pictures(
+    c: &Connection,
+    viewer: &Viewer,
+    mut all: Vec<(FrontMix, Vec<(i64, i64)>)>,
+) -> Result<Vec<FrontMix>, Error> {
+    let artists: Vec<i64> = all.iter().flat_map(|(_, from)| from.iter().map(|(_, artist)| *artist)).collect();
     let faces = artist_pictures(c, viewer, &artists)?;
-    let without: Vec<i64> = all.iter().filter(|(_, a)| !faces.contains_key(a)).map(|(m, _)| m.seed).collect();
+    let from = all.iter().flat_map(|(_, from)| from);
+    let without: Vec<i64> = from.filter(|(_, a)| !faces.contains_key(a)).map(|(song, _)| *song).collect();
     let covers: HashMap<i64, i64> =
         songs(c, viewer, &without)?.into_iter().filter_map(|s| Some((s.id, s.picture_of?))).collect();
-    for (mix, artist) in &mut all {
-        mix.picture = faces.get(artist).or_else(|| covers.get(&mix.seed)).copied();
+    let mut used = HashSet::new();
+    for (mix, from) in &mut all {
+        let theirs =
+            || from.iter().filter_map(|(song, artist)| faces.get(artist).or_else(|| covers.get(song))).copied();
+        mix.picture = theirs().find(|p| !used.contains(p)).or_else(|| theirs().next());
+        used.extend(mix.picture);
     }
     Ok(all.into_iter().map(|(mix, _)| mix).collect())
 }
@@ -167,6 +210,7 @@ fn library_mixes(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Resul
     decades.sort_by_key(|(_, list)| std::cmp::Reverse(list.len()));
     decades.truncate(DECADE_MIXES);
 
+    let known = names_of(&sampled);
     let mut used: Vec<i64> = Vec::new();
     let mut all = Vec::new();
     for (title, list) in genres.into_iter().chain(decades) {
@@ -176,8 +220,10 @@ fn library_mixes(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Resul
         let seed = artists.iter().find(free).copied().or_else(|| list.iter().find(|s| !used.contains(&s.id)).copied());
         let Some(seed) = seed else { continue };
         used.push(seed.id);
-        let named = artists.iter().take(NAMED).map(|s| s.artist.clone()).collect();
-        all.push((FrontMix { seed: seed.id, title, artists: named, picture: None }, seed.artist_id));
+        let credits: Vec<&str> = artists.iter().take(NAMED * 2).map(|s| s.artist.as_str()).collect();
+        let others = artists.iter().filter(|s| s.id != seed.id).map(|s| (s.id, s.artist_id));
+        let from = std::iter::once((seed.id, seed.artist_id)).chain(others).take(FACES).collect();
+        all.push((FrontMix { seed: seed.id, title, artists: named(&credits, &known, NAMED), picture: None }, from));
     }
     with_pictures(c, viewer, all)
 }
@@ -189,6 +235,7 @@ fn made_for_you(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Result
         return Ok(Vec::new());
     }
     let sampled = sample(c, viewer, library)?;
+    let known = names_of(&sampled);
     let seeds: Vec<i64> = own.iter().map(|m| m.seed).collect();
     let seeds: HashMap<i64, Vec<String>> = songs(c, viewer, &seeds)?.into_iter().map(|s| (s.id, s.genres)).collect();
     let all = own
@@ -200,9 +247,10 @@ fn made_for_you(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Result
                 .filter(|s| s.artist_id != mix.artist_id)
                 .filter(|s| genre.as_ref().is_some_and(|g| s.genres.iter().any(|x| x.to_lowercase() == *g)))
                 .collect();
-            let mut artists = vec![mix.name.clone()];
-            artists.extend(by_artist(&alike).into_iter().take(NAMED - 1).map(|s| s.artist.clone()));
-            (FrontMix { seed: mix.seed, title: mix.name, artists, picture: None }, mix.artist_id)
+            let mut credits = vec![mix.name.as_str()];
+            credits.extend(by_artist(&alike).into_iter().take(NAMED * 2).map(|s| s.artist.as_str()));
+            let artists = named(&credits, &known, NAMED);
+            (FrontMix { seed: mix.seed, title: mix.name, artists, picture: None }, vec![(mix.seed, mix.artist_id)])
         })
         .collect();
     with_pictures(c, viewer, all)
@@ -318,5 +366,18 @@ impl Library {
     pub async fn music_rediscover(&self, viewer: &Viewer, library: Option<i64>, now: i64) -> Result<Vec<i64>, Error> {
         let viewer = viewer.clone();
         self.db.read(move |c| rediscover(c, &viewer, library, now)).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_mix_names_each_artist_once() {
+        let known: HashSet<String> = ["Ada", "Bo", "Cy, the Tall"].map(str::to_lowercase).into();
+        assert_eq!(named(&["Ada", "Bo", "Bo, Dee"], &known, 3), ["Ada", "Bo", "Dee"]);
+        assert_eq!(named(&["Bo & Dee", "Bo", "Ada"], &known, 3), ["Bo", "Dee", "Ada"]);
+        assert_eq!(named(&["Cy, the Tall", "ada", "Ada"], &known, 3), ["Cy, the Tall", "ada"], "a name with a comma");
     }
 }

@@ -13,7 +13,7 @@ use wms_db::rusqlite::{Connection, OptionalExtension, params};
 use wms_metadata::Source;
 use wms_metadata::merge::{Baseline, MatchState, TitleKind, TitleMeta, TitleState, field_names};
 
-use crate::module_rating::{FIELD as RATING, ModuleRating};
+use crate::module_rating::{FIELD as RATING, ModuleRating, OTHER_RATING, Other, in_force};
 use crate::{Error, ItemKind, now};
 
 /// The fields whose values live in the item's `extra` JSON, not in a column.
@@ -58,6 +58,8 @@ pub(crate) struct Title {
     pub facts_asked: bool,
     /// The match state word the row had.
     pub match_word: String,
+    /// Its module's rating was put aside to look the title up ([`Title::set_module_rating_aside`]).
+    pub aside: bool,
 }
 
 /// Everything a change could touch, to put back (LIB-047).
@@ -290,7 +292,30 @@ pub(crate) fn load(c: &Connection, id: i64) -> Result<Title, Error> {
         extra,
         facts_asked,
         match_word: row.22,
+        aside: false,
     })
+}
+
+impl Title {
+    /// Before a title is looked up: puts what a service or a file said of its rating back in the place of its module's,
+    /// so that what is found now is weighed against that. [`save`] has the stricter hold again.
+    pub(crate) fn set_module_rating_aside(&mut self) {
+        let Some(r) = ModuleRating::of(&self.extra) else { return };
+        let meta = &mut self.state.meta;
+        if self.aside || meta.sources.get(RATING) == Some(&Source::You) || meta.locks.contains(RATING) {
+            return;
+        }
+        self.aside = true;
+        if self.state.fields.get(RATING) != Some(&r.value) {
+            return;
+        }
+        let other = Other::of(&self.extra).unwrap_or_default();
+        match other.source {
+            Some(s) => meta.sources.insert(RATING.into(), Source::parse(&s)),
+            None => meta.sources.remove(RATING),
+        };
+        self.state.fields.insert(RATING.into(), other.value.unwrap_or_default());
+    }
 }
 
 /// The id key a service goes under in an item's `ids`.
@@ -334,16 +359,38 @@ fn opt_int(v: &str) -> Option<i64> {
 pub(crate) fn save(c: &Connection, t: &mut Title, country: &str) -> Result<(), Error> {
     let kind = t.state.kind;
     let has = |name: &str| field_names(kind).contains(&name);
-    // The rating its module gave it stands over what a service or a file says, but not over what a person chose.
+    // Of the rating its module gave it and what a service or a file says the stricter holds, but not over what a person
+    // chose.
     let module_rating = ModuleRating::of(&t.extra).filter(|_| has(RATING));
-    let given = module_rating.clone().filter(|_| t.state.meta.sources.get(RATING) != Some(&Source::You));
-    if let Some(r) = &given {
-        t.state.fields.insert(RATING.into(), r.value.clone());
-        t.state.meta.sources.insert(RATING.into(), Source::Local);
-    }
+    let given = module_rating.clone().filter(|_| t.state.meta.sources.get(RATING) != Some(&Source::You)).map(|r| {
+        let said = t.state.field(RATING).to_owned();
+        let kept = Other::of(&t.extra);
+        let other = if !t.aside && said == r.value {
+            kept
+        } else if said.is_empty() {
+            None
+        } else {
+            // One that says the same as before is held to at least what it was.
+            let before = kept.filter(|k| k.value.as_deref() == Some(&*said));
+            let age = wms_core::ratings::age_for(&said, Some(country)).map(i64::from);
+            Some(Other {
+                age: age.max(before.as_ref().and_then(|b| b.age)),
+                kind: before.and_then(|b| b.kind),
+                source: t.state.meta.sources.get(RATING).map(Source::as_str),
+                value: Some(said),
+            })
+        };
+        let holds = in_force(&r, other.as_ref());
+        t.state.fields.insert(RATING.into(), holds.value.clone().unwrap_or_default());
+        let source = holds.source.as_deref().map_or(Source::Local, Source::parse);
+        t.state.meta.sources.insert(RATING.into(), source);
+        t.extra.insert(OTHER_RATING.into(), serde_json::json!(other));
+        t.aside = false;
+        holds
+    });
     if module_rating.is_some() {
         // Whose limit it is held to goes with the rating.
-        match given.as_ref().and_then(ModuleRating::kind) {
+        match given.as_ref().and_then(|g| g.kind.clone()) {
             Some(kind) => t.extra.insert("ratedAs".into(), kind.into()),
             None => t.extra.remove("ratedAs"),
         };
@@ -363,7 +410,7 @@ pub(crate) fn save(c: &Connection, t: &mut Title, country: &str) -> Result<(), E
         }
     }
     let age = if let Some(r) = &given {
-        Some(r.age())
+        r.age
     } else if has("contentRating") && !f("contentRating").is_empty() {
         wms_core::ratings::age_for(&f("contentRating"), Some(country)).map(i64::from)
     } else {

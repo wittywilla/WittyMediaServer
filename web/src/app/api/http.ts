@@ -88,7 +88,7 @@ type Settings = {
 
 // The device's own time zone and 12 or 24 hour clock, so times the server writes read as they do here. Asked each
 // time: a device can be carried into another zone.
-function deviceTime(): Record<string, string> {
+export function deviceTime(): Record<string, string> {
   const { timeZone } = new Intl.DateTimeFormat().resolvedOptions()
   const { hourCycle } = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions()
   const clock = hourCycle === 'h11' || hourCycle === 'h12' ? 'h12' : 'h24'

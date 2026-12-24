@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { fill, lookup, pickForm, placeholders, isRtl, templateMatcher, FSI, PDI } from './core.ts'
+import { fill, found, heard, jumps, lookup, pickForm, placeholders, isRtl, say, templateMatcher, together, FSI, PDI } from './core.ts'
 import { messagesIn } from './extract.ts'
 import { UI_LANGUAGES, uiLanguageFor } from '../languages.ts'
 
@@ -55,6 +55,23 @@ test('in right-to-left languages, filled-in Latin text and numbers with units ke
   assert.equal(fill('{time} מתוך', { time: '2 hr 10 min' }, 'he'), `${FSI}2 hr 10 min${PDI} מתוך`)
   assert.equal(fill('{name} שלום', { name: 'דנה' }, 'he'), 'דנה שלום', 'right-to-left text needs nothing')
   assert.equal(fill('Open {name}', { name: 'a-1.mkv' }, 'en'), 'Open a-1.mkv', 'left-to-right languages are left alone')
+})
+
+test('a sentence is never half translated, and right-to-left English is isolated', () => {
+  const de = heard()
+  const kind = say(undefined, 'film', undefined, 'de', de)
+  assert.equal(say('{kind} löschen?', 'Delete this {kind}?', { kind }, 'de', de), 'Delete this film?')
+  const show = say('Serie', 'show', undefined, 'de', de)
+  assert.equal(say(undefined, 'Keep this {kind}?', { kind: show }, 'de', de), 'Keep this show?')
+  assert.equal(say('{name} öffnen', 'Open {name}', { name: 'Ana' }, 'de', de), 'Ana öffnen')
+  const ar = heard()
+  assert.equal(say(undefined, 'Sign in.', undefined, 'ar', ar), `${FSI}Sign in.${PDI}`)
+  assert.equal(say(undefined, '{count} films', { count: 1234 }, 'ar', ar), `${FSI}1,234 films${PDI}`)
+  assert.equal(say('دخول', 'Sign in', undefined, 'ar', ar), 'دخول')
+  assert.deepEqual(together({ a: 'A' }, ['a', 'b'], 'de'), ['a', 'b'])
+  assert.deepEqual(together({ a: 'A', b: 'B' }, ['a', 'b'], 'de'), ['A', 'B'])
+  assert.equal(found({ '{count} x': { one: 'eins' } }, '{count} x', 5, 'de'), undefined)
+  assert.ok(jumps('Done.') && !jumps('Movies') && !jumps('تم.'))
 })
 
 test('Portuguese comes as written in Brazil and in Portugal', () => {

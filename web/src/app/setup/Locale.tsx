@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useState } from 'react'
-import { languageNameHere, t } from '../../i18n'
+import { languageLabel, languageNameHere, t } from '../../i18n'
 import { UI_LANGUAGES } from '../../languages'
 import { Select } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
@@ -42,7 +42,7 @@ export function ServerLocale() {
     setBusy(false)
   }
   const word = (key: string) => (typeof value.values[key] === 'string' ? (value.values[key] as string) : '')
-  const languages = (none: string, now: string) => [{ value: '', label: none }, ...[...new Set([...UI_LANGUAGES, ...(now ? [now] : [])])].map((c) => ({ value: c, label: languageNameHere(c) }))]
+  const languages = (none: string, now: string) => [{ value: '', label: none }, ...[...new Set([...UI_LANGUAGES, ...(now ? [now] : [])])].map((c) => ({ value: c, label: languageLabel(c, languageNameHere(c)) }))]
   const zones = (Intl as unknown as { supportedValuesOf?: (of: string) => string[] }).supportedValuesOf?.('timeZone') ?? []
   const zone = word('timeZone')
   return (

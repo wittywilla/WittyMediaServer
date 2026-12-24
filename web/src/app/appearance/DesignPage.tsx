@@ -5,7 +5,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { Navigate } from 'react-router-dom'
-import { t, tk, tx } from '../../i18n'
+import { plain, t, tk, tx } from '../../i18n'
 import { IconCheck, IconEdit, IconMore, IconPlay, IconPlus, IconTrash } from '../../icons'
 import { Button, IconButton, LinkButton } from '../../ui/Button'
 import { Chip, Chips, Segmented, Tabs } from '../../ui/Choice'
@@ -66,7 +66,7 @@ export function DesignPage() {
         </div>
       </Part>
       <Part id="fields">
-        <Field label={t('Name')} hint={t('A hint under the field.')}><Input defaultValue={t('Some text')} /></Field>
+        <Field label={t('Name')} hint={t('A hint under the field.')}><Input defaultValue={plain(t('Some text'))} /></Field>
         <Field label={t('With a problem')} error={t('This can’t be empty.')}><Input /></Field>
         <Field label={t('Pick one')}><Select options={[{ value: 'a', label: t('First') }, { value: 'b', label: t('Second') }]} /></Field>
         <Field label={t('Longer text')}><Textarea rows={3} /></Field>

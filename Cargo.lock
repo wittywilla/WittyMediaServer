@@ -7682,6 +7682,7 @@ dependencies = [
  "tokio",
  "tracing",
  "wms-sandbox",
+ "witty-sandbox",
 ]
 
 [[package]]

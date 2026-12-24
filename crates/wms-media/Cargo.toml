@@ -23,5 +23,14 @@ tracing.workspace = true
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+witty-sandbox.workspace = true
+tokio = { workspace = true, features = ["net", "rt", "macros", "io-util"] }
+
 [dev-dependencies]
 tempfile.workspace = true
+
+# It is the program in the box itself, so it has its own `main`.
+[[test]]
+name = "ffmpeg_box_windows"
+harness = false

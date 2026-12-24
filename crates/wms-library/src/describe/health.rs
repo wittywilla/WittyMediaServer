@@ -113,7 +113,7 @@ fn read_input(c: &Connection, q: &HealthQuery) -> Result<HealthInput, Error> {
            LEFT JOIN items p ON p.id = i.parent_id
            LEFT JOIN items g ON g.id = CASE WHEN p.kind = 'season' THEN p.parent_id WHEN p.kind = 'show' THEN p.id END
            LEFT JOIN media_files f ON f.item_id = i.id AND f.part = 0
-         WHERE i.kind IN ('movie', 'video', 'episode', 'extra') OR (i.kind = 'song' AND f.unread IS NOT NULL)",
+         WHERE i.kind IN ('movie', 'video', 'episode', 'extra') OR (i.kind = 'track' AND f.unread IS NOT NULL)",
     )?;
     let rows = stmt.query_map([], |r| {
         let kind: String = r.get(2)?;
@@ -130,7 +130,7 @@ fn read_input(c: &Connection, q: &HealthQuery) -> Result<HealthInput, Error> {
         Ok(ItemIn {
             id: r.get(0)?,
             library_id: r.get(1)?,
-            kind: if kind == "song" { "sound" } else { "video" }.into(),
+            kind: if kind == "track" { "sound" } else { "video" }.into(),
             path: r.get::<_, Option<String>>(15)?.unwrap_or_default(),
             title: r.get(3)?,
             year: r.get::<_, Option<i64>>(4)?.map(|y| y as i32),

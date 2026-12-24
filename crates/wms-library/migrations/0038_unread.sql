@@ -5,4 +5,4 @@
 ALTER TABLE media_files ADD COLUMN unread TEXT;
 -- Files that were tried without a word of it are read once more, so that each gets its reason.
 UPDATE media_files SET read_at = 0 WHERE probe IS NULL AND item_id IN
-  (SELECT id FROM items WHERE kind IN ('movie', 'video', 'episode', 'extra', 'song'));
+  (SELECT id FROM items WHERE kind IN ('movie', 'video', 'episode', 'extra', 'track'));

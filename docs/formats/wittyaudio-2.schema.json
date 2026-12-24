@@ -1,0 +1,2510 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:witty:format:wittyaudio:2",
+  "$comment": "CC0-1.0. x-status: \"used\" means our server or players act on it today, \"kept\" means it is only stored. x-known: the words known today; other words are allowed and ignored. Unknown keys are allowed everywhere.",
+  "title": "A .wittyaudio, version 2",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "wittyaudio",
+      "description": "Always the first key.",
+      "x-status": "used"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 2,
+      "description": "The version of the format: 2. Always the second key.",
+      "x-status": "used"
+    },
+    "scope": {
+      "$ref": "#/$defs/word",
+      "x-known": [
+        "song",
+        "album",
+        "artist",
+        "audiobook",
+        "podcast",
+        "podcast-episode",
+        "station"
+      ],
+      "description": "What the file is for. Default `song`.",
+      "x-status": "used"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+      "description": "A random id of this file (UUID), kept when it is edited.",
+      "x-status": "kept"
+    },
+    "language": {
+      "$ref": "#/$defs/language",
+      "description": "The language of the file's own words.",
+      "x-status": "kept"
+    },
+    "work": {
+      "$ref": "#/$defs/work",
+      "description": "Which work it belongs to.",
+      "x-status": "kept"
+    },
+    "cuts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/cut"
+      },
+      "maxItems": 32,
+      "description": "The cuts it knows, the base cut first. Used today: the first one.",
+      "x-status": "used"
+    },
+    "record": {
+      "$ref": "#/$defs/record",
+      "description": "Who made it, from what.",
+      "x-status": "kept"
+    },
+    "origins": {
+      "type": "object",
+      "maxProperties": 1000,
+      "additionalProperties": {
+        "$ref": "#/$defs/origin"
+      },
+      "description": "Who says so, for single fields: by JSON Pointer, such as \"/details/overview\".",
+      "x-status": "kept"
+    },
+    "details": {
+      "$ref": "#/$defs/details",
+      "description": "Corrected details.",
+      "x-status": "kept"
+    },
+    "people": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/person"
+      },
+      "maxItems": 2000,
+      "description": "People and groups named anywhere in the file.",
+      "x-status": "kept"
+    },
+    "credits": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/credit"
+      },
+      "maxItems": 5000,
+      "description": "Who did what.",
+      "x-status": "kept"
+    },
+    "pictures": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/picture"
+      },
+      "maxItems": 256,
+      "description": "Pictures. 32 for one role at most, but any number for `person`, `chapter` and `title`.",
+      "x-status": "kept"
+    },
+    "clips": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/clip"
+      },
+      "maxItems": 16,
+      "description": "Short silent videos.",
+      "x-status": "kept"
+    },
+    "chapters": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/chapter"
+      },
+      "maxItems": 2000,
+      "description": "Chapters or scenes. They replace the media's own chapters.",
+      "x-status": "kept"
+    },
+    "playback": {
+      "$ref": "#/$defs/playback",
+      "description": "How it plays best.",
+      "x-status": "used"
+    },
+    "related": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/related"
+      },
+      "maxItems": 500,
+      "description": "Works that go with it.",
+      "x-status": "kept"
+    },
+    "lyrics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/lyrics"
+      },
+      "maxItems": 64,
+      "description": "The words.",
+      "x-status": "kept"
+    },
+    "music": {
+      "$ref": "#/$defs/music",
+      "description": "Beats, chords, sections.",
+      "x-status": "kept"
+    },
+    "loudness": {
+      "$ref": "#/$defs/loudness",
+      "description": "Loudness.",
+      "x-status": "used"
+    },
+    "mix": {
+      "$ref": "#/$defs/mix",
+      "description": "Joining songs.",
+      "x-status": "kept"
+    },
+    "look": {
+      "$ref": "#/$defs/look",
+      "description": "How to show it.",
+      "x-status": "kept"
+    },
+    "voiceRemoval": {
+      "$ref": "#/$defs/voiceRemoval",
+      "description": "For karaoke.",
+      "x-status": "kept"
+    },
+    "skips": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/skip"
+      },
+      "maxItems": 1000,
+      "description": "Parts to skip.",
+      "x-status": "kept"
+    },
+    "texts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/timedText"
+      },
+      "maxItems": 32,
+      "description": "Transcripts, or a book's text by time.",
+      "x-status": "kept"
+    },
+    "characters": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/character"
+      },
+      "maxItems": 1000,
+      "description": "People in a book.",
+      "x-status": "kept"
+    },
+    "narration": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/narration"
+      },
+      "maxItems": 5000,
+      "description": "Narrators by part.",
+      "x-status": "kept"
+    },
+    "station": {
+      "$ref": "#/$defs/station",
+      "description": "A radio station.",
+      "x-status": "kept"
+    },
+    "notes": {
+      "$ref": "#/$defs/longText",
+      "description": "Free text.",
+      "x-status": "kept"
+    },
+    "translations": {
+      "type": "object",
+      "maxProperties": 200,
+      "propertyNames": {
+        "$ref": "#/$defs/language"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/translation"
+      },
+      "description": "The file's words in other languages.",
+      "x-status": "kept"
+    },
+    "extensions": {
+      "type": "object",
+      "maxProperties": 50,
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+$"
+      },
+      "description": "A tool's own data under its own name (`tool.key`). Kept, never used, left out of a copy to share.",
+      "x-status": "kept"
+    }
+  },
+  "required": [
+    "format",
+    "version"
+  ],
+  "$defs": {
+    "word": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+      "description": "An open word: small letters, digits and hyphens. A reader ignores one it does not know. Words of one tool start with \"x-\"."
+    },
+    "time": {
+      "description": "Seconds from the start, to the millisecond, or a clock text for files written by hand. Writers write seconds.",
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 604800
+        },
+        {
+          "type": "string",
+          "pattern": "^([0-9]{1,3}:)?[0-9]{1,3}:[0-5]?[0-9](\\.[0-9]{1,3})?$"
+        }
+      ]
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,63}$"
+    },
+    "language": {
+      "type": "string",
+      "maxLength": 35,
+      "pattern": "^[A-Za-z]{2,8}([-_][A-Za-z0-9]{1,8})*$",
+      "description": "A language tag (BCP 47). Writers use the usual form."
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "longText": {
+      "type": "string",
+      "maxLength": 20000
+    },
+    "colour": {
+      "type": "string",
+      "pattern": "^#[0-9a-f]{6}$"
+    },
+    "besideName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^[^/\\\\:\\u0000-\\u001f.][^/\\\\:\\u0000-\\u001f]*$",
+      "description": "The plain name of a file in the same folder. Never a path."
+    },
+    "day": {
+      "type": "string",
+      "pattern": "^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$",
+      "description": "A year, a month or a day."
+    },
+    "moment": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$",
+      "description": "A moment (RFC 3339). Writers use UTC and whole seconds."
+    },
+    "link": {
+      "type": "object",
+      "description": "An address for a person to press. Nothing opens or fetches it by itself.",
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/text",
+          "description": "What to call it.",
+          "x-status": "kept"
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 2000,
+          "pattern": "^https://",
+          "description": "The address, https only.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "url"
+      ]
+    },
+    "origin": {
+      "type": "object",
+      "description": "Who or what says so, for one entry or one field.",
+      "properties": {
+        "how": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "person",
+            "program",
+            "checked",
+            "disc"
+          ],
+          "description": "Set by a person, found by a program, looked at again and confirmed by a person, or read from the disc.",
+          "x-status": "kept"
+        },
+        "by": {
+          "$ref": "#/$defs/id",
+          "description": "A maker in `record.makers`.",
+          "x-status": "kept"
+        },
+        "source": {
+          "$ref": "#/$defs/id",
+          "description": "A source in `record.sources`.",
+          "x-status": "kept"
+        },
+        "certainty": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How sure a program is.",
+          "x-status": "kept"
+        },
+        "at": {
+          "$ref": "#/$defs/moment",
+          "description": "When.",
+          "x-status": "kept"
+        }
+      }
+    },
+    "ids": {
+      "type": "object",
+      "description": "Ids by system. One id, or a list.",
+      "maxProperties": 50,
+      "propertyNames": {
+        "$ref": "#/$defs/word"
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ]
+      }
+    },
+    "workRef": {
+      "type": "object",
+      "description": "Names another work.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/word",
+          "description": "As in `work.kind`.",
+          "x-status": "kept"
+        },
+        "title": {
+          "$ref": "#/$defs/text",
+          "description": "Its title.",
+          "x-status": "kept"
+        },
+        "year": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 9999,
+          "description": "Its year.",
+          "x-status": "kept"
+        },
+        "season": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999,
+          "description": "A season number.",
+          "x-status": "kept"
+        },
+        "episode": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99999,
+          "description": "An episode number.",
+          "x-status": "kept"
+        },
+        "ids": {
+          "$ref": "#/$defs/ids",
+          "description": "Its ids.",
+          "x-status": "kept"
+        }
+      }
+    },
+    "fingerprint": {
+      "type": "object",
+      "description": "One fingerprint. A reader skips kinds it does not know.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "sha256-headtail-v1",
+            "sha256",
+            "sha1",
+            "md5",
+            "crc32",
+            "flac-md5",
+            "sound-bands-v1",
+            "disc-structure-v1"
+          ],
+          "description": "How it was made. Used today: `sha256-headtail-v1` only.",
+          "x-status": "used"
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The value, for kinds that are short.",
+          "x-status": "used"
+        },
+        "file": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^fingerprints/([A-Za-z0-9_][A-Za-z0-9 ._-]{0,99}/){0,2}[A-Za-z0-9_][A-Za-z0-9 ._-]{0,99}$",
+          "description": "The member that holds it, for kinds that are long.",
+          "x-status": "kept"
+        },
+        "of": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "file",
+            "without-header",
+            "track",
+            "disc-data"
+          ],
+          "description": "What a checksum is of. Left out: the whole file.",
+          "x-status": "kept"
+        },
+        "track": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999,
+          "description": "With `of` track: the track's number.",
+          "x-status": "kept"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1099511627776,
+          "description": "The size in bytes of what the checksum is of.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    "piece": {
+      "type": "object",
+      "description": "A stretch of this cut that is also in the base cut.",
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/time",
+          "description": "Where it starts in this cut.",
+          "x-status": "kept"
+        },
+        "end": {
+          "$ref": "#/$defs/time",
+          "description": "Where it ends in this cut.",
+          "x-status": "kept"
+        },
+        "baseStart": {
+          "$ref": "#/$defs/time",
+          "description": "Where the same moment is in the base cut.",
+          "x-status": "kept"
+        },
+        "rate": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 2,
+          "description": "Seconds of the base cut for each second of this one. Default 1.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "baseStart"
+      ]
+    },
+    "cut": {
+      "type": "object",
+      "description": "One cut or version.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id.",
+          "x-status": "kept"
+        },
+        "kind": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "cinema",
+            "directors",
+            "extended",
+            "broadcast",
+            "home",
+            "unrated",
+            "album",
+            "single",
+            "radio-edit",
+            "live",
+            "remaster"
+          ],
+          "description": "Which it is.",
+          "x-status": "kept"
+        },
+        "label": {
+          "$ref": "#/$defs/text",
+          "description": "What to call it.",
+          "x-status": "kept"
+        },
+        "duration": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 604800,
+          "description": "Its length in seconds.",
+          "x-status": "used"
+        },
+        "tolerance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60,
+          "description": "How far the length may differ. Default: see CONTAINER.md.",
+          "x-status": "used"
+        },
+        "frameRate": {
+          "type": "string",
+          "pattern": "^[0-9]{1,6}(/[0-9]{1,5})?$",
+          "description": "Frames a second, such as 24000/1001.",
+          "x-status": "kept"
+        },
+        "fingerprints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fingerprint"
+          },
+          "maxItems": 16,
+          "description": "Its fingerprints.",
+          "x-status": "used"
+        },
+        "pieces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/piece"
+          },
+          "maxItems": 500,
+          "description": "What it shares with the base cut. Not on the base cut itself.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "id",
+        "duration"
+      ]
+    },
+    "maker": {
+      "type": "object",
+      "description": "Someone or something that worked on the file.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id.",
+          "x-status": "kept"
+        },
+        "kind": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "person",
+            "program"
+          ],
+          "description": "Which.",
+          "x-status": "kept"
+        },
+        "name": {
+          "$ref": "#/$defs/text",
+          "description": "A name the person chose, or the program.",
+          "x-status": "kept"
+        },
+        "version": {
+          "$ref": "#/$defs/text",
+          "description": "The program's version.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ]
+    },
+    "source": {
+      "type": "object",
+      "description": "Where something comes from.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id.",
+          "x-status": "kept"
+        },
+        "kind": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "disc",
+            "broadcast",
+            "download",
+            "service",
+            "file",
+            "person",
+            "measured"
+          ],
+          "description": "What sort.",
+          "x-status": "kept"
+        },
+        "label": {
+          "$ref": "#/$defs/text",
+          "description": "In words.",
+          "x-status": "kept"
+        },
+        "link": {
+          "$ref": "#/$defs/link",
+          "description": "Where to read more.",
+          "x-status": "kept"
+        },
+        "license": {
+          "$ref": "#/$defs/text",
+          "description": "Its licence, an SPDX id where there is one.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "change": {
+      "type": "object",
+      "description": "One step in the history.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/moment",
+          "description": "When.",
+          "x-status": "kept"
+        },
+        "by": {
+          "$ref": "#/$defs/id",
+          "description": "A maker.",
+          "x-status": "kept"
+        },
+        "what": {
+          "$ref": "#/$defs/text",
+          "description": "What was done, in a few words.",
+          "x-status": "kept"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "maxItems": 200,
+          "description": "The ids touched.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "at"
+      ]
+    },
+    "removed": {
+      "type": "object",
+      "description": "An entry someone took out, so that a merge does not bring it back.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "The id it had.",
+          "x-status": "kept"
+        },
+        "at": {
+          "$ref": "#/$defs/moment",
+          "description": "When.",
+          "x-status": "kept"
+        },
+        "by": {
+          "$ref": "#/$defs/id",
+          "description": "A maker.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "id",
+        "at"
+      ]
+    },
+    "record": {
+      "type": "object",
+      "description": "Who made the file, when, from what, and under which licence.",
+      "properties": {
+        "created": {
+          "$ref": "#/$defs/moment",
+          "description": "When it was made.",
+          "x-status": "kept"
+        },
+        "updated": {
+          "$ref": "#/$defs/moment",
+          "description": "When it was last saved.",
+          "x-status": "kept"
+        },
+        "license": {
+          "$ref": "#/$defs/text",
+          "description": "The licence of what the makers added, an SPDX id.",
+          "x-status": "kept"
+        },
+        "makers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/maker"
+          },
+          "maxItems": 100,
+          "description": "Who and what worked on it.",
+          "x-status": "kept"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/source"
+          },
+          "maxItems": 100,
+          "description": "Where things come from.",
+          "x-status": "kept"
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/change"
+          },
+          "maxItems": 200,
+          "description": "The history, the newest last. The oldest go first when it is full.",
+          "x-status": "kept"
+        },
+        "removed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/removed"
+          },
+          "maxItems": 1000,
+          "description": "Entries taken out.",
+          "x-status": "kept"
+        },
+        "basedOn": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256 of the manifest this one was edited from.",
+          "x-status": "kept"
+        }
+      }
+    },
+    "person": {
+      "type": "object",
+      "description": "A person or group.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Their id.",
+          "x-status": "kept"
+        },
+        "name": {
+          "$ref": "#/$defs/text",
+          "description": "Their name.",
+          "x-status": "kept"
+        },
+        "sortName": {
+          "$ref": "#/$defs/text",
+          "description": "The name to sort by.",
+          "x-status": "kept"
+        },
+        "picture": {
+          "$ref": "#/$defs/id",
+          "description": "A picture in `pictures`.",
+          "x-status": "kept"
+        },
+        "ids": {
+          "$ref": "#/$defs/ids",
+          "description": "Their ids.",
+          "x-status": "kept"
+        },
+        "about": {
+          "$ref": "#/$defs/longText",
+          "description": "A few words.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "credit": {
+      "type": "object",
+      "description": "What a person did.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id.",
+          "x-status": "kept"
+        },
+        "person": {
+          "$ref": "#/$defs/id",
+          "description": "A person in `people`.",
+          "x-status": "kept"
+        },
+        "role": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "actor",
+            "voice",
+            "director",
+            "writer",
+            "producer",
+            "composer",
+            "lyricist",
+            "performer",
+            "featured",
+            "singer",
+            "instrument",
+            "engineer",
+            "mixer",
+            "narrator",
+            "author",
+            "host",
+            "guest",
+            "translator"
+          ],
+          "description": "What they did.",
+          "x-status": "kept"
+        },
+        "character": {
+          "$ref": "#/$defs/text",
+          "description": "Whom they play.",
+          "x-status": "kept"
+        },
+        "instrument": {
+          "$ref": "#/$defs/text",
+          "description": "What they play.",
+          "x-status": "kept"
+        },
+        "note": {
+          "$ref": "#/$defs/text",
+          "description": "Anything more.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "person",
+        "role"
+      ]
+    },
+    "clip": {
+      "type": "object",
+      "description": "A short silent video in the file.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id.",
+          "x-status": "kept"
+        },
+        "role": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "canvas",
+            "cover",
+            "backdrop",
+            "menu"
+          ],
+          "description": "What it is for.",
+          "x-status": "kept"
+        },
+        "file": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^clips/([A-Za-z0-9_][A-Za-z0-9 ._-]{0,99}/){0,2}[A-Za-z0-9_][A-Za-z0-9 ._-]{0,99}$",
+          "description": "The member.",
+          "x-status": "kept"
+        },
+        "alt": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "What it shows.",
+          "x-status": "kept"
+        },
+        "still": {
+          "$ref": "#/$defs/id",
+          "description": "The picture shown instead when nothing should move.",
+          "x-status": "kept"
+        },
+        "flashing": {
+          "type": "boolean",
+          "description": "It has flashing light. Players then show the still.",
+          "x-status": "kept"
+        },
+        "source": {
+          "$ref": "#/$defs/id",
+          "description": "A source.",
+          "x-status": "kept"
+        },
+        "license": {
+          "$ref": "#/$defs/text",
+          "description": "Its licence.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "id",
+        "role",
+        "file"
+      ]
+    },
+    "line": {
+      "type": "object",
+      "description": "One line of a text by time.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id. Needed when another text goes beside it.",
+          "x-status": "kept"
+        },
+        "start": {
+          "$ref": "#/$defs/time",
+          "description": "Where it starts.",
+          "x-status": "kept"
+        },
+        "end": {
+          "$ref": "#/$defs/time",
+          "description": "Where it ends.",
+          "x-status": "kept"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 5000,
+          "description": "The words.",
+          "x-status": "kept"
+        },
+        "speaker": {
+          "$ref": "#/$defs/id",
+          "description": "A person or character.",
+          "x-status": "kept"
+        },
+        "of": {
+          "$ref": "#/$defs/id",
+          "description": "The line in the first text it stands beside.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "timedText": {
+      "type": "object",
+      "description": "A text by time. Either `lines` or `file`.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id.",
+          "x-status": "kept"
+        },
+        "kind": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "transcript",
+            "book-text",
+            "description-script",
+            "commentary"
+          ],
+          "description": "What it is.",
+          "x-status": "kept"
+        },
+        "language": {
+          "$ref": "#/$defs/language",
+          "description": "Its language.",
+          "x-status": "kept"
+        },
+        "label": {
+          "$ref": "#/$defs/text",
+          "description": "What to call it.",
+          "x-status": "kept"
+        },
+        "cut": {
+          "$ref": "#/$defs/id",
+          "description": "The cut whose clock it is on.",
+          "x-status": "kept"
+        },
+        "people": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "maxItems": 50,
+          "description": "Who speaks.",
+          "x-status": "kept"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/line"
+          },
+          "maxItems": 50000,
+          "description": "The lines, for a short text.",
+          "x-status": "kept"
+        },
+        "file": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^data/([A-Za-z0-9_][A-Za-z0-9 ._-]{0,99}/){0,2}[A-Za-z0-9_][A-Za-z0-9 ._-]{0,99}$",
+          "description": "A member with `{\"lines\": [...]}`, for a long one.",
+          "x-status": "kept"
+        },
+        "source": {
+          "$ref": "#/$defs/id",
+          "description": "A source.",
+          "x-status": "kept"
+        },
+        "license": {
+          "$ref": "#/$defs/text",
+          "description": "Its licence.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ]
+    },
+    "translation": {
+      "type": "object",
+      "description": "The file's own words in another language.",
+      "properties": {
+        "entries": {
+          "type": "object",
+          "maxProperties": 20000,
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "type": "object"
+          },
+          "description": "By entry id: the text fields translated (`label`, `title`, `note`, `description`, `text`, `alt`, `about`).",
+          "x-status": "kept"
+        },
+        "details": {
+          "type": "object",
+          "description": "Text fields of `details`.",
+          "x-status": "kept"
+        },
+        "notes": {
+          "$ref": "#/$defs/longText",
+          "description": "The notes.",
+          "x-status": "kept"
+        }
+      }
+    },
+    "picture": {
+      "type": "object",
+      "description": "A picture in the file. The first of a role is the one shown.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id.",
+          "x-status": "kept"
+        },
+        "role": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "poster",
+            "backdrop",
+            "logo",
+            "thumb",
+            "banner",
+            "clearart",
+            "disc",
+            "square",
+            "front",
+            "back",
+            "artist",
+            "label",
+            "sleeve",
+            "booklet",
+            "person",
+            "chapter",
+            "title",
+            "map"
+          ],
+          "description": "What it is for.",
+          "x-status": "kept"
+        },
+        "file": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^images/([A-Za-z0-9_][A-Za-z0-9 ._-]{0,99}/){0,2}[A-Za-z0-9_][A-Za-z0-9 ._-]{0,99}$",
+          "description": "The member.",
+          "x-status": "kept"
+        },
+        "language": {
+          "$ref": "#/$defs/language",
+          "description": "The language of the words on it.",
+          "x-status": "kept"
+        },
+        "alt": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "What it shows, for people who do not see it.",
+          "x-status": "kept"
+        },
+        "colours": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/colour"
+          },
+          "maxItems": 8,
+          "description": "Its main colours, the strongest first.",
+          "x-status": "kept"
+        },
+        "source": {
+          "$ref": "#/$defs/id",
+          "description": "A source in `record.sources`.",
+          "x-status": "kept"
+        },
+        "license": {
+          "$ref": "#/$defs/text",
+          "description": "Its licence.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "id",
+        "role",
+        "file"
+      ]
+    },
+    "chapter": {
+      "type": "object",
+      "description": "A chapter: a named point, up to the next one.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id, unique in the whole file.",
+          "x-status": "kept"
+        },
+        "start": {
+          "$ref": "#/$defs/time",
+          "description": "Where it starts.",
+          "x-status": "kept"
+        },
+        "end": {
+          "$ref": "#/$defs/time",
+          "description": "Where it ends. Left out: where the next one starts.",
+          "x-status": "kept"
+        },
+        "cut": {
+          "$ref": "#/$defs/id",
+          "description": "The cut whose clock the times are on. Left out: the base cut.",
+          "x-status": "kept"
+        },
+        "label": {
+          "$ref": "#/$defs/text",
+          "description": "What to call it.",
+          "x-status": "kept"
+        },
+        "note": {
+          "$ref": "#/$defs/longText",
+          "description": "Free text.",
+          "x-status": "kept"
+        },
+        "origin": {
+          "$ref": "#/$defs/origin",
+          "description": "Who or what says so.",
+          "x-status": "kept"
+        },
+        "title": {
+          "$ref": "#/$defs/text",
+          "description": "Its name.",
+          "x-status": "kept"
+        },
+        "kind": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "chapter",
+            "scene",
+            "track",
+            "part"
+          ],
+          "description": "What sort. Default `chapter`.",
+          "x-status": "kept"
+        },
+        "thumbnailAt": {
+          "$ref": "#/$defs/time",
+          "description": "The moment to picture it by. Default: its start.",
+          "x-status": "kept"
+        },
+        "picture": {
+          "$ref": "#/$defs/id",
+          "description": "A picture to show instead.",
+          "x-status": "kept"
+        },
+        "description": {
+          "$ref": "#/$defs/longText",
+          "description": "What happens.",
+          "x-status": "kept"
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/link"
+          },
+          "maxItems": 20,
+          "description": "Addresses that go with it.",
+          "x-status": "kept"
+        },
+        "people": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "maxItems": 50,
+          "description": "Who is in it, or who reads it.",
+          "x-status": "kept"
+        },
+        "pregapStart": {
+          "$ref": "#/$defs/time",
+          "description": "Where the gap before a track starts.",
+          "x-status": "kept"
+        },
+        "hidden": {
+          "type": "boolean",
+          "description": "Left out of lists; kept as a mark.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "start",
+        "title"
+      ]
+    },
+    "work": {
+      "type": "object",
+      "description": "Which work this is.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "song",
+            "album",
+            "artist",
+            "audiobook",
+            "podcast",
+            "podcast-episode",
+            "station"
+          ],
+          "description": "What it is.",
+          "x-status": "kept"
+        },
+        "title": {
+          "$ref": "#/$defs/text",
+          "description": "Its title, to recognise it by.",
+          "x-status": "kept"
+        },
+        "year": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 9999,
+          "description": "Its year.",
+          "x-status": "kept"
+        },
+        "season": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999,
+          "description": "The season number.",
+          "x-status": "kept"
+        },
+        "episode": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99999,
+          "description": "The episode number.",
+          "x-status": "kept"
+        },
+        "ids": {
+          "$ref": "#/$defs/ids",
+          "description": "Its ids.",
+          "x-status": "kept"
+        },
+        "partOf": {
+          "$ref": "#/$defs/workRef",
+          "description": "The show, album, book series or podcast it belongs to.",
+          "x-status": "kept"
+        }
+      }
+    },
+    "related": {
+      "type": "object",
+      "description": "How another work goes with this one.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id.",
+          "x-status": "kept"
+        },
+        "relation": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "sampled-here",
+            "samples-this",
+            "original-of-this",
+            "cover-of-this",
+            "remix-of-this",
+            "other-version",
+            "read-before",
+            "read-after"
+          ],
+          "description": "How the other work goes with this one.",
+          "x-status": "kept"
+        },
+        "work": {
+          "$ref": "#/$defs/workRef",
+          "description": "The other work.",
+          "x-status": "kept"
+        },
+        "start": {
+          "$ref": "#/$defs/time",
+          "description": "Where in this work.",
+          "x-status": "kept"
+        },
+        "end": {
+          "$ref": "#/$defs/time",
+          "description": "Until where.",
+          "x-status": "kept"
+        },
+        "theirStart": {
+          "$ref": "#/$defs/time",
+          "description": "Where in the other work.",
+          "x-status": "kept"
+        },
+        "note": {
+          "$ref": "#/$defs/longText",
+          "description": "Why.",
+          "x-status": "kept"
+        },
+        "origin": {
+          "$ref": "#/$defs/origin",
+          "description": "Who says so.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "relation",
+        "work"
+      ]
+    },
+    "details": {
+      "type": "object",
+      "description": "Details that replace what the server found. What is left out replaces nothing.",
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/text",
+          "description": "The title.",
+          "x-status": "kept"
+        },
+        "originalTitle": {
+          "$ref": "#/$defs/text",
+          "description": "The title in its own language.",
+          "x-status": "kept"
+        },
+        "sortTitle": {
+          "$ref": "#/$defs/text",
+          "description": "The title to sort by.",
+          "x-status": "kept"
+        },
+        "edition": {
+          "$ref": "#/$defs/text",
+          "description": "The edition.",
+          "x-status": "kept"
+        },
+        "year": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 9999,
+          "description": "The year.",
+          "x-status": "kept"
+        },
+        "releaseDate": {
+          "$ref": "#/$defs/day",
+          "description": "When it came out.",
+          "x-status": "kept"
+        },
+        "overview": {
+          "$ref": "#/$defs/longText",
+          "description": "What it is about.",
+          "x-status": "kept"
+        },
+        "tagline": {
+          "$ref": "#/$defs/text",
+          "description": "One line.",
+          "x-status": "kept"
+        },
+        "genres": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "maxItems": 50,
+          "description": "Genres.",
+          "x-status": "kept"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "maxItems": 50,
+          "description": "Tags.",
+          "x-status": "kept"
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/language"
+          },
+          "maxItems": 50,
+          "description": "The languages spoken or sung.",
+          "x-status": "kept"
+        },
+        "countries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "maxItems": 50,
+          "description": "Where it was made.",
+          "x-status": "kept"
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/link"
+          },
+          "maxItems": 50,
+          "description": "Addresses to read more.",
+          "x-status": "kept"
+        },
+        "artists": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "maxItems": 50,
+          "description": "The artists, as shown.",
+          "x-status": "kept"
+        },
+        "album": {
+          "$ref": "#/$defs/text",
+          "description": "The album.",
+          "x-status": "kept"
+        },
+        "albumArtist": {
+          "$ref": "#/$defs/text",
+          "description": "The album's artist.",
+          "x-status": "kept"
+        },
+        "track": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999,
+          "description": "The track number.",
+          "x-status": "kept"
+        },
+        "trackTotal": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999,
+          "description": "How many tracks.",
+          "x-status": "kept"
+        },
+        "disc": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999,
+          "description": "The disc number.",
+          "x-status": "kept"
+        },
+        "discTotal": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999,
+          "description": "How many discs.",
+          "x-status": "kept"
+        },
+        "publisher": {
+          "$ref": "#/$defs/text",
+          "description": "The label or publisher.",
+          "x-status": "kept"
+        },
+        "moods": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "maxItems": 50,
+          "description": "Moods.",
+          "x-status": "kept"
+        },
+        "explicit": {
+          "type": "boolean",
+          "description": "Strong words.",
+          "x-status": "kept"
+        },
+        "compilation": {
+          "type": "boolean",
+          "description": "By several artists.",
+          "x-status": "kept"
+        },
+        "series": {
+          "$ref": "#/$defs/text",
+          "description": "A book's series.",
+          "x-status": "kept"
+        },
+        "seriesNumber": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 9999,
+          "description": "Which book of it.",
+          "x-status": "kept"
+        },
+        "abridged": {
+          "type": "boolean",
+          "description": "A shortened reading.",
+          "x-status": "kept"
+        },
+        "season": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999,
+          "description": "A podcast's season.",
+          "x-status": "kept"
+        },
+        "episode": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99999,
+          "description": "A podcast's episode.",
+          "x-status": "kept"
+        },
+        "biography": {
+          "$ref": "#/$defs/longText",
+          "description": "An artist's life.",
+          "x-status": "kept"
+        }
+      }
+    },
+    "voice": {
+      "type": "object",
+      "description": "One singer or group in the lyrics.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id.",
+          "x-status": "kept"
+        },
+        "person": {
+          "$ref": "#/$defs/id",
+          "description": "A person in `people`.",
+          "x-status": "kept"
+        },
+        "label": {
+          "$ref": "#/$defs/text",
+          "description": "Or a name to show.",
+          "x-status": "kept"
+        },
+        "side": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "left",
+            "right",
+            "centre"
+          ],
+          "description": "Where its lines stand in a duet.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "syllable": {
+      "type": "object",
+      "description": "A syllable or word.",
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/time",
+          "description": "When it is sung.",
+          "x-status": "kept"
+        },
+        "end": {
+          "$ref": "#/$defs/time",
+          "description": "Until when. Left out: the next one's start.",
+          "x-status": "kept"
+        },
+        "text": {
+          "$ref": "#/$defs/text",
+          "description": "The letters, with the space after them if a word ends here.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "start",
+        "text"
+      ]
+    },
+    "lyricLine": {
+      "type": "object",
+      "description": "One line.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id. Needed when a translation or pronunciation goes beside it.",
+          "x-status": "kept"
+        },
+        "start": {
+          "$ref": "#/$defs/time",
+          "description": "When it starts.",
+          "x-status": "kept"
+        },
+        "end": {
+          "$ref": "#/$defs/time",
+          "description": "When it ends. Left out: the next line's start.",
+          "x-status": "kept"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "The words.",
+          "x-status": "kept"
+        },
+        "voices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "maxItems": 16,
+          "description": "Who sings it. Left out: the first voice.",
+          "x-status": "kept"
+        },
+        "background": {
+          "type": "boolean",
+          "description": "Background voices, shown smaller. May overlap the line before.",
+          "x-status": "kept"
+        },
+        "syllables": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/syllable"
+          },
+          "maxItems": 400,
+          "description": "The parts by time. Joined, they are `text`.",
+          "x-status": "kept"
+        },
+        "of": {
+          "$ref": "#/$defs/id",
+          "description": "In a second text: the line it stands beside.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "lyrics": {
+      "type": "object",
+      "description": "One text of the song: `lines`, `file` or `plain`.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id.",
+          "x-status": "kept"
+        },
+        "kind": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "words",
+            "translation",
+            "pronunciation"
+          ],
+          "description": "The words sung, or a text beside them.",
+          "x-status": "kept"
+        },
+        "language": {
+          "$ref": "#/$defs/language",
+          "description": "Its language. A pronunciation names its script: ja-Latn, zh-Latn.",
+          "x-status": "kept"
+        },
+        "of": {
+          "$ref": "#/$defs/id",
+          "description": "The `words` it goes beside.",
+          "x-status": "kept"
+        },
+        "voices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/voice"
+          },
+          "maxItems": 32,
+          "description": "The singers.",
+          "x-status": "kept"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/lyricLine"
+          },
+          "maxItems": 5000,
+          "description": "The lines.",
+          "x-status": "kept"
+        },
+        "file": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^data/([A-Za-z0-9_][A-Za-z0-9 ._-]{0,99}/){0,2}[A-Za-z0-9_][A-Za-z0-9 ._-]{0,99}$",
+          "description": "A member with `{\"lines\": [...]}`.",
+          "x-status": "kept"
+        },
+        "plain": {
+          "type": "string",
+          "maxLength": 100000,
+          "description": "The words without times.",
+          "x-status": "kept"
+        },
+        "cut": {
+          "$ref": "#/$defs/id",
+          "description": "The version it is timed for.",
+          "x-status": "kept"
+        },
+        "source": {
+          "$ref": "#/$defs/id",
+          "description": "A source.",
+          "x-status": "kept"
+        },
+        "license": {
+          "$ref": "#/$defs/text",
+          "description": "Its licence.",
+          "x-status": "kept"
+        },
+        "origin": {
+          "$ref": "#/$defs/origin",
+          "description": "Who says so.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ]
+    },
+    "grid": {
+      "type": "object",
+      "description": "A steady beat from here on.",
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/time",
+          "description": "The first beat.",
+          "x-status": "kept"
+        },
+        "bpm": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 1000,
+          "description": "Beats a minute.",
+          "x-status": "kept"
+        },
+        "beatsPerBar": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32,
+          "description": "Beats in a bar. Default 4.",
+          "x-status": "kept"
+        },
+        "beatUnit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64,
+          "description": "The note that is one beat. Default 4.",
+          "x-status": "kept"
+        },
+        "firstBeat": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32,
+          "description": "Which beat of the bar comes first. Default 1.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "start",
+        "bpm"
+      ]
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^[A-G](#|b)? (major|minor|dorian|phrygian|lydian|mixolydian|locrian)$",
+      "description": "Such as \"A minor\" or \"Bb major\"."
+    },
+    "keyChange": {
+      "type": "object",
+      "description": "Another key from here on.",
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/time",
+          "description": "From when.",
+          "x-status": "kept"
+        },
+        "key": {
+          "$ref": "#/$defs/key",
+          "description": "The key.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "start",
+        "key"
+      ]
+    },
+    "section": {
+      "type": "object",
+      "description": "A part of the song.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id, unique in the whole file.",
+          "x-status": "kept"
+        },
+        "start": {
+          "$ref": "#/$defs/time",
+          "description": "Where it starts.",
+          "x-status": "kept"
+        },
+        "end": {
+          "$ref": "#/$defs/time",
+          "description": "Where it ends. Left out: the next one.",
+          "x-status": "kept"
+        },
+        "cut": {
+          "$ref": "#/$defs/id",
+          "description": "The cut whose clock the times are on. Left out: the base cut.",
+          "x-status": "kept"
+        },
+        "label": {
+          "$ref": "#/$defs/text",
+          "description": "What to call it.",
+          "x-status": "kept"
+        },
+        "note": {
+          "$ref": "#/$defs/longText",
+          "description": "Free text.",
+          "x-status": "kept"
+        },
+        "origin": {
+          "$ref": "#/$defs/origin",
+          "description": "Who or what says so.",
+          "x-status": "kept"
+        },
+        "kind": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "intro",
+            "verse",
+            "pre-chorus",
+            "chorus",
+            "post-chorus",
+            "bridge",
+            "solo",
+            "break",
+            "drop",
+            "outro"
+          ],
+          "description": "Which.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "start",
+        "kind"
+      ]
+    },
+    "chord": {
+      "type": "object",
+      "description": "A chord.",
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/time",
+          "description": "From when.",
+          "x-status": "kept"
+        },
+        "end": {
+          "$ref": "#/$defs/time",
+          "description": "Until when. Left out: the next one.",
+          "x-status": "kept"
+        },
+        "chord": {
+          "type": "string",
+          "pattern": "^(N|[A-G](#|b)?[A-Za-z0-9#()+-]{0,16}(/[A-G](#|b)?)?)$",
+          "description": "Such as Am7 or C/E. N is none.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "start",
+        "chord"
+      ]
+    },
+    "music": {
+      "type": "object",
+      "description": "How the song is built.",
+      "properties": {
+        "bpm": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 1000,
+          "description": "Its speed.",
+          "x-status": "kept"
+        },
+        "key": {
+          "$ref": "#/$defs/key",
+          "description": "Its key.",
+          "x-status": "kept"
+        },
+        "grid": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/grid"
+          },
+          "maxItems": 2000,
+          "description": "The beat. A new entry where the speed or the bar changes.",
+          "x-status": "kept"
+        },
+        "beats": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/time"
+          },
+          "maxItems": 20000,
+          "description": "Every beat, for music without a steady one.",
+          "x-status": "kept"
+        },
+        "keyChanges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/keyChange"
+          },
+          "maxItems": 200,
+          "description": "Other keys later on.",
+          "x-status": "kept"
+        },
+        "chords": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/chord"
+          },
+          "maxItems": 5000,
+          "description": "Chords.",
+          "x-status": "kept"
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/section"
+          },
+          "maxItems": 200,
+          "description": "Verse, chorus and so on.",
+          "x-status": "kept"
+        }
+      }
+    },
+    "level": {
+      "type": "object",
+      "description": "Loudness, by ITU-R BS.1770 and EBU R 128.",
+      "properties": {
+        "integratedLufs": {
+          "type": "number",
+          "minimum": -70,
+          "maximum": 10,
+          "description": "The whole. A reader turns it into a gain: -18 minus this.",
+          "x-status": "used"
+        },
+        "rangeLu": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60,
+          "description": "The range.",
+          "x-status": "kept"
+        },
+        "truePeakDb": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 20,
+          "description": "The true peak, in dBTP.",
+          "x-status": "kept"
+        },
+        "samplePeak": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "The highest sample, 1 being full scale.",
+          "x-status": "used"
+        }
+      }
+    },
+    "loudness": {
+      "type": "object",
+      "description": "How loud it is.",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/level",
+          "description": "The song.",
+          "x-status": "used"
+        },
+        "album": {
+          "$ref": "#/$defs/level",
+          "description": "The album.",
+          "x-status": "used"
+        }
+      }
+    },
+    "mix": {
+      "type": "object",
+      "description": "How it joins the songs beside it.",
+      "properties": {
+        "trimStart": {
+          "$ref": "#/$defs/time",
+          "description": "Play from here.",
+          "x-status": "kept"
+        },
+        "trimEnd": {
+          "$ref": "#/$defs/time",
+          "description": "Play up to here.",
+          "x-status": "kept"
+        },
+        "fadeIn": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60,
+          "description": "Seconds of fade at the start.",
+          "x-status": "kept"
+        },
+        "fadeOut": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60,
+          "description": "Seconds of fade at the end.",
+          "x-status": "kept"
+        },
+        "mixIn": {
+          "$ref": "#/$defs/time",
+          "description": "By when a mix may have brought it in fully.",
+          "x-status": "kept"
+        },
+        "mixOut": {
+          "$ref": "#/$defs/time",
+          "description": "From when a mix may leave it.",
+          "x-status": "kept"
+        },
+        "joinsNext": {
+          "type": "boolean",
+          "description": "It runs into the next song: no gap and no crossfade.",
+          "x-status": "kept"
+        },
+        "delaySamples": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "description": "Samples the encoder put before the music.",
+          "x-status": "kept"
+        },
+        "paddingSamples": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "description": "Samples it put after.",
+          "x-status": "kept"
+        },
+        "sampleRate": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 768000,
+          "description": "What those samples are counted at.",
+          "x-status": "kept"
+        }
+      }
+    },
+    "look": {
+      "type": "object",
+      "description": "How it likes to be shown. The listener's own look wins.",
+      "properties": {
+        "art": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "square",
+            "circle",
+            "vinyl",
+            "cd",
+            "sleeve",
+            "polaroid",
+            "tilt",
+            "drift",
+            "deck",
+            "cassette",
+            "stack"
+          ],
+          "description": "The cover's look, by the player's own names.",
+          "x-status": "kept"
+        },
+        "canvas": {
+          "$ref": "#/$defs/id",
+          "description": "A clip to play behind or in place of the cover.",
+          "x-status": "kept"
+        },
+        "label": {
+          "$ref": "#/$defs/id",
+          "description": "The picture on the record's label.",
+          "x-status": "kept"
+        },
+        "sleeve": {
+          "$ref": "#/$defs/id",
+          "description": "The picture of the sleeve.",
+          "x-status": "kept"
+        },
+        "recordColour": {
+          "$ref": "#/$defs/colour",
+          "description": "The colour of the record.",
+          "x-status": "kept"
+        },
+        "colours": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/colour"
+          },
+          "maxItems": 8,
+          "description": "Colours for the background.",
+          "x-status": "kept"
+        }
+      }
+    },
+    "voiceRemoval": {
+      "type": "object",
+      "description": "What worked best to take the voice out. Never holds sound.",
+      "properties": {
+        "way": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "quick",
+            "quick-stronger",
+            "own-parts"
+          ],
+          "description": "The way.",
+          "x-status": "kept"
+        },
+        "voiceLevel": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How much voice to leave.",
+          "x-status": "kept"
+        },
+        "vocals": {
+          "$ref": "#/$defs/besideName",
+          "description": "A file of one's own with the voice, in the same folder.",
+          "x-status": "kept"
+        },
+        "instrumental": {
+          "$ref": "#/$defs/besideName",
+          "description": "One with the music.",
+          "x-status": "kept"
+        },
+        "note": {
+          "$ref": "#/$defs/text",
+          "description": "What is left to hear.",
+          "x-status": "kept"
+        }
+      }
+    },
+    "skip": {
+      "type": "object",
+      "description": "A part to skip.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id, unique in the whole file.",
+          "x-status": "kept"
+        },
+        "start": {
+          "$ref": "#/$defs/time",
+          "description": "Where it starts.",
+          "x-status": "kept"
+        },
+        "end": {
+          "$ref": "#/$defs/time",
+          "description": "Where it ends.",
+          "x-status": "kept"
+        },
+        "cut": {
+          "$ref": "#/$defs/id",
+          "description": "The cut whose clock the times are on. Left out: the base cut.",
+          "x-status": "kept"
+        },
+        "label": {
+          "$ref": "#/$defs/text",
+          "description": "What to call it.",
+          "x-status": "kept"
+        },
+        "note": {
+          "$ref": "#/$defs/longText",
+          "description": "Free text.",
+          "x-status": "kept"
+        },
+        "origin": {
+          "$ref": "#/$defs/origin",
+          "description": "Who or what says so.",
+          "x-status": "kept"
+        },
+        "type": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "silence",
+            "talking",
+            "advert",
+            "custom"
+          ],
+          "description": "What it is.",
+          "x-status": "kept"
+        },
+        "action": {
+          "$ref": "#/$defs/word",
+          "x-known": [
+            "button",
+            "auto",
+            "mark"
+          ],
+          "description": "As for a film. Default `mark`.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "type"
+      ]
+    },
+    "character": {
+      "type": "object",
+      "description": "Someone in a book.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Their id.",
+          "x-status": "kept"
+        },
+        "name": {
+          "$ref": "#/$defs/text",
+          "description": "Their name.",
+          "x-status": "kept"
+        },
+        "readBy": {
+          "$ref": "#/$defs/id",
+          "description": "The narrator, in `people`.",
+          "x-status": "kept"
+        },
+        "about": {
+          "$ref": "#/$defs/longText",
+          "description": "Who they are.",
+          "x-status": "kept"
+        },
+        "spoiler": {
+          "type": "boolean",
+          "description": "It gives something away.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "narration": {
+      "type": "object",
+      "description": "Who reads from here on.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id, unique in the whole file.",
+          "x-status": "kept"
+        },
+        "start": {
+          "$ref": "#/$defs/time",
+          "description": "Where it starts.",
+          "x-status": "kept"
+        },
+        "end": {
+          "$ref": "#/$defs/time",
+          "description": "Until when. Left out: the next one.",
+          "x-status": "kept"
+        },
+        "cut": {
+          "$ref": "#/$defs/id",
+          "description": "The cut whose clock the times are on. Left out: the base cut.",
+          "x-status": "kept"
+        },
+        "label": {
+          "$ref": "#/$defs/text",
+          "description": "What to call it.",
+          "x-status": "kept"
+        },
+        "note": {
+          "$ref": "#/$defs/longText",
+          "description": "Free text.",
+          "x-status": "kept"
+        },
+        "origin": {
+          "$ref": "#/$defs/origin",
+          "description": "Who or what says so.",
+          "x-status": "kept"
+        },
+        "person": {
+          "$ref": "#/$defs/id",
+          "description": "The narrator.",
+          "x-status": "kept"
+        },
+        "character": {
+          "$ref": "#/$defs/id",
+          "description": "As whom.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "start",
+        "person"
+      ]
+    },
+    "programme": {
+      "type": "object",
+      "description": "A programme on the radio.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Its id.",
+          "x-status": "kept"
+        },
+        "title": {
+          "$ref": "#/$defs/text",
+          "description": "Its title.",
+          "x-status": "kept"
+        },
+        "days": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/word",
+            "x-known": [
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri",
+              "sat",
+              "sun"
+            ]
+          },
+          "maxItems": 7,
+          "description": "On which days. Left out: every day.",
+          "x-status": "kept"
+        },
+        "start": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "description": "The time of day it starts, HH:MM.",
+          "x-status": "kept"
+        },
+        "end": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "description": "The time it ends. Earlier than the start: the next day.",
+          "x-status": "kept"
+        },
+        "people": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "maxItems": 50,
+          "description": "The hosts.",
+          "x-status": "kept"
+        },
+        "picture": {
+          "$ref": "#/$defs/id",
+          "description": "A picture.",
+          "x-status": "kept"
+        },
+        "description": {
+          "$ref": "#/$defs/longText",
+          "description": "What it is.",
+          "x-status": "kept"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "start",
+        "end"
+      ]
+    },
+    "station": {
+      "type": "object",
+      "description": "A radio station. Its stream address is never in here.",
+      "properties": {
+        "slogan": {
+          "$ref": "#/$defs/text",
+          "description": "Its slogan.",
+          "x-status": "kept"
+        },
+        "place": {
+          "$ref": "#/$defs/text",
+          "description": "Where it is.",
+          "x-status": "kept"
+        },
+        "timeZone": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+){0,2}$",
+          "description": "The time zone of the programme (IANA).",
+          "x-status": "kept"
+        },
+        "programmes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/programme"
+          },
+          "maxItems": 1000,
+          "description": "What is on.",
+          "x-status": "kept"
+        }
+      }
+    },
+    "playback": {
+      "type": "object",
+      "description": "How it plays best.",
+      "properties": {
+        "startAt": {
+          "$ref": "#/$defs/time",
+          "description": "Where the first play starts.",
+          "x-status": "used"
+        },
+        "volumeDb": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 30,
+          "description": "Louder or quieter by this much.",
+          "x-status": "used"
+        }
+      }
+    }
+  }
+}

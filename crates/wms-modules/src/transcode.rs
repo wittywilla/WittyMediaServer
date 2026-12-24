@@ -30,7 +30,7 @@ use tokio::sync::watch;
 use witty_api::{
     Problem,
     host::{
-        DiscMedia, DiscTitle, Item, ItemDisc, ItemDiscFormat, PlayoutEntry, RouteSource, TranscodeOutput,
+        DiscMedia, DiscTitle, Item, ItemDetailSource, ItemDisc, ItemDiscFormat, PlayoutEntry, RouteSource, TranscodeOutput,
         TranscodeOutputFormat, TranscodeRequest, TranscodeRequestHdr, TranscodeRequestProfile, TranscodeStream,
     },
     module::Person,
@@ -1152,6 +1152,15 @@ impl Inner {
         length: Option<f64>,
     ) -> Result<Source, Problem> {
         let found = self.found(c, item).await?;
+        // A disc as a whole is its main feature, which only its module can tell from the rest of its files.
+        if which.is_null() && self.is_whole_disc(c, &found) {
+            let from = (start > 0.0).then_some(start);
+            let mut source = self.title_source(c, item, 0, from, None).await?;
+            if let Some(length) = length.filter(|l| *l > 0.0) {
+                source.length = source.length.min(length);
+            }
+            return Ok(source);
+        }
         let i = match which {
             Value::Null => 0,
             Value::Number(n) => {
@@ -1177,6 +1186,15 @@ impl Inner {
             ..DiscMedia::default()
         };
         self.disc_source(&found, &DiscAsk::plain(media), start, length.unwrap_or(0.0))
+    }
+
+    /// Whether an item is a disc image or folder that a disc module which is on holds. That module itself reads its
+    /// files as they are.
+    fn is_whole_disc(&self, c: &Call, found: &Found) -> bool {
+        let source = found.item.detail.as_ref().and_then(|d| d.source.as_ref());
+        matches!(source, Some(ItemDetailSource::DiscImage | ItemDetailSource::DiscFolder))
+            && found.places.first().is_some_and(|p| p.offset == 0)
+            && self.disc_module(found).is_some_and(|m| m.manifest.id != c.module)
     }
 
     /// `transcode`: one FFmpeg session for what the module asks, and where apps play it.
@@ -1450,11 +1468,12 @@ impl Inner {
             return Err(mismatch("from and to are seconds, 0 or more"));
         }
         match e.title {
-            // The disc module says whether the range fits the title.
-            Some(title) => self.title_source(c, item, title, from, to).await,
-            None if to.is_some_and(|t| t <= from.unwrap_or(0.0)) => {
+            _ if to.is_some_and(|t| t <= from.unwrap_or(0.0)) => {
                 Err(Problem::new(422, "WM3002", "A bad range", "to is before from"))
             }
+            // The entry's end is its place in the schedule, which counts whole seconds and may be past the title's own
+            // end: the disc module is asked from where to play, and the place is filled as with a file.
+            Some(title) => self.title_source(c, item, title, from, None).await,
             None => {
                 let start = from.unwrap_or(0.0);
                 let file = e.file.map_or(Value::Null, Value::from);

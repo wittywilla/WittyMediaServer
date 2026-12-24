@@ -10,7 +10,7 @@ export type About = { page: 'title'; id: string; kind: string } | { page: 'libra
 
 export type ManageKey =
   | 'edit' | 'match' | 'refresh' | 'artwork' | 'canvas' | 'markers' | 'intros' | 'save' | 'share' | 'extras'
-  | 'libraryRefresh' | 'scan' | 'bulk' | 'categories'
+  | 'libraryRefresh' | 'scan' | 'bulk' | 'categories' | 'matches'
 
 // The title pages that are about one film, show or episode (a disc or a home video is one of those).
 const TITLES = ['movie', 'show', 'episode', 'video', 'disc']
@@ -42,7 +42,7 @@ export function manageEntries(about: About | null, me: Pick<Account, 'role'> | n
   if (!about) return []
   const groups: ManageKey[][] = []
   if (about.page === 'library') {
-    if (mayManage(me)) groups.push(['libraryRefresh', 'scan', ...(VIDEO_LIBRARIES.includes(about.kind) ? ['bulk', 'categories'] as const : [])])
+    if (mayManage(me)) groups.push(['matches', 'libraryRefresh', 'scan', ...(VIDEO_LIBRARIES.includes(about.kind) ? ['bulk', 'categories'] as const : [])])
     return groups
   }
   const mine: ManageKey[] = []

@@ -28,36 +28,16 @@ html.tv-mode .app[data-experience="compact"] .sdui.ff-tv .sdui-list-section .sdu
 .app[data-experience="compact"] .sdui:not(.ff-tv) .sdui-row-art.square { inline-size: 2.75rem; block-size: 2.75rem; }
 .app[data-experience="compact"] .sdui:not(.ff-tv) .sdui-row { gap: var(--sp-2); }
 
-/* ---- a library's shelves and every page the app draws itself: a line per title here too, in the same columns as the
-   home's lists (the picture 32x48, the name, the year), lit as a list's line is. Where posters do stand in a row they
-   are small: 124 wide (was 180 to 300), 96 on a phone (was 104), 168 on a television. ---- */
+/* ---- where posters stand in a row they are small: 124 wide (was 180 to 300), 96 on a phone (was 104), 168 on a television. ---- */
 .app[data-experience="compact"] { --card-w: 124px; --card-wide-w: 200px; }
 @media (max-width: 520px) { .app[data-experience="compact"] { --card-w: 96px; --card-wide-w: 168px; } }
 html.ten-foot .app[data-experience="compact"], html.using-controller .app[data-experience="compact"] { --card-w: 168px; --card-wide-w: 280px; }
 .app[data-experience="compact"] .br-page { gap: var(--section-gap); }
-.app[data-experience="compact"] :is(.br-page, .sdui) .hub-head :is(h2, h3) { color: var(--accent-text); letter-spacing: 0; }
-html:not(.tv-mode) .app[data-experience="compact"] .br-page .hub-head :is(h2, h3) { font-size: var(--text-md); }
+.app[data-experience="compact"] .sdui .hub-head :is(h2, h3) { color: var(--accent-text); letter-spacing: 0; }
 /* A title page's cast heading is a section heading like the others, at the size the page sends (the shared rule, sdui.css, draws it a role larger). */
 html:not(.tv-mode) .app[data-experience="compact"] .sdui .sdui-credits .hub-head h2[data-part="title"] { font-size: var(--sdui-text-title); }
-.app[data-experience="compact"] .br-page .row { display: block; columns: 4 20rem; column-gap: var(--sp-6); margin: 0; padding: 0; overflow: visible; }
-.app[data-experience="compact"] .br-page .row > .card { display: grid; grid-template-columns: 2rem minmax(0, 1fr); grid-template-rows: 1fr 1fr; column-gap: var(--sp-2); row-gap: 2px; align-items: center; inline-size: auto; min-block-size: 3.5rem; padding: var(--sp-1) var(--sp-2); border-block-end: 1px solid var(--border); border-radius: var(--r-sm); break-inside: avoid; }
-.app[data-experience="compact"] .br-page .row > .card > .poster { grid-row: 1 / -1; inline-size: 2rem; block-size: 3rem; aspect-ratio: auto; border-radius: var(--r-sm); box-shadow: none; transform: none; }
-.app[data-experience="compact"] .br-page .row > .card > .title { align-self: end; display: block; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--text-md); }
-.app[data-experience="compact"] .br-page .row > .card > .title:last-child { grid-row: 1 / -1; align-self: center; }
-.app[data-experience="compact"] .br-page .row > .card > .sub { align-self: start; margin: 0; font-size: var(--text-sm); color: var(--fg-2); }
-.app[data-experience="compact"] .br-page .row > .card:is(:hover, :focus-visible) { background: var(--accent); color: var(--accent-fg); outline: none; }
-.app[data-experience="compact"] .br-page .row > .card:is(:hover, :focus-visible) > :is(.title, .sub) { color: inherit; }
-.app[data-experience="compact"] .br-page .row > .card:is(:hover, :focus-visible, :focus) > .poster { transform: none; outline: none; box-shadow: none; }
-.app[data-experience="compact"] .br-page .row > .card:active { background: var(--pressed); color: var(--fg); }
-/* A television: the same lines at the television's own sizes (the name at body size, the year at caption size, the
-   picture 60x90 units as a list's is), two columns; headings and the greeting at the television's sizes too (the
-   look's small heading was the desk's 14px on a television). */
-html.tv-mode .app[data-experience="compact"] .br-page .row { columns: 2; column-gap: calc(var(--tvu) * 32); }
-html.tv-mode .app[data-experience="compact"] .br-page .row > .card { grid-template-columns: calc(var(--tvu) * 60) minmax(0, 1fr); column-gap: calc(var(--tvu) * 24); min-block-size: calc(var(--tvu) * 90); padding: calc(var(--tvu) * 8) calc(var(--tvu) * 16); }
-html.tv-mode .app[data-experience="compact"] .br-page .row > .card > .poster { inline-size: calc(var(--tvu) * 60); block-size: calc(var(--tvu) * 90); }
-html.tv-mode .app[data-experience="compact"] .br-page .row > .card > .title { font-size: var(--tvm-body); }
-html.tv-mode .app[data-experience="compact"] .br-page .row > .card > .sub { font-size: var(--tvm-caption); }
-html.tv-mode .app[data-experience="compact"] :is(.br-page, .sdui) .hub-head :is(h2, h3) { font-size: var(--tvm-section); }
+/* A television: headings and the greeting at the television's sizes (the look's small heading was the desk's 14px on a television). */
+html.tv-mode .app[data-experience="compact"] .sdui .hub-head :is(h2, h3) { font-size: var(--tvm-section); }
 html.tv-mode .app[data-experience="compact"] :is(.sdui-greet, .sdui.kind-home > h1.sdui-text.role-pageTitle) { font-size: var(--tvm-caption); }
 .app[data-experience="compact"] .sdui .row .card > .title { -webkit-line-clamp: 1; font-size: var(--text-sm); margin-block-start: var(--sp-1); }
 

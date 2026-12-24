@@ -19,6 +19,7 @@ import { getItem, getLyrics, getMusicLinks, getSyncplay, prepareKaraoke, type Ly
 import type { Http } from '../api/http'
 import { clock, playPath } from '../player/media'
 import type { PlayerView } from '../player/PlayerHost'
+import { Shuffle } from './Shuffle'
 import { CanvasManager } from '../canvas/CanvasStudio'
 import { CanvasVideo } from '../canvas/CanvasVideo'
 import { useCanvas } from '../canvas/useCanvas'
@@ -559,12 +560,6 @@ function SeekBar({ engine }: { engine: Engine }) {
 function Heart({ on }: { on: boolean }) {
   return <svg viewBox="0 0 24 24" width="1.2em" height="1.2em" aria-hidden="true" fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2">
     <path d="M12 20.5C4.5 15.5 3 12 3 8.8A4.8 4.8 0 0112 6.5a4.8 4.8 0 019 2.3c0 3.2-1.5 6.7-9 11.7z" />
-  </svg>
-}
-
-function Shuffle() {
-  return <svg viewBox="0 0 24 24" width="1.2em" height="1.2em" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M3 7h3.5c5 0 6 10 11 10H21M3 17h3.5c1.6 0 2.8-1 3.8-2.4M21 7h-3.5c-1.6 0-2.8 1-3.8 2.4M18 4l3 3-3 3M18 14l3 3-3 3" />
   </svg>
 }
 

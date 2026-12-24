@@ -59,3 +59,10 @@ html.tv-mode .sdui-season-head .sdui-season-one .muted { font-size: var(--tvm-ca
 .sdui .sdui-detail .detail.compact:not(.solo) > :first-child { inline-size: 100%; }
 .sdui .sdui-detail .detail.compact .poster { inline-size: 100%; }
 @media (max-width: 760px) { .sdui:not(.ff-tv) .sdui-detail .detail.compact:not(.solo) { grid-template-columns: minmax(0, 1fr); } .sdui:not(.ff-tv) .sdui-detail .detail.compact:not(.solo) > :first-child { inline-size: clamp(120px, 34vw, 170px); } }
+
+/* A light theme shows the backdrop clear (finish.css), so a phone's title and facts, which lie over its foot in a dark
+   one, were dark words on a picture: they start under it, and the picture keeps its height down to its edge. */
+@media (max-width: 760px) {
+  html[data-scheme="light"] .sdui:not(.ff-tv) .sdui-title .detail-hero:not(.bare) { --hero-fade-from: 82%; }
+  html[data-scheme="light"] .sdui:not(.ff-tv) .sdui-title .detail-hero:not(.bare) + .detail:not(.compact) { margin-block-start: var(--sp-2); }
+}

@@ -584,9 +584,10 @@ impl App {
                     tokio::select! {
                         () = removed.notified() => app.sweep_canvases().await,
                         event = happens.recv() => match event {
-                            Ok(wms_library::LibraryEvent::ScanFinished { .. }) | Err(RecvError::Lagged(_)) => {
+                            Ok(e) if matches!(*e, wms_library::LibraryEvent::ScanFinished { .. }) => {
                                 app.discover_canvases().await;
                             }
+                            Err(RecvError::Lagged(_)) => app.discover_canvases().await,
                             Err(RecvError::Closed) => break,
                             Ok(_) => {}
                         },

@@ -574,6 +574,13 @@ impl<T: Transport> Client<T> {
         self.send(Method::DELETE, path(&["libraries", library_id, "categories"])?, None::<&()>).await
     }
 
+    /// The small ready-to-loop copy of a title's canvas, in pieces when a Range header asks for them.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_canvas_ready_path(&self, item_id: &str, query: &GetCanvasReadyQuery) -> Result<String, Error> {
+        with_query(path(&["items", item_id, "canvas", "ready"])?, query)
+    }
+
     /// Whether the server could answer on a port. Nothing is saved.
     pub async fn check_port(&self, body: &PortCheckRequest) -> Result<PortCheck, Error> {
         self.send(Method::POST, path(&["network", "check"])?, Some(body)).await

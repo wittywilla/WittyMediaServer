@@ -9783,6 +9783,9 @@ pub struct Item {
     /// The address of the clip of a live photo, good for an hour and for this account only. Ask for the title again for a new one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motion: Option<String>,
+    /// `canvas`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canvas: Option<ItemCanvas>,
 }
 
 impl Validate for Item {
@@ -9830,7 +9833,71 @@ impl Validate for Item {
         if let Some(v) = &self.reaction {
             check::range(i64::from(*v), Some(-1), Some(1), &format!("{at}/reaction"))?;
         }
+        if let Some(v) = &self.canvas {
+            v.validate(&format!("{at}/canvas"))?;
+        }
         Ok(())
+    }
+}
+
+/// The canvas of a title: its own, or a song's album's. Left out when it has none.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ItemCanvas {
+    /// Which clip and part: the same for songs that show the same one, so a player keeps it going.
+    pub id: String,
+    /// `from`
+    pub from: ItemCanvasFrom,
+    /// Whether the small ready-to-loop copy is made. Until it is, show the cover.
+    pub ready: bool,
+    /// The ready copy (getCanvasReady). Only when ready.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+impl Validate for ItemCanvas {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.from;
+        v.validate(&format!("{at}/from"))?;
+
+        Ok(())
+    }
+}
+
+/// `ItemCanvasFrom`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ItemCanvasFrom {
+    /// `own`
+    #[serde(rename = "own")]
+    Own,
+    /// `album`
+    #[serde(rename = "album")]
+    Album,
+    /// `show`
+    #[serde(rename = "show")]
+    Show,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ItemCanvasFrom {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Own => "own",
+            Self::Album => "album",
+            Self::Show => "show",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ItemCanvasFrom {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of own, album, show")),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -19782,6 +19849,9 @@ pub struct MusicSong {
     #[serde(rename = "videoId")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub video_id: Option<String>,
+    /// `canvas`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canvas: Option<ItemCanvas>,
 }
 
 impl Validate for MusicSong {
@@ -19791,6 +19861,9 @@ impl Validate for MusicSong {
         }
         if let Some(v) = &self.loudness {
             v.validate(&format!("{at}/loudness"))?;
+        }
+        if let Some(v) = &self.canvas {
+            v.validate(&format!("{at}/canvas"))?;
         }
         Ok(())
     }
@@ -19950,19 +20023,25 @@ impl Validate for MusicArtistPage {
     }
 }
 
-/// `MusicHome`
+/// The rows of the music front page, each made for this account within its library access and limits. A row with nothing is an empty list: leave it out.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MusicHome {
-    /// `hero`
-    pub hero: Vec<MusicAlbum>,
-    /// `albums`
-    pub albums: Vec<MusicAlbum>,
-    /// `artists`
-    pub artists: Vec<MusicArtist>,
-    /// `songs`
-    pub songs: Vec<MusicSong>,
-    /// `recent`
+    /// For quick tiles: the albums played lately, then those played most; at most eight.
+    pub quick: Vec<MusicAlbum>,
+    /// Made for you, from your own plays.
+    pub mixes: Vec<MusicMix>,
+    /// `newest`
+    pub newest: Vec<MusicAlbum>,
+    /// `mostPlayed`
+    #[serde(rename = "mostPlayed")]
+    pub most_played: Vec<MusicSong>,
+    /// Played lately, the last first.
     pub recent: Vec<MusicSong>,
+    /// The last liked first; likedCount says how many in all.
+    pub liked: Vec<MusicSong>,
+    /// The artists you play, the most played first.
+    #[serde(rename = "yourArtists")]
+    pub your_artists: Vec<MusicArtist>,
     /// `albumCount`
     #[serde(rename = "albumCount")]
     pub album_count: i64,
@@ -19979,33 +20058,33 @@ pub struct MusicHome {
 
 impl Validate for MusicHome {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.hero;
+        let v = &self.quick;
         {
-            let at = &format!("{at}/hero");
+            let at = &format!("{at}/quick");
             for (i, v) in v.iter().enumerate() {
                 v.validate(&format!("{at}/{i}"))?;
             }
         }
 
-        let v = &self.albums;
+        let v = &self.mixes;
         {
-            let at = &format!("{at}/albums");
+            let at = &format!("{at}/mixes");
             for (i, v) in v.iter().enumerate() {
                 v.validate(&format!("{at}/{i}"))?;
             }
         }
 
-        let v = &self.artists;
+        let v = &self.newest;
         {
-            let at = &format!("{at}/artists");
+            let at = &format!("{at}/newest");
             for (i, v) in v.iter().enumerate() {
                 v.validate(&format!("{at}/{i}"))?;
             }
         }
 
-        let v = &self.songs;
+        let v = &self.most_played;
         {
-            let at = &format!("{at}/songs");
+            let at = &format!("{at}/mostPlayed");
             for (i, v) in v.iter().enumerate() {
                 v.validate(&format!("{at}/{i}"))?;
             }
@@ -20019,6 +20098,47 @@ impl Validate for MusicHome {
             }
         }
 
+        let v = &self.liked;
+        {
+            let at = &format!("{at}/liked");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.your_artists;
+        {
+            let at = &format!("{at}/yourArtists");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// To play it, ask getSongRadio for seedSongId and queue what it answers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MusicMix {
+    /// `seedSongId`
+    #[serde(rename = "seedSongId")]
+    pub seed_song_id: String,
+    /// `artistId`
+    #[serde(rename = "artistId")]
+    pub artist_id: String,
+    /// The artist it is named after.
+    pub name: String,
+    /// `pictures`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pictures: Option<Pictures>,
+}
+
+impl Validate for MusicMix {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.pictures {
+            v.validate(&format!("{at}/pictures"))?;
+        }
         Ok(())
     }
 }
@@ -23188,9 +23308,16 @@ pub struct Canvas {
     /// `height`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub height: Option<i32>,
-    /// Where the clip is, for getCanvasFile.
+    /// Where the clip as it was given is, for getCanvasFile: what the loop editor shows. A player takes readyUrl.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    /// Whether the small ready-to-loop copy is made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ready: Option<bool>,
+    /// That copy, for getCanvasReady: already cut and blended, loop it as it is.
+    #[serde(rename = "readyUrl")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ready_url: Option<String>,
     /// Where the part to loop starts. Left out, all of it loops.
     #[serde(rename = "loopStartMs")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -33962,6 +34089,24 @@ impl Validate for ListBrandsQuery {
         let v = &self.kind;
         v.validate(&format!("{at}/kind"))?;
 
+        Ok(())
+    }
+}
+
+/// What `getCanvasReady` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetCanvasReadyQuery {
+    /// The canvas's id, so another clip has another address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v: Option<String>,
+}
+
+impl Validate for GetCanvasReadyQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.v {
+            check::length(v, None, Some(64), &format!("{at}/v"))?;
+        }
         Ok(())
     }
 }

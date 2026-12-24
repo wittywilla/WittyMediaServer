@@ -108,10 +108,8 @@ pub fn args(shape: Shape, cut: &Cut, encoder: &str, input: &Path, out: &Path) ->
     a.push(secs(cut.needs_ms() + 1000).into());
     a.extend(wms_media::formats::file_input(input));
     // An even height, as the picture's format needs.
-    let scale = format!(
-        "scale=-2:'trunc(min({},ih)/2)*2':flags=bilinear,fps={},format=yuv420p",
-        shape.height, shape.fps
-    );
+    let scale =
+        format!("scale=-2:'trunc(min({},ih)/2)*2':flags=bilinear,fps={},format=yuv420p", shape.height, shape.fps);
     let scale = match &cut.crop {
         Some(crop) => format!("{crop},{scale}"),
         None => scale,

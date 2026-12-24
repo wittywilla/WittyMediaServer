@@ -15,8 +15,8 @@ use serde_json::json;
 use wms_core::{Core, Role, SettingsChange, Viewer};
 use wms_db::{Db, rusqlite::params};
 use wms_library::{
-    AlbumQuery, AlbumSort, CanvasFrom, CanvasRow, Error, ExtraKind, ExtraOpened, Library, Online, ProgressInput, SongQuery,
-    SongSort, SongView,
+    AlbumQuery, AlbumSort, CanvasFrom, CanvasRow, Error, ExtraKind, ExtraOpened, Library, Online, ProgressInput,
+    SongQuery, SongSort, SongView,
 };
 use wms_metadata::FixtureFetch;
 use wms_pictures::ImageCache;
@@ -705,9 +705,11 @@ async fn the_front_pages_own_rows_are_held_to_the_persons_limits() {
     let home = w.library.music_home(&little, None).await.unwrap();
     assert!(home.quick.is_empty() && home.mixes.is_empty() && home.your_artists.is_empty() && home.recent.is_empty());
     // Played by them, but over their limits now: left out of every row.
-    w.sql("INSERT INTO progress (account_id, item_id, position_ms, watched, play_count, updated_at)
-           SELECT a.id, p.item_id, 0, 1, 3, p.updated_at FROM progress p, accounts a WHERE a.name = 'Little'")
-        .await;
+    w.sql(
+        "INSERT INTO progress (account_id, item_id, position_ms, watched, play_count, updated_at)
+           SELECT a.id, p.item_id, 0, 1, 3, p.updated_at FROM progress p, accounts a WHERE a.name = 'Little'",
+    )
+    .await;
     let home = w.library.music_home(&little, None).await.unwrap();
     assert!(home.quick.iter().all(|a| a.id != grown.album));
     assert!(home.mixes.iter().all(|m| m.artist_id != grown.artist && m.seed != grown.songs[0]));
@@ -726,7 +728,8 @@ async fn a_title_says_which_canvas_it_has() {
     let w = world().await;
     let (first, _, _) = shelf(&w).await;
     let (song, other) = (first.songs[0], first.songs[1]);
-    let row = |from, key: &str, ready: Option<&str>| CanvasRow { from, key: key.into(), ready: ready.map(str::to_owned) };
+    let row =
+        |from, key: &str, ready: Option<&str>| CanvasRow { from, key: key.into(), ready: ready.map(str::to_owned) };
     assert_eq!(w.library.item(&w.admin, song).await.unwrap().canvas, None);
     // The album's covers its songs, until a song has its own.
     w.library.set_canvas_row(first.album, Some(row(CanvasFrom::Own, "aa", Some("ready-aa.mp4")))).await.unwrap();

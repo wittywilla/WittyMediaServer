@@ -259,12 +259,7 @@ impl App {
 }
 
 impl CanvasApi for App {
-    async fn get_canvas_ready(
-        &self,
-        caller: Caller,
-        item_id: String,
-        _: GetCanvasReadyQuery,
-    ) -> Outcome<Response> {
+    async fn get_canvas_ready(&self, caller: Caller, item_id: String, _: GetCanvasReadyQuery) -> Outcome<Response> {
         let viewer = caller.viewer()?;
         let item = number(&item_id)?;
         let not_ready = || Problem::not_found().detail("This canvas isn't ready.");

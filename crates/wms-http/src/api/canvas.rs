@@ -78,7 +78,8 @@ fn no_canvas() -> Problem {
 }
 
 fn needs_kind() -> Problem {
-    Problem::new(StatusCode::BAD_REQUEST, "invalid", "That has no canvas").detail("Only songs, albums and videos have one.")
+    Problem::new(StatusCode::BAD_REQUEST, "invalid", "That has no canvas")
+        .detail("Only songs, albums and videos have one.")
 }
 
 /// Writes what is sent to `to`, a piece at a time; nothing is left there when it fails.
@@ -144,12 +145,7 @@ pub(super) fn allowed_encoders(setting: &str, mut have: Vec<&'static str>) -> Ve
 fn has_canvas(kind: ItemKind) -> bool {
     matches!(
         kind,
-        ItemKind::Track
-            | ItemKind::Album
-            | ItemKind::Movie
-            | ItemKind::Episode
-            | ItemKind::Video
-            | ItemKind::Extra
+        ItemKind::Track | ItemKind::Album | ItemKind::Movie | ItemKind::Episode | ItemKind::Video | ItemKind::Extra
     )
 }
 

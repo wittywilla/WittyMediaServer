@@ -34,8 +34,10 @@ export function playbackDevice(ask: Ask): PlaybackDevice {
   if (!audio.includes('flac') && can('audio/flac')) audio.push('flac')
   if (can('audio/ogg; codecs="vorbis"')) audio.push('vorbis')
   audio.push('pcm_s16le', 'pcm_s24le')
-  const containers = [{ name: 'mp4' }, { name: 'mov' }]
-  if (can('video/webm')) containers.push({ name: 'webm' })
+  const containers: PlaybackDevice['containers'] = [{ name: 'mp4' }, { name: 'mov' }]
+  // Said with what a WebM may hold: FFmpeg gives WebM and Matroska one name, so without it the server sends any MKV
+  // to a browser that plays WebM, and Safari opens no MKV.
+  if (can('video/webm')) containers.push({ name: 'webm', videoCodecs: ['vp8', 'vp9', 'av1'], audioCodecs: ['opus', 'vorbis'] })
   if (audio.includes('mp3')) containers.push({ name: 'mp3' })
   if (audio.includes('flac')) containers.push({ name: 'flac' })
   // HDR needs a screen that shows it as well as a decoder.

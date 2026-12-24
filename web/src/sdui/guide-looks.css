@@ -7,7 +7,7 @@
 .sdui-guide[data-accent] :is(.sdui-guide-about > b, .sdui-guide-times, .sdui-guide-clock b) { color: var(--g-accent); }
 
 .sdui-guide-clock { flex: none; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; margin: 0; padding-inline: var(--sdui-m, 1rem); white-space: nowrap; font-family: var(--g-numbers); }
-.sdui-guide-clock b { font-size: calc(1.5 * var(--sdui-text-pageTitle, 1.75rem)); line-height: 1.1; font-weight: var(--g-title-weight, 700); font-variant-numeric: tabular-nums; }
+.sdui-guide-clock b { font-size: calc(1.5 * var(--sdui-text-pageTitle, 1.75rem)); line-height: 1.1; font-weight: var(--g-title-weight, 700); font-variant-numeric: tabular-nums; } /* design-ok: the clock is the look's own large figure, sized from the title role */
 .sdui-guide-clock span { font-size: var(--sdui-text-caption, .75rem); color: var(--g-soft); }
 .sdui-guide-clock[data-figures=digits] b { font-family: "Witty Mono", monospace; letter-spacing: .08em; }
 .sdui-guide-clock[data-figures=blocks] b { font-family: "Witty Mono", monospace; font-weight: 700; }

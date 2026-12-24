@@ -77,7 +77,7 @@ export const SimpleChrome = forwardRef<ChromeHandle, SimpleProps>(function Simpl
         {p.locked && p.lockedNote && <p className="pb-note">{p.lockedNote}</p>}
         {info && p.playInfo && <PlayInfo info={p.playInfo} onClose={(refocus) => { setInfo(false); if (refocus) opener.current?.focus({ preventScroll: true }) }} />}
       </div>
-      {options && <OptionsSheet rows={rows} marks={p.marks} current={current} onScene={p.onSeek} switches={p.switches} picks={p.picks} onClose={close} />}
+      {options && <OptionsSheet rows={rows} marks={p.marks} current={current} onScene={p.onSeek} holdFilm={p.holdFilm} switches={p.switches} picks={p.picks} onClose={close} />}
     </div>
   )
 })

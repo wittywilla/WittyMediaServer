@@ -4,6 +4,7 @@
 // first paint and kept, laid out again only when the menu, the window, the theme or the server's name changes, and
 // painted for the state the frame is in (which entry is current, whether More, a group or a drawer is open, the clock).
 
+import { language } from '../../i18n'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { brandParts, DEFAULT_NAME } from '../../brandName'
 import type { StyledPart } from '../../brandStyle'
@@ -81,7 +82,8 @@ export function useFrame(menu: Menu | null, doc: string, at: { pathname: string;
   const theme = useThemeJson()
   const server = serverName(brand.name, brand.colouring, brand.parts, brand.mark || '')
 
-  const menuJson = useMemo(() => (menu?.shell ? JSON.stringify(menu) : ''), [menu])
+  // The frame's own words ("More", the key legend) are in the app's language, on every page.
+  const menuJson = useMemo(() => (menu?.shell ? JSON.stringify({ ...menu, language: language() }) : ''), [menu])
   const frame: Frame | null = useMemo(() => {
     if (!pkg || !menuJson || !theme) return null
     try { return new pkg.Frame(menuJson, JSON.stringify(menu!.shell), size, theme, server, measure) } catch (e) { console.warn('The app\'s frame:', e); return null }

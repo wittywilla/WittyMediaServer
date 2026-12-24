@@ -17,3 +17,8 @@
 html:has(.view-page) .ap-docked { z-index: calc(var(--z-fullscreen) + 1); }
 /* A dialog view: as tall as it asks to be (resize), and never nothing before it has asked. */
 .view-dialog .view-frame { min-block-size: 40vh; max-block-size: 75vh; border-radius: var(--r-md); }
+/* A view that stands in a page: what is left of the window, or as tall as it asked to be (an inline height). */
+.view-placed > .view-frame { block-size: var(--view-room, 60vh); border-radius: var(--r-md); }
+.view-placed { border-radius: var(--r-md); }
+.view-placed:focus { outline: var(--focus-width, 2px) solid var(--focus); outline-offset: 2px; }
+.view-placed.idle { display: grid; place-items: center; min-block-size: 12rem; border: 1px dashed var(--border); border-radius: var(--r-md); }

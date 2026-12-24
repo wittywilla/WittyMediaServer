@@ -869,3 +869,7 @@ export function controlOfKey(key: string, playing: boolean): ControlParams | nul
 
 /** The player view that a module's view is, if it is one: the kinds it plays. */
 export const isPlayerView = (m: Pick<ModuleViews, 'players'>, view: string): boolean => m.players.some((p) => p.view === view)
+
+/** Whether a view a page places opens over the whole window instead: it plays something, or asks for the full screen. */
+export const fillsWindow = (m: Pick<ModuleViews, 'players'>, view: { name: string; features?: string[] }): boolean =>
+  isPlayerView(m, view.name) || !!view.features?.includes('fullscreen')

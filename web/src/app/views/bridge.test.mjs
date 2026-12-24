@@ -405,3 +405,12 @@ test('a stream’s address is this server’s playlist of a module’s stream, a
   for (const bad of ['https://other.example' + path, '//other.example' + path, '/api/v2/module-transcodes/a/../../me/index.m3u8', '/api/v2/module-transcodes/a%2Fb/index.m3u8',
     '/api/v2/module-transcodes/a/other.m3u8', '/api/v2/items/1', 'javascript:alert(1)', 'http://[']) assert.throws(() => moduleStreamPath(bad, base), BridgeError, bad)
 })
+
+test('a view in a page opens over the window when it plays something or asks for the full screen', async () => {
+  const { fillsWindow } = await import('./bridge.ts')
+  const m = { players: [{ view: 'player', mediaKinds: ['cd'] }] }
+  assert.equal(fillsWindow(m, { name: 'player' }), true)
+  assert.equal(fillsWindow(m, { name: 'play', features: ['fullscreen', 'gamepad'] }), true)
+  assert.equal(fillsWindow(m, { name: 'map' }), false)
+  assert.equal(fillsWindow(m, { name: 'mapping', features: ['gamepad'] }), false)
+})

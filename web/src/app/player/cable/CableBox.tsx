@@ -431,8 +431,8 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
                 {behind && <span className="cb-badge">{t('Behind live')}</span>}
               </span>
               {failed ? <span className="cb-acts">
-                <button type="button" className="ap-pill ap-accent" data-first onClick={() => step(1)}>{t('Next channel')}</button>
-                <button type="button" className="ap-pill" data-retry onClick={link.failed ? link.retry : p.retry}>{t('Try again')}</button>
+                <button type="button" className="ap-pill ap-accent" data-retry onClick={link.failed ? link.retry : p.retry}>{t('Try again')}</button>
+                <button type="button" className="ap-pill" data-first onClick={() => step(1)}>{t('Next channel')}</button>
               </span> : !p.tvMode && <button type="button" className="ap-pill cb-more" onClick={openInfo}>{t('More info')}</button>}
             </div>
           </div>
@@ -481,7 +481,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
               {info?.actions.remind && <button type="button" className="ap-pill" disabled={info.actions.reminded} onClick={() => void tv.remind(http, link.module, key, info.programme.title, info.programme.start).then(() => { toast(t('Reminder set')); shut() }, (e) => toast(why(e), { tone: 'danger' }))}>{info.actions.reminded ? t('Reminder set') : t('Remind me')}</button>}
               {info?.actions.fromStart && <button type="button" className="ap-pill" onClick={() => { shut(); link.tune(`${key}@${info.programme.start}-${info.programme.end}`) }}>{t('Start over')}</button>}
               {!!info?.library?.itemId && <button type="button" className="ap-pill" onClick={() => navigate('/item/' + info.library!.itemId)}>{t('Open the title')}</button>}
-              <button type="button" className="ap-pill ap-accent" data-first onClick={shut}>{t('Close')}</button>
+              <button type="button" className="ap-pill" data-first onClick={shut}>{t('Close')}</button>
             </div>
           </div>
         )}
@@ -510,7 +510,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
               </div></section>
               <div className="cb-acts cb-ends">
                 <button type="button" className="ap-pill" onClick={p.close}>{t('Stop watching')}</button>
-                <button type="button" className="ap-pill ap-accent" onClick={shut}>{t('Close')}</button>
+                <button type="button" className="ap-pill" onClick={shut}>{t('Close')}</button>
               </div>
             </div>
             <div className="cb-tools">
@@ -540,7 +540,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
             <button type="button" className="ap-pill" onClick={openInfo}>{t('Info')}</button>
             <button type="button" className="ap-pill cb-wide" onClick={() => open('recent')}>{t('Recent')}</button>
                         <button type="button" className="ap-pill" onClick={() => open('options')}>{t('Options')}</button>
-            {p.volume && <button type="button" className="ap-pill cb-wide" aria-pressed={p.volume.muted} onClick={p.volume.toggle}>{p.volume.muted ? t('Unmute') : t('Mute')}</button>}
+            {p.volume && <button type="button" className={p.volume.muted ? 'ap-pill' : 'ap-pill cb-wide'} aria-pressed={p.volume.muted} onClick={p.volume.toggle}>{p.volume.muted ? t('Unmute') : t('Mute')}</button>}
             {p.full && <button type="button" className="ap-pill cb-wide" aria-pressed={p.full.on} onClick={p.full.toggle}>{p.full.on ? t('Leave full screen') : t('Full screen')}</button>}
           </div>
         )}

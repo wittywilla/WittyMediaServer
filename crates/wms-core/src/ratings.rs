@@ -366,6 +366,14 @@ pub fn board_age(board: &str, value: &str) -> Option<u8> {
     None
 }
 
+/// Whether these words say that something has no rating: nothing at all, or a certificate that means just that. Any other
+/// one [`age_for`] has no age for is a rating nobody here knows.
+pub fn is_unrated(rating: &str) -> bool {
+    let word = rating.rsplit([':', '/']).next().unwrap_or_default();
+    let key: String = word.chars().filter(|c| !matches!(c, ' ' | '-' | '_' | '.')).collect();
+    matches!(key.to_uppercase().as_str(), "" | "NR" | "UNRATED" | "NOTRATED")
+}
+
 /// The minimum age for a content rating, or `None` if unknown (unrated). Country prefixes
 /// ("US:PG-13", "de/12") are accepted. `country` is the country whose certificates the
 /// server keeps (a code such as "NZ"); `None`, or a code that is not offered, means the US.

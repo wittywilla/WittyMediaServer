@@ -32,10 +32,11 @@ use witty_api::{
         LibraryRename, LibraryScan, ListAuditParams, ListFacetsParams, ListFolderParams, ListItemsParams,
         ListStoreParams, NativeFile, NativePath, Notification, OpenSocketParams, PersonSettings, PictureMade, Places,
         PlayChange, PlayRoute, PlaySession, PlayStart, PlayingNow, Progress, PutLibraryFileParams, PutStoreParams,
-        RatingsAllowed, RatingsAllowedRequest, ReadItemFileParams, ReadScanFileParams, RoomStart, RoomStarted,
-        RoomSupport, RouteTicket, ScanStarted, Secret, ServerInfo, Settings, SettingsPut, StatsCatalog, StatsDrives,
-        StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TaskMade, TaskNew, TaskPatch,
-        TicketRequest, Token, Tools, TranscodeLimits, TranscodeRequest, TranscodeStream, Users, VersionReport, WakePut,
+        RatingValue, RatingsAllowed, RatingsAllowedRequest, ReadItemFileParams, ReadScanFileParams, RoomStart,
+        RoomStarted, RoomSupport, RouteTicket, ScanStarted, Secret, ServerInfo, Settings, SettingsPut, StatsCatalog,
+        StatsDrives, StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TaskMade, TaskNew,
+        TaskPatch, TicketRequest, Token, Tools, TranscodeLimits, TranscodeRequest, TranscodeStream, Users,
+        VersionReport, WakePut,
     },
     module::{Person, PersonLimits},
 };
@@ -786,11 +787,16 @@ impl HostApi for Api {
         q: PutLibraryFileParams,
         data: Body,
     ) -> Result<(u16, LibraryFileWritten), Problem> {
-        if q.rating.is_some() || q.rating_system.is_some() {
-            // Without its rating, the file would be there for people it isn't for.
-            return Err(Problem::not_answered("putLibraryFile with a rating"));
-        }
-        self.inner()?.put_library_file(&c, &headers, &id, &path, data).await
+        let rating = match (q.rating_system, q.rating) {
+            (Some(system), Some(value)) => {
+                let mut r = RatingValue { system, value };
+                crate::library_calls::check_rating(&mut r).map_err(Problem::mismatch)?;
+                Some(r)
+            }
+            (None, None) => None,
+            _ => return Err(Problem::mismatch("ratingSystem and rating go together")),
+        };
+        self.inner()?.put_library_file(&c, &headers, &id, &path, rating, data).await
     }
 
     async fn delete_library_file(&self, c: Call, id: String, path: String) -> Result<(), Problem> {

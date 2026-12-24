@@ -13,6 +13,7 @@ use wms_db::rusqlite::{Connection, OptionalExtension, params};
 use wms_metadata::Source;
 use wms_metadata::merge::{Baseline, MatchState, TitleKind, TitleMeta, TitleState, field_names};
 
+use crate::module_rating::{FIELD as RATING, ModuleRating};
 use crate::{Error, ItemKind, now};
 
 /// The fields whose values live in the item's `extra` JSON, not in a column.
@@ -332,8 +333,22 @@ fn opt_int(v: &str) -> Option<i64> {
 /// `country` is the country whose certificates give the age limit.
 pub(crate) fn save(c: &Connection, t: &mut Title, country: &str) -> Result<(), Error> {
     let kind = t.state.kind;
-    let f = |name: &str| t.state.field(name).to_string();
     let has = |name: &str| field_names(kind).contains(&name);
+    // The rating its module gave it stands over what a service or a file says, but not over what a person chose.
+    let module_rating = ModuleRating::of(&t.extra).filter(|_| has(RATING));
+    let given = module_rating.clone().filter(|_| t.state.meta.sources.get(RATING) != Some(&Source::You));
+    if let Some(r) = &given {
+        t.state.fields.insert(RATING.into(), r.value.clone());
+        t.state.meta.sources.insert(RATING.into(), Source::Local);
+    }
+    if module_rating.is_some() {
+        // Whose limit it is held to goes with the rating.
+        match given.as_ref().and_then(ModuleRating::kind) {
+            Some(kind) => t.extra.insert("ratedAs".into(), kind.into()),
+            None => t.extra.remove("ratedAs"),
+        };
+    }
+    let f = |name: &str| t.state.field(name).to_string();
     for name in EXTRA_FIELDS {
         if has(name) {
             let v = f(name);
@@ -347,7 +362,9 @@ pub(crate) fn save(c: &Connection, t: &mut Title, country: &str) -> Result<(), E
             }
         }
     }
-    let age = if has("contentRating") && !f("contentRating").is_empty() {
+    let age = if let Some(r) = &given {
+        Some(r.age())
+    } else if has("contentRating") && !f("contentRating").is_empty() {
         wms_core::ratings::age_for(&f("contentRating"), Some(country)).map(i64::from)
     } else {
         None

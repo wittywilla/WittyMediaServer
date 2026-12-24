@@ -221,9 +221,13 @@ impl App {
         answer.await.into_response()
     }
 
-    /// A module that scans games is games: with those off for a profile, none of its routes answer, signed or not.
+    /// A module that scans games is games: with those off for a profile, none of its routes answer, signed or not. One
+    /// that isn't on is asked for by its manifest.
     pub(super) async fn may_use_module(&self, viewer: &wms_core::Viewer, id: &str) -> Result<(), Problem> {
-        if !viewer.limits.can(Feature::Games) && self.running_modules()?.scans(id, "games").await.map_err(trouble)? {
+        let games = [Feature::Games.word().to_owned()];
+        if viewer.limits.keeps_from(id, &games)
+            && self.running_modules()?.scans(id, &games[0]).await.map_err(trouble)?
+        {
             return Err(super::problem(wms_core::Error::FeatureOff(Feature::Games)));
         }
         Ok(())
@@ -408,8 +412,9 @@ pub(super) fn acting(v: &Viewer) -> modules::Person {
     person(&v.account, &v.limits)
 }
 
-/// Who a module is told it acts for. `limits` holds every module's switches that are off: what tells one module of the
-/// person leaves only its own.
+/// Who a module is told it acts for. `limits` holds every module's switches that are off, and the words of the features
+/// that are, for the rule that keeps someone from a module: what tells one module of the person leaves only its own
+/// switches.
 pub fn person(account: &Account, limits: &Limits) -> modules::Person {
     let limited = !account.role.is_adult();
     let mut kinds_off = Vec::new();
@@ -428,8 +433,8 @@ pub fn person(account: &Account, limits: &Limits) -> modules::Person {
         name: account.shown_name().to_owned(),
         admin: account.role == Role::Admin,
         profile: limited.then(|| account.role.word().to_owned()),
-        // The modules' own switches. The server's own features aren't a module's to see.
-        limits: limits.modules_off.iter().cloned().collect(),
+        // The server's own features aren't a module's to see: `wms_modules` takes them out of what it tells one.
+        limits: limits.modules_off.iter().cloned().chain(limits.off.iter().map(|f| f.word().to_owned())).collect(),
         limited: limits.is_limited(),
         max_age: limits.ages.map(|a| i64::from(a.age)),
         kinds_off,

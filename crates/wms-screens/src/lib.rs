@@ -45,8 +45,7 @@ pub use ask::Ask;
 pub use looks::{InForce, LookChoice};
 pub use module_settings::{Settings, Sheet, SheetPage, read_back};
 pub use modules::{
-    Brought, ItemOffer, Modules, NewerServer, SetupStep, kept_from_channels, kept_from_module, kept_from_views,
-    views_for_grown_ups,
+    Brought, ItemOffer, Modules, NewerServer, SetupStep, kept_from_module, kept_from_views, views_for_grown_ups,
 };
 pub use resolver::OutsideStreams;
 pub use store::{Listed, Listing, PageFrom, Stored, storable};

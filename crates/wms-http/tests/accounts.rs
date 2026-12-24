@@ -288,6 +288,40 @@ async fn weak_passwords_and_missing_two_factor_are_reported_to_administrators() 
 }
 
 #[tokio::test]
+async fn wrong_sign_ins_and_wrong_confirmations_are_counted_apart() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let sign_in = |password: &str| Credentials {
+        name: "owner".into(),
+        password: Some(password.to_owned().into_secret()),
+        code: None,
+        device: "test".into(),
+    };
+    let stranger = server.away();
+    let mut last = String::new();
+    for _ in 0..8 {
+        last = code(stranger.create_session(&sign_in("not the password")).await);
+    }
+    assert_eq!(last, "too_many_tries");
+    // Whoever is signed in already still confirms, and changes their password.
+    let confirm = |password: &str| Confirmation { password: password.to_owned().into_secret(), code: None };
+    owner.confirm_me(&confirm(PASSWORD)).await.unwrap();
+    let change =
+        |current: &str| PasswordChange { current: current.to_owned().into_secret(), new: PASSWORD.into_secret() };
+    owner.change_my_password(&change(PASSWORD)).await.unwrap();
+
+    // Their own wrong tries make them wait, whichever way they are made.
+    for _ in 0..4 {
+        assert_eq!(code(owner.confirm_me(&confirm("not the password")).await), "wrong_password");
+    }
+    for _ in 0..4 {
+        last = code(owner.change_my_password(&change("not the password")).await);
+    }
+    assert_eq!(last, "too_many_tries");
+    assert_eq!(code(owner.confirm_me(&confirm(PASSWORD)).await), "too_many_tries");
+}
+
+#[tokio::test]
 async fn administrators_see_who_is_locked_out_and_let_them_go() {
     let server = Server::start().await;
     let owner = server.owner().await;

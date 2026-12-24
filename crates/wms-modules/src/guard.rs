@@ -8,12 +8,12 @@
 //! What can't be told is off: a part nobody declares, and one that names a switch its module doesn't declare. A call
 //! that is for nobody isn't looked at here.
 
-use std::{collections::BTreeSet, path::Path};
+use std::{collections::BTreeSet, path::Path, sync::PoisonError};
 
 use serde_json::Value;
 use witty_api::{
     Problem,
-    module::{Person, PersonKindsOff},
+    module::{Person, PersonChannelsOff, PersonKindsOff},
 };
 use witty_doc::Doc;
 /// What is off for someone, as far as a module's parts go: the modules' own switches, each with its module's id before it,
@@ -21,8 +21,9 @@ use witty_doc::Doc;
 pub use witty_manifest::parental::Limits as PartsOff;
 pub(crate) use witty_manifest::parental::screens;
 use witty_manifest::{Manifest, parental, parental::Part};
+use wms_core::{Channels, Feature, Limits};
 
-use crate::{Error, Modules};
+use crate::{Error, Inner, Modules};
 
 /// The category, and the kind of library, of games.
 const GAMES: &str = "games";
@@ -159,15 +160,36 @@ pub(crate) fn refused(want: Want<'_>) -> Problem {
     }
 }
 
-/// Whether a module is about games.
-pub(crate) fn about_games(m: &Manifest) -> bool {
-    m.categories.iter().any(|c| c == GAMES)
-        || m.extends.scan.as_ref().is_some_and(|s| s.library_kinds.iter().any(|k| k == GAMES))
+/// What a module is about: its categories, and games when it scans them, whatever it says of itself.
+pub(crate) fn about(m: &Manifest) -> Vec<String> {
+    let mut about = m.categories.clone();
+    let scans = m.extends.scan.as_ref().is_some_and(|s| s.library_kinds.iter().any(|k| k == GAMES));
+    if scans && !about.iter().any(|c| c == GAMES) {
+        about.push(GAMES.into());
+    }
+    about
 }
 
-/// Whether a module isn't there at all for someone: one about games, while games are off for them.
+/// Whether a module is about games.
+pub(crate) fn about_games(m: &Manifest) -> bool {
+    about(m).iter().any(|c| c == GAMES)
+}
+
+/// What is off for a person that can keep them from a module: the features that `limits` names beside the modules'
+/// switches (as the server tells of them), games, and channels.
+fn limits(p: &Person) -> Limits {
+    let games = p.kinds_off.contains(&PersonKindsOff::Game);
+    let is_off = |f: &Feature| (*f == Feature::Games && games) || p.limits.iter().any(|l| l == f.word());
+    let channels = Channels {
+        library: !p.channels_off.contains(&PersonChannelsOff::Library),
+        tuner: !p.channels_off.contains(&PersonChannelsOff::Tuner),
+    };
+    Limits { off: Feature::ALL.into_iter().filter(is_off).collect(), channels: Some(channels), ..Limits::default() }
+}
+
+/// Whether a module isn't there at all for someone. The rule is [`Limits::keeps_from`].
 pub(crate) fn kept_out(m: &Manifest, person: &Person) -> bool {
-    about_games(m) && person.kinds_off.contains(&PersonKindsOff::Game)
+    limits(person).keeps_from(&m.id, &about(m))
 }
 
 impl Modules {
@@ -179,6 +201,24 @@ impl Modules {
             return Err(crate::views::off(id));
         }
         if m.guards.allow(&parts_off(person), want) { Ok(()) } else { Err(refused(want)) }
+    }
+
+    /// The modules a person may be told of by name: those that are on and that they aren't kept from. None: every module,
+    /// also one that isn't on, as nothing a module could be about is off for them. Otherwise one that isn't on is one
+    /// nobody can tell about, and it isn't told of.
+    pub fn told(&self, person: &Person) -> Option<Vec<String>> {
+        self.0.told(person)
+    }
+}
+
+impl Inner {
+    /// See [`Modules::told`].
+    pub(crate) fn told(&self, person: &Person) -> Option<Vec<String>> {
+        if !limits(person).keeps_from_some() {
+            return None;
+        }
+        let running = self.running.read().unwrap_or_else(PoisonError::into_inner);
+        Some(running.iter().filter(|(_, m)| !kept_out(&m.manifest, person)).map(|(id, _)| id.clone()).collect())
     }
 }
 
@@ -229,6 +269,25 @@ mod tests {
         assert!(!g.allow(&child, Want::View("pad")) && g.allow(&child, Want::View("watch")));
         assert!(g.manifest_for(&m, &child).extends.menus.is_empty());
         assert!(g.allow(&PartsOff::default(), Want::View("pad")));
+    }
+
+    #[test]
+    fn what_a_module_is_about_and_its_channels_keep_someone_from_it() {
+        let m = |v: Value| -> Manifest { serde_json::from_value(v).unwrap() };
+        let fetch = m(json!({"id": "fetch", "categories": ["downloads"]}));
+        let roms = m(json!({"id": "roms", "extends": {"scan": {"libraryKinds": ["games"]}}}));
+        let tuner = m(json!({"id": "wittytuner", "categories": ["tv"]}));
+        let shelf = m(json!({"id": "shelf", "categories": ["books"]}));
+        let kept = |p: &Person| [&fetch, &roms, &tuner, &shelf].map(|m| kept_out(m, p));
+        assert_eq!(kept(&Person::default()), [false; 4]);
+        assert_eq!(
+            kept(&Person { limits: vec!["downloads".into()], ..Person::default() }),
+            [true, false, false, false]
+        );
+        let games = Person { kinds_off: vec![PersonKindsOff::Game], ..Person::default() };
+        assert_eq!(kept(&games), [false, true, false, false], "it scans games, whatever it says");
+        let channels = Person { channels_off: vec![PersonChannelsOff::Tuner], ..Person::default() };
+        assert_eq!(kept(&channels), [false, false, true, false]);
     }
 
     #[test]

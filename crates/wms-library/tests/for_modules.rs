@@ -13,8 +13,8 @@ use std::{
 use wms_core::{AgeLimit, Core, KindAges, Limits, Role, Viewer};
 use wms_db::Db;
 use wms_library::{
-    Asked, ChangedItem, CollectionKind, CollectionRule, Entry, ItemChange, Library, LibraryEvent, ListsOf, Marks,
-    NewCollection, ToldFacet, ToldSort,
+    Asked, ChangedItem, CollectionKind, CollectionRule, Edit, Entry, Error, ItemChange, Library, LibraryEvent, ListsOf,
+    Marks, NewCollection, ToldFacet, ToldSort,
 };
 
 const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
@@ -122,7 +122,7 @@ async fn a_module_is_never_told_of_a_list_someone_else_keeps_to_themselves() {
 #[tokio::test]
 async fn marks_are_told_for_a_page_at_once_and_what_a_person_set_goes_first() {
     let w = world().await;
-    let ids = w.library.put_entries(1, vec![entry("1", "One", None), entry("2", "Two", None)]).await.unwrap();
+    let ids = w.library.put_entries(1, "shelf", vec![entry("1", "One", None), entry("2", "Two", None)]).await.unwrap();
     w.run(&format!(
         "INSERT INTO markers (item_id, kind, start_ms, end_ms, source) VALUES
            ({0}, 'intro', 1000, 2000, 'chapters'), ({0}, 'intro', 5000, 9000, 'manual'),
@@ -147,7 +147,7 @@ async fn an_entry_is_held_to_its_rating_and_an_unknown_one_is_refused() {
         entry("5", "Not rated", Some(("mpaa", "NR"))),
         entry("6", "No rating", None),
     ];
-    let ids = w.library.put_entries(1, entries.clone()).await.unwrap();
+    let ids = w.library.put_entries(1, "shelf", entries.clone()).await.unwrap();
     let ages = |age, unrated| Some(AgeLimit { age, unrated });
     let all = ["For all", "For teens", "Odd value", "Odd system", "Not rated", "No rating"];
     assert_eq!(w.told_to(&Limits::default()).await, all);
@@ -169,7 +169,7 @@ async fn an_entry_is_held_to_its_rating_and_an_unknown_one_is_refused() {
     let mut entries = entries;
     entries[0].rating = Some(("us-tv".into(), "TV-MA".into()));
     entries[1].rating = None;
-    assert_eq!(w.library.put_entries(1, entries).await.unwrap(), ids);
+    assert_eq!(w.library.put_entries(1, "shelf", entries).await.unwrap(), ids);
     assert_eq!(w.told_to(&lax).await, ["For all", "For teens", "No rating"]);
     assert!(w.told_to(&strict).await.is_empty());
 }
@@ -190,9 +190,10 @@ async fn filling_a_library_tells_each_title_that_came_changed_or_went_once() {
     let of = |ids: &[i64]| -> Vec<ChangedItem> {
         ids.iter().map(|i| ChangedItem { id: i.to_string(), kind: "program".into() }).collect()
     };
-    let ids = w.library.put_entries(1, vec![entry("1", "One", None), entry("2", "Two", None)]).await.unwrap();
+    let ids = w.library.put_entries(1, "shelf", vec![entry("1", "One", None), entry("2", "Two", None)]).await.unwrap();
     assert_eq!(heard(), [(ItemChange::Added, of(&ids))]);
-    let now = w.library.put_entries(1, vec![entry("2", "Second", None), entry("3", "Three", None)]).await.unwrap();
+    let now =
+        w.library.put_entries(1, "shelf", vec![entry("2", "Second", None), entry("3", "Three", None)]).await.unwrap();
     assert_eq!(
         heard(),
         [
@@ -201,7 +202,7 @@ async fn filling_a_library_tells_each_title_that_came_changed_or_went_once() {
             (ItemChange::Changed, of(&now[..1]))
         ]
     );
-    w.library.put_entries(1, vec![entry("2", "Second", None), entry("3", "Three", None)]).await.unwrap();
+    w.library.put_entries(1, "shelf", vec![entry("2", "Second", None), entry("3", "Three", None)]).await.unwrap();
     assert!(heard().is_empty(), "the same again is no news");
 }
 
@@ -320,4 +321,124 @@ async fn only_a_module_that_was_asked_gives_a_route_and_never_over_anothers() {
     assert!(set("dvd", Some("/c"), false).await, "its own");
     assert!(set("holder", Some("/h"), true).await, "who owns the item may");
     assert!(!set("dvd", None, false).await);
+}
+
+/// What a module puts in its library says whose it is and its word for it, and is asked for by those.
+#[tokio::test]
+async fn an_entry_says_whose_it_is_and_is_picked_by_the_modules_word() {
+    let w = world().await;
+    let worded = Entry { module_kind: Some("cd".into()), ..entry("1", "One", None) };
+    let ids = w.library.put_entries(1, "shelf", vec![worded, entry("2", "Two", None)]).await.unwrap();
+    w.run(
+        "INSERT INTO items (id, library_id, kind, key, title, sort_title, extra, identified_by, added_at, updated_at)
+         VALUES (90, 1, 'video', 'o', 'Other', 'other', '{\"moduleWord\":\"cd\"}', 'another', 0, 0)",
+    )
+    .await;
+    let told = async |asked: Asked| w.library.told(Asked { limit: 10, ..asked }).await.unwrap();
+    let one = told(Asked { ids: Some(vec![ids[0]]), ..Asked::default() }).await.remove(0);
+    assert_eq!(
+        (one.kind.as_str(), one.identified_by.as_deref(), one.module_kind.as_deref()),
+        ("program", Some("shelf"), Some("cd")),
+        "its kind stays the one it was put with"
+    );
+    let word = Some("cd".to_owned());
+    let of = |module: &str, held: Vec<i64>| Some((module.to_owned(), held));
+    let picked: Vec<i64> = told(Asked { module: of("shelf", vec![1]), module_kind: word.clone(), ..Asked::default() })
+        .await
+        .into_iter()
+        .map(|t| t.id)
+        .collect();
+    assert_eq!(picked, [ids[0]]);
+    assert_eq!(told(Asked { module: of("shelf", vec![1]), ..Asked::default() }).await.len(), 2, "not another's");
+    assert_eq!(told(Asked { module_kind: word, ..Asked::default() }).await.len(), 2, "every module's");
+    let theirs = told(Asked { ids: Some(vec![90]), ..Asked::default() }).await.remove(0);
+    assert_eq!(theirs.identified_by.as_deref(), Some("another"), "not relabelled");
+}
+
+fn rate(system: &str, value: &str) -> Edit {
+    Edit { rating: Some((system.into(), value.into())), ..Edit::default() }
+}
+
+/// A rating given to an item later holds as one it was put with does, for a game and for a film, and one with no rating
+/// follows the setting for unrated titles, for both alike.
+#[tokio::test]
+async fn a_rating_given_later_holds_at_once_for_games_as_for_films() {
+    let w = world().await;
+    w.run("INSERT INTO libraries (id, name, kind, created_at) VALUES (2, 'Games', 'games', 0)").await;
+    let ages = |age, unrated| Some(AgeLimit { age, unrated });
+    let kids = |unrated| Limits { ages: ages(12, unrated), ..Limits::default() };
+    for library in [1, 2] {
+        let id = w.library.put_entries(library, "shelf", vec![entry("1", "One", None)]).await.unwrap()[0];
+        let there = async |limits: Limits| w.told_to(&limits).await.contains(&"One".to_owned());
+        assert!(there(kids(true)).await && !there(kids(false)).await, "with no rating the setting decides: {library}");
+        for (system, value, under) in [
+            ("pegi", "7", true),
+            ("pegi", "18", false),
+            ("age", "12", true),
+            ("age", "16", false),
+            ("moon", "7", false),
+            ("us-tv", "TV-XX", false),
+            ("age", "young", false),
+        ] {
+            w.library.edit_for_module(id, rate(system, value)).await.unwrap();
+            for unrated in [true, false] {
+                assert_eq!(there(kids(unrated)).await, under, "{library}: {system} {value}, unrated {unrated}");
+            }
+            assert!(there(Limits::default()).await, "a grown-up has every one");
+        }
+        // The next time the library is filled without a rating, the one the item was given stays.
+        w.library.edit_for_module(id, rate("age", "16")).await.unwrap();
+        w.library.put_entries(library, "shelf", vec![entry("1", "One", None)]).await.unwrap();
+        assert!(!there(kids(true)).await, "{library}");
+        w.library.put_entries(library, "shelf", vec![entry("1", "One", Some(("age", "6")))]).await.unwrap();
+        assert!(there(kids(false)).await, "an entry's own rating replaces it: {library}");
+        w.library.put_entries(library, "shelf", vec![]).await.unwrap();
+    }
+    // A limit for games alone holds a game by it, and no film.
+    let film = w.library.put_entries(1, "shelf", vec![entry("1", "Film", None)]).await.unwrap()[0];
+    let game = w.library.put_entries(2, "shelf", vec![entry("1", "Game", None)]).await.unwrap()[0];
+    for id in [film, game] {
+        w.library.edit_for_module(id, rate("age", "16")).await.unwrap();
+    }
+    let games = Limits { kinds: KindAges { game: ages(12, true), ..KindAges::default() }, ..Limits::default() };
+    assert_eq!(w.told_to(&games).await, ["Film"]);
+}
+
+/// What an administrator chose stays, whatever the module says after: with an edit, and with the whole library.
+#[tokio::test]
+async fn a_rating_an_administrator_chose_stays() {
+    let w = world().await;
+    let kids = Limits { ages: Some(AgeLimit { age: 12, unrated: true }), ..Limits::default() };
+    for (n, chosen) in [r#"sources = '{"contentRating":"you"}'"#, r#"locks = '["contentRating"]'"#].iter().enumerate() {
+        let rated = entry("1", "One", Some(("age", "6")));
+        let id = w.library.put_entries(1, "shelf", vec![rated.clone()]).await.unwrap()[0];
+        w.run(&format!("UPDATE items SET content_rating = '18', min_age = 18, {chosen} WHERE id = {id}")).await;
+        let both = Edit { title: Some("Another".into()), ..rate("age", "3") };
+        assert!(matches!(w.library.edit_for_module(id, both).await, Err(Error::Fixed(_))), "{n}");
+        let one = Asked { ids: Some(vec![id]), limit: 1, ..Asked::default() };
+        let told = w.library.told(one).await.unwrap().remove(0);
+        assert_eq!((told.title.as_str(), told.min_age), ("One", Some(18)), "all of it or nothing");
+        w.library.put_entries(1, "shelf", vec![rated]).await.unwrap();
+        assert!(w.told_to(&kids).await.is_empty(), "{n}");
+        w.library.put_entries(1, "shelf", vec![]).await.unwrap();
+    }
+}
+
+/// Writing a title's details again, as looking it up does, loses no rating of its module's: not even one nobody knows,
+/// which would leave the title as one without any.
+#[tokio::test]
+async fn a_modules_rating_outlives_the_details_being_written_again() {
+    let w = world().await;
+    let kids = Limits { ages: Some(AgeLimit { age: 12, unrated: true }), ..Limits::default() };
+    let film = Entry { kind: "movie".into(), ..entry("1", "One", None) };
+    let id = w.library.put_entries(1, "shelf", vec![film]).await.unwrap()[0];
+    w.library.edit_for_module(id, rate("moon", "7")).await.unwrap();
+    for kind in ["show", "movie"] {
+        assert!(w.library.set_kind(id, kind.into()).await.unwrap().is_some());
+        assert!(w.told_to(&kids).await.is_empty(), "as a {kind}");
+    }
+    // What a service says of it in the meantime is written over by the module's.
+    w.run(&format!("UPDATE items SET content_rating = 'G', min_age = 0 WHERE id = {id}")).await;
+    w.library.set_kind(id, "show".into()).await.unwrap();
+    assert!(w.told_to(&kids).await.is_empty());
 }

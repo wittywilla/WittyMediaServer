@@ -125,7 +125,9 @@ impl Inner {
             return Err(Problem::mismatch("title is 1 to 200 characters"));
         }
         // What it says it plays doesn't matter: a module about games is one to play games with.
-        if self.module_of(c).is_ok_and(|m| guard::kept_out(&m.manifest, &person)) {
+        // Asked of them as they are now: a call's own person says only what is off in the calling module.
+        let now = self.server().await?.person(account).await?;
+        if self.module_of(c).is_ok_and(|m| guard::kept_out(&m.manifest, &now)) {
             return Err(kind_off());
         }
         if let Some(item) = &b.item {

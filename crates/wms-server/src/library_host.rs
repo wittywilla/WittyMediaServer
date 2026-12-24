@@ -20,7 +20,7 @@ use wms_modules::{
     Answer, Catalogue, FacetCounts, Found, ItemsAsked, LibraryPlace, ModuleProblem, Person, Place, ScanAsker, SortBy,
     host_api::{
         Item, ItemCollection, ItemDetail, ItemDetailSource, ItemFile, ItemMarkers, ItemPatch, ItemPictures, ItemShow,
-        ItemWatched, Library, LibraryEntry, LibraryScan, MarkerFrom, MarkerSpan,
+        ItemWatched, Library, LibraryEntry, LibraryScan, MarkerFrom, MarkerSpan, RatingValue,
     },
 };
 
@@ -154,6 +154,15 @@ fn files(of: Vec<(String, i64)>) -> (Vec<ItemFile>, Vec<Place>, Option<ItemDetai
         told.push(ItemFile { index, mime: mime(&name), name, path, size, modified });
         places.push(Place { path: at, offset: 0 });
     };
+    // The folder that holds all of an item of several files: each is told by its path in it.
+    let mut held: Option<PathBuf> = None;
+    for (path, _) in &of {
+        let dir = Path::new(path).parent().unwrap_or(Path::new(""));
+        let mut common = held.unwrap_or_else(|| dir.to_owned());
+        while !dir.starts_with(&common) && common.pop() {}
+        held = Some(common);
+    }
+    let held = held.unwrap_or_default();
     for (path, size) in of {
         let at = PathBuf::from(&path);
         if may_be_folder(&at) && at.is_dir() {
@@ -161,7 +170,8 @@ fn files(of: Vec<(String, i64)>) -> (Vec<ItemFile>, Vec<Place>, Option<ItemDetai
             inside(&at).into_iter().for_each(|(path, at, size, modified)| add(path, at, size, modified));
             continue;
         }
-        let name = at.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let inside = at.strip_prefix(&held).unwrap_or(&at);
+        let name = inside.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
         let image = at.extension().is_some_and(|e| ["iso", "img"].iter().any(|i| e.eq_ignore_ascii_case(i)));
         source = Some(if image { ItemDetailSource::DiscImage } else { ItemDetailSource::File });
         // What the library knows of a plain file has no time in it, and the disk isn't asked: it may sleep.
@@ -245,6 +255,8 @@ fn item(t: &Told) -> Item {
     Item {
         library: t.library.to_string(),
         kind: t.kind.clone(),
+        module: t.identified_by.clone(),
+        module_kind: t.module_kind.clone(),
         title: t.title.clone(),
         year: t.year,
         added: time(t.added_at),
@@ -254,8 +266,6 @@ fn item(t: &Told) -> Item {
         tags: t.tags.clone(),
         updated_at: time(t.updated_at),
         play_route: t.play_route.clone(),
-        module: t.identified_by.clone(),
-        module_kind: t.module_kind.clone(),
         id,
         ..Item::default()
     }
@@ -288,8 +298,6 @@ impl Shelves {
             library,
             kind: q.kind,
             library_kind: q.library_kind,
-            module: q.module,
-            module_kind: q.module_kind,
             min_score: q.min_score,
             sort: q.sort.map(|s| match s {
                 SortBy::Title => ToldSort::Title,
@@ -305,6 +313,9 @@ impl Shelves {
             limit: q.limit,
             reaction,
             wanted,
+            module: q.module.map(|m| (m, q.held.iter().filter_map(|l| number(l)).collect())),
+            module_kind: q.module_kind,
+            told_of: q.told_of,
         };
         Ok(Some((asked, lists)))
     }
@@ -431,10 +442,13 @@ impl wms_modules::Library for Shelves {
             let (limits, lists) = self.asker(person).await?;
             let asked = Asked { limits, ids: Some(vec![number]), limit: 1, ..Asked::default() };
             let all = self.library.told(asked).await.map_err(unread)?;
-            let identified_by = all.first().and_then(|t| t.identified_by.clone());
+            let (identified_by, own_kind) = match all.first() {
+                Some(t) => (t.identified_by.clone(), t.own_kind.clone()),
+                None => (None, String::new()),
+            };
             let found = self.items_of(all, Some(lists)).await?.pop();
             // Who holds its library, the module host knows itself.
-            Ok(found.map(|(item, places)| Found { item, places, identified_by, holder: None }))
+            Ok(found.map(|(item, places)| Found { item, own_kind, places, identified_by, holder: None }))
         })
     }
 }
@@ -505,11 +519,17 @@ impl Catalogue for Shelves {
         Box::pin(async move {
             let n = number(&id).ok_or_else(|| missing("item", &id))?;
             let kind = change.kind.map(|k| wms_modules::kind_word(k).to_owned());
-            let edit = Edit { title: change.title, year: change.year, fields: change.fields, kind };
+            let rating = change.rating.map(|r| (r.system, r.value));
+            let edit = Edit { title: change.title, year: change.year, fields: change.fields, kind, rating };
             let rekinded = self.library.edit_for_module(n, edit).await.map_err(|e| match e {
                 wms_library::Error::Conflict(_) => {
                     let why = format!("the kind of {id:?} was set by hand, and stays");
                     ModuleProblem::new(409, "WM4065", "An administrator chose the kind", why).fix("Leave it as it is.")
+                }
+                wms_library::Error::Fixed(_) => {
+                    let why = format!("the rating of {id:?} was chosen by hand, and stays");
+                    ModuleProblem::new(409, "WM4069", "An administrator chose the rating", why)
+                        .fix("Leave it as it is.")
                 }
                 e => of("item", &id)(e),
             })?;
@@ -610,6 +630,13 @@ impl Catalogue for Shelves {
         })
     }
 
+    fn rate_file(&self, file: PathBuf, rating: Option<RatingValue>) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let rating = rating.map(|r| (r.system, r.value));
+            self.library.rate_file(file.to_string_lossy().into_owned(), rating).await.map_err(unread)
+        })
+    }
+
     fn take_out_at(&self, file: PathBuf) -> Answer<'_, ()> {
         Box::pin(async move {
             let found = self.library.item_at(file.to_string_lossy().into_owned()).await.map_err(unread)?;
@@ -672,14 +699,14 @@ impl Catalogue for Shelves {
             let n = number(&id).ok_or_else(|| missing("library", &id))?;
             let pictures = self.library.module_pictures(n).await.map_err(unread)?;
             // Its items first, so they leave the search index too.
-            self.library.put_entries(n, vec![]).await.map_err(of("library", &id))?;
+            self.library.put_entries(n, "", vec![]).await.map_err(of("library", &id))?;
             self.core.delete_library(n).await.map_err(problem)?;
             self.forget(pictures).await;
             Ok(())
         })
     }
 
-    fn put_items(&self, library: String, entries: Vec<LibraryEntry>) -> Answer<'_, Vec<String>> {
+    fn put_items(&self, module: String, library: String, entries: Vec<LibraryEntry>) -> Answer<'_, Vec<String>> {
         Box::pin(async move {
             let n = number(&library).ok_or_else(|| missing("library", &library))?;
             let one = |e: LibraryEntry| Entry {
@@ -693,7 +720,7 @@ impl Catalogue for Shelves {
             };
             let before = self.library.module_pictures(n).await.map_err(unread)?;
             let entries = entries.into_iter().map(one).collect();
-            let ids = self.library.put_entries(n, entries).await.map_err(of("library", &library))?;
+            let ids = self.library.put_entries(n, &module, entries).await.map_err(of("library", &library))?;
             if !before.is_empty() {
                 // Those of the items that went.
                 let kept: HashSet<String> =
@@ -792,6 +819,10 @@ mod tests {
         assert_eq!((told[0].path.as_str(), told[0].name.as_str(), told[0].size), ("Sample.mkv", "Sample.mkv", 9));
         assert_eq!(source, Some(ItemDetailSource::File));
         assert_eq!(files(vec![("/srv/discs/Sample.ISO".into(), 9)]).2, Some(ItemDetailSource::DiscImage));
+        let several = ["/srv/g/one/a.cue", "/srv/g/one/a.bin", "/srv/g/two/a.cue"].map(|p| (p.to_owned(), 1));
+        let told = files(several.into()).0;
+        let paths: Vec<_> = told.iter().map(|f| (f.name.as_str(), f.path.as_str())).collect();
+        assert_eq!(paths, [("a.cue", "one/a.cue"), ("a.bin", "one/a.bin"), ("a.cue", "two/a.cue")], "in their order");
         assert!(may_be_folder(Path::new("/srv/A film (2001) vol. 2")) && !may_be_folder(Path::new("/srv/a.mkv")));
     }
 }

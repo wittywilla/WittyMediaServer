@@ -422,6 +422,7 @@ fn merge(tx: &Transaction<'_>, keep: i64, gone: i64) -> Sql<()> {
         }
     }
 
+    crate::module_rating::take_over(tx, keep, gone)?;
     tx.execute("DELETE FROM items WHERE id = ?1", [gone])?;
     crate::search::index(tx, gone)?;
     crate::search::index(tx, keep)

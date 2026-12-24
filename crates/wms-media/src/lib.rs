@@ -24,6 +24,7 @@ mod tools;
 pub mod boxed;
 pub mod demuxers;
 pub mod unreadable;
+pub mod webm;
 pub use describe::{
     PictureRange, audio_format_from, audio_format_name, bit_depth_from_pixel_format, dynamic_range_name,
     flatten_filter, is_interlaced, language_base, language_from_name, language_name, normalize_language, picture_range,

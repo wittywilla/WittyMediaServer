@@ -86,8 +86,8 @@ fn encode(text: &str) -> String {
 }
 
 /// Picks the addresses worth the room in a QR code: ones the internet can reach first, then relayed ones; never this
-/// computer's own. Two relayed ones always keep their place: when no direct way works they are all an app has left, and
-/// the owner's own relays come first among them.
+/// computer's own. Three relayed ones always keep their place: when no direct way works they are all an app has left,
+/// and the owner's own relays come first among them, each over QUIC for both IP families before TCP.
 pub fn invite_addrs(addrs: &[String], own_relays: &[String]) -> Vec<String> {
     let (mut public, mut mine, mut others) = (Vec::new(), Vec::new(), Vec::new());
     for addr in addrs {
@@ -102,8 +102,12 @@ pub fn invite_addrs(addrs: &[String], own_relays: &[String]) -> Vec<String> {
             public.push(addr.clone());
         }
     }
+    // A device that has only one family finds its own, and QUIC is what a straight connection is made from most often.
+    let best = |a: &String| (a.contains("/tcp/"), a.starts_with("/ip6/"));
+    mine.sort_by_key(best);
+    others.sort_by_key(best);
     mine.extend(others);
-    let keep = MAX_LINK_ADDRS - mine.len().min(2);
+    let keep = MAX_LINK_ADDRS - mine.len().min(3);
     public.truncate(keep);
     public.extend(mine);
     public.truncate(MAX_LINK_ADDRS);

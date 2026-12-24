@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 use wms_api::{Outcome, Problem, server::SettingsApi};
 use wms_core as core;
 use wms_media::hw;
+use wms_scan::sidecars::health::FILM_KEY_WAY;
 
 use super::{name::*, shows::*, *};
 use crate::{App, Caller};
@@ -73,6 +74,7 @@ fn settings(
             _ => NoPosterChoice::Frame,
         },
         tmdb_key_set: s.tmdb_key_set,
+        film_poster_note: (!s.tmdb_key_set).then(|| FILM_KEY_WAY.to_owned()),
         tvdb_key_set: s.tvdb_key_set,
         tvdb_pin_set: s.tvdb_pin_set,
         guide_key_set: s.guide_key_set,
@@ -250,7 +252,11 @@ impl SettingsApi for App {
             playback: body.playback.as_ref().map(playback_change).transpose()?,
         };
         let zoned = body.values.iter().flatten().any(|(key, _)| key == "timeZone");
+        let new_key = change.tmdb_key.as_ref().is_some_and(|key| !key.trim().is_empty());
         self.core.change_settings(change).await.map_err(problem)?;
+        if new_key {
+            self.ask_posters_again().await;
+        }
         if let Some(backups) = self.backup.as_ref().filter(|_| zoned) {
             backups.clock_changed();
         }

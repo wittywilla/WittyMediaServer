@@ -265,6 +265,23 @@ paths:
             text/html: {}
             application/octet-stream: {}
         default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/reader/pages/{n}/words:
+    get:
+      operationId: getReaderWords
+      tags: [items]
+      summary: The words of a page, and where they stand on it.
+      description: For reading aloud and marking. A book whose pages have no words is refused.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: n, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The words, in the order they are read.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReaderWords' }
+        default: { $ref: '#/components/responses/Problem' }
   /items/{itemId}/reader/search:
     get:
       operationId: searchReader
@@ -343,6 +360,14 @@ components:
       properties:
         title: { type: string, description: Indented by two spaces for each level. }
         href: { type: string, description: 'A chapter''s path, with # and a place in it when the book names one.' }
+    ReaderWords:
+      type: object
+      required: [words]
+      properties:
+        words:
+          type: array
+          description: Each with its text, its box on the page (left, top, width and height, as the module measures it) and what follows it (after, such as line).
+          items: { type: object }
     ReaderHits:
       type: object
       required: [hits]

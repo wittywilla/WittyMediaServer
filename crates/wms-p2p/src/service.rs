@@ -73,6 +73,8 @@ pub struct DeviceView {
     pub connected: bool,
     /// How: `local`, `direct` or `relayed`.
     pub path: String,
+    /// The same, always said: `local`, `direct`, `relayed`, `trying` or `offline`.
+    pub way: &'static str,
     /// It has never made a request, so it is waiting.
     pub pending: bool,
     /// Why not, when there is something to say.
@@ -194,6 +196,19 @@ struct Runtime {
 enum Waiting {
     Test(tokio::sync::oneshot::Sender<Tested>),
     Relay(tokio::sync::oneshot::Sender<RelayChecked>),
+}
+
+/// How long after its last try a device that isn't through counts as still trying.
+const TRYING: i64 = 60;
+
+/// Why a device goes through a relay, for the person.
+fn relayed_why(cap_kbps: u32) -> String {
+    let mut words =
+        "Its network and this one don't allow a straight connection, so it goes through a relay.".to_owned();
+    if cap_kbps > 0 {
+        words.push_str(&format!(" This server sends at most {} Mbit/s that way.", f64::from(cap_kbps) / 1000.0));
+    }
+    words
 }
 
 /// How long the connection test may take.
@@ -1048,7 +1063,20 @@ impl Service {
 
     /// The devices on the list: the account's own, or everyone's.
     pub fn devices(&self, account: i64, all: bool) -> Vec<DeviceView> {
+        // Read first: nothing else is locked while the history is.
+        let failed: HashMap<String, String> = {
+            let history = lock(&self.inner.history);
+            history
+                .list("")
+                .into_iter()
+                .rev()
+                .filter(|a| now() - a.at < TRYING)
+                .map(|a| (a.device, if a.ok { String::new() } else { a.reason }))
+                .collect()
+        };
         let rt = lock(&self.inner.run);
+        // What the server itself sends at most through a relay.
+        let cap = rt.settings.as_ref().map_or(0, |s| s.relay_kbps);
         // The best way each device is connected now: direct, then relayed by a relay that carries requests, then
         // "public" (an ordinary node's relay, which carries an invite and nothing more).
         let rank = |path: &str| match path {
@@ -1075,6 +1103,7 @@ impl Service {
                     mine: c.device.account_id == account,
                     connected: !path.is_empty() && path != "public",
                     path: path.to_owned(),
+                    way: "offline",
                     pending: false,
                     why: String::new(),
                 };
@@ -1094,6 +1123,20 @@ impl Service {
                     view.why = "It can reach this server only through a public relay, which carries an invite but nothing more. \
                                 Publish this server's private connection port (and forward it on your router), or use your own WittyRelay."
                         .into();
+                }
+                view.way = match view.path.as_str() {
+                    "local" if view.connected => "local",
+                    "direct" if view.connected => "direct",
+                    "relayed" if view.connected => "relayed",
+                    _ if failed.contains_key(&c.device.id) => "trying",
+                    _ => "offline",
+                };
+                if view.why.is_empty() {
+                    view.why = match view.way {
+                        "relayed" => relayed_why(cap),
+                        "trying" => failed.get(&c.device.id).cloned().unwrap_or_default(),
+                        _ => String::new(),
+                    };
                 }
                 view
             })

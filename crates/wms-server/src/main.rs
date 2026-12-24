@@ -206,6 +206,7 @@ async fn start(
         no_forks: config.started.no_module_forks,
         tuner_commands: config.started.tuner_commands,
         custom_cores: config.gaming_custom_cores,
+        gaming_testcore: config.started.gaming_testcore,
         tuner_files: config.tuner_files.clone(),
         tools: module_host::locate(&config).paths().map(|(name, at)| (name.to_owned(), at)).collect(),
         ..Default::default()

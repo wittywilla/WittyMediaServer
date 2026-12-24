@@ -160,7 +160,8 @@ impl Source {
             })
             .unwrap_or(from_streams);
         Source {
-            container: info.container.to_lowercase(),
+            // Both of FFmpeg's names for it mean nobody looked which it is (wms_media::webm), so it isn't taken as WebM.
+            container: info.container.to_lowercase().replace("matroska,webm", "matroska"),
             video,
             audio,
             subtitles,

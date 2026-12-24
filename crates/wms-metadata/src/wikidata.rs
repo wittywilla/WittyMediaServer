@@ -40,10 +40,11 @@ const WD_IMDB: &str = "P345";
 const WD_FILM_POSTER: &str = "P3383";
 /// Image: a Commons file, often a still, sometimes the poster.
 const WD_IMAGE: &str = "P18";
-/// Wikidata's kind for a film.
-const WD_FILM: &str = "Q11424";
-/// Wikidata's kind for a TV series.
-const WD_SERIES: &str = "Q5398426";
+/// Wikidata's kinds for a film: a film, and the ones kept apart from it (animated, animated feature, anime, short,
+/// television and silent films).
+const WD_FILMS: [&str; 7] = ["Q11424", "Q202866", "Q29168811", "Q20650540", "Q24862", "Q506240", "Q226730"];
+/// Wikidata's kinds for a series: a television series, a miniseries, and animated ones.
+const WD_SERIES: [&str; 5] = ["Q5398426", "Q1259759", "Q581714", "Q117467246", "Q63952888"];
 /// The width of the thumbnail asked for: a poster card's largest.
 pub const COMMONS_POSTER_WIDTH: u32 = 500;
 /// What Commons said is kept this long: credits are read far more often than files change.
@@ -293,8 +294,9 @@ impl Sources {
 
     /// The films and series whose names, any of them, have these words, best first.
     async fn wd_search_text_ids(&self, q: &str) -> Result<Vec<String>> {
-        let srsearch =
-            format!("{} haswbstatement:{WD_INSTANCE_OF}={WD_FILM}|{WD_INSTANCE_OF}={WD_SERIES}", q.replace('"', " "));
+        let kinds: Vec<String> =
+            WD_FILMS.iter().chain(&WD_SERIES).map(|kind| format!("{WD_INSTANCE_OF}={kind}")).collect();
+        let srsearch = format!("{} haswbstatement:{}", q.replace('"', " "), kinds.join("|"));
         let u = wd_url(
             &self.cfg.urls.wikidata,
             &[("action", "query"), ("list", "search"), ("srlimit", "10"), ("format", "json"), ("srsearch", &srsearch)],
@@ -677,7 +679,9 @@ impl Sources {
         let ents = self.wd_entities(cands, "claims|labels|descriptions|sitelinks").await?;
         for id in cands {
             let Some(e) = ents.get(id) else { continue };
-            if by_text && !arr(at(at(e, "claims"), WD_INSTANCE_OF)).iter().any(|c| snak_item(c) == WD_FILM) {
+            if by_text
+                && !arr(at(at(e, "claims"), WD_INSTANCE_OF)).iter().any(|c| WD_FILMS.contains(&snak_item(c).as_str()))
+            {
                 continue;
             }
             if year.is_none_or(|y| released_near(e, y)) {

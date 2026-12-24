@@ -11,6 +11,13 @@ use super::{name::*, *};
 use crate::{App, Caller, events};
 
 impl App {
+    /// What this server can do now, for its pages.
+    pub(super) async fn server_can(&self) -> Result<wms_screens::ServerCan, Problem> {
+        let settings = self.core.settings().await.map_err(problem)?;
+        let tools = self.engine.get().map(|_| "ffmpeg".to_owned()).into_iter().collect();
+        Ok(wms_screens::ServerCan { features: self.features(settings.share_links).await, tools })
+    }
+
     /// What this server can do now, by what is installed, switched on and at hand. Anyone may ask: it says nothing of
     /// what is in the libraries or who has an account.
     async fn features(&self, share_links: bool) -> Vec<String> {

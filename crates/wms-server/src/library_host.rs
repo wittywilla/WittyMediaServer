@@ -79,6 +79,9 @@ fn of(what: &'static str, id: &str) -> impl FnOnce(wms_library::Error) -> Module
     }
 }
 
+/// The most of a description a module is told, in characters.
+const MOST_OVERVIEW: usize = 10_000;
+
 fn time(seconds: i64) -> Option<Timestamp> {
     Timestamp::from_second(seconds).ok()
 }
@@ -219,6 +222,7 @@ impl Beside {
             genres: t.genres.clone(),
             network: t.network.clone().or_else(|| show.as_ref().and_then(|s| s.network.clone())),
             studio: t.studio.clone(),
+            overview: t.overview.as_ref().map(|o| o.chars().take(MOST_OVERVIEW).collect()),
             aired: t.released.clone(),
             year: t.year,
             certificate: t.certificate.clone(),
@@ -597,8 +601,7 @@ impl Catalogue for Shelves {
             }
             let before = set.map_err(|e| match e {
                 wms_library::Error::Fixed(why) => {
-                    ModuleProblem::new(409, "WM4065", "An administrator chose the picture", why)
-                        .fix("Leave it as it is.")
+                    ModuleProblem::new(409, "WM4025", "An administrator's picture stays", why).fix("Leave it as it is.")
                 }
                 other => of("item", &item)(other),
             })?;

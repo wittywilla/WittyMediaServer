@@ -424,6 +424,19 @@ async fn a_rating_an_administrator_chose_stays() {
     }
 }
 
+/// A picture an administrator set stays, whether a module offers another or takes it away.
+#[tokio::test]
+async fn a_picture_an_administrator_chose_stays() {
+    let w = world().await;
+    let id = w.library.put_entries(1, "shelf", vec![entry("1", "One", None)]).await.unwrap()[0];
+    let set = |at: Option<&str>| w.library.set_module_picture(id, "poster".into(), at.map(str::to_owned));
+    assert_eq!(set(Some("/own")).await.unwrap(), None);
+    assert_eq!(set(Some("/newer")).await.unwrap().as_deref(), Some("/own"), "its own it may change");
+    w.run("UPDATE item_pictures SET source = 'you'").await;
+    assert!(matches!(set(Some("/other")).await, Err(Error::Fixed(_))));
+    assert!(matches!(set(None).await, Err(Error::Fixed(_))));
+}
+
 /// Writing a title's details again, as looking it up does, loses no rating of its module's: not even one nobody knows,
 /// which would leave the title as one without any.
 #[tokio::test]

@@ -224,6 +224,12 @@ mod tests {
     }
 
     #[test]
+    fn only_wittyplay_is_told_of_the_test_console() {
+        assert_eq!(crate::test_console("wittyplay", true), Some(("WMS_GAMING_TESTCORE".into(), "1".into())));
+        assert!(crate::test_console("wittyplay", false).is_none() && crate::test_console("wittytuner", true).is_none());
+    }
+
+    #[test]
     fn only_wittytuner_gets_the_folders_named_at_the_server_and_only_to_read() {
         let dir = tempfile::tempdir().unwrap();
         let (server, lists) = (dir.path().join("outer/server"), dir.path().join("lists"));

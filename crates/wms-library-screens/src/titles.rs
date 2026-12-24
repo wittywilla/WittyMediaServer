@@ -722,6 +722,9 @@ impl Titles for LibrarySources {
                     Some("movies" | "shows" | "anime") if self.has_shelves(ask, library).await => {
                         flags.push("hasShelves");
                     }
+                    Some("books") if self.library.comics_only(&ask.viewer, library).await.unwrap_or(false) => {
+                        flags.push("comicsOnly");
+                    }
                     Some("music") => {
                         if self.has_music_videos(ask, library).await {
                             flags.push("hasMusicVideos");

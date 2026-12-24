@@ -9703,6 +9703,19 @@ impl Validate for ReaderEntry {
     }
 }
 
+/// `ReaderWords`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReaderWords {
+    /// Each with its text, its box on the page (left, top, width and height, as the module measures it) and what follows it (after, such as line).
+    pub words: Vec<serde_json::Map<String, serde_json::Value>>,
+}
+
+impl Validate for ReaderWords {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `ReaderHits`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReaderHits {
@@ -19137,6 +19150,9 @@ pub enum ViewFeature {
     /// `clipboard-write`
     #[serde(rename = "clipboard-write")]
     ClipboardWrite,
+    /// `motion`
+    #[serde(rename = "motion")]
+    Motion,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -19151,6 +19167,7 @@ impl ViewFeature {
             Self::Gamepad => "gamepad",
             Self::Autoplay => "autoplay",
             Self::ClipboardWrite => "clipboard-write",
+            Self::Motion => "motion",
             Self::Unknown => "unknown",
         }
     }
@@ -19159,9 +19176,10 @@ impl ViewFeature {
 impl Validate for ViewFeature {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => {
-                Err(Invalid::new(at, "must be one of fullscreen, pointer-lock, gamepad, autoplay, clipboard-write"))
-            }
+            Self::Unknown => Err(Invalid::new(
+                at,
+                "must be one of fullscreen, pointer-lock, gamepad, autoplay, clipboard-write, motion",
+            )),
             _ => Ok(()),
         }
     }
@@ -21831,12 +21849,12 @@ pub struct P2pDevice {
     pub last_path: Option<String>,
     /// Requests get through now.
     pub connected: bool,
-    /// How it is connected now: local, direct or relayed.
+    /// How it is connected now: local, direct, relayed, trying or offline.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     /// It has never made a request: showing an invite is not connecting.
     pub pending: bool,
-    /// Why it isn't connected, when there is something to say.
+    /// Why it is slow or isn't connected, in words, when there is something to say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
     /// It belongs to whoever asked.
@@ -29011,6 +29029,10 @@ pub struct Settings {
     /// Whether there is a TMDB key. The key itself is never shown.
     #[serde(rename = "tmdbKeySet")]
     pub tmdb_key_set: bool,
+    /// Set while there is no TMDB key: what that means for film posters and how to add one, to show where posters are set up.
+    #[serde(rename = "filmPosterNote")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub film_poster_note: Option<String>,
     /// Whether there is a TheTVDB key. The key itself is never shown.
     #[serde(rename = "tvdbKeySet")]
     pub tvdb_key_set: bool,

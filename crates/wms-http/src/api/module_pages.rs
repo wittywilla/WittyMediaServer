@@ -176,6 +176,7 @@ impl wms_screens::Modules for ModulePages {
                 screens: b.screens,
                 views: b.views,
                 library_kinds: b.library_kinds,
+                reads: b.reads,
                 categories: b.categories,
                 actions: b.actions.into_iter().map(|o| offer(o, grown_ups)).collect(),
                 library_actions: b.library_actions.into_iter().map(|o| offer(o, grown_ups)).collect(),

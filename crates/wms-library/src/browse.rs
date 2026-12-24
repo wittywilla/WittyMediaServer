@@ -1235,6 +1235,41 @@ impl Library {
             .await
     }
 
+    /// Which of these file endings (lower case, without the dot) the titles the viewer may see in a library have. It stops
+    /// looking once it has found them all.
+    pub async fn file_endings(
+        &self,
+        viewer: &Viewer,
+        library: i64,
+        of: std::collections::BTreeSet<String>,
+    ) -> Result<std::collections::BTreeSet<String>, Error> {
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                let (limits_sql, mut args) = items::limits(&viewer);
+                args.push(Value::Integer(library));
+                let n = args.len();
+                let sql = format!(
+                    "SELECT (SELECT d.path FROM media_files d WHERE d.item_id = i.id AND d.missing = 0 ORDER BY d.part LIMIT 1)
+                     FROM {FROM} WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) AND i.library_id = ?{n}"
+                );
+                let mut found = std::collections::BTreeSet::new();
+                let mut stmt = c.prepare(&sql)?;
+                let mut rows = stmt.query(params_from_iter(&args))?;
+                while found.len() < of.len()
+                    && let Some(row) = rows.next()?
+                {
+                    let path: Option<String> = row.get(0)?;
+                    let ending = path.as_deref().and_then(|p| std::path::Path::new(p).extension());
+                    if let Some(e) = ending.map(|e| e.to_string_lossy().to_lowercase()).filter(|e| of.contains(e)) {
+                        found.insert(e);
+                    }
+                }
+                Ok(found)
+            })
+            .await
+    }
+
     /// The series, or the authors, of the books and comics in a library the viewer may see, by name.
     pub async fn book_groups(&self, viewer: &Viewer, library: i64, authors: bool) -> Result<Vec<String>, Error> {
         let viewer = viewer.clone();

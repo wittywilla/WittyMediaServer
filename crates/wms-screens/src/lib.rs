@@ -119,6 +119,15 @@ pub trait Titles: Send + Sync {
     fn flags<'a>(&'a self, _ask: &'a Ask, _page: &'a str) -> BoxFuture<'a, Vec<&'static str>> {
         Box::pin(async { Vec::new() })
     }
+    /// Which of these file endings the titles this person sees in a library have. Nothing when it can't be told.
+    fn file_endings<'a>(
+        &'a self,
+        _ask: &'a Ask,
+        _library: i64,
+        _of: std::collections::BTreeSet<String>,
+    ) -> BoxFuture<'a, Option<std::collections::BTreeSet<String>>> {
+        Box::pin(async { None })
+    }
 }
 
 /// The title a detail page is about, and what chooses its page.
@@ -1075,7 +1084,12 @@ impl Screens {
             let var = |name: &str| vars.get(name).map(String::as_str).unwrap_or_default();
             let library = (number(ask.params.get("library"))?, var("libraryKind"), var("libraryName"));
             let kept = |page: &str| Self::kept_from(ask, &ui, page).is_some();
-            modules::with_ways_to_modules(&mut page, &ui, kept, library);
+            let read = modules::reads_of(&ui, library.1);
+            let holds = match &self.0.titles {
+                Some(titles) if !read.is_empty() => titles.file_endings(ask, library.0, read).await,
+                _ => None,
+            };
+            modules::with_ways_to_modules(&mut page, &ui, kept, holds.as_ref(), library);
         }
         Ok((page, vars, source))
     }

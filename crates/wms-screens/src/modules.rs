@@ -91,14 +91,22 @@ pub(crate) fn with_library_buttons(
     page.sections.splice(0..0, buttons);
 }
 
+/// The files that the readers of the modules looking after a kind of library open.
+pub(crate) fn reads_of(ui: &InUse, kind: &str) -> BTreeSet<String> {
+    let after = ui.looks_after.iter().filter(|(_, kinds)| kinds.iter().any(|k| k == kind));
+    after.filter_map(|(module, _)| ui.reads.get(module)).flatten().cloned().collect()
+}
+
 /// Puts, above what is on a library's page, a button to the page of each module that has more for such libraries, such as
 /// someone's notes in a book: a page that is about this kind of library, whatever the library is called, and one whose
 /// menu entry the library stands for ([`library_stands_for_module`]). One for each module; `kept` says which pages this
-/// person is kept from.
+/// person is kept from. `holds` is which files of [`reads_of`] this person finds in the library: a module that reads none
+/// of them would show an empty page. When it isn't known, nothing is left out for it.
 pub(crate) fn with_ways_to_modules(
     page: &mut ws::Page,
     ui: &InUse,
     kept: impl Fn(&str) -> bool,
+    holds: Option<&BTreeSet<String>>,
     (library, kind, name): (i64, &str, &str),
 ) {
     let draws = ui.library_page(kind).and_then(|p| ui.page_module(&p.id));
@@ -116,6 +124,7 @@ pub(crate) fn with_ways_to_modules(
         ui.looks_after.get(module).is_some_and(|kinds| kinds.iter().any(|k| k == kind))
             && (about || named)
             && !kept(&entry.page)
+            && ui.reads.get(module).zip(holds).is_none_or(|(reads, held)| reads.iter().any(|f| held.contains(f)))
             && led.insert(module.to_owned())
     };
     let buttons: Vec<ws::Section> = ui
@@ -163,6 +172,8 @@ pub struct Brought {
     pub views: Vec<(String, String)>,
     /// The kinds of library it looks after, the server's own among them.
     pub library_kinds: Vec<String>,
+    /// The files its readers open: their endings, in lower case and without the dot.
+    pub reads: Vec<String>,
     /// What it is about: its categories, and `games` when it scans games.
     pub categories: Vec<String>,
     /// What it adds to titles' pages.
@@ -377,6 +388,8 @@ pub(crate) struct InUse {
     pub names: BTreeMap<String, String>,
     /// The kinds of library each module that is on looks after, by its id.
     pub looks_after: BTreeMap<String, Vec<String>>,
+    /// The files the readers of each module that has some open, by its id.
+    pub reads: BTreeMap<String, Vec<String>>,
     /// The modules that are about live TV.
     pub live_tv: BTreeSet<String>,
     /// The modules that are on, whatever they bring.
@@ -529,11 +542,23 @@ impl Screens {
             let library_actions = brought.iter().flat_map(|b| b.library_actions.clone()).collect();
             let names = brought.iter().map(|b| (b.module.clone(), b.name.clone())).collect();
             let looks_after = brought.iter().map(|b| (b.module.clone(), b.library_kinds.clone())).collect();
+            let readers = brought.iter().filter(|b| !b.reads.is_empty());
+            let reads = readers.map(|b| (b.module.clone(), b.reads.clone())).collect();
             let about_tv = brought.iter().filter(|b| b.categories.iter().any(|c| c == "tv"));
             let live_tv = about_tv.map(|b| b.module.clone()).collect();
             let on = brought.into_iter().map(|b| b.module).collect();
-            let set =
-                Arc::new(InUse { set, names, looks_after, live_tv, on, switches_on, actions, gives, library_actions });
+            let set = Arc::new(InUse {
+                set,
+                names,
+                looks_after,
+                reads,
+                live_tv,
+                on,
+                switches_on,
+                actions,
+                gives,
+                library_actions,
+            });
             let mut made = inner.made.lock().unwrap_or_else(PoisonError::into_inner);
             if made.generation != generation {
                 *made = Made { generation, sets: HashMap::new() };
@@ -934,6 +959,7 @@ mod tests {
                 ("arcade".to_owned(), vec!["games".to_owned()]),
             ]
             .into(),
+            reads: BTreeMap::new(),
             live_tv: BTreeSet::new(),
             on: Vec::new(),
             switches_on: Vec::new(),
@@ -967,7 +993,7 @@ mod tests {
         // Where the library is the one entry, its page leads to the module's.
         let ways = |library: (i64, &str, &str), kept: bool| {
             let mut page = ws::Page::default();
-            with_ways_to_modules(&mut page, &ui, |_| kept, library);
+            with_ways_to_modules(&mut page, &ui, |_| kept, None, library);
             page.sections.iter().map(|s| (s.props["label"].clone(), s.props["to"].clone())).collect::<Vec<_>>()
         };
         let way = (json!("More in Game Corner"), json!("/page/arcade-shelves?of=1"));
@@ -987,14 +1013,20 @@ mod tests {
             set: ws::ModuleSet::new(vec![serde_json::from_value(screens).expect("a module's screens")]),
             names: [("folio".to_owned(), "Folio".to_owned())].into(),
             looks_after: [("folio".to_owned(), vec!["books".to_owned()])].into(),
+            reads: [("folio".to_owned(), vec!["epub".to_owned()])].into(),
             ..InUse::default()
         };
-        let led = |kind: &str| {
+        assert_eq!(reads_of(&folio, "books"), ["epub".to_owned()].into());
+        assert!(reads_of(&folio, "music").is_empty());
+        let led_with = |kind: &str, holds: Option<&BTreeSet<String>>| {
             let mut page = ws::Page::default();
-            with_ways_to_modules(&mut page, &folio, |_| false, (4, kind, "More Books"));
+            with_ways_to_modules(&mut page, &folio, |_| false, holds, (4, kind, "More Books"));
             page.sections.iter().map(|s| s.props["to"].clone()).collect::<Vec<_>>()
         };
+        let led = |kind: &str| led_with(kind, None);
         assert_eq!(led("books"), [json!("/page/folio?of=4")]);
+        assert_eq!(led_with("books", Some(&["epub".to_owned()].into())).len(), 1);
+        assert!(led_with("books", Some(&BTreeSet::new())).is_empty(), "not to a page with nothing on it");
         assert!(led("music").is_empty());
         assert!(ways((1, "games", "Another"), false).is_empty() && ways((1, "books", "Shelves"), false).is_empty());
     }

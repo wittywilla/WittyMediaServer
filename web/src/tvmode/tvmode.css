@@ -350,6 +350,7 @@ html.tv-mode .sdui > :is(.sdui-page-title, .sdui-title-row):first-child { paddin
 
 /* The smallest words on a TV, read from a sofa: what a page or a module draws small elsewhere is a label here. */
 html.tv-mode #main :is(.ui-notice-text, .sdui-tabs button, .sdui-tabs button span, .sdui-head-text > p, .sdui-control > .muted, .sdui-widget-title, .sdui-seeall-in b, .sdui-mh-link b, .ep-time, .ep-next, .screen-facts, .screen-facts *, .tvl-part, .tvl-part *, table :is(th, td, button, a)) { font-size: var(--tvm-label); }
+html.tv-mode #main .sdui-clock-date { font-size: var(--tvm-caption); }
 html.tv-mode #main .sdui-tile-txt b { font-size: var(--tvm-body); }
 html.tv-mode #main .sdui-tile-txt :is(.muted, span) { font-size: var(--tvm-caption); }
 html.tv-mode #main .badge { font-size: calc(var(--tvu) * 20); }

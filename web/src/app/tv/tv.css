@@ -38,7 +38,7 @@ html.tv-mode .who-card .who-grid > li { flex: none; }
 }
 
 /* Pages laid out for a desk: across the room their words take a television's sizes. */
-html.tv-mode :is(.app-settings, .help, .ro-page, .sm-home, .screen-shuffle) {
+html.tv-mode :is(.app-settings, .help, .ro-page, .sm-home, .screen-shuffle, .screen-card) {
   --text-2xs: var(--tvm-caption); --text-xs: var(--tvm-caption); --text-sm: var(--tvm-caption); --text-md: var(--tvm-secondary); --text-base: var(--tvm-secondary); --text-lg: var(--tvm-body); --text-xl: var(--tvm-body); --text-2xl: var(--tvm-title);
   font-size: var(--tvm-secondary);
 }

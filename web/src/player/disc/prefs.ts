@@ -26,11 +26,13 @@ export type DiscPrefs = {
   /** 3D: two views side by side or over-under, shown as one eye's view or as red and cyan. */
   stereo: 'off' | 'sbs' | 'ou'
   stereoOut: '2d' | 'anaglyph'
+  /** The scenes panel pauses the film: on a phone, a tablet or a TV, or on every screen. */
+  scenesPause: 'touch' | 'always'
 }
 
 export const DEFAULT_PREFS: DiscPrefs = {
   start: 'menu', insertAnimation: true, driveSounds: true, forcedSubs: true, subtitleSize: 1, remoteStyle: 'sheet', remote: false,
-  seekBar: true, chapterMarks: true, hideAfter: 3.5, discLocks: true, picture: 'fit', stereo: 'off', stereoOut: '2d',
+  seekBar: true, chapterMarks: true, hideAfter: 3.5, discLocks: true, picture: 'fit', stereo: 'off', stereoOut: '2d', scenesPause: 'touch',
 }
 
 export const withDefaults = (p?: Partial<DiscPrefs>): DiscPrefs => ({ ...DEFAULT_PREFS, ...p })

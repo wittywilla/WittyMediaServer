@@ -409,10 +409,10 @@ fn picture_problems(
         if e.max_bit_depth.is_some_and(|m| v.bit_depth > m) {
             out.push(ReasonCode::VideoDepth);
         }
-        if !e.profiles.is_empty()
-            && let Some(p) = &v.profile
-            && !e.profiles.iter().any(|x| x == p)
-        {
+        // A device that names the profiles it decodes gets only those. One that names none is taken to decode the
+        // usual colour detail and no more.
+        let other_profile = v.profile.as_ref().is_some_and(|p| !e.profiles.iter().any(|x| x == p));
+        if (!e.profiles.is_empty() && other_profile) || (e.profiles.is_empty() && v.fine_colour) {
             out.push(ReasonCode::VideoProfile);
         }
         if let (Some(max), Some(l)) = (e.max_level, v.level)

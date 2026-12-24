@@ -6,6 +6,7 @@
 
 pub mod creators;
 pub mod discs;
+pub mod endings;
 pub mod episode;
 pub mod extras;
 pub mod ids;

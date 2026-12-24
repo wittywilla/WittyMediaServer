@@ -28,6 +28,8 @@ libc = "0.2"
 seccompiler = { version = "0.5", default-features = false }
 
 [dev-dependencies]
+# Makes the box of FFmpeg, to try it here.
+wms-media.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt"] }
 

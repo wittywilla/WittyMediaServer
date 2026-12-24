@@ -41,6 +41,7 @@ import { mediaKind } from '../remote/rules'
 import { stateOf, steer } from '../remote/steer'
 import { seekTo } from '../remote/rules'
 import { useViewPrefs, type Scope, type ViewPrefs } from '../../player/viewPrefs'
+import { useScenesPause } from '../../player/useScenesPause'
 import { StereoLayer } from '../../player/disc/Layers'
 import { pictureRect, useViewKey, type Rect } from './stereo'
 import { useMedia } from '../../ui/useMedia'
@@ -431,8 +432,11 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   }, [playback])
   // A press that lets this browser sound, in a party: started within the press, and held again if the room is.
   const join = () => { joined.current?.join(); void video.current?.play().then(() => { if (joined.current?.paused) video.current?.pause() }, () => {}) }
+  // The scenes panel's pause. Never in a party: it would stop the film for everyone.
+  const scenes = useScenesPause(video, view_.scenesPause, () => !joined.current)
   // Play and pause: here, or for everyone in a party.
   const setPlaying = (on: boolean) => {
+    scenes.forget()
     const p = joined.current
     if (p) { if (p.needsPress) join(); else if (on === p.paused) p.send({ type: on ? 'play' : 'pause' }); return }
     const m = v()
@@ -807,7 +811,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
         </div>
       ) : (
         detailed ? (
-        <VideoChrome ref={chrome} shown={shown} title={title} sub={sub}
+        <VideoChrome ref={chrome} holdFilm={scenes.hold} shown={shown} title={title} sub={sub}
           onBack={view.dock} onMini={view.dock} party={party?.buttons} onNextEpisode={nextEpisode}
           panel={panel}
           topExtra={canSing ? <button ref={lyricsButton} type="button" className="pb-chip" aria-expanded={lyrics} onClick={() => (lyrics ? closeLyrics() : setLyrics(true))}>{lyrics ? t('Hide the lyrics') : t('Lyrics')}</button> : undefined}
@@ -830,7 +834,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
           ] : []}
           modules={extras.map((c) => ({ key: c.module + '.' + c.id, label: c.label, disabled: modules.busy, run: () => runControl(c) }))} />
         ) : simple && !tv && !sound ? (
-        <SimpleChrome ref={chrome} shown={shown} title={title} sub={sub}
+        <SimpleChrome ref={chrome} holdFilm={scenes.hold} shown={shown} title={title} sub={sub}
           onBack={view.dock} onMini={view.dock} party={party?.buttons} onNextEpisode={nextEpisode}
           topExtra={canSing ? <button ref={lyricsButton} type="button" className="pb-chip" aria-expanded={lyrics} onClick={() => (lyrics ? closeLyrics() : setLyrics(true))}>{lyrics ? t('Hide the lyrics') : t('Lyrics')}</button> : undefined}
           onPlayOn={itemId && remote.allowed ? () => remote.open({ item: itemId, title, kind: mediaKind(item?.kind), stop: view.close, now: () => ({ positionSec: here() / 1000, ...tracksNow() }) }) : undefined}

@@ -163,10 +163,10 @@ function Move({ view, started, already }: { view: DataLocation; started: (m: Mov
     <label key={o.choice}>
       <input type="radio" name="data-place" checked={place === o.choice} disabled={!o.available && o.choice !== 'custom'} onChange={() => setPlace(o.choice)} />{' '}
       <span>
-        <b>{placeName(o.choice)}</b>{o.current && <> <span className="set-pill">{t('Where it is now')}</span></>}{' '}
-        {o.choice !== 'custom' && o.path && <bdi>{o.path}</bdi>}{' '}
-        {!o.available && o.why && <span>{tx(o.why)}</span>}
-        {o.syncedBy && <span>{t('Synced by {program}', { program: o.syncedBy })}</span>}
+        <b>{placeName(o.choice)}</b>{o.current && <> <span className="set-pill">{t('Where it is now')}</span></>}
+        {o.choice !== 'custom' && o.path && <span className="app-radio-more"><bdi>{o.path}</bdi></span>}
+        {!o.available && o.why && <span className="app-radio-more">{tx(o.why)}</span>}
+        {o.syncedBy && <span className="app-radio-more">{t('Synced by {program}', { program: o.syncedBy })}</span>}
       </span>
     </label>
   )

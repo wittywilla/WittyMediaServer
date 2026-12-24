@@ -14,13 +14,13 @@ import { useSession } from '../../session'
 import { Bar, Tick } from '../../ui/parts'
 import { why } from '../../words'
 import { attempt, type Modules } from './data'
-import { notes, pick, risks, type Item } from './list'
+import { notes, pick, risks } from './list'
 
-/** A module's picture, or its first letter when it isn't installed or has none. */
-export function ModuleIcon({ item, big }: { item: Pick<Item, 'id' | 'name' | 'here'>; big?: boolean }) {
+/** A module's picture, or a letter when it isn't installed or has none: the first after the name so many of them begin with. */
+export function ModuleIcon({ item, big }: { item: { id: string; name: string; here?: { version: string } }; big?: boolean }) {
   const [none, setNone] = useState(false)
   const look = 'mod-icon' + (big ? ' big' : '')
-  if (!item.here || none) return <span className={look} aria-hidden="true">{item.name.slice(0, 1).toUpperCase()}</span>
+  if (!item.here || none) return <span className={look} aria-hidden="true">{(item.name.replace(/^Witty(?=.)/, '') || item.name).slice(0, 1).toUpperCase()}</span>
   return <img className={look} src={`${BASE}${getModuleIconPath(item.id)}?v=${encodeURIComponent(item.here.version)}`} alt="" loading="lazy" onError={() => setNone(true)} />
 }
 

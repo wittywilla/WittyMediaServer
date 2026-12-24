@@ -210,6 +210,9 @@ impl App {
                 let mut change =
                     flags(&["canvases", "posterTilt", "keyLegend", "legalNotes", "together", "activityButton"]);
                 change.extend(typed(&["gameTitles", "spoilers"]));
+                if let Some(n) = form.int("stillWatching") {
+                    change.insert("stillWatching".into(), n.into());
+                }
                 let skips = ["intros", "recaps", "credits", "adverts", "previews", "others", "asFileSays"];
                 change.insert("autoSkip".into(), flags(&skips).into());
                 let content = [
@@ -680,6 +683,9 @@ fn time(l: &mut Limits, form: &Form<'_>) {
     if form.0.contains_key("weekendMinutes") {
         t.weekend_minutes = minutes("weekendMinutes");
     }
+    if form.0.contains_key("episodesADay") {
+        t.episodes_a_day = minutes("episodesADay");
+    }
     for (key, slot) in
         [("from", &mut t.from), ("schoolNightUntil", &mut t.school_night_until), ("weekendUntil", &mut t.weekend_until)]
     {
@@ -691,6 +697,7 @@ fn time(l: &mut Limits, form: &Form<'_>) {
         && t.weekend_minutes.is_none()
         && t.from.is_none()
         && t.school_night_until.is_none()
-        && t.weekend_until.is_none();
+        && t.weekend_until.is_none()
+        && t.episodes_a_day.is_none();
     l.time = (!empty).then_some(t);
 }

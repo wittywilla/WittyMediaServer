@@ -69,8 +69,14 @@ pub struct MissingOf {
     pub source: String,
     /// An administrator doesn't want to hear of it.
     pub quiet: bool,
-    /// The episodes, in order.
+    /// The episodes that are missing, in order.
     pub episodes: Vec<MissingEpisode>,
+    /// How many of those that came out are here, and how many came out, counting only the seasons collected.
+    pub here: usize,
+    /// See `here`.
+    pub out: usize,
+    /// The seasons an administrator doesn't collect.
+    pub skipped: Vec<i64>,
 }
 
 /// Someone's calendar address.
@@ -219,8 +225,13 @@ impl Library {
                         continue;
                     }
                     // One that comes out today is given the day.
-                    episodes.retain(|e| e.day < today() && !here.contains(&(e.season, e.number)));
-                    if episodes.is_empty() {
+                    let mut q =
+                        c.prepare_cached("SELECT season FROM skipped_seasons WHERE show_id = ?1 ORDER BY season")?;
+                    let skipped: Vec<i64> = q.query_map([show], |r| r.get(0))?.collect::<Result<_, _>>()?;
+                    episodes.retain(|e| e.day < today() && !skipped.contains(&e.season));
+                    let out_by_now = episodes.len();
+                    episodes.retain(|e| !here.contains(&(e.season, e.number)));
+                    if episodes.is_empty() && skipped.is_empty() {
                         continue;
                     }
                     let item = match items::get(c, &viewer, show) {
@@ -232,9 +243,23 @@ impl Library {
                         c.query_row("SELECT source, quiet FROM listed_shows WHERE show_id = ?1", [show], |r| {
                             Ok((r.get(0)?, r.get(1)?))
                         })?;
-                    out.push(MissingOf { show, title: item.title, source, quiet, episodes });
+                    let held = out_by_now - episodes.len();
+                    out.push(MissingOf {
+                        show,
+                        title: item.title,
+                        source,
+                        quiet,
+                        episodes,
+                        here: held,
+                        out: out_by_now,
+                        skipped,
+                    });
                 }
-                out.sort_by_cached_key(|m| (m.quiet, m.title.to_lowercase()));
+                // The nearly complete first: those are the ones worth finishing.
+                out.sort_by_cached_key(|m| {
+                    let lacking = m.episodes.len() * 10_000 / m.out.max(1);
+                    (m.quiet, m.episodes.is_empty(), lacking, m.title.to_lowercase())
+                });
                 Ok(out)
             })
             .await
@@ -284,6 +309,29 @@ impl Library {
                     }
                 }
                 Ok(out)
+            })
+            .await
+    }
+
+    /// Whether a season is collected: what one that isn't lacks is not missing.
+    pub async fn collect_season(&self, viewer: &Viewer, show: i64, season: i64, collect: bool) -> Result<(), Error> {
+        only_admins(viewer)?;
+        self.db
+            .write(move |tx| {
+                let listed: bool = tx.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM listed_episodes WHERE show_id = ?1 AND season = ?2)",
+                    params![show, season],
+                    |r| r.get(0),
+                )?;
+                if !listed {
+                    return Err(Error::NotFound);
+                }
+                let sql = match collect {
+                    true => "DELETE FROM skipped_seasons WHERE show_id = ?1 AND season = ?2",
+                    false => "INSERT OR IGNORE INTO skipped_seasons (show_id, season) VALUES (?1, ?2)",
+                };
+                tx.execute(sql, params![show, season])?;
+                Ok(())
             })
             .await
     }

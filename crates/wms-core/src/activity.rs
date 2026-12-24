@@ -23,6 +23,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0001_activity.sql"),
     include_str!("../migrations/0002_module_switches.sql"),
     include_str!("../migrations/0003_module_switches_known.sql"),
+    include_str!("../migrations/0004_episodes_a_day.sql"),
 ];
 
 /// The area of the database that keeps what profiles did, what they may stream, and which module switches there are

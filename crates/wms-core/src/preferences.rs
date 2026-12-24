@@ -126,6 +126,9 @@ pub struct Preferences {
     pub together: bool,
     /// The version of a server update to say nothing more about.
     pub update_later: String,
+    /// After how many episodes played by themselves, with nothing pressed, the player asks whether anyone is still
+    /// watching. 0 is never.
+    pub still_watching: u8,
 }
 
 impl Default for Preferences {
@@ -142,6 +145,7 @@ impl Default for Preferences {
             spoilers: Spoilers::default(),
             together: false,
             update_later: String::new(),
+            still_watching: 3,
         }
     }
 }

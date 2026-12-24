@@ -1073,7 +1073,7 @@ components:
       type: object
       additionalProperties: false
       description: 'What a person chose about watching and playing.'
-      required: [autoSkip, content, gameTitles, canvases, posterTilt, keyLegend, legalNotes, activityButton, spoilers, together, updateLater]
+      required: [autoSkip, content, gameTitles, canvases, posterTilt, keyLegend, legalNotes, activityButton, spoilers, together, updateLater, stillWatching]
       properties:
         autoSkip: { $ref: '#/components/schemas/AutoSkip' }
         content: { $ref: '#/components/schemas/ContentChoices' }
@@ -1086,6 +1086,7 @@ components:
         spoilers: { $ref: '#/components/schemas/SpoilerChoice' }
         together: { type: boolean, description: 'Whether others here may count this person in when they look for something to watch, and mark what they watched together. Off until chosen.' }
         updateLater: { type: string, maxLength: 60, description: 'The version of a server update to say nothing more about. Empty: none.' }
+        stillWatching: { type: integer, format: int32, minimum: 0, maximum: 5, description: 'After how many episodes played by themselves, with nothing pressed, the player asks whether anyone is still watching. 0 for never; apps offer 0, 2, 3 and 5. 3 until chosen.' }
     PreferencesChange:
       type: object
       additionalProperties: false
@@ -1102,6 +1103,7 @@ components:
         spoilers: { $ref: '#/components/schemas/SpoilerChoice' }
         together: { type: boolean, description: 'Whether others here may count this person in when they look for something to watch, and mark what they watched together. Off until chosen.' }
         updateLater: { type: string, maxLength: 60, description: 'The version of a server update to say nothing more about. Empty: none.' }
+        stillWatching: { type: integer, format: int32, minimum: 0, maximum: 5, description: 'After how many episodes played by themselves, with nothing pressed, the player asks whether anyone is still watching. 0 for never; apps offer 0, 2, 3 and 5. 3 until chosen.' }
     SpoilerChoice:
       type: string
       description: "What is shown of an episode someone hasn't started - shown: everything. hidden: no picture of it and no summary. namesToo: nor its name."
@@ -1427,6 +1429,7 @@ components:
         from: { type: string, minLength: 5, maxLength: 5, description: The earliest time of day. }
         schoolNightUntil: { type: string, minLength: 5, maxLength: 5, description: 'Bedtime before a school day, Sunday to Thursday.' }
         weekendUntil: { type: string, minLength: 5, maxLength: 5, description: Bedtime on Friday and Saturday. }
+        episodesADay: { type: integer, format: int32, minimum: 0, maximum: 100, description: 'How many different episodes may be started a day. 0 for no limit.' }
     ScreenTime:
       type: object
       description: Whether an account may play now, and its screen time today.
@@ -1491,8 +1494,8 @@ components:
         maxKbps: { type: integer, format: int32, minimum: 0, maximum: 1000000, description: 'Picture and sound together. 0 for no limit.' }
     ScreenTimeReason:
       type: string
-      description: allowance is today's time used up, bedtime past the last hour, and early before the first.
-      enum: [allowance, bedtime, early]
+      description: allowance is today's time used up, bedtime past the last hour, early before the first, and episodes today's episodes used up.
+      enum: [allowance, bedtime, early, episodes]
     ExtraTime:
       type: object
       additionalProperties: false

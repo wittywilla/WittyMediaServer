@@ -9,8 +9,9 @@ export const HeadingEnd = createContext(0)
 
 export type OverEntry = { label: string; open: () => void }
 /** at: where the buttons stand; more: what Manage takes into its menu; manage: whether a Manage is there to take it. */
-type Over = { at: HTMLElement | null; more: OverEntry | null; manage: boolean }
-let over: Over = { at: null, more: null, manage: false }
+/** ways: a library page's ways to the modules that look after it; menu: whether its Manage is there to list them. */
+type Over = { at: HTMLElement | null; more: OverEntry | null; manage: boolean; ways: (OverEntry & { id: string })[]; menu: boolean }
+let over: Over = { at: null, more: null, manage: false, ways: [], menu: false }
 const heard = new Set<() => void>()
 
 export function setOver(part: Partial<Over>) {

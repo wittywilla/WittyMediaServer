@@ -5,6 +5,7 @@
 // and says what that player is doing. Everything it needs of the page comes in through Surroundings, so it is tested
 // without a browser (device.test.mjs).
 
+import { deviceName } from '../device.ts'
 import {
   announceRemoteDevice, answerRemoteCommand, forgetRemoteDevice, openRemoteChannel, reportRemoteState,
   type RemoteCommand, type RemoteDeviceState,
@@ -153,7 +154,7 @@ export class Device {
     for (let wait = 2_000; !signal.aborted; wait = Math.min(wait * 2, MOST_WAIT_MS)) {
       let why = ''
       try {
-        const device = await announceRemoteDevice(http, { v: 1, kind, capabilities: CAPABILITIES, ...(keep.get() ? { deviceId: keep.get() } : {}) }, { signal })
+        const device = await announceRemoteDevice(http, { v: 1, kind, name: deviceName(navigator.userAgent, 60), capabilities: CAPABILITIES, ...(keep.get() ? { deviceId: keep.get() } : {}) }, { signal })
         keep.set(device.deviceId)
         const answer = await openRemoteChannel(http, device.deviceId, { signal, headers: { Accept: 'text/event-stream' } })
         const read = eventReader((event, data) => {

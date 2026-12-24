@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 // Settings, Appearance: the look, the theme, playing on this device, and (administrators) the server's name and logo.
-// The settings menu links to #look, #theme, #player and #name.
+// The settings menu links to #look, #theme, #player and #name. #required is what an administrator requires of whom.
 
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
@@ -15,7 +15,7 @@ import { useLooks } from './data'
 import { LookSection } from './LookSection'
 import { NameSection } from './NameSection'
 import { PlayerSection } from './PlayerSection'
-import { PolicyCard } from './PolicyCard'
+import { PolicyCard, RequiredCard } from './PolicyCard'
 import { ThemeSection } from './ThemeSection'
 import { paletteOf, type Scope } from './model.ts'
 import './appearance.css'
@@ -42,10 +42,11 @@ export function Appearance() {
         <>
           <LookSection looks={value.looks} themes={value.themes} themeId={value.theme.id} formFactor={device.formFactor} scope={scope} setScope={setScope} admin={admin} reload={reload} />
           <ThemeSection looks={value.looks} themes={value.themes} themeId={value.theme.id} formFactor={device.formFactor} scope={scope} setScope={setScope} role={me.role} reload={reload} />
+          {admin && <RequiredCard looks={value.looks.looks} themes={value.themes} />}
           <ColoursCard modules={Object.keys(value.theme.modules ?? {})} palette={paletteOf(value.theme.tokens)} admin={admin} />
           <PlayerSection />
           {admin && <NameSection themes={value.themes} />}
-          {admin && <PolicyCard looks={value.looks.looks} themes={value.themes} />}
+          {admin && <PolicyCard looks={value.looks.looks} />}
         </>
       )}
     </>

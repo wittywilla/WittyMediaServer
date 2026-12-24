@@ -31,6 +31,7 @@ import { serverStream } from '../../sdui/routes'
 import { usePlayerHostActions } from '../player/PlayerHost'
 import { shownName } from '../profiles'
 import { useSession } from '../session'
+import { getServer } from '../api/client.generated'
 import { useChanges } from '../events'
 import { openViewDialog } from './open'
 import { LoadFailed, Spinner } from '../ui/parts'
@@ -293,12 +294,14 @@ export function ViewFrame({ module, view, params, fill, placed, onOut, onArrow, 
         greeted.current = true
         // After the answer has gone and the view has had a moment to take the look.
         setTimeout(() => setReady(true), 100)
+        // Its name is a nicety: a view opens without it too.
+        const server = await getServer(http).then((s) => ({ name: s.name, parts: s.nameParts.map((p) => ({ text: p.text, ...(p.color.kind !== 'fg' && { accent: true }) })) }), () => undefined)
         return buildHello({
           module: live.current.module, view: name(),
           // After a renewed address the view starts again: it gets the place as it is now, not as it was opened.
           params: again ? await paramsNow(http, live.current.module, name(), opened) : opened,
           person: { id: who.id, name: shownName(who), admin: who.role === 'admin' },
-          device: d.formFactor, platform: platformOf(d.platform === 'desktop', navigator.userAgent), theme: themeNow(), locale: language(),
+          device: d.formFactor, platform: platformOf(d.platform === 'desktop', navigator.userAgent), theme: themeNow(), locale: language(), server,
         })
       },
       theme: themeNow,

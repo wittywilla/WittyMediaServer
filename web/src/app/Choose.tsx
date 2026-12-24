@@ -9,7 +9,7 @@ import { Failed } from './api/http'
 import { CodeField, codeAsked, codeProblem } from './code'
 import { focusInvalid } from './forms'
 import { useLockout } from './people/Lockout'
-import { ProfileGrid, ProfilePicture, shownName } from './profiles'
+import { ProfileGrid, ProfilePicture, ProfileViewSwitch, shownName, useProfileView } from './profiles'
 import { useHeadingFocus } from './ui/a11y'
 import { why } from './words'
 
@@ -55,6 +55,7 @@ export function Choose({ title, profiles, send, done, current, links, foot, star
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const form = useRef<HTMLFormElement>(null)
+  const [view, setView] = useProfileView()
   const lock = useLockout()
   useHeadingFocus(askCode ? 'code' : chosen ? 'chosen' : 'grid')
 
@@ -120,9 +121,10 @@ export function Choose({ title, profiles, send, done, current, links, foot, star
     return (
       <>
         <h1>{title}</h1>
+        <ProfileViewSwitch value={view} onChange={setView} />
         {/* One group to a remote; on a TV its row scrolls, and the focused account stays in the middle of it. */}
         <div data-nav-group onFocus={(e) => centreInRow(e.target)}>
-          <ProfileGrid profiles={profiles} pick={pick} current={current} />
+          <ProfileGrid profiles={profiles} pick={pick} current={current} view={view} />
         </div>
         {failure && <div className="error" role="alert">{failure}</div>}
         {lock.note}

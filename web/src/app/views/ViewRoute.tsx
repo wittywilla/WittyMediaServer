@@ -167,7 +167,7 @@ export default function ViewRoute() {
   if (!opened.params) return <LoadFailed what={t('This view')} why={opened.problem?.detail ?? opened.problem?.title ?? t('Something went wrong')} />
   const title = view.title || view.name
   return (
-    <div className="view-page">
+    <div className={'view-page' + (view.name === 'world' ? ' own' : '')}>
       <div className="view-bar">
         <button type="button" className="btn ghost sm" onClick={back}><IconBack />{t('Back')}</button>
         <h1 className="view-title" tabIndex={-1}>{title}</h1>

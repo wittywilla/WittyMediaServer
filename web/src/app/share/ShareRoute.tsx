@@ -16,6 +16,7 @@ import { useMe, useSession } from '../session'
 import { LoadFailed, NotFound, PageHead, Section, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
 import { DAYS, idsIn, linkOf } from './links'
+import { serverOrigin } from '../api/http.ts'
 import './share.css'
 
 const dayWords = (days: number) => days === 0 ? t('No end date') : days === 1 ? t('1 day') : days === 7 ? t('7 days') : days === 30 ? t('30 days') : t('1 year')
@@ -47,7 +48,7 @@ function Share({ ids }: { ids: string[] }) {
     if (f.busy || !f.check(set && !name.trim() ? { title: t('Give it a name.') } : {})) return
     void f.send(['title'], async () => {
       const made = await createShare(http, { kind: set ? 'photos' : 'item', itemIds: ids, ...(set ? { title: name.trim() } : {}), days, allowDownload: download })
-      setLink(linkOf(location.origin, made.secret))
+      setLink(linkOf(serverOrigin(), made.secret))
     })
   }
 
@@ -72,7 +73,7 @@ function Share({ ids }: { ids: string[] }) {
               <Field label={t('Ends after')}>
                 <Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))} options={DAYS.map((d) => ({ value: String(d), label: dayWords(d) }))} />
               </Field>
-              <Tick checked={download} onChange={setDownload} title={t('Allow downloading the original files')} text={t('An original picture keeps what the camera noted in it, such as where it was taken.')} />
+              <Tick checked={download} onChange={setDownload} title={t('Allow downloading the original files')} text={t('The full-size picture, with what the camera noted beside it left out, such as where it was taken.')} />
               {f.failure && <div className="error" role="alert">{f.failure}</div>}
               <div className="actions"><Button type="submit" variant="primary" busy={f.busy}>{t('Make a link')}</Button></div>
             </form>

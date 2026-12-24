@@ -392,6 +392,12 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
 
   const logo = (c: Channel | undefined) => (c?.logo || c?.made ? <img src={c.logo || c.made + '&variant=white'} alt="" onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} /> : <span aria-hidden="true">{(c?.name ?? p.title).slice(0, 2)}</span>)
   const name = shown?.name ?? p.title
+  // Today needs no day, and the same channel no number.
+  const again = (info?.schedule ?? []).filter((s) => !s.this && s.start > now).slice(0, 3).map((s) => {
+    const at = new Date(s.start * 1000)
+    const when = at.toDateString() === new Date(now * 1000).toDateString() ? clockOf(s.start) : new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(at)
+    return String(s.number) === String(shown?.number) ? when : `${when} (${t('channel {number}', { number: s.number })})`
+  })
   const controls = bar && (panel === 'none' || panel === 'banner')
   const style = box ? { left: box.left, top: box.top, width: box.width, height: box.height } : undefined
   const hits = typed ? numbered(list, typed) : []
@@ -425,14 +431,15 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
                 {behind && <span className="cb-badge">{t('Behind live')}</span>}
               </span>
               {failed ? <span className="cb-acts">
-                <button type="button" className="ap-pill ap-accent" data-first onClick={() => step(1)}>{t('Next channel')}</button>
-                <button type="button" className="ap-pill" data-retry onClick={link.failed ? link.retry : p.retry}>{t('Try again')}</button>
+                <button type="button" className="ap-pill ap-accent" data-retry onClick={link.failed ? link.retry : p.retry}>{t('Try again')}</button>
+                <button type="button" className="ap-pill" data-first onClick={() => step(1)}>{t('Next channel')}</button>
               </span> : !p.tvMode && <button type="button" className="ap-pill cb-more" onClick={openInfo}>{t('More info')}</button>}
             </div>
           </div>
         )}
         {panel === 'mini' && (
           <div ref={panelEl} className="cb-panel cb-mini" role="dialog" aria-label={t('Mini guide')}>
+            {around && <div className="cb-head" aria-hidden="true"><span>{clockOf(now)}</span><span>{t('Now')}</span><span className="cb-then">{t('Next')}</span><span className="cb-later">{t('Later')}</span></div>}
             {!around ? <p className="cb-wait">{t('Loading…')}</p> : around.map((c) => {
               const at = onAt(c, now)
               return (
@@ -451,10 +458,10 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
           <div ref={panelEl} className="cb-panel cb-recent" role="dialog" aria-label={t('Recent channels')}>
             <h2>{t('Recent channels')}</h2>
             {recent.map((k) => list.find((c) => c.key === k)).filter((c): c is Channel => !!c && c.key !== key).map((c) => (
-              <button key={c.key} type="button" className="cb-card" onClick={() => { shut(); go(c, 0) }}><span className="cb-logo">{logo(c)}</span><b>{c.number}</b><bdi>{c.name}</bdi></button>
+              <button key={c.key} type="button" className="cb-card" onClick={() => { shut(); go(c, 0) }}><b className="cb-num">{c.number}</b><bdi>{c.name}</bdi></button>
             ))}
             {recent.filter((k) => k !== key).length === 0 && <p className="cb-wait">{t('Nothing here yet.')}</p>}
-            <button type="button" className="ap-pill" onClick={shut}>{t('Close')}</button>
+            <div className="cb-foot"><button type="button" className="ap-pill" onClick={shut}>{t('Close')}</button></div>
           </div>
         )}
         {panel === 'info' && (
@@ -466,7 +473,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
               <div className="cb-scroll">
                 {(info.programme.description ?? info.programme.desc) && <p>{info.programme.description ?? info.programme.desc}</p>}
                 {!!info.credits?.cast?.length && <p className="cb-next">{t('Cast: {names}', { names: info.credits.cast.slice(0, 6).map((c) => c.name).join(', ') })}</p>}
-                {!!info.schedule?.filter((s) => !s.this).length && <p className="cb-next">{t('On again: {times}', { times: info.schedule.filter((s) => !s.this && s.start > now).slice(0, 3).map((s) => `${s.number} ${new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(s.start * 1000))}`).join(', ') })}</p>}
+                {again.length > 0 && <p className="cb-next">{t('On again: {times}', { times: again.join(', ') })}</p>}
               </div>
             </>}
             <div className="cb-acts">
@@ -474,30 +481,39 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
               {info?.actions.remind && <button type="button" className="ap-pill" disabled={info.actions.reminded} onClick={() => void tv.remind(http, link.module, key, info.programme.title, info.programme.start).then(() => { toast(t('Reminder set')); shut() }, (e) => toast(why(e), { tone: 'danger' }))}>{info.actions.reminded ? t('Reminder set') : t('Remind me')}</button>}
               {info?.actions.fromStart && <button type="button" className="ap-pill" onClick={() => { shut(); link.tune(`${key}@${info.programme.start}-${info.programme.end}`) }}>{t('Start over')}</button>}
               {!!info?.library?.itemId && <button type="button" className="ap-pill" onClick={() => navigate('/item/' + info.library!.itemId)}>{t('Open the title')}</button>}
-              <button type="button" className="ap-pill ap-accent" data-first onClick={shut}>{t('Close')}</button>
+              <button type="button" className="ap-pill" data-first onClick={shut}>{t('Close')}</button>
             </div>
           </div>
         )}
         {panel === 'options' && (
           <div ref={panelEl} className="cb-panel cb-options" role="dialog" aria-label={t('Options')}>
-            <div className="cb-grid">
-              <button type="button" className="ap-pill" data-first onClick={() => { p.toggle(); shut() }}>{p.paused ? t('Play') : t('Pause')}</button>
-              <button type="button" className="ap-pill" onClick={() => p.seekBy(-10)}>{t('Back {n} seconds', { n: 10 })}</button>
-              <button type="button" className="ap-pill" disabled={!behind} onClick={() => p.seekBy(30)}>{t('Forward {n} seconds', { n: 30 })}</button>
-              <button type="button" className="ap-pill" disabled={!behind} onClick={() => { toLive(); shut() }}>{t('Back to live')}</button>
-              <button type="button" className="ap-pill" onClick={openInfo}>{t('Info, record and start over')}</button>
-              {p.onAudio && <button type="button" className="ap-pill" onClick={() => { shut(); p.onAudio!() }}>{t('Audio & language')}</button>}
-              {p.onSubtitles && <button type="button" className="ap-pill" onClick={() => { shut(); p.onSubtitles!() }}>{t('Subtitles')}</button>}
-              <button type="button" className="ap-pill" aria-pressed={p.fill} onClick={() => p.setFill(!p.fill)}>{p.fill ? t('Picture: fill the screen') : t('Picture: fit')}</button>
-              <button type="button" className="ap-pill" aria-pressed={faves} onClick={setFavourite}>{faves ? t('Remove from favourites') : t('Add to favourites')}</button>
-              <button type="button" className="ap-pill" aria-pressed={favOnly} onClick={() => { keep('favourites', !favOnly); setFavOnly(!favOnly) }}>{favOnly ? t('Channels: favourites only') : t('Channels: all')}</button>
-              <button type="button" className="ap-pill" onClick={() => { const v = BANNER_CHOICES[(BANNER_CHOICES.indexOf(bannerS) + 1) % BANNER_CHOICES.length]; keep('banner', v); setBannerS(v) }}>{bannerS ? t('Banner stays {n} seconds', { n: bannerS }) : t('Banner stays until dismissed')}</button>
-              <button type="button" className="ap-pill" onClick={openMini}>{t('Mini guide')}</button>
-              <button type="button" className="ap-pill" onClick={() => open('recent')}>{t('Recent channels')}</button>
-              <button type="button" className="ap-pill" onClick={fullGuide}>{t('Full guide')}</button>
-              <button type="button" className="ap-pill" onClick={p.close}>{t('Stop watching')}</button>
-              <button type="button" className="ap-pill" onClick={shut}>{t('Close')}</button>
+            <div className="cb-groups">
+              <section><h2>{t('Playing')}</h2><div className="cb-grid">
+                <button type="button" className="ap-pill" data-first onClick={() => { p.toggle(); shut() }}>{p.paused ? t('Play') : t('Pause')}</button>
+                <button type="button" className="ap-pill" onClick={() => p.seekBy(-10)}>{t('Back {n} seconds', { n: 10 })}</button>
+                {behind && <button type="button" className="ap-pill" onClick={() => p.seekBy(30)}>{t('Forward {n} seconds', { n: 30 })}</button>}
+                {behind && <button type="button" className="ap-pill" onClick={() => { toLive(); shut() }}>{t('Back to live')}</button>}
+                {p.onAudio && <button type="button" className="ap-pill" onClick={() => { shut(); p.onAudio!() }}>{t('Audio & language')}</button>}
+                {p.onSubtitles && <button type="button" className="ap-pill" onClick={() => { shut(); p.onSubtitles!() }}>{t('Subtitles')}</button>}
+                <button type="button" className="ap-pill" aria-pressed={p.fill} onClick={() => p.setFill(!p.fill)}>{p.fill ? t('Picture: fill the screen') : t('Picture: fit')}</button>
+              </div></section>
+              <section><h2>{t('Channels')}</h2><div className="cb-grid">
+                <button type="button" className="ap-pill" onClick={openInfo}>{t('Info, record and start over')}</button>
+                <button type="button" className="ap-pill" aria-pressed={faves} onClick={setFavourite}>{faves ? t('Remove from favourites') : t('Add to favourites')}</button>
+                <button type="button" className="ap-pill" onClick={openMini}>{t('Mini guide')}</button>
+                <button type="button" className="ap-pill" onClick={() => open('recent')}>{t('Recent channels')}</button>
+                <button type="button" className="ap-pill" onClick={fullGuide}>{t('Full guide')}</button>
+              </div></section>
+              <section><h2>{t('Settings')}</h2><div className="cb-grid">
+                <button type="button" className="ap-pill" aria-pressed={favOnly} onClick={() => { keep('favourites', !favOnly); setFavOnly(!favOnly) }}>{favOnly ? t('Channels: favourites only') : t('Channels: all')}</button>
+                <button type="button" className="ap-pill" onClick={() => { const v = BANNER_CHOICES[(BANNER_CHOICES.indexOf(bannerS) + 1) % BANNER_CHOICES.length]; keep('banner', v); setBannerS(v) }}>{bannerS ? t('Banner stays {n} seconds', { n: bannerS }) : t('Banner stays until dismissed')}</button>
+              </div></section>
+              <div className="cb-acts cb-ends">
+                <button type="button" className="ap-pill" onClick={p.close}>{t('Stop watching')}</button>
+                <button type="button" className="ap-pill" onClick={shut}>{t('Close')}</button>
+              </div>
             </div>
+            <div className="cb-tools">
             <label className="cb-set"><span>{t('Sleep timer')}</span>
               <select className="input" value="" onChange={(e) => { if (e.target.value !== '') sleep(Number(e.target.value), e.target.selectedOptions[0].text) }}>
                 <option value="">{sleepAt?.label ?? t('Off')}</option>
@@ -508,6 +524,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
             <div className="cb-pad" role="group" aria-label={t('Channel number')}>
               {['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0'].map((d) => <button key={d} type="button" className="ap-pill" onClick={() => { stir(); setTyped((was) => (was + d).slice(0, 8)) }}>{d}</button>)}
               <button type="button" className="ap-pill" onClick={last}>{t('Last')}</button>
+            </div>
             </div>
           </div>
         )}
@@ -522,9 +539,8 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
             <button type="button" className="ap-pill" onClick={openMini}>{t('Guide')}</button>
             <button type="button" className="ap-pill" onClick={openInfo}>{t('Info')}</button>
             <button type="button" className="ap-pill cb-wide" onClick={() => open('recent')}>{t('Recent')}</button>
-            <button type="button" className="ap-pill cb-wide" onClick={last}>{t('Last')}</button>
-            <button type="button" className="ap-pill" onClick={() => open('options')}>{t('Options')}</button>
-            {p.volume && <button type="button" className="ap-pill cb-wide" aria-pressed={p.volume.muted} onClick={p.volume.toggle}>{p.volume.muted ? t('Unmute') : t('Mute')}</button>}
+                        <button type="button" className="ap-pill" onClick={() => open('options')}>{t('Options')}</button>
+            {p.volume && <button type="button" className={p.volume.muted ? 'ap-pill' : 'ap-pill cb-wide'} aria-pressed={p.volume.muted} onClick={p.volume.toggle}>{p.volume.muted ? t('Unmute') : t('Mute')}</button>}
             {p.full && <button type="button" className="ap-pill cb-wide" aria-pressed={p.full.on} onClick={p.full.toggle}>{p.full.on ? t('Leave full screen') : t('Full screen')}</button>}
           </div>
         )}

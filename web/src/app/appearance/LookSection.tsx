@@ -20,7 +20,13 @@ import { colorsOf } from './shared'
 
 export const lockText = (r: RequiredChoice) => {
   const name = r.by || t('an administrator')
-  return r.scope === 'everyone' ? t('Required by {name} for everyone', { name }) : r.scope === 'kids' ? t('Required by {name} for kids profiles', { name }) : t('Required by {name}', { name })
+  switch (r.scope) {
+    case 'everyone': return t('Required by {name} for everyone', { name })
+    case 'adults': return t('Required by {name} for adults', { name })
+    case 'kids': return t('Required by {name} for kids profiles', { name })
+    case 'guests': return t('Required by {name} for guest profiles', { name })
+    default: return t('Required by {name}', { name })
+  }
 }
 
 export function ScopeChoice({ scope, setScope, admin }: { scope: Scope; setScope: (s: Scope) => void; admin: boolean }) {

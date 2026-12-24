@@ -20,7 +20,7 @@ export const ROUTES: RouteRule[] = [
   { route: '/person/{person}', page: 'detail', params: { person: '{person}' } },
   { route: '/collections', page: 'collections' },
   { route: '/search', page: 'search', params: { q: '?q' } },
-  { route: '/tv', page: 'livetv' },
+  // /tv is not here: the TV module declares it (app/modules/ModuleAddress.tsx).
   { route: '/music', page: 'music' },
   { route: '/photos', page: 'photos' },
   { route: '/books', page: 'books' },

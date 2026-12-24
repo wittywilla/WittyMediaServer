@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { num, t } from '../../../i18n'
 import { Button } from '../../../ui/Button'
 import { ask, Dialog } from '../../../ui/Overlay'
@@ -81,20 +81,45 @@ export function Asks({ asks, chosen, choose, fresh }: { asks: ModuleAsk[]; chose
 }
 
 /** Agrees to what a module asks for: to turn it on, to change what it may do, or to let an update run. */
-export function AgreeDialog({ title, words, asks, granted, fresh, confirm, send, close }: { title: string; words: string; asks: ModuleAsk[]; granted: string[]; fresh?: string[]; confirm: string; send: (grants: string[]) => Promise<unknown>; close: () => void }) {
+type Agree = { title: string; version: string; asks: ModuleAsk[]; granted: string[]; fresh?: string[] }
+
+/**
+ * Asks to agree to what a module may do. It keeps what it showed when it opened, whatever changes behind it, and sends
+ * the version that belongs to that. When the server says it is another by now (409 `changed`), nothing was agreed: the
+ * dialog shows what is asked for now, says so, and needs another press.
+ */
+export function AgreeDialog({ title, version, asks, granted, fresh, words, confirm, send, reload, close }: Agree & { words: string; confirm: string; send: (grants: string[], version: string) => Promise<void>; reload: () => void; close: () => void }) {
+  const [shown, setShown] = useState<Agree>({ title, version, asks, granted, fresh })
   const [chosen, setChosen] = useState(granted.filter((g) => asks.some((a) => a.optional && a.capability === g)))
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
+  const [stale, setStale] = useState(false)
+  // The new version's list has arrived. What was chosen stays chosen where it is still asked for; nothing is added.
+  if (stale && version !== shown.version) {
+    setShown({ title, version, asks, granted, fresh })
+    setChosen(chosen.filter((c) => asks.some((a) => a.optional && a.capability === c)))
+    setStale(false)
+    setBusy(false)
+  }
+  // It never came: a press then asks the server again, which refuses what is out of date.
+  useEffect(() => {
+    if (!stale) return
+    const timer = window.setTimeout(() => setBusy(false), 5000)
+    return () => window.clearTimeout(timer)
+  }, [stale])
   const go = async () => {
     setBusy(true)
     setFailure('')
-    try { await send([...asks.filter((a) => !a.optional).map((a) => a.capability), ...chosen]); close() } catch (e) { setFailure(why(e)); setBusy(false) }
+    try { await send([...shown.asks.filter((a) => !a.optional).map((a) => a.capability), ...chosen], shown.version); close() } catch (e) {
+      setFailure(why(e))
+      if (e instanceof Failed && e.code === 'changed') { setStale(true); reload() } else setBusy(false)
+    }
   }
   return (
-    <Dialog title={title} description={words} onClose={close}
+    <Dialog title={shown.title} description={words} onClose={close}
       actions={<><Button variant="ghost" onClick={close}>{t('Cancel')}</Button><Button variant="primary" busy={busy} onClick={() => void go()}>{confirm}</Button></>}>
-      <Asks asks={asks} chosen={chosen} choose={setChosen} fresh={fresh} />
       {failure && <div className="error" role="alert">{failure}</div>}
+      <Asks asks={shown.asks} chosen={chosen} choose={setChosen} fresh={shown.fresh} />
     </Dialog>
   )
 }

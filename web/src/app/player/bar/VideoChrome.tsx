@@ -5,7 +5,7 @@
 // open; everything that plays, seeks or chooses is the player's, given here as state and handlers.
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
 import { t } from '../../../i18n'
-import { IconBolt, IconInfo, IconMini, IconSettings, IconTag } from '../../../icons'
+import { IconAudio, IconBolt, IconChapters, IconInfo, IconMini, IconNext, IconPrev, IconRemote, IconSettings, IconSubs, IconTag, IconTune } from '../../../icons'
 import type { Where } from '../quality'
 import { MoreMenu, SpeedMenu, type MorePick, type MoreRow, type MoreSwitch } from './MoreMenu'
 import { PlayerBar, type BarMenu } from './PlayerBar'
@@ -87,12 +87,23 @@ export const VideoChrome = forwardRef<ChromeHandle, ChromeProps>(function VideoC
     const opener = pop ? root.current?.querySelector<HTMLElement>(`[data-menu="${pop}"]`) : null
     const byKey = pop === 'info' && !!before.current
     setPop(null)
+    // A button the narrow bar has no room for: "…" listed it, so "…" takes the focus back.
+    const to = opener && !opener.getClientRects().length ? root.current?.querySelector<HTMLElement>('[data-menu="more"]') : opener
     if (refocus && byKey) back()
-    else { before.current = null; if (refocus) opener?.focus({ preventScroll: true }) }
+    else { before.current = null; if (refocus) to?.focus({ preventScroll: true }) }
   }
   const then = (f?: () => void) => () => { setPop(null); f?.() }
   const current = Math.max(0, p.marks.filter((m) => m.start <= p.now + 0.5).length - 1)
   const rows: MoreRow[] = [
+    // The bar's own buttons, for a bar too narrow to show them.
+    ...(p.onPrev ? [{ key: 'prev', fit: 'jump', icon: <IconPrev />, label: t('Previous'), disabled: p.locked, run: then(p.onPrev) }] : []),
+    ...(p.onNext ? [{ key: 'next', fit: 'jump', icon: <IconNext />, label: t('Next'), disabled: p.locked, run: then(p.onNext) }] : []),
+    ...(p.onAudio ? [{ key: 'audio', fit: 'audio', icon: <IconAudio />, label: t('Audio & language'), run: then(p.onAudio) }] : []),
+    ...(p.onSubtitles ? [{ key: 'subtitles', fit: 'subtitles', icon: <IconSubs />, label: t('Subtitles'), run: then(p.onSubtitles) }] : []),
+    ...(p.quality ? [{ key: 'quality', fit: 'quality', icon: <IconTune />, label: t('Quality'), value: p.quality.chip, run: () => setPop('quality') }] : []),
+    ...(p.speed ? [{ key: 'speed', fit: 'speed', icon: <IconBolt />, label: t('Speed'), value: `${p.speed.now}×`, run: () => setPop('speed') }] : []),
+    ...(p.marks.length > 1 ? [{ key: 'chapters', fit: 'chapters', icon: <IconChapters />, label: t('Chapters'), run: () => setPop('chapters') }] : []),
+    ...(p.onRemote ? [{ key: 'remote', fit: 'remote', icon: <IconRemote />, label: 'WittyRemote', run: then(p.onRemote) }] : []),
     ...(p.onViewSettings ? [{ key: 'view', icon: <IconSettings />, label: t('Viewing settings'), run: then(p.onViewSettings) }] : []),
     ...(p.playInfo ? [{ key: 'info', icon: <IconInfo />, label: t('How this is playing'), run: () => { before.current = null; setPop('info') } }] : []),
     ...(p.onPip ? [{ key: 'pip', icon: <IconMini />, label: t('Picture in picture'), run: then(p.onPip) }] : []),

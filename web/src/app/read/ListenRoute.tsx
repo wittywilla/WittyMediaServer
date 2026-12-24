@@ -145,7 +145,7 @@ function Listen({ id }: { id: string }) {
       {/* While this page plays the book it is the player: the one in the corner steps aside (read.css). */}
       <div className={track ? 'rd-listen rd-listen-live' : 'rd-listen'}>
       <Section>
-        <Cover className="rd-cover" src={book.picture ? coverUrl(book.picture, { w: 480 }) : undefined} />
+        <Cover className="rd-cover" src={book.picture ? coverUrl(book.picture, { w: 480 }) : undefined} title={book.title} />
         <p role="status" className="rd-now">
           {track ? <>{inside[chapter]?.title ?? track.title} · {clock(now?.at ?? 0)} / {clock(now?.duration ?? 0)}</>
             : resumeAt ? t('Stopped at {time} in {chapter}', { time: clock(resumeAt / 1000), chapter: resume.title }) : resume.title}

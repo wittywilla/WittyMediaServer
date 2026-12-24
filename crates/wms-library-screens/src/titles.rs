@@ -112,6 +112,7 @@ impl LibrarySources {
         let claimed = found.module_kind.clone();
         let is_show = found.kind == ItemKind::Show;
         let is_artist = found.kind == ItemKind::Artist;
+        let is_episode = found.kind == ItemKind::Episode;
         // The show a season is of.
         let season_of = found.parent_id.filter(|_| found.kind == ItemKind::Season);
         let mut item = match found.kind {
@@ -123,6 +124,10 @@ impl LibrarySources {
         }
         if is_show {
             self.plays_next(ask, id, None, &mut item).await?;
+        }
+        // Which show it is of, under its own name.
+        if is_episode && item.tagline.is_empty() {
+            item.tagline.clone_from(&item.show_title);
         }
         if let Some(show) = season_of {
             self.of_its_show(ask, show, &mut item).await?;
@@ -255,8 +260,9 @@ impl LibrarySources {
     ) -> Result<Vec<ws::ItemAction>, SourceError> {
         /// How many extras stand as buttons, leaving room for the tools and the modules' buttons.
         const MOST_EXTRAS: usize = 5;
-        let button = |id: &str, label: &str, action: ws::Action| ws::ItemAction {
+        let button = |id: &str, icon: &str, label: &str, action: ws::Action| ws::ItemAction {
             id: id.into(),
+            icon: icon.into(),
             label: label.into(),
             action: Some(action),
             ..ws::ItemAction::default()
@@ -274,48 +280,52 @@ impl LibrarySources {
                     ("trailer", true) => "Play trailer".to_owned(),
                     _ => e.title.clone(),
                 };
-                out.push(button(&format!("extra-{}", e.id), &label, ws::Action::play(e.id.to_string())));
+                out.push(button(&format!("extra-{}", e.id), "movie", &label, ws::Action::play(e.id.to_string())));
             }
         }
         if attached.iter().any(|a| a.link == Link::Version) {
-            out.push(button("versions", "Versions", ws::Action::navigate(format!("/versions/{id}"))));
+            out.push(button("versions", "collection", "Versions", ws::Action::navigate(format!("/versions/{id}"))));
         }
         if matches!(item.kind.as_str(), "episode" | "season") && !item.show_id.is_empty() {
-            out.push(button("toShow", "Go to the show", ws::Action::navigate(format!("/show/{}", item.show_id))));
+            out.push(button("toShow", "tv", "Go to the show", ws::Action::navigate(format!("/show/{}", item.show_id))));
         }
         if item.kind == "episode"
             && let Some(next) = self.episode_after(ask, item).await?
         {
-            out.push(button("nextEpisode", "Next episode", ws::Action::navigate(format!("/item/{next}"))));
+            out.push(button("nextEpisode", "play", "Next episode", ws::Action::navigate(format!("/item/{next}"))));
         }
         if matches!(item.kind.as_str(), "artist" | "album" | "track")
             && let Some(song) = self.leading_song(ask, id, item).await?
         {
-            out.push(button("station", "Start a station", ws::Action::play(song).with("radio", true)));
+            out.push(button("station", "radio", "Start a station", ws::Action::play(song).with("radio", true)));
         }
         if library > 0 {
-            out.push(button("toLibrary", "Go to the library", ws::Action::navigate(format!("/library/{library}"))));
+            out.push(button("toLibrary", "library", "Go to the library", ws::Action::navigate(format!("/library/{library}"))));
         }
         if viewer.account.role.is_adult() && matches!(item.kind.as_str(), "movie" | "video" | "episode") {
             let page = ws::Action::navigate(format!("/page/together%2Fseen%2F{id}"));
-            out.push(button("together", "We watched it together", page));
+            out.push(button("together", "users", "We watched it together", page));
         }
         if viewer.is_admin() {
             let video = matches!(item.kind.as_str(), "movie" | "video" | "episode");
+            if matches!(item.kind.as_str(), "movie" | "show" | "episode") {
+                let editor = ws::Action::navigate(format!("/page/admin%2Ftitle%2F{id}"));
+                out.push(button("edit", "settings", "Edit details", editor));
+            }
             if video || item.kind == "show" {
                 let which = if item.kind == "show" { format!("show-{id}") } else { id.to_string() };
-                out.push(button("fixMatch", "Fix the match", ws::Action::navigate(format!("/manage/match/{which}"))));
+                out.push(button("fixMatch", "search", "Fix the match", ws::Action::navigate(format!("/manage/match/{which}"))));
             }
             if item.kind == "show" {
                 let find = ws::Action::command("intros.find", id.to_string());
-                out.push(button("findIntros", "Find intros and credits", find));
+                out.push(button("findIntros", "sparkles", "Find intros and credits", find));
             }
             if video {
-                out.push(button("markers", "Intros and credits", ws::Action::navigate(format!("/markers/{id}"))));
-                out.push(button("canvas", "Make a canvas", ws::Action::navigate(format!("/canvas/{id}"))));
+                out.push(button("markers", "clock", "Intros and credits", ws::Action::navigate(format!("/markers/{id}"))));
+                out.push(button("canvas", "photo", "Make a canvas", ws::Action::navigate(format!("/canvas/{id}"))));
             }
             if library > 0 {
-                out.push(button("scan", "Scan the library", ws::Action::command("library.scan", library.to_string())));
+                out.push(button("scan", "refresh", "Scan the library", ws::Action::command("library.scan", library.to_string())));
             }
         }
         Ok(out)

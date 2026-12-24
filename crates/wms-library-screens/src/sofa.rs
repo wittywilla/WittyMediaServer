@@ -80,6 +80,13 @@ pub(crate) fn section(id: &str, component: &str, props: serde_json::Value) -> ws
     ws::Section { id: id.into(), component: component.into(), props, ..ws::Section::default() }
 }
 
+/// Buttons side by side, going on to a new line where there is no room.
+pub(crate) fn side_by_side(id: &str, buttons: Vec<ws::Section>) -> ws::Section {
+    let mut row = section(id, "Stack", json!({"direction": "row", "gap": "s", "wrap": true}));
+    row.children = buttons;
+    row
+}
+
 pub(crate) fn asks(mut s: ws::Section, kind: &str, more: serde_json::Value) -> ws::Section {
     s.source = more.as_object().cloned().unwrap_or_default();
     s.source.insert("type".into(), kind.into());
@@ -99,6 +106,10 @@ pub(crate) fn page(id: &str, title: &str, icon: &str, sections: Vec<ws::Section>
 
 /// Said where nobody else can be chosen, so that it isn't a riddle why.
 const NOBODY: &str = "Others appear here once they turn on \u{201c}Watching with others\u{201d} under Watching and playing in their own settings.";
+
+const NOTHING: &str = "Nothing fits all of that. Try more time, or another kind.";
+
+const NOTHING_FOR_ALL: &str = "Nothing suits everyone and fits all of that. Try more time, or another kind. With a child, titles that have no age rating are left out.";
 
 /// The pages about watching with others.
 pub(crate) struct SofaPages(pub(crate) Arc<LibrarySources>);
@@ -120,13 +131,22 @@ impl Pages for SofaPages {
             let looking = Looking::read(rest);
             let alone = self.0.core.watches_with(&ask.viewer).await?.is_empty();
             let mut s = Vec::new();
-            if looking.draw > 0 {
-                let shelf = json!({"title": "How about one of these?", "empty": "message",
-                    "emptyText": "Nothing fits all of that. Try more time, or another kind."});
+            let found = match looking.draw {
+                0 => Vec::new(),
+                _ => self.0.sofa_titles(&ask.viewer, &looking, OFFERED).await.unwrap_or_default(),
+            };
+            if looking.draw > 0 && found.is_empty() {
+                s.push(section(
+                    "none",
+                    "Text",
+                    json!({"text": if looking.people.is_empty() { NOTHING } else { NOTHING_FOR_ALL }, "role": "body", "format": "plain"}),
+                ));
+            }
+            if !found.is_empty() {
+                let shelf = json!({"title": "How about one of these?"});
                 s.push(asks(section("picks", "Shelf", shelf), "server.sofaPicks", looking.props()));
                 let again = Looking { draw: looking.draw % 1_000_000 + 1, ..looking.clone() };
-                let mut buttons = section("buttons", "Stack", json!({"direction": "row", "gap": "s", "wrap": true}));
-                buttons.children = vec![
+                let buttons = vec![
                     section(
                         "others",
                         "Button",
@@ -138,12 +158,13 @@ impl Pages for SofaPages {
                         json!({"label": "Let chance decide", "op": "sofa.chance", "params": looking.props()}),
                     ),
                 ];
-                s.push(buttons);
+                s.push(side_by_side("buttons", buttons));
             }
             let mut form = section(
                 "ask",
                 "Form",
-                json!({"title": "Who is watching, and how long have you got?", "op": "sofa.look", "submitLabel": "Find something"}),
+                json!({"title": "Who is watching, and how long have you got?", "op": "sofa.look",
+                    "submitLabel": "Find something", "sendAsIs": true}),
             );
             form.children = vec![asks(
                 section("ask-rows", "List", json!({"headingStyle": "plain"})),

@@ -21,11 +21,14 @@ export function holds(cond: string, f: Facts): boolean {
 export type Shown = { row: MenuRow; to: string }
 export type ShownGroup = { group: Pick<MenuGroup, 'id' | 'title'>; rows: Shown[] }
 
-/** The menu for this person. `where` says the address a row opens in this app, or nothing when it can't be opened. */
+/** The menu for this person. `where` says the address a row opens in this app, or nothing when it can't be opened.
+ * Of rows that open the very same place here, only the first is shown. */
 export function menuFor(f: Facts, where: (row: MenuRow) => string, menu: MenuGroup[] = SETTINGS_MENU): ShownGroup[] {
+  const seen = new Set<string>()
+  const first = (to: string) => !!to && !seen.has(to) && !!seen.add(to)
   return menu.map((group) => ({
     group: { id: group.id, title: group.title },
-    rows: group.rows.filter((row) => (row.when || []).every((c) => holds(c, f))).map((row) => ({ row, to: where(row) })).filter((x) => x.to),
+    rows: group.rows.filter((row) => (row.when || []).every((c) => holds(c, f))).map((row) => ({ row, to: where(row) })).filter((x) => first(x.to)),
   })).filter((g) => g.rows.length)
 }
 

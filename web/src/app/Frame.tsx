@@ -107,6 +107,8 @@ export default function Frame({ arrived }: { arrived: boolean }) {
   // A new name, or new colours for it, from this device or another.
   useChanges(['server'], () => void refresh())
   useChoices()
+  // A library that came, went or has another name: the menu and the open page are asked for again.
+  useChanges(['libraries'], () => { forgetPages(); bump() })
   // The modules' views are read again once a module changes.
   useChanges(['module'], () => forgetViews(http))
   useLimits()

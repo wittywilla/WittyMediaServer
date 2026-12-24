@@ -2421,8 +2421,9 @@ async fn the_stock_pages_sources_keep_to_a_childs_limits() {
         let source = json!({"type": kind, "item": w.ids.lantern.to_string()});
         assert!(w.sources.about(&kid, request(source)).await.unwrap().items.is_empty(), "{kind}");
     }
-    let edit = json!({"type": "server.titleLinks", "item": w.ids.lantern.to_string()});
-    assert_eq!(names(&w.sources.about(&w.ask, request(edit)).await.unwrap()), ["Edit details"]);
+    // The editor is one of an administrator's entries in the film's menu.
+    let film = page_on(&w, "web", "detail", json!({"item": w.ids.lantern.to_string()})).await.to_string();
+    assert_eq!(film.matches("Edit details").count(), 1, "{film}");
 }
 
 #[tokio::test]

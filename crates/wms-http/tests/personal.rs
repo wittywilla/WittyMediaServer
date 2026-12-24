@@ -187,7 +187,7 @@ async fn a_view_keeps_every_filter_of_the_bar() {
         "genre": "Drama", "decade": "1980", "year": "1985", "content": "PG", "resolution": "4k", "watched": "no",
         "studio": "Tin Lamp", "network": "Channel Nine", "tag": "cosy", "audio": "en", "subtitle": "fr",
         "audioFormat": "AC-3 5.1", "edition": "Long version", "series": "The Lamp Stories", "kind": "movie",
-        "service": "lantern", "reading": "unread", "format": "epub", "minRating": "7", "sort": "added", "desc": "1"
+        "service": "lantern", "reading": "unread", "format": "epub", "platform": "Pocket", "minRating": "7", "within": "90", "sort": "added", "desc": "1"
     });
     assert_eq!(filter.as_object().unwrap().len(), wms_core::VIEW_KEYS.len());
     let body = json!({"name": "All of them", "libraryId": films, "filter": filter});

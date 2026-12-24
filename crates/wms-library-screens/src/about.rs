@@ -154,6 +154,19 @@ impl LibrarySources {
         Ok(vec![with_fields(note, json!({"tone": "warning"}))])
     }
 
+    /// One of its own scenes behind a title in the spotlight that has no backdrop, never an empty space.
+    pub(crate) async fn scene_behind(&self, ask: &Ask, item: &Item, out: &mut ws::Item) -> Result<(), SourceError> {
+        if out.images.contains_key("backdrop") {
+            return Ok(());
+        }
+        // The middle one of three is well past the titles and well before the credits.
+        let scenes = self.scenes(ask, item.clone(), 3).await?;
+        if let Some(still) = scenes.get(scenes.len() / 2).and_then(|s| s.images.get("backdrop")) {
+            out.images.insert("backdrop".into(), still.clone());
+        }
+        Ok(())
+    }
+
     /// Stills from along a film, an episode or a video, each playing from there. None when the server can't take
     /// them: a picture that names a scene and shows none is never given.
     async fn scenes(&self, ask: &Ask, item: Item, most: i64) -> Result<Vec<ws::Item>, SourceError> {
@@ -192,7 +205,7 @@ impl LibrarySources {
             .collect())
     }
 
-    /// Where a title leads besides its own page: a music video's song, and the editor for who may edit.
+    /// Where a title leads besides its own page: a music video's song.
     async fn title_links(&self, ask: &Ask, item: &Item) -> Result<Vec<ws::Item>, SourceError> {
         let row = |id: &str, title: &str, subtitle: String, route: String| ws::Item {
             id: id.into(),
@@ -208,11 +221,6 @@ impl LibrarySources {
             && let Some(song) = self.song_of(ask, item.id).await?
         {
             rows.push(row("song", "Go to the song", song.title, song.route));
-        }
-        // The editor's routes are an administrator's.
-        if ask.viewer.is_admin() && matches!(item.kind, ItemKind::Movie | ItemKind::Show | ItemKind::Episode) {
-            let page = format!("/page/admin%2Ftitle%2F{}", item.id);
-            rows.push(row("edit", "Edit details", String::new(), page));
         }
         Ok(rows)
     }

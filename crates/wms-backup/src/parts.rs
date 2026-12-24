@@ -249,14 +249,14 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("bookmarks", HISTORY),
     ("disc_titles", HISTORY),
     ("module_play_places", HISTORY),
-    // What each account made: its lists, likes, comments and the creators it follows.
-    ("collections", USERS),
-    ("collection_items", USERS),
-    ("item_reactions", USERS),
-    // What people asked for.
-    ("wishes", USERS),
-    ("item_comments", USERS),
-    ("creator_subs", USERS),
+    // What each account made: its lists, likes, comments, the creators it follows and what it asked for. Each points at
+    // titles as well as at accounts, so it only means something with both.
+    ("collections", HISTORY),
+    ("collection_items", HISTORY),
+    ("item_reactions", HISTORY),
+    ("wishes", HISTORY),
+    ("item_comments", HISTORY),
+    ("creator_subs", HISTORY),
     // Which modules there are. A restore turns on none that isn't installed already: see `restore.rs`.
     ("modules", MODULES),
     ("module_stores", MODULES),
@@ -329,6 +329,9 @@ pub const NEVER_TABLES: &[&str] = &[
     // Asked of the services again.
     "listed_shows",
     "listed_episodes",
+    // What this machine's FFmpeg reads, and what was found in files whose names don't say: asked and looked at again.
+    "ffmpeg_endings",
+    "odd_files",
     // The address of a person's calendar: a way in, which a backup must not bring back after its owner ended it.
     "calendar_links",
     "watch_answers",

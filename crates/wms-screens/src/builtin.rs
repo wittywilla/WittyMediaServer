@@ -577,7 +577,7 @@ pub(crate) fn to_music_videos(page: &mut ws::Page) {
 const PLAYABLE_ACTIONS: [&str; 8] =
     ["play", "restart", "watchLater", "watched", "download", "share", "playOn", "watchParty"];
 
-/// Adds, under a title's header, the places it leads: the song of a music video, and for an administrator the editor.
+/// Adds, under a title's header, where it leads: the song of a music video.
 /// The list shows nothing when there is none.
 fn title_links(page: &mut ws::Page, item: &str) {
     if page.sections.iter().any(|s| s.id == "links") {
@@ -763,7 +763,6 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
             title_links(&mut page, "$item");
             where_to_watch(&mut page, "$item");
         }
-        "detail-episode" => title_links(&mut page, "$item"),
         "detail-artist" => artist_rows(&mut page),
         "detail-album" => album_rows(&mut page),
         "library-audiobooks" => audiobook_tabs(&mut page),
@@ -773,7 +772,6 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
             }
         }
         "detail-show" => {
-            title_links(&mut page, "$show");
             where_to_watch(&mut page, "$show");
             opens_on_the_season(&mut page);
         }

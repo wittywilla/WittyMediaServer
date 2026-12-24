@@ -203,7 +203,7 @@ pub const COMMANDS: &[Command] = &[
         "Save what you're told about",
         "Saves which kinds of notification the person gets.",
     ),
-    cmd("profiles.add", "Add a profile", "Adds a profile of a kind the person looks after."),
+    cmd("profiles.add", "Add a person", "Adds a profile of a kind the person looks after."),
     cmd("admin.look.everyone", "Save for everyone", "Chooses the look and theme of those who chose none."),
     cmd("admin.look.policy", "Save what is required", "Sets the required themes and looks, and own themes."),
     cmd("admin.look.delete", "Delete a theme", "Deletes a theme everyone has (params.id)."),

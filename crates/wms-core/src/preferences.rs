@@ -216,6 +216,10 @@ impl Core {
         viewer: &Viewer,
         change: Map<String, Value>,
     ) -> Result<Preferences, Error> {
+        // A guest's account is whoever is visiting, so it keeps nothing, and agrees to nothing for the next one.
+        if viewer.account.role == crate::Role::Guest {
+            return Err(Error::NotAllowed("A guest can't keep choices."));
+        }
         let id = viewer.account.id;
         let write = self.inner.db.write(move |tx| {
             let text: String = tx.query_row("SELECT ui FROM accounts WHERE id = ?1", [id], |r| r.get(0))?;

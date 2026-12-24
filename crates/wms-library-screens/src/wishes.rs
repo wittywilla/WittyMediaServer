@@ -77,9 +77,12 @@ impl Pages for WishPages {
             let may = may_ask(&self.0, ask).await;
             Ok(match id.strip_prefix(PREFIX).unwrap_or_default() {
                 "mine" if may => {
+                    // Named by the newest wish, so once one is on the list the form is a new one, with nothing in it.
+                    let newest = self.0.library.my_wishes(&ask.viewer).await.ok();
+                    let newest = newest.and_then(|w| w.iter().map(|w| w.id).max()).unwrap_or_default();
                     let mut s = vec![
                         words("about", "body", "Tell whoever runs this server what you would like to find here."),
-                        form("ask", "wish.ask", "", "Ask for it", "server.wishAsk"),
+                        form(&format!("ask-{newest}"), "wish.ask", "", "Ask for it", "server.wishAsk"),
                         list("mine", "Your wishes", "server.wishesMine", json!({}), "Nothing asked for yet."),
                     ];
                     if admin {

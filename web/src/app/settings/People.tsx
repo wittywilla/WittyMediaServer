@@ -70,7 +70,7 @@ function PeopleList() {
   return (
     <>
       <PageHead title={t('People')} desc={admin ? t('Everyone with an account on this server.') : t('The kids’ accounts you look after, and your own.')}
-        actions={<Button variant="primary" icon={<IconPlus />} onClick={() => setDoing({ is: 'add' })}>{admin ? t('Add a profile') : t('Add a Kids profile')}</Button>} />
+        actions={<Button variant="primary" icon={<IconPlus />} onClick={() => setDoing({ is: 'add' })}>{admin ? t('Add a person') : t('Add a child')}</Button>} />
       {failed && !accounts ? <LoadFailed what={t('People')} why={why(failed)} retry={reload} />
         : !accounts ? <Spinner />
         : (
@@ -172,7 +172,7 @@ export function AddDialog({ close, done, added }: Close & { done: () => void; ad
     if (f.busy) return
     const found: { name?: string; password?: string } = {}
     if (!name.trim()) found.name = t('Type a name to sign in with.')
-    if (!tapping && password.length < min) found.password = t('Your password needs at least {n} characters.', { n: min })
+    if (!tapping && password.length < min) found.password = t('The password needs at least {n} characters.', { n: min })
     if (!f.check(found)) return
     void f.send(['name', 'password'], async () => {
       const made = await createAccount(http, { name: name.trim(), ...(tapping ? {} : { password }), role, picture })
@@ -197,7 +197,7 @@ export function AddDialog({ close, done, added }: Close & { done: () => void; ad
     })
   }
   return (
-    <Dialog title={me.role === 'admin' ? t('Add a profile') : t('Add a Kids profile')} size="sm" onClose={close}>
+    <Dialog title={me.role === 'admin' ? t('Add a person') : t('Add a child')} size="sm" onClose={close}>
       <form ref={f.form} className="ui-dialog-form" noValidate onSubmit={submit}>
         <Field label={t('Name to sign in with')} required error={f.problems.name}>
           <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.NewAccount.name.maxLength} autoComplete="off" autoCapitalize="off" spellCheck={false} />
@@ -208,12 +208,12 @@ export function AddDialog({ close, done, added }: Close & { done: () => void; ad
         <Field label={t('What kind of account')} hint={tx(ABOUT[role])}>
           <Select value={role} disabled={roles.length === 1} onChange={(e) => { setRole(e.target.value); setAge(undefined) }} options={roles.map((r) => ({ value: r, label: roleName(r) }))} />
         </Field>
-        {young(role) && <Field label={t('What may they watch?')} hint={t('By age rating. Everything else is under Limits once the profile is added.')}>
+        {young(role) && <Field label={t('What may they watch?')} hint={t('By age rating. Everything else is under Limits once they are added.')}>
           <Select value={age ?? startAge} onChange={(e) => setAge(e.target.value)} options={[...AGE_LEVELS.map((a) => ({ value: String(a), label: ageName(a) })), { value: '', label: t('Everything') }]} />
         </Field>}
         {young(role) && <Tick checked={tap} onChange={setTap} title={t('No password')} text={t('Signs in with a tap on the home network, and not at all away from home.')} />}
         {!tapping && <>
-          <Field label={t('Password')} required hint={t('Whoever it is for can change it later.')} error={f.problems.password}>
+          <Field label={t('Password')} required hint={young(role) ? t('Only whoever looks after them can change it.') : t('They can change it later.')} error={f.problems.password}>
             <Input type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} maxLength={LIMITS.NewAccount.password.maxLength} autoComplete="new-password" />
           </Field>
           <Tick checked={show} onChange={setShow} title={t('Show what I’m typing')} />
@@ -293,7 +293,7 @@ function PasswordDialog({ account, close }: Close & { account: Account }) {
     e.preventDefault()
     if (f.busy) return
     const found: { password?: string; again?: string } = {}
-    if (password.length < min) found.password = t('Your password needs at least {n} characters.', { n: min })
+    if (password.length < min) found.password = t('The password needs at least {n} characters.', { n: min })
     else if (password !== again) found.again = t('The two passwords are different. Type it again.')
     if (!f.check(found)) return
     // Another administrator's asks for this person's own password first (confirm_needed), on its own.

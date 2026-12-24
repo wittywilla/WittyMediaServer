@@ -18,7 +18,7 @@ const MOST_NAME: usize = 60;
 const MOST_VALUE: usize = 100;
 
 /// What a view can filter and sort by: the parameters of WittyScreens' FilterBar.
-pub const VIEW_KEYS: [&str; 22] = [
+pub const VIEW_KEYS: [&str; 23] = [
     "genre",
     "decade",
     "year",
@@ -37,6 +37,7 @@ pub const VIEW_KEYS: [&str; 22] = [
     "service",
     "reading",
     "format",
+    "platform",
     "minRating",
     "within",
     "sort",

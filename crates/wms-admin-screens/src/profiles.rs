@@ -179,7 +179,7 @@ fn all(ask: &Ask) -> Page {
         list("profiles", title, "server.profileList", json!({}), "There are no profiles to look after yet."),
         form(
             "add",
-            "Add a profile",
+            "Add a person",
             "profiles.add",
             "",
             "Add",

@@ -600,7 +600,10 @@ impl LibrarySources {
                 } else {
                     found
                 };
-                let shown = self.shown(ask).items(found.items.clone()).await.map_err(failed)?;
+                let mut shown = self.shown(ask).items(found.items.clone()).await.map_err(failed)?;
+                for (item, out) in found.items.iter().zip(&mut shown) {
+                    self.scene_behind(ask, item, out).await?;
+                }
                 let mut result = paged(&found, shown, &req);
                 result.more = false;
                 return Ok(result);

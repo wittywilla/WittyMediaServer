@@ -14,7 +14,7 @@ use wms_library::{Coming, MissingOf};
 use wms_screens::{Ask, BoxFuture, Pages, SourceError};
 use wms_words::{counted, isolate};
 
-use crate::sofa::{asks, page, section};
+use crate::sofa::{asks, page, section, side_by_side};
 use crate::{Answer, LibrarySources, failed};
 
 const PREFIX: &str = "coming/";
@@ -115,7 +115,7 @@ impl ComingPages {
                 },
             ));
         }
-        s.push(match followed {
+        let mut buttons = vec![match followed {
             true => button(
                 "every",
                 json!({"label": "Every show here", "to": "/page/coming%2Fevery", "variant": "secondary"}),
@@ -124,15 +124,16 @@ impl ComingPages {
                 "mine",
                 json!({"label": "Only shows I follow", "to": "/page/coming%2Fup", "variant": "secondary"}),
             ),
-        });
+        }];
         if ask.viewer.account.role != Role::Guest {
             let calendar = json!({"label": "In your own calendar", "icon": "calendar", "to": "/page/coming%2Fcalendar", "variant": "secondary"});
-            s.push(button("calendar", calendar));
+            buttons.push(button("calendar", calendar));
         }
         if ask.viewer.is_admin() {
             let missing = json!({"label": "Missing episodes", "to": "/page/coming%2Fmissing", "variant": "secondary"});
-            s.push(button("missing", missing));
+            buttons.push(button("missing", missing));
         }
+        s.push(side_by_side("more", buttons));
         Some(page(id, "Coming up", "calendar", s))
     }
 
@@ -159,10 +160,9 @@ impl ComingPages {
                 ));
                 let again = "The address you have now stops working. Make a new one?";
                 let new = json!({"label": "Make a new address", "op": "calendar.make", "confirm": again, "variant": "secondary"});
-                s.push(button("again", new));
                 let stop = json!({"label": "Stop this calendar", "op": "calendar.end", "variant": "danger",
                     "confirm": "The address stops working. Stop it?"});
-                s.push(button("end", stop));
+                s.push(side_by_side("change", vec![button("again", new), button("end", stop)]));
             }
             None => {
                 s.push(button("make", json!({"label": "Make an address", "icon": "calendar", "op": "calendar.make"})))
@@ -183,10 +183,18 @@ impl ComingPages {
             section("title", "Text", json!({"text": isolate(&of.title), "role": "heading", "format": "plain"})),
             words("source", &source),
             list("episodes", "", "server.missingEpisodes", json!({"item": show.to_string()}), "Nothing is missing."),
-            button("show", json!({"label": "Go to the show", "to": format!("/show/{show}"), "variant": "secondary"})),
-            button(
-                "hush",
-                json!({"label": label, "op": op, "params": {"item": show.to_string()}, "variant": "secondary"}),
+            side_by_side(
+                "about",
+                vec![
+                    button(
+                        "show",
+                        json!({"label": "Go to the show", "to": format!("/show/{show}"), "variant": "secondary"}),
+                    ),
+                    button(
+                        "hush",
+                        json!({"label": label, "op": op, "params": {"item": show.to_string()}, "variant": "secondary"}),
+                    ),
+                ],
             ),
         ];
         Some(page(id, "Missing episodes", "calendar", s))

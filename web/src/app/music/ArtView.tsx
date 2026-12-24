@@ -116,8 +116,8 @@ export function ArtView({ src, look, playing, title, graph, canvas, songKey, pro
       ...(parts.arm && { '--ar-arm': (playing ? parts.arm[1] + (parts.arm[2] - parts.arm[1]) * at : parts.arm[0]) + 'deg' }),
       ...(parts.reels && { '--ar-full': parts.reels.full, '--ar-left': 1 - (1 - parts.reels.empty / parts.reels.full) * at, '--ar-right': parts.reels.empty / parts.reels.full + (1 - parts.reels.empty / parts.reels.full) * at }),
     } as CSSProperties
-    const onPlatter = parts.sleeve ? <Cover className="mu-art" src={shown || undefined} /> : canvas ?? <Cover key={src} className="mu-art" src={src || undefined} />
-    const picture = (url: string) => <Cover key={url} className="mu-art" src={url || undefined} />
+    const onPlatter = parts.sleeve ? <Cover className="mu-art" src={shown || undefined} title={title} /> : canvas ?? <Cover key={src} className="mu-art" src={src || undefined} title={title} />
+    const picture = (url: string) => <Cover key={url} className="mu-art" src={url || undefined} title={title} />
     return (
       <div ref={box} style={sizes} className={'mu-cover ar ar-look-' + look.art + (out ? ' ar-out' : '') + (look.reflection ? ' mu-reflect' : '') + (playing ? ' mu-turning' : '') + (pulse ? ' mu-pulse' : '')}>
         <div className="mu-cover-in">
@@ -149,7 +149,7 @@ export function ArtView({ src, look, playing, title, graph, canvas, songKey, pro
     <div ref={box} className={'mu-cover mu-cover-' + look.art + (look.reflection ? ' mu-reflect' : '') + (playing ? ' mu-turning' : '') + (pulse ? ' mu-pulse' : '')}
       onPointerMove={tilt} onPointerLeave={rest}>
       <div className="mu-cover-in">
-        {canvas ?? <Cover key={src} className="mu-art" src={src || undefined} />}
+        {canvas ?? <Cover key={src} className="mu-art" src={src || undefined} title={title} />}
       </div>
       {look.art === 'polaroid' && <bdi className="mu-caption" aria-hidden="true">{title}</bdi>}
     </div>

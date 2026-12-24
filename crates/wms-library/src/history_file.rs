@@ -81,7 +81,14 @@ fn bare(name: &str) -> String {
 fn told_by(k: &Kept) -> Vec<(u8, String)> {
     let mut by: Vec<(u8, String)> = k.ids.iter().map(|(of, id)| (0, format!("id/{}/{of}/{id}", k.kind))).collect();
     if k.kind == "episode" {
-        let Some((season, number)) = k.season.zip(k.number) else { return by };
+        let Some((season, number)) = k.season.zip(k.number) else {
+            // One without a number, as a daily show's may be, is told by its show and its own name.
+            let (show, title) = (k.show.as_deref().map(bare).unwrap_or_default(), bare(&k.title));
+            if !show.is_empty() && !title.is_empty() {
+                by.push((2, format!("named/{show}/{title}")));
+            }
+            return by;
+        };
         by.extend(k.show_ids.iter().map(|(of, id)| (1, format!("of/{of}/{id}/{season}/{number}"))));
         if let Some(show) = k.show.as_deref().map(bare).filter(|s| !s.is_empty()) {
             by.push((2, format!("in/{show}/{season}/{number}")));
@@ -312,6 +319,8 @@ mod tests {
             ..Kept::default()
         };
         assert_eq!(told_by(&part), [(2, "in/kites/1/2".to_owned())]);
+        let unnumbered = Kept { number: None, ..part };
+        assert_eq!(told_by(&unnumbered), [(2, "named/kites/whateveritiscalled".to_owned())]);
         assert!(told_by(&Kept { kind: "movie".into(), title: "?!".into(), ..Kept::default() }).is_empty());
     }
 }

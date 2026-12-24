@@ -656,10 +656,6 @@ html.tv-mode[dir="rtl"] .app-framed > .main { padding-inline: max(0px, calc(var(
 .sdui-guide-live { opacity: 0; transition: opacity var(--dur-2); }
 .sdui-guide-live[data-on] { opacity: 1; }
 .sdui-guide-corner { position: fixed; z-index: var(--z-dock); overflow: hidden; }
-.sdui-guide-bar { display: flex; align-items: center; height: 44px; color: var(--g-text); }
-[data-bar=over] .sdui-guide-bar { position: absolute; inset-inline: 0; inset-block-end: 0; opacity: 0; color: var(--on-image); background: linear-gradient(transparent, var(--scrim)); transition: opacity var(--dur-1); }
-[data-bar=over] .sdui-guide-box:is(:hover, :focus-within) .sdui-guide-bar { opacity: 1; }
-@media (hover: none) { [data-bar=over] .sdui-guide-bar { opacity: 1; } }
 .sdui-guide-slate { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--sdui-text-title); color: var(--g-soft); }
 /* As tall as the picture and its strip, however much there is to say. */
 .sdui-guide-about { flex: 1; min-width: 0; contain: size; overflow: hidden; font-size: var(--sdui-text-body); }

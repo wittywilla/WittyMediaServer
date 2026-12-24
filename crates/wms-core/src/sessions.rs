@@ -709,7 +709,8 @@ impl Core {
         Ok(ids.len())
     }
 
-    /// Changes the account's own password, and signs out its other devices.
+    /// Changes the account's own password, and signs out its other devices. Wrong tries count as in
+    /// [`Core::check_password`].
     pub async fn change_password(
         &self,
         viewer: &Viewer,
@@ -718,17 +719,17 @@ impl Core {
         address: IpAddr,
     ) -> Result<(), Error> {
         let (account, session) = (viewer.account.id, viewer.session);
-        let key = name_key(&viewer.account.name);
-        self.inner.guessing.begin(address, Some(&key))?;
+        self.inner.confirming.begin_account(account)?;
         let read = self.inner.db.read(move |c| {
             let sql = "SELECT password_hash FROM accounts WHERE id = ?1";
             Ok::<Option<String>, Error>(c.query_row(sql, [account], |r| r.get(0)).optional()?)
         });
         let stored = read.await?;
         if !self.inner.passwords.check(Turn::SignedIn, current, stored.clone()).await? {
+            tracing::warn!(account, %address, "a new password was refused");
             return Err(Error::WrongPassword);
         }
-        self.inner.guessing.right(address, Some(&key));
+        self.inner.confirming.right_account(account);
         accounts::check_password(viewer.account.role, &new, "/new")?;
         let weak = accounts::is_weak_password(&viewer.account.name, &new);
         let hash = self.inner.passwords.hash(Turn::SignedIn, new).await?;

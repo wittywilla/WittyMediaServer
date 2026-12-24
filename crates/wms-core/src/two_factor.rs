@@ -174,7 +174,7 @@ impl Viewer {
 
 impl Core {
     /// Confirms this session with the account's password, and its code when two-factor sign-in is on, so that for a
-    /// little while it may do things that can't be undone. Wrong tries count like wrong sign-ins.
+    /// little while it may do things that can't be undone. Wrong tries count as in [`Core::check_password`].
     pub async fn confirm(
         &self,
         viewer: &Viewer,
@@ -182,10 +182,7 @@ impl Core {
         code: Option<String>,
         address: IpAddr,
     ) -> Result<(), Error> {
-        let key = name_key(&viewer.account.name);
-        let begin = || self.inner.guessing.begin(address, Some(&key));
-        self.own_password(viewer, password, code, address, begin).await?;
-        self.inner.guessing.right(address, Some(&key));
+        self.check_password(viewer, password, code, address).await?;
         let session = viewer.session;
         let write = self.inner.db.write(move |tx| {
             let sql = "UPDATE sessions SET confirmed_until = ?1 WHERE id = ?2";
@@ -319,8 +316,8 @@ impl Core {
     }
 
     /// Makes new recovery codes in place of the old ones, which stop working. Two-factor sign-in stays on. Takes the
-    /// password and a code, both, as turning it off does. Wrong tries count like wrong sign-ins, and leave the old codes
-    /// as they were.
+    /// password and a code, both, as turning it off does. Wrong tries count as in [`Core::check_password`], and leave
+    /// the old codes as they were.
     pub async fn renew_recovery_codes(
         &self,
         viewer: &Viewer,
@@ -339,8 +336,7 @@ impl Core {
         if !on {
             return Err(OFF);
         }
-        let key = name_key(&viewer.account.name);
-        self.inner.guessing.begin(address, Some(&key))?;
+        self.inner.confirming.begin_account(account)?;
         if !self.inner.passwords.check(Turn::SignedIn, password, stored.clone()).await? {
             tracing::warn!(account, %address, "new recovery codes were refused");
             return Err(Error::WrongPassword);
@@ -363,7 +359,7 @@ impl Core {
                 tracing::warn!(account, %address, "new recovery codes were refused");
             }
         })?;
-        self.inner.guessing.right(address, Some(&key));
+        self.inner.confirming.right_account(account);
         tracing::info!(target: "auth", audit = true, account, "new recovery codes were made");
         self.tell(crate::Change::Me(account));
         Ok(codes)

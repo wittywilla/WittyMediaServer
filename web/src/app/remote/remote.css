@@ -7,7 +7,7 @@
 .ro-device { display: grid; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-2); }
 .ro-device[data-off] .ro-icon { opacity: .5; }
 .ro-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); }
-.ro-icon svg { width: 24px; height: 24px; display: block; }
+.ro-icon svg { width: 1.5rem; height: 1.5rem; display: block; }
 .ro-what { flex: 1 1 160px; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
 .ro-what span { color: var(--fg-2); font-size: var(--text-sm); }
 .ro-do, .ro-keys { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }

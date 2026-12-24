@@ -53,7 +53,7 @@
 /* Collections */
 .col-cell { position: relative; }
 .col-x { position: absolute; right: 4px; top: 4px; padding: 3px; background: var(--scrim); color: var(--on-image); border: 0; }
-.col-x svg { width: 15px; height: 15px; }
+.col-x svg { width: 0.9375rem; height: 0.9375rem; }
 .col-dialog { max-height: 88vh; overflow-y: auto; }
 .col-dialog .seg { margin: 8px 0; }
 .col-preview-row { display: flex; gap: 5px; margin-top: 5px; overflow: hidden; }

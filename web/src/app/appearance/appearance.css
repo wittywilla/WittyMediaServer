@@ -1,8 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Copyright (C) 2026 WittyWilla and contributors */
 .ap-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(8.5rem, 100%), 1fr)); gap: var(--sp-3); margin-block: var(--sp-3); }
+html.tv-mode .ap-looks { grid-template-columns: repeat(auto-fill, minmax(calc(var(--tvu) * 230), 1fr)); gap: calc(var(--tvu) * 20); }
 .ap-pair, .ap-ticks { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; }
 .ap-colours { list-style: none; margin: 0 0 var(--sp-3); padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--sp-2); }
+.ap-colours label { display: flex; align-items: center; gap: var(--sp-2); min-block-size: var(--control-h-sm, 2.25rem); }
+@media (pointer: coarse) { .ap-colours label { min-block-size: 2.75rem; } }
 .ap-colours li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: var(--control-h-sm, 2.25rem); }
 .ap-name-grid { list-style: none; margin: var(--sp-3) 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: var(--sp-3); }
 .ap-name-card { display: grid; gap: var(--sp-1); align-content: start; }

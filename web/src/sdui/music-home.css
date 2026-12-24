@@ -28,7 +28,7 @@
 /* The round play mark: a 44px target around the disc. */
 .sdui .sdui-mh-play { display: grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--accent-fg); cursor: pointer; opacity: 0; transition: opacity var(--dur-2); }
 .sdui .sdui-mh-play > i { display: grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: 50%; background: var(--accent); box-shadow: var(--e-3); }
-.sdui .sdui-mh-play svg { inline-size: 20px; block-size: 20px; margin-inline-start: 2px; }
+.sdui .sdui-mh-play svg { inline-size: 1.25rem; block-size: 1.25rem; margin-inline-start: 2px; }
 html[dir="rtl"] .sdui .sdui-mh-play svg { transform: scaleX(-1); }
 .sdui .sdui-mh-play:focus-visible { opacity: 1; outline: var(--focus-width) solid var(--focus); outline-offset: 0; }
 .sdui :is(.sdui-mh-tile, .sdui-mh-card):is(:hover, :focus-within) .sdui-mh-play { opacity: 1; }
@@ -59,7 +59,7 @@ html[dir="rtl"] .sdui .sdui-mh-play svg { transform: scaleX(-1); }
   .sdui .sdui-mh-over > .sdui-mh-play { inset-block: 100% auto; inset-inline-end: calc(-1 * var(--sp-2)); }
   .sdui .sdui-mh-card:not(:hover, :focus-within) button.sdui-mh-play { pointer-events: auto; }
   .sdui .sdui-mh-over > .sdui-mh-play > i { inline-size: 32px; block-size: 32px; }
-  .sdui .sdui-mh-over > .sdui-mh-play svg { inline-size: 16px; block-size: 16px; }
+  .sdui .sdui-mh-over > .sdui-mh-play svg { inline-size: 1rem; block-size: 1rem; }
   .sdui .sdui-mh-card:has(.sdui-mh-play) :is(.title, .sub) { padding-inline-end: 36px; }
 }
 @media (hover: none) { @container (max-width: 15rem) { .sdui .sdui-mh-tile > .sdui-mh-play { display: none; } } }

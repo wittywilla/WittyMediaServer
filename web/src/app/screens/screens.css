@@ -43,3 +43,10 @@
 .screen-episodes li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); border-block-end: 1px solid var(--border); }
 .screen-episodes li a { display: inline-flex; align-items: center; min-block-size: 44px; }
 .screen-episodes li span { color: var(--fg-2); font-size: var(--text-sm); }
+/* At large text on a phone the words and buttons need the whole width: the picture stands small above them. */
+.hub:has(> .screen-shuffle) { container: shuffle / inline-size; }
+.screen-shuffle > div { min-inline-size: 0; overflow-wrap: anywhere; }
+@container shuffle (max-width: 20rem) {
+  .screen-shuffle { display: grid; justify-items: start; }
+  .screen-shuffle img { inline-size: min(8rem, 40%); block-size: auto; aspect-ratio: 2 / 3; object-fit: cover; }
+}

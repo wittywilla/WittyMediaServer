@@ -43,7 +43,8 @@ html[data-type="mono"] body { letter-spacing: 0; }
   --gloss-edge: color-mix(in srgb, var(--accent) 68%, var(--picture-bg));
   /* The recipe as paint: highlight to upper body over the top half, lower body to glow under it. */
   /* The recipe as paint: highlight to upper body over the top half, lower body to glow under it. The theme's own colours are chosen so the label reads 4.5:1 or better across 30% to 70% (scripts/theme-contrast.py). */
-  --gloss-paint: linear-gradient(180deg, var(--gloss-hi) 0%, var(--gloss-up) 48%, var(--gloss-lo) 52%, var(--gloss-glow) 100%);
+  /* The light stays above and below the words: they stand on the button's own colour (4.5 to 1). */
+  --gloss-paint: linear-gradient(180deg, var(--gloss-hi) 0%, var(--gloss-up) 26%, var(--gloss-up) 49%, var(--gloss-lo) 52%, var(--gloss-lo) 72%, var(--gloss-glow) 100%);
   --glass-paint: linear-gradient(180deg, var(--glass-hi), var(--glass-lo));
 }
 
@@ -132,8 +133,10 @@ html[data-focus-style="ring-lift"] :is(.card, .sdui-item):focus-visible .poster 
 
 /* ---- screens: how a page arrives (look.motion.screen), cut being no motion ---- */
 @media (prefers-reduced-motion: no-preference) {
-  html[data-screen="slide"] .content > * { animation: finish-slide var(--dur-screen) var(--ease-out) both; }
-  html[data-screen="fade"] .content > * { animation: finish-fade var(--dur-screen) var(--ease-out) both; }
+  html[data-screen="slide"] .content > * { animation: finish-slide var(--dur-screen) var(--ease-out) backwards; }
+  /* What slides in is beside the screen for a moment: a phone would count it as a wider page. */
+  html[data-screen="slide"] .app-framed { overflow-x: clip; }
+  html[data-screen="fade"] .content > * { animation: finish-fade var(--dur-screen) var(--ease-out) backwards; }
 }
 @keyframes finish-slide { from { opacity: 0; transform: translateX(2rem); } }
 @keyframes finish-fade { from { opacity: 0; } }

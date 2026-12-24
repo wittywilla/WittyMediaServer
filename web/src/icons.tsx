@@ -3,8 +3,10 @@
 // Some icon shapes follow Google's Material Icons (Apache-2.0); see THIRD_PARTY_LICENSES.md.
 // Inline SVG icons (no icon-font dependency).
 type P = { size?: number; className?: string }
+// An icon grows with the text beside it: its size is said for text at 100%.
+const rem = (size: number) => size / 16 + 'rem'
 const S = ({ d, size = 20, fill = 'currentColor', className }: { d: string; size?: number; fill?: string; className?: string }) => (
-  <svg viewBox="0 0 24 24" width={size} height={size} fill={fill} className={className} aria-hidden="true"><path d={d} /></svg>
+  <svg viewBox="0 0 24 24" width={rem(size)} height={rem(size)} fill={fill} className={className} aria-hidden="true"><path d={d} /></svg>
 )
 export const IconHome = (p: P) => <S {...p} d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z" />
 export const IconFilm = (p: P) => <S {...p} d="M4 4h16v16H4zM6 6v2h2V6zm0 4v2h2v-2zm0 4v2h2v-2zm10-8v2h2V6zm0 4v2h2v-2zm0 4v2h2v-2zM10 6v12h4V6z" />
@@ -83,7 +85,7 @@ export const IconSortUp = (p: P) => <S {...p} d="M13 20h-2V7.8l-5.6 5.6L4 12l8-8
 export const IconSortDown = (p: P) => <S {...p} d="M11 4h2v12.2l5.6-5.6L20 12l-8 8-8-8 1.4-1.4 5.6 5.6z" />
 // Jump back or forward by a number of seconds: a circular arrow around it.
 const Jump = ({ size = 24, back, n }: P & { back: boolean; n: number }) => (
-  <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true">
+  <svg viewBox="0 0 24 24" width={rem(size)} height={rem(size)} fill="currentColor" aria-hidden="true">
     <path transform={back ? undefined : 'matrix(-1 0 0 1 24 0)'} d="M12 4V1L7 5l5 4V6a7.5 7.5 0 11-7.5 7.5h-2A9.5 9.5 0 1012 4z" />
     <text x="12" y="16.6" textAnchor="middle" fontSize="7.4" fontWeight="700" fontFamily="inherit">{n}</text>
   </svg>

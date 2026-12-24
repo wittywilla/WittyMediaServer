@@ -751,7 +751,8 @@ impl Screens {
     async fn render_menu(&self, ask: Ask, nav: Option<ws::Navigation>) -> Result<(Value, String, &'static str), Error> {
         let nav = modules::menu_for(nav, &ask.form_factor);
         let ui = self.ui_for(&ask.viewer).await?;
-        let nav = modules::with_entries(nav, &ui, &*self.ui().await?, &ask);
+        let placed = nav.items.iter().map(|i| i.id.clone()).collect();
+        let mut nav = modules::with_entries(nav, &ui, &*self.ui().await?, &ask);
         let named: Vec<String> = nav.items.iter().filter(|i| !i.page.is_empty()).map(|i| i.page.clone()).collect();
         let own: Vec<ws::Page> = read_pages(self.0.core.published_named(named).await?);
         let setup = self.setup(&ask, MENU_PAGE, BTreeMap::new(), "builtin").await?;
@@ -760,19 +761,17 @@ impl Screens {
         let grouped = setup.personal.as_ref().is_some_and(|p| p.grouped);
         let groups = if grouped { self.entry_groups(&ask).await? } else { BTreeMap::new() };
         let libraries = self.0.core.libraries(&ask.viewer).await?;
+        let of = |l: &wms_core::Library| ws::MenuLibrary {
+            id: l.id,
+            name: l.name.clone(),
+            kind: ask::library_kind(l.kind).into(),
+            count: 0,
+        };
+        let mut menu_libraries: Vec<ws::MenuLibrary> = libraries.iter().map(of).collect();
+        // Someone's own order still counts after this.
+        menu_libraries.sort_by_key(|l| !modules::opened_daily(&l.kind));
+        modules::live_tv_among_libraries(&mut nav, &ui, &menu_libraries, &placed, &form_factor);
         self.rendering(ask, setup, move |ctx, words| {
-            let mut menu_libraries: Vec<ws::MenuLibrary> = libraries
-                .iter()
-                .map(|l| ws::MenuLibrary {
-                    id: l.id,
-                    name: l.name.clone(),
-                    kind: ask::library_kind(l.kind).into(),
-                    count: 0,
-                })
-                .collect();
-            // A bar has room for a few: films, shows and music come before what fewer people open every day. Someone's own
-            // order still counts after this.
-            menu_libraries.sort_by_key(|l| !matches!(l.kind.as_str(), "movies" | "shows" | "music"));
             let page = |id: &str| {
                 own.iter().find(|p| p.id == id).or_else(|| ws::catalogue::stock_page(id)).or_else(|| ui.page(id))
             };

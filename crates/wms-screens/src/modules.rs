@@ -364,12 +364,15 @@ pub trait Modules: Send + Sync {
 }
 
 /// What the server's areas and the modules that are on bring.
+#[derive(Default)]
 pub(crate) struct InUse {
     pub set: ws::ModuleSet,
     /// What each module that is on calls itself, by its id.
     pub names: BTreeMap<String, String>,
     /// The kinds of library each module that is on looks after, by its id.
     pub looks_after: BTreeMap<String, Vec<String>>,
+    /// The modules that are about live TV.
+    pub live_tv: BTreeSet<String>,
     /// The modules that are on, whatever they bring.
     pub on: Vec<String>,
     /// The modules' own parental switches that are on for whoever this was made for, each as `<module>.<switch>`.
@@ -520,8 +523,10 @@ impl Screens {
             let library_actions = brought.iter().flat_map(|b| b.library_actions.clone()).collect();
             let names = brought.iter().map(|b| (b.module.clone(), b.name.clone())).collect();
             let looks_after = brought.iter().map(|b| (b.module.clone(), b.library_kinds.clone())).collect();
+            let about_tv = brought.iter().filter(|b| b.categories.iter().any(|c| c == "tv"));
+            let live_tv = about_tv.map(|b| b.module.clone()).collect();
             let on = brought.into_iter().map(|b| b.module).collect();
-            let set = Arc::new(InUse { set, names, looks_after, on, switches_on, actions, gives, library_actions });
+            let set = Arc::new(InUse { set, names, looks_after, live_tv, on, switches_on, actions, gives, library_actions });
             let mut made = inner.made.lock().unwrap_or_else(PoisonError::into_inner);
             if made.generation != generation {
                 *made = Made { generation, sets: HashMap::new() };
@@ -742,9 +747,85 @@ pub(crate) fn with_entries(mut nav: ws::Navigation, ui: &InUse, all: &InUse, ask
     nav
 }
 
+/// Whether a kind of library is one most people open every day: films, shows and music. A bar has room for a few.
+pub(crate) fn opened_daily(kind: &str) -> bool {
+    matches!(kind, "movies" | "shows" | "music")
+}
+
+/// Stands the entries of the modules about live TV among the libraries: after the films, shows and music, and before the
+/// others. `libraries` has those first. An entry an administrator put in the menu (`placed`) stays where it was put.
+pub(crate) fn live_tv_among_libraries(
+    nav: &mut ws::Navigation,
+    ui: &InUse,
+    libraries: &[ws::MenuLibrary],
+    placed: &BTreeSet<String>,
+    form_factor: &str,
+) {
+    let Some(at) = nav.items.iter().position(|i| i.kind == "libraries") else { return };
+    let live = |i: &ws::NavItem| {
+        !placed.contains(&i.id) && ui.page_module(&i.page).is_some_and(|m| ui.live_tv.contains(m))
+    };
+    if !nav.items.iter().any(live) {
+        return;
+    }
+    let mut place = nav.items[at].placement.clone();
+    // What a list of libraries has where nothing is said, which a single library's entry hasn't.
+    if !place.contains_key(form_factor) && !(form_factor == "web" && place.contains_key("desktop")) {
+        place.insert(form_factor.into(), "more".into());
+    }
+    let (first, rest) = libraries.split_at(libraries.partition_point(|l| opened_daily(&l.kind)));
+    let entry = |l: &ws::MenuLibrary| ws::NavItem {
+        id: format!("lib-{}", l.id),
+        kind: "library".into(),
+        library: l.id,
+        placement: place.clone(),
+        when: nav.items[at].when.clone(),
+        ..ws::NavItem::default()
+    };
+    let mut among: Vec<ws::NavItem> = first.iter().map(entry).collect();
+    let mut tv: Vec<ws::NavItem> = nav.items.iter().filter(|i| live(i)).cloned().collect();
+    tv.iter_mut().for_each(|i| i.placement.clone_from(&place));
+    among.extend(tv);
+    among.extend(rest.iter().map(entry));
+    let after: Vec<ws::NavItem> = nav.items.split_off(at).into_iter().skip(1).filter(|i| !live(i)).collect();
+    nav.items.retain(|i| !live(i));
+    nav.items.extend(among);
+    nav.items.extend(after);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn live_tv_stands_after_music_and_before_the_other_libraries() {
+        let page = json!({"sdui": ws::VERSION, "module": "aerial",
+            "navigation": [{"id": "aerial", "type": "page", "page": "aerial", "placement": {"desktop": "more"}}],
+            "pages": [{"id": "aerial", "kind": "custom", "title": "Live TV", "sections": []}]});
+        let ui = InUse {
+            set: ws::ModuleSet::new(vec![serde_json::from_value(page).expect("a module's screens")]),
+            live_tv: ["aerial".to_owned()].into(),
+            ..InUse::default()
+        };
+        let library = |(id, kind): (i64, &str)| ws::MenuLibrary { id, kind: kind.into(), ..ws::MenuLibrary::default() };
+        let libraries = [(1, "movies"), (3, "music"), (2, "books")].map(library);
+        let stock = || {
+            let mut nav = ws::Navigation::clone(&ws::catalogue::catalogue().stock_navigation);
+            nav.items.extend(ui.navigation().cloned());
+            nav
+        };
+        let ids = |nav: &ws::Navigation| nav.items.iter().map(|i| i.id.clone()).collect::<Vec<_>>().join(" ");
+        let mut nav = stock();
+        live_tv_among_libraries(&mut nav, &ui, &libraries, &BTreeSet::new(), "desktop");
+        assert!(ids(&nav).contains("lib-1 lib-3 aerial lib-2 collections"), "{}", ids(&nav));
+        assert_eq!(ids(&nav).matches("aerial").count(), 1);
+        let tv = nav.items.iter().find(|i| i.id == "aerial").expect("there");
+        assert_eq!(tv.placement["desktop"], "primary", "where the libraries are");
+        // Where an administrator put it, it stays.
+        let mut nav = stock();
+        live_tv_among_libraries(&mut nav, &ui, &libraries, &["aerial".to_owned()].into(), "desktop");
+        assert_eq!(ids(&nav), ids(&stock()));
+    }
 
     fn offer(id: &str, action: ws::Action) -> ItemOffer {
         ItemOffer { id: id.into(), label: id.into(), action, ..ItemOffer::default() }
@@ -845,6 +926,7 @@ mod tests {
                 ("arcade".to_owned(), vec!["games".to_owned()]),
             ]
             .into(),
+            live_tv: BTreeSet::new(),
             on: Vec::new(),
             switches_on: Vec::new(),
             actions: Vec::new(),

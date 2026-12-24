@@ -413,7 +413,7 @@ impl App {
                 if shown != Some(wms_diag::legal::short().ack_version.into()) {
                     return Ok(noted("These words have changed since. Please read them again.", "info"));
                 }
-                self.acknowledge_legal_notice(c).await?;
+                wms_api::server::AboutApi::acknowledge_legal_notice(self, c).await?;
                 Ok(done("Thank you, that's noted."))
             }
             "admin.restart" => {

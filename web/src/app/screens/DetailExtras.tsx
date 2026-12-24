@@ -118,7 +118,8 @@ function Below({ header }: { header: Props['header'] }) {
         </nav>
       )}
       {leftSlot && left > 0 && createPortal(t('{time} left', { time: span(left) }), leftSlot)}
-      {item?.disc && <DiscEpisodes item={item.id} />}
+      {/* A disc's image or folder; a file ripped from one names its disc too, but holds one title. */}
+      {item?.disc && (item.source === 'disc-image' || item.source === 'disc-folder') && <DiscEpisodes item={item.id} />}
       {end && id && createPortal(<TitleFacts key={id} kind={kind} id={id} item={item ?? null} libraryId={item?.libraryId ?? ''} />, end)}
     </div>
   )

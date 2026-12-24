@@ -51,6 +51,7 @@ import { InfoPanel } from './bar/PlayInfo'
 import { VideoChrome, type ChromeHandle } from './bar/VideoChrome'
 import { VideoRemote } from './bar/VideoRemote'
 import { creditsStart, SkipButton } from './bar/SkipButton'
+import { AutoSkip } from './bar/SkipNote'
 import { UpNext, upNextAt } from './bar/UpNext'
 import { MiniChrome } from './bar/MiniChrome'
 import { methodWords, qualityChip, qualityRows } from './bar/words'
@@ -475,6 +476,12 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
   // between them (tv.ts); Back or Escape goes back to the page with it playing in the corner.
   const root = useRef<HTMLDivElement | null>(null)
   useEffect(() => { if (!view.docked) root.current?.focus({ preventScroll: true }) }, [view.docked])
+  // The corner is above the frame's bar at the bottom (a phone's tabs). The frame says its height on an element the
+  // player isn't inside, so it is read from there, at every drawing: the clock draws often enough.
+  useEffect(() => {
+    const room = view.docked ? document.querySelector<HTMLElement>('.app-framed')?.style.getPropertyValue('--frame-bottom') : ''
+    if (room) root.current?.style.setProperty('--tabbar-space', room); else root.current?.style.removeProperty('--tabbar-space')
+  })
   // A remote's or a keyboard's media keys work wherever the focus is, docked too.
   const mediaKey = useRef<(key: string) => boolean>(() => false)
   mediaKey.current = (key) => {
@@ -483,8 +490,16 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     if (media === 'toggle') toggle(); else if (media === 'play') setPlaying(true); else if (media === 'pause') setPlaying(false); else seekBy(media === 'back' ? -BACK_S : FORWARD_S)
     return true
   }
+  // In the corner the page has the focus, not the player: R still shows or hides WittyRemote, as its button says.
+  const cornerKey = useRef<(e: globalThis.KeyboardEvent) => boolean>(() => false)
+  cornerKey.current = (e) => {
+    if (!view.docked || tv || sound || (e.key !== 'r' && e.key !== 'R') || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return false
+    if (e.target instanceof Element && (typing(e.target) || e.target.closest('.modal-backdrop, [role="dialog"]:not(.dp-remote), [role="menu"], [role="listbox"]'))) return false
+    setRemoteUp((on) => !on)
+    return true
+  }
   useEffect(() => {
-    const on = (e: globalThis.KeyboardEvent) => { if (!e.defaultPrevented && mediaKey.current(e.key)) e.preventDefault() }
+    const on = (e: globalThis.KeyboardEvent) => { if (!e.defaultPrevented && (mediaKey.current(e.key) || cornerKey.current(e))) e.preventDefault() }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
   }, [])
@@ -665,6 +680,8 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
       {!view.docked && <SkipMark mark={skips.mark} />}
       {!view.docked && !tv && !sound && !failed && playback && <SkipButton segments={playback.segments ?? []} now={time.now} duration={time.duration} onSeek={seekPlace} aside={previewing}
         raised={!!nextEpisode && !!playback.next && upNextGone !== playback.next.itemId && time.duration > 0 && time.now >= upNextAt(playback.next, time.duration, creditsStart(playback.segments ?? []))} />}
+      {!sound && !failed && playback && <AutoSkip key={playing} http={http} segments={playback.segments ?? []} now={time.now} duration={time.duration} live={!time.paused && !time.waiting && scrub === null} rate={speed}
+        docked={view.docked} party={!party ? 'none' : party.canControl ? 'control' : 'follow'} seek={seekPlace} onNext={nextEpisode} onCountdown={() => setUpNextGone(playback.next?.itemId ?? null)} />}
       {!view.docked && !tv && !sound && !failed && playback?.next && nextEpisode && <UpNext key={playback.next.itemId} next={playback.next} now={time.now} duration={time.duration} credits={creditsStart(playback.segments ?? [])} paused={time.paused} held={!!sheet || !!picker || !!chrome.current?.menuOpen()} aside={previewing}
         gone={upNextGone === playback.next.itemId} onGone={() => setUpNextGone(playback.next!.itemId)} onPlay={nextEpisode} />}
       {sound && !view.docked && <div className="ap-sound-title" aria-hidden="true">{title}</div>}

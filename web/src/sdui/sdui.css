@@ -281,6 +281,14 @@ html.tv-mode .sdui.ff-tv > .sdui-hero { margin-inline: calc(-1 * var(--gutter));
 .sdui-filters-line > * { flex: none; }
 .sdui-filter { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--text-sm); color: var(--fg-2); }
 .sdui-filter .select { width: auto; }
+/* On a computer a page's own search stands in the middle of its title's row, not in a row of its own: title, search and
+   tools share one line, and the first cards come up higher. */
+.sdui.ff-web:not(.bp-compact, .bp-medium):has(> .sdui-title-row:first-child + div > .sdui-search):not(:has(> .dock)) {
+  display: grid; grid-template-columns: minmax(0, 1fr);
+}
+.sdui.ff-web:not(.bp-compact, .bp-medium):not(:has(> .dock)) > .sdui-title-row:first-child:has(+ div > .sdui-search) { grid-area: 1 / 1; }
+.sdui.ff-web:not(.bp-compact, .bp-medium):not(:has(> .dock)) > .sdui-title-row:first-child:has(+ div > .sdui-search) > .sdui-page-title { flex: 0 1 28%; margin-inline-end: auto; }
+.sdui.ff-web:not(.bp-compact, .bp-medium):not(:has(> .dock)) > .sdui-title-row:first-child + div:has(> .sdui-search) { grid-area: 1 / 1; place-self: center; margin-block: 0; inline-size: min(30rem, 36%); }
 .sdui-search { display: flex; position: relative; align-items: center; max-width: 560px; margin: 0; }
 .sdui-search svg { position: absolute; inset-inline-start: var(--sp-3); width: var(--sp-5); height: var(--sp-5); color: var(--fg-3); pointer-events: none; }
 .sdui-search input { width: 100%; padding-inline-start: var(--sp-10); }

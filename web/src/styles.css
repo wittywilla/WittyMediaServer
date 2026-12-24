@@ -571,7 +571,7 @@ html:not(.tv-mode) :is(.hero, .detail-hero) .bg::after { content: ''; position: 
   background: linear-gradient(160deg, color-mix(in srgb, var(--ph, var(--accent)) 32%, var(--bg-3)), var(--bg-2) 88%); }
 .art-ph::before { content: ''; position: absolute; inset: 0; background: radial-gradient(120% 60% at 0% 0%, color-mix(in srgb, var(--fg) 8%, transparent), transparent 60%); pointer-events: none; }
 .art-ph { container-type: size; }
-.art-ph b { position: relative; display: -webkit-box; max-inline-size: 100%; font-size: var(--text-lg); font-weight: var(--weight-heading); line-height: var(--leading-tight); overflow: hidden; overflow-wrap: anywhere; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
+.art-ph b { position: relative; display: -webkit-box; max-inline-size: 100%; text-align: center; text-wrap: balance; font-size: var(--text-lg); font-weight: var(--weight-heading); line-height: var(--leading-tight); overflow: hidden; overflow-wrap: anywhere; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
 /* A phone, as the apps: the title's colour (--ph) rising from the card's, with the title in
    white over the lower third, where the colour is solid. Those colours are dark enough for
    white words, so it reads in every theme. Too small to read (a mini player's picture): the
@@ -579,7 +579,7 @@ html:not(.tv-mode) :is(.hero, .detail-hero) .bg::after { content: ''; position: 
 @media (max-width: 760px) {
   .art-ph { justify-content: flex-end; align-items: flex-start; color: var(--on-image) !important; background: linear-gradient(180deg, var(--bg-3) 0%, var(--ph, var(--bg-4)) 64%); }
   .art-ph::before { content: none; }
-  .art-ph b { font-size: var(--text-base); font-weight: 600; line-height: var(--leading-snug); opacity: 1; hyphens: auto; -webkit-line-clamp: 3; }
+  .art-ph b { text-align: start; font-size: var(--text-base); font-weight: 600; line-height: var(--leading-snug); opacity: 1; hyphens: auto; -webkit-line-clamp: 3; }
 }
 @container (max-width: 72px) { .art-ph b { display: none; } }
 .card .poster .play { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; opacity: 0; transition: opacity var(--dur-2); background: rgb(0 0 0 / .32); }

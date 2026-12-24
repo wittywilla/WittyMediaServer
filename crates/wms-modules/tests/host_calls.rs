@@ -288,6 +288,7 @@ async fn an_activity_is_shown_while_the_process_that_set_it_runs() {
 async fn a_shared_feature_is_called_within_its_contract() {
     let dir = tempfile::tempdir().unwrap();
     let (_, m) = open(dir.path()).await;
+    m.set_server(Arc::new(House::default())).unwrap();
     let number = json!({"type": "integer"});
     let contract = json!({"$schema": "https://schemas.wittymediaserver.com/module/7/feature.json",
         "name": "maths.add", "title": "Adding", "version": "1.2.0", "calls": [{"name": "add",
@@ -666,7 +667,7 @@ async fn a_route_hears_how_a_request_came() {
         "reached": null});
     assert_eq!(ask("/told", ada(), Came::default()).await, nothing);
     let refused = ask("/told/confirm", ada(), Came::default()).await;
-    assert_eq!(refused["code"], "WM4062", "a header alone says nothing, and the module isn't called: {refused}");
+    assert_eq!(refused, "WM4062", "a header alone says nothing, and the module isn't called: {refused}");
     m.stop().await;
 }
 
@@ -1072,11 +1073,11 @@ async fn statistics_and_limits_are_told_only_to_who_may_know() {
     assert_eq!(code(as_sam.items_allowed(&items(1, two())).await), "WM2003");
     assert_eq!(code(h.items_allowed(&items(2, vec!["1".into(); 501])).await), "WM3002");
 
-    // Limits: one's own in a call for them, anyone's for the module itself, and never "none" for who can't be read.
+    // Limits: anyone's for the module itself, and never "none" for who can't be read.
     let sams = h.get_user_limits("2").await.unwrap();
     assert!(sams.limited && sams.limits.is_empty(), "only the module's own switches");
-    assert!(as_sam.get_user_limits("2").await.unwrap().limited);
-    assert_eq!(code(as_sam.get_user_limits("1").await), "WM2003", "someone else");
+    assert_eq!(code(as_sam.get_user_limits("2").await), "WM2003", "a request made for them has theirs already");
+    assert_eq!(code(as_ada.get_user_limits("2").await), "WM2003", "someone else");
     assert_eq!(code(h.get_user_limits("9").await), "WM4001");
     let nosy = on(&m, dir.path(), &manifest("nosy", &[("library.read", false)], json!({})), &[]).await;
     assert_eq!(code(nosy.get_user_limits("2").await), "WM2003", "without users.read");

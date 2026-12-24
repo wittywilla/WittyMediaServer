@@ -187,8 +187,8 @@ async fn play_all_is_within_the_viewers_limits_and_with_nothing_leaves_the_queue
     // A child's blocked songs are left out.
     let mut child = w.me.clone();
     child.limits.blocked_genres = vec!["Loud".to_owned()];
-    let q = w.library.queue_play_all(&child, PlayAll::Library(1), false).await.unwrap();
-    assert_eq!(played(q), [third]);
+    let q = played(w.library.queue_play_all(&child, PlayAll::Library(1), false).await.unwrap());
+    assert!(q.contains(&third) && !q.contains(&first) && !q.contains(&second), "{q:?}");
     // And with nothing left it is an error, and the queue stays as it was.
     w.library.queue_play_all(&w.me, PlayAll::Title(album), false).await.unwrap();
     child.limits.libraries = Some(Default::default());

@@ -12,7 +12,7 @@ mod expand;
 
 use std::collections::HashSet;
 
-use wms_core::{Change, Preferences, Spoilers, Viewer};
+use wms_core::{Change, Viewer};
 use wms_db::rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, types::Value};
 
 use crate::{Error, ItemKind, Library, collections, items, now};
@@ -498,15 +498,10 @@ fn save(tx: &Connection, state: &mut State) -> Result<(), Error> {
 const PICTURES: &str = "(SELECT group_concat(role) FROM item_pictures x WHERE x.item_id = ";
 
 /// What a queue shows of a title: the columns, over `items i LEFT JOIN items p ... LEFT JOIN items g`.
-///
-/// The last says whether this person has started it.
-fn info_columns(viewer: &Viewer) -> String {
-    let me = viewer.account.id;
+fn info_columns() -> String {
     format!(
         "i.id, i.title, i.kind, i.runtime_ms, i.number, p.id, p.kind, p.number, p.title, g.kind, g.title, {PICTURES}i.id), \
-         {PICTURES}p.id), i.identified_by, json_extract(i.extra, '$.moduleKind'), \
-         EXISTS (SELECT 1 FROM progress w WHERE w.account_id = {me} AND w.item_id = i.id \
-         AND (w.watched OR w.position_ms > 0))"
+         {PICTURES}p.id), i.identified_by, json_extract(i.extra, '$.moduleKind')"
     )
 }
 
@@ -532,14 +527,7 @@ impl Info {
     }
 }
 
-/// What this person wants kept from them of episodes they haven't started.
-fn secret(c: &Connection, viewer: &Viewer) -> Result<Spoilers, Error> {
-    let ui: Option<String> =
-        c.query_row("SELECT ui FROM accounts WHERE id = ?1", [viewer.account.id], |r| r.get(0)).optional()?;
-    Ok(ui.map(|ui| Preferences::of_ui(&ui).spoilers).unwrap_or_default())
-}
-
-fn info(r: &Row<'_>, at: usize, secret: Spoilers) -> wms_db::rusqlite::Result<Info> {
+fn info(r: &Row<'_>, at: usize) -> wms_db::rusqlite::Result<Info> {
     let word: String = r.get(at + 2)?;
     let kind = ItemKind::from_word(&word).unwrap_or(ItemKind::Video);
     let number: Option<i64> = r.get(at + 4)?;
@@ -588,17 +576,11 @@ fn info(r: &Row<'_>, at: usize, secret: Spoilers) -> wms_db::rusqlite::Result<In
     } else {
         &["poster", "cover", "thumbnail"]
     };
-    // As on its own page (`Item::keep_secret`): no picture of what happens in it, and no name when they chose that too.
-    let secret = if kind == ItemKind::Episode && !r.get::<_, bool>(at + 15)? { secret } else { Spoilers::Shown };
-    let own_picture = pick(item, &own_roles, order).filter(|_| secret == Spoilers::Shown);
-    let title = match secret {
-        Spoilers::NamesToo => number.map_or_else(|| "Episode".to_owned(), |n| format!("Episode {n}")),
-        Spoilers::Shown | Spoilers::Hidden => r.get(at + 1)?,
-    };
-    let picture = own_picture.or_else(|| parent.and_then(|p| pick(p, &held_roles, &["poster", "cover"])));
+    let picture =
+        pick(item, &own_roles, order).or_else(|| parent.and_then(|p| pick(p, &held_roles, &["poster", "cover"])));
     Ok(Info {
         item,
-        title,
+        title: r.get(at + 1)?,
         kind,
         runtime_ms: r.get::<_, Option<i64>>(at + 3)?.unwrap_or(0),
         subtitle,
@@ -610,27 +592,25 @@ fn info(r: &Row<'_>, at: usize, secret: Spoilers) -> wms_db::rusqlite::Result<In
 
 /// One title as a queue shows it, if the viewer may see it.
 fn describe(c: &Connection, viewer: &Viewer, item: i64) -> Result<Option<Info>, Error> {
-    let secret = secret(c, viewer)?;
     let (limits_sql, limit_args) = items::limits(viewer);
     let sql = format!(
         "SELECT {} FROM {} WHERE i.id = ? AND i.missing = 0 AND i.hidden = 0 AND ({limits_sql})",
-        info_columns(viewer),
+        info_columns(),
         items::FROM
     );
     let mut args = vec![Value::Integer(item)];
     args.extend(limit_args);
-    Ok(c.prepare(&sql)?.query_row(params_from_iter(&args), |r| info(r, 0, secret)).optional()?)
+    Ok(c.prepare(&sql)?.query_row(params_from_iter(&args), |r| info(r, 0)).optional()?)
 }
 
 /// The entries of a stored queue that the viewer may see, in order.
 fn visible_entries(c: &Connection, viewer: &Viewer, session: i64) -> Result<Vec<QueueEntry>, Error> {
-    let secret = secret(c, viewer)?;
     let (limits_sql, limit_args) = items::limits(viewer);
     let sql = format!(
         "SELECT e.id, e.played, {} FROM queue_entries e JOIN items i ON i.id = e.item_id \
          LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id \
          WHERE e.session_id = ? AND i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) ORDER BY e.position",
-        info_columns(viewer)
+        info_columns()
     );
     let mut args = vec![Value::Integer(session)];
     args.extend(limit_args);
@@ -638,7 +618,7 @@ fn visible_entries(c: &Connection, viewer: &Viewer, session: i64) -> Result<Vec<
         .prepare(&sql)?
         .query_map(params_from_iter(&args), |r| {
             let (entry, played): (i64, bool) = (r.get(0)?, r.get(1)?);
-            Ok((entry, played, info(r, 2, secret)?))
+            Ok((entry, played, info(r, 2)?))
         })?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(rows

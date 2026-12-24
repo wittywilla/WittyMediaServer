@@ -11,7 +11,7 @@ use std::{
 use serde_json::json;
 use witty_screens as ws;
 use wms_core::{Channels, Feature, Limits, Viewer};
-use wms_words::{Words, counted};
+use wms_words::Words;
 
 use crate::{Ask, BoxFuture, Screens, SourceError, SourceRequest, SourceResult, Subject, looks};
 
@@ -434,30 +434,16 @@ impl InUse {
     }
 }
 
-/// One thing that waits for an administrator.
-#[derive(Debug, Clone, Default)]
-pub struct Matter {
-    /// Its section's id on the page of them.
-    pub id: String,
-    /// A word or two for it, for the one line on Home.
-    pub name: String,
-    /// What its `Notice` is given.
-    pub notice: serde_json::Value,
+/// Which newer version of the server there is to tell an administrator of, which only the server's updater knows.
+pub trait NewerServer: std::fmt::Debug + Send + Sync {
+    /// The version, unless there is none or it was put off.
+    fn newer(&self) -> BoxFuture<'_, Option<String>>;
 }
-
-/// What of the server's own waits for an administrator, in the order to go through it.
-pub trait Matters: std::fmt::Debug + Send + Sync {
-    /// All of it. Empty with nothing left.
-    fn matters(&self) -> BoxFuture<'_, Vec<Matter>>;
-}
-
-/// The page of what waits for an administrator.
-pub(crate) const TO_DO: &str = "admin/to-do";
 
 impl Screens {
-    /// Lets Home and the page of what is left to do say what of the server's own waits. Given once.
-    pub fn set_matters(&self, matters: Arc<dyn Matters>) {
-        let _ = self.0.matters.set(matters);
+    /// Lets Home say that a newer server is ready. Given once.
+    pub fn set_newer_server(&self, newer: Arc<dyn NewerServer>) {
+        let _ = self.0.newer.set(newer);
     }
 
     /// Lets the installed modules bring their pages. Given once: later ones are passed over.
@@ -611,108 +597,66 @@ impl Screens {
         (!kept.is_empty() && kept.len() == entries.len()).then(|| kept[0])
     }
 
-    /// What waits for an administrator: the server's own things, then the modules' setup steps.
-    async fn matters(&self, ask: &Ask) -> Result<Vec<Matter>, crate::Error> {
-        let mut found = match self.0.matters.get() {
-            Some(server) => server.matters().await,
-            None => Vec::new(),
-        };
-        // A module's own name is in no list of words, the server's things are.
-        let words = Words::of(wms_words::chosen(self.0.core.settings().await?.ui_language, &ask.locale));
-        found.iter_mut().for_each(|m| words.put(&mut m.name));
-        let Some(modules) = self.0.modules.get() else { return Ok(found) };
-        let steps = modules.setup_steps().await;
-        if steps.is_empty() {
-            return Ok(found);
-        }
-        let ui = self.ui().await?;
-        found.extend(steps.into_iter().filter(|s| ui.page_module(&s.page) == Some(s.module.as_str())).map(|s| Matter {
-            id: format!("module-setup-{}-{}", s.module, s.id),
-            notice: json!({
-                "tone": "info",
-                "title": format!("Finish setting up {}", s.name),
-                // What the step is for, where its name says more than the title does.
-                "text": if s.label.contains(&s.name) { "" } else { s.label.as_str() },
-                "buttonLabel": "Set up",
-                "to": format!("/page/{}", s.page),
-                "dismissLabel": "Dismiss",
-                "dismissOp": "setup.skip",
-                "dismissParams": {"module": s.module, "step": s.id},
-            }),
-            name: s.name,
-        }));
-        Ok(found)
-    }
-
-    /// The page of what waits for an administrator, one notice for each thing.
-    pub(crate) async fn to_do_page(&self, ask: &Ask) -> Result<ws::Page, crate::Error> {
-        if !ask.viewer.is_admin() {
-            return Err(crate::Error::NotFound);
-        }
-        let mut sections: Vec<ws::Section> = self
-            .matters(ask)
-            .await?
-            .into_iter()
-            .map(|m| ws::Section {
-                id: m.id,
-                component: "Notice".into(),
-                props: m.notice.as_object().cloned().unwrap_or_default(),
-                ..ws::Section::default()
-            })
-            .collect();
-        if sections.is_empty() {
-            let props = json!({"text": "Nothing left to do", "role": "body", "format": "plain"});
-            sections.push(ws::Section {
-                id: "nothing".into(),
-                component: "Text".into(),
-                props: props.as_object().cloned().unwrap_or_default(),
-                ..ws::Section::default()
-            });
-        }
-        Ok(ws::Page {
-            id: "admin-to-do".into(),
-            kind: "custom".into(),
-            title: "Things to finish".into(),
-            icon: "check".into(),
-            description: "An administrator's screen".into(),
-            sections,
-            ..ws::Page::default()
-        })
-    }
-
-    /// Says on an administrator's Home, in one line, how many things wait for them. Not where there is no comfortable
-    /// way to go through them: a television and a headset.
-    pub(crate) async fn add_to_do(&self, ask: &Ask, page: &mut ws::Page) -> Result<(), crate::Error> {
-        if page.kind != "home" || !ask.viewer.is_admin() || matches!(ask.form_factor.as_str(), "tv" | "headset") {
-            return Ok(());
-        }
-        let waiting = self.matters(ask).await?;
-        if waiting.is_empty() {
-            return Ok(());
-        }
-        let count = waiting.len() as u64;
-        // Two steps of one module are one name.
-        let mut names: Vec<String> = waiting.into_iter().map(|m| m.name).collect();
-        names.dedup();
+    /// Says on an administrator's Home that a newer server is ready (CLI-190, CLI-191). Later puts it off until the
+    /// next version.
+    pub(crate) async fn add_newer_notice(&self, ask: &Ask, page: &mut ws::Page) {
+        let Some(newer) = self.0.newer.get().filter(|_| page.kind == "home" && ask.viewer.is_admin()) else { return };
+        let Some(version) = newer.newer().await else { return };
         let props = json!({
             "tone": "info",
-            "title": counted("{count} thing to finish", "{count} things to finish", count),
-            "text": names.join(", "),
-            "buttonLabel": "Show",
-            "to": "/page/admin%2Fto-do",
+            "title": "A newer server is ready",
+            "text": format!("Version {version} of the server is ready to install."),
+            "buttonLabel": "How to update",
+            "to": "/settings/updates",
+            "dismissLabel": "Later",
+            "dismissOp": "update.later",
+            "dismissParams": {"version": version},
         });
-        let notice = ws::Section {
-            id: "to-do".into(),
-            component: "Notice".into(),
-            props: props.as_object().cloned().unwrap_or_default(),
-            ..ws::Section::default()
-        };
-        // The big title stays at the very top.
-        let below = |sections: &[ws::Section]| usize::from(sections.first().is_some_and(|s| s.component == "Hero"));
+        let Some(props) = props.as_object().cloned() else { return };
+        let notice =
+            ws::Section { id: "newer-server".into(), component: "Notice".into(), props, ..ws::Section::default() };
         for variant in &mut page.variants {
-            variant.sections.insert(below(&variant.sections), notice.clone());
+            variant.sections.insert(0, notice.clone());
         }
-        page.sections.insert(below(&page.sections), notice);
+        page.sections.insert(0, notice);
+    }
+
+    /// Puts the modules' setup steps still to do at the top of Home, for an administrator.
+    pub(crate) async fn add_setup_steps(&self, ask: &Ask, page: &mut ws::Page) -> Result<(), crate::Error> {
+        let Some(modules) = self.0.modules.get().filter(|_| page.kind == "home" && ask.viewer.is_admin()) else {
+            return Ok(());
+        };
+        let steps = modules.setup_steps().await;
+        if steps.is_empty() {
+            return Ok(());
+        }
+        let ui = self.ui().await?;
+        let notices: Vec<ws::Section> = steps
+            .into_iter()
+            .filter(|s| ui.page_module(&s.page) == Some(s.module.as_str()))
+            .filter_map(|s| {
+                let props = json!({
+                    "tone": "info",
+                    "title": format!("Finish setting up {}", s.name),
+                    "text": format!("{} is ready to set up.", s.label),
+                    "buttonLabel": "Set up",
+                    "to": format!("/page/{}", s.page),
+                    "dismissLabel": "Dismiss",
+                    "dismissOp": "setup.skip",
+                    "dismissParams": {"module": s.module, "step": s.id},
+                });
+                Some(ws::Section {
+                    id: format!("module-setup-{}-{}", s.module, s.id),
+                    component: "Notice".into(),
+                    props: props.as_object()?.clone(),
+                    ..ws::Section::default()
+                })
+            })
+            .collect();
+        for variant in &mut page.variants {
+            variant.sections.splice(0..0, notices.iter().cloned());
+        }
+        page.sections.splice(0..0, notices);
         Ok(())
     }
 }

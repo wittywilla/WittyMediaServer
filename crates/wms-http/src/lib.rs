@@ -18,6 +18,7 @@ mod midi;
 pub mod module_jobs;
 mod module_watching;
 mod network;
+mod newer_notice;
 mod offline;
 mod page_sources;
 mod pages;
@@ -33,7 +34,6 @@ mod serve;
 mod shared_streams;
 mod titles;
 mod trust;
-mod to_do;
 mod uploads;
 mod watching;
 mod words;
@@ -105,7 +105,7 @@ pub struct App {
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
     /// What waits for administrators after an update.
-    after_update: Arc<std::sync::OnceLock<wms_modules::AfterUpdate>>,
+    after_update: Option<wms_modules::AfterUpdate>,
     /// The pages and the menu.
     screens: wms_screens::Screens,
     /// The pages lately sent, to say what changed since one.
@@ -359,7 +359,7 @@ impl App {
             engine,
             canvases,
             modules: None,
-            after_update: Arc::default(),
+            after_update: None,
             screens,
             renders: Arc::default(),
             lyrics: None,
@@ -392,7 +392,7 @@ impl App {
             shared_streams: Arc::default(),
             figures: Arc::default(),
         };
-        app.bring_matters();
+        app.bring_newer_notice();
         app.screens.set_outside_streams(app.signed.clone());
         app
     }
@@ -453,21 +453,17 @@ impl App {
         App { manager_net: ManagerNet(transport), ..self }
     }
 
-    /// Lets the pages tell administrators what waits for them. Every set of screens needs it, the first and one given later.
-    fn bring_matters(&self) {
-        let waiting = to_do::Waiting {
-            updater: Arc::clone(&self.page_updater),
-            after: Arc::clone(&self.after_update),
-            core: self.core.clone(),
-        };
-        self.screens.set_matters(Arc::new(waiting));
+    /// Lets Home tell administrators of a newer server. Every set of screens needs it, the first and one given later.
+    fn bring_newer_notice(&self) {
+        let newer = newer_notice::Newer { updater: Arc::clone(&self.page_updater), core: self.core.clone() };
+        self.screens.set_newer_server(Arc::new(newer));
     }
 
     /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
     pub fn screens(self, screens: wms_screens::Screens) -> App {
         let app = App { screens, ..self };
         app.screens.set_outside_streams(app.signed.clone());
-        app.bring_matters();
+        app.bring_newer_notice();
         app.bring_module_pages();
         app
     }
@@ -694,14 +690,12 @@ impl App {
 
     /// Keeps everyone but administrators out while something waits for them after an update.
     pub fn after_update(self, after: wms_modules::AfterUpdate) -> App {
-        // The pages have the same place to look. Given once.
-        let _ = self.after_update.set(after);
-        self
+        App { after_update: Some(after), ..self }
     }
 
     /// Whether only administrators can use the server.
     pub(crate) async fn held_up(&self) -> bool {
-        match self.after_update.get() {
+        match &self.after_update {
             Some(after) => after.waits().await,
             None => false,
         }

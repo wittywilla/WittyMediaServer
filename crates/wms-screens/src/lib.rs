@@ -46,7 +46,7 @@ pub use ask::{Ask, PersonClock, ServerCan};
 pub use looks::{InForce, LookChoice};
 pub use module_settings::{Settings, Sheet, SheetPage, read_back};
 pub use modules::{
-    Brought, ItemOffer, Matter, Matters, Modules, SetupStep, kept_from_module, kept_from_views, views_for_grown_ups,
+    Brought, ItemOffer, Modules, NewerServer, SetupStep, kept_from_module, kept_from_views, views_for_grown_ups,
 };
 pub use resolver::OutsideStreams;
 pub use store::{Listed, Listing, PageFrom, Stored, storable};
@@ -190,8 +190,7 @@ struct Inner {
     declared: Vec<ws::ModuleUi>,
     /// The installed modules, once the server gives them.
     modules: OnceLock<Arc<dyn Modules>>,
-    /// What of the server's own waits for an administrator.
-    matters: OnceLock<Arc<dyn Matters>>,
+    newer: OnceLock<Arc<dyn NewerServer>>,
     /// Makes this server's addresses of streams outside it.
     outside: OnceLock<Arc<dyn OutsideStreams>>,
     /// What the modules' settings pages are drawn from, once the modules are there.
@@ -261,7 +260,7 @@ impl Builder {
             memo: ws::themes::ThemeMemo::new(),
             declared: self.declared,
             modules: OnceLock::new(),
-            matters: OnceLock::new(),
+            newer: OnceLock::new(),
             outside: OnceLock::new(),
             settings: OnceLock::new(),
             made: Mutex::default(),
@@ -312,7 +311,8 @@ impl Screens {
         let session = ask.viewer.session;
         let can = can(&ask);
         let (mut page, vars, source) = self.choose(&ask, id).await?;
-        self.add_to_do(&ask, &mut page).await?;
+        self.add_setup_steps(&ask, &mut page).await?;
+        self.add_newer_notice(&ask, &mut page).await;
         let (doc, language) = self.document(ask, id, page, vars, source).await?;
         let json = serde_json::to_value(&doc).map_err(looks::failed)?;
         self.0.offered.record(session, id, can, &json);
@@ -938,9 +938,6 @@ impl Screens {
         // Pages call what was searched for `$query`; its address calls it q.
         if let Some(q) = ask.params.get("q") {
             vars.insert("query".into(), q.clone());
-        }
-        if id == modules::TO_DO {
-            return Ok((self.to_do_page(ask).await?, vars, "builtin"));
         }
         if let Some(maker) = self.0.pages.iter().find(|p| id.starts_with(p.prefix())) {
             let page = maker.page(ask, id).await?.ok_or(Error::NotFound)?;

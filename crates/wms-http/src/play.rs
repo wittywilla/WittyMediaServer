@@ -762,10 +762,13 @@ impl Playbacks {
     /// of them pass through.
     pub(crate) fn end_with_limits(self: &Arc<Self>, core: &wms_core::Core) {
         let playbacks = Arc::downgrade(self);
-        core.listen(move |h| {
-            if let (wms_core::Happened::LimitsChanged(account), Some(p)) = (h, playbacks.upgrade()) {
-                p.end_account(*account);
+        core.listen(move |h| match (h, playbacks.upgrade()) {
+            (wms_core::Happened::LimitsChanged(account), Some(p)) => p.end_account(*account),
+            // A sign-in that ends stops what it was playing at once, not when its address is next used.
+            (wms_core::Happened::SessionEnded(session), Some(p)) => {
+                p.end_session(*session);
             }
+            _ => {}
         });
     }
 
@@ -790,14 +793,17 @@ impl Playbacks {
     }
 
     /// Ends every playback that a sign-in (session) started, and what converts them.
-    // TODO: call this from the `core.subscribe()` match arm for `Change::SessionEnded { session }` when core adds it. Until
-    // then `App::playback` asks core whether the sign-in is still good each time an address is used.
-    #[allow(dead_code)]
     pub(crate) fn end_session(&self, session: i64) -> usize {
-        let mut map = self.map();
-        let before = map.len();
-        map.retain(|_, e| e.login != session);
-        before - map.len()
+        let gone: Vec<Arc<Entry>> = {
+            let mut map = self.map();
+            let ids: Vec<String> = map.iter().filter(|(_, e)| e.login == session).map(|(id, _)| id.clone()).collect();
+            ids.iter().filter_map(|id| map.remove(id)).collect()
+        };
+        for announce in gone.iter().filter_map(|e| e.announce.as_ref()) {
+            announce.finish();
+        }
+        // Dropped outside the lock: that is what stops them.
+        gone.len()
     }
 
     /// What the statistics know of a playback, without counting this as using it.

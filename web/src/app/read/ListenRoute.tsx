@@ -3,10 +3,10 @@
 // /listen/:item: an audiobook. Its chapters (the tracks of a book, or the chapters inside one file), where to carry on,
 // speed, a sleep timer and skipping. The sound is the app's own player in the corner; nothing plays until asked.
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { useParams } from 'react-router-dom'
-import { t } from '../../i18n'
-import { IconBack15, IconForward30, IconPause, IconPlay } from '../../icons'
+import { t, tn } from '../../i18n'
+import { IconBack15, IconCheck, IconForward30, IconPause, IconPlay } from '../../icons'
 import { IconButton } from '../../ui/Button'
 import { Field, Select } from '../../ui/Field'
 import { getAppChoices, getItem, listItems, startPlayback, stopPlayback, type Item, type PlaybackChapter } from '../api/client.generated'
@@ -139,22 +139,34 @@ function Listen({ id }: { id: string }) {
   const goTo = (p: Place) => { const file = book.tracks[p.track ?? 0] ?? book.tracks[0]; start(file.id, p.seconds * 1000) }
   const toggle = () => { const m = playerMedia(); if (!track || !m) return start(resume.id, resumeAt || 0); if (m.paused) void m.play().catch(() => {}); else m.pause() }
 
+  const total = book.tracks.reduce((sum, x) => sum + (x.runtimeMs ?? 0), 0) / 1000
+  const count = inside.length || book.tracks.length
+  const length = now?.duration ?? 0
   return (
-    <>
-      <PageHead title={book.title} desc={book.author && <bdi>{book.author}</bdi>} />
-      {/* While this page plays the book it is the player: the one in the corner steps aside (read.css). */}
-      <div className={track ? 'rd-listen rd-listen-live' : 'rd-listen'}>
-      <Section>
+    // While this page plays the book it is the player: the one in the corner steps aside (read.css).
+    <div className={track ? 'rd-listen rd-listen-live' : 'rd-listen'}>
+      <div className="rd-deck">
         <Cover className="rd-cover" src={book.picture ? coverUrl(book.picture, { w: 480 }) : undefined} />
+        <PageHead title={book.title} desc={<>
+          {book.author && <bdi className="rd-author">{book.author}</bdi>}
+          <span>{[tn('{count} chapter', '{count} chapters', count), total > 0 && clock(total)].filter(Boolean).join(' · ')}</span>
+        </>} />
         <p role="status" className="rd-now">
-          {track ? <>{inside[chapter]?.title ?? track.title} · {clock(now?.at ?? 0)} / {clock(now?.duration ?? 0)}</>
+          {track ? inside[chapter]?.title ?? track.title
             : resumeAt ? t('Stopped at {time} in {chapter}', { time: clock(resumeAt / 1000), chapter: resume.title }) : resume.title}
         </p>
-        {sleep.until && <p className="muted" role="status">{t('Playback stops at {time}', { time: new Date(sleep.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) })}</p>}
+        {track && length > 0 && <div className="rd-seek">
+          <span>{clock(now?.at ?? 0)}</span>
+          <input type="range" className="range" min={0} max={Math.floor(length)} step={1} value={Math.min(Math.floor(now?.at ?? 0), Math.floor(length))}
+            style={{ '--pct': `${((now?.at ?? 0) / length) * 100}%` } as CSSProperties}
+            aria-label={t('Seek')} aria-valuetext={t('{now} of {total}', { now: clock(now?.at ?? 0), total: clock(length) })}
+            onChange={(e) => { const m = playerMedia(); if (m) { m.currentTime = Number(e.target.value); setNow((was) => was && { ...was, at: m.currentTime }) } }} />
+          <span>{clock(length)}</span>
+        </div>}
         <div className="rd-controls rd-transport">
           {track && <IconButton label={t('Back {n} seconds', { n: 30 })} onClick={() => skip(-30)}><Jump back n={30} /></IconButton>}
           {track && <IconButton label={t('Back {n} seconds', { n: 15 })} onClick={() => skip(-15)}><IconBack15 /></IconButton>}
-          <IconButton label={!track ? (resumeAt ? t('Resume') : t('Play')) : now?.paused ? t('Play') : t('Pause')} variant="primary" round className="rd-play" onClick={toggle}>
+          <IconButton label={!track ? (resumeAt ? t('Resume') : t('Play')) : now?.paused ? t('Play') : t('Pause')} variant="primary" round hideTip className="rd-play" onClick={toggle}>
             {!track || now?.paused ? <IconPlay /> : <IconPause />}
           </IconButton>
           {track && <IconButton label={t('Forward {n} seconds', { n: 15 })} onClick={() => skip(15)}><Jump back={false} n={15} /></IconButton>}
@@ -170,21 +182,39 @@ function Listen({ id }: { id: string }) {
               options={[{ value: 'off', label: t('Off') }, ...[15, 30, 45, 60].map((n) => ({ value: String(n), label: t('{n} minutes', { n }) })), { value: 'chapter', label: t('End of chapter') }]} />
           </Field>
         </div>
-      </Section>
-      <Section title={t('Bookmarks')}>
-        <TimedBookmarks key={book.id} item={book.id} here={marked} go={goTo} chapter={book.tracks.length > 1 ? (n) => book.tracks[n]?.title ?? t('Chapter {n}', { n: n + 1 }) : undefined} />
-      </Section>
-      <Section title={t('Chapters')}>
-        <ol className="rd-chapters">
-          {inside.length
-            ? inside.map((c, n) => <li key={n}><button type="button" className="btn ghost rd-entry" aria-current={n === chapter ? 'true' : undefined} onClick={() => start(book.tracks[0].id, c.startMs)}>
-                <span>{c.title || t('Chapter {n}', { n: n + 1 })}</span><span className="muted">{clock(c.startMs / 1000)}</span></button></li>)
-            : book.tracks.map((x) => <li key={x.id}><button type="button" className="btn ghost rd-entry" aria-current={x.id === (track?.id ?? resume.id) ? 'true' : undefined}
-                onClick={() => start(x.id, x.progress && !x.progress.watched ? x.progress.positionMs : 0)}>
-                <span>{x.title}</span><span className="muted">{x.progress?.watched ? t('Finished') : x.runtimeMs ? clock(x.runtimeMs / 1000) : ''}</span></button></li>)}
-        </ol>
-      </Section>
+        {sleep.until && <p className="muted" role="status">{t('Playback stops at {time}', { time: new Date(sleep.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) })}</p>}
       </div>
-    </>
+      <div className="rd-side">
+        <Section title={t('Chapters')}>
+          <ol className="rd-chapters">
+            {inside.length
+              ? inside.map((c, n) => <Chapter key={n} n={n + 1} title={c.title || t('Chapter {n}', { n: n + 1 })} time={clock(c.startMs / 1000)} current={n === chapter} onClick={() => start(book.tracks[0].id, c.startMs)} />)
+              : book.tracks.map((x, n) => {
+                const part = x.progress && !x.progress.watched && x.runtimeMs ? x.progress.positionMs / x.runtimeMs : 0
+                return <Chapter key={x.id} n={n + 1} title={x.title} time={x.runtimeMs ? clock(x.runtimeMs / 1000) : ''} done={x.progress?.watched} part={part}
+                  current={x.id === (track?.id ?? resume.id)} onClick={() => start(x.id, x.progress && !x.progress.watched ? x.progress.positionMs : 0)} />
+              })}
+          </ol>
+        </Section>
+        <Section title={t('Bookmarks')}>
+          <TimedBookmarks key={book.id} item={book.id} here={marked} go={goTo} chapter={book.tracks.length > 1 ? (n) => book.tracks[n]?.title ?? t('Chapter {n}', { n: n + 1 }) : undefined} />
+        </Section>
+      </div>
+    </div>
+  )
+}
+
+// One chapter: its number, its name, how long it is; a tick when it was heard, and a line for how far it was.
+function Chapter({ n, title, time, current, done, part = 0, onClick }: { n: number; title: string; time: string; current: boolean; done?: boolean; part?: number; onClick: () => void }) {
+  return (
+    <li>
+      <button type="button" className="btn ghost rd-entry" aria-current={current ? 'true' : undefined} onClick={onClick}>
+        <span className="rd-n" aria-hidden="true">{n}</span>
+        <span className="rd-name" dir="auto">{title}</span>
+        {done && <span className="rd-done"><IconCheck /><span className="sr-only">{t('Finished')}</span></span>}
+        <span className="rd-time">{time}</span>
+        {part > 0 && <i className="rd-part" style={{ inlineSize: `${Math.min(100, part * 100)}%` }} />}
+      </button>
+    </li>
   )
 }

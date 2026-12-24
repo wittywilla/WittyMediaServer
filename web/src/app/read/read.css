@@ -60,11 +60,37 @@
 .rd-facts dd { margin: 0; }
 
 .rd-controls { display: flex; flex-wrap: wrap; align-items: end; justify-content: center; gap: var(--sp-3); padding-block: var(--sp-2); }
-.rd-now { text-align: center; }
-.rd-cover { display: grid; inline-size: min(16rem, 60vw); aspect-ratio: 1; margin-inline: auto; object-fit: cover; border-radius: var(--r-md); background: var(--bg-2); }
+.rd-now { margin: 0; font-weight: 600; text-align: center; }
+.rd-cover { display: grid; inline-size: min(22rem, 64vw); aspect-ratio: 1; margin-inline: auto; object-fit: cover; border-radius: var(--r-lg); background: var(--bg-2); }
+html.tv-mode .rd-deck .rd-cover { inline-size: min(20rem, 34vh); }
 span.rd-cover { place-items: center; color: var(--fg-3); font-size: var(--text-xl); }
 .rd-transport { align-items: center; }
 .rd-transport .rd-play { min-inline-size: var(--control-h-lg); min-block-size: var(--control-h-lg); }
+/* An audiobook: what plays it in the middle of its column, its chapters and bookmarks beside it. The deck stays in sight
+   while the chapters scroll. One column where two don't fit, the chapters first after the deck. */
+.rd-listen { display: grid; gap: var(--sp-8); inline-size: 100%; max-inline-size: 80rem; margin-inline: auto; }
+.rd-deck { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); min-inline-size: 0; }
+.rd-deck > .set-head { align-items: center; margin: var(--sp-2) 0 0; text-align: center; }
+.rd-deck > .set-head > div:first-child { flex: none; inline-size: fit-content; max-inline-size: 100%; margin-inline: auto; }
+.rd-deck > .set-head h1 { font-size: var(--page-title); text-wrap: balance; }
+.rd-deck > .set-head p { display: grid; gap: var(--sp-1); margin: 0; }
+.rd-author { color: var(--fg); font-size: var(--text-lg); }
+.rd-seek { display: flex; align-items: center; gap: var(--sp-3); inline-size: min(26rem, 100%); color: var(--fg-2); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.rd-seek .range { flex: 1; min-inline-size: 0; }
+.rd-side { display: grid; align-content: start; min-inline-size: 0; }
+@media (min-width: 60rem) {
+  .rd-listen { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; }
+  html:not(.tv-mode) .rd-deck { position: sticky; inset-block-start: calc(var(--frame-top, 0px) + var(--sp-4)); }
+}
+.rd-chapters .rd-entry { position: relative; align-items: center; justify-content: flex-start; padding-block: var(--sp-2); overflow: hidden; border-color: transparent; font-weight: 500; }
+.rd-chapters li + li { border-block-start: 1px solid var(--border); }
+.rd-n { flex: none; min-inline-size: 1.75rem; color: var(--fg-3); font-variant-numeric: tabular-nums; text-align: end; }
+.rd-name { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.rd-time { color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.rd-done { display: inline-grid; color: var(--ok); }
+.rd-done svg { inline-size: 1.125rem; block-size: 1.125rem; }
+.rd-part { position: absolute; inset-block-end: 0; inset-inline-start: 0; block-size: 3px; background: var(--accent); }
+.rd-chapters .rd-entry[aria-current] .rd-n { color: var(--accent-text, var(--accent)); font-weight: 700; }
 /* One player on screen: on a book's own page, not the corner one too. It stays where it has something wrong to say. */
 :root:has(.rd-listen-live) .ap-docked.ap-sound:not(:has(.ap-failed)) { display: none; }
 /* The player in the corner stays reachable over a reader. */

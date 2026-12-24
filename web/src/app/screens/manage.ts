@@ -4,6 +4,7 @@
 // document says, and which entries this account gets there. Pure. Anything not known gets nothing.
 
 import type { Account, MyLimits } from '../api/client.generated'
+import type { Node } from '../../sdui/screens.ts'
 import { mayManage, mayShare, maySave } from '../edit/rules.ts'
 
 export type About = { page: 'title'; id: string; kind: string } | { page: 'library'; id: string; kind: string }
@@ -32,6 +33,21 @@ export function aboutPage(page: PageFacts, header: HeaderFacts, libraries: { id:
   const show = page.params?.show
   const id = (typeof header?.itemId === 'string' && header.itemId) || page.params?.item || (show ? 'show-' + show.replace(/^show-/, '') : '')
   return id ? { page: 'title', id, kind } : null
+}
+
+/** Where an album's page of a library of audiobooks goes: the book's own, by its first chapter; null on any other page. */
+export function bookOf(doc: { page: PageFacts; root: Node }, libraries: { id: string | number; type: string }[]): string | null {
+  const lib = doc.page.params?.library
+  if (doc.page.kind !== 'detail' || !lib || libraries.find((l) => String(l.id) === lib)?.type !== 'audiobooks') return null
+  const first = firstRow(doc.root)
+  return first ? '/listen/' + encodeURIComponent(first) : null
+}
+
+/** The title of the first row of a page's list of tracks: its node is named <list>:<title>. */
+function firstRow(n: Node): string | null {
+  if (n.type === 'TrackList' && n.children?.[0]) return /:(\d+)$/.exec(n.children[0].id)?.[1] ?? null
+  for (const c of n.children ?? []) { const got = firstRow(c); if (got) return got }
+  return null
 }
 
 /** What links to people without an account depend on; undefined while not known, which is the same as may not. */

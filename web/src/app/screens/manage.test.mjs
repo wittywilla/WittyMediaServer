@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { aboutPage, manageEntries } from './manage.ts'
+import { aboutPage, bookOf, manageEntries } from './manage.ts'
 
 const libraries = [{ id: '1', type: 'movies' }, { id: '2', type: 'music' }]
 const film = aboutPage({ kind: 'detail', params: { item: '103' } }, { itemId: '103', kind: 'movie' }, libraries)
@@ -39,4 +39,12 @@ test('others only what they may', () => {
 test('unknown gets nothing', () => {
   for (const role of ['guest', 'robot', null]) assert.deepEqual(all(film, role, shared), [])
   assert.deepEqual(all(null, 'admin', shared), [])
+})
+
+test('an audiobook kept as an album opens as a book, an album of music does not', () => {
+  const page = (library) => ({ page: { kind: 'detail', params: { library, album: 'A' } }, root: { id: 'p', type: 'Page', children: [{ id: 'header', type: 'DetailHeader' }, { id: 'tracks', type: 'TrackList', children: [{ id: 'tracks:41', type: 'TrackRow' }] }] } })
+  const libraries = [{ id: 4, type: 'audiobooks' }, { id: 3, type: 'music' }]
+  assert.equal(bookOf(page('4'), libraries), '/listen/41')
+  assert.equal(bookOf(page('3'), libraries), null)
+  assert.equal(bookOf({ ...page('4'), page: { kind: 'library', params: { library: '4' } } }, libraries), null)
 })

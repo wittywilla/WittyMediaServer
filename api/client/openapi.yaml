@@ -14,6 +14,12 @@ info:
   description: >-
     What apps can rely on. x-witty-auth says who may call an operation: public, user, adult or admin.
     x-witty-status planned means the shape is agreed but the server answers 501 for now.
+
+    Two headers say how the person reads times, so that pages and modules write them the same way. Every app sends
+    them with each request, and both may be left out. X-Witty-Time-Zone is the device's IANA zone, such as
+    Europe/Berlin (at most 64 bytes); without it the zone of the person's quiet hours counts, else the server's.
+    X-Witty-Clock is h12 or h24; without it times are written with 24 hours. A value the server doesn't know is
+    left aside.
   license:
     name: AGPL-3.0-or-later
     identifier: AGPL-3.0-or-later

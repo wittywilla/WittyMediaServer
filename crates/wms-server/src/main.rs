@@ -206,6 +206,7 @@ async fn start(
             .map(|folder| wms_modules::LocalStore { folder, key: config.local_module_store_key.clone() }),
         no_forks: config.started.no_module_forks,
         tuner_commands: config.started.tuner_commands,
+        gaming_testcore: config.started.gaming_testcore,
         tuner_files: config.tuner_files.clone(),
         tools: module_host::locate(&config).paths().map(|(name, at)| (name.to_owned(), at)).collect(),
         ..Default::default()

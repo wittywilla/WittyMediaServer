@@ -616,11 +616,15 @@ impl App {
 
     /// What a file holds, from the scan or, when the scan never read it, from FFmpeg now.
     pub(super) async fn info_of(&self, file: &lib::MediaFile) -> Result<MediaInfo, Problem> {
-        if let Some(info) = &file.info {
-            return Ok(info.clone());
-        }
-        let engine = self.engine()?;
-        engine.tools.probe(&file.path).await.map_err(|e| unreadable(&file.path, &e.to_string(), None))
+        let mut info = match &file.info {
+            Some(info) => info.clone(),
+            None => {
+                let engine = self.engine()?;
+                engine.tools.probe(&file.path).await.map_err(|e| unreadable(&file.path, &e.to_string(), None))?
+            }
+        };
+        wms_media::webm::settle(&mut info, &file.path);
+        Ok(info)
     }
 }
 

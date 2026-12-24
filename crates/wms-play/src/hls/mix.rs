@@ -75,20 +75,59 @@ pub struct SecondPicture {
     pub y: f64,
     /// Its width.
     pub width: f64,
+    /// Where it goes later on, in the order of when.
+    pub moves: Vec<Move>,
+    /// How much of the first shows through it: 0 none, 255 all.
+    pub see_through: u8,
+}
+
+/// A change of a second picture's place and size.
+#[derive(Debug, Clone, Copy)]
+pub struct Move {
+    /// Seconds into the first.
+    pub at: f64,
+    /// Its left edge from then on.
+    pub x: f64,
+    /// Its top edge from then on.
+    pub y: f64,
+    /// Its width from then on.
+    pub width: f64,
 }
 
 impl SecondPicture {
     /// The graph that lays input `n` over the picture labelled `under`. It ends in its overlay, for the caller to go
     /// on from or to name.
     pub fn graph(&self, under: &str, n: usize, from: f64) -> String {
+        // Where it is when the run starts, and what changes while it runs.
+        let mut now = (self.x, self.y, self.width);
+        let mut later = Vec::new();
+        for m in &self.moves {
+            if m.at <= from {
+                now = (m.x, m.y, m.width);
+            } else {
+                later.push(*m);
+            }
+        }
+        let value = |first: f64, of: fn(&Move) -> f64| {
+            let changes = later.iter().fold(format!("{first:.4}"), |before, m| {
+                format!("if(gte(t,{:.3}),{:.4},{before})", m.at - from, of(m))
+            });
+            if later.is_empty() { changes } else { format!("({changes})") }
+        };
+        let (x, y, width) = (value(now.0, |m| m.x), value(now.1, |m| m.y), value(now.2, |m| m.width));
+        let (width, x, y, eval) = if later.is_empty() {
+            (format!("trunc(rw*{width}/2)*2"), format!("W*{x}"), format!("H*{y}"), "")
+        } else {
+            (format!("'trunc(rw*{width}/2)*2'"), format!("'W*{x}'"), format!("'H*{y}'"), ":eval=frame")
+        };
+        let through = match self.see_through {
+            0 => String::new(),
+            n => format!(",format=yuva420p,colorchannelmixer=aa={:.3}", 1.0 - f64::from(n) / 255.0),
+        };
         format!(
-            "[{under}]split[base][ref];[{n}:v:0]setpts=PTS-STARTPTS+{:.3}/TB[p0];\
-             [p0][ref]scale=w=trunc(rw*{:.4}/2)*2:h=-2[pip];\
-             [base][pip]overlay=x=W*{:.4}:y=H*{:.4}:eof_action=pass:repeatlast=0",
+            "[{under}]split[base][ref];[{n}:v:0]setpts=PTS-STARTPTS+{:.3}/TB{through}[p0];\
+             [p0][ref]scale=w={width}:h=-2{eval}[pip];[base][pip]overlay=x={x}:y={y}:eof_action=pass:repeatlast=0",
             self.timed.delay(from),
-            self.width,
-            self.x,
-            self.y
         )
     }
 }

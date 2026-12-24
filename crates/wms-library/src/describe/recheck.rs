@@ -21,6 +21,25 @@ use crate::{Error, Library};
 /// The scan's rules for local pictures. Raised when they change: every library's next scan then looks again.
 const ARTWORK_RULES: i64 = 3;
 
+/// Noted in a title's `extra` while it has no real poster because something couldn't be reached: how often it was
+/// tried, and when it is due again.
+const TRIES: &str = "posterTries";
+const DUE: &str = "posterDue";
+
+/// How long after each failed try the next one is: soon at first, then once a month.
+const WAITS: [i64; 5] = [6 * 3600, 24 * 3600, 3 * 24 * 3600, 7 * 24 * 3600, 30 * 24 * 3600];
+
+pub(crate) fn note_try(extra: &mut serde_json::Map<String, serde_json::Value>, again: bool, now: i64) {
+    if !again {
+        extra.remove(TRIES);
+        extra.remove(DUE);
+        return;
+    }
+    let tries = extra.get(TRIES).and_then(serde_json::Value::as_u64).map_or(0, |n| n as usize);
+    extra.insert(TRIES.into(), (tries + 1).into());
+    extra.insert(DUE.into(), (now + WAITS[tries.min(WAITS.len() - 1)]).into());
+}
+
 /// A stored picture: the title, its role, where the picture is, the title's kind and its first file.
 type Row = (i64, String, String, String, String);
 
@@ -134,12 +153,32 @@ impl Library {
         Ok(items.len())
     }
 
+    /// Forgets that a new key was acted on, so that a key just saved, a corrected one too, is used by the next scan.
+    /// Gives the libraries of films and shows, for them to be scanned.
+    pub async fn ask_posters_again(&self) -> Result<Vec<i64>, Error> {
+        self.db
+            .write(|tx| {
+                tx.execute("DELETE FROM describe_kv WHERE key LIKE 'postersAsked:%'", [])?;
+                let sql = "SELECT id FROM libraries WHERE kind IN ('movies', 'shows', 'anime') ORDER BY id";
+                let ids = tx.prepare(sql)?.query_map([], |r| r.get(0))?.collect::<Result<Vec<i64>, _>>()?;
+                Ok::<_, Error>(ids)
+            })
+            .await
+    }
+
     /// Once after a key for The Movie Database is there, queues the films and shows with no real poster to be described
-    /// again. Without a key that is forgotten, so that adding one again asks again.
+    /// again. Without a key that is forgotten, so that adding one again asks again. Titles whose last try failed are
+    /// queued too once they are due.
     pub(crate) async fn ask_with_new_key(&self, library: i64) -> Result<(), Error> {
         let keyed = self.core.settings().await.map_err(|e| Error::invalid("library", e.to_string()))?.tmdb_key_set;
+        let now = crate::now();
         self.db
             .write(move |tx| {
+                tx.execute(
+                    "UPDATE items SET describe = 1, extra = json_set(extra, '$.artRefill', json('true'))
+                     WHERE library_id = ?1 AND missing = 0 AND json_extract(extra, '$.posterDue') <= ?2",
+                    params![library, now],
+                )?;
                 let mark = format!("postersAsked:{library}");
                 if !keyed {
                     tx.execute("DELETE FROM describe_kv WHERE key = ?1", [mark])?;

@@ -294,10 +294,33 @@ fetch_locked() {
 untar() { [ -d "$2" ] || { mkdir -p "$2" && tar -xf "$1" -C "$2"; }; }
 unzipd() { [ -d "$2" ] || { mkdir -p "$2" && unzip -qo "$1" -d "$2"; }; }
 
+# Whether this package's FFmpeg is built from the shared recipe (scripts/ffmpeg/recipe.lock), for <os>-<arch>.
+. scripts/ffmpeg/recipe.lock
+from_recipe() { case " $RECIPE_FOR " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+
+# Puts the recipe's ffmpeg, ffprobe and their lib/ into <bin>. Built here, or taken from FFMPEG_RECIPE_DIR (a folder
+# scripts/ffmpeg/recipe.sh made). Programs that need a newer glibc than packages promise are refused.
+bundle_recipe() {
+  local bin="$1" from="${FFMPEG_RECIPE_DIR:-}" newest
+  if [ -z "$from" ]; then
+    from="$CACHE/recipe-linux-amd64"
+    [ -x "$from/ffmpeg" ] || scripts/ffmpeg/recipe.sh "$from" || return 1
+  fi
+  [ -x "$from/ffmpeg" ] && [ -x "$from/ffprobe" ] || { echo "   !! no FFmpeg in $from" >&2; return 1; }
+  newest=$(cat "$from/ffmpeg" "$from/ffprobe" "$from"/lib/* | grep -ao 'GLIBC_2\.[0-9]*' | cut -d_ -f2 | sort -V | tail -1)
+  if [ "$(printf '%s\n%s\n' "$newest" "$PACKAGE_GLIBC" | sort -V | tail -1)" != "$PACKAGE_GLIBC" ]; then
+    echo "   !! the FFmpeg in $from needs glibc $newest, and packages promise $PACKAGE_GLIBC: build it on an older system" >&2
+    return 1
+  fi
+  mkdir -p "$bin/lib"
+  cp "$from/ffmpeg" "$from/ffprobe" "$bin/" && cp "$from"/lib/* "$bin/lib/"
+}
+
 # Puts ffmpeg + ffprobe into $1/bin for $2/$3. Returns 1 if it could not.
 bundle_ffmpeg() {
   local dir="$1" os="$2" arch="$3" bin="$1/bin"
   mkdir -p "$bin"
+  if from_recipe "$os-$arch"; then bundle_recipe "$bin"; return; fi
   case "$os/$arch" in
     windows/amd64|windows/arm64)
       local n=win64; [ "$arch" = arm64 ] && n=winarm64

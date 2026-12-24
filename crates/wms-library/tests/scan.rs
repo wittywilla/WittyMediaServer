@@ -1594,7 +1594,7 @@ async fn a_file_that_cannot_be_probed_is_still_listed_and_a_slow_one_is_given_up
     let s = w.scanner(ScanConfig { tools: Some(tools.clone()), ..ScanConfig::default() });
     scan(&s, id, ScanMode::Changes).await;
     assert_eq!(w.rows("SELECT title FROM items").await, vec![vec!["Garbage"]]);
-    assert!(s.status(id).problems.iter().any(|p| p.message.contains("couldn't be read")), "{:?}", s.status(id));
+    assert!(s.status(id).problems.iter().any(|p| p.message.contains("can't make sense of it")), "{:?}", s.status(id));
     // A limit nothing can meet: the file is still listed, and the problem says it took too long.
     let w2 = world().await;
     let root2 = w2.folder("clips");

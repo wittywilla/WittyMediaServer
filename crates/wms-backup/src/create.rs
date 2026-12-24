@@ -643,6 +643,13 @@ fn strip_secrets(
     if tables.iter().any(|t| t == "notify_channels") {
         c.execute("UPDATE notify_channels SET webhook_on = 0, webhook_url = '', webhook_secret = ''", [])?;
     }
+    // Push messages are signed with this server's own key; without it one is made, and devices ask for it again.
+    if tables.iter().any(|t| t == "settings") {
+        c.execute("DELETE FROM settings WHERE key = 'notify-push-key'", [])?;
+    }
+    if tables.iter().any(|t| t == "notify_devices") {
+        c.execute("DELETE FROM notify_devices", [])?;
+    }
     if tables.iter().any(|t| t == "convert_manager") {
         c.execute("UPDATE convert_manager SET api_key = ''", [])?;
     }

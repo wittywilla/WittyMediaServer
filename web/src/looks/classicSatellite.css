@@ -71,3 +71,5 @@ html.tv-mode .app[data-experience="classicSatellite"] .sdui .hub-head :is(h2, h3
 .app[data-experience="classicSatellite"] .empty-ic { border-radius: var(--r-md); background: var(--sat-bar); box-shadow: var(--sat-lit), var(--sat-edge); color: var(--accent-text); }
 /* A title's own keys: the orange Play is a key as the others are, not a round pill. */
 .app[data-experience="classicSatellite"] :is(.sdui-detail-actions, .sdui-item-actions) .btn { border-radius: var(--r-md); }
+/* A page whose title stands in the middle has its mark on both sides of it. */
+.app[data-experience="classicSatellite"] :is(.pt, .app-connect) > .set-head > div:first-child { inline-size: fit-content; margin-inline: auto; padding-inline: var(--sp-4); border-inline: var(--sp-1) solid var(--accent); }

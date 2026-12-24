@@ -112,6 +112,7 @@ button.lib-tile, button.sdui-row, button.sdui-banner { font: inherit; cursor: po
 .sdui-hero-step:not(:focus-visible) { inline-size: 1px; block-size: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; min-height: 0; }
 .sdui-hero-step.prev:focus-visible { inset-inline-end: calc(var(--hero-inset, var(--gutter)) + 6rem); }
 .sdui.ff-tv .sdui-hero { height: auto; aspect-ratio: 1920 / 620; min-height: 0; margin-inline: 0; border-radius: var(--r-lg); }
+html.tv-mode .sdui.ff-tv > .sdui-hero { margin-inline: calc(-1 * var(--gutter)); border-radius: 0; } /* edge to edge, its words on the page's margin */
 
 /* A title's header. Its picture starts right under the bar: the wrapper's own top padding (play.css) left a band of page
    colour above it. Without a backdrop there is no picture to leave room for: the cover starts where every page starts. */
@@ -526,6 +527,12 @@ html.tv-mode .sdui-credits-more { font-size: var(--tvm-caption); }
 /* What shows only on focus, hover or press (FrameView turns it on). The frame has no transitions of its own: Frame
    lays out what reduce-motion asks for (window.reduceMotion), and nothing here moves. */
 .sdui-frame-paint [data-when]:not(.on) { visibility: hidden; }
+/* A part of the menu that scrolls fades out where more of it is to come. */
+.sdui-frame-scroll { --from: 0px; --to: 0px; --way: to bottom; -webkit-mask-image: linear-gradient(var(--way), transparent, #000 var(--from), #000 calc(100% - var(--to)), transparent); mask-image: linear-gradient(var(--way), transparent, #000 var(--from), #000 calc(100% - var(--to)), transparent); } /* design-ok: a mask takes only alpha */
+.sdui-frame-scroll[data-before] { --from: var(--sp-8); }
+.sdui-frame-scroll[data-more] { --to: var(--sp-8); }
+.sdui-frame-scroll[data-along] { --way: to right; }
+.sdui-frame-scroll[data-from-right] { --way: to left; }
 .sdui-frame-say { margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; color: transparent; }
 /* The app in its frame (App.tsx AppFrame): the frame lies fixed over the window, as Frame laid it out, and the page sits
    in what it leaves (Frame::page's insets). A menu that opens lies over the page and moves nothing in it. */
@@ -533,6 +540,11 @@ html.tv-mode .sdui-credits-more { font-size: var(--tvm-caption); }
 .app-framed > .sdui-frame { position: fixed; z-index: var(--z-topbar); }
 .app-framed > .main { padding: var(--frame-top, 0) var(--frame-right, 0) var(--frame-bottom, 0) var(--frame-left, 0); min-width: 0; }
 /* The frame's code didn't load (App.tsx FrameFailed): a bar across the top with the menu as plain links. */
+/* A television: the frame keeps the margin a TV's edges need, and so does the page (--gutter, which its spotlight, rows and
+   dock run out into). Kept twice, pictures stopped short of the screen's edges. The page keeps it; a menu down the side
+   still takes the rest of its own room. */
+html.tv-mode .app-framed > .main { padding-inline: max(0px, calc(var(--frame-left, 0px) - var(--gutter))) max(0px, calc(var(--frame-right, 0px) - var(--gutter))); }
+html.tv-mode[dir="rtl"] .app-framed > .main { padding-inline: max(0px, calc(var(--frame-right, 0px) - var(--gutter))) max(0px, calc(var(--frame-left, 0px) - var(--gutter))); }
 .frame-failed { position: sticky; top: 0; z-index: var(--z-topbar); padding: var(--sp-2) var(--sp-4); background: var(--bg-2); color: var(--fg); border-block-end: 1px solid var(--border); }
 .frame-failed p { margin: 0; display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
 .frame-failed ul { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); list-style: none; margin: var(--sp-2) 0 0; padding: 0; }
@@ -797,3 +809,41 @@ html.tv-mode .sdui-season .t { font-size: var(--tvm-body); }
 .sdui-guide-about .sdui-guide-told:focus, .sdui-guide-about .sdui-guide-told:focus-visible { display: block; -webkit-line-clamp: none; overflow: visible; outline: var(--focus-width) solid var(--focus); outline-offset: 2px; }
 [data-compact] .sdui-guide-about { height: calc(1.5 * (var(--g-title) + 3 * var(--sdui-text-body) + var(--sdui-text-caption)) + var(--sdui-s)); }
 [data-compact] .sdui-guide-about .sdui-guide-told { -webkit-line-clamp: 2; }
+
+/* ---- home and search (the design pass) ---- */
+/* Home on a computer: the spotlight leaves the first row in sight, and the greeting is a line above the rows rather than a
+   page's title with a gap on both sides. */
+@media (min-width: 701px) { html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero { max-block-size: max(22rem, 54vh); } }
+.sdui.kind-home > .sdui-text.role-pageTitle { font-size: var(--sdui-text-heading); font-weight: var(--weight-heading); letter-spacing: var(--tracking-heading); color: var(--fg-2); }
+.sdui.kind-home > .sdui-text.role-pageTitle + :not(.hero) { margin-block-start: calc(var(--sp-4) - var(--sdui-sec)); }
+.sdui.kind-home > .hero + .sdui-text.role-pageTitle { margin-block-start: calc(var(--sp-6) - var(--sdui-sec)); }
+
+/* Search: one large box in the middle of the page, what was searched for before as a line of buttons under it. */
+html:not(.tv-mode) .sdui.kind-search .sdui-search { max-inline-size: 44rem; margin-inline: auto; }
+html:not(.tv-mode) .sdui.kind-search .sdui-search .input { min-block-size: 3.25rem; padding-inline-start: 3.25rem; font-size: var(--text-lg); }
+html:not(.tv-mode) .sdui.kind-search .sdui-search > svg { inset-inline-start: var(--sp-4); }
+html:not(.tv-mode) .sdui.kind-search > .sdui-text.role-caption { max-inline-size: 60ch; margin-inline: auto; text-align: center; text-wrap: balance; }
+
+/* Search on a television: the keyboard stays at the start, and what is found fills the rest beside it. */
+.sdui.kind-search.ff-tv { --keys-w: calc(var(--tvu, 1px) * 560); --keys-gap: calc(var(--tvu, 1px) * 56); padding-inline-start: calc(var(--keys-w) + var(--keys-gap)); }
+.sdui.kind-search.ff-tv > :is(.sdui-page-title, .sdui-title-row, h1) { margin-inline-start: calc(-1 * (var(--keys-w) + var(--keys-gap))); }
+.sdui.kind-search.ff-tv > .sdui-tv-search { position: sticky; z-index: 2; inset-block-start: calc(var(--frame-top, 0px) + var(--tvu, 1px) * 24); inline-size: var(--keys-w); max-inline-size: none; block-size: 0; align-content: start; margin-inline-start: calc(-1 * (var(--keys-w) + var(--keys-gap))); margin-block-end: calc(-1 * var(--sdui-sec)); }
+.sdui.kind-search.ff-tv > .dock.sdui-dock { margin-inline-start: calc(-1 * (var(--keys-w) + var(--keys-gap) + var(--gutter))); }
+/* What narrows a search is one line in the middle, under the box. */
+html:not(.tv-mode) .sdui.kind-search > .sdui-filters { inline-size: fit-content; max-inline-size: 100%; margin-inline: auto; }
+@media (min-width: 701px) { html:not(.tv-mode) .sdui.kind-search > .sdui-tabs > [data-sdui-head] { inline-size: fit-content; max-inline-size: 100%; margin-inline: auto; } }
+html.tv-mode .sdui.kind-home > .sdui-text.role-pageTitle { font-size: var(--sdui-text-title); }
+
+/* ---- a library's head (the design pass) ---- */
+/* A filter is as wide as what it is set to, not as its longest choice: twice as many are in sight at once. */
+.sdui-filter .select { field-sizing: content; max-inline-size: 14rem; }
+/* On a wide page the ways to see a library stand in the middle of its title's row instead of on a row of their own. Two or three only: more (music's) keep their row. */
+@media (min-width: 69rem) {
+  html:not(.tv-mode) .sdui.kind-library:not(.ff-tv) > .sdui-title-row:not(:has(> .sr-only:first-child)):has(+ .sdui-tabs > [data-sdui-head] > .seg):not(:has(+ .sdui-tabs > [data-sdui-head] > .seg > :nth-child(4))) > :is(h1, .sdui-page-title) { flex: 0 1 auto; max-inline-size: 28%; }
+  html:not(.tv-mode) .sdui.kind-library:not(.ff-tv) > .sdui-title-row:not(:has(> .sr-only:first-child)) + .sdui-tabs:has(> [data-sdui-head] > .seg):not(:has(> [data-sdui-head] > .seg > :nth-child(4))) { margin-block-start: calc(var(--sp-1) - var(--sdui-sec) - var(--control-h)); }
+  html:not(.tv-mode) .sdui.kind-library:not(.ff-tv) > .sdui-title-row:not(:has(> .sr-only:first-child)) + .sdui-tabs:not(:has(> [data-sdui-head] > .seg > :nth-child(4))) > [data-sdui-head]:has(> .seg) { inline-size: fit-content; max-inline-size: 44%; min-block-size: var(--control-h); display: flex; align-items: center; margin-inline: auto; }
+}
+/* A title's description uses the room beside its poster. */
+.sdui .sdui-detail .overview { max-inline-size: 96ch; }
+/* A look whose headings are bands across the page stops them at the keyboard. */
+:root .app[data-experience] .sdui.kind-search.ff-tv .hub-head:not([data-heading="underline"]) { margin-inline-start: 0; padding-inline-start: var(--sp-3); }

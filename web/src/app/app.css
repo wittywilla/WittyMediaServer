@@ -105,7 +105,14 @@
 /* What the server's owner wrote, with its own line breaks; the steps of connecting a device, and its page. */
 .app-owner-words { white-space: pre-wrap; overflow-wrap: anywhere; }
 .app-steps { display: grid; gap: var(--sp-2); margin: 0; padding-inline-start: var(--sp-5); text-align: start; line-height: var(--leading-snug); }
-.app-connect { max-width: 760px; margin-inline: auto; }
+/* Two ways to sign a device in, side by side and as tall as each other; under each other where a card would get narrow. */
+.app-connect { max-width: 1080px; margin-inline: auto; }
+.app-connect > .set-head { display: block; text-align: center; }
+.app-connect > .set-head p { margin-inline: auto; text-wrap: balance; }
+html.tv-mode .app-steps { font-size: var(--tvm-secondary); }
+.app-pair-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--sp-5); margin-block-end: var(--sp-5); }
+.app-pair-cols > .set-card { margin: 0; }
+html.tv-mode .app-connect { max-width: calc(var(--tvu) * 1500); }
 
 /* The server's name as Settings shows it: its badge and its colours, as at the top of every page. */
 .app-name-shown { display: inline-flex; align-items: center; gap: var(--sp-2, 8px); min-inline-size: 0; font-weight: 600; }

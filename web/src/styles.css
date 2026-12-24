@@ -726,6 +726,8 @@ h3.section-title { font-size: var(--text-lg); margin-top: var(--sp-6); }
 .panel h2 { margin: 0 0 var(--sp-3); font-size: var(--text-lg); }
 .panel-note { margin: 0 0 var(--sp-4); color: var(--fg-2); font-size: var(--text-md); max-width: 72ch; }
 .panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-top: var(--sp-4); }
+/* Large text in a narrow panel: a long button takes two lines rather than push the page sideways. */
+.panel-actions .btn { max-inline-size: 100%; padding-block: var(--sp-1); white-space: normal; overflow-wrap: anywhere; }
 .small-note { font-size: var(--text-sm); color: var(--fg-3); }
 .form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); max-width: 560px; }
 .form.full { max-width: none; }

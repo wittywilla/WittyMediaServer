@@ -576,3 +576,36 @@ async fn a_picture_only_ffmpeg_reads_is_shared_clean_too() {
     }
     assert_eq!(get(&w, &item(secret, ids[2], "picture")).await.0, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn a_shared_film_shows_its_poster() {
+    let w = world().await;
+    // Where the server keeps the artwork it fetched, as the scan and the signed-in picture route have it.
+    let kept = wms_pictures::ImageCache::new(w.server.data.join("artwork")).put(&photo()).unwrap();
+    let (film, location) = (w.film, format!("cache:{}", kept.name));
+    let write = w.server.db.write(move |tx| {
+        tx.execute(
+            "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, 'poster', 'tmdb', ?2)",
+            wms_db::rusqlite::params![film, location],
+        )?;
+        Ok::<_, wms_db::Error>(())
+    });
+    write.await.unwrap();
+    let made = w.owner.create_share(&new_share(ShareKind::Item, &[w.film])).await.unwrap();
+    let secret = made.secret.expose();
+    for role in ["poster", "backdrop"] {
+        let write = w.server.db.write(move |tx| {
+            tx.execute("UPDATE item_pictures SET role = ?2 WHERE item_id = ?1", wms_db::rusqlite::params![film, role])?;
+            Ok::<_, wms_db::Error>(())
+        });
+        write.await.unwrap();
+        let (_, held) = read(&w, &at(secret)).await;
+        assert_eq!(held["items"][0]["picture"], item(secret, w.film, "picture"), "{role}: {held}");
+        let (status, headers, body) = get(&w, &item(secret, w.film, "picture")).await;
+        assert_eq!(status, StatusCode::OK, "{role}");
+        assert_eq!(headers["content-type"], "image/jpeg");
+        assert!(!has(&body, PRIVATE), "written again without what the camera noted");
+    }
+    // A title that isn't in the link stays unfound.
+    assert_eq!(get(&w, &item(secret, w.photo, "picture")).await.0, StatusCode::NOT_FOUND);
+}

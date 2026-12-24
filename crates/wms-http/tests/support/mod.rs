@@ -418,7 +418,8 @@ impl Server {
         let after = wms_modules::AfterUpdate::look(modules.clone()).await.unwrap();
         let core = Core::new(db.clone()).await.unwrap();
         let library = wms_library::Library::start(db.clone(), core.clone()).await.unwrap();
-        let images = folder.path().join("metadata").join("images");
+        // The folder the scan keeps its artwork in, below.
+        let images = folder.path().join("artwork");
         let shares = wms_share::Shares::start(db.clone(), core.clone(), library.clone(), images).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();

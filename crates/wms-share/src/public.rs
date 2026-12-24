@@ -190,8 +190,8 @@ impl Shares {
         let mut items = Vec::with_capacity(seen.len());
         for item in seen.into_iter().filter(|i| shareable(i.kind)) {
             let video = item.kind != ItemKind::Photo;
-            let picture =
-                !video || ["poster", "cover", "thumbnail"].iter().any(|r| item.pictures.iter().any(|p| p == r));
+            let picture = !video
+                || ["poster", "cover", "thumbnail", "backdrop"].iter().any(|r| item.pictures.iter().any(|p| p == r));
             items.push(SharedItem { id: item.id, video, title: item.title, picture });
         }
         let Some(first) = items.first() else { return Err(Error::NotFound) };
@@ -217,7 +217,7 @@ impl Shares {
     }
 
     /// The picture of a title of the link, always written again without what the camera noted, at most 1920 wide. For
-    /// a video it is its poster or thumbnail. [`Error::Foreign`] when only FFmpeg may be able to read it.
+    /// a video it is its poster, thumbnail or backdrop. [`Error::Foreign`] when only FFmpeg may be able to read it.
     pub async fn picture(&self, link: &Opened, id: i64, width: Option<i64>) -> Result<PathBuf, Error> {
         let item = self.item(link, id).await?;
         let turn = self.library.photo_rotation(&link.maker, id).await?.unwrap_or(0);
@@ -225,15 +225,23 @@ impl Shares {
             let file = self.library.item_file(&link.maker, id).await?.ok_or(Error::NotFound)?;
             PathBuf::from(file.path)
         } else {
-            let mut found = self.library.item_picture(&link.maker, id, "poster").await?;
-            if found.is_none() {
-                found = self.library.item_picture(&link.maker, id, "thumbnail").await?;
+            let mut found = None;
+            for role in ["poster", "thumbnail", "backdrop"] {
+                found = self.library.item_picture(&link.maker, id, role).await?;
+                if found.is_some() {
+                    break;
+                }
             }
-            let location = found.ok_or(Error::NotFound)?.location;
-            match location.strip_prefix("cache:") {
-                Some(name) => wms_pictures::ImageCache::new(&self.images).path_of(name).map_err(|_| Error::NotFound)?,
-                None => PathBuf::from(location),
+            let found = found.ok_or(Error::NotFound)?;
+            let cache = wms_pictures::ImageCache::new(&self.images);
+            let mut location = found.location;
+            // A cover inside the file is taken out first.
+            if found.embedded {
+                let (cache, file) = (cache.clone(), PathBuf::from(location));
+                let taken = tokio::task::spawn_blocking(move || wms_library::song_cover(&cache, &file, None));
+                location = taken.await.map_err(|e| Error::Broken(e.to_string()))?.ok_or(Error::NotFound)?;
             }
+            wms_library::picture_path(&cache, &location).ok_or(Error::NotFound)?
         };
         self.copy(source.clone(), source, width, turn).await
     }

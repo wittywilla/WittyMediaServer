@@ -1,0 +1,41 @@
+{
+  "Add an entry…": "הוספת פריט…",
+  "An address of this app, beginning with /.": "כתובת של האפליקציה הזו, שמתחילה ב-/.",
+  "As now, different on each device": "כמו עכשיו, שונה בכל מכשיר",
+  "As usual": "כרגיל",
+  "At the end": "בסוף",
+  "Away from home: {limit}": "מחוץ לבית: {limit}",
+  "Choose": "בחירה",
+  "Each account’s own limit is set under": "המגבלה של כל חשבון נקבעת תחת",
+  "Edit “{name}”": "עריכת “{name}”",
+  "Look up anime on AniList": "חיפוש אנימה ב-AniList",
+  "Modules that don’t run on this version of the server stay off until you update or remove them.": "מודולים שלא פועלים בגרסה הזו של השרת יישארו כבויים עד שתעדכן או תסיר אותם.",
+  "No key needed.": "לא צריך מפתח.",
+  "Playing on this device": "מופעל במכשיר הזה",
+  "Shown on": "להציג ב",
+  "Television": "טלוויזיה",
+  "That isn’t something this server plays.": "זה לא משהו שהשרת הזה מנגן.",
+  "The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.": "הדיסק כמעט מלא. עד שיתפנה מקום שוב, נכתבות רק אזהרות ושגיאות, וקבצי יומן ישנים נמחקים.",
+  "This couldn’t be played. Open it again from its page.": "לא ניתן היה לנגן את זה. פתח אותו שוב מהדף שלו.",
+  "Under More": "תחת עוד",
+  "You’ve left the watch party.": "עזבת את מסיבת הצפייה.",
+  "colours dark light contrast scheme": "צבעים כהה בהיר ניגודיות ערכת נושא",
+  "layout menu style corners type focus": "פריסה תפריט סגנון פינות סוג מיקוד",
+  "motion television big screen tv mode player spacing moving backgrounds legal notices": "תנועה טלוויזיה מסך גדול מצב טלוויזיה נגן מרווח רקעים נעים הודעות משפטיות",
+  "server name badge picture brand": "שרת שם תג תמונה מותג",
+  "{n} lines couldn’t be written and were lost.": {
+    "one": "שורה אחת לא נכתבה ונאבדה.",
+    "two": "שתי שורות לא נכתבו ונאבדו.",
+    "other": "{n} שורות לא נכתבו ונאבדו."
+  },
+  "{n} lines were left out because the disk was nearly full.": {
+    "one": "שורה אחת הושמטה כי הדיסק כמעט היה מלא.",
+    "two": "שתי שורות הושמטו כי הדיסק כמעט היה מלא.",
+    "other": "{n} שורות הושמטו כי הדיסק כמעט היה מלא."
+  },
+  "{n} modules need your choice": {
+    "one": "מודול אחד צריך את הבחירה שלך",
+    "two": "שני מודולים צריכים את הבחירה שלך",
+    "other": "{n} מודולים צריכים את הבחירה שלך"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "Add an entry…": "Item toevoegen…",
+  "An address of this app, beginning with /.": "Een adres van deze app, beginnend met /.",
+  "As now, different on each device": "Zoals nu, per apparaat verschillend",
+  "As usual": "Zoals gewoonlijk",
+  "At the end": "Aan het eind",
+  "Away from home: {limit}": "Buitenshuis: {limit}",
+  "Choose": "Kiezen",
+  "Each account’s own limit is set under": "De limiet van elk account wordt ingesteld onder",
+  "Edit “{name}”": "“{name}” bewerken",
+  "Look up anime on AniList": "Anime opzoeken op AniList",
+  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Modules die niet draaien op deze serverversie blijven uit tot je ze bijwerkt of verwijdert.",
+  "No key needed.": "Geen sleutel nodig.",
+  "Playing on this device": "Wordt afgespeeld op dit apparaat",
+  "Shown on": "Tonen op",
+  "Television": "Televisie",
+  "That isn’t something this server plays.": "Dit is niet iets wat deze server afspeelt.",
+  "The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.": "De schijf is bijna vol. Tot er weer ruimte is, worden alleen waarschuwingen en fouten geschreven, en oude logbestanden verwijderd.",
+  "This couldn’t be played. Open it again from its page.": "Dit kon niet worden afgespeeld. Open het opnieuw vanaf de pagina.",
+  "Under More": "Onder Meer",
+  "You’ve left the watch party.": "Je hebt de kijkfeestje verlaten.",
+  "colours dark light contrast scheme": "kleuren donker licht contrast thema",
+  "layout menu style corners type focus": "indeling menu stijl hoeken type focus",
+  "motion television big screen tv mode player spacing moving backgrounds legal notices": "beweging televisie groot scherm tv-modus speler afstand bewegende achtergronden juridische kennisgevingen",
+  "server name badge picture brand": "server naam badge afbeelding merk",
+  "{n} lines couldn’t be written and were lost.": {
+    "one": "{n} regel kon niet worden geschreven en ging verloren.",
+    "other": "{n} regels konden niet worden geschreven en gingen verloren."
+  },
+  "{n} lines were left out because the disk was nearly full.": {
+    "one": "{n} regel is weggelaten omdat de schijf bijna vol was.",
+    "other": "{n} regels zijn weggelaten omdat de schijf bijna vol was."
+  },
+  "{n} modules need your choice": {
+    "one": "{n} module heeft je keuze nodig",
+    "other": "{n} modules hebben je keuze nodig"
+  }
+}

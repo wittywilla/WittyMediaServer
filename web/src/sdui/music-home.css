@@ -36,7 +36,7 @@ html[dir="rtl"] .sdui .sdui-mh-play svg { transform: scaleX(-1); }
 
 /* The rows. Mixes are the large ones; a phone's covers stay big enough to tell apart. */
 .sdui .sdui-mh[data-card-style] .sdui-mh-card { position: relative; inline-size: clamp(min(8.5rem, 40vw), calc(var(--card-w) * .8), 70vw); }
-.sdui .sdui-mh-made-for-you[data-card-style] .sdui-mh-card { inline-size: clamp(9.5rem, var(--card-w), 75vw); }
+.sdui :is(.sdui-mh-made-for-you, .sdui-mh-mixes)[data-card-style] .sdui-mh-card { inline-size: clamp(9.5rem, var(--card-w), 75vw); }
 .sdui .sdui-mh[data-card-style] .sdui-mh-card > .card { inline-size: 100%; }
 .sdui .sdui-mh[data-card-style] .sdui-mh-card .poster { aspect-ratio: 1; }
 /* The mark over the cover stays where it is, so the cover doesn't lift from under it. */
@@ -46,7 +46,7 @@ html[dir="rtl"] .sdui .sdui-mh-play svg { transform: scaleX(-1); }
 .sdui .sdui-mh-over > .sdui-mh-play { position: absolute; inset-block-end: var(--sp-1); inset-inline-end: var(--sp-1); }
 .sdui .sdui-mh-over > button.sdui-mh-play { pointer-events: auto; }
 .sdui .sdui-mh-card:not(:hover, :focus-within) button.sdui-mh-play { pointer-events: none; }
-.sdui .sdui-mh-made-for-you .sdui-mh-card .title { font-weight: 700; }
+.sdui :is(.sdui-mh-made-for-you, .sdui-mh-mixes) .sdui-mh-card .title { font-weight: 700; }
 .sdui .sdui-mh-card .sub { white-space: normal; }
 
 /* Artists: round, their initials in the middle where there is no picture. */

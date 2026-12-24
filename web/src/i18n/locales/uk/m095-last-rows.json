@@ -1,0 +1,44 @@
+{
+  "Add an entry…": "Додати запис…",
+  "An address of this app, beginning with /.": "Адреса цього застосунку, починається з /.",
+  "As now, different on each device": "Як зараз, на кожному пристрої по-своєму",
+  "As usual": "Як звичайно",
+  "At the end": "Наприкінці",
+  "Away from home: {limit}": "Поза домом: {limit}",
+  "Choose": "Вибрати",
+  "Each account’s own limit is set under": "Ліміт кожного облікового запису задається в розділі",
+  "Edit “{name}”": "Редагувати «{name}»",
+  "Look up anime on AniList": "Знайти аніме на AniList",
+  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Модулі, які не працюють із цією версією сервера, лишаються вимкненими, доки ви їх не оновите або не видалите.",
+  "No key needed.": "Ключ не потрібен.",
+  "Playing on this device": "Відтворюється на цьому пристрої",
+  "Shown on": "Показувати на",
+  "Television": "Телевізор",
+  "That isn’t something this server plays.": "Цей сервер цього не відтворює.",
+  "The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.": "Диск майже заповнений. Доки не звільниться місце, записуються лише попередження й помилки, а старі файли журналу видаляються.",
+  "This couldn’t be played. Open it again from its page.": "Не вдалося відтворити. Відкрийте його знову зі сторінки.",
+  "Under More": "У розділі «Більше»",
+  "You’ve left the watch party.": "Ви покинули спільний перегляд.",
+  "colours dark light contrast scheme": "кольори темна світла контраст схема",
+  "layout menu style corners type focus": "макет меню стиль кути тип фокус",
+  "motion television big screen tv mode player spacing moving backgrounds legal notices": "рух телевізор великий екран режим tv програвач інтервал рухомі фони юридичні повідомлення",
+  "server name badge picture brand": "сервер назва значок зображення бренд",
+  "{n} lines couldn’t be written and were lost.": {
+    "one": "{n} рядок не записано і він загубився.",
+    "few": "{n} рядки не записано і вони загубилися.",
+    "many": "{n} рядків не записано і вони загубилися.",
+    "other": "{n} рядка не записано і вони загубилися."
+  },
+  "{n} lines were left out because the disk was nearly full.": {
+    "one": "{n} рядок пропущено, бо диск майже заповнений.",
+    "few": "{n} рядки пропущено, бо диск майже заповнений.",
+    "many": "{n} рядків пропущено, бо диск майже заповнений.",
+    "other": "{n} рядка пропущено, бо диск майже заповнений."
+  },
+  "{n} modules need your choice": {
+    "one": "{n} модулю потрібен ваш вибір",
+    "few": "{n} модулі потребують вашого вибору",
+    "many": "{n} модулів потребують вашого вибору",
+    "other": "{n} модулі потребують вашого вибору"
+  }
+}

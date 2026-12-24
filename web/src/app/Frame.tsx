@@ -33,6 +33,7 @@ const DiscRoute = lazy(() => import('../player/disc/DiscRoute'))
 // The guides.
 const Help = lazy(() => import('./help/Help'))
 const UpdateBanner = lazy(() => import('./UpdateBanner').then((m) => ({ default: m.UpdateBanner })))
+const ModuleChoiceBanner = lazy(() => import('./UpdateBanner').then((m) => ({ default: m.ModuleChoiceBanner })))
 // Only for accounts that can have time rules.
 const ScreenTime = lazy(() => import('./ScreenTime').then((m) => ({ default: m.ScreenTime })))
 const LegalBanner = lazy(() => import('./OwnerNotice').then((m) => ({ default: m.LegalBanner })))
@@ -60,6 +61,7 @@ const ViewRoute = lazy(() => import('./views/ViewRoute'))
 // A module's dialog views, over the page: loaded only once one opens.
 const ViewDialogs = lazy(() => import('./views/ViewDialogs').then((m) => ({ default: m.ViewDialogs })))
 const StreamRoute = lazy(() => import('./player/PlayRoute').then((m) => ({ default: m.StreamRoute })))
+const ModuleRoute = lazy(() => import('./player/PlayRoute').then((m) => ({ default: m.ModuleRoute })))
 
 /** The native screen signOut (/sign-out, the menu's stock Sign out): signs out once, then the sign-in page shows. */
 function SignOut({ out }: { out: () => Promise<void> }) {
@@ -130,7 +132,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
         <PlayerHost>
           <RestoreMusic key={'music-' + me.id} />
           <AudioKeeper key={'audio-' + me.id} />
-          {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><LegalBanner />{here !== '/settings/updates' && here !== '/settings/about' && <UpdateBanner />}</Suspense>}
+          {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><LegalBanner />{here !== '/settings/updates' && here !== '/settings/about' && <UpdateBanner />}{here.startsWith('/settings') && here !== '/settings/about' && <ModuleChoiceBanner />}</Suspense>}
           <Suspense fallback={<Spinner />}>
             <Routes>
               <Route path="settings/*" element={<Settings />} />
@@ -146,6 +148,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
               <Route path="play/disc/:module/:item" element={<DiscRoute />} />
               <Route path="play/:item" element={<PlayRoute />} />
               <Route path="stream/:url" element={<StreamRoute />} />
+              <Route path="play-module/:module" element={<ModuleRoute />} />
               <Route path="m/:module/:page" element={<ModulePageRoute />} />
               <Route path="review" element={<Navigate to="/settings/year" replace />} />
               <Route path="canvas/:item" element={<CanvasStudioPage />} />

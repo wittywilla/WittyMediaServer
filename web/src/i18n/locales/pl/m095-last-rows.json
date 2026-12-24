@@ -1,0 +1,44 @@
+{
+  "Add an entry…": "Dodaj wpis…",
+  "An address of this app, beginning with /.": "Adres tej aplikacji, zaczynający się od /.",
+  "As now, different on each device": "Jak teraz, inaczej na każdym urządzeniu",
+  "As usual": "Jak zwykle",
+  "At the end": "Na końcu",
+  "Away from home: {limit}": "Poza domem: {limit}",
+  "Choose": "Wybierz",
+  "Each account’s own limit is set under": "Limit każdego konta ustawia się w sekcji",
+  "Edit “{name}”": "Edytuj „{name}”",
+  "Look up anime on AniList": "Wyszukaj anime w AniList",
+  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Moduły, które nie działają w tej wersji serwera, pozostają wyłączone, dopóki ich nie zaktualizujesz lub nie usuniesz.",
+  "No key needed.": "Klucz nie jest potrzebny.",
+  "Playing on this device": "Odtwarzane na tym urządzeniu",
+  "Shown on": "Pokaż na",
+  "Television": "Telewizor",
+  "That isn’t something this server plays.": "Tego ten serwer nie odtwarza.",
+  "The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.": "Dysk jest prawie pełny. Dopóki nie zwolni się miejsce, zapisywane są tylko ostrzeżenia i błędy, a stare pliki dziennika są usuwane.",
+  "This couldn’t be played. Open it again from its page.": "Nie udało się odtworzyć. Otwórz to ponownie z jego strony.",
+  "Under More": "W sekcji Więcej",
+  "You’ve left the watch party.": "Opuściłeś imprezę oglądania.",
+  "colours dark light contrast scheme": "kolory ciemny jasny kontrast schemat",
+  "layout menu style corners type focus": "układ menu styl rogi typ fokus",
+  "motion television big screen tv mode player spacing moving backgrounds legal notices": "ruch telewizor duży ekran tryb tv odtwarzacz odstępy ruchome tła informacje prawne",
+  "server name badge picture brand": "serwer nazwa odznaka obraz marka",
+  "{n} lines couldn’t be written and were lost.": {
+    "one": "{n} wiersz nie został zapisany i przepadł.",
+    "few": "{n} wiersze nie zostały zapisane i przepadły.",
+    "many": "{n} wierszy nie zostało zapisanych i przepadło.",
+    "other": "{n} wierszy nie zostało zapisanych i przepadło."
+  },
+  "{n} lines were left out because the disk was nearly full.": {
+    "one": "{n} wiersz został pominięty, bo dysk był prawie pełny.",
+    "few": "{n} wiersze zostały pominięte, bo dysk był prawie pełny.",
+    "many": "{n} wierszy zostało pominiętych, bo dysk był prawie pełny.",
+    "other": "{n} wierszy zostało pominiętych, bo dysk był prawie pełny."
+  },
+  "{n} modules need your choice": {
+    "one": "{n} moduł czeka na twój wybór",
+    "few": "{n} moduły czekają na twój wybór",
+    "many": "{n} modułów czeka na twój wybór",
+    "other": "{n} modułów czeka na twój wybór"
+  }
+}

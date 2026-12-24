@@ -2,19 +2,23 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // What a list of songs on a server's page can ask of the app (sdui/host.tsx, useSongs): the hearts, a station from a
 // song, a shuffle of what is listed and playing on another device.
-import { useCallback, useEffect, useState } from 'react'
+import { createElement, lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
 import type { SongTools } from '../../sdui/host'
 import { toast } from '../../ui/Toast'
-import { getItem, getSongRadio, listLikedSongs, queueCollection, setReaction, startQueue } from '../api/client.generated'
+import { addToQueue, getItem, getSongRadio, listLikedSongs, queueCollection, setReaction, startQueue } from '../api/client.generated'
+import { maySave } from '../edit/rules'
 import { mediaKind } from '../remote/rules'
 import { useRemote } from '../remote/RemoteProvider'
 import { useSession } from '../session'
 import { why } from '../words'
 
+const AddToPlaylist = lazy(() => Promise.all([import('../music/Playlist'), import('../music/music.css')]).then(([m]) => ({ default: m.AddToPlaylist })))
+
 export function useSongs({ music, library }: { music: boolean; library: string }): SongTools {
-  const { http } = useSession()
+  const { http, me } = useSession()
+  const [adding, setAdding] = useState<string | null>(null)
   const remote = useRemote()
   const nav = useNavigate()
   const collection = /^\/collections\/([^/]+)/.exec(useLocation().pathname)?.[1]
@@ -50,5 +54,7 @@ export function useSongs({ music, library }: { music: boolean; library: string }
     }, failed)
   }, [http, play, failed])
   const playOn = useCallback((id: string, title: string) => { void getItem(http, id).then((i) => remote.open({ item: i.id, title: i.title || title, kind: mediaKind(i.kind) }), failed) }, [http, remote, failed])
-  return { liked: music ? liked : null, like, shuffle, station, ...(remote.allowed ? { playOn } : {}) }
+  const playNext = useCallback((id: string) => { void addToQueue(http, { items: [id], at: 'next' }).then(() => toast(t('Plays next'), { tone: 'ok' }), failed) }, [http, failed])
+  const dialog = adding ? createElement(Suspense, { fallback: null }, createElement(AddToPlaylist, { http, items: [adding], close: () => setAdding(null) })) : null
+  return { liked: music ? liked : null, like, shuffle, station, playNext, dialog, ...(remote.allowed ? { playOn } : {}), ...(maySave(me) ? { addTo: setAdding } : {}) }
 }

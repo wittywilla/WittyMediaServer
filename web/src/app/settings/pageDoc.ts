@@ -78,8 +78,28 @@ export function newId(doc: Doc, stem: string): string {
 
 /** The page with this section in place of the one of its name, or at its end. */
 export function withSection(doc: Doc, section: Entry): Doc {
-  const list = entriesOf(doc, '')
-  return { ...doc, sections: list.some((e) => e.id === section.id) ? list.map((e) => (e.id === section.id ? section : e)) : [...list, section] }
+  return { ...doc, sections: placed(entriesOf(doc, ''), section) }
+}
+const placed = (list: Entry[], one: Entry) => (list.some((e) => e.id === one.id) ? list.map((e) => (e.id === one.id ? one : e)) : [...list, one])
+
+/** The menu with this entry in place of the one of its name, or at its end. */
+export const withItem = (doc: Doc, item: Entry): Doc => ({ ...doc, items: placed(entriesOf(doc, 'menu'), item) })
+
+/** A place in the app: one / at the start, never another server. */
+export const appPlace = (v: string) => /^\/(?![/\\])[^\s\\]*$/.test(v)
+
+const DEVICES = ['phone', 'tablet', 'desktop', 'tv']
+/** Where an entry sits on every kind of device: a placement, '' for the usual, or null where they differ. */
+export function placementOf(item: Entry): string | null {
+  const p = (item.placement ?? {}) as Record<string, string>
+  if (!Object.keys(p).length) return ''
+  return DEVICES.every((d) => p[d] === p.phone) && p.phone && Object.values(p).every((v) => v === p.phone) ? p.phone : null
+}
+export function placedAs(item: Entry, where: string): Entry {
+  const next: Entry = { ...item }
+  if (where) next.placement = Object.fromEntries(DEVICES.map((d) => [d, where]))
+  else delete next.placement
+  return next
 }
 
 /** These values with one set; nothing (undefined or empty) takes it out, so the built-in way applies. */

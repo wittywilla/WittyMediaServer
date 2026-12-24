@@ -1,0 +1,35 @@
+{
+  "Add an entry…": "項目を追加…",
+  "An address of this app, beginning with /.": "このアプリのアドレス（/ で始まる）。",
+  "As now, different on each device": "現在と同じ。デバイスごとに異なる",
+  "As usual": "いつも通り",
+  "At the end": "最後に",
+  "Away from home: {limit}": "外出先: {limit}",
+  "Choose": "選ぶ",
+  "Each account’s own limit is set under": "各アカウントの上限は次で設定します",
+  "Edit “{name}”": "「{name}」を編集",
+  "Look up anime on AniList": "AniList でアニメを検索",
+  "Modules that don’t run on this version of the server stay off until you update or remove them.": "このサーバーのバージョンでは動かないモジュールは、更新または削除するまでオフのままです。",
+  "No key needed.": "キーは不要です。",
+  "Playing on this device": "このデバイスで再生中",
+  "Shown on": "表示先",
+  "Television": "テレビ",
+  "That isn’t something this server plays.": "このサーバーは再生できないものです。",
+  "The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.": "ディスクがほぼ満杯です。空きができるまで、警告とエラーのみ書き込まれ、古いログファイルは削除されます。",
+  "This couldn’t be played. Open it again from its page.": "再生できませんでした。ページから開き直してください。",
+  "Under More": "「その他」の下",
+  "You’ve left the watch party.": "ウォッチパーティーから退出しました。",
+  "colours dark light contrast scheme": "色 ダーク ライト コントラスト スキーム",
+  "layout menu style corners type focus": "レイアウト メニュー スタイル 角 タイプ フォーカス",
+  "motion television big screen tv mode player spacing moving backgrounds legal notices": "モーション テレビ 大画面 TV モード プレーヤー 間隔 動く背景 法的通知",
+  "server name badge picture brand": "サーバー 名前 バッジ 画像 ブランド",
+  "{n} lines couldn’t be written and were lost.": {
+    "other": "{n} 行を書き込めず、失われました。"
+  },
+  "{n} lines were left out because the disk was nearly full.": {
+    "other": "ディスクがほぼ満杯だったため、{n} 行が省かれました。"
+  },
+  "{n} modules need your choice": {
+    "other": "{n} 件のモジュールが選択を必要としています"
+  }
+}

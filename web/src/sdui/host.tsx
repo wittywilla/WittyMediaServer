@@ -60,6 +60,12 @@ export type SongTools = {
   station: (id: string) => void
   /** Only where this profile may play on other devices. */
   playOn?: (id: string, title: string) => void
+  /** Only where this profile may keep lists of its own. */
+  addTo?: (id: string) => void
+  /** A whole album, artist or playlist, after what plays now. */
+  playNext?: (id: string) => void
+  /** What the app has open over the list, such as the choice of playlist. */
+  dialog?: ReactNode
 }
 let slots: Slots = {}
 export function setSlots(s: Slots) { slots = s }

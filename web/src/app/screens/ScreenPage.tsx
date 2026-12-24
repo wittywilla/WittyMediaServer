@@ -61,6 +61,7 @@ import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { nativeScreen, ownAddress } from './natives'
 import { missingWords } from './words'
+import { modulePlayPath } from '../listen/modulePlay'
 import { streamPath } from '../player/media'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { IconBrush, IconEdit, IconHistory, IconImage, IconInfo, IconLink, IconPlug, IconPlus, IconRefresh, IconSearch, IconStack, IconWand } from '../../icons'
@@ -393,6 +394,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
     }
     // A stream the server gives by address (plan checked it is this server's), in the app's own player.
     if (step.do === 'stream') { nav(streamPath(step.url, { ...(step.title ? { title: step.title } : {}), muted: step.muted })); return }
+    if (step.do === 'module') { nav(modulePlayPath(step.module, { key: step.key })); return }
     if (step.do === 'screen') {
       const what = nativeScreen(step.screen, step.item || a?.item)
       switch (what.do) {

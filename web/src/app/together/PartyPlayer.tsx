@@ -8,7 +8,7 @@ import { IconNext, IconPrev } from '../../icons'
 import { Button } from '../../ui/Button'
 import { isBackKey } from '../../ui/spatial'
 import { toast } from '../../ui/Toast'
-import { closeSyncRoom, leaveSyncRoom, sendSyncCommand, type SyncCommand, type SyncLimits, type SyncRoom } from '../api/client.generated'
+import { closeSyncRoom, getItem, leaveSyncRoom, sendSyncCommand, type SyncCommand, type SyncLimits, type SyncRoom } from '../api/client.generated'
 import { Failed } from '../api/http'
 import MediaPlayer from '../player/MediaPlayer'
 import type { PartyLink } from '../player/party'
@@ -46,9 +46,19 @@ export default function PartyPlayer({ first, held, limits, offered, onOffered, v
     return () => { seat(null); partyChanged() }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A party of music is a listening party, and says so as it is left.
+  const listening = useRef(false)
+  const playing = room.state.itemId
+  useEffect(() => {
+    if (!playing) return
+    let on = true
+    getItem(http, playing).then((i) => { if (on) listening.current = i.kind === 'track' || i.kind === 'album' }, () => {})
+    return () => { on = false }
+  }, [http, playing])
+
   const out = (said: string) => {
     keepRoom(''); seat(null)
-    toast(said || t('You’ve left the watch party.'))
+    toast(said || (listening.current ? t('You’ve left the listening party.') : t('You’ve left the watch party.')))
     // From the party's own page to the lobby, letting go of the player; from the corner it is only taken away.
     if (view.docked) view.close(); else view.handOver('/party')
   }

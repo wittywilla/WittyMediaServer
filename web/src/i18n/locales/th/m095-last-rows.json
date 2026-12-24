@@ -1,0 +1,35 @@
+{
+  "Add an entry…": "เพิ่มรายการ…",
+  "An address of this app, beginning with /.": "ที่อยู่ของแอปนี้ ขึ้นต้นด้วย /",
+  "As now, different on each device": "เหมือนตอนนี้ ต่างกันในแต่ละอุปกรณ์",
+  "As usual": "ตามปกติ",
+  "At the end": "ท้ายสุด",
+  "Away from home: {limit}": "นอกบ้าน: {limit}",
+  "Choose": "เลือก",
+  "Each account’s own limit is set under": "กำหนดขีดจำกัดของแต่ละบัญชีได้ที่",
+  "Edit “{name}”": "แก้ไข “{name}”",
+  "Look up anime on AniList": "ค้นหาอนิเมะบน AniList",
+  "Modules that don’t run on this version of the server stay off until you update or remove them.": "โมดูลที่ไม่ทำงานกับเซิร์ฟเวอร์เวอร์ชันนี้จะปิดอยู่จนกว่าคุณจะอัปเดตหรือลบออก",
+  "No key needed.": "ไม่ต้องใช้คีย์",
+  "Playing on this device": "กำลังเล่นบนอุปกรณ์นี้",
+  "Shown on": "แสดงบน",
+  "Television": "โทรทัศน์",
+  "That isn’t something this server plays.": "เซิร์ฟเวอร์นี้ไม่ได้เล่นสิ่งนี้",
+  "The disk is nearly full. Until there is room again, only warnings and errors are written, and old log files are removed.": "ดิสก์เกือบเต็มแล้ว จนกว่าจะมีที่ว่างอีกครั้ง จะบันทึกเฉพาะคำเตือนและข้อผิดพลาด และไฟล์บันทึกเก่าจะถูกลบ",
+  "This couldn’t be played. Open it again from its page.": "เล่นไม่ได้ เปิดใหม่อีกครั้งจากหน้าของมัน",
+  "Under More": "ใต้ เพิ่มเติม",
+  "You’ve left the watch party.": "คุณออกจากวอตช์ปาร์ตี้แล้ว",
+  "colours dark light contrast scheme": "สี มืด สว่าง คอนทราสต์ ธีม",
+  "layout menu style corners type focus": "เลย์เอาต์ เมนู สไตล์ มุม ประเภท โฟกัส",
+  "motion television big screen tv mode player spacing moving backgrounds legal notices": "การเคลื่อนไหว โทรทัศน์ หน้าจอใหญ่ โหมดทีวี เครื่องเล่น ระยะห่าง พื้นหลังเคลื่อนไหว ประกาศทางกฎหมาย",
+  "server name badge picture brand": "เซิร์ฟเวอร์ ชื่อ ป้าย รูปภาพ แบรนด์",
+  "{n} lines couldn’t be written and were lost.": {
+    "other": "{n} บรรทัดเขียนไม่ได้และสูญหาย"
+  },
+  "{n} lines were left out because the disk was nearly full.": {
+    "other": "ดิสก์เกือบเต็ม จึงละ {n} บรรทัดไว้"
+  },
+  "{n} modules need your choice": {
+    "other": "{n} โมดูลต้องการให้คุณเลือก"
+  }
+}

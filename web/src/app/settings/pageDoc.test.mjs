@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { arranged, entriesOf, newId, withSection } from './pageDoc.ts'
+import { appPlace, arranged, entriesOf, newId, placedAs, placementOf, withItem, withSection } from './pageDoc.ts'
 
 const doc = { id: 'home', title: 'Home', sections: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] }
 
@@ -20,4 +20,14 @@ test('a new section’s name is free, and a section takes the place of its own n
   assert.equal(newId(doc, 'Shelf'), 'shelf-3')
   assert.equal(withSection(doc, { id: 'shelf', locked: true }).sections.length, 2)
   assert.equal(withSection(doc, { id: 'hero' }).sections.length, 3)
+})
+
+test('a menu entry: kept under items, placed on every device, and only ever a place of this app', () => {
+  const menu = { items: [{ id: 'home', type: 'native' }] }
+  assert.equal(withItem(menu, { id: 'films', type: 'library', library: 1 }).items.length, 2)
+  assert.equal(placementOf(placedAs({ id: 'a' }, 'more')), 'more')
+  assert.equal(placementOf({ id: 'a', placement: { phone: 'hidden' } }), null)
+  assert.equal(placedAs({ id: 'a', placement: { tv: 'end' } }, '').placement, undefined)
+  assert.ok(appPlace('/collections'))
+  for (const bad of ['collections', '//elsewhere.example', '/\\elsewhere', 'https://elsewhere.example', '/a b']) assert.ok(!appPlace(bad))
 })

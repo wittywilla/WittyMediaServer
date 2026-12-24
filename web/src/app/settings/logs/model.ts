@@ -103,7 +103,7 @@ export const lineText = (e: LogEntry): string =>
   [e.time, e.level.toUpperCase(), e.cat, e.msg, e.module && `module=${e.module}`, e.session && `session=${e.session}`, ...e.attrs.map((a) => `${a.key}=${a.value}`)].filter(Boolean).join(' ')
 
 /** What is wrong with the log itself, if anything. */
-export const inTrouble = (h: LogHealth) => !!h.problem || h.dropped > 0
+export const inTrouble = (h: LogHealth) => !!h.problem || h.dropped > 0 || h.lost > 0 || h.quieted > 0 || h.lowDisk
 
 /** The newest crash nobody has looked at, and how many more there are. A report someone saved isn't a crash. */
 export function unseen(crashes: Crash[]): { newest?: Crash; more: number } {

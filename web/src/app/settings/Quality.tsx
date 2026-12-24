@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { t } from '../../i18n'
 import { Select } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
-import { getMyStreaming, getStreamLimits, setMyStreaming, type StreamingChoice } from '../api/client.generated'
+import { getMyLimits, getMyStreaming, setMyStreaming, type StreamingChoice } from '../api/client.generated'
 import { useReload } from '../forms'
 import { choiceOf, deviceChoice, entryOf, setDeviceChoice, type Where } from '../player/quality'
 import { forgetStreaming, limitWords, qualityOptions } from '../player/streaming'
@@ -22,14 +22,17 @@ function Choice({ label, value, auto, custom, here, onChange }: { label: string;
   return <Select aria-label={label} value={value} options={options} onChange={(e) => onChange(e.target.value)} />
 }
 
-// The most this account's own streams are made to. Only an administrator may ask.
-function OwnCap({ id }: { id: string }) {
+// The most this account's own streams are made to: the smaller of the server's limit for everyone and the account's own.
+function OwnCap({ admin }: { admin: boolean }) {
   const { http } = useSession()
-  const { value } = useReload(() => getStreamLimits(http, id))
+  const { value } = useReload(() => getMyLimits(http))
   if (!value) return null
+  const cap = value.stream
+  const words = (c?: { maxHeight?: number; maxBitrateKbps?: number }) => limitWords({ maxHeight: c?.maxHeight ?? 0, maxKbps: c?.maxBitrateKbps ?? 0 })
   return (
-    <Row label={t('Your profile')} desc={<>{t('Each account’s own limit is set under')} <Link to="/settings/people">{t('People')}</Link>.</>}>
-      {value.maxHeight || value.maxKbps ? limitWords(value) : t('No limit')}
+    <Row label={t('Your profile')} desc={admin ? <>{t('Each account’s own limit is set under')} <Link to="/settings/people">{t('People')}</Link>.</> : undefined}>
+      {cap?.maxHeight || cap?.maxBitrateKbps ? words(cap) : t('No limit')}
+      {cap?.away && <> · {t('Away from home: {limit}', { limit: words(cap.away) })}</>}
     </Row>
   )
 }
@@ -72,7 +75,7 @@ export function Quality() {
         </Row>
       </Section>
       <Section title={t('Limits')} desc={t('What the server allows. Your choices never go above these.')}>
-        {me.role === 'admin' && <OwnCap id={me.id} />}
+        <OwnCap admin={me.role === 'admin'} />
         <Row label={t('Away from home, for everyone')}>{limitWords(now.awayLimits)}</Row>
       </Section>
     </>

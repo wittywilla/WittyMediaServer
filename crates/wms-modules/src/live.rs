@@ -16,8 +16,8 @@ use crate::{
     host::Call,
     server_calls::account,
     transcode::{
-        Bound, ChannelKind, Kind, Owned, PLAYLIST, SERVED_AT, Shown, Title, WORK, busy, failed, fixed, inside, later,
-        mismatch, none, not_offered, relative, session_id,
+        Bound, ChannelKind, DiscAsk, Kind, Owned, PLAYLIST, SERVED_AT, Shown, Title, WORK, busy, check_disc_choices,
+        failed, fixed, inside, later, mismatch, none, not_offered, relative, session_id,
     },
 };
 use axum::{body::Body, http::Request};
@@ -306,9 +306,11 @@ impl Inner {
         b: &TranscodeRequest,
         media: &DiscMedia,
     ) -> Result<(Piece, Option<PathBuf>, Option<Feed>), Problem> {
-        if b.audio.is_some() || b.subtitle.is_some() || b.aspect.is_some() || b.angle.is_some() {
-            return Err(later("a disc's other audio, subtitle, aspect or angle"));
+        check_disc_choices(b)?;
+        if b.subtitle.is_some() {
+            return Err(later("a disc's subtitle in a stream with a live window"));
         }
+        let ask = DiscAsk::of(media, b)?;
         let start = b.start.or(media.start_sec).unwrap_or(0.0);
         let length = b.length.unwrap_or(0.0);
         if !(start >= 0.0 && start.is_finite()) || b.length.is_some_and(|l| !(l > 0.0 && l.is_finite())) {
@@ -322,12 +324,16 @@ impl Inner {
                     return Err(mismatch("give exactly one of input, file or media.route"));
                 }
                 let me = self.me.upgrade().ok_or_else(|| none("the server"))?;
-                me.route_source(c, item, media, route, start, length).await?
+                me.route_source(c, item, &ask, route, start, length).await?
             }
-            None => self.disc_source(&self.found(c, item).await?, media, start, length)?,
+            None => self.disc_source(&self.found(c, item).await?, &ask, start, length)?,
         };
-        let what =
-            What::File { input: s.input, start: s.start, deinterlace: s.deinterlace || b.deinterlace == Some(true) };
+        let what = What::File {
+            input: s.input,
+            start: s.start,
+            deinterlace: s.deinterlace || b.deinterlace == Some(true),
+            aspect: s.disc.aspect,
+        };
         Ok((Piece { what, length: s.length, squeeze: None }, s.lists, s.feed))
     }
 
@@ -356,7 +362,8 @@ impl Inner {
         let length = length.ok_or_else(|| {
             Problem::new(422, "WM3002", "Nothing is left to play", "start is at or past the end, or give length")
         })?;
-        let what = What::File { input: Input::file(checked), start, deinterlace: b.deinterlace == Some(true) };
+        let what =
+            What::File { input: Input::file(checked), start, deinterlace: b.deinterlace == Some(true), aspect: None };
         Ok(Piece { what, length, squeeze: None })
     }
 
@@ -900,7 +907,12 @@ impl Playing {
         self.made.lock().unwrap_or_else(PoisonError::into_inner).extend(s.lists);
         // As long as its place, even where the file turns out shorter: the schedule goes by the clock.
         let length = e.to.map_or(s.length, |t| t - e.from.unwrap_or(0.0));
-        let what = What::File { input: s.input, start: s.start, deinterlace: s.deinterlace || self.deinterlace };
+        let what = What::File {
+            input: s.input,
+            start: s.start,
+            deinterlace: s.deinterlace || self.deinterlace,
+            aspect: s.disc.aspect,
+        };
         let squeeze = match squeezed_for(e) {
             Some(next) => self.squeeze(&inner, n, next).await,
             None => None,

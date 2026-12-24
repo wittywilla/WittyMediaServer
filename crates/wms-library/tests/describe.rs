@@ -1752,3 +1752,111 @@ async fn a_scan_never_replaces_a_chosen_or_locked_picture() {
     assert_eq!(posters[1], beside("Lamp (2011)", "Lamp (2011)-poster.png"), "locked");
     assert_eq!(posters[2], beside("Moth (2013)", "poster.png"), "free to change");
 }
+
+/// Describes what a scan hands over, as the server does.
+struct Describes(Library, Sources);
+
+impl wms_library::ScanHooks for Describes {
+    async fn describe(&self, library: i64, items: Vec<i64>, full: bool) {
+        self.0.describe_items(library, &items, full, &self.1).await.unwrap();
+    }
+}
+
+/// A drawn contact sheet: columns by rows of different shapes, parted by white lines.
+fn sheet(path: &Path, across: u32, down: u32, (w, h): (u32, u32)) {
+    let line = 4;
+    let size = (across * w + (across + 1) * line, down * h + (down + 1) * line);
+    let img = image::GrayImage::from_fn(size.0, size.1, |x, y| {
+        let (col, row) = (x / (w + line), y / (h + line));
+        let (cx, cy) = (x % (w + line), y % (h + line));
+        if cx < line || cy < line {
+            return image::Luma([255]);
+        }
+        let shape = ((cx / (7 + col * 3)) + (cy / (5 + row))) % 3;
+        image::Luma([(20 + shape * 70 + (col * 13 + row * 29) % 50) as u8])
+    });
+    img.save(path).unwrap();
+}
+
+#[tokio::test]
+async fn the_next_scan_takes_a_sheet_of_scenes_off_an_unchanged_title_and_gives_it_the_services_pictures() {
+    let w = world().await;
+    let dir = w.media.join("The Paper Lantern (2011)");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::File::create(dir.join("The Paper Lantern (2011).mkv")).unwrap().set_len(6 << 20).unwrap();
+    let folders = vec![w.media.to_string_lossy().into_owned()];
+    let draft = wms_core::LibraryDraft { name: "Films".into(), kind: wms_core::LibraryKind::Movies, folders };
+    let library = w.core.create_library(draft).await.unwrap().id;
+    let (s, _) = sources(&w, with_second(lantern_fetch()), config());
+    let hooks = Describes(w.library.clone(), s.clone());
+    let scanner = wms_library::Scanner::new(w.library.clone(), hooks, wms_library::ScanConfig::default());
+    let scan = async || {
+        scanner.start(library, wms_library::ScanMode::Changes).await.unwrap();
+        for _ in 0..1500 {
+            if !scanner.running(library) {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!("the scan never ended");
+    };
+    let pictures = async || {
+        w.db.read(|c| {
+            let sql = "SELECT role, source, location FROM item_pictures WHERE role IN ('poster', 'backdrop')
+                       ORDER BY role DESC";
+            let mut q = c.prepare(sql)?;
+            let rows =
+                q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?;
+            Ok::<_, wms_library::Error>(rows.collect::<Result<Vec<_>, _>>()?)
+        })
+        .await
+        .unwrap()
+    };
+    scan().await;
+    let from_service = pictures().await;
+    assert_eq!(from_service.len(), 2);
+    assert!(from_service.iter().all(|p| p.2.starts_with("cache:")), "{from_service:?}");
+    let id: i64 =
+        w.db.read(|c| Ok::<_, wms_library::Error>(c.query_row("SELECT id FROM items", [], |r| r.get(0))?))
+            .await
+            .unwrap();
+
+    // Sheets as an older build left them: a poster and a backdrop, listed as described titles have them. The poster's
+    // name is none the scan looks for by itself.
+    sheet(&dir.join("art.png"), 3, 6, (128, 96));
+    sheet(&dir.join("backdrop.png"), 6, 3, (160, 96));
+    let art = dir.join("art.png").to_string_lossy().into_owned();
+    let back = dir.join("backdrop.png").to_string_lossy().into_owned();
+    let older = async |source: &'static str| {
+        let (art, back) = (art.clone(), back.clone());
+        w.db.write(move |tx| {
+            for (role, location) in [("poster", art), ("backdrop", back)] {
+                tx.execute(
+                    "INSERT OR REPLACE INTO item_pictures (item_id, role, source, location) VALUES (?1, ?2, ?3, ?4)",
+                    wms_db::rusqlite::params![id, role, source, location],
+                )?;
+            }
+            tx.execute("UPDATE items SET sources = json_set(sources, '$.poster', ?1, '$.backdrop', ?1)", [source])?;
+            tx.execute("DELETE FROM library_artwork_rules", [])?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap()
+    };
+    older("local").await;
+    scan().await;
+    assert_eq!(pictures().await, from_service, "the service's pictures are back");
+
+    // A match a person chose gets its picture back too, and stays theirs.
+    w.library.match_apply(id, Source::Tmdb, "11", None, Some(1), &s).await.unwrap();
+    older("local").await;
+    scan().await;
+    let now = pictures().await;
+    assert!(now.len() == 2 && now.iter().all(|p| p.2.starts_with("cache:")), "{now:?}");
+    assert_eq!(provider(&w, id).await, (Some("11".into()), "manual".into()));
+
+    // A picture an administrator chose is never touched.
+    older("you").await;
+    scan().await;
+    assert_eq!(pictures().await, [("poster".into(), "you".into(), art), ("backdrop".into(), "you".into(), back)]);
+}

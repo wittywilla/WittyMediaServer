@@ -382,7 +382,7 @@ impl Maker {
             }
             let into = (self.at - due).max(0.0);
             let work = match &what {
-                What::File { input, start, deinterlace } => {
+                What::File { input, start, deinterlace, aspect } => {
                     let facts = match facts {
                         Some(f) => f,
                         None => {
@@ -392,7 +392,14 @@ impl Maker {
                         }
                     };
                     let squeeze = squeeze.map(|s| Shrink { card: &s.card, since: into });
-                    Work::File { input, start: start + into, facts, deinterlace: *deinterlace, squeeze }
+                    Work::File {
+                        input,
+                        start: start + into,
+                        facts,
+                        deinterlace: *deinterlace,
+                        aspect: *aspect,
+                        squeeze,
+                    }
                 }
                 What::Still(p) => Work::Still(p),
                 What::Nothing => Work::Nothing,

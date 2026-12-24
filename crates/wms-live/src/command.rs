@@ -72,6 +72,8 @@ pub enum Work<'a> {
         facts: Facts,
         /// It is interlaced, whatever its header says.
         deinterlace: bool,
+        /// The picture's shape, whatever its header says.
+        aspect: Option<(u32, u32)>,
         /// The picture makes room for a card.
         squeeze: Option<Shrink<'a>>,
     },
@@ -228,9 +230,10 @@ impl Work<'_> {
         // A limit is kept by copying only what is known to be under it.
         let under = |kbps: Option<i64>| shape.max_kbps.is_none_or(|most| kbps.is_some_and(|k| k <= i64::from(most)));
         match self {
-            Work::File { start, facts, deinterlace, squeeze, .. } => {
+            Work::File { start, facts, deinterlace, aspect, squeeze, .. } => {
                 facts.plain
                     && !deinterlace
+                    && aspect.is_none()
                     && squeeze.is_none()
                     && *start <= 0.0
                     && facts.height <= shape.height()
@@ -440,6 +443,9 @@ fn whole(r: &Run<'_>, deinterlaces: bool) -> Vec<String> {
         let which = if matches!(r.work, Work::Transport { .. }) { ":deint=interlaced" } else { "" };
         vf.push(format!("{name}=mode=send_frame{which}"));
     }
+    if let Work::File { aspect: Some((w, h)), .. } = r.work {
+        vf.push(format!("setdar={w}/{h}"));
+    }
     vf.push("scale=trunc(iw*sar/2)*2:trunc(ih/2)*2".into());
     vf
 }
@@ -570,7 +576,14 @@ mod tests {
     fn a_plain_file_from_its_start_is_copied() {
         let i = input();
         let facts = Facts::from(&info("h264", 1080, |_| {}));
-        let file = |start, facts, deinterlace| Work::File { input: &i, start, facts, deinterlace, squeeze: None };
+        let file = |start, facts, deinterlace| Work::File {
+            input: &i,
+            start,
+            facts,
+            deinterlace,
+            aspect: None,
+            squeeze: None,
+        };
         let any = Shape::default();
         assert!(file(0.0, facts, false).copies(any));
         assert!(!file(9.0, facts, false).copies(any), "from the middle it starts on the frame asked for");
@@ -597,7 +610,7 @@ mod tests {
     fn a_stretch_is_converted_and_holds_its_last_picture() {
         let i = input();
         let facts = Facts::from(&info("hevc", 2160, |v| v.color_transfer = Some("smpte2084".into())));
-        let work = Work::File { input: &i, start: 30.5, facts, deinterlace: false, squeeze: None };
+        let work = Work::File { input: &i, start: 30.5, facts, deinterlace: false, aspect: None, squeeze: None };
         let l = line(work, Shape::default(), Some(8.0));
         assert!(l.contains("-ss 30.500 ") && l.contains("tpad=stop_mode=clone:stop=-1") && l.contains(",apad"), "{l}");
         assert!(l.contains("zscale") && l.contains("-c:v libx264") && l.contains("-output_ts_offset 12.000"), "{l}");
@@ -614,7 +627,7 @@ mod tests {
         let alone = Shape { sound: true, ..Shape::default() };
         let mut both = info("h264", 1080, |_| {});
         both.streams.push(StreamInfo { kind: StreamKind::Audio, video: None, ..both.streams[0].clone() });
-        let file = |facts| Work::File { input: &i, start: 3.0, facts, deinterlace: true, squeeze: None };
+        let file = |facts| Work::File { input: &i, start: 3.0, facts, deinterlace: true, aspect: None, squeeze: None };
         let bare = |l: &str| {
             assert!(l.contains(" -vn -map 0:a:0") && l.contains("-c:a aac"), "{l}");
             for not in ["-c:v", "-vf", "0:v", "color=", "-force_key_frames", "filter_complex"] {
@@ -647,7 +660,7 @@ mod tests {
 
     fn credits(input: &Input, facts: Facts, since: f64) -> Work<'_> {
         let squeeze = Some(Shrink { card: Path::new("/t/card.png"), since });
-        Work::File { input, start: since, facts, deinterlace: false, squeeze }
+        Work::File { input, start: since, facts, deinterlace: false, aspect: None, squeeze }
     }
 
     #[test]
@@ -736,7 +749,7 @@ mod tests {
         let i = input();
         let tall = |height, shape| {
             let facts = Facts::from(&info("hevc", height, |_| {}));
-            let work = Work::File { input: &i, start: 0.0, facts, deinterlace: false, squeeze: None };
+            let work = Work::File { input: &i, start: 0.0, facts, deinterlace: false, aspect: None, squeeze: None };
             line_on(work, shape, Some(8.0), true)
         };
         assert!(tall(2160, Shape::default()).contains("min(ih,720)"));

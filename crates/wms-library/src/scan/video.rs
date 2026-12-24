@@ -128,7 +128,12 @@ impl Runner {
         let p = &u.parsed;
         let commercials = self.kind == wms_scan::names::LibraryKind::Commercials;
         let is_extra = p.extra.is_some() || p.rule.as_ref().is_some_and(|r| r.extra.is_some());
-        let kind = if is_extra { "extra" } else { item_kind(self.kind) };
+        let kind = match disc {
+            _ if is_extra => "extra",
+            // An audio CD is music wherever it lies: as a film it would be looked up as one.
+            Some(DiscKind::Cd) => "track",
+            _ => item_kind(self.kind),
+        };
         let mut title = p.title.clone();
         let info0 = infos.first().and_then(Option::as_ref);
         if title.trim().is_empty() {

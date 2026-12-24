@@ -424,7 +424,14 @@ fn conditions(asked: &Asked) -> Option<(Vec<String>, Vec<Sql>)> {
     let (mut filters, mut args) = (vec!["1".to_owned()], Vec::new());
     if let Some(limits) = &asked.limits {
         let (sql, values) = items::limits_of(limits);
-        filters.push(format!("({sql}) AND i.missing = 0 AND i.hidden = 0"));
+        // A commercial is kept off the menus, not from being played: asked for by number, as a channel does for its
+        // breaks, it is told, still held to the person's limits.
+        let shown = if asked.ids.is_some() {
+            "(i.hidden = 0 OR i.library_id IN (SELECT id FROM libraries WHERE kind = 'commercials'))"
+        } else {
+            "i.hidden = 0"
+        };
+        filters.push(format!("({sql}) AND i.missing = 0 AND {shown}"));
         args.extend(values);
     }
     if let Some(ids) = &asked.ids {

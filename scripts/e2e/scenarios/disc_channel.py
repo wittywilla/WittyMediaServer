@@ -18,7 +18,8 @@ from scenarios.libraries import scan, scan_ok
 
 NAME = "Witty Extras Disc (2005)"
 # Colour and seconds of each title, in the disc's order: the film, then two extras.
-TITLES = [("green", 45), ("blue", 24), ("red", 18)]
+# Long enough that a day of them fits in the guide's limit on programmes a day.
+TITLES = [("green", 70), ("blue", 45), ("red", 38)]
 
 
 def make_iso(t):
@@ -143,9 +144,11 @@ def disc_channel(t):
         print("GUIDE whole", [(p.get("title"), p.get("subtitle") or p.get("sub"), p.get("start"), p.get("end"))
                               for p in progs][:4], flush=True)
         folder = pathlib.Path(t.ctx.media["root"]) / "discs-channel-work"
-        runs = watch(t, t.admin, ch, 40, folder)
+        runs = watch(t, t.admin, ch, 110, folder)
         print("AIRED whole", runs, flush=True)
         assert any(c == "green" for c, _ in runs) and not any(c in ("blue", "red", "?") for c, _ in runs), runs
+        # Past a programme's end the film is on again, not only the card between.
+        assert max(n for c, n in runs if c == "green") >= 20 or sum(c == "green" for c, _ in runs) > 1, runs
 
     @t.step(["BIM-011"], "a channel of the disc's titles airs the film and each extra as its own programme",
             owner="wittytv")
@@ -159,7 +162,7 @@ def disc_channel(t):
         print("GUIDE titles", [(p.get("title"), p.get("subtitle") or p.get("sub"), p.get("start"), p.get("end"))
                                for p in progs][:8], flush=True)
         folder = pathlib.Path(t.ctx.media["root"]) / "discs-channel-work"
-        runs = watch(t, t.admin, ch, 130, folder)
+        runs = watch(t, t.admin, ch, 190, folder)
         print("AIRED titles", runs, flush=True)
         assert {"green", "blue", "red"} <= {c for c, _ in runs}, runs
         t.provides("titlesChannel", ch)

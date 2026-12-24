@@ -14,7 +14,10 @@ export type ViewPrefs = {
   seekBar: boolean         // show the timeline
   chapterMarks: boolean    // chapter ticks on the timeline
   hideAfter: number        // seconds before controls hide (0 = never)
-  subtitleSize: number     // DVD subtitle scale, 0.75 - 1.5
+  subtitleSize: number     // subtitle scale, 0.75 - 1.5
+  // How a video's subtitles stand out: white on a see-through black, white on solid black, white with a black edge, or
+  // yellow on solid black. A disc draws its own.
+  subtitleStyle: 'shaded' | 'box' | 'outline' | 'yellow'
   picture: 'fit' | 'fill'  // fit = black bars, fill = zoom to fill the screen
   remote: boolean          // show the DVD remote
   remoteStyle: 'sheet' | 'bar' | 'barBelow' // a movable remote sheet, or its buttons in a strip above or below the seek bar
@@ -37,7 +40,7 @@ export type ViewPrefs = {
 // Drive sounds are part of the insert animation: with the animation off, they are off too, whatever was kept.
 export const driveSoundsOn = (p: Pick<ViewPrefs, 'insertAnimation' | 'driveSounds'>) => p.insertAnimation && p.driveSounds
 
-export const DEFAULT_VIEW: ViewPrefs = { seekBar: true, chapterMarks: true, hideAfter: 3.5, subtitleSize: 1, picture: 'fit', remote: false, remoteStyle: 'sheet', stereo: 'off', stereoOut: '2d', forcedSubs: true, discLocks: true, controls: 'auto', scenesPause: 'touch', discStart: 'menu', insertAnimation: true, driveSounds: true }
+export const DEFAULT_VIEW: ViewPrefs = { seekBar: true, chapterMarks: true, hideAfter: 3.5, subtitleSize: 1, subtitleStyle: 'shaded', picture: 'fit', remote: false, remoteStyle: 'sheet', stereo: 'off', stereoOut: '2d', forcedSubs: true, discLocks: true, controls: 'auto', scenesPause: 'touch', discStart: 'menu', insertAnimation: true, driveSounds: true }
 
 const GLOBAL = 'wms.view'
 const itemKey = (id: number) => `wms.view.item.${id}`
@@ -68,7 +71,7 @@ export const setGlobalView = (patch: Partial<ViewPrefs>) => write(GLOBAL, split(
 
 // The account's part of the global preferences: what it says replaces the copy here, and what is changed here for every
 // video is told to it. The disc choices it doesn't hold (HERE) stay this browser's.
-const HERE = ['discStart', 'insertAnimation', 'driveSounds'] as const
+const HERE = ['discStart', 'insertAnimation', 'driveSounds', 'subtitleStyle'] as const
 const CAME = 'wms-view-global'
 let tell: ((patch: Partial<ViewPrefs>) => void) | null = null
 export function takeGlobalView(prefs: Partial<ViewPrefs>) {

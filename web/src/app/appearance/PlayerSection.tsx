@@ -14,6 +14,7 @@ import { toast } from '../../ui/Toast'
 import { changeMyInterface, getMyInterface, type InterfaceChange } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
+import { SUBTITLE_SIZES } from '../player/subtitles'
 import { useSession } from '../session'
 import { changeLook, readLook } from './accountLook'
 import { LoadFailed, Row, Section, Spinner } from '../ui/parts'
@@ -93,8 +94,8 @@ function PlayerChoices() {
       {flag(t('Chapter marks'), p.chapterMarks ?? true, (chapterMarks) => void change({ chapterMarks }))}
       {pick<0 | 2 | 3.5 | 6>(t('Hide the controls after'), p.hideAfter ?? 3.5, [[2, t('{n} s', { n: num(2) })], [3.5, t('{n} s', { n: num(3.5) })], [6, t('{n} s', { n: num(6) })], [0, t('Never')]], (hideAfter) => void change({ hideAfter }))}
       {pick(t('Picture'), p.picture ?? 'fit', [['fit', t('Fit')], ['fill', t('Fill screen')]], (picture) => void change({ picture }))}
+      {pick(t('Subtitle size'), p.subtitleSize ?? 1, SUBTITLE_SIZES(), (subtitleSize) => void change({ subtitleSize }))}
       <h3>{t('Discs and remote')}</h3>
-      {pick(t('Disc subtitle size'), p.subtitleSize ?? 1, [[0.8, t('Small')], [1, t('Medium')], [1.25, t('Large')], [1.5, t('Very large')]], (subtitleSize) => void change({ subtitleSize }))}
       {flag(t('Disc remote'), p.remote ?? false, (remote) => void change({ remote }))}
       {pick(t('Remote style'), p.remoteStyle ?? 'floating', [['floating', t('Floating')], ['bar', t('Above the timeline')], ['barBelow', t('Below the timeline')]], (remoteStyle) => void change({ remoteStyle }))}
       {flag(t('Forced captions'), p.forcedSubs ?? true, (forcedSubs) => void change({ forcedSubs }), t('Signs and foreign-language lines a disc shows even with subtitles off.'))}

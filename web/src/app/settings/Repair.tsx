@@ -55,9 +55,10 @@ export function Repair() {
   const tab = params.get('tab') === 'files' ? 'files' : 'check'
   return (
     <>
+      <PageHead title={t('Repair')} desc={tab === 'files' ? t('Fix what the server knows about a title in a plain text file, with any text editor.') : t('Finds and fixes problems with your metadata, the database, modules and this install, and works from the command line too if the server won’t start. It only looks until you press a fix, and a safety copy is made first.')} />
       <Tabs label={t('Repair')} value={tab} panelId="repair-panel" items={[{ value: 'check', label: t('Check'), to: '/settings/repair' }, { value: 'files', label: t('Files'), to: '/settings/repair?tab=files' }]} />
       <div id="repair-panel" role="tabpanel" aria-label={tab === 'files' ? t('Files') : t('Check')}>
-        {tab === 'files' ? <><PageHead title={t('Repair')} desc={t('Fix what the server knows about a title in a plain text file, with any text editor.')} /><MetadataFolderSection /></> : <Check />}
+        {tab === 'files' ? <MetadataFolderSection /> : <Check />}
       </div>
     </>
   )
@@ -121,7 +122,7 @@ function Check() {
 
   const title = t('Repair')
   if (restarting) return <Restarting title={title} words={t('The server is restarting to finish the repair, which can take a minute.')} late={t('The server hasn’t come back. Start it again by hand: the repair finishes as it starts.')} />
-  if (!view) return failed ? <><PageHead title={title} /><LoadFailed what={title} why={why(failed)} retry={() => void load()} /></> : <><PageHead title={title} /><Spinner /></>
+  if (!view) return failed ? <LoadFailed what={title} why={why(failed)} retry={() => void load()} /> : <Spinner />
 
   const report = view.report
   const safe = report?.issues.filter((i) => i.safety === 'safe' && i.canFix).length ?? 0
@@ -129,7 +130,6 @@ function Check() {
   const last = view.lastRepair
   return (
     <>
-      <PageHead title={title} desc={t('Finds and fixes problems with your metadata, the database, modules and this install, and works from the command line too if the server won’t start. It only looks until you press a fix, and a safety copy is made first.')} />
       {last && (last.ok
         ? <Section title={t('The repaired database is in use')}><div className="set-prose"><p>{t('It took over on {time}. The old file is kept in {path}.', { time: when(last.at), path: last.kept ?? '' })}</p></div></Section>
         : <div className="error" role="alert">{t('The repaired database couldn’t take over: {error} The old database is still in use. Run the check again.', { error: last.error ?? '' })}</div>)}

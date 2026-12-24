@@ -13,7 +13,10 @@ export type ViewPrefs = {
   seekBar: boolean         // show the timeline
   chapterMarks: boolean    // chapter ticks on the timeline
   hideAfter: number        // seconds before controls hide (0 = never)
-  subtitleSize: number     // DVD subtitle scale, 0.75 - 1.5
+  subtitleSize: number     // subtitle scale, 0.75 - 1.5
+  // How a video's subtitles stand out: white on a see-through black, white on solid black, white with a black edge, or
+  // yellow on solid black. A disc draws its own.
+  subtitleStyle: 'shaded' | 'box' | 'outline' | 'yellow'
   picture: 'fit' | 'fill'  // fit = black bars, fill = zoom to fill the screen
   remote: boolean          // show the DVD remote
   remoteStyle: 'sheet' | 'bar' | 'barBelow' // a movable remote sheet, or its buttons in a strip above or below the seek bar
@@ -36,9 +39,11 @@ export type ViewPrefs = {
 // Drive sounds are part of the insert animation: with the animation off, they are off too, whatever was kept.
 export const driveSoundsOn = (p: Pick<ViewPrefs, 'insertAnimation' | 'driveSounds'>) => p.insertAnimation && p.driveSounds
 
-export const DEFAULT_VIEW: ViewPrefs = { seekBar: true, chapterMarks: true, hideAfter: 3.5, subtitleSize: 1, picture: 'fit', remote: false, remoteStyle: 'sheet', stereo: 'off', stereoOut: '2d', forcedSubs: true, discLocks: true, controls: 'auto', scenesPause: 'touch', discStart: 'menu', insertAnimation: true, driveSounds: true }
+export const DEFAULT_VIEW: ViewPrefs = { seekBar: true, chapterMarks: true, hideAfter: 3.5, subtitleSize: 1, subtitleStyle: 'shaded', picture: 'fit', remote: false, remoteStyle: 'sheet', stereo: 'off', stereoOut: '2d', forcedSubs: true, discLocks: true, controls: 'auto', scenesPause: 'touch', discStart: 'menu', insertAnimation: true, driveSounds: true }
 
 const GLOBAL = 'wms.view'
+// What this person chose in Settings, which follows their account: under this browser's own choices, over the defaults.
+const ACCOUNT = 'wms.view.account'
 const itemKey = (id: number) => `wms.view.item.${id}`
 const stereoKey = (id: number) => `wms.view.3d.${id}`
 
@@ -62,8 +67,25 @@ function write(key: string, v: object | null) {
 // The choices for every video on this device, as Settings, Appearance shows them. A disc or
 // video with choices of its own keeps those.
 // 3D is never one of them: it's kept for one item at a time (saveView).
-export const globalView = (): ViewPrefs => ({ ...DEFAULT_VIEW, ...split(read(GLOBAL) || {})[0] })
+export const globalView = (): ViewPrefs => ({ ...base(), ...split(read(GLOBAL) || {})[0] })
 export const setGlobalView = (patch: Partial<ViewPrefs>) => write(GLOBAL, split({ ...(read(GLOBAL) || {}), ...patch })[0])
+
+const base = (): ViewPrefs => ({ ...DEFAULT_VIEW, ...(read(ACCOUNT) || {}) })
+
+// keepAccountView keeps what the account holds (its player settings) for the next video. The account says "floating"
+// where this browser says "sheet"; 3D is never one of them, and what isn't a viewing choice is left out.
+export function keepAccountView(player: object | null | undefined) {
+  const own: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(split((player || {}) as Partial<ViewPrefs>)[0])) if (k in DEFAULT_VIEW && v !== null) own[k] = v
+  if (own.remoteStyle === 'floating') own.remoteStyle = 'sheet'
+  write(ACCOUNT, Object.keys(own).length ? own : null)
+}
+
+// A choice made in Settings wins over what this browser kept for everything before.
+export function dropGlobalView(keys: string[]) {
+  const g = Object.entries(read(GLOBAL) || {}).filter(([k]) => !keys.includes(k))
+  write(GLOBAL, g.length ? Object.fromEntries(g) : null)
+}
 
 export type Scope = 'item' | 'global'
 
@@ -93,7 +115,7 @@ export function upgradeStored() {
 export function loadView(itemId: number): { prefs: ViewPrefs; scope: Scope } {
   upgradeStored()
   const g = read(GLOBAL), i = read(itemKey(itemId)), d3 = read(stereoKey(itemId))
-  return { prefs: { ...DEFAULT_VIEW, ...(g || {}), ...(i || {}), ...(d3 || {}) } as ViewPrefs, scope: i ? 'item' : 'global' }
+  return { prefs: { ...base(), ...(g || {}), ...(i || {}), ...(d3 || {}) } as ViewPrefs, scope: i ? 'item' : 'global' }
 }
 
 // saveView keeps a change: 3D for this item alone, the rest where scope says.

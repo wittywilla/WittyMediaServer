@@ -24,7 +24,7 @@ html.tv-mode .who-card .avatar-tile { inline-size: calc(var(--tvu) * var(--tv-ca
    The room around the tiles holds the focused one's lift and ring, which a scrolling box would cut off. */
 html.tv-mode .who-card .who-grid { justify-content: safe center; overflow-x: auto; scrollbar-width: none; min-inline-size: 0; padding: calc(var(--tvu) * 24) calc(var(--tvu) * 40) calc(var(--tvu) * 12);
   /* Both ends fade out, so a face cut by the edge reads as more to come. */
-  mask-image: linear-gradient(90deg, transparent, #000 calc(var(--tvu) * 40) calc(100% - var(--tvu) * 40), transparent); }
+  mask-image: linear-gradient(90deg, transparent, #000 calc(var(--tvu) * 40) calc(100% - var(--tvu) * 40), transparent); } /* design-ok: a mask, only its opacity counts */
 html.tv-mode .who-card .who-grid > li { flex: none; }
 
 /* Back for a mouse or a finger, on a screen opened from a tab. With no pointer it isn't there. */

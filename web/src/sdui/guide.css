@@ -126,9 +126,23 @@ body:has(.sdui-guide[data-whole]) [data-customise], body:has(.sdui-guide[data-wh
 .sdui-guide[data-whole] .sdui-guide-body { flex: 1; min-block-size: 0; display: flex; flex-direction: column; margin-block: 0; }
 .sdui-guide[data-whole] .sdui-guide-preview { flex: none; margin-block-end: var(--sdui-s, .5rem); }
 .sdui-guide[data-whole] .sdui-guide-sheet { flex: 1; min-block-size: 0; }
-/* Ultrawide: what is on is one group in the middle; the hours use the whole width. */
-/* Very wide: the words start where the times do and the picture ends where the grid does. */
-@media (min-aspect-ratio: 11/5) { .sdui-guide .sdui-guide-preview[data-side=right]:not([data-compact]) { margin-inline-start: var(--guide-col); } html:not(.tv-mode) .sdui-guide .sdui-guide-preview:not([data-own], [data-compact]) { --g-most: min(35%, 9.5vh * 16 / 9); } }
+/* Few channels: the picture and the words take the room the rows leave (--guide-spare, TimeGrid.tsx), and give it back
+   as channels are added. A size the person chose is kept. */
+.sdui-guide.sdui-guide[data-whole]:not([data-strip]) .sdui-guide-preview:not([data-own], [data-compact]) .sdui-guide-box { width: max(clamp(180px, var(--g-wide), var(--g-most)), min(60%, 60rem, var(--guide-spare, 0px) * 16 / 9)); }
+.sdui-guide.sdui-guide[data-roomy] .sdui-guide-preview .sdui-guide-about .sdui-guide-text { -webkit-line-clamp: 8; }
+.sdui-guide.sdui-guide[data-roomy] .sdui-guide-preview:not([data-compact]) .sdui-guide-about b { font-size: calc(1.4 * var(--g-title)); }
+/* A phone with room to spare: the picture across, the words under it in full. */
+.sdui-guide.sdui-guide[data-roomy] .sdui-guide-preview[data-compact] { grid-template-columns: minmax(0, 1fr); }
+.sdui-guide.sdui-guide[data-roomy] .sdui-guide-preview[data-compact] .sdui-guide-about { contain: none; }
+
+/* Ultrawide: what is on is one group in the middle, the picture beside its words and at most 1720px across; its
+   ground and the hours use the whole width. */
+@media (min-aspect-ratio: 11/5) and (min-height: 32.01rem) {
+  .sdui-guide .sdui-guide-preview:not([data-compact]) { justify-content: center; padding-inline: max(0px, (100% - 1720px) / 2); }
+  .sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-side { flex: 0 1 46rem; }
+  html:not(.tv-mode) .sdui-guide.sdui-guide:not([data-strip]) .sdui-guide-preview:not([data-own], [data-compact]) .sdui-guide-box { width: max(min(270px, 30vh) * 16 / 9, 20vh * 16 / 9, min(1100px, var(--guide-spare, 0px) * 16 / 9)); }
+  html:not(.tv-mode) .sdui-guide.sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-about b { font-size: 2.75rem; line-height: 1.15; }
+}
 
 .sdui-guide { --guide-head: max(2.5rem, calc(1.5 * var(--guide-small) + 2 * var(--sdui-s, .5rem))); }
 @media (pointer: coarse) { html:not(.tv-mode) .sdui-guide { --guide-head: max(2.75rem, calc(1.5 * var(--guide-small) + 2 * var(--sdui-s, .5rem))); } }
@@ -184,6 +198,13 @@ html:not(.tv-mode) .sdui-guide.sdui-guide[data-whole]:not([data-narrow]) { --gui
   .sdui-guide[data-whole] .sdui-guide-about b { font-size: var(--sdui-text-body, .875rem); }
   html:not(.tv-mode) .sdui-guide.sdui-guide[data-whole]:not([data-narrow]) { --guide-row: max(2.75rem, calc(var(--guide-text-h) + var(--sdui-s, .5rem))); }
 }
+/* ---- Over ----
+   What has ended stands well back from what is still to come; the highlight brings it up again. */
+.sdui-guide .sdui-guide-slot[data-kind=past] { --s-ground: color-mix(in srgb, var(--g-dimmed) 45%, var(--g-background)); background: var(--s-ground) padding-box; }
+.sdui-guide .sdui-guide-slot[data-kind=past] > :is(.sdui-guide-words, .sdui-guide-marks) { opacity: .6; }
+.sdui-guide .sdui-guide-slot[data-kind=past]:is(:focus, :focus-visible, :hover) > * { opacity: 1; }
+@media (prefers-contrast: more) { .sdui-guide .sdui-guide-slot[data-kind=past] > * { opacity: 1; } }
+
 /* ---- Now ----
    The time stands on the ruler, with the line under it that far; in the rows each cell that is on draws the line behind
    its words, which stand on their cell's own ground, so no name is ever crossed. */

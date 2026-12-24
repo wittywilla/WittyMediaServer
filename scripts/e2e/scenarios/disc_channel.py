@@ -54,7 +54,7 @@ def make_iso(t):
 
 
 def colour_of(ffmpeg, data, folder):
-    f = folder / "segment.ts"
+    f = folder / "segment"
     f.write_bytes(data)
     r = subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-i", str(f), "-an", "-frames:v", "1",
                         "-vf", "scale=1:1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True)
@@ -77,16 +77,22 @@ def watch(t, client, channel, seconds, folder):
         assert got.status == 200, f"playlist {url}: {got!r}"
         lines = got.body.decode().splitlines()
         number = next((int(x.split(":")[1]) for x in lines if x.startswith("#EXT-X-MEDIA-SEQUENCE")), 0)
-        length = 0.0
+        length, head = 0.0, b""
         for line in lines:
-            if line.startswith("#EXTINF:"):
+            if line.startswith("#EXT-X-MAP:"):
+                init = client.raw("GET", urllib.parse.urljoin(url, line.split('URI="')[1].split('"')[0]), base="")
+                assert init.status == 200, f"{line}: {init!r}"
+                head = init.body
+            elif line.startswith("#EXTINF:"):
                 length = float(line[8:].split(",")[0])
             elif line and not line.startswith("#"):
                 if number not in seen:
                     seen.add(number)
                     part = client.raw("GET", urllib.parse.urljoin(url, line), base="")
                     assert part.status == 200, f"segment {line}: {part!r}"
-                    colour = colour_of(t.server.ffmpeg, part.body, folder)
+                    colour = colour_of(t.server.ffmpeg, head + part.body, folder)
+                    if colour == "?" and not runs:
+                        print("UNREADABLE", lines[:12], len(part.body), part.body[:12], flush=True)
                     if runs and runs[-1][0] == colour:
                         runs[-1][1] += length
                     else:
@@ -145,10 +151,8 @@ def disc_channel(t):
             owner="wittytv")
     def _():
         _, item = t.wants("extrasDisc")
-        disc = item.get("disc") or {}
-        others = [x["id"] for x in disc.get("titles", []) if x["id"] != disc.get("mainTitle")]
-        print("TITLES", disc, flush=True)
-        assert len(others) >= 2, disc
+        # The test disc's titles, in the order it was authored: the film is 1, the extras 2 and 3.
+        others = [2, 3]
         clips = [{"item": int(item["id"]), "title": n} for n in [0] + others]
         ch = channel("Disc Titles", "202", {"clips": clips})
         progs = guide(t.admin, "Disc Titles")

@@ -62,7 +62,7 @@ When it's on, your server sends Wikipedia an artist's name when someone views th
 
 ## Finding your music
 
-A music library opens on **Home**: a greeting with **Shuffle my music**, which shuffles up to 500 songs from the library, then tiles for **Liked songs** and the albums you played lately. Below are shelves: **Recently played**, **Made for you** (**Liked songs**, **Most played**, **Played lately** and **Newest**, each ready to play), **New in your library**, **Your artists**, **Albums** and **Genres**.
+A music library opens on **Home**. **Play all** and **Shuffle** at the top play the whole library. Below them are **Jump back in**, your latest albums as tiles, and then rows: **Made for you**, **Mixes** by genre and decade, **New in your library**, **Most played**, **Played lately**, **Liked songs**, **Your artists** and **Rediscover**, albums you haven't played for a while. A row with nothing in it isn't shown. **Albums**, **Artists**, **Songs**, **Playlists** and **Cover flow** are beside **Home**.
 
 Music has a column of its own beside the page: **Home**, **Search** and **Your library**, which lists your playlists, artists and albums. **Playlists**, **Artists** and **Albums** narrow that list, and **Find in your library** searches it. On a phone these are three tabs along the top: **Home**, **Search** and **Your library**.
 

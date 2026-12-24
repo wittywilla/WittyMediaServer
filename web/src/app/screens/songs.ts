@@ -2,6 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // What a list of songs on a server's page can ask of the app (sdui/host.tsx, useSongs): the hearts, a station from a
 // song, a shuffle of what is listed and playing on another device.
+import { playQueued } from '../music/request'
 import { createElement, lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
@@ -41,11 +42,11 @@ export function useSongs({ music, library }: { music: boolean; library: string }
       }
     })()
   }, [http, liked, failed])
-  const play = useCallback((items: string[], shuffle: boolean) => { void startQueue(http, { items, shuffle }).then(() => nav('/play/now'), failed) }, [http, nav, failed])
+  const play = useCallback((items: string[], shuffle: boolean) => { void startQueue(http, { items, shuffle }).then(() => playQueued(nav), failed) }, [http, nav, failed])
   // A collection is shuffled whole by the server: the page may show only the first of it.
   const shuffle = useCallback((ids: string[]) => {
     if (!collection) return play(ids, true)
-    void queueCollection(http, { collectionId: decodeURIComponent(collection), how: 'replace', shuffle: true }).then(() => nav('/play/now'), failed)
+    void queueCollection(http, { collectionId: decodeURIComponent(collection), how: 'replace', shuffle: true }).then(() => playQueued(nav), failed)
   }, [http, collection, play, nav, failed])
   const station = useCallback((id: string) => {
     void getSongRadio(http, id).then((r) => {

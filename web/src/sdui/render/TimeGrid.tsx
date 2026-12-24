@@ -7,7 +7,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { IconMinus, IconMute, IconPlus, IconVolume } from '../../icons'
-import { usePlayerHost } from '../../app/player/PlayerHost'
+import { usePlayerRunning } from '../../app/player/PlayerHost'
 import { useSession } from '../../app/session'
 import { t, tx } from '../../i18n'
 import { Select } from '../../ui/Field'
@@ -420,9 +420,9 @@ function useSound(asked: boolean): [boolean, () => void] {
 }
 
 // The button says in words which it is.
-// While the app's own player holds something, the preview shows no stream and that player has the sound: no button.
+// While the app's own player is running, the preview shows no stream and that player has the sound: no button.
 function SoundButton({ on, press }: { on: boolean; press: () => void }) {
-  if (usePlayerHost().playing) return null
+  if (usePlayerRunning()) return null
   return <button type="button" className="sdui-guide-sound" aria-pressed={on} onClick={press} onPointerDown={(e) => e.stopPropagation()}>{on ? <IconVolume /> : <IconMute />}<span>{on ? t('Sound on') : t('Sound off')}</span></button>
 }
 

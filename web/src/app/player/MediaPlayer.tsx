@@ -30,6 +30,7 @@ import { asked, deviceChoice, deviceStreaming, deviceSwitch, holds, qualityAsked
 import type { PartyLink } from './party'
 import { ladderOptions, streamingSoon, trackWords } from './streaming'
 import { useFrame } from './useFrame'
+import ChannelGraphics from './graphics/ChannelGraphics'
 import { TimedBookmarks } from './TimedBookmarks'
 import { isBackKey } from '../../ui/spatial'
 import { listIsOpen } from '../../tv'
@@ -614,6 +615,10 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   }
   const seekBy = (s: number) => { const m = v(); if (m) seekPlace(placeOf(m) + s) }
   const release = () => { if (scrub !== null) { seekPlace(scrub); setScrub(null) } }
+  // Seconds the picture is behind the live point, for what is drawn over it by the clock.
+  const lag = useRef<() => number>(() => 0)
+  lag.current = () => { const m = video.current; const w = m && liveWindow(m); return w ? Math.max(0, w.edge - m.currentTime) : 0 }
+  const behindLive = useCallback(() => lag.current(), [])
   const backToLive = () => {
     const m = v()
     const w = m && liveWindow(m)
@@ -733,7 +738,8 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
     if (after > 0) hide.current = setTimeout(() => { if (!v()?.paused && !chrome.current?.menuOpen()) setShown(false) }, after * 1000)
   }
   useEffect(() => () => { if (hide.current) clearTimeout(hide.current) }, [])
-  useEffect(() => { if (time.paused) setShown(true) }, [time.paused])
+  // Playing on its own, the controls go too: nobody has to touch a channel for its picture to be clear.
+  useEffect(() => { if (time.paused) setShown(true); else wake() }, [time.paused]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (party?.needsPress) setShown(true) }, [party?.needsPress])
 
   // Keys, as on a remote: on the picture, OK shows the controls and the arrows seek; on the controls, the arrows move
@@ -963,6 +969,8 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
           <track key={s.index} id={String(s.index)} kind="subtitles" src={s.url} srcLang={s.language} label={trackName(s, n, words)} />
         ))}
       </video>
+      {channel && !channel.past && live && !failed && !sound && <ChannelGraphics http={http} module={channel.module} channel={channel.channel}
+        behind={behindLive} captions={shownSub !== null || playback?.subtitleTrack !== undefined} hidden={view.docked || shown || !!sheet} />}
       {stereo && <StereoLayer video={video} rect={stereo} mode={view_.stereo as 'sbs' | 'ou'} out={view_.stereoOut} />}
       {party && !view.docked && <p className="ap-note" role="status">{party.waiting}</p>}
       {party?.needsPress && !view.docked && <div className="ap-over"><button type="button" className="ap-pill ap-accent" onClick={join}>{t('Press to watch along')}</button></div>}

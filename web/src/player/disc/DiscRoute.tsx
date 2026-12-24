@@ -19,14 +19,16 @@ import { discKey, discPrefsOf, discQuery, viewChangeOf } from './view'
 
 export default function DiscRoute() {
   const { module = '', item = '' } = useParams()
-  const { http } = useSession()
+  const { http, me } = useSession()
   const go = useNavigate()
   const { search } = useLocation()
   const key = discKey(module, item)
   const view = useViewPrefs(key)
   // The address is read once for a disc: the player keeps what it started with.
   const q = useMemo(() => discQuery(search), [search])
-  const memory = useMemo(() => discMemory(key), [key])
+  // Tracks a module doesn't keep itself are kept here, each person's apart.
+  const memoryKey = discKey(`${me?.id ?? ''}/${module}`, `person:${item}`)
+  const memory = useMemo(() => discMemory(memoryKey), [memoryKey])
   const prefs = useMemo(() => {
     const p = discPrefsOf(view.prefs)
     const withStart = q.startPref ? { ...p, start: q.startPref } : p
@@ -48,7 +50,7 @@ export default function DiscRoute() {
         <DiscPlayer http={http} base={base} item={item} mini={docked} onMinimize={dock} onExpand={expand} onClose={close}
           start={q.start} resumeSec={q.resumeSec} insert={q.insert} prefs={prefs} memory={memory}
           onPrefs={(c) => view.update(viewChangeOf(c), view.scope)}
-          onMemory={(m: DiscMemory) => rememberDisc(key, m)}
+          onMemory={(m: DiscMemory) => rememberDisc(memoryKey, m)}
           // Kept as a film played from a file is, by the same call and the same rule for what counts as watched. A series
           // disc's episode keeps a place of its own.
           onProgress={(p) => {

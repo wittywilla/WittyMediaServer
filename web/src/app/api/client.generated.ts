@@ -708,8 +708,8 @@ export interface ChannelLimit {
   tuner: boolean
 }
 
-/** Something an account can be kept from doing. games also keeps games out of lists. watchParties is starting and joining them, remoteControl playing on other devices, away using the server away from home, editProfile changing its own name and picture, editLayout rearranging pages for itself, and activity seeing and clearing its own watch history and year in review. */
-export type LimitFeature = 'games' | 'recordings' | 'downloads' | 'sharing' | 'comments' | 'watchParties' | 'remoteControl' | 'away' | 'editProfile' | 'editLayout' | 'activity' | (string & {})
+/** Something an account can be kept from doing. games also keeps games out of lists. watchParties is starting and joining them, remoteControl playing on other devices, away using the server away from home, editProfile changing its own name and picture, editLayout rearranging pages for itself, activity seeing and clearing its own watch history and year in review, and seePlaces seeing where photos and videos were taken. */
+export type LimitFeature = 'games' | 'recordings' | 'downloads' | 'sharing' | 'comments' | 'watchParties' | 'remoteControl' | 'away' | 'editProfile' | 'editLayout' | 'activity' | 'seePlaces' | (string & {})
 
 /** When it may play things, and for how long each day. Times are HH:MM on the server's clock. A bedtime with no earliest time starts the day at 06:00. */
 export interface TimeRules {
@@ -4386,6 +4386,8 @@ export interface MyFeatures {
   editLayout: boolean
   /** See its own watch history and year in review. */
   activity: boolean
+  /** See where photos and videos were taken. */
+  seePlaces: boolean
   /** Watch channels of any kind: tunerChannels or libraryChannels. */
   liveTv: boolean
   /** Watch channels from tuners and internet TV. */
@@ -6346,6 +6348,7 @@ export interface QueueCollection {
   startItem?: string
 }
 
+/** Where a photo was taken. Left out for someone who may not see places (the seePlaces feature). */
 export interface PhotoPlace {
   /** Degrees north; below zero is south. */
   latitude: number

@@ -28,6 +28,7 @@ fn feature(f: core::Feature) -> LimitFeature {
         core::Feature::EditProfile => LimitFeature::EditProfile,
         core::Feature::EditLayout => LimitFeature::EditLayout,
         core::Feature::Activity => LimitFeature::Activity,
+        core::Feature::SeePlaces => LimitFeature::SeePlaces,
     }
 }
 
@@ -121,6 +122,7 @@ fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
             LimitFeature::EditProfile => core::Feature::EditProfile,
             LimitFeature::EditLayout => core::Feature::EditLayout,
             LimitFeature::Activity => core::Feature::Activity,
+            LimitFeature::SeePlaces => core::Feature::SeePlaces,
             LimitFeature::Unknown => {
                 return Err(Invalid::new(&format!("/off/{i}"), "isn't something that can be turned off").into());
             }

@@ -461,11 +461,17 @@ pub fn person(account: &Account, limits: &Limits) -> modules::Person {
         admin: account.role == Role::Admin,
         profile: limited.then(|| account.role.word().to_owned()),
         // The server's own features aren't a module's to see: `wms_modules` takes them out of what it tells one.
-        limits: limits.modules_off.iter().cloned().chain(limits.off.iter().map(|f| f.word().to_owned())).collect(),
+        limits: limits
+            .modules_off
+            .iter()
+            .cloned()
+            .chain(limits.off.iter().filter(|f| **f != Feature::SeePlaces).map(|f| f.word().to_owned()))
+            .collect(),
         limited: limits.is_limited(),
         max_age: limits.ages.map(|a| i64::from(a.age)),
         kinds_off,
         channels_off,
+        sees_places: limits.can(Feature::SeePlaces).then_some(true),
     }
 }
 
@@ -561,4 +567,34 @@ pub(super) fn said(p: modules::ModuleProblem) -> Problem {
         problem = problem.fix(p.fix);
     }
     if p.detail.is_empty() { problem } else { problem.detail(p.detail) }
+}
+
+#[cfg(test)]
+mod person_tests {
+    use super::*;
+    use wms_core::Role as Kind;
+
+    #[test]
+    fn a_module_hears_of_places_only_for_who_may_see_them() {
+        let account = |role| Account {
+            id: 2,
+            name: "sam".into(),
+            display_name: None,
+            role,
+            picture: None,
+            has_password: true,
+            two_factor: false,
+            show_username: false,
+            created_at: 0,
+        };
+        for (role, told) in
+            [(Kind::Admin, Some(true)), (Kind::Adult, Some(true)), (Kind::Kids, None), (Kind::Guest, None)]
+        {
+            assert_eq!(person(&account(role), &Limits::of_role(role)).sees_places, told, "{role:?}");
+        }
+        // Switched off, an adult is told of as before, but for that word.
+        let off = Limits { off: [Feature::SeePlaces].into(), ..Limits::default() };
+        let adult = person(&account(Kind::Adult), &off);
+        assert_eq!((adult.sees_places, adult.limited, adult.limits.len()), (None, false, 0));
+    }
 }

@@ -7816,6 +7816,7 @@ dependencies = [
  "base64 0.23.1",
  "dunce",
  "futures-util",
+ "image",
  "jiff",
  "rusqlite",
  "semver",

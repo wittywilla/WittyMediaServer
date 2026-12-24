@@ -111,15 +111,23 @@ pub struct Piece {
     pub what: What,
     /// How many seconds it lasts.
     pub length: f64,
-    /// It is the end credits: the picture makes room for what comes next. Of a [`What::File`] alone.
+    /// What says, over some of it, what comes next. Of a [`What::File`] alone.
     pub squeeze: Option<Squeeze>,
 }
 
-/// What end credits make room for.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What says what comes next, and when. Over end credits the picture makes room for a card; where nothing says where
+/// the credits are, a small strip lies over the picture instead, which stays as it is.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Squeeze {
-    /// The card that says what comes next, a picture of 16:9, drawn beforehand. Its left two thirds go under the film.
+    /// A picture of 16:9, drawn beforehand: the card, whose left two thirds go under the film; or the strip, clear
+    /// but for its words.
     pub card: PathBuf,
+    /// From when, seconds into the piece.
+    pub from: f64,
+    /// Until when, seconds into the piece: never longer than the credits.
+    pub to: f64,
+    /// It is the strip: the picture doesn't shrink.
+    pub strip: bool,
 }
 
 /// The pieces of a playout. Each is asked for shortly before it is due, so a list of a whole day opens nothing early.
@@ -127,6 +135,10 @@ pub trait Pieces: Send + Sync + 'static {
     /// The piece `n`, from 0; None after the last. One that can't be played is the maker's to replace with
     /// [`What::Nothing`] of the same length.
     fn piece(&self, n: usize) -> Fut<'_, Option<Piece>>;
+
+    /// How many seconds the place of piece `n` lasts, known without looking anything up; None after the last. It holds
+    /// the schedule while [`Pieces::piece`] doesn't answer.
+    fn length(&self, n: usize) -> Option<f64>;
 }
 
 /// Where a live stream comes from.

@@ -50,7 +50,8 @@ impl Shape {
     }
 }
 
-/// End credits that make room for what comes next: the picture shrinks to the left, over a card that says it.
+/// What says what comes next: the picture shrinks to the left, over a card that says it; or, as a strip, a small card
+/// lies over the picture, which stays.
 #[derive(Debug, Clone, Copy)]
 pub struct Shrink<'a> {
     /// The card, a picture of 16:9 drawn beforehand. The picture ends up over its left 63.5%, in the middle of its
@@ -58,6 +59,8 @@ pub struct Shrink<'a> {
     pub card: &'a Path,
     /// How long ago the picture began to shrink, seconds: a run that goes on with a piece doesn't begin again.
     pub since: f64,
+    /// The card is laid over the picture instead.
+    pub strip: bool,
 }
 
 /// What one run reads.
@@ -406,7 +409,12 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
         Some(s) => {
             // One picture, which stays for as long as it is needed.
             a.add(wms_media::file_input(s.card));
-            a.add(["-filter_complex".to_owned(), squeezed(r, &facts, deinterlaces, &video, inputs, s.since)]);
+            let graph = if s.strip {
+                stripped(r, &facts, deinterlaces, &video, inputs)
+            } else {
+                squeezed(r, &facts, deinterlaces, &video, inputs, s.since)
+            };
+            a.add(["-filter_complex".to_owned(), graph]);
             "[squeezed]".to_owned()
         }
         None => video,
@@ -574,11 +582,8 @@ fn squeezed_frame(r: &Run<'_>, facts: &Facts) -> (u32, u32) {
     (((h * 16).div_ceil(9)).next_multiple_of(2), h)
 }
 
-/// The filter graph of a squeezed picture. The card is laid under every picture of the film, so the film's own rate
-/// is kept, and the film goes over it, smaller from one picture to the next. All sizes are even, as H.264 asks.
-fn squeezed(r: &Run<'_>, facts: &Facts, deinterlaces: bool, video: &str, card: u32, since: f64) -> String {
-    let enc = &r.hw.encoder;
-    let (w, h) = squeezed_frame(r, facts);
+/// The film at the size of a card: the frame both graphs below are made in.
+fn framed(r: &Run<'_>, facts: &Facts, deinterlaces: bool, w: u32, h: u32) -> String {
     let mut film = whole(r, deinterlaces);
     if let Some(range) = facts.range {
         film.push(tone_map_to(range, h));
@@ -586,7 +591,28 @@ fn squeezed(r: &Run<'_>, facts: &Facts, deinterlaces: bool, video: &str, card: u
     film.push(format!("scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2"));
     film.push(format!("pad={w}:{h}:(ow-iw)/2:(oh-ih)/2"));
     film.push("tpad=stop_mode=clone:stop=-1,setsar=1,format=yuv420p".into());
-    let film = film.join(",");
+    film.join(",")
+}
+
+/// The filter graph of a picture with a strip over it.
+fn stripped(r: &Run<'_>, facts: &Facts, deinterlaces: bool, video: &str, card: u32) -> String {
+    let enc = &r.hw.encoder;
+    let (w, h) = squeezed_frame(r, facts);
+    let film = framed(r, facts, deinterlaces, w, h);
+    let mut last = vec!["overlay=0:0".to_owned(), format!("format={}", enc.pix_fmt)];
+    last.extend(enc.upload.clone());
+    format!(
+        "[{video}]{film}[film];[{card}:v:0]scale={w}:{h},setsar=1,format=rgba[card];[film][card]{}[squeezed]",
+        last.join(",")
+    )
+}
+
+/// The filter graph of a squeezed picture. The card is laid under every picture of the film, so the film's own rate
+/// is kept, and the film goes over it, smaller from one picture to the next. All sizes are even, as H.264 asks.
+fn squeezed(r: &Run<'_>, facts: &Facts, deinterlaces: bool, video: &str, card: u32, since: f64) -> String {
+    let enc = &r.hw.encoder;
+    let (w, h) = squeezed_frame(r, facts);
+    let film = framed(r, facts, deinterlaces, w, h);
     // Slow at both ends of the way, so it neither jumps off nor stops dead.
     let way = format!("clip((if(isnan(t),0,t)+{:.3})/{SHRINKS},0,1)", since.max(0.0));
     let size = |full: u32| format!("'trunc({full}*(1-{GIVES_UP}*pow({way},2)*(3-2*{way}))/2)*2'");
@@ -828,7 +854,7 @@ mod tests {
     }
 
     fn credits(input: &Input, facts: Facts, since: f64) -> Work<'_> {
-        let squeeze = Some(Shrink { card: Path::new("/t/card.png"), since });
+        let squeeze = Some(Shrink { card: Path::new("/t/card.png"), since, strip: false });
         Work::File {
             input,
             start: since,
@@ -839,6 +865,19 @@ mod tests {
             over: Box::leak(Box::default()),
             into: 0.0,
         }
+    }
+
+    #[test]
+    fn a_strip_lies_over_a_picture_that_does_not_shrink() {
+        let i = input();
+        let facts = Facts::from(&info("h264", 1080, |v| v.width = 1920));
+        let mut work = credits(&i, facts, 0.0);
+        if let Work::File { squeeze, .. } = &mut work {
+            *squeeze = Some(Shrink { card: Path::new("/t/strip.png"), since: 0.0, strip: true });
+        }
+        let l = line(work, Shape::default(), Some(20.0));
+        assert!(l.contains("strip.png -filter_complex") && l.contains("[film][card]overlay=0:0,"), "{l}");
+        assert!(!l.contains("eval=frame"), "{l}");
     }
 
     #[test]

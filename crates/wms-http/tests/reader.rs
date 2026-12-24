@@ -52,6 +52,8 @@ async fn child() {
             "2" => said("text/html", "<script>x()</script>"),
             "3" => no(StatusCode::UNPROCESSABLE_ENTITY, "COMIC422", "this comic is locked with a password"),
             "4" => no(StatusCode::INTERNAL_SERVER_ERROR, "COMIC500", "a path on the disk"),
+            "5" => no(StatusCode::LOCKED, "COMIC423", "this comic is locked with a password"),
+            "6" => no(StatusCode::UNAUTHORIZED, "COMIC401", "who are you?"),
             _ => no(StatusCode::NOT_FOUND, "COMIC404", "there is no such page"),
         }
     }
@@ -320,6 +322,8 @@ async fn what_a_module_answers_is_bounded_and_checked() {
         (cbz, "/pages/2", 502, "WM3006"),
         (cbz, "/pages/3", 422, "COMIC422"),
         (cbz, "/pages/4", 502, "WM3000"),
+        (cbz, "/pages/5", 423, "COMIC423"),
+        (cbz, "/pages/6", 502, "WM3000"),
         (cbz, "/pages/99", 404, "COMIC404"),
         (cbz, "/pages/x", 404, "not_found"),
         (epub, "/chapter?path=run.js", 502, "WM3006"),

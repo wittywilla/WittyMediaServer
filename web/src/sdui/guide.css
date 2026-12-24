@@ -243,3 +243,10 @@ html.tv-mode .sdui-guide.sdui-guide:not([data-narrow]) { --guide-col: max(min(40
 html.tv-mode .sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-side { min-block-size: calc(var(--tvu) * 240); }
 html.tv-mode .sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-line { flex-wrap: nowrap; }
 html.tv-mode .sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-line .sdui-guide-of { flex: 1 1 0; font-size: var(--sdui-text-caption, .75rem); }
+
+/* Whether the preview is heard, in words, in the picture's corner: a plate of its own, readable on any picture. */
+.sdui-guide-box { position: relative; }
+.sdui-guide-sound { position: absolute; z-index: 2; inset-block-start: var(--sdui-xs, .25rem); inset-inline-end: var(--sdui-xs, .25rem); display: inline-flex; align-items: center; gap: var(--sdui-xs, .25rem); min-block-size: 2.25rem; padding: 0 var(--sdui-s, .5rem); border: 1px solid transparent; border-radius: 999px; background: rgb(0 0 0 / .75); color: #fff; font: inherit; font-size: var(--sdui-text-caption, .75rem); font-weight: 600; cursor: pointer; }
+.sdui-guide-sound[aria-pressed=true] { background: #fff; color: #000; }
+.sdui-guide-sound:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: 2px; }
+.sdui-guide-sound svg { inline-size: 1.25em; block-size: 1.25em; }

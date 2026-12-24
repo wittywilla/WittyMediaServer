@@ -1016,5 +1016,9 @@
   "{name} is version {version} by now. Look at what it asks for.": "{name} je nyní ve verzi {version}. Podívej se, co požaduje.",
   "This server has no FFmpeg, so it can't make a karaoke version.": "Tento server nemá FFmpeg, takže nemůže vytvořit karaoke verzi.",
   "This server has no FFmpeg.": "Tento server nemá FFmpeg.",
-  "This song is mono, so the quick version has nothing to work with.": "Tato skladba je mono, takže rychlá verze nemá s čím pracovat."
+  "This song is mono, so the quick version has nothing to work with.": "Tato skladba je mono, takže rychlá verze nemá s čím pracovat.",
+  "Getting canvases ready": "Připravování Canvasů",
+  "Making a loop": "Vytváření smyčky",
+  "Only songs, albums and videos have one.": "Canvas mají jen songy, alba a videa.",
+  "This canvas isn't ready.": "Tento Canvas ještě není připravený."
 }

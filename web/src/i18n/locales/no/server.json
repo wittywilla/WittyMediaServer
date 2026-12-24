@@ -1016,5 +1016,9 @@
   "{name} is version {version} by now. Look at what it asks for.": "{name} er nå versjon {version}. Se hva den krever.",
   "This server has no FFmpeg, so it can't make a karaoke version.": "Denne serveren har ingen FFmpeg, så den kan ikke lage en karaokeversjon.",
   "This server has no FFmpeg.": "Denne serveren har ingen FFmpeg.",
-  "This song is mono, so the quick version has nothing to work with.": "Denne sangen er mono, så hurtigversjonen har ingenting å jobbe med."
+  "This song is mono, so the quick version has nothing to work with.": "Denne sangen er mono, så hurtigversjonen har ingenting å jobbe med.",
+  "Getting canvases ready": "Klargjør lerret",
+  "Making a loop": "Lager en løkke",
+  "Only songs, albums and videos have one.": "Bare sanger, album og videoer har et.",
+  "This canvas isn't ready.": "Dette lerretet er ikke klart."
 }

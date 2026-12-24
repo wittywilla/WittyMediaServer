@@ -1016,5 +1016,9 @@
   "{name} is version {version} by now. Look at what it asks for.": "{name} тепер має версію {version}. Подивіться, чого вона потребує.",
   "This server has no FFmpeg, so it can't make a karaoke version.": "На цьому сервері немає FFmpeg, тож він не може створити караоке-версію.",
   "This server has no FFmpeg.": "На цьому сервері немає FFmpeg.",
-  "This song is mono, so the quick version has nothing to work with.": "Ця пісня моно, тож у швидкій версії немає з чим працювати."
+  "This song is mono, so the quick version has nothing to work with.": "Ця пісня моно, тож у швидкій версії немає з чим працювати.",
+  "Getting canvases ready": "Готуємо полотна",
+  "Making a loop": "Створюємо цикл",
+  "Only songs, albums and videos have one.": "Лише пісні, альбоми та відео мають таке.",
+  "This canvas isn't ready.": "Це полотно ще не готове."
 }

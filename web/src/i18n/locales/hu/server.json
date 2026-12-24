@@ -1016,5 +1016,9 @@
   "{name} is version {version} by now. Look at what it asks for.": "{name} mostanra {version} verzió. Nézd meg, mit kér.",
   "This server has no FFmpeg, so it can't make a karaoke version.": "Ennek a szervernek nincs FFmpeg-je, ezért nem tud karaoke változatot készíteni.",
   "This server has no FFmpeg.": "Ennek a szervernek nincs FFmpeg-je.",
-  "This song is mono, so the quick version has nothing to work with.": "Ez a dal mono, így a gyors változatnak nincs mivel dolgoznia."
+  "This song is mono, so the quick version has nothing to work with.": "Ez a dal mono, így a gyors változatnak nincs mivel dolgoznia.",
+  "Getting canvases ready": "Canvasok előkészítése",
+  "Making a loop": "Hurok készítése",
+  "Only songs, albums and videos have one.": "Csak dalnak, albumnak és videónak van ilyen.",
+  "This canvas isn't ready.": "Ez a Canvas nincs készen."
 }

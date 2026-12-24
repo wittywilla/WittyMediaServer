@@ -1016,5 +1016,9 @@
   "{name} is version {version} by now. Look at what it asks for.": "{name} ma już wersję {version}. Zobacz, czego wymaga.",
   "This server has no FFmpeg, so it can't make a karaoke version.": "Ten serwer nie ma FFmpeg, więc nie może przygotować wersji karaoke.",
   "This server has no FFmpeg.": "Ten serwer nie ma FFmpeg.",
-  "This song is mono, so the quick version has nothing to work with.": "Ten utwór jest mono, więc szybka wersja nie ma z czego pracować."
+  "This song is mono, so the quick version has nothing to work with.": "Ten utwór jest mono, więc szybka wersja nie ma z czego pracować.",
+  "Getting canvases ready": "Przygotowywanie canvasów",
+  "Making a loop": "Tworzenie pętli",
+  "Only songs, albums and videos have one.": "Tylko utwory, albumy i wideo mają taki.",
+  "This canvas isn't ready.": "Ten canvas nie jest gotowy."
 }

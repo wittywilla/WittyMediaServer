@@ -1016,5 +1016,9 @@
   "{name} is version {version} by now. Look at what it asks for.": "{name} on nyt versio {version}. Katso, mitä se vaatii.",
   "This server has no FFmpeg, so it can't make a karaoke version.": "Tässä palvelimessa ei ole FFmpegiä, joten se ei voi tehdä karaokeversiota.",
   "This server has no FFmpeg.": "Tässä palvelimessa ei ole FFmpegiä.",
-  "This song is mono, so the quick version has nothing to work with.": "Tämä kappale on mono, joten pikaversiolla ei ole mitään, mistä lähteä."
+  "This song is mono, so the quick version has nothing to work with.": "Tämä kappale on mono, joten pikaversiolla ei ole mitään, mistä lähteä.",
+  "Getting canvases ready": "Canvasten valmistelu",
+  "Making a loop": "Silmukan tekeminen",
+  "Only songs, albums and videos have one.": "Vain kappaleilla, albumeilla ja videoilla on sellainen.",
+  "This canvas isn't ready.": "Tämä canvas ei ole valmis."
 }

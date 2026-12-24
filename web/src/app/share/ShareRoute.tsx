@@ -16,6 +16,7 @@ import { useMe, useSession } from '../session'
 import { LoadFailed, NotFound, PageHead, Section, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
 import { DAYS, idsIn, linkOf } from './links'
+import { serverOrigin } from '../api/http.ts'
 import './share.css'
 
 const dayWords = (days: number) => days === 0 ? t('No end date') : days === 1 ? t('1 day') : days === 7 ? t('7 days') : days === 30 ? t('30 days') : t('1 year')
@@ -47,7 +48,7 @@ function Share({ ids }: { ids: string[] }) {
     if (f.busy || !f.check(set && !name.trim() ? { title: t('Give it a name.') } : {})) return
     void f.send(['title'], async () => {
       const made = await createShare(http, { kind: set ? 'photos' : 'item', itemIds: ids, ...(set ? { title: name.trim() } : {}), days, allowDownload: download })
-      setLink(linkOf(location.origin, made.secret))
+      setLink(linkOf(serverOrigin(), made.secret))
     })
   }
 

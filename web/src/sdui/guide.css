@@ -33,8 +33,9 @@
 .sdui-guide:is([data-lines="2"], [data-narrow]) .sdui-guide-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: break-word; hyphens: auto; }
 
 /* ---- The grid is never squeezed: it scrolls sideways, and the channels stay in sight ---- */
-.sdui-guide .sdui-guide-body { overflow-x: auto; overscroll-behavior-x: contain; }
-.sdui-guide .sdui-guide-grid { min-inline-size: max(100%, calc(var(--guide-col) + var(--g-halves, 4) * var(--guide-half))); }
+.sdui-guide .sdui-guide-body { overflow: visible; }
+.sdui-guide .sdui-guide-sheet { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scroll-padding-block-start: var(--guide-head); }
+.sdui-guide .sdui-guide-all { min-inline-size: max(100%, calc(var(--guide-col) + var(--g-halves, 4) * var(--guide-half))); }
 .sdui-guide .sdui-guide-channel { position: sticky; inset-inline-start: 0; z-index: 3; }
 /* The column covers what scrolls under it. No weight (:where), so a look's own ground for the column wins. */
 :where(.sdui-guide-channel) { background: var(--g-background); }
@@ -74,39 +75,22 @@
    the page's starting edge. */
 .sdui-guide :is(.sdui-guide-words > *, .sdui-guide-name, .sdui-guide-about > *, .sdui-guide-of > *) { text-align: -webkit-match-parent; text-align: match-parent; }
 
-/* ---- The preview's buttons are drawn in the page's ink ---- */
-.sdui-guide .sdui-guide-bar .ibtn { color: inherit; }
-.sdui-guide .sdui-guide-bar .ibtn:hover { background: var(--hover); }
-.sdui-guide [data-bar=over] .sdui-guide-bar .ibtn:hover { background: color-mix(in srgb, var(--on-image) 14%, transparent); }
-.sdui-guide .sdui-guide-bar .ibtn:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: -2px; }
-
 /* ---- The band over the grid: the picture, what is on, and the tools ----
    The rows are what a guide is for, so the band is a quarter of the screen at most, until the person makes the
    picture larger themselves (data-own). */
-.sdui-guide .sdui-guide-preview:not([data-own], [data-compact]) { --g-most: min(100%, max(180px, min(35%, 24vh * 16 / 9))); }
+.sdui-guide .sdui-guide-preview:not([data-own], [data-compact]) { --g-most: min(100%, max(180px, min(35%, 19vh * 16 / 9))); }
 html.tv-mode .sdui-guide.sdui-guide { --guide-row: max(calc(var(--g-row) * var(--sdui-pt, 1)), calc(var(--guide-text-h) + 2 * var(--sdui-xs, .25rem))); }
 html.tv-mode .sdui-guide .sdui-guide-lanes span { padding-block: var(--sdui-xs, .25rem); }
 html.tv-mode .sdui-guide .sdui-guide-times { block-size: calc(1.5 * var(--guide-small) + 2 * var(--sdui-xs, .25rem)); }
 html.tv-mode .sdui-guide .sdui-guide-channel { padding-block: var(--sdui-xs, .25rem); }
-/* The room above the band belongs to the band, which stays: the rows then stop at the ruler, not under it. */
-html.tv-mode .sdui-guide .sdui-guide-body[data-ground]:has(> .sdui-guide-preview) { padding-block-start: 0; }
-html.tv-mode .sdui-guide .sdui-guide-body[data-ground] > .sdui-guide-preview { padding-block-start: var(--sdui-s, .5rem); }
-/* The rows scroll in their own box, so the page itself has nothing to scroll by. */
-html.tv-mode .content:has(> .sdui > .sdui-guide > .sdui-guide-body > .sdui-guide-preview) { padding-block-end: 0; }
-html.tv-mode .sdui-guide .sdui-guide-tools .ibtn { inline-size: var(--tvm-quiet-h); block-size: var(--tvm-quiet-h); }
-html.tv-mode .sdui-guide .sdui-guide-tools .ibtn svg { inline-size: 50%; block-size: 50%; }
-html.tv-mode .sdui-guide .sdui-guide-preview:not([data-own]) { --g-most: calc(var(--tvu) * 352); }
+html.tv-mode .sdui-guide .sdui-guide-preview:not([data-own]) { --g-most: calc(var(--tvu) * 320); }
 .sdui-guide .sdui-guide-side { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; gap: var(--sdui-s, .5rem); }
-.sdui-guide .sdui-guide-tools { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sdui-m, 1rem); min-inline-size: 0; }
-.sdui-guide .sdui-guide-tools .sdui-guide-nav { gap: var(--sdui-xs, .25rem); margin-inline-start: 0; padding: calc(var(--focus-width) + 2px); margin: calc(-2px - var(--focus-width)); }
-.sdui-guide .sdui-guide-tools .sdui-guide-bar { flex: none; height: auto; }
 /* A band on a ground of its own keeps its words off the edge. */
 .sdui-guide:is([data-edges=bevel], [data-look=receiver]) .sdui-guide-side { padding: var(--sdui-xs, .25rem) var(--sdui-s, .5rem); }
 /* A phone: a small picture beside the words, and the tools across under both. */
 .sdui-guide .sdui-guide-preview[data-compact] { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--sdui-s, .5rem) var(--sdui-m, 1rem); --g-most: 100%; }
 .sdui-guide .sdui-guide-preview[data-compact] .sdui-guide-box { inline-size: 100%; }
 .sdui-guide .sdui-guide-preview[data-compact] .sdui-guide-side { display: contents; }
-.sdui-guide .sdui-guide-preview[data-compact] .sdui-guide-tools { grid-column: 1 / -1; }
 .sdui-guide .sdui-guide-preview[data-compact] .sdui-guide-about { height: auto; contain: size; }
 .sdui-guide .sdui-guide-preview[data-compact] .sdui-guide-about b { order: -1; font-size: var(--sdui-text-body, .875rem); }
 /* A programme with no picture: its name is beside the empty one already. */
@@ -114,13 +98,74 @@ html.tv-mode .sdui-guide .sdui-guide-preview:not([data-own]) { --g-most: calc(va
 .sdui-guide .sdui-guide-preview[data-compact] .sdui-guide-of { flex-wrap: wrap; row-gap: 0; font-size: var(--sdui-text-caption, .75rem); }
 .sdui-guide .sdui-guide-preview[data-compact] .sdui-guide-of > .sdui-guide-at { flex-basis: 100%; }
 .sdui-guide .sdui-guide-preview[data-compact] .sdui-guide-of > .sdui-guide-at::before { content: none; }
-.sdui-guide .sdui-guide-preview[data-compact] .sdui-guide-bar { inset-inline: auto 0; background: none; opacity: 1; }
-.sdui-guide .sdui-guide-preview[data-compact] .sdui-guide-bar .ibtn { background: var(--scrim); }
-.sdui-guide .sdui-guide-preview[data-compact] .sdui-guide-tools .sdui-guide-nav { flex: 1; flex-wrap: wrap; justify-content: space-between; gap: var(--sdui-xs, .25rem); }
 /* The channel, and when: the channel gives way. */
 .sdui-guide .sdui-guide-of > span:not(.sdui-guide-number) { overflow: hidden; text-overflow: ellipsis; }
 .sdui-guide .sdui-guide-of > .sdui-guide-at { flex: none; }
 .sdui-guide .sdui-guide-of > .sdui-guide-at::before { content: "·"; margin-inline-end: var(--sdui-s, .5rem); }
+
+/* ---- The whole window ----
+   The page is as high as the window and no higher (TimeGrid.tsx measures it): what is on, then the ruler with the
+   tools, then the rows, which scroll in their own box. No title in sight; it is still read out. */
+.sdui:has(.sdui-guide[data-whole]) { --sdui-gap: var(--sdui-s, .5rem); --section-gap: var(--sdui-s, .5rem); }
+.sdui:has(.sdui-guide[data-whole]) > :is(.sdui-title-row > h1, .sdui-page-title) { position: absolute; inline-size: 1px; block-size: 1px; min-block-size: 0; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.sdui:has(.sdui-guide[data-whole]) > .sdui-title-row:not(:has(button, a)) { min-block-size: 0; margin: 0; }
+.content:has(> .sdui > .sdui-guide[data-whole]) { padding-block: var(--sp-2); }
+/* "Customize this page" is in the guide's menu. */
+body:has(.sdui-guide[data-whole]) [data-customise], body:has(.sdui-guide[data-whole]) .screen-bar:has(> [data-customise]:only-child) { display: none; }
+.sdui-guide[data-whole] { display: flex; flex-direction: column; min-block-size: 0; margin-block: 0; }
+.sdui-guide[data-whole] .sdui-guide-body { flex: 1; min-block-size: 0; display: flex; flex-direction: column; margin-block: 0; }
+.sdui-guide[data-whole] .sdui-guide-preview { flex: none; margin-block-end: var(--sdui-s, .5rem); }
+.sdui-guide[data-whole] .sdui-guide-sheet { flex: 1; min-block-size: 0; }
+/* Ultrawide: what is on is one group in the middle; the hours use the whole width. */
+@media (min-aspect-ratio: 11/5) { .sdui-guide .sdui-guide-preview { inline-size: min(100%, 107.5rem); margin-inline: auto; } }
+
+.sdui-guide { --guide-head: max(2.5rem, calc(1.5 * var(--guide-small) + 2 * var(--sdui-s, .5rem))); }
+@media (pointer: coarse) { html:not(.tv-mode) .sdui-guide { --guide-head: max(2.75rem, calc(1.5 * var(--guide-small) + 2 * var(--sdui-s, .5rem))); } }
+.sdui-guide .sdui-guide-head { position: sticky; inset-block-start: 0; z-index: 5; display: flex; min-block-size: var(--guide-head); background: var(--g-background); }
+.sdui-guide .sdui-guide-head > .sdui-guide-times { flex: 1; min-inline-size: 0; height: auto; block-size: auto; padding-inline-start: 0; align-self: stretch; }
+.sdui-guide .sdui-guide-head .sdui-guide-lanes span { display: flex; align-items: center; padding-block: 0; }
+.sdui-guide .sdui-guide-head > .sdui-guide-now { inset-block: 0; block-size: auto; }
+.sdui-guide .sdui-guide-nav { flex: 0 0 var(--guide-col); box-sizing: border-box; position: sticky; inset-inline-start: 0; z-index: 6; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 2px; margin: 0; padding-inline: 2px; min-inline-size: 0; background: var(--g-background); color: var(--g-text); }
+.sdui-guide .sdui-guide-nav > * { flex: none; }
+.sdui-guide .sdui-guide-nav .ibtn { inline-size: 2rem; block-size: 2rem; min-inline-size: 0; min-block-size: 0; padding: 0; color: inherit; }
+.sdui-guide .sdui-guide-nav .btn { min-inline-size: 0; min-block-size: 0; block-size: 2rem; padding-inline: var(--sdui-s, .5rem); }
+.sdui-guide .sdui-guide-nav :is(.ibtn, .btn):focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: -2px; }
+.sdui-guide .sdui-guide-nav svg { inline-size: 1.25rem; block-size: 1.25rem; }
+[dir=rtl] .sdui-guide :is(.sdui-guide-earlier, .sdui-guide-later) svg { transform: scaleX(-1); }
+.sdui-guide-day { position: relative; display: inline-flex; align-items: center; justify-content: center; min-inline-size: 2rem; block-size: 2rem; }
+.sdui-guide-day > svg { display: none; }
+.sdui-guide .sdui-guide-day select { inline-size: auto; max-inline-size: 7rem; min-block-size: 0; block-size: 2rem; }
+.sdui-guide-day[data-today] > svg { display: block; }
+.sdui-guide-day[data-today] > :not(svg) { position: absolute; inset: 0; opacity: 0; }
+.sdui-guide .sdui-guide-day[data-today] select { inline-size: 100%; block-size: 100%; }
+.sdui-guide-day[data-today]:focus-within { outline: var(--focus-width) solid var(--focus); outline-offset: -2px; border-radius: var(--r-sm); }
+@media (pointer: coarse) { html:not(.tv-mode) .sdui-guide .sdui-guide-nav .ibtn { inline-size: 2.5rem; block-size: 2.75rem; } html:not(.tv-mode) .sdui-guide-day { min-inline-size: 2.5rem; block-size: 2.75rem; } }
+html.tv-mode .sdui-guide .sdui-guide-nav :is(.ibtn, .btn) { block-size: var(--tvm-quiet-h); }
+html.tv-mode .sdui-guide .sdui-guide-nav .ibtn { inline-size: var(--tvm-quiet-h); }
+html.tv-mode .sdui-guide .sdui-guide-day { min-inline-size: var(--tvm-quiet-h); block-size: var(--tvm-quiet-h); }
+.sdui-guide:not([data-narrow])[data-whole] { --guide-col: max(min(40%, calc(var(--g-column) * var(--sdui-pt, 1))), min(14rem, 45%)); }
+/* A channel's name or logo plays it. */
+.sdui-guide-channel[data-plays] { cursor: pointer; }
+
+/* The bar under the guide: its buttons are in the menu beside the ruler; its keys are one line, only for a remote. */
+.sdui:has(> .sdui-guide[data-whole]) > :is(.dock.sdui-dock, .sdui-dock-sheet) .dock-btn,
+.sdui:has(> .sdui-guide[data-whole]:not([data-remote])) > :is(.dock.sdui-dock, .sdui-dock-sheet),
+.sdui:has(> .sdui-guide[data-whole]) > .sdui-dock-sheet { display: none; }
+.sdui:has(> .sdui-guide[data-whole]) > .dock.sdui-dock { position: static; min-height: 0; margin: 0; padding-block: 2px; }
+
+/* The highlight moving down a long list: the top is a strip. */
+.sdui-guide[data-whole][data-strip] .sdui-guide-preview .sdui-guide-box { inline-size: 7.5rem; }
+.sdui-guide[data-whole][data-strip] .sdui-guide-about > :not(b) { display: none; }
+
+/* A phone on its side: the guide, with what is on in a corner of it. */
+@media (max-height: 32rem) {
+  .sdui-guide[data-whole] .sdui-guide-preview { gap: var(--sdui-s, .5rem); margin-block-end: var(--sdui-xs, .25rem); }
+  .sdui-guide[data-whole] .sdui-guide-preview .sdui-guide-box { inline-size: 7.5rem; }
+  .sdui-guide[data-whole] .sdui-guide-about b { font-size: var(--sdui-text-body, .875rem); }
+  .sdui-guide[data-whole] { --guide-row: max(2.75rem, calc(var(--guide-text-h) + var(--sdui-s, .5rem))); }
+}
+/* A desktop row at the usual size is 72 points at most, so that eight channels show at 1440 by 900. */
+html:not(.tv-mode) .sdui-guide.sdui-guide[data-whole]:not([data-narrow]) { --guide-row: max(calc(var(--g-row) * var(--sdui-pt, 1) * .94), calc(var(--guide-text-h) + 2 * var(--sdui-s, .5rem))); }
 
 /* ---- Now ----
    The time stands on the ruler, with the line under it that far; in the rows each cell that is on draws the line behind
@@ -149,39 +194,6 @@ html.tv-mode .sdui-guide .sdui-guide-now b { display: none; }
 
 /* A programme's times are on the ruler, and in full in the band: a cell repeats them only with room to spare. */
 @container (max-width: 17em) { .sdui-guide-slot .sdui-guide-when:not([data-alone]) { display: none; } }
-
-/* ---- The tools over the grid stay on one line ---- */
-.sdui-guide .sdui-guide-nav { flex-wrap: nowrap; min-inline-size: 0; overflow-x: auto; scrollbar-width: none; }
-.sdui-guide .sdui-guide-nav::-webkit-scrollbar { display: none; }
-.sdui-guide .sdui-guide-nav > * { flex: none; }
-/* A phone has no room for them beside the heading: they take their own line under it, and wrap rather than hide. */
-.sdui-guide[data-narrow] .hub-head { flex-wrap: wrap; }
-.sdui-guide[data-narrow] .sdui-guide-nav { flex-wrap: wrap; inline-size: 100%; margin-inline-start: 0; }
-
-/* ---- A television: the preview stays in sight ----
-   The grid scrolls inside its own box, as high as the screen has room, with the preview held at its top and the
-   times under it; moving down the channels no longer moves the page. --g-preview-h is measured (TimeGrid.tsx). */
-html.tv-mode .sdui-guide .sdui-guide-body:has(> .sdui-guide-preview) { max-block-size: max(40vh, var(--g-room, calc(100vh - var(--frame-top, 0px) - var(--tvm-dock-h, 0px) - var(--tvu, 1px) * 48)) - var(--frame-bottom, 0px)); overflow-y: auto; scroll-snap-type: y proximity; scrollbar-width: none; scroll-padding-block-start: calc(var(--g-preview-h, 0px) + 1.5 * var(--guide-small) + 2 * var(--sdui-xs, .25rem)); }
-html.tv-mode .sdui-guide .sdui-guide-body:has(> .sdui-guide-preview)::-webkit-scrollbar { display: none; }
-html.tv-mode .sdui-guide .sdui-guide-row { scroll-snap-align: start; }
-html.tv-mode .sdui-guide .sdui-guide-preview { position: sticky; inset-block-start: 0; z-index: 5; margin-block-end: 0; padding-block-end: var(--sdui-m, 1rem); background: var(--g-background); }
-html.tv-mode .sdui-guide .sdui-guide-body:has(> .sdui-guide-preview) .sdui-guide-times { position: sticky; inset-block-start: var(--g-preview-h, 0px); z-index: 4; background: var(--g-header); }
-
-/* The guide says what it is: on a television its page's title gives its room to one more channel. The title is still there
-   to be read out. */
-html.tv-mode .sdui:has(> .sdui-guide:first-of-type > .sdui-guide-body > .sdui-guide-preview) > :is(.sdui-title-row, .sdui-page-title) { position: absolute; inline-size: 1px; block-size: 1px; min-block-size: 0; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
-
-/* A television's bar belongs at the foot of the screen, on a short page too: the page is as high as the screen's room. */
-html.tv-mode .sdui:has(> .dock.sticky) { min-block-size: calc(100vh - var(--frame-top, 0px) - var(--frame-bottom, 0px)); }
-
-/* ---- The bar under a guide ----
-   As high as its words (large text), never cut off at the foot. On a television its buttons are the quiet size, which
-   leaves the keys their room. */
-.sdui:has(.sdui-guide) .dock.sdui-dock { height: auto; min-height: var(--sdui-dock-h); padding-block: var(--sdui-xs, .25rem); }
-/* Off a television the bar follows the rows instead of holding the foot: with the music bar there, two held bars left
-   room for two channels. */
-html:not(.tv-mode) .sdui:has(.sdui-guide) .dock.sdui-dock.sticky { position: static; }
-html.tv-mode .sdui:has(.sdui-guide) .dock:not(.ctv-dock) .dock-btn { min-height: var(--tvm-quiet-h); padding-inline: var(--sdui-m, 1rem); font-size: var(--tvm-secondary); }
 
 /* ---- Key hints ----
    One line. What doesn't fit goes whole, from the end (the most important are first): never half a hint. Before any
@@ -223,27 +235,16 @@ html .dock .key-legend.key-legend[data-tight] kbd { padding-inline: var(--sp-1);
 .sdui-guide .sdui-guide-art :is(.sdui-noart, .ph) { display: none; }
 .sdui-guide .sdui-guide-now[data-edge] b { transform: none; }
 
-/* The channel's line, with the times at its end; where they don't both fit, the times go under it. */
-.sdui-guide .sdui-guide-line { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sdui-xs, .25rem) var(--sdui-m, 1rem); min-inline-size: 0; }
-.sdui-guide .sdui-guide-line .sdui-guide-of { display: flex; align-items: baseline; gap: var(--sdui-s, .5rem); flex: 1 0 auto; max-inline-size: 100%; min-inline-size: 0; margin: 0; white-space: nowrap; }
-.sdui-guide .sdui-guide-line .sdui-guide-tools { justify-content: flex-end; }
+.sdui-guide .sdui-guide-line { flex: none; display: flex; min-inline-size: 0; font-size: var(--sdui-text-body, .875rem); }
+.sdui-guide .sdui-guide-line .sdui-guide-of { display: flex; align-items: baseline; gap: var(--sdui-s, .5rem); flex: 1 1 0; min-inline-size: 0; margin: 0; white-space: nowrap; }
 /* A logo keeps its room in the channel's column, however long the name. */
 .sdui-guide:not([data-narrow]) .sdui-guide-logo { flex: 0 0 calc(var(--guide-row) - 2 * var(--sdui-s, .5rem)); }
-.sdui-guide .sdui-guide-line { font-size: var(--sdui-text-body, .875rem); }
 /* A television's names need the column more than its logos do. */
 html.tv-mode .sdui-guide:not([data-narrow]) .sdui-guide-logo { flex-basis: calc(.7 * var(--guide-row)); }
 
 /* A name is broken between its words, never inside one. */
 .sdui-guide:not([data-narrow]) .sdui-guide-name { overflow-wrap: normal; hyphens: manual; }
 html.tv-mode .sdui-guide.sdui-guide:not([data-narrow]) { --guide-col: max(min(40%, calc(var(--g-column) * var(--sdui-pt, 1))), min(12em, 45%)); }
-/* A narrower window stacks the times under the channel: the band is then high enough to say what is on. */
-@media (max-width: 70em) { html:not(.tv-mode) .sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-side { min-block-size: 14rem; } }
-/* A television keeps the channel and the times on one row, the name giving way, so that the words under the title have room:
-   they are dropped whole, never cut, when there is none. */
-html.tv-mode .sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-side { min-block-size: calc(var(--tvu) * 240); }
-html.tv-mode .sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-line { flex-wrap: nowrap; }
-html.tv-mode .sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-line .sdui-guide-of { flex: 1 1 0; font-size: var(--sdui-text-caption, .75rem); }
-
 /* Whether the preview is heard, in words, in the picture's corner: a plate of its own, readable on any picture. */
 .sdui-guide-box { position: relative; }
 .sdui-guide-sound { position: absolute; z-index: 2; inset-block-start: var(--sdui-xs, .25rem); inset-inline-end: var(--sdui-xs, .25rem); display: inline-flex; align-items: center; gap: var(--sdui-xs, .25rem); min-block-size: 2.25rem; padding: 0 var(--sdui-s, .5rem); border: 1px solid transparent; border-radius: var(--r-full); background: rgb(0 0 0 / .75); color: #fff; font: inherit; font-size: var(--sdui-text-caption, .75rem); font-weight: 600; cursor: pointer; } /* design-ok: on the moving picture, whatever the theme */

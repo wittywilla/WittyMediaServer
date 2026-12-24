@@ -1093,6 +1093,10 @@ impl Session {
         if !j.failed.load(Ordering::Relaxed) || j.stopped.load(Ordering::Relaxed) {
             return;
         }
+        // A picture that is copied, or left out, never came near the chip.
+        if self.spec.copy_video || self.spec.no_video {
+            return;
+        }
         let said = j.said(4000);
         let early = !file_ready(&self.seg_path(j.start_seg));
         let (next, forget) = step_down(&j.hw, early, &said);

@@ -107,7 +107,7 @@ html.tv-mode .sdui-guide .sdui-guide-preview:not([data-own]) { --g-most: calc(va
    The page is as high as the window and no higher (TimeGrid.tsx measures it): what is on, then the ruler with the
    tools, then the rows, which scroll in their own box. No title in sight; it is still read out. */
 .sdui:has(.sdui-guide[data-whole]) { --sdui-gap: var(--sdui-s, .5rem); --section-gap: var(--sdui-s, .5rem); }
-.sdui:has(.sdui-guide[data-whole]) > :is(.sdui-title-row > h1, .sdui-page-title) { position: absolute; inline-size: 1px; block-size: 1px; min-block-size: 0; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.sdui:has(.sdui-guide[data-whole]) > .sdui-title-row > h1, .sdui:has(.sdui-guide[data-whole]) > .sdui-page-title { position: absolute; inline-size: 1px; block-size: 1px; min-block-size: 0; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
 .sdui:has(.sdui-guide[data-whole]) > .sdui-title-row:not(:has(button, a)) { min-block-size: 0; margin: 0; }
 .content:has(> .sdui > .sdui-guide[data-whole]) { padding-block: var(--sp-2); }
 /* "Customize this page" is in the guide's menu. */
@@ -133,7 +133,7 @@ body:has(.sdui-guide[data-whole]) [data-customise], body:has(.sdui-guide[data-wh
 .sdui-guide .sdui-guide-nav svg { inline-size: 1.25rem; block-size: 1.25rem; }
 [dir=rtl] .sdui-guide :is(.sdui-guide-earlier, .sdui-guide-later) svg { transform: scaleX(-1); }
 .sdui-guide-day { position: relative; display: inline-flex; align-items: center; justify-content: center; min-inline-size: 2rem; block-size: 2rem; }
-.sdui-guide-day > svg { display: none; }
+.sdui-guide-day > svg { display: none; fill: none; stroke: currentColor; stroke-width: 2; }
 .sdui-guide .sdui-guide-day select { inline-size: auto; max-inline-size: 7rem; min-block-size: 0; block-size: 2rem; }
 .sdui-guide-day[data-today] > svg { display: block; }
 .sdui-guide-day[data-today] > :not(svg) { position: absolute; inset: 0; opacity: 0; }
@@ -165,7 +165,7 @@ html.tv-mode .sdui-guide .sdui-guide-day { min-inline-size: var(--tvm-quiet-h); 
   .sdui-guide[data-whole] { --guide-row: max(2.75rem, calc(var(--guide-text-h) + var(--sdui-s, .5rem))); }
 }
 /* A desktop row at the usual size is 72 points at most, so that eight channels show at 1440 by 900. */
-html:not(.tv-mode) .sdui-guide.sdui-guide[data-whole]:not([data-narrow]) { --guide-row: max(calc(var(--g-row) * var(--sdui-pt, 1) * .94), calc(var(--guide-text-h) + 2 * var(--sdui-s, .5rem))); }
+html:not(.tv-mode) .sdui-guide.sdui-guide[data-whole]:not([data-narrow]) { --guide-row: max(calc(var(--g-row) * var(--sdui-pt, 1) * .9), calc(var(--guide-text-h) + 2 * var(--sdui-s, .5rem))); }
 
 /* ---- Now ----
    The time stands on the ruler, with the line under it that far; in the rows each cell that is on draws the line behind

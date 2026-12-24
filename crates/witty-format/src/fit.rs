@@ -155,10 +155,12 @@ fn ids_agree(doc: &Document, ids: &[(String, String)]) -> Option<bool> {
 fn fit_game(doc: &Document, media: &Media) -> Fit {
     let versions = doc.get("/versions").and_then(Value::as_array);
     let same_file = media.fingerprint.as_deref().is_some_and(|have| {
-        versions.into_iter().flatten().flat_map(|v| v.get("fingerprints").and_then(Value::as_array)).flatten().any(|p| {
-            p.get("kind").and_then(Value::as_str) == Some(HEADTAIL)
-                && p.get("value").and_then(Value::as_str) == Some(have)
-        })
+        versions.into_iter().flatten().flat_map(|v| v.get("fingerprints").and_then(Value::as_array)).flatten().any(
+            |p| {
+                p.get("kind").and_then(Value::as_str) == Some(HEADTAIL)
+                    && p.get("value").and_then(Value::as_str) == Some(have)
+            },
+        )
     });
     match (same_file, ids_agree(doc, &media.ids)) {
         (true, _) => of(Outcome::Exact, 1.0, 1.0, media.beside),

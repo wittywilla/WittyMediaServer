@@ -1013,5 +1013,8 @@
   "It has changed meanwhile": "Bu arada değişti.",
   "The box is another by now. Look at what modules could do.": "Yalıtılmış alan artık başka. Modüllerin neler yapabileceğine bak.",
   "Version {waiting} is waiting by now. Look at what it asks for.": "{waiting} sürümü artık bekliyor. Neyi istediğine bak.",
-  "{name} is version {version} by now. Look at what it asks for.": "{name} artık {version} sürümünde. Neyi istediğine bak."
+  "{name} is version {version} by now. Look at what it asks for.": "{name} artık {version} sürümünde. Neyi istediğine bak.",
+  "This server has no FFmpeg, so it can't make a karaoke version.": "Bu sunucuda FFmpeg yok, bu yüzden karaoke sürümü oluşturamaz.",
+  "This server has no FFmpeg.": "Bu sunucuda FFmpeg yok.",
+  "This song is mono, so the quick version has nothing to work with.": "Bu şarkı mono, bu yüzden hızlı sürümün üzerinde çalışacak bir şey yok."
 }

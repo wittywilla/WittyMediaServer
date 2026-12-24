@@ -1013,5 +1013,8 @@
   "It has changed meanwhile": "इस बीच यह बदल गया है।",
   "The box is another by now. Look at what modules could do.": "घेरा अब कुछ और है। देखें मॉड्यूल क्या कर सकते हैं।",
   "Version {waiting} is waiting by now. Look at what it asks for.": "संस्करण {waiting} अब प्रतीक्षा में है। देखें वह क्या माँगता है।",
-  "{name} is version {version} by now. Look at what it asks for.": "{name} अब संस्करण {version} है। देखें वह क्या माँगता है।"
+  "{name} is version {version} by now. Look at what it asks for.": "{name} अब संस्करण {version} है। देखें वह क्या माँगता है।",
+  "This server has no FFmpeg, so it can't make a karaoke version.": "इस सर्वर में FFmpeg नहीं है, इसलिए यह कराओके संस्करण नहीं बना सकता।",
+  "This server has no FFmpeg.": "इस सर्वर में FFmpeg नहीं है।",
+  "This song is mono, so the quick version has nothing to work with.": "यह गाना मोनो है, इसलिए त्वरित संस्करण के पास करने को कुछ नहीं है।"
 }

@@ -1013,5 +1013,8 @@
   "It has changed meanwhile": "W międzyczasie się zmieniło.",
   "The box is another by now. Look at what modules could do.": "Odizolowane środowisko jest już inne. Zobacz, co mogą moduły.",
   "Version {waiting} is waiting by now. Look at what it asks for.": "Wersja {waiting} czeka już. Zobacz, czego wymaga.",
-  "{name} is version {version} by now. Look at what it asks for.": "{name} ma już wersję {version}. Zobacz, czego wymaga."
+  "{name} is version {version} by now. Look at what it asks for.": "{name} ma już wersję {version}. Zobacz, czego wymaga.",
+  "This server has no FFmpeg, so it can't make a karaoke version.": "Ten serwer nie ma FFmpeg, więc nie może przygotować wersji karaoke.",
+  "This server has no FFmpeg.": "Ten serwer nie ma FFmpeg.",
+  "This song is mono, so the quick version has nothing to work with.": "Ten utwór jest mono, więc szybka wersja nie ma z czego pracować."
 }

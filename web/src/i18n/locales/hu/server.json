@@ -1013,5 +1013,8 @@
   "It has changed meanwhile": "Közben megváltozott.",
   "The box is another by now. Look at what modules could do.": "Az elkülönített környezet mostanra más. Nézd meg, mit tudnak a modulok.",
   "Version {waiting} is waiting by now. Look at what it asks for.": "A(z) {waiting} verzió most vár. Nézd meg, mit kér.",
-  "{name} is version {version} by now. Look at what it asks for.": "{name} mostanra {version} verzió. Nézd meg, mit kér."
+  "{name} is version {version} by now. Look at what it asks for.": "{name} mostanra {version} verzió. Nézd meg, mit kér.",
+  "This server has no FFmpeg, so it can't make a karaoke version.": "Ennek a szervernek nincs FFmpeg-je, ezért nem tud karaoke változatot készíteni.",
+  "This server has no FFmpeg.": "Ennek a szervernek nincs FFmpeg-je.",
+  "This song is mono, so the quick version has nothing to work with.": "Ez a dal mono, így a gyors változatnak nincs mivel dolgoznia."
 }

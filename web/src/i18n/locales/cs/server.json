@@ -1013,5 +1013,8 @@
   "It has changed meanwhile": "Mezitím se to změnilo.",
   "The box is another by now. Look at what modules could do.": "Odělené prostředí je už jiné. Podívej se, co mohou moduly dělat.",
   "Version {waiting} is waiting by now. Look at what it asks for.": "Verze {waiting} už čeká. Podívej se, co požaduje.",
-  "{name} is version {version} by now. Look at what it asks for.": "{name} je nyní ve verzi {version}. Podívej se, co požaduje."
+  "{name} is version {version} by now. Look at what it asks for.": "{name} je nyní ve verzi {version}. Podívej se, co požaduje.",
+  "This server has no FFmpeg, so it can't make a karaoke version.": "Tento server nemá FFmpeg, takže nemůže vytvořit karaoke verzi.",
+  "This server has no FFmpeg.": "Tento server nemá FFmpeg.",
+  "This song is mono, so the quick version has nothing to work with.": "Tato skladba je mono, takže rychlá verze nemá s čím pracovat."
 }

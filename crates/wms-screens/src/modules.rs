@@ -593,7 +593,7 @@ mod tests {
             module: module.into(),
             screens: vec![
                 serde_json::from_value(json!({"sdui": ws::VERSION, "module": module, "sources": [
-                    {"type": format!("{module}.all"), "label": "All", "yields": yields}]}))
+                    {"type": format!("{module}.all"), "label": "All", "yields": yields, "cardStyle": "poster"}]}))
                 .expect("a module's screens"),
             ],
             categories: categories.iter().map(|c| (*c).to_owned()).collect(),
@@ -607,9 +607,9 @@ mod tests {
     #[test]
     fn a_switch_is_on_only_when_it_is_not_off() {
         let ui = json!({"sdui": ws::VERSION, "module": "aerial", "sources": [
-            {"type": "aerial.now", "label": "Now", "yields": ["channel"], "parental": "live"},
-            {"type": "aerial.kept", "label": "Kept", "yields": ["recording"], "parental": "keep"},
-            {"type": "aerial.all", "label": "All", "yields": ["channel"]}]});
+            {"type": "aerial.now", "label": "Now", "yields": ["channel"], "parental": "live", "cardStyle": "poster"},
+            {"type": "aerial.kept", "label": "Kept", "yields": ["recording"], "parental": "keep", "cardStyle": "poster"},
+            {"type": "aerial.all", "label": "All", "yields": ["channel"], "cardStyle": "poster"}]});
         let brought = Brought {
             module: "aerial".into(),
             screens: vec![serde_json::from_value(ui).expect("a module's screens")],

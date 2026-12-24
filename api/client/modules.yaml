@@ -299,7 +299,7 @@ components:
     ViewFeature:
       type: string
       description: A frame feature the view asks for, for the frame's allow attribute.
-      enum: [fullscreen, pointer-lock, gamepad, autoplay, clipboard-write]
+      enum: [fullscreen, pointer-lock, gamepad, autoplay, clipboard-write, motion]
     View:
       type: object
       required: [name, display, features]

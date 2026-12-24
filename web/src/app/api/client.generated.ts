@@ -2696,6 +2696,11 @@ export interface ReaderEntry {
   href: string
 }
 
+export interface ReaderWords {
+  /** Each with its text, its box on the page (left, top, width and height, as the module measures it) and what follows it (after, such as line). */
+  words: Record<string, unknown>[]
+}
+
 export interface ReaderHits {
   hits: ReaderHit[]
 }
@@ -5101,7 +5106,7 @@ export type ViewDisplay = 'page' | 'dialog' | (string & {})
 export type ViewGives = 'folders' | (string & {})
 
 /** A frame feature the view asks for, for the frame's allow attribute. */
-export type ViewFeature = 'fullscreen' | 'pointer-lock' | 'gamepad' | 'autoplay' | 'clipboard-write' | (string & {})
+export type ViewFeature = 'fullscreen' | 'pointer-lock' | 'gamepad' | 'autoplay' | 'clipboard-write' | 'motion' | (string & {})
 
 export interface View {
   /** Its name in the manifest. The frame's src is /modules/{module}/views/{name}/. */
@@ -11992,6 +11997,9 @@ export const getReaderChapterPath = (itemId: string, query: GetReaderChapterQuer
 
 /** A chapter of a book, or a picture or font the chapter names. */
 export const getReaderChapter = (http: Http, itemId: string, query: GetReaderChapterQuery, options?: Options): Promise<Response> => http.raw('GET', getReaderChapterPath(itemId, query), undefined, options)
+
+/** The words of a page, and where they stand on it. */
+export const getReaderWords = (http: Http, itemId: string, n: string, options?: Options): Promise<ReaderWords> => http.json('GET', `/items/${segment(itemId)}/reader/pages/${segment(n)}/words`, undefined, options)
 
 /** Find words in a book. */
 export const searchReader = (http: Http, itemId: string, query: SearchReaderQuery, options?: Options): Promise<ReaderHits> => http.json('GET', `/items/${segment(itemId)}/reader/search${search(query)}`, undefined, options)

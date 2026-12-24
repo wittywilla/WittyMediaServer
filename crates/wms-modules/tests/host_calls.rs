@@ -567,7 +567,7 @@ async fn a_ticket_opens_the_routes_it_was_made_for_and_a_socket_joins_two_proces
     s.send("how").await.unwrap();
     assert_eq!(s.recv().await, Some(Message::Text("false ".into())));
     let reached = Some(Reached { host: "fd00::2".into(), port: 9797 });
-    let far = Came { session: Some(7), away: Some(true), reached, confirmed: true };
+    let far = Came { session: Some(7), away: Some(true), reached, confirmed: true, ..Came::default() };
     let theirs = m.host_client_from("tv", sam(), far).unwrap();
     let mut theirs = theirs.socket("peer", &[("id", "main")], &[]).await.unwrap();
     theirs.send("how").await.unwrap();
@@ -657,7 +657,7 @@ async fn a_route_hears_how_a_request_came() {
         told
     };
     let reached = Some(Reached { host: "nas".into(), port: 80 });
-    let came = Came { session: Some(7), away: Some(true), reached, confirmed: true };
+    let came = Came { session: Some(7), away: Some(true), reached, confirmed: true, ..Came::default() };
     let kid = Person { profile: Some("kids".into()), ..sam() };
     let all = json!({"kind": "kids", "confirmed": true, "away": true, "signIn": "signin-7", "leaked": false,
         "reached": ["nas", 80]});

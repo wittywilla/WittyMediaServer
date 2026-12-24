@@ -20,6 +20,7 @@ use wms_library as lib;
 use wms_modules::{BookAnswer, BookReader, Modules};
 
 use super::{
+    ReaderWords,
     modules::{acting, said},
     *,
 };
@@ -31,6 +32,8 @@ const MOST_WORDS: usize = 8 << 20;
 /// The most bytes of one page.
 const MOST_PAGE: usize = 16 << 20;
 /// The most hits of a search that are passed on.
+/// The most words one page may have.
+const MOST_PAGE_WORDS: usize = 5000;
 const MOST_HITS: usize = 200;
 
 /// The pictures a page may be.
@@ -148,6 +151,33 @@ impl App {
     pub(super) async fn reader_chapter(&self, caller: &Caller, item_id: &str, path: &str) -> Result<Response, Problem> {
         let book = self.book(caller.viewer()?, item_id).await?;
         book.chapter(path, caller.if_none_match.as_deref()).await
+    }
+
+    pub(super) async fn reader_words(&self, caller: &Caller, item_id: &str, n: &str) -> Result<ReaderWords, Problem> {
+        let book = self.book(caller.viewer()?, item_id).await?;
+        let none = || {
+            Problem::new(StatusCode::CONFLICT, "WM4016", "This book has no words for its pages")
+                .detail(format!("Nothing here says where the words of a .{} page stand", book.format))
+        };
+        if !book.reader.takes_apart {
+            return Err(none());
+        }
+        let n: u32 = n.parse().map_err(|_| Problem::not_found())?;
+        let (id, n) = (book.id.to_string(), n.to_string());
+        let (module, person) = (&book.reader.module, book.person.clone());
+        let fill = [("item", id.as_str()), ("n", n.as_str())];
+        let answer = match book.modules.ask_book(module, person, "readerWords", &fill, &[], MOST_WORDS).await {
+            // It has no such route, or says this kind of book has none.
+            Err(p) if p.code == "WM3007" || p.code == "WM4016" => return Err(none()),
+            answer => answer.map_err(said)?,
+        };
+        let found: ReaderWords = read(&book, &answer)?;
+        if found.words.len() > MOST_PAGE_WORDS
+            || found.words.iter().any(|w| serde_json::to_string(w).map_or(true, |w| w.len() > 1000))
+        {
+            return Err(wrong(&book));
+        }
+        Ok(found)
     }
 
     pub(super) async fn reader_search(&self, caller: &Caller, item_id: &str, q: &str) -> Result<ReaderHits, Problem> {

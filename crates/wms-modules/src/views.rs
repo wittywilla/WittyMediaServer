@@ -577,7 +577,7 @@ impl Modules {
         let (mut values, mut set) = self.0.db.read(move |c| data::half(c, &module, &asked, account)).await?;
         let (server, person) = witty_schemas::split_settings(&s.0);
         let mut schema = if account.is_some() { person } else { server };
-        if let Some(all) = schema["properties"].as_object_mut() {
+        if let Some(all) = schema.get_mut("properties").and_then(Value::as_object_mut) {
             all.retain(|_, v| !pages.hides(v));
             values.retain(|name, _| all.contains_key(name));
             set.retain(|name| all.contains_key(name));

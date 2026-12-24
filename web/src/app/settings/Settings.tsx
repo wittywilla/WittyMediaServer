@@ -149,12 +149,14 @@ function RowLink({ r, on, picked }: { r: MenuLine; on: boolean; picked?: () => v
 function Rows({ menu, variant }: { menu: MenuPart[]; variant: 'nav' | 'list' }) {
   const { pathname, hash } = useLocation()
   const every = menu.flatMap((g) => g.rows.flatMap((r) => (r.command ? [] : [r.to])))
+  // One row is lit: two of them may lead to the same part of a page (Layout, Edit layout).
+  const open = menu.flatMap((g) => g.rows).find((r) => !r.command && isOpen(r.to, pathname, hash, every))
   const tv = useTvMode()
   const wide = useMedia('(min-width: 1000px)') && !tv
   const group = (g: MenuPart) => (
     <section key={g.id} className="sm-group" aria-label={g.title}>
       <h2 className="sm-group-h" aria-hidden="true">{g.title}</h2>
-      <div className="sm-rows">{g.rows.map((r) => <RowLink key={r.id} r={r} on={isOpen(r.to, pathname, hash, every)} />)}</div>
+      <div className="sm-rows">{g.rows.map((r) => <RowLink key={r.id} r={r} on={r === open} />)}</div>
     </section>
   )
   return (

@@ -78,7 +78,7 @@
 /* ---- The band over the grid: the picture, what is on, and the tools ----
    The rows are what a guide is for, so the band is a quarter of the screen at most, until the person makes the
    picture larger themselves (data-own). */
-.sdui-guide .sdui-guide-preview:not([data-own], [data-compact]) { --g-most: min(100%, max(180px, min(35%, 19vh * 16 / 9))); }
+.sdui-guide .sdui-guide-preview:not([data-own], [data-compact]) { --g-most: min(100%, max(180px, min(35%, 17.5vh * 16 / 9))); }
 html.tv-mode .sdui-guide.sdui-guide { --guide-row: max(calc(var(--g-row) * var(--sdui-pt, 1)), calc(var(--guide-text-h) + 2 * var(--sdui-xs, .25rem))); }
 html.tv-mode .sdui-guide .sdui-guide-lanes span { padding-block: var(--sdui-xs, .25rem); }
 html.tv-mode .sdui-guide .sdui-guide-times { block-size: calc(1.5 * var(--guide-small) + 2 * var(--sdui-xs, .25rem)); }
@@ -118,7 +118,7 @@ body:has(.sdui-guide[data-whole]) [data-customise], body:has(.sdui-guide[data-wh
 .sdui-guide[data-whole] .sdui-guide-preview { flex: none; margin-block-end: var(--sdui-s, .5rem); }
 .sdui-guide[data-whole] .sdui-guide-sheet { flex: 1; min-block-size: 0; }
 /* Ultrawide: what is on is one group in the middle; the hours use the whole width. */
-@media (min-aspect-ratio: 11/5) { .sdui-guide .sdui-guide-preview { inline-size: min(100%, 107.5rem); margin-inline: auto; } }
+@media (min-aspect-ratio: 11/5) { .sdui-guide .sdui-guide-preview { inline-size: min(100%, 1720px); margin-inline: auto; } }
 
 .sdui-guide { --guide-head: max(2.5rem, calc(1.5 * var(--guide-small) + 2 * var(--sdui-s, .5rem))); }
 @media (pointer: coarse) { html:not(.tv-mode) .sdui-guide { --guide-head: max(2.75rem, calc(1.5 * var(--guide-small) + 2 * var(--sdui-s, .5rem))); } }

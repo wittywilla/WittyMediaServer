@@ -12,11 +12,14 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, io::Write, path::Path};
 use support::{IntoSecret, PASSWORD, Server};
-use witty::{Answer, Cx, Module, Problem};
+use witty::{
+    Answer, Cx, Module, Problem,
+    web::{Json, Router, post},
+};
 use witty_api::module::{CommandRequest, SourceAnswer, SourceRequest};
 use witty_client_api::types::{
-    AgeLimit, ChannelLimit, LimitFeature, Limits, ModuleSwitchChoice, ModuleSwitches, ModuleSwitchesChange, NewAccount,
-    Role,
+    AgeLimit, ChannelLimit, LibraryInput, LibraryKind, LimitFeature, Limits, ModuleSwitchChoice, ModuleSwitches,
+    ModuleSwitchesChange, NewAccount, Role,
 };
 
 const WEB: &str =
@@ -98,8 +101,16 @@ async fn child() {
     async fn asks(_: Cx, _: SourceRequest) -> Result<SourceAnswer, Problem> {
         Err(Problem::new(409, "ECHO2", "Not signed in", "Sign in to Echo first."))
     }
+    /// What the module's menu entry and library action call: its own routes.
+    async fn shelf(_: Cx, Json(body): Json<Value>) -> Result<Json<Value>, Problem> {
+        Ok(Json(json!({"message": format!("Shelved {}", body["library"]), "tone": "success", "count": 1})))
+    }
+    async fn purge(_: Cx) -> Result<Json<Value>, Problem> {
+        Ok(Json(json!({"count": 0})))
+    }
+    let routes = Router::new().route("/shelf", post(shelf)).route("/purge", post(purge));
     let module = Module::new().source("rows", rows).source("kept", kept).source("mixed", mixed).command("add", add);
-    let module = module.command("wipe", wipe);
+    let module = module.command("wipe", wipe).routes(routes);
     let _ = module.source("slow", slow).source("broken", broken).source("asks", asks).run().await;
 }
 
@@ -121,7 +132,11 @@ fn package_as(dir: &Path, id: &str, version: &str, step: u32, about: &[&str]) ->
         "settings": "settings.json", "ui": {"documents": ["screens.json"]},
         "declares": {"parental": [{"id": "loud", "label": "Loud echoes"}, {"id": "far", "label": "Far echoes"}]},
         "extends": {"setup": [{"id": "first", "label": "Echoes", "run": {"page": "echo-setup"}, "version": step,
-            "later": "It stays in Settings, under Echo."}]}});
+            "later": "It stays in Settings, under Echo."}],
+            "menus": [{"id": "echo-purge", "label": "Purge echoes", "menu": "admin", "admin": true,
+                "run": {"call": "purgeIt"}}],
+            "actions": [{"id": "echo-shelf", "label": "Shelve", "on": "library", "libraryKinds": ["movies"],
+                "run": {"call": "shelfIt"}}]}});
     let settings = json!({"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object",
         "additionalProperties": false, "properties": {
             "port": {"type": "integer", "title": "Port", "default": 80, "minimum": 1, "maximum": 9000},
@@ -139,7 +154,9 @@ fn package_as(dir: &Path, id: &str, version: &str, step: u32, about: &[&str]) ->
             {"type": "echo.slow", "label": "Slow", "yields": ["view"], "cardStyle": "tile"},
             {"type": "echo.asks", "label": "Asks", "yields": ["view"], "cardStyle": "tile"},
             {"type": "echo.mixed", "label": "Mixed", "yields": ["game", "movie", "person"], "cardStyle": "tile"}],
-        "commands": [{"op": "echo:add", "label": "Add"}, {"op": "echo:wipe", "label": "Wipe", "reauth": true}],
+        "commands": [{"op": "echo:add", "label": "Add"}, {"op": "echo:wipe", "label": "Wipe", "reauth": true},
+            {"op": "echo:shelf", "label": "Shelve", "call": "shelfIt"},
+            {"op": "echo:purge", "label": "Purge", "call": "purgeIt", "reauth": true}],
         "presets": [{"id": "echo-new", "label": "New echoes", "section": list("fresh", json!({"type": "echo.rows"}))}],
         "navigation": [{"id": "echo", "label": "Echoes", "icon": "tv", "type": "page", "page": "echo",
             "placement": {"web": "primary"}},
@@ -165,7 +182,12 @@ fn package_as(dir: &Path, id: &str, version: &str, step: u32, about: &[&str]) ->
         "routes": [{"pattern": "/echo", "page": "echo"},
             {"pattern": "/echo/games/{key}", "page": "echo-games", "params": {"key": "{key}"}},
             {"pattern": "/echo/admin", "page": "echo-admin"}]});
-    let api = json!({"openapi": "3.1.0", "info": {"title": "T", "version": "1"}, "paths": {}});
+    let route = |id: &str, auth: &str| {
+        let ok = json!({"description": "Done.", "content": {"application/json": {"schema": {"type": "object"}}}});
+        json!({"post": {"operationId": id, "summary": id, "x-witty-auth": auth, "responses": {"200": ok}}})
+    };
+    let api = json!({"openapi": "3.1.0", "info": {"title": "T", "version": "1"},
+        "paths": {"/shelf": route("shelfIt", "user"), "/purge": route("purgeIt", "admin")}});
     let program = format!("bin/{}/main{}", wms_modules::platform(), if cfg!(windows) { ".exe" } else { "" });
     let files = BTreeMap::from([
         ("api.json".to_owned(), api.to_string().into_bytes()),
@@ -773,4 +795,74 @@ async fn a_modules_own_switches_are_a_parents_to_turn_off() {
     let now = owner.get_module_switches(&sam_id).await.unwrap();
     assert!(now.modules.is_empty());
     assert_eq!(now.gone, ["echo.loud", "other.thing"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_listed_command_runs_for_the_session_it_was_listed_to_and_no_other() {
+    let (server, _dir) = started().await;
+    let owner = server.owner().await;
+    let child =
+        NewAccount { name: "kit".into(), password: Some(PASSWORD.into_secret()), role: Role::Kids, picture: None };
+    owner.create_account(&child).await.unwrap();
+    let (films, songs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let library = |name: &str, kind, dir: &tempfile::TempDir| LibraryInput {
+        name: name.into(),
+        kind,
+        folders: vec![dir.path().to_str().unwrap().to_owned()],
+    };
+    let films = owner.create_library(&library("Films", LibraryKind::Movies, &films)).await.unwrap().id.to_string();
+    let songs = owner.create_library(&library("Songs", LibraryKind::Music, &songs)).await.unwrap().id.to_string();
+    let shelve = |id: &str| json!({"library": id});
+    let (boss, sam, kit) =
+        (App::of(&server, "owner").await, App::of(&server, "sam").await, App::of(&server, "kit").await);
+    let list = async |app: &App<'_>, what: &str| {
+        let headers = [("authorization", app.auth.as_str())];
+        let (status, _, body) = app.server.send("GET", &format!("/api/v2/modules/{what}"), &headers).await;
+        assert!(status.is_success(), "{status} {body}");
+        body
+    };
+
+    // Nothing is offered before it is listed.
+    let (status, refused) = sam.press("home", "echo:shelf", shelve(&films)).await;
+    assert_eq!((status, &refused["code"]), (403, &json!("not_offered")), "{refused}");
+    assert!(list(&sam, "actions").await.contains("echo:shelf"));
+    let (status, answer) = sam.press("home", "echo:shelf", shelve(&films)).await;
+    assert_eq!((status, &answer["message"]), (200, &json!(format!("Shelved {films}"))), "{answer}");
+    // Listed to one person, it is offered to no other.
+    assert_eq!(kit.press("home", "echo:shelf", shelve(&films)).await.0, 403);
+
+    // The library has to be there, and of a kind the action is for.
+    assert_eq!(sam.press("home", "echo:shelf", shelve(&songs)).await.0, 400);
+    assert_eq!(sam.press("home", "echo:shelf", shelve("999999")).await.0, 404);
+    assert_eq!(sam.press("home", "echo:shelf", shelve("films")).await.0, 400);
+
+    // An administrator's entry is neither listed to nor offered to anyone else.
+    for app in [&sam, &kit] {
+        assert!(!list(app, "menus").await.contains("echo:purge"));
+        let (status, refused) = app.press("home", "echo:purge", json!({})).await;
+        assert_eq!((status, &refused["code"]), (403, &json!("not_offered")), "{refused}");
+    }
+    assert!(list(&boss, "menus").await.contains("echo:purge"));
+    // A routed command that asks for the password is held to it as any other.
+    let (status, refused) = boss.press("home", "echo:purge", json!({})).await;
+    assert_ne!(status, 200, "{refused}");
+    let wrong = json!({"confirm": {"password": "not the password"}});
+    assert_eq!(boss.press("home", "echo:purge", wrong).await.0, 403);
+    let (status, answer) = boss.press("home", "echo:purge", json!({"confirm": {"password": PASSWORD}})).await;
+    assert_eq!((status, &answer["refresh"]), (200, &json!(true)), "{answer}");
+
+    // A child kept from the library can't act on it, listed or not.
+    let kit_id = server.sign_in("kit").await.get_me().await.unwrap().id;
+    owner.set_limits(&kit_id, &Limits { library_ids: Some(vec![]), ..Limits::default() }).await.unwrap();
+    let kit = App::of(&server, "kit").await;
+    list(&kit, "actions").await;
+    assert_eq!(kit.press("home", "echo:shelf", shelve(&films)).await.0, 404);
+
+    // Signed out, the offer goes with the session.
+    let headers = [("authorization", sam.auth.as_str())];
+    let (status, _, body) = server.send("DELETE", "/api/v2/sessions/current", &headers).await;
+    assert!(status.is_success(), "{status} {body}");
+    assert_eq!(sam.press("home", "echo:shelf", shelve(&films)).await.0, 401);
+    let again = App::of(&server, "sam").await;
+    assert_eq!(again.press("home", "echo:shelf", shelve(&films)).await.0, 403);
 }

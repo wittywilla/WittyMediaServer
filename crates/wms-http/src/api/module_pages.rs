@@ -6,7 +6,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use http::StatusCode;
+use axum::{body::Body, extract::Request};
+use http::{HeaderValue, Method, StatusCode, header};
+use http_body_util::{BodyExt, Limited};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::{Map, Value, json};
 use witty_client_api::types::CommandRequest;
 use witty_screens::{Action, Programme};
@@ -21,10 +24,52 @@ use wms_screens::{
 use crate::{
     App, Caller,
     api::{
+        module_confirm::Given,
         modules::{acting, said, trouble},
         problem,
     },
 };
+
+/// The most a module's route may answer a command with.
+const MOST: usize = 1 << 20;
+
+/// What a value put into a path keeps as it is.
+const IN_PATH: AsciiSet = NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.').remove(b'~');
+
+/// The fields of an answer to a command, the only ones taken from what a route says.
+const ANSWER: [&str; 8] = ["errors", "set", "replace", "refresh", "go", "close", "message", "tone"];
+
+/// A value as text, when it is text or a number.
+fn plain(value: &Value) -> Option<String> {
+    match value {
+        Value::String(s) => Some(s.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+/// A route's path with each `{name}` filled from the parameter of that name, which is then spent; `{item}` also from
+/// the item pressed. `None` when one can't be filled.
+fn filled(path: &str, item: Option<&str>, params: &mut Map<String, Value>) -> Option<String> {
+    let segments = path.split('/').map(|segment| {
+        let Some(name) = segment.strip_prefix('{').and_then(|s| s.strip_suffix('}')) else {
+            return Some(segment.to_owned());
+        };
+        let value = params.remove(name).as_ref().and_then(plain);
+        let value = value.or_else(|| item.filter(|_| name == "item").map(str::to_owned))?;
+        (!matches!(value.as_str(), "" | "." | "..")).then(|| utf8_percent_encode(&value, &IN_PATH).to_string())
+    });
+    Some(segments.collect::<Option<Vec<_>>>()?.join("/"))
+}
+
+/// What a route answered, as an answer to a command: its answer's fields, else that there is nothing more to say.
+fn answered(value: Value) -> Value {
+    let said: Map<String, Value> = match value {
+        Value::Object(map) => map.into_iter().filter(|(k, _)| ANSWER.contains(&k.as_str())).collect(),
+        _ => Map::new(),
+    };
+    if said.is_empty() { json!({"refresh": true}) } else { Value::Object(said) }
+}
 
 /// The modules, as the pages see them.
 pub(crate) struct ModulePages(pub Modules, pub Core, pub wms_library::Library);
@@ -310,7 +355,9 @@ impl App {
 
     /// The name a module knows a command of its by, when this person may run it.
     pub(super) async fn command_of<'a>(&self, caller: &Caller, module: &str, op: &'a str) -> Result<&'a str, Problem> {
-        if !self.screens.module_command(op).await.map_err(|e| Problem::internal(&e))? {
+        // A command is answered by the module's uiCommand, or by the route it names.
+        let routed = self.screens.module_command_route(op).await.map_err(|e| Problem::internal(&e))?.is_some();
+        if !routed && !self.screens.module_command(op).await.map_err(|e| Problem::internal(&e))? {
             return Err(Problem::not_found().detail("There's no such command."));
         }
         self.modules_for(caller.viewer()?, module)?;
@@ -330,12 +377,75 @@ impl App {
         let viewer = caller.viewer()?;
         let name = self.command_of(caller, module, op).await?;
         let CommandRequest { screen, section, item, params } = body;
-        let body = ModuleCommand { screen, section, item, params: params.unwrap_or_default().into_iter().collect() };
+        let mut params = params.unwrap_or_default();
+        self.about_library(caller, op, &mut params).await?;
+        let body = ModuleCommand { screen, section, item, params: params.into_iter().collect() };
         let locale = wms_words::chosen(self.core.ui_language(), caller.languages.as_deref().unwrap_or_default());
         let came = Came { confirmed, ..caller.came() };
         let who = Asker { person: acting(viewer), came, locale: locale.into() };
         let answer = self.modules_for(viewer, module)?.command(module, name, &who, &body).await.map_err(said)?;
         serde_json::to_value(answer).map_err(|e| Problem::internal(&e))
+    }
+
+    /// Runs a command that names one of the module's routes: the route is asked as the person, by the same way as a
+    /// request to it. The command's parameters fill the names in its path; the rest are its query (GET and DELETE) or
+    /// its JSON body. `confirm` is the person's password, for a command or a route that asks for it.
+    pub(super) async fn routed_command(
+        &self,
+        caller: &Caller,
+        module: &str,
+        op: &str,
+        (method, address): (&str, &str),
+        mut body: CommandRequest,
+    ) -> Result<Value, Problem> {
+        // Taken out first: no module gets it.
+        let given = Given::taken(&mut body);
+        let name = self.command_of(caller, module, op).await?;
+        let reauth = self.modules_for(caller.viewer()?, module)?.command_asks_password(module, name).map_err(said)?;
+        let CommandRequest { item, params, .. } = body;
+        let mut params = params.unwrap_or_default();
+        self.about_library(caller, op, &mut params).await?;
+        let refused = |why: &str| {
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(why.to_owned())
+        };
+        if params.get("upload").is_some_and(|u| !u.is_null()) {
+            return Err(refused("This command takes no file."));
+        }
+        let own = address.strip_prefix(&format!("/api/v2/modules/{module}")).ok_or_else(Problem::not_found)?;
+        let path = filled(own, item.as_deref(), &mut params)
+            .ok_or_else(|| refused("This command needs a parameter it wasn't given."))?;
+        let method: Method = method.to_ascii_uppercase().parse().map_err(|_| Problem::not_found())?;
+        let in_query = matches!(method, Method::GET | Method::DELETE);
+        let mut address = path;
+        if in_query && !params.is_empty() {
+            let pairs = params.iter().map(|(k, v)| (k.as_str(), plain(v).unwrap_or_else(|| v.to_string())));
+            let query = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(pairs).finish();
+            address = format!("{address}?{query}");
+        }
+        let mut request = Request::new(Body::empty());
+        if !in_query && !params.is_empty() {
+            let body = serde_json::to_vec(&params).map_err(|e| Problem::internal(&e))?;
+            request = Request::new(Body::from(body));
+            request.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        }
+        *request.method_mut() = method;
+        *request.uri_mut() = address.parse::<http::Uri>().map_err(|_| Problem::not_found())?;
+        let answer = self.ask_route(caller, module, request, reauth, || given).await?;
+        let status = answer.status();
+        let body = Limited::new(answer.into_body(), MOST).collect().await;
+        let body = body.map_err(|e| Problem::internal(&e))?.to_bytes();
+        let value: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+        if !status.is_success() {
+            // The module's own refusal, with its code: the app asks for a password by it.
+            let text = |key: &str| value.get(key).and_then(Value::as_str);
+            let code = text("code").unwrap_or("module_failed");
+            let problem = Problem::new(status, code, text("title").unwrap_or("The module couldn't do this"));
+            return Err(match text("detail") {
+                Some(detail) => problem.detail(detail.to_owned()),
+                None => problem,
+            });
+        }
+        Ok(answered(value))
     }
 
     /// The module a command of the server's is about. A page of a module's speaks for that module alone.
@@ -463,5 +573,26 @@ mod tests {
         assert_eq!(field("/list/2: isn't a text", &names), Some(("list".into(), "isn't a text")));
         assert_eq!(field("/other: is too big", &names), None);
         assert_eq!(field("port isn't one of the module's settings", &names), None);
+    }
+}
+
+#[cfg(test)]
+mod routed {
+    use super::{answered, filled};
+    use serde_json::{Map, Value, json};
+
+    #[test]
+    fn a_path_takes_its_parameters_and_the_item_and_no_way_out() {
+        let mut params: Map<String, Value> = [("library".to_owned(), json!(3))].into_iter().collect();
+        assert_eq!(filled("/shelf/{library}/{item}", Some("a/b"), &mut params).as_deref(), Some("/shelf/3/a%2Fb"));
+        assert!(params.is_empty());
+        assert_eq!(filled("/shelf/{item}", Some(".."), &mut params), None);
+        assert_eq!(filled("/shelf/{library}", None, &mut params), None);
+    }
+
+    #[test]
+    fn only_an_answers_fields_are_taken_from_a_route() {
+        assert_eq!(answered(json!({"times": 2})), json!({"refresh": true}));
+        assert_eq!(answered(json!({"message": "Done", "times": 2})), json!({"message": "Done"}));
     }
 }

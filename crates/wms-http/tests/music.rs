@@ -138,6 +138,9 @@ async fn music_is_browsed_liked_and_read_over_http() {
         let (status, _, body) = get(&server, token, path).await;
         assert_eq!(status, want, "{path}: {body}");
     }
+    // Asking for too many at once says how many there may be.
+    let (status, _, body) = get(&server, token, "/items?limit=500").await;
+    assert!(status == StatusCode::BAD_REQUEST && body.contains("`limit` must be at most 200."), "{body}");
     let long = format!("/music/songs?search={}", "a".repeat(201));
     assert_eq!(get(&server, token, &long).await.0, StatusCode::BAD_REQUEST);
     let away = server.raw("GET", &format!("{BASE_PATH}/music/songs"), None, None).await;
@@ -207,6 +210,17 @@ async fn a_cover_inside_a_song_is_a_picture_like_any_other() {
     embedded_cover(&server, &song).await;
 
     assert_eq!(poster(&server, token, "").await, (StatusCode::OK, 800, 200));
+    // Every name a list or a queue hands out for the album's picture answers with it.
+    let picture = async |role: &str| {
+        let path = format!("{BASE_PATH}/pictures/2-{role}");
+        let (status, _, body) = server.bytes("GET", &path, Some(token), &[], Default::default()).await;
+        assert_eq!(status, StatusCode::OK, "{role}");
+        body
+    };
+    let shown = picture("poster").await;
+    for role in ["cover", "backdrop"] {
+        assert_eq!(picture(role).await, shown, "{role}");
+    }
     let (status, width, shade) = poster(&server, token, "?w=300").await;
     assert!(status == StatusCode::OK && width == 320 && near(shade, 200), "{status} {width} {shade}");
     let path = format!("{BASE_PATH}/pictures/2-poster");
@@ -278,4 +292,24 @@ async fn without_ffmpeg_a_cover_only_it_can_read_is_not_found() {
     assert_eq!(poster(&server, token, "?w=150").await.0, StatusCode::NOT_FOUND);
     let notes = std::fs::read_dir(server.images().dir().join("song-covers")).map_or(0, Iterator::count);
     assert_eq!(notes, 0, "it was noted as having no cover");
+}
+
+#[tokio::test]
+async fn an_album_says_how_long_it_is() {
+    let server = Server::start().await;
+    server.owner().await;
+    let token = server.token("owner").await;
+    shelf(&server).await;
+    server
+        .db
+        .write(|tx| {
+            tx.execute("UPDATE items SET runtime_ms = 60000 WHERE id IN (3, 4)", [])
+                .map(|_| ())
+                .map_err(wms_db::Error::from)
+        })
+        .await
+        .unwrap();
+    let (status, _, body) = get(&server, token.expose(), "/items/2").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&body).unwrap()["runtimeMs"], 120_000);
 }

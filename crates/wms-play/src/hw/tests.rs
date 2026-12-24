@@ -505,7 +505,10 @@ fn the_engine_is_set_up_for_the_machine() {
     let sel = gpu_selector();
     let mut cfg = crate::hls::Config::new("/usr/bin/ffmpeg".into(), "/tmp/t".into());
     let m = Machine { class: Class::Tiny, cores: 2, host_cores: 4, memory_mb: 1024 };
+    // 0 says the computer decides, and what is shown as the limit afterwards is never 0.
+    cfg.max_transcodes = 0;
     super::configure(&mut cfg, &sel, &m);
+    assert!(cfg.max_transcodes > 0);
     assert!((cfg.small_machine)() && cfg.cpus == 2 && cfg.host_cpus == 4);
     let mut s = base_spec();
     s.quality.hw = vec!["h264_nvenc".into()];

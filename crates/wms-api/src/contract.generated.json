@@ -15226,7 +15226,7 @@
           "moduleMenus"
         ],
         "summary": "The menu entries modules add, for this person, in their language.",
-        "description": "In the order the modules were installed. Entries of the admin menu, and those marked admin, only go to administrators. A module this person's limits keep them from has none of its entries. Ask again when the modules change (the module.changed event).",
+        "description": "In the order the modules were installed. Entries of the admin menu, and those marked admin, only go to administrators. A module this person's limits keep them from has none of its entries. Ask again when the modules change (the module.changed event). The commands in the answer are offered to the session it is answered to, as a page's buttons are: runCommand runs them (with any screen), until the list is asked again, the session ends or the server forgets the oldest offers.",
         "x-witty-auth": "user",
         "responses": {
           "200": {
@@ -15252,7 +15252,7 @@
           "moduleMenus"
         ],
         "summary": "The buttons modules add to titles and libraries, and the controls they add to the player, for this person.",
-        "description": "By the same rules as listModuleMenus.",
+        "description": "By the same rules as listModuleMenus, offering the commands of actions and player controls alike. To run the command of an action on a library, say which library in params.library: its number (a string of digits is read too). It has to be a library this person may open (404 otherwise), of one of the action's libraryKinds (400 otherwise); the module gets it as a number.",
         "x-witty-auth": "user",
         "responses": {
           "200": {
@@ -20860,7 +20860,7 @@
           "screens"
         ],
         "summary": "Arrange the main menu. Only what the menu allows is kept.",
-        "description": "For everyone takes an administrator. Sends the event me, or server for everyone. Beside WittyScreens' fields, personal takes sideFolded (boolean), foldedShows (icons or nothing), entryGroups (up to 100 entry IDs, each with a group's name of up to 40 characters) and menuStyle (side, top or both). getMenuPersonal answers them too, and for me also inForce: the ones to go by, the person's own or else everyone's.",
+        "description": "For everyone takes an administrator. Sends the event me, or server for everyone. Beside WittyScreens' fields, personal takes sideFolded (boolean), foldedShows (icons or nothing), entryGroups (up to 100 entry IDs, each with a group's name of up to 40 characters, or with an empty string to put it in no group; an entry left out keeps the group it has of itself) and menuStyle (side, top or both). getMenuPersonal answers them too, and for me also inForce: the ones to go by, the person's own or else everyone's.",
         "x-witty-auth": "user",
         "parameters": [
           {
@@ -21302,7 +21302,7 @@
           "screens"
         ],
         "summary": "Run a button's command from a page, and answer with what the app should do next.",
-        "description": "Every command an app sends from a page comes here: apps never map a command to another route. Server commands are bare (library.rescan); a module's are <module>:<op>, which the server passes to that module. The server runs the command only if the page named by screen offers it to this person, then checks the person may run it. A command's confirmation and upload ride in params (params.confirm, and params.upload, an upload made for this same screen and action). The answer is always WittyScreens' Answer (refresh when there's nothing more to say); read it with the witty-screens crate. 404 is a command this server doesn't know, 403 one this person may not run (or a page that doesn't offer it), 410 (upload_gone) a params.upload that is wrong, already used, out of time, or for another account or command, answered before the command runs, 400 (in_the_app) a command the app does itself, such as selectTab, and 501 a command this server lists but doesn't run yet. A form's field errors are an Answer's errors, in a 200.",
+        "description": "Every command an app sends from a page comes here: apps never map a command to another route. Server commands are bare (library.rescan); a module's are <module>:<op>, which the server passes to that module: to its uiCommand, or to the route the command names, asked as this person. The server runs the command only if the page named by screen (or a list of module entries, listModuleMenus and listModuleActions) offers it to this person, then checks the person may run it. A command's confirmation and upload ride in params (params.confirm, and params.upload, an upload made for this same screen and action). The answer is always WittyScreens' Answer (refresh when there's nothing more to say); read it with the witty-screens crate. 404 is a command this server doesn't know, 403 one this person may not run (or a page that doesn't offer it), 410 (upload_gone) a params.upload that is wrong, already used, out of time, or for another account or command, answered before the command runs, 400 (in_the_app) a command the app does itself, such as selectTab, and 501 a command this server lists but doesn't run yet. A form's field errors are an Answer's errors, in a 200.",
         "x-witty-auth": "user",
         "x-witty-raw": true,
         "parameters": [
@@ -45412,9 +45412,15 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "sizeBytes"
+          "sizeBytes",
+          "rotation"
         ],
         "properties": {
+          "rotation": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0, 90, 180 or 270: how far clockwise the original file is to be turned to be upright: its orientation tag, plus any turn a person made. A viewer that goes by the tag itself (a browser does) adds only the rest. Mirroring isn't said."
+          },
           "takenAt": {
             "type": "string",
             "description": "By the camera's own clock: YYYY-MM-DDTHH:MM:SS, with +HH:MM behind it only when the camera noted that. Show it as it is, not moved to another time zone."
@@ -46412,6 +46418,13 @@
           "screen": {
             "type": "string",
             "description": "Where in its interface it is, when it isn't playing."
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the controls of what it has open (a module's view): a controller shows exactly these. At most 32, of at most 64 characters each; more are dropped and longer ones cut, and empty ones are left out. Kept when the device is idle; left out when the caller may not see what it plays."
           }
         }
       },

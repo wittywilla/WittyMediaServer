@@ -257,26 +257,42 @@ impl App {
                 return self.signed_route(&id, &format!("/{path}{query}"), &ticket, parts, body).await;
             }
             let caller = self.caller(&parts, Auth::Public).await?;
-            let person = caller.viewer.as_ref().map(acting);
-            let running = match &caller.viewer {
-                Some(v) => {
-                    self.may_use_module(v, &id).await?;
-                    self.modules_for(v, &id)?
-                }
-                None => self.running_modules()?,
-            };
             let query = parts.uri.query().map(|q| format!("?{q}")).unwrap_or_default();
             let uri: Uri = format!("/{path}{query}").parse().map_err(|_| Problem::not_found())?;
-            let needs = running.asks_password(&id, person.as_ref(), parts.method.as_str(), &uri).map_err(said)?;
-            let confirmed = self.confirmed(&caller, needs, || Given::in_headers(&parts.headers)).await?;
+            let headers = parts.headers.clone();
             let mut request = Request::from_parts(parts, body);
             *request.uri_mut() = uri;
-            let came = modules::Came { confirmed, ..caller.came() };
-            let mut answer = running.request(&id, person, came, request).await.map_err(said)?;
+            let mut answer = self.ask_route(&caller, &id, request, false, || Given::in_headers(&headers)).await?;
             only_data(answer.headers_mut());
             Ok(answer)
         };
         answer.await.unwrap_or_else(IntoResponse::into_response)
+    }
+
+    /// Asks a module's own route as whoever is calling: everything that decides whether they may is here, for a
+    /// request to the route and for a command that names it. `reauth` is that the command asks for the password
+    /// whether or not the route does. The request's address is the route's own, without `/api/v2/modules/<id>`.
+    pub(super) async fn ask_route(
+        &self,
+        caller: &Caller,
+        id: &str,
+        request: Request,
+        reauth: bool,
+        given: impl FnOnce() -> Option<Given>,
+    ) -> Result<Response, Problem> {
+        let person = caller.viewer.as_ref().map(acting);
+        let running = match &caller.viewer {
+            Some(v) => {
+                self.may_use_module(v, id).await?;
+                self.modules_for(v, id)?
+            }
+            None => self.running_modules()?,
+        };
+        let (method, uri) = (request.method().as_str(), request.uri());
+        let needs = running.asks_password(id, person.as_ref(), method, uri).map_err(said)?;
+        let confirmed = self.confirmed(caller, needs || reauth, given).await?;
+        let came = modules::Came { confirmed, ..caller.came() };
+        running.request(id, person, came, request).await.map_err(said)
     }
 
     /// How a request came whose address was signed in the app session `session`.

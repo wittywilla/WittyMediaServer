@@ -44,6 +44,8 @@ pub const MAX_NAME_LEN: usize = 60;
 pub const MAX_QUEUE_ITEMS: usize = 200;
 /// The most sound or subtitle tracks a device lists.
 pub const MAX_TRACKS: usize = 64;
+/// The most controls a device lists for what it has open.
+pub const MAX_ACTIONS: usize = 32;
 const MAX_LABEL_LEN: usize = 80;
 const MAX_ID_LEN: usize = 64;
 
@@ -343,6 +345,9 @@ pub struct DeviceState {
     /// Where in its interface the device is, when it isn't playing (`home`, `player`).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub screen: String,
+    /// The controls of what it has open (a module's view), by id: what a controller shows.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<String>,
 }
 
 fn clamp_num(f: f64, lo: f64, hi: f64) -> f64 {
@@ -389,6 +394,9 @@ impl DeviceState {
         }
         out.volume = self.volume.map(|v| clamp_num(v, 0.0, 1.0));
         out.screen = clip(&self.screen, 40);
+        // A view can be open with nothing playing, so these are kept for an idle device too.
+        let ids = self.actions.iter().map(|a| clip(a, MAX_ID_LEN)).filter(|a| !a.is_empty());
+        out.actions = ids.take(MAX_ACTIONS).collect();
         if out.status == "idle" || self.item_id <= 0 {
             out.status = "idle".into();
             out.rate = 1.0;
@@ -412,5 +420,20 @@ impl DeviceState {
             out.queue_index = self.queue_index;
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod actions {
+    use super::{DeviceState, MAX_ACTIONS, MAX_ID_LEN};
+
+    #[test]
+    fn a_devices_controls_are_kept_within_bounds_even_when_it_is_idle() {
+        let mut actions = vec![String::new(), " next\u{7} ".to_owned(), "x".repeat(MAX_ID_LEN + 9)];
+        actions.extend((0..MAX_ACTIONS).map(|n| format!("a{n}")));
+        let kept = DeviceState { actions, ..DeviceState::default() }.clean().actions;
+        assert_eq!(kept.len(), MAX_ACTIONS);
+        assert_eq!(kept[0], "next");
+        assert_eq!(kept[1].len(), MAX_ID_LEN);
     }
 }

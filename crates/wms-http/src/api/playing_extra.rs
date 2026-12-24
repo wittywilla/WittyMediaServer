@@ -61,6 +61,7 @@ impl PlayingExtraApi for App {
         let viewer = caller.viewer()?;
         let f = self.library.photo_details(viewer, number(&item_id)?).await.map_err(library_problem)?;
         Ok(PhotoDetails {
+            rotation: i32::try_from(f.rotation).unwrap_or(0),
             taken_at: f.taken_at,
             camera_make: f.make,
             camera_model: f.model,

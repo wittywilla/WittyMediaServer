@@ -23825,6 +23825,8 @@ impl Validate for PhotoPlace {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PhotoDetails {
+    /// 0, 90, 180 or 270: how far clockwise the original file is to be turned to be upright: its orientation tag, plus any turn a person made. A viewer that goes by the tag itself (a browser does) adds only the rest. Mirroring isn't said.
+    pub rotation: i32,
     /// By the camera's own clock: YYYY-MM-DDTHH:MM:SS, with +HH:MM behind it only when the camera noted that. Show it as it is, not moved to another time zone.
     #[serde(rename = "takenAt")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -24946,6 +24948,9 @@ pub struct RemoteDeviceState {
     /// Where in its interface it is, when it isn't playing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screen: Option<String>,
+    /// The ids of the controls of what it has open (a module's view): a controller shows exactly these. At most 32, of at most 64 characters each; more are dropped and longer ones cut, and empty ones are left out. Kept when the device is idle; left out when the caller may not see what it plays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actions: Option<Vec<String>>,
 }
 
 impl Validate for RemoteDeviceState {

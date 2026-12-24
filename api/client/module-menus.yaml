@@ -12,7 +12,9 @@ paths:
       description: >-
         In the order the modules were installed. Entries of the admin menu, and those marked admin, only go to
         administrators. A module this person's limits keep them from has none of its entries. Ask again when the
-        modules change (the module.changed event).
+        modules change (the module.changed event). The commands in the answer are offered to the session it is
+        answered to, as a page's buttons are: runCommand runs them (with any screen), until the list is asked again,
+        the session ends or the server forgets the oldest offers.
       x-witty-auth: user
       responses:
         '200':
@@ -26,7 +28,11 @@ paths:
       operationId: listModuleActions
       tags: [moduleMenus]
       summary: The buttons modules add to titles and libraries, and the controls they add to the player, for this person.
-      description: By the same rules as listModuleMenus.
+      description: >-
+        By the same rules as listModuleMenus, offering the commands of actions and player controls alike. To run the
+        command of an action on a library, say which library in params.library: its number (a string of digits is read
+        too). It has to be a library this person may open (404 otherwise), of one of the action's libraryKinds (400
+        otherwise); the module gets it as a number.
       x-witty-auth: user
       responses:
         '200':

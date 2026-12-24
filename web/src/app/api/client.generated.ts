@@ -6312,6 +6312,8 @@ export interface PhotoPlace {
 }
 
 export interface PhotoDetails {
+  /** 0, 90, 180 or 270: how far clockwise the original file is to be turned to be upright: its orientation tag, plus any turn a person made. A viewer that goes by the tag itself (a browser does) adds only the rest. Mirroring isn't said. */
+  rotation: number
   /** By the camera's own clock: YYYY-MM-DDTHH:MM:SS, with +HH:MM behind it only when the camera noted that. Show it as it is, not moved to another time zone. */
   takenAt?: string
   cameraMake?: string
@@ -6639,6 +6641,8 @@ export interface RemoteDeviceState {
   queueIndex?: number
   /** Where in its interface it is, when it isn't playing. */
   screen?: string
+  /** The ids of the controls of what it has open (a module's view): a controller shows exactly these. At most 32, of at most 64 characters each; more are dropped and longer ones cut, and empty ones are left out. Kept when the device is idle; left out when the caller may not see what it plays. */
+  actions?: string[]
 }
 
 export interface RemoteDevice {

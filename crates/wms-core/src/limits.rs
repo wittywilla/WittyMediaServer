@@ -47,6 +47,9 @@ pub struct Limits {
     /// Whether leaving the account on a device takes the parents' PIN, once there is one.
     #[serde(default)]
     pub kept_on_device: bool,
+    /// The last day it can be used, as `2026-12-31` on the server's calendar. `None`: it doesn't end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_day: Option<String>,
 }
 
 /// An age limit.
@@ -442,6 +445,15 @@ impl Limits {
         rest == Limits::default()
     }
 
+    /// Whether the account's last day is over. One that can't be read is over: nobody is let in by a mistake in it.
+    pub fn ended(&self) -> bool {
+        self.ended_on(jiff::ZonedDateTime::now().date())
+    }
+
+    fn ended_on(&self, today: jiff::civil::Date) -> bool {
+        self.last_day.as_deref().is_some_and(|d| d.parse::<jiff::civil::Date>().map_or(true, |last| last < today))
+    }
+
     /// Whether it may do something.
     pub fn can(&self, feature: Feature) -> bool {
         !self.off.contains(&feature)
@@ -683,6 +695,11 @@ impl Core {
             }
             if let Some(time) = &limits.time {
                 time.check("/time")?;
+            }
+            if let Some(day) = &limits.last_day
+                && !(day.len() == 10 && day.parse::<jiff::civil::Date>().is_ok())
+            {
+                return Err(Error::invalid("/lastDay", "Write the day as 2026-12-31."));
             }
             for (i, library) in limits.libraries.iter().flatten().enumerate() {
                 let sql = "SELECT EXISTS (SELECT 1 FROM libraries WHERE id = ?1)";
@@ -1213,6 +1230,17 @@ mod tests {
         ] {
             assert_eq!(MediaKind::of(word), kind, "{word}");
         }
+    }
+
+    #[test]
+    fn an_account_can_be_used_through_its_last_day() {
+        let day = |d: &str| d.parse::<jiff::civil::Date>().expect("a day");
+        let of = |last: Option<&str>| Limits { last_day: last.map(str::to_owned), ..Limits::default() };
+        assert!(!of(None).ended_on(day("2026-12-31")), "one without a last day doesn't end");
+        assert!(!of(Some("2026-12-31")).ended_on(day("2026-12-31")));
+        assert!(of(Some("2026-12-31")).ended_on(day("2027-01-01")));
+        assert!(of(Some("soon")).ended_on(day("2026-12-31")), "what can't be read lets nobody in");
+        assert!(!of(Some("2026-12-31")).is_none(), "someone whose account ends can't make one that doesn't");
     }
 
     #[test]

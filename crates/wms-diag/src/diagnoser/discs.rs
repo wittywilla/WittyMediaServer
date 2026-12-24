@@ -201,8 +201,8 @@ pub struct Claim {
     pub module: String,
     /// What to call it, such as "WittyDVD".
     pub name: String,
-    /// The command it answers, such as `wittydvd:diagnose`.
-    pub command: String,
+    /// What it calls this kind of disc, such as `dvd`.
+    pub kind: String,
 }
 
 /// Why a module's check didn't give a report.

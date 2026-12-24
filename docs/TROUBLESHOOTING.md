@@ -35,7 +35,7 @@ wittymediaserver doctor --fix   # fixes what it can
 |---|---|
 | **Other devices at home can't open the server** | Use the computer's network address, not `localhost`. **Settings → About** shows it. Check that the firewall on that computer allows port 9797. On Windows, the network has to be marked *Private* for the installer's firewall rule to apply |
 | **It says the server only accepts connections from this computer** | The server is set to listen only on this computer. Set `listen` to `:9797` in its [config file](CONFIG.md), then restart it |
-| **An app doesn't list the server** | Apps find it over UDP ports 5353 and 9797, which a firewall may block. Wi-Fi with client isolation or a guest network keeps devices apart, and a container needs host networking. Check **Settings → Profiles → Signing in → Let apps find this server**. Typing the server's address in the app always works. See [Apps and devices](APPS.md) |
+| **An app doesn't list the server** | Apps find it over UDP ports 5353 and 9797, which a firewall may block. Wi-Fi with client isolation or a guest network keeps devices apart, and a container needs host networking. Check **Settings → People and parental limits → Signing in → Let apps find this server**. Typing the server's address in the app always works. See [Apps and devices](APPS.md) |
 | **It doesn't work away from home** | That's expected until you turn on **Use this server away from home** in **Settings → Remote access**. See [Remote access](REMOTE.md), which has [its own troubleshooting](REMOTE.md#when-it-doesnt-work) |
 | **"This server is only available on its home network."** | **Settings → Remote access** is set to **Home network only**, and the server sees you as outside. Choose a way in from a device at home. Behind a reverse proxy, also list the proxy as trusted: see [Remote access](REMOTE.md#a-reverse-proxy-you-already-run) |
 | **An app warns that this isn't the server you used before** | Compare the fingerprint with the one on your server's **Sign in a TV** page. See [Apps and devices](APPS.md#if-the-app-warns-about-the-server) |
@@ -53,7 +53,7 @@ wittymediaserver doctor --fix   # fixes what it can
 | **A profile with no password won't sign in** | These work only on your home network, and only with the **Profiles** sign-in screen. See [Signing in](ACCOUNTS.md#signing-in) |
 | **A native app won't sign in to an account with two-factor** | Those apps don't ask for the code yet. Use [Sign in with a code](APPS.md#sign-in-with-a-code) |
 | **Part of Settings is missing** | Pages about the server are for administrators. See [Who can do what](ACCOUNTS.md#who-can-do-what) |
-| **Someone can't see a library or a title** | Check their **Limits** under **Settings → Profiles**. A title with no rating stays hidden under an age limit unless you allow it. See [Hiding things, and who sees what](LIBRARIES.md#hiding-things-and-who-sees-what) |
+| **Someone can't see a library or a title** | Check their **Limits** under **Settings → People and parental limits**. A title with no rating stays hidden under an age limit unless you allow it. See [Hiding things, and who sees what](LIBRARIES.md#hiding-things-and-who-sees-what) |
 
 ## Libraries and scanning
 

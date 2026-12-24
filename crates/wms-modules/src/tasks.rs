@@ -6,7 +6,7 @@
 
 use std::{
     collections::HashMap,
-    sync::{Arc, MutexGuard, PoisonError},
+    sync::{Arc, MutexGuard, PoisonError, mpsc::Sender},
 };
 
 use serde_json::json;
@@ -15,7 +15,12 @@ use witty_api::{
     host::{ActivityPut, TaskMade, TaskNew, TaskPatch, TaskPatchState},
 };
 
-use crate::{Inner, host::Call, server_calls::Cancel};
+use crate::{
+    Inner,
+    diagnose::{Diagnosed, said},
+    host::Call,
+    server_calls::Cancel,
+};
 
 /// The most tasks a module has open at once.
 pub const MOST_TASKS: usize = 16;
@@ -29,12 +34,27 @@ pub(crate) struct Open {
     detail: Option<String>,
     progress: Option<f64>,
     cancellable: bool,
+    /// Who hears what the module says of it, for one that isn't on the Tasks page (see `diagnose`).
+    watch: Option<Sender<Diagnosed>>,
 }
 
 /// The open tasks, by their id.
 pub(crate) type OpenTasks = HashMap<String, Open>;
 
 impl Open {
+    /// A task the server made for a module to work on, heard by whoever started it.
+    pub(crate) fn watched(module: &str, process: &str, title: &str, watch: Sender<Diagnosed>) -> Open {
+        Open {
+            module: module.to_owned(),
+            process: process.to_owned(),
+            title: title.to_owned(),
+            detail: None,
+            progress: None,
+            cancellable: true,
+            watch: Some(watch),
+        }
+    }
+
     fn showing(&self) -> ActivityPut {
         ActivityPut { title: self.title.clone(), progress: self.progress, detail: self.detail.clone() }
     }
@@ -48,7 +68,7 @@ fn short(what: &str, text: Option<&str>, most: usize) -> Result<(), Problem> {
 }
 
 impl Inner {
-    fn open_tasks(&self) -> MutexGuard<'_, OpenTasks> {
+    pub(crate) fn open_tasks(&self) -> MutexGuard<'_, OpenTasks> {
         self.tasks_open.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -73,7 +93,7 @@ impl Inner {
         if !self.process_lives(&c.module, &c.process) {
             return Err(Problem::new(503, "WM5004", "The module is off", format!("{} has stopped", c.process)));
         }
-        if all.values().filter(|t| t.module == c.module).count() >= MOST_TASKS {
+        if all.values().filter(|t| t.module == c.module && t.watch.is_none()).count() >= MOST_TASKS {
             let why = format!("the module may have at most {MOST_TASKS} tasks going on");
             return Err(Problem::new(429, "WM4033", "Too many tasks", why).fix("End one first."));
         }
@@ -85,6 +105,7 @@ impl Inner {
             detail: b.detail,
             progress: None,
             cancellable: b.cancellable == Some(true),
+            watch: None,
         };
         let cancel = task.cancellable.then(|| self.cancel_of(&c.module, &id));
         server.task(&c.module, &id, task.showing(), cancel);
@@ -103,7 +124,15 @@ impl Inner {
         let mut all = self.open_tasks();
         let none = || Problem::new(404, "WM4001", "It isn't there", "there is no such task going on");
         let task = all.get_mut(id).filter(|t| t.module == c.module).ok_or_else(none)?;
-        // Only a diagnose task takes a report, and this server hands modules none.
+        if let Some(watch) = task.watch.clone() {
+            let ends = !matches!(b.state, None | Some(TaskPatchState::Running));
+            // Whoever started it has gone when this can't be told, and the task goes with it.
+            if watch.send(said(b)).is_err() || ends {
+                all.remove(id);
+            }
+            return Ok(());
+        }
+        // Only a diagnose task takes a report.
         if b.report.is_some() {
             return Err(Problem::mismatch("report is for a diagnose task"));
         }
@@ -127,8 +156,10 @@ impl Inner {
         let mut all = self.open_tasks();
         all.retain(|id, t| {
             let gone = t.module == module && t.process == process;
-            if let Some(server) = self.server.get().filter(|_| gone) {
-                let why = crashed.map_or_else(|| "The module stopped.".to_owned(), str::to_owned);
+            let why = crashed.map_or_else(|| "The module stopped.".to_owned(), str::to_owned);
+            if let Some(watch) = t.watch.as_ref().filter(|_| gone) {
+                let _ = watch.send(Diagnosed::Failed(why));
+            } else if let Some(server) = self.server.get().filter(|_| gone) {
                 server.task_ended(module, id, TaskPatchState::Failed, Some(why));
             }
             !gone

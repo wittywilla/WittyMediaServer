@@ -1119,6 +1119,18 @@ fn likes(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Result<Vec<i6
     Ok(ids)
 }
 
+/// The first songs of a view, for the queue.
+pub(crate) fn song_ids(
+    c: &Connection,
+    viewer: &Viewer,
+    library: i64,
+    view: SongView,
+    most: usize,
+) -> Result<Vec<i64>, Error> {
+    let query = SongQuery { library: Some(library), view, ..SongQuery::default() };
+    song_plan(c, viewer, &query)?.map_or_else(|| Ok(Vec::new()), |plan| plan.ids(c, most))
+}
+
 impl Library {
     /// A page of albums.
     pub async fn albums(&self, viewer: &Viewer, query: AlbumQuery) -> Result<Listing<Album>, Error> {

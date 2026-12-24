@@ -295,10 +295,15 @@ impl Collector {
     /// Takes a sample now and keeps it. Every fifteenth sample also reads temperatures and volumes, which change
     /// slowly and which a sleeping drive would wake for.
     pub fn sample(&self) -> Sample {
+        self.sample_with(true)
+    }
+
+    /// Like [`Self::sample`]; with `slow` false, what could wake a sleeping drive is left for a later one.
+    pub fn sample_with(&self, slow: bool) -> Sample {
         let counts = (self.counts)();
         let mut st = self.state();
-        let full = st.beats.is_multiple_of(15);
-        st.beats += 1;
+        let full = slow && st.beats.is_multiple_of(15);
+        st.beats += u64::from(slow);
         let mut s = st.reader.read(full);
         if !full {
             s.volumes = st.latest.volumes.clone();

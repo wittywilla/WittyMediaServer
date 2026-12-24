@@ -105,7 +105,7 @@ Under each video the feed says why it's there: *Because you like #cats*, *More f
 
 ## Profiles
 
-Kids and Guest profiles see only what their limits allow. A video's rating comes from a sidecar's `contentRating` or `age_limit`, or from **Edit**. Unrated videos are hidden from them unless you allow titles without a rating, under **Settings → Profiles**. Kids can like but not comment, and a Guest can only watch.
+Kids and Guest profiles see only what their limits allow. A video's rating comes from a sidecar's `contentRating` or `age_limit`, or from **Edit**. Unrated videos are hidden from them unless you allow titles without a rating, under **Settings → People and parental limits**. Kids can like but not comment, and a Guest can only watch.
 
 ## For developers
 

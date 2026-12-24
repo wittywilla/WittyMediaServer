@@ -87,6 +87,9 @@ fn index() -> Page {
         .map(|s| go(s.id, s.title, s.about, &format!("admin/settings/{}", s.id), s.icon))
         .collect();
     let care = vec![
+        go("wishes", "Wishes", "What people would like to have here", "wishes/all", "star"),
+        go("missing", "Missing episodes", "What has come out and isn't here", "coming/missing", "calendar"),
+        go("room", "Make room", "What takes the most room, and what nobody watches", "room/make", "folder"),
         go("backup", "Backup", "Back up and restore the server's data", "admin/backup", "history"),
         go("tasks", "Tasks", "What the server is doing by itself, and its regular jobs", "admin/tasks", "history"),
         go("data", "Data folder", "Where the server keeps its data, and moving it", "admin/data", "folder"),

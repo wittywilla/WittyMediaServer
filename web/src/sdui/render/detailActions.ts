@@ -24,6 +24,27 @@ export function splitActions(buttons: ActionButton[]): { main: ActionButton | un
   return { main, beside, rest }
 }
 
+/** The server's entries that lead where one of the app's own does, by the server's id: only the app's is shown, as it opens over the page. */
+const SAME: Record<string, string> = {
+  edit: 'manage-edit', fixMatch: 'manage-match', markers: 'manage-markers', canvas: 'manage-canvas', findIntros: 'manage-intros', versions: 'manage-extras',
+}
+// What only an administrator has, about the title's upkeep: under a line of its own, last.
+const UPKEEP = ['manage-edit', 'manage-match', 'manage-refresh', 'manage-artwork', 'manage-canvas', 'manage-markers', 'manage-intros', 'edit', 'fixMatch', 'markers', 'canvas', 'findIntros', 'scan']
+
+/** One "…" menu of the server's entries (`rest`) and the app's (`own`): each thing once, in three groups. `beside` are
+ *  the ids of the buttons that stand beside Play, which the menu doesn't repeat. */
+export function menuOf<T extends { key: string }>(rest: T[], own: T[], beside: string[]): T[][] {
+  const mine = new Set(own.map((o) => o.key))
+  const all = [
+    ...rest.filter((e) => !mine.has(SAME[e.key] ?? '')),
+    ...own.filter((o) => !beside.includes(o.key.replace(/^manage-/, ''))),
+  ].map((e, n) => ({ e, n, at: menuPlace(e.key) }))
+  all.sort((x, y) => x.at - y.at || x.n - y.n)
+  const groups: T[][] = [[], [], []]
+  for (const { e, at } of all) groups[UPKEEP.includes(e.key) ? 2 : at < MENU_FIRST.length ? 0 : 1].push(e)
+  return groups.filter((g) => g.length)
+}
+
 /** One of the app's own entries in a title's "…" menu. */
 export type OwnAction = { key: string; label: string; icon?: ReactNode; to?: string; onSelect?: () => void; danger?: boolean; dialog?: boolean }
 

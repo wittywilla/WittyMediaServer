@@ -119,6 +119,7 @@ impl BrowseApi for App {
             network: some(q.network),
             year: q.year.map(i64::from),
             decade: q.decade.map(i64::from),
+            within: q.within.map(i64::from),
             content: some(q.content),
             min_rating: q.min_rating.filter(|r| *r > 0.0),
             resolution: some(q.resolution),
@@ -142,12 +143,13 @@ impl BrowseApi for App {
         let told = self.told_modules(viewer);
         let ids: Vec<i64> = found.items.iter().map(|i| i.id).collect();
         let mut kept = self.library.progress_of(viewer, &ids).await.map_err(library_problem)?;
+        let secret = self.spoilers(viewer, &found.items).await;
         let items = found
             .items
             .into_iter()
             .map(|i| {
                 let started = kept.remove(&i.id).map(items::progress);
-                items::item(i, started, told.as_deref())
+                items::item(items::untold(i, started.as_ref(), secret), started, told.as_deref())
             })
             .collect();
         Ok(BrowsePage { items, total: i64::try_from(found.total).unwrap_or(i64::MAX) }.into())

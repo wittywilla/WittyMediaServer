@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! The statistics. Nothing is sampled until somebody asks. Then a sample is taken every two seconds while a stream is
-//! open and once a minute for ten minutes after the last ask, so a chart has something to draw; after that the
-//! sampler ends, and nothing wakes up.
+//! The statistics. A sample is taken every two seconds while a stream is open, once a minute for ten minutes after the
+//! last ask, and every five minutes otherwise, so that a chart of a week has something to draw. That last kind reads
+//! little: no drive is woken for it.
 
 use std::{
     path::PathBuf,
@@ -31,6 +31,10 @@ const GAMES: &str = "Games run in a module, which has its own statistics.";
 const WATCHED: Duration = Duration::from_secs(2);
 /// How often one is taken when nobody is watching but something asked lately.
 const QUIET: Duration = Duration::from_secs(60);
+/// How often one is taken when nobody has asked lately, for the charts of days and weeks.
+const ALONE: Duration = Duration::from_secs(300);
+/// How often the history is written to its file while nobody asks: it is also written when the server stops.
+const SAVE_ALONE: Duration = Duration::from_secs(6 * 3600);
 /// How long what the drives said is kept: asking can start a program and wake a disk.
 const DRIVES_KEEP: Duration = Duration::from_secs(600);
 /// How often the history is written to its file while sampling goes on.
@@ -230,7 +234,18 @@ impl Diag {
     /// Notes that someone is looking, and starts the sampler if it isn't running.
     fn touch(&self) {
         let st = &self.inner().stats;
+        // Only the first to ask for a while wakes the sampler from its long sleep.
+        let slept = !st.recently_read();
         *st.last_read.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
+        self.keep_history();
+        if slept {
+            st.wake.notify_one();
+        }
+    }
+
+    /// Starts the sampler if it isn't running. Charts of days and weeks are drawn from what it keeps.
+    pub fn keep_history(&self) {
+        let st = &self.inner().stats;
         if !st.running.swap(true, Ordering::SeqCst) {
             tokio::spawn(sampler(self.arc()));
         }
@@ -493,24 +508,21 @@ async fn sampler(inner: std::sync::Arc<Inner>) {
     }
     let mut saved = Instant::now();
     loop {
+        let asked = st.collector.is_watched() || st.recently_read();
         let i = inner.clone();
-        let _ = tokio::task::spawn_blocking(move || i.stats.collector.sample()).await;
-        let watched = st.collector.is_watched();
-        if !watched && !st.recently_read() {
-            st.save();
-            st.running.store(false, Ordering::SeqCst);
-            // Asked just as it ended: take over again rather than leave the asker with no sampler.
-            if (st.recently_read() || st.collector.is_watched()) && !st.running.swap(true, Ordering::SeqCst) {
-                continue;
-            }
-            return;
-        }
-        if saved.elapsed() >= SAVE_EVERY {
-            st.save();
+        let _ = tokio::task::spawn_blocking(move || i.stats.collector.sample_with(asked)).await;
+        let (every, keep) = match (st.collector.is_watched(), asked) {
+            (true, _) => (WATCHED, SAVE_EVERY),
+            (false, true) => (QUIET, SAVE_EVERY),
+            (false, false) => (ALONE, SAVE_ALONE),
+        };
+        if saved.elapsed() >= keep {
+            let i = inner.clone();
+            let _ = tokio::task::spawn_blocking(move || i.stats.save()).await;
             saved = Instant::now();
         }
         tokio::select! {
-            () = tokio::time::sleep(if watched { WATCHED } else { QUIET }) => {}
+            () = tokio::time::sleep(every) => {}
             () = st.wake.notified() => {}
         }
     }

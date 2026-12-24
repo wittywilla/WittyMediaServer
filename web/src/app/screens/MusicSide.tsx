@@ -99,7 +99,7 @@ function List({ tab, words, here, query, onNone }: { tab: Tab; words: string; he
         {rows.map((r) => (
           <li key={r.id}>
             <Link to={r.to} className="ms-row" aria-current={isHere(r, tab, here, query) ? 'page' : undefined}>
-              <Cover className={r.round ? 'ms-art round' : 'ms-art'} src={r.picture} lazy />
+              <Cover className={r.round ? 'ms-art round' : 'ms-art'} src={r.picture} title={r.name} lazy />
               <span className="ms-words"><bdi className="ms-name">{r.name}</bdi>{r.second && <span className="ms-second"><bdi>{r.second}</bdi></span>}</span>
             </Link>
           </li>

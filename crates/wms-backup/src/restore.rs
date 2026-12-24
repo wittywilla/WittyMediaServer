@@ -6,6 +6,7 @@
 //! first, and moved back if anything goes wrong.
 
 use std::{
+    collections::BTreeMap,
     fs,
     io::{Read, Write},
     path::{Component, Path, PathBuf},
@@ -331,6 +332,8 @@ impl Inspection {
             let mut q = c.prepare("SELECT name FROM main.sqlite_master WHERE type = 'table' ORDER BY name")?;
             q.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?
         };
+        // Where each table's rows are from in the end.
+        let mut from = BTreeMap::new();
         // A search index and what SQLite keeps in it are never carried over: they're filled again below.
         let derived = stage_db::derived_tables(&c)?;
         for t in tables {
@@ -353,14 +356,10 @@ impl Inspection {
                 if have_current {
                     c.execute(&format!("INSERT OR IGNORE INTO main.{q} SELECT * FROM cur.{q}"), [])?;
                 }
-            } else if t == "sessions" {
-                // Whoever is signed in keeps that only if accounts aren't being replaced.
-                c.execute_batch(&format!("DELETE FROM {q}"))?;
-                if have_current && !chosen.contains(&"users") {
-                    copy_from_current(&c, &t)?;
-                }
             } else if part.is_none() {
-                // Tables no backup holds stay as they are here.
+                // Tables no backup holds stay as they are here, as far as what they point at does: see `part_ways`.
+                // Whoever is signed in keeps that, too, unless accounts are replaced.
+                from.insert(t.clone(), Rows::Here);
                 c.execute_batch(&format!("DELETE FROM {q}"))?;
                 if have_current {
                     copy_from_current(&c, &t)?;
@@ -379,12 +378,14 @@ impl Inspection {
                 }
             } else if part.is_some_and(|p| chosen.contains(&p)) {
                 // From the archive, as it is.
+                from.insert(t.clone(), Rows::Backup);
             } else if t == "settings" {
                 c.execute("DELETE FROM settings", [])?;
                 if have_current {
                     copy_from_current(&c, &t)?;
                 }
             } else {
+                from.insert(t.clone(), Rows::Here);
                 c.execute_batch(&format!("DELETE FROM {q}"))?;
                 if have_current && part.is_some_and(keep_current) {
                     copy_from_current(&c, &t)?;
@@ -394,6 +395,7 @@ impl Inspection {
         if have_current {
             c.execute_batch("DETACH DATABASE cur")?;
         }
+        part_ways(&c, &from)?;
         // Each module whose files come back is told so when it next runs.
         if chosen.contains(&MODULES) && has_column(&c, "module_told", "restored")? {
             for module in module_data::coming(staged) {
@@ -409,6 +411,83 @@ impl Inspection {
         let _ = fs::remove_file(&current);
         Ok(())
     }
+}
+
+/// Where the rows of a table are from after a restore.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Rows {
+    /// The backup.
+    Backup,
+    /// This server, as it was.
+    Here,
+}
+
+/// Numbers of accounts and libraries in tables that don't declare them as such: the table, its column, and whose number.
+const ALSO_POINT: [(&str, &str, &str); 4] = [
+    ("library_artwork_rules", "library_id", "libraries"),
+    ("tasks", "by_account", "accounts"),
+    ("tasks", "library_id", "libraries"),
+    ("convert_runs", "library_id", "libraries"),
+];
+
+/// Lets go of every row that points from one side to the other. Account 2 here and account 2 of the backup are two
+/// people, so a notice, a play queue or a sign-in of the one must never become the other's. Where the database says a
+/// row can do without what it points at, it only forgets that; otherwise the row goes, and with it what points at it.
+fn part_ways(c: &Connection, from: &BTreeMap<String, Rows>) -> Result<(), Error> {
+    let mut points: Vec<(String, String, String, bool)> = ALSO_POINT
+        .iter()
+        .filter(|(t, _, _)| from.contains_key(*t))
+        .map(|(t, column, to)| ((*t).to_owned(), (*column).to_owned(), (*to).to_owned(), false))
+        .collect();
+    for table in from.keys() {
+        let mut q = c.prepare("SELECT \"from\", \"table\", on_delete FROM pragma_foreign_key_list(?1)")?;
+        let rows = q.query_map([table], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?)))?;
+        for row in rows {
+            let (column, to, gone) = row?;
+            // Modules go by name, the same on every server: see `stage_db::remove_orphans`.
+            if to == "modules" {
+                continue;
+            }
+            points.push((table.clone(), column, to, gone == "SET NULL"));
+        }
+    }
+    for (table, column, to, forgets) in &points {
+        if from.get(to).is_some_and(|side| from.get(table) != Some(side)) {
+            let sql = if *forgets {
+                format!("UPDATE \"{table}\" SET \"{column}\" = NULL")
+            } else {
+                format!("DELETE FROM \"{table}\" WHERE \"{column}\" IS NOT NULL")
+            };
+            c.execute(&sql, [])?;
+        }
+    }
+    // What pointed at a row that went, on the same side: until nothing more goes.
+    loop {
+        let mut went = 0;
+        for (table, column, to, forgets) in points.iter().filter(|p| from.get(&p.0) == Some(&Rows::Here)) {
+            if table == to || from.get(to) != Some(&Rows::Here) || *forgets {
+                continue;
+            }
+            let Some(key) = key_of(c, table, column)? else { continue };
+            went += c.execute(
+                &format!(
+                    "DELETE FROM \"{table}\" WHERE \"{column}\" IS NOT NULL \
+                     AND \"{column}\" NOT IN (SELECT \"{key}\" FROM \"{to}\")"
+                ),
+                [],
+            )?;
+        }
+        if went == 0 {
+            return Ok(());
+        }
+    }
+}
+
+/// The column that a pointing column names in the other table. None where it isn't declared.
+fn key_of(c: &Connection, table: &str, column: &str) -> Result<Option<String>, Error> {
+    let mut q = c.prepare("SELECT coalesce(\"to\", 'id') FROM pragma_foreign_key_list(?1) WHERE \"from\" = ?2")?;
+    let mut rows = q.query([table, column])?;
+    Ok(rows.next()?.map(|r| r.get(0)).transpose()?)
 }
 
 fn has_column(c: &Connection, table: &str, column: &str) -> Result<bool, Error> {
@@ -689,6 +768,22 @@ fn rehome(f: &Folders, copy: &str, aside: &Path, target: &Path) -> (PathBuf, Pat
 }
 
 /// Opens what was put in place, the way the server is about to.
+fn end_sign_ins(data: &Path) -> Result<(), Error> {
+    let c = Connection::open(data.join(wms_db::FILE))?;
+    // What hangs on a sign-in goes with it.
+    c.pragma_update(None, "foreign_keys", true)?;
+    for table in ["notify_devices", "sessions"] {
+        let there: bool =
+            c.query_row("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1", [table], |r| {
+                r.get(0)
+            })?;
+        if there {
+            c.execute(&format!("DELETE FROM {table}"), [])?;
+        }
+    }
+    Ok(())
+}
+
 fn check_restored_db(data: &Path) -> Result<(), Error> {
     let path = data.join(wms_db::FILE);
     if !path.exists() {
@@ -856,6 +951,14 @@ pub fn apply(f: &Folders) -> Option<RestoreResult> {
         && let Err(e) = check_restored_db(&f.data)
     {
         outcome = Err(Error::Failed(format!("the restored database didn't open: {e}")));
+    }
+    // An undo swaps the whole database back, and the sign-ins of that day with it. Nobody is let back in that way.
+    if outcome.is_ok()
+        && db_in
+        && req.mode == "undo"
+        && let Err(e) = end_sign_ins(&f.data)
+    {
+        outcome = Err(Error::Failed(format!("the old sign-ins couldn't be ended: {e}")));
     }
     if let Err(err) = outcome {
         let trouble = undo_swaps(&mut j);

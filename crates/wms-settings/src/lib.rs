@@ -110,12 +110,6 @@ pub const TABLE: &[Def] = &[
     def("ffmpegOutputArgs", Kind::ExpertArgs, ""),
     def("gpuPathsOff", Kind::GpuPaths, ""),
     // Discs.
-    def("bdjEnabled", Kind::Flag, "0"),
-    def("dvdRegion", Kind::Whole(0, 65535), "0"),
-    def("blurayRegion", Kind::Whole(0, 65535), "0"),
-    def("dvdParental", Kind::Whole(0, 65535), "0"),
-    def("blurayAge", Kind::Whole(0, 65535), "0"),
-    def("discCountry", Kind::Line(64), ""),
     def("insertFx", Kind::Flag, "1"),
     def("insertSound", Kind::Flag, "1"),
     // Updates.
@@ -127,6 +121,8 @@ pub const TABLE: &[Def] = &[
     def("uploadMaxMb", Kind::Whole(1, 65_536), "4096"),
     def("uploadAccountMb", Kind::Whole(0, MAX_MB), "102400"),
     def("shareLinks", Kind::Flag, "1"),
+    // People may ask for titles that aren't here.
+    def("wishes", Kind::Flag, "1"),
     def("lanDiscovery", Kind::Flag, "1"),
     def("syncplay", Kind::Flag, "1"),
     def("legalOwnerNotice", Kind::Text(4000), ""),

@@ -189,7 +189,6 @@ async fn start(
         async move { backups.serve().await }
     });
     let diag = commands::diag::start(&config, &db, kept).await;
-    let diagnoser = commands::diag::diagnoser(&config, &db);
     // Without them the server still runs: Settings says why modules aren't.
     let noted = db.clone();
     let knows = wms_modules::Knows::new(move |switches| {
@@ -206,6 +205,7 @@ async fn start(
             .map(|folder| wms_modules::LocalStore { folder, key: config.local_module_store_key.clone() }),
         no_forks: config.started.no_module_forks,
         tuner_commands: config.started.tuner_commands,
+        custom_cores: config.gaming_custom_cores,
         gaming_testcore: config.started.gaming_testcore,
         tuner_files: config.tuner_files.clone(),
         tools: module_host::locate(&config).paths().map(|(name, at)| (name.to_owned(), at)).collect(),
@@ -226,6 +226,7 @@ async fn start(
             None
         }
     };
+    let diagnoser = commands::diag::diagnoser(&config, &db, modules.clone());
     let core = Core::new(db.clone()).await?;
     // Without the modules there is nothing to choose about them, and nobody is kept out.
     let choices = match modules.clone() {
@@ -421,10 +422,14 @@ async fn start(
     if let Some(shelves) = &looks_up {
         shelves.look_again_with(scan.looking_again());
     }
-    // On a small machine a scan gives way to a stream being converted.
-    let pace = kept.pace.clone();
-    let kept_pace = kept.pace.clone();
-    scan.give_busy(std::sync::Arc::new(move || pace.class() != wms_diag::pace::MachineClass::Roomy && pace.is_busy()));
+    // On a small machine a scan gives way to a stream being converted. There are none until FFmpeg is found.
+    let streams = std::sync::Arc::new(std::sync::OnceLock::<wms_play::hls::Sessions>::new());
+    let converts = {
+        let streams = std::sync::Arc::clone(&streams);
+        move || streams.get().is_some_and(|s| s.active_count() > 0)
+    };
+    let (small, scan_waits) = (kept.pace.class() != wms_diag::pace::MachineClass::Roomy, converts.clone());
+    scan.give_busy(std::sync::Arc::new(move || small && scan_waits()));
     scan.give_notes(notify.notes().clone());
     if let Some(m) = &modules {
         m.tell_as(notify.notes());
@@ -471,6 +476,7 @@ async fn start(
                 Err(error) => tracing::warn!(%error, "which log topics of modules are on couldn't be read"),
             }
         }
+        diag.keep_history();
         app = app.diag(diag);
     }
     let together = wms_together::Service::new(
@@ -485,7 +491,6 @@ async fn start(
     // Karaoke needs to know whether there is FFmpeg, so it is set up once that has been looked for.
     let machine = wms_media::hw::Machine::current();
     let karaoke = {
-        let pace = kept_pace.clone();
         wms_http::KaraokeSetup {
             extras_dir: config.data_dir.join("media-extras"),
             work_dir: config.cache_dir.join("karaoke"),
@@ -496,7 +501,7 @@ async fn start(
                 wms_media::hw::Class::Small => wms_config::MachineClass::Small,
                 wms_media::hw::Class::Roomy => wms_config::MachineClass::Roomy,
             }),
-            busy: std::sync::Arc::new(move || pace.is_busy()),
+            busy: std::sync::Arc::new(converts),
         }
     };
     let converting = tokio::spawn({
@@ -508,6 +513,9 @@ async fn start(
                     let burst = wms_play::hls::readrate_burst_supported(&tools.ffmpeg).await;
                     let playback = wms_http::Playback::new(tools.clone(), transcode_dir, max_transcodes);
                     app.enable_playback(playback.with_all_hardware().with_readrate_burst(burst));
+                    if let Some(sessions) = app.conversions() {
+                        let _ = streams.set(sessions);
+                    }
                     // Modules' streams are made by the same engine.
                     if let (Some(m), Some(sessions)) = (&modules, app.conversions()) {
                         let shared = wms_modules::Transcoding { tools: tools.clone(), sessions };

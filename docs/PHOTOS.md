@@ -124,7 +124,7 @@ The server keeps only a fingerprint of a link, so **a link is shown once**. Copy
 
 ## Profiles
 
-Each library can be limited per account, as everywhere. Pictures have no age rating, so **Kids and Guest profiles see no photos** unless you allow titles without a rating, or that library, in their limits under **Settings → Profiles**. Kids can favourite but can't upload or share. A Guest can only look.
+Each library can be limited per account, as everywhere. Pictures have no age rating, so **Kids and Guest profiles see no photos** unless you allow titles without a rating, or that library, in their limits under **Settings → People and parental limits**. Kids can favourite but can't upload or share. A Guest can only look.
 
 ---
 

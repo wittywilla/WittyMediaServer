@@ -18,7 +18,7 @@ const MOST_NAME: usize = 60;
 const MOST_VALUE: usize = 100;
 
 /// What a view can filter and sort by: the parameters of WittyScreens' FilterBar.
-pub const VIEW_KEYS: [&str; 21] = [
+pub const VIEW_KEYS: [&str; 23] = [
     "genre",
     "decade",
     "year",
@@ -37,7 +37,9 @@ pub const VIEW_KEYS: [&str; 21] = [
     "service",
     "reading",
     "format",
+    "platform",
     "minRating",
+    "within",
     "sort",
     "desc",
 ];
@@ -108,6 +110,7 @@ fn checked(filter: BTreeMap<String, String>) -> Result<BTreeMap<String, String>,
             "format" => matches!(value.as_str(), "epub" | "pdf" | "cbz"),
             "year" => four_digits(),
             "decade" => four_digits() && value.ends_with('0'),
+            "within" => value.parse::<u16>().is_ok_and(|n| (1..=1440).contains(&n)),
             "minRating" => value.parse::<u8>().is_ok_and(|n| (1..=10).contains(&n)),
             // Genres, studios and the like are whatever the library's files say.
             _ => value.chars().count() <= MOST_VALUE && !value.chars().any(char::is_control),

@@ -478,6 +478,8 @@ html:not(.tv-mode) :is(.hero, .detail-hero) .bg::after { content: ''; position: 
 .hero p { color: var(--fg); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 0 0 var(--sp-5); max-width: 58ch; }
 .hero .actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .hero .dots { position: absolute; inset-inline-end: var(--hero-inset); bottom: var(--sp-10); display: flex; align-items: center; gap: 2px; }
+/* A small note is the captions' size: the browser's own, five sixths of what is around it, fell under 11 pixels. */
+:where(small) { font-size: var(--text-xs); }
 /* The dots look small, but the button around each is a proper target (WCAG 2.5.8). */
 .hero .dots button { position: relative; display: grid; place-items: center; width: 24px; height: 24px; border: 0; background: none; padding: 0; color: inherit; border-radius: 50%; }
 .hero .dots button::before { content: ''; width: 8px; height: 8px; border-radius: var(--r-full); background: color-mix(in srgb, var(--fg) 45%, transparent); transition: width var(--dur-2), background var(--dur-2); }

@@ -23,7 +23,7 @@ import { Pop } from '../../ui/Pop'
 import { tokenVar } from '../../themeOverrides'
 import { Tabs as TabStrip } from '../../ui/Choice'
 import { Select } from '../../ui/Field'
-import { menuPlace, splitActions, titleBar, useTitleActions } from './detailActions'
+import { menuOf, splitActions, titleBar, useTitleActions } from './detailActions'
 import { DockView } from './DockView'
 import { CodeView, CountdownView, LogBox, ProgressView, TableView } from './data'
 import { ServerKeyLegend } from '../../ui/KeyLegend'
@@ -669,8 +669,8 @@ export function ActionButtons({ buttons, view, className }: { buttons: ActionBut
         const glyph = b.glyph && (drawGlyph ? <i className={'sdui-glyph drawn g-' + b.glyph} aria-hidden="true">{drawGlyph(b.glyph)}</i> : <i className={'sdui-glyph g-' + b.glyph} aria-hidden="true">{b.glyph.toUpperCase()}</i>)
         const body = <>{glyph || sduiIcon(b.icon)} <span>{b.label}</span></>
         if (step.do === 'nothing') return null
-        if (step.do === 'go' && !page.inert) return <Link key={b.id} className={cls} to={step.to} data-button={b.primary ? 'main' : ''} data-tv-first={b.primary || undefined}>{body}</Link>
-        return <button key={b.id} type="button" className={cls} data-icon={b.icon || undefined} title={b.icon?.startsWith('heart') ? b.label : undefined} data-button={b.primary ? 'main' : ''} data-tv-first={b.primary || undefined} onClick={() => !page.inert && page.act(b.action, view)}>{body}</button>
+        if (step.do === 'go' && !page.inert) return <Link key={b.id} className={cls} to={step.to} title={b.icon ? b.label : undefined} data-button={b.primary ? 'main' : ''} data-tv-first={b.primary || undefined}>{body}</Link>
+        return <button key={b.id} type="button" className={cls} data-icon={b.icon || undefined} title={b.icon ? b.label : undefined} data-button={b.primary ? 'main' : ''} data-tv-first={b.primary || undefined} onClick={() => !page.inert && page.act(b.action, view)}>{body}</button>
       })}
     </div>
   )
@@ -815,15 +815,18 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   const left = bar ? p.facts?.find((f) => f.id === 'remaining') : undefined
   const split = splitActions(buttons)
   const ownActions = useTitleActions(bar && !page.inert)
-  // The ones known first (Play from the start, Play on…, Watch party, Download), whoever offers them; then the page's, then the app's.
-  const menu: MenuEntry[] = !bar ? [] : ([
-    ...split.rest.flatMap((b): MenuEntry[] => {
+  // The ones known first (Play from the start, Play on…, Watch party, Download), whoever offers them; then the rest; what
+  // looks after the title last.
+  type Entry = MenuEntry & { key: string }
+  const menu: MenuEntry[] = !bar ? [] : menuOf<Entry>(
+    split.rest.flatMap((b): Entry[] => {
       const step = plan(b.action, { externalLinks: page.layout.externalLinks })
       if (step.do === 'nothing') return []
       return step.do === 'go' && !page.inert ? [{ key: b.id, label: b.label, icon: sduiIcon(b.icon), to: step.to }] : [{ key: b.id, label: b.label, icon: sduiIcon(b.icon), onSelect: () => { if (!page.inert) page.act(b.action, view) } }]
     }),
-    ...ownActions.map((o): MenuEntry => ({ key: 'own-' + o.key, label: o.label, icon: o.icon, to: o.to, onSelect: o.onSelect, danger: o.danger })),
-  ] as (MenuEntry & { key: string })[]).map((e, n) => ({ e, n, at: menuPlace(e.key.replace(/^own-/, '')) })).sort((x, y) => x.at - y.at || x.n - y.n).map((x) => x.e)
+    ownActions.map((o): Entry => ({ key: o.key, label: o.label, icon: o.icon, to: o.to, onSelect: o.onSelect, danger: o.danger })),
+    split.beside.map((b) => b.id),
+  ).flatMap((group, n): MenuEntry[] => (n ? [{ kind: 'separator', key: 'line' + n }, ...group] : group))
   // With no backdrop the header is short, and a title with no poster stands a placeholder of its own in the poster's
   // place. Without either column the words have the whole width, never the narrow poster column.
   // A collection's or a playlist's short header keeps the placeholder too, so the page isn't just a name.

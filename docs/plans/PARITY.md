@@ -44,7 +44,8 @@ This page is the index. The rows are on one page per area, listed under "The are
 | Status | Means |
 |---|---|
 | `todo` | Not in Rust yet. |
-| `partial` | Works in Rust and is tested; not every 0.9 option is checked yet. |
+| `partial` | Works in Rust, but something in the row is missing. |
+| `built` | Every option in the row is in Rust and was read in the code; no Rust test proves the whole row. |
 | `done` | Every option in the row works in Rust, and the Rust test proves it. |
 | `dropped` | Left out with the owner's OK, written in the row with the date. |
 

@@ -62,6 +62,7 @@ import { VideoChrome, type ChromeHandle } from './bar/VideoChrome'
 import { VideoRemote } from './bar/VideoRemote'
 import { creditsStart, SkipButton } from './bar/SkipButton'
 import { AutoSkip } from './bar/SkipNote'
+import { ContentFilterNote } from './features/ContentFilterNote'
 import { UpNext, upNextAt } from './bar/UpNext'
 import { MiniChrome } from './bar/MiniChrome'
 import { methodWords, qualityChip, qualityRows } from './bar/words'
@@ -976,6 +977,8 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       {!view.docked && <SkipMark mark={skips.mark} />}
       {!view.docked && !tv && !sound && !failed && playback && <SkipButton segments={playback.segments ?? []} now={time.now} duration={time.duration} onSeek={seekPlace} aside={previewing}
         raised={!!nextEpisode && !!playback.next && upNextGone !== playback.next.itemId && time.duration > 0 && time.now >= upNextAt(playback.next, time.duration, creditsStart(playback.segments ?? []))} />}
+      {!sound && !failed && !!playback?.filters?.length && <ContentFilterNote key={`filters ${playing}`} http={http} filters={playback.filters} now={time.now} duration={time.duration} live={!time.paused && !time.waiting && scrub === null}
+        docked={view.docked} maySteer={!party || party.canControl} video={video} seek={seekPlace} />}
       {!sound && !failed && playback && <AutoSkip key={playing} http={http} segments={playback.segments ?? []} now={time.now} duration={time.duration} live={!time.paused && !time.waiting && scrub === null} rate={speed}
         docked={view.docked} party={!party ? 'none' : party.canControl ? 'control' : 'follow'} seek={seekPlace} onNext={autoNext} onCountdown={() => setUpNextGone(playback.next?.itemId ?? null)} />}
       {!view.docked && !tv && !sound && !failed && !still.asking && playback?.next && nextEpisode && <UpNext key={playback.next.itemId} next={playback.next} now={time.now} duration={time.duration} credits={creditsStart(playback.segments ?? [])} paused={time.paused} held={!!sheet || !!picker || !!chrome.current?.menuOpen() || still.asking || sleep.atEnd} aside={previewing}

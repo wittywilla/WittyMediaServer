@@ -249,6 +249,8 @@
 .pbk-btn:focus-visible, .pbn-btn:focus-visible { outline: 2px solid var(--on-image); outline-offset: 2px; }
 .pbk-said { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-3); padding: var(--sp-2); padding-inline-start: var(--sp-4); border-radius: var(--r-md); background: var(--scrim); color: var(--on-image); font-weight: 600; font-variant-numeric: tabular-nums; }
 .pbk-note { max-inline-size: calc(100% - 2 * var(--sp-5)); }
+/* Content filters' note: at the top, clear of the skip button and its note below. */
+.pbk.pbk-content { inset-block: calc(5rem + env(safe-area-inset-top)) auto; }
 
 /* ---- Up next (bar/UpNext.tsx): the card near the end of an episode. */
 .pbn-wrap { position: absolute; inset-inline-end: calc(var(--sp-5) + env(safe-area-inset-right)); inset-block-end: calc(7rem + env(safe-area-inset-bottom)); z-index: 3; pointer-events: none; }

@@ -18,6 +18,9 @@ import './screens.css'
 // The parts of a library's address that are filters (ViewFilter).
 const KEYS: (keyof ViewFilter)[] = ['genre', 'decade', 'year', 'content', 'resolution', 'watched', 'studio', 'network', 'tag', 'audio', 'subtitle', 'audioFormat', 'edition', 'series', 'kind', 'service', 'reading', 'format', 'minRating', 'within', 'sort', 'desc']
 
+// The day already chosen stays when the month is chosen after it, where that month has it.
+const keptDay = (month: string, day: string) => (!month || Number(day) <= new Date(Date.UTC(2024, Number(month), 0)).getUTCDate() ? day : '')
+
 // A day of the year for a season: its month and day, as MM-DD. Empty until both are chosen.
 function DayOfYear({ label, value, onChange }: { label: string; value: [string, string]; onChange: (v: [string, string]) => void }) {
   const two = (n: number) => String(n).padStart(2, '0')
@@ -29,7 +32,7 @@ function DayOfYear({ label, value, onChange }: { label: string; value: [string, 
     <div className="screen-bar" role="group" aria-label={label}>
       <span aria-hidden="true">{label}</span>
       <Select inputSize="sm" aria-label={t('Day')} value={value[1]} onChange={(e) => onChange([value[0], e.target.value])} options={[{ value: '', label: t('Day') }, ...days]} />
-      <Select inputSize="sm" aria-label={t('Month')} value={value[0]} onChange={(e) => onChange([e.target.value, ''])} options={[{ value: '', label: t('Month') }, ...months]} />
+      <Select inputSize="sm" aria-label={t('Month')} value={value[0]} onChange={(e) => onChange([e.target.value, keptDay(e.target.value, value[1])])} options={[{ value: '', label: t('Month') }, ...months]} />
     </div>
   )
 }

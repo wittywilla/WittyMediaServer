@@ -174,17 +174,25 @@ pub struct Sources {
     pub settings: Settings,
     /// Who else says where titles can be watched, in the order they are asked, after TMDB.
     pub offers: Vec<Arc<dyn watching::OfferProvider>>,
+    /// Whether someone is watching something now; see [`Sources::with_watched`].
+    pub watched: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
 }
 
 impl Sources {
     /// Sources over a transport; pictures are kept in `images`.
     pub fn new(meta: Arc<wms_metadata::Sources>, fetch: Arc<dyn Fetch>, images: ImageCache) -> Self {
-        Sources { meta, fetch, images, settings: Settings::default(), offers: Vec::new() }
+        Sources { meta, fetch, images, settings: Settings::default(), offers: Vec::new(), watched: None }
     }
 
     /// With another source of where titles can be watched.
     pub fn with_offers(mut self, provider: Arc<dyn watching::OfferProvider>) -> Self {
         self.offers.push(provider);
+        self
+    }
+
+    /// With a way to ask whether someone is watching: frames aren't taken from films then.
+    pub fn with_watched(mut self, watched: Arc<dyn Fn() -> bool + Send + Sync>) -> Self {
+        self.watched = Some(watched);
         self
     }
 

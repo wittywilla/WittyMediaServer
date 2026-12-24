@@ -251,7 +251,6 @@ impl SettingsApi for App {
         };
         let zoned = body.values.iter().flatten().any(|(key, _)| key == "timeZone");
         self.core.change_settings(change).await.map_err(problem)?;
-        self.karaoke_settings_changed();
         if let Some(backups) = self.backup.as_ref().filter(|_| zoned) {
             backups.clock_changed();
         }

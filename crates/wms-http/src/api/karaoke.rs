@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Karaoke: what a song has to sing to and making it, its parts, and the
-//! whole-library work. The rules are `wms-karaoke`'s; here are the library's visibility rules and the contract's words.
+//! Karaoke: what a song has to sing to, making it, and its parts. The rules are `wms-karaoke`'s; here are the library's visibility rules and the contract's words.
 
 use std::{
     path::PathBuf,
     sync::{Arc, PoisonError, RwLock},
-    time::Duration,
 };
 
 use axum::response::Response;
-use tokio::sync::Notify;
 use wms_api::{Outcome, rt::Upload, server::KaraokeApi};
 use wms_core::Viewer;
 use wms_karaoke as kk;
@@ -40,8 +37,6 @@ pub(crate) struct Karaoke {
     service: kk::Karaoke,
     /// The settings as last read; the service asks for them without waiting.
     settings: Arc<RwLock<kk::Settings>>,
-    /// Told when the settings changed.
-    changed: Notify,
 }
 
 impl std::fmt::Debug for Karaoke {
@@ -63,14 +58,9 @@ impl Karaoke {
             settings: Arc::new(move || read.read().unwrap_or_else(PoisonError::into_inner).clone()),
             busy: setup.busy,
         });
-        Karaoke { service, settings, changed: Notify::new() }
+        Karaoke { service, settings }
     }
 }
-
-/// How often the whole-library work looks for something to do.
-const LIBRARY_EVERY: Duration = Duration::from_secs(60);
-/// How many songs it looks at at a time.
-const PAGE: u32 = 500;
 
 fn karaoke_problem(error: kk::Error) -> Problem {
     let words = error.to_string();
@@ -153,61 +143,11 @@ impl App {
     }
 
     async fn read_karaoke_settings(&self, held: &Karaoke) -> Result<kk::Settings, core::Error> {
-        let keys = ["karaokeAuto", "karaokeCacheMB", "karaokeLibrary"].map(str::to_owned);
+        let keys = ["karaokeAuto", "karaokeCacheMB"].map(str::to_owned);
         let kept = self.core.stored(keys.to_vec()).await?;
         let read = kk::Settings::read(|key| kept.get(key).cloned());
         held.settings.write().unwrap_or_else(PoisonError::into_inner).clone_from(&read);
         Ok(read)
-    }
-
-    /// The settings changed: the whole-library work looks again.
-    pub(super) fn karaoke_settings_changed(&self) {
-        if let Some(held) = self.karaoke.get() {
-            held.changed.notify_one();
-        }
-    }
-
-    /// The whole-library work (`karaokeLibrary`): one song at a time while the server is idle. It sleeps until the
-    /// setting is on. It never ends: run it on a task of its own and abort that. Nothing happens without karaoke.
-    pub async fn karaoke_work(&self) {
-        let Some(held) = self.karaoke.get().cloned() else { return };
-        self.karaoke_sweep().await;
-        loop {
-            let settings = self.read_karaoke_settings(&held).await.unwrap_or_default();
-            if !settings.library_when_idle {
-                held.changed.notified().await;
-                continue;
-            }
-            if self.karaoke_library_step().await.is_err() {
-                tracing::warn!(cat = "extras", "the library's karaoke work couldn't go on");
-            }
-            tokio::select! {
-                () = tokio::time::sleep(LIBRARY_EVERY) => {}
-                () = held.changed.notified() => {}
-            }
-        }
-    }
-
-    /// Queues at most one song of the library that has no real parts yet.
-    #[doc(hidden)]
-    pub async fn karaoke_library_step(&self) -> Result<(), Problem> {
-        let held = self.karaoke_held()?;
-        self.read_karaoke_settings(held).await.map_err(problem)?;
-        let mut after = 0;
-        loop {
-            let page = self.library.song_files(after, PAGE).await.map_err(library_problem)?;
-            let Some(last) = page.last() else { return Ok(()) };
-            after = last.0;
-            let songs: Vec<_> = page.into_iter().map(|(id, path)| kk::Song { id, path: path.into() }).collect();
-            // A song added again first takes back its uploads, or it would be separated for nothing.
-            for song in held.service.waiting(&songs).await.map_err(karaoke_problem)? {
-                self.adopt_uploads(&held.service, &song).await?;
-            }
-            match held.service.library_step(songs).await.map_err(karaoke_problem)? {
-                kk::service::LibraryStep::Waiting("every song is done") => {}
-                _ => return Ok(()),
-            }
-        }
     }
 
     /// Clears what was made for songs that are gone. Uploads stay, and a song whose file is only missing is still a

@@ -11,7 +11,7 @@ mod common;
 
 use common::{Rig, fake_separator, ffmpeg, no_ffmpeg, rig, runs, script, seconds};
 use wms_karaoke::service::Song;
-use wms_karaoke::service::{LibraryStep, Mode};
+use wms_karaoke::service::Mode;
 use wms_karaoke::{Ask, Error, Source};
 
 const ANYONE: Ask = Ask { account: 2, admin: false };
@@ -197,30 +197,6 @@ async fn the_owners_stems_and_uploads_are_used() {
     drop(up);
     let folder = kept.path.parent().unwrap();
     assert_eq!(std::fs::read_dir(folder).unwrap().count(), 0, "no partial files stay");
-}
-
-#[tokio::test]
-async fn the_library_is_done_only_while_idle() {
-    if no_ffmpeg().await {
-        return;
-    }
-    let rig = with_separator().await;
-    let songs: Vec<_> = (1..=2).map(|i| rig.song(i, &format!("Night {i}.flac"), 1)).collect();
-    let step = async || rig.karaoke.library_step(songs.clone()).await.unwrap();
-    assert_eq!(step().await, LibraryStep::Off);
-    rig.set(|s| s.library_when_idle = true);
-    *rig.busy.lock().unwrap() = true;
-    assert_eq!(step().await, LibraryStep::Waiting("someone is being served"));
-    assert!(!rig.karaoke.making());
-    *rig.busy.lock().unwrap() = false;
-    for id in [1, 2] {
-        assert_eq!(step().await, LibraryStep::Queued(id));
-        rig.settle().await;
-    }
-    assert_eq!(step().await, LibraryStep::Waiting("every song is done"));
-    assert_eq!(runs(rig.path()), 2);
-    rig.set(|s| s.auto = Mode::Never);
-    assert_eq!(step().await, LibraryStep::Off);
 }
 
 /// A song gets a new number when its library is added again, and another path when it moves: the

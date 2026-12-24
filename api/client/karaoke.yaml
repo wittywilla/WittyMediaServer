@@ -140,7 +140,7 @@ components:
         reason: { type: string, description: 'Why nothing can be played: not-a-file, off, admin-only, mono, no-voice (a MIDI song), no-ffmpeg, busy, rate-limited, failed or not-made.' }
         message: { type: string }
         pollSeconds: { type: integer, format: int32, description: 'Ask again after this many seconds; 0 when nothing will change by itself.' }
-        ways: { type: array, items: { $ref: '#/components/schemas/KaraokeWay' }, description: 'The ways of taking the voice out, the default first.' }
+        ways: { type: array, items: { $ref: '#/components/schemas/KaraokeWay' }, description: 'The ways of taking the voice out, the default first. Draw whatever comes, in the order it comes: more are added over time.' }
     KaraokePrepare:
       type: object
       description: 'What to make.'
@@ -165,7 +165,7 @@ components:
         names: { type: array, items: { type: string }, description: 'The names a part can have.' }
     KaraokeWay:
       type: object
-      description: 'One way of taking the voice out of a song.'
+      description: 'One way of taking the voice out of a song. Apps draw every entry of a list of these, in order, with its name; they never expect a fixed set.'
       required: [id, name, available, reason]
       properties:
         id: { type: string, description: 'quick or ai.' }

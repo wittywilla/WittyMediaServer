@@ -120,11 +120,6 @@ pub(crate) const SECTIONS: &[Section] = &[
         rows: &[
             ("karaokeAuto", "Make karaoke versions", "When someone opens karaoke on a song"),
             ("karaokeCacheMB", "Space for karaoke versions", "In megabytes. The ones sung longest ago go first."),
-            (
-                "karaokeLibrary",
-                "Do the whole library ahead of time",
-                "One song at a time, while nothing else is going on",
-            ),
         ],
     },
     Section {
@@ -190,7 +185,6 @@ fn label(key: &str, word: &str) -> String {
         ("activityViewers" | "statsViewers", "everyone") => "Everyone",
         ("karaokeAuto", "auto") => "Automatically",
         ("karaokeAuto", "admin") => "Only when an administrator asks",
-        ("karaokeLibrary", "idle") => "When the server is idle",
         ("audioCodec", "aac") => "AAC",
         ("audioCodec", "mp3") => "MP3",
         (_, "") => "Not chosen",

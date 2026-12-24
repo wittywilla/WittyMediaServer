@@ -36,8 +36,6 @@ const QUICK_PER_HOUR: usize = 40;
 const FAILED_FOR: Duration = Duration::from_secs(6 * 60 * 60);
 /// The most accounts and songs remembered.
 const MAX_NOTES: usize = 512;
-/// How full the space for karaoke may get from work on the whole library, in percent.
-const LIBRARY_FILL: u64 = 80;
 
 /// Who may have karaoke made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
@@ -59,13 +57,11 @@ pub struct Settings {
     pub auto: Mode,
     /// `karaokeCacheMB`.
     pub cache_mb: u64,
-    /// `karaokeLibrary` is "idle": make karaoke for the whole library while nothing else is going on.
-    pub library_when_idle: bool,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { auto: Mode::Auto, cache_mb: 2048, library_when_idle: false }
+        Settings { auto: Mode::Auto, cache_mb: 2048 }
     }
 }
 
@@ -82,7 +78,6 @@ pub fn check_setting(key: &str, value: &str) -> std::result::Result<(), SettingE
             value.parse::<u64>().is_ok_and(|n| (100..=1_000_000).contains(&n)),
             "karaokeCacheMB is a whole number from 100 to 1000000",
         ),
-        "karaokeLibrary" => (matches!(value, "off" | "idle"), "karaokeLibrary is off or idle"),
         _ => (false, "not a karaoke setting"),
     };
     if ok { Ok(()) } else { Err(SettingError(why)) }
@@ -100,7 +95,6 @@ impl Settings {
                 _ => d.auto,
             },
             cache_mb: value("karaokeCacheMB").and_then(|v| v.parse().ok()).unwrap_or(d.cache_mb),
-            library_when_idle: value("karaokeLibrary").as_deref() == Some("idle"),
         }
     }
 }
@@ -261,24 +255,11 @@ pub struct Status {
     pub ways: Vec<Way>,
 }
 
-/// What a step of the whole-library work did.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LibraryStep {
-    /// The setting is off.
-    Off,
-    /// Not now, and why.
-    Waiting(&'static str),
-    /// This song was queued.
-    Queued(i64),
-}
-
 #[derive(Default)]
 struct Notes {
     asks: HashMap<(bool, i64), Vec<Instant>>,
     failed: HashMap<String, (&'static str, String, Instant)>,
     progress: HashMap<String, u8>,
-    /// Songs the library work has given up on since the server started.
-    skip: HashSet<String>,
 }
 
 struct Inner {
@@ -395,18 +376,6 @@ impl Karaoke {
     pub async fn like(&self, song: &Song) -> Result<HashSet<i64>> {
         let (root, id, media) = (self.0.config.extras_dir.clone(), song.id, song.path.clone());
         blocking(move || keep::like(&root, id, &media).into_iter().map(|(n, _)| n).collect()).await
-    }
-
-    /// Those of `songs` that may have uploads waiting under another number or path, for
-    /// [`Karaoke::like`] and [`Karaoke::adopt`].
-    pub async fn waiting(&self, songs: &[Song]) -> Result<Vec<Song>> {
-        let root = self.0.config.extras_dir.clone();
-        let songs = songs.to_vec();
-        blocking(move || {
-            let paths: Vec<_> = songs.iter().map(|s| (s.id, s.path.clone())).collect();
-            keep::waiting(&root, &paths).into_iter().map(|n| songs[n].clone()).collect()
-        })
-        .await
     }
 
     /// Gives the song the uploads made for its file under another number or path; see [`keep::adopt`].
@@ -563,7 +532,6 @@ impl Karaoke {
                 Ok(parts) => tracing::info!(cat = "extras", item = song.id, ?parts, took = ?started.elapsed(), "a song was separated into stems"),
                 Err(e) => {
                     tracing::warn!(cat = "extras", item = song.id, error = %e, "the song couldn't be separated");
-                    this.notes().skip.insert(job.clone());
                     this.fail(job.clone(), "failed", e.to_string());
                 }
             }
@@ -720,53 +688,6 @@ impl Karaoke {
     pub async fn delete_upload(&self, song: &Song, name: &str) -> Result<bool> {
         let (dir, name) = (self.item_dir(song), name.to_owned());
         blocking(move || stems::remove_upload(&dir, &name)).await?
-    }
-
-    /// Separates at most one song of the library, if the setting asks for it and the server has
-    /// nothing else to do. `songs` are the library's, in the order to take them. The server calls
-    /// this now and then while the setting is on.
-    pub async fn library_step(&self, songs: impl IntoIterator<Item = Song>) -> Result<LibraryStep> {
-        let settings = self.settings();
-        if !settings.library_when_idle || settings.auto == Mode::Never {
-            return Ok(LibraryStep::Off);
-        }
-        if self.0.config.machine == MachineClass::Tiny {
-            return Ok(LibraryStep::Waiting("this machine is too small"));
-        }
-        let Some(command) = self.command() else {
-            return Ok(LibraryStep::Waiting("no separator program is set"));
-        };
-        if (self.0.config.busy)() {
-            return Ok(LibraryStep::Waiting("someone is being served"));
-        }
-        if self.0.queue.busy() {
-            return Ok(LibraryStep::Waiting("something else is being made"));
-        }
-        // It stops well before the space is full, so it never clears what people sang to make room
-        // for what they might.
-        let root = self.0.config.extras_dir.clone();
-        let (used, _) = blocking(move || cache::usage(&root)).await?;
-        if used * 100 >= (settings.cache_mb << 20) * LIBRARY_FILL {
-            return Ok(LibraryStep::Waiting("the space for karaoke versions is nearly full"));
-        }
-        for song in songs {
-            if wms_midi::is_midi_name(&song.path) {
-                continue;
-            }
-            let job = real_key(&stems::item_key(song.id, &song.path));
-            if self.notes().skip.contains(&job) || self.failure(&job).is_some() {
-                continue;
-            }
-            if !tokio::fs::metadata(&song.path).await.is_ok_and(|m| m.is_file()) {
-                continue;
-            }
-            if self.current(&song, false).await?.0 == "stems" {
-                continue;
-            }
-            self.start_real(&song, command);
-            return Ok(LibraryStep::Queued(song.id));
-        }
-        Ok(LibraryStep::Waiting("every song is done"))
     }
 
     /// Whether anything is being made.

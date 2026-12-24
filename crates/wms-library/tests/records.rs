@@ -344,7 +344,11 @@ async fn a_module_changes_a_kind_unless_it_is_fixed_or_holds_others() {
     let told = w.library.told(Asked { ids: Some(vec![fixed]), limit: 1, ..Asked::default() }).await.unwrap();
     assert_eq!(told[0].title, "Night Shift", "nothing of a refused change is kept");
     assert_eq!(kind(fixed).await, "movie", "what was fixed by hand wins");
-    let odd = Edit { kind: Some("episode".into()), ..Edit::default() };
+    // A module may say any kind of a title that holds nothing; a kind there is no such thing as is refused.
+    let loose = Edit { kind: Some("episode".into()), ..Edit::default() };
+    assert!(w.library.edit_for_module(ids[0], loose).await.is_ok());
+    assert_eq!(kind(ids[0]).await, "episode");
+    let odd = Edit { kind: Some("sculpture".into()), ..Edit::default() };
     assert!(w.library.edit_for_module(ids[0], odd).await.is_err());
 
     // By hand it changes even what is fixed, and is fixed then against a module.

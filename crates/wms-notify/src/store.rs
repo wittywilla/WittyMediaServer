@@ -456,6 +456,49 @@ impl Notifications {
     }
 
     /// Changes those that match and tells that they are gone.
+    /// Keeps the unread notifications of a series (those whose dedupe starts with `series`) true, for every profile: one
+    /// that says something else than `current` says `now` instead, without being told as new, or is taken away when there
+    /// is nothing to say any more.
+    pub async fn restate(&self, series: &str, current: &str, now: Option<(String, String)>) -> Result<(), Error> {
+        let (series, current) = (series.to_owned(), clip(current, MAX_DEDUPE));
+        let now = now.map(|(title, body)| (clip(&title, MAX_TITLE), clip(&body, MAX_BODY)));
+        let changed = self
+            .db
+            .write(move |tx| -> Result<Vec<Told>, Error> {
+                let stale: Vec<(i64, i64)> = tx
+                    .prepare(
+                        "SELECT id, account_id FROM notifications
+                         WHERE read_at IN (0, -2) AND substr(dedupe, 1, length(?1)) = ?1 AND dedupe <> ?2 ORDER BY id DESC",
+                    )?
+                    .query_map(params![series, current], |r| Ok((r.get(0)?, r.get(1)?)))?
+                    .collect::<Result<_, _>>()?;
+                let mut changed = Vec::new();
+                for (id, uid) in stale {
+                    let version = next_version(tx, uid)?;
+                    let said = "SELECT EXISTS (SELECT 1 FROM notifications WHERE account_id = ?1 AND dedupe = ?2)";
+                    let said: bool = tx.query_row(said, params![uid, current], |r| r.get(0))?;
+                    let gone = match &now {
+                        Some((title, body)) if !said => {
+                            let sql = "UPDATE notifications SET title = ?2, body = ?3, dedupe = ?4, version = ?5 WHERE id = ?1";
+                            tx.execute(sql, params![id, title, body, current, version])?;
+                            Vec::new()
+                        }
+                        _ => {
+                            let sql = "UPDATE notifications SET read_at = ?2, title = '', body = '', link = '', item_id = 0,
+                                         joins = '', version = ?3 WHERE id = ?1";
+                            tx.execute(sql, params![id, CLEARED, version])?;
+                            vec![id]
+                        }
+                    };
+                    changed.push(Told { uid, version, note: None, gone });
+                }
+                Ok(changed)
+            })
+            .await?;
+        changed.into_iter().for_each(|told| self.tell(told));
+        Ok(())
+    }
+
     async fn away(&self, uid: i64, set: &str, value: i64, which: &str, ids: Vec<i64>) -> Result<(), Error> {
         let sql = format!(
             "UPDATE notifications SET {set}, version = ?2 WHERE account_id = ?1 AND {which} AND ?4 IS NOT NULL

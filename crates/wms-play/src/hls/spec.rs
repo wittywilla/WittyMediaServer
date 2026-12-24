@@ -96,12 +96,14 @@ pub struct AudioSpec {
     pub filter: Option<String>,
     /// The sound goes through unchanged (with a copied picture).
     pub copy: bool,
+    /// Sound that goes through unchanged is AAC.
+    pub aac: bool,
 }
 
 impl AudioSpec {
     /// Converted AAC from the first input's track `index`, 5.1 kept when the source has it.
     pub fn new(index: u32) -> AudioSpec {
-        AudioSpec { input: 0, index, channels: 0, codec: AudioCodec::Aac, filter: None, copy: false }
+        AudioSpec { input: 0, index, channels: 0, codec: AudioCodec::Aac, filter: None, copy: false, aac: false }
     }
 }
 
@@ -337,6 +339,7 @@ impl Spec {
             (Some(a), Some(t)) => {
                 let mut au = AudioSpec::new(t.ordinal);
                 au.copy = a.action == AudioAction::Copy && s.copy_video;
+                au.aac = au.copy && a.codec.eq_ignore_ascii_case("aac");
                 au.channels = a.channels;
                 au.codec = if a.codec == "mp3" { AudioCodec::Mp3 } else { AudioCodec::Aac };
                 if let Some(k) = a.bitrate_kbps {

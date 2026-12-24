@@ -203,7 +203,14 @@ pub fn command_line(spec: &Spec, from_seg: u32, p: &CommandParams<'_>) -> Comman
 
     // The sound.
     match &spec.audio {
-        Some(au) if au.copy && spec.copy_video => a.all(["-c:a", "copy"]),
+        Some(au) if au.copy && spec.copy_video => {
+            a.all(["-c:a", "copy"]);
+            if au.aac {
+                // A broadcast's AAC has a header on every frame, which MP4 doesn't take. FFmpeg removes them by itself
+                // only when the very first frame has one, and a recording may start in the middle of a frame.
+                a.all(["-bsf:a", "aac_adtstoasc"]);
+            }
+        }
         Some(au) => {
             let mut ch = au.channels.min(6);
             let codec = if au.codec == AudioCodec::Mp3 {
@@ -570,6 +577,12 @@ mod tests {
         s.quality.audio_rate = None;
         s.audio = Some(AudioSpec { channels: 6, codec: AudioCodec::Mp3, ..AudioSpec::new(0) });
         assert!(line(&s).contains("-c:a libmp3lame -ac 2 -b:a 192k"));
+        // Copied AAC loses a broadcast's frame headers; nothing else goes through that filter.
+        s.copy_video = true;
+        s.audio = Some(AudioSpec { copy: true, aac: true, ..AudioSpec::new(0) });
+        assert!(line(&s).contains("-c:a copy -bsf:a aac_adtstoasc"));
+        s.audio = Some(AudioSpec { copy: true, ..AudioSpec::new(0) });
+        assert!(!line(&s).contains("-bsf:a"));
         s.audio = None;
         assert!(line(&s).contains(" -an "));
     }

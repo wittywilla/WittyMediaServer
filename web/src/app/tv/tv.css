@@ -28,7 +28,8 @@ html.tv-mode .who-card .who-grid > li { flex: none; }
 /* Back for a mouse or a finger, on a screen opened from a tab. With no pointer it isn't there. */
 .tv-back { display: none; }
 @media (any-pointer: fine), (any-pointer: coarse) {
-  .tv-back { display: grid; place-items: center; position: fixed; z-index: var(--z-topbar); inset-block-start: calc(var(--tvu) * 24); inset-inline-start: calc(var(--tvu) * 24); inline-size: 48px; block-size: 48px; border: 0; border-radius: 50%; background: var(--bg-2); color: var(--fg); }
+  .tv-back { display: grid; place-items: center; position: fixed; z-index: var(--z-topbar); inset-block-start: calc(var(--tvu) * 72); inset-inline-start: calc(var(--tvu) * 32); inline-size: max(48px, var(--tvu) * 64); block-size: max(48px, var(--tvu) * 64); border: 0; border-radius: 50%; background: var(--bg-2); color: var(--fg); }
+  .tv-back svg { inline-size: 50%; block-size: 50%; }
   .tv-back:hover { background: var(--bg-3); }
   html[dir=rtl] .tv-back svg { transform: scaleX(-1); }
 }
@@ -73,3 +74,12 @@ html.tv-mode .app-settings { grid-template-columns: minmax(0, 1fr); max-width: c
 /* The way back, in the normal layout. */
 .tv-return { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-block-end: var(--sp-4); padding: var(--sp-3); border-radius: var(--radius); background: var(--accent-soft); }
 .tv-return p { flex: 1; margin: 0; }
+
+/* Help is long reading, laid out for a desk: across the room it takes a television's sizes. */
+html.tv-mode .help {
+  --text-2xs: var(--tvm-caption); --text-xs: var(--tvm-caption); --text-sm: var(--tvm-caption); --text-md: var(--tvm-secondary); --text-base: var(--tvm-secondary); --text-lg: var(--tvm-body); --text-xl: var(--tvm-body); --text-2xl: var(--tvm-title);
+  font-size: var(--tvm-secondary);
+  grid-template-columns: calc(var(--tvu) * 400) minmax(0, calc(var(--tvu) * 1100)); gap: calc(var(--tvu) * 64); max-width: none;
+}
+html.tv-mode .help h1 { font-size: var(--tvm-pagetitle); }
+html.tv-mode .help :is(.help-row, .help-side-link) { min-block-size: calc(var(--tvu) * 64); }

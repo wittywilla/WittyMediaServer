@@ -14,6 +14,7 @@ import { focusMap, next as nextFocus, timeAt, type Dir } from './focus'
 import { buildPage, buttonsOf, cardGap, moreOf, sectionGap, withoutLaunch } from './model'
 import { Ctx, PressContext, px, stop, type PageCtx, type PressCtx } from './render/context'
 import { ActionButtons, scopeStyle, Sections } from './render/components'
+import { isLoose, looseStop, nextLine, standIn, stopBeside } from './loose'
 import { setPageMove } from '../tv'
 import type { Document, Node } from './screens'
 import { setPageDock, setPageDocument, setPageRegions } from './regions'
@@ -234,7 +235,35 @@ function creditLinesIn(page: HTMLElement, id: string): string[][] | undefined {
   return Array.from(section.querySelectorAll<HTMLElement>('[data-credits-line]')).map((l) => Array.from(l.querySelectorAll<HTMLElement>('[data-credits-part]')).map((p) => p.dataset.creditsPart || ''))
 }
 
-function movePage(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTMLElement) => void, map: ReturnType<typeof focusMap>, left: Record<string, string>): boolean | undefined {
+type Move = (page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTMLElement) => void, map: ReturnType<typeof focusMap>, left: Record<string, string>) => boolean | undefined
+// The document's order first; then what the page draws outside that order (loose.ts), if it lies on the way.
+const movePage: Move = (page, cur, dir, focus, map, left) => {
+  if (dir !== 'up' && dir !== 'down') return moveInOrder(page, cur, dir, focus, map, left)
+  let goal: HTMLElement | null = null
+  let done: boolean | undefined
+  if (isLoose(cur)) {
+    // A card drawn in a section's place stands where that section does in the order.
+    const own = cur.closest('[data-sdui-section]')?.getAttribute('data-sdui-section') || ''
+    const id = map.stopOf[own] !== undefined ? nextFocus(map, own, dir, left) : stopBeside(page, cur, dir)
+    const stop = id ? map.stops[map.stopOf[id]] : undefined
+    const was = stop && left[stop.id]
+    const to = stop ? (was && stop.members.includes(was) ? was : id!) : null
+    const at = () => (to ? page.querySelector<HTMLElement>(`[data-sdui-focus="${CSS.escape(to)}"]`) : null)
+    if (to && !at()) bringCard(to)
+    const el = at()
+    goal = el?.hasAttribute('data-sdui-stop') ? el.querySelector<HTMLElement>('[data-tv-first]') || el.querySelector<HTMLElement>('a[href], button:not([disabled])') : el
+    done = goal ? true : undefined
+  } else done = moveInOrder(page, cur, dir, (el) => { goal = el }, map, left)
+  if (done && !goal) return done
+  const section = cur.closest('[data-sdui-section]')
+  const loose = section && goal && section.contains(goal) ? null : looseStop(page, cur, goal, dir)
+  // The document's own part is put away and something is drawn in its place: that, then.
+  const to = loose || (goal && !(goal as HTMLElement).getClientRects().length ? standIn(goal) : null) || goal
+  if (to) { focus(to); return true }
+  return done
+}
+
+function moveInOrder(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTMLElement) => void, map: ReturnType<typeof focusMap>, left: Record<string, string>): boolean | undefined {
   const drawnNow = (id: string) => page.querySelector<HTMLElement>(`[data-sdui-focus="${CSS.escape(id)}"]`)
   // A long grid leaves out the cards far from the window (render/longGrid.ts): one that is gone to is put back first.
   const byId = (id: string) => { const el = drawnNow(id); if (el) return el; bringCard(id); return drawnNow(id) }
@@ -282,6 +311,9 @@ function movePage(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTM
       return sideways(list)
     }
     if (cur.closest('[data-sdui-keys]')) return undefined
+    // Its own lines first: a title's buttons, then More, then its genres.
+    const line = nextLine(cur, parts(stop).filter((x) => !x.matches('[data-sdui-slide]')), dir)
+    if (line) { focus(line); return true }
     return into(nextFocus(map, id, dir, left))
   }
   // A row's heading (its See all, a show's seasons): beside the row, above its cards.

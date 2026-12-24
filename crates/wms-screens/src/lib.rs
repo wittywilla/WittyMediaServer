@@ -15,6 +15,7 @@
 mod ask;
 mod builtin;
 mod episodes;
+mod header;
 mod look_fit;
 mod looks;
 mod module_settings;
@@ -342,7 +343,7 @@ impl Screens {
         {
             (ask.capabilities, ask.native_views) = (can.capabilities, can.native_views);
         }
-        self.lay_out_episodes(&ask, &mut page).await?;
+        self.lay_out_episodes(&ask, vars.get("show"), &mut page).await?;
         let setup = self.setup(&ask, id, vars, source).await?;
         fit(&mut page, &ask, &setup);
         let (node, season) = (node.to_owned(), season.to_owned());
@@ -350,6 +351,9 @@ impl Screens {
             .rendering(ask, setup, move |ctx, words| {
                 words::page_texts(&mut page, &mut |s| words.put(s));
                 let mut items = ws::render_section(&page, &node, offset, &season, ctx).map_err(render_error)?;
+                if component_of(&page, &node) == Some(header::COMPONENT) {
+                    header::time_left(&mut items.props, ctx.resolver);
+                }
                 if !words.is_english() {
                     // What the renderer wrote into them itself, as on the page they belong to.
                     let mut held = ws::Document::default();
@@ -700,7 +704,7 @@ impl Screens {
         vars: BTreeMap<String, String>,
         source: &'static str,
     ) -> Result<(ws::Document, &'static str), Error> {
-        self.lay_out_episodes(&ask, &mut page).await?;
+        self.lay_out_episodes(&ask, vars.get("show"), &mut page).await?;
         let setup = self.setup(&ask, id, vars, source).await?;
         fit(&mut page, &ask, &setup);
         // Arrangements go through the API's own route.
@@ -709,6 +713,7 @@ impl Screens {
             words::page_texts(&mut page, &mut |s| words.put(s));
             let mut doc = ws::render(&page, ctx).map_err(render_error)?;
             look_fit::document(&mut doc, &ctx.profile, ctx.experience.map_or("", |l| &l.id));
+            header::in_page(&mut doc.root, ctx.resolver);
             if let Some(p) = doc.personal.as_mut() {
                 // Someone who only sees an arrangement (a guest gets what the owner arranged for everyone) isn't told
                 // what it hides.
@@ -957,7 +962,14 @@ impl Screens {
                 let titles = self.0.titles.as_ref().ok_or(Error::NotFound)?;
                 let s = titles.subject(ask).await.map_err(subject_failed)?;
                 know_title(&mut vars, &s);
-                ws::select_page(all(), "detail", s.library, &s.library_kind, &s.media_kind)
+                let of = |media: &str| ws::select_page(all(), "detail", s.library, &s.library_kind, media);
+                if s.media_kind == "season" {
+                    // A season's page is its show's, opened on that season, unless a page was made for seasons.
+                    let own = |p: &&ws::Page| p.matches.as_ref().is_some_and(|m| m.media_kind == "season");
+                    of("season").filter(own).or_else(|| of("show"))
+                } else {
+                    of(&s.media_kind)
+                }
             }
             "detail" => {
                 // It may be about something that isn't a title, such as a page a module made for things of its own.
@@ -1024,7 +1036,7 @@ fn know_title(vars: &mut BTreeMap<String, String>, s: &Subject) {
     };
     match s.media_kind.as_str() {
         "show" => known("show", s.item.id.clone()),
-        "episode" => {
+        "episode" | "season" => {
             known("show", s.item.show_id.clone());
             known("season", s.item.season.to_string());
         }

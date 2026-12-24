@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 // At the end of a title's page: how one show's episodes are listed, where a title can be watched, and its small print
-// (the disc it comes off, a show's network, who its details are from; for administrators its file).
+// (the disc it comes off, everything of a show's network, who its details are from).
 
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -64,8 +64,6 @@ export default function TitleFacts({ kind, id, item, libraryId }: { kind: string
 
   const link = webAddress(offers?.link)
   const network = item?.network ?? ''
-  // Only administrators are told where the file is.
-  const file = admin ? item?.path ?? '' : ''
   const disc = item?.source === 'disc-image' ? t('Disc image') : item?.source === 'disc-folder' ? t('Disc folder') : ''
   return (
     <div className="screen-facts">
@@ -80,13 +78,13 @@ export default function TitleFacts({ kind, id, item, libraryId }: { kind: string
           {offers.credit && <p className="muted">{offers.credit}</p>}
         </section>
       )}
-      {(disc || network || file) && (
+      {disc && (
         <dl>
-          {disc && <div><dt>{t('Source')}</dt><dd>{disc}</dd></div>}
-          {network && <div><dt>{t('Network')}</dt><dd><Link to={'/brand/network/' + encodeURIComponent(network) + (libraryId ? '?library=' + encodeURIComponent(libraryId) : '')}><bdi>{network}</bdi></Link></dd></div>}
-          {file && <div><dt>{t('File')}</dt><dd><bdi dir="ltr">{file}</bdi></dd></div>}
+          <div><dt>{t('Source')}</dt><dd>{disc}</dd></div>
         </dl>
       )}
+      {/* The network itself and the file are among the page's own facts; this is everything of the network's. */}
+      {network && <p><Link to={'/brand/network/' + encodeURIComponent(network) + (libraryId ? '?library=' + encodeURIComponent(libraryId) : '')}>{t('See all: {title}', { title: network })}</Link></p>}
       {item?.describedBy && <Credit item={item} />}
     </div>
   )

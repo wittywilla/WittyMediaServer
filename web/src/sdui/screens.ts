@@ -31,8 +31,8 @@ export interface Document {
 
 /** What an app does when a node is activated. */
 export interface Action {
-  /** navigate, play, native, external, back, command, upload, download, copy, overview or pause. */
-  type: 'navigate' | 'play' | 'native' | 'external' | 'back' | 'command' | 'upload' | 'download' | 'copy' | 'overview' | 'pause';
+  /** navigate, play, native, external, back, command, upload, download, copy, overview, pause or launch. */
+  type: 'navigate' | 'play' | 'native' | 'external' | 'launch' | 'back' | 'command' | 'upload' | 'download' | 'copy' | 'overview' | 'pause';
   /** The route (navigate), the app's own screen (native) or the node it is about (overview, pause). */
   to?: string;
   /** The title to play, or to act on. */
@@ -41,7 +41,7 @@ export interface Action {
   url?: string;
   /** The command. */
   op?: string;
-  /** More values, by kind: {"resume": true} for play, or the rest of its `crate::Stream`; {"text"} for copy; {"filename"} for download; {"name", "accept", "maxMb"} for upload, whose `name` is its name on its screen (the app sends the file to the server's uploads route with `action=<screen>/<name>`). */
+  /** More values, by kind: {"resume": true} for play, or the rest of its `crate::Stream`; {"text"} for copy; {"filename"} for download; {"android": {"package", "activity", "extras"}} for launch (see `crate::launch`), with the store's page as url; {"name", "accept", "maxMb"} for upload, whose `name` is its name on its screen (the app sends the file to the server's uploads route with `action=<screen>/<name>`). */
   params?: Record<string, unknown>;
   /** "layer" shows the place over the screen. */
   as?: string;
@@ -438,6 +438,8 @@ export interface PageProps {
   title?: string;
   /** How tightly the page is packed. */
   density?: 'compact' | 'comfortable' | 'spacious';
+  /** Buttons in the title's row */
+  actions?: ActionButton[];
 }
 
 /** A large rotating spotlight of a few titles: backdrop, title or logo, a line of facts, a synopsis and buttons. */
@@ -632,7 +634,7 @@ export interface TabProps {
   selected?: boolean;
 }
 
-/** A centred carousel of posters with the focused one large and its neighbours smaller: one big title at a time. */
+/** Covers in a row that turns like the pages of a cover flow: the one in front is large and in the middle, its neighbours smaller at its sides. */
 export interface CarouselProps {
   /** The heading above the items. Placeholders such as {library} and {each} are filled in. */
   title?: string;
@@ -676,6 +678,8 @@ export interface CrossBarProps {
 export interface WidgetGridProps {
   /** How many columns the grid has on a wide screen; narrower windows use fewer. */
   columns?: number;
+  /** The cells follow each other in their order and each row's cells fill it, at every width: a cell with nothing to show leaves no hole. Their Column and Row are not used. */
+  flow?: boolean;
 }
 
 /** One cell of a widget grid. Its kind says what it shows; kinds that list titles take their items from their kind's source, or from the section's own. */
@@ -778,6 +782,8 @@ export interface DetailHeaderProps {
   showOverview?: boolean;
   /** Show the tagline */
   showTagline?: boolean;
+  /** A faint wash of the cover's main colour is behind it, where no picture is behind the words: at most 16% of that colour over the page's ground at the top, gone by the foot, and less wherever the words on it would lose their contrast. Not drawn for a person who asked for more contrast or less transparency. It never moves. */
+  ambient?: boolean;
   /** Pictures */
   images?: HeaderImages;
   /** The title */
@@ -792,6 +798,8 @@ export interface DetailHeaderProps {
   tagline?: string;
   /** Title */
   title?: string;
+  /** The cover's main colour, `#rrggbb`, when its source gave one: what the wash is made of. Without it an app takes the colour from the cover itself, or draws no wash. */
+  accent?: string;
 }
 
 /** A show's seasons with the chosen season's episodes. Choosing a season asks for its episodes through the season's own URL. */
@@ -948,6 +956,8 @@ export interface TimeGridProps {
   fullPage?: boolean;
   /** In seconds since 1970. */
   end?: number;
+  /** The day its left edge is on, written out in the person's time zone: what the guide's header says beside its title. */
+  day?: string;
   /** The moment the page was made, in seconds since 1970: where the now line is, while it is in view. An app moves it on as time passes. */
   now?: number;
   /** Each half hour in view: where it is and how it is written in the person's language and time zone. */
@@ -1028,8 +1038,12 @@ export interface BannerProps {
   to?: string;
   /** A screen the app draws itself. moduleSettings opens the settings of the module in item, or of the module the page belongs to. */
   native?: 'settings' | 'profiles' | 'downloads' | 'remote' | 'nowPlaying' | 'pair' | 'collections' | 'player' | 'moduleSettings';
+  /** A faint wash of the cover's main colour is behind it, where no picture is behind the words: at most 16% of that colour over the page's ground at the top, gone by the foot, and less wherever the words on it would lose their contrast. Not drawn for a person who asked for more contrast or less transparency. It never moves. */
+  ambient?: boolean;
   /** The title it shows */
   itemId?: string;
+  /** The cover's main colour, `#rrggbb`, when its source gave one: what the wash is made of. Without it an app takes the colour from the cover itself, or draws no wash. */
+  accent?: string;
 }
 
 /** A heading or a block of text, plain or in the small Markdown subset (bold, italic, links to places in the app, lists, headings). */
@@ -1046,13 +1060,13 @@ export interface TextProps {
   maxLines?: number;
 }
 
-/** A message that stands out: something to know, a warning, or a nudge with one button. */
+/** A message that stands out: something to know, a warning, or a nudge with one button. Written by hand, or from a source: its first item's title, overview (the text), tone and icon, and its action with trailing as the button's words. With no item there is nothing to say, and the section is left out. */
 export interface NoticeProps {
   /** Tone */
   tone?: 'info' | 'success' | 'warning' | 'danger';
   /** Title */
   title?: string;
-  /** Text */
+  /** Needed unless a source says it. */
   text?: string;
   /** One of the built-in icons. */
   icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'close' | 'collection' | 'comic' | 'copy' | 'devices' | 'disc' | 'download' | 'expand' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'move' | 'movie' | 'music' | 'pause' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'signout' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
@@ -1065,7 +1079,7 @@ export interface NoticeProps {
   /** An http or https address, opened in the browser. Left out on a television. */
   url?: string;
   /** One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). */
-  op?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
+  op?: 'queue.next' | 'queue.add' | 'queue.play' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'task.cancel' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The item the command acts on, such as $item. */
   item?: number | string;
   /** The command's other values by name, each a text or a $variable. */
@@ -1077,7 +1091,7 @@ export interface NoticeProps {
   /** A second button beside the first, such as Dismiss: it runs dismissOp. Sent as dismiss {label, op, params}. */
   dismissLabel?: string;
   /** The command the dismiss button runs; the page is asked for again after it. The choices are the catalogue's commands (commands.json). */
-  dismissOp?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
+  dismissOp?: 'queue.next' | 'queue.add' | 'queue.play' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'task.cancel' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The dismiss command's values by name, each a text or a $variable. */
   dismissParams?: Record<string, unknown>;
   /** Dismiss button */
@@ -1133,7 +1147,7 @@ export interface ButtonProps {
   /** An http or https address, opened in the browser. Left out on a television. */
   url?: string;
   /** One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). */
-  op?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
+  op?: 'queue.next' | 'queue.add' | 'queue.play' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'task.cancel' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The item the command acts on, such as $item. */
   item?: number | string;
   /** The command's other values by name, each a text or a $variable. */
@@ -1233,7 +1247,7 @@ export interface ListItemProps {
   /** An http or https address, opened in the browser. Left out on a television. */
   url?: string;
   /** One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). */
-  op?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
+  op?: 'queue.next' | 'queue.add' | 'queue.play' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'task.cancel' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The item the command acts on, such as $item. */
   item?: number | string;
   /** The command's other values by name, each a text or a $variable. */
@@ -1271,7 +1285,7 @@ export interface FormProps {
   /** Left out: no Cancel; Back still goes back. */
   cancelLabel?: string;
   /** The command Save runs, one of the catalogue's commands. The choices are the catalogue's commands (commands.json). */
-  op?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
+  op?: 'queue.next' | 'queue.add' | 'queue.play' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'task.cancel' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The command's item, such as $item. */
   item?: number | string;
   /** Values sent with every control's, each a text or a $variable. */
@@ -1302,6 +1316,8 @@ export interface TableProps {
   title?: string;
   /** From the first to the last, at most 12: the first names the row. */
   columns?: TableColumn[];
+  /** facts: the first column names each fact and the others say what it is. No headings are drawn, and a long text goes onto more lines. */
+  look?: 'grid' | 'facts';
   /** The key of a sortable column, until the person chooses another. */
   sort?: string;
   /** From the last to the first */
@@ -1372,8 +1388,12 @@ export interface ProgressProps {
   max?: number;
   /** The colour of the bar; else the accent. */
   tone?: 'info' | 'success' | 'warning' | 'danger';
+  /** Stands on a card of its own, with the item's buttons under it. */
+  card?: boolean;
   /** How far, written: 42% */
   text?: string;
+  /** Buttons */
+  actions?: ActionButton[];
 }
 
 /** A code to read off the screen or copy: a pairing code, a key, a command. A short one is large, a longer one a block of typewriter text. With a link it has a QR code beside it. From a source: the first item's title is the code, its subtitle what it is for and its link what the QR code holds. */

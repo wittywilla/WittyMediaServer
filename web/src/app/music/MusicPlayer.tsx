@@ -43,7 +43,7 @@ import { useLike } from './useLike'
 import { AddToPlaylist } from './Playlist'
 import { collapsedKept, keepCollapsed } from './prefs'
 import { SoundPanel } from './SoundPanel'
-import { useVisualizer, useVisualizerWithPlayer, VisualizerSlot } from './VisualizerSlot'
+import { useVisualizer, useVisualizerWithPlayer, VisualizerSlot, type VizShows } from './VisualizerSlot'
 import { QueuePanel } from './QueuePanel'
 import { SPEEDS, useEngine, type Engine } from './useEngine'
 import '../player/player.css'
@@ -145,6 +145,15 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   // The visualizer is one of the things that can be behind the player.
   const visual = look.backdrop === 'visualizer'
   const visualizing = visual && canVisual && !view.docked
+  const [vizShows, setVizShows] = useState<VizShows>('show')
+  // Turned off in its own controls, which go with it: the keyboard goes on at the button that turns it on.
+  const vizOffHere = useRef(false)
+  useEffect(() => {
+    if (visualizing) return
+    setVizShows('show')
+    if (vizOffHere.current) root.current?.querySelector<HTMLElement>('.mu-viz-key')?.focus({ preventScroll: true })
+    vizOffHere.current = false
+  }, [visualizing])
   // The visualizer places the cover and the words itself (vizArt, vizText).
   const layout = layoutOf(visualizing ? 'classic' : look.layout, compact)
   const big = layout.id === 'big'
@@ -153,6 +162,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     if (itemId && prefs.songLooks[itemId]?.backdrop) change({ songLooks: { ...prefs.songLooks, [itemId]: { ...prefs.songLooks[itemId], backdrop } } })
     else change({ look: { ...prefs.look, backdrop } })
   }
+  const vizOff = () => { vizOffHere.current = true; setVisual(false) }
   useVisualizerWithPlayer(http, canVisual && !view.docked, () => { if (!visual) setVisual(true) })
   const picture = entry?.picture ? coverUrl(entry.picture, { w: 720 }) : ''
   const colour = useArtColour(view.docked ? '' : picture)
@@ -424,7 +434,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const repeat = q && <IconButton label={repeatLabel} className={'mu-bar-x' + (q.repeat === 'off' ? '' : ' mu-on')} aria-pressed={q.repeat !== 'off'} onClick={() => void engine.changeSettings({ repeat: nextRepeat(q.repeat) })}><Repeat one={q.repeat === 'one'} /></IconButton>
 
   return (
-    <div ref={root} className={view.docked ? 'mu mu-bar' : 'mu mu-full mu-back-' + look.backdrop + (washed ? ' mu-washed' : '') + (visualizing ? ' mu-viz-on mu-text-' + prefs.vizText : '') + (idle ? ' mu-idle' : '')}
+    <div ref={root} className={view.docked ? 'mu mu-bar' : 'mu mu-full mu-back-' + look.backdrop + (washed ? ' mu-washed' : '') + (visualizing ? ' mu-viz-on mu-viz-' + vizShows + ' mu-text-' + prefs.vizText : '') + (idle ? ' mu-idle' : '')}
       style={view.docked ? undefined : { '--cover': colour || undefined, '--lay-art': layout.art + 'rem', '--lay-under': layout.under + 'rem', '--lay-title': layout.title + 'rem' } as CSSProperties}
       data-layout={view.docked ? undefined : layout.id} tabIndex={view.docked ? undefined : -1}
       role={view.docked ? undefined : 'dialog'} aria-modal={view.docked ? undefined : true} aria-label={view.docked ? undefined : t('Now playing')} onKeyDown={back}>
@@ -471,7 +481,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
             {behind}
           </div>}
           {look.backdrop === 'cover' && picture && <img key={picture} className="mu-behind" src={picture} alt="" onError={(e) => { e.currentTarget.hidden = true }} />}
-          {visualizing && <div className="mu-behind-viz"><VisualizerSlot http={http} engine={engine} person={me.id} off={() => setVisual(false)} /></div>}
+          {visualizing && <div className="mu-behind-viz"><VisualizerSlot http={http} engine={engine} person={me.id} off={vizOff} shows={setVizShows} /></div>}
           <header className="mu-top mu-fades">
             <IconButton label={t('Back')} hideTip className="mu-out" onClick={view.dock}><IconDown /></IconButton>
             <h2 className="sr-only">{t('Now playing')}</h2>
@@ -486,6 +496,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
             <div className="mu-under">
               <h1 key={'t' + entry?.entryId}><bdi>{title}</bdi></h1>
               {entry?.subtitle && <p key={'s' + entry.entryId} className="mu-sub"><bdi>{entry.subtitle}</bdi></p>}
+              {visualizing && vizShows === 'waits' && !engine.failed && !time.waiting && <p className="mu-sub" role="status">{t('Press play, and the light show follows the music.')}</p>}
               {engine.failed ? <LoadFailed what={title} why={why(engine.failed)} retry={engine.retry} /> : time.waiting && <Spinner />}
               <div className="mu-controls mu-fades">
                 {seekBar}
@@ -502,7 +513,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
                     {hasWords && <IconButton label={t('Lyrics')} aria-pressed={panel === 'lyrics'} onClick={() => show('lyrics')}><LyricsIcon /></IconButton>}
                     {song && karaoke.state && <IconButton label={t('Karaoke')} aria-pressed={inKaraoke} onClick={startKaraoke}><IconMic /></IconButton>}
                     <IconButton label={t('Look')} aria-pressed={panel === 'look'} onClick={() => show('look')}><IconPalette /></IconButton>
-                    {canVisual && <IconButton label={t('Visualizer')} aria-pressed={visual} onClick={() => setVisual(!visual)}><IconVisualizer /></IconButton>}
+                    {canVisual && <IconButton label={t('Visualizer')} className="mu-viz-key" aria-pressed={visual} onClick={() => setVisual(!visual)}><IconVisualizer /></IconButton>}
                   </div>
                 </div>
               </div>

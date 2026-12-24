@@ -84,6 +84,8 @@ pub enum What {
         start: f64,
         /// It is interlaced, whatever its header says.
         deinterlace: bool,
+        /// The picture's shape, such as 16 to 9, whatever its header says.
+        aspect: Option<(u32, u32)>,
     },
     /// A picture, as a file FFmpeg reads.
     Still(PathBuf),

@@ -23,6 +23,29 @@ pub struct Stretch {
     pub duration: f64,
 }
 
+/// One of a disc's streams, in a list that names those it reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Listed {
+    /// FFmpeg's own id for it.
+    pub id: u32,
+    /// Its codec, for a stream that may not have shown itself yet where the list starts, as subtitles haven't. FFmpeg
+    /// can't use one it doesn't know the codec of.
+    pub codec: Option<&'static str>,
+}
+
+impl Listed {
+    /// A stream FFmpeg finds the codec of by itself.
+    pub fn of(id: u32) -> Listed {
+        Listed { id, codec: None }
+    }
+
+    /// Its lines in the list.
+    pub fn lines(&self) -> String {
+        let codec = self.codec.map(|c| format!("stream_codec {c}\n")).unwrap_or_default();
+        format!("stream\nexact_stream_id 0x{:x}\n{codec}", self.id)
+    }
+}
+
 /// Writes the list for `stretches` into `dir` as `<name>.ffconcat`, with the side files it needs, and gives its path.
 /// `streams` pins the output's streams to these stream ids (MPEG-PS) or PIDs (transport streams), in this order:
 /// without them the concat demuxer pairs streams by position, and a disc doesn't list them in a steady order.
@@ -30,12 +53,10 @@ pub struct Stretch {
 /// # Errors
 /// A file name FFmpeg's lists can't hold (a line break in it), a stretch whose bytes are themselves a list, or the
 /// folder can't be written.
-pub fn write_list(dir: &Path, name: &str, stretches: &[Stretch], streams: &[u32]) -> io::Result<PathBuf> {
+pub fn write_list(dir: &Path, name: &str, stretches: &[Stretch], streams: &[Listed]) -> io::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
     let mut list = String::from("ffconcat version 1.0\n");
-    for id in streams {
-        list += &format!("stream\nexact_stream_id 0x{id:x}\n");
-    }
+    list.extend(streams.iter().map(Listed::lines));
     for (i, s) in stretches.iter().enumerate() {
         let pieces = split(&s.ranges);
         let Some(first) = pieces.first() else { continue };
@@ -128,7 +149,8 @@ mod tests {
             Stretch { ranges: vec![r(0, 2048)], duration: 1.5 },
             Stretch { ranges: vec![r(2048, 1024), r(3072, 1024), r(0, 0)], duration: 0.0 },
         ];
-        let list = write_list(&dir.path().join("lists"), "clip-a", &stretches, &[0xE0, 0x80]).unwrap();
+        let list =
+            write_list(&dir.path().join("lists"), "clip-a", &stretches, &[Listed::of(0xE0), Listed::of(0x80)]).unwrap();
         let text = std::fs::read_to_string(&list).unwrap();
         let f = slashes(&vob);
         assert!(text.starts_with("ffconcat version 1.0\nstream\nexact_stream_id 0xe0\nstream\nexact_stream_id 0x80\n"));

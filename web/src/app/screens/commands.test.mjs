@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { asksFirst, commandRequest, readReply, refreshSections, sectionOf, setControls, stepsOf } from './commands.ts'
+import { asksFirst, commandRequest, readReply, refreshSections, sectionOf, setControls, stepsOf, playsQueue } from './commands.ts'
 
 test('a command posts its screen, section, item and params, and nothing empty', () => {
   assert.deepEqual(commandRequest('home', { type: 'command', op: 'watched.set', item: '42' }), { screen: 'home', item: '42' })
@@ -83,4 +83,11 @@ test('a refresh of named sections takes only them from the fresh page; the rest 
   assert.equal(refreshSections(drawn, fresh, []), drawn, 'nothing named changes nothing')
   const deep = { id: 'p', children: [{ id: 'tab', children: [{ id: 'x', v: 1 }] }] }
   assert.equal(refreshSections(deep, { id: 'p', children: [{ id: 'tab', children: [{ id: 'x', v: 2 }] }] }, ['x']).children[0].children[0].v, 2, 'a section inside a tab is found too')
+})
+
+test('queue.play answered with a play opens the queue; other plays stay plays', () => {
+  const play = { type: 'play', item: '7' }
+  assert.equal(playsQueue({ type: 'command', op: 'queue.play', item: '3' }, play), true)
+  assert.equal(playsQueue({ type: 'command', op: 'queue.add', item: '3' }, play), false)
+  assert.equal(playsQueue({ type: 'command', op: 'queue.play', item: '3' }, { type: 'navigate', to: '/' }), false)
 })

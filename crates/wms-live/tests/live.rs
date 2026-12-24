@@ -153,6 +153,7 @@ async fn a_playout_plays_its_pieces_one_after_another() {
         input: Input::file(wms_guard::check(p, None).unwrap()),
         start,
         deinterlace: false,
+        aspect: None,
     };
     let gone = file("gone.mkv");
     std::fs::write(&gone, "not a film").unwrap();

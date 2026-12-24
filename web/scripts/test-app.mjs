@@ -1083,6 +1083,8 @@ test('a picture is shared with someone who has no account, until the link is end
   await a.told('Link ended')
   await c.go(two)
   await c.see('This link has ended, or it was never valid.')
+})
+
 // A remote's keys, as a television's browser sends them.
 const KEYS = { ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Enter: 13, Escape: 27, GoBack: 461, PageUp: 33, PageDown: 34, Backspace: 8 }
 const remote = async (key) => {

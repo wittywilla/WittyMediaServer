@@ -52,9 +52,12 @@ enum Audience {
 fn audience(kind: &str) -> Audience {
     use witty_api::host::events as e;
     match kind {
-        e::SETTINGS_CHANGED | e::SESSION_STOPPED | e::TRANSCODE_ENDED | e::WAKE_DUE | e::TASK_CANCELLED => {
-            Audience::Own
-        }
+        e::SETTINGS_CHANGED
+        | e::SESSION_STOPPED
+        | e::TRANSCODE_ENDED
+        | e::WAKE_DUE
+        | e::TASK_CANCELLED
+        | e::ROOM_ENDED => Audience::Own,
         // What a scan is doing needs `scans.read`; that one has ended tells nothing of what is in the libraries.
         e::LIBRARY_SCAN_STARTED | e::LIBRARY_SCAN_PROGRESS => Audience::Needs("scans.read"),
         e::LIBRARY_SCAN_FINISHED => Audience::Anyone,
@@ -99,12 +102,18 @@ fn queue(id: &str, m: &Running, e: &Event, needs: Option<&str>) {
     }
 }
 
+/// Tells one module something of the host's, if it subscribes to it: one that is stopping too, which hears of it when it
+/// is on again.
+pub(crate) fn tell_one(id: &str, m: &Running, kind: &str, data: Value) {
+    queue(id, m, &event("host", kind.into(), data), None);
+}
+
 impl Inner {
     /// Tells one module something of the host's, if it subscribes to it.
     pub(crate) fn tell(&self, id: &str, kind: &str, data: Value) {
         let m = self.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned();
         if let Some(m) = m {
-            queue(id, &m, &event("host", kind.into(), data), None);
+            tell_one(id, &m, kind, data);
         }
     }
 

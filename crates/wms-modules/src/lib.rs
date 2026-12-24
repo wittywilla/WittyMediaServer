@@ -52,6 +52,7 @@ mod plays;
 mod reader;
 mod registry;
 mod relations;
+pub mod rooms;
 mod route_media;
 mod routes;
 mod said;
@@ -425,6 +426,8 @@ pub struct Setup {
     pub tuner_files: Vec<PathBuf>,
     /// Hears which parental switches a module has, before the module starts.
     pub knows: Option<Knows>,
+    /// What makes the closed rooms modules have programs started in.
+    pub rooms: rooms::Making,
     /// Every process runs this in place of its package's program: for tests, which run themselves as the module.
     #[doc(hidden)]
     pub command: Option<Vec<String>>,
@@ -588,6 +591,8 @@ pub(crate) struct Inner {
     book_lasts: OnceLock<Duration>,
     /// Who hears what changes about the modules.
     heard: OnceLock<Box<dyn Fn(Changed) + Send + Sync>>,
+    /// The closed rooms modules had programs started in.
+    rooms: rooms::Keeper,
     /// Whether modules only change on disk, as the server isn't running.
     still: bool,
     /// Whether a module by someone else than the maker this server knows is kept out.
@@ -752,6 +757,7 @@ impl Modules {
             tuner_files,
             layers,
             knows,
+            rooms,
         } = setup;
         // Tests that start themselves as the module, outside any box, say nothing of one.
         let given_layers = layers.or_else(|| (command.is_some() && launcher.is_none()).then_some(Layers::ALL));
@@ -779,6 +785,7 @@ impl Modules {
         let host = socket::address(run.path(), "host");
         let signer = Arc::new(Signer::default());
         let fetcher = fetch::Fetcher::new(version)?;
+        let channels = boxed::own(rooms::channels(run.path()))?;
         let m = Modules(Arc::new_cyclic(|me| Inner {
             notes: wms_notify::Notifications::new(db.clone()),
             db,
@@ -847,6 +854,7 @@ impl Modules {
             book_lasts: OnceLock::new(),
             heard: OnceLock::new(),
             uploads: RwLock::default(),
+            rooms: rooms::Keeper::new(&rooms, channels, me.clone()),
         }));
         m.keep_official_store().await?;
         m.keep_local_store(local_store, !still).await?;
@@ -1195,6 +1203,9 @@ impl Modules {
             let files = if capabilities.iter().any(|c| c == "native.run") { &with_native } else { &plain };
             let mut policy = Policy::of(&manifest, name);
             policy.start += files.as_ref().map(start_guard::reading).unwrap_or_default();
+            // There before the process starts, whose box opens it.
+            let rooms =
+                capabilities.iter().any(|c| c == "rooms.run").then(|| self.0.rooms.folder(&row.id)).transpose()?;
             if let Some(l) = &self.0.launcher {
                 let given = boxed::Given {
                     package: &dir,
@@ -1203,6 +1214,7 @@ impl Modules {
                     libraries: libraries.as_deref(),
                     temporary: &temporary,
                     sockets: &sockets,
+                    rooms: rooms.as_deref(),
                     host: &self.0.host,
                     way_out: egress.as_ref().and_then(|e| boxed::port(&e.env())),
                     folders,
@@ -1265,6 +1277,7 @@ impl Modules {
                         && let Some(inner) = inner.upgrade()
                     {
                         inner.end_plays(&module2, &process2);
+                        inner.end_rooms_of(&module2, &process2);
                         let crashed = matches!(state, State::Waiting | State::Disabled).then_some(why.as_str());
                         inner.end_activities(&module2, &process2, crashed);
                         inner.end_tasks(&module2, &process2, crashed);
@@ -1643,10 +1656,10 @@ impl Inner {
         all.get(token).filter(|t| t.at.elapsed() < TOKEN_SESSION).map(|t| t.came.clone()).unwrap_or_default()
     }
 
-    /// Stops a module that is going: its processes, and its transcode sessions.
+    /// Stops a module that is going: its processes, its rooms, and its transcode sessions.
     async fn halt(&self, id: &str, r: &Running) {
         self.generation.fetch_add(1, Ordering::AcqRel);
-        r.stop().await;
+        tokio::join!(r.stop(), self.end_rooms(id));
         self.end_transcodes(id).await;
         self.forget_discs();
     }

@@ -483,6 +483,8 @@ impl App {
         self.scan.give_modules(modules.clone());
         self.page_sources.1.give_modules(modules.clone());
         let _ = self.page_modules.set(modules.clone());
+        let playing = modules.clone();
+        self.playbacks.watching.count_games(move || playing.games_going());
         let app = App { modules: Some(modules), ..self };
         app.bring_module_pages();
         app

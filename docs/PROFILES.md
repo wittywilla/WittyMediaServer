@@ -44,14 +44,14 @@ Where the server doesn't show its profiles to a device (the **Classic** sign-in 
 
 Each profile shows its initial on a colour, or a picture chosen from a small set.
 
-- **Yours:** **Settings → Profiles → Your account → Change your picture**.
+- **Yours:** **Settings → People and parental limits → Your account → Change your picture**.
 - **Someone else's:** **Name and picture** beside them, if you manage them.
 
 Kids and Guest profiles keep the name and picture they were given, unless you turn on **Change their own name and picture** under **Limits → What they can do**. Their username and password always stay with whoever manages them. Pictures are drawn by the apps: nothing is uploaded.
 
 ## What a profile sees
 
-Press **Limits** beside someone under **Settings → Profiles**, and stay on **What they see**.
+Press **Limits** beside someone under **Settings → People and parental limits**, and stay on **What they see**.
 
 | Limit | What it does |
 |---|---|
@@ -79,7 +79,7 @@ A limit is kept as an age, because every country's ratings can be turned into on
 | Music | *Explicit* counts as 17 and *Clean* as for everyone. A song's file says so in its tags (ITUNESADVISORY, or an MP4's rating), which is read when the song is scanned. Explicit podcast episodes are rated TV-MA |
 | Books | Any of the above, or a plain age |
 
-**Ratings country.** The same letters mean different ages in different countries: an Australian M is 15, a New Zealand M is 16, an Indian A is 18 and a Spanish A is for everyone. Under **Settings → Profiles → Ratings country** the administrator chooses the country whose certificates titles keep when metadata gives one, with the US one when it doesn't. A rating with no country in front is read as that country's; one with a country in front (`NZ:M`, `de/12`) as that country's. Changing it works out every title's age again.
+**Ratings country.** The same letters mean different ages in different countries: an Australian M is 15, a New Zealand M is 16, an Indian A is 18 and a Spanish A is for everyone. Under **Settings → People and parental limits → Ratings country** the administrator chooses the country whose certificates titles keep when metadata gives one, with the US one when it doesn't. A rating with no country in front is read as that country's; one with a country in front (`NZ:M`, `de/12`) as that country's. Changing it works out every title's age again.
 
 **Live TV by programme.** A broadcast or IPTV channel's guide gives each programme's rating, and a library channel plays titles that each have theirs. Tuning in, the live playlist, every part of the stream and catch-up all ask what is on at that moment, and refuse a programme above the profile's limit for **TV**. A stream that was allowed stops at its next part once the programme changes to one that isn't, and catch-up can't run on from an allowed programme into the next one. A programme the guide gives no rating is unrated, which **Also show titles without a rating** decides.
 
@@ -158,14 +158,14 @@ The server doesn't know school holidays. Change the settings when they start.
 
 When time is up, the notice has **Ask a parent**. A parent chooses 15 minutes, 30 minutes or an hour, and types either:
 
-- **the parents' PIN**, which an administrator sets under **Settings → Profiles → Parents' PIN**. It's 4 to 12 digits, and all it can do is give time, so it can be short. It's kept scrambled, as passwords are; or
+- **the parents' PIN**, which an administrator sets under **Settings → People and parental limits → Parents' PIN**. It's 4 to 12 digits, and all it can do is give time, so it can be short. It's kept scrambled, as passwords are; or
 - **their own username and password**, if they manage that profile.
 
 The extra time is for today. It adds to the day's allowance, and for that long from now, bedtime doesn't apply. Time given late in the evening runs on past midnight until it's used up.
 
 Wrong PINs are counted for the profile and for the device. After five, the server makes everyone wait before another try, the right PIN included, and the wait grows.
 
-A parent can also give time from their own device: **Settings → Profiles**, **Report** beside the profile, then a button under **Today**.
+A parent can also give time from their own device: **Settings → People and parental limits**, **Report** beside the profile, then a button under **Today**.
 
 ## Leaving a kids' profile, and changing its limits on its device
 

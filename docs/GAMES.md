@@ -430,7 +430,7 @@ A custom core is for a console or a version this server doesn't offer. It's a pr
 
 Custom cores are off on every server. Only an administrator with an adult account can reach them, and they need two switches.
 
-1. **Allow them on the machine.** Start the server with `WITTY_GAMING_CUSTOM_CORES=1`, or `--gaming-custom-cores`, or put `gaming-custom-cores = true` in its [config file](CONFIG.md). A web session alone can't do this. The server [doesn't use this switch yet](CONFIG.md#security-switches).
+1. **Allow them on the machine.** Start the server with `WITTY_GAMING_CUSTOM_CORES=1`, or `--gaming-custom-cores`, or put `gaming-custom-cores = true` in its [config file](CONFIG.md). A web session alone can't do this.
 2. **Turn them on.** Open **Settings → Games & emulators → Consoles & cores → Custom cores**, turn on **Allow custom cores**, and enter your password.
 3. **Add one.** Press **Add a core**, and pick **Upload a file**, **Web address** (`https` on the public internet only) or **In the cores folder**. If its makers publish a SHA-256, paste it in. Enter your password and press **Test this core**.
 4. **Read what it reports:** its name, version, file types, license and what it needs. That's what the core claims about itself. Passing shows it's a libretro core, not that it's safe.

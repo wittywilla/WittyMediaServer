@@ -54,6 +54,7 @@ pub(crate) const LIBRARY_GROUPING: &str = "libraryGrouping";
 /// The playback settings, as JSON.
 const PLAYBACK: &str = "playback";
 const SHARE_LINKS: &str = "shareLinks";
+const WISHES: &str = "wishes";
 /// The most hardware encoders a list can name.
 const MAX_ENCODERS: usize = 16;
 /// The parents' PIN, hashed as a password is.
@@ -237,6 +238,8 @@ pub struct Settings {
     pub playback: PlaybackSettings,
     /// Whether links that share with someone without an account may be made, and open.
     pub share_links: bool,
+    /// Whether people may ask for titles that aren't here.
+    pub wishes: bool,
 }
 
 /// The owner's choices about online lyrics, key and all, for the server's own work.
@@ -435,6 +438,7 @@ impl Settings {
                 _ => RemoteStreaming::Standard,
             },
             share_links: get(c, SHARE_LINKS)?.is_none_or(|v| v != "0"),
+            wishes: get(c, WISHES)?.is_none_or(|v| v != "0"),
             syncplay_create: match get(c, SYNCPLAY_CREATE)?.as_deref() {
                 Some("adults") => SyncplayCreate::Adults,
                 Some("admins") => SyncplayCreate::Admins,

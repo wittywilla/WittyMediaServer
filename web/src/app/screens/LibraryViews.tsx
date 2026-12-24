@@ -16,7 +16,7 @@ import { why } from '../words'
 import './screens.css'
 
 // The parts of a library's address that are filters (ViewFilter).
-const KEYS: (keyof ViewFilter)[] = ['genre', 'decade', 'year', 'content', 'resolution', 'watched', 'studio', 'network', 'tag', 'audio', 'subtitle', 'audioFormat', 'edition', 'series', 'kind', 'service', 'reading', 'format', 'minRating', 'sort', 'desc']
+const KEYS: (keyof ViewFilter)[] = ['genre', 'decade', 'year', 'content', 'resolution', 'watched', 'studio', 'network', 'tag', 'audio', 'subtitle', 'audioFormat', 'edition', 'series', 'kind', 'service', 'reading', 'format', 'minRating', 'within', 'sort', 'desc']
 
 export function LibraryViews({ library, search, go }: { library: string; search: string; go: (to: string) => void }) {
   const { http } = useSession()

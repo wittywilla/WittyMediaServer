@@ -120,7 +120,7 @@ Your libraries are being scanned. From here:
 
 - **Use this server away from home:** the one question setup asks about being away. It's off to begin with. Turn it on and the page says which computers outside your home the server talks to, and what each can see, before you agree. Your phone and laptop then reach the server with nothing to set up on your router. The same switch is in **Settings → Remote access**. See [Remote access](REMOTE.md).
 - **Connect a device:** for a phone, TV or computer. With away from home on, it shows a QR code first, which works at home and away from home. Otherwise it shows a short code to type on a device at home. The same screen as **Settings → Remote access**.
-- **Add a profile** or **Add a Kids profile.** A Kids profile only shows titles for their age.
+- **Add a person:** everyone gets their own watch progress and favourites. A child only sees titles for their age.
 - **Use this screen as a TV:** laid out for a remote or a controller, on this device only. See [TV mode](TV-MODE.md).
 
 **Customize** holds everything optional, each off or as it comes until you change it: the **home network** (whether apps find the server by themselves, and its port), **posters and details** (free sources work already; two more take a free key; details already beside your media can be converted), **logos** for studios, networks and consoles, **lyrics and artists** from the web, **karaoke voices** (a cleaner way to take the singer out, a large download) and **streaming lists**.
@@ -139,7 +139,7 @@ Advanced setup asks everything quick setup leaves in **Customize**, on pages of 
 | Welcome | Language and time zone | The language, disc menus and sound tracks, the time zone | Settings → Appearance |
 | Your account | Your account | As in quick setup, with the name people see and two-step sign-in on the page | Settings → Security |
 | | Your server's name | The name, its colours and the mark for small spaces | Settings → Appearance → Name and logo |
-| | Who else watches? | Profiles, and a look or theme to lock for everyone, for Kids profiles or for one person | Settings → Profiles |
+| | Who else watches? | Profiles, and a look or theme to lock for everyone, for Kids profiles or for one person | Settings → People and parental limits |
 | Modules | Choose your modules | As in quick setup, with when a module has a new version on the page | Settings → Module store |
 | Your media | Add your media | As in quick setup, with both media choices on the page | Settings → Libraries |
 | | DVDs and Blu-rays | With WittyDVD or WittyBluray: show the menu or play the movie, and the disc animation | Settings → DVDs and Blu-rays |

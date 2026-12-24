@@ -53,6 +53,25 @@ paths:
       responses:
         '204': { description: Ended. }
         default: { $ref: '#/components/responses/Problem' }
+  /calendars/{file}:
+    get:
+      operationId: getCalendar
+      tags: [share]
+      summary: Someone's calendar of the episodes that come, for a calendar app.
+      description: >-
+        No account: the secret in the name opens it, and nothing else. An iCalendar file of the shows its owner watches
+        or likes, as their limits are now. 404 for a secret that is unknown or was replaced, and for an owner who is gone
+        or whose account has ended. An address that keeps trying wrong secrets gets 429 and has to wait.
+      x-witty-auth: public
+      x-witty-raw: true
+      parameters:
+        - { name: file, in: path, required: true, schema: { type: string }, description: 'The secret, with .ics after it.' }
+      responses:
+        '200':
+          description: The calendar.
+          content:
+            text/calendar: {}
+        default: { $ref: '#/components/responses/Problem' }
   /shared/{secret}:
     get:
       operationId: openShare

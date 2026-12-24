@@ -598,6 +598,10 @@ pub struct Account {
     /// Whether the corner of the screen shows the name it signs in with, and not its display name.
     #[serde(rename = "showUsername")]
     pub show_username: bool,
+    /// The last day it can be used, only in the list of accounts and only when it ends.
+    #[serde(rename = "lastDay")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_day: Option<String>,
     /// `createdAt`
     #[serde(rename = "createdAt")]
     pub created_at: String,
@@ -1236,6 +1240,10 @@ pub struct Preferences {
     /// Show the activity button, for those the server lets see it.
     #[serde(rename = "activityButton")]
     pub activity_button: bool,
+    /// `spoilers`
+    pub spoilers: SpoilerChoice,
+    /// Whether others here may count this person in when they look for something to watch, and mark what they watched together. Off until chosen.
+    pub together: bool,
     /// The version of a server update to say nothing more about. Empty: none.
     #[serde(rename = "updateLater")]
     pub update_later: String,
@@ -1251,6 +1259,9 @@ impl Validate for Preferences {
 
         let v = &self.game_titles;
         v.validate(&format!("{at}/gameTitles"))?;
+
+        let v = &self.spoilers;
+        v.validate(&format!("{at}/spoilers"))?;
 
         let v = &self.update_later;
         check::length(v, None, Some(60), &format!("{at}/updateLater"))?;
@@ -1293,6 +1304,12 @@ pub struct PreferencesChange {
     #[serde(rename = "activityButton")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity_button: Option<bool>,
+    /// `spoilers`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spoilers: Option<SpoilerChoice>,
+    /// Whether others here may count this person in when they look for something to watch, and mark what they watched together. Off until chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub together: Option<bool>,
     /// The version of a server update to say nothing more about. Empty: none.
     #[serde(rename = "updateLater")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1310,10 +1327,51 @@ impl Validate for PreferencesChange {
         if let Some(v) = &self.game_titles {
             v.validate(&format!("{at}/gameTitles"))?;
         }
+        if let Some(v) = &self.spoilers {
+            v.validate(&format!("{at}/spoilers"))?;
+        }
         if let Some(v) = &self.update_later {
             check::length(v, None, Some(60), &format!("{at}/updateLater"))?;
         }
         Ok(())
+    }
+}
+
+/// What is shown of an episode someone hasn't started - shown: everything. hidden: no picture of it and no summary. namesToo: nor its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SpoilerChoice {
+    /// `shown`
+    #[serde(rename = "shown")]
+    Shown,
+    /// `hidden`
+    #[serde(rename = "hidden")]
+    Hidden,
+    /// `namesToo`
+    #[serde(rename = "namesToo")]
+    NamesToo,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl SpoilerChoice {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Shown => "shown",
+            Self::Hidden => "hidden",
+            Self::NamesToo => "namesToo",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for SpoilerChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of shown, hidden, namesToo")),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -2146,6 +2204,10 @@ pub struct Limits {
     /// `time`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time: Option<TimeRules>,
+    /// The last day the account can be used, such as 2026-12-31, on the server's calendar. After it, it is signed out everywhere and can't sign in, until the day is moved. Left out, it doesn't end.
+    #[serde(rename = "lastDay")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_day: Option<String>,
     /// Leaving the account on a device it's signed in on takes the parents' PIN, once one is set.
     #[serde(rename = "keptOnDevice")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2210,6 +2272,9 @@ impl Validate for Limits {
         }
         if let Some(v) = &self.time {
             v.validate(&format!("{at}/time"))?;
+        }
+        if let Some(v) = &self.last_day {
+            check::length(v, Some(10), Some(10), &format!("{at}/lastDay"))?;
         }
         Ok(())
     }
@@ -9270,6 +9335,242 @@ impl Validate for GenreList {
             }
         }
 
+        Ok(())
+    }
+}
+
+/// `HistoryFile`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HistoryFile {
+    /// `format`
+    pub format: HistoryFormat,
+    /// Whose it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// When it was made.
+    #[serde(rename = "savedAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_at: Option<String>,
+    /// `titles`
+    pub titles: Vec<HistoryTitle>,
+}
+
+impl Validate for HistoryFile {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.format;
+        v.validate(&format!("{at}/format"))?;
+
+        if let Some(v) = &self.name {
+            check::length(v, None, Some(100), &format!("{at}/name"))?;
+        }
+        if let Some(v) = &self.saved_at {
+            check::length(v, None, Some(40), &format!("{at}/savedAt"))?;
+        }
+        let v = &self.titles;
+        check::count(v.len(), None, Some(100000), &format!("{at}/titles"))?;
+        {
+            let at = &format!("{at}/titles");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// What the file is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum HistoryFormat {
+    /// `witty-history-1`
+    #[serde(rename = "witty-history-1")]
+    WittyHistory1,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl HistoryFormat {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::WittyHistory1 => "witty-history-1",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for HistoryFormat {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of witty-history-1")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `HistoryTitle`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HistoryTitle {
+    /// `kind`
+    pub kind: ItemKind,
+    /// `title`
+    pub title: String,
+    /// `year`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i32>,
+    /// Its numbers in the open catalogues.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ids: Option<Vec<HistoryNumber>>,
+    /// The show an episode is from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<String>,
+    /// That show's numbers in the open catalogues.
+    #[serde(rename = "showIds")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_ids: Option<Vec<HistoryNumber>>,
+    /// `season`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<i32>,
+    /// Its number in its season or album.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<i32>,
+    /// `artist`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artist: Option<String>,
+    /// `album`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album: Option<String>,
+    /// Watched to the end. Left out is false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watched: Option<bool>,
+    /// How often.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plays: Option<i32>,
+    /// Where they are in it.
+    #[serde(rename = "positionMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position_ms: Option<i64>,
+    /// When that last changed, in seconds since 1970. Left out: never started.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
+    /// true when they like it, false when they don't. Left out: neither.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub liked: Option<bool>,
+    /// In their Watch later.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub later: Option<bool>,
+    /// `days`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days: Option<Vec<HistoryDay>>,
+}
+
+impl Validate for HistoryTitle {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.title;
+        check::length(v, None, Some(1000), &format!("{at}/title"))?;
+
+        if let Some(v) = &self.ids {
+            check::count(v.len(), None, Some(50), &format!("{at}/ids"))?;
+            {
+                let at = &format!("{at}/ids");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.show {
+            check::length(v, None, Some(1000), &format!("{at}/show"))?;
+        }
+        if let Some(v) = &self.show_ids {
+            check::count(v.len(), None, Some(50), &format!("{at}/showIds"))?;
+            {
+                let at = &format!("{at}/showIds");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.artist {
+            check::length(v, None, Some(1000), &format!("{at}/artist"))?;
+        }
+        if let Some(v) = &self.album {
+            check::length(v, None, Some(1000), &format!("{at}/album"))?;
+        }
+        if let Some(v) = &self.plays {
+            check::range(i64::from(*v), Some(0), None, &format!("{at}/plays"))?;
+        }
+        if let Some(v) = &self.position_ms {
+            check::range(*v, Some(0), None, &format!("{at}/positionMs"))?;
+        }
+        if let Some(v) = &self.days {
+            check::count(v.len(), None, Some(5000), &format!("{at}/days"))?;
+            {
+                let at = &format!("{at}/days");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `HistoryNumber`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HistoryNumber {
+    /// `catalogue`
+    pub catalogue: String,
+    /// `id`
+    pub id: String,
+}
+
+impl Validate for HistoryNumber {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.catalogue;
+        check::length(v, None, Some(60), &format!("{at}/catalogue"))?;
+
+        let v = &self.id;
+        check::length(v, None, Some(200), &format!("{at}/id"))?;
+
+        Ok(())
+    }
+}
+
+/// `HistoryDay`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HistoryDay {
+    /// Such as 20261222.
+    pub day: i32,
+    /// How long it was watched that day.
+    pub seconds: f64,
+}
+
+impl Validate for HistoryDay {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.day;
+        check::range(i64::from(*v), Some(19000101), Some(29991231), &format!("{at}/day"))?;
+
+        Ok(())
+    }
+}
+
+/// `HistoryRead`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HistoryRead {
+    /// How many titles of the file are here.
+    pub found: i32,
+    /// The names of those that aren't, at most 500.
+    pub missing: Vec<String>,
+    /// How many more aren't here than are named.
+    pub more: i32,
+}
+
+impl Validate for HistoryRead {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -16612,112 +16913,6 @@ impl Validate for MyStreaming {
         let v = &self.away_limits;
         v.validate(&format!("{at}/awayLimits"))?;
 
-        Ok(())
-    }
-}
-
-/// How the legal notices at the foot of a page are drawn - shown: in full. folded: a small button that opens them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum LegalNotes {
-    /// `shown`
-    #[serde(rename = "shown")]
-    Shown,
-    /// `folded`
-    #[serde(rename = "folded")]
-    Folded,
-    /// A value from a newer server.
-    #[serde(other, rename = "unknown")]
-    Unknown,
-}
-
-impl LegalNotes {
-    /// The word on the wire.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Shown => "shown",
-            Self::Folded => "folded",
-            Self::Unknown => "unknown",
-        }
-    }
-}
-
-impl Validate for LegalNotes {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of shown, folded")),
-            _ => Ok(()),
-        }
-    }
-}
-
-/// `Interface`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Interface {
-    /// Posters lean toward the pointer or settle in under a remote.
-    #[serde(rename = "posterTilt")]
-    pub poster_tilt: bool,
-    /// A song, album or title with a looping silent video plays it behind its page.
-    pub canvases: bool,
-    /// The keys along the bottom of the screen.
-    #[serde(rename = "keyLegend")]
-    pub key_legend: bool,
-    /// `legalNotes`
-    #[serde(rename = "legalNotes")]
-    pub legal_notes: LegalNotes,
-    /// The TV guide's bar of choices is open.
-    #[serde(rename = "guideBarOpen")]
-    pub guide_bar_open: bool,
-    /// The version of the server whose update notice was put off. Empty for none.
-    #[serde(rename = "updateLater")]
-    pub update_later: String,
-}
-
-impl Validate for Interface {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.legal_notes;
-        v.validate(&format!("{at}/legalNotes"))?;
-
-        Ok(())
-    }
-}
-
-/// `InterfaceChange`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(deny_unknown_fields)]
-pub struct InterfaceChange {
-    /// `posterTilt`
-    #[serde(rename = "posterTilt")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub poster_tilt: Option<bool>,
-    /// `canvases`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub canvases: Option<bool>,
-    /// `keyLegend`
-    #[serde(rename = "keyLegend")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub key_legend: Option<bool>,
-    /// `legalNotes`
-    #[serde(rename = "legalNotes")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub legal_notes: Option<LegalNotes>,
-    /// `guideBarOpen`
-    #[serde(rename = "guideBarOpen")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub guide_bar_open: Option<bool>,
-    /// `updateLater`
-    #[serde(rename = "updateLater")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub update_later: Option<String>,
-}
-
-impl Validate for InterfaceChange {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        if let Some(v) = &self.legal_notes {
-            v.validate(&format!("{at}/legalNotes"))?;
-        }
-        if let Some(v) = &self.update_later {
-            check::length(v, None, Some(60), &format!("{at}/updateLater"))?;
-        }
         Ok(())
     }
 }
@@ -27651,6 +27846,12 @@ pub struct ViewFilter {
     /// epub, pdf or cbz.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
+    /// The console, for games.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+    /// Nothing longer than this many minutes, 1 to 1440.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub within: Option<String>,
     /// The lowest score, 1 to 10.
     #[serde(rename = "minRating")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -27718,6 +27919,12 @@ impl Validate for ViewFilter {
         }
         if let Some(v) = &self.format {
             check::length(v, None, Some(4), &format!("{at}/format"))?;
+        }
+        if let Some(v) = &self.platform {
+            check::length(v, None, Some(100), &format!("{at}/platform"))?;
+        }
+        if let Some(v) = &self.within {
+            check::length(v, None, Some(4), &format!("{at}/within"))?;
         }
         if let Some(v) = &self.min_rating {
             check::length(v, None, Some(2), &format!("{at}/minRating"))?;
@@ -34405,6 +34612,9 @@ pub struct BrowseTitlesQuery {
     /// A certificate, such as PG.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
+    /// Nothing longer than this many minutes. A show counts by its first episode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub within: Option<i32>,
     /// A score out of 10
     #[serde(rename = "minRating")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -34485,6 +34695,9 @@ impl Validate for BrowseTitlesQuery {
         }
         if let Some(v) = &self.content {
             check::length(v, None, Some(20), &format!("{at}/content"))?;
+        }
+        if let Some(v) = &self.within {
+            check::range(i64::from(*v), Some(1), Some(1440), &format!("{at}/within"))?;
         }
         if let Some(v) = &self.resolution {
             check::length(v, None, Some(8), &format!("{at}/resolution"))?;

@@ -17,6 +17,68 @@ fn asked(days: Option<i32>, cursor: Option<String>, limit: Option<i32>) -> lib::
     }
 }
 
+fn numbers(ids: std::collections::BTreeMap<String, String>) -> Option<Vec<HistoryNumber>> {
+    let list: Vec<_> = ids.into_iter().map(|(catalogue, id)| HistoryNumber { catalogue, id }).collect();
+    (!list.is_empty()).then_some(list)
+}
+
+fn by_catalogue(ids: Option<Vec<HistoryNumber>>) -> std::collections::BTreeMap<String, String> {
+    ids.unwrap_or_default().into_iter().map(|n| (n.catalogue, n.id)).collect()
+}
+
+/// A title of a history as its file tells it.
+fn written(k: lib::Kept) -> HistoryTitle {
+    let whole = |n: Option<i64>| n.and_then(|n| i32::try_from(n).ok());
+    HistoryTitle {
+        kind: lib::ItemKind::from_word(&k.kind).map_or(ItemKind::Video, items::kind),
+        title: k.title,
+        year: whole(k.year),
+        ids: numbers(k.ids),
+        show: k.show,
+        show_ids: numbers(k.show_ids),
+        season: whole(k.season),
+        number: whole(k.number),
+        artist: k.artist,
+        album: k.album,
+        watched: k.watched.then_some(true),
+        plays: whole(Some(k.plays)).filter(|n| *n > 0),
+        position_ms: (k.position_ms > 0).then_some(k.position_ms),
+        at: k.at,
+        liked: (k.reaction != 0).then_some(k.reaction > 0),
+        later: k.later.then_some(true),
+        days: (!k.days.is_empty()).then(|| {
+            k.days
+                .into_iter()
+                .map(|(day, seconds)| HistoryDay { day: i32::try_from(day).unwrap_or_default(), seconds })
+                .collect()
+        }),
+    }
+}
+
+/// A title of a history's file, to be looked for here.
+fn read_in(t: HistoryTitle) -> lib::Kept {
+    let word = serde_json::to_value(t.kind).ok().and_then(|v| v.as_str().map(str::to_owned));
+    lib::Kept {
+        kind: word.unwrap_or_default(),
+        title: t.title,
+        year: t.year.map(i64::from),
+        ids: by_catalogue(t.ids),
+        show: t.show,
+        show_ids: by_catalogue(t.show_ids),
+        season: t.season.map(i64::from),
+        number: t.number.map(i64::from),
+        artist: t.artist,
+        album: t.album,
+        watched: t.watched.unwrap_or(false),
+        plays: t.plays.unwrap_or(0).into(),
+        position_ms: t.position_ms.unwrap_or(0),
+        at: t.at,
+        reaction: t.liked.map_or(0, |l| if l { 1 } else { -1 }),
+        later: t.later.unwrap_or(false),
+        days: t.days.unwrap_or_default().into_iter().map(|d| (d.day.into(), d.seconds)).collect(),
+    }
+}
+
 fn shown(h: lib::History) -> WatchHistory {
     let entry = |e: lib::WatchedEntry| {
         let (show_id, show) = e.show.map(|(id, name)| (id.to_string(), name)).unzip();
@@ -37,6 +99,41 @@ impl HistoryApi for App {
     async fn get_watch_history(&self, caller: Caller, query: GetWatchHistoryQuery) -> Outcome<WatchHistory> {
         let query = asked(query.days, query.cursor, query.limit);
         Ok(shown(self.library.watch_history(caller.viewer()?, query).await.map_err(library_problem)?).into())
+    }
+
+    async fn export_my_history(&self, caller: Caller) -> Outcome<HistoryFile> {
+        let viewer = caller.viewer()?;
+        let titles = self.library.history_to_take(viewer).await.map_err(library_problem)?;
+        let file = HistoryFile {
+            format: HistoryFormat::WittyHistory1,
+            name: Some(viewer.account.name.clone()),
+            saved_at: Some(when(jiff::Timestamp::now().as_second())),
+            titles: titles.into_iter().map(written).collect(),
+        };
+        Ok(file.into())
+    }
+
+    async fn import_my_history(&self, caller: Caller, body: HistoryFile) -> Outcome<HistoryRead> {
+        let viewer = caller.viewer()?;
+        let list: Vec<lib::Kept> = body.titles.into_iter().map(read_in).collect();
+        let named = |k: &lib::Kept| match (&k.show, &k.artist) {
+            (Some(show), _) => {
+                let number = |n: Option<i64>| n.map_or_else(|| "?".to_owned(), |n| n.to_string());
+                format!("{show} · {} × {} · {}", number(k.season), number(k.number), k.title)
+            }
+            (None, Some(artist)) => format!("{artist} · {}", k.title),
+            (None, None) => k.year.map_or_else(|| k.title.clone(), |y| format!("{} ({y})", k.title)),
+        };
+        let names: Vec<String> = list.iter().map(named).collect();
+        let came = self.library.take_history_in(viewer, list).await.map_err(library_problem)?;
+        self.core.tell(wms_core::Change::Progress { account: viewer.account.id });
+        const NAMED: usize = 500;
+        Ok(HistoryRead {
+            found: i32::try_from(came.found).unwrap_or(i32::MAX),
+            missing: came.missing.iter().take(NAMED).filter_map(|at| names.get(*at).cloned()).collect(),
+            more: i32::try_from(came.missing.len().saturating_sub(NAMED)).unwrap_or(i32::MAX),
+        }
+        .into())
     }
 
     async fn get_account_history(

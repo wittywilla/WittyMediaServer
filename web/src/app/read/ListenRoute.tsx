@@ -146,7 +146,7 @@ function Listen({ id }: { id: string }) {
     // While this page plays the book it is the player: the one in the corner steps aside (read.css).
     <div className={track ? 'rd-listen rd-listen-live' : 'rd-listen'}>
       <div className="rd-deck">
-        <Cover className="rd-cover" src={book.picture ? coverUrl(book.picture, { w: 480 }) : undefined} />
+        <Cover className="rd-cover" src={book.picture ? coverUrl(book.picture, { w: 480 }) : undefined} title={book.title} />
         <PageHead title={book.title} desc={<>
           {book.author && <bdi className="rd-author">{book.author}</bdi>}
           <span>{[tn('{count} chapter', '{count} chapters', count), total > 0 && clock(total)].filter(Boolean).join(' · ')}</span>

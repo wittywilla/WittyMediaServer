@@ -207,8 +207,9 @@ impl App {
                 let typed = |names: &[&str]| -> Map<String, Value> {
                     names.iter().filter_map(|n| Some(((*n).to_owned(), form.typed(n)?.into()))).collect()
                 };
-                let mut change = flags(&["canvases", "posterTilt", "keyLegend", "legalNotes", "activityButton"]);
-                change.extend(typed(&["gameTitles"]));
+                let mut change =
+                    flags(&["canvases", "posterTilt", "keyLegend", "legalNotes", "together", "activityButton"]);
+                change.extend(typed(&["gameTitles", "spoilers"]));
                 let skips = ["intros", "recaps", "credits", "adverts", "previews", "others", "asFileSays"];
                 change.insert("autoSkip".into(), flags(&skips).into());
                 let content = [
@@ -659,6 +660,9 @@ fn can_do(l: &mut Limits, form: &Form<'_>) -> Result<(), Problem> {
     l.off = (!off.is_empty()).then_some(off);
     if let (Some(library), Some(tuner)) = (form.flag("libraryChannels"), form.flag("tunerChannels")) {
         l.channels = (!(library && tuner)).then_some(ChannelLimit { library, tuner });
+    }
+    if let Some(day) = form.text("lastDay") {
+        l.last_day = (!day.is_empty()).then_some(day);
     }
     if let Some(kept) = form.flag("keptOnDevice") {
         l.kept_on_device = kept.then_some(true);

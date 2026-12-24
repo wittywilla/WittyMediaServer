@@ -67,6 +67,13 @@ impl ActivityApi for App {
         Ok(ItemList { items: self.shown(&caller, found).await? }.into())
     }
 
+    async fn leave_continue_watching(&self, caller: Caller, item_id: String) -> Outcome<()> {
+        let viewer = caller.viewer()?;
+        self.library.leave_continue_watching(viewer, number(&item_id)?).await.map_err(library_problem)?;
+        self.core.tell(wms_core::Change::Progress { account: viewer.account.id });
+        Ok(().into())
+    }
+
     async fn list_next_up(&self, caller: Caller, query: ListNextUpQuery) -> Outcome<ItemList> {
         let found =
             self.library.next_up(caller.viewer()?, count(query.limit, 20, 100)).await.map_err(library_problem)?;

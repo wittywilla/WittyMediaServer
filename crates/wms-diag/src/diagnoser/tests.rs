@@ -59,7 +59,7 @@ impl DiscCheckers for Two {
         let claim = |n: &str| Claim {
             module: n.to_lowercase(),
             name: n.into(),
-            command: format!("{}:diagnose", n.to_lowercase()),
+            kind: n.to_lowercase(),
         };
         match kind {
             DiscKind::Image(_) => vec![claim("First"), claim("Second")],

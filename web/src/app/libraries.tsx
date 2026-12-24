@@ -2,9 +2,10 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { t, tn } from '../i18n'
-import { Button } from '../ui/Button'
+import { IconClose, IconFolder } from '../icons'
+import { Button, IconButton } from '../ui/Button'
 import { Field, Input, Select, Textarea } from '../ui/Field'
-import { LIMITS, listModuleKinds, pickFolder, type Library, type LibraryGrouping, type LibraryInput, type LibraryKind, type ModuleKind } from './api/client.generated'
+import { LIMITS, listModuleKinds, type Library, type LibraryGrouping, type LibraryInput, type LibraryKind, type ModuleKind } from './api/client.generated'
 import { FolderPicker } from './FolderPicker'
 import { focusInvalid, wrongField } from './forms'
 import { kindName, LIBRARY_KINDS } from './roles'
@@ -38,10 +39,6 @@ const KIND_HINTS = (): Record<string, string> => ({
 
 type Problems = { name?: string; kind?: string; folders?: string }
 
-// Whether the browser runs on the server's own computer, where the system's folder window can open. The server says so
-// if it has no desktop to show one on.
-const atTheServer = () => /^(localhost|127(\.\d+){3}|\[::1\])$/.test(location.hostname)
-
 // One folder to a line, as the person typed them: blank lines and repeats are not folders.
 export const foldersOf = (text: string): string[] => [...new Set(text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean))]
 
@@ -55,15 +52,15 @@ export function LibraryForm({ library, onSave, onCancel, join }: {
   /** When adding: the libraries there are, and what the server does with a folder of a kind there is already. */
   join?: { libraries: Library[]; grouping: LibraryGrouping }
 }) {
-  const [name, setName] = useState(library?.name ?? '')
   const [kind, setKind] = useState<LibraryKind>(library?.kind ?? 'movies')
+  // Its name is its kind's until someone types another.
+  const [typed, setTyped] = useState<string | null>(library?.name ?? null)
   const [folders, setFolders] = useState((library?.folders ?? []).join('\n'))
   const [problems, setProblems] = useState<Problems>({})
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const { http } = useSession()
   const [browsing, setBrowsing] = useState(false)
-  const [picking, setPicking] = useState(false)
   const form = useRef<HTMLFormElement>(null)
   const [chosen, setChosen] = useState<LibraryGrouping | ''>('')
   // The kinds modules add. Without the list, the server's own are offered.
@@ -75,21 +72,16 @@ export function LibraryForm({ library, onSave, onCancel, join }: {
   }, [http])
   const named = new Map(added.map((k) => [k.id as LibraryKind, k.label]))
   const kinds = [...LIBRARY_KINDS, ...[...named.keys()].filter((k) => !LIBRARY_KINDS.includes(k))]
+  const name = typed ?? named.get(kind) ?? kindName(kind)
+  const chosenFolders = foldersOf(folders)
   // The oldest of the same kind is the one a folder joins.
   const same = library ? undefined : join?.libraries.filter((l) => l.kind === kind).sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]
   const grouping = same ? chosen || join!.grouping : undefined
 
-  const pick = async () => {
-    setPicking(true)
+  const take = (path: string) => {
+    setFolders((was) => foldersOf(was + '\n' + path).join('\n'))
     setProblems((p) => ({ ...p, folders: undefined }))
-    try {
-      const { path } = await pickFolder(http)
-      if (path) setFolders((text) => foldersOf(text + '\n' + path).join('\n'))
-    } catch (e) {
-      setProblems((p) => ({ ...p, folders: why(e) }))
-    } finally {
-      setPicking(false)
-    }
+    setBrowsing(false)
   }
 
   const submit = async (e: FormEvent) => {
@@ -99,7 +91,7 @@ export function LibraryForm({ library, onSave, onCancel, join }: {
     const list = foldersOf(folders)
     const found: Problems = {}
     if (!name.trim()) found.name = t('Type a name for this library.')
-    if (!list.length && !noFolder.includes(kind)) found.folders = t('Type the full path of at least one folder.')
+    if (!list.length && !noFolder.includes(kind)) found.folders = t('Choose at least one folder.')
     else if (list.length > LIMITS.LibraryInput.folders.maxItems) found.folders = tn('A library can have up to {count} folder.', 'A library can have up to {count} folders.', LIMITS.LibraryInput.folders.maxItems)
     else if (!list.every(isFullPath)) found.folders = t('Each folder needs its full path, starting from the top of a drive or of the computer.')
     setProblems(found)
@@ -118,9 +110,6 @@ export function LibraryForm({ library, onSave, onCancel, join }: {
 
   return (<>
     <form ref={form} className="ui-dialog-form" noValidate onSubmit={submit}>
-      <Field label={t('Name')} required error={problems.name}>
-        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.LibraryInput.name.maxLength} autoComplete="off" />
-      </Field>
       <Field label={t('Kind')} hint={library ? t('A library’s kind can’t be changed.') : KIND_HINTS()[kind]} error={problems.kind}>
         <Select value={kind} disabled={!!library} onChange={(e) => setKind(e.target.value)} options={kinds.map((k) => ({ value: k, label: named.get(k) ?? kindName(k) }))} />
       </Field>
@@ -129,20 +118,35 @@ export function LibraryForm({ library, onSave, onCancel, join }: {
           <Select value={grouping} onChange={(e) => setChosen(e.target.value)} options={[{ value: 'combine', label: t('Into {name}', { name: same.name }) }, { value: 'separate', label: t('A library of their own') }]} />
         </Field>
       )}
-      <Field label={t('Folders')} required={!noFolder.includes(kind)} hint={t('The full path of each folder on the server’s computer, one on each line.')} error={problems.folders}>
-        <Textarea value={folders} onChange={(e) => setFolders(e.target.value)} rows={4} spellCheck={false} autoCapitalize="off" autoComplete="off" />
-      </Field>
-      <div className="app-actions">
-        {atTheServer() && <Button size="sm" busy={picking} onClick={() => void pick()}>{picking ? t('Waiting for the folder window…') : t('Choose folder…')}</Button>}
-        <Button size="sm" onClick={() => setBrowsing(true)}>{t('Browse')}</Button>
+      <div className="app-folders" role="group" aria-label={t('Folders')}>
+        <span className="ui-field-label">{t('Folders')}{noFolder.includes(kind) && <span className="muted"> {t('(optional)')}</span>}</span>
+        {chosenFolders.length > 0 && (
+          <ul>{chosenFolders.map((f) => (
+            <li key={f}><bdi>{f}</bdi><IconButton size="sm" label={t('Take {name} out', { name: f })} onClick={() => setFolders(chosenFolders.filter((x) => x !== f).join('\n'))}><IconClose /></IconButton></li>
+          ))}</ul>
+        )}
+        <Button icon={<IconFolder />} onClick={() => setBrowsing(true)}>{chosenFolders.length ? t('Choose another folder') : t('Choose a folder')}</Button>
+        <details>
+          <summary>{t('Type a path instead')}</summary>
+          <Field label={t('Folder paths')} hint={t('The full path of each folder on the server’s computer, one on each line.')}>
+            <Textarea value={folders} onChange={(e) => setFolders(e.target.value)} rows={3} spellCheck={false} autoCapitalize="off" autoComplete="off" />
+          </Field>
+        </details>
+        {problems.folders && <p className="error" role="alert">{problems.folders}</p>}
       </div>
+      {/* Folders that go into a library there is have its name. */}
+      {grouping !== 'combine' && (
+        <Field label={t('Name')} required error={problems.name}>
+          <Input value={name} onChange={(e) => setTyped(e.target.value)} maxLength={LIMITS.LibraryInput.name.maxLength} autoComplete="off" />
+        </Field>
+      )}
       {failure && <div className="error" role="alert">{failure}</div>}
       <div className="actions app-actions">
         {onCancel && <Button variant="ghost" onClick={onCancel}>{t('Cancel')}</Button>}
         <Button type="submit" variant="primary" busy={busy}>{library ? t('Save') : t('Add a library')}</Button>
       </div>
     </form>
-    {browsing && <FolderPicker onClose={() => setBrowsing(false)} onPick={(path) => { setFolders((was) => foldersOf(was + '\n' + path).join('\n')); setBrowsing(false) }} />}
+    {browsing && <FolderPicker onClose={() => setBrowsing(false)} onPick={take} />}
   </>)
 }
 

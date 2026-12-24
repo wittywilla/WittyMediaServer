@@ -7,7 +7,7 @@ import { toChange, toChoices } from './preferences.ts'
 const kept = {
   autoSkip: { intros: true, recaps: false, credits: true, adverts: false, previews: false, others: false, asFileSays: false },
   content: { violence: 'skip', language: 'mute', nudity: 'warn', sex: 'play', drugs: 'play', frightening: 'play', flashing: 'skip', discrimination: 'play', other: 'play', atLeast: 'moderate' },
-  gameTitles: 'both', canvases: false, posterTilt: false, keyLegend: false, legalNotes: true, activityButton: false, updateLater: '0.11.0',
+  gameTitles: 'both', canvases: false, posterTilt: false, keyLegend: false, legalNotes: true, activityButton: false, spoilers: 'shown', together: false, updateLater: '0.11.0',
 }
 
 test('what the server keeps is what the player and the pages read', () => {

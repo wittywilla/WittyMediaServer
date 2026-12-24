@@ -32,7 +32,11 @@ impl Given {
 
     /// Takes what came with a command, `params.confirm`, out of it.
     pub(super) fn taken(body: &mut CommandRequest) -> Option<Self> {
-        let given = body.params.as_mut()?.remove(CONFIRM)?;
+        Self::read(&body.params.as_mut()?.remove(CONFIRM)?)
+    }
+
+    /// What came with one of the server's own commands, `params.confirm`.
+    pub(super) fn read(given: &Value) -> Option<Self> {
         let text = |name: &str| given.get(name).and_then(Value::as_str).map(str::to_owned);
         Some(Given { password: text("password")?, code: text("code") })
     }

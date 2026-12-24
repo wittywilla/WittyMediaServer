@@ -223,6 +223,8 @@ export interface Account {
   twoFactor: boolean
   /** Whether the corner of the screen shows the name it signs in with, and not its display name. */
   showUsername: boolean
+  /** The last day it can be used, only in the list of accounts and only when it ends. */
+  lastDay?: string
   createdAt: string
 }
 
@@ -375,6 +377,9 @@ export interface Preferences {
   legalNotes: boolean
   /** Show the activity button, for those the server lets see it. */
   activityButton: boolean
+  spoilers: SpoilerChoice
+  /** Whether others here may count this person in when they look for something to watch, and mark what they watched together. Off until chosen. */
+  together: boolean
   /** The version of a server update to say nothing more about. Empty: none. */
   updateLater: string
 }
@@ -394,9 +399,15 @@ export interface PreferencesChange {
   legalNotes?: boolean
   /** Show the activity button, for those the server lets see it. */
   activityButton?: boolean
+  spoilers?: SpoilerChoice
+  /** Whether others here may count this person in when they look for something to watch, and mark what they watched together. Off until chosen. */
+  together?: boolean
   /** The version of a server update to say nothing more about. Empty: none. */
   updateLater?: string
 }
+
+/** What is shown of an episode someone hasn't started - shown: everything. hidden: no picture of it and no summary. namesToo: nor its name. */
+export type SpoilerChoice = 'shown' | 'hidden' | 'namesToo' | (string & {})
 
 /** What the player skips without being asked. Each time it offers to undo, and a part someone went back to is left to play. */
 export interface AutoSkip {
@@ -644,6 +655,8 @@ export interface Limits {
   /** What it may not do. */
   off?: LimitFeature[]
   time?: TimeRules
+  /** The last day the account can be used, such as 2026-12-31, on the server's calendar. After it, it is signed out everywhere and can't sign in, until the day is moved. Left out, it doesn't end. */
+  lastDay?: string
   /** Leaving the account on a device it's signed in on takes the parents' PIN, once one is set. */
   keptOnDevice?: boolean
 }
@@ -2648,6 +2661,69 @@ export interface GenreList {
   genres: Genre[]
 }
 
+export interface HistoryFile {
+  format: HistoryFormat
+  /** Whose it was. */
+  name?: string
+  /** When it was made. */
+  savedAt?: string
+  titles: HistoryTitle[]
+}
+
+/** What the file is. */
+export type HistoryFormat = 'witty-history-1' | (string & {})
+
+export interface HistoryTitle {
+  kind: ItemKind
+  title: string
+  year?: number
+  /** Its numbers in the open catalogues. */
+  ids?: HistoryNumber[]
+  /** The show an episode is from. */
+  show?: string
+  /** That show's numbers in the open catalogues. */
+  showIds?: HistoryNumber[]
+  season?: number
+  /** Its number in its season or album. */
+  number?: number
+  artist?: string
+  album?: string
+  /** Watched to the end. Left out is false. */
+  watched?: boolean
+  /** How often. */
+  plays?: number
+  /** Where they are in it. */
+  positionMs?: number
+  /** When that last changed, in seconds since 1970. Left out: never started. */
+  at?: number
+  /** true when they like it, false when they don't. Left out: neither. */
+  liked?: boolean
+  /** In their Watch later. */
+  later?: boolean
+  days?: HistoryDay[]
+}
+
+export interface HistoryNumber {
+  catalogue: string
+  id: string
+}
+
+export interface HistoryDay {
+  /** Such as 20261222. */
+  day: number
+  /** How long it was watched that day. */
+  seconds: number
+}
+
+export interface HistoryRead {
+  /** How many titles of the file are here. */
+  found: number
+  /** The names of those that aren't, at most 500. */
+  missing: string[]
+  /** How many more aren't here than are named. */
+  more: number
+}
+
 /** One title on one day. */
 export interface WatchHistoryEntry {
   /** The day on the server's calendar, such as 2026-12-22. */
@@ -4471,32 +4547,6 @@ export interface MyStreaming {
   /** Whether this request came from away from home. */
   away: boolean
   awayLimits: StreamingLimits
-}
-
-/** How the legal notices at the foot of a page are drawn - shown: in full. folded: a small button that opens them. */
-export type LegalNotes = 'shown' | 'folded' | (string & {})
-
-export interface Interface {
-  /** Posters lean toward the pointer or settle in under a remote. */
-  posterTilt: boolean
-  /** A song, album or title with a looping silent video plays it behind its page. */
-  canvases: boolean
-  /** The keys along the bottom of the screen. */
-  keyLegend: boolean
-  legalNotes: LegalNotes
-  /** The TV guide's bar of choices is open. */
-  guideBarOpen: boolean
-  /** The version of the server whose update notice was put off. Empty for none. */
-  updateLater: string
-}
-
-export interface InterfaceChange {
-  posterTilt?: boolean
-  canvases?: boolean
-  keyLegend?: boolean
-  legalNotes?: LegalNotes
-  guideBarOpen?: boolean
-  updateLater?: string
 }
 
 export interface WhatsNewChoice {
@@ -7382,6 +7432,10 @@ export interface ViewFilter {
   reading?: string
   /** epub, pdf or cbz. */
   format?: string
+  /** The console, for games. */
+  platform?: string
+  /** Nothing longer than this many minutes, 1 to 1440. */
+  within?: string
   /** The lowest score, 1 to 10. */
   minRating?: string
   /** One of the orders WittyScreens' FilterBar offers, such as title or added. */
@@ -9135,6 +9189,7 @@ export const LIMITS = {
     blockedGenres: { maxItems: 200 },
     blockedTags: { maxItems: 200 },
     off: { maxItems: 20 },
+    lastDay: { minLength: 10, maxLength: 10 },
   },
   ModuleSwitchesChange: {
     switches: { minItems: 1, maxItems: 500 },
@@ -9314,6 +9369,29 @@ export const LIMITS = {
   PresetApply: {
     page: { minLength: 1, maxLength: 64 },
   },
+  HistoryFile: {
+    name: { maxLength: 100 },
+    savedAt: { maxLength: 40 },
+    titles: { maxItems: 100000 },
+  },
+  HistoryTitle: {
+    title: { maxLength: 1000 },
+    ids: { maxItems: 50 },
+    show: { maxLength: 1000 },
+    showIds: { maxItems: 50 },
+    artist: { maxLength: 1000 },
+    album: { maxLength: 1000 },
+    plays: { minimum: 0 },
+    positionMs: { minimum: 0 },
+    days: { maxItems: 5000 },
+  },
+  HistoryNumber: {
+    catalogue: { maxLength: 60 },
+    id: { maxLength: 200 },
+  },
+  HistoryDay: {
+    day: { minimum: 19000101, maximum: 29991231 },
+  },
   Reading: {
     pages: { minimum: 0 },
   },
@@ -9484,9 +9562,6 @@ export const LIMITS = {
     maxKbps: { minimum: 200, maximum: 400000 },
     audioKbps: { minimum: 96, maximum: 384 },
     audioChannels: { minimum: 2, maximum: 6 },
-  },
-  InterfaceChange: {
-    updateLater: { maxLength: 60 },
   },
   FieldValue: {
     name: { maxLength: 60 },
@@ -9817,6 +9892,8 @@ export const LIMITS = {
     service: { maxLength: 100 },
     reading: { maxLength: 8 },
     format: { maxLength: 4 },
+    platform: { maxLength: 100 },
+    within: { maxLength: 4 },
     minRating: { maxLength: 2 },
     sort: { maxLength: 20 },
     desc: { maxLength: 1 },
@@ -10127,6 +10204,8 @@ export interface BrowseTitlesQuery {
   decade?: number
   /** A certificate, such as PG. */
   content?: string
+  /** Nothing longer than this many minutes. A show counts by its first episode. */
+  within?: number
   /** A score out of 10 */
   minRating?: number
   /** The size of the picture: 4k, 1080p, 720p or sd. */
@@ -11415,6 +11494,9 @@ export const listRecommended = (http: Http, query?: ListRecommendedQuery, option
 /** Titles this account started and didn't finish, the latest first. */
 export const listContinueWatching = (http: Http, query?: ListContinueWatchingQuery, options?: Options): Promise<ItemList> => http.json('GET', `/me/continue-watching${search(query)}`, undefined, options)
 
+/** Take a title out of what this account is part way through. An episode takes its show out, from Next up too. */
+export const leaveContinueWatching = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/me/continue-watching/${segment(itemId)}`, undefined, options)
+
 /** The next episode of each show this account is part way through. */
 export const listNextUp = (http: Http, query?: ListNextUpQuery, options?: Options): Promise<ItemList> => http.json('GET', `/me/next-up${search(query)}`, undefined, options)
 
@@ -11920,6 +12002,12 @@ export const pickFolder = (http: Http, options?: Options): Promise<PickedFolder>
 
 /** The genres titles have, and which kinds of title have them. For limits by genre. */
 export const listGenres = (http: Http, query?: ListGenresQuery, options?: Options): Promise<GenreList> => http.json('GET', `/genres${search(query)}`, undefined, options)
+
+/** Everything this account watched, liked, is part way through and put aside for later, as a file to keep or take to another server. */
+export const exportMyHistory = (http: Http, options?: Options): Promise<HistoryFile> => http.json('GET', '/me/history/file', undefined, options)
+
+/** Read in a file that exportMyHistory gave, here or on another server. */
+export const importMyHistory = (http: Http, body: HistoryFile, options?: Options): Promise<HistoryRead> => http.json('POST', '/me/history/file', body, options)
 
 /** What a kids' or guest profile watched and listened to, for whoever looks after it. */
 export const getAccountHistory = (http: Http, accountId: string, query?: GetAccountHistoryQuery, options?: Options): Promise<WatchHistory> => http.json('GET', `/accounts/${segment(accountId)}/history${search(query)}`, undefined, options)
@@ -12517,12 +12605,6 @@ export const getMyStreaming = (http: Http, options?: Options): Promise<MyStreami
 
 /** Save your streaming quality choices for home and away. */
 export const setMyStreaming = (http: Http, body: StreamingPrefs, options?: Options): Promise<StreamingPrefs> => http.json('PUT', '/me/streaming', body, options)
-
-/** What you chose about how the app looks, the same on every device of yours. */
-export const getMyInterface = (http: Http, options?: Options): Promise<Interface> => http.json('GET', '/me/interface', undefined, options)
-
-/** Change some of those choices. What is left out stays, so two devices never undo each other's change. */
-export const changeMyInterface = (http: Http, body: InterfaceChange, options?: Options): Promise<Interface> => http.json('PATCH', '/me/interface', body, options)
 
 /** Whether the "what's new" notice is hidden for you. */
 export const getMyWhatsNew = (http: Http, options?: Options): Promise<WhatsNewChoice> => http.json('GET', '/me/whatsnew', undefined, options)
@@ -13396,6 +13478,16 @@ export const createShare = (http: Http, body: NewShare, options?: Options): Prom
 
 /** End a link. Its maker or an administrator; 404 for anyone else. */
 export const endShare = (http: Http, shareId: string, options?: Options): Promise<void> => http.none('DELETE', `/shares/${segment(shareId)}`, undefined, options)
+
+/**
+ * Someone's calendar of the episodes that come, for a calendar app.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getCalendarPath = (file: string): string => `/calendars/${segment(file)}`
+
+/** Someone's calendar of the episodes that come, for a calendar app. */
+export const getCalendar = (http: Http, file: string, options?: Options): Promise<Response> => http.raw('GET', getCalendarPath(file), undefined, options)
 
 /** What a share link holds, for whoever has its secret. */
 export const openShare = (http: Http, secret: string, options?: Options): Promise<SharedLink> => http.json('GET', `/shared/${segment(secret)}`, undefined, options)

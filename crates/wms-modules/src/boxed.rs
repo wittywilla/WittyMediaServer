@@ -216,6 +216,14 @@ mod tests {
     }
 
     #[test]
+    fn cores_somebody_adds_stay_off_unless_the_computers_owner_allows_them() {
+        assert_eq!(crate::cores_lock("wittyplay", false), Some(("WMS_GAMING_NO_CUSTOM_CORES".into(), "1".into())));
+        assert_eq!(crate::cores_lock("wittyplay", true), None);
+        assert_eq!(crate::cores_lock("wittytv", false), None);
+        assert!(!crate::Setup::default().custom_cores, "off unless it is said");
+    }
+
+    #[test]
     fn only_wittyplay_is_told_of_the_test_console() {
         assert_eq!(crate::test_console("wittyplay", true), Some(("WMS_GAMING_TESTCORE".into(), "1".into())));
         assert!(crate::test_console("wittyplay", false).is_none() && crate::test_console("wittytuner", true).is_none());

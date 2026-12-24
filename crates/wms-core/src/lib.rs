@@ -70,8 +70,8 @@ pub use pairing::{Answer, Asking, Challenge, Claim, Invite, InviteState, Pairing
 pub use play_settings::{
     EncoderPreset, PlaybackSettings, PlaybackSettingsChange, QualityMode, QualityProfile, SoundCodec,
 };
-pub use preferences::{AutoSkip, ContentAct, ContentChoices, GameTitles, Preferences, Strength};
-pub use prefs::{Acknowledged, INTERFACE, STREAMING, WHATS_NEW_HIDDEN};
+pub use preferences::{AutoSkip, ContentAct, ContentChoices, GameTitles, Preferences, Spoilers, Strength};
+pub use prefs::{Acknowledged, STREAMING, WHATS_NEW_HIDDEN};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use security::{Finding, TwoFactorRules, TwoFactorRulesChange, Waiting, lift_two_factor_rules};
 pub use sessions::{Origin, Security, Session, SignedIn, Switch, Viewer, WeakAccount, limits_of};
@@ -125,6 +125,9 @@ pub enum Error {
     /// The server asks everyone away from home for two-factor sign-in, and this account can't have it.
     #[error("This account can only be used at home.")]
     TwoFactorAway,
+    /// The account's last day is over.
+    #[error("This account has ended. Whoever runs this server can open it again.")]
+    AccountEnded,
     /// This takes the password again: confirm the session first.
     #[error("Enter your password again to do this.")]
     ConfirmNeeded,

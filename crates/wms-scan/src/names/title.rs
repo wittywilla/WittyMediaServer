@@ -104,7 +104,7 @@ pub fn is_file_ext(ext: &str) -> bool {
             | ".cbt"
             | ".mobi"
             | ".azw3"
-    )
+    ) || super::kinds::classify(&format!("x{ext}")) == super::kinds::FileClass::Video
 }
 
 /// Title and year from a file or folder name, with release junk removed: resolution, codec,

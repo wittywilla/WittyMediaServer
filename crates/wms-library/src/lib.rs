@@ -304,6 +304,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0028_artwork_rules.sql"),
     include_str!("../migrations/0029_file_ratings.sql"),
     include_str!("../migrations/0030_module_fields.sql"),
+    include_str!("../migrations/0031_file_kinds.sql"),
 ];
 
 /// Seconds since 1970.

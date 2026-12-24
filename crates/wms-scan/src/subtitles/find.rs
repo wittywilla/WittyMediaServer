@@ -156,7 +156,8 @@ pub fn subtitle_format(name: &str) -> Option<(&'static str, &'static str)> {
 
 /// Whether a name is a video file.
 pub fn is_video(name: &str) -> bool {
-    VIDEO_EXTS.contains(&ext_of(name).to_ascii_lowercase().as_str())
+    use crate::names::kinds::{FileClass, classify};
+    VIDEO_EXTS.contains(&ext_of(name).to_ascii_lowercase().as_str()) || classify(name) == FileClass::Video
 }
 
 fn looks_like_text(head: &[u8]) -> bool {

@@ -757,6 +757,16 @@ fn the_screen_and_the_decoder_are_fitted_together() {
     assert_eq!(p.video.unwrap().target.unwrap().height, Some(720));
 }
 
+/// Colour kept finer than 4:2:0 is converted for a device that doesn't say which profiles it decodes.
+#[test]
+fn fine_colour_is_converted() {
+    let mut s = h264_mp4();
+    assert_eq!(plan(&s, &dev("web"), &req()).method, Method::Direct);
+    vf(&mut s).pixel_format = Some("yuv444p".into());
+    let p = plan(&s, &dev("web"), &req());
+    assert!(p.has_reason(ReasonCode::VideoProfile) && p.method == Method::Transcode, "{:?}", p.reasons);
+}
+
 #[test]
 fn profiles_levels_modes_and_frame_rates() {
     let mut d = dev("androidtv");

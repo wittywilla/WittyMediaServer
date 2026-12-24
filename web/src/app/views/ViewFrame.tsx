@@ -113,7 +113,7 @@ const seg = encodeURIComponent
 // and view (signViewAddress, kind files).
 
 // What the manifest's features become: frame permissions, and pointer lock, which only the sandbox can allow.
-const ALLOW: Record<string, string> = { fullscreen: 'fullscreen', gamepad: 'gamepad', autoplay: 'autoplay', 'clipboard-write': 'clipboard-write' }
+const ALLOW: Record<string, string> = { fullscreen: 'fullscreen', gamepad: 'gamepad', autoplay: 'autoplay', 'clipboard-write': 'clipboard-write', motion: 'accelerometer; gyroscope' }
 const TONE: Record<string, ToastOptions['tone']> = { info: 'neutral', success: 'ok', warning: 'warn', error: 'danger' }
 
 /** The app's look as the bridge's tokens. Colours are made plain rgb() so the view can use them as they come. */

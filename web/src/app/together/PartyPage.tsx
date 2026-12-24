@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 // /party and /party/:code: start a watch party, join one by code or link, and be in it. ?item= brings a title along
-// (?at= seconds to start at). Nothing is joined, and nothing sounds, without a press.
+// (?at= seconds to start at). ?room= is an invitation's link: the seat is taken, held. Nothing sounds without a press.
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { t, tn } from '../../i18n'
@@ -61,7 +61,7 @@ export function PartyPage() {
       void navigate('/party/' + encodeURIComponent(r.code) + search, { replace: true })
     } catch (e) { setProblem(partyWhy(e)) } finally { setBusy(false) }
   }
-  const join = (how: SyncJoin, quiet = false) => void enter(() => joinSyncRoom(http, { ...how, window: windowName() }), location.search, quiet)
+  const join = (how: SyncJoin, quiet = false, search = location.search) => void enter(() => joinSyncRoom(http, { ...how, window: windowName() }), search, quiet)
 
   // Loaded again while in a party: the seat is taken back by itself, held, so that nothing sounds without a press.
   const resumed = useRef(false)
@@ -81,6 +81,17 @@ export function PartyPage() {
     if (!accept || accepted.current === accept || !can.join) return
     accepted.current = accept
     join({ roomId: accept })
+  })
+
+  // An invitation's link, opened from outside the app (a system notification with no window open).
+  const invited = query.get('room') ?? ''
+  const followed = useRef('')
+  useEffect(() => {
+    if (!invited || followed.current === invited || !info || !can.join) return
+    followed.current = invited
+    const at = seated()?.room
+    if (at?.id === invited) void navigate('/party/' + encodeURIComponent(at.code), { replace: true })
+    else join({ roomId: invited }, true, '')
   })
 
   // In a party, the app's one player is what shows it: handed over here, full on this address and in the corner elsewhere.

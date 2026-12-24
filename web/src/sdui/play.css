@@ -61,9 +61,15 @@ html.tv-mode .sdui-shelf.focus-grow { --grow: 1.45; }
 .sdui-person-text span { color: var(--fg-2); font-size: var(--text-sm); }
 
 /* An item's own actions under it (a room's Start game, Invite and Leave). */
-/* On the card's own edges. Where the card is narrow, keeping a favourite is its heart alone (its name is still read out). */
+/* On the card's own edges. Where the card is narrow the first keeps its words, and the others, and keeping a favourite, are
+   their picture alone (the name is their tooltip and is still read out): under a cover there is no room for a second line. */
 .sdui-item-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-2) 0 var(--sp-3); container-type: inline-size; }
-@container (max-width: 19rem) { .sdui-item-actions .btn[data-icon^="heart"] { inline-size: 2.75rem; padding: 0; } .sdui-item-actions .btn[data-icon^="heart"] > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } }
+@container (max-width: 19rem) {
+  .sdui-item-actions .btn:is([data-icon^="heart"], :not(:first-child):has(> svg)) { flex: none; inline-size: 2.75rem; padding: 0; }
+  .sdui-item-actions .btn:is([data-icon^="heart"], :not(:first-child):has(> svg)) > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .sdui-item-actions .btn:first-child:not(:only-child, [data-icon^="heart"]) { flex: 1 1 0; min-inline-size: 0; padding-inline: var(--sp-2); }
+}
+@container (max-width: 9rem) { .sdui-item-actions .btn:first-child:not(:only-child, [data-icon^="heart"]) > svg { display: none; } }
 .sdui-item-actions .btn { min-block-size: 2.75rem; border-radius: var(--r-full); font-weight: 700; }
 
 /* ---- rows with controls, and the Form that saves them together ---- */

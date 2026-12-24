@@ -43,7 +43,7 @@ export function MediaStep({ head, actions, advanced }: StepProps & { advanced: b
                 <ul className="app-setup-libs" aria-label={t('Libraries')}>
                   {libraries.map((l) => (
                     <li key={l.id}>
-                      <div><b>{l.name}</b> <span className="muted">{kindName(l.kind)}</span><Folders library={l} /></div>
+                      <div><b>{l.name}</b> {l.name !== kindName(l.kind) && <span className="muted">{kindName(l.kind)}</span>}<Folders library={l} /></div>
                       <Button size="sm" onClick={() => void remove(l)} aria-label={t('Remove {name}', { name: l.name })}>{t('Remove')}</Button>
                     </li>
                   ))}

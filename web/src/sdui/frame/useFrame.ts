@@ -12,7 +12,8 @@ import { clockAt, followAddress, untilNextMinute, type FrameState } from './act'
 import { frameCode, type Pkg } from './code'
 import { currentEntry, measure, textScale, windowJson } from './inputs'
 import { useThemeJson } from './useThemeJson'
-import { cornerClosed, cornerState, currentCorner, setCornerPlace, useCorner } from './corner'
+import { cornerClosed, cornerKept, cornerState, currentCorner, moveCorner, setCornerMoving, setCornerPlace, useCorner, useCornerKept } from './corner'
+import { isBackKey } from '../../ui/spatial'
 import { usePageDock } from '../regions'
 import { dockHasButtons } from './pageDocument'
 import type { Scene } from './scene'
@@ -115,8 +116,9 @@ export function useFrame(menu: Menu | null, doc: string, at: { pathname: string;
 
   // A module's view playing in the corner (corner.ts), and the page's dock it stands above.
   const corner = useCorner()
+  const kept = useCornerKept()
   const dock = usePageDock()
-  const full: FrameState = { ...state, corner: cornerState(corner), dock }
+  const full: FrameState = { ...state, corner: cornerState(corner, kept), dock }
 
   // The page's document, the same one for all the frame is asked. One it can't read is left out: a menu without the
   // page's extras, never no menu.
@@ -130,11 +132,33 @@ export function useFrame(menu: Menu | null, doc: string, at: { pathname: string;
   useEffect(() => {
     if (!frame || !corner) { setCornerPlace(null); return }
     try {
-      const at = JSON.parse(frame.cornerAt(stateJson, docJson)) as { card: number[] | Rect; view: number[] | Rect } | null
-      setCornerPlace(at && { card: rectOf(at.card), view: rectOf(at.view) })
+      type At = { card: number[] | Rect; view: number[] | Rect } | null
+      const ask = (json: string) => JSON.parse(frame.cornerAt(json, docJson)) as At
+      const at = ask(stateJson)
+      // Its room, from where the frame puts it at either end.
+      const now = JSON.parse(stateJson) as FrameState
+      const end = (share: number) => ask(JSON.stringify({ ...now, corner: { ...now.corner, place: [share, share] } }))
+      const first = at && end(0), last = at && end(1)
+      setCornerPlace(at && first && last && { card: rectOf(at.card), view: rectOf(at.view), free: { x: rectOf(last.card).x - rectOf(first.card).x, y: rectOf(last.card).y - rectOf(first.card).y } })
     } catch (e) { console.warn('The app\'s frame:', e); setCornerPlace(null) }
   }, [frame, corner, stateJson, docJson])
   useEffect(() => () => setCornerPlace(null), [])
+  // While its Move button is on, the arrows of a keyboard or a remote move it, and Back or Escape ends the move. Bound
+  // for as long as the frame is, so it comes before the app's other keys (tv/useTvKeys, tv.ts).
+  useEffect(() => {
+    const pressed = (e: KeyboardEvent) => {
+      if (!cornerKept().moving || !currentCorner() || e.altKey || e.ctrlKey || e.metaKey) return
+      const step = Math.max(16, window.innerWidth / 24)
+      const by = e.key === 'ArrowLeft' ? [-step, 0] : e.key === 'ArrowRight' ? [step, 0] : e.key === 'ArrowUp' ? [0, -step] : e.key === 'ArrowDown' ? [0, step] : null
+      if (by) moveCorner(by[0], by[1])
+      else if (e.key === 'Escape' || isBackKey(e)) setCornerMoving(false)
+      else return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
+    window.addEventListener('keydown', pressed, true)
+    return () => { window.removeEventListener('keydown', pressed, true); setCornerMoving(false) }
+  }, [])
   // Where the page sits: the frame's answer once its code is here; until then where it sat last time for this look and
   // window; and nowhere in from the edges when the frame failed to load, as there is no frame to leave room for.
   const lookKey = (menu?.shell?.experience || '') + ' ' + (menu?.shell?.nav || '') + ' ' + size
@@ -164,6 +188,7 @@ export function useFrame(menu: Menu | null, doc: string, at: { pathname: string;
       const r = JSON.parse(frame.pick(stateJson, docJson, stop)) as { state: FrameState; action?: { type: string; to?: string } | null }
       // The corner is the view's to keep: Close stops it; Expand opens its page, which takes it back.
       if (cornerClosed(full, r.state, r.action)) currentCorner()?.stop()
+      setCornerMoving(!!r.state.corner?.moving)
       setState({ ...r.state, corner: null, dock: 0 })
       return r.action || null
     } catch (e) { console.warn('The app\'s frame:', e); return null }

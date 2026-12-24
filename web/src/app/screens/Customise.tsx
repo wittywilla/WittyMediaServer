@@ -4,14 +4,18 @@
 // where the page allows it, its density, the size of a row's cards and the tab it opens on. Each change is saved at once to this person's arrangement, so it follows them to every device.
 
 import { TvPart } from '../tv/OnAComputer'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { t } from '../../i18n'
+import { IconEdit } from '../../icons'
+import { setOver, useOver } from '../../sdui/overHead'
+import { useDevice } from '../../sdui/useDevice'
 import { ArrangeList } from '../../sdui/ArrangeList'
 import type { Personal } from '../../sdui/answers'
 import { allows, CARD_SIZES, DENSITIES } from '../../sdui/personal'
 import type { Document, PersonalInfo } from '../../sdui/screens'
 import { tx } from '../../sdui/words'
-import { Button } from '../../ui/Button'
+import { Button, IconButton } from '../../ui/Button'
 import { Field, Select } from '../../ui/Field'
 import { Dialog } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
@@ -54,8 +58,20 @@ export function Customise({ page, info, root, label, changed }: { page: string; 
   const names: Record<string, string> = { compact: t('Compact'), comfortable: t('Comfortable'), spacious: t('Spacious'), s: t('Small'), m: t('Medium'), l: t('Large') }
   const done = () => { setRows(null); void queue.current.then(changed) }
   const reset = () => { setRows(null); save(() => resetPagePersonal(http, page, { for: 'me' })); void queue.current.then(changed) }
+  // On a phone over a view's own heading this is one button with Manage, or stands in its place.
+  const first = root.children?.[0]
+  const joined = useDevice().formFactor === 'phone' && first?.type === 'NativeView' && first.props?.ownHeading === true
+  const { at, manage } = useOver()
+  const opens = useRef(open)
+  opens.current = open
+  useEffect(() => {
+    if (!joined) return
+    setOver({ more: { label, open: () => opens.current() } })
+    return () => setOver({ more: null })
+  }, [joined, label])
   return (<TvPart id="page.customise">
-    <Button size="sm" variant="ghost" data-tv-options="" onClick={open}>{label}</Button>
+    {!joined ? <Button size="sm" variant="ghost" data-tv-options="" onClick={open}>{label}</Button>
+      : !manage && at && createPortal(<IconButton label={label} hideTip size="sm" onClick={open}><IconEdit size={16} /></IconButton>, at)}
     {rows && (
       <Dialog title={label} onClose={done} description={t('Drag sections, or use the arrows. Hidden sections stay here until you show them again.')}
         actions={<><Button variant="ghost" onClick={reset}>{t('Reset')}</Button><Button variant="primary" onClick={done}>{t('Done')}</Button></>}>

@@ -41197,6 +41197,10 @@
           "starts": {
             "type": "boolean",
             "description": "Whether modules start: no part is missing that wasn't let go."
+          },
+          "testKey": {
+            "type": "boolean",
+            "description": "True: this build trusts modules signed with a test key. It is never there in a build that was published."
           }
         }
       },
@@ -41665,6 +41669,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "testKey": {
+            "type": "boolean",
+            "description": "True: this is a build for trying modules out, which trusts a test key beside the project's own. It is never there in a build that was published."
           }
         }
       },

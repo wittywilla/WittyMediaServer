@@ -38,6 +38,25 @@ const OFFICIAL_URL: &str = "https://github.com/wittywilla/WittyModuleCatalog/rel
 /// The key that signs modules, and can't sign a server.
 pub(crate) const OFFICIAL_KEY: &str = "ed25519:oITeMfo/k0yM4l5saoL1ypTfXxdacZTfa0kg5PNmf6s=";
 
+/// The test key this build trusts too. Only a debug build made with the feature `trust-test-key` has one.
+#[cfg(feature = "trust-test-key")]
+pub(crate) const TEST_KEY: Option<&str> = Some(env!("WITTY_TRUSTED_TEST_KEY"));
+#[cfg(not(feature = "trust-test-key"))]
+pub(crate) const TEST_KEY: Option<&str> = None;
+
+#[cfg(all(feature = "trust-test-key", not(debug_assertions)))]
+compile_error!("a build that trusts a test key is never one to give out: trust-test-key is for debug builds");
+
+/// Whether this build trusts a test key.
+pub const fn trusts_test_key() -> bool {
+    TEST_KEY.is_some()
+}
+
+/// Whether what this key signed is this project's own.
+pub(crate) fn projects(key: &str) -> bool {
+    key == OFFICIAL_KEY || TEST_KEY == Some(key)
+}
+
 /// Why another's module is refused.
 const ONLY_OFFICIAL: &str = "Whoever runs this computer allows only this project's own modules here. They can change that \
                              with only-official-modules in the server's settings file.";
@@ -79,7 +98,7 @@ impl Store {
     /// Whether what it offers is vouched for by this project: its own store, or a folder whose catalogue has to be
     /// signed with its key.
     pub(crate) fn ours(&self) -> bool {
-        self.official() || (self.id == LOCAL && self.keys == [OFFICIAL_KEY])
+        self.official() || (self.id == LOCAL && matches!(&*self.keys, [key] if projects(key)))
     }
 
     /// Its first key, short enough to compare by eye.
@@ -204,7 +223,7 @@ impl Modules {
 
     /// Refuses a module this project's own store doesn't vouch for, when whoever runs the computer wants only those.
     pub(crate) async fn vouched(&self, id: &str, key: &str) -> Result<(), Error> {
-        if !self.0.only_official || key == OFFICIAL_KEY {
+        if !self.0.only_official || projects(key) {
             return Ok(());
         }
         let listed = |c: Catalog| c.modules.iter().any(|m| m.id == id && m.publisher == key);

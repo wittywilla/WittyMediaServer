@@ -21,7 +21,7 @@ use crate::{
     Actor, Error, Inner, Modules, Row,
     local_store::LOCAL,
     manage::{blocking, note},
-    stores::OFFICIAL_KEY,
+    stores::{OFFICIAL_KEY, TEST_KEY},
 };
 
 /// The setting that names the parts of the box modules may run without, with spaces between them.
@@ -293,6 +293,7 @@ impl Modules {
         });
         let mut known = Known { keys: read.await?, listed: BTreeSet::new() };
         known.keys.insert(OFFICIAL_KEY.into());
+        known.keys.extend(TEST_KEY.map(str::to_owned));
         for (store, catalog) in self.catalogs().await? {
             if store.official() {
                 known.listed.extend(catalog.modules.into_iter().map(|m| (m.id, m.publisher)));

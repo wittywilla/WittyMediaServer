@@ -274,6 +274,11 @@ components:
             Which of those an administrator lets modules run without, in the same words. While something is unprotected
             and not here, no module with programs starts.
           items: { type: string }
+        testKey:
+          type: boolean
+          description: >-
+            True: this is a build for trying modules out, which trusts a test key beside the project's own. It is never
+            there in a build that was published.
     ModuleChange:
       type: object
       additionalProperties: false

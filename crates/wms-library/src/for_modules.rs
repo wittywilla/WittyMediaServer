@@ -16,7 +16,7 @@ use wms_core::Limits;
 use crate::{
     ChangedItem, CollectionRule, Error, ItemChange, Library, collections as lists, items,
     items::TOLD_KIND,
-    module_rating::{self, ModuleRating},
+    module_rating::{self, ModuleRating, Other, in_force},
     search,
 };
 
@@ -544,12 +544,15 @@ fn take_out(tx: &Connection, ids: &[i64]) -> Result<(), Error> {
 /// limit it is held to, and the rating as the module gave it.
 type Rated = (Option<String>, Option<i64>, Option<String>, Option<String>);
 
-/// What a module's own rating of an entry is kept as.
-fn rated(rating: Option<&(String, String)>) -> Rated {
-    let Some((system, value)) = rating else { return (None, None, None, None) };
+/// What a module's own rating of an entry is kept as, beside what something else says of it.
+fn rated(rating: Option<&(String, String)>, other: Option<&Other>) -> Rated {
+    let Some((system, value)) = rating else {
+        let o = other.cloned().unwrap_or_default();
+        return (o.value, o.age, o.kind, None);
+    };
     let r = ModuleRating { system: system.clone(), value: value.clone(), own: false };
-    let kind = r.kind().map(str::to_owned);
-    (Some(value.clone()), Some(r.age()), kind, Some(serde_json::json!(r).to_string()))
+    let holds = in_force(&r, other);
+    (holds.value, holds.age, holds.kind, Some(serde_json::json!(r).to_string()))
 }
 
 /// An entry that is in the library already.
@@ -561,19 +564,22 @@ struct Old {
     chosen: bool,
     /// The module gave the rating to the item itself: it stays while the entry has none.
     own: bool,
+    /// What something else than the module says of its rating.
+    other: Option<Other>,
 }
 
 fn old_items(tx: &Connection, library: i64) -> Result<HashMap<String, Old>, Error> {
     let sql = format!(
         "SELECT i.key, i.id, {TOLD_KIND}, i.sources, i.locks, i.content_rating, i.min_age, i.extra ->> '$.ratedAs',
-           i.extra -> '$.moduleRating', i.extra ->> '$.moduleRating.own'
+           i.extra -> '$.moduleRating', i.extra ->> '$.moduleRating.own', i.extra
          FROM items i WHERE i.library_id = ?1 AND {HELD_ENTRY}"
     );
     let row = |r: &Row<'_>| {
         let chosen = module_rating::chosen(&r.get::<_, String>(3)?, &r.get::<_, String>(4)?);
         let own = r.get::<_, Option<bool>>(9)? == Some(true);
+        let other = module_rating::elsewhere(&r.get::<_, String>(10)?, &r.get::<_, String>(3)?, r.get(5)?, r.get(6)?);
         let rated = (r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?);
-        Ok((r.get(0)?, Old { id: r.get(1)?, kind: r.get(2)?, rated, chosen, own }))
+        Ok((r.get(0)?, Old { id: r.get(1)?, kind: r.get(2)?, rated, chosen, own, other }))
     };
     Ok(tx.prepare_cached(&sql)?.query_map([library], row)?.collect::<Result<_, _>>()?)
 }
@@ -728,11 +734,11 @@ fn put(
     let mut change = tx.prepare_cached(
         "UPDATE items SET kind = ?2, title = ?3, sort_title = ?4, tags = ?5,
            extra = json_patch(json_set(extra, '$.fields', json(?6)),
-             json_object('ratedAs', ?10, 'moduleWord', ?11, 'moduleRating', json(?13))), updated_at = ?7,
+             json_object('ratedAs', ?10, 'moduleWord', ?11, 'moduleRating', json(?13), 'otherRating', json(?14))), updated_at = ?7,
            content_rating = ?8, min_age = ?9, identified_by = ?12
          WHERE id = ?1 AND (kind, title, tags, coalesce(extra ->> '$.fields', '{}'), content_rating, min_age,
-           extra ->> '$.ratedAs', extra ->> '$.moduleWord', identified_by, extra ->> '$.moduleRating')
-           IS NOT (?2, ?3, ?5, json(?6), ?8, ?9, ?10, ?11, ?12, json(?13))",
+           extra ->> '$.ratedAs', extra ->> '$.moduleWord', identified_by, extra ->> '$.moduleRating', extra ->> '$.otherRating')
+           IS NOT (?2, ?3, ?5, json(?6), ?8, ?9, ?10, ?11, ?12, json(?13), json(?14))",
     )?;
     let mut done = Put { ids: Vec::with_capacity(entries.len()), ..Put::default() };
     let mut said = BTreeSet::new();
@@ -742,14 +748,18 @@ fn put(
         let before = old.remove(&e.path);
         // One with a file and no rating of its own keeps what it has, which may be the file's: a limit never falls away
         // by taking a file in.
+        let other = before.as_ref().and_then(|o| o.other.as_ref());
         let keeps = before.as_ref().filter(|o| o.chosen || e.rating.is_none() && (o.own || e.file.is_some()));
         let kept = keeps.map(|o| o.rated.clone());
-        let (rating, age, rated_as, given) = kept.unwrap_or_else(|| rated(e.rating.as_ref()));
+        let (rating, age, rated_as, given) = kept.unwrap_or_else(|| rated(e.rating.as_ref(), other));
+        // Kept only beside a rating of the module's: without one it is what the item has.
+        let other = given.as_ref().and(other).map(|o| serde_json::json!(o).to_string());
         let word = &e.module_kind;
         let (id, told) = match before {
             Some(Old { id, .. }) => {
-                let new =
-                    params![id, e.kind, e.title, sort, tags, fields, now, rating, age, rated_as, word, module, given];
+                let new = params![
+                    id, e.kind, e.title, sort, tags, fields, now, rating, age, rated_as, word, module, given, other
+                ];
                 (id, (change.execute(new)? > 0).then_some(&mut done.changed))
             }
             None => {

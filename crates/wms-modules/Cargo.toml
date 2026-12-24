@@ -11,6 +11,11 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# For trying out modules signed with a test key, whose public half WITTY_TEST_KEY_FILE names. Only a debug build on one's
+# own computer can be made with it (build.rs).
+trust-test-key = []
+
 [dependencies]
 axum.workspace = true
 base64.workspace = true

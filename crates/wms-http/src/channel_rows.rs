@@ -41,7 +41,13 @@ impl ChannelSources {
         let Some(m) = self.modules.get().filter(|_| ask.viewer.is_admin()) else { return Ok(Vec::new()) };
         let all = m.channels().await.map_err(failed)?;
         if source.text("type") == "moduleChannels" {
-            return Ok(modules(all));
+            let mut rows = modules(all);
+            if wms_modules::trusts_test_key() {
+                let words =
+                    "Modules signed with it count as this project's own. Use this build only to try modules out";
+                rows.insert(0, row("test-key", "This build trusts a test key", words, "warning"));
+            }
+            return Ok(rows);
         }
         let module = source.id("item");
         if !module.is_empty() {

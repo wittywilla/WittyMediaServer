@@ -4927,6 +4927,8 @@ export interface ModuleBox {
   any: boolean
   /** Whether modules start: no part is missing that wasn't let go. */
   starts: boolean
+  /** True: this build trusts modules signed with a test key. It is never there in a build that was published. */
+  testKey?: boolean
 }
 
 export interface ModuleBoxPart {
@@ -5079,6 +5081,8 @@ export interface ModuleList {
   unprotected: string[]
   /** Which of those an administrator lets modules run without, in the same words. While something is unprotected and not here, no module with programs starts. */
   waived: string[]
+  /** True: this is a build for trying modules out, which trusts a test key beside the project's own. It is never there in a build that was published. */
+  testKey?: boolean
 }
 
 export interface ModuleChange {

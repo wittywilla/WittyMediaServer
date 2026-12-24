@@ -11,6 +11,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Trusts modules signed with a test key: see wms-modules.
+trust-test-key = ["wms-modules/trust-test-key"]
+
 [dependencies]
 wms-media.workspace = true
 axum.workspace = true

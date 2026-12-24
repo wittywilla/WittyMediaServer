@@ -634,6 +634,9 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
     if let Some(pics) = &d.pictures {
         save_pictures(c, id, pics)?;
     }
+    if is_new || changed {
+        crate::module_rating::keep(c, id)?;
+    }
     let hidden_now: bool = c.query_row("SELECT hidden != 0 FROM items WHERE id = ?1", [id], |r| r.get(0))?;
     if !d.hidden && !hidden_now && (is_new || changed) {
         crate::search::index(c, id)?;

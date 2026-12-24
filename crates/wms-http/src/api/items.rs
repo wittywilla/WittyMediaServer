@@ -207,6 +207,8 @@ impl ItemsApi for App {
             kinds: wanted_kind,
             module: query.module.filter(|m| !m.is_empty()),
             module_kind: query.module_kind.filter(|k| !k.is_empty()),
+            // Said by `item_page`, for whoever asks.
+            told_of: None,
             sort: sort(query.sort),
             descending: query.descending.unwrap_or(false),
             limit: query.limit.and_then(|l| u32::try_from(l).ok()),

@@ -13,8 +13,8 @@ use std::{
 use wms_core::{AgeLimit, Core, KindAges, Limits, Role, Viewer};
 use wms_db::Db;
 use wms_library::{
-    Asked, ChangedItem, CollectionKind, CollectionRule, Entry, ItemChange, Library, LibraryEvent, ListsOf, Marks,
-    NewCollection, ToldFacet, ToldSort,
+    Asked, ChangedItem, CollectionKind, CollectionRule, Edit, Entry, Error, ItemChange, Library, LibraryEvent, ListsOf,
+    Marks, NewCollection, ToldFacet, ToldSort,
 };
 
 const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
@@ -353,4 +353,92 @@ async fn an_entry_says_whose_it_is_and_is_picked_by_the_modules_word() {
     assert_eq!(told(Asked { module_kind: word, ..Asked::default() }).await.len(), 2, "every module's");
     let theirs = told(Asked { ids: Some(vec![90]), ..Asked::default() }).await.remove(0);
     assert_eq!(theirs.identified_by.as_deref(), Some("another"), "not relabelled");
+}
+
+fn rate(system: &str, value: &str) -> Edit {
+    Edit { rating: Some((system.into(), value.into())), ..Edit::default() }
+}
+
+/// A rating given to an item later holds as one it was put with does, for a game and for a film, and one with no rating
+/// follows the setting for unrated titles, for both alike.
+#[tokio::test]
+async fn a_rating_given_later_holds_at_once_for_games_as_for_films() {
+    let w = world().await;
+    w.run("INSERT INTO libraries (id, name, kind, created_at) VALUES (2, 'Games', 'games', 0)").await;
+    let ages = |age, unrated| Some(AgeLimit { age, unrated });
+    let kids = |unrated| Limits { ages: ages(12, unrated), ..Limits::default() };
+    for library in [1, 2] {
+        let id = w.library.put_entries(library, "shelf", vec![entry("1", "One", None)]).await.unwrap()[0];
+        let there = async |limits: Limits| w.told_to(&limits).await.contains(&"One".to_owned());
+        assert!(there(kids(true)).await && !there(kids(false)).await, "with no rating the setting decides: {library}");
+        for (system, value, under) in [
+            ("pegi", "7", true),
+            ("pegi", "18", false),
+            ("age", "12", true),
+            ("age", "16", false),
+            ("moon", "7", false),
+            ("us-tv", "TV-XX", false),
+            ("age", "young", false),
+        ] {
+            w.library.edit_for_module(id, rate(system, value)).await.unwrap();
+            for unrated in [true, false] {
+                assert_eq!(there(kids(unrated)).await, under, "{library}: {system} {value}, unrated {unrated}");
+            }
+            assert!(there(Limits::default()).await, "a grown-up has every one");
+        }
+        // The next time the library is filled without a rating, the one the item was given stays.
+        w.library.edit_for_module(id, rate("age", "16")).await.unwrap();
+        w.library.put_entries(library, "shelf", vec![entry("1", "One", None)]).await.unwrap();
+        assert!(!there(kids(true)).await, "{library}");
+        w.library.put_entries(library, "shelf", vec![entry("1", "One", Some(("age", "6")))]).await.unwrap();
+        assert!(there(kids(false)).await, "an entry's own rating replaces it: {library}");
+        w.library.put_entries(library, "shelf", vec![]).await.unwrap();
+    }
+    // A limit for games alone holds a game by it, and no film.
+    let film = w.library.put_entries(1, "shelf", vec![entry("1", "Film", None)]).await.unwrap()[0];
+    let game = w.library.put_entries(2, "shelf", vec![entry("1", "Game", None)]).await.unwrap()[0];
+    for id in [film, game] {
+        w.library.edit_for_module(id, rate("age", "16")).await.unwrap();
+    }
+    let games = Limits { kinds: KindAges { game: ages(12, true), ..KindAges::default() }, ..Limits::default() };
+    assert_eq!(w.told_to(&games).await, ["Film"]);
+}
+
+/// What an administrator chose stays, whatever the module says after: with an edit, and with the whole library.
+#[tokio::test]
+async fn a_rating_an_administrator_chose_stays() {
+    let w = world().await;
+    let kids = Limits { ages: Some(AgeLimit { age: 12, unrated: true }), ..Limits::default() };
+    for (n, chosen) in [r#"sources = '{"contentRating":"you"}'"#, r#"locks = '["contentRating"]'"#].iter().enumerate() {
+        let rated = entry("1", "One", Some(("age", "6")));
+        let id = w.library.put_entries(1, "shelf", vec![rated.clone()]).await.unwrap()[0];
+        w.run(&format!("UPDATE items SET content_rating = '18', min_age = 18, {chosen} WHERE id = {id}")).await;
+        let both = Edit { title: Some("Another".into()), ..rate("age", "3") };
+        assert!(matches!(w.library.edit_for_module(id, both).await, Err(Error::Fixed(_))), "{n}");
+        let one = Asked { ids: Some(vec![id]), limit: 1, ..Asked::default() };
+        let told = w.library.told(one).await.unwrap().remove(0);
+        assert_eq!((told.title.as_str(), told.min_age), ("One", Some(18)), "all of it or nothing");
+        w.library.put_entries(1, "shelf", vec![rated]).await.unwrap();
+        assert!(w.told_to(&kids).await.is_empty(), "{n}");
+        w.library.put_entries(1, "shelf", vec![]).await.unwrap();
+    }
+}
+
+/// Writing a title's details again, as looking it up does, loses no rating of its module's: not even one nobody knows,
+/// which would leave the title as one without any.
+#[tokio::test]
+async fn a_modules_rating_outlives_the_details_being_written_again() {
+    let w = world().await;
+    let kids = Limits { ages: Some(AgeLimit { age: 12, unrated: true }), ..Limits::default() };
+    let film = Entry { kind: "movie".into(), ..entry("1", "One", None) };
+    let id = w.library.put_entries(1, "shelf", vec![film]).await.unwrap()[0];
+    w.library.edit_for_module(id, rate("moon", "7")).await.unwrap();
+    for kind in ["show", "movie"] {
+        assert!(w.library.set_kind(id, kind.into()).await.unwrap().is_some());
+        assert!(w.told_to(&kids).await.is_empty(), "as a {kind}");
+    }
+    // What a service says of it in the meantime is written over by the module's.
+    w.run(&format!("UPDATE items SET content_rating = 'G', min_age = 0 WHERE id = {id}")).await;
+    w.library.set_kind(id, "show".into()).await.unwrap();
+    assert!(w.told_to(&kids).await.is_empty());
 }

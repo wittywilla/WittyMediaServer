@@ -23,8 +23,8 @@ use run::{House, code, count, open};
 use support::{manifest, package};
 use witty::Module;
 use witty_api::host::{
-    HostClient, ItemPatch, ItemWatched, Library, LibraryEntry, LibraryNew, PutLibraryFileParams, TaskNew, TaskPatch,
-    TaskPatchState, VersionReport,
+    HostClient, ItemPatch, ItemWatched, Library, LibraryEntry, LibraryNew, PutLibraryFileParams, RatingValue, TaskNew,
+    TaskPatch, TaskPatchState, VersionReport,
 };
 use wms_modules::{Answer, Catalogue, FacetCounts, ItemsAsked, LibraryPlace, Modules, Person};
 
@@ -43,6 +43,8 @@ struct Folders {
     read_only: Mutex<bool>,
     /// What the library answers with, whatever is asked.
     told: Mutex<Vec<witty_api::host::Item>>,
+    /// The ratings files were given.
+    rated: Mutex<Vec<(PathBuf, Option<RatingValue>)>>,
 }
 
 fn unused<T: Send + 'static>() -> Answer<'static, T> {
@@ -104,6 +106,11 @@ impl Catalogue for Folders {
     fn item_at(&self, _: PathBuf) -> Answer<'_, Option<String>> {
         Box::pin(async { Ok(None) })
     }
+    fn rate_file(&self, file: PathBuf, rating: Option<RatingValue>) -> Answer<'_, ()> {
+        assert!(!file.exists(), "a file is rated before it is there");
+        self.rated.lock().unwrap().push((file, rating));
+        Box::pin(async { Ok(()) })
+    }
     fn take_out_at(&self, _: PathBuf) -> Answer<'_, ()> {
         Box::pin(async { Ok(()) })
     }
@@ -153,6 +160,7 @@ async fn a_module_writes_into_its_own_library_and_deletes_only_what_it_wrote() {
         all: Mutex::default(),
         read_only: Mutex::default(),
         told: Mutex::default(),
+        rated: Mutex::default(),
     });
     m.set_catalogue(shelves.clone()).unwrap();
     let asks = [("library.write", false), ("library.files.write", false)];
@@ -166,6 +174,24 @@ async fn a_module_writes_into_its_own_library_and_deletes_only_what_it_wrote() {
     let root = PathBuf::from(shelves.all.lock().unwrap()[0].1.clone().unwrap());
     assert!(root.is_dir());
     put(&h, &made.id, "show/one.mp3", "one").await.unwrap();
+    // Its rating is known before it is there. Half of one is none, and says so.
+    let says = |system: &str, rating: &str| PutLibraryFileParams {
+        rating_system: Some(system.into()),
+        rating: Some(rating.into()),
+    };
+    let rated = async |q: PutLibraryFileParams| h.put_library_file(&made.id, "r.mp3", &q, 1, Body::from("r")).await;
+    for bad in [
+        PutLibraryFileParams { rating: Some("TV-MA".into()), ..Default::default() },
+        PutLibraryFileParams { rating_system: Some("us-tv".into()), ..Default::default() },
+        says(" ", "TV-MA"),
+        says("us-tv", &"x".repeat(33)),
+    ] {
+        assert_eq!(rated(bad).await.map(drop).unwrap_err().status, 400);
+        assert!(!root.join("r.mp3").exists());
+    }
+    rated(says("us-tv", " TV-MA ")).await.unwrap();
+    let last = shelves.rated.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(last, (root.join("r.mp3"), Some(RatingValue { system: "us-tv".into(), value: "TV-MA".into() })));
     assert_eq!(std::fs::read(root.join("show/one.mp3")).unwrap(), b"one");
 
     assert_eq!(code(put(&h, &made.id, "show/one.mp3", "two").await), "WM4043", "never replaced");
@@ -194,7 +220,7 @@ async fn a_module_writes_into_its_own_library_and_deletes_only_what_it_wrote() {
     assert!(!root.join("show/one.mp3").exists());
     assert_eq!(code(h.delete_library_file(&made.id, "show/one.mp3").await), "WM4001");
     let noted = "SELECT count(*) FROM module_audit WHERE module = 'pod' AND what IN ('file-written', 'file-deleted')";
-    assert_eq!(count(dir.path(), noted), 2);
+    assert_eq!(count(dir.path(), noted), 3);
 
     let plain = on(&m, dir.path(), &manifest("tv", &[], json!({}))).await;
     assert_eq!(code(put(&plain, &made.id, "a.mp3", "x").await), "WM2003", "without the capability");
@@ -209,6 +235,7 @@ async fn no_module_is_named_when_who_asks_cannot_be_looked_up() {
         all: Mutex::default(),
         read_only: Mutex::default(),
         told: Mutex::default(),
+        rated: Mutex::default(),
     });
     m.set_catalogue(shelves.clone()).unwrap();
     let _ = m.set_server(Arc::new(House::default()));

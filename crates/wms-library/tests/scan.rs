@@ -3034,3 +3034,36 @@ async fn a_scanned_game_is_told_with_its_module_and_word_and_announced() {
         assert!(!matches!(&*e, wms_library::LibraryEvent::Items { .. }), "{e:?}");
     }
 }
+
+/// The rating a module gave a file it wrote is its item's from the first scan on, and no scan takes it away. The item
+/// made again of the same file has it again.
+#[tokio::test]
+async fn a_files_rating_is_its_items_from_the_first_scan_on() {
+    let w = world().await;
+    let root = w.folder("films");
+    let path = root.join("The Paper Lantern (2011)/The Paper Lantern (2011).mkv");
+    let name = path.to_string_lossy().into_owned();
+    w.library.rate_file(name.clone(), Some(("us-tv".into(), "TV-MA".into()))).await.unwrap();
+    let odd = root.join("Quiet Pier (1987)/Quiet Pier (1987).mkv");
+    w.library.rate_file(odd.to_string_lossy().into_owned(), Some(("moon".into(), "7".into()))).await.unwrap();
+    // One that was written without a rating after all has none.
+    let plain = root.join("Kite Club (1990)/Kite Club (1990).mkv");
+    let plain_name = plain.to_string_lossy().into_owned();
+    w.library.rate_file(plain_name.clone(), Some(("us-tv".into(), "TV-MA".into()))).await.unwrap();
+    w.library.rate_file(plain_name, None).await.unwrap();
+    for file in [&path, &odd, &plain] {
+        big(file, MB6);
+    }
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    let rated = "SELECT title, content_rating, min_age FROM items ORDER BY title";
+    let expected =
+        vec![vec!["Kite Club", "-", "-"], vec!["Quiet Pier", "7", "1000"], vec!["The Paper Lantern", "TV-MA", "17"]];
+    for mode in [ScanMode::Changes, ScanMode::Full] {
+        scan(&s, id, mode).await;
+        assert_eq!(w.rows(rated).await, expected);
+    }
+    w.exec("DELETE FROM items".into()).await;
+    scan(&s, id, ScanMode::Full).await;
+    assert_eq!(w.rows(rated).await, expected);
+}

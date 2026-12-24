@@ -238,8 +238,12 @@ async fn what_a_module_sets_is_kept_and_what_is_the_same_is_not_written() {
     let w = world().await;
     let film = add(&w.db, &[("movie", "Paper Lanterns", None, None)]).await[0];
     let set = |name: &str, v| [(name.to_owned(), v)].into();
-    let first =
-        Edit { title: Some("The Lanterns".into()), year: Some(1999), fields: set("tv.seen", true.into()), kind: None };
+    let first = Edit {
+        title: Some("The Lanterns".into()),
+        year: Some(1999),
+        fields: set("tv.seen", true.into()),
+        ..Edit::default()
+    };
     w.library.edit_for_module(film, first).await.unwrap();
     let second = Edit { fields: set("tv.seen", serde_json::Value::Null), ..Edit::default() };
     let one = Asked { ids: Some(vec![film]), limit: 1, ..Asked::default() };

@@ -20,7 +20,7 @@ use wms_modules::{
     Answer, Catalogue, FacetCounts, Found, ItemsAsked, LibraryPlace, ModuleProblem, Person, Place, ScanAsker, SortBy,
     host_api::{
         Item, ItemCollection, ItemDetail, ItemDetailSource, ItemFile, ItemMarkers, ItemPatch, ItemPictures, ItemShow,
-        ItemWatched, Library, LibraryEntry, LibraryScan, MarkerFrom, MarkerSpan,
+        ItemWatched, Library, LibraryEntry, LibraryScan, MarkerFrom, MarkerSpan, RatingValue,
     },
 };
 
@@ -519,11 +519,17 @@ impl Catalogue for Shelves {
         Box::pin(async move {
             let n = number(&id).ok_or_else(|| missing("item", &id))?;
             let kind = change.kind.map(|k| wms_modules::kind_word(k).to_owned());
-            let edit = Edit { title: change.title, year: change.year, fields: change.fields, kind };
+            let rating = change.rating.map(|r| (r.system, r.value));
+            let edit = Edit { title: change.title, year: change.year, fields: change.fields, kind, rating };
             let rekinded = self.library.edit_for_module(n, edit).await.map_err(|e| match e {
                 wms_library::Error::Conflict(_) => {
                     let why = format!("the kind of {id:?} was set by hand, and stays");
                     ModuleProblem::new(409, "WM4065", "An administrator chose the kind", why).fix("Leave it as it is.")
+                }
+                wms_library::Error::Fixed(_) => {
+                    let why = format!("the rating of {id:?} was chosen by hand, and stays");
+                    ModuleProblem::new(409, "WM4069", "An administrator chose the rating", why)
+                        .fix("Leave it as it is.")
                 }
                 e => of("item", &id)(e),
             })?;
@@ -621,6 +627,13 @@ impl Catalogue for Shelves {
         Box::pin(async move {
             let found = self.library.item_at(file.to_string_lossy().into_owned()).await.map_err(unread)?;
             Ok(found.map(|id| id.to_string()))
+        })
+    }
+
+    fn rate_file(&self, file: PathBuf, rating: Option<RatingValue>) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let rating = rating.map(|r| (r.system, r.value));
+            self.library.rate_file(file.to_string_lossy().into_owned(), rating).await.map_err(unread)
         })
     }
 

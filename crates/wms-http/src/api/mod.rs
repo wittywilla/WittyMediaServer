@@ -205,6 +205,9 @@ pub(crate) fn library_problem(error: wms_library::Error) -> Problem {
         }
         wms_library::Error::Full => Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "queue_full", "The queue is full")
             .detail("A queue holds up to 1000 entries."),
+        wms_library::Error::Fixed(words) => {
+            Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(words)
+        }
         wms_library::Error::Conflict(words) => {
             Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(words)
         }

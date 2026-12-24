@@ -416,7 +416,7 @@ mod tests {
         host_api::{
             AllowedRequest, GetItemParams, HistoryPut, ItemPatch, ItemPatchKind, LibraryEntry, LibraryNew,
             LibraryRename, ListFacetsParams, ListItemsParams, ListStoreParams, PlayRoute, PlayStart, PutStoreParams,
-            RatingsAllowedRequest, ReadItemFileParams, StorePut, TranscodeRequest,
+            RatingValue, RatingsAllowedRequest, ReadItemFileParams, StorePut, TranscodeRequest,
         },
     };
     use wms_play::hls;
@@ -859,6 +859,40 @@ mod tests {
         assert_eq!(as_kim.get_item(&tea, &by(ada.account.id.to_string())).await.map_err(code).unwrap_err(), "WM2003");
         assert_eq!(h.get_item(&tea, &by("9999".into())).await.map_err(code).unwrap_err(), "WM4001");
 
+        // A rating: for its own item alone, in words of a length, and held from then on. Without one Kim, who may have
+        // what isn't rated, has it.
+        let rate = |system: &str, value: &str| ItemPatch {
+            rating: Some(RatingValue { system: system.into(), value: value.into() }),
+            ..Default::default()
+        };
+        let kim_has = async |id: &str| as_kim.get_item(id, &GetItemParams::default()).await.is_ok();
+        assert!(kim_has(&tea).await);
+        assert_eq!(h.update_item(&film, &rate("age", "3")).await.map_err(code).unwrap_err(), "WM4009");
+        for (system, value) in [("", "3"), ("age", " "), ("age", &*"3".repeat(33))] {
+            assert_eq!(h.update_item(&tea, &rate(system, value)).await.unwrap_err().status, 400);
+        }
+        assert!(kim_has(&tea).await && !kim_has(&film).await, "what is refused changes nothing");
+        for (system, value, has) in
+            [("age", "12", true), ("pegi", "18", false), ("age", "9", true), ("moon", "1", false)]
+        {
+            h.update_item(&tea, &rate(system, value)).await.unwrap();
+            assert_eq!(kim_has(&tea).await, has, "{system} {value}");
+            let asked = AllowedRequest { person: kim.id.to_string(), items: vec![tea.clone()] };
+            assert_eq!(h.items_allowed(&asked).await.unwrap().allowed, [has], "{system} {value}");
+            assert!(h.get_item(&tea, &GetItemParams::default()).await.is_ok(), "the module itself has it");
+        }
+        // One an administrator chose stays.
+        let id: i64 = tea.parse().unwrap();
+        db.write(move |tx| {
+            let sql = "UPDATE items SET sources = '{\"contentRating\":\"you\"}' WHERE id = ?1";
+            tx.execute(sql, [id])?;
+            Ok::<_, wms_core::Error>(())
+        })
+        .await
+        .unwrap();
+        assert_eq!(h.update_item(&tea, &rate("age", "0")).await.map_err(code).unwrap_err(), "WM4069");
+        assert!(!kim_has(&tea).await);
+
         // The library goes with its module, and the films stay.
         assert_eq!(other.delete_library(&made.id).await.map_err(code).unwrap_err(), "WM4009");
         let renamed = h.rename_library(&made.id, &LibraryRename { name: "Adverts".into() }).await.unwrap();
@@ -902,7 +936,7 @@ mod tests {
         let asks = ["library.read", "library.write"].map(|a| (a, false));
         for (id, about) in [("fetch", "games"), ("shelf", "books"), ("asks", "books")] {
             let file = package(dir.path(), &manifest(id, &asks, json!({ "categories": [about] })), &[]);
-            m.install(&file, &wms_modules::Actor::default()).await.unwrap();
+            m.install_trusted(&file, &wms_modules::Actor::default()).await.unwrap();
             let all = asks.iter().map(|(c, _)| (*c).into()).collect();
             m.set(id, true, all, &wms_modules::Actor::default()).await.unwrap();
         }

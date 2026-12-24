@@ -11,7 +11,10 @@ use serde_json::Value;
 use wms_core::Limits;
 
 use crate::{
-    ChangedItem, CollectionRule, Error, ItemChange, Library, collections as lists, items, items::TOLD_KIND, search,
+    ChangedItem, CollectionRule, Error, ItemChange, Library, collections as lists, items,
+    items::TOLD_KIND,
+    module_rating::{self, ModuleRating},
+    search,
 };
 
 /// The most smart playlists worked out for one question of which lists titles are in.
@@ -298,6 +301,8 @@ pub struct Edit {
     pub fields: BTreeMap<String, Value>,
     /// What it is, `movie` or `show`: it's looked up again as that. A kind fixed by hand stays.
     pub kind: Option<String>,
+    /// Its rating: the system and the value in it. One an administrator chose stays, and none is taken away.
+    pub rating: Option<(String, String)>,
 }
 
 /// What someone watched of a title.
@@ -526,13 +531,40 @@ fn take_out(tx: &Connection, ids: &[i64]) -> Result<(), Error> {
     Ok(())
 }
 
-/// What a rating is kept as: its words, the youngest age, and the kind of title whose limit it is held to when it says
-/// one. One we don't know is kept as [`wms_core::UNKNOWN_AGE`], never as no rating.
-fn held_to(rating: Option<&(String, String)>) -> (Option<&str>, Option<i64>, Option<&'static str>) {
-    let Some((system, value)) = rating else { return (None, None, None) };
-    let (kind, age) = wms_core::rated(system, value);
-    let kind = (kind != wms_core::MediaKind::Other).then(|| kind.as_str());
-    (Some(value.as_str()), Some(age.map_or(wms_core::UNKNOWN_AGE, i64::from)), kind)
+/// The rating an item is left with when a module puts it: its certificate, the youngest age, the kind of title whose
+/// limit it is held to, and the rating as the module gave it.
+type Rated = (Option<String>, Option<i64>, Option<String>, Option<String>);
+
+/// What a module's own rating of an entry is kept as.
+fn rated(rating: Option<&(String, String)>) -> Rated {
+    let Some((system, value)) = rating else { return (None, None, None, None) };
+    let r = ModuleRating { system: system.clone(), value: value.clone(), own: false };
+    let kind = r.kind().map(str::to_owned);
+    (Some(value.clone()), Some(r.age()), kind, Some(serde_json::json!(r).to_string()))
+}
+
+/// An item that is in the library already, and the rating it keeps whatever is put: one an administrator chose
+/// (`true`), or one the module gave the item itself, which stays while the entry has none.
+struct Old {
+    id: i64,
+    kind: String,
+    keeps: Option<(bool, Rated)>,
+}
+
+fn old_items(tx: &Connection, library: i64) -> Result<HashMap<String, Old>, Error> {
+    let sql = format!(
+        "SELECT i.key, i.id, {TOLD_KIND}, i.sources, i.locks, i.content_rating, i.min_age, i.extra ->> '$.ratedAs',
+           i.extra -> '$.moduleRating', i.extra ->> '$.moduleRating.own'
+         FROM items i WHERE i.library_id = ?1"
+    );
+    let row = |r: &Row<'_>| {
+        let chosen = module_rating::chosen(&r.get::<_, String>(3)?, &r.get::<_, String>(4)?);
+        let own = r.get::<_, Option<bool>>(9)? == Some(true);
+        let rated = (r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?);
+        let keeps = (chosen || own).then_some((chosen, rated));
+        Ok((r.get(0)?, Old { id: r.get(1)?, kind: r.get(2)?, keeps }))
+    };
+    Ok(tx.prepare_cached(&sql)?.query_map([library], row)?.collect::<Result<_, _>>()?)
 }
 
 /// What putting a module's entries did: their numbers, in the same order, and what happened to the titles.
@@ -550,41 +582,43 @@ fn put(tx: &Connection, library: i64, module: &str, entries: &[Entry], now: i64)
     if !there {
         return Err(Error::NotFound);
     }
-    let mut old: HashMap<String, (i64, String)> = tx
-        .prepare_cached(&format!("SELECT i.key, i.id, {TOLD_KIND} FROM items i WHERE i.library_id = ?1"))?
-        .query_map([library], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?
-        .collect::<Result<_, _>>()?;
+    let mut old = old_items(tx, library)?;
     let mut add = tx.prepare_cached(
         "INSERT INTO items (library_id, kind, key, title, sort_title, tags, extra, match_state, added_at, updated_at,
            content_rating, min_age, identified_by)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-           json_patch(json_object('fields', json(?7)), json_object('ratedAs', ?11, 'moduleWord', ?12)),
+           json_patch(json_object('fields', json(?7)), json_object('ratedAs', ?11, 'moduleWord', ?12, 'moduleRating', json(?14))),
            'manual', ?8, ?8, ?9, ?10, ?13)",
     )?;
     // Only what changed is written: a module may put the same thousands of items every hour.
     let mut change = tx.prepare_cached(
         "UPDATE items SET kind = ?2, title = ?3, sort_title = ?4, tags = ?5,
            extra = json_patch(json_set(extra, '$.fields', json(?6)),
-             json_object('ratedAs', ?10, 'moduleWord', ?11)), updated_at = ?7,
+             json_object('ratedAs', ?10, 'moduleWord', ?11, 'moduleRating', json(?13))), updated_at = ?7,
            content_rating = ?8, min_age = ?9, identified_by = ?12
          WHERE id = ?1 AND (kind, title, tags, coalesce(extra ->> '$.fields', '{}'), content_rating, min_age,
-           extra ->> '$.ratedAs', extra ->> '$.moduleWord', identified_by)
-           IS NOT (?2, ?3, ?5, json(?6), ?8, ?9, ?10, ?11, ?12)",
+           extra ->> '$.ratedAs', extra ->> '$.moduleWord', identified_by, extra ->> '$.moduleRating')
+           IS NOT (?2, ?3, ?5, json(?6), ?8, ?9, ?10, ?11, ?12, json(?13))",
     )?;
     let mut done = Put { ids: Vec::with_capacity(entries.len()), ..Put::default() };
     for e in entries {
         let sort = wms_scan::names::sort_title(&e.title).to_lowercase();
         let (tags, fields) = (serde_json::json!(e.tags).to_string(), serde_json::json!(e.fields).to_string());
-        let (rating, age, rated_as) = held_to(e.rating.as_ref());
+        let before = old.remove(&e.path);
+        let keeps = before.as_ref().and_then(|o| o.keeps.as_ref());
+        let kept = keeps.filter(|(chosen, _)| *chosen || e.rating.is_none()).map(|(_, kept)| kept.clone());
+        let (rating, age, rated_as, given) = kept.unwrap_or_else(|| rated(e.rating.as_ref()));
         let word = &e.module_kind;
-        let (id, told) = match old.remove(&e.path) {
-            Some((id, _)) => {
-                let new = params![id, e.kind, e.title, sort, tags, fields, now, rating, age, rated_as, word, module];
+        let (id, told) = match before {
+            Some(Old { id, .. }) => {
+                let new =
+                    params![id, e.kind, e.title, sort, tags, fields, now, rating, age, rated_as, word, module, given];
                 (id, (change.execute(new)? > 0).then_some(&mut done.changed))
             }
             None => {
                 add.execute(params![
-                    library, e.kind, e.path, e.title, sort, tags, fields, now, rating, age, rated_as, word, module
+                    library, e.kind, e.path, e.title, sort, tags, fields, now, rating, age, rated_as, word, module,
+                    given
                 ])?;
                 (tx.last_insert_rowid(), Some(&mut done.added))
             }
@@ -595,7 +629,7 @@ fn put(tx: &Connection, library: i64, module: &str, entries: &[Entry], now: i64)
         }
         done.ids.push(id);
     }
-    let mut gone: Vec<(i64, String)> = old.into_values().collect();
+    let mut gone: Vec<(i64, String)> = old.into_values().map(|o| (o.id, o.kind)).collect();
     gone.sort_unstable();
     take_out(tx, &gone.iter().map(|(id, _)| *id).collect::<Vec<_>>())?;
     done.removed = gone.into_iter().map(|(id, kind)| ChangedItem { id: id.to_string(), kind }).collect();
@@ -691,6 +725,9 @@ fn edit(tx: &Connection, id: i64, e: &Edit, now: i64) -> Result<i64, Error> {
         "UPDATE items SET title = ?2, sort_title = ?3, year = ?4, extra = ?5, locks = ?6, updated_at = ?7 WHERE id = ?1",
         params![id, title, sort, year, Value::Object(extra).to_string(), serde_json::json!(locks).to_string(), now],
     )?;
+    if let Some((system, value)) = &e.rating {
+        module_rating::rate(tx, id, system, value)?;
+    }
     if e.title.is_some() {
         search::index(tx, id)?;
     }
@@ -831,7 +868,7 @@ impl Library {
         Ok(done.ids)
     }
 
-    /// Changes an item's name, year, module fields and kind. Scans keep what was set here. Gives the item's library
+    /// Changes an item's name, year, module fields, kind and rating. Scans keep what was set here. Gives the item's library
     /// when its kind changed, so that it is looked up again.
     pub async fn edit_for_module(&self, id: i64, change: Edit) -> Result<Option<i64>, Error> {
         let now = crate::now();

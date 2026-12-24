@@ -24,7 +24,7 @@ use witty_api::{
     Problem,
     host::{
         HistoryPut, Item, ItemFacet, ItemFacetValue, ItemFacets, ItemPage, ItemPatch, ItemPatchKind, ItemWatched,
-        Library, LibraryEntry, LibraryItemId, LibraryNew, ListFacetsParams, ListItemsParams, PictureMade,
+        Library, LibraryEntry, LibraryItemId, LibraryNew, ListFacetsParams, ListItemsParams, PictureMade, RatingValue,
     },
 };
 
@@ -255,6 +255,10 @@ pub trait Catalogue: Send + Sync + 'static {
     /// The item made of the file at this path, if a scan has made one.
     fn item_at(&self, file: PathBuf) -> Answer<'_, Option<String>>;
 
+    /// Keeps the rating of a file that is about to be written, which the item a scan makes of it has from its first
+    /// moment. None: it has none.
+    fn rate_file(&self, file: PathBuf, rating: Option<RatingValue>) -> Answer<'_, ()>;
+
     /// Takes out the item that was made of a file which is gone.
     fn take_out_at(&self, file: PathBuf) -> Answer<'_, ()>;
 
@@ -296,6 +300,18 @@ fn not_held(what: &str, id: &str) -> Problem {
     let why = format!("the {what} {id:?} isn't in a library this module holds");
     Problem::new(403, "WM4009", "The module doesn't hold it", why)
         .fix("A module changes only the libraries it made with createLibrary.")
+}
+
+/// A rating as it is kept: its system and its value, 1 to 32 characters each. Whether the server knows it isn't asked:
+/// one it doesn't know keeps the item from everyone with an age limit.
+pub(crate) fn check_rating(r: &mut RatingValue) -> Result<(), String> {
+    for (name, word) in [("system", &mut r.system), ("value", &mut r.value)] {
+        *word = word.trim().to_owned();
+        if word.is_empty() || word.chars().count() > 32 {
+            return Err(format!("rating.{name} is 1 to 32 characters"));
+        }
+    }
+    Ok(())
 }
 
 /// A kind of library or item: a lowercase word.
@@ -363,6 +379,7 @@ fn check_entries(module: &str, entries: &mut [LibraryEntry]) -> Result<(), Probl
             return Err(Problem::not_answered("putLibraryItems with a file"));
         }
         check_fields(module, &e.fields).map_err(|why| bad(&why))?;
+        e.rating.as_mut().map_or(Ok(()), check_rating).map_err(|why| bad(&why))?;
     }
     Ok(())
 }
@@ -840,15 +857,16 @@ impl Inner {
         if b.year.is_some_and(|y| !(0..=9999).contains(&y)) {
             return Err(Problem::mismatch("year is 1 to 9999, or 0 for none"));
         }
-        if b.rating.is_some() {
-            // Said to be kept when it isn't, it would leave the item there for people it isn't for.
-            return Err(Problem::not_answered("updateItem with a rating"));
-        }
+        b.rating.as_mut().map_or(Ok(()), check_rating).map_err(Problem::mismatch)?;
         check_fields(&c.module, &b.fields).map_err(Problem::mismatch)?;
         let found = self.found(c, id).await?;
+        let held = (b.kind.is_some() || b.rating.is_some())
+            && (found.identified_by.as_deref() == Some(&c.module)
+                || self.holder(&found.item.library).await?.as_deref() == Some(&c.module));
+        if b.rating.is_some() && !held {
+            return Err(not_held("item", id));
+        }
         if let Some(kind) = b.kind.map(kind_word) {
-            let held = found.identified_by.as_deref() == Some(&c.module)
-                || self.holder(&found.item.library).await?.as_deref() == Some(&c.module);
             let running = self.running.read().unwrap_or_else(PoisonError::into_inner).get(&c.module).cloned();
             let scan = running.as_ref().and_then(|m| m.manifest.extends.scan.as_ref());
             let declared: Vec<&str> = scan.iter().flat_map(|s| s.item_kinds.iter().map(String::as_str)).collect();

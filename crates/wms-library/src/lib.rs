@@ -38,6 +38,7 @@ mod logos;
 mod loudness;
 mod matching;
 mod module_describe;
+mod module_rating;
 mod modules;
 mod music_files;
 mod music_links;
@@ -165,6 +166,9 @@ pub enum Error {
     /// What was asked can't be done to how things are now.
     #[error("{0}")]
     Conflict(String),
+    /// An administrator chose what a module wants to change, and it stays.
+    #[error("{0}")]
+    Fixed(&'static str),
     /// What was asked isn't right.
     #[error("{message}")]
     Invalid {
@@ -293,7 +297,8 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0024_album_lookups.sql"),
     include_str!("../migrations/0025_module_routes.sql"),
     include_str!("../migrations/0026_timed_bookmarks.sql"),
-    include_str!("../migrations/0027_artwork_rules.sql"),
+    include_str!("../migrations/0028_artwork_rules.sql"),
+    include_str!("../migrations/0029_file_ratings.sql"),
 ];
 
 /// Seconds since 1970.

@@ -20,7 +20,10 @@ use futures_util::StreamExt;
 use jiff::Timestamp;
 use rusqlite::{OptionalExtension, params};
 use tokio::io::AsyncWriteExt;
-use witty_api::{Problem, host::LibraryFileWritten};
+use witty_api::{
+    Problem,
+    host::{LibraryFileWritten, RatingValue},
+};
 
 use crate::{
     Inner,
@@ -155,6 +158,9 @@ async fn apart<T: Send + 'static>(work: impl FnOnce() -> Result<T, Problem> + Se
     done.map_err(|e| Problem::new(500, "WM3004", "Something went wrong inside", e.to_string()))?
 }
 
+/// Held while a module's file is put in its place with its rating.
+static PLACING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 impl Inner {
     /// Whether an administrator picked this library for the module to write into.
     async fn picked_library(&self, c: &Call, library: i64) -> Result<bool, Problem> {
@@ -215,6 +221,7 @@ impl Inner {
         headers: &HeaderMap,
         library: &str,
         path: &str,
+        rating: Option<RatingValue>,
         data: Body,
     ) -> Result<(u16, LibraryFileWritten), Problem> {
         let length = headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
@@ -243,6 +250,20 @@ impl Inner {
             let _ = tokio::fs::remove_file(&part).await;
             return Err(e);
         }
+        // What a file is rated is known before it is there, or a scan could make an item of it that anyone sees. One is
+        // placed at a time, so that nobody else's rating is taken for its own.
+        let placing = PLACING.lock().await;
+        let there = target.clone();
+        let taken = apart(move || Ok(std::fs::symlink_metadata(&there).is_ok())).await;
+        let rate = match taken {
+            Ok(true) => Err(exists()),
+            Ok(false) => self.catalogue()?.rate_file(target.clone(), rating).await,
+            Err(e) => Err(e),
+        };
+        if let Err(e) = rate {
+            let _ = tokio::fs::remove_file(&part).await;
+            return Err(e);
+        }
         let (from, to, at, inside) = (part, target.clone(), root.clone(), parts.clone());
         apart(move || {
             // The body may have taken long: the way there is looked at again.
@@ -254,6 +275,7 @@ impl Inner {
             place(&from, &to)
         })
         .await?;
+        drop(placing);
         let (module, rel) = (c.module.clone(), parts.join("/"));
         let (row, folder) = (rel.clone(), root.to_string_lossy().into_owned());
         let kept = self.db.write(move |tx| {
@@ -333,6 +355,12 @@ impl Inner {
         });
         gone.await?;
         self.note_file(c, "file-deleted", format!("library {id}: {rel}")).await?;
+        let placing = PLACING.lock().await;
+        let there = target.clone();
+        if !apart(move || Ok(std::fs::symlink_metadata(&there).is_ok())).await? {
+            self.catalogue()?.rate_file(target.clone(), None).await?;
+        }
+        drop(placing);
         self.catalogue()?.take_out_at(target).await
     }
 }

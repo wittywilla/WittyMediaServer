@@ -11,7 +11,10 @@ use serde_json::{Map, Value, json};
 use witty_client_api::types::CommandRequest;
 use witty_screens::{Action, Programme};
 use wms_api::Problem;
-use wms_core::{Core, Feature, Limits, MediaKind, StepOutcome, Viewer, ratings::age_for};
+use wms_core::{
+    Core, Feature, Limits, MediaKind, StepOutcome, Viewer,
+    ratings::{age_for, is_unrated},
+};
 use wms_modules::{Asker, Came, ModuleCommand, Modules, PartsOff, Reached, Want};
 use wms_screens::{
     Ask, BoxFuture, Brought, Item, ItemOffer, SetupStep, Sheet, SheetPage, SourceError, SourceRequest, SourceResult,
@@ -252,9 +255,12 @@ fn may_see(limits: &Limits, item: &Item, country: Option<&str>) -> bool {
     // A channel that says what is on it is rated is held to what a show of that rating is, and so is a collection or
     // anything else that isn't a title itself.
     let rated = !item.content_rating.is_empty();
+    let age = age_for(&item.content_rating, country);
+    // A rating nobody here knows isn't the same as none: a limit keeps it out.
+    let unknown = age.is_none() && !is_unrated(&item.content_rating);
     media_kind(&item.kind)
         .or_else(|| rated.then(|| MediaKind::of("show")))
-        .is_none_or(|kind| limits.allows_outside(kind, age_for(&item.content_rating, country), &genres))
+        .is_none_or(|kind| limits.allows_outside(kind, age, &genres) && !(unknown && limits.ages_for(kind).is_some()))
 }
 
 /// A text a command has to be given.
@@ -438,6 +444,9 @@ mod tests {
         assert!(may_see(&limits, &channel(""), Some("US")));
         assert!(may_see(&limits, &channel("TV-Y"), Some("US")));
         assert!(!may_see(&limits, &channel("TV-MA"), Some("US")));
+        assert!(may_see(&limits, &channel("Not Rated"), Some("US")), "that is no rating");
+        assert!(!may_see(&limits, &channel("Moonlight"), Some("US")), "one nobody knows");
+        assert!(may_see(&Limits::default(), &channel("Moonlight"), Some("US")));
     }
 
     #[test]

@@ -11,6 +11,7 @@ import { Spinner } from '../ui/parts'
 import { why } from '../words'
 import { lineAt, NUDGE_MS, nudged, placeOf, unsettled } from './lyrics'
 import { clock } from './media'
+import './lyrics.css'
 
 // The words beside a song or a music video as it plays. A video tied to a song has that song's lyrics, so what is
 // fetched or corrected for either is there for both; the timing starts where the song starts in the video, and each
@@ -103,7 +104,7 @@ export function LyricsPanel({ http, itemId, video, place, seek, isVideo, close, 
       {lyrics && !lyrics.instrumental && (lines?.length
         ? <ol className="ap-lines" ref={list} onWheel={hold} onTouchMove={hold} onPointerDown={hold} onKeyDown={hold}>
             {lines.map((line, i) => (
-              <li key={i} className={i === index ? 'now' : i < index ? 'past' : undefined}>
+              <li key={i} className={i === index ? 'now' : 'd' + Math.min(3, Math.abs(i - index))}>
                 <button type="button" aria-current={i === index ? 'true' : undefined} aria-label={t('{time}: {words}', { time: clock(placeOf(line, offset)), words: line.text || t('a break') })}
                   onClick={() => { const v = video.current; if (v) { if (seek) seek(placeOf(line, offset)); else v.currentTime = placeOf(line, offset); held.current = 0 } }}>
                   <bdi>{line.text || '♪'}</bdi>

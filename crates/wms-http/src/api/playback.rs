@@ -1744,7 +1744,7 @@ impl App {
 fn device_of(body: &PlaybackRequest) -> Result<plan::PlaybackDevice, Problem> {
     let device: Option<plan::PlaybackDevice> = same(&body.device);
     let bad = || Problem::new(StatusCode::BAD_REQUEST, "invalid", "The device can't be read").field("/device");
-    device.map(plan::PlaybackDevice::cleaned).ok_or_else(bad)
+    device.map(|d| d.cleaned()).ok_or_else(bad)
 }
 
 /// The rate of a converted song, where the owner set none.

@@ -6913,7 +6913,7 @@ export interface RemoteAnswer {
   error?: string
 }
 
-/** One thing a device is asked to do. type is play, pause, resume, stop, seek, next, previous, volume, mute, audio, subtitle, rate, navigate or cast. Which other fields matter depends on it. The server fills in the rest. */
+/** One thing a device is asked to do. type is play, pause, resume, stop, seek, next, previous, volume, mute, audio, subtitle, rate, navigate, type or cast. Which other fields matter depends on it. The server fills in the rest. */
 export interface RemoteCommand {
   v?: number
   /** The command's id, made by the server: every command on a device's channel has one, and the device answers with it. Not sent by a controller (one that is sent is replaced). */
@@ -6941,6 +6941,8 @@ export interface RemoteCommand {
   rate?: number
   /** navigate: up, down, left, right, select, back, home, menu or playpause. */
   key?: string
+  /** type: all the text field that has the focus holds from now on, on one line. Empty clears it. Only for a device that has the feature type. */
+  text?: string
   /** cast: the device to take over from. */
   from?: string
 }
@@ -9854,6 +9856,9 @@ export const LIMITS = {
   },
   QueueAdvanceInput: {
     maxBitrateKbps: { minimum: 64 },
+  },
+  RemoteCommand: {
+    text: { maxLength: 500 },
   },
   RemoteChange: {
     method: { maxLength: 20 },

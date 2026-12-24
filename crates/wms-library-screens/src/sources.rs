@@ -7,13 +7,18 @@
 use std::collections::BTreeSet;
 
 use witty_screens::{self as ws, Props, PropsExt};
-use wms_library::{Browse, BrowseSort, Found, ItemKind, WatchBy, WatchQuery};
+use wms_library::{
+    AlbumQuery, AlbumSort, Browse, BrowseSort, Found, ItemKind, SongQuery, SongView, WatchBy, WatchQuery,
+};
 use wms_screens::Ask;
 
 use crate::shown::{Shown, encode, kinds_for};
 use crate::{Answer, LibrarySources, failed};
 
 /// The source types this answers.
+/// The fewest cards a row that needs no history is shown with.
+const FEWEST: usize = 4;
+
 pub(crate) const TYPES: &[&str] = &[
     "matchQueue",
     "watchOptions",
@@ -66,6 +71,10 @@ pub(crate) const TYPES: &[&str] = &[
     "server.musicVideos",
     "server.musicQuick",
     "server.musicMixes",
+    "server.musicGenreMixes",
+    "server.musicNewest",
+    "server.musicSongs",
+    "server.musicRediscover",
     "server.musicYourArtists",
 ];
 
@@ -247,7 +256,9 @@ pub(crate) fn merged(source: &Props, filter: &std::collections::BTreeMap<String,
         all.insert(k.clone(), serde_json::Value::String(v.clone()));
     }
     // The page says which way the list runs (1 is descending); a source says whether its order is turned around.
-    if let Some(way) = filter.get("desc") {
+    // So does the way it runs, when the order it came with is another tab's.
+    let others = filter.get("sort").is_some_and(|v| !has_sort(source.text("type"), v));
+    if let Some(way) = filter.get("desc").filter(|_| !others) {
         let falls = matches!(
             all.text("sort"),
             "added" | "played" | "plays" | "albums" | "released" | "newest" | "year" | "rating" | "quality"
@@ -304,8 +315,12 @@ impl LibrarySources {
             "savedView" => Box::pin(self.saved_view(ask, req)),
             "statistics" => Box::pin(self.statistics(ask, req)),
             "server.libraryCards" => Box::pin(self.library_cards(ask, req)),
-            "server.musicQuick" | "server.musicYourArtists" => Box::pin(self.music_row(ask, req, kind.clone())),
-            "server.musicMixes" => Box::pin(self.music_mixes(ask, req)),
+            "server.musicQuick" | "server.musicYourArtists" | "server.musicNewest" => {
+                Box::pin(self.music_row(ask, req, kind.clone()))
+            }
+            "server.musicMixes" | "server.musicGenreMixes" => Box::pin(self.music_mixes(ask, req, kind.clone())),
+            "server.musicSongs" => Box::pin(self.music_songs(ask, req)),
+            "server.musicRediscover" => Box::pin(self.music_row(ask, req, kind.clone())),
             // The server's own pages still ask by their names for these two.
             "playlists" | "server.musicPlaylists" => Box::pin(self.playlists(ask, req)),
             "musicVideos" | "server.musicVideos" => Box::pin(self.music_videos(ask, req)),
@@ -807,7 +822,8 @@ impl LibrarySources {
         Ok(cut(all, &req))
     }
 
-    /// The quick tiles of a music library's front page, or the artists the person plays.
+    /// The rows of a music library's front page that are titles: the quick tiles, the newest albums, the person's artists
+    /// and the albums to come back to.
     async fn music_row(
         &self,
         ask: &Ask,
@@ -819,36 +835,136 @@ impl LibrarySources {
         };
         let ids = match kind.as_str() {
             "server.musicQuick" => self.library.music_quick(&ask.viewer, Some(library)).await,
+            // An album is new here only with a song in it that this person may hear.
+            "server.musicNewest" => {
+                let limit = number(&req.source, "limit").and_then(|n| u32::try_from(n).ok());
+                let query =
+                    AlbumQuery { library: Some(library), sort: AlbumSort::Added, limit, ..AlbumQuery::default() };
+                self.library.albums(&ask.viewer, query).await.map(|l| l.rows.into_iter().map(|a| a.id).collect())
+            }
+            "server.musicRediscover" => {
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+                let now = now.map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
+                self.library.music_rediscover(&ask.viewer, Some(library), now).await
+            }
             _ => self.library.music_your_artists(&ask.viewer, Some(library)).await,
         }
         .map_err(failed)?;
         let found = self.library.items_by_ids(&ask.viewer, ids).await.map_err(failed)?;
+        // A row of a few albums to come back to says nothing.
+        if kind == "server.musicRediscover" && found.len() < FEWEST {
+            return Ok(ws::SourceResult::default());
+        }
         Ok(cut(self.shown(ask).items(found).await.map_err(failed)?, &req))
     }
 
-    /// Mixes from the person's own plays. Pressing one plays its seed song's station (`params.radio`).
-    async fn music_mixes(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+    /// Mixes: of the artists the person plays, or of the library's genres and decades. Pressing one plays its seed
+    /// song's station (`params.radio`).
+    async fn music_mixes(
+        &self,
+        ask: &Ask,
+        req: ws::SourceRequest,
+        kind: String,
+    ) -> Result<ws::SourceResult, ws::SourceError> {
         let Some((library, _)) = self.library_of(ask, &req.source).await else {
             return Ok(ws::SourceResult::default());
         };
-        let mixes = self.library.music_mixes(&ask.viewer, Some(library)).await.map_err(failed)?;
-        let seeds = mixes.iter().map(|m| m.seed).collect();
-        let found = self.library.items_by_ids(&ask.viewer, seeds).await.map_err(failed)?;
+        let own = kind == "server.musicMixes";
+        let mixes = if own {
+            self.library.music_made_for_you(&ask.viewer, Some(library)).await
+        } else {
+            self.library.music_library_mixes(&ask.viewer, Some(library)).await
+        }
+        .map_err(failed)?;
+        if !own && mixes.len() < FEWEST {
+            return Ok(ws::SourceResult::default());
+        }
+        let no_play = self.shown(ask).no_play().await;
+        let shown = mixes
+            .into_iter()
+            .map(|mix| {
+                let id = mix.seed.to_string();
+                let mut item = ws::Item {
+                    id: id.clone(),
+                    kind: "mix".into(),
+                    title: mix.title,
+                    subtitle: mix.artists.join(", "),
+                    ..ws::Item::default()
+                };
+                if let Some(picture) = mix.picture {
+                    let url = format!("/api/v2/pictures/{picture}-poster");
+                    item.images.insert("poster".into(), url.clone());
+                    item.images.insert("square".into(), url);
+                }
+                if !no_play {
+                    let action = ws::Action::play(id).with("radio", true);
+                    item.action = Some(action.clone());
+                    item.actions = vec![ws::ItemAction {
+                        id: "play".into(),
+                        label: "Play".into(),
+                        action: Some(action),
+                        ..ws::ItemAction::default()
+                    }];
+                }
+                item
+            })
+            .collect();
+        Ok(cut(shown, &req))
+    }
+
+    /// The songs of a front page's row. Pressing one plays it; its song and album pages are among its actions, and it
+    /// shows its album's cover.
+    async fn music_songs(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some((library, _)) = self.library_of(ask, &req.source).await else {
+            return Ok(ws::SourceResult::default());
+        };
+        let view = match req.source.text("view") {
+            "played" => SongView::MostPlayed,
+            "recent" => SongView::Recent,
+            "liked" => SongView::Liked,
+            _ => return Ok(ws::SourceResult::default()),
+        };
+        let limit = u32::try_from(number(&req.source, "limit").unwrap_or(24).clamp(1, 100)).unwrap_or(24);
+        let query = SongQuery { library: Some(library), view, limit: Some(limit), ..SongQuery::default() };
+        let songs = self.library.songs(&ask.viewer, query).await.map_err(failed)?.rows;
+        let ids = songs.iter().map(|s| s.id).collect();
+        let found = self.library.items_by_ids(&ask.viewer, ids).await.map_err(failed)?;
         let mut shown = self.shown(ask).items(found).await.map_err(failed)?;
         for item in &mut shown {
-            let Some(mix) = mixes.iter().find(|m| m.seed.to_string() == item.id) else { continue };
-            item.kind = "mix".into();
-            item.title.clone_from(&mix.name);
-            item.subtitle.clear();
-            item.route.clear();
-            let mut action = ws::Action { kind: "play".into(), item: item.id.clone(), ..ws::Action::default() };
-            action.params.insert("radio".into(), true.into());
-            item.actions = vec![ws::ItemAction {
-                id: "play".into(),
-                label: "Play".into(),
-                action: Some(action),
+            let Some(song) = songs.iter().find(|s| s.id.to_string() == item.id) else { continue };
+            item.images.remove("poster");
+            item.images.remove("square");
+            if let Some(picture) = song.picture_of {
+                let url = format!("/api/v2/pictures/{picture}-poster");
+                item.images.insert("poster".into(), url.clone());
+                item.images.insert("square".into(), url);
+            }
+            let mut links = vec![("song", "Go to song", item.route.clone())];
+            if let Some(album) = &song.album {
+                let by = song.album_artist.as_deref().or(song.artist.as_deref()).unwrap_or_default();
+                let route = format!("/album/{}?artist={}&album={}", song.library_id, encode(by), encode(album));
+                links.push(("album", "Go to album", route));
+            }
+            // Over their screen time, nothing plays: pressing opens the song.
+            if !item.play_id.is_empty() {
+                let play = ws::Action::play(item.play_id.clone());
+                item.action = Some(play.clone());
+                item.actions.insert(
+                    0,
+                    ws::ItemAction {
+                        id: "play".into(),
+                        label: "Play".into(),
+                        action: Some(play),
+                        ..ws::ItemAction::default()
+                    },
+                );
+            }
+            item.actions.extend(links.into_iter().map(|(id, label, route)| ws::ItemAction {
+                id: id.into(),
+                label: label.into(),
+                action: Some(ws::Action::navigate(route)),
                 ..ws::ItemAction::default()
-            }];
+            }));
         }
         Ok(cut(shown, &req))
     }

@@ -48,7 +48,8 @@ def make_iso(t):
         f'<dvdauthor dest="{disc}"><vmgm/><titleset><titles>{"".join(pgcs)}</titles></titleset></dvdauthor>')
     env = dict(os.environ, VIDEO_FORMAT="PAL")
     subprocess.run([author, "-x", str(work / "disc.xml")], check=True, env=env, capture_output=True)
-    subprocess.run([mkisofs, "-quiet", "-dvd-video", "-o", str(iso), str(disc)], check=True)
+    # Plain ISO 9660 is enough to be read as a DVD; xorriso, which stands in for mkisofs, writes no UDF.
+    subprocess.run([mkisofs, "-quiet", "-iso-level", "2", "-o", str(iso), str(disc)], check=True)
     return root
 
 

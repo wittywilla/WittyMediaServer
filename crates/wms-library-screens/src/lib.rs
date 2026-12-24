@@ -46,6 +46,8 @@ pub trait WatchLookup: std::fmt::Debug + Send + Sync {
 pub trait Scanning: std::fmt::Debug + Send + Sync {
     /// Whether a scan of this library is queued or under way.
     fn scanning(&self, library: i64) -> bool;
+    /// Where that scan is, and that somebody has the library's page open.
+    fn opened(&self, library: i64) -> Option<wms_library::Stage>;
 }
 
 /// The pictures only the server has: logos it fetched, and stills it can take.

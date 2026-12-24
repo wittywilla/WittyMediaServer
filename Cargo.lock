@@ -7604,6 +7604,7 @@ dependencies = [
  "wms-library",
  "wms-play",
  "wms-screens",
+ "wms-words",
 ]
 
 [[package]]

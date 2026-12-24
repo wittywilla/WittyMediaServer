@@ -608,6 +608,21 @@ fn says_nothing_found(section: &mut ws::Section) {
     section.children.iter_mut().for_each(says_nothing_found);
 }
 
+/// Has the parts of a library's page that say it is empty say `text` in its place, with nothing to press while a scan
+/// is under way.
+pub(crate) fn says_not_yet(sections: &mut [ws::Section], text: &str, scanning: bool) {
+    for s in sections {
+        if s.props.contains_key("emptyText") && s.source.get("library").is_some_and(|l| l == "$library") {
+            s.props.insert("emptyText".into(), text.into());
+            s.props.remove("emptyHint");
+            if scanning {
+                s.props.remove("emptyAction");
+            }
+        }
+        says_not_yet(&mut s.children, text, scanning);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

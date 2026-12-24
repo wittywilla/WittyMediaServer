@@ -120,6 +120,10 @@ pub trait Titles: Send + Sync {
     fn flags<'a>(&'a self, _ask: &'a Ask, _page: &'a str) -> BoxFuture<'a, Vec<&'static str>> {
         Box::pin(async { Vec::new() })
     }
+    /// What an empty library's page says while it isn't known that nothing is in it, and whether a scan is under way.
+    fn not_yet<'a>(&'a self, _ask: &'a Ask, _library: i64) -> BoxFuture<'a, Option<(String, bool)>> {
+        Box::pin(async { None })
+    }
 }
 
 /// The title a detail page is about, and what chooses its page.
@@ -1003,6 +1007,9 @@ impl Screens {
         let page = if source == "builtin" {
             let mut page = ui.with_inserts(builtin::finished(page.clone()));
             builtin::on_tv_now(&mut page, &ui.set);
+            if id.starts_with("library") && ask.params.contains_key("library") {
+                self.say_scan(ask, &mut page).await?;
+            }
             if id == "library" {
                 self.shelve(ask, &mut page).await?;
                 let library = number(ask.params.get("library"))?;
@@ -1099,6 +1106,16 @@ impl Screens {
         let asked = json!({"type": "server.musicVideos"}).as_object().cloned().unwrap_or_default();
         let req = SourceRequest { source: asked, limit: 1, ..SourceRequest::default() };
         source.items(ask, req).await.is_ok_and(|found| !found.items.is_empty())
+    }
+
+    /// Has an empty library's page say where its scan is, until one has ended.
+    async fn say_scan(&self, ask: &Ask, page: &mut ws::Page) -> Result<(), Error> {
+        let library = number(ask.params.get("library"))?;
+        let Some(titles) = self.0.titles.as_ref() else { return Ok(()) };
+        if let Some((text, scanning)) = titles.not_yet(ask, library).await {
+            builtin::says_not_yet(&mut page.sections, &text, scanning);
+        }
+        Ok(())
     }
 
     /// Shows a library's page as shelves when this person chose that for the library.

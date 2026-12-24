@@ -4,8 +4,9 @@
 //! What a title's page is about, a show's seasons and the choices of a library's filters.
 
 use witty_screens as ws;
-use wms_library::{BrowseSort, ItemKind, Link};
+use wms_library::{BrowseSort, ItemKind, Link, Stage};
 use wms_screens::{Ask, Facet, Item, SourceError, Subject, Titles};
+use wms_words::counted;
 
 use crate::sources::collection_card;
 use crate::{Answer, LibrarySources, failed};
@@ -630,7 +631,35 @@ impl Titles for LibrarySources {
         })
     }
 
+    fn not_yet<'a>(&'a self, _ask: &'a Ask, library: i64) -> wms_screens::BoxFuture<'a, Option<(String, bool)>> {
+        Box::pin(async move {
+            if let Some(stage) = self.scanning.as_ref().and_then(|s| s.opened(library)) {
+                return Some((stage_words(stage), true));
+            }
+            let scans = self.library.last_scans().await.ok()?;
+            (!scans.contains_key(&library)).then(|| ("This library hasn't been scanned yet.".to_owned(), false))
+        })
+    }
+
     fn each<'a>(&'a self, ask: &'a Ask, over: String, kinds: Vec<String>, limit: usize) -> Answer<'a, Vec<ws::Each>> {
         Box::pin(self.each_of(ask, over, kinds, limit))
+    }
+}
+/// Where a scan is, in a sentence.
+fn stage_words(stage: Stage) -> String {
+    match stage {
+        Stage::Waiting { ahead: 0 } => "Waiting for its turn to be scanned.".to_owned(),
+        Stage::Waiting { ahead } => counted(
+            "Waiting for its turn, behind {count} other library.",
+            "Waiting for its turn, behind {count} other libraries.",
+            ahead,
+        ),
+        Stage::Listing { files: 0 } => "Listing its folders.".to_owned(),
+        Stage::Listing { files } => {
+            counted("Listing its folders: {count} file so far.", "Listing its folders: {count} files so far.", files)
+        }
+        Stage::Reading { done, total } => format!("Reading file details: {done} of {total}."),
+        Stage::Describing { done, total } => format!("Finding out about what's new: {done} of {total}."),
+        Stage::Paused => "The scan is paused.".to_owned(),
     }
 }

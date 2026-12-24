@@ -27,6 +27,8 @@ struct Segment {
     length: f64,
     /// When it is on, as the stream's clock has it.
     at: Timestamp,
+    /// Where its own time stamps begin, seconds.
+    pts: f64,
     /// The first of its run.
     first: bool,
     /// Its file's size.
@@ -37,6 +39,8 @@ struct Segment {
 #[derive(Debug)]
 pub(crate) struct Rolling {
     dir: PathBuf,
+    /// What the names of its files begin with: the picture's none, a sound track's its own.
+    prefix: String,
     window: f64,
     held: VecDeque<Segment>,
     length: f64,
@@ -90,6 +94,7 @@ impl Rolling {
     pub(crate) fn new(dir: PathBuf, window: f64, target: u32) -> Rolling {
         Rolling {
             dir,
+            prefix: String::new(),
             window: window.max(LEAST),
             held: VecDeque::new(),
             length: 0.0,
@@ -103,8 +108,23 @@ impl Rolling {
         }
     }
 
+    /// One whose names in the playlist begin with `prefix`.
+    pub(crate) fn named(dir: PathBuf, prefix: String, window: f64, target: u32) -> Rolling {
+        Rolling { prefix, ..Rolling::new(dir, window, target) }
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         self.held.is_empty()
+    }
+
+    /// How many seconds can be played.
+    pub(crate) fn length(&self) -> f64 {
+        self.length
+    }
+
+    /// Segments up to this long are coming: the length a playlist names for them may not change later.
+    pub(crate) fn expect(&mut self, longest: f64) {
+        self.target = self.target.max(longest.ceil() as u32);
     }
 
     pub(crate) fn over(&mut self) {
@@ -112,13 +132,13 @@ impl Rolling {
     }
 
     /// Takes a finished segment, and lets go of what is older than the window.
-    pub(crate) fn push(&mut self, run: u32, w: Written, at: Timestamp) {
+    pub(crate) fn push(&mut self, run: u32, w: Written, at: Timestamp, pts: f64) {
         let first = self.held.back().is_none_or(|s| s.run != run);
         self.target = self.target.max(w.length.round() as u32);
         self.length += w.length;
         let size = std::fs::metadata(run_dir(&self.dir, run).join(segment_file(w.n))).map_or(0, |m| m.len());
         self.size += size;
-        self.held.push_back(Segment { run, n: w.n, length: w.length, at, first, size });
+        self.held.push_back(Segment { run, n: w.n, length: w.length, at, pts, first, size });
         // Past the window, or past what it may take on disk; the latter still leaves what a player holds back.
         while let Some(f) = self.held.front()
             && (self.length - f.length >= self.window || self.size > self.most && self.length - f.length >= LEAST)
@@ -147,6 +167,22 @@ impl Rolling {
 
     /// The playlist. The first segment held says which init segment it needs, as does the first of every run.
     pub(crate) fn text(&self) -> String {
+        self.list(&self.prefix, "m4s", true)
+    }
+
+    /// The playlist of a subtitle that goes with the picture's: a file of words for each of its segments.
+    pub(crate) fn words(&self, prefix: &str) -> String {
+        self.list(prefix, "vtt", false)
+    }
+
+    /// The times of the segment a name such as `3-7.vtt` means: its run, and from when to when it is on.
+    pub(crate) fn span(&self, name: &str) -> Option<(u32, f64, f64)> {
+        let (run, n) = name.strip_suffix(".vtt")?.split_once('-')?;
+        let (run, n): (u32, u32) = (run.parse().ok()?, n.parse().ok()?);
+        self.held.iter().find(|g| g.run == run && g.n == n).map(|g| (run, g.pts, g.pts + g.length))
+    }
+
+    fn list(&self, prefix: &str, ending: &str, init: bool) -> String {
         let mut s = String::with_capacity(200 + self.held.len() * 90);
         let _ = write!(
             s,
@@ -161,9 +197,12 @@ impl Rolling {
                 if i > 0 {
                     s.push_str("#EXT-X-DISCONTINUITY\n");
                 }
-                let _ = write!(s, "#EXT-X-MAP:URI=\"r{}.mp4\"\n#EXT-X-PROGRAM-DATE-TIME:{:.3}\n", g.run, g.at);
+                if init {
+                    let _ = writeln!(s, "#EXT-X-MAP:URI=\"{prefix}r{}.mp4\"", g.run);
+                }
+                let _ = writeln!(s, "#EXT-X-PROGRAM-DATE-TIME:{:.3}", g.at);
             }
-            let _ = write!(s, "#EXTINF:{:.5},\nr{}-{}.m4s\n", g.length, g.run, g.n);
+            let _ = write!(s, "#EXTINF:{:.5},\n{prefix}r{}-{}.{ending}\n", g.length, g.run, g.n);
         }
         if self.over {
             s.push_str("#EXT-X-ENDLIST\n");
@@ -174,7 +213,7 @@ impl Rolling {
     /// The file a name in the playlist means.
     pub(crate) fn file(&self, name: &str) -> Option<PathBuf> {
         let number = |s: &str| s.bytes().all(|b| b.is_ascii_digit()).then(|| s.parse::<u32>().ok())?;
-        let rest = name.strip_prefix('r')?;
+        let rest = name.strip_prefix(self.prefix.as_str())?.strip_prefix('r')?;
         let path = if let Some(run) = rest.strip_suffix(".mp4") {
             run_dir(&self.dir, number(run)?).join("init.mp4")
         } else {
@@ -209,7 +248,7 @@ mod tests {
         std::fs::create_dir_all(run_dir(dir.path(), 0)).unwrap();
         for n in 0..20 {
             std::fs::write(run_dir(dir.path(), 0).join(segment_file(n)), [0; 100]).unwrap();
-            r.push(0, Written { n, length: 10.0 }, at(i64::from(n) * 10));
+            r.push(0, Written { n, length: 10.0 }, at(i64::from(n) * 10), f64::from(n) * 10.0);
         }
         // Over the size, but never less than a player holds back.
         assert_eq!((r.held.len(), r.size), (3, 300));
@@ -226,9 +265,9 @@ mod tests {
         std::fs::write(run_dir(dir.path(), 0).join("init.mp4"), "i").unwrap();
         std::fs::write(run_dir(dir.path(), 0).join(segment_file(0)), "s").unwrap();
         for n in 0..3 {
-            r.push(0, Written { n, length: 4.0 }, at(i64::from(n) * 4));
+            r.push(0, Written { n, length: 4.0 }, at(i64::from(n) * 4), 0.0);
         }
-        r.push(1, Written { n: 0, length: 4.0 }, at(12));
+        r.push(1, Written { n: 0, length: 4.0 }, at(12), 12.0);
         let t = r.text();
         assert!(t.contains("#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-DISCONTINUITY-SEQUENCE:0\n"), "{t}");
         assert_eq!(t.matches("#EXT-X-DISCONTINUITY\n").count(), 1);
@@ -243,13 +282,13 @@ mod tests {
         }
         // Past the window: the first run goes whole, and is counted.
         for n in 1..8 {
-            r.push(1, Written { n, length: 4.0 }, at(12 + i64::from(n) * 4));
+            r.push(1, Written { n, length: 4.0 }, at(12 + i64::from(n) * 4), 0.0);
         }
         let t = r.text();
         assert!(t.contains("#EXT-X-MEDIA-SEQUENCE:3\n#EXT-X-DISCONTINUITY-SEQUENCE:1\n"), "{t}");
         assert!(!t.contains("#EXT-X-DISCONTINUITY\n") && t.contains("URI=\"r1.mp4\"") && !t.contains("r0"), "{t}");
         // Then the front of a run that goes on still names its init segment.
-        r.push(1, Written { n: 8, length: 5.4 }, at(44));
+        r.push(1, Written { n: 8, length: 5.4 }, at(44), 44.0);
         let t = r.text();
         assert!(
             t.contains("TARGETDURATION:5")

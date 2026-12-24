@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+
+[package]
+name = "witty-format"
+description = "Version 2 of .wittyinfo and .wittyaudio: reading, checking, writing, fitting, import and export"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+crc32fast.workspace = true
+flate2.workspace = true
+# Only a picture's header, for its size.
+image.workspace = true
+jiff.workspace = true
+quick-xml.workspace = true
+regex-lite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+# Makes the odd and hostile archives, and reads ours to show that others can.
+zip.workspace = true
+# The tests draw a picture and check a fingerprint.
+sha2.workspace = true

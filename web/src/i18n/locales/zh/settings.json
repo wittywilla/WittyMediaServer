@@ -2204,5 +2204,9 @@
   },
   "All settings and API keys, Remote access, TV tuners, channels and scheduled recordings.": "所有设置和 API 密钥、远程访问、电视调谐器、频道和预约录制。",
   "Remote access": "远程访问",
-  "Signing in also asks for a 6-digit code from an app on your phone, so a stolen password isn't enough. It is optional, and worth having if you use Remote access. Any authenticator app works.": "登录时还需要输入手机应用生成的 6 位代码，因此仅凭被盗的密码无法登录。这是可选的，如果你使用远程访问则值得开启。任何身份验证器应用都可以。"
+  "Signing in also asks for a 6-digit code from an app on your phone, so a stolen password isn't enough. It is optional, and worth having if you use Remote access. Any authenticator app works.": "登录时还需要输入手机应用生成的 6 位代码，因此仅凭被盗的密码无法登录。这是可选的，如果你使用远程访问则值得开启。任何身份验证器应用都可以。",
+  "A profile’s own rule wins over the rule for its kind, and that wins over the rule for everyone. Look and theme are decided separately.": "档案自身的规则优先于其类型的规则，类型规则优先于所有人的规则。外观和主题分别决定。",
+  "Required by {name} for adults": "{name} 要求成人使用",
+  "Required by {name} for guest profiles": "{name} 要求访客档案使用",
+  "Guests": "访客"
 }

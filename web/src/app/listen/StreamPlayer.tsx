@@ -18,6 +18,7 @@ import { pressed, SPEEDS } from '../music/useEngine'
 import { NOW_MS, RETRY_MS, STALL_MS, type Listened } from './model'
 import { underApi, type ModuleStream } from './modulePlay'
 import { serverStream } from '../../sdui/routes'
+import type { ChannelLink } from '../player/cable/channel'
 import '../music/music.css'
 
 const placeKey = (at: string) => 'wms.listen.place.' + at
@@ -36,8 +37,6 @@ type Now = { title?: string; subtitle?: string; picture?: string; artist?: strin
 export type ModuleSession = {
   /** Whether someone pressed something to get here; not after the page was loaded again. */
   pressed: boolean
-  /** A live play of a module's: its channel graphics are asked for by these. */
-  graphics?: { module: string; channel: string }
   stream: ModuleStream
   address: () => string
   report: (position: number, paused: boolean, watched?: boolean) => void
@@ -45,6 +44,8 @@ export type ModuleSession = {
   at: (position: number) => void
   previous?: () => void
   next?: () => void
+  /** A channel: how to change it (player/cable). */
+  channel?: ChannelLink
 }
 
 export default function StreamPlayer({ http, url, what, title, view, module }: { http: Http; url: string; what: Listened; title: string | undefined; view: PlayerView; module?: ModuleSession }) {

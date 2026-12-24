@@ -278,7 +278,7 @@ impl Shared {
                 note.body = mine.iter().take(3).map(|(_, _, t)| isolate(t)).collect::<Vec<_>>().join(", ");
             }
             let kinds = kind.map_or("titles", ItemKind::word);
-            let join = wms_notify::Join { key: format!("titles:{library}:{kinds}"), words: Arc::new(say.clone()) };
+            let join = wms_notify::Join::several(format!("titles:{library}:{kinds}"), say.clone());
             let about = format!("titles:{library}:{newest}");
             notes.send_joined(&[id], note, &about, Some(join)).await.map_err(|e| e.to_string())?;
         }
@@ -319,7 +319,7 @@ impl Shared {
             }
             note.link = format!("/show/{}", show.show);
             let about = format!("episodes:{}:{}", show.show, show.last);
-            let join = wms_notify::Join { key: format!("episodes:{}", show.show), words: Arc::new(say) };
+            let join = wms_notify::Join::several(format!("episodes:{}", show.show), say);
             notes.send_joined(&to, note, &about, Some(join)).await.map_err(|e| e.to_string())?;
         }
         Ok(())
@@ -336,8 +336,9 @@ impl Shared {
         for wish in self.library.grant_wishes(viewers).await.map_err(|e| e.to_string())? {
             let (Some(notes), Some(item)) = (self.notes.get(), wish.item) else { continue };
             let title = format!("{} is here", isolate(&wish.title));
-            let mut note = wms_notify::Note::new(wms_notify::Kind::Messages, title);
+            let mut note = wms_notify::Note::new(wms_notify::Kind::Requests, title);
             note.body = "You asked for it.".into();
+            note.item = item;
             note.link = format!("/item/{item}");
             notes.send(&[wish.account], note, &format!("wish:{}", wish.id)).await.map_err(|e| e.to_string())?;
         }

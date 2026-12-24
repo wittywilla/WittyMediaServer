@@ -17,6 +17,7 @@ import { getTvSummary, type TvSummary } from '../api/client.generated'
 import { useSession } from '../session'
 import { Brand, BrandMark } from '../ui/parts'
 import { addressFor, partLevel, partOf, screenFor } from './rules'
+import { serverOrigin } from '../api/http.ts'
 import './words'
 
 const NOTHING = { lines: [], addresses: [] }
@@ -75,7 +76,7 @@ function Instead({ title, path, summary, back, children }: { title: string; path
   const { server } = useSession()
   const { lines, addresses } = useSummary(summary)
   const television = onTelevision()
-  const address = addressFor(window.location.origin, path, addresses)
+  const address = addressFor(serverOrigin(), path, addresses)
   const first = useRef<HTMLDivElement>(null)
   useEffect(() => { first.current?.querySelector('button')?.focus({ preventScroll: true }) }, [])
   const code = <QrCode text={address} label={t('QR code that opens {title} on a phone or computer', { title })} />
@@ -127,7 +128,7 @@ function PartNote({ title }: { title: string }) {
   return (
     <div className="tvl-part" role="note">
       <IconDevices />
-      <p><b>{title}</b> {note()} {television && <Address text={addressFor(window.location.origin, pathname, addresses)} />}</p>
+      <p><b>{title}</b> {note()} {television && <Address text={addressFor(serverOrigin(), pathname, addresses)} />}</p>
       {!television && <Button size="sm" onClick={leaveTvMode}>{t('Leave TV mode')}</Button>}
     </div>
   )
@@ -145,7 +146,7 @@ function PartDialog({ title, close }: { title: string; close: () => void }) {
   const { addresses } = useSummary()
   const { pathname, search } = useLocation()
   const television = onTelevision()
-  const address = addressFor(window.location.origin, pathname + search, addresses)
+  const address = addressFor(serverOrigin(), pathname + search, addresses)
   return (
     <Dialog title={title} onClose={close} size="sm" actions={television
       ? <Button variant="primary" onClick={close}>{t('OK')}</Button>

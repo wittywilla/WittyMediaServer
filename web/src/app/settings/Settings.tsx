@@ -33,6 +33,7 @@ import { BY_ROW, PAGES } from './pages'
 import { find, type Findable } from './search'
 import { useTvMode } from '../../tvmode/mode'
 import { BackToTv } from './TvMode'
+import { serverOrigin } from '../api/http.ts'
 
 const SLUGS = new Set(PAGES.map((p) => p.slug))
 // Addresses outside Settings that this app draws itself.
@@ -307,7 +308,7 @@ function Person({ wide, tv }: { wide: boolean; tv: boolean }) {
     <section className={'sm-person' + (wide ? ' wide' : '')} aria-label={shownName(me)}>
       <ProfilePicture who={me} big />
       <div className="sm-person-name"><bdi>{shownName(me)}</bdi></div>
-      <div className="sm-person-sub"><bdi>@{me.name}</bdi> · {roleName(me.role)}</div>
+      <div className="sm-person-sub">{shownName(me) !== me.name && <><bdi>@{me.name}</bdi> · </>}{roleName(me.role)}</div>
       <div className="sm-person-actions" data-nav-group>
         <LinkButton to="/switch" icon={<IconUsers />}>{t('Switch profile')}</LinkButton>
         {tv && <Button onClick={() => { leaveTvMode(); void go('/', { replace: true }) }}>{t('Leave TV mode')}</Button>}
@@ -333,7 +334,7 @@ function ThisServer({ signOut }: { signOut: boolean }) {
         <BrandMark server={server} />
         <div className="sm-server-text">
           <b><Brand server={server} /></b>
-          <span><bdi>{window.location.origin}</bdi></span>
+          <span><bdi>{serverOrigin()}</bdi></span>
           {server.fingerprint && <small>{t('Server fingerprint {fingerprint}', { fingerprint: bidi(server.fingerprint) })}</small>}
         </div>
       </div>

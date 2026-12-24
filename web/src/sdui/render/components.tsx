@@ -385,12 +385,15 @@ function ShelfView({ view, depth }: { view: ViewOf<'Shelf' | 'Carousel'>; depth:
   const id = 'sdui-h-' + view.id
   const waiting = loading(view, page.busy(view.id))
   const failed = view.state === 'error' || page.failed(view.id)
+  // Whether the whole row is in sight, with nothing to scroll to.
+  const [fits, setFits] = useState(false)
   useEffect(() => {
     const el = row.current
     if (!el) return
     let frame = 0
     const update = () => {
       frame = 0
+      setFits(el.scrollWidth <= el.clientWidth + 8)
       if (prev.current) prev.current.hidden = el.scrollLeft < 8
       if (next.current) next.current.hidden = el.scrollLeft + el.clientWidth >= el.scrollWidth - 8
     }
@@ -450,7 +453,8 @@ function ShelfView({ view, depth }: { view: ViewOf<'Shelf' | 'Carousel'>; depth:
   return (
     <MusicHomeContext.Provider value={home}>
     <section className={'hub sdui-shelf' + (home ? ' sdui-mh sdui-mh-' + home : '') + (grow ? ' focus-grow layout-' + laid : '') + (grow && detail ? ' has-detail' : '') + (detail && !grow && shown.length === 1 && !view.hasMore ? ' one-detail' : '') + (view.type === 'Carousel' ? ' sdui-carousel' : '') + (p.focusGrow === true ? ' sdui-focusgrow' : '') + (p.numbered ? ' numbered' : '')} {...drawn(view)} style={{ ...cardVars(view, page.pt), '--peek': view.peek || 0, ...scopeStyle(view.node) } as CSSProperties} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
-      <Heading view={view} id={id} all={p.seeAllCard ? undefined : all} />
+      {/* A genre's shelf that already shows every title of it has nothing more behind "See all". */}
+      <Heading view={view} id={id} all={p.seeAllCard || (fits && !view.hasMore && !!p.total && p.total <= cards.length && all?.route.includes('genre=')) ? undefined : all} />
       {view.state === 'deferred' && !failed && <Near onNear={() => page.more(view.id)} />}
       {consoles.length > 0 && !waiting && !failed && <ConsoleBar consoles={consoles} total={cards.length} value={onlyConsole} onChange={(c) => { setOnlyConsole(c); setFocusId('') }} label={t('{name}: consoles', { name: view.text.title || t('Games') })} />}
       {failed || view.state === 'empty' ? <StateLine view={view} /> : (
@@ -1026,9 +1030,9 @@ function CreditsView({ view, depth }: { view: ViewOf<'Credits'>; depth: number }
   const part = (gid: string, shared: boolean) => {
     const g = label(gid)
     const hid = `${id}-${g.id}`
-    // A cast with nothing else needs no heading of its own under "Cast and crew"; every other part has one.
-    const own = g.id !== 'cast' || rows.length > 1
+    // The only part needs no heading of its own under "Cast and crew", unless it has its own "more".
     const hidden = finding ? 0 : g.total - g.shown
+    const own = rows.length > 1 || hidden > 0
     const n = byGroup.get(g.id)?.length || 0
     return (
       <div key={g.id} className="sdui-credits-part" data-credits-part={g.id} data-shown={g.shown} data-total={g.total} style={shared ? { width: Math.min(room.width, n * card + (n - 1) * room.gap) } : undefined}>
@@ -1130,7 +1134,7 @@ function SeasonListView({ view }: { view: ViewOf<'SeasonList'> }) {
           )}
           <div className="sdui-season-head">
             {chosen && <h2 className="sdui-season-one"><span data-button={seasons.length === 1 && chosen.selected ? 'main' : ''}>{tx(chosen.title)}</span>{!!chosen.count && <span className="muted">{seasonCount(chosen)}</span>}</h2>}
-            {showId && !page.inert && (
+            {showId && !page.inert && (seasons.length > 1 || view.children.length !== 1) && (
               <div className="sdui-episode-view">
                 <div className="seg" role="group" aria-label={t('Show episodes as')}>
                   <button type="button" className={!list ? 'active' : ''} aria-pressed={!list} onClick={() => pick('cards')}>{t('Cards')}</button>
@@ -1482,7 +1486,7 @@ function SearchBoxView({ view }: { view: ViewOf<'SearchBox'> }) {
   const input = (
     <form className={page.tv ? 'tvm-search-field' : 'search-page-box sdui-search'} role="search" onSubmit={(e) => { e.preventDefault(); submit() }}>
       <IconSearch />
-      <input ref={field} {...drawn(view)} className="input" type="search" aria-label={view.label} placeholder={view.text.placeholder} value={text} disabled={page.inert} autoComplete="off" spellCheck={false} aria-controls={p.target ? 'sdui-in-' + p.target : undefined}
+      <input ref={field} {...drawn(view)} className="input" type="search" aria-label={view.label} placeholder={page.layout.formFactor === 'phone' && onSearch ? t('Search your libraries…') : view.text.placeholder} value={text} disabled={page.inert} autoComplete="off" spellCheck={false} aria-controls={p.target ? 'sdui-in-' + p.target : undefined}
         {...(page.tv ? {} : focusOf(view.node))} onChange={(e) => setText(e.target.value)} onKeyDown={toResults} />
       {text && <button type="button" className="btn icon sdui-clear" data-button="" onClick={clear} disabled={page.inert}><IconClose /><span className="sr-only">{tx(p.clearLabel) || t('Clear the search')}</span></button>}
       {voice && (
@@ -1766,7 +1770,8 @@ export function Draw({ view, depth }: { view: View; depth: number }): ReactNode 
     case 'Track': case 'Tab': case 'Widget': case 'TimeRow': case 'TimeSlot': return null
     // The app's frame is drawn around the page, never inside it.
     case 'Frame': return null
-    default: return view satisfies never
+    // A kind this app doesn't know (a newer server's) draws nothing, rather than breaking the page.
+    default: view satisfies never; return null
   }
 }
 

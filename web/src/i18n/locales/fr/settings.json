@@ -2265,5 +2265,9 @@
   },
   "All settings and API keys, Remote access, TV tuners, channels and scheduled recordings.": "Tous les paramètres et clés API, l’accès à distance, les tuners TV, les chaînes et les enregistrements programmés.",
   "Remote access": "Accès à distance",
-  "Signing in also asks for a 6-digit code from an app on your phone, so a stolen password isn't enough. It is optional, and worth having if you use Remote access. Any authenticator app works.": "La connexion demande aussi un code à 6 chiffres provenant d’une app sur votre téléphone : un mot de passe volé ne suffit donc pas. C’est facultatif, et utile si vous utilisez l’accès à distance. N’importe quelle app d’authentification convient."
+  "Signing in also asks for a 6-digit code from an app on your phone, so a stolen password isn't enough. It is optional, and worth having if you use Remote access. Any authenticator app works.": "La connexion demande aussi un code à 6 chiffres provenant d’une app sur votre téléphone : un mot de passe volé ne suffit donc pas. C’est facultatif, et utile si vous utilisez l’accès à distance. N’importe quelle app d’authentification convient.",
+  "A profile’s own rule wins over the rule for its kind, and that wins over the rule for everyone. Look and theme are decided separately.": "La règle propre à un profil l’emporte sur celle de son type, qui l’emporte sur celle de tout le monde. L’apparence et le thème sont décidés séparément.",
+  "Required by {name} for adults": "Imposé par {name} aux adultes",
+  "Required by {name} for guest profiles": "Imposé par {name} aux profils invités",
+  "Guests": "Invités"
 }

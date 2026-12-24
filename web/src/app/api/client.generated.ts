@@ -5460,8 +5460,8 @@ export interface MusicSongList {
   items: MusicSong[]
 }
 
-/** What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. */
-export type NotificationKind = 'titles' | 'episodes' | 'recordings' | 'downloads' | 'invites' | 'signins' | 'scans' | 'modules' | 'server' | 'messages' | (string & {})
+/** What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. */
+export type NotificationKind = 'titles' | 'episodes' | 'recordings' | 'downloads' | 'invites' | 'requests' | 'people' | 'signins' | 'scans' | 'modules' | 'server' | 'messages' | (string & {})
 
 /** How this device is to show it now, after its person's choices and quiet hours. alert: as the system shows something new. While something plays, a small card without a sound. quiet: shown without a sound, a vibration or a card. list: only in the bell's list and its count. */
 export type NotificationShow = 'alert' | 'quiet' | 'list' | (string & {})
@@ -5846,16 +5846,30 @@ export interface P2pJoin {
   user: Account
 }
 
+/** ok means it holds a place for this server, wait that it is being asked, off that private connections are. */
+export type P2pRelayState = 'ok' | 'wait' | 'fail' | 'off' | (string & {})
+
 export interface P2pOwnRelay {
-  addr: string
-  /** Whether an access key is kept. It is never sent back. */
-  hasKey: boolean
+  id: string
+  /** Its addresses or names. */
+  places: string[]
+  port: number
+  state: P2pRelayState
+  /** Why it doesn't work, in words. */
+  error?: string
+  /** What the relay allows, in words. */
+  allows?: string
 }
 
-export interface P2pOwnRelayChange {
-  addr: string
-  /** Left out or empty keeps the one saved for the same address. */
-  key?: string
+export interface P2pRelayList {
+  relays: P2pOwnRelay[]
+}
+
+export interface P2pRelayNew {
+  /** What wittyrelay code shows, beginning with wittyrelay: */
+  code: string
+  /** The owner read who is contacted. Needed when private connections are off. */
+  accept?: boolean
 }
 
 export interface P2pSettings {
@@ -5874,7 +5888,6 @@ export interface P2pSettings {
   shareKbps: number
   /** The picture size through this server's relay, in lines. 0 for any. */
   shareMaxHeight: number
-  ownRelays: P2pOwnRelay[]
 }
 
 export interface P2pSettingsChange {
@@ -5892,7 +5905,6 @@ export interface P2pSettingsChange {
   shareKbps?: number
   /** 0, or 144 to 4320. */
   shareMaxHeight?: number
-  ownRelays?: P2pOwnRelayChange[]
   /** The owner read who is contacted. Needed to turn it on, and to let any device reach the sign-in page. */
   accept?: boolean
 }
@@ -5989,17 +6001,6 @@ export interface P2pTestResult {
   steps: P2pTestStep[]
   failed: number
   verdict?: P2pVerdict
-}
-
-export interface P2pRelayCheck {
-  addr: string
-}
-
-export interface P2pRelayCheckResult {
-  ok: boolean
-  error?: string
-  /** What the relay allows, in words. */
-  allows?: string
 }
 
 export interface P2pStep {
@@ -9733,9 +9734,8 @@ export const LIMITS = {
     password: { maxLength: 256 },
     twoFactorCode: { maxLength: 32 },
   },
-  P2pOwnRelayChange: {
-    addr: { maxLength: 300 },
-    key: { maxLength: 200 },
+  P2pRelayNew: {
+    code: { minLength: 1, maxLength: 1000 },
   },
   P2pSettingsChange: {
     port: { minimum: 0, maximum: 65535 },
@@ -9743,10 +9743,6 @@ export const LIMITS = {
     staticRelays: { maxItems: 8 },
     shareKbps: { minimum: 0, maximum: 1000000 },
     shareMaxHeight: { minimum: 0, maximum: 4320 },
-    ownRelays: { maxItems: 4 },
-  },
-  P2pRelayCheck: {
-    addr: { maxLength: 300 },
   },
   PhotoRotate: {
     degrees: { minimum: -270, maximum: 270 },
@@ -12961,7 +12957,7 @@ export const createP2pInvite = (http: Http, body: P2pInviteRequest, options?: Op
 /** Type in the code a device away from home is showing, to sign that device in. */
 export const joinP2p = (http: Http, body: P2pJoinRequest, options?: Options): Promise<P2pJoin> => http.json('POST', '/p2p/join', body, options)
 
-/** The owner's choices for private connections. WittyRelay keys are never sent back. */
+/** The owner's choices for private connections. */
 export const getP2pSettings = (http: Http, options?: Options): Promise<P2pSettingsView> => http.json('GET', '/p2p/settings', undefined, options)
 
 /** Change the choices. What is left out stays. */
@@ -12979,8 +12975,14 @@ export const testP2p = (http: Http, options?: Options): Promise<P2pTestResult> =
 /** Give the server a new connection key, and so a new ID. */
 export const rotateP2p = (http: Http, body: Confirmation, options?: Options): Promise<P2pSettingsView> => http.json('POST', '/p2p/rotate', body, options)
 
-/** Ask one relay, a WittyRelay or a public one, what it allows, before it is added. */
-export const checkP2pRelay = (http: Http, body: P2pRelayCheck, options?: Options): Promise<P2pRelayCheckResult> => http.json('POST', '/p2p/relay-check', body, options)
+/** The owner's WittyRelays and how each is doing. Their codes are never sent back. */
+export const listP2pRelays = (http: Http, options?: Options): Promise<P2pRelayList> => http.json('GET', '/p2p/relays', undefined, options)
+
+/** Add a WittyRelay by its code, and check it. */
+export const addP2pRelay = (http: Http, body: P2pRelayNew, options?: Options): Promise<P2pOwnRelay> => http.json('POST', '/p2p/relays', body, options)
+
+/** Stop using one of the owner's WittyRelays. */
+export const removeP2pRelay = (http: Http, relayId: string, options?: Options): Promise<void> => http.none('DELETE', `/p2p/relays/${segment(relayId)}`, undefined, options)
 
 /** The tries devices made at connecting from away, the newest first, with the step where each failed. */
 export const listP2pAttempts = (http: Http, query?: ListP2pAttemptsQuery, options?: Options): Promise<P2pAttemptList> => http.json('GET', `/p2p/attempts${search(query)}`, undefined, options)

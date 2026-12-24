@@ -735,6 +735,7 @@ impl Screens {
             let mut doc = ws::render(&page, ctx).map_err(render_error)?;
             header::in_page(&mut doc.root, ctx.resolver);
             list_home_rows(&mut doc, home, words);
+            name_plain_sections(&mut doc, words);
             // An app offers to arrange a page only when it is told of an arrangement.
             if !builtin::arrangeable(&page) {
                 doc.personal = None;
@@ -1186,6 +1187,21 @@ impl Screens {
 fn fit(page: &mut ws::Page, ask: &Ask, setup: &Setup) {
     if setup.source == "builtin" {
         look_fit::page(page, setup.looks.look, ask::profile_kind(&ask.viewer) == "adult");
+    }
+}
+
+/// A greeting and a button have no heading of their own, so the list of what can be customised would call them by
+/// their component ("Text", "Button").
+fn name_plain_sections(doc: &mut ws::Document, words: &Words) {
+    let Some(info) = doc.personal.as_mut() else { return };
+    for section in &mut info.sections {
+        let name = match section.id.as_str() {
+            "greeting" => builtin::GREETING_NAME,
+            "what-to-watch" => builtin::WHAT_TO_WATCH,
+            _ => continue,
+        };
+        section.title = name.into();
+        words.put(&mut section.title);
     }
 }
 

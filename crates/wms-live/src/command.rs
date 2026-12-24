@@ -3,7 +3,7 @@
 
 //! FFmpeg's command line for one run of a live stream: a pure function, tested without FFmpeg.
 
-use crate::source::Over;
+use crate::{source::Over, tracks::Picks};
 use std::{
     ffi::{OsStr, OsString},
     path::Path,
@@ -50,7 +50,8 @@ impl Shape {
     }
 }
 
-/// End credits that make room for what comes next: the picture shrinks to the left, over a card that says it.
+/// What says what comes next: the picture shrinks to the left, over a card that says it; or, as a strip, a small card
+/// lies over the picture, which stays.
 #[derive(Debug, Clone, Copy)]
 pub struct Shrink<'a> {
     /// The card, a picture of 16:9 drawn beforehand. The picture ends up over its left 63.5%, in the middle of its
@@ -58,6 +59,8 @@ pub struct Shrink<'a> {
     pub card: &'a Path,
     /// How long ago the picture began to shrink, seconds: a run that goes on with a piece doesn't begin again.
     pub since: f64,
+    /// The card is laid over the picture instead.
+    pub strip: bool,
 }
 
 /// What one run reads.
@@ -281,6 +284,8 @@ pub struct Run<'a> {
     pub segment: f64,
     /// This is a small computer.
     pub small: bool,
+    /// The tracks made beside it, when the stream offers a choice.
+    pub(crate) extra: Option<&'a Picks>,
 }
 
 #[derive(Default)]
@@ -298,6 +303,8 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
     let live = matches!(r.work, Work::Transport { .. } | Work::Playlist { .. });
     let sound = r.work.sound_alone(r.shape);
     let copy = !sound && r.work.copies(r.shape);
+    // A tuner gives a second in a second, so shorter ones would only leave a player with nothing after the first.
+    let quick = !sound && !copy && !matches!(r.work, Work::Transport { .. });
     let enc = &r.hw.encoder;
     a.add(["-hide_banner", "-loglevel", "error", "-y", "-max_error_rate", "1"]);
     if !matches!(r.work, Work::Transport { .. }) {
@@ -402,7 +409,12 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
         Some(s) => {
             // One picture, which stays for as long as it is needed.
             a.add(wms_media::file_input(s.card));
-            a.add(["-filter_complex".to_owned(), squeezed(r, &facts, deinterlaces, &video, inputs, s.since)]);
+            let graph = if s.strip {
+                stripped(r, &facts, deinterlaces, &video, inputs)
+            } else {
+                squeezed(r, &facts, deinterlaces, &video, inputs, s.since)
+            };
+            a.add(["-filter_complex".to_owned(), graph]);
             "[squeezed]".to_owned()
         }
         None => video,
@@ -424,7 +436,9 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
     } else {
         a.add(["-map", if drawn { "[drawn]" } else { &video }]);
     }
-    if sound_over.is_none() {
+    // Where there is a choice of sound the picture is made alone: a player can't take one out of a muxed segment.
+    let apart = !sound && sound_over.is_none() && r.extra.is_some_and(|e| !e.audio.is_empty());
+    if sound_over.is_none() && !apart {
         a.add(["-map", &audio]);
     }
     a.add(["-map_metadata", "-1", "-map_chapters", "-1", "-sn", "-dn"]);
@@ -442,7 +456,13 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
         }
         a.add([
             "-force_key_frames".to_owned(),
-            format!("expr:gte(t,n_forced*{})", r.segment),
+            // A second each at first, so that there is something to show at once, then as long as the others.
+            if quick {
+                let s = r.segment;
+                format!("expr:gte(t,if(lt(n_forced,{s}),n_forced,(n_forced-{s}+1)*{s}))")
+            } else {
+                format!("expr:gte(t,n_forced*{})", r.segment)
+            },
             "-g".into(),
             ((r.segment * 60.0) as u32).to_string(),
         ]);
@@ -463,23 +483,75 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
     if r.length.is_some() && !copy {
         af.push_str(",apad");
     }
-    a.add(["-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "160k"]);
+    const SOUND: [&str; 8] = ["-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "160k"];
+    if !apart {
+        a.add(SOUND);
+    }
     match sound_over {
         Some(s) => {
             let graph = s.graph(audio.trim_end_matches('?'), sound_at as usize, from, &af);
             a.add(["-filter_complex", &graph, "-map", "[aout]"]);
         }
-        None => a.add(["-af", &af]),
+        None if !apart => a.add(["-af", &af]),
+        None => {}
     }
     if let Some(l) = r.length {
         a.add(["-t".to_owned(), format!("{l:.3}")]);
     }
-    a.add(["-output_ts_offset".to_owned(), format!("{:.3}", r.offset)]);
-    a.add(["-f".to_owned(), "hls".into(), "-hls_time".into(), format!("{}", r.segment)]);
-    a.add(["-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", "init.mp4", "-hls_list_size", LISTED]);
-    a.add(["-hls_flags", "temp_file+independent_segments", "-hls_segment_filename"]);
-    a.add([r.dir.join("seg%05d.m4s"), r.dir.join("list.m3u8")]);
+    let offset = ["-output_ts_offset".to_owned(), format!("{:.3}", r.offset)];
+    // One ends at every keyframe that far on, and those are where they were asked for.
+    let least = if quick { 1.0 } else { r.segment };
+    let hls = |a: &mut Args, dir: &Path, long: f64| {
+        a.add(["-f".to_owned(), "hls".into(), "-hls_time".into(), format!("{long}")]);
+        a.add(["-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", "init.mp4", "-hls_list_size", LISTED]);
+        // The stream's own clock is written into the segments themselves. FFmpeg would otherwise start every run at 0
+        // and put where it is into an edit list of the init segment, which a browser adds to what its player has
+        // placed: the picture lands far past the playhead, and the channel stands still.
+        a.add(["-hls_segment_options", "movflags=+frag_discont"]);
+        a.add(["-hls_flags", "temp_file+independent_segments", "-hls_segment_filename"]);
+        a.add([dir.join("seg%05d.m4s"), dir.join("list.m3u8")]);
+    };
+    a.add(&offset);
+    hls(&mut a, r.dir, least);
+    // The tracks to choose from, each an output of its own of the same run.
+    if let Some(extra) = r.extra {
+        for (n, pick) in extra.audio.iter().enumerate() {
+            // A source without it gives what it plays anyway, so the track never stops.
+            let of = match pick {
+                Some(at) if facts.audio => format!("0:a:{at}"),
+                _ => audio.trim_end_matches('?').to_owned(),
+            };
+            a.add(["-map", &of, "-map_metadata", "-1", "-map_chapters", "-1", "-vn", "-sn", "-dn"]);
+            a.add(SOUND);
+            a.add(["-af", &af]);
+            if let Some(l) = r.length {
+                a.add(["-t".to_owned(), format!("{l:.3}")]);
+            }
+            a.add(&offset);
+            if quick {
+                // Sound can be cut anywhere, so its first ones are told to be as short as the picture's.
+                a.add(["-hls_init_time", "1"]);
+            }
+            hls(&mut a, &sound_dir(r.dir, n), r.segment);
+        }
+        for (n, pick) in extra.subtitles.iter().enumerate() {
+            let Some(at) = pick else { continue };
+            a.add(["-map".to_owned(), format!("0:s:{at}"), "-vn".into(), "-an".into(), "-dn".into()]);
+            a.add(["-c:s", "webvtt"]);
+            if let Some(l) = r.length {
+                a.add(["-t".to_owned(), format!("{l:.3}")]);
+            }
+            a.add(&offset);
+            a.add(["-flush_packets", "1", "-f", "webvtt"]);
+            a.add([r.dir.join(format!("s{n}.vtt"))]);
+        }
+    }
     a.0
+}
+
+/// The folder of one run of a sound track that is offered beside the picture's run folder.
+pub(crate) fn sound_dir(run: &Path, n: usize) -> std::path::PathBuf {
+    run.with_file_name(format!("a{n}")).join(run.file_name().unwrap_or_default())
 }
 
 /// The filters every picture starts with: whole pictures, of square pixels.
@@ -510,11 +582,8 @@ fn squeezed_frame(r: &Run<'_>, facts: &Facts) -> (u32, u32) {
     (((h * 16).div_ceil(9)).next_multiple_of(2), h)
 }
 
-/// The filter graph of a squeezed picture. The card is laid under every picture of the film, so the film's own rate
-/// is kept, and the film goes over it, smaller from one picture to the next. All sizes are even, as H.264 asks.
-fn squeezed(r: &Run<'_>, facts: &Facts, deinterlaces: bool, video: &str, card: u32, since: f64) -> String {
-    let enc = &r.hw.encoder;
-    let (w, h) = squeezed_frame(r, facts);
+/// The film at the size of a card: the frame both graphs below are made in.
+fn framed(r: &Run<'_>, facts: &Facts, deinterlaces: bool, w: u32, h: u32) -> String {
     let mut film = whole(r, deinterlaces);
     if let Some(range) = facts.range {
         film.push(tone_map_to(range, h));
@@ -522,7 +591,28 @@ fn squeezed(r: &Run<'_>, facts: &Facts, deinterlaces: bool, video: &str, card: u
     film.push(format!("scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2"));
     film.push(format!("pad={w}:{h}:(ow-iw)/2:(oh-ih)/2"));
     film.push("tpad=stop_mode=clone:stop=-1,setsar=1,format=yuv420p".into());
-    let film = film.join(",");
+    film.join(",")
+}
+
+/// The filter graph of a picture with a strip over it.
+fn stripped(r: &Run<'_>, facts: &Facts, deinterlaces: bool, video: &str, card: u32) -> String {
+    let enc = &r.hw.encoder;
+    let (w, h) = squeezed_frame(r, facts);
+    let film = framed(r, facts, deinterlaces, w, h);
+    let mut last = vec!["overlay=0:0".to_owned(), format!("format={}", enc.pix_fmt)];
+    last.extend(enc.upload.clone());
+    format!(
+        "[{video}]{film}[film];[{card}:v:0]scale={w}:{h},setsar=1,format=rgba[card];[film][card]{}[squeezed]",
+        last.join(",")
+    )
+}
+
+/// The filter graph of a squeezed picture. The card is laid under every picture of the film, so the film's own rate
+/// is kept, and the film goes over it, smaller from one picture to the next. All sizes are even, as H.264 asks.
+fn squeezed(r: &Run<'_>, facts: &Facts, deinterlaces: bool, video: &str, card: u32, since: f64) -> String {
+    let enc = &r.hw.encoder;
+    let (w, h) = squeezed_frame(r, facts);
+    let film = framed(r, facts, deinterlaces, w, h);
     // Slow at both ends of the way, so it neither jumps off nor stops dead.
     let way = format!("clip((if(isnan(t),0,t)+{:.3})/{SHRINKS},0,1)", since.max(0.0));
     let size = |full: u32| format!("'trunc({full}*(1-{GIVES_UP}*pow({way},2)*(3-2*{way}))/2)*2'");
@@ -614,8 +704,18 @@ mod tests {
 
     fn line_on(work: Work<'_>, shape: Shape, length: Option<f64>, small: bool) -> String {
         let hw = HwChoice::software(EncoderChoice::software("h264", &Quality::default(), None, false));
-        let r =
-            Run { work, length, offset: 12.0, burst: 12.0, dir: Path::new("/t"), hw: &hw, shape, segment: 4.0, small };
+        let r = Run {
+            work,
+            length,
+            offset: 12.0,
+            burst: 12.0,
+            dir: Path::new("/t"),
+            hw: &hw,
+            shape,
+            segment: 4.0,
+            small,
+            extra: None,
+        };
         let l: Vec<String> = command_line(&r).iter().map(|a| a.to_string_lossy().into_owned()).collect();
         l.join(" ")
     }
@@ -754,7 +854,7 @@ mod tests {
     }
 
     fn credits(input: &Input, facts: Facts, since: f64) -> Work<'_> {
-        let squeeze = Some(Shrink { card: Path::new("/t/card.png"), since });
+        let squeeze = Some(Shrink { card: Path::new("/t/card.png"), since, strip: false });
         Work::File {
             input,
             start: since,
@@ -765,6 +865,19 @@ mod tests {
             over: Box::leak(Box::default()),
             into: 0.0,
         }
+    }
+
+    #[test]
+    fn a_strip_lies_over_a_picture_that_does_not_shrink() {
+        let i = input();
+        let facts = Facts::from(&info("h264", 1080, |v| v.width = 1920));
+        let mut work = credits(&i, facts, 0.0);
+        if let Work::File { squeeze, .. } = &mut work {
+            *squeeze = Some(Shrink { card: Path::new("/t/strip.png"), since: 0.0, strip: true });
+        }
+        let l = line(work, Shape::default(), Some(20.0));
+        assert!(l.contains("strip.png -filter_complex") && l.contains("[film][card]overlay=0:0,"), "{l}");
+        assert!(!l.contains("eval=frame"), "{l}");
     }
 
     #[test]

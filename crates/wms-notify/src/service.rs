@@ -78,22 +78,28 @@ impl Service {
         let _ = self.heard.set(Arc::new(heard));
     }
 
-    /// Sends on what is queued, and brings back what was put off, until `stop` is ready. Call it once, as the server
+    /// Sends on what is queued, brings back what was put off and takes away what ran out, until `stop` is ready. Call it once, as the server
     /// starts.
     pub async fn run(&self, stop: impl Future<Output = ()>) {
         tokio::select! {
             () = stop => {}
-            _ = async { tokio::join!(self.sender.run(std::future::pending()), self.push.run(), self.bring_back()) } => {}
+            _ = async { tokio::join!(self.sender.run(std::future::pending()), self.push.run(), self.keep_time()) } => {}
         }
     }
 
-    /// Asleep until the next one comes back.
-    async fn bring_back(&self) {
+    /// Asleep until the next one comes back or runs out.
+    async fn keep_time(&self) {
         loop {
-            let next = self.notes.bring_back().await.unwrap_or_else(|error| {
+            let again = || Some((self.notes.clock)() + 600);
+            let back = self.notes.bring_back().await.unwrap_or_else(|error| {
                 tracing::warn!(cat = "notify", %error, "notifications that were put off couldn't be brought back");
-                Some((self.notes.clock)() + 600)
+                again()
             });
+            let out = self.notes.run_out().await.unwrap_or_else(|error| {
+                tracing::warn!(cat = "notify", %error, "notifications that ran out couldn't be taken away");
+                again()
+            });
+            let next = back.into_iter().chain(out).min();
             let woken = self.notes.put_off.notified();
             match next.map(|at| u64::try_from(at - (self.notes.clock)()).unwrap_or(0).max(1)) {
                 Some(wait) => {

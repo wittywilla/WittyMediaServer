@@ -65,12 +65,22 @@ fn settings(s: p2p::Settings) -> P2pSettings {
         static_relays: s.static_relays,
         share_kbps: number32(s.share_kbps),
         share_max_height: number32(s.share_max_height),
-        // The keys stay in the server.
-        own_relays: s
-            .own_relays
-            .into_iter()
-            .map(|r| P2pOwnRelay { has_key: !r.key.is_empty(), addr: r.addr })
-            .collect(),
+    }
+}
+
+fn own_relay(r: p2p::RelayView) -> P2pOwnRelay {
+    P2pOwnRelay {
+        id: r.relay.id,
+        places: r.relay.places,
+        port: r.relay.port.into(),
+        state: match r.state.as_str() {
+            "ok" => P2pRelayState::Ok,
+            "fail" => P2pRelayState::Fail,
+            "off" => P2pRelayState::Off,
+            _ => P2pRelayState::Wait,
+        },
+        error: Some(r.error).filter(|e| !e.is_empty()),
+        allows: Some(r.allows).filter(|a| !a.is_empty()),
     }
 }
 
@@ -332,7 +342,7 @@ impl P2pApi for App {
         service.pair_allowed(viewer.account.id).map_err(failed)?;
         let invite = service.make_invite(viewer.account.id, viewer.session, target.id).await.map_err(failed)?;
         let info = service.info().ok_or_else(|| failed(p2p::Error::Off))?;
-        let own: Vec<String> = info.settings.own_relays.iter().map(|r| r.addr.clone()).collect();
+        let own: Vec<String> = info.settings.own().into_iter().map(|r| r.id).collect();
         let addrs = p2p::invite_addrs(&info.addrs, &own);
         let link = invite.link(&info.server_id, &self.server_name().await?, &addrs);
         tracing::info!(target: "p2p", audit = true, by = viewer.account.id, "for" = target.id, "an invite was made");
@@ -361,11 +371,6 @@ impl P2pApi for App {
 
     async fn update_p2p_settings(&self, caller: Caller, body: P2pSettingsChange) -> Outcome<P2pSettingsView> {
         let service = self.p2p_service()?;
-        let relays = body.own_relays.map(|list| {
-            list.into_iter()
-                .map(|r| p2p::OwnRelayChange { addr: r.addr, key: r.key.map(|k| k.expose().to_owned()) })
-                .collect()
-        });
         let change = p2p::SettingsChange {
             enabled: body.enabled,
             port: body.port.map(unsigned).transpose()?,
@@ -376,7 +381,6 @@ impl P2pApi for App {
             static_relays: body.static_relays,
             share_kbps: body.share_kbps.map(unsigned).transpose()?,
             share_max_height: body.share_max_height.map(unsigned).transpose()?,
-            own_relays: relays,
             accept: body.accept.unwrap_or(false),
         };
         let changed = service.change_settings(change, &self.server_name().await?).await.map_err(failed)?;
@@ -471,15 +475,25 @@ impl P2pApi for App {
         Ok(self.settings_view(service, error).await?.into())
     }
 
-    async fn check_p2p_relay(&self, _: Caller, body: P2pRelayCheck) -> Outcome<P2pRelayCheckResult> {
+    async fn list_p2p_relays(&self, _: Caller) -> Outcome<P2pRelayList> {
         let service = self.p2p_service()?;
-        let said = service.relay_check(&body.addr).await.map_err(failed)?;
-        Ok(P2pRelayCheckResult {
-            ok: said.ok,
-            error: Some(said.error).filter(|e| !e.is_empty()),
-            allows: Some(said.allows).filter(|a| !a.is_empty()),
-        }
-        .into())
+        let relays = service.relays().await.map_err(failed)?.into_iter().map(own_relay).collect();
+        Ok(P2pRelayList { relays }.into())
+    }
+
+    async fn add_p2p_relay(&self, caller: Caller, body: P2pRelayNew) -> Outcome<P2pOwnRelay> {
+        let service = self.p2p_service()?;
+        let name = self.server_name().await?;
+        let added = service.add_relay(body.code.expose(), body.accept.unwrap_or(false), &name).await.map_err(failed)?;
+        tracing::info!(target: "p2p", audit = true, by = caller.viewer()?.account.id, relay = %added.relay.id, "a relay was added");
+        Ok(own_relay(added).into())
+    }
+
+    async fn remove_p2p_relay(&self, caller: Caller, relay_id: String) -> Outcome<()> {
+        let service = self.p2p_service()?;
+        service.remove_relay(&relay_id, &self.server_name().await?).await.map_err(failed)?;
+        tracing::info!(target: "p2p", audit = true, by = caller.viewer()?.account.id, relay = %relay_id, "a relay was removed");
+        Ok(().into())
     }
 
     async fn list_p2p_attempts(&self, _: Caller, query: ListP2pAttemptsQuery) -> Outcome<P2pAttemptList> {

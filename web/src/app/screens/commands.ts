@@ -11,7 +11,10 @@ import type { Action, Answer, Node } from '../../sdui/screens'
 /** What is posted for a command action pressed on a page (and in a section of it). */
 export function commandRequest(screen: string, a: Action, section?: string, extra?: Record<string, unknown>): CommandRequest {
   const params = { ...(a.params || {}), ...(extra || {}) }
-  return { screen, ...(section ? { section } : {}), ...(a.item ? { item: a.item } : {}), ...(Object.keys(params).length ? { params } : {}) }
+  // runCommand takes an item of at most 40 characters and refuses the whole command over a longer one, such as a
+  // podcast's feed address (which its params carry too).
+  const item = a.item && a.item.length <= 40 ? a.item : ''
+  return { screen, ...(section ? { section } : {}), ...(item ? { item } : {}), ...(Object.keys(params).length ? { params } : {}) }
 }
 
 /** A failure as the page shows it: title, detail and fix (admin-screens.md). */

@@ -20455,7 +20455,7 @@ impl Validate for MusicSongList {
     }
 }
 
-/// What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares.
+/// What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum NotificationKind {
     /// `titles`
@@ -20473,6 +20473,12 @@ pub enum NotificationKind {
     /// `invites`
     #[serde(rename = "invites")]
     Invites,
+    /// `requests`
+    #[serde(rename = "requests")]
+    Requests,
+    /// `people`
+    #[serde(rename = "people")]
+    People,
     /// `signins`
     #[serde(rename = "signins")]
     Signins,
@@ -20502,6 +20508,8 @@ impl NotificationKind {
             Self::Recordings => "recordings",
             Self::Downloads => "downloads",
             Self::Invites => "invites",
+            Self::Requests => "requests",
+            Self::People => "people",
             Self::Signins => "signins",
             Self::Scans => "scans",
             Self::Modules => "modules",
@@ -20517,7 +20525,7 @@ impl Validate for NotificationKind {
         match self {
             Self::Unknown => Err(Invalid::new(
                 at,
-                "must be one of titles, episodes, recordings, downloads, invites, signins, scans, modules, server, messages",
+                "must be one of titles, episodes, recordings, downloads, invites, requests, people, signins, scans, modules, server, messages",
             )),
             _ => Ok(()),
         }
@@ -22050,41 +22058,113 @@ impl Validate for P2pJoin {
     }
 }
 
+/// ok means it holds a place for this server, wait that it is being asked, off that private connections are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum P2pRelayState {
+    /// `ok`
+    #[serde(rename = "ok")]
+    Ok,
+    /// `wait`
+    #[serde(rename = "wait")]
+    Wait,
+    /// `fail`
+    #[serde(rename = "fail")]
+    Fail,
+    /// `off`
+    #[serde(rename = "off")]
+    Off,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl P2pRelayState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Wait => "wait",
+            Self::Fail => "fail",
+            Self::Off => "off",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for P2pRelayState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of ok, wait, fail, off")),
+            _ => Ok(()),
+        }
+    }
+}
+
 /// `P2pOwnRelay`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct P2pOwnRelay {
-    /// `addr`
-    pub addr: String,
-    /// Whether an access key is kept. It is never sent back.
-    #[serde(rename = "hasKey")]
-    pub has_key: bool,
+    /// `id`
+    pub id: String,
+    /// Its addresses or names.
+    pub places: Vec<String>,
+    /// `port`
+    pub port: i32,
+    /// `state`
+    pub state: P2pRelayState,
+    /// Why it doesn't work, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// What the relay allows, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allows: Option<String>,
 }
 
 impl Validate for P2pOwnRelay {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
         Ok(())
     }
 }
 
-/// `P2pOwnRelayChange`
+/// `P2pRelayList`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct P2pOwnRelayChange {
-    /// `addr`
-    pub addr: String,
-    /// Left out or empty keeps the one saved for the same address.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub key: Option<Secret>,
+pub struct P2pRelayList {
+    /// `relays`
+    pub relays: Vec<P2pOwnRelay>,
 }
 
-impl Validate for P2pOwnRelayChange {
+impl Validate for P2pRelayList {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.addr;
-        check::length(v, None, Some(300), &format!("{at}/addr"))?;
-
-        if let Some(v) = &self.key {
-            check::length(v.expose(), None, Some(200), &format!("{at}/key"))?;
+        let v = &self.relays;
+        {
+            let at = &format!("{at}/relays");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
         }
+
+        Ok(())
+    }
+}
+
+/// `P2pRelayNew`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct P2pRelayNew {
+    /// What wittyrelay code shows, beginning with wittyrelay:
+    pub code: Secret,
+    /// The owner read who is contacted. Needed when private connections are off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accept: Option<bool>,
+}
+
+impl Validate for P2pRelayNew {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.code;
+        check::length(v.expose(), Some(1), Some(1000), &format!("{at}/code"))?;
+
         Ok(())
     }
 }
@@ -22116,23 +22196,12 @@ pub struct P2pSettings {
     /// The picture size through this server's relay, in lines. 0 for any.
     #[serde(rename = "shareMaxHeight")]
     pub share_max_height: i32,
-    /// `ownRelays`
-    #[serde(rename = "ownRelays")]
-    pub own_relays: Vec<P2pOwnRelay>,
 }
 
 impl Validate for P2pSettings {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.layers;
         v.validate(&format!("{at}/layers"))?;
-
-        let v = &self.own_relays;
-        {
-            let at = &format!("{at}/ownRelays");
-            for (i, v) in v.iter().enumerate() {
-                v.validate(&format!("{at}/{i}"))?;
-            }
-        }
 
         Ok(())
     }
@@ -22175,10 +22244,6 @@ pub struct P2pSettingsChange {
     #[serde(rename = "shareMaxHeight")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub share_max_height: Option<i32>,
-    /// `ownRelays`
-    #[serde(rename = "ownRelays")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub own_relays: Option<Vec<P2pOwnRelayChange>>,
     /// The owner read who is contacted. Needed to turn it on, and to let any device reach the sign-in page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accept: Option<bool>,
@@ -22209,15 +22274,6 @@ impl Validate for P2pSettingsChange {
         }
         if let Some(v) = &self.share_max_height {
             check::range(i64::from(*v), Some(0), Some(4320), &format!("{at}/shareMaxHeight"))?;
-        }
-        if let Some(v) = &self.own_relays {
-            check::count(v.len(), None, Some(4), &format!("{at}/ownRelays"))?;
-            {
-                let at = &format!("{at}/ownRelays");
-                for (i, v) in v.iter().enumerate() {
-                    v.validate(&format!("{at}/{i}"))?;
-                }
-            }
         }
         Ok(())
     }
@@ -22523,42 +22579,6 @@ impl Validate for P2pTestResult {
         if let Some(v) = &self.verdict {
             v.validate(&format!("{at}/verdict"))?;
         }
-        Ok(())
-    }
-}
-
-/// `P2pRelayCheck`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct P2pRelayCheck {
-    /// `addr`
-    pub addr: String,
-}
-
-impl Validate for P2pRelayCheck {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.addr;
-        check::length(v, None, Some(300), &format!("{at}/addr"))?;
-
-        Ok(())
-    }
-}
-
-/// `P2pRelayCheckResult`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct P2pRelayCheckResult {
-    /// `ok`
-    pub ok: bool,
-    /// `error`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    /// What the relay allows, in words.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub allows: Option<String>,
-}
-
-impl Validate for P2pRelayCheckResult {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }

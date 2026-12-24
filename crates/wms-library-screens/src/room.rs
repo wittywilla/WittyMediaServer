@@ -103,11 +103,12 @@ impl RoomPages {
             ];
             s.push(crate::sofa::side_by_side("room-bar", bar));
         }
+        let mut actions = Vec::new();
         if !held.is_empty() {
             let sum = size(held.iter().map(|t| t.size).sum());
             let label = counted("{count} title is held", "{count} titles are held", held.len() as u64);
             let there = json!({"label": format!("{label} \u{b7} {sum}"), "icon": "folder", "to": "/page/room%2Fheld", "variant": "secondary"});
-            s.push(section("held", "Button", there));
+            actions.push(section("held", "Button", there));
         }
         let tabs = VIEWS
             .iter()
@@ -117,7 +118,7 @@ impl RoomPages {
             })
             .collect();
         s.push(ws::Section { children: tabs, ..section("views", "Tabs", json!({})) });
-        Some(page(id, "Make room", "folder", s))
+        Some(ws::Page { actions, ..page(id, "Make room", "folder", s) })
     }
 }
 

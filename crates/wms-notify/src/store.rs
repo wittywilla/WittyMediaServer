@@ -47,6 +47,10 @@ pub enum Kind {
     Downloads,
     /// Someone invites the profile to watch together.
     Invites,
+    /// What someone would like to have here: asked for (administrators), answered, or here now.
+    Requests,
+    /// Something someone here sent the profile, or did for it.
+    People,
     /// A new device signed in as the profile.
     Signins,
     /// A library scan failed (administrators).
@@ -62,12 +66,14 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in the order the choices are shown.
-    pub const ALL: [Kind; 10] = [
+    pub const ALL: [Kind; 12] = [
         Kind::Titles,
         Kind::Episodes,
         Kind::Recordings,
         Kind::Downloads,
         Kind::Invites,
+        Kind::Requests,
+        Kind::People,
         Kind::Signins,
         Kind::Scans,
         Kind::Modules,
@@ -83,6 +89,8 @@ impl Kind {
             Kind::Recordings => "recordings",
             Kind::Downloads => "downloads",
             Kind::Invites => "invites",
+            Kind::Requests => "requests",
+            Kind::People => "people",
             Kind::Signins => "signins",
             Kind::Scans => "scans",
             Kind::Modules => "modules",
@@ -199,12 +207,34 @@ type Out = Arc<dyn Fn(Told) + Send + Sync>;
 pub type JoinedWords = Arc<dyn Fn(i64) -> (String, String) + Send + Sync>;
 
 /// How a notification is joined to an unread one about the same.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Join {
     /// Those with the same key are one.
     pub key: String,
-    /// What it says once it stands for more than the note itself does.
-    pub words: JoinedWords,
+    /// What it says once it stands for more than the note itself does. Without any the new one takes the old one's
+    /// place, as when something is said again.
+    pub words: Option<JoinedWords>,
+    /// Where one that stands for several leads, when that is somewhere else.
+    pub link: Option<String>,
+}
+
+impl Join {
+    /// Joined to others like it: `words` gives the title and body for a count of them.
+    pub fn several(key: impl Into<String>, words: impl Fn(i64) -> (String, String) + Send + Sync + 'static) -> Join {
+        Join { key: key.into(), words: Some(Arc::new(words)), link: None }
+    }
+
+    /// In the place of the one before it.
+    pub fn again(key: impl Into<String>) -> Join {
+        Join { key: key.into(), words: None, link: None }
+    }
+
+    /// The same, leading to `link` once it stands for several.
+    #[must_use]
+    pub fn to(mut self, link: impl Into<String>) -> Join {
+        self.link = Some(link.into());
+        self
+    }
 }
 
 /// What changed since a version.
@@ -225,7 +255,7 @@ pub struct Changes {
 pub struct Notifications {
     pub(crate) db: Db,
     out: Arc<RwLock<Option<Out>>>,
-    /// Woken when one is put off, as it may be the next to come back.
+    /// Woken when one is put off or runs out some day, as it may be the next.
     pub(crate) put_off: Arc<tokio::sync::Notify>,
     pub(crate) clock: fn() -> i64,
 }
@@ -329,6 +359,9 @@ impl Notifications {
             })
             .await?;
         let count = kept.len();
+        if kept.iter().any(|told| told.note.as_ref().is_some_and(|n| n.expires > 0)) {
+            self.put_off.notify_one();
+        }
         kept.into_iter().for_each(|told| self.tell(told));
         Ok(count)
     }
@@ -536,6 +569,22 @@ impl Notifications {
         self.away(uid, set, CLEARED, &which, Vec::new()).await
     }
 
+    /// Takes away everything that ran out, for everyone, so that no device keeps showing or counting it. Says when the
+    /// next one does, in Unix seconds.
+    pub async fn run_out(&self) -> Result<Option<i64>, Error> {
+        let now = (self.clock)();
+        let sql = "SELECT DISTINCT account_id FROM notifications WHERE expires_at BETWEEN 1 AND ?1 \
+                   AND read_at IN (0, -2)";
+        let due = self.db.read(move |c| -> Result<Vec<i64>, Error> {
+            Ok(c.prepare(sql)?.query_map([now], |r| r.get(0))?.collect::<Result<_, _>>()?)
+        });
+        for uid in due.await? {
+            self.expire(uid).await?;
+        }
+        let sql = "SELECT MIN(expires_at) FROM notifications WHERE expires_at > ?1 AND read_at IN (0, -2)";
+        self.db.read(move |c| -> Result<Option<i64>, Error> { Ok(c.query_row(sql, [now], |r| r.get(0))?) }).await
+    }
+
     /// Brings back those put off until now, and says when the next one comes back, in Unix seconds.
     pub async fn bring_back(&self) -> Result<Option<i64>, Error> {
         let now = (self.clock)();
@@ -672,9 +721,16 @@ fn keep(c: &Connection, uid: i64, note: &Note, dedupe: &str, join: Option<&Join>
     let note = match (found, join) {
         (Some((id, before)), Some(join)) => {
             let count = before.saturating_add(note.count);
-            let (title, body) = (join.words)(count);
-            // It stands for several now, and none of them is the one it is about.
-            Note { id, count, title: clip(&title, MAX_TITLE), body: clip(&body, MAX_BODY), item: 0, ..note.clone() }
+            match &join.words {
+                Some(words) => {
+                    let (title, body) = words(count);
+                    let link = join.link.as_deref().map_or_else(|| note.link.clone(), safe_link);
+                    // It stands for several now, and none of them is the one it is about.
+                    let (title, body) = (clip(&title, MAX_TITLE), clip(&body, MAX_BODY));
+                    Note { id, count, title, body, link, item: 0, ..note.clone() }
+                }
+                None => Note { id, ..note.clone() },
+            }
         }
         _ => note.clone(),
     };

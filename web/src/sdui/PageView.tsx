@@ -137,7 +137,7 @@ export function PageView({ doc: sent, device, handlers, width, headTools, childr
     if (!el || inert) return
     // The title row's own buttons (New collection, Customize this page) and a television's key hints are not the page's content: with them counted,
     // a page the server sent no sections for (an empty Collections in Compact, Classic Cable, Retro) stayed blank.
-    const look = () => setBlank(!Array.from(el.querySelectorAll('section, .hub, a, button, img, canvas, video, input, select, [role], [aria-busy=true], .sdui-draft, .sdui-screentime, .ui-notice')).some((x) => !x.closest('.sdui-nothing, .sdui-title-row, .sdui-dock')))
+    const look = () => setBlank(!Array.from(el.querySelectorAll('section, .hub, a, button, img, canvas, video, input, select, [role], [aria-busy=true], .sdui-draft, .sdui-screentime, .ui-notice, .sdui-text:not(:empty)')).some((x) => !x.closest('.sdui-nothing, .sdui-title-row, .sdui-dock')))
     // A page that came with no sections at all has nothing to wait for.
     const t = window.setTimeout(look, doc.root.children?.length ? 1500 : 0)
     const mo = new MutationObserver(() => { window.clearTimeout(t); window.setTimeout(look, 600) })

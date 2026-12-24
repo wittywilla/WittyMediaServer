@@ -100,6 +100,8 @@ html.tv-mode .sdui-guide .sdui-guide-preview:not([data-own]) { --g-most: calc(va
 .sdui-guide .sdui-guide-tools { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sdui-m, 1rem); min-inline-size: 0; }
 .sdui-guide .sdui-guide-tools .sdui-guide-nav { gap: var(--sdui-xs, .25rem); margin-inline-start: 0; padding: calc(var(--focus-width) + 2px); margin: calc(-2px - var(--focus-width)); }
 .sdui-guide .sdui-guide-tools .sdui-guide-bar { flex: none; height: auto; }
+/* A band on a ground of its own keeps its words off the edge. */
+.sdui-guide:is([data-edges=bevel], [data-look=receiver]) .sdui-guide-side { padding: var(--sdui-xs, .25rem) var(--sdui-s, .5rem); }
 /* A phone: a small picture beside the words, and the tools across under both. */
 .sdui-guide .sdui-guide-preview[data-compact] { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--sdui-s, .5rem) var(--sdui-m, 1rem); --g-most: 100%; }
 .sdui-guide .sdui-guide-preview[data-compact] .sdui-guide-box { inline-size: 100%; }

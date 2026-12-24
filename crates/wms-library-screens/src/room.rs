@@ -168,9 +168,6 @@ impl LibrarySources {
 
 fn title_row(t: &RoomTitle, by_file: bool) -> ws::Item {
     let mut said = Vec::new();
-    if t.picked {
-        said.push("Picked".to_owned());
-    }
     if by_file {
         said.push(isolate(&t.file));
     }
@@ -181,35 +178,25 @@ fn title_row(t: &RoomTitle, by_file: bool) -> ws::Item {
     if t.wanted {
         said.push("Someone still wants it".into());
     }
-    let (op, label) = if t.picked { ("room.leave", "Don't pick it") } else { ("room.pick", "Pick it") };
+    let (op, label) = if t.picked { ("room.leave", "Picked") } else { ("room.pick", "Pick") };
     let name = isolate(&t.title);
     ws::Item {
         id: format!("room-{}", t.id),
-        kind: "view".into(),
+        // A film's or a show's own kind keeps its poster upright.
+        kind: if t.kind == "show" { "show".into() } else { "movie".into() },
         title: t.year.map_or_else(|| name.clone(), |y| format!("{name} ({y})")),
         subtitle: said.join(" \u{b7} "),
         trailing: size(t.size),
-        icon: if t.picked { "check".into() } else { String::new() },
         images: [("poster".to_owned(), format!("/api/v2/pictures/{}-poster", t.id))].into(),
-        action: Some(ws::Action::command(op, t.id.to_string())),
-        actions: vec![
-            ws::ItemAction {
-                id: "pick".into(),
-                label: label.into(),
-                action: Some(ws::Action::command(op, t.id.to_string())),
-                ..ws::ItemAction::default()
-            },
-            ws::ItemAction {
-                id: "open".into(),
-                label: "Go to the title".into(),
-                action: Some(ws::Action::navigate(format!(
-                    "/{}/{}",
-                    if t.kind == "show" { "show" } else { "item" },
-                    t.id
-                ))),
-                ..ws::ItemAction::default()
-            },
-        ],
+        // The row opens the title; the button beside it picks.
+        action: Some(ws::Action::navigate(format!("/{}/{}", if t.kind == "show" { "show" } else { "item" }, t.id))),
+        actions: vec![ws::ItemAction {
+            id: "pick".into(),
+            label: label.into(),
+            icon: if t.picked { "check".into() } else { String::new() },
+            action: Some(ws::Action::command(op, t.id.to_string())),
+            ..ws::ItemAction::default()
+        }],
         ..ws::Item::default()
     }
 }

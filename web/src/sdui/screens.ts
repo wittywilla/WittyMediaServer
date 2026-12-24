@@ -1284,6 +1284,8 @@ export interface FormProps {
   submitLabel?: string;
   /** Left out: no Cancel; Back still goes back. */
   cancelLabel?: string;
+  /** What the form opens with can be sent as it is: its button works without a change. Required and wrong values are still checked. */
+  sendAsIs?: boolean;
   /** The command Save runs, one of the catalogue's commands. The choices are the catalogue's commands (commands.json). */
   op?: 'queue.next' | 'queue.add' | 'queue.play' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'task.cancel' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The command's item, such as $item. */
@@ -1980,8 +1982,10 @@ export interface PlayerLook {
   chapterMarks?: boolean;
   /** Seconds before the controls hide: 0 (never), 2, 3.5 or 6. */
   hideAfter?: 0 | 2 | 3.5 | 6;
-  /** A disc's subtitle scale, 0.75 to 1.5. */
+  /** The subtitles' scale, 0.75 to 1.5: a disc's, a film's and live television's. */
   subtitleSize?: number;
+  /** How subtitles stand out from the picture: shaded (white on a see-through black), box (white on solid black), outline (white with a black edge) or yellow (yellow on solid black). A disc's own drawn subtitles keep their look. */
+  subtitleStyle?: 'shaded' | 'box' | 'outline' | 'yellow';
   /** fit (black bars) or fill (zoom to fill the screen). */
   picture?: 'fit' | 'fill';
   /** A disc's remote is shown. */

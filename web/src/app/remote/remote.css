@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Copyright (C) 2026 WittyWilla and contributors */
 /* Other devices: rows with what each is doing, and the remote for the one that is open. */
+/* The page of its own: one readable column in the middle, not rows as wide as the window. */
+.ro-page { inline-size: 100%; max-inline-size: 48rem; margin-inline: auto; }
+.ro-page > .set-head { align-items: center; text-align: center; }
 .ro { display: grid; gap: var(--sp-4); }
 .ro p { margin: 0; }
 .ro-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }

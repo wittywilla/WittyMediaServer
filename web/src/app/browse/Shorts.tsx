@@ -11,11 +11,12 @@ import { Button } from '../../ui/Button'
 import { Tabs } from '../../ui/Choice'
 import { EmptyState } from '../../ui/EmptyState'
 import { Sheet } from '../../ui/Overlay'
-import { getCreator, getVideo, listForYou, listVideos, type Library, type Video } from '../api/client.generated'
+import { getVideo, listForYou, listVideos, type Library, type Video } from '../api/client.generated'
 import { useSession } from '../session'
+import { useTitle } from '../ui/a11y'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
-import { nothing, Subscribe, useVideos, VideoGrid } from './cards'
+import { nothing, Subscribed, useVideos, VideoGrid } from './cards'
 import { Clip } from './Clip'
 import { Comments } from './Comments'
 import { People } from './Creators'
@@ -24,6 +25,7 @@ import { Reactions } from './Reactions'
 import './browse.css'
 
 export function ShortsLibrary({ library }: { library: Library }) {
+  useTitle(library.name)
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') ?? 'foryou'
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1e9))
@@ -158,16 +160,4 @@ function Feed({ library, seed }: { library: string; seed?: number }) {
       {comments && id && <Sheet title={t('Comments')} onClose={() => setComments(false)}><Comments id={id} /></Sheet>}
     </div>
   )
-}
-
-// Whether you follow this creator is the creator's to say, not the video's.
-function Subscribed({ id }: { id: string }) {
-  const { http } = useSession()
-  const [on, setOn] = useState<boolean | null>(null)
-  useEffect(() => {
-    let live = true
-    getCreator(http, id).then((p) => { if (live) setOn(p.creator.subscribed) }, () => {})
-    return () => { live = false }
-  }, [http, id])
-  return on === null ? null : <Subscribe id={id} subscribed={on} />
 }

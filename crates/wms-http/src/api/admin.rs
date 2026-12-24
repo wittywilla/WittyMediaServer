@@ -407,15 +407,6 @@ impl App {
             }
             op if op.starts_with("admin.look.") => self.look_command(c, op, request, &form, upload).await,
             op if op.starts_with("admin.agents.") => self.agents_command(op, request, &form).await,
-            "admin.legal.read" => {
-                // Only the wording that was on the page counts as read.
-                let shown = request.params.as_ref().and_then(|p| p.get("version")).and_then(Value::as_u64);
-                if shown != Some(wms_diag::legal::short().ack_version.into()) {
-                    return Ok(noted("These words have changed since. Please read them again.", "info"));
-                }
-                self.acknowledge_legal_notice(c).await?;
-                Ok(done("Thank you, that's noted."))
-            }
             "admin.restart" => {
                 self.restart_server(c).await?;
                 Ok(done("The server is restarting. It is back in a minute."))

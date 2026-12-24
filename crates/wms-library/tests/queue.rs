@@ -20,6 +20,7 @@ const HERE: wms_core::Origin = wms_core::Origin {
 };
 
 struct World {
+    core: Core,
     _dir: tempfile::TempDir,
     db: Db,
     library: Library,
@@ -33,8 +34,8 @@ async fn world() -> World {
     let signed =
         core.create_first_account("Owner", "a long password here".into(), "test".into(), None, HERE).await.unwrap();
     let me = core.viewer(&signed.token).await.unwrap().unwrap();
-    let library = Library::start(db.clone(), core).await.unwrap();
-    World { _dir: dir, db, library, me }
+    let library = Library::start(db.clone(), core.clone()).await.unwrap();
+    World { core, _dir: dir, db, library, me }
 }
 
 struct Tree {
@@ -216,4 +217,37 @@ async fn what_is_on_several_discs_plays_by_disc_then_number() {
     assert_eq!(next(t.tracks[0]).await.unwrap().unwrap().item_id, t.tracks[2]);
     assert_eq!(next(t.tracks[2]).await.unwrap().unwrap().item_id, second);
     assert!(next(second).await.unwrap().is_none());
+}
+
+/// Someone who wants episodes they haven't started kept from them gets neither their names nor their pictures from the
+/// queue or from what plays next.
+#[tokio::test]
+async fn what_plays_next_gives_no_episode_away() {
+    let w = world().await;
+    let t = seed(&w).await;
+    let (first, second) = (t.episodes[0], t.episodes[1]);
+    w.db.write(move |tx| {
+        for item in [first, second] {
+            tx.execute("INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, 'thumbnail', 'beside', 'x.jpg')", [item])?;
+        }
+        Ok::<_, Error>(())
+    })
+    .await
+    .unwrap();
+    let begun = wms_library::ProgressInput { position_ms: 500, watched: None };
+    w.library.save_progress(&w.me, first, begun).await.unwrap();
+    let start = QueueStart::Items { items: vec![first, second], start: None, shuffle: false };
+    let version = w.library.queue(&w.me).await.unwrap().version;
+    w.library.queue_start(&w.me, version, start).await.unwrap();
+    for (choice, name, picture) in
+        [("shown", "S1E2", true), ("hidden", "S1E2", false), ("namesToo", "Episode 2", false)]
+    {
+        let change = serde_json::Map::from_iter([("spoilers".to_owned(), choice.into())]);
+        w.core.change_my_preferences(&w.me, change).await.unwrap();
+        let queue = w.library.queue(&w.me).await.unwrap().items;
+        assert_eq!((queue[0].title.as_str(), queue[0].picture.is_some()), ("S1E1", true), "{choice}: it was started");
+        assert_eq!((queue[1].title.as_str(), queue[1].picture.is_some()), (name, picture), "{choice}");
+        let next = w.library.next_for(&w.me, w.me.session, first, None).await.unwrap().unwrap();
+        assert_eq!((next.title.as_str(), next.picture.is_some()), (name, picture), "{choice}: next");
+    }
 }

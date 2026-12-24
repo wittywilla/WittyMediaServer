@@ -21,6 +21,7 @@ import { ScreenRoute } from './screens/ScreenRoute'
 import { useHeadingFocus } from './ui/a11y'
 import { usePlace } from './ui/place'
 import { PlayerHost } from './player/PlayerHost'
+import { useAccountLook } from './appearance/accountLook'
 import { RemoteProvider } from './remote/RemoteProvider'
 import { Spinner } from './ui/parts'
 import { why } from './words'
@@ -31,6 +32,8 @@ const Settings = lazy(() => import('./settings/Settings'))
 const You = lazy(() => import('./tv/You'))
 const Switch = lazy(() => import('./Switch'))
 const DiscRoute = lazy(() => import('../player/disc/DiscRoute'))
+// Notification cards, and what follows them.
+const Notices = lazy(() => import('./notify/Notices'))
 // The guides.
 const Help = lazy(() => import('./help/Help'))
 const UpdateBanner = lazy(() => import('./UpdateBanner').then((m) => ({ default: m.UpdateBanner })))
@@ -117,6 +120,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
   const tv = useTvMode()
   // The theme this person or the owner chose, on every page.
   useAppliedTheme()
+  useAccountLook()
   useLayoutShortcut()
   const dialogs = useSyncExternalStore(onDialogs, openDialogs, openDialogs)
   // A page change moves focus to the new page's heading, as a full page load would start there.
@@ -136,7 +140,8 @@ export default function Frame({ arrived }: { arrived: boolean }) {
         <PlayerHost>
           <RestoreMusic key={'music-' + me.id} />
           <AudioKeeper key={'audio-' + me.id} />
-          {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><LegalBanner />{here !== '/settings/updates' && here !== '/settings/about' && <UpdateBanner />}{here.startsWith('/settings') && here !== '/settings/about' && <ModuleChoiceBanner />}</Suspense>}
+          <Suspense fallback={null}><Notices key={me.id} /></Suspense>
+          {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><div className="upd-stack"><LegalBanner />{here !== '/settings/updates' && here !== '/settings/about' && <UpdateBanner />}{here.startsWith('/settings') && here !== '/settings/about' && <ModuleChoiceBanner />}</div></Suspense>}
           <Suspense fallback={<Spinner />}>
             <Routes>
               <Route path="settings/*" element={<Settings />} />

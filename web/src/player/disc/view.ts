@@ -15,7 +15,7 @@ export function discPrefsOf(v: ViewPrefs): DiscPrefs {
     driveSounds: driveSoundsOn(v),
     forcedSubs: v.forcedSubs, subtitleSize: v.subtitleSize, remoteStyle: v.remoteStyle, remote: v.remote,
     seekBar: v.seekBar, chapterMarks: v.chapterMarks, hideAfter: v.hideAfter, discLocks: v.discLocks,
-    picture: v.picture, stereo: v.stereo, stereoOut: v.stereoOut,
+    picture: v.picture, stereo: v.stereo, stereoOut: v.stereoOut, scenesPause: v.scenesPause,
   }
 }
 

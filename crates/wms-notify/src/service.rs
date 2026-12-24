@@ -3,34 +3,59 @@
 
 //! What the server holds of this crate: the stored notifications and the sender, joined.
 
-use std::future::Future;
+use std::{
+    future::Future,
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
 
 use wms_db::Db;
 
-use crate::{Notifications, Sender};
+use crate::{Notifications, Push, Sender};
 
-/// The notifications and the channels they go on to, as the HTTP layer and the rest of the server use them. Cloning it
-/// is cheap, and it does nothing until something is sent or [`Service::run`] is started.
-#[derive(Debug, Clone)]
+/// Told of a profile and its version, each time something changes for it.
+type Heard = Arc<dyn Fn(i64, i64) + Send + Sync>;
+
+/// The notifications and the ways they go on, as the HTTP layer and the rest of the server use them. Cloning it is
+/// cheap, and it does nothing until something is sent or [`Service::run`] is started.
+#[derive(Clone)]
 pub struct Service {
     notes: Notifications,
     sender: Sender,
+    push: Push,
+    heard: Arc<OnceLock<Heard>>,
+}
+
+impl std::fmt::Debug for Service {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Service").finish_non_exhaustive()
+    }
 }
 
 impl Service {
-    /// Joins the two over a database that has had this crate's steps: each notification kept for a profile is also
-    /// queued for the channels of that profile, if it has any on.
+    /// Joins them over a database that has had this crate's steps: each notification kept for a profile is also queued
+    /// for the channels of that profile, if it has any on, and for its devices.
     pub fn new(db: Db) -> Service {
         Service::with_sender(Notifications::new(db.clone()), Sender::new(db))
     }
 
     /// The same with a sender made another way, such as one that trusts a mail server's own authority (tests).
     pub fn with_sender(notes: Notifications, sender: Sender) -> Service {
-        let queue = sender.clone();
-        notes.set_out(move |uid, note| {
-            queue.enqueue(uid, note);
+        // The one push sends from tells nobody, or it would hold itself.
+        let quiet = Notifications::new(notes.db.clone());
+        let push = Push::new(quiet);
+        let heard: Arc<OnceLock<Heard>> = Arc::default();
+        let (queue, devices, hears) = (sender.clone(), push.clone(), Arc::clone(&heard));
+        notes.set_out(move |told| {
+            if let Some(heard) = hears.get() {
+                heard(told.uid, told.version);
+            }
+            if let Some(note) = &told.note {
+                queue.enqueue(told.uid, note.clone());
+            }
+            devices.enqueue(told);
         });
-        Service { notes, sender }
+        Service { notes, sender, push, heard }
     }
 
     /// The profiles' side: the bell and the choices.
@@ -43,8 +68,39 @@ impl Service {
         &self.sender
     }
 
-    /// Sends on what is queued for channels until `stop` is ready. Call it once, as the server starts.
+    /// The devices' side: those that sleep.
+    pub fn push(&self) -> &Push {
+        &self.push
+    }
+
+    /// Sets who hears that a profile's notifications changed, for its devices that are awake. The first one stays.
+    pub fn on_change(&self, heard: impl Fn(i64, i64) + Send + Sync + 'static) {
+        let _ = self.heard.set(Arc::new(heard));
+    }
+
+    /// Sends on what is queued, and brings back what was put off, until `stop` is ready. Call it once, as the server
+    /// starts.
     pub async fn run(&self, stop: impl Future<Output = ()>) {
-        self.sender.run(stop).await;
+        tokio::select! {
+            () = stop => {}
+            _ = async { tokio::join!(self.sender.run(std::future::pending()), self.push.run(), self.bring_back()) } => {}
+        }
+    }
+
+    /// Asleep until the next one comes back.
+    async fn bring_back(&self) {
+        loop {
+            let next = self.notes.bring_back().await.unwrap_or_else(|error| {
+                tracing::warn!(cat = "notify", %error, "notifications that were put off couldn't be brought back");
+                Some((self.notes.clock)() + 600)
+            });
+            let woken = self.notes.put_off.notified();
+            match next.map(|at| u64::try_from(at - (self.notes.clock)()).unwrap_or(0).max(1)) {
+                Some(wait) => {
+                    let _ = tokio::time::timeout(Duration::from_secs(wait), woken).await;
+                }
+                None => woken.await,
+            }
+        }
     }
 }

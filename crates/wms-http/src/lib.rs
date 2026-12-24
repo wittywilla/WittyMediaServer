@@ -509,6 +509,7 @@ impl App {
 
     /// Serves notifications from this service.
     pub fn notify(self, service: wms_notify::Service) -> App {
+        api::connect_notifications(&service, &self.core, &self.library);
         App { notify: Some(service), ..self }
     }
 

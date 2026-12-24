@@ -12,13 +12,12 @@ export const SETTINGS_MENU: MenuGroup[] = [
   { id: "account", key: "groupAccount", title: "Account", rows: [
     {"id":"names","key":"rowNames","title":"Name and username","icon":"Person","tint":"#0a6fb8","native":"names","path":"/settings/users","value":"name"},
     {"id":"password","key":"rowPassword","title":"Password","icon":"Key","tint":"#3e5bd0","native":"password","path":"/settings/users#your-account","when":["adult"]},
-    {"id":"twoStep","key":"rowTwoStep","title":"Two-step sign-in","icon":"Shield","tint":"#2e7d3c","native":"twoStep","path":"/settings/security","when":["adult","twoStep"],"value":"twoStep"},
+    {"id":"twoStep","key":"rowTwoStep","title":"Two-factor sign-in","icon":"Shield","tint":"#2e7d3c","native":"twoStep","path":"/settings/security","when":["adult","twoStep"],"value":"twoStep"},
     {"id":"devices","key":"rowDevices","title":"Your devices","icon":"Devices","tint":"#7f46b8","native":"devices","path":"/settings/security","value":"devices"},
   ] },
   { id: "household", key: "groupHousehold", title: "Household", rows: [
-    {"id":"signInTv","key":"rowSignInTv","title":"Sign in a TV","icon":"Tv","tint":"#bd2f85","native":"signInTv","path":"/pair","when":["adult","notTv"]},
-    {"id":"connectDevice","key":"rowConnectDevice","title":"Connect a device","icon":"Link","tint":"#0a6fb8","path":"/away","when":["adult","notTv"]},
-    {"id":"profiles","key":"rowProfiles","title":"Profiles and parental limits","icon":"Users","tint":"#b8500d","native":"profiles","path":"/settings/users","when":["adult"]},
+    {"id":"signInTv","key":"rowConnectDevice","title":"Connect a device","icon":"Tv","tint":"#bd2f85","native":"signInTv","path":"/pair","when":["adult","notTv"]},
+    {"id":"profiles","key":"rowProfiles","title":"People and parental limits","icon":"Users","tint":"#b8500d","native":"profiles","path":"/settings/users","when":["adult"]},
   ] },
   { id: "yours", key: "groupYours", title: "Yours", rows: [
     {"id":"yourYear","key":"rowYourYear","title":"Your year","icon":"Sparkles","tint":"#c9302f","path":"/review"},

@@ -10,7 +10,9 @@ import { getAppChoices, getModulePlayNow } from '../api/client.generated'
 import type { Http } from '../api/http'
 import { clock, progressOf, SAVE_EVERY_MS } from '../player/media'
 import type { PlayerView } from '../player/PlayerHost'
-import { useRemote } from '../remote/RemoteProvider'
+import { useRemote, useSteered } from '../remote/RemoteProvider'
+import { takes } from '../remote/rules'
+import { stateOf, steer } from '../remote/steer'
 import { keepMuted, keepSpeed, keepVolume, mutedKept, speedKept, volumeKept } from '../music/prefs'
 import { pressed, SPEEDS } from '../music/useEngine'
 import { NOW_MS, RETRY_MS, STALL_MS, type Listened } from './model'
@@ -173,6 +175,7 @@ export default function StreamPlayer({ http, url, what, title, view, module }: {
   const name = (module && now?.title) || title || (live ? t('Radio') : t('Episode'))
   const line = module ? now?.subtitle ?? module.stream.subtitle ?? '' : !live ? '' : now?.track ? `${now.artist} · ${now.track}` : now?.title ?? ''
   const item = module?.stream.item
+  const playing = live ? !paused || waiting : !paused
   // The picture it came with, or the one of what is on now: this server's own addresses only.
   const [lost, setLost] = useState('')
   const found = serverStream(now?.picture ?? module?.stream.picture ?? '') ?? ''
@@ -180,6 +183,25 @@ export default function StreamPlayer({ http, url, what, title, view, module }: {
   const art = picture ? <img className="mu-art" src={picture} alt="" onError={() => setLost(picture)} />
     : <span className="mu-art mu-noart mu-sign" aria-hidden="true">{live ? <IconRadio /> : <IconMic />}</span>
   const seek = (to: number) => { const el = audio.current; if (el && el.readyState > 0) el.currentTime = Math.max(0, Math.min(el.duration || to, to)) }
+
+  // Another device's remote. A station is started and let go as its own button does, so what it plays is what is on air.
+  useSteered({
+    kind: live ? 'radio' : 'audio', item: item ?? '',
+    state: () => ({ ...stateOf(audio.current, live ? 0 : time.duration, waiting), ...(live && waiting ? { status: 'buffering' as const } : {}) }),
+    takes: (c) => (c.type === 'next' ? !!module?.next : c.type === 'previous' ? !!module?.previous : takes(live ? 'radio' : 'audio', c.type)),
+    command: (c) => {
+      const el = audio.current
+      if (c.type === 'stop') view.close()
+      else if (c.type === 'next') module?.next?.()
+      else if (c.type === 'previous') module?.previous?.()
+      else if (c.type === 'resume') { if (!playing) toggle() }
+      else if (c.type === 'pause') { if (playing) stop() }
+      else if (c.type === 'volume') { const v = Math.min(1, Math.max(0, c.level ?? volume)); setVolume(v); keepVolume(v); if (v > 0) { setMuted(false); keepMuted(false) } }
+      else if (c.type === 'mute') { const off = c.muted ?? !muted; setMuted(off); keepMuted(off) }
+      else if (el && c.type === 'rate') { steer(el, c, time.duration); setSpeed(Math.min(el.playbackRate, maxSpeed)) }
+      else if (el) steer(el, c, time.duration)
+    },
+  }, () => audio.current, [paused, waiting, volume, muted])
 
   const actions = useRef({ toggle, stop, seek })
   actions.current = { toggle, stop, seek }
@@ -231,7 +253,6 @@ export default function StreamPlayer({ http, url, what, title, view, module }: {
   }
 
   const percent = Math.round((muted ? 0 : volume) * 100)
-  const playing = live ? !paused || waiting : !paused
   const play = (
     <IconButton label={playing ? t('Pause') : t('Play')} hideTip variant="primary" round className="mu-play" onClick={toggle}>
       {playing ? <IconPause /> : <IconPlay />}

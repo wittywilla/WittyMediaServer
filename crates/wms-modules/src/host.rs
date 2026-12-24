@@ -529,7 +529,8 @@ impl HostApi for Api {
 
     async fn transcode(&self, c: Call, b: TranscodeRequest) -> Result<TranscodeStream, Problem> {
         let inner = self.inner()?;
-        let items = b.item.iter().chain(b.playout.iter().filter_map(|e| e.item.as_ref())).cloned().collect();
+        // Not what a playout lists: each of those is asked about when it comes on, and may be hours away.
+        let items = b.item.clone().into_iter().collect();
         let made = inner.transcode(&c, b).await?;
         // A still has no session, and its address says which it is.
         let still = made.url.strip_suffix(crate::STILL).and_then(|u| u.trim_end_matches('/').rsplit('/').next());

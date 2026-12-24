@@ -655,10 +655,33 @@ impl Library {
             .await
     }
 
+    /// What a title is called, for the server's own words about it.
+    pub async fn title_of(&self, id: i64) -> Result<String, Error> {
+        let read = move |c: &Connection| Ok(c.query_row("SELECT title FROM items WHERE id = ?1", [id], |r| r.get(0))?);
+        self.db.read(read).await
+    }
+
     /// What a library is called.
     pub async fn name_of(&self, library: i64) -> Result<String, Error> {
         self.db
             .read(move |c| Ok(c.query_row("SELECT name FROM libraries WHERE id = ?1", [library], |r| r.get(0))?))
+            .await
+    }
+
+    /// The films, albums, books and videos a library got with ids past `after`, the newest first. At most 5,000.
+    pub async fn new_titles(&self, library: i64, after: i64) -> Result<Vec<(i64, ItemKind, String)>, Error> {
+        self.db
+            .read(move |c| {
+                let mut q = c.prepare(
+                    "SELECT id, kind, title FROM items
+                     WHERE library_id = ?1 AND id > ?2 AND kind IN ('movie', 'album', 'video', 'book', 'comic')
+                       AND missing = 0 AND hidden = 0 ORDER BY id DESC LIMIT 5000",
+                )?;
+                let rows = q.query_map([library, after], |r| {
+                    Ok((r.get(0)?, ItemKind::from_word(&r.get::<_, String>(1)?).unwrap_or(ItemKind::Video), r.get(2)?))
+                })?;
+                Ok(rows.collect::<Result<_, _>>()?)
+            })
             .await
     }
 

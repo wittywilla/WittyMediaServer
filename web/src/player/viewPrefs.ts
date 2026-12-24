@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
-// Viewing preferences for the player. Stored per browser, either for all
-// videos ("global") or for one item (a disc), which then wins.
+// Viewing preferences for the player. Those for all videos ("global") follow the person: the account keeps them
+// (app/appearance/accountLook.ts), and this browser's copy is what a player reads at once. One item's (a disc's) are
+// this browser's alone, and win.
 //
 // 3D is the exception: it's only ever kept for one item, whatever Apply to says.
 // Saved for everything, it once turned 3D on for every disc, and a 2D picture
@@ -13,7 +14,10 @@ export type ViewPrefs = {
   seekBar: boolean         // show the timeline
   chapterMarks: boolean    // chapter ticks on the timeline
   hideAfter: number        // seconds before controls hide (0 = never)
-  subtitleSize: number     // DVD subtitle scale, 0.75 - 1.5
+  subtitleSize: number     // subtitle scale, 0.75 - 1.5
+  // How a video's subtitles stand out: white on a see-through black, white on solid black, white with a black edge, or
+  // yellow on solid black. A disc draws its own.
+  subtitleStyle: 'shaded' | 'box' | 'outline' | 'yellow'
   picture: 'fit' | 'fill'  // fit = black bars, fill = zoom to fill the screen
   remote: boolean          // show the DVD remote
   remoteStyle: 'sheet' | 'bar' | 'barBelow' // a movable remote sheet, or its buttons in a strip above or below the seek bar
@@ -36,7 +40,7 @@ export type ViewPrefs = {
 // Drive sounds are part of the insert animation: with the animation off, they are off too, whatever was kept.
 export const driveSoundsOn = (p: Pick<ViewPrefs, 'insertAnimation' | 'driveSounds'>) => p.insertAnimation && p.driveSounds
 
-export const DEFAULT_VIEW: ViewPrefs = { seekBar: true, chapterMarks: true, hideAfter: 3.5, subtitleSize: 1, picture: 'fit', remote: false, remoteStyle: 'sheet', stereo: 'off', stereoOut: '2d', forcedSubs: true, discLocks: true, controls: 'auto', scenesPause: 'touch', discStart: 'menu', insertAnimation: true, driveSounds: true }
+export const DEFAULT_VIEW: ViewPrefs = { seekBar: true, chapterMarks: true, hideAfter: 3.5, subtitleSize: 1, subtitleStyle: 'shaded', picture: 'fit', remote: false, remoteStyle: 'sheet', stereo: 'off', stereoOut: '2d', forcedSubs: true, discLocks: true, controls: 'auto', scenesPause: 'touch', discStart: 'menu', insertAnimation: true, driveSounds: true }
 
 const GLOBAL = 'wms.view'
 const itemKey = (id: number) => `wms.view.item.${id}`
@@ -64,6 +68,22 @@ function write(key: string, v: object | null) {
 // 3D is never one of them: it's kept for one item at a time (saveView).
 export const globalView = (): ViewPrefs => ({ ...DEFAULT_VIEW, ...split(read(GLOBAL) || {})[0] })
 export const setGlobalView = (patch: Partial<ViewPrefs>) => write(GLOBAL, split({ ...(read(GLOBAL) || {}), ...patch })[0])
+
+// The account's part of the global preferences: what it says replaces the copy here, and what is changed here for every
+// video is told to it. The disc choices it doesn't hold (HERE) stay this browser's.
+const HERE = ['discStart', 'insertAnimation', 'driveSounds', 'subtitleStyle'] as const
+const CAME = 'wms-view-global'
+let tell: ((patch: Partial<ViewPrefs>) => void) | null = null
+export function takeGlobalView(prefs: Partial<ViewPrefs>) {
+  const was: Partial<ViewPrefs> = read(GLOBAL) || {}
+  const here = Object.fromEntries(HERE.filter((k) => was[k] !== undefined).map((k) => [k, was[k]]))
+  write(GLOBAL, { ...split(prefs)[0], ...here })
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(CAME))
+}
+export function onGlobalView(told: (patch: Partial<ViewPrefs>) => void): () => void {
+  tell = told
+  return () => { if (tell === told) tell = null }
+}
 
 export type Scope = 'item' | 'global'
 
@@ -104,7 +124,7 @@ export function saveView(itemId: number, cur: ViewPrefs, patch: Partial<ViewPref
     write(stereoKey(itemId), prefs.stereo === 'off' && prefs.stereoOut === DEFAULT_VIEW.stereoOut ? null : { stereo: prefs.stereo, stereoOut: prefs.stereoOut })
   }
   if (scope === 'item') write(itemKey(itemId), split(prefs)[0])
-  else if (Object.keys(shared).length) { write(GLOBAL, { ...(read(GLOBAL) || {}), ...shared }); write(itemKey(itemId), null) }
+  else if (Object.keys(shared).length) { write(GLOBAL, { ...(read(GLOBAL) || {}), ...shared }); write(itemKey(itemId), null); tell?.(shared) }
   return prefs
 }
 
@@ -112,13 +132,18 @@ export function saveView(itemId: number, cur: ViewPrefs, patch: Partial<ViewPref
 export function saveScope(itemId: number, prefs: ViewPrefs, scope: Scope) {
   const [shared] = split(prefs)
   if (scope === 'item') write(itemKey(itemId), shared)
-  else { write(itemKey(itemId), null); write(GLOBAL, shared) }
+  else { write(itemKey(itemId), null); write(GLOBAL, shared); tell?.(shared) }
 }
 
 // useViewPrefs returns the effective preferences for an item, which scope
 // they come from, and a setter that writes to the chosen scope.
 export function useViewPrefs(itemId: number) {
   const [state, setState] = useState(() => loadView(itemId))
+  useEffect(() => {
+    const again = () => setState(loadView(itemId))
+    window.addEventListener(CAME, again)
+    return () => window.removeEventListener(CAME, again)
+  }, [itemId])
   const update = useCallback((patch: Partial<ViewPrefs>, scope: Scope) => {
     setState((cur) => ({ prefs: saveView(itemId, cur.prefs, patch, scope), scope }))
   }, [itemId])

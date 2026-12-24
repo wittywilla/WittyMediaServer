@@ -763,6 +763,11 @@ impl Modules {
         Self::open_with(db, folder, version, Setup { command, no_forks, ..Setup::default() }).await
     }
 
+    /// Has what modules tell people go on the same ways as the server's own notifications.
+    pub fn tell_as(&self, notes: &wms_notify::Notifications) {
+        self.0.notes.tell_as(notes);
+    }
+
     /// The same, set up as the server is.
     pub async fn open_with(db: Db, folder: &Path, version: &str, setup: Setup) -> Result<Modules, Error> {
         let Setup {

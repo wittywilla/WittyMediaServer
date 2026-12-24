@@ -3,9 +3,10 @@
 // What the phone and tablet bar keeps behind its Options button, as the Go version did: one row for each thing the
 // computer's bar and its "…" hold. A row either does its work at once or hands over to the player's own panel; the
 // scenes are listed here, a step in.
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { t } from '../../../i18n'
 import { IconBack, IconCheck } from '../../../icons'
+import type { HoldFilm } from '../../../player/useScenesPause'
 import { Sheet } from '../../../ui/Overlay'
 import { clock } from '../media'
 import type { MorePick, MoreSwitch } from './MoreMenu'
@@ -13,14 +14,17 @@ import type { Mark } from './Timeline'
 
 export type OptionRow = { key: string; icon?: ReactNode; label: string; value?: string; disabled?: boolean; run: () => void }
 
-export function OptionsSheet({ rows, marks, current, onScene, switches = [], picks = [], onClose }: {
+export function OptionsSheet({ rows, marks, current, onScene, switches = [], picks = [], holdFilm, onClose }: {
   rows: OptionRow[]
   /** The scenes; with fewer than two there is no row for them. */
   marks: Mark[]; current: number; onScene: (seconds: number) => void
   switches?: MoreSwitch[]; picks?: MorePick[]
+  holdFilm?: HoldFilm
   onClose: () => void
 }) {
   const [scenes, setScenes] = useState(false)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => (scenes ? holdFilm?.() : undefined), [scenes])
   if (scenes) return (
     <Sheet title={t('Chapters')} onClose={onClose} className="pbs-sheet">
       <div className="pbs-rows">

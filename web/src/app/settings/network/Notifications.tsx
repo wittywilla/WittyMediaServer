@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// What you are told about, and for an administrator, where else their notifications may go. The notifications
-// themselves are drawn by the server.
-import { useState, type FormEvent } from 'react'
-import { t } from '../../../i18n'
+// What you are told about and when it may make a sound, what this device does with it, and for an administrator, where
+// else their notifications may go.
+import { useEffect, useState, type FormEvent } from 'react'
+import { language, t } from '../../../i18n'
 import { Button } from '../../../ui/Button'
 import { Input, Select, Switch } from '../../../ui/Field'
 import { toast } from '../../../ui/Toast'
 import {
-  getNotificationChannels, getNotificationChoices, saveNotificationChannels, setNotificationChoices, testNotificationChannels,
-  type NotificationChannels, type NotificationKind,
+  getNotificationChannels, getNotificationChoices, getNotificationDevice, saveNotificationChannels, setNotificationChoices, setNotificationDevice,
+  testNotificationChannels, testNotificationDevice,
+  type NotificationChannels, type NotificationChoices, type NotificationDevice, type NotificationKind, type NotificationLockScreen,
+  type QuietHours,
 } from '../../api/client.generated'
 import { useReload } from '../../forms'
+import { allow, setDeviceOn, syncDevice, systemPermission } from '../../notify/push'
 import { useMe, useSession } from '../../session'
 import { LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../../ui/parts'
 import { why } from '../../words'
@@ -21,7 +24,7 @@ export function NotificationSettings() {
   return (
     <>
       <PageHead title={t('Notifications')} desc={t('What the bell tells you about. Each profile chooses its own.')} />
-      <Kinds />
+      <Mine />
       {me.role === 'admin' && <Channels />}
     </>
   )
@@ -29,8 +32,12 @@ export function NotificationSettings() {
 
 function words(kind: NotificationKind): [string, string] {
   switch (kind) {
+    case 'titles': return [t('New titles'), t('A scan adds new films, albums, books and the like.')]
     case 'episodes': return [t('New episodes'), t('A scan finds new episodes of a show you can watch.')]
     case 'recordings': return [t('Recordings'), t('A recording you set up finishes or fails.')]
+    case 'downloads': return [t('Copies for your devices'), t('A copy for one of your devices is ready, or couldn’t be made.')]
+    case 'invites': return [t('Invitations'), t('Someone invites you to watch together.')]
+    case 'signins': return [t('New sign-ins'), t('A new device signs in as you.')]
     case 'scans': return [t('Failed scans'), t('A library scan stops on an error.')]
     case 'modules': return [t('Module updates'), t('A module has a new version.')]
     case 'server': return [t('Server updates'), t('A new server version is out.')]
@@ -39,24 +46,123 @@ function words(kind: NotificationKind): [string, string] {
   }
 }
 
-function Kinds() {
+/** The person's choices, on all their devices, and then this device's. */
+function Mine() {
   const { http } = useSession()
   const { value, failed, reload, set } = useReload(() => getNotificationChoices(http))
   if (failed && !value) return <LoadFailed what={t('Your choices')} why={why(failed)} retry={reload} />
   if (!value) return <Spinner />
-  const change = async (kind: NotificationKind, on: boolean) => {
-    try { set(await setNotificationChoices(http, { choices: [{ kind, on }] })) } catch (e) { toast(why(e), { tone: 'danger' }); reload() }
+  const change = async (more: Partial<NotificationChoices>) => {
+    try { set(await setNotificationChoices(http, { choices: [], ...more })) } catch (e) { toast(why(e), { tone: 'danger' }); reload() }
   }
   return (
-    <Section title={t('What you’re told about')} desc={t('Only changes your own profile. Turned off, nothing of that kind is kept for you.')}>
-      {value.choices.map((c) => {
-        const [name, about] = words(c.kind)
-        return (
-          <Row key={c.kind} label={name} desc={about || undefined}>
-            <Switch label={name} checked={c.on} onChange={(v) => void change(c.kind, v)} />
-          </Row>
-        )
-      })}
+    <>
+      <Section title={t('What you’re told about')} desc={t('Only changes your own profile. Turned off, nothing of that kind is kept for you.')}>
+        {value.choices.map((c) => {
+          const [name, about] = words(c.kind)
+          return (
+            <Row key={c.kind} label={name} desc={about || undefined}>
+              <Switch label={name} checked={c.on} onChange={(on) => void change({ choices: [{ kind: c.kind, on }] })} />
+            </Row>
+          )
+        })}
+      </Section>
+      <Quiet saved={value.quietHours} save={(quietHours) => void change({ quietHours })} />
+      <Section title={t('Locked screen')}>
+        <Row label={t('What a locked screen shows')} desc={t('A browser can’t tell whether the screen is locked, so here this applies to every system notification.')}>
+          <Select value={value.lockScreen ?? 'all'} onChange={(e) => void change({ lockScreen: e.target.value as NotificationLockScreen })}
+            options={[{ value: 'all', label: t('Everything') }, { value: 'kind', label: t('Only what it is about') }, { value: 'nothing', label: t('Nothing') }]} />
+        </Row>
+      </Section>
+      <ThisDevice kinds={value.choices.filter((c) => c.on).map((c) => c.kind)} />
+    </>
+  )
+}
+
+const WEEK = [1, 2, 3, 4, 5, 6, 7]
+// 1 January 2024 was a Monday.
+const dayName = (day: number, long = false) => new Intl.DateTimeFormat(language(), { weekday: long ? 'long' : 'short' }).format(new Date(2024, 0, day))
+
+function Quiet({ saved, save }: { saved?: QuietHours; save: (q: QuietHours) => void }) {
+  // Times are this device's own.
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const now: QuietHours = saved ?? { on: false, from: '22:00', to: '07:00', timeZone }
+  const [from, setFrom] = useState(now.from)
+  const [to, setTo] = useState(now.to)
+  useEffect(() => { setFrom(now.from); setTo(now.to) }, [now.from, now.to])
+  const change = (more: Partial<QuietHours>) => save({ ...now, from: from || now.from, to: to || now.to, ...more, timeZone })
+  // Saved when the field is left, not at each digit.
+  const left = () => { if (from && to && (from !== now.from || to !== now.to)) change({}) }
+  const days = now.days?.length ? now.days : WEEK
+  return (
+    <Section title={t('Quiet hours')} desc={t('Nothing makes a sound meanwhile. Times are in {zone}.', { zone: saved?.timeZone ?? timeZone })}>
+      <Row label={t('Quiet hours')}><Switch label={t('Quiet hours')} checked={now.on} onChange={(on) => change({ on })} /></Row>
+      {now.on && <>
+        <Row label={t('From')}><Input type="time" value={from} onChange={(e) => setFrom(e.target.value)} onBlur={left} /></Row>
+        <Row label={t('Until')} desc={t('An earlier time than the start lasts past midnight.')}><Input type="time" value={to} onChange={(e) => setTo(e.target.value)} onBlur={left} /></Row>
+        <Row label={t('Starting on')}>
+          <div className="app-actions">
+            {WEEK.map((day) => {
+              const on = days.includes(day)
+              return (
+                <Button key={day} size="sm" variant={on ? 'primary' : undefined} aria-pressed={on} aria-label={dayName(day, true)}
+                  // At least one day stays: none at all would mean every day.
+                  onClick={() => { if (!on || days.length > 1) change({ days: on ? days.filter((d) => d !== day) : [...days, day].sort() }) }}>{dayName(day)}</Button>
+              )
+            })}
+          </div>
+        </Row>
+        <Row label={t('Let urgent ones through')} desc={t('Invitations and new sign-ins still make a sound.')}>
+          <Switch label={t('Let urgent ones through')} checked={!!now.letUrgent} onChange={(letUrgent) => change({ letUrgent })} />
+        </Row>
+      </>}
+    </Section>
+  )
+}
+
+function ThisDevice({ kinds }: { kinds: NotificationKind[] }) {
+  const { http } = useSession()
+  // A push service that can't be reached leaves the rest usable: Set up says why when pressed.
+  const { value, failed, reload, set } = useReload(() => syncDevice(http).catch(() => getNotificationDevice(http)))
+  const [busy, setBusy] = useState(false)
+  if (failed && !value) return <LoadFailed what={t('This device')} why={why(failed)} retry={reload} />
+  if (!value) return <Spinner />
+  const run = async (what: () => Promise<NotificationDevice>) => {
+    setBusy(true)
+    try { set(await what()) } catch (e) { toast(why(e), { tone: 'danger' }); reload() } finally { setBusy(false) }
+  }
+  const test = async () => {
+    setBusy(true)
+    try { await testNotificationDevice(http); toast(t('Sent. It should appear in a moment.'), { tone: 'ok' }) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
+  }
+  const permission = systemPermission()
+  const system = !permission ? t('This browser can’t show them here. It may need a secure (https) address, or the app added to the home screen.')
+    : permission === 'denied' ? t('Blocked by the browser. Change this site’s permission in the browser’s settings.')
+      : permission === 'notAsked' ? t('Allow them to hear of invitations, new sign-ins and new episodes while this page is closed or in the background. Your browser asks you next.')
+        : value.push ? t('On. This device is told even while the page is closed.') : t('Allowed, but this device isn’t set up yet.')
+  return (
+    <Section title={t('This device')}>
+      <Row label={t('Notifications on this device')} desc={t('Turned off, they still wait in the list.')}>
+        <Switch label={t('Notifications on this device')} checked={value.on} disabled={busy} onChange={(on) => void run(() => setDeviceOn(http, on))} />
+      </Row>
+      {value.on && <>
+        <Row label={t('System notifications')} desc={system}>
+          {permission === 'notAsked' ? <Button variant="primary" busy={busy} onClick={() => void run(() => allow(http))}>{t('Allow notifications')}</Button>
+            : permission === 'allowed' && !value.push ? <Button busy={busy} onClick={() => void run(() => syncDevice(http))}>{t('Set up')}</Button>
+              : undefined}
+        </Row>
+        {kinds.map((kind) => {
+          const [name] = words(kind)
+          const shown = !value.muted.includes(kind)
+          return (
+            <Row key={kind} label={name} desc={shown ? undefined : t('Only in the list on this device.')}>
+              <Switch label={t('Show {kind} on this device', { kind: name })} checked={shown} disabled={busy}
+                onChange={(on) => void run(() => setNotificationDevice(http, { muted: on ? value.muted.filter((k) => k !== kind) : [...value.muted, kind] }))} />
+            </Row>
+          )
+        })}
+        {value.push && permission === 'allowed' && <div className="app-pad app-actions"><Button busy={busy} onClick={() => void test()}>{t('Send a test')}</Button></div>}
+      </>}
     </Section>
   )
 }

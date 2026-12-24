@@ -177,6 +177,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("p2p_devices", USERS),
     // Which notifications each person turned off.
     ("notify_muted", USERS),
+    // Their quiet hours, and what a locked screen shows.
+    ("notify_people", USERS),
     ("accounts", USERS),
     // An administrator's own email and webhook. Without a password, the webhook's address and secret are left out.
     ("notify_channels", USERS),
@@ -286,6 +288,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("lyrics_offsets", HISTORY),
     // What each account turned off being told.
     ("notify_muted", USERS),
+    // Their quiet hours, and what a locked screen shows.
+    ("notify_people", USERS),
     // How each profile (and everyone) arranged pages and the menu: goes with the accounts.
     ("arrangements", USERS),
     // Each profile's saved views and player settings: with the accounts.
@@ -344,6 +348,8 @@ pub const NEVER_TABLES: &[&str] = &[
     "module_reports",
     "listing_checks",
     "notifications",
+    // Which devices are told, and where: they go with the sign-ins, which no backup brings back.
+    "notify_devices",
     // Invites and codes waiting for a device: short-lived ways in, which a backup must never bring back.
     "p2p_invites",
     "p2p_joins",

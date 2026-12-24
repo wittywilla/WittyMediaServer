@@ -8,6 +8,8 @@
 .srv-hw h3 { font-size: var(--text-sm); margin-block: var(--sp-4) 8px; }
 .srv-cards { display: flex; flex-direction: column; gap: calc(var(--sp-2) + 2px); }
 .srv-card { display: flex; gap: calc(var(--sp-2) + 2px); align-items: flex-start; padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); cursor: pointer; text-align: start; }
+/* Under the words, not under the button beside them. */
+.srv-card details { margin-inline-start: calc(1.25rem + var(--sp-2) + 2px); }
 .srv-card.on { border-color: var(--accent); background: var(--accent-soft); }
 .srv-card:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 .srv-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-block: var(--sp-4); }

@@ -3,26 +3,32 @@
 
 //! Notifications: new episodes, finished recordings, failed scans, and updates for modules and the server.
 //!
-//! They stay on the server, kept for each profile until it reads and clears them. An administrator may also have their
-//! own notifications sent on to a channel they set up and own (email through their SMTP server, or a webhook). Nothing
-//! else ever leaves. This crate holds the rules only: the routes come from `wms-http`.
+//! They stay on the server, kept for each profile until it reads and clears them. One has the same id on every device, and
+//! read or removed on one it is gone from all. A person's sleeping devices are reached through the push service each
+//! device chose, encrypted so that only the device can read them. An administrator may also have their own notifications
+//! sent on to a channel they set up and own (email through their SMTP server, or a webhook). Nothing else ever leaves. This crate holds the rules only: the routes come from `wms-http`.
 //!
 //! [`Notifications`] is the profile's side (the bell, the choices). [`Sender`] is the channels' side: it keeps each
 //! administrator's channels, the server's mail settings, and a queue that never makes anyone wait.
 
 mod address;
 mod channels;
+mod device;
 mod mail;
+mod push;
 mod service;
 mod store;
 mod webhook;
 
 pub use channels::{Channel, Payload, QUEUE_SIZE, Sender, Smtp, check_channel, check_smtp};
+pub use device::{Device, LockScreen, Permission, Person, PushAddress, PushKind, Quiet, Show, show};
+pub use push::{MAX_TEXT, Made, Maker, Message, Push, check_push};
 pub use service::Service;
-pub use store::{Choice, Kind, Note, Notifications};
+pub use store::{Changes, Choice, Join, JoinedWords, Kind, Note, Notifications, Told};
 
 /// This crate's database steps, for `Db::steps(AREA, STEPS)` when the server starts.
-pub const STEPS: &[&str] = &[include_str!("../migrations/0001_start.sql")];
+pub const STEPS: &[&str] =
+    &[include_str!("../migrations/0001_start.sql"), include_str!("../migrations/0002_devices.sql")];
 
 /// The name of this crate's tables in the database.
 pub const AREA: &str = "notify";

@@ -71,6 +71,7 @@ mod music;
 mod music_browse;
 mod name;
 mod notifications;
+pub(crate) use notifications::connect as connect_notifications;
 mod offline;
 mod p2p;
 mod people;

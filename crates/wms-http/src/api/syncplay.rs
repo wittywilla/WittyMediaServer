@@ -443,6 +443,7 @@ impl SyncplayApi for App {
             Ok(link)
         });
         let (secret, expires_at_ms) = made.map_err(party_problem)?;
+        self.tell_of_invitation(viewer, &room_id, &accounts, expires_at_ms / 1000).await;
         Ok(SyncInvite { secret, expires_at_ms }.into())
     }
 

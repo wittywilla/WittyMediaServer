@@ -149,7 +149,7 @@ export function TableView({ view, state, next, actions }: { view: ViewOf<'Table'
   }, [rows.length, columns.length])
   const run = (row: View) => { if (!press.inert) void press.act(row.node.action, row) }
   return (
-    <section {...drawn(view)} className="sdui-table" data-look={view.node.props?.look} data-sdui-section={view.id}>
+    <section id={'sdui-in-' + view.id} {...drawn(view)} className="sdui-table" data-look={view.node.props?.look} data-sdui-section={view.id}>
       {state}
       {view.state !== 'empty' && columns.length > 0 && (
         <div ref={wrap} className="sdui-table-wrap" {...(wide ? { tabIndex: 0, role: 'region', 'aria-label': view.label || undefined } : {})}>

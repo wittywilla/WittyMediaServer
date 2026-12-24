@@ -336,7 +336,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     for (const el of [bar, bar.querySelector('.mu-bar-end'), bar.querySelector('.mu-bar-mid .mu-row')]) if (el) size.observe(el)
     return () => size.disconnect()
   }, [view.docked, collapsed])
-  const idle = useIdle(root, !view.docked && panel === 'none' && !time.paused && (visualizing || (prefs.fade && !!moving)), tv)
+  const idle = useIdle(root, !view.docked && panel === 'none' && !time.paused && (visualizing || (prefs.fade && !!moving)), tv || touch)
   useEffect(() => { if (!view.docked) root.current?.focus({ preventScroll: true }) }, [view.docked])
   const back = (e: KeyboardEvent) => {
     // A dialog over the player closes itself first (its keys reach here through the portal).

@@ -2447,14 +2447,46 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["me", "notifications", "read"])?, Some(body)).await
     }
 
-    /// Which kinds of notification you get. Administrators' kinds are listed only to administrators.
+    /// Which kinds of notification you get, your quiet hours and what a locked screen shows, on all your devices. Administrators' kinds are listed only to administrators.
     pub async fn get_notification_choices(&self) -> Result<NotificationChoices, Error> {
         self.send(Method::GET, path(&["me", "notifications", "choices"])?, None::<&()>).await
     }
 
-    /// Turn kinds of notification on or off. The kinds that aren't named stay as they are. 403 when a kind is for administrators only.
+    /// Turn kinds of notification on or off, and set quiet hours and the locked screen. What isn't named stays as it is. 403 when a kind is for administrators only.
     pub async fn set_notification_choices(&self, body: &NotificationChoices) -> Result<NotificationChoices, Error> {
         self.send(Method::PUT, path(&["me", "notifications", "choices"])?, Some(body)).await
+    }
+
+    /// What changed in your notifications since a version, for this device to show and to take away.
+    pub async fn list_notification_changes(
+        &self,
+        query: &ListNotificationChangesQuery,
+    ) -> Result<NotificationChanges, Error> {
+        self.send(Method::GET, with_query(path(&["me", "notifications", "changes"])?, query)?, None::<&()>).await
+    }
+
+    /// How this device gets your notifications.
+    pub async fn get_notification_device(&self) -> Result<NotificationDevice, Error> {
+        self.send(Method::GET, path(&["me", "notifications", "device"])?, None::<&()>).await
+    }
+
+    /// Change how this device gets your notifications. What is left out stays as it is.
+    pub async fn set_notification_device(&self, body: &NotificationDeviceChange) -> Result<NotificationDevice, Error> {
+        self.send(Method::PUT, path(&["me", "notifications", "device"])?, Some(body)).await
+    }
+
+    /// Send this device a test through its push address. 400 when it has none, 502 when sending fails.
+    pub async fn test_notification_device(&self) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["me", "notifications", "device", "test"])?, None::<&()>).await
+    }
+
+    /// Put a notification away on all your devices, and bring it back as new after a while.
+    pub async fn remind_notification_later(
+        &self,
+        notification_id: &str,
+        body: &NotificationLater,
+    ) -> Result<NotificationCount, Error> {
+        self.send(Method::POST, path(&["me", "notifications", notification_id, "later"])?, Some(body)).await
     }
 
     /// Remove one of your notifications.

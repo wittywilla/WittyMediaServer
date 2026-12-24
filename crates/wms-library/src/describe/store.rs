@@ -372,7 +372,7 @@ pub(crate) fn save(c: &Connection, t: &mut Title, country: &str) -> Result<(), E
         } else {
             // One that says the same as before is held to at least what it was.
             let before = kept.filter(|k| k.value.as_deref() == Some(&*said));
-            let age = wms_core::ratings::age_for(&said, Some(country)).map(i64::from);
+            let age = wms_core::ratings::kept_age(&said, Some(country));
             Some(Other {
                 age: age.max(before.as_ref().and_then(|b| b.age)),
                 kind: before.and_then(|b| b.kind),
@@ -412,7 +412,7 @@ pub(crate) fn save(c: &Connection, t: &mut Title, country: &str) -> Result<(), E
     let age = if let Some(r) = &given {
         r.age
     } else if has("contentRating") && !f("contentRating").is_empty() {
-        wms_core::ratings::age_for(&f("contentRating"), Some(country)).map(i64::from)
+        wms_core::ratings::kept_age(&f("contentRating"), Some(country))
     } else {
         None
     };

@@ -5,14 +5,14 @@
 
 use std::{
     collections::HashSet,
-    sync::{Arc, RwLock},
+    sync::{Arc, PoisonError, RwLock},
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use serde::{Deserialize, Serialize};
 use wms_db::{
     Db,
-    rusqlite::{Connection, params},
+    rusqlite::{Connection, OptionalExtension, Row, params},
 };
 use wms_words::{FSI, PDI, Words, plain};
 
@@ -28,15 +28,27 @@ const MAX_LINK: usize = 300;
 const MAX_DEDUPE: usize = 200;
 /// `read_at` of a notification its profile cleared, kept only so it isn't said again.
 const CLEARED: i64 = -1;
+/// `read_at` of one its profile put off.
+const LATER: i64 = -2;
+/// The columns [`read_note`] reads.
+const NOTE: &str = "id, kind, title, body, link, created_at, read_at, item_id, count, urgent, expires_at, from_session";
 
 /// What a notification is about. Each profile chooses which kinds it gets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
+    /// New films, albums and books the profile can open.
+    Titles,
     /// New episodes of a show the profile can open.
     Episodes,
     /// A recording the profile set up finished or failed.
     Recordings,
+    /// A copy for one of the profile's devices is ready, or could not be made.
+    Downloads,
+    /// Someone invites the profile to watch together.
+    Invites,
+    /// A new device signed in as the profile.
+    Signins,
     /// A library scan failed (administrators).
     Scans,
     /// Modules have updates (administrators).
@@ -50,14 +62,28 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in the order the choices are shown.
-    pub const ALL: [Kind; 6] =
-        [Kind::Episodes, Kind::Recordings, Kind::Scans, Kind::Modules, Kind::Server, Kind::Messages];
+    pub const ALL: [Kind; 10] = [
+        Kind::Titles,
+        Kind::Episodes,
+        Kind::Recordings,
+        Kind::Downloads,
+        Kind::Invites,
+        Kind::Signins,
+        Kind::Scans,
+        Kind::Modules,
+        Kind::Server,
+        Kind::Messages,
+    ];
 
     /// The kind's name, as it is stored and sent.
     pub fn as_str(self) -> &'static str {
         match self {
+            Kind::Titles => "titles",
             Kind::Episodes => "episodes",
             Kind::Recordings => "recordings",
+            Kind::Downloads => "downloads",
+            Kind::Invites => "invites",
+            Kind::Signins => "signins",
             Kind::Scans => "scans",
             Kind::Modules => "modules",
             Kind::Server => "server",
@@ -99,12 +125,40 @@ pub struct Note {
     /// Whether the profile has read it.
     #[serde(default)]
     pub read: bool,
+    /// The title it is about, or 0. Whoever may not open that title is not shown it.
+    #[serde(default)]
+    pub item: i64,
+    /// How many things it stands for.
+    #[serde(default)]
+    pub count: i64,
+    /// Whether it may come over a film.
+    #[serde(default)]
+    pub urgent: bool,
+    /// When it means nothing any more, in Unix seconds, or 0.
+    #[serde(default)]
+    pub expires: i64,
+    /// The sign-in it came from, or 0. That device isn't told aloud what it did itself.
+    #[serde(default)]
+    pub from_session: i64,
 }
 
 impl Note {
     /// A new notification with only what is needed.
     pub fn new(kind: Kind, title: impl Into<String>) -> Note {
-        Note { id: 0, kind, title: title.into(), body: String::new(), link: String::new(), at: 0, read: false }
+        Note {
+            id: 0,
+            kind,
+            title: title.into(),
+            body: String::new(),
+            link: String::new(),
+            at: 0,
+            read: false,
+            item: 0,
+            count: 1,
+            urgent: false,
+            expires: 0,
+            from_session: 0,
+        }
     }
 
     /// The notification in a language, without the marks around its names.
@@ -125,15 +179,55 @@ pub struct Choice {
     pub on: bool,
 }
 
-/// What is told of each notification as it's kept: the profile and the notification. It must not wait.
-type Out = Arc<dyn Fn(i64, Note) + Send + Sync>;
+/// What changed for a profile, told as it is kept.
+#[derive(Debug, Clone)]
+pub struct Told {
+    /// The profile.
+    pub uid: i64,
+    /// Its version now.
+    pub version: i64,
+    /// One that is new, joined to or back.
+    pub note: Option<Note>,
+    /// Those to take away.
+    pub gone: Vec<i64>,
+}
+
+/// Who is told of each change. It must not wait.
+type Out = Arc<dyn Fn(Told) + Send + Sync>;
+
+/// The title and body for a count of things.
+pub type JoinedWords = Arc<dyn Fn(i64) -> (String, String) + Send + Sync>;
+
+/// How a notification is joined to an unread one about the same.
+#[derive(Clone)]
+pub struct Join {
+    /// Those with the same key are one.
+    pub key: String,
+    /// What it says once it stands for more than the note itself does.
+    pub words: JoinedWords,
+}
+
+/// What changed since a version.
+#[derive(Debug, Clone, Default)]
+pub struct Changes {
+    /// The version now.
+    pub version: i64,
+    /// Whether `notes` is every unread one.
+    pub whole: bool,
+    /// Unread ones that are new or changed, the oldest first.
+    pub notes: Vec<Note>,
+    /// Those to take away.
+    pub gone: Vec<i64>,
+}
 
 /// The store of notifications. Cloning it is cheap.
 #[derive(Clone)]
 pub struct Notifications {
-    db: Db,
+    pub(crate) db: Db,
     out: Arc<RwLock<Option<Out>>>,
-    clock: fn() -> i64,
+    /// Woken when one is put off, as it may be the next to come back.
+    pub(crate) put_off: Arc<tokio::sync::Notify>,
+    pub(crate) clock: fn() -> i64,
 }
 
 impl std::fmt::Debug for Notifications {
@@ -168,7 +262,7 @@ fn safe_link(link: &str) -> String {
 impl Notifications {
     /// Makes the store. The database must have had this crate's steps (`Db::steps(AREA, STEPS)`).
     pub fn new(db: Db) -> Notifications {
-        Notifications { db, out: Arc::new(RwLock::new(None)), clock: now }
+        Notifications { db, out: Arc::default(), put_off: Arc::default(), clock: now }
     }
 
     /// Uses another clock, which gives Unix seconds. For tests.
@@ -177,102 +271,103 @@ impl Notifications {
         self
     }
 
-    /// Sets what is told of each notification as it's kept, to send it on to the profile's own channels.
-    /// It must not wait (`Sender::enqueue` doesn't).
-    pub fn set_out(&self, out: impl Fn(i64, Note) + Send + Sync + 'static) {
-        *self.out.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Arc::new(out));
+    /// Sets who is told of each change. It must not wait.
+    pub fn set_out(&self, out: impl Fn(Told) + Send + Sync + 'static) {
+        *self.out.write().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(out));
+    }
+
+    /// Tells of changes made through this store the same as `other` does.
+    pub fn tell_as(&self, other: &Notifications) {
+        let other = other.clone();
+        self.set_out(move |told| other.tell(told));
+    }
+
+    fn tell(&self, told: Told) {
+        let out = self.out.read().unwrap_or_else(PoisonError::into_inner).clone();
+        if let Some(out) = out {
+            out(told);
+        }
     }
 
     /// Keeps `note` for each profile in `to` that hasn't turned its kind off, and returns how many got it.
     /// `dedupe`, if it isn't empty, stops the same thing being said twice to one profile (a version found again at the
     /// next check, say), even after the profile cleared it.
     pub async fn send(&self, to: &[i64], note: Note, dedupe: &str) -> Result<usize, Error> {
+        self.send_joined(to, note, dedupe, None).await
+    }
+
+    /// The same, joined to an unread one with the same key where there is one: it keeps its id, counts both and is as
+    /// new again.
+    pub async fn send_joined(&self, to: &[i64], note: Note, dedupe: &str, join: Option<Join>) -> Result<usize, Error> {
         let title = clip(&note.title, MAX_TITLE);
         if to.is_empty() || title.is_empty() {
             return Ok(0);
         }
         let note = Note {
             id: 0,
-            kind: note.kind,
             title,
             body: clip(&note.body, MAX_BODY),
             link: safe_link(&note.link),
             at: (self.clock)(),
             read: false,
+            count: note.count.max(1),
+            ..note
         };
         let dedupe = clip(dedupe, MAX_DEDUPE);
         let mut seen = HashSet::new();
         let to: Vec<i64> = to.iter().copied().filter(|&uid| uid > 0 && seen.insert(uid)).collect();
-        let kept = {
-            let note = note.clone();
-            self.db
-                .write(move |tx| -> Result<Vec<(i64, Note)>, Error> {
-                    let mut kept = Vec::new();
-                    for uid in to {
-                        if muted(tx, uid, note.kind)? {
-                            continue;
-                        }
-                        // A profile that's gone is not an error: others still get it.
-                        let added = tx.execute(
-                            "INSERT OR IGNORE INTO notifications (account_id, kind, title, body, link, dedupe, created_at) \
-                             SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?1)",
-                            params![uid, note.kind.as_str(), note.title, note.body, note.link, dedupe, note.at],
-                        )?;
-                        if added == 0 {
-                            continue; // already said
-                        }
-                        let id = tx.last_insert_rowid();
-                        prune(tx, uid, note.at)?;
-                        kept.push((uid, Note { id, ..note.clone() }));
+        let kept = self
+            .db
+            .write(move |tx| -> Result<Vec<Told>, Error> {
+                let mut kept = Vec::new();
+                for uid in to {
+                    if let Some(told) = keep(tx, uid, &note, &dedupe, join.as_ref())? {
+                        kept.push(told);
                     }
-                    Ok(kept)
-                })
-                .await?
-        };
-        let out = self.out.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-        if let Some(out) = out {
-            for (uid, one) in &kept {
-                out(*uid, one.clone());
-            }
-        }
-        Ok(kept.len())
+                }
+                Ok(kept)
+            })
+            .await?;
+        let count = kept.len();
+        kept.into_iter().for_each(|told| self.tell(told));
+        Ok(count)
     }
 
     /// A profile's notifications, newest first, older than `before` (an id) if that's set. `limit` is 1 to 100;
     /// anything else is 50.
     pub async fn list(&self, uid: i64, before: i64, limit: i64) -> Result<Vec<Note>, Error> {
+        self.expire(uid).await?;
         let limit = if (1..=100).contains(&limit) { limit } else { 50 };
-        let before = if before <= 0 { i64::MAX } else { before };
         self.db
             .read(move |c| -> Result<Vec<Note>, Error> {
-                let mut stmt = c.prepare_cached(
-                    "SELECT id, kind, title, body, link, created_at, read_at FROM notifications \
-                     WHERE account_id = ?1 AND id < ?2 AND read_at >= 0 ORDER BY id DESC LIMIT ?3",
-                )?;
-                let rows = stmt.query_map(params![uid, before, limit], |r| {
-                    let kind: String = r.get(1)?;
-                    let read_at: i64 = r.get(6)?;
-                    Ok((
-                        kind,
-                        Note {
-                            id: r.get(0)?,
-                            kind: Kind::Server,
-                            title: r.get(2)?,
-                            body: r.get(3)?,
-                            link: r.get(4)?,
-                            at: r.get(5)?,
-                            read: read_at > 0,
-                        },
-                    ))
-                })?;
-                let mut out = Vec::new();
-                for row in rows {
-                    let (kind, note) = row?;
-                    if let Some(kind) = Kind::parse(&kind) {
-                        out.push(Note { kind, ..note });
-                    }
-                }
-                Ok(out)
+                // One that something was joined to is newer than its id says.
+                let from: Option<i64> = c
+                    .query_row(
+                        "SELECT created_at FROM notifications WHERE account_id = ?1 AND id = ?2",
+                        [uid, before],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                let (at, before) = if before <= 0 { (i64::MAX, 0) } else { (from.unwrap_or(i64::MAX), before) };
+                let mut stmt = c.prepare_cached(&format!(
+                    "SELECT {NOTE} FROM notifications WHERE account_id = ?1 AND read_at >= 0
+                       AND (?3 = 0 OR created_at < ?2 OR (created_at = ?2 AND id < ?3) OR (?2 = {} AND id < ?3))
+                     ORDER BY created_at DESC, id DESC LIMIT ?4",
+                    i64::MAX
+                ))?;
+                let rows = stmt.query_map(params![uid, at, before, limit], read_note)?;
+                Ok(rows.collect::<Result<Vec<_>, _>>()?.into_iter().flatten().collect())
+            })
+            .await
+    }
+
+    /// One of a profile's unread notifications.
+    pub async fn unread(&self, uid: i64, id: i64) -> Result<Option<Note>, Error> {
+        self.expire(uid).await?;
+        self.db
+            .read(move |c| -> Result<Option<Note>, Error> {
+                let sql = format!("SELECT {NOTE} FROM notifications WHERE account_id = ?1 AND id = ?2 AND read_at = 0");
+                Ok(c.query_row(&sql, [uid, id], read_note).optional()?.flatten())
             })
             .await
     }
@@ -280,6 +375,7 @@ impl Notifications {
     /// How many a profile hasn't read, and the newest one's id (0 for none), which is all a bell needs to ask for
     /// while it waits.
     pub async fn count(&self, uid: i64) -> Result<(i64, i64), Error> {
+        self.expire(uid).await?;
         self.db
             .read(move |c| -> Result<(i64, i64), Error> {
                 Ok(c.query_row(
@@ -292,60 +388,144 @@ impl Notifications {
             .await
     }
 
+    /// What changed for a profile since a version. Everything unread when there is none, or when too much was let go
+    /// since.
+    pub async fn changes(&self, uid: i64, since: Option<i64>) -> Result<Changes, Error> {
+        self.expire(uid).await?;
+        self.db
+            .read(move |c| -> Result<Changes, Error> {
+                let (version, forgotten) = c
+                    .query_row("SELECT version, forgotten FROM notify_people WHERE account_id = ?1", [uid], |r| {
+                        Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+                    })
+                    .optional()?
+                    .unwrap_or_default();
+                let since = since.filter(|s| (forgotten..=version).contains(s));
+                let after = since.unwrap_or(-1);
+                let sql = format!(
+                    "SELECT {NOTE} FROM notifications WHERE account_id = ?1 AND version > ?2 AND read_at = 0
+                     ORDER BY created_at, id"
+                );
+                let mut stmt = c.prepare_cached(&sql)?;
+                let notes = stmt.query_map([uid, after], read_note)?.collect::<Result<Vec<_>, _>>()?;
+                let mut gone = Vec::new();
+                if since.is_some() {
+                    let sql = "SELECT id FROM notifications WHERE account_id = ?1 AND version > ?2 AND read_at <> 0";
+                    let mut stmt = c.prepare_cached(sql)?;
+                    gone = stmt.query_map([uid, after], |r| r.get(0))?.collect::<Result<_, _>>()?;
+                }
+                Ok(Changes { version, whole: since.is_none(), notes: notes.into_iter().flatten().collect(), gone })
+            })
+            .await
+    }
+
     /// Marks some (or, with no ids, all) of a profile's notifications read. At most 200 ids at once.
     pub async fn mark_read(&self, uid: i64, ids: &[i64]) -> Result<(), Error> {
         if ids.len() > 200 {
             return Err(Error::TooMany);
         }
-        let ids = ids.to_vec();
         let at = (self.clock)();
-        self.db
-            .write(move |tx| -> Result<(), Error> {
-                if ids.is_empty() {
-                    tx.execute(
-                        "UPDATE notifications SET read_at = ?1 WHERE account_id = ?2 AND read_at = 0",
-                        params![at, uid],
-                    )?;
-                }
-                for id in ids {
-                    tx.execute(
-                        "UPDATE notifications SET read_at = ?1 WHERE account_id = ?2 AND id = ?3 AND read_at = 0",
-                        params![at, uid, id],
-                    )?;
-                }
-                Ok(())
-            })
-            .await
+        let which =
+            if ids.is_empty() { "read_at = 0" } else { "read_at = 0 AND id IN (SELECT value FROM json_each(?4))" };
+        self.away(uid, "read_at = ?3", at, which, ids.to_vec()).await
     }
 
-    /// Forgets one (`id > 0`) or all of a profile's notifications. One that is said once (`send`'s dedupe) is kept out
-    /// of sight, for as long as any is kept: forgetting it altogether would have it said again the next time its cause
-    /// is looked at.
+    /// Forgets one (`id > 0`) or all of a profile's notifications. They are kept out of sight for a while: other
+    /// devices must hear that they are gone, and one that is said once (`send`'s dedupe) isn't said again.
     pub async fn clear(&self, uid: i64, id: i64) -> Result<(), Error> {
-        self.db
-            .write(move |tx| -> Result<(), Error> {
-                let one = if id > 0 { " AND id = ?2" } else { "" };
-                let run = |sql: String, first: Option<i64>| -> Result<(), Error> {
-                    let mut stmt = tx.prepare(&sql)?;
-                    let mut args: Vec<i64> = first.into_iter().collect();
-                    args.push(uid);
-                    if id > 0 {
-                        args.push(id);
-                    }
-                    stmt.execute(wms_db::rusqlite::params_from_iter(args))?;
-                    Ok(())
-                };
-                run(format!("DELETE FROM notifications WHERE account_id = ?1 AND dedupe = ''{one}"), None)?;
-                run(
-                    format!(
-                        "UPDATE notifications SET read_at = ?1, title = '', body = '', link = '' \
-                         WHERE account_id = ?2 AND dedupe <> ''{}",
-                        if id > 0 { " AND id = ?3" } else { "" }
-                    ),
-                    Some(CLEARED),
-                )
+        let set = "read_at = ?3, title = '', body = '', link = '', item_id = 0, joins = ''";
+        let ids = if id > 0 { vec![id] } else { Vec::new() };
+        let which = if id > 0 {
+            "read_at <> -1 AND id IN (SELECT value FROM json_each(?4))"
+        } else {
+            "read_at NOT IN (-1, -2)"
+        };
+        self.away(uid, set, CLEARED, which, ids).await
+    }
+
+    /// Puts one away for some minutes. Whether there was one.
+    pub async fn later(&self, uid: i64, id: i64, minutes: i64) -> Result<bool, Error> {
+        let until = (self.clock)() + minutes.clamp(1, 7 * 24 * 60) * 60;
+        if self.unread(uid, id).await?.is_none() {
+            return Ok(false);
+        }
+        let set = format!("read_at = ?3, joins = '', later_at = {until}");
+        let which = "read_at = 0 AND id IN (SELECT value FROM json_each(?4))";
+        self.away(uid, &set, LATER, which, vec![id]).await?;
+        self.put_off.notify_one();
+        Ok(true)
+    }
+
+    /// Changes those that match and tells that they are gone.
+    async fn away(&self, uid: i64, set: &str, value: i64, which: &str, ids: Vec<i64>) -> Result<(), Error> {
+        let sql = format!(
+            "UPDATE notifications SET {set}, version = ?2 WHERE account_id = ?1 AND {which} AND ?4 IS NOT NULL
+             RETURNING id"
+        );
+        let told = self
+            .db
+            .write(move |tx| -> Result<Option<Told>, Error> {
+                let version = next_version(tx, uid)?;
+                let gone = tx
+                    .prepare(&sql)?
+                    .query_map(params![uid, version, value, serde_json::json!(ids).to_string()], |r| r.get(0))?
+                    .collect::<Result<Vec<i64>, _>>()?;
+                Ok((!gone.is_empty()).then_some(Told { uid, version, note: None, gone }))
             })
-            .await
+            .await?;
+        if let Some(told) = told {
+            self.tell(told);
+        }
+        Ok(())
+    }
+
+    /// Takes away what a profile has that ran out.
+    async fn expire(&self, uid: i64) -> Result<(), Error> {
+        let now = (self.clock)();
+        let sql = "SELECT EXISTS (SELECT 1 FROM notifications WHERE account_id = ?1 AND read_at IN (0, -2) \
+                   AND expires_at BETWEEN 1 AND ?2)";
+        let any = self.db.read(move |c| -> Result<bool, Error> { Ok(c.query_row(sql, [uid, now], |r| r.get(0))?) });
+        if !any.await? {
+            return Ok(());
+        }
+        let set = "read_at = ?3, title = '', body = '', link = '', item_id = 0, joins = ''";
+        let which = format!("read_at IN (0, -2) AND expires_at BETWEEN 1 AND {now}");
+        self.away(uid, set, CLEARED, &which, Vec::new()).await
+    }
+
+    /// Brings back those put off until now, and says when the next one comes back, in Unix seconds.
+    pub async fn bring_back(&self) -> Result<Option<i64>, Error> {
+        let now = (self.clock)();
+        let next = |c: &Connection| -> Result<Option<i64>, Error> {
+            Ok(c.query_row("SELECT MIN(later_at) FROM notifications WHERE read_at = -2", [], |r| r.get(0))?)
+        };
+        let first = self.db.read(move |c| next(c)).await?;
+        if first.is_none_or(|at| at > now) {
+            return Ok(first);
+        }
+        let (back, after) = self
+            .db
+            .write(move |tx| -> Result<_, Error> {
+                let sql = "SELECT account_id, id FROM notifications WHERE read_at = -2 AND later_at <= ?1";
+                let due = tx
+                    .prepare(sql)?
+                    .query_map([now], |r| Ok((r.get(0)?, r.get(1)?)))?
+                    .collect::<Result<Vec<(i64, i64)>, _>>()?;
+                let mut back = Vec::new();
+                for (uid, id) in due {
+                    let version = next_version(tx, uid)?;
+                    let sql = format!(
+                        "UPDATE notifications SET read_at = 0, later_at = 0, created_at = ?2, version = ?3
+                         WHERE id = ?1 RETURNING {NOTE}"
+                    );
+                    let note = tx.query_row(&sql, [id, now, version], read_note)?;
+                    back.push(Told { uid, version, note, gone: Vec::new() });
+                }
+                Ok((back, next(tx)?))
+            })
+            .await?;
+        back.into_iter().for_each(|told| self.tell(told));
+        Ok(after)
     }
 
     /// Whether a profile gets a kind: every kind is on until the profile turns it off.
@@ -402,13 +582,105 @@ fn muted(c: &Connection, uid: i64, kind: Kind) -> Result<bool, Error> {
     Ok(n > 0)
 }
 
-/// Removes what is older than 90 days and what is past the newest 200.
-fn prune(c: &Connection, uid: i64, at: i64) -> Result<(), Error> {
+/// Raises a profile's version, and gives the new one.
+fn next_version(c: &Connection, uid: i64) -> Result<i64, Error> {
+    Ok(c.query_row(
+        "INSERT INTO notify_people (account_id, version) VALUES (?1, 1)
+         ON CONFLICT (account_id) DO UPDATE SET version = version + 1 RETURNING version",
+        [uid],
+        |r| r.get(0),
+    )?)
+}
+
+/// A row of [`NOTE`]. Nothing for a kind this server doesn't have.
+fn read_note(r: &Row<'_>) -> Result<Option<Note>, wms_db::rusqlite::Error> {
+    let Some(kind) = Kind::parse(&r.get::<_, String>(1)?) else { return Ok(None) };
+    Ok(Some(Note {
+        id: r.get(0)?,
+        kind,
+        title: r.get(2)?,
+        body: r.get(3)?,
+        link: r.get(4)?,
+        at: r.get(5)?,
+        read: r.get::<_, i64>(6)? > 0,
+        item: r.get(7)?,
+        count: r.get(8)?,
+        urgent: r.get::<_, i64>(9)? == 1,
+        expires: r.get(10)?,
+        from_session: r.get(11)?,
+    }))
+}
+
+/// Keeps a notification for one profile, joined to an unread one with the same key where there is one. Nothing when the
+/// profile doesn't want it, is gone, or was told already.
+fn keep(c: &Connection, uid: i64, note: &Note, dedupe: &str, join: Option<&Join>) -> Result<Option<Told>, Error> {
+    // A profile that's gone is not an error: others still get it.
+    let sql = "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = ?1) AND NOT EXISTS \
+               (SELECT 1 FROM notifications WHERE account_id = ?1 AND dedupe = ?2 AND dedupe <> '')";
+    if !c.query_row(sql, params![uid, dedupe], |r| r.get::<_, bool>(0))? || muted(c, uid, note.kind)? {
+        return Ok(None);
+    }
+    let key = join.map(|j| j.key.as_str()).unwrap_or_default();
+    let sql = "SELECT id, count FROM notifications WHERE account_id = ?1 AND joins = ?2 AND joins <> '' \
+               AND kind = ?3 AND read_at = 0 ORDER BY id DESC LIMIT 1";
+    let found: Option<(i64, i64)> =
+        c.query_row(sql, params![uid, key, note.kind.as_str()], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+    let version = next_version(c, uid)?;
+    let note = match (found, join) {
+        (Some((id, before)), Some(join)) => {
+            let count = before.saturating_add(note.count);
+            let (title, body) = (join.words)(count);
+            // It stands for several now, and none of them is the one it is about.
+            Note { id, count, title: clip(&title, MAX_TITLE), body: clip(&body, MAX_BODY), item: 0, ..note.clone() }
+        }
+        _ => note.clone(),
+    };
+    let sql = "INSERT INTO notifications (id, account_id, kind, title, body, link, dedupe, created_at, version, joins, count, \
+                 item_id, urgent, expires_at, from_session) \
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15) \
+               ON CONFLICT (id) DO UPDATE SET title = excluded.title, body = excluded.body, link = excluded.link, \
+                 dedupe = excluded.dedupe, created_at = excluded.created_at, version = excluded.version, \
+                 count = excluded.count, item_id = excluded.item_id, expires_at = excluded.expires_at, \
+                 from_session = excluded.from_session";
     c.execute(
-        "DELETE FROM notifications WHERE account_id = ?1 AND (created_at < ?2 OR id NOT IN \
-         (SELECT id FROM notifications WHERE account_id = ?1 ORDER BY id DESC LIMIT ?3))",
-        params![uid, at - KEEP_DAYS * 86_400, KEEP_PER_PROFILE],
+        sql,
+        params![
+            (note.id > 0).then_some(note.id),
+            uid,
+            note.kind.as_str(),
+            note.title,
+            note.body,
+            note.link,
+            dedupe,
+            note.at,
+            version,
+            key,
+            note.count,
+            note.item,
+            i64::from(note.urgent),
+            note.expires,
+            note.from_session
+        ],
     )?;
+    let id = if note.id > 0 { note.id } else { c.last_insert_rowid() };
+    prune(c, uid, note.at)?;
+    Ok(Some(Told { uid, version, note: Some(Note { id, ..note }), gone: Vec::new() }))
+}
+
+/// Removes what is older than 90 days, what is past the newest 200, and what is past the newest 200 cleared.
+fn prune(c: &Connection, uid: i64, at: i64) -> Result<(), Error> {
+    let old = "account_id = ?1 AND (created_at < ?2 \
+         OR (read_at <> -1 AND id NOT IN (SELECT id FROM notifications WHERE account_id = ?1 AND read_at <> -1 \
+             ORDER BY created_at DESC, id DESC LIMIT ?3)) \
+         OR (read_at = -1 AND id NOT IN (SELECT id FROM notifications WHERE account_id = ?1 AND read_at = -1 \
+             ORDER BY version DESC LIMIT ?3)))";
+    let args = params![uid, at - KEEP_DAYS * 86_400, KEEP_PER_PROFILE];
+    let last: Option<i64> =
+        c.query_row(&format!("SELECT MAX(version) FROM notifications WHERE {old}"), args, |r| r.get(0))?;
+    if let Some(last) = last {
+        c.execute(&format!("DELETE FROM notifications WHERE {old}"), args)?;
+        c.execute("UPDATE notify_people SET forgotten = max(forgotten, ?2) WHERE account_id = ?1", [uid, last])?;
+    }
     Ok(())
 }
 

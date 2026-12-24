@@ -123,8 +123,18 @@ html.tv-mode .sdui-guide .sdui-guide-preview:not([data-own]) { --g-most: calc(va
 .sdui-guide .sdui-guide-of > .sdui-guide-at::before { content: "·"; margin-inline-end: var(--sdui-s, .5rem); }
 
 /* ---- Now ----
-   The time stands on the ruler; the line under it is faint, since it crosses the names of what is on. */
-.sdui-guide .sdui-guide-now { z-index: 2; background: color-mix(in srgb, var(--g-accent) 45%, transparent); }
+   The time stands on the ruler, with the line under it that far; in the rows each cell that is on draws the line behind
+   its words, which stand on their cell's own ground, so no name is ever crossed. */
+.sdui-guide .sdui-guide-now { z-index: 4; inset-block-end: auto; block-size: calc(1.5 * var(--guide-small) + 2 * var(--sdui-s, .5rem)); background: color-mix(in srgb, var(--g-accent) 45%, transparent); }
+.sdui-guide-nowmark { position: absolute; inset-block: 0; inline-size: 2px; margin-inline-start: -1px; background: color-mix(in srgb, var(--g-accent) 60%, transparent); pointer-events: none; }
+.sdui-guide .sdui-guide-slot { --s-ground: var(--g-cell); }
+.sdui-guide .sdui-guide-slot[data-kind=on] { --s-ground: var(--g-live); }
+.sdui-guide .sdui-guide-slot:is([data-kind=gap], [data-kind=past]) { --s-ground: var(--g-dimmed); }
+[data-look=compact] .sdui-guide-slot:not([data-kind]), [data-edges=outline] .sdui-guide-slot { --s-ground: var(--g-background); }
+.sdui-guide .sdui-guide-slot:focus-visible, .ff-tv .sdui-guide .sdui-guide-slot:focus { --s-ground: var(--g-highlight); }
+.sdui-guide-slot:has(> .sdui-guide-nowmark) :is(.sdui-guide-words, .sdui-guide-marks) { position: relative; }
+.sdui-guide-slot:has(> .sdui-guide-nowmark) .sdui-guide-words > :not([hidden]) { align-self: flex-start; max-inline-size: calc(100% + 4px); margin-inline: -2px; padding-inline: 2px; background: linear-gradient(var(--s-ground), var(--s-ground)), linear-gradient(var(--g-background), var(--g-background)); }
+@media (forced-colors: active) { .sdui-guide-nowmark { background: Highlight; } }
 .sdui-guide .sdui-guide-now b { position: absolute; inset-block-start: var(--sdui-xs, .25rem); inset-inline-start: 1px; transform: translateX(-50%); padding: 0 var(--sdui-s, .5rem); border-radius: var(--r-full); background: var(--g-highlight); color: var(--g-highlight-text); font-family: var(--g-numbers); font-size: var(--guide-small); font-style: normal; font-weight: 700; line-height: 1.6; white-space: nowrap; font-variant-numeric: tabular-nums; }
 [dir=rtl] .sdui-guide .sdui-guide-now b { transform: translateX(50%); }
 /* A television says it in the bar, and its ruler stays while the rows and the line move under it. */
@@ -161,6 +171,9 @@ html.tv-mode .sdui:has(> .dock.sticky) { min-block-size: calc(100vh - var(--fram
    As high as its words (large text), never cut off at the foot. On a television its buttons are the quiet size, which
    leaves the keys their room. */
 .sdui:has(.sdui-guide) .dock.sdui-dock { height: auto; min-height: var(--sdui-dock-h); padding-block: var(--sdui-xs, .25rem); }
+/* Off a television the bar follows the rows instead of holding the foot: with the music bar there, two held bars left
+   room for two channels. */
+html:not(.tv-mode) .sdui:has(.sdui-guide) .dock.sdui-dock.sticky { position: static; }
 html.tv-mode .sdui:has(.sdui-guide) .dock:not(.ctv-dock) .dock-btn { min-height: var(--tvm-quiet-h); padding-inline: var(--sdui-m, 1rem); font-size: var(--tvm-secondary); }
 
 /* ---- Key hints ----

@@ -290,7 +290,9 @@ impl AccountsApi for App {
 
     async fn create_session(&self, caller: Caller, body: Credentials) -> Outcome<SignedIn> {
         let made = self.core.sign_in(&body.name, body.password.map(text), body.code, body.device, caller.origin);
-        Ok(signed_in(made.await.map_err(problem)?).into())
+        let made = made.await.map_err(problem)?;
+        self.tell_of_sign_in(&made).await;
+        Ok(signed_in(made).into())
     }
 
     async fn switch_profile(&self, caller: Caller, body: ProfileSwitch) -> Outcome<SignedIn> {
@@ -617,6 +619,7 @@ impl AccountsApi for App {
                 PairingState { approved: false, pin, pin_expires_at, signed_in: None }
             }
             core::Claim::SignedIn(s) => {
+                self.tell_of_sign_in(&s).await;
                 PairingState { approved: true, pin: None, pin_expires_at: None, signed_in: Some(signed_in(*s)) }
             }
         };
@@ -669,13 +672,17 @@ impl AccountsApi for App {
         let (find, proof) = (key(&find, "/find")?, key(&proof, "/proof")?);
         let nonces = (&key(&nonce, "/nonce")?, &key(&server_nonce, "/serverNonce")?);
         let made = self.core.answer_invite(&find, nonces, &proof, (&device, &platform), caller.origin.address);
-        Ok(signed_in(made.await.map_err(problem)?).into())
+        let made = made.await.map_err(problem)?;
+        self.tell_of_sign_in(&made).await;
+        Ok(signed_in(made).into())
     }
 
     async fn redeem_invite(&self, caller: Caller, body: InviteCode) -> Outcome<SignedIn> {
         let InviteCode { code, device, platform } = body;
         let made = self.core.redeem_invite(&code, &device, &platform, caller.origin.address);
-        Ok(signed_in(made.await.map_err(problem)?).into())
+        let made = made.await.map_err(problem)?;
+        self.tell_of_sign_in(&made).await;
+        Ok(signed_in(made).into())
     }
 }
 

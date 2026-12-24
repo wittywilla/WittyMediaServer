@@ -237,6 +237,8 @@ impl Library {
     /// The library over an open database and the server's rules. Brings the library's tables up to date first.
     pub async fn start(db: Db, core: Core) -> Result<Library, Error> {
         db.area(area()).await?;
+        let country = core.settings().await?.rating_country;
+        db.write(move |tx| module_rating::settle_unknown(tx, country)).await?;
         let state = std::sync::Arc::new(describe::State::new(db.clone()));
         state.watch.load().await?;
         Ok(Library {

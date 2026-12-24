@@ -1284,6 +1284,8 @@ export interface FormProps {
   submitLabel?: string;
   /** Left out: no Cancel; Back still goes back. */
   cancelLabel?: string;
+  /** What the form opens with can be sent as it is: its button works without a change. Required and wrong values are still checked. */
+  sendAsIs?: boolean;
   /** The command Save runs, one of the catalogue's commands. The choices are the catalogue's commands (commands.json). */
   op?: 'queue.next' | 'queue.add' | 'queue.play' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'task.cancel' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'category.save' | 'categories.reset' | 'modules.channel' | 'module.channel' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'interface.save' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The command's item, such as $item. */

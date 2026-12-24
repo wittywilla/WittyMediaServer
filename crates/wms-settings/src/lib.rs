@@ -143,11 +143,9 @@ pub const TABLE: &[Def] = &[
     def("lyricsMirror", Kind::Address, ""),
     def("lyricsMusixmatchKey", Kind::Secret, ""),
     def("musicInfoOnline", Kind::Flag, "0"),
-    // Karaoke: who may have it made, the room it may take, whether the whole library is done, and on what.
+    // Karaoke: who may have it made, the room it may take, and on what.
     def("karaokeAuto", Kind::Choice(&["auto", "admin", "never"]), "auto"),
     def("karaokeCacheMB", Kind::Whole(100, 1_000_000), "2048"),
-    def("karaokeLibrary", Kind::Choice(&["off", "idle"]), "off"),
-    def("karaokeDevice", Kind::Choice(&["auto", "cuda", "rocm", "mps", "dml", "cpu"]), "auto"),
 ];
 
 /// The setting called `key`, when there is one in the list.

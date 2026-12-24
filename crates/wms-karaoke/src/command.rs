@@ -71,11 +71,6 @@ impl CommandLine {
         self.words.iter().skip(1).map(|w| fill(w, input, output)).collect()
     }
 
-    /// Whether it does its work on a graphics card (`-d cuda`, `--device mps`, `--provider dml`).
-    pub fn on_graphics(&self) -> bool {
-        self.words.windows(2).any(|w| matches!(w[0].as_str(), "-d" | "--device" | "--provider") && w[1] != "cpu")
-    }
-
     /// The same command on the processor, for a song that failed on the card. None when it already
     /// was, or has no way to be told.
     pub fn on_processor(&self) -> Option<CommandLine> {
@@ -137,9 +132,8 @@ mod tests {
     #[test]
     fn the_card_can_be_swapped_for_the_processor() {
         let c = CommandLine::parse("sep -d cuda {input} {output}").unwrap();
-        assert!(c.on_graphics());
         let p = c.on_processor().unwrap();
-        assert!(!p.on_graphics() && p.on_processor().is_none());
+        assert!(p.on_processor().is_none());
         assert_eq!(p.args(Path::new("i"), Path::new("o")), ["-d", "cpu", "i", "o"].map(OsString::from));
         assert!(CommandLine::parse("sep {input} {output}").unwrap().on_processor().is_none());
     }

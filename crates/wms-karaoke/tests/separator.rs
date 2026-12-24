@@ -9,12 +9,9 @@
 
 mod common;
 
-use std::os::unix::fs::PermissionsExt;
-
 use common::{Rig, fake_separator, ffmpeg, no_ffmpeg, rig, runs, script, seconds};
 use wms_karaoke::service::Song;
-use wms_karaoke::service::{LibraryStep, Mode};
-use wms_karaoke::{Ask, Error, Found, Origin, Search, Source};
+use wms_karaoke::{Ask, Error, Source};
 
 const ANYONE: Ask = Ask { account: 2, admin: false };
 
@@ -46,11 +43,8 @@ async fn a_song_is_separated_after_the_quick_version() {
     let dir = list[0].path.parent().unwrap().parent().unwrap();
     assert!(!dir.join("approx").exists(), "real parts replace the quick pair");
     assert_eq!(std::fs::read_dir(rig.path().join("cache")).unwrap().count(), 0, "the working folder is gone");
-    let status = rig.karaoke.status(false).await.unwrap();
-    assert_eq!(
-        (status.separator.source, status.separator.name.as_str(), status.songs),
-        (Some(Origin::Config), "sh", 1)
-    );
+    let status = rig.karaoke.status().await.unwrap();
+    assert_eq!(status.songs, 1);
 }
 
 #[tokio::test]
@@ -202,85 +196,6 @@ async fn the_owners_stems_and_uploads_are_used() {
     drop(up);
     let folder = kept.path.parent().unwrap();
     assert_eq!(std::fs::read_dir(folder).unwrap().count(), 0, "no partial files stay");
-}
-
-#[tokio::test]
-async fn the_library_is_done_only_while_idle() {
-    if no_ffmpeg().await {
-        return;
-    }
-    let rig = with_separator().await;
-    let songs: Vec<_> = (1..=2).map(|i| rig.song(i, &format!("Night {i}.flac"), 1)).collect();
-    let step = async || rig.karaoke.library_step(songs.clone()).await.unwrap();
-    assert_eq!(step().await, LibraryStep::Off);
-    rig.set(|s| s.library_when_idle = true);
-    *rig.busy.lock().unwrap() = true;
-    assert_eq!(step().await, LibraryStep::Waiting("someone is being served"));
-    assert!(!rig.karaoke.making());
-    *rig.busy.lock().unwrap() = false;
-    for id in [1, 2] {
-        assert_eq!(step().await, LibraryStep::Queued(id));
-        rig.settle().await;
-    }
-    assert_eq!(step().await, LibraryStep::Waiting("every song is done"));
-    assert_eq!(runs(rig.path()), 2);
-    rig.set(|s| s.auto = Mode::Never);
-    assert_eq!(step().await, LibraryStep::Off);
-}
-
-fn program(dir: &std::path::Path, name: &str, body: &str) {
-    std::fs::create_dir_all(dir).unwrap();
-    let path = dir.join(name);
-    // Written by a shell, so this process holds no writer on a file it is about to run.
-    let status = std::process::Command::new("/bin/sh")
-        .args(["-c", "printf '#!/bin/sh\\n%s\\n' \"$1\" > \"$2\" && chmod 755 \"$2\"", "sh", body])
-        .arg(&path)
-        .status()
-        .unwrap();
-    assert!(status.success());
-}
-
-#[tokio::test]
-async fn a_separator_on_the_machine_is_found_best_first() {
-    let tmp = tempfile::tempdir().unwrap();
-    let (a, b) = (tmp.path().join("a"), tmp.path().join("b"));
-    let search = Search::in_dirs(vec![a.clone(), "relative".into(), b.clone()]);
-    let found = async || wms_karaoke::find::discover(&search).await;
-    let brief = |f: Option<Found>| f.map(|f| (f.name, f.version, f.command.program().to_path_buf()));
-    assert!(found().await.is_none());
-    program(&b, "audio-separator", "echo 'audio-separator 0.30.1'");
-    assert_eq!(
-        brief(found().await),
-        Some(("audio-separator".into(), Some("0.30.1".into()), b.join("audio-separator")))
-    );
-    program(&b, "spleeter", "echo 'spleeter 2.4.0'");
-    assert_eq!(brief(found().await).unwrap().0, "Spleeter");
-    // Demucs as a Python module, with no launcher anywhere.
-    program(&b, "python3", "[ \"$1\" = -c ] && echo 4.0.1");
-    let module = found().await.unwrap();
-    assert_eq!((module.name.as_str(), module.version.as_deref()), ("Demucs", Some("4.0.1")));
-    let args = module.command.args("i.flac".as_ref(), "out".as_ref());
-    assert_eq!(args[..3], ["-m", "demucs", "-n"].map(std::ffi::OsString::from));
-    // A demucs program that isn't executable is not one.
-    std::fs::create_dir_all(&a).unwrap();
-    std::fs::write(a.join("demucs"), "x").unwrap();
-    std::fs::set_permissions(a.join("demucs"), std::fs::Permissions::from_mode(0o644)).unwrap();
-    assert_eq!(found().await.unwrap().command.program(), b.join("python3"));
-    std::fs::remove_file(a.join("demucs")).unwrap();
-    program(&a, "demucs", "exit 2");
-    assert_eq!(brief(found().await), Some(("Demucs".into(), None, a.join("demucs"))));
-}
-
-/// The configured command wins over anything found.
-#[tokio::test]
-async fn the_configured_command_wins() {
-    let rig = rig(|dir, c| {
-        program(&dir.join("bin"), "demucs", "exit 0");
-        c.command = Some("'/opt/my sep/sep' {input} {output}".into());
-    })
-    .await;
-    let got = rig.karaoke.separator(false).await.unwrap();
-    assert_eq!((got.origin, got.name.as_str()), (Origin::Config, "sep"));
 }
 
 /// A song gets a new number when its library is added again, and another path when it moves: the

@@ -293,7 +293,7 @@ pub struct Stem {
 
 /// Lists the stems of a song. `uploads` is the item's folder of uploads (checked first), then beside the song
 /// "Song.flac": `Song.vocals.flac`, `Song.stems/vocals.wav`, `stems/Song/vocals.wav`, `stems/Song.vocals.wav` and
-/// `Song.stem.mp4`. Demucs' two-stem output (no_vocals) counts as instrumental. Each part is listed once, from the
+/// `Song.stem.mp4`. A part named no_vocals counts as instrumental. Each part is listed once, from the
 /// first place it is found. Only ordinary files count: links are left alone.
 pub fn find_stems(fs: &dyn DirFs, media: &Path, uploads: Option<&Path>) -> Vec<Stem> {
     let mut found: Vec<Stem> = Vec::new();

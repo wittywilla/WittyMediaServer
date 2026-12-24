@@ -565,7 +565,6 @@
   "the server is stopping": "El servidor se está deteniendo.",
   "this song isn't a file in a library, so there is nothing to make stems from": "Esta canción no es un archivo de una biblioteca, así que no hay de dónde sacar pistas separadas.",
   "FFmpeg isn't available, and it is what makes this": "FFmpeg no está disponible, y es lo que crea esto.",
-  "No stem separator is set up on this server. Its owner names one where the server starts: see \"Making stems\" in the lyrics and karaoke guide.": "Este servidor no tiene configurado ningún separador de pistas. Su propietario indica uno al arrancar el servidor: consulta «Making stems» en la guía de letras y karaoke.",
   "This library belongs to a gaming PC. Change it in Settings, Game rigs (WittyRigs).": "Esta biblioteca pertenece a un PC de juegos. Cámbiala en Ajustes, Equipos de juego (WittyRigs).",
   "the body is not JSON": "El cuerpo no es JSON.",
   "FFmpeg isn't available here, so nothing can be converted": "FFmpeg no está disponible aquí, así que no se puede convertir nada.",

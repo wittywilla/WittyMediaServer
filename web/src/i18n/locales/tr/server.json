@@ -565,7 +565,6 @@
   "the server is stopping": "Sunucu durduruluyor.",
   "this song isn't a file in a library, so there is nothing to make stems from": "Bu şarkı kitaplıkta bir dosya değil, bu yüzden ses kanalları (stem) çıkarılacak bir şey yok.",
   "FFmpeg isn't available, and it is what makes this": "FFmpeg kullanılamıyor ve bunu yapan odur.",
-  "No stem separator is set up on this server. Its owner names one where the server starts: see \"Making stems\" in the lyrics and karaoke guide.": "Bu sunucuda ses kanalı ayırıcı kurulu değil. Sahibi onu sunucunun başladığı yerde belirtir: şarkı sözü ve karaoke kılavuzundaki \"Making stems\" bölümüne bakın.",
   "This library belongs to a gaming PC. Change it in Settings, Game rigs (WittyRigs).": "Bu kitaplık bir oyun bilgisayarına ait. Ayarlar, Oyun makineleri (WittyRigs) bölümünden değiştirin.",
   "the body is not JSON": "Gövde JSON değil.",
   "FFmpeg isn't available here, so nothing can be converted": "FFmpeg burada kullanılamıyor, bu yüzden hiçbir şey dönüştürülemez.",

@@ -2893,14 +2893,13 @@ export interface KaraokeState {
   progress?: number
   /** Asking to prepare would start a better version. */
   canImprove: boolean
-  /** installable, unsupported or empty. */
-  separator: string
-  separatorNote: string
   /** Why nothing can be played: not-a-file, off, admin-only, mono, no-voice (a MIDI song), no-ffmpeg, busy, rate-limited, failed or not-made. */
   reason: string
   message: string
   /** Ask again after this many seconds; 0 when nothing will change by itself. */
   pollSeconds: number
+  /** The ways of taking the voice out, the default first. Draw whatever comes, in the order it comes: more are added over time. */
+  ways: KaraokeWay[]
 }
 
 /** What to make. */
@@ -2925,84 +2924,29 @@ export interface StemList {
   names: string[]
 }
 
-/** What to install for. */
-export interface KaraokeInstall {
-  accel?: KaraokeAccel
-}
-
-/** An install running, or how the last one ended. */
-export interface KaraokeInstallProgress {
-  running: boolean
-  phase: string
-  percent: number
-  failed: string
-}
-
-/** What an install could be made for. */
-export interface KaraokeChoice {
-  /** cpu, cuda, rocm, mps or dml. */
-  accel: string
+/** One way of taking the voice out of a song. Apps draw every entry of a list of these, in order, with its name; they never expect a fixed set. */
+export interface KaraokeWay {
+  /** quick or ai. */
+  id: string
   name: string
-  downloadMb: number
-}
-
-/** The installed Demucs. */
-export interface KaraokeInstalled {
-  version: string
-  model: string
-  /** Seconds since 1970. */
-  installedAt: number
-  sizeBytes: number
-  /** What songs run on now. */
-  accel: string
-  /** What the install chose. */
-  auto: string
-  choices: string[]
-}
-
-/** The separator the server can install. */
-export interface KaraokeSeparator {
-  supported: boolean
-  why: string
-  /** tiny, small or roomy. */
-  machine: string
-  install: KaraokeInstallProgress
-  demucs: string
-  model: string
-  uv: string
-  python: string
-  /** What an install would be made for unless told otherwise. */
-  accel: string
-  whyProcessor: string
-  choices: KaraokeChoice[]
-  installed?: KaraokeInstalled
-}
-
-/** The separator there is. */
-export interface KaraokeFound {
+  /** False is shown greyed out and can't be chosen. */
   available: boolean
-  name: string
-  version: string
-  /** config, installed, found, or empty. */
-  source: string
-  /** This machine is big enough to use it. */
-  usable: boolean
+  /** Why it can't; empty when it can. */
+  reason: string
 }
 
 /** What karaoke can be made, and what it takes. */
 export interface KaraokeStatus {
-  separator: KaraokeFound
   /** The quick version can be made. */
   approximate: boolean
+  /** tiny, small or roomy. */
   machine: string
   auto: string
   cacheMb: number
   usedBytes: number
   songs: number
+  ways: KaraokeWay[]
 }
-
-/** The graphics card to use, or cpu; the best there is when left out. */
-export type KaraokeAccel = 'cpu' | 'cuda' | 'rocm' | 'mps' | 'dml' | (string & {})
 
 /** What a library holds. Books, photos and games are looked after by modules; radio and games aren't walked on disk, and podcasts, anime and radio may have no folder of their own. */
 export type LibraryKind = 'movies' | 'discs' | 'shows' | 'anime' | 'videos' | 'commercials' | 'music' | 'audiobooks' | 'podcasts' | 'books' | 'photos' | 'shorts' | 'channels' | 'musicvideos' | 'radio' | 'games' | (string & {})
@@ -10271,12 +10215,6 @@ export interface SearchItemsQuery {
   cursor?: string
 }
 
-/** What `getKaraokeStatus` can be asked. */
-export interface GetKaraokeStatusQuery {
-  /** Look for a separator again first. */
-  look?: boolean
-}
-
 /** What `listConversionItems` can be asked. */
 export interface ListConversionItemsQuery {
   /** Only titles with this in their name. */
@@ -11844,17 +11782,8 @@ export const uploadStem = (http: Http, itemId: string, stem: string, body: Blob 
 /** Remove an uploaded part of a song. */
 export const deleteStem = (http: Http, itemId: string, stem: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/stems/${segment(stem)}`, undefined, options)
 
-/** The separator the server can install, and the one it has. */
-export const getKaraokeSeparator = (http: Http, options?: Options): Promise<KaraokeSeparator> => http.json('GET', '/karaoke/separator', undefined, options)
-
-/** Remove the installed separator, or stop installing it. */
-export const removeKaraokeSeparator = (http: Http, options?: Options): Promise<KaraokeSeparator> => http.json('DELETE', '/karaoke/separator', undefined, options)
-
-/** Install Demucs into the server's own folder. */
-export const installKaraokeSeparator = (http: Http, body: KaraokeInstall, options?: Options): Promise<KaraokeSeparator> => http.json('POST', '/karaoke/separator/install', body, options)
-
-/** Which separator there is, and what the karaoke made takes. */
-export const getKaraokeStatus = (http: Http, query?: GetKaraokeStatusQuery, options?: Options): Promise<KaraokeStatus> => http.json('GET', `/karaoke/status${search(query)}`, undefined, options)
+/** The ways of taking the voice out, and what the karaoke made takes. */
+export const getKaraokeStatus = (http: Http, options?: Options): Promise<KaraokeStatus> => http.json('GET', '/karaoke/status', undefined, options)
 
 /** The libraries this account may open. */
 export const listLibraries = (http: Http, options?: Options): Promise<LibraryList> => http.json('GET', '/libraries', undefined, options)

@@ -565,7 +565,6 @@
   "the server is stopping": "Serveren stopper.",
   "this song isn't a file in a library, so there is nothing to make stems from": "Denne sangen er ikke en fil i et bibliotek, så det er ingenting å lage stemmespor fra.",
   "FFmpeg isn't available, and it is what makes this": "FFmpeg er ikke tilgjengelig, og det er den som lager dette.",
-  "No stem separator is set up on this server. Its owner names one where the server starts: see \"Making stems\" in the lyrics and karaoke guide.": "Ingen stemmeseparator er satt opp på denne serveren. Eieren oppgir en der serveren starter: se «Making stems» i veiledningen for sangtekster og karaoke.",
   "This library belongs to a gaming PC. Change it in Settings, Game rigs (WittyRigs).": "Dette biblioteket tilhører en spill-PC. Endre det i Innstillinger, Spillmaskiner (WittyRigs).",
   "the body is not JSON": "Kroppen er ikke JSON.",
   "FFmpeg isn't available here, so nothing can be converted": "FFmpeg er ikke tilgjengelig her, så ingenting kan konverteres.",

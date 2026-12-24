@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react'
 import { t } from '../../i18n'
 import { resolve, ROUTES, withQuery } from '../../sdui/routes'
 import { Dialog } from '../../ui/Overlay'
-import { NotFound } from '../ui/parts'
+import { ModuleAddress } from '../modules/ModuleAddress'
 import { MORE_ROUTES } from './natives'
 import ScreenPage, { type Place } from './ScreenPage'
 
@@ -28,7 +28,7 @@ export function Layer({ to, onClose, onSet }: { to: string; onClose: () => void;
   }), [pathname, search, trail, onClose, onSet])
   return (
     <Dialog title={title || t('Loading')} onClose={onClose} className="sdui-layer">
-      {at?.kind === 'page' && at.page ? <ScreenPage key={at.page} page={at.page} params={at.params} place={place} /> : <NotFound />}
+      {at?.kind === 'page' && at.page ? <ScreenPage key={at.page} page={at.page} params={at.params} place={place} /> : <ModuleAddress layer={{ pathname, search, place }} />}
     </Dialog>
   )
 }

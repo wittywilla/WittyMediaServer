@@ -28,6 +28,9 @@ export type Badge = { count: string; name: string }
 
 const at = (r: Rect, from?: Rect): CSSProperties => ({ position: 'absolute', left: r.x - (from?.x || 0), top: r.y - (from?.y || 0), width: r.w, height: r.h })
 
+// The app's bell, which the shared icon catalogue doesn't have.
+const OWN_ICONS: Record<string, string> = { notifications: 'M12 22c1.1 0 2-.9 2-2h-4a2 2 0 002 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4a1.5 1.5 0 00-3 0v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1z' }
+
 function PieceView({ p, rightToLeft }: { p: Piece; rightToLeft?: boolean }) {
   const q = p.paint
   // A piece that shows only on focus, hover or press says so; FrameView turns it on without drawing the frame again.
@@ -44,7 +47,7 @@ function PieceView({ p, rightToLeft }: { p: Piece; rightToLeft?: boolean }) {
         unicodeBidi: 'plaintext', textAlign: q.align === 'centre' ? 'center' : (q.align === 'end') === !!rightToLeft ? 'left' : 'right' }}>{q.text}</div>
     )
     case 'icon': {
-      const d = (ICON_PATHS as Record<string, string>)[q.name]
+      const d = (ICON_PATHS as Record<string, string>)[q.name] ?? OWN_ICONS[q.name]
       return d ? <svg data-node={p.node} {...only} style={box} viewBox="0 0 24 24" fill={q.colour}><path d={d} /></svg> : null
     }
     case 'picture': return <img data-node={p.node} {...only} alt="" src={q.url} style={{ ...box, objectFit: q.fill ? 'cover' : 'contain', borderRadius: q.corner, background: q.before }} />

@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 use wms_media::MediaInfo;
 
-use super::device::{DolbyVisionProfile, HdrFormat, PlaybackDevice, VideoSupport};
+use super::device::{AudioSupport, DolbyVisionProfile, HdrFormat, PlaybackDevice, VideoSupport};
 use super::explain::{ExplainInput, Explanation, explain};
 use super::quality::{Choice, Limits, fit_height, size_class, smallest, split_total_kbps};
 use super::reason::{PlanReason, ReasonCode};
@@ -148,6 +148,8 @@ pub struct PlanRequest {
     pub device_stream_mode: Option<StreamMode>,
     /// What the connection carried in the player's test.
     pub measured_kbps: Option<u32>,
+    /// It is a song: only its sound is wanted, so having no picture is no reason to convert it.
+    pub song: bool,
 }
 
 impl Default for PlanRequest {
@@ -176,6 +178,7 @@ impl Default for PlanRequest {
             audio_kbps: 0,
             device_stream_mode: None,
             measured_kbps: None,
+            song: false,
         }
     }
 }
@@ -475,6 +478,23 @@ fn check_audio(device: &PlaybackDevice, a: &AudioView) -> AudioCheck {
     AudioCheck { problems, copyable }
 }
 
+/// Whether a song is in the kind of file its codec comes in by itself, such as an MP3. A device that names the codec
+/// plays that too, though it lists only the files that hold films. Ogg goes with Vorbis: a player may know Opus and
+/// FLAC and still open no Ogg.
+fn own_file(device: &PlaybackDevice, codec: &str, names: &[&str]) -> bool {
+    let named = |c: &str| device.audio_support(c).is_some_and(AudioSupport::plays);
+    names.iter().any(|file| match *file {
+        "mp3" => matches!(codec, "mp3" | "mp2" | "mp1"),
+        "aac" | "flac" | "ac3" | "eac3" | "dts" | "truehd" | "ape" | "tta" => codec == *file,
+        "wav" | "w64" | "aiff" => codec.starts_with("pcm_"),
+        "ogg" => named("vorbis"),
+        "wv" => codec == "wavpack",
+        "mpc" | "mpc8" => codec.starts_with("musepack"),
+        "dsf" | "iff" => codec.starts_with("dsd_"),
+        _ => false,
+    })
+}
+
 /// Delivery options for the chosen subtitle: (direct play, HLS).
 fn subtitle_delivery(
     device: &PlaybackDevice,
@@ -527,7 +547,11 @@ fn subtitle_delivery(
 pub fn plan(info: &MediaInfo, device: &PlaybackDevice, req: &PlanRequest) -> Plan {
     let choice = req.choice.clone().cleaned();
     let device = narrowed(device, &choice);
-    let src = Source::new(info, req.video_track);
+    let mut src = Source::new(info, req.video_track);
+    if req.song {
+        src.video = None;
+    }
+    let src = src;
 
     // Tracks.
     let audio_cands: Vec<AudioCandidate> = src
@@ -600,7 +624,7 @@ pub fn plan(info: &MediaInfo, device: &PlaybackDevice, req: &PlanRequest) -> Pla
 
     let audio_check = audio.map(|a| check_audio(&device, a));
     let mut direct: Vec<ReasonCode> = Vec::new();
-    if !has_video {
+    if !has_video && !req.song {
         direct.push(ReasonCode::NoVideo);
     }
     if req.force_transcode {
@@ -620,7 +644,8 @@ pub fn plan(info: &MediaInfo, device: &PlaybackDevice, req: &PlanRequest) -> Pla
         });
         v_ok && a_ok
     });
-    if !container_ok {
+    let own_file = || req.song && audio.is_some_and(|a| own_file(&device, canon_codec(&a.codec), &names));
+    if !container_ok && !own_file() {
         direct.push(ReasonCode::Container);
     }
     if let Some(v) = &src.video {

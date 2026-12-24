@@ -17,7 +17,11 @@ use wms_play::{
     plan::{self, Method, PlanRequest, ResumeKind, SavedProgress, StreamMode, SubtitleDelivery, SubtitleWish},
 };
 
-use super::{ranged, stream::sound_type, *};
+use super::{
+    ranged,
+    stream::{UNKNOWN_SOUND, sound_type},
+    *,
+};
 use crate::{
     App, Caller,
     play::{DISC_SEGMENT_SEC, DiscRun, Engine, Entry, How, PlayRules, Source, Stopper, Subtitle, new_id},
@@ -654,7 +658,10 @@ pub(super) fn picture_filter(v: &wms_media::VideoFacts, flatten: bool) -> Option
 /// The CODECS and VIDEO-RANGE the master playlist gives for a stream of `height` lines (LIB2-038). A codec is named only
 /// when it is certain: a wrong name makes a player refuse a stream that would have played.
 fn variant_names(info: &MediaInfo, chosen: &plan::Plan, height: u32) -> (String, String) {
-    let Some(video) = &chosen.video else { return (String::new(), String::new()) };
+    let Some(video) = &chosen.video else {
+        let aac = chosen.audio.as_ref().is_some_and(|a| a.codec == "aac");
+        return (if aac { "mp4a.40.2".to_owned() } else { String::new() }, String::new());
+    };
     let sound = chosen.audio.as_ref().map(|a| match a.codec.as_str() {
         "aac" => Some("mp4a.40.2"),
         "ac3" => Some("ac-3"),
@@ -1171,6 +1178,14 @@ impl App {
 }
 
 impl App {
+    /// Whether a song's file is sent as it is. One nobody could look into is, as there is nothing to go by.
+    fn goes_as_it_is(&self, info: Option<&wms_media::MediaInfo>, body: &PlaybackRequest) -> Result<bool, Problem> {
+        let Some(info) = info else { return Ok(true) };
+        let request =
+            PlanRequest { song: true, force_transcode: body.force_transcode == Some(true), ..PlanRequest::default() };
+        Ok(plan::plan(info, &device_of(body)?, &request).method == Method::Direct)
+    }
+
     async fn start_one(
         &self,
         caller: Caller,
@@ -1249,43 +1264,56 @@ impl App {
         let runtime = item.runtime_ms;
 
         if audio_only {
-            let info = self.info_of(file).await.ok();
-            let start = body.position_ms.unwrap_or_else(|| lib::resume_at(saved, runtime));
-            // Known before the player is told what it will get.
-            let may_see = viewer.limits.can(wms_core::Feature::SeePlaces);
-            let (sent, mime, _) = self.plays_for(may_see, file.path.clone(), sound_type(&file.path)).await?;
-            let audio: Vec<Track> =
-                info.iter().flat_map(|i| i.audio().enumerate().map(|(n, s)| track(n, s, None))).take(1).collect();
-            let how = How::Direct { path: sent, mime, no_places: !may_see };
-            let entry = Entry::new(viewer.account.id, viewer.session, how, file.path.clone(), playing).item(item.id);
-            self.playbacks.insert(id.clone(), entry);
-            return Ok(Playback {
-                id: id.clone(),
-                kind,
-                has_video: false,
-                method: PlaybackMethod::Direct,
-                route: None,
-                next: None,
-                segments: Vec::new(),
-                stereo3d: None,
-                filters: None,
-                aspect_ratio: None,
-                volume_milli_db: None,
-                reasons: Vec::new(),
-                url: witty_client_api::Secret::new(address(&id, "file")),
-                mime_type: mime.to_owned(),
-                position_ms: start,
-                runtime_ms: runtime.or(info.as_ref().and_then(|i| i.duration_ms)),
-                audio_track: audio.first().map(|_| 0),
-                subtitle_track: None,
-                audio_tracks: audio,
-                subtitle_tracks: Vec::new(),
-                chapters: chapters(info.as_ref()),
-                max_speed_percent: None,
-                source: Some(source(file, info.as_ref())),
-                ladder: None,
+            let mime = sound_type(&file.path);
+            let info = match self.info_of(file).await {
+                Ok(info) => Some(info),
+                // Nobody knows what is in it, and its name says nothing a player goes by.
+                Err(e) if mime == UNKNOWN_SOUND && !wms_midi::is_midi_name(&file.path) => return Err(e),
+                Err(_) => None,
+            };
+            // A MIDI song is played into a WAV file first. Any other goes out as it is only to a device that says it
+            // plays that; for the rest its sound is converted, as a film's is.
+            let midi = wms_midi::is_midi_name(&file.path);
+            if midi || self.goes_as_it_is(info.as_ref(), &body)? {
+                let may_see = viewer.limits.can(wms_core::Feature::SeePlaces);
+                let (file_sent, mime) =
+                    if midi { (self.midi_wav(&file.path).await?, "audio/wav") } else { (file.path.clone(), mime) };
+                // Known before the player is told what it will get.
+                let (sent, mime, _) = self.plays_for(may_see, file_sent, mime).await?;
+                let audio: Vec<Track> =
+                    info.iter().flat_map(|i| i.audio().enumerate().map(|(n, s)| track(n, s, None))).take(1).collect();
+                let how = How::Direct { path: sent, mime, no_places: !may_see };
+                let entry =
+                    Entry::new(viewer.account.id, viewer.session, how, file.path.clone(), playing).item(item.id);
+                self.playbacks.insert(id.clone(), entry);
+                return Ok(Playback {
+                    id: id.clone(),
+                    kind,
+                    has_video: false,
+                    method: PlaybackMethod::Direct,
+                    route: None,
+                    next: None,
+                    segments: Vec::new(),
+                    stereo3d: None,
+                    filters: None,
+                    aspect_ratio: None,
+                    volume_milli_db: None,
+                    reasons: Vec::new(),
+                    url: witty_client_api::Secret::new(address(&id, "file")),
+                    mime_type: mime.to_owned(),
+                    position_ms: body.position_ms.unwrap_or_else(|| lib::resume_at(saved, runtime)),
+                    runtime_ms: runtime.or(info.as_ref().and_then(|i| i.duration_ms)),
+                    audio_track: audio.first().map(|_| 0),
+                    subtitle_track: None,
+                    audio_tracks: audio,
+                    subtitle_tracks: Vec::new(),
+                    chapters: chapters(info.as_ref()),
+                    max_speed_percent: None,
+                    source: Some(source(file, info.as_ref())),
+                    ladder: None,
+                }
+                .into());
             }
-            .into());
         }
 
         let settings = self.core.settings().await.map_err(problem)?;
@@ -1313,15 +1341,15 @@ impl App {
                 .await;
         }
         let mut info = self.info_of(file).await?;
+        if audio_only {
+            // A song's cover or clip isn't asked for here.
+            info.streams.retain(|s| s.kind != wms_media::StreamKind::Video);
+        }
         // For who may not see where it was recorded, a subtitle track or file that says it isn't there.
         let may_see = viewer.limits.can(wms_core::Feature::SeePlaces);
         let held = super::places::place_in(may_see, &file.path).await?;
         let real = super::places::without_place_subtitles(&mut info, &held);
-        let device: plan::PlaybackDevice = same(&body.device).ok_or_else(|| {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The device can't be read").field("/device")
-        })?;
-        // Whatever a client says is held to a sane range first (LIB2-013).
-        let device = device.cleaned();
+        let device = device_of(&body)?;
         // The sizes it could be converted to; left out when there are none.
         let offered = self.engine().ok().map(|_| rungs(&rules, !caller.origin.home, &info)).filter(|r| !r.is_empty());
         // Subtitle tracks: the file's own, then the files beside it.
@@ -1342,7 +1370,11 @@ impl App {
         let (wish, mut sidecar_chosen) = subtitle_wish(wished, embedded.len());
         let mut request = PlanRequest {
             // The first time, where the title's file says to start (past a studio logo).
-            position_ms: body.position_ms.or(start_at_ms.filter(|_| saved.is_none())).map(|p| p.max(0) as u64),
+            position_ms: body
+                .position_ms
+                .or(start_at_ms.filter(|_| saved.is_none()))
+                .or_else(|| audio_only.then(|| lib::resume_at(saved, runtime)))
+                .map(|p| p.max(0) as u64),
             saved: saved.map(|p| SavedProgress {
                 position_ms: p.position_ms.max(0) as u64,
                 duration_ms: runtime.unwrap_or(0).max(0) as u64,
@@ -1380,9 +1412,11 @@ impl App {
             limits: rules.limits,
             remote_limits: rules.remote_limits,
             // A file that can't be handed over is played as a remux: picture and sound alone.
-            allow_direct: rules.allow_direct && !matches!(held, wms_media::places::Found::Withheld(_)),
+            allow_direct: (audio_only || rules.allow_direct) && !matches!(held, wms_media::places::Found::Withheld(_)),
             server_stream_mode: Some(rules.stream_mode),
-            audio_kbps: rules.audio_kbps,
+            // Songs are listened to for their sound: more than a film's, where the owner set nothing.
+            audio_kbps: if audio_only && rules.audio_kbps == 0 { SONG_KBPS } else { rules.audio_kbps },
+            song: audio_only,
             flatten_3d: body.flatten3d.unwrap_or(false),
             keep_styling: body.keep_styling.unwrap_or(false),
         };
@@ -1473,7 +1507,7 @@ impl App {
         };
 
         let (how, url, mime) = if chosen.method == Method::Direct {
-            let mime = video_type(&file.path);
+            let mime = if audio_only { sound_type(&file.path) } else { video_type(&file.path) };
             let no_places = !viewer.limits.can(wms_core::Feature::SeePlaces);
             (How::Direct { path: file.path.clone(), mime, no_places }, address(&id, "file"), mime)
         } else {
@@ -1611,7 +1645,8 @@ impl App {
             let ids: Vec<String> = specs.iter().map(|s| s.id.clone()).collect();
             let makes = specs.first().map_or("Picture and sound", crate::play_tasks::makes);
             // A stream that grows as the file is read is left alone when another is started.
-            let replaceable = !specs.iter().any(|s| s.growing);
+            // So is a song: the next one, which may be the same again, is made ready while this one plays.
+            let replaceable = !audio_only && !specs.iter().any(|s| s.growing);
             for step in specs {
                 if let Err(e) = engine.sessions.ensure(step).await {
                     for made in &ids {
@@ -1704,6 +1739,16 @@ impl App {
         .into())
     }
 }
+
+/// What the device says it can play, held to a sane range (LIB2-013).
+fn device_of(body: &PlaybackRequest) -> Result<plan::PlaybackDevice, Problem> {
+    let device: Option<plan::PlaybackDevice> = same(&body.device);
+    let bad = || Problem::new(StatusCode::BAD_REQUEST, "invalid", "The device can't be read").field("/device");
+    device.map(plan::PlaybackDevice::cleaned).ok_or_else(bad)
+}
+
+/// The rate of a converted song, where the owner set none.
+const SONG_KBPS: u32 = 256;
 
 /// The conversions this viewer could ask for of this file.
 fn rungs(rules: &PlayRules, away: bool, info: &wms_media::MediaInfo) -> Vec<PlaybackRung> {

@@ -167,6 +167,49 @@ pub fn item_name(commercials: bool, base: &str) -> (String, Option<i32>) {
     if commercials { clip_name(base) } else { parse_name(base) }
 }
 
+/// A name's words, with "H.264" and "5.1" whole.
+static WORDS: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\b[hx]\.26[456]\b|\b\d\.\d\b|[^\s._]+"));
+
+/// What titles in one folder are called when their names would all give `title`: each keeps the part of its file's
+/// name the others don't have, as in "Harbour Lights - HEVC". One whose name has nothing more keeps the title alone.
+/// `files` are the files' names. Files that differ in their ending alone are told apart by that.
+pub fn told_apart(title: &str, year: Option<i32>, files: &[&str]) -> Vec<String> {
+    let bare = |w: &str| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    let stems: Vec<String> = files.iter().map(|f| super::strip_id_tags(strip_ext(f))).collect();
+    let words: Vec<Vec<&str>> =
+        stems.iter().map(|s| WORDS.find_iter(s).map(|m| m.as_str()).collect::<Vec<_>>()).collect();
+    let least = words.iter().map(Vec::len).min().unwrap_or(0);
+    let alike = |at: &dyn Fn(&[&str]) -> String| {
+        let mut all = words.iter().map(|w| at(w));
+        let first = all.next();
+        all.all(|w| Some(w) == first)
+    };
+    let start = (0..least).take_while(|n| alike(&|w| bare(w[*n]))).count();
+    let end = (0..least - start).take_while(|n| alike(&|w| bare(w[w.len() - 1 - *n]))).count();
+    let titles: Vec<String> = WORDS.find_iter(title).map(|m| bare(m.as_str())).collect();
+    let year = year.map(|y| y.to_string());
+    let own = |w: &Vec<&str>| {
+        let mut rest = &w[start..w.len() - end];
+        // Written another way, a name begins with the title all the same.
+        if start == 0 && rest.len() >= titles.len() && rest.iter().zip(&titles).all(|(a, b)| bare(a) == *b) {
+            rest = &rest[titles.len()..];
+        }
+        let kept: Vec<&str> = rest.iter().copied().filter(|w| year.as_deref() != Some(bare(w).as_str())).collect();
+        let edges =
+            |c: char| c.is_whitespace() || matches!(c, '-' | '\u{2013}' | '(' | ')' | '[' | ']' | '{' | '}' | ',');
+        kept.join(" ").trim_matches(edges).to_owned()
+    };
+    let mut parts: Vec<String> = words.iter().map(own).collect();
+    let mut seen = std::collections::HashSet::new();
+    if !parts.iter().all(|p| seen.insert(p.to_lowercase())) {
+        for (part, file) in parts.iter_mut().zip(files) {
+            let ending = ext_of(file).trim_start_matches('.').to_uppercase();
+            *part = if part.is_empty() { ending } else { format!("{part} {ending}") };
+        }
+    }
+    parts.iter().map(|p| if p.is_empty() { title.to_owned() } else { format!("{title} - {p}") }).collect()
+}
+
 /// Whether a title is really a release's file name: release tags (WEB-DL, H.265, 1080p) after
 /// words joined by dots or underscores, or with no spaces at all. "Dr. No" is a title.
 pub fn release_name(s: &str) -> bool {
@@ -216,6 +259,52 @@ pub(crate) fn junk_cut(s: &str) -> String {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn titles_that_would_be_the_same_keep_what_tells_them_apart() {
+        let cases: [(&str, Option<i32>, &[&str], &[&str]); 6] = [
+            (
+                "Harbour Lights sample",
+                None,
+                &["Harbour Lights sample - H.264.mp4", "Harbour Lights sample - HEVC.mkv"],
+                &["Harbour Lights sample - H.264", "Harbour Lights sample - HEVC"],
+            ),
+            (
+                "Harbour Lights",
+                Some(2004),
+                &["Harbour.Lights.2004.1080p.x264.mkv", "Harbour.Lights.2004.2160p.x264.mkv"],
+                &["Harbour Lights - 1080p", "Harbour Lights - 2160p"],
+            ),
+            (
+                "Harbour Lights",
+                Some(2004),
+                &["Harbour Lights (2004).mkv", "Harbour Lights (2004) - 4K.mkv"],
+                &["Harbour Lights", "Harbour Lights - 4K"],
+            ),
+            (
+                "Harbour Lights",
+                None,
+                &["Harbour Lights.mkv", "Harbour Lights.mp4"],
+                &["Harbour Lights - MKV", "Harbour Lights - MP4"],
+            ),
+            (
+                "Harbour Lights",
+                None,
+                &["Harbour Lights.mkv", "Harbour_Lights_DVD.mkv"],
+                &["Harbour Lights", "Harbour Lights - DVD"],
+            ),
+            // The folder gave the title.
+            (
+                "Harbour Lights",
+                Some(2004),
+                &["first cut.mkv", "second cut.mkv"],
+                &["Harbour Lights - first", "Harbour Lights - second"],
+            ),
+        ];
+        for (title, year, files, want) in cases {
+            assert_eq!(told_apart(title, year, files), want, "{files:?}");
+        }
+    }
 
     #[test]
     fn parse_name_cases() {

@@ -28,7 +28,7 @@ pub use kinds::{
 pub use parts::{part_of, stacked_parts};
 pub use paths::path_allowed;
 pub use rules::{MatchRule, RuleResult, RuleSet};
-pub use title::{parse_name, sort_title};
+pub use title::{parse_name, sort_title, told_apart};
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};

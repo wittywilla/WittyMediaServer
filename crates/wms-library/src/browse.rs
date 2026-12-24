@@ -877,7 +877,7 @@ fn formats_of(c: &Connection, viewer: &Viewer, item: i64) -> Result<Vec<(String,
 /// The one kind of reading a books library holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OnlyBooks {
-    /// Comics.
+    /// Comics, some of which may be documents: many comics are PDFs.
     Comics,
     /// Documents of fixed pages: PDF, DjVu and XPS.
     Documents,
@@ -1219,9 +1219,10 @@ impl Library {
                 );
                 let kinds: Vec<String> =
                     c.prepare(&sql)?.query_map(params_from_iter(&args), |r| r.get(0))?.collect::<Result<_, _>>()?;
-                Ok(match kinds.as_slice() {
-                    [one] if one == "comic" => Some(OnlyBooks::Comics),
-                    [one] if one == "document" => Some(OnlyBooks::Documents),
+                let has = |kind: &str| kinds.iter().any(|k| k == kind);
+                Ok(match (has("comic"), has("document"), has("other")) {
+                    (true, _, false) => Some(OnlyBooks::Comics),
+                    (false, true, false) => Some(OnlyBooks::Documents),
                     _ => None,
                 })
             })

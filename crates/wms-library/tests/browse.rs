@@ -810,8 +810,11 @@ async fn a_books_library_of_one_kind_says_so_for_each_person() {
          INSERT INTO media_files (item_id, path, size, modified) VALUES (501, '/b/a.cbz', 1, 0), (502, '/b/b.PDF', 1, 0)",
     )
     .await;
-    assert_eq!(only(&w.admin).await, None, "a mixed one is neither");
-    assert_eq!(only(&child).await, Some(OnlyBooks::Comics));
+    assert_eq!(only(&w.admin).await, Some(OnlyBooks::Comics), "a comic may be a PDF");
+    w.sql("UPDATE media_files SET path = '/b/b.epub' WHERE item_id = 502").await;
+    assert_eq!(only(&w.admin).await, None, "a book beside comics");
+    assert_eq!(only(&child).await, Some(OnlyBooks::Comics), "a book kept from someone isn't told of");
+    w.sql("UPDATE media_files SET path = '/b/b.PDF' WHERE item_id = 502").await;
     w.sql("DELETE FROM items WHERE id = 501").await;
     assert_eq!((only(&w.admin).await, only(&child).await), (Some(OnlyBooks::Documents), None));
     w.sql("UPDATE media_files SET path = '/b/b.epub' WHERE item_id = 502").await;

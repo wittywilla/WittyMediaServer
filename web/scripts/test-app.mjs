@@ -7,9 +7,7 @@
 //   npm run build:app && cargo build -p wms-server && node scripts/test-app.mjs [--server <program>] [--app <folder>] [--only <words>] [--shots <folder>]
 import { spawn } from 'node:child_process'
 import { createHmac } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
 import { createServer as createHttp, request } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'

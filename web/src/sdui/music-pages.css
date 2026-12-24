@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
 /* The music pages' own look: an album's, a playlist's or an artist's header in the colour of its cover, a dense
    numbered list of songs under it, and the music library with its views in a column at the side. Everything here is
    scoped to those pages (a title of a music kind, or the music library's page), so a film's page is as it was; a

@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
 /* The 16:9 frame of the picture, in the middle of the player: graphics are placed in percent of it. */
 .ap-graphics { position: absolute; inset: 0; container-type: size; display: grid; place-items: center; pointer-events: none; direction: ltr; }
 .ap-graphics-stage { position: relative; width: min(100cqw, 177.7778cqh); aspect-ratio: 16 / 9; container-type: size; }

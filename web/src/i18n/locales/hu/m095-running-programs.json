@@ -1,0 +1,15 @@
+{
+  "End program": "Program leállítása",
+  "End this program?": "Leállítod ezt a programot?",
+  "End {name}": "{name} leállítása",
+  "Modules can’t run programs here": "A modulok itt nem futtathatnak programokat",
+  "No programs are running": "Nem fut program",
+  "Programs that modules have running on this server now. Each one is kept apart from the rest of the server.": "Programok, amelyeket a modulok most futtatnak ezen a szerveren. Mindegyik el van különítve a szerver többi részétől.",
+  "Running programs": "Futó programok",
+  "Since {time}": "{time} óta",
+  "This server can’t keep a program apart from the rest, so it starts none.": "Ez a szerver nem tud egy programot a többitől elkülönítve tartani, ezért egyet sem indít.",
+  "What {module} is doing with it stops, and unfinished work may be lost. The module may start it again.": "A {module} által végzett munka leáll, a befejezetlen munka elveszhet. A modul újra elindíthatja.",
+  "at most {time}": "legfeljebb {time}",
+  "up to {n} MB of memory": "akár {n} MB memória",
+  "uses the graphics card": "a videókártyát használja"
+}

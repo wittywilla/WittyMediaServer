@@ -1,0 +1,15 @@
+{
+  "End program": "إنهاء البرنامج",
+  "End this program?": "هل تريد إنهاء هذا البرنامج؟",
+  "End {name}": "إنهاء {name}",
+  "Modules can’t run programs here": "لا تستطيع الوحدات تشغيل البرامج هنا",
+  "No programs are running": "لا توجد برامج قيد التشغيل",
+  "Programs that modules have running on this server now. Each one is kept apart from the rest of the server.": "البرامج التي تشغّلها الوحدات على هذا الخادم الآن. يُبقى كل برنامج معزولًا عن بقية الخادم.",
+  "Running programs": "البرامج قيد التشغيل",
+  "Since {time}": "منذ {time}",
+  "This server can’t keep a program apart from the rest, so it starts none.": "لا يستطيع هذا الخادم إبقاء برنامج معزولًا عن البقية، لذلك لا يشغّل أيًّا منها.",
+  "What {module} is doing with it stops, and unfinished work may be lost. The module may start it again.": "ما يفعله {module} به سيتوقف، وقد يضيع العمل غير المكتمل. قد تعيد الوحدة تشغيله.",
+  "at most {time}": "على الأكثر {time}",
+  "up to {n} MB of memory": "حتى {n} ميغابايت من الذاكرة",
+  "uses the graphics card": "يستخدم بطاقة الرسومات"
+}

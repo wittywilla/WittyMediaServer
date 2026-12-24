@@ -1,0 +1,15 @@
+{
+  "End program": "प्रोग्राम समाप्त करें",
+  "End this program?": "क्या यह प्रोग्राम समाप्त करें?",
+  "End {name}": "{name} समाप्त करें",
+  "Modules can’t run programs here": "मॉड्यूल यहाँ प्रोग्राम नहीं चला सकते",
+  "No programs are running": "कोई प्रोग्राम नहीं चल रहा",
+  "Programs that modules have running on this server now. Each one is kept apart from the rest of the server.": "इस सर्वर पर अभी मॉड्यूल द्वारा चलाए जा रहे प्रोग्राम। हर एक को सर्वर के बाकी हिस्से से अलग रखा जाता है।",
+  "Running programs": "चल रहे प्रोग्राम",
+  "Since {time}": "{time} से",
+  "This server can’t keep a program apart from the rest, so it starts none.": "यह सर्वर किसी प्रोग्राम को बाकी से अलग नहीं रख सकता, इसलिए यह कोई भी शुरू नहीं करता।",
+  "What {module} is doing with it stops, and unfinished work may be lost. The module may start it again.": "{module} जो भी कर रहा है वह रुक जाएगा, और अधूरा काम खो सकता है। मॉड्यूल इसे फिर से शुरू कर सकता है।",
+  "at most {time}": "अधिकतम {time}",
+  "up to {n} MB of memory": "{n} MB मेमोरी तक",
+  "uses the graphics card": "ग्राफ़िक्स कार्ड का उपयोग करता है"
+}

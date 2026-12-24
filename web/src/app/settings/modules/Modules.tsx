@@ -19,6 +19,7 @@ import { attempt, useModules, type Modules as Everything } from './data'
 import { channelName, DefaultChannel } from './Channels'
 import { FromFile } from './FromFile'
 import { History } from './History'
+import { Rooms } from './Rooms'
 import { categoriesOf, hasUpdate, mainOffer, matching, NO_FILTER, pick, type Filter, type Item, type Shown } from './list'
 import { ModulePage } from './ModulePage'
 import { ModuleIcon, Note, RemoveDialog, StatePill, useInstall, Working } from './parts'
@@ -40,6 +41,7 @@ export function Modules() {
     case undefined: return <Home />
     case 'stores': return <Stores />
     case 'history': return <History />
+    case 'running': return <Rooms />
     default: return <ModulePage key={below[0]} id={decodeURIComponent(below[0])} />
   }
 }
@@ -74,6 +76,7 @@ function Home() {
       <nav className="mod-more" aria-label={t('More about modules')}>
         <Link to="/settings/modules/stores">{t('Other stores')}</Link>
         <Link to={PROTECTION}>{t('Module protection')}</Link>
+        <Link to="/settings/modules/running">{t('Running programs')}</Link>
         <Link to="/settings/modules/history">{t('What happened')}</Link>
       </nav>
       {file && <FromFile modules={modules} close={() => setFile(false)} />}

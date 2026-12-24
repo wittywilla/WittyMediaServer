@@ -1,0 +1,15 @@
+{
+  "End program": "Programma beëindigen",
+  "End this program?": "Dit programma beëindigen?",
+  "End {name}": "{name} beëindigen",
+  "Modules can’t run programs here": "Modules kunnen hier geen programma’s uitvoeren",
+  "No programs are running": "Er draaien geen programma’s",
+  "Programs that modules have running on this server now. Each one is kept apart from the rest of the server.": "Programma’s die modules nu op deze server draaien. Elk wordt apart gehouden van de rest van de server.",
+  "Running programs": "Draaiende programma’s",
+  "Since {time}": "Sinds {time}",
+  "This server can’t keep a program apart from the rest, so it starts none.": "Deze server kan een programma niet apart van de rest houden, dus start hij er geen.",
+  "What {module} is doing with it stops, and unfinished work may be lost. The module may start it again.": "Wat {module} ermee doet, stopt, en onafgemaakt werk kan verloren gaan. De module kan het opnieuw starten.",
+  "at most {time}": "hooguit {time}",
+  "up to {n} MB of memory": "tot {n} MB geheugen",
+  "uses the graphics card": "gebruikt de videokaart"
+}

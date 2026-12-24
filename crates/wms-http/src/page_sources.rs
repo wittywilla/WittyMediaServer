@@ -312,8 +312,7 @@ impl ServerSources {
 
     /// What a person chose about how the app looks, each saved as soon as it changes.
     async fn interface(&self, ask: &Ask) -> Rows {
-        let kept = self.core.my_choice(&ask.viewer, wms_core::INTERFACE).await.map_err(failed)?;
-        let now = crate::api::interface(&crate::api::chosen(kept.as_deref()));
+        let now = self.core.my_preferences(&ask.viewer).await.map_err(failed)?;
         let save =
             |control: ws::Control| ws::Control { save: Some(ws::Action::command("interface.save", "")), ..control };
         let switch = |name: &str, on: bool, title: &str, words: &str| ws::Item {
@@ -325,12 +324,17 @@ impl ServerSources {
             })),
             ..row(name, title, words, "")
         };
-        let folded = now.legal_notes == witty_client_api::types::LegalNotes::Folded;
-        let mut legal = select(
-            "legalNotes",
-            [("shown", "Shown"), ("folded", "Behind a button")].map(|(v, l)| (v.into(), l.into())),
+        let mut spoilers = select(
+            "spoilers",
+            [("shown", "Shown"), ("hidden", "Without picture and summary"), ("namesToo", "Without its name too")]
+                .map(|(v, l)| (v.into(), l.into())),
         );
-        legal.value = Some(if folded { "folded" } else { "shown" }.into());
+        let secret = match now.spoilers {
+            wms_core::Spoilers::Shown => "shown",
+            wms_core::Spoilers::Hidden => "hidden",
+            wms_core::Spoilers::NamesToo => "namesToo",
+        };
+        spoilers.value = Some(secret.into());
         let tilt = "Film and show posters lean toward the pointer, or settle in as a remote reaches them.";
         let canvases = "A song, album or title that has one plays a short, silent, looping video behind its page. A device \
                         set to reduce motion or save data leaves it out.";
@@ -341,9 +345,10 @@ impl ServerSources {
                 switch("posterTilt", now.poster_tilt, "Moving posters", tilt),
                 switch("canvases", now.canvases, "Moving backgrounds", canvases),
                 switch("keyLegend", now.key_legend, "Key legend", keys),
+                switch("legalNotes", now.legal_notes, "Legal notices", "At the foot of the pages that have one."),
                 ws::Item {
-                    control: Some(save(legal)),
-                    ..row("legalNotes", "Legal notices", "At the foot of the pages that have one.", "")
+                    control: Some(save(spoilers)),
+                    ..row("spoilers", "Episodes you haven't seen", "So nothing gives the story away.", "")
                 },
             ],
             false,

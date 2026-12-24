@@ -21,11 +21,14 @@ export function holds(cond: string, f: Facts): boolean {
 export type Shown = { row: MenuRow; to: string }
 export type ShownGroup = { group: Pick<MenuGroup, 'id' | 'title'>; rows: Shown[] }
 
-/** The menu for this person. `where` says the address a row opens in this app, or nothing when it can't be opened. */
+/** The menu for this person. `where` says the address a row opens in this app, or nothing when it can't be opened.
+ * Of rows that open the very same place here, only the first is shown. */
 export function menuFor(f: Facts, where: (row: MenuRow) => string, menu: MenuGroup[] = SETTINGS_MENU): ShownGroup[] {
+  const seen = new Set<string>()
+  const first = (to: string) => !!to && !seen.has(to) && !!seen.add(to)
   return menu.map((group) => ({
     group: { id: group.id, title: group.title },
-    rows: group.rows.filter((row) => (row.when || []).every((c) => holds(c, f))).map((row) => ({ row, to: where(row) })).filter((x) => x.to),
+    rows: group.rows.filter((row) => (row.when || []).every((c) => holds(c, f))).map((row) => ({ row, to: where(row) })).filter((x) => first(x.to)),
   })).filter((g) => g.rows.length)
 }
 
@@ -39,7 +42,12 @@ export function ownSlug(row: MenuRow, byRow: Record<string, string>, slugs: Set<
 /** Whether a row is the one open now. Rows that share a page are told apart by the part after #; with none, the first is it. */
 export function isOpen(to: string, pathname: string, hash: string, all: string[]): boolean {
   const [path, part = ''] = to.split('#')
-  if (path !== pathname) return false
+  if (path !== pathname) {
+    // A page under this one, such as one module's settings, unless it or a nearer one has a row of its own.
+    const under = (p: string) => p.split('/').length > 2 && pathname.startsWith(p + '/')
+    const near = all.map((x) => x.split('#')[0]).filter((p) => p === pathname || under(p)).sort((a, b) => b.length - a.length)[0]
+    return !part && under(path) && near === path
+  }
   if (hash.length > 1) return part ? '#' + part === hash : !all.some((x) => x === path + hash)
   return all.find((x) => x.split('#')[0] === path) === to
 }

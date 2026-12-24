@@ -3,8 +3,8 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { t } from '../../../i18n'
-import { IconPlug, IconRight } from '../../../icons'
-import { Button } from '../../../ui/Button'
+import { IconLeft, IconPlug, IconRight } from '../../../icons'
+import { Button, LinkButton } from '../../../ui/Button'
 import { EmptyState } from '../../../ui/EmptyState'
 import { exportModuleData, getModuleSettings, listModules, listViews, type ModuleSettings as Sheet, type ModuleSettingsScope } from '../../api/client.generated'
 import { Failed } from '../../api/http'
@@ -75,16 +75,20 @@ function One({ id }: { id: string }) {
     ])
     return { server: server as Sheet | undefined, person, name: mod?.name ?? id, exportsData: !!mod?.exportsData }
   })
-  const back = <p><Link to={BASE}>{t('All module settings')}</Link>{admin && <> · <Link to={'/settings/modules/' + encodeURIComponent(id)}>{t('The module’s page')}</Link> · <Link to={'/settings/modules/' + encodeURIComponent(id) + '#channel'}>{t('Release channel')}</Link></>}</p>
+  const back = <Link to={BASE} className="back-link"><IconLeft size={18} /><span>{t('Module settings')}</span></Link>
+  const page = '/settings/modules/' + encodeURIComponent(id)
   if (!value) return <>{back}{failed ? <LoadFailed what={t('Module settings')} why={why(failed)} retry={reload} /> : <Spinner />}</>
   const has = (s?: Sheet) => !!s && formOf(s.page).length > 0
   return (
     <>
       {back}
-      <PageHead title={value.name} />
+      <PageHead title={value.name} actions={admin && <>
+        <LinkButton to={page}>{t('The module’s page')}</LinkButton>
+        <LinkButton to={page + '#channel'}>{t('Release channel')}</LinkButton>
+      </>} />
       {!has(value.server) && !has(value.person) && <EmptyState icon={<IconPlug />} title={t('No settings')} text={t('This module has nothing to set.')} />}
-      {has(value.server) && <><h2>{t('For the whole server')}</h2><SettingsForm module={id} scope="server" title={t('Settings')} saved={value.server!} changed={(server) => set({ ...value, server })} /></>}
-      {has(value.person) && <><h2>{t('For you')}</h2><SettingsForm module={id} scope="person" title={t('Settings')} saved={value.person} changed={(person) => set({ ...value, person })} /></>}
+      {has(value.server) && <><h2>{t('For the whole server')}</h2><SettingsForm module={id} scope="server" saved={value.server!} changed={(server) => set({ ...value, server })} /></>}
+      {has(value.person) && <>{admin && <h2>{t('For you')}</h2>}<SettingsForm module={id} scope="person" saved={value.person} changed={(person) => set({ ...value, person })} /></>}
       {admin && value.exportsData && <ModuleData id={id} />}
     </>
   )

@@ -10,10 +10,10 @@ use serde::Deserialize;
 
 use serde_json::json;
 use witty_client_api::types::{
-    BackupView, CrashList, LogSummary, MetricsNow, ModuleBox, OwnerNotice, RemoteView, Settings, SystemFacts,
-    UpdateStatus,
+    BackupView, CrashList, FolderSpace, LogSummary, MetricsNow, ModuleBox, OwnerNotice, RemoteView, Settings,
+    SystemFacts, UpdateStatus,
 };
-use witty_screens::{Item, Page, Props};
+use witty_screens::{Action, Item, Page, Props};
 use wms_screens::Ask;
 use wms_words::{counted, isolate};
 
@@ -48,15 +48,30 @@ impl Check {
         Check { id, title, state, detail: detail.into() }
     }
 
-    fn row(&self) -> Item {
+    /// The page that deals with it.
+    fn opens(&self) -> Option<&'static str> {
+        Some(match self.id {
+            "log" | "crashes" => "admin/logs",
+            "drive" => "room/make",
+            "module-box" | "module-test-key" => "admin/settings/modules",
+            "backup" => "admin/backup",
+            "update" => "admin/update",
+            "remote" => "admin/connect",
+            _ => return None,
+        })
+    }
+
+    /// Its row, the `n`th: there is one for each drive.
+    fn row(&self, n: usize) -> Item {
         let (word, icon) = match self.state {
             State::Good => ("Fine", "check"),
             State::Look => ("Take a look", "warning"),
             State::Bad => ("Needs attention", "warning"),
         };
-        let mut it = item(self.id, self.title, &self.detail);
+        let mut it = item(&format!("{}-{n}", self.id), self.title, &self.detail);
         it.trailing = word.into();
         it.icon = icon.into();
+        it.action = self.opens().map(|page| Action::navigate(to_page(page)));
         it
     }
 }
@@ -335,7 +350,7 @@ async fn checks(backend: &dyn Backend, ask: &Ask) -> Result<Vec<Check>, Fault> {
         Some(p) => Check::new("log", "The log", State::Bad, p.clone()),
         None => Check::new("log", "The log", State::Good, "Being written normally"),
     });
-    for f in &summary.folders {
+    for f in drives(&summary.folders) {
         let (state, detail) = match (f.free, f.total, &f.error) {
             (_, _, Some(e)) => (State::Bad, e.clone()),
             (Some(free), Some(total), None) if total > 0 => {
@@ -350,7 +365,7 @@ async fn checks(backend: &dyn Backend, ask: &Ask) -> Result<Vec<Check>, Fault> {
             }
             _ => (State::Good, "Can't tell how much room there is".into()),
         };
-        out.push(Check::new("drive", "Room on a drive", state, format!("{} · {detail}", f.role)));
+        out.push(Check::new("drive", room_for(&f.role), state, detail));
     }
     if let Ok(crashes) = get::<CrashList>(backend, v, Read::Crashes).await {
         let new = crashes.crashes.iter().filter(|c| !c.seen).count();
@@ -416,6 +431,32 @@ async fn checks(backend: &dyn Backend, ask: &Ask) -> Result<Vec<Check>, Fault> {
     Ok(out)
 }
 
+/// One folder for each drive the server keeps something on, the data folder's first. Folders of the same size of drive
+/// are on the same one; a folder that can't be looked at always stands for itself.
+fn drives(folders: &[FolderSpace]) -> Vec<&FolderSpace> {
+    let mut seen = Vec::new();
+    let new = |f: &&FolderSpace| match f.total {
+        Some(total) if f.error.is_none() => {
+            !seen.contains(&total) && {
+                seen.push(total);
+                true
+            }
+        }
+        _ => true,
+    };
+    folders.iter().filter(new).collect()
+}
+
+/// What a folder of the server's is for, as a drive is named by.
+fn room_for(role: &str) -> &'static str {
+    match role {
+        "data" => "Room for the server's data",
+        "logs" => "Room for the logs",
+        "crash" => "Room for crash reports",
+        _ => "Room for the server's other files",
+    }
+}
+
 /// How the box modules run in is. What was let go of it stays here for as long as it is.
 fn module_box(b: &ModuleBox) -> Check {
     let without = |waived: bool| {
@@ -437,7 +478,9 @@ fn module_box(b: &ModuleBox) -> Check {
 pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source: &Props) -> Result<Listing, Fault> {
     let v = &ask.viewer;
     Ok(match kind {
-        "server.healthChecks" => checks(backend, ask).await?.iter().map(Check::row).collect::<Vec<_>>().into(),
+        "server.healthChecks" => {
+            checks(backend, ask).await?.iter().enumerate().map(|(n, c)| c.row(n)).collect::<Vec<_>>().into()
+        }
         "server.healthNow" => {
             let now: MetricsNow = get(backend, v, Read::MetricsNow).await?;
             let mut rows = Vec::new();
@@ -458,14 +501,14 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
         }
         "server.healthDrives" => {
             let s: LogSummary = get(backend, v, Read::LogSummary).await?;
-            s.folders
-                .iter()
+            drives(&s.folders)
+                .into_iter()
                 .map(|f| {
                     let detail = match (f.free, f.total) {
                         (Some(free), Some(total)) => format!("{} free of {}", bytes(free), bytes(total)),
                         _ => f.error.clone().unwrap_or_else(|| "Can't tell how much room there is".into()),
                     };
-                    item(&format!("drive-{}", f.role), &f.role, &format!("{} · {detail}", isolate(&f.path)))
+                    item(&format!("drive-{}", f.path), room_for(&f.role), &format!("{} · {detail}", isolate(&f.path)))
                 })
                 .collect::<Vec<_>>()
                 .into()
@@ -507,6 +550,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                         (true, _, _) => ("Works", String::new()),
                         (false, Some(e), _) => ("Doesn't work", e.clone()),
                         (false, None, Some(r)) => ("Doesn't work", r.clone()),
+                        (false, None, None) if !h.compiled => ("Not in this FFmpeg", String::new()),
                         (false, None, None) if !h.tested => ("Not tried", String::new()),
                         _ => ("Doesn't work", String::new()),
                     };

@@ -99,6 +99,8 @@ pub struct Browse {
     pub year: Option<i64>,
     /// Only this decade, by its first year (1990).
     pub decade: Option<i64>,
+    /// Nothing longer than this many minutes. A show counts by its first episode, and what has no known length isn't found.
+    pub within: Option<i64>,
     /// Only this certificate, as the title says it.
     pub content: Option<String>,
     /// At least this score out of 10.
@@ -372,6 +374,10 @@ fn clauses(viewer: &Viewer, b: &Browse, c: &Connection) -> Result<(String, Vec<V
     if let Some(decade) = b.decade {
         let (from, to) = (a.push(decade), a.push(decade + 9));
         filters.push(format!("i.year BETWEEN {from} AND {to}"));
+    }
+    if let Some(minutes) = b.within {
+        let n = a.push(minutes.saturating_mul(60_000));
+        filters.push(format!("({}) BETWEEN 1 AND {n}", crate::sofa::LENGTH));
     }
     if let Some(content) = &b.content {
         let n = a.push(content.clone());
@@ -656,7 +662,7 @@ fn seasons(c: &Connection, viewer: &Viewer, show: i64) -> Result<Vec<SeasonRow>,
     let n = args.len();
     let sql = format!(
         "SELECT {COLUMNS} FROM {FROM} WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) AND i.parent_id = ?{n} AND i.kind = 'season' \
-         ORDER BY coalesce(i.number, 0), i.id"
+         ORDER BY coalesce(i.number, 0) < 1, coalesce(i.number, 0), i.id"
     );
     let found: Vec<Item> =
         c.prepare(&sql)?.query_map(params_from_iter(&args), items::item)?.collect::<Result<_, _>>()?;

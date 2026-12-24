@@ -3,16 +3,24 @@
 
 //! Starts the logs, system facts, statistics and WittyDiagnoser for the server's HTTP side.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use wms_config::Config;
 use wms_core::Db;
 use wms_diag::{
-    diagnoser::{self, Diagnoser, NoCheckers, ServerFolders},
+    diagnoser::{
+        self, Claim, Diagnoser, DiscCheckers, DiscFailure, DiscKind, DiscOptions, DiscPath, NoCheckers, ServerFolders,
+    },
     pace::MachineClass,
     service::{Diag, Setup},
-    storage::{ItemPaths, Limits, StorageContext},
+    storage::{Finding, ItemPaths, JobCtx, Limits, Severity, StorageContext},
 };
+use wms_modules::{CheckStatus, Diagnosed, Modules};
 
 use super::Kept;
 
@@ -41,10 +49,7 @@ pub async fn start(config: &Config, db: &Db, kept: &Kept) -> Option<Diag> {
 
 /// WittyDiagnoser: storage checks of the libraries' folders and the server's own, and disc checks by the installed
 /// modules. It runs nothing until a check is asked for.
-///
-/// No module can check a disc yet: the module host doesn't offer the disc-checking extension point, so every disc is
-/// answered "no installed module checks it" until it does.
-pub fn diagnoser(config: &Config, db: &Db) -> Diagnoser {
+pub fn diagnoser(config: &Config, db: &Db, modules: Option<Modules>) -> Diagnoser {
     let folders = ServerFolders {
         data: config.data_dir.clone(),
         transcode: config.transcode_dir.clone(),
@@ -58,7 +63,10 @@ pub fn diagnoser(config: &Config, db: &Db) -> Diagnoser {
         version: env!("CARGO_PKG_VERSION").into(),
         busy: None,
         storage,
-        checkers: Arc::new(NoCheckers),
+        checkers: match modules {
+            Some(modules) => Arc::new(ModuleCheckers { modules, runtime: tokio::runtime::Handle::current() }),
+            None => Arc::new(NoCheckers),
+        },
         limits: Limits::default(),
     })
 }
@@ -82,4 +90,88 @@ fn item_paths(db: Db) -> ItemPaths {
             Vec::new()
         })
     })
+}
+
+/// How long a module may say nothing while it checks a disc.
+const QUIET: Duration = Duration::from_secs(60);
+
+/// How long it has to end a check it was told to stop.
+const STOPS: Duration = Duration::from_secs(10);
+
+/// The modules that check discs (`extends.diagnose`), asked over the module host.
+struct ModuleCheckers {
+    modules: Modules,
+    runtime: tokio::runtime::Handle,
+}
+
+impl DiscCheckers for ModuleCheckers {
+    fn claims(&self, kind: DiscKind) -> Vec<Claim> {
+        let holds = |markers: &[String], name: &str| markers.iter().any(|m| m.eq_ignore_ascii_case(name));
+        let mut found = self.modules.diagnosers();
+        found.retain(|d| match kind {
+            DiscKind::DvdFolder => holds(&d.markers, "VIDEO_TS"),
+            DiscKind::BlurayFolder => holds(&d.markers, "BDMV"),
+            DiscKind::Image(f) => d.extensions.iter().any(|e| e == f.ext()),
+        });
+        // One that names few endings knows them best: a video disc's module before one for every image there is.
+        found.sort_by_key(|d| d.extensions.len());
+        found.into_iter().map(|d| Claim { module: d.module, name: d.name, kind: d.kind }).collect()
+    }
+
+    fn check(&self, claim: &Claim, disc: &DiscPath, options: DiscOptions, job: &JobCtx) -> Result<(), DiscFailure> {
+        let chosen =
+            BTreeMap::from([("crawl".to_owned(), options.crawl.into()), ("damage".to_owned(), options.damage.into())]);
+        let mut going = self
+            .runtime
+            .block_on(self.modules.start_diagnose(&claim.module, &claim.kind, &disc.path, chosen))
+            .map_err(|p| DiscFailure::Failed(p.title))?;
+        let (mut heard, mut stopped) = (Instant::now(), None);
+        loop {
+            match going.next(Duration::from_millis(500)) {
+                Some(Diagnosed::Going(fraction, at)) => {
+                    heard = Instant::now();
+                    match (at, fraction) {
+                        (Some(at), f) => job.step(&at, f.unwrap_or_default()),
+                        (None, Some(f)) => job.progress(f),
+                        (None, None) => {}
+                    }
+                }
+                Some(Diagnosed::Done(report)) => {
+                    // The modules that read images say it this way when it is another kind of disc.
+                    let other = report.checks.len() <= 2
+                        && report
+                            .checks
+                            .iter()
+                            .any(|c| c.status == CheckStatus::Fail && c.id.starts_with("this-isnt-"));
+                    if other {
+                        return Err(DiscFailure::NotMine);
+                    }
+                    for c in report.checks {
+                        let severity = match c.status {
+                            CheckStatus::Ok => Severity::Ok,
+                            CheckStatus::Info => Severity::Info,
+                            CheckStatus::Warn => Severity::Warn,
+                            CheckStatus::Fail => Severity::Problem,
+                        };
+                        job.add(Finding::new(severity, &c.title).what(c.detail.unwrap_or_default()));
+                    }
+                    return Ok(());
+                }
+                Some(Diagnosed::Failed(why)) => {
+                    return if stopped.is_some() { Ok(()) } else { Err(DiscFailure::Failed(why)) };
+                }
+                None => {}
+            }
+            if stopped.is_none() && job.cancelled() {
+                going.stop();
+                stopped = Some(Instant::now());
+            }
+            if stopped.is_some_and(|at| at.elapsed() > STOPS) {
+                return Ok(());
+            }
+            if heard.elapsed() > QUIET {
+                return Err(DiscFailure::Failed("it stopped answering".into()));
+            }
+        }
+    }
 }

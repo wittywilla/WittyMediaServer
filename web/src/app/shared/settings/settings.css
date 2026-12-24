@@ -40,6 +40,7 @@
 .set-card-body { padding: var(--sp-1) var(--sp-6) var(--sp-2); }
 /* A card with no heading (a module's untitled group, a page's one button) keeps the same room above as beside. */
 .set-card > .set-card-body:first-child { padding-block: var(--sp-5); }
+.set-card > .set-card-body:first-child:has(> .set-row:first-child) { padding-block: var(--sp-2); }
 .set-main .panel { padding: var(--sp-5) var(--sp-6) var(--sp-6); }
 .set-main .panel > h2 { margin-bottom: var(--sp-3); }
 .set-main .panel .form { max-width: none; }

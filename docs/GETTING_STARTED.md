@@ -154,7 +154,7 @@ Films and shows get details with no key. For better matches and more artwork, ad
 
 ## Add the family
 
-Under **Settings → Profiles**, add an **Adult**, **Kids** or **Guest** profile for each person. Everyone keeps their own progress. A Kids profile only shows titles up to the age you choose. See [Accounts and profiles](ACCOUNTS.md) and [Profiles and parental controls](PROFILES.md).
+Under **Settings → People and parental limits**, add an **Adult**, **Kids** or **Guest** profile for each person. Everyone keeps their own progress. A Kids profile only shows titles up to the age you choose. See [Accounts and profiles](ACCOUNTS.md) and [Profiles and parental controls](PROFILES.md).
 
 ## Words you'll see
 

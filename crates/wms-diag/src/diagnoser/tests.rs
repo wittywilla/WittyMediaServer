@@ -56,11 +56,7 @@ struct Two {
 
 impl DiscCheckers for Two {
     fn claims(&self, kind: DiscKind) -> Vec<Claim> {
-        let claim = |n: &str| Claim {
-            module: n.to_lowercase(),
-            name: n.into(),
-            command: format!("{}:diagnose", n.to_lowercase()),
-        };
+        let claim = |n: &str| Claim { module: n.to_lowercase(), name: n.into(), kind: n.to_lowercase() };
         match kind {
             DiscKind::Image(_) => vec![claim("First"), claim("Second")],
             DiscKind::DvdFolder => vec![claim("Second")],

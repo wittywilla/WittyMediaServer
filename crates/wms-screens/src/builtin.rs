@@ -23,6 +23,21 @@ const GENRE_LISTS: usize = 10;
 /// Home's greeting. The renderer says `{greeting}` by the time of day, and `{user}` is the profile's name.
 const GREETING: &str = "{greeting}, {user}";
 
+/// What Home says when there is no library to see.
+const ADD_LIBRARY: &str = "Say which folders your films, shows, music or photos are in, and they appear here.";
+const FINISH_SETUP: &str =
+    "Until then only administrators can sign in. Open this server's address in a web browser and setup carries on.";
+const ADD_LIBRARY_BUTTON: &str = "Add a library";
+const NOTHING_SHARED: &str =
+    "There is nothing here for you yet. Ask whoever looks after this server to open a library for you.";
+
+/// Said of a library no module looks after, to an administrator and to everyone else.
+const NEEDS_MODULE: &str = "This library needs a module";
+const NEEDS_MODULE_ADMIN: &str =
+    "The module that looks through it and plays it isn't installed or is turned off. What was in the library is kept.";
+const NEEDS_MODULE_ASK: &str = "It is turned off or not installed. Ask whoever looks after this server.";
+const OPEN_MODULES: &str = "Open Modules";
+
 /// The row of what the live-TV modules say is on.
 const ON_TV_NOW: &str = "On TV now";
 
@@ -62,10 +77,45 @@ const HOME_TAB: &str = "Home";
 /// What a song's card offers besides playing it.
 const GO_TO_SONG: &str = "Go to song";
 const GO_TO_ALBUM: &str = "Go to album";
-const NO_MUSIC: &str = "No albums here.";
+/// The page of new episodes.
+const COMING_UP: &str = "Coming up";
+/// Asking for a title the search didn't find.
+const ASK_FOR_IT: &str = "Not here? Ask for it";
+/// Finding something for everyone on the sofa.
+const WHAT_TO_WATCH: &str = "What shall we watch?";
+const EMPTY_MUSIC: &str = "No music yet.";
+const EMPTY_BOOKS: &str = "No audiobooks yet.";
+const EMPTY_PODCASTS: &str = "Your podcasts will live here.";
+const FILL_AND_SCAN: &str = "Add files to this library's folders. They appear after a scan.";
+const FOLLOW_A_PODCAST: &str = "Follow a podcast, or add episodes to this library's folders. They appear after a scan.";
+const SCAN: &str = "Scan for changes";
+/// The rows and buttons this server adds to the pages of titles, songs and audiobooks.
+const WHERE_TO_WATCH: &str = "Where to watch";
+const TOP_SONGS: &str = "Top songs";
+const SINGLES: &str = "Singles and EPs";
+const OTHER_VERSIONS: &str = "Other versions";
+const PLAY_ALL: &str = "Play all";
+const SHUFFLE_ALL: &str = "Shuffle";
+const BOOKS: &str = "Books";
+const AUTHORS: &str = "Authors";
+const CONTINUE_LISTENING: &str = "Continue listening";
+const NEW_BOOKS: &str = "New audiobooks";
+const FIND_BOOK: &str = "Find an audiobook";
+const FIND_AUTHOR: &str = "Find an author";
+const NO_BOOKS: &str = "No audiobooks here.";
+const NO_AUTHORS: &str = "No authors here.";
+const BY_PLAYS: &str = "Most played";
 
 /// The server's words this file puts on pages that a page's own texts don't show the words' scanner.
 pub(crate) const WORDS: &[&str] = &[
+    ADD_LIBRARY,
+    ADD_LIBRARY_BUTTON,
+    FINISH_SETUP,
+    NOTHING_SHARED,
+    NEEDS_MODULE,
+    NEEDS_MODULE_ADMIN,
+    NEEDS_MODULE_ASK,
+    OPEN_MODULES,
     ON_TV_NOW,
     LAST_PLAYED,
     PLATFORM,
@@ -94,7 +144,30 @@ pub(crate) const WORDS: &[&str] = &[
     HOME_TAB,
     GO_TO_SONG,
     GO_TO_ALBUM,
-    NO_MUSIC,
+    WHAT_TO_WATCH,
+    ASK_FOR_IT,
+    COMING_UP,
+    EMPTY_MUSIC,
+    EMPTY_BOOKS,
+    EMPTY_PODCASTS,
+    FILL_AND_SCAN,
+    FOLLOW_A_PODCAST,
+    SCAN,
+    WHERE_TO_WATCH,
+    TOP_SONGS,
+    SINGLES,
+    OTHER_VERSIONS,
+    PLAY_ALL,
+    SHUFFLE_ALL,
+    BOOKS,
+    AUTHORS,
+    CONTINUE_LISTENING,
+    NEW_BOOKS,
+    FIND_BOOK,
+    FIND_AUTHOR,
+    NO_BOOKS,
+    NO_AUTHORS,
+    BY_PLAYS,
 ];
 
 const NEWEST_VIDEOS: &str = "Newest music videos";
@@ -146,6 +219,15 @@ pub(crate) fn declaration() -> ws::ModuleUi {
                 ..source("musicYourArtists", YOUR_ARTISTS, "artist", "circle", &["library"])
             },
             source("musicRediscover", REDISCOVER, "album", "album", &["library"]),
+            source("artistTop", TOP_SONGS, "track", "square", &["library", "artist"]),
+            source(
+                "artistAlbums",
+                "An artist's albums",
+                "album",
+                "album",
+                &["library", "artist", "part", "filterable"],
+            ),
+            source("albumVersions", OTHER_VERSIONS, "album", "album", &["library", "artist", "album"]),
             source("titleLinks", "Where a title leads", "view", "tile", &["item"]),
         ],
         ..ws::ModuleUi::default()
@@ -224,6 +306,48 @@ pub(crate) fn on_tv_now(page: &mut ws::Page, ui: &ws::ModuleSet) {
     }
 }
 
+/// Says at the top of a library's page that a module is missing, and to an administrator where to get it.
+pub(crate) fn needs_module(page: &mut ws::Page, admin: bool) {
+    let mut props = json!({"tone": "warning", "icon": "modules", "title": NEEDS_MODULE});
+    if admin {
+        props["text"] = NEEDS_MODULE_ADMIN.into();
+        props["buttonLabel"] = OPEN_MODULES.into();
+        props["to"] = "/settings/modules".into();
+    } else {
+        props["text"] = NEEDS_MODULE_ASK.into();
+    }
+    for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
+        sections.insert(0, section("needs-module", "Notice", props.clone(), Value::Null));
+    }
+}
+
+/// Ends the search with a way to ask for what isn't here.
+pub(crate) fn ask_for_it(page: &mut ws::Page) {
+    let props = json!({"label": ASK_FOR_IT, "icon": "star", "variant": "secondary", "to": "/page/wishes%2Fmine"});
+    page.sections.push(section("ask-for-it", "Button", props, Value::Null));
+}
+
+/// Puts the way to what comes when over a library of shows.
+fn coming_up(page: &mut ws::Page) {
+    let props = json!({"label": COMING_UP, "icon": "calendar", "variant": "secondary", "to": "/page/coming%2Fup"});
+    for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
+        sections.insert(0, section("coming-up", "Button", props.clone(), Value::Null));
+    }
+}
+
+/// Puts the way to something to watch together on Home, after what the person was in the middle of.
+pub(crate) fn what_to_watch(page: &mut ws::Page) {
+    if page.id != "home" {
+        return;
+    }
+    let props = json!({"label": WHAT_TO_WATCH, "icon": "users", "to": "/page/together%2Fpick"});
+    for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
+        let found = |id: &str| sections.iter().position(|s| s.id == id);
+        let at = found("jump").map(|n| n + 1).or_else(|| found("recent")).unwrap_or(sections.len());
+        sections.insert(at, section("what-to-watch", "Button", props.clone(), Value::Null));
+    }
+}
+
 /// A section made here: a component with its properties and, when it has one, what it shows.
 fn section(id: &str, component: &str, props: Value, source: Value) -> ws::Section {
     let object = |v: Value| match v {
@@ -254,6 +378,33 @@ fn greets(page: &mut ws::Page) {
         variant.sections.insert(0, hello.clone());
     }
     page.sections.insert(0, hello);
+}
+
+/// Home with no library: an administrator is taken to where one is added, and anyone else is told whom to ask.
+fn welcomes(page: &mut ws::Page) {
+    for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
+        // The web app opens an unfinished setup by itself; anywhere else this says where it is.
+        if let Some(setup) = sections.iter_mut().find(|s| s.id == "setup" && s.component == "Notice") {
+            setup.props.remove("native");
+            setup.props.remove("buttonLabel");
+            setup.props.insert("text".into(), FINISH_SETUP.into());
+        }
+        let Some(at) = sections.iter().position(|s| s.id == "welcome" && s.component == "Notice") else { continue };
+        let mut other = sections[at].clone();
+        let mine = &mut sections[at];
+        mine.when = serde_json::from_value(json!({"admin": true, "flag": "librariesEmpty"})).ok();
+        mine.props.remove("native");
+        for (name, value) in [("text", ADD_LIBRARY), ("buttonLabel", ADD_LIBRARY_BUTTON), ("to", "/settings/libraries")]
+        {
+            mine.props.insert(name.into(), value.into());
+        }
+        other.id = "welcome-guest".into();
+        other.when = serde_json::from_value(json!({"flag": "librariesEmpty", "not": {"admin": true}})).ok();
+        other.props.remove("native");
+        other.props.remove("buttonLabel");
+        other.props.insert("text".into(), NOTHING_SHARED.into());
+        sections.insert(at + 1, other);
+    }
 }
 
 /// Gives a games library its orders: its grid follows a bar that sorts by name, year, when added, when last played
@@ -334,8 +485,7 @@ fn music_rows(page: &mut ws::Page) {
         row("rediscover", REDISCOVER, "album", own("musicRediscover")),
     ];
     // A library with nothing in it says so.
-    rows[0].props.insert("empty".into(), "message".into());
-    rows[0].props.insert("emptyText".into(), NO_MUSIC.into());
+    says_when_empty(&mut rows[0], EMPTY_MUSIC, FILL_AND_SCAN);
     // These two lead on even when everything they have fits the row.
     for row in rows.iter_mut().filter(|r| r.id == "newest" || r.id == "your-artists") {
         row.props.insert("seeAll".into(), "always".into());
@@ -481,7 +631,7 @@ pub(crate) fn to_music_videos(page: &mut ws::Page) {
 const PLAYABLE_ACTIONS: [&str; 8] =
     ["play", "restart", "watchLater", "watched", "download", "share", "playOn", "watchParty"];
 
-/// Adds, under a title's header, the places it leads: the song of a music video, and for an administrator the editor.
+/// Adds, under a title's header, where it leads: the song of a music video.
 /// The list shows nothing when there is none.
 fn title_links(page: &mut ws::Page, item: &str) {
     if page.sections.iter().any(|s| s.id == "links") {
@@ -491,6 +641,145 @@ fn title_links(page: &mut ws::Page, item: &str) {
     let props = json!({"empty": "hide", "headingStyle": "plain"});
     let source = json!({"type": "server.titleLinks", "item": item});
     page.sections.insert(at, section("links", "List", props, source));
+}
+
+/// Says under a film or a show which services have it, before what is like it. Left out when none is known.
+fn where_to_watch(page: &mut ws::Page, item: &str) {
+    if shows(&page.sections, "watchOptions") {
+        return;
+    }
+    let at = page.sections.iter().position(|s| s.id == "facts" || s.id == "similar").unwrap_or(page.sections.len());
+    let props = json!({"title": WHERE_TO_WATCH, "cardStyle": "logo", "seeAll": "never", "empty": "hide"});
+    page.sections.insert(at, section("watch-options", "Shelf", props, json!({"type": "watchOptions", "item": item})));
+}
+
+/// Leads an artist's page with their most played songs, and keeps albums apart from singles and EPs, in an order the
+/// person chooses.
+fn artist_rows(page: &mut ws::Page) {
+    let Some(at) = page.sections.iter().position(|s| s.id == "albums" && s.component == "Shelf") else { return };
+    let own = |name: &str, more: Value| {
+        let mut source =
+            json!({"type": format!("{}.{name}", crate::SERVER), "library": "$library", "artist": "$artist"});
+        if let (Some(source), Value::Object(more)) = (source.as_object_mut(), more) {
+            source.extend(more);
+        }
+        source
+    };
+    let title = page.sections[at].props.get("title").cloned().unwrap_or_else(|| "Albums".into());
+    let orders = json!({
+        "fields": [],
+        "sorts": ["year", "title", "added"],
+        "ownSorts": [{"value": "plays", "label": BY_PLAYS, "descFirst": true}],
+        "target": "albums",
+    });
+    let albums = own("artistAlbums", json!({"part": "albums", "filterable": true}));
+    let singles = json!({"title": SINGLES, "cardStyle": "album", "seeAll": "never", "empty": "hide"});
+    let top = json!({"title": TOP_SONGS, "empty": "hide"});
+    page.sections.splice(
+        at..=at,
+        [
+            section("top-songs", "List", top, own("artistTop", json!({}))),
+            section("albums-orders", "FilterBar", orders, Value::Null),
+            section("albums", "Grid", json!({"title": title, "cardStyle": "album", "empty": "hide"}), albums),
+            section("singles", "Shelf", singles, own("artistAlbums", json!({"part": "singles"}))),
+        ],
+    );
+}
+
+/// Has an album's page offer to play it on another device, and show its other versions.
+fn album_rows(page: &mut ws::Page) {
+    for header in page.sections.iter_mut().filter(|s| s.component == "DetailHeader") {
+        if let Some(Value::Array(actions)) = header.props.get_mut("actions")
+            && !actions.iter().any(|a| a == "playOn")
+        {
+            actions.push("playOn".into());
+        }
+    }
+    let at = page.sections.iter().position(|s| s.id == "more").unwrap_or(page.sections.len());
+    let props = json!({"title": OTHER_VERSIONS, "cardStyle": "album", "seeAll": "never", "empty": "hide"});
+    let source = json!({"type": format!("{}.albumVersions", crate::SERVER), "library": "$library", "artist": "$artist", "album": "$album"});
+    page.sections.insert(at, section("versions", "Shelf", props, source));
+}
+
+/// Puts Play and Shuffle above each of a music library's lists of songs, for what that list holds.
+fn play_the_songs(sections: &mut [ws::Section]) {
+    for s in sections {
+        let songs =
+            s.children.iter().find(|c| c.component == "List" && c.source.get("type").is_some_and(|t| t == "songs"));
+        let view = songs.and_then(|c| c.source.get("view")).and_then(Value::as_str).map(str::to_owned);
+        if let Some(view) = view {
+            let button = |name: &str, label: &str, icon: &str, shuffle: bool| {
+                let params = json!({"view": view, "shuffle": shuffle});
+                let props =
+                    json!({"label": label, "icon": icon, "op": "queue.play", "item": "$library", "params": params});
+                section(&format!("{}-{name}", s.id), "Button", props, Value::Null)
+            };
+            let row = ws::Section {
+                children: vec![
+                    button("play", PLAY_ALL, "play", false),
+                    button("shuffle", SHUFFLE_ALL, "shuffle", true),
+                ],
+                ..section(
+                    &format!("{}-buttons", s.id),
+                    "Stack",
+                    json!({"direction": "row", "gap": "s", "wrap": true}),
+                    Value::Null,
+                )
+            };
+            s.children.insert(0, row);
+        }
+        play_the_songs(&mut s.children);
+    }
+}
+
+/// An audiobook library opens on what is being listened to and what is new, with its books and its authors beside it.
+fn audiobook_tabs(page: &mut ws::Page) {
+    if page.sections.iter().any(|s| s.component == "Tabs") {
+        return;
+    }
+    let source = |kind: &str| json!({"type": kind, "library": "$library", "sort": "title", "filterable": true});
+    let grid = |id: &str, style: &str, empty: &str, source: Value| {
+        section(id, "Grid", json!({"cardStyle": style, "empty": "message", "emptyText": empty}), source)
+    };
+    let orders = |target: &str, sorts: Value, own: Value| {
+        let props = json!({"fields": [], "sorts": sorts, "ownSorts": own, "target": target});
+        section(&format!("{target}-orders"), "FilterBar", props, Value::Null)
+    };
+    let shelf = |id: &str, title: &str, source: Value| {
+        section(id, "Shelf", json!({"title": title, "cardStyle": "square", "empty": "hide"}), source)
+    };
+    let mut home = vec![
+        shelf("listening", CONTINUE_LISTENING, json!({"type": "continueWatching", "media": "listen"})),
+        shelf("new-books", NEW_BOOKS, json!({"type": "albums", "library": "$library", "sort": "added", "limit": 30})),
+    ];
+    says_when_empty(&mut home[1], EMPTY_BOOKS, FILL_AND_SCAN);
+    let author = json!([{"value": "artist", "label": AUTHORS}]);
+    let books = vec![
+        search_box("books-grid", FIND_BOOK),
+        orders("books-grid", json!(["title", "year", "added"]), author),
+        grid("books-grid", "square", NO_BOOKS, source("albums")),
+    ];
+    let authors =
+        vec![search_box("authors-grid", FIND_AUTHOR), grid("authors-grid", "circle", NO_AUTHORS, source("artists"))];
+    let tabs = ws::Section {
+        children: vec![
+            tab("home", HOME_TAB, "home", home),
+            tab("books", BOOKS, "audiobook", books),
+            tab("authors", AUTHORS, "artist", authors),
+        ],
+        ..section("views", "Tabs", json!({"style": "segments"}), Value::Null)
+    };
+    page.sections.retain(|s| s.id != "listening" && s.id != "all");
+    page.sections.push(tabs);
+}
+
+/// What the first row of a library says when nothing is in it, and a scan for whoever may start one.
+fn says_when_empty(row: &mut ws::Section, text: &str, hint: &str) {
+    let scan = json!({"label": SCAN, "op": "library.scan", "item": "$library", "when": {"admin": true}});
+    row.props.insert("empty".into(), "message".into());
+    row.props.insert("emptyText".into(), text.into());
+    row.props.insert("emptyHint".into(), hint.into());
+    row.props.insert("emptyAction".into(), scan);
 }
 
 /// Home ends with the newest music videos, when there are any.
@@ -537,9 +826,20 @@ fn ticks_the_rule(page: &mut ws::Page) {
 /// A built-in page with this server's additions.
 pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
     match page.id.as_str() {
-        "detail" | "detail-episode" => title_links(&mut page, "$item"),
+        "detail" => {
+            title_links(&mut page, "$item");
+            where_to_watch(&mut page, "$item");
+        }
+        "detail-artist" => artist_rows(&mut page),
+        "detail-album" => album_rows(&mut page),
+        "library-audiobooks" => audiobook_tabs(&mut page),
+        "library-podcasts" => {
+            for shows in page.sections.iter_mut().filter(|s| s.id == "all") {
+                says_when_empty(shows, EMPTY_PODCASTS, FOLLOW_A_PODCAST);
+            }
+        }
         "detail-show" => {
-            title_links(&mut page, "$show");
+            where_to_watch(&mut page, "$show");
             opens_on_the_season(&mut page);
         }
         _ => {}
@@ -547,12 +847,15 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
     match page.id.as_str() {
         "home" => {
             greets(&mut page);
+            welcomes(&mut page);
             newest_music_videos(&mut page);
         }
+        "library-shows" | "library-anime" => coming_up(&mut page),
         "library-games" => games_in_order(&mut page),
         "library-music" => {
             more_music(&mut page);
             songs_views_apart(&mut page.sections);
+            play_the_songs(&mut page.sections);
             music_rows(&mut page);
         }
         // A film, and whatever else plays, can be sent to another device and watched together, as an episode can.
@@ -693,7 +996,16 @@ mod tests {
     #[test]
     fn the_pages_stay_ones_the_checker_takes() {
         let ui = ws::ModuleSet::new(vec![declaration()]);
-        for id in ["home", "library-games", "library-music", "detail-show", "search", "smart-list"] {
+        for id in [
+            "home",
+            "library-games",
+            "library-music",
+            "library-audiobooks",
+            "library-podcasts",
+            "detail-show",
+            "search",
+            "smart-list",
+        ] {
             let page = stock_page(id).expect("a built-in page");
             let wrong: Vec<_> =
                 ws::validate_page(&page, &ui).into_iter().filter(|i| i.severity == ws::Severity::Error).collect();

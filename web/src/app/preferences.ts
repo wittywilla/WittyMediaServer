@@ -29,6 +29,8 @@ export function toChoices(p: Preferences): Choices {
     keyLegend: p.keyLegend,
     legalNotes: p.legalNotes,
     activityHidden: !p.activityButton,
+    spoilers: p.spoilers,
+    together: p.together,
     updateLater: p.updateLater,
   }
 }
@@ -57,6 +59,8 @@ export function toChange(name: string, value: unknown): PreferencesChange | unde
     }
     case 'gameTitles': return { gameTitles: value === 'native' || value === 'english' || value === 'both' ? value : 'romanized' }
     case 'canvases': case 'posterTilt': case 'keyLegend': case 'legalNotes': return { [name]: value !== false }
+    case 'spoilers': return { spoilers: value === 'hidden' || value === 'namesToo' ? value : 'shown' }
+    case 'together': return { together: value === true }
     case 'activityHidden': return { activityButton: value !== true }
     case 'updateLater': return { updateLater: typeof value === 'string' ? value : '' }
     default: return undefined

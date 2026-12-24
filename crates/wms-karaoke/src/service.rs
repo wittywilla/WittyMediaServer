@@ -300,8 +300,7 @@ fn parts_of(dir: &Path, media: &Path, pick: Option<Pick>) -> Vec<Stem> {
 }
 
 /// Every way, the default first. Apps draw what is here, in this order. `own` says whether the song
-/// asked about has parts of its own. "ai" is listed so an app can show it greyed out: nothing
-/// downloads or runs for it.
+/// asked about has parts of its own: ones beside it, or made by the program whoever runs the server named.
 fn ways(ffmpeg: bool, own: bool) -> Vec<Way> {
     let quick = if ffmpeg { "" } else { "This server has no FFmpeg." };
     let parts = if own { "" } else { "This song has no parts of its own." };
@@ -309,7 +308,6 @@ fn ways(ffmpeg: bool, own: bool) -> Vec<Way> {
         Way { id: "quick", name: "Quick", available: ffmpeg, reason: quick },
         Way { id: "quick-strong", name: "Quick, stronger", available: ffmpeg, reason: quick },
         Way { id: "own", name: "Your own parts", available: own, reason: parts },
-        Way { id: "ai", name: "AI voice removal", available: false, reason: "Coming later" },
     ]
 }
 

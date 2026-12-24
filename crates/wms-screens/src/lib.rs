@@ -61,6 +61,10 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// Where the main menu's arrangement and stored versions are kept: no page has this ID.
 pub const MENU_PAGE: &str = ":menu";
+/// The flag of a library that waits for a module that isn't there or is turned off.
+pub const WAITS_FOR_MODULE: &str = "waitsForModule";
+/// Where the groups people gave the menu's entries are kept: no page has this ID either.
+pub const MENU_GROUPS: &str = ":menu-extras";
 
 /// The menu's own commands are recorded under this screen.
 pub const MENU: &str = "menu";
@@ -753,6 +757,8 @@ impl Screens {
         let setup = self.setup(&ask, MENU_PAGE, BTreeMap::new(), "builtin").await?;
         let (look, form_factor) = (setup.looks.look, ask.form_factor.clone());
         let placements = setup.looks.placements.clone();
+        let grouped = setup.personal.as_ref().is_some_and(|p| p.grouped);
+        let groups = if grouped { self.entry_groups(&ask).await? } else { BTreeMap::new() };
         let libraries = self.0.core.libraries(&ask.viewer).await?;
         self.rendering(ask, setup, move |ctx, words| {
             let menu_libraries: Vec<ws::MenuLibrary> = libraries
@@ -769,9 +775,8 @@ impl Screens {
             };
             let mut menu = ws::render_navigation(&nav, &page, &menu_libraries, ctx);
             modules::one_of_each(&mut menu, &ui, &menu_libraries, words);
-            let mut shell = ws::shell_for(look, &form_factor);
-            shell.placements = placements;
-            menu.shell = Some(shell);
+            regroup(&mut menu.items, &groups);
+            menu.shell = Some(ws::shell_for(look, &form_factor).arranged(&placements, &form_factor));
             // Personal changes to the menu go through the API's own route.
             if let Some(p) = menu.personal.as_mut() {
                 p.url = "/api/v2/menu/personal".into();
@@ -783,6 +788,15 @@ impl Screens {
             Ok((json, etag, words.language()))
         })
         .await
+    }
+
+    /// The group someone gave entries of the menu, by the entry: this person's own, or else everyone's.
+    async fn entry_groups(&self, ask: &Ask) -> Result<BTreeMap<String, String>, Error> {
+        let own = wms_core::may_rearrange(&ask.viewer) && self.0.core.settings().await?.page_personalisation;
+        let kept = self.0.core.arrangement_in_use(&ask.viewer, MENU_GROUPS, &ask.form_factor, own).await?;
+        let kept = kept.and_then(|json| serde_json::from_str::<Value>(&json).ok());
+        let groups = kept.and_then(|mut v| v.get_mut("entryGroups").map(Value::take));
+        Ok(groups.and_then(|g| serde_json::from_value(g).ok()).unwrap_or_default())
     }
 
     /// What a page is rendered with for this person: their arrangement and their look.
@@ -814,6 +828,9 @@ impl Screens {
         let time = self.0.core.screen_time(&ask.viewer, ask.viewer.account.id).await;
         if time.is_ok_and(|t| !t.allowed) {
             flags.push("screenTimeUp");
+        }
+        if id == "home" && ask.viewer.is_admin() && self.0.core.first_run().await.is_ok_and(|r| !r.complete) {
+            flags.push("setupIncomplete");
         }
         if vars.get("query").is_some_and(|q| q.trim().chars().count() >= 2) {
             flags.push("hasQuery");
@@ -1017,8 +1034,22 @@ impl Screens {
         let page = if source == "builtin" {
             let mut page = ui.with_inserts(builtin::finished(page.clone()));
             builtin::on_tv_now(&mut page, &ui.set);
+            if ask.viewer.account.role.is_adult() {
+                builtin::what_to_watch(&mut page);
+            }
+            if id == "search"
+                && ask.viewer.account.role != wms_core::Role::Guest
+                && self.0.core.settings().await?.wishes
+            {
+                builtin::ask_for_it(&mut page);
+            }
             if id == "library" {
                 self.shelve(ask, &mut page).await?;
+                if let Some(titles) = &self.0.titles
+                    && titles.flags(ask, id).await.contains(&WAITS_FOR_MODULE)
+                {
+                    builtin::needs_module(&mut page, ask.viewer.is_admin());
+                }
                 let library = number(ask.params.get("library"))?;
                 let kind = vars.get("libraryKind").map(String::as_str).unwrap_or_default();
                 let who = (ask.viewer.is_admin(), modules::is_child(&ask.viewer));
@@ -1357,6 +1388,25 @@ fn walk(json: &Value, found: &mut impl FnMut(&serde_json::Map<String, Value>)) {
     }
 }
 
+/// Puts entries under the groups someone gave them. Groups keep the order their first entry has, and entries theirs.
+fn regroup(items: &mut [ws::MenuEntry], groups: &BTreeMap<String, String>) {
+    if groups.is_empty() {
+        return;
+    }
+    for entry in items.iter_mut() {
+        if let Some(group) = groups.get(&entry.id) {
+            entry.group.clone_from(group);
+        }
+    }
+    let mut seen: Vec<String> = Vec::new();
+    for entry in items.iter() {
+        if !seen.contains(&entry.group) {
+            seen.push(entry.group.clone());
+        }
+    }
+    items.sort_by_key(|entry| seen.iter().position(|g| *g == entry.group));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1394,6 +1444,15 @@ mod tests {
         assert_eq!(named.len(), 1);
         let up = &named[0];
         assert_eq!((up.name.as_str(), up.op.as_str(), up.max_bytes), ("backup-file", "backup.check", 512 << 20));
+    }
+
+    #[test]
+    fn entries_go_under_the_groups_someone_gave_them() {
+        let entry = |id: &str, group: &str| ws::MenuEntry { id: id.into(), group: group.into(), ..Default::default() };
+        let mut items = vec![entry("films", "Watch"), entry("songs", "Listen"), entry("concerts", "Listen")];
+        super::regroup(&mut items, &[("concerts".into(), "Watch".into()), ("gone".into(), "Read".into())].into());
+        let order: Vec<_> = items.iter().map(|e| (e.id.as_str(), e.group.as_str())).collect();
+        assert_eq!(order, [("films", "Watch"), ("concerts", "Watch"), ("songs", "Listen")]);
     }
 
     #[test]

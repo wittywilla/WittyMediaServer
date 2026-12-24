@@ -117,7 +117,7 @@ This is an alpha. "Run" means someone used it on that device, against a real ser
 At home, apps search your network, and list the servers they find under **On your network**. A TV has the first one already selected, so one press of OK chooses it.
 
 - **What the server announces:** its name, a random ID, its version and how to connect. Nothing about accounts or folders. Being found opens nothing: connecting still takes a code or a password.
-- **To turn it off:** **Settings → Profiles**, under **Signing in**, turn off **Let apps find this server**. Setup asks this too, as **Find this server automatically**. Apps can still connect by typing the address.
+- **To turn it off:** **Settings → People and parental limits**, under **Signing in**, turn off **Let apps find this server**. Setup asks this too, as **Find this server automatically**. Apps can still connect by typing the address.
 
 **If your server isn't listed:**
 

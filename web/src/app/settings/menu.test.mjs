@@ -10,13 +10,14 @@ const menu = [
     { id: 'one', key: '', title: 'One', icon: '', tint: '', path: '/settings/one' },
     { id: 'admins', key: '', title: 'Admins', icon: '', tint: '', path: '/settings/two', when: ['admin'] },
     { id: 'tvs', key: '', title: 'TVs', icon: '', tint: '', path: '/settings/one', when: ['tv'] },
+    { id: 'again', key: '', title: 'One again', icon: '', tint: '', path: '/settings/one' },
     { id: 'nowhere', key: '', title: 'Nowhere', icon: '', tint: '', path: '/settings/none' },
   ] },
-  { id: 'b', key: 'b', title: 'B', rows: [{ id: 'games', key: '', title: 'Games', icon: '', tint: '', path: '/settings/one', when: ['games', 'notOff:games'] }] },
+  { id: 'b', key: 'b', title: 'B', rows: [{ id: 'games', key: '', title: 'Games', icon: '', tint: '', path: '/settings/games', when: ['games', 'notOff:games'] }] },
 ]
 const where = (row) => (row.path === '/settings/none' ? '' : row.path)
 
-test('a row shows when every condition holds and the app can open it; an empty group is left out', () => {
+test('a row shows when every condition holds and the app can open it, once for each address; an empty group is left out', () => {
   assert.deepEqual(menuFor({ role: 'kids' }, where, menu).map((g) => [g.group.id, g.rows.map((r) => r.row.id)]), [['a', ['one']]])
   assert.deepEqual(menuFor({ role: 'admin', has: ['games'] }, where, menu).map((g) => g.rows.map((r) => r.row.id)), [['one', 'admins'], ['games']])
   assert.deepEqual(menuFor({ role: 'admin', has: ['games'], off: ['games'] }, where, menu).length, 1, 'a feature turned off hides its rows')
@@ -43,6 +44,8 @@ test('of rows that share a page, the one whose part is in the address is open, e
   assert.equal(isOpen(all[0], '/settings/account', '', all), true)
   assert.equal(isOpen(all[1], '/settings/account', '', all), false)
   assert.equal(isOpen(all[1], '/settings/account', '#password', all), true)
+  assert.equal(isOpen('/settings/mods', '/settings/mods/one', '', ['/settings', '/settings/mods']), true, 'a page under it')
+  assert.equal(isOpen('/settings', '/settings/mods/one', '', ['/settings', '/settings/mods']), false)
   assert.equal(isOpen(all[0], '/settings/account', '#password', all), false)
   assert.equal(isOpen(all[2], '/settings/quality', '', all), true)
   assert.equal(isOpen(all[2], '/settings/account', '', all), false)

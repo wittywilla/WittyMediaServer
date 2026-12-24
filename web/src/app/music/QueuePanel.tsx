@@ -80,7 +80,7 @@ export function QueuePanel({ http, engine, close }: { http: Http; engine: Engine
               onDrop={(ev) => { ev.preventDefault(); const one = q.items.find((x) => x.entryId === dragged); setDragged(''); if (one) void move(one, () => i) }}>
               <span className="mu-grip" aria-hidden="true"><IconGrip /></span>
               <button type="button" className="mu-entry" onClick={() => void engine.jump(e)} aria-label={t('Play {title}', { title: e.title })}>
-                <Cover src={e.picture ? coverUrl(e.picture, { w: 96 }) : undefined} lazy />
+                <Cover src={e.picture ? coverUrl(e.picture, { w: 96 }) : undefined} title={e.title} lazy />
                 <span className="mu-words"><bdi className="mu-title">{e.title}</bdi>{e.subtitle && <bdi className="mu-sub">{e.subtitle}</bdi>}</span>
                 <span className="mu-len">{e.runtimeMs ? clock(e.runtimeMs / 1000) : ''}</span>
               </button>

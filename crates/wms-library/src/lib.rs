@@ -17,6 +17,7 @@ mod browse_music;
 mod canvases;
 mod categories;
 mod collections;
+mod coming;
 mod comments;
 mod convert;
 mod convert_auto;
@@ -33,6 +34,7 @@ mod figures;
 mod for_modules;
 mod genres;
 mod history;
+mod history_file;
 mod items;
 mod links;
 mod logos;
@@ -53,9 +55,11 @@ mod playing;
 mod progress;
 mod queue;
 mod repair;
+mod room;
 mod rules;
 mod scan;
 mod search;
+mod sofa;
 mod songs;
 mod stock;
 mod title_cast;
@@ -64,6 +68,7 @@ mod told;
 mod upload;
 mod videos;
 mod watch;
+mod wishes;
 mod wittyinfo;
 mod wittyinfo_play;
 
@@ -85,6 +90,7 @@ pub use browse_music::{
 pub use canvases::{CanvasFrom, CanvasMark, CanvasPlace, CanvasRow};
 pub use categories::{Category, CategoryChange};
 pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRule, MAX_BATCH, NewCollection};
+pub use coming::{CalendarLink, Coming, MissingEpisode, MissingOf};
 pub use comments::{Comment, ImportedComment, MAX_COMMENT_CHARS};
 pub use convert::{ConvertCounts, ConvertOptions, ConvertReport};
 pub use convert_auto::ConvertHooks;
@@ -112,6 +118,7 @@ pub use figures::{Amount, Duplicate, Duplicates, Figures, LibraryFigures};
 pub use for_modules::{Asked, Edit, Entry, ListsOf, Marks, Told, ToldFacet, ToldSort, Watched};
 pub use genres::Genre;
 pub use history::{History, HistoryQuery, WatchedEntry};
+pub use history_file::{Kept, TakenIn};
 pub use items::{Item, ItemKind, Page, Query, Size, Sort};
 pub use items::{ItemFile, ItemPicture, ItemSource};
 pub use links::{Attached, Link};
@@ -134,6 +141,7 @@ pub use queue::{
     QueueCurrent, QueueEntry, Reason, Repeat, Start as QueueStart,
 };
 pub use repair::Repair;
+pub use room::{HELD_FOR, HeldTitle, Moved, RoomTitle, RoomView};
 pub use rules::TRY_FILES;
 pub use scan::{
     Boxed, Claimer, DiscKind, Ending, HashKind, Hashes, HealthGuard, MAX_FOLDER_BATCH, ModuleArtwork, ModuleFile,
@@ -142,6 +150,7 @@ pub use scan::{
     Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
 };
 pub use search::fts_query;
+pub use sofa::SofaWish;
 pub use stock::TitleExtras;
 pub use title_cast::{CastLine, CastRole, MAX_CAST};
 pub use title_reactions::MAX_REACTIONS;
@@ -149,6 +158,7 @@ pub use told::{DescribedBy, Told as ItemTold};
 pub use upload::{Incoming, Sender as UploadSender, UploadError};
 pub use videos::{Video, VideoChange, VideoQuery, VideoSort};
 pub use watch::{Fallback, SETTLE, Watch, WatchConfig, WatchState, default_max_folders, scope_of};
+pub use wishes::{NewWish, Wish, Wished};
 pub use wittyinfo::{InfoOrigin, InfoSaved, InfoTarget, LoadedInfo};
 pub use wittyinfo_play::{FileChapter, InfoFilter, InfoPlayback, InfoScene, InfoSummary, ItemInfos};
 use wms_core::Core;
@@ -307,6 +317,10 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0029_file_ratings.sql"),
     include_str!("../migrations/0030_module_fields.sql"),
     include_str!("../migrations/0031_file_kinds.sql"),
+    include_str!("../migrations/0032_put_off.sql"),
+    include_str!("../migrations/0033_wishes.sql"),
+    include_str!("../migrations/0034_coming.sql"),
+    include_str!("../migrations/0035_room.sql"),
 ];
 
 /// Seconds since 1970.

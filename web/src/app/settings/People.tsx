@@ -3,7 +3,7 @@
 import { Fragment, useState, type FormEvent, type ReactNode } from 'react'
 import { t, tk, tn, tx } from '../../i18n'
 import { IconPlus } from '../../icons'
-import { Button } from '../../ui/Button'
+import { Button, LinkButton } from '../../ui/Button'
 import { Field, Input, Select, Switch } from '../../ui/Field'
 import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
@@ -22,12 +22,13 @@ import { why } from '../words'
 import { ActivityDialog } from '../people/Activity'
 import { ExceptionRows } from '../people/Exceptions'
 import { namesAny, type Exceptions } from '../people/titleRules'
+import { Addresses } from './Addresses'
 import { canLimit, canLimitStreaming, canManage, isGrownUp, passwordMin, rolesToAdd } from '../people/rules'
 import { StreamDialog } from '../people/StreamLimits'
 import { PickGrid } from '../people/PickGrid'
 import { AgeRows, ageName, AGE_LEVELS, ageOf, rulesOf, TimeRows, timeOf, type Age } from './limits'
 
-type Doing = { is: 'add' } | { is: 'edit' | 'password' | 'limits' | 'time' | 'activity' | 'stream'; account: Account }
+type Doing = { is: 'add' } | { is: 'joins' | 'edit' | 'password' | 'limits' | 'time' | 'activity' | 'stream'; account: Account }
 
 // Kids and guests may sign in with a tap, and are kept on their devices. Everyone but an administrator can be given limits;
 // kids and guests start out with some.
@@ -69,7 +70,7 @@ function PeopleList() {
   return (
     <>
       <PageHead title={t('People')} desc={admin ? t('Everyone with an account on this server.') : t('The kids’ accounts you look after, and your own.')}
-        actions={<Button variant="primary" icon={<IconPlus />} onClick={() => setDoing({ is: 'add' })}>{admin ? t('Add a profile') : t('Add a Kids profile')}</Button>} />
+        actions={<Button variant="primary" icon={<IconPlus />} onClick={() => setDoing({ is: 'add' })}>{admin ? t('Add a person') : t('Add a child')}</Button>} />
       {failed && !accounts ? <LoadFailed what={t('People')} why={why(failed)} retry={reload} />
         : !accounts ? <Spinner />
         : (
@@ -80,7 +81,7 @@ function PeopleList() {
               const limit = canLimit(me, a)
               const name = a.displayName || a.name
               return (
-                <Row key={a.id} label={<span className="app-person"><ProfilePicture who={a} />{name} <span className="set-pill">{roleName(a.role)}</span>{!a.hasPassword && <> <span className="set-pill">{t('Tap to sign in')}</span></>}{a.twoFactor && <> <span className="set-pill">{t('Two-factor')}</span></>}{mine && <> <span className="set-pill live">{t('You')}</span></>}</span>}
+                <Row key={a.id} label={<span className="app-person"><ProfilePicture who={a} />{name} <span className="set-pill">{roleName(a.role)}</span>{!a.hasPassword && <> <span className="set-pill">{t('Tap to sign in')}</span></>}{a.twoFactor && <> <span className="set-pill">{t('Two-factor')}</span></>}{a.lastDay && <> <span className="set-pill">{a.lastDay < daysOn(0) ? t('Ended') : t('Last day {day}', { day: a.lastDay })}</span></>}{mine && <> <span className="set-pill live">{t('You')}</span></>}</span>}
                   desc={a.displayName ? t('Signs in as {name}', { name: a.name }) : undefined}>
                   {(manage || mine) && <Button size="sm" onClick={() => setDoing({ is: 'edit', account: a })} aria-label={t('Edit {name}', { name })}>{t('Edit')}</Button>}
                   {manage && !mine && <Button size="sm" onClick={() => setDoing({ is: 'password', account: a })} aria-label={t('New password for {name}', { name })}>{t('New password')}</Button>}
@@ -98,7 +99,8 @@ function PeopleList() {
         )}
       {doing?.is === 'activity' && <ActivityDialog account={doing.account} close={() => setDoing(null)} />}
       {doing?.is === 'stream' && <StreamDialog account={doing.account} close={() => setDoing(null)} />}
-      {doing?.is === 'add' && <AddDialog close={() => setDoing(null)} done={reload} />}
+      {doing?.is === 'add' && <AddDialog close={() => setDoing(null)} done={reload} added={(account) => setDoing({ is: 'joins', account })} />}
+      {doing?.is === 'joins' && <JoinsDialog account={doing.account} close={() => setDoing(null)} />}
       {doing?.is === 'edit' && <EditDialog account={doing.account} close={() => setDoing(null)} done={reload} />}
       {doing?.is === 'password' && <PasswordDialog account={doing.account} close={() => setDoing(null)} />}
       {doing?.is === 'time' && <TimeDialog account={doing.account} close={() => setDoing(null)} />}
@@ -123,7 +125,26 @@ const ABOUT: Record<string, string> = {
   guest: tk('For visitors: fewer titles and no settings. Only administrators look after it.'),
 }
 
-export function AddDialog({ close, done }: Close & { done: () => void }) {
+/** What to tell somebody who was just added: where the server is, and what to sign in with. */
+function JoinsDialog({ account, close }: Close & { account: Account }) {
+  const me = useMe()
+  const name = account.displayName || account.name
+  return (
+    <Dialog title={t('How {name} gets in', { name })} size="sm" onClose={close}>
+      {me.role === 'admin' ? <Addresses /> : <p>{t('Open this server on their device, as you do on yours.')}</p>}
+      <p>{account.hasPassword
+        ? t('There they sign in as {name}, with the password you chose.', { name: account.name })
+        : t('There they tap {name}. It works on the home network only.', { name })}</p>
+      <p className="muted">{t('An app on a TV or phone shows a code instead. Type that code under Connect a device.')}</p>
+      <div className="actions app-actions">
+        <LinkButton to="/away" variant="ghost">{t('Connect a device')}</LinkButton>
+        <Button variant="primary" onClick={close}>{t('Done')}</Button>
+      </div>
+    </Dialog>
+  )
+}
+
+export function AddDialog({ close, done, added }: Close & { done: () => void; added?: (account: Account) => void }) {
   const { http } = useSession()
   const me = useMe()
   // An adult adds kids' accounts; an administrator any kind.
@@ -151,7 +172,7 @@ export function AddDialog({ close, done }: Close & { done: () => void }) {
     if (f.busy) return
     const found: { name?: string; password?: string } = {}
     if (!name.trim()) found.name = t('Type a name to sign in with.')
-    if (!tapping && password.length < min) found.password = t('Your password needs at least {n} characters.', { n: min })
+    if (!tapping && password.length < min) found.password = t('The password needs at least {n} characters.', { n: min })
     if (!f.check(found)) return
     void f.send(['name', 'password'], async () => {
       const made = await createAccount(http, { name: name.trim(), ...(tapping ? {} : { password }), role, picture })
@@ -171,11 +192,12 @@ export function AddDialog({ close, done }: Close & { done: () => void }) {
       } catch (e) {
         toast(t('{name} was added, but not everything about it was saved: {why}', { name: made.name, why: why(e) }), { tone: 'danger' })
       }
-      done(); close()
+      done()
+      if (added) added({ ...made, displayName: shown.trim() || undefined }); else close()
     })
   }
   return (
-    <Dialog title={me.role === 'admin' ? t('Add a profile') : t('Add a Kids profile')} size="sm" onClose={close}>
+    <Dialog title={me.role === 'admin' ? t('Add a person') : t('Add a child')} size="sm" onClose={close}>
       <form ref={f.form} className="ui-dialog-form" noValidate onSubmit={submit}>
         <Field label={t('Name to sign in with')} required error={f.problems.name}>
           <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.NewAccount.name.maxLength} autoComplete="off" autoCapitalize="off" spellCheck={false} />
@@ -186,12 +208,12 @@ export function AddDialog({ close, done }: Close & { done: () => void }) {
         <Field label={t('What kind of account')} hint={tx(ABOUT[role])}>
           <Select value={role} disabled={roles.length === 1} onChange={(e) => { setRole(e.target.value); setAge(undefined) }} options={roles.map((r) => ({ value: r, label: roleName(r) }))} />
         </Field>
-        {young(role) && <Field label={t('What may they watch?')} hint={t('By age rating. Everything else is under Limits once the profile is added.')}>
+        {young(role) && <Field label={t('What may they watch?')} hint={t('By age rating. Everything else is under Limits once they are added.')}>
           <Select value={age ?? startAge} onChange={(e) => setAge(e.target.value)} options={[...AGE_LEVELS.map((a) => ({ value: String(a), label: ageName(a) })), { value: '', label: t('Everything') }]} />
         </Field>}
         {young(role) && <Tick checked={tap} onChange={setTap} title={t('No password')} text={t('Signs in with a tap on the home network, and not at all away from home.')} />}
         {!tapping && <>
-          <Field label={t('Password')} required hint={t('Whoever it is for can change it later.')} error={f.problems.password}>
+          <Field label={t('Password')} required hint={young(role) ? t('Only whoever looks after them can change it.') : t('They can change it later.')} error={f.problems.password}>
             <Input type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} maxLength={LIMITS.NewAccount.password.maxLength} autoComplete="new-password" />
           </Field>
           <Tick checked={show} onChange={setShow} title={t('Show what I’m typing')} />
@@ -271,7 +293,7 @@ function PasswordDialog({ account, close }: Close & { account: Account }) {
     e.preventDefault()
     if (f.busy) return
     const found: { password?: string; again?: string } = {}
-    if (password.length < min) found.password = t('Your password needs at least {n} characters.', { n: min })
+    if (password.length < min) found.password = t('The password needs at least {n} characters.', { n: min })
     else if (password !== again) found.again = t('The two passwords are different. Type it again.')
     if (!f.check(found)) return
     // Another administrator's asks for this person's own password first (confirm_needed), on its own.
@@ -405,6 +427,9 @@ function StartAnew({ account, name, close, done }: Close & { account: Account; n
   )
 }
 
+// The day so many days from now, as a date field writes it.
+const daysOn = (days: number) => { const d = new Date(); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+
 // `noSwitches` says why the modules' switches aren't here, when they couldn't be read: nothing is said of them to the server then.
 function LimitsForm({ account, guide, genres, tags: knownTags, pinSet, base, switches, noSwitches, libraries, close }: Close & { account: Account; guide?: RatingGuide; genres: string[]; tags: string[]; pinSet: boolean; base: Limits; switches?: ModuleSwitches; noSwitches?: ReactNode; libraries: { id: string; name: string }[] }) {
   const { http } = useSession()
@@ -420,6 +445,8 @@ function LimitsForm({ account, guide, genres, tags: knownTags, pinSet, base, swi
   const [tagsOn, setTagsOn] = useState(!!base.blockedTags?.length)
   const [tags, setTags] = useState(base.blockedTags ?? [])
   const [kept, setKept] = useState(!!base.keptOnDevice)
+  const [ends, setEnds] = useState(!!base.lastDay)
+  const [lastDay, setLastDay] = useState(base.lastDay ?? daysOn(7))
   const [time, setTime] = useState(timeOf(base.time))
   const [off, setOff] = useState(new Set<LimitFeature>(base.off ?? []))
   // Only what was changed here: the switches themselves may be read again while the form is open.
@@ -427,18 +454,19 @@ function LimitsForm({ account, guide, genres, tags: knownTags, pinSet, base, swi
   const [channelsLimited, setChannelsLimited] = useState(!!base.channels)
   const [channels, setChannels] = useState(base.channels ?? { library: true, tuner: true })
   const [exceptions, setExceptions] = useState<Exceptions>({ allowed: base.allowed ?? {}, blocked: base.blocked ?? {} })
-  const f = useFormState<'onlyGenres' | 'blockedGenres' | 'blockedTags' | 'libraryIds' | 'time'>()
+  const f = useFormState<'onlyGenres' | 'blockedGenres' | 'blockedTags' | 'libraryIds' | 'time' | 'lastDay'>()
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (f.busy) return
-    const found: { onlyGenres?: string; blockedGenres?: string; blockedTags?: string; time?: string } = {}
+    const found: { onlyGenres?: string; blockedGenres?: string; blockedTags?: string; time?: string; lastDay?: string } = {}
     const rules = rulesOf(time)
     if (!rules) found.time = t('Minutes a day are a whole number from 0 to 1440.')
     if (onlyGenres && !wanted.length) found.onlyGenres = t('Choose at least one genre, or turn this off.')
     else if (wanted.length > LIMITS.Limits.onlyGenres.maxItems) found.onlyGenres = tn('At most {count} genre.', 'At most {count} genres.', LIMITS.Limits.onlyGenres.maxItems)
     if (blockedOn && never.length > LIMITS.Limits.blockedGenres.maxItems) found.blockedGenres = tn('At most {count} genre.', 'At most {count} genres.', LIMITS.Limits.blockedGenres.maxItems)
     if (tagsOn && tags.length > LIMITS.Limits.blockedTags.maxItems) found.blockedTags = tn('At most {count} tag.', 'At most {count} tags.', LIMITS.Limits.blockedTags.maxItems)
+    if (ends && !lastDay) found.lastDay = t('Choose the last day, or turn this off.')
     if (!f.check(found)) return
     // The whole object goes, as the server replaces the limits: start from what it said, change only what this form shows.
     const next: Limits = { ...base }
@@ -453,13 +481,14 @@ function LimitsForm({ account, guide, genres, tags: knownTags, pinSet, base, swi
     if (blockedOn && never.length) next.blockedGenres = never; else delete next.blockedGenres
     if (tagsOn && tags.length) next.blockedTags = tags; else delete next.blockedTags
     if (kept) next.keptOnDevice = true; else delete next.keptOnDevice
+    if (ends) next.lastDay = lastDay; else delete next.lastDay
     if (rules && Object.keys(rules).length) next.time = rules; else delete next.time
     // One this page has no tick for stays off.
     if (off.size) next.off = [...off]; else delete next.off
     if (channelsLimited) next.channels = channels; else delete next.channels
     if (namesAny(exceptions.allowed)) next.allowed = exceptions.allowed; else delete next.allowed
     if (namesAny(exceptions.blocked)) next.blocked = exceptions.blocked; else delete next.blocked
-    void f.send(['onlyGenres', 'blockedGenres', 'blockedTags', 'libraryIds', 'time'], async () => {
+    void f.send(['onlyGenres', 'blockedGenres', 'blockedTags', 'libraryIds', 'time', 'lastDay'], async () => {
       // Every switch that was shown is named, so none of them is new the next time. First, so that a refusal leaves them as they were.
       const chosen = (switches?.modules ?? []).flatMap((m) => m.switches).map((s) => ({ id: s.id, off: switched[s.id] ?? s.off }))
       if (chosen.length) await setModuleSwitches(http, account.id, { switches: chosen })
@@ -515,6 +544,12 @@ function LimitsForm({ account, guide, genres, tags: knownTags, pinSet, base, swi
       {!!switches?.gone.length && group(t('Modules that aren’t installed'),
         <p className="muted">{tn('{count} switch stays off for when its module is installed again.', '{count} switches stay off for when their modules are installed again.', switches.gone.length)}</p>)}
       {noSwitches}
+      {group(t('How long it lasts'), <>
+        <Row label={t('End by itself')} desc={t('After its last day it is signed out everywhere and can’t sign in, until you move the day.')}>
+          <Switch label={t('End by itself')} checked={ends} onChange={setEnds} />
+        </Row>
+        {ends && <Field label={t('Last day')} error={f.problems.lastDay}><Input type="date" value={lastDay} onChange={(e) => setLastDay(e.target.value)} /></Field>}
+      </>)}
       {young(account.role) && group(t('Devices'), <>
         <Row label={t('Ask for the parents’ PIN to leave this profile')} desc={pinSet ? t('Signing out, or switching to another account, takes the parents’ PIN.') : t('Set a parents’ PIN in General first.')}>
           <Switch label={t('Ask for the parents’ PIN to leave this profile')} checked={kept} disabled={!pinSet && !kept} onChange={setKept} />

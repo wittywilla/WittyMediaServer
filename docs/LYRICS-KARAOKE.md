@@ -131,8 +131,6 @@ You don't have to set anything up, and nothing is downloaded. There are two vers
 - **Quick version.** Made in your browser as the song plays, so it's there at once for every song, with nothing to wait for. It takes out what the left and right channels share, which is where the singer nearly always is, and keeps the bass. That turns the singer down but can't remove them: echoes of the voice remain, songs that spread the voice wide keep more of it, and anything else in the middle (often a snare or a solo) goes down with it. A recording that's the same on both sides (mono, as most very old recordings are) has nothing to take out, and karaoke says so and plays the song as it is.
 - **Separated.** The voice as a part of its own, when you have the parts ([Stems](#stems-the-real-vocal-track)) or have named a program of your own that makes them ([Making stems](#making-stems)).
 
-AI voice removal is listed as coming later and can't be chosen: nothing is downloaded or run for it.
-
 The Mix works the same on both:
 
 - **Voice:** how loud the singer is, from 0 to 100%.

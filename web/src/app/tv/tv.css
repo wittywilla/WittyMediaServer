@@ -10,6 +10,7 @@ html.tv-mode :is(.set-row-label, .sm-name) { font-size: var(--tvm-body); }
 html.tv-mode :is(.set-row-desc, .set-head p, .set-card-head p, .sm-group-h) { font-size: var(--tvm-caption); }
 html.tv-mode .set-head h1 { font-size: var(--tvm-pagetitle); }
 html.tv-mode .set-card-head h2 { font-size: var(--tvm-title); }
+html.tv-mode .back-link { font-size: var(--tvm-secondary); }
 /* Settings' search field and the rows' marks were a desk's (a 40 field with 14 words, 32 marks holding 18 icons). */
 html.tv-mode .set-search { min-block-size: var(--tvm-pill-h); padding-inline: calc(var(--tvu) * 24); gap: calc(var(--tvu) * 16); border-radius: var(--tvm-r-key); }
 html.tv-mode .set-search input { font-size: var(--tvm-body); }
@@ -36,8 +37,22 @@ html.tv-mode .who-card .who-grid > li { flex: none; }
   html[dir=rtl] .tv-back svg { transform: scaleX(-1); }
 }
 
+/* Pages laid out for a desk: across the room their words take a television's sizes. */
+html.tv-mode :is(.app-settings, .help, .ro-page, .sm-home, .screen-shuffle, .screen-card) {
+  --text-2xs: var(--tvm-caption); --text-xs: var(--tvm-caption); --text-sm: var(--tvm-caption); --text-md: var(--tvm-secondary); --text-base: var(--tvm-secondary); --text-lg: var(--tvm-body); --text-xl: var(--tvm-body); --text-2xl: var(--tvm-title);
+  font-size: var(--tvm-secondary);
+}
+html.tv-mode .ro-page { max-inline-size: calc(var(--tvu) * 1100); }
+html.tv-mode .ro-page .su-tick-words b { font-size: var(--tvm-body); }
+html.tv-mode .ro-icon svg { inline-size: calc(var(--tvu) * 40); block-size: calc(var(--tvu) * 40); }
+
 /* A settings page has no side menu on a television (Settings.tsx leaves it out), so it has one column, not the menu's. */
-html.tv-mode .app-settings { grid-template-columns: minmax(0, 1fr); max-width: calc(var(--tvu) * 1400); }
+html.tv-mode .app-settings {
+  grid-template-columns: minmax(0, 1fr); max-width: calc(var(--tvu) * 1400);
+}
+html.tv-mode .app-settings .app-facts { grid-template-columns: repeat(auto-fit, minmax(calc(var(--tvu) * 360), 1fr)); }
+/* Reading, not a row of facts: as wide as the card, as the type is twice a desk's. */
+html.tv-mode .app-settings :is(.legal p, .legal-updated, .legal-services, .set-card-body > p) { max-inline-size: none; }
 
 /* You: the person in a third, the rows in the rest. */
 .tv-you { display: grid; grid-template-columns: 1fr 2fr; gap: calc(var(--tvu) * 64); align-items: start; }
@@ -77,10 +92,8 @@ html.tv-mode .app-settings { grid-template-columns: minmax(0, 1fr); max-width: c
 .tv-return { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-block-end: var(--sp-4); padding: var(--sp-3); border-radius: var(--radius); background: var(--accent-soft); }
 .tv-return p { flex: 1; margin: 0; }
 
-/* Help is long reading, laid out for a desk: across the room it takes a television's sizes. */
+/* Help is long reading. */
 html.tv-mode .help {
-  --text-2xs: var(--tvm-caption); --text-xs: var(--tvm-caption); --text-sm: var(--tvm-caption); --text-md: var(--tvm-secondary); --text-base: var(--tvm-secondary); --text-lg: var(--tvm-body); --text-xl: var(--tvm-body); --text-2xl: var(--tvm-title);
-  font-size: var(--tvm-secondary);
   grid-template-columns: calc(var(--tvu) * 400) minmax(0, calc(var(--tvu) * 1100)); gap: calc(var(--tvu) * 64); max-width: none;
 }
 html.tv-mode .help h1 { font-size: var(--tvm-pagetitle); }

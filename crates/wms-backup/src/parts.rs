@@ -220,6 +220,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("wittyinfo", LIBRARY),
     ("beside_files", LIBRARY),
     ("title_removals", LIBRARY),
+    // What is held on its drive for thirty days, and where, so that it can still be put back.
+    ("held_titles", LIBRARY),
     ("library_moves", LIBRARY),
     // The files modules wrote into libraries (only those may they delete), and the content ratings they gave them:
     // no scan finds either again.
@@ -249,12 +251,14 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("bookmarks", HISTORY),
     ("disc_titles", HISTORY),
     ("module_play_places", HISTORY),
-    // What each account made: its lists, likes, comments and the creators it follows.
-    ("collections", USERS),
-    ("collection_items", USERS),
-    ("item_reactions", USERS),
-    ("item_comments", USERS),
-    ("creator_subs", USERS),
+    // What each account made: its lists, likes, comments, the creators it follows and what it asked for. Each points at
+    // titles as well as at accounts, so it only means something with both.
+    ("collections", HISTORY),
+    ("collection_items", HISTORY),
+    ("item_reactions", HISTORY),
+    ("wishes", HISTORY),
+    ("item_comments", HISTORY),
+    ("creator_subs", HISTORY),
     // Which modules there are. A restore turns on none that isn't installed already: see `restore.rs`.
     ("modules", MODULES),
     ("module_stores", MODULES),
@@ -325,6 +329,15 @@ pub const NEVER_TABLES: &[&str] = &[
     "queues",
     "queue_entries",
     "library_scans",
+    "room_picks",
+    // Asked of the services again.
+    "listed_shows",
+    "listed_episodes",
+    // What this machine's FFmpeg reads, and what was found in files whose names don't say: asked and looked at again.
+    "ffmpeg_endings",
+    "odd_files",
+    // The address of a person's calendar: a way in, which a backup must not bring back after its owner ended it.
+    "calendar_links",
     "watch_answers",
     "file_hashes",
     // How loud each file is: read from its tags or measured again.

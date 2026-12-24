@@ -40,8 +40,10 @@ export function HardwareEncoders({ value, onChange }: { value: string; onChange:
   // Never chosen: every encoder that works here.
   const on = new Set(value === 'auto' ? facts.hardware.filter((h) => h.compiled && h.working).map((h) => h.name) : value.split(',').filter(Boolean))
   const toggle = (name: string, want: boolean) => onChange(facts.hardware.map((h) => h.name).filter((n) => (n === name ? want : on.has(n))).join(','))
+  const first = facts.hardware.find((h) => h.compiled && h.working && on.has(h.name))
   return (
     <div className="srv-hw">
+      {facts.hwTested && <p role="status">{first ? t('New streams use {encoder}.', { encoder: first.label }) : t('New streams use the processor.')}</p>}
       <ul className="srv-list">
         {facts.hardware.map((h) => {
           const usable = h.compiled && h.working

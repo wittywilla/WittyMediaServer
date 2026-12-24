@@ -11,7 +11,7 @@ use jiff::civil::Date;
 use wms_core::Viewer;
 use wms_db::rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::Value};
 
-use crate::items::{self, COLUMNS, FROM, Item};
+use crate::items::{self, COLUMNS, FROM, Item, ItemKind};
 use crate::{Error, Library, LibraryEvent, now};
 
 /// How many recent searches are kept.
@@ -331,7 +331,7 @@ fn continue_watching(c: &Connection, viewer: &Viewer, limit: u32) -> Result<Vec<
     // A book counts pages, not milliseconds, so any place counts.
     let sql = format!(
         "SELECT {COLUMNS} FROM {FROM} JOIN progress pr ON pr.item_id = i.id
-         WHERE pr.account_id = ? AND pr.watched = 0 AND i.missing = 0 AND i.hidden = 0
+         WHERE pr.account_id = ? AND pr.watched = 0 AND pr.put_off <> pr.updated_at AND i.missing = 0 AND i.hidden = 0
            AND (pr.position_ms > 60000 OR (i.kind = 'book' AND pr.position_ms > 0)
              OR EXISTS (SELECT 1 FROM disc_titles d WHERE d.account_id = pr.account_id AND d.item_id = i.id
                AND d.episode > 0 AND (d.seen = 1 OR d.position_ms > 60000))) AND ({limits_sql})
@@ -370,7 +370,7 @@ fn next_up(c: &Connection, viewer: &Viewer, limit: u32) -> Result<Vec<Item>, Err
         "SELECT {SHOW_OF}, max(pr.updated_at) FROM {FROM} JOIN progress pr ON pr.item_id = i.id
          WHERE pr.account_id = ? AND i.kind = 'episode' AND i.missing = 0 AND i.hidden = 0 AND ({limits_sql})
            AND ({SHOW_OF}) IS NOT NULL
-         GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 100"
+         GROUP BY 1 HAVING max(pr.updated_at) > max(pr.put_off) ORDER BY 2 DESC, 1 LIMIT 100"
     );
     let mut args = vec![Value::Integer(account)];
     args.extend(limit_args.iter().cloned());
@@ -861,6 +861,41 @@ impl Library {
     pub async fn continue_watching(&self, viewer: &Viewer, limit: u32) -> Result<Vec<Item>, Error> {
         let viewer = viewer.clone();
         self.db.read(move |c| continue_watching(c, &viewer, limit)).await
+    }
+
+    /// Takes a title out of what the viewer is part way through, and an episode's show out of what is next. Their places
+    /// stay, and playing it again brings it back.
+    pub async fn leave_continue_watching(&self, viewer: &Viewer, id: i64) -> Result<(), Error> {
+        let viewer = viewer.clone();
+        self.db
+            .write(move |tx| {
+                let item = items::get(tx, &viewer, id)?;
+                let account = viewer.account.id;
+                let show: Option<i64> = match item.kind {
+                    ItemKind::Show => Some(id),
+                    ItemKind::Season => item.parent_id,
+                    ItemKind::Episode => tx
+                        .query_row(&format!("SELECT {SHOW_OF} FROM {FROM} WHERE i.id = ?1"), [id], |r| r.get(0))
+                        .optional()?
+                        .flatten(),
+                    _ => None,
+                };
+                match show {
+                    Some(show) => tx.execute(
+                        &format!(
+                            "UPDATE progress SET put_off = updated_at WHERE account_id = ?1 AND item_id IN
+                             (SELECT i.id FROM {FROM} WHERE i.kind = 'episode' AND ({SHOW_OF}) = ?2)"
+                        ),
+                        params![account, show],
+                    )?,
+                    None => tx.execute(
+                        "UPDATE progress SET put_off = updated_at WHERE account_id = ?1 AND item_id = ?2",
+                        params![account, id],
+                    )?,
+                };
+                Ok::<_, Error>(())
+            })
+            .await
     }
 
     /// The next episode of each show the viewer is part way through.

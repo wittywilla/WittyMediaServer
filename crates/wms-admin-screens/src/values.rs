@@ -82,17 +82,11 @@ pub(crate) const SECTIONS: &[Section] = &[
     Section {
         id: "discs",
         title: "Discs",
-        about: "Regions, parental levels and menus of DVDs and Blu-ray discs",
+        about: "What is shown when a disc starts. Regions, parental levels and menus are in the disc modules' own settings.",
         icon: "disc",
         rows: &[
             ("insertFx", "Insert effect", "Show a disc going in when one starts"),
             ("insertSound", "Insert sound", "The sound that goes with it"),
-            ("bdjEnabled", "Blu-ray menus that need Java", "Run the menus some Blu-ray discs bring as programs"),
-            ("dvdRegion", "DVD region", "0 is not set"),
-            ("blurayRegion", "Blu-ray region", "0 is not set"),
-            ("dvdParental", "DVD parental level", "0 is not set"),
-            ("blurayAge", "Blu-ray age", "0 is not set"),
-            ("discCountry", "Country for discs", "What discs are told about where they play. Empty is not set."),
         ],
     },
     Section {

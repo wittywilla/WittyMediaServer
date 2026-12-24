@@ -510,6 +510,17 @@ pub fn classify(name: &str) -> FileClass {
     }
 }
 
+/// Says what a file is from its name, in a library of this kind: some endings are used for both video and sound, such as
+/// `.mod`, a camcorder's film and a tracker's song, and a library of sound means the sound.
+pub fn classify_in(kind: LibraryKind, name: &str) -> FileClass {
+    match classify(name) {
+        FileClass::Video if kind.is_audio() && AUDIO.contains(&ext_of(name).to_ascii_lowercase().as_str()) => {
+            FileClass::Audio
+        }
+        class => class,
+    }
+}
+
 /// Whether the file may be a media file whose name doesn't say so, worth a look at its first
 /// bytes: no known name, not plainly something else, at least 512 bytes.
 pub fn worth_sniffing(name: &str, size: u64) -> bool {
@@ -636,6 +647,9 @@ mod tests {
         assert_eq!(classify("a.iso"), FileClass::DiscImage);
         assert_eq!(classify("a.bin"), FileClass::MaybeDiscImage);
         assert_eq!(classify("a.flac"), FileClass::Audio);
+        assert_eq!(classify_in(LibraryKind::Music, "a.MOD"), FileClass::Audio);
+        assert_eq!(classify_in(LibraryKind::Videos, "a.mod"), FileClass::Video);
+        assert_eq!(classify_in(LibraryKind::Music, "a.mkv"), FileClass::Video);
         assert_eq!(classify("a.cr3"), FileClass::Photo);
         assert_eq!(classify("a.epub"), FileClass::Book);
         assert_eq!(classify("a.srt"), FileClass::Other);

@@ -126,10 +126,11 @@ impl AfterUpdate {
             Some(from) => {
                 this.set(vec![(POST_UPDATE_FROM, from.clone())]).await?;
                 this.0.waiting.store(true, Ordering::Release);
-                if this.standing().await?.left().next().is_some() {
-                    tracing::warn!(from, to = now, "modules need a choice before everyone can use the server");
-                } else {
-                    this.conclude(&Actor::default()).await?;
+                match this.standing().await {
+                    Ok(standing) if standing.left().next().is_none() => this.conclude(&Actor::default()).await?,
+                    Ok(_) => tracing::warn!(from, to = now, "modules need a choice before everyone can use the server"),
+                    // Nobody knows whether one does: it is looked at again as soon as someone comes ([`Self::waits`]).
+                    Err(error) => tracing::error!(%error, "what waits after the update couldn't be read"),
                 }
             }
             None if last.as_deref() != Some(now) || line.as_deref() != Some(&line_text(now)) => {

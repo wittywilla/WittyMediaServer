@@ -42,7 +42,10 @@ async fn child() {
         };
         let to = (from + q.limit.unwrap_or(3).min(3)).min(7);
         let word = q.params.get("word").and_then(Value::as_str).unwrap_or("none").to_owned();
-        let row = |n| json!({"id": format!("r{n}"), "kind": "view", "title": format!("Row {n} for {who}: {word}")});
+        let row = |n| {
+            json!({"id": format!("r{n}"), "kind": "view", "title": format!("Row {n} for {who}: {word}"),
+            "route": "/page/echo"})
+        };
         let items = (from..to).map(|n| row(n).as_object().unwrap().clone().into_iter().collect()).collect();
         Ok(SourceAnswer {
             items,
@@ -367,34 +370,56 @@ async fn settings_are_saved_from_a_modules_page_by_who_may() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_modules_setup_step_is_on_home_until_it_is_done_or_put_off() {
+async fn a_modules_setup_step_waits_for_an_administrator_until_it_is_done_or_put_off() {
     let (server, dir) = started().await;
     let (owner, sam) = (App::of(&server, "owner").await, App::of(&server, "sam").await);
     let step = json!({"module": "echo", "step": "first"});
     let notice = "Finish setting up Echo";
+    const TO_DO: &str = "admin%2Fto-do";
+    let (_, page) = owner.page(TO_DO).await;
+    let words = page.to_string();
+    assert!(words.contains(notice) && words.contains("/page/echo-setup"), "{page}");
+    // Home has one line for it all.
     let (_, home) = owner.page("home").await;
-    assert!(home.to_string().contains(notice) && home.to_string().contains("/page/echo-setup"), "{home}");
-    assert!(!sam.page("home").await.1.to_string().contains(notice), "only for administrators");
+    let line = home.to_string();
+    assert!(line.contains("2 things to finish") && line.contains("Legal notice, Echo"), "{home}");
+    assert!(!line.contains(notice), "{home}");
+    assert_eq!(sam.page(TO_DO).await.0, 404, "only for administrators");
+    assert!(!sam.page("home").await.1.to_string().contains("to finish"));
     assert_eq!(sam.press("home", "setup.skip", step.clone()).await.0, 403);
-    let (status, _) = owner.press("home", "setup.skip", json!({"module": "echo", "step": "none"})).await;
+    // The legal notice shows its words, and opening the page is not reading them.
+    assert!(words.contains("I understand:") && owner.page(TO_DO).await.1.to_string().contains("I understand:"));
+    let (status, _) = owner.press("admin/to-do", "admin.legal.read", json!({"version": 0})).await;
+    assert_eq!(status, 200);
+    assert!(owner.page(TO_DO).await.1.to_string().contains("I understand:"), "not in another wording");
+    let version = wms_diag::legal::short().ack_version;
+    assert_eq!(sam.press("admin/to-do", "admin.legal.read", json!({"version": version})).await.0, 403);
+    assert_eq!(owner.press("admin/to-do", "admin.legal.read", json!({"version": version})).await.0, 200);
+    assert!(!owner.page(TO_DO).await.1.to_string().contains("I understand:"));
+    assert!(owner.page("home").await.1.to_string().contains("1 thing to finish"));
+    let (status, _) = owner.press("admin/to-do", "setup.skip", json!({"module": "echo", "step": "none"})).await;
     assert_eq!(status, 404, "a step the module doesn't declare");
 
     // Put off: the module says where to find it again.
-    let (status, answer) = owner.press("home", "setup.skip", step.clone()).await;
+    let (status, answer) = owner.press("admin/to-do", "setup.skip", step.clone()).await;
     assert_eq!((status, &answer["message"]), (200, &json!("It stays in Settings, under Echo.")), "{answer}");
-    assert!(!owner.page("home").await.1.to_string().contains(notice));
+    let left = owner.page(TO_DO).await.1.to_string();
+    assert!(!left.contains(notice) && left.contains("Nothing left to do"), "{left}");
+    assert!(!owner.page("home").await.1.to_string().contains("to finish"));
 
     // A version that raises the step has it shown again, until its own page says it is done.
     server.modules.install_trusted(&package(dir.path(), "1.1.0", 2), &by()).await.unwrap();
     server.modules.set("echo", true, vec![], &by()).await.unwrap();
-    assert!(owner.page("home").await.1.to_string().contains(notice));
+    assert!(owner.page(TO_DO).await.1.to_string().contains(notice));
     // Someone else gets the page, but the step isn't theirs to finish.
     assert_eq!(sam.page("echo-setup").await.0, 200);
     assert_eq!(sam.press("echo-setup", "setup.done", step.clone()).await.0, 403);
     assert_eq!(owner.page("echo-setup").await.0, 200);
     let (status, answer) = owner.press("echo-setup", "setup.done", step).await;
-    assert_eq!((status, &answer["go"]), (200, &json!("/")), "{answer}");
-    assert!(!owner.page("home").await.1.to_string().contains(notice));
+    assert_eq!((status, &answer["go"]["to"]), (200, &json!("/")), "{answer}");
+    let left = owner.page(TO_DO).await.1.to_string();
+    assert!(!left.contains(notice) && left.contains("Nothing left to do"), "{left}");
+    assert!(!owner.page("home").await.1.to_string().contains("to finish"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -801,7 +826,7 @@ async fn a_modules_own_switches_are_a_parents_to_turn_off() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_listed_command_runs_for_the_session_it_was_listed_to_and_no_other() {
     let (server, _dir) = started().await;
-    let owner = server.owner().await;
+    let owner = server.sign_in("owner").await;
     let child =
         NewAccount { name: "kit".into(), password: Some(PASSWORD.into_secret()), role: Role::Kids, picture: None };
     owner.create_account(&child).await.unwrap();

@@ -890,10 +890,11 @@ impl Library {
 
     /// A picture of a title the viewer may see, by role (`poster`, `backdrop`, `logo` or `thumbnail`). A backdrop
     /// falls back to the poster, as the first server did. One beside the media is given only when it lies inside the
-    /// library's own folders. Nothing for a title the viewer may not see, as for one with no such picture.
+    /// library's own folders, and one a module gave only from the folder those are kept in. Nothing for a title the viewer may not see, as for one with no such picture.
     pub async fn item_picture(&self, viewer: &Viewer, id: i64, role: &str) -> Result<Option<ItemPicture>, Error> {
         let viewer = viewer.clone();
         let role = role.to_owned();
+        let given = self.module_pictures_folder();
         self.db
             .read(move |c| {
                 let item = get(c, &viewer, id)?;
@@ -918,6 +919,11 @@ impl Library {
                         )
                         .optional()?;
                     let Some((location, source)) = found else { continue };
+                    if source == "module" {
+                        let Some(at) = crate::module_covers::picture_in(given.as_deref(), &location) else { continue };
+                        let location = at.to_string_lossy().into_owned();
+                        return Ok(Some(ItemPicture { location, role: (*want).to_owned(), embedded: false }));
+                    }
                     // Inside the library's folders as the disk has them now: a link out of them leads nowhere.
                     let inside = location.starts_with("cache:")
                         || std::fs::canonicalize(&location).is_ok_and(|real| {

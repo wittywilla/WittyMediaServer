@@ -701,6 +701,15 @@ impl Titles for LibrarySources {
         Box::pin(self.facets_of(ask, library, fields))
     }
 
+    fn file_endings<'a>(
+        &'a self,
+        ask: &'a Ask,
+        library: i64,
+        of: std::collections::BTreeSet<String>,
+    ) -> wms_screens::BoxFuture<'a, Option<std::collections::BTreeSet<String>>> {
+        Box::pin(async move { self.library.file_endings(&ask.viewer, library, of).await.ok() })
+    }
+
     fn flags<'a>(&'a self, ask: &'a Ask, page: &'a str) -> wms_screens::BoxFuture<'a, Vec<&'static str>> {
         Box::pin(async move {
             let mut flags = Vec::new();

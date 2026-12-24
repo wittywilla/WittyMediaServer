@@ -32,19 +32,6 @@ fn over_away_limit(limits: &Limits, kbps: u32, height: u32, is_video: bool) -> b
     too_fast || too_tall
 }
 
-fn photo_type(path: &Path) -> &'static str {
-    match path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
-        Some("jpg" | "jpeg") => "image/jpeg",
-        Some("png") => "image/png",
-        Some("webp") => "image/webp",
-        Some("gif") => "image/gif",
-        Some("heic" | "heif") => "image/heic",
-        Some("avif") => "image/avif",
-        Some("tif" | "tiff") => "image/tiff",
-        _ => "application/octet-stream",
-    }
-}
-
 impl TitlemediaApi for App {
     async fn get_item_image(&self, caller: Caller, item_id: String, query: GetItemImageQuery) -> Outcome<Response> {
         let viewer = caller.viewer()?;
@@ -65,17 +52,21 @@ impl TitlemediaApi for App {
         let may_see = viewer.limits.can(wms_core::Feature::SeePlaces);
         let sent = tokio::task::spawn_blocking(move || -> Option<(Vec<u8>, &'static str, &'static str)> {
             let path = PathBuf::from(&file.path);
-            let frame = |store: &PictureStore| {
-                let ffmpeg = ffmpeg.as_ref()?;
+            // A video's still, or a photo of a kind a browser doesn't draw (a phone's own, JPEG XL) made into one it does.
+            let made = |store: &PictureStore| {
                 let input = vec!["-i".to_owned(), file.path.clone()];
                 let mtime = lib::mtime_secs(&path);
                 let of =
                     StillOf { input: &input, path: &file.path, mtime, size: file.size, runtime_sec: file.runtime_sec };
-                store.video_still(&of, snap_width(width, Rounding::Down), ffmpeg).ok()
+                if still {
+                    store.video_still(&of, snap_width(width, Rounding::Down), ffmpeg.as_ref()?).ok()
+                } else {
+                    store.photo(&of, quarter, (Some(width), None), ffmpeg.as_ref()).ok()
+                }
             };
             let turned = || (quarter != 0).then(|| store.turned(&path, quarter, Some(width), None)).flatten();
             let chosen = if still {
-                frame(&store)?
+                made(&store)?
             } else if let Some(turned) = turned() {
                 turned
             } else {
@@ -95,8 +86,7 @@ impl TitlemediaApi for App {
             } else if let Ok(clean) = wms_pictures::sanitize_svg(&bytes) {
                 return Some((clean.into_bytes(), "image/svg+xml", wms_pictures::SVG_CSP));
             }
-            // A kind a browser doesn't draw (a phone's own format): made into one it does.
-            let bytes = super::places::picture_for(may_see, read(&frame(&store)?)?)?;
+            let bytes = super::places::picture_for(may_see, read(&made(&store)?)?)?;
             let kind = sniff(&bytes)?;
             Some((bytes, kind.mime(), "default-src 'none'; sandbox"))
         })
@@ -145,7 +135,7 @@ impl TitlemediaApi for App {
             }
         }
         let playing = if video { Some(self.core.start_playing(viewer).await.map_err(problem)?) } else { None };
-        let mime = if video { super::playback::video_type(&path) } else { photo_type(&path) };
+        let mime = if video { super::playback::video_type(&path) } else { super::playing_extra::photo_type(&path) };
         let counting = if video {
             let (stream, new) = self.playbacks.watching.title(viewer.account.id, id, &path);
             if new {

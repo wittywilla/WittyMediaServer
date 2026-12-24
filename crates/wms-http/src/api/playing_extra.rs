@@ -21,6 +21,7 @@ pub(super) fn photo_type(path: &std::path::Path) -> &'static str {
         Some("heic" | "heif" | "hif") => "image/heic",
         Some("avif") => "image/avif",
         Some("bmp") => "image/bmp",
+        Some("jxl") => "image/jxl",
         Some("tif" | "tiff") => "image/tiff",
         _ => "application/octet-stream",
     }

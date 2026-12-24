@@ -385,12 +385,15 @@ function ShelfView({ view, depth }: { view: ViewOf<'Shelf' | 'Carousel'>; depth:
   const id = 'sdui-h-' + view.id
   const waiting = loading(view, page.busy(view.id))
   const failed = view.state === 'error' || page.failed(view.id)
+  // Whether the whole row is in sight, with nothing to scroll to.
+  const [fits, setFits] = useState(false)
   useEffect(() => {
     const el = row.current
     if (!el) return
     let frame = 0
     const update = () => {
       frame = 0
+      setFits(el.scrollWidth <= el.clientWidth + 8)
       if (prev.current) prev.current.hidden = el.scrollLeft < 8
       if (next.current) next.current.hidden = el.scrollLeft + el.clientWidth >= el.scrollWidth - 8
     }
@@ -450,7 +453,8 @@ function ShelfView({ view, depth }: { view: ViewOf<'Shelf' | 'Carousel'>; depth:
   return (
     <MusicHomeContext.Provider value={home}>
     <section className={'hub sdui-shelf' + (home ? ' sdui-mh sdui-mh-' + home : '') + (grow ? ' focus-grow layout-' + laid : '') + (grow && detail ? ' has-detail' : '') + (detail && !grow && shown.length === 1 && !view.hasMore ? ' one-detail' : '') + (view.type === 'Carousel' ? ' sdui-carousel' : '') + (p.focusGrow === true ? ' sdui-focusgrow' : '') + (p.numbered ? ' numbered' : '')} {...drawn(view)} style={{ ...cardVars(view, page.pt), '--peek': view.peek || 0, ...scopeStyle(view.node) } as CSSProperties} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
-      <Heading view={view} id={id} all={p.seeAllCard ? undefined : all} />
+      {/* A genre's shelf that already shows every title of it has nothing more behind "See all". */}
+      <Heading view={view} id={id} all={p.seeAllCard || (fits && !view.hasMore && !!p.total && p.total <= cards.length && all?.route.includes('genre=')) ? undefined : all} />
       {view.state === 'deferred' && !failed && <Near onNear={() => page.more(view.id)} />}
       {consoles.length > 0 && !waiting && !failed && <ConsoleBar consoles={consoles} total={cards.length} value={onlyConsole} onChange={(c) => { setOnlyConsole(c); setFocusId('') }} label={t('{name}: consoles', { name: view.text.title || t('Games') })} />}
       {failed || view.state === 'empty' ? <StateLine view={view} /> : (

@@ -263,6 +263,9 @@ impl App {
             if let Some(ticket) = path.strip_prefix("views/~book/") {
                 return self.book_address(&id, ticket, request).await;
             }
+            if let Some(ticket) = path.strip_prefix("views/~picture/") {
+                return self.picture_address(&id, ticket, request).await;
+            }
             if let Some(rest) = path.strip_prefix("views/~stream/") {
                 return Ok(self.stream_address(&id, rest, request).await);
             }

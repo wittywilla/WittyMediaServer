@@ -18,6 +18,7 @@ import { Ctx, PressContext, px, stop, type PageCtx, type PressCtx } from './rend
 import { ActionButtons, scopeStyle, Sections } from './render/components'
 import { isLoose, looseStop, nextLine, standIn, stopBeside } from './loose'
 import { setPageMove } from '../tv'
+import { announce } from '../announce'
 import type { Document, Node } from './screens'
 import { setPageDock, setPageDocument, setPageRegions } from './regions'
 import { t, tn, said, tx, bidi } from '../i18n'
@@ -171,6 +172,15 @@ export function PageView({ doc: sent, device, handlers, width, headTools, childr
     return () => { el.removeEventListener('focusin', onFocus); release() }
   }, [doc.root, inert])
 
+  // Make room's total is read out when it changes: it stands away from the button that was pressed.
+  const total = (doc.root.children?.find((c) => c.id === 'room-bar')?.children?.[0]?.props as { text?: unknown } | undefined)?.text
+  const told = useRef({ page: doc.page.id, total })
+  useEffect(() => {
+    const was = told.current
+    told.current = { page: doc.page.id, total }
+    if (!inert && was.page === doc.page.id && was.total !== total && typeof total === 'string') announce(total)
+  }, [doc.page.id, total, inert])
+
   const first = model.root.children[0]
   // Home never shows the word "Home": the menu already says where you are, and under a greeting and over the first
   // row's own heading it made three headings before any content (Classic Cable, Compact, Retro). It stays the page's
@@ -276,9 +286,48 @@ function creditLinesIn(page: HTMLElement, id: string): string[][] | undefined {
   return Array.from(section.querySelectorAll<HTMLElement>('[data-credits-line]')).map((l) => Array.from(l.querySelectorAll<HTMLElement>('[data-credits-part]')).map((p) => p.dataset.creditsPart || ''))
 }
 
+// What a television draws as a column beside the page's own (Make room's picked titles). A press sideways past the end
+// of a row or of the tabs goes into it, and back to where that was; up and down stay in it.
+const BESIDE = ':scope > [data-sdui-section="room-bar"]'
+const cameFrom = new WeakMap<HTMLElement, HTMLElement>()
+function moveBeside(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTMLElement) => void): boolean | undefined {
+  const side = page.classList.contains('ff-tv') ? page.querySelector<HTMLElement>(BESIDE) : null
+  if (!side) return undefined
+  const buttons = (el: Element) => Array.from(el.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')).filter((x) => !x.hasAttribute('data-nav-skip') && x.getClientRects().length > 0)
+  const toSide = getComputedStyle(page).direction === 'rtl' ? 'left' : 'right'
+  if (side.contains(cur)) {
+    const all = buttons(side)
+    const at = all.indexOf(cur)
+    if (dir === 'down') { if (all[at + 1]) focus(all[at + 1]); return true }
+    if (dir === 'up') { if (!all[at - 1]) return undefined; focus(all[at - 1]); return true }
+    if (dir === toSide) return true
+    const was = cameFrom.get(side)
+    const back = was?.isConnected && was.getClientRects().length ? was : page.querySelector<HTMLElement>('.sdui-list a[href], .sdui-list button, .sdui-tabs [aria-selected=true]')
+    if (back) focus(back)
+    return true
+  }
+  if (dir !== toSide) return undefined
+  const line = cur.closest('.sdui-list > li, [data-sdui-head]')
+  if (!line) return undefined
+  const here = buttons(line)
+  const next = here[here.indexOf(cur) + 1]
+  if (next) { focus(next); return true }
+  const first = buttons(side)[0]
+  if (!first) return undefined
+  cameFrom.set(side, cur)
+  focus(first)
+  return true
+}
+
 type Move = (page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTMLElement) => void, map: ReturnType<typeof focusMap>, left: Record<string, string>) => boolean | undefined
 // The document's order first; then what the page draws outside that order (loose.ts), if it lies on the way.
 const movePage: Move = (page, cur, dir, focus, map, left) => {
+  // Picking title after title: up and down go from one row's button to the next's.
+  const row = dir === 'up' || dir === 'down' ? cur.closest('.sdui-item-actions') && cur.closest('[id^="sdui-in-room-"] > .sdui-list > li') : null
+  const other = (dir === 'down' ? row?.nextElementSibling : row?.previousElementSibling)?.querySelector<HTMLElement>('.sdui-item-actions button')
+  if (other) { focus(other); return true }
+  const aside = moveBeside(page, cur, dir, focus)
+  if (aside !== undefined) return aside
   if (dir !== 'up' && dir !== 'down') return moveInOrder(page, cur, dir, focus, map, left)
   let goal: HTMLElement | null = null
   let done: boolean | undefined

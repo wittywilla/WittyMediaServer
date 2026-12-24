@@ -10,6 +10,9 @@ use wms_library as lib;
 use super::{ranged, *};
 use crate::{App, Caller, watching::Counting};
 
+/// The type of a sound file whose name says nothing a player goes by.
+pub(super) const UNKNOWN_SOUND: &str = "application/octet-stream";
+
 /// What a sound file's name says it is, for a player that goes by the type.
 pub(super) fn sound_type(path: &std::path::Path) -> &'static str {
     let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
@@ -22,7 +25,7 @@ pub(super) fn sound_type(path: &std::path::Path) -> &'static str {
         Some("wav") => "audio/wav",
         Some("aif" | "aiff") => "audio/aiff",
         Some("wma") => "audio/x-ms-wma",
-        _ => "application/octet-stream",
+        _ => UNKNOWN_SOUND,
     }
 }
 

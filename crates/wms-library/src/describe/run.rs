@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use wms_core::Change;
-use wms_db::rusqlite::{Connection, OptionalExtension};
+use wms_db::rusqlite::{self, Connection, OptionalExtension};
 use wms_metadata::SearchQuery;
 use wms_metadata::merge::{self, MatchState, TitleKind, TitleState};
 use wms_metadata::model::{Details, Episodes, Source};
@@ -105,6 +105,43 @@ pub(crate) fn show_dir_of(c: &Connection, show: i64, key: &str, roots: &[PathBuf
         dir = d.parent().map(Path::to_path_buf);
     }
     Ok(dir)
+}
+
+/// A film's title from its file's name, as a scan gives it: with what tells it from the others in its folder that would
+/// be called the same.
+pub(crate) fn told_apart(c: &Connection, inp: &Inputs) -> Result<String, Error> {
+    let alone = || inp.file_name.clone();
+    let Some(media) = inp.at.media.as_deref().filter(|_| !inp.at.disc) else { return Ok(alone()) };
+    let Some(dir) = media.parent() else { return Ok(alone()) };
+    if inp.lib.kind.is_creator() || inp.lib.kind == names::LibraryKind::Commercials {
+        return Ok(alone());
+    }
+    // Between "folder/" and the character after "/": the index on path finds them.
+    let within = format!("{}{}", dir.to_string_lossy(), std::path::MAIN_SEPARATOR);
+    let beside: Vec<PathBuf> = c
+        .prepare_cached(
+            "SELECT m.path FROM media_files m JOIN items i ON i.id = m.item_id
+             WHERE m.path > ?1 AND m.path < ?1 || char(0x10FFFF) AND i.library_id = ?2 AND i.kind = 'movie'
+               AND m.missing = 0 AND m.part = (SELECT min(part) FROM media_files WHERE item_id = i.id)
+             ORDER BY m.path",
+        )?
+        .query_map(rusqlite::params![within, inp.lib.id], |r| r.get::<_, String>(0))?
+        .map(|p| p.map(PathBuf::from))
+        .collect::<Result<_, _>>()?;
+    let rules = RuleSet::lenient(inp.lib.roots.clone(), crate::rules::rules_of(c, inp.lib.id)?);
+    let opts = names::ParseOptions { rules: Some(&rules), ..names::ParseOptions::default() };
+    let mut files = Vec::new();
+    for path in beside.iter().filter(|p| p.parent() == Some(dir)) {
+        let p = names::parse_path_with(inp.lib.kind, &names::rules::root_for(&inp.lib.roots, path), path, &opts);
+        let named = p.rule.as_ref().is_some_and(|r| r.title.is_some());
+        let same = p.title.to_lowercase() == inp.file_name.to_lowercase() && p.year == inp.file_year;
+        if same && !named && p.extra.is_none() {
+            files.push((path.as_path() == media, path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default()));
+        }
+    }
+    let Some(own) = files.iter().position(|(own, _)| *own).filter(|_| files.len() > 1) else { return Ok(alone()) };
+    let names: Vec<&str> = files.iter().map(|(_, n)| n.as_ref()).collect();
+    Ok(names::told_apart(&inp.file_name, inp.file_year, &names).swap_remove(own))
 }
 
 /// Reads an item and what is around it.

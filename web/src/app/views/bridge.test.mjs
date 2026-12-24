@@ -167,6 +167,10 @@ test('hello has exactly the schema’s fields and tokens', () => {
   assert.equal(themeFrom(() => 'x'.repeat(65), 'odd').tokens.surface.length <= 64, true, 'too long a colour falls back')
   assert.equal(themeFrom(() => '', 'odd').mode, 'dark')
 
+  const long = `"Source Serif 4", Georgia, ${Array.from({ length: 30 }, (_, i) => `"Another Face ${i}"`).join(', ')}, serif`
+  const font = themeFrom((v) => v === '--font' ? long : '', 'light').tokens.font
+  assert.ok(font.length <= 200 && font.startsWith('"Source Serif 4", Georgia, ') && font.endsWith(', serif'), 'a long font list keeps its first names and its last')
+
   const hello = buildHello({
     module: { module: 'wittyplay', api: '7' }, view: 'player', params: { item: '42' },
     person: { id: 'acc_1', name: 'Sam', admin: false }, device: 'tv', platform: 'web', theme, locale: 'nl',

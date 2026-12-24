@@ -238,12 +238,6 @@ impl LibrarySources {
                 ..ws::Item::default()
             });
         }
-        // For a film, an episode or a show, when there is someone to leave it for.
-        let sendable = matches!(item.kind, ItemKind::Movie | ItemKind::Episode | ItemKind::Video | ItemKind::Show);
-        if sendable && !self.library.note_people(&ask.viewer, item.id).await.map_err(failed)?.is_empty() {
-            let page = format!("/page/note%2F{}", item.id);
-            rows.push(row("note", "Send to someone here", "It shows on their Home".into(), page));
-        }
         Ok(rows)
     }
 

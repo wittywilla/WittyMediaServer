@@ -138,6 +138,7 @@ fn forget_details(
         .collect::<Result<_, _>>()?;
     for id in ids {
         let inp = read_inputs(tx, id)?;
+        let film_title = super::run::told_apart(tx, &inp)?;
         let mut t = inp.title;
         let kind = t.state.kind;
         let fields: Vec<&str> = field_names(kind).to_vec();
@@ -157,7 +158,8 @@ fn forget_details(
         // A clean title, from its file name.
         let file_title = match kind {
             TitleKind::Episode => t.state.field("title").to_string(),
-            _ => inp.file_name.clone(),
+            TitleKind::Film => film_title,
+            TitleKind::Show => inp.file_name.clone(),
         };
         for f in &fields {
             t.state.fields.insert((*f).to_string(), String::new());

@@ -737,7 +737,8 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
     if (after > 0) hide.current = setTimeout(() => { if (!v()?.paused && !chrome.current?.menuOpen()) setShown(false) }, after * 1000)
   }
   useEffect(() => () => { if (hide.current) clearTimeout(hide.current) }, [])
-  useEffect(() => { if (time.paused) setShown(true) }, [time.paused])
+  // Playing on its own, the controls go too: nobody has to touch a channel for its picture to be clear.
+  useEffect(() => { if (time.paused) setShown(true); else wake() }, [time.paused]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (party?.needsPress) setShown(true) }, [party?.needsPress])
 
   // Keys, as on a remote: on the picture, OK shows the controls and the arrows seek; on the controls, the arrows move

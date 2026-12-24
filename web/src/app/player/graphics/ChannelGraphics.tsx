@@ -31,7 +31,7 @@ export default function ChannelGraphics({ http, module, channel, behind, caption
         const a = read(value)
         if (gone || !a) return
         setAnswer({ a, off: a.serverTime - Date.now() / 1000 })
-        timer = window.setTimeout(ask, Math.max(5, Math.min(30, (a.again ?? a.serverTime + 30) - a.serverTime)) * 1000)
+        timer = window.setTimeout(ask, Math.max(5, Math.min(10, (a.again ?? a.serverTime + 10) - a.serverTime)) * 1000)
       }, (e: { status?: number }) => {
         // Not there at all: this module has no graphics.
         if (!gone && e?.status !== 404 && e?.status !== 403) timer = window.setTimeout(ask, 60_000)

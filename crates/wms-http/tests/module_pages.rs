@@ -157,7 +157,8 @@ fn package_as(dir: &Path, id: &str, version: &str, step: u32, about: &[&str]) ->
     };
     let world = json!({"id": "hall", "title": "The hall", "icon": "tv", "home": "/page/echo-hall", "themeSetting": "theme",
         "menu": [{"id": "hall", "label": "Hall", "icon": "home", "route": "/page/echo-hall"},
-            {"id": "loud", "label": "Loud hall", "icon": "tv", "route": "/page/echo-loud", "parental": "loud"}],
+            {"id": "loud", "label": "Loud hall", "icon": "tv", "route": "/page/echo-loud", "parental": "loud"},
+            {"id": "unknown", "label": "Nobody's", "icon": "tv", "route": "/page/echo-loud", "parental": "undeclared"}],
         "themes": [look("light", json!({"kind": "plain"})),
             look("dark", json!({"kind": "picture", "picture": "art/night sky.webp"}))]});
     let screens = json!({"sdui": witty_screens::VERSION, "module": "echo", "worlds": [world],

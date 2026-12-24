@@ -74,8 +74,9 @@ pub async fn connect_any(
         return Ok(());
     }
     let via = circuits(relays, server);
-    let try_list = async |list: &[Multiaddr], each: Duration, last: &mut String| {
-        match dial_ways(handle, server, list, each).await {
+    let try_list =
+        async |list: &[Multiaddr], each: Duration, last: &mut String| match dial_ways(handle, server, list, each).await
+        {
             Ok(()) => true,
             Err(e) => {
                 if !e.is_empty() {
@@ -83,8 +84,7 @@ pub async fn connect_any(
                 }
                 false
             }
-        }
-    };
+        };
     let stages = async {
         let mut last = String::new();
         let first: Vec<Multiaddr> = hints.iter().chain(via.iter()).cloned().collect();
@@ -370,7 +370,9 @@ fn why(path: &str, limits: Option<RelayAllows>, knows_relay: bool) -> String {
         "offline" if knows_relay => "The server can't be reached. It may be switched off or asleep, or this network \
              blocks the way to it."
             .into(),
-        "offline" => "The server can't be reached. No straight way was found, and it has no relay to go through.".into(),
+        "offline" => {
+            "The server can't be reached. No straight way was found, and it has no relay to go through.".into()
+        }
         _ => "Looking for the server.".into(),
     }
 }

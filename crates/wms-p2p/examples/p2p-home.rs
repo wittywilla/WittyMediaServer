@@ -13,9 +13,7 @@ use tokio::{
     net::{TcpListener, TcpStream},
 };
 use wms_db::rusqlite::params;
-use wms_p2p::{
-    DEVICE_HEADER, OwnRelayChange, PATH_HEADER, ProcessHelper, SECRET_HEADER, Service, SettingsChange,
-};
+use wms_p2p::{DEVICE_HEADER, OwnRelayChange, PATH_HEADER, ProcessHelper, SECRET_HEADER, Service, SettingsChange};
 
 const BIG: u64 = 200 * 1024 * 1024;
 
@@ -82,7 +80,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "invite" => {
                 let invite = service.make_invite(account, session, account).await?;
                 let status = service.status().await?;
-                let own: Vec<String> = rest_relay.iter().filter_map(|a| a.rsplit("/p2p/").next().map(str::to_owned)).collect();
+                let own: Vec<String> =
+                    rest_relay.iter().filter_map(|a| a.rsplit("/p2p/").next().map(str::to_owned)).collect();
                 let addrs = wms_p2p::invite_addrs(&status.addrs, &own);
                 println!("invite {}", invite.link(&status.server_id, "Home", &addrs));
             }

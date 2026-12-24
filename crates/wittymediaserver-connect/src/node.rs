@@ -705,6 +705,7 @@ impl Loop {
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "one caller, handing over what the loop keeps")]
 async fn run(
     mut swarm: Swarm<Behaviour>,
     mut rx: mpsc::UnboundedReceiver<Cmd>,
@@ -1144,7 +1145,9 @@ fn behaviour_event(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: Behaviour
                         .cloned()
                         .collect();
                     // QUIC before TCP, and each family early: a link holds only the first few.
-                    at.sort_by_key(|a| (a.iter().any(|p| matches!(p, Protocol::Tcp(_))), matches!(ip_of(a), Some(IpAddr::V6(_)))));
+                    at.sort_by_key(|a| {
+                        (a.iter().any(|p| matches!(p, Protocol::Tcp(_))), matches!(ip_of(a), Some(IpAddr::V6(_))))
+                    });
                     at.truncate(8);
                     s.relay_addrs.insert(peer_id, at);
                 }

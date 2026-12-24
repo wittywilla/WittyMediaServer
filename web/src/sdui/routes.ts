@@ -103,7 +103,7 @@ export type Step =
   | { do: 'go'; to: string }
   | { do: 'layer'; to: string }
   | { do: 'back' }
-  | { do: 'play'; item: string; resume: boolean; shuffle?: boolean }
+  | { do: 'play'; item: string; resume: boolean; shuffle?: boolean; radio?: boolean }
   // A stream this server gives by address (a play action's url), in the app's own player.
   | { do: 'stream'; url: string; title?: string; muted: boolean }
   | { do: 'open'; url: string }
@@ -152,7 +152,7 @@ export function plan(a: Action | undefined, opts: { externalLinks?: boolean } = 
     case 'play': {
       // An item or an address, never both: a play that names both is refused, as one whose address isn't this server's.
       if (a.item && a.url !== undefined) return { do: 'nothing' }
-      if (a.item) return { do: 'play', item: a.item, resume: a.params?.resume !== false, ...(a.params?.shuffle === true ? { shuffle: true } : {}) }
+      if (a.item) return { do: 'play', item: a.item, resume: a.params?.resume !== false, ...(a.params?.shuffle === true ? { shuffle: true } : {}), ...(a.params?.radio === true ? { radio: true } : {}) }
       const url = serverStream(a.url)
       if (!url) return { do: 'nothing' }
       const title = typeof a.params?.title === 'string' && a.params.title.trim() ? a.params.title.trim().slice(0, 200) : undefined

@@ -32,7 +32,7 @@ import { firstOf } from '../../sdui/model'
 import { UpdateScreen } from '../../sdui/render/UpdateScreen'
 import { plan, withQuery } from '../../sdui/routes'
 import { ControlErrors, ControlSets } from '../../sdui/render/forms'
-import { addToQueue, startQueue, getAppChoices, getItem, getMyLimits, runCommand } from '../api/client.generated'
+import { addToQueue, startQueue, getAppChoices, getItem, getMyLimits, getSongRadio, runCommand } from '../api/client.generated'
 import { mediaKind } from '../remote/rules'
 import { useRemote } from '../remote/RemoteProvider'
 import { Failed } from '../api/http'
@@ -378,6 +378,11 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
     if (step.do === 'play') {
       const about = docRef.current && firstOf(docRef.current.root, 'DetailHeader')?.props as { itemId?: string; kind?: string } | undefined
       const kind = typeof a?.params?.kind === 'string' ? a.params.kind : about && about.itemId === step.item ? about.kind : undefined
+      // A mix: the song and others like it, as one queue. When that can't be made, the song itself still plays.
+      if (step.radio) {
+        void getSongRadio(http, step.item).then((mix) => startQueue(http, { items: mix.items.map((song) => song.id) })).then(() => nav('/play/now'), () => play(step.item, step.resume, kind))
+        return
+      }
       // Shuffle of an album, artist or playlist: the server makes the shuffled queue, and the music player plays it.
       if (step.shuffle) {
         // On an album's or artist's own page the button names its first song: the whole page's title is what is shuffled.

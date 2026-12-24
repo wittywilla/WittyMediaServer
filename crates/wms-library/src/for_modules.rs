@@ -822,7 +822,10 @@ fn put(
 /// # Errors
 /// [`Error::Conflict`] when someone fixed what it is, and this isn't done `by_hand`.
 fn rekind(tx: &Connection, id: i64, kind: &str, by_hand: bool, now: i64) -> Result<bool, Error> {
-    if !["movie", "show"].contains(&kind) {
+    // A module may say any kind of title; by hand only a film and a series are told apart.
+    const KINDS: [&str; 9] = ["movie", "show", "season", "episode", "video", "extra", "artist", "album", "track"];
+    let known = if by_hand { &KINDS[..2] } else { &KINDS[..] };
+    if !known.contains(&kind) {
         return Err(Error::invalid("kind", "A title is made a movie or a show."));
     }
     let sql = "SELECT kind, locks, EXISTS (SELECT 1 FROM items c WHERE c.parent_id = i.id), parent_id IS NOT NULL

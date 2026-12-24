@@ -382,7 +382,7 @@ impl Maker {
             }
             let into = (self.at - due).max(0.0);
             let work = match &what {
-                What::File { input, start, deinterlace, aspect } => {
+                What::File { input, start, deinterlace, aspect, over } => {
                     let facts = match facts {
                         Some(f) => f,
                         None => {
@@ -399,6 +399,8 @@ impl Maker {
                         deinterlace: *deinterlace,
                         aspect: *aspect,
                         squeeze,
+                        over,
+                        into,
                     }
                 }
                 What::Still(p) => Work::Still(p),

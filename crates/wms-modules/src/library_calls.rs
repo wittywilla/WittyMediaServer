@@ -413,10 +413,6 @@ fn check_kind(held: bool, declared: &[&str], kind: &str) -> Result<(), Option<Pr
                 .fix("List the kinds the module gives items in extends.scan.itemKinds."),
         ));
     }
-    if !["movie", "show"].contains(&kind) {
-        // It would need a place in a show or an album, which nobody gave.
-        return Err(Some(Problem::not_answered("updateItem with a kind but movie and show")));
-    }
     Ok(())
 }
 
@@ -1158,7 +1154,7 @@ mod tests {
     #[test]
     fn a_kind_is_only_for_own_items_declared_and_known() {
         assert!(check_kind(true, &["show"], "show").is_ok());
-        assert_eq!(check_kind(true, &["episode"], "episode").unwrap_err().unwrap().status, 501, "not done here");
+        assert!(check_kind(true, &["episode"], "episode").is_ok());
         assert!(check_kind(false, &["show"], "show").unwrap_err().is_none(), "not the module's item");
         for (declared, kind) in [(&["show"][..], "movie"), (&[][..], "show")] {
             assert_eq!(check_kind(true, declared, kind).unwrap_err().unwrap().code, "WM4064", "{kind}");

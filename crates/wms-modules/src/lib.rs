@@ -61,6 +61,7 @@ mod scan_files;
 mod scans;
 mod server_calls;
 mod setup_steps;
+mod sound_file;
 mod start_guard;
 mod stats;
 mod stores;

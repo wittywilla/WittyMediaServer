@@ -9,78 +9,78 @@
     {
       "id": "wittydvd",
       "repo": "wittywilla/WittyDVD",
-      "branch": "rust-0.10",
-      "rev": "ba641604537a7abcd8826a3c3d233c84fab05ce7",
+      "branch": "testing",
+      "rev": "6c947ff6371473b12644a272c702fe95a9073766",
       "owner": "discs"
     },
     {
       "id": "wittybluray",
       "repo": "wittywilla/WittyBluray",
-      "branch": "rust-0.10",
-      "rev": "f9515b15b8d91480e9c30556b8342a7167ed8758",
+      "branch": "testing",
+      "rev": "436888cb7d7a3d3ec97ec026efdb6c755857262c",
       "owner": "discs"
     },
     {
       "id": "wittycd",
       "repo": "wittywilla/WittyCD",
-      "branch": "rust-0.10",
-      "rev": "2a6ac9c5b3a510a604b04bd4197c3a5c01e2e366",
+      "branch": "testing",
+      "rev": "dfb06d124a276d89ed690c8a774e8be1856863ea",
       "owner": "discs"
     },
     {
       "id": "wittyplay",
       "repo": "wittywilla/WittyPlay",
-      "branch": "rust-0.10",
-      "rev": "6db4bf90cd424b7eee95220b00a4112818d41067",
+      "branch": "testing",
+      "rev": "c355a179026668a250b0e8190d2d8c982ef78dfd",
       "owner": "wittyplay"
     },
     {
       "id": "wittytuner",
       "repo": "wittywilla/WittyTuner",
-      "branch": "rust-0.10",
-      "rev": "4bcf69e32f87e1335cc08734b01e142dcba90475",
+      "branch": "testing",
+      "rev": "19d21d8e746f546b02a4389462a3b3eaaa9985b1",
       "owner": "small"
     },
     {
       "id": "wittycouch",
       "repo": "wittywilla/WittyCouch",
-      "branch": "rust-0.10",
-      "rev": "7bd7786232b9e0dfc33ed15e9fa0bf540e1f71b9",
+      "branch": "testing",
+      "rev": "d524ac329fdbedc7ac1364cf9e471c271d08494a",
       "owner": "small"
     },
     {
       "id": "wittyrigs",
       "repo": "wittywilla/WittyRigs",
-      "branch": "rust-0.10",
-      "rev": "15b0740a721f49c161a680417c7d72b716eef01c",
+      "branch": "testing",
+      "rev": "f082b45437a0af338aab36ed282c276cf585f763",
       "owner": "small"
     },
     {
       "id": "wittyintegratedfilebrowser",
       "repo": "wittywilla/WittyIntegratedFileBrowser",
-      "branch": "rust-0.10",
-      "rev": "60e6485be5e9f6c3f1583e6ae959aec7538ed572",
+      "branch": "testing",
+      "rev": "f3da93e30ae0d469d2a1f6a8bc4905cd162fbab5",
       "owner": "small"
     },
     {
       "id": "wittystats",
       "repo": "wittywilla/WittyStats",
-      "branch": "rust-0.10",
-      "rev": "b98663ff0dd25be4e234f9038d896f4e5fd8b1aa",
+      "branch": "testing",
+      "rev": "82871288531aca7cf174758f790d9b4ad93bc632",
       "owner": "small"
     },
     {
       "id": "wittyvisualizer",
       "repo": "wittywilla/WittyVisualizer",
-      "branch": "rust-0.10",
-      "rev": "f5fd589e173192f387aed347715f78b0efa014a3",
+      "branch": "testing",
+      "rev": "881cab86dabeeebfc4a7be90852e168616d4fcc9",
       "owner": "small"
     },
     {
       "id": "wittyphotos",
       "repo": "wittywilla/WittyPhotos",
-      "branch": "rust-0.10",
-      "rev": "d0816b03f60ce28d3873da65ef129d1d0af2d48c",
+      "branch": "testing",
+      "rev": "82139a009839737b519bcefe0f5fb3359aad77a2",
       "owner": "sdk"
     },
     {

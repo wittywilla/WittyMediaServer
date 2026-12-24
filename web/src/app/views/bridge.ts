@@ -588,6 +588,20 @@ const FALLBACK: Record<string, string> = {
   border: 'GrayText', field: 'Field', danger: 'CanvasText', focus: 'Highlight', font: 'system-ui, sans-serif',
 }
 
+const FONT_MAX = 200
+/** A font list the schema has room for: the look's own names first, as many as fit, and the list's last one (serif, monospace). */
+export function shortFont(list: string): string {
+  if (list.length <= FONT_MAX) return list
+  const names = list.split(',').map((n) => n.trim()).filter(Boolean)
+  const last = names.pop() ?? ''
+  let kept = ''
+  for (const n of names) {
+    if (kept.length + n.length + last.length + 4 > FONT_MAX) break
+    kept += `${n}, `
+  }
+  return kept + last
+}
+
 /**
  * The theme as the bridge gives it, from the app's CSS variables: `read` answers a variable's value, already worked out
  * (a colour the frame has made a plain rgb() of). Exactly the twelve tokens, each within the schema's lengths.
@@ -601,8 +615,8 @@ export function themeFrom(read: (variable: string) => string, mode: string): The
       tokens.radius = Number.isFinite(n) && n >= 0 ? n : 8
       continue
     }
-    const max = key === 'font' ? 200 : 64
-    tokens[key] = raw && raw.length <= max ? raw : FALLBACK[key]
+    const value = key === 'font' ? shortFont(raw) : raw
+    tokens[key] = value && value.length <= (key === 'font' ? FONT_MAX : 64) ? value : FALLBACK[key]
   }
   const control = parseFloat(read('--r-md') || '')
   const own = Number.isFinite(control) && control >= 0 && control !== tokens.radius ? { controlRadius: control } : {}

@@ -311,6 +311,13 @@ impl LibrarySources {
             let page = ws::Action::navigate(format!("/page/together%2Fseen%2F{id}"));
             out.push(button("together", "users", "We watched it together", page));
         }
+        // When there is someone to leave it for. It shows on their Home.
+        if matches!(item.kind.as_str(), "movie" | "video" | "episode" | "show")
+            && !self.library.note_people(viewer, id).await.map_err(failed)?.is_empty()
+        {
+            let page = ws::Action::navigate(format!("/page/note%2F{id}"));
+            out.push(button("sendTo", "users", "Send to someone here", page));
+        }
         if viewer.is_admin() {
             let video = matches!(item.kind.as_str(), "movie" | "video" | "episode");
             if matches!(item.kind.as_str(), "movie" | "show" | "episode") {

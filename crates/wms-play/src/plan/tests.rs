@@ -1533,3 +1533,59 @@ fn the_easy_menu_has_these_sizes() {
         [("4K", 2160, 20000), ("1080p", 1080, 8000), ("720p", 720, 4000), ("480p", 480, 1500), ("360p", 360, 800)];
     assert_eq!(menu, want);
 }
+
+/// A song goes out as it is only to a device that says it plays such a file; a kind it doesn't name is converted.
+#[test]
+fn a_song_is_sent_as_it_is_only_to_a_device_that_plays_it() {
+    let song = |file: &str, codec: &str| {
+        let mut i = h264_mp4();
+        i.streams.clear();
+        container(&mut i, file);
+        add_audio(&mut i, codec);
+        i
+    };
+    let sent = |device: &PlaybackDevice, file: &str, codec: &str| {
+        plan(&song(file, codec), device, &PlanRequest { song: true, ..req() })
+    };
+    let web = dev("web");
+    for (file, codec) in [
+        ("mp3", "mp3"),
+        ("flac", "flac"),
+        ("aac", "aac"),
+        ("wav", "pcm_s16le"),
+        ("ogg", "vorbis"),
+        ("ogg", "opus"),
+        ("mov,mp4,m4a,3gp,3g2,mj2", "aac"),
+    ] {
+        let p = sent(&web, file, codec);
+        assert_eq!((p.method, p.reasons.len()), (Method::Direct, 0), "{codec} in {file}: {:?}", p.reasons);
+    }
+    for (file, codec) in [
+        ("libopenmpt", "pcm_f32le"),
+        ("libgme", "pcm_s16le"),
+        ("asf", "wmav2"),
+        ("ape", "ape"),
+        ("wv", "wavpack"),
+        ("dsf", "dsd_lsbf_planar"),
+        ("tta", "tta"),
+        ("ac3", "ac3"),
+        ("mpc", "musepack7"),
+        ("aiff", "pcm_s16be"),
+        ("mp3", "mp2"),
+        ("mov,mp4,m4a,3gp,3g2,mj2", "alac"),
+    ] {
+        let p = sent(&web, file, codec);
+        assert_eq!(p.method, Method::Transcode, "{codec} in {file}");
+        assert!(!p.has_reason(ReasonCode::NoVideo), "having no picture is no reason for a song");
+        assert_eq!(p.audio.map(|a| a.codec), Some("aac".to_owned()));
+    }
+    // Knowing Opus isn't opening Ogg.
+    let mut few = web.clone();
+    few.audio.retain(|a| a.codec != "vorbis");
+    assert_eq!(sent(&few, "ogg", "opus").method, Method::Transcode);
+    // An app that names the codec gets the file, and `pcm` is all of them.
+    let named = |c: &str| super::AudioSupport { codec: c.into(), ..Default::default() };
+    let app = PlaybackDevice { audio: vec![named("ape"), named("pcm")], ..PlaybackDevice::default() };
+    assert_eq!(sent(&app, "ape", "ape").method, Method::Direct);
+    assert_eq!(sent(&app, "aiff", "pcm_s24be").method, Method::Direct);
+}

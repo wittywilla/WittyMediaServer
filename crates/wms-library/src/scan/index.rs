@@ -356,17 +356,25 @@ fn find_film(c: &wms_db::rusqlite::Connection, library: i64, a: &Attach) -> Resu
         let (id, title, path) = row?;
         // Only the folder's own films, not those in folders inside it.
         if Path::new(&path).parent() == Some(a.dir.as_path()) {
-            films.push((id, title));
+            films.push((id, title, path));
         }
     }
     if let Some(owner) = &a.owner {
         let (want, _) = wms_scan::names::parse_name(owner);
         let want = want.to_lowercase();
-        if let Some((id, _)) = films.iter().find(|(_, t)| t.to_lowercase() == want) {
+        let owner = owner.to_lowercase();
+        // The very file it is named after, then the film's title, then what the film's file says: a title may have
+        // more to it, to tell it from another in the folder.
+        let stem =
+            |path: &str| Path::new(path).file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let by_file = films.iter().find(|(_, _, p)| stem(p) == owner);
+        let by_title = || films.iter().find(|(_, t, _)| t.to_lowercase() == want);
+        let by_name = || films.iter().find(|(_, _, p)| wms_scan::names::parse_name(&stem(p)).0.to_lowercase() == want);
+        if let Some((id, ..)) = by_file.or_else(by_title).or_else(by_name) {
             return Ok(Some(*id));
         }
     }
-    Ok(wms_scan::names::extras::sole_parent(&films).map(|(id, _)| *id))
+    Ok(wms_scan::names::extras::sole_parent(&films).map(|(id, ..)| *id))
 }
 
 fn sniff_audio(path: &Path) -> bool {

@@ -2433,10 +2433,10 @@ async fn the_stock_pages_sources_keep_to_a_childs_limits() {
     assert!(!got.items.iter().any(|i| i.id == "file"), "where a file is, is for administrators");
     let source = json!({"type": "itemTask", "item": w.ids.lantern.to_string()});
     assert!(w.sources.about(&kid, request(source)).await.unwrap().items.is_empty(), "no task is a child's");
-    // A title's links are at most the way to send it to someone at home.
+    // A film leads nowhere else; the way to send it to someone at home is in its menu.
     let source = json!({"type": "server.titleLinks", "item": w.ids.lantern.to_string()});
-    let links = w.sources.about(&kid, request(source)).await.unwrap().items;
-    assert!(links.iter().all(|i| i.id == "note"), "a child gets no other link");
+    let links = w.sources.about(&kid, request(source)).await.unwrap();
+    assert!(links.items.is_empty(), "{:?}", names(&links));
     // The editor is one of an administrator's entries in the film's menu.
     let film = page_on(&w, "web", "detail", json!({"item": w.ids.lantern.to_string()})).await.to_string();
     assert_eq!(film.matches("Edit details").count(), 1, "{film}");

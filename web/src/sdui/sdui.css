@@ -894,3 +894,30 @@ html:not(.tv-mode, [data-scheme="light"]) .app:not([data-experience="aero"], [da
 @container (max-width: 14rem) { .sdui .sdui-list .sdui-row-text > .sdui-clamp:first-child { -webkit-line-clamp: 3 !important; } }
 /* Stage lifts the words clear of the row that overlaps the banner, so its banner needs that much more. */
 html:not(.tv-mode, [data-scheme="light"]) .app.app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero:not(.bare) { padding-block-start: max(0px, calc((1rem - 16px) * 48)); }
+
+/* A row of tabs cuts off what stands outside it, so a TV's ring lies inside the tab. */
+html.tv-mode .app .sdui-tabs > [data-sdui-head] > .tabs > :is(button, a):focus { outline-offset: -4px; }
+
+/* Make room: what is picked stays in sight over the lists, which stand in two columns where there is width, each row's
+   button at its end. */
+[data-sdui-section="room-bar"] { position: sticky; inset-block-start: calc(var(--frame-top, var(--bar-space)) + var(--sp-2)); z-index: 5; min-block-size: 64px; align-items: center !important; padding: var(--sp-3) var(--sp-4); background: var(--bg-2); border: 1px solid var(--border-strong); border-radius: var(--r-lg); box-shadow: var(--e-2); }
+[data-sdui-section="room-bar"] > :first-child { margin-inline-end: auto; }
+[id^="sdui-in-room-"] { container-type: inline-size; }
+.sdui.sdui [id^="sdui-in-room-"][id] > .sdui-list > li { display: flex; flex-direction: row; align-items: center; gap: var(--sp-3); }
+.sdui.sdui [id^="sdui-in-room-"][id] > .sdui-list > li > .sdui-row { flex: 1 1 0; inline-size: 0; min-inline-size: 0; }
+[id^="sdui-in-room-"] > .sdui-list .sdui-item-actions { flex: none; container-type: normal; padding-block: var(--sp-1); }
+.sdui.sdui [id^="sdui-in-room-"] .sdui-item-actions .btn { min-inline-size: 8em; }
+@container (max-width: 30rem) { [id^="sdui-in-room-"] > .sdui-list .sdui-row-text > .sdui-clamp:first-child { -webkit-line-clamp: 2 !important; /* the page writes its line count inline */ } [id^="sdui-in-room-"] .sdui-row-go { display: none; } }
+@media (max-width: 760px) { [data-sdui-section="room-bar"] > :first-child { flex: 1 0 100%; } [data-sdui-section="room-bar"] > .btn { flex: 1 1 auto; } }
+html.tv-mode .app.app .sdui.ff-tv [id^="sdui-in-room-"][id] > .sdui-list { grid-template-columns: minmax(0, 1fr); columns: 1; }
+@container (min-width: 60rem) {
+  .sdui:not(.ff-tv) [id^="sdui-in-room-"] > .sdui-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--sp-8); }
+}
+/* On a TV it is a column beside the lists: a press sideways from any row (movePage). */
+.sdui.ff-tv:has(> [data-sdui-section="room-bar"]) { display: grid; grid-template-columns: minmax(0, 1fr) 24rem; column-gap: var(--sp-10); align-items: start; }
+.sdui.ff-tv:has(> [data-sdui-section="room-bar"]) > * { grid-column: 1; }
+.sdui.ff-tv:has(> [data-sdui-section="room-bar"]) > :is(.sdui-title-row, .sdui-page-title, .dock) { grid-column: 1 / -1; }
+.sdui.ff-tv > [data-sdui-section="room-bar"][data-sdui-section] { grid-column: 2; grid-row: 2 / span 20; inset-block-start: calc(var(--frame-top, 0px) + var(--sp-6)); flex-direction: column; align-items: stretch !important; flex-wrap: nowrap; padding: var(--sp-6); gap: var(--sp-4) !important; }
+.sdui.ff-tv > [data-sdui-section="room-bar"] > :first-child { margin-inline-end: 0; margin-block-end: var(--sp-2); }
+.sdui.ff-tv > [data-sdui-section="room-bar"] > .btn { inline-size: 100%; block-size: auto; padding: var(--sp-2) var(--sp-4); }
+.sdui.ff-tv > [data-sdui-section="room-bar"] > .btn, .sdui.ff-tv > [data-sdui-section="room-bar"] > .btn * { white-space: normal; -webkit-line-clamp: 2 !important; /* the page writes its line count inline */ }

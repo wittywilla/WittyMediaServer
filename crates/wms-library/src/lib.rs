@@ -48,6 +48,7 @@ mod music_files;
 mod music_links;
 mod neighbours;
 mod next;
+mod notes;
 mod options;
 mod originals;
 mod people;
@@ -56,7 +57,6 @@ mod playing;
 mod progress;
 mod queue;
 mod repair;
-mod notes;
 mod room;
 mod rules;
 mod scan;
@@ -134,6 +134,7 @@ pub use modules::ItemModules;
 pub use music_files::{Extra, ExtraKind, ExtraOpened, Loudness, PictureData, song_cover};
 pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
 pub use neighbours::{NeighbourOrder, NeighbourPlace};
+pub use notes::{MAX_NOTE_LINE, MOST_WAITING, NotePerson, TitleNote};
 pub use options::LibrarySwitches;
 pub use people::{CreditGroup, FoundPerson, PersonFacts, PersonPage, PersonTitle};
 pub use playing::{MediaFile, SideFile};
@@ -143,7 +144,6 @@ pub use queue::{
     QueueCurrent, QueueEntry, Reason, Repeat, Start as QueueStart,
 };
 pub use repair::Repair;
-pub use notes::{MAX_NOTE_LINE, MOST_WAITING, NotePerson, TitleNote};
 pub use room::{HELD_FOR, HeldTitle, Moved, RoomTitle, RoomView};
 pub use rules::TRY_FILES;
 pub use scan::{
@@ -328,6 +328,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0034_coming.sql"),
     include_str!("../migrations/0035_room.sql"),
     include_str!("../migrations/0036_title_notes.sql"),
+    include_str!("../migrations/0037_skipped_seasons.sql"),
 ];
 
 /// Seconds since 1970.

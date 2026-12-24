@@ -60,7 +60,7 @@
    kind's mark on a disc. One gradient and no blur, so a long list of them stays cheap. */
 .sdui-noart { position: absolute; inset: 0; display: grid; place-items: center; color: var(--fg-2);
   background: radial-gradient(120% 70% at 0% 0%, color-mix(in srgb, var(--fg) 7%, transparent), transparent 60%), linear-gradient(160deg, color-mix(in srgb, var(--accent) 22%, var(--bg-3)), var(--bg-2) 78%); }
-.sdui-noart svg { box-sizing: content-box; width: 26%; height: auto; aspect-ratio: 1; max-width: 40px; padding: clamp(6px, 9%, 14px); border-radius: 50%; background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg-2); }
+.sdui-noart svg { box-sizing: content-box; width: 26%; height: auto; aspect-ratio: 1; max-width: 2.5rem; padding: clamp(6px, 9%, 14px); border-radius: 50%; background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg-2); }
 .sdui-row-art .sdui-noart svg, .sdui-guide-logo .sdui-noart svg { width: 50%; padding: 0; background: none; }
 .sdui .card .poster img, .sdui-detail .poster img { position: relative; }
 .sdui-badges { position: absolute; top: var(--sp-2); inset-inline-start: var(--sp-2); z-index: 3; display: flex; gap: var(--sp-1); }
@@ -71,7 +71,7 @@
 .sdui .card { position: relative; }
 .sdui-chips { align-items: center; }
 .sdui-chip { gap: var(--sp-2); white-space: nowrap; }
-.sdui-chip svg { width: 16px; height: 16px; }
+.sdui-chip svg { width: 1rem; height: 1rem; }
 .sdui-ch-no { margin-right: var(--sp-2); color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .sdui-ch-bar { height: 3px; margin: var(--sp-1) 0; border-radius: var(--r-full); background: var(--bg-4); overflow: hidden; }
 .sdui-ch-bar i { display: block; height: 100%; background: var(--accent); }
@@ -103,6 +103,8 @@ button.lib-tile, button.sdui-row, button.sdui-banner { font: inherit; cursor: po
 
 /* The spotlight. */
 .sdui-hero.banner { height: 38vh; min-height: 260px; }
+/* On a phone its shape is the picture's, but never too low for its own words at large text. */
+.sdui.ff-phone .hero.sdui-hero { min-height: 12rem; }
 .sdui-hero.cut .bg { transition: none; }
 .sdui-hero h1.sdui-logo, .sdui-detail h1.sdui-logo { margin-bottom: var(--sp-3); }
 .sdui-logo img { display: block; max-width: min(420px, 80%); max-height: 140px; object-fit: contain; object-position: left bottom; }
@@ -196,7 +198,7 @@ button.lib-tile, button.sdui-row, button.sdui-banner { font: inherit; cursor: po
 :where(.sdui) .episode .thumb .play { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; background: color-mix(in srgb, var(--scrim) 47%, transparent); transition: opacity var(--dur-2); z-index: 2; }
 :where(.sdui) .episode:hover .thumb .play, :where(.sdui) .episode .thumb:focus-visible .play { opacity: 1; }
 :where(.sdui) .episode .thumb .play span { inline-size: 40px; block-size: 40px; border-radius: 50%; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; }
-:where(.sdui) .episode .thumb .play svg { inline-size: 20px; block-size: 20px; margin-inline-start: 2px; }
+:where(.sdui) .episode .thumb .play svg { inline-size: 1.25rem; block-size: 1.25rem; margin-inline-start: 2px; }
 :where(.sdui) .episode .info { min-inline-size: 0; padding-block-start: 2px; }
 :where(.sdui) .episode .t { display: block; font-weight: 600; font-size: var(--text-base); line-height: var(--leading-snug); border-radius: var(--r-xs); }
 :where(.sdui) .episode .t:hover { color: var(--accent-text); }
@@ -211,7 +213,7 @@ button.lib-tile, button.sdui-row, button.sdui-banner { font: inherit; cursor: po
 .sdui .seg { flex-wrap: nowrap; align-self: flex-start; overflow-x: auto; scrollbar-width: none; }
 .sdui .seg :is(button, a) { flex: none; }
 .sdui .seg svg { inline-size: 1.1em; block-size: 1.1em; }
-.sdui-seasons .episode .thumb .sdui-noart svg { max-width: 32px; }
+.sdui-seasons .episode .thumb .sdui-noart svg { max-width: 2rem; }
 .sdui-seasons .episode .thumb img { position: relative; }
 .sdui-seasons .episode .t { background: none; border: 0; padding: 0; text-align: start; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .sdui-episode-list { display: grid; }
@@ -307,7 +309,7 @@ button.lib-tile, button.sdui-row, button.sdui-banner { font: inherit; cursor: po
    and two notices pushed the page's picture off the first screen). */
 @media (max-width: 600px) { .sdui-notice-actions { flex: 1 1 100%; flex-wrap: nowrap; } .sdui-notice-actions .btn { flex: 1 1 0; min-width: 0; } }
 .sdui-notice-ic { display: grid; flex: none; color: var(--fg-2); }
-.sdui-notice-ic svg { width: 20px; height: 20px; }
+.sdui-notice-ic svg { width: 1.25rem; height: 1.25rem; }
 .sdui-text { margin: 0; max-width: 100%; overflow-wrap: anywhere; }
 .sdui-text.role-pageTitle { font-size: var(--page-title); letter-spacing: var(--tracking-display); line-height: var(--leading-tight); }
 .sdui-text.role-heading { font-size: var(--text-xl); }
@@ -333,13 +335,13 @@ button.lib-tile, button.sdui-row, button.sdui-banner { font: inherit; cursor: po
 a.sdui-row:hover, button.sdui-row:hover { background: var(--hover); }
 .sdui-row-art { position: relative; flex: none; width: 48px; height: 48px; border-radius: var(--r-sm); overflow: hidden; background: var(--bg-3); }
 .sdui-row-art img { position: relative; width: 100%; height: 100%; object-fit: cover; }
-.sdui-row-ic { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: var(--r-md); background: var(--bg-3); color: var(--fg-2); }
-.sdui-row-ic svg { width: 20px; height: 20px; }
+.sdui-row-ic { display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: var(--r-md); background: var(--bg-3); color: var(--fg-2); }
+.sdui-row-ic svg { width: 1.25rem; height: 1.25rem; }
 .sdui-row-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .sdui-row-text .muted { font-size: var(--text-sm); }
 .sdui-row-end { flex: none; font-size: var(--text-sm); }
 .sdui-row-go { display: grid; flex: none; color: var(--fg-3); }
-.sdui-row-go svg { width: 18px; height: 18px; }
+.sdui-row-go svg { width: 1.125rem; height: 1.125rem; }
 .sdui-native-stand { display: grid; place-items: center; gap: var(--sp-1); min-height: 160px; padding: var(--sp-5); border: 1px dashed var(--border-strong); border-radius: var(--r-lg); text-align: center; }
 
 /* A television: sizes on the page's own canvas, text for across the room. */
@@ -527,6 +529,22 @@ html.tv-mode .sdui-credits-more { font-size: var(--tvm-caption); }
    lays out what reduce-motion asks for (window.reduceMotion), and nothing here moves. */
 .sdui-frame-paint [data-when]:not(.on) { visibility: hidden; }
 .sdui-frame-say { margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; color: transparent; }
+/* A long library: what is far from the window keeps its place but is not styled, laid out or painted, so that thousands of
+   titles scroll on a weak computer. All of it is still on the page, for finding, focus and readers. The card in hand is
+   let out, as its ring and shadow lie outside its box. */
+.sdui-grid.near { overflow-anchor: none; }
+.sdui-grid.long > .sdui-item { content-visibility: auto; contain-intrinsic-block-size: auto 20rem; overflow-clip-margin: 1.5rem; }
+.sdui-grid.long > .sdui-item:is(:hover, :focus-within) { content-visibility: visible; }
+/* The part of a menu that is longer than its room (a side menu in a low window): the links scroll, the paint goes with
+   them, and it fades at an end that has more. */
+.sdui-frame-access .sdui-frame-scroll { overflow: auto; pointer-events: auto; scrollbar-width: none; overscroll-behavior: contain; }
+.sdui-frame-access .sdui-frame-scroll > * > .sdui-frame-stop, .sdui-frame-access .sdui-frame-scroll > .sdui-frame-stop { scroll-margin: 2.5rem; }
+.sdui-frame-long { position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: 1px; block-size: 1px; }
+.sdui-frame-paint .sdui-frame-scroll { --from: 0px; --to: 0px; overflow: hidden; mask-image: linear-gradient(to right, transparent, #000 var(--from), #000 calc(100% - var(--to)), transparent); } /* design-ok: a mask, not a colour */
+.sdui-frame-paint .sdui-frame-scroll[data-down] { mask-image: linear-gradient(to bottom, transparent, #000 var(--from), #000 calc(100% - var(--to)), transparent); } /* design-ok: a mask, not a colour */
+.sdui-frame-paint .sdui-frame-scroll.before { --from: 1.75rem; }
+.sdui-frame-paint .sdui-frame-scroll.after { --to: 1.75rem; }
+[dir=rtl] > .sdui-frame-paint .sdui-frame-scroll:not([data-down]) { mask-image: linear-gradient(to left, transparent, #000 var(--from), #000 calc(100% - var(--to)), transparent); } /* design-ok: a mask, not a colour */
 /* The app in its frame (App.tsx AppFrame): the frame lies fixed over the window, as Frame laid it out, and the page sits
    in what it leaves (Frame::page's insets). A menu that opens lies over the page and moves nothing in it. */
 .app-framed { min-height: 100vh; }

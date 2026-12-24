@@ -4,6 +4,7 @@
 // sections' further items and its pressed things handed to whoever draws it (handlers). Loading pages and acting on them
 // is the app's: the old shell's SduiPage, the app's app/screens.
 
+import { bringCard } from './render/longGrid'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { EmptyState } from '../ui/EmptyState'
 import { slot } from './host'
@@ -183,8 +184,9 @@ export function PageView({ doc: sent, device, handlers, width, headTools, childr
     ...scopeStyle(doc.theme), ...scopeStyle(doc.root),
   } as CSSProperties
   // Opened inside Settings (pages/settings/open.ts), the page has Settings' head, as every Settings page does.
-  // A television's menu names the page, so its title is only read out; a library's page keeps its title in sight (its tools sit beside it).
-  const head = title && (inSettings && !tv && PageHead ? <PageHead title={title} /> : <h1 className={(tv && doc.page.kind !== 'library') || ownHeading ? 'sr-only' : 'sdui-page-title'}>{title}</h1>)
+  // A television's menu names the page, so its title is only read out; a library's page keeps its title in sight (its tools sit beside it),
+  // and so does a module's own page, which no tab of the menu names.
+  const head = title && (inSettings && !tv && PageHead ? <PageHead title={title} /> : <h1 className={(tv && doc.page.kind !== 'library' && doc.page.kind !== 'custom') || ownHeading ? 'sr-only' : 'sdui-page-title'}>{title}</h1>)
   // The page's own buttons stand in its title's row, before the app's.
   const actions = buttonsOf(model.root.type === 'Page' ? model.root.node.props?.actions : undefined)
   return (
@@ -230,7 +232,9 @@ function creditLinesIn(page: HTMLElement, id: string): string[][] | undefined {
 }
 
 function movePage(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTMLElement) => void, map: ReturnType<typeof focusMap>, left: Record<string, string>): boolean | undefined {
-  const byId = (id: string) => page.querySelector<HTMLElement>(`[data-sdui-focus="${CSS.escape(id)}"]`)
+  const drawnNow = (id: string) => page.querySelector<HTMLElement>(`[data-sdui-focus="${CSS.escape(id)}"]`)
+  // A long grid leaves out the cards far from the window (render/longGrid.ts): one that is gone to is put back first.
+  const byId = (id: string) => { const el = drawnNow(id); if (el) return el; bringCard(id); return drawnNow(id) }
   const parts = (stop: HTMLElement) => Array.from(stop.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled])')).filter((el) => !el.hasAttribute('data-nav-skip') && el.tabIndex >= 0 && el.getClientRects().length > 0)
   const into = (id: string | null): boolean | undefined => {
     if (!id) return undefined

@@ -172,6 +172,9 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   useEffect(() => onChange(() => setN((x) => x + 1)), [])
   useEffect(() => {
     const stop = new AbortController()
+    // A page seen before is drawn at once as it was, and brought up to date when the answer comes.
+    const was = drawnFor === page + key ? null : kept(page, device, params)
+    if (was) { setDoc(was); setDrawnFor(page + key) }
     fetchPage(page, device, params, { signal: stop.signal }).then((d) => { setDoc(d); setDrawnFor(page + key); setProblem(null) }, (e) => {
       if (stop.signal.aborted) return
       const found = problemOf(e)

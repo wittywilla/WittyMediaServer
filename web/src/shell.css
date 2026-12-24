@@ -274,14 +274,14 @@ html.tilt-on .card:not(.square) .poster.tilting { transition: transform 80ms lin
 .lib-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--sp-3); }
 .lib-tile { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; padding: var(--sp-3); border-radius: var(--r-lg); background: var(--bg-2); border: 1px solid var(--border); color: var(--fg); transition: border-color var(--dur-2), background var(--dur-2); }
 .lib-tile:hover { border-color: var(--border-strong); background: var(--bg-3); }
-.lib-tile-ic { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-text); }
-.lib-tile-ic svg { width: 22px; height: 22px; }
+.lib-tile-ic { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-text); }
+.lib-tile-ic svg { width: 1.375rem; height: 1.375rem; }
 .lib-tile-txt { display: grid; gap: 2px; min-width: 0; }
 .lib-tile-txt b { font-size: var(--text-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lib-tile-txt .muted { font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lib-tile.add { background: transparent; border-style: dashed; }
 .lib-tile.add .lib-tile-ic { background: var(--bg-3); color: var(--fg-2); }
-@media (max-width: 600px) { .lib-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); } .lib-tile { gap: 10px; padding: 10px; } .lib-tile-ic { width: 38px; height: 38px; } .lib-tile-ic svg { width: 20px; height: 20px; } }
+@media (max-width: 600px) { .lib-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); } .lib-tile { gap: 10px; padding: 10px; } .lib-tile-ic { width: 38px; height: 38px; } .lib-tile-ic svg { width: 1.25rem; height: 1.25rem; } }
 
 /* home: greeting, first-run welcome, and the "something's wrong" card */
 .home-greet { margin: var(--sp-2) 0 var(--sp-6); }
@@ -291,10 +291,10 @@ html.tilt-on .card:not(.square) .poster.tilting { transition: transform 80ms lin
 .home .home-card { margin: 0 auto 30px; }
 .home-card h2 { margin: 4px 0 0; font-size: var(--text-xl); }
 .home-card p { margin: 0 0 8px; line-height: 1.55; max-width: 440px; }
-.home-card-ic { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); }
-.home-card-ic svg { width: 26px; height: 26px; }
+.home-card-ic { display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); }
+.home-card-ic svg { width: 1.625rem; height: 1.625rem; }
 .home-card-ic.big { width: 64px; height: 64px; }
-.home-card-ic.big svg { width: 32px; height: 32px; }
+.home-card-ic.big svg { width: 2rem; height: 2rem; }
 .home-welcome { max-width: 920px; margin: 4vh auto 40px; display: grid; gap: 22px; }
 .home-welcome-head { display: grid; justify-items: center; gap: 10px; text-align: center; }
 .home-welcome-head h1 { margin: 6px 0 0; font-size: var(--display); letter-spacing: var(--tracking-display); }

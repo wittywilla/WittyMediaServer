@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
+import { bringCard } from './longGrid'
 import { useEffect, useRef, useState } from 'react'
 import { Dialog, Sheet } from '../../ui/Overlay'
 import { Dock, type DockAction } from '../../ui/Dock'
@@ -66,6 +67,7 @@ export function DockView({ view }: { view: ViewOf<'Dock'> }) {
     if (!want || !grid || busy) return
     const hit = (grid.children || []).find((c) => c.type === 'Card' && letterOf(c.props?.title || '') === want.letter)
     if (hit) {
+      bringCard(hit.id)
       const el = document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(hit.id)}"]`)
       setWant(null)
       if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }) }

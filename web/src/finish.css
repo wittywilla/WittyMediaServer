@@ -132,8 +132,10 @@ html[data-focus-style="ring-lift"] :is(.card, .sdui-item):focus-visible .poster 
 
 /* ---- screens: how a page arrives (look.motion.screen), cut being no motion ---- */
 @media (prefers-reduced-motion: no-preference) {
-  html[data-screen="slide"] .content > * { animation: finish-slide var(--dur-screen) var(--ease-out) both; }
-  html[data-screen="fade"] .content > * { animation: finish-fade var(--dur-screen) var(--ease-out) both; }
+  html[data-screen="slide"] .content > * { animation: finish-slide var(--dur-screen) var(--ease-out) backwards; }
+  /* What slides in is beside the screen for a moment: a phone would count it as a wider page. */
+  html[data-screen="slide"] .app-framed { overflow-x: clip; }
+  html[data-screen="fade"] .content > * { animation: finish-fade var(--dur-screen) var(--ease-out) backwards; }
 }
 @keyframes finish-slide { from { opacity: 0; transform: translateX(2rem); } }
 @keyframes finish-fade { from { opacity: 0; } }

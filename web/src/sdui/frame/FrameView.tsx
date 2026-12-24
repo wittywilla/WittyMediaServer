@@ -5,9 +5,9 @@
 // The scene's pieces are painted in order, hidden from readers; over them, what can be selected is real links and
 // buttons, inside the landmarks and lists the scene's access names, in the frame's focus order.
 
-import { useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react'
 import { ICON_PATHS } from '../iconPaths'
-import { keyOf, type Access, type Piece, type Rect, type Scene, type Stop } from './scene'
+import { keyOf, runs, type Access, type Piece, type Rect, type Scene, type Stop } from './scene'
 
 type Props = {
   scene: Scene
@@ -23,10 +23,10 @@ type Props = {
 
 const at = (r: Rect, from?: Rect): CSSProperties => ({ position: 'absolute', left: r.x - (from?.x || 0), top: r.y - (from?.y || 0), width: r.w, height: r.h })
 
-function PieceView({ p, rightToLeft }: { p: Piece; rightToLeft?: boolean }) {
+function PieceView({ p, rightToLeft, from }: { p: Piece; rightToLeft?: boolean; from?: Rect }) {
   const q = p.paint
   // A piece that shows only on focus, hover or press says so; FrameView turns it on without drawing the frame again.
-  const box = at(p.rect)
+  const box = at(p.rect, from)
   const only = p.when && p.when !== 'always' ? { 'data-when': p.when, 'data-part': p.part || undefined } : {}
   switch (q.kind) {
     case 'box': return <div data-node={p.node} {...only} data-kind="box" style={{ ...box, background: q.fill, borderRadius: q.corner, boxShadow: q.thick ? `inset 0 0 0 ${q.thick}px ${q.line}` : undefined }} />
@@ -67,6 +67,25 @@ export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = 
   useLayoutEffect(() => {
     for (const w of Object.keys(on.current)) { const k = on.current[w]; on.current[w] = '\u0001'; show(w, k) }
   })
+  // A menu longer than its room scrolls. The links and buttons are what scrolls, so wheel, touch, keys and focus are the
+  // browser's own; the paint under them is moved to the same place, without drawing the frame again.
+  const reach = useRef<HTMLDivElement>(null)
+  const follow = (n: number) => {
+    const from = reach.current?.querySelector<HTMLElement>(`[data-frame-scroll="${n}"]`)
+    if (!from) return
+    const down = !!scene.scrollers?.[n]?.down
+    const [where, room, all] = down ? [from.scrollTop, from.clientHeight, from.scrollHeight] : [Math.abs(from.scrollLeft), from.clientWidth, from.scrollWidth]
+    paint.current?.querySelectorAll<HTMLElement>(`[data-frame-scroll="${n}"]`).forEach((el) => {
+      el.classList.toggle('before', where > 1)
+      el.classList.toggle('after', where + room < all - 1)
+      ;(el.firstElementChild as HTMLElement).style.transform = `translate(${-from.scrollLeft}px, ${-from.scrollTop}px)`
+    })
+  }
+  const current = scene.access.findIndex((a) => a.selected && a.scroller !== undefined)
+  const here = current < 0 ? '' : keyOf(scene.access[current])
+  // Where the person is is in sight when they arrive there; after that the menu stays as they scrolled it.
+  useLayoutEffect(() => { reach.current?.querySelector('[data-frame-scroll] [aria-current=page]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [here])
+  useLayoutEffect(() => { scene.scrollers?.forEach((_, n) => follow(n)) })
   // Which stop each of the reader's entries is. One node can be in two places (Home in the menu and in the system
   // dock, Search on the bar and in a group): the first stop of a node goes with its first entry, and so on.
   const stops = useMemo(() => {
@@ -90,11 +109,24 @@ export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = 
     return kids
   }, [scene.access, stops])
 
+  // Entries in their order, those that scroll inside what scrolls them.
+  const nodes = (list: number[], from: Rect | undefined, each: (el: ReactNode, i: number) => ReactNode = (el) => el): ReactNode[] =>
+    runs(list, (i) => scene.access[i].scroller).flatMap(({ scroller, items }): ReactNode[] => {
+      const s = scroller === undefined ? undefined : scene.scrollers?.[scroller]
+      if (!s) return items.map((i) => each(node(i, from), i))
+      return [
+        <div key={'scroll' + scroller} role="presentation" className="sdui-frame-scroll" data-frame-scroll={scroller} data-down={s.down ? '' : undefined} style={at(s.rect, from)} onScroll={() => follow(scroller!)}>
+          <span className="sdui-frame-long" style={s.down ? { blockSize: s.content } : { inlineSize: s.content }} />
+          {items.map((i) => each(node(i, s.rect), i))}
+        </div>,
+      ]
+    })
   const node = (i: number, from?: Rect): ReactNode => {
     const a: Access = scene.access[i]
     const k = keyOf(a)
     const s = stops.get(i)
-    const under = (tree.get(i) || []).map((c) => node(c, a.rect))
+    const kids = tree.get(i) || []
+    const under = nodes(kids, a.rect)
     const common = { style: at(a.rect, from), 'data-frame-node': a.node, 'data-frame-part': a.part || undefined }
     if (s !== undefined) {
       const stop = scene.stops[s]
@@ -117,7 +149,7 @@ export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = 
     switch (a.role) {
       // The arrows enter it on the entry the page belongs to (tv.ts). One that stands down a side is left and entered sideways.
       case 'navigation': return <nav key={i} {...common} aria-label={a.label || undefined} data-nav-group="" data-nav-entry="[aria-current=page]" data-nav-column={a.rect.h > a.rect.w ? '' : undefined}>{under}</nav>
-      case 'list': return <div key={i} {...common} role="list" aria-label={a.label || undefined}>{under.map((u, j) => <div key={j} role="listitem" style={{ display: 'contents' }}>{u}</div>)}</div>
+      case 'list': return <div key={i} {...common} role="list" aria-label={a.label || undefined}>{nodes(kids, a.rect, (el, c) => <div key={c} role="listitem" style={{ display: 'contents' }}>{el}</div>)}</div>
       case 'heading 1': case 'heading 2': case 'heading 3': {
         const H = ('h' + a.role.slice(-1)) as 'h1' | 'h2' | 'h3'
         return <H key={i} {...common} className="sdui-frame-say">{a.label}{under}</H>
@@ -129,8 +161,12 @@ export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = 
   return (
     <div className="sdui-frame" dir={rightToLeft ? 'rtl' : 'ltr'}>
       {parts.map((p, n) => <div key={parts.findIndex((o) => o.id === p.id) === n ? p.id : p.id + ':' + n} className="sdui-frame-region" data-frame-region={p.id} style={at({ x: p.rect[0], y: p.rect[1], w: p.rect[2], h: p.rect[3] })} />)}
-      <div className="sdui-frame-paint" aria-hidden="true" ref={paint}>{scene.pieces.map((p, i) => <PieceView key={i} p={p} rightToLeft={rightToLeft} />)}</div>
-      <div className="sdui-frame-access">{(tree.get(-1) || []).map((i) => node(i))}</div>
+      <div className="sdui-frame-paint" aria-hidden="true" ref={paint}>{runs(scene.pieces, (p) => p.scroller).map(({ scroller, items }, r) => {
+        const s = scroller === undefined ? undefined : scene.scrollers?.[scroller]
+        const drawn = items.map((p, i) => <PieceView key={i} p={p} from={s?.rect} rightToLeft={rightToLeft} />)
+        return s ? <div key={r} className="sdui-frame-scroll" data-frame-scroll={scroller} data-down={s.down ? '' : undefined} style={at(s.rect)}><div>{drawn}</div></div> : <Fragment key={r}>{drawn}</Fragment>
+      })}</div>
+      <div className="sdui-frame-access" ref={reach}>{nodes(tree.get(-1) || [], undefined)}</div>
     </div>
   )
 }

@@ -6,6 +6,7 @@
 // parts, their line limits, the picture, the role and label. Nothing here works out what
 // to show.
 
+import { useNearCards } from './longGrid'
 import { createContext, Fragment, memo, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { requestPlay } from '../../app/music/request'
@@ -594,14 +595,18 @@ function GridView({ view, depth }: { view: ViewOf<'Grid'>; depth: number }) {
   const gap = px(cardGap(page.layout), page.pt)
   // The profile chose to see this grid as a list (kept with the page's personal changes): rows, the same cards in order.
   const asList = view.node.props?.view === 'list'
+  const cards = cardsOf(view)
+  const shown = useNearCards(box, cards.map((c) => c.id), cols, !waiting && !failed)
   return (
     <section className="sdui-grid-section" {...drawn(view)} data-columns={cols || undefined} style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
       <Heading view={view} id={id} />
       {view.state === 'deferred' && !failed && <Near onNear={() => page.more(view.id)} />}
       {failed || view.state === 'empty' ? <StateLine view={view} /> : (
-        <div ref={box} className={'grid sdui-grid' + (view.cardStyle === 'tile' ? ' sdui-tiles' : '') + (asList ? ' as-list' : '')} role="list" aria-label={view.label || undefined}
+        <div ref={box} className={'grid sdui-grid' + (view.cardStyle === 'tile' ? ' sdui-tiles' : '') + (asList ? ' as-list' : '') + (shown ? ' near' : cards.length > 120 ? ' long' : '')} role="list" aria-label={view.label || undefined}
           data-nav-group data-cols={cols} style={{ gridTemplateColumns: asList ? undefined : `repeat(${Math.max(1, cols || 1)}, minmax(0, 1fr))`, gap }}>
-          {waiting ? <Placeholders view={view} count={Math.max(cols, view.placeholders ?? cols)} /> : cardsOf(view).map((c, i, all) => <div role="listitem" key={c.id} {...placeIn(i, all.length, view.node.props?.total)} className="sdui-item"><CardView view={c} /><ItemActions view={c} /></div>)}
+          {waiting ? <Placeholders view={view} count={Math.max(cols, view.placeholders ?? cols)} /> : (shown?.parts || [{ from: 0, to: cards.length }]).flatMap((part) => (part.gap === undefined
+            ? cards.slice(part.from, part.to).map((c, k) => <div role="listitem" key={c.id} data-at={part.from + k} {...placeIn(part.from + k, shown ? 0 : cards.length, view.node.props?.total || cards.length)} className="sdui-item"><CardView view={c} /><ItemActions view={c} /></div>)
+            : [<div key={'far' + part.from} aria-hidden="true" style={{ gridColumn: '1 / -1', blockSize: part.gap }} />]))}
           {page.busy(view.id) && !waiting && <Placeholders view={view} count={cols || 1} />}
         </div>
       )}

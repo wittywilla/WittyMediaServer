@@ -62,6 +62,7 @@ impl TitlemediaApi for App {
         // How far a photo stands turned. It may be turned at any time, so a kept copy is asked about again.
         let turn = self.library.photo_rotation(viewer, id).await.map_err(library_problem)?;
         let quarter = turn.unwrap_or(0);
+        let may_see = viewer.limits.can(wms_core::Feature::SeePlaces);
         let sent = tokio::task::spawn_blocking(move || -> Option<(Vec<u8>, &'static str, &'static str)> {
             let path = PathBuf::from(&file.path);
             let frame = |store: &PictureStore| {
@@ -86,13 +87,16 @@ impl TitlemediaApi for App {
             };
             let bytes = read(&chosen)?;
             if let Some(kind) = sniff(&bytes) {
-                return Some((bytes, kind.mime(), "default-src 'none'; sandbox"));
-            }
-            if let Ok(clean) = wms_pictures::sanitize_svg(&bytes) {
+                // The file itself, when it needs no smaller copy, still holds what the camera noted. One that can't
+                // be cleared of it is drawn anew.
+                if let Some(bytes) = super::places::picture_for(may_see, bytes) {
+                    return Some((bytes, kind.mime(), "default-src 'none'; sandbox"));
+                }
+            } else if let Ok(clean) = wms_pictures::sanitize_svg(&bytes) {
                 return Some((clean.into_bytes(), "image/svg+xml", wms_pictures::SVG_CSP));
             }
             // A kind a browser doesn't draw (a phone's own format): made into one it does.
-            let bytes = read(&frame(&store)?)?;
+            let bytes = super::places::picture_for(may_see, read(&frame(&store)?)?)?;
             let kind = sniff(&bytes)?;
             Some((bytes, kind.mime(), "default-src 'none'; sandbox"))
         })
@@ -153,7 +157,9 @@ impl TitlemediaApi for App {
             None
         };
         let hold = ranged::Hold { login: Some((self.core.clone(), viewer.session)), cut: None, touch: None, counting };
-        let mut answer = ranged::serve(&path, mime, caller.range(), playing, Some(hold)).await?;
+        // Where a photo was taken goes only to who may see that. A video is its own file, whatever it holds.
+        let sent = if video { path.clone() } else { self.picture_file_for(viewer, path.clone()).await? };
+        let mut answer = ranged::serve(&sent, mime, caller.range(), playing, Some(hold)).await?;
         let headers = answer.headers_mut();
         headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
         headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));

@@ -105,6 +105,7 @@ components:
         startItem: { type: string, description: 'With replace: the title of the collection that plays first. Left out, the first, or any of them when shuffled.' }
     PhotoPlace:
       type: object
+      description: Where a photo was taken. Left out for someone who may not see places (the seePlaces feature).
       additionalProperties: false
       required: [latitude, longitude]
       properties:

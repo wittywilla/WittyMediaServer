@@ -310,14 +310,15 @@ pub(crate) async fn read_new(r: &mut Runner, paths: Vec<String>) -> R<()> {
 }
 
 impl Library {
-    /// What is known of a photo the viewer may see, the place it was taken among it. Anything else, a title that isn't a
+    /// What is known of a photo the viewer may see, the place it was taken among it for who may see places. Anything else, a title that isn't a
     /// photo too, isn't there.
     pub async fn photo_details(&self, viewer: &Viewer, id: i64) -> Result<PhotoFacts, Error> {
         let (facts, path) = self.noted_facts(viewer, id).await?;
         // The same two turns the sized copy gets: the camera's, then the person's.
         let by_hand = self.photo_rotation(viewer, id).await?.unwrap_or(0);
         let by_tag = tokio::task::spawn_blocking(move || file_turn(&path)).await.unwrap_or(0);
-        Ok(PhotoFacts { rotation: (by_tag + by_hand % 360) % 360, ..facts })
+        let place = facts.place.filter(|_| viewer.limits.can(wms_core::Feature::SeePlaces));
+        Ok(PhotoFacts { rotation: (by_tag + by_hand % 360) % 360, place, ..facts })
     }
 
     /// What is kept of a photo's notes, read now if it wasn't, and where its file is.

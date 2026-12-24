@@ -720,7 +720,6 @@ impl Screens {
         self.rendering(ask, setup, move |ctx, words| {
             words::page_texts(&mut page, &mut |s| words.put(s));
             let mut doc = ws::render(&page, ctx).map_err(render_error)?;
-            look_fit::document(&mut doc, &ctx.profile, ctx.experience.map_or("", |l| &l.id));
             header::in_page(&mut doc.root, ctx.resolver);
             list_home_rows(&mut doc, home, words);
             if let Some(p) = doc.personal.as_mut() {

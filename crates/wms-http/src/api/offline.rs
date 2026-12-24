@@ -186,6 +186,9 @@ impl OfflineApi for App {
             let size = if midi {
                 let wav = self.midi_wav(std::path::Path::new(&file.path)).await?;
                 std::fs::metadata(wav).map_err(|_| Problem::not_found())?.len()
+            } else if file.kind == wms_library::ItemKind::Photo {
+                let sent = self.picture_file_for(viewer, PathBuf::from(&file.path)).await?;
+                std::fs::metadata(sent).map_err(|_| Problem::not_found())?.len()
             } else {
                 file.size
             };
@@ -251,6 +254,9 @@ impl OfflineApi for App {
         let path = if quality == "original" && wms_midi::is_midi_name(std::path::Path::new(&file.path)) {
             mime = "audio/wav";
             self.midi_wav(std::path::Path::new(&file.path)).await?
+        } else if quality == "original" && file.kind == wms_library::ItemKind::Photo {
+            mime = super::playing_extra::photo_type(std::path::Path::new(&file.path));
+            self.picture_file_for(caller.viewer()?, PathBuf::from(&file.path)).await?
         } else if quality == "original" {
             PathBuf::from(&file.path)
         } else {

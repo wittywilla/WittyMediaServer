@@ -41,7 +41,7 @@ use witty_api::{
 use wms_modules::{
     Actor, Answer, Found, Library, Modules, Place, Setup,
     host_api::Item,
-    rooms::{Doing, Ended, Find, Finder, MOST_ROOMS, Making, Owner, Rooms},
+    rooms::{Doing, Ended, Facts, Find, Finder, MOST_ROOMS, Making, Owner, Rooms},
 };
 
 /// Not a test: the module. It keeps each end of a room it hears of in its store.
@@ -88,8 +88,8 @@ async fn talk(channel: &str) -> (String, bool) {
 struct Fake {
     dir: PathBuf,
     ended: Ended,
-    /// The module of each room that is there, by its id.
-    there: Mutex<BTreeMap<String, String>>,
+    /// Each room that is there, by its id: its module, and what is known of it.
+    there: Mutex<BTreeMap<String, (String, Facts)>>,
     made: Mutex<usize>,
     /// What each start found.
     found: Mutex<Vec<PathBuf>>,
@@ -99,7 +99,7 @@ struct Fake {
 impl Fake {
     fn over(&self, id: &str, why: RoomEndedWhy) {
         let module = self.there.lock().unwrap().remove(id);
-        if let Some(module) = module {
+        if let Some((module, _)) = module {
             (self.ended)(&module, RoomEnded { id: id.into(), why, ..Default::default() });
         }
     }
@@ -135,7 +135,16 @@ impl Rooms for Fake {
                 *made += 1;
                 format!("room-{made}")
             };
-            self.there.lock().unwrap().insert(id.clone(), o.module.clone());
+            let listed = &o.rooms[&b.room];
+            let most = |asked: Option<i64>, listed: u64| asked.map_or(listed, |a| u64::try_from(a).unwrap());
+            let facts = Facts {
+                id: id.clone(),
+                since: jiff::Timestamp::now(),
+                memory_mb: most(b.memory_mb, listed.memory_mb),
+                seconds: most(b.seconds, listed.seconds),
+                gpu: b.gpu == Some(true),
+            };
+            self.there.lock().unwrap().insert(id.clone(), (o.module.clone(), facts));
             if b.args.iter().any(|a| a == "at-once") {
                 self.over(&id, RoomEndedWhy::Ended);
             }
@@ -145,7 +154,7 @@ impl Rooms for Fake {
 
     fn stop<'a>(&'a self, module: &'a str, id: &'a str) -> Doing<'a, Result<(), Problem>> {
         Box::pin(async move {
-            if self.there.lock().unwrap().get(id).is_none_or(|m| m != module) {
+            if self.there.lock().unwrap().get(id).is_none_or(|(m, _)| m != module) {
                 return Err(Problem::new(404, "WM4001", "It isn't there", "there is no such room"));
             }
             self.over(id, RoomEndedWhy::Stopped);
@@ -153,10 +162,14 @@ impl Rooms for Fake {
         })
     }
 
+    fn list(&self) -> Vec<Facts> {
+        self.there.lock().unwrap().values().map(|(_, facts)| facts.clone()).collect()
+    }
+
     fn end<'a>(&'a self, module: &'a str) -> Doing<'a, ()> {
         Box::pin(async move {
             let its: Vec<String> =
-                self.there.lock().unwrap().iter().filter(|(_, m)| *m == module).map(|(id, _)| id.clone()).collect();
+                self.there.lock().unwrap().iter().filter(|(_, (m, _))| m == module).map(|(id, _)| id.clone()).collect();
             its.iter().for_each(|id| self.over(id, RoomEndedWhy::Module));
         })
     }

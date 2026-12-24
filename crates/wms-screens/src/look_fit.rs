@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! What a look draws differently that the catalogue's device profiles and looks don't say yet, put into what the server
-//! sends so that every app draws the same: the sizes of its spotlight, headings, spotlight title and cards, and the
-//! empty state of a page whose grid the look turns into a list.
+//! What a look draws differently that the catalogue's device profiles don't say yet, put into what the server sends so
+//! that every app draws the same: the sizes of its spotlight, headings, spotlight title and cards. Also what a built-in
+//! page with nothing on it tells someone who may fill it, in a look that draws rows as lists too.
 
 use std::collections::HashSet;
 
@@ -87,8 +87,8 @@ fn small_cards(layout: &mut ws::Layout) {
     }
 }
 
-/// Keeps the empty states of a built-in page in a look that draws rows as lists (the renderer's change of a grid into a
-/// list leaves them out), and tells someone who may make a collection how, where there is none.
+/// Tells someone who may make a collection how, where there is none. And keeps the hint and the button of a built-in
+/// page's empty states in a look that draws rows as lists: the renderer's lists keep what an empty one says, not those.
 pub(crate) fn page(page: &mut ws::Page, look: &ws::Experience, grown_up: bool) {
     if page.id == "collections" && grown_up {
         if let Some(all) = page.sections.iter_mut().find(|s| s.id == "all") {
@@ -102,7 +102,7 @@ pub(crate) fn page(page: &mut ws::Page, look: &ws::Experience, grown_up: bool) {
     let lists = std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections));
     for sections in lists {
         let keep = filtered(sections);
-        saying_lists(sections, &keep);
+        hinting_lists(sections, &keep);
     }
 }
 
@@ -115,32 +115,18 @@ fn filtered(sections: &[ws::Section]) -> HashSet<String> {
         .collect()
 }
 
-/// Makes the lists of the rows and grids that say when they are empty, with what they say.
-fn saying_lists(sections: &mut [ws::Section], keep: &HashSet<String>) {
+/// Makes the lists of the rows and grids that have a hint or a button for when they are empty, with those.
+fn hinting_lists(sections: &mut [ws::Section], keep: &HashSet<String>) {
     for s in sections {
-        saying_lists(&mut s.children, keep);
-        let says = s.props.get("empty").is_some_and(|e| e == "message");
-        if !says || keep.contains(&s.id) || !matches!(s.component.as_str(), "Grid" | "Shelf") {
+        hinting_lists(&mut s.children, keep);
+        let hints = s.props.contains_key("emptyHint") || s.props.contains_key("emptyAction");
+        if !hints || keep.contains(&s.id) || !matches!(s.component.as_str(), "Grid" | "Shelf") {
             continue;
         }
         s.component = "List".into();
         s.props.retain(|k, _| matches!(k.as_str(), "title" | "empty" | "emptyText" | "emptyHint" | "emptyAction"));
         s.props.insert("dense".into(), true.into());
     }
-}
-
-/// Big picture's tiles stand one to a row on a phone.
-pub(crate) fn document(doc: &mut ws::Document, layout: &ws::Layout, look: &str) {
-    if look == "bigpicture" && narrow(layout, NARROW) {
-        one_column(&mut doc.root);
-    }
-}
-
-fn one_column(node: &mut ws::Node) {
-    if node.component == "Grid" && node.props.get("cardStyle").is_some_and(|s| s == "tile") {
-        node.props.insert("columns".into(), 1.into());
-    }
-    node.children.iter_mut().for_each(one_column);
 }
 
 #[cfg(test)]
@@ -228,9 +214,7 @@ mod tests {
             profile_kind: "adult".into(),
             ..ws::RenderContext::default()
         };
-        let mut doc = ws::render(&shown, &ctx).unwrap();
-        document(&mut doc, &ctx.profile, id);
-        doc
+        ws::render(&shown, &ctx).unwrap()
     }
 
     fn found<'a>(node: &'a ws::Node, test: &dyn Fn(&ws::Node) -> bool) -> Option<&'a ws::Node> {

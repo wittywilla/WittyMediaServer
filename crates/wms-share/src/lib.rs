@@ -23,6 +23,7 @@ use wms_db::Db;
 use wms_library::{Item, ItemKind, Library};
 use wms_pictures::Slots;
 
+pub use original::{clean as without_notes, cleaned as without_notes_file};
 pub use public::{Clip, ClipFile, Opened, Original, Shared, SharedItem};
 
 /// The most titles one link holds.

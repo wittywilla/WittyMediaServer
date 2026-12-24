@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use bytes::Bytes;
 use serde_json::{Value, json};
 use support::{IntoSecret, PASSWORD, Server};
-use witty_client_api::types::{AgeLimit, Limits, NewAccount, Role};
+use witty_client_api::types::{AgeLimit, LimitFeature, Limits, NewAccount, Role};
 use witty_screens::themes::{Made, Scheme, ThemePackage, make};
 
 /// Somebody, by their Authorization header; nobody without one.
@@ -152,6 +152,83 @@ async fn a_photos_place_and_file_are_for_who_may_see_it() {
     let (_, item) = p.owner.get(&format!("/items/{grown}")).await;
     assert!(!item.to_string().contains("latitude"));
     assert!(item.to_string().contains("\"libraryKind\":\"photos\""), "{item}");
+}
+
+/// Whether a picture still says anything of what the camera noted.
+fn noted(bytes: &[u8]) -> bool {
+    bytes.windows(2).any(|w| w == [0x25, 0x88])
+}
+
+#[tokio::test]
+async fn a_photos_place_is_only_for_who_may_see_places() {
+    let server = Server::start().await;
+    let p = people(&server).await;
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("harbour.jpg");
+    std::fs::write(&path, photo()).unwrap();
+    let path = path.to_string_lossy().into_owned();
+    let id = title(&server, "photo", "Harbour", 0, Some(path.clone())).await;
+    // The photo is its own picture, in the library's folder.
+    let inside = folder.path().to_string_lossy().into_owned();
+    server
+        .db
+        .write(move |tx| {
+            tx.execute("INSERT INTO library_folders (library_id, position, path) VALUES (1, 0, ?1)", [inside])?;
+            tx.execute(
+                "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, 'poster', 'beside', ?2)",
+                wms_db::rusqlite::params![id, path],
+            )?;
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    let owner = server.sign_in("owner").await;
+    let made = |name: &str, role| NewAccount {
+        name: name.into(),
+        password: Some(PASSWORD.into_secret()),
+        role,
+        picture: None,
+    };
+    // A child nobody has set anything for.
+    owner.create_account(&made("Tiny", Role::Kids)).await.unwrap();
+    let tiny = Person { server: &server, auth: Some(format!("Bearer {}", server.token("Tiny").await.expose())) };
+    let (details, file) = (format!("/items/{id}/photo"), format!("/items/{id}/file"));
+    assert!(noted(&photo()), "the file had something to lose");
+    let sees = async |who: &Person<'_>, sees: bool| {
+        let (status, said) = who.get(&details).await;
+        assert_eq!(status, 200, "{said}");
+        assert_eq!(said.get("place").is_some(), sees, "{said}");
+        for path in [file.clone(), format!("/pictures/{id}-poster"), format!("/items/{id}/image")] {
+            let (status, _, body) = who.send("GET", &path, "", Vec::new()).await;
+            assert_eq!(status, 200, "{path}");
+            assert_eq!(noted(&body), sees, "{path}");
+        }
+    };
+    sees(&p.robin, true).await;
+    sees(&tiny, false).await;
+
+    let robin = owner.list_accounts().await.unwrap().accounts.into_iter().find(|a| a.name == "Robin").unwrap();
+    let limits = Limits { off: Some(vec![LimitFeature::SeePlaces]), ..Limits::default() };
+    owner.set_limits(&robin.id, &limits).await.unwrap();
+    sees(&p.robin, false).await;
+
+    // A link hands a stranger the picture without it, whoever made it.
+    let (status, shared) = p
+        .owner
+        .json(
+            "POST",
+            "/shares",
+            json!({ "kind": "item", "itemIds": [id.to_string()], "days": 7, "allowDownload": true }),
+        )
+        .await;
+    assert!(status < 300, "{shared}");
+    let secret = shared["secret"].as_str().unwrap();
+    for part in ["picture", "original"] {
+        let (status, _, body) =
+            p.nobody.send("GET", &format!("/shared/{secret}/items/{id}/{part}"), "", Vec::new()).await;
+        assert_eq!(status, 200, "{part}");
+        assert!(!noted(&body), "{part}");
+    }
 }
 
 #[tokio::test]

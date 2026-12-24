@@ -16,7 +16,7 @@ import { lookVars, previewLeft, previewWide, secondLine, type DrawnLook } from '
 import { slot } from '../host'
 import type { ViewOf } from '../model'
 import { plan, serverStream } from '../routes'
-import type { ChannelPreview, GuideLook, GuidePreview, Picture as PictureRef } from '../screens'
+import type { Action, ChannelPreview, GuideLook, Node, GuidePreview, Picture as PictureRef } from '../screens'
 import { slotLabel } from '../model'
 import { across, gone, isOn, MARKS, place, samePage, shiftAction, shiftTo, windowOf, type Window } from '../timeGrid'
 import { ActionMenu } from './CardMenu'
@@ -129,6 +129,14 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
     box.current?.querySelector('[data-type="TimeRow"][data-current]')?.removeAttribute('data-current')
     box.current?.querySelector(`[data-node="${CSS.escape(row)}"]`)?.setAttribute('data-current', '')
   }
+  // The row and slot the highlight was last on: what the guide's keys and its Record button are about.
+  const lit = useRef<{ row: string; slot: string }>({ row: '', slot: '' })
+  const keep = (e: { target: EventTarget | null }) => {
+    const el = e.target as Element | null
+    const row = el?.closest?.('[data-type="TimeRow"]')?.getAttribute('data-node')
+    if (row) lit.current = { row, slot: el?.closest('[data-type="TimeSlot"]')?.getAttribute('data-node') || '' }
+  }
+  useGuideKeys(box, lit, view, rows)
   const rowOf = (e: { target: EventTarget | null }) => (e.target as Element | null)?.closest?.('[data-type="TimeRow"]')?.getAttribute('data-node') || null
   return (
     <section ref={box} {...drawn(view)} className="sdui-guide" style={{ ...vars, '--g-halves': w ? Math.max(1, Math.round((w.end - w.start) / 1800)) : 4 } as CSSProperties} data-lines={second ? '2' : undefined} data-narrow={compact ? '' : undefined} data-look={look?.shape.name} data-edges={look?.shape.edges} data-capitals={look?.shape.capitals ? '' : undefined}
@@ -145,7 +153,7 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
         : <Preview set={p.preview} rows={rows} tell={highlight} picture={picture} look={look} chosen={p.look} compact={compact} />)}
       {(rows.length > 0 || waiting) && (
         <div role="grid" aria-label={view.label} data-nav-group className="sdui-guide-grid" data-compact={compact ? '' : undefined}
-          id={'sdui-in-' + view.id} onFocus={(e) => { const row = rowOf(e); if (row) mark(row) }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) mark(null) }}
+          id={'sdui-in-' + view.id} onFocus={(e) => { const row = rowOf(e); if (row) { mark(row); keep(e) } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) mark(null) }}
           onPointerOver={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(rowOf(e)) }} onPointerLeave={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(null) }}>
           {w && <div className="sdui-guide-times" aria-hidden="true"><div className="sdui-guide-lanes">{(p.ticks || []).map((k) => <span key={k.at} style={{ insetInlineStart: percent(across(k.at, w)), width: percent(1800 / (w.end - w.start)) }}>{k.label}</span>)}</div></div>}
           {waiting ? Array.from({ length: 6 }, (_, i) => <div key={i} className="sdui-guide-row sdui-ph" aria-hidden="true"><i className="skel" /></div>)
@@ -156,6 +164,72 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
       </div>
     </section>
   )
+}
+
+// A remote's keys and a keyboard's, by the names a page's TimeGrid and TimeRows use.
+const GUIDE_KEYS: Record<string, string> = {
+  ColorF0Red: 'red', ColorF1Green: 'green', ColorF2Yellow: 'yellow', ColorF3Blue: 'blue', Info: 'info', i: 'info',
+  MediaPlayPause: 'play', MediaPlay: 'play', k: 'play', MediaRecord: 'red',
+}
+
+const nodeById = (n: Node, id: string): Node | undefined => {
+  if (n.id === id) return n
+  for (const c of n.children || []) { const hit = nodeById(c, id); if (hit) return hit }
+  return undefined
+}
+
+// What the page says the keys do (TimeGrid keys, TimeRow play), about the highlighted slot or row; and the dock's
+// buttons that are about it too, which are given the same item.
+function useGuideKeys(box: { current: HTMLElement | null }, lit: { current: { row: string; slot: string } }, view: ViewOf<'TimeGrid'>, rows: ViewOf<'TimeRow'>[]) {
+  const page = usePage()
+  const now = useRef({ page, view, rows })
+  now.current = { page, view, rows }
+  useEffect(() => {
+    const about = () => {
+      const row = now.current.rows.find((r) => r.id === lit.current.row) || now.current.rows[0]
+      const slots = (row?.children.filter((c) => c.type === 'TimeSlot') || []) as ViewOf<'TimeSlot'>[]
+      const slot = slots.find((c) => c.id === lit.current.slot) || slots.find((c) => c.node.props?.progress !== undefined)
+      return { row, slot, rowItem: row?.node.props?.itemId || '', item: slot?.node.props?.itemId || row?.node.props?.itemId || '' }
+    }
+    const filled = (a: Action): Action => {
+      const { rowItem, item } = about()
+      if (a.type === 'navigate') return { ...a, to: (a.to || '').replace('{item}', encodeURIComponent(item)).replace('{row}', encodeURIComponent(rowItem)) }
+      return !a.item && item ? { ...a, item, params: { row: rowItem, ...a.params } } : a
+    }
+    const key = (e: globalThis.KeyboardEvent) => {
+      const name = GUIDE_KEYS[e.key]
+      const at = e.target as Element | null
+      // Letters are typed where something takes them, and the player has its own keys.
+      if (!name || e.repeat || e.ctrlKey || e.metaKey || e.altKey || at?.closest('input, textarea, select, [contenteditable], [role="dialog"], video')) return
+      const { view, page } = now.current
+      if (page.inert) return
+      const said = view.node.props?.keys?.find((k) => k.key === name)
+      let a: Action | undefined = said?.action
+      if (!a && name === 'play') {
+        // What is on now plays; else what the row says the Play key does.
+        const { row } = about()
+        const on = row?.children.find((c) => c.type === 'TimeSlot' && c.node.props?.progress !== undefined)
+        a = on?.node.action?.type === 'play' ? on.node.action : row?.node.props?.play
+      }
+      if (!a) return
+      e.preventDefault()
+      e.stopPropagation()
+      page.act(filled(a), view)
+    }
+    const press = (e: Event) => {
+      const id = (e.target as Element | null)?.closest?.('.sdui-dock [data-node], [data-sheet] [data-node]')?.getAttribute('data-node')
+      if (!id) return
+      const button = nodeById(now.current.page.doc.root, id)
+      const a = button?.action
+      if (!a || a.type !== 'command' || a.item || !a.op?.includes(':guide.')) return
+      e.preventDefault()
+      e.stopPropagation()
+      now.current.page.act(filled(a), now.current.view)
+    }
+    document.addEventListener('keydown', key)
+    document.addEventListener('click', press, true)
+    return () => { document.removeEventListener('keydown', key); document.removeEventListener('click', press, true) }
+  }, [box, lit])
 }
 
 // Earlier, now, later, and another day: for a mouse and a finger, and for whoever would rather not walk there.

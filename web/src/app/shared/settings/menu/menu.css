@@ -5,7 +5,25 @@
    A phone: one column. A wide screen and a TV: the person on the left third, the groups on the right two-thirds. */
 
 .sm-home { display: grid; gap: var(--sp-6); max-width: 640px; margin: 0 auto; }
-.sm-home.wide { grid-template-columns: minmax(15rem, 1fr) minmax(0, 2fr); gap: var(--sp-12); max-width: 1180px; align-items: start; }
+/* A phone: the person beside their picture, so the first settings are in sight. */
+@media (max-width: 599px) {
+  html:not(.tv-mode) .sm-person:not(.wide) { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--sp-4); justify-items: start; text-align: start; }
+  html:not(.tv-mode) .sm-person:not(.wide) .avatar-tile.big { grid-row: 1 / 3; width: 4rem; height: 4rem; font-size: var(--text-2xl); }
+  html:not(.tv-mode) .sm-person:not(.wide) .sm-person-name { align-self: end; margin: 0; font-size: var(--text-xl); }
+  html:not(.tv-mode) .sm-person:not(.wide) .sm-person-sub { align-self: start; }
+  html:not(.tv-mode) .sm-person:not(.wide) .sm-person-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-start; margin-top: var(--sp-3); }
+}
+/* A computer: who is signed in across the top, then the groups in two centred columns, each group whole. */
+.sm-home.wide:not(.tv) { grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); max-width: 1080px; }
+.sm-home.wide:not(.tv) .sm-left { position: static; }
+.sm-home.wide:not(.tv) .sm-person { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--sp-5); align-items: center; justify-items: start; text-align: start; padding: var(--sp-5) var(--sp-6); border-radius: var(--r-lg); background: var(--bg-2); }
+.sm-home.wide:not(.tv) .sm-person .avatar-tile.big { grid-row: 1 / 3; width: 4.5rem; height: 4.5rem; font-size: var(--text-3xl, 2rem); }
+.sm-home.wide:not(.tv) .sm-person-name { grid-column: 2; align-self: end; margin: 0; }
+.sm-home.wide:not(.tv) .sm-person-sub { grid-column: 2; align-self: start; }
+.sm-home.wide:not(.tv) .sm-person-actions { grid-column: 3; grid-row: 1 / 3; display: flex; flex-wrap: wrap; justify-content: flex-end; inline-size: auto; margin: 0; }
+.sm-home.wide:not(.tv) .set-search { inline-size: min(100%, 36rem); margin-inline: auto; }
+.sm-groups.two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); align-items: start; }
+.sm-side { display: grid; gap: var(--sp-6); min-inline-size: 0; }
 /* It stays in view as the groups scroll, below the top bar rather than under it. */
 .sm-left { position: sticky; top: calc(var(--bar-space) + var(--sp-8)); }
 .sm-right { display: grid; gap: var(--sp-6); min-width: 0; }
@@ -70,7 +88,7 @@
 }
 
 /* TV mode: the rows are tiles of their own, as Android TV and Apple TV draw them, sized in TV units. */
-html.tv-mode .sm-home.tv { grid-template-columns: 1fr 2fr; gap: calc(var(--tvu) * 64); max-width: none; }
+html.tv-mode .sm-home.tv { grid-template-columns: 1fr 2fr; align-items: start; gap: calc(var(--tvu) * 64); max-width: none; }
 html.tv-mode .sm-home.tv .sm-left { min-height: calc(100vh - var(--tvu) * 200); display: flex; align-items: center; justify-content: center; }
 html.tv-mode .sm-home.tv .avatar-tile.big { width: calc(var(--tvu) * 200); height: calc(var(--tvu) * 200); font-size: calc(var(--tvu) * 86); }
 html.tv-mode .sm-home.tv .sm-person-name { font-size: var(--tvm-title); }

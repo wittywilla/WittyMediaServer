@@ -364,6 +364,8 @@ fn args(job: &Job, out: &Path) -> Vec<OsString> {
         push(&["-c:s", "mov_text"]);
     }
     push(&["-pix_fmt", "yuv420p", "-b:v", &rate, "-maxrate", &rate, "-bufsize", &double]);
+    // A copy is shared by everyone who asks for that size, so it never says where the video was taken.
+    push(&["-metadata", "location=", "-metadata", "location-eng="]);
     push(&["-c:a", "aac", "-b:a", &sound, "-ac", "2", "-movflags", "+faststart", "-progress", "pipe:1", "-nostats"]);
     push(&["-f", "mp4"]);
     a.push(out.into());

@@ -27,7 +27,7 @@ use witty_api::{
 use witty_hostkit::process::Process;
 
 pub use find::Finder;
-pub use kit::{Doing, Ended, Find, Owner, Rooms};
+pub use kit::{Doing, Ended, Facts, Find, Owner, Rooms};
 
 use crate::{
     Inner, Modules, Running, events,
@@ -104,10 +104,19 @@ impl Drop for Busy {
     }
 }
 
+/// What the server itself knows of a room; the rest its maker says ([`Facts`]).
+struct Named {
+    id: String,
+    module: String,
+    module_name: String,
+    room: String,
+    why: String,
+}
+
 /// A room, or the place taken for one that is being started.
 struct Kept {
-    /// What is shown of it. Its id is empty until it runs.
-    seen: RoomSeen,
+    /// Which it is. Its id is empty until it runs.
+    seen: Named,
     process: String,
     running: Arc<Running>,
     /// Its process or its module has stopped, so it has to end.
@@ -208,7 +217,6 @@ impl Keeper {
         let mut all = self.lock();
         let Some(kept) = all.rooms.get_mut(&key) else { return false };
         kept.seen.id = id.to_owned();
-        kept.seen.since = Timestamp::now();
         if kept.over {
             kept.unheard = true;
             return false;
@@ -303,21 +311,13 @@ impl Inner {
             let why = format!("the server has {MOST_ROOMS} rooms, the most of all modules together");
             return Err(Problem::new(409, "WM4068", "Too many rooms", why).fix("Stop a room, or start this one later."));
         }
-        // What it asks for, or else all the manifest lists. A start that asks for more is refused later.
         let listed = m.manifest.rooms.get(&b.room);
-        let most = |asked: Option<i64>, listed: Option<u64>| {
-            asked.and_then(|a| u64::try_from(a).ok()).or(listed).unwrap_or_default()
-        };
-        let seen = RoomSeen {
+        let seen = Named {
             id: String::new(),
             module: c.module.clone(),
             module_name: m.manifest.name.clone(),
             room: b.room.clone(),
             why: listed.map(|r| r.why.clone()).unwrap_or_default(),
-            since: Timestamp::now(),
-            memory_mb: most(b.memory_mb, listed.map(|r| r.memory_mb)),
-            seconds: most(b.seconds, listed.map(|r| r.seconds)),
-            gpu: b.gpu == Some(true),
         };
         let key = all.next;
         all.next += 1;
@@ -388,8 +388,24 @@ impl Modules {
 
     /// The rooms that run now, the oldest first.
     pub fn rooms(&self) -> Vec<RoomSeen> {
+        let there = self.0.rooms.maker.list();
         let all = self.0.rooms.lock();
-        all.rooms.values().filter(|k| !k.seen.id.is_empty()).map(|k| k.seen.clone()).collect()
+        // One its maker no longer has is about to be taken off.
+        let seen = all.rooms.values().filter_map(|k| {
+            let is = there.iter().find(|f| f.id == k.seen.id)?;
+            Some(RoomSeen {
+                id: is.id.clone(),
+                module: k.seen.module.clone(),
+                module_name: k.seen.module_name.clone(),
+                room: k.seen.room.clone(),
+                why: k.seen.why.clone(),
+                since: is.since,
+                memory_mb: is.memory_mb,
+                seconds: is.seconds,
+                gpu: is.gpu,
+            })
+        });
+        seen.collect()
     }
 
     /// Ends a room for an administrator, and keeps a line of who did. Whether there was such a room.

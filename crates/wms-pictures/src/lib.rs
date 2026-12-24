@@ -9,6 +9,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+mod bestframe;
 mod cache;
 mod decode;
 mod error;
@@ -26,6 +27,7 @@ mod thumbs;
 mod titleposter;
 mod widths;
 
+pub use bestframe::{Frames, best_frame, crop_bars, frame_poster, judge, poster_crop, wide_poster};
 pub use cache::{CacheLimits, ImageCache, TrimReport, TrimSchedule, cache_reference, trim_dir, write_atomic};
 pub use decode::{
     Header, MAX_ART_PIXELS, MAX_PICTURE_BYTES, MAX_THUMB_SOURCE_PIXELS, clean_picture, decode, read_header,

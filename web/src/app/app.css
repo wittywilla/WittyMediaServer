@@ -5,7 +5,7 @@
 
 /* Something moved to by script (a page's heading, the main area, a dialog) needs no ring of its own: it is not a control.
    Only these: the arrow-key items of a tab list or a menu are controls, and keep theirs. */
-:is(main, h1, h3, .modal)[tabindex="-1"]:is(:focus, :focus-visible) { outline: none; }
+:is(main, h1, h3, .modal)[tabindex="-1"]:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
 
 /* ---------------------------------------------------------------- the frame */
 .app-frame { min-height: 100%; }
@@ -56,7 +56,7 @@
 /* The old Settings layout (settings-page.css, which holds the old pages' own rules and so isn't loaded here): the menu and
    the page side by side, centred; one column where the menu is a page of its own. */
 .app-settings { --set-nav-w: calc(232px + var(--sp-5) + var(--sp-2)); display: grid; grid-template-columns: var(--set-nav-w) minmax(0, 760px); gap: var(--sp-12); justify-content: center; align-items: start; max-width: 1100px; margin-inline: auto; }
-.app-settings-title { margin: 0 0 2px; margin-inline-start: var(--sp-3); font-size: var(--page-title); font-weight: var(--weight-heading); line-height: var(--leading-tight); letter-spacing: var(--tracking-display); }
+.app-settings-title { margin: 0 0 2px; /* on the line of the page's own title beside it */ padding-block-start: var(--sp-1); font-size: var(--page-title); font-weight: var(--weight-heading); line-height: var(--leading-tight); letter-spacing: var(--tracking-display); }
 @media (min-width: 761px) and (max-width: 1280px) { .app-settings { --set-nav-w: calc(200px + var(--sp-5)); gap: var(--sp-8); max-width: none; } }
 @media (max-width: 760px) { .app-settings { grid-template-columns: minmax(0, 1fr); gap: 8px; max-width: 760px; } .app-settings-title { margin-inline-start: 0; } }
 .app-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px 24px; margin: 4px 0 16px; }
@@ -105,7 +105,14 @@
 /* What the server's owner wrote, with its own line breaks; the steps of connecting a device, and its page. */
 .app-owner-words { white-space: pre-wrap; overflow-wrap: anywhere; }
 .app-steps { display: grid; gap: var(--sp-2); margin: 0; padding-inline-start: var(--sp-5); text-align: start; line-height: var(--leading-snug); }
-.app-connect { max-width: 760px; margin-inline: auto; }
+/* Two ways to sign a device in, side by side and as tall as each other; under each other where a card would get narrow. */
+.app-connect { max-width: 1080px; margin-inline: auto; }
+.app-connect > .set-head { display: block; text-align: center; }
+.app-connect > .set-head p { margin-inline: auto; text-wrap: balance; }
+html.tv-mode .app-steps { font-size: var(--tvm-secondary); }
+.app-pair-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--sp-5); margin-block-end: var(--sp-5); }
+.app-pair-cols > .set-card { margin: 0; }
+html.tv-mode .app-connect { max-width: calc(var(--tvu) * 1500); }
 
 /* The server's name as Settings shows it: its badge and its colours, as at the top of every page. */
 .app-name-shown { display: inline-flex; align-items: center; gap: var(--sp-2, 8px); min-inline-size: 0; font-weight: 600; }

@@ -28,8 +28,7 @@ export function ConnectDevice() {
       <PageHead title={t('Connect a device')} desc={t('Sign in another phone, tablet, TV or computer with a code or a QR code, at home or away.')} />
       {adult ? (
         <>
-          <Approve code={code} />
-          <Invite />
+          <div className="app-pair-cols"><Approve code={code} /><Invite /></div>
           <Section title={t('Away from home')} desc={t('Connecting from away, its QR code, and turning it on are under Private connections.')}>
             <div className="app-pad"><LinkButton size="sm" to="/settings/p2p">{t('Private connections')}</LinkButton></div>
           </Section>

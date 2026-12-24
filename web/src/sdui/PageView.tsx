@@ -71,6 +71,9 @@ export function carryOver(fresh: Document, drawn: Document | null): Document {
 
 // ---------------------------------------------------------------- drawing a document
 
+/** The kinds of page whose title stands in sight on a television, its tools beside it. */
+export const titleOnTv = (kind: string) => kind === 'library' || kind === 'custom' || kind === 'collections'
+
 export type Handlers = Pick<PageCtx, 'act' | 'more' | 'busy' | 'failed' | 'setQuery' | 'menu'>
 
 const NOTHING: Handlers = { act: () => {}, more: () => {}, busy: () => false, failed: () => false, setQuery: () => {}, menu: () => {} }
@@ -184,9 +187,9 @@ export function PageView({ doc: sent, device, handlers, width, headTools, childr
     ...scopeStyle(doc.theme), ...scopeStyle(doc.root),
   } as CSSProperties
   // Opened inside Settings (pages/settings/open.ts), the page has Settings' head, as every Settings page does.
-  // A television's menu names the page, so its title is only read out; a library's page keeps its title in sight (its tools sit beside it),
-  // and so does a module's own page, which no tab of the menu names.
-  const head = title && (inSettings && !tv && PageHead ? <PageHead title={title} /> : <h1 className={(tv && doc.page.kind !== 'library' && doc.page.kind !== 'custom') || ownHeading ? 'sr-only' : 'sdui-page-title'}>{title}</h1>)
+  // A television's menu names Home and Search, so their titles are only read out. A library's page keeps its title in
+  // sight (its tools sit beside it), and so does every page under More, a module's included: the menu says only "More".
+  const head = title && (inSettings && !tv && PageHead ? <PageHead title={title} /> : <h1 className={(tv && !titleOnTv(doc.page.kind)) || ownHeading ? 'sr-only' : 'sdui-page-title'}>{title}</h1>)
   // The page's own buttons stand in its title's row, before the app's.
   const actions = buttonsOf(model.root.type === 'Page' ? model.root.node.props?.actions : undefined)
   return (

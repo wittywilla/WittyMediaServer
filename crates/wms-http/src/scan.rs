@@ -469,7 +469,10 @@ impl Shared {
             save_wittyinfo: settings.save_wittyinfo,
             no_poster: wms_pictures::NoPoster::parse(settings.no_poster),
         };
-        Ok(Sources::new(meta, Arc::clone(&self.fetch), self.images.clone()).with_settings(switches))
+        let busy = Arc::clone(&self.busy);
+        Ok(Sources::new(meta, Arc::clone(&self.fetch), self.images.clone())
+            .with_settings(switches)
+            .with_watched(Arc::new(move || busy.get().is_some_and(|busy| busy()))))
     }
 }
 

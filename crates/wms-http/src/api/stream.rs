@@ -89,6 +89,11 @@ impl App {
         if !(video || matches!(file.kind, K::Book | K::Comic | K::Photo)) || !path.is_file() {
             return Err(Problem::not_found());
         }
+        // Where a photo was taken goes only to who may see that.
+        let sent = match file.kind {
+            K::Photo => self.picture_file_for(viewer, path.clone()).await?,
+            _ => path.clone(),
+        };
         // Watching counts, and is refused when the account's time is up. Reading a book or looking at a photo here doesn't.
         let playing = if video { Some(self.core.start_playing(viewer).await.map_err(problem)?) } else { None };
         let mime = match file.kind {
@@ -107,7 +112,7 @@ impl App {
             None
         };
         let hold = ranged::Hold { login: Some((self.core.clone(), viewer.session)), cut: None, touch: None, counting };
-        let mut answer = ranged::serve(&path, mime, caller.range(), playing, Some(hold)).await?;
+        let mut answer = ranged::serve(&sent, mime, caller.range(), playing, Some(hold)).await?;
         let headers = answer.headers_mut();
         headers.insert(http::header::X_CONTENT_TYPE_OPTIONS, http::HeaderValue::from_static("nosniff"));
         // A browser's own viewer may show a PDF; nothing else a library holds runs or is drawn as a page.

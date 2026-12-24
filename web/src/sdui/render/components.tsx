@@ -52,6 +52,7 @@ import { useGameTitlePref } from './useGameTitles'
 import { t, tn, tx, bidi } from '../../i18n'
 import { setWords } from '../words'
 import '../music-home.css'
+import { contrast } from '../../ui/themeMaker'
 
 // The layout step (model.ts) is also run by node's tests, so it is handed the app's words here.
 setWords(t, tn, tx, bidi)
@@ -75,7 +76,13 @@ export function scopeStyle(node: { tokens?: Record<string, string> } | undefined
     out[tokenVar(name)] = value
     const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(value)
     if (hex && (name === 'bg' || name === 'accent')) out[`--${name}-rgb`] = hex.slice(1).map((h) => parseInt(h, 16)).join(' ')
-    if (name === 'accent') { out['--focus'] = value; out['--accent-text'] = tokens.accentText || value }
+    if (name === 'accent') {
+      // A module names one colour and never saw the theme it lands in: its words and its focus ring lean towards the
+      // theme's own text colour, so they are read on any ground, and what stands on it is black or white, whichever reads.
+      out['--focus'] = `color-mix(in srgb, ${value} 65%, var(--fg))`
+      out['--accent-text'] = tokens.accentText || `color-mix(in srgb, ${value} 45%, var(--fg))`
+      if (hex && !tokens.accentFg) out['--accent-fg'] = contrast(value, '#ffffff') >= contrast(value, '#000000') ? '#ffffff' : '#000000'
+    }
   }
   return out as CSSProperties
 }

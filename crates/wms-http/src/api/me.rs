@@ -150,6 +150,7 @@ impl App {
             edit_profile: can(core::Feature::EditProfile),
             edit_layout: can(core::Feature::EditLayout),
             activity: can(core::Feature::Activity),
+            see_places: can(core::Feature::SeePlaces),
             live_tv: limits.allows_channels(true) || limits.allows_channels(false),
             tuner_channels: limits.allows_channels(true),
             library_channels: limits.allows_channels(false),

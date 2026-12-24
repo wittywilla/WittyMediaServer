@@ -81,3 +81,5 @@ html.tv-mode .app[data-experience="crossbar"] .screen-shuffle .screen-bar { gap:
 /* The menu under the name had no ground: a page scrolled under it ran through the categories' words. The whole bar
    stands on the page's colour (the frame's own pieces are drawn over this). */
 .app[data-experience="crossbar"][data-nav-style="crossbar"] .sdui-frame-paint::before { content: ''; position: absolute; inset: 0 0 auto; block-size: var(--frame-top, 0px); background: var(--bg); }
+/* A page whose title stands in the middle has its mark in the middle too. */
+.app[data-experience="crossbar"] :is(.pt, .app-connect) > .set-head::after { inset-inline: calc(50% - var(--sp-8)) auto; }

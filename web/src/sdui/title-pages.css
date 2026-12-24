@@ -8,7 +8,7 @@
 .sdui-title .sdui-detail-resume { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin-block-end: var(--sp-3); }
 .sdui-title .sdui-detail-resume .sdui-detail-progress { flex: 0 1 15rem; margin: 0; }
 .sdui-detail-left { color: var(--fg-2); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-.sdui-title .sdui-overview { max-inline-size: 68ch; }
+.sdui-title .sdui-overview { max-inline-size: 92ch; }
 .sdui-title .detail .sdui-overview .overview { margin-block-end: var(--sp-1); }
 /* "More" under a cut-short text is part of the text, not one more button. */
 .sdui .sdui-detail.sdui-title .sdui-overview .btn { border-color: transparent; background: none; padding-inline: 0; color: var(--accent-text); }

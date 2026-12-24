@@ -832,6 +832,8 @@ html.tv-mode .sdui-season .t { font-size: var(--tvm-body); }
 /* Home on a computer: the spotlight leaves the first row in sight, and the greeting is a line above the rows rather than a
    page's title with a gap on both sides. */
 @media (min-width: 701px) { html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero { max-block-size: max(22rem, 54vh); } }
+/* On a television the billboard leaves room for the row under it, music playing or not. */
+html.tv-mode .sdui.kind-home > .hero.sdui-hero { max-block-size: 36vh; }
 .sdui.kind-home > .sdui-text.role-pageTitle { font-size: var(--sdui-text-heading); font-weight: var(--weight-heading); letter-spacing: var(--tracking-heading); color: var(--fg-2); }
 .sdui.kind-home > .sdui-text.role-pageTitle + :not(.hero) { margin-block-start: calc(var(--sp-4) - var(--sdui-sec)); }
 .sdui.kind-home > .hero + .sdui-text.role-pageTitle { margin-block-start: calc(var(--sp-6) - var(--sdui-sec)); }

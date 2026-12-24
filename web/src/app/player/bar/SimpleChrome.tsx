@@ -65,7 +65,7 @@ export const SimpleChrome = forwardRef<ChromeHandle, SimpleProps>(function Simpl
       </div>
       <div className="pb-bottom pbs-bottom">
         {p.seekBar && <Timeline now={p.now} duration={p.duration} buffered={p.buffered} marks={p.marks} showMarks={p.chapterMarks} disabled={p.locked}
-          picture={p.framePicture} onAim={p.onAim} onSeek={p.onSeek} />}
+          picture={p.framePicture} dragOnly onAim={p.onAim} onSeek={p.onSeek} />}
         <div className="pbs-row-bar">
           <span className="pb-time" dir="ltr" aria-hidden="true">{clock(p.now)}{p.duration > 0 ? ` / ${clock(p.duration)}` : ''}</span>
           <span className="pbs-end">

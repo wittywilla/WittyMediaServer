@@ -133,6 +133,8 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
   const wide = useMedia('(min-width: 901px) and (pointer: fine)')
   const simple = view_.controls === 'simple' || (view_.controls === 'auto' && !wide)
   const [sheet, setSheet] = useState<Tab | null>(null)
+  // The next episode whose Up next card was cancelled.
+  const [upNextGone, setUpNextGone] = useState<string | null>(null)
   // The bar of a computer (bar/VideoChrome.tsx): its menus, and the big picker for sound tracks and subtitles.
   const chrome = useRef<ChromeHandle | null>(null)
   const [picker, setPicker] = useState<'audio' | 'subtitle' | null>(null)
@@ -616,6 +618,8 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
   const sizes = quality && !sound ? ladderOptions(t('Follow my account'), playback?.ladder, quality.chosen) : []
   // A picture of the moment under the mouse on the seek bar, or held in a party, to the nearest five seconds.
   const [peek, setPeek] = useState<number | null>(null)
+  // The timeline's preview shows over the corner: the Up next card and the skip button give way to it.
+  const previewing = !view.docked && shown && peek !== null
   const peekAt = view.docked || !shown || !view_.seekBar ? null : scrub ?? peek
   const peekFrame = useFrame(http, playback?.hasVideo ? itemId : null, peekAt === null ? null : Math.floor(peekAt / 5) * 5, 320)
   // Where the picture is drawn, for 3D: the canvas lies over it in the element's place.
@@ -659,8 +663,10 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
       {party && !view.docked && <p className="ap-note" role="status">{party.waiting}</p>}
       {party?.needsPress && !view.docked && <div className="ap-over"><button type="button" className="ap-pill ap-accent" onClick={join}>{t('Press to watch along')}</button></div>}
       {!view.docked && <SkipMark mark={skips.mark} />}
-      {!view.docked && !tv && !sound && !failed && playback && <SkipButton segments={playback.segments ?? []} now={time.now} duration={time.duration} onSeek={seekPlace} raised={!!nextEpisode && !!playback.next && time.duration > 0 && time.now >= upNextAt(playback.next, time.duration, creditsStart(playback.segments ?? []))} />}
-      {!view.docked && !tv && !sound && !failed && playback?.next && nextEpisode && <UpNext key={playback.next.itemId} next={playback.next} now={time.now} duration={time.duration} credits={creditsStart(playback.segments ?? [])} paused={time.paused} held={!!sheet || !!picker || !!chrome.current?.menuOpen()} onPlay={nextEpisode} />}
+      {!view.docked && !tv && !sound && !failed && playback && <SkipButton segments={playback.segments ?? []} now={time.now} duration={time.duration} onSeek={seekPlace} aside={previewing}
+        raised={!!nextEpisode && !!playback.next && upNextGone !== playback.next.itemId && time.duration > 0 && time.now >= upNextAt(playback.next, time.duration, creditsStart(playback.segments ?? []))} />}
+      {!view.docked && !tv && !sound && !failed && playback?.next && nextEpisode && <UpNext key={playback.next.itemId} next={playback.next} now={time.now} duration={time.duration} credits={creditsStart(playback.segments ?? [])} paused={time.paused} held={!!sheet || !!picker || !!chrome.current?.menuOpen()} aside={previewing}
+        gone={upNextGone === playback.next.itemId} onGone={() => setUpNextGone(playback.next!.itemId)} onPlay={nextEpisode} />}
       {sound && !view.docked && <div className="ap-sound-title" aria-hidden="true">{title}</div>}
       {failed ? <div className="ap-failed"><LoadFailed what={title} why={why(failed)} retry={() => void start(here() || undefined)} /></div> : null}
       {!failed && time.waiting && !view.docked && !party?.needsPress && <div className="ap-wait"><Spinner /></div>}

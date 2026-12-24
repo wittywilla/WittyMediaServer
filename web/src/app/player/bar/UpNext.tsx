@@ -15,7 +15,7 @@ const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
 export const upNextAt = (next: NextUp, duration: number, credits?: number): number =>
   next.showAtMs != null ? next.showAtMs / 1000 : credits != null ? credits : Math.max(0, duration - LAST_S)
 
-export function UpNext({ next, now, duration, credits, paused, held, onPlay }: {
+export function UpNext({ next, now, duration, credits, paused, held, aside, gone, onGone, onPlay }: {
   next: NextUp
   /** The title's place, in seconds. */
   now: number
@@ -25,17 +25,21 @@ export function UpNext({ next, now, duration, credits, paused, held, onPlay }: {
   paused: boolean
   /** A menu or panel is open: the countdown waits. */
   held: boolean
+  /** The timeline's scene preview shows: the card gives way to it, and its countdown waits. */
+  aside?: boolean
+  /** Cancelled or dismissed. The player keeps it, as the skip button sits higher only while the card is there. */
+  gone: boolean
+  onGone: () => void
   onPlay: () => void
 }) {
   const total = next.countdownSec > 0 ? Math.round(next.countdownSec) : 8
   const due = duration > 0 && now >= upNextAt(next, duration, credits)
-  const [gone, setGone] = useState(false)
   const [left, setLeft] = useState(total)
   const play = useRef(onPlay)
   play.current = onPlay
   // At the very end the element is paused by itself: that is no reason to wait.
   const atEnd = duration > 0 && duration - now < 0.75
-  const counting = due && !gone && next.autoplay && !held && (!paused || atEnd)
+  const counting = due && !gone && next.autoplay && !held && !aside && (!paused || atEnd)
 
   // Gone back before the card's time: the countdown starts over when it comes up again.
   useEffect(() => { if (!due) setLeft(total) }, [due, total])
@@ -48,7 +52,7 @@ export function UpNext({ next, now, duration, credits, paused, held, onPlay }: {
 
   const show = due && !gone
   return (
-    <div className="pbn-wrap" onPointerDown={stop} onPointerUp={stop} onClick={stop} onDoubleClick={stop}>
+    <div className={aside ? 'pbn-wrap pb-aside' : 'pbn-wrap'} onPointerDown={stop} onPointerUp={stop} onClick={stop} onDoubleClick={stop}>{/* design-ok: nothing to press; a press on the card stays off the picture */}
       <p className="pbn-say" role="status" aria-live="polite">{show ? `${t('Up next')}: ${next.title}` : ''}</p>
       {show && (
         <section className="pbn" aria-label={t('Up next')}>
@@ -66,7 +70,11 @@ export function UpNext({ next, now, duration, credits, paused, held, onPlay }: {
           )}
           <div className="pbn-acts">
             <button type="button" className="pbn-btn pbn-main" onClick={onPlay}>{t('Play now')}</button>
-            <button type="button" className="pbn-btn" onClick={() => setGone(true)}>{next.autoplay ? t('Cancel') : t('Dismiss')}</button>
+            <button type="button" className="pbn-btn" onClick={(e) => {
+              // The card goes with the press: the player takes the focus it had.
+              if (document.activeElement === e.currentTarget) e.currentTarget.closest<HTMLElement>('.ap')?.focus({ preventScroll: true })
+              onGone()
+            }}>{next.autoplay ? t('Cancel') : t('Dismiss')}</button>
           </div>
         </section>
       )}

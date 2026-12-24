@@ -14,7 +14,7 @@ export function Menu({ label, className = '', heading = true, role = 'menu', onC
   onClose: (refocus: boolean) => void; children: ReactNode
 }) {
   const box = useRef<HTMLDivElement | null>(null)
-  const items = () => Array.from(box.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])') ?? [])
+  const items = () => Array.from(box.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])') ?? []).filter((b) => b.getClientRects().length > 0)
   const close = useRef(onClose)
   close.current = onClose
   useEffect(() => {
@@ -72,7 +72,8 @@ export function SpeedMenu({ speeds, now, onPick, onClose }: { speeds: number[]; 
   )
 }
 
-export type MoreRow = { key: string; icon?: ReactNode; label: string; value?: string; disabled?: boolean; run: () => void }
+/** `fit`: a button of the bar's, listed here only while the bar has no room for it (PlayerBar.tsx). */
+export type MoreRow = { key: string; icon?: ReactNode; label: string; value?: string; disabled?: boolean; fit?: string; run: () => void }
 export type MoreSwitch = { key: string; label: string; on: boolean; set: (on: boolean) => void }
 export type MorePick = { key: string; label: string; value: string; options: [string, string][]; set: (v: string) => void }
 
@@ -84,7 +85,7 @@ export function MoreMenu({ rows, switches = [], picks = [], modules = [], onClos
   rows: MoreRow[]; switches?: MoreSwitch[]; picks?: MorePick[]; modules?: MoreRow[]; onClose: (refocus: boolean) => void
 }) {
   const row = (r: MoreRow) => (
-    <button key={r.key} type="button" role="menuitem" className="pb-item" disabled={r.disabled} onClick={r.run}>
+    <button key={r.key} type="button" role="menuitem" className={r.fit ? `pb-item pb-fit pb-fit-${r.fit}` : 'pb-item'} disabled={r.disabled} onClick={r.run}>
       {r.icon !== undefined && <span className="pb-item-icon" aria-hidden="true">{r.icon}</span>}
       <span className="pb-item-label"><bdi>{r.label}</bdi></span>
       {r.value && <span className="pb-item-note">{r.value}</span>}

@@ -201,6 +201,20 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["accounts", account_id, "password"])?, None::<&()>).await
     }
 
+    /// The content filters of a Kids or Guest profile you look after.
+    pub async fn get_content_filters(&self, account_id: &str) -> Result<ContentFilters, Error> {
+        self.send(Method::GET, path(&["accounts", account_id, "content-filters"])?, None::<&()>).await
+    }
+
+    /// Change the content filters of a Kids or Guest profile you look after. An adult chooses their own.
+    pub async fn set_content_filters(
+        &self,
+        account_id: &str,
+        body: &ContentFiltersChange,
+    ) -> Result<ContentFilters, Error> {
+        self.send(Method::PUT, path(&["accounts", account_id, "content-filters"])?, Some(body)).await
+    }
+
     /// What an account is limited to. Anyone may see their own; an adult sees the accounts they look after.
     pub async fn get_limits(&self, account_id: &str) -> Result<Limits, Error> {
         self.send(Method::GET, path(&["accounts", account_id, "limits"])?, None::<&()>).await

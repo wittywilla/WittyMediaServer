@@ -365,7 +365,7 @@ export interface UiDocument {
 /** What a person chose about watching and playing. */
 export interface Preferences {
   autoSkip: AutoSkip
-  content: ContentChoices
+  contentFilters: ContentFilters
   gameTitles: GameTitleChoice
   /** Show moving pictures behind music. */
   canvases: boolean
@@ -389,7 +389,7 @@ export interface Preferences {
 /** The choices to change. What is left out stays as it is. */
 export interface PreferencesChange {
   autoSkip?: AutoSkipChange
-  content?: ContentChoicesChange
+  contentFilters?: ContentFiltersChange
   gameTitles?: GameTitleChoice
   /** Show moving pictures behind music. */
   canvases?: boolean
@@ -449,39 +449,48 @@ export interface AutoSkipChange {
   asFileSays?: boolean
 }
 
-/** What the player does at parts of a video someone marked. Videos without such marks play as they are. */
-export interface ContentChoices {
-  violence: ContentAct
-  language: ContentAct
-  nudity: ContentAct
-  sex: ContentAct
-  drugs: ContentAct
-  frightening: ContentAct
-  flashing: ContentAct
-  discrimination: ContentAct
-  other: ContentAct
-  atLeast: ContentStrength
+/** What the player does at parts of a video its .wittyinfo file marks, by kind of content. Videos without such marks play as they are. A Kids or Guest profile can't change its own: whoever looks after it does. */
+export interface ContentFilters {
+  violence: ContentFilter
+  language: ContentFilter
+  nudity: ContentFilter
+  sex: ContentFilter
+  drugs: ContentFilter
+  frightening: ContentFilter
+  flashing: ContentFilter
+  discrimination: ContentFilter
+  other: ContentFilter
 }
 
 /** The kinds of content to change. */
-export interface ContentChoicesChange {
-  violence?: ContentAct
-  language?: ContentAct
-  nudity?: ContentAct
-  sex?: ContentAct
-  drugs?: ContentAct
-  frightening?: ContentAct
-  flashing?: ContentAct
-  discrimination?: ContentAct
-  other?: ContentAct
-  atLeast?: ContentStrength
+export interface ContentFiltersChange {
+  violence?: ContentFilterChange
+  language?: ContentFilterChange
+  nudity?: ContentFilterChange
+  sex?: ContentFilterChange
+  drugs?: ContentFilterChange
+  frightening?: ContentFilterChange
+  flashing?: ContentFilterChange
+  discrimination?: ContentFilterChange
+  other?: ContentFilterChange
+}
+
+/** What to do about one kind of content, and from how strong a mark. */
+export interface ContentFilter {
+  action: ContentAct
+  /** The mildest strength acted on: 1 mild, 2 moderate, 3 strong. A mark that says no strength (0) always counts. */
+  from: number
+}
+
+/** What to change about one kind. What is left out stays as it is. */
+export interface ContentFilterChange {
+  action?: ContentAct
+  /** The mildest strength acted on. */
+  from?: number
 }
 
 /** What the player does at a marked part. */
-export type ContentAct = 'play' | 'warn' | 'mute' | 'skip' | (string & {})
-
-/** How strong a marked part has to be before anything is done about it. A part that doesn't say how strong it is always counts. */
-export type ContentStrength = 'any' | 'moderate' | 'strong' | (string & {})
+export type ContentAct = 'off' | 'warn' | 'mute' | 'skip' | (string & {})
 
 /** Which of a game's names to show. romanized is the title as listed, native its name in its own script, english its English release's, and both the native name with the English one under it. */
 export type GameTitleChoice = 'romanized' | 'native' | 'english' | 'both' | (string & {})
@@ -9175,6 +9184,12 @@ export const LIMITS = {
     updateLater: { maxLength: 60 },
     stillWatching: { minimum: 0, maximum: 5 },
   },
+  ContentFilter: {
+    from: { minimum: 1, maximum: 3 },
+  },
+  ContentFilterChange: {
+    from: { minimum: 1, maximum: 3 },
+  },
   SecurityReport: {
     adminsWithoutTwoFactor: { minimum: 0 },
     plainSessions: { minimum: 0 },
@@ -11450,6 +11465,12 @@ export const resetPassword = (http: Http, accountId: string, body: PasswordReset
 
 /** Let a kids' or guest account sign in with a tap at home, without a password. */
 export const removePassword = (http: Http, accountId: string, options?: Options): Promise<void> => http.none('DELETE', `/accounts/${segment(accountId)}/password`, undefined, options)
+
+/** The content filters of a Kids or Guest profile you look after. */
+export const getContentFilters = (http: Http, accountId: string, options?: Options): Promise<ContentFilters> => http.json('GET', `/accounts/${segment(accountId)}/content-filters`, undefined, options)
+
+/** Change the content filters of a Kids or Guest profile you look after. An adult chooses their own. */
+export const setContentFilters = (http: Http, accountId: string, body: ContentFiltersChange, options?: Options): Promise<ContentFilters> => http.json('PUT', `/accounts/${segment(accountId)}/content-filters`, body, options)
 
 /** What an account is limited to. Anyone may see their own; an adult sees the accounts they look after. */
 export const getLimits = (http: Http, accountId: string, options?: Options): Promise<Limits> => http.json('GET', `/accounts/${segment(accountId)}/limits`, undefined, options)

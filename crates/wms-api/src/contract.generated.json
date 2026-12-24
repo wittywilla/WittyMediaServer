@@ -1126,6 +1126,84 @@
         }
       }
     },
+    "/accounts/{accountId}/content-filters": {
+      "get": {
+        "operationId": "getContentFilters",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "The content filters of a Kids or Guest profile you look after.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The filters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentFilters"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setContentFilters",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Change the content filters of a Kids or Guest profile you look after. An adult chooses their own.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentFiltersChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentFilters"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/accounts/{accountId}/limits": {
       "get": {
         "operationId": "getLimits",
@@ -27026,7 +27104,7 @@
         "description": "What a person chose about watching and playing.",
         "required": [
           "autoSkip",
-          "content",
+          "contentFilters",
           "gameTitles",
           "canvases",
           "posterTilt",
@@ -27042,8 +27120,8 @@
           "autoSkip": {
             "$ref": "#/components/schemas/AutoSkip"
           },
-          "content": {
-            "$ref": "#/components/schemas/ContentChoices"
+          "contentFilters": {
+            "$ref": "#/components/schemas/ContentFilters"
           },
           "gameTitles": {
             "$ref": "#/components/schemas/GameTitleChoice"
@@ -27097,8 +27175,8 @@
           "autoSkip": {
             "$ref": "#/components/schemas/AutoSkipChange"
           },
-          "content": {
-            "$ref": "#/components/schemas/ContentChoicesChange"
+          "contentFilters": {
+            "$ref": "#/components/schemas/ContentFiltersChange"
           },
           "gameTitles": {
             "$ref": "#/components/schemas/GameTitleChoice"
@@ -27232,10 +27310,10 @@
           }
         }
       },
-      "ContentChoices": {
+      "ContentFilters": {
         "type": "object",
         "additionalProperties": false,
-        "description": "What the player does at parts of a video someone marked. Videos without such marks play as they are.",
+        "description": "What the player does at parts of a video its .wittyinfo file marks, by kind of content. Videos without such marks play as they are. A Kids or Guest profile can't change its own: whoever looks after it does.",
         "required": [
           "violence",
           "language",
@@ -27245,76 +27323,107 @@
           "frightening",
           "flashing",
           "discrimination",
-          "other",
-          "atLeast"
+          "other"
         ],
         "properties": {
           "violence": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilter"
           },
           "language": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilter"
           },
           "nudity": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilter"
           },
           "sex": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilter"
           },
           "drugs": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilter"
           },
           "frightening": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilter"
           },
           "flashing": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilter"
           },
           "discrimination": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilter"
           },
           "other": {
-            "$ref": "#/components/schemas/ContentAct"
-          },
-          "atLeast": {
-            "$ref": "#/components/schemas/ContentStrength"
+            "$ref": "#/components/schemas/ContentFilter"
           }
         }
       },
-      "ContentChoicesChange": {
+      "ContentFiltersChange": {
         "type": "object",
         "additionalProperties": false,
         "description": "The kinds of content to change.",
         "properties": {
           "violence": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilterChange"
           },
           "language": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilterChange"
           },
           "nudity": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilterChange"
           },
           "sex": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilterChange"
           },
           "drugs": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilterChange"
           },
           "frightening": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilterChange"
           },
           "flashing": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilterChange"
           },
           "discrimination": {
-            "$ref": "#/components/schemas/ContentAct"
+            "$ref": "#/components/schemas/ContentFilterChange"
           },
           "other": {
+            "$ref": "#/components/schemas/ContentFilterChange"
+          }
+        }
+      },
+      "ContentFilter": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "What to do about one kind of content, and from how strong a mark.",
+        "required": [
+          "action",
+          "from"
+        ],
+        "properties": {
+          "action": {
             "$ref": "#/components/schemas/ContentAct"
           },
-          "atLeast": {
-            "$ref": "#/components/schemas/ContentStrength"
+          "from": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 3,
+            "description": "The mildest strength acted on: 1 mild, 2 moderate, 3 strong. A mark that says no strength (0) always counts."
+          }
+        }
+      },
+      "ContentFilterChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "What to change about one kind. What is left out stays as it is.",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ContentAct"
+          },
+          "from": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 3,
+            "description": "The mildest strength acted on."
           }
         }
       },
@@ -27322,19 +27431,10 @@
         "type": "string",
         "description": "What the player does at a marked part.",
         "enum": [
-          "play",
+          "off",
           "warn",
           "mute",
           "skip"
-        ]
-      },
-      "ContentStrength": {
-        "type": "string",
-        "description": "How strong a marked part has to be before anything is done about it. A part that doesn't say how strong it is always counts.",
-        "enum": [
-          "any",
-          "moderate",
-          "strong"
         ]
       },
       "GameTitleChoice": {

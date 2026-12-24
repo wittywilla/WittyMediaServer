@@ -91,6 +91,8 @@ pub enum Read {
     TwoFactor,
     /// What an account is limited to, by its id.
     Limits(String),
+    /// The content filters of a Kids or Guest profile, by its id.
+    ContentFilters(String),
     /// The modules' own parental switches of an account, by its id.
     ModuleSwitches(String),
     /// The same as a new Kids profile starts with them, for whoever may add one.

@@ -569,7 +569,11 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
     : inRow ? <div className="screen-title-tools">{customise}</div> : undefined
   const refusal = refused && (
     <div ref={intoView} style={ABOVE_FOOT}>
-      <Notice tone="danger" title={tx(refused.why.title)} action={<button type="button" className="btn sm" onClick={() => setRefused(null)}>{t('Dismiss')}</button>}>
+      <Notice tone="danger" title={tx(refused.why.title)} action={<>
+        {/* Nothing here reads the book: whoever may add a reader is taken to where they are. */}
+        {refused.why.code === 'WM4019' && me?.role === 'admin' && <LinkButton size="sm" variant="primary" to="/settings/modules?tab=browse">{t('Open the module store')}</LinkButton>}
+        <button type="button" className="btn sm" onClick={() => setRefused(null)}>{t('Dismiss')}</button>
+      </>}>
         {refused.why.detail && tx(refused.why.detail)}
       </Notice>
     </div>

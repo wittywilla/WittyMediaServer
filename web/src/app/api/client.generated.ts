@@ -5739,11 +5739,11 @@ export interface P2pDevice {
   lastPath?: string
   /** Requests get through now. */
   connected: boolean
-  /** How it is connected now: local, direct or relayed. */
+  /** How it is connected now: local, direct, relayed, trying or offline. */
   path?: string
   /** It has never made a request: showing an invite is not connecting. */
   pending: boolean
-  /** Why it isn't connected, when there is something to say. */
+  /** Why it is slow or isn't connected, in words, when there is something to say. */
   why?: string
   /** It belongs to whoever asked. */
   mine: boolean

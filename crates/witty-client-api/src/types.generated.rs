@@ -21654,12 +21654,12 @@ pub struct P2pDevice {
     pub last_path: Option<String>,
     /// Requests get through now.
     pub connected: bool,
-    /// How it is connected now: local, direct or relayed.
+    /// How it is connected now: local, direct, relayed, trying or offline.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     /// It has never made a request: showing an invite is not connecting.
     pub pending: bool,
-    /// Why it isn't connected, when there is something to say.
+    /// Why it is slow or isn't connected, in words, when there is something to say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
     /// It belongs to whoever asked.

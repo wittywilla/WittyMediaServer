@@ -43910,7 +43910,7 @@
           },
           "path": {
             "type": "string",
-            "description": "How it is connected now: local, direct or relayed."
+            "description": "How it is connected now: local, direct, relayed, trying or offline."
           },
           "pending": {
             "type": "boolean",
@@ -43918,7 +43918,7 @@
           },
           "why": {
             "type": "string",
-            "description": "Why it isn't connected, when there is something to say."
+            "description": "Why it is slow or isn't connected, in words, when there is something to say."
           },
           "mine": {
             "type": "boolean",

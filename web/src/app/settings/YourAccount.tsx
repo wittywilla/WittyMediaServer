@@ -37,6 +37,10 @@ import { mayForgetOwn } from './historyModel.ts'
 type Problems = { current?: string; password?: string; again?: string }
 
 // Admins and adults change their own password here. Kids and guests ask whoever looks after them.
+// What a device says it is, as people call it. One not named here is shown as it was sent.
+const PLATFORMS: Record<string, string> = { tvos: 'Apple TV', ios: 'iPhone or iPad', ipados: 'iPad', visionos: 'Apple Vision Pro', macos: 'Mac', android: 'Android', androidtv: 'Android TV', firetv: 'Fire TV', windows: 'Windows', linux: 'Linux' }
+const platformName = (id: string) => (id === 'web' ? t('Web browser') : PLATFORMS[id.toLowerCase()] ?? id)
+
 function Password({ onChanged }: { onChanged: () => void }) {
   const { http } = useSession()
   const [current, setCurrent] = useState('')
@@ -219,7 +223,7 @@ export function Approve({ code: first = '' }: { code?: string }) {
             <h3 ref={heading} tabIndex={-1} className="app-sub">{t('Is this the device?')}</h3>
             <dl className="app-facts">
               <div><dt>{t('Device')}</dt><dd>{found.device}</dd></div>
-              <div><dt>{t('Platform')}</dt><dd>{found.platform}</dd></div>
+              <div><dt>{t('Platform')}</dt><dd>{platformName(found.platform)}</dd></div>
               <div><dt>{t('Address')}</dt><dd className="mono">{found.address}</dd></div>
             </dl>
             <p className="muted">{t('Only approve a device you can see, and an address you know.')}</p>

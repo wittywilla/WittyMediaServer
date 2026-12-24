@@ -64,7 +64,7 @@ export default function Room({ room, limits, offered, onOffered, send, run, take
       <h2 className="pt-name">{room.name}</h2>
       {problem && <p className="error" role="alert">{problem}</p>}
 
-      {offered && room.canControl && whole(room.queue) && (
+      {offered && offered.id !== room.queue[room.state.index] && room.canControl && whole(room.queue) && (
         <Section title={offered.title}>
           <div className="pt-row">
             <Button variant="primary" onClick={() => addTitle('now')}>{t('Play in the party now')}</Button>

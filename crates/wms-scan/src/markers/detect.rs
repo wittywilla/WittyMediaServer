@@ -435,9 +435,10 @@ pub fn episode_of(run: PcmRunner<'_>, id: i64, input: &Path, duration_ms: Option
 /// A convenient runner for [`episode_of`] where the caller has a path to ffmpeg.
 pub fn run_program(program: &Path, args: &[String], cap: usize) -> Result<Vec<u8>, String> {
     use std::io::Read;
-    use std::process::{Command, Stdio};
-    let mut child = Command::new(program)
-        .args(args)
+    use std::process::Stdio;
+    let args: Vec<std::ffi::OsString> = args.iter().map(Into::into).collect();
+    let mut child = wms_media::proc::std_command(program, &args)
+        .map_err(|e| e.to_string())?
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

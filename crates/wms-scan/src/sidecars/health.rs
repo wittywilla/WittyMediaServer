@@ -659,6 +659,11 @@ impl Run<'_> {
                 if let Some(s) = self.show_title(i.show_id) {
                     r.detail = format!("{}{}", s.title, episode_words(i.season, i.episode));
                 }
+                if r.detail.is_empty() {
+                    let kind = Path::new(&i.path).extension().map(|e| e.to_string_lossy().to_ascii_lowercase());
+                    let what = kind.map_or_else(|| "This file".to_owned(), |e| format!("This .{e} file"));
+                    r.detail = format!("{what} couldn't be read. Read it again, or replace it with another copy.");
+                }
                 r.fixes = vec![Fix::Probe, Fix::Open, Fix::SetAside];
                 r
             })

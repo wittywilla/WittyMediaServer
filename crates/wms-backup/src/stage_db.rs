@@ -486,6 +486,10 @@ fn sanitize_unproven(c: &Connection, said: &mut Said) -> Result<(), Error> {
                 .into(),
         );
     }
+    if has("module_files") {
+        // Modules may delete the files it names, and nothing proves that they wrote them.
+        c.execute("DELETE FROM module_files", [])?;
+    }
     if has("convert_config") {
         c.execute("DELETE FROM convert_config WHERE NOT json_valid(json)", [])?;
         let off = c.execute(

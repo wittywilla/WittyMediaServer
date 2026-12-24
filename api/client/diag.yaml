@@ -699,13 +699,13 @@ components:
     LogSettings:
       type: object
       description: The log settings and what the log holds.
-      required: [dir, level, categories, levels, on, fixed, files, canOpen, health, crashes, modules, flight, trace, kinds]
+      required: [dir, level, categories, levels, "on", fixed, files, canOpen, health, crashes, modules, flight, trace, kinds]
       properties:
         dir: { type: string, description: 'The folder log files go in.' }
         level: { type: string, description: 'The general level.' }
         categories: { type: array, items: { $ref: '#/components/schemas/LogCategory' } }
         levels: { type: array, items: { $ref: '#/components/schemas/LogLevel' } }
-        on: { type: array, items: { type: string }, description: The areas at the most detailed level. }
+        "on": { type: array, items: { type: string }, description: The areas at the most detailed level. }
         fixed: { type: array, items: { type: string }, description: 'Areas the --log flag fixed: they keep their level until the next start.' }
         files: { type: array, items: { $ref: '#/components/schemas/LogFile' } }
         canOpen: { type: boolean, description: 'Whether this request came from the server''s own computer, where the folder can be opened.' }

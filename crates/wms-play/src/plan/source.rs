@@ -19,6 +19,8 @@ pub(super) struct VideoView {
     pub height: u32,
     pub fps: Option<f64>,
     pub bit_depth: u8,
+    /// The colour is kept in more detail than the usual 4:2:0, which few players decode.
+    pub fine_colour: bool,
     pub interlaced: bool,
     pub stereo: bool,
     /// HDR formats present (not counting Dolby Vision).
@@ -97,6 +99,10 @@ fn video_view(s: &StreamInfo) -> VideoView {
         height: f.height,
         fps: f.frame_rate.filter(|(_, d)| *d > 0).map(|(n, d)| n as f64 / d as f64),
         bit_depth: f.bit_depth.unwrap_or(8),
+        fine_colour: f
+            .pixel_format
+            .as_deref()
+            .is_some_and(|p| ["422", "444", "440", "rgb", "bgr", "gbr", "411"].iter().any(|k| p.contains(k))),
         interlaced: f.interlaced,
         stereo: f.stereo.is_some(),
         hdr,

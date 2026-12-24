@@ -607,7 +607,7 @@ impl Catalogue for Shelves {
             let kind = LibraryKind::from_word(&kind)
                 .ok_or_else(|| ModuleProblem::mismatch(format!("this server has no libraries of the kind {kind}")))?;
             let draft = LibraryDraft { name, kind, folders: folder.into_iter().collect() };
-            Ok(told_library(self.core.create_library(draft).await.map_err(problem)?, &BTreeMap::new()))
+            Ok(told_library(self.core.create_module_library(draft).await.map_err(problem)?, &BTreeMap::new()))
         })
     }
 

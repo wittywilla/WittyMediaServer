@@ -349,7 +349,7 @@ fn args(job: &Job, out: &Path) -> Vec<OsString> {
     let mut push = |items: &[&str]| a.extend(items.iter().map(OsString::from));
     push(&["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i"]);
     a.push(job.source.clone().into());
-    let scale = format!("scale=-2:min({}\\,ih)", job.height.max(2));
+    let scale = format!("scale=-2:trunc(min({}\\,ih)/2)*2", job.height.max(2));
     let rate = format!("{video}k");
     let double = format!("{}k", video * 2);
     let sound = format!("{AUDIO_KBPS}k");

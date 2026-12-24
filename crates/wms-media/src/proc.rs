@@ -112,15 +112,59 @@ fn program_name(program: &Path) -> String {
     name.strip_suffix(".exe").map(str::to_owned).unwrap_or(name)
 }
 
-/// Builds the command: stdin closed unless the caller says otherwise, piped output, killed when dropped, never a window on Windows.
-fn command(program: &Path, args: &[OsString], low: bool) -> Command {
-    #[cfg(target_os = "linux")]
-    if let Some(wrapped) = child_shim::wrap(program, args, low) {
-        return finish(wrapped, low);
+/// What is really started for `program`: itself, or what puts it in its box first. FFmpeg and ffprobe get the box
+/// [`crate::boxed`] makes from their arguments, and the box is not left out when it can't be made: then nothing starts.
+fn launched(program: &Path, args: &[OsString], low: bool, memory: u64) -> std::io::Result<(OsString, Vec<OsString>)> {
+    if child_shim::enabled() {
+        let policy = crate::boxed::policy(program, args).map(|mut p| {
+            // A graphics driver reserves far more than it uses.
+            if p.devices.is_empty() {
+                p.memory = memory;
+            }
+            p
+        });
+        #[cfg(target_os = "linux")]
+        {
+            let policy = match &policy {
+                Some(p) => serde_json::to_string(p).map_err(std::io::Error::other)?,
+                None => child_shim::NO_BOX.to_owned(),
+            };
+            let exe = std::env::current_exe()?;
+            let nice = if low { LOW_NICE } else { 0 };
+            let args = child_shim::shim_args(std::process::id(), nice, &policy, program, args);
+            return Ok((exe.into_os_string(), args));
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(p) = policy {
+            let mut line = wms_sandbox::seatbelt(&p, program);
+            line.extend(args.iter().cloned());
+            let first = line.remove(0);
+            return Ok((first, line));
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        let _ = policy;
     }
-    let mut cmd = Command::new(program);
+    let _ = (low, memory);
+    Ok((program.as_os_str().to_owned(), args.to_vec()))
+}
+
+/// The command for a caller that waits for a program without the server's runtime: the same box as every other start.
+///
+/// # Errors
+/// The box can't be made.
+pub fn std_command(program: &Path, args: &[OsString]) -> std::io::Result<std::process::Command> {
+    let (program, args) = launched(program, args, false, crate::boxed::JOB_MEMORY)?;
+    let mut cmd = std::process::Command::new(program);
     cmd.args(args);
-    finish(cmd, low)
+    Ok(cmd)
+}
+
+/// Builds the command: stdin closed unless the caller says otherwise, piped output, killed when dropped, never a window on Windows.
+fn command(program: &Path, args: &[OsString], low: bool, memory: u64) -> std::io::Result<Command> {
+    let (first, args) = launched(program, args, low, memory)?;
+    let mut cmd = Command::new(first);
+    cmd.args(args);
+    Ok(finish(cmd, low))
 }
 
 fn finish(mut cmd: Command, low: bool) -> Command {
@@ -172,7 +216,20 @@ impl Child {
         stdout: Stdio,
         stderr: Stdio,
     ) -> Result<Child> {
-        let mut cmd = command(program, args, low);
+        Child::spawn_limited(program, args, low, stdin, stdout, stderr, 0)
+    }
+
+    fn spawn_limited(
+        program: &Path,
+        args: &[OsString],
+        low: bool,
+        stdin: Stdio,
+        stdout: Stdio,
+        stderr: Stdio,
+        memory: u64,
+    ) -> Result<Child> {
+        let failed = |source| MediaError::Io { program: program_name(program), source };
+        let mut cmd = command(program, args, low, memory).map_err(failed)?;
         cmd.stdin(stdin).stdout(stdout).stderr(stderr);
         let inner = cmd.spawn().map_err(|source| MediaError::Io { program: program_name(program), source })?;
         if low {
@@ -185,7 +242,8 @@ impl Child {
     /// folder, and pipe its standard input, which is otherwise closed. Its standard output and error are piped
     /// unless `setup` says otherwise.
     pub fn spawn_with(program: &Path, args: &[OsString], low: bool, setup: impl FnOnce(&mut Command)) -> Result<Child> {
-        let mut cmd = command(program, args, low);
+        let failed = |source| MediaError::Io { program: program_name(program), source };
+        let mut cmd = command(program, args, low, 0).map_err(failed)?;
         cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
         setup(&mut cmd);
         let inner = cmd.spawn().map_err(|source| MediaError::Io { program: program_name(program), source })?;
@@ -272,7 +330,14 @@ async fn read_tail<R: AsyncRead + Unpin>(mut r: R, mut tail: Tail) -> Tail {
 pub async fn run(program: &Path, args: &[OsString], opts: &RunOptions) -> Result<Output> {
     let name = program_name(program);
     let started = Instant::now();
-    let mut child = Child::spawn(program, args, opts.low_priority, Stdio::piped(), Stdio::piped())?;
+    // A job that ends by itself is held to an amount of memory as well as to its time.
+    let memory = match opts.timeout {
+        Some(_) if name.starts_with("ffprobe") => crate::boxed::PROBE_MEMORY,
+        Some(_) => crate::boxed::JOB_MEMORY,
+        None => 0,
+    };
+    let mut child =
+        Child::spawn_limited(program, args, opts.low_priority, Stdio::null(), Stdio::piped(), Stdio::piped(), memory)?;
     let stdout = child.inner.stdout.take();
     let stderr = child.inner.stderr.take();
     let limit = opts.stdout_limit;
@@ -359,8 +424,8 @@ pub mod child_shim {
 
     static ENABLED: AtomicBool = AtomicBool::new(false);
 
-    /// Call first thing in `main`. If this process was started as the shim it never returns. Otherwise it turns the
-    /// shim on for children started from here (on Linux; elsewhere it does nothing).
+    /// Call first thing in `main`. If this process was started as the shim (Linux) it never returns. Otherwise it
+    /// turns on, for children started from here, the shim on Linux and FFmpeg's box where there is one.
     pub fn run_if_asked() {
         #[cfg(target_os = "linux")]
         {
@@ -368,8 +433,8 @@ pub mod child_shim {
             if args.get(1).is_some_and(|a| a == FLAG) {
                 run_shim(&args[2..]);
             }
-            ENABLED.store(true, Ordering::Relaxed);
         }
+        ENABLED.store(true, Ordering::Relaxed);
     }
 
     /// Whether children are started through the shim.
@@ -377,23 +442,27 @@ pub mod child_shim {
         ENABLED.load(Ordering::Relaxed)
     }
 
-    /// The arguments the shim takes: the server's pid, the nice value (0 for none), then the program and its arguments.
-    pub fn shim_args(parent: u32, nice: i32, program: &std::path::Path, args: &[OsString]) -> Vec<OsString> {
-        let mut v =
-            vec![FLAG.into(), parent.to_string().into(), nice.to_string().into(), program.as_os_str().to_owned()];
+    /// In place of a box, for a program that gets none.
+    pub const NO_BOX: &str = "-";
+
+    /// The arguments the shim takes: the server's pid, the nice value (0 for none), the box (or [`NO_BOX`]), then the
+    /// program and its arguments.
+    pub fn shim_args(
+        parent: u32,
+        nice: i32,
+        policy: &str,
+        program: &std::path::Path,
+        args: &[OsString],
+    ) -> Vec<OsString> {
+        let mut v = vec![
+            FLAG.into(),
+            parent.to_string().into(),
+            nice.to_string().into(),
+            policy.into(),
+            program.as_os_str().to_owned(),
+        ];
         v.extend(args.iter().cloned());
         v
-    }
-
-    #[cfg(target_os = "linux")]
-    pub(super) fn wrap(program: &std::path::Path, args: &[OsString], low: bool) -> Option<tokio::process::Command> {
-        if !enabled() {
-            return None;
-        }
-        let exe = std::env::current_exe().ok()?;
-        let mut cmd = tokio::process::Command::new(exe);
-        cmd.args(shim_args(std::process::id(), if low { super::LOW_NICE } else { 0 }, program, args));
-        Some(cmd)
     }
 
     #[cfg(target_os = "linux")]
@@ -403,7 +472,7 @@ pub mod child_shim {
             eprintln!("wms child shim: {why}");
             std::process::exit(127)
         };
-        let [parent, nice, program, program_args @ ..] = rest else { bail("too few arguments") };
+        let [parent, nice, policy, program, program_args @ ..] = rest else { bail("too few arguments") };
         let parent: u32 = parent.to_string_lossy().parse().unwrap_or_else(|_| bail("bad parent"));
         let nice: i32 = nice.to_string_lossy().parse().unwrap_or(0);
         if rustix::process::set_parent_process_death_signal(Some(rustix::process::Signal::KILL)).is_err() {
@@ -416,6 +485,10 @@ pub mod child_shim {
         if nice != 0 {
             // An absolute value, not a step: the parent setting the same value on this pid then changes nothing.
             let _ = rustix::process::setpriority_process(None, nice);
+        }
+        if policy != NO_BOX {
+            let why = wms_sandbox::become_boxed(&policy.to_string_lossy(), program, program_args.to_vec());
+            bail(&why)
         }
         let err = std::process::Command::new(program).args(program_args).exec();
         bail(&format!("can't start {}: {err}", program.to_string_lossy()))
@@ -430,9 +503,9 @@ mod tests {
 
     #[test]
     fn the_shim_gets_what_it_needs_in_order() {
-        let a = child_shim::shim_args(7, 15, Path::new("/bin/ffmpeg"), &args(["-i", "a b"]));
+        let a = child_shim::shim_args(7, 15, "-", Path::new("/bin/ffmpeg"), &args(["-i", "a b"]));
         let a: Vec<String> = a.iter().map(|s| s.to_string_lossy().into_owned()).collect();
-        assert_eq!(a, ["--wms-exec-child", "7", "15", "/bin/ffmpeg", "-i", "a b"]);
+        assert_eq!(a, ["--wms-exec-child", "7", "15", "-", "/bin/ffmpeg", "-i", "a b"]);
     }
 
     #[cfg(unix)]

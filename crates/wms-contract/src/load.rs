@@ -35,7 +35,14 @@ pub fn load(dir: &Path) -> Result<Value, String> {
 fn read(path: &Path) -> Result<Value, String> {
     let name = path.display().to_string();
     let text = std::fs::read_to_string(path).map_err(|e| format!("{name}: {e}"))?;
-    serde_saphyr::from_str(&text).map_err(|e| format!("{name}: {e}"))
+    parse(&text).map_err(|e| format!("{name}: {e}"))
+}
+
+/// Only `true` and `false` are booleans: a contract names fields and words such as `on`, `off` and `no`.
+fn parse(text: &str) -> Result<Value, serde_saphyr::Error> {
+    let mut options = serde_saphyr::Options::default();
+    options.strict_booleans = true;
+    serde_saphyr::from_str_with_options(text, options)
 }
 
 fn merge(document: &mut Value, pointer: &str, part: Option<&Value>, file: &str) -> Result<(), String> {
@@ -51,4 +58,13 @@ fn merge(document: &mut Value, pointer: &str, part: Option<&Value>, file: &str) 
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn words_that_older_yaml_read_as_booleans_stay_words() {
+        let read = super::parse("required: [on, off, yes, no]\nreal: [true, false]").unwrap();
+        assert_eq!(read, serde_json::json!({"required": ["on", "off", "yes", "no"], "real": [true, false]}));
+    }
 }

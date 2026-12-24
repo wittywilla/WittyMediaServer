@@ -50,6 +50,61 @@ export function pluralForm(count: number, locale: string): Intl.LDMLPluralRule {
   return rules.select(count)
 }
 
+const marks = /[\u2068\u2069]/g
+/** Text without the direction isolates: for input fields, saved names and comparisons. */
+export const plain = (s: string) => s.replace(marks, '')
+
+const rtlLetters = /[\u0591-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/
+/** Whether text has punctuation or digits at an edge, which a right-to-left page would move to the other side. */
+export const jumps = (s: string) => !rtlLetters.test(s) && /^[^\p{L}]|[^\p{L}]$/u.test(s)
+
+/** A catalogue's own words for a key, if it has any (for a count: the form it takes, or 'other'). */
+export function found(cat: Catalogue, key: string, count?: number, locale = 'en'): string | undefined {
+  const m = Object.hasOwn(cat, key) ? cat[key] : undefined
+  if (typeof m === 'string') return m || undefined
+  if (!m) return undefined
+  return (count === undefined ? undefined : m[pluralForm(count, locale)]) || m.other || undefined
+}
+
+/** What has been said lately, so that no sentence is made of two languages: see say(). */
+export type Heard = { missed: Set<string>; hits: Map<string, string> }
+export const heard = (): Heard => ({ missed: new Set(), hits: new Map() })
+const HEARD = 5000
+
+/**
+ * One whole message, in one language: the translation, filled in; or, when there is none, the English sentence, also
+ * when a {name} is filled with a message said before (its translation goes back to English). The other way round too:
+ * a translation that would take in an untranslated message is left, and the whole sentence is English. In a right-to-left
+ * language that English is isolated (U+2068 … U+2069), so its punctuation stays where it belongs.
+ */
+export function say(message: string | undefined, english: string, vars: Vars | undefined, locale: string, memo: Heard): string {
+  if (memo.missed.size > HEARD) memo.missed.clear()
+  if (memo.hits.size > HEARD) memo.hits.clear()
+  const values = Object.entries(vars ?? {})
+  const half = values.some(([, v]) => typeof v === 'string' && memo.missed.has(plain(v)))
+  const back: Vars = {}
+  for (const [name, v] of values) back[name] = typeof v === 'string' ? memo.hits.get(plain(v)) ?? v : v
+  if (message !== undefined && !half) {
+    const out = fill(message, vars, locale)
+    memo.hits.set(plain(out), fill(english, back, 'en'))
+    return out
+  }
+  const rtl = isRtl(locale)
+  if (rtl) for (const [name, v] of Object.entries(back)) if (typeof v === 'string' && v) back[name] = isolate(v)
+  const out = fill(english, back, 'en')
+  memo.missed.add(plain(out))
+  return rtl ? FSI + out + PDI : out
+}
+
+/**
+ * Sentences (or pieces of one) that are read together: all translated, or all English. Give each as tk('…').
+ */
+export function together(cat: Catalogue, english: string[], locale: string): string[] {
+  const own = english.map((e) => found(cat, e))
+  if (own.every((m) => m !== undefined)) return own as string[]
+  return isRtl(locale) ? english.map(isolate) : english
+}
+
 /** Picks the form for count from a catalogue entry, falling back to 'other', then to the English. */
 export function pickForm(msg: Message | undefined, count: number, locale: string, englishOne: string, englishOther: string): string {
   if (typeof msg === 'string') return msg
@@ -114,6 +169,7 @@ export function templateMatcher(cat: Catalogue, locale: string, plurals: Record<
   list.sort((a, b) => b.key.length - a.key.length)
   function match(text: string, depth: number): string | undefined {
     for (const { re, names, key, msg, count } of list) {
+      if (!msg) continue
       const m = re.exec(text)
       if (!m) continue
       const vars: Vars = {}

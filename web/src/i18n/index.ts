@@ -2,7 +2,8 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useSyncExternalStore } from 'react'
 import { UI_LANGUAGES, uiLanguageFor } from '../languages'
-import { fill, formatNumber, isolate, isRtl, lookup, pickForm, templateMatcher, type Catalogue, type Message, type Vars } from './core'
+import { fill, formatNumber, found, heard, isolate, isRtl, jumps, lookup, say, templateMatcher, together, type Catalogue, type Vars } from './core'
+import completeness from './completeness.json'
 
 // The app's words in the language the server is set to (the uiLanguage setting, chosen on setup's first screen).
 //
@@ -17,7 +18,7 @@ import { fill, formatNumber, isolate, isRtl, lookup, pickForm, templateMatcher, 
 // chosen language's are loaded. Changing the language redraws the whole app (main.tsx keys it on the language), so a
 // component needs nothing else to follow it; useLanguage() is there for the few that format things themselves.
 
-export { formatNumber, isRtl } from './core'
+export { formatNumber, isRtl, plain } from './core'
 export type { Vars } from './core'
 
 const files = import.meta.glob<{ default: Catalogue }>('./locales/*/*.json')
@@ -31,16 +32,21 @@ const known = (code: string) => UI_LANGUAGES.includes(code)
 /** The language the app is in now: a code from UI_LANGUAGES in languages.ts (two letters, or pt-BR / pt-PT). */
 export const language = () => current
 
+// What t() and the others said lately, and the English kept with tk(): a sentence is never half one language.
+const memo = heard()
+const marked = new Set<string>()
+
 /** A message in the app's language. */
 export function t(english: string, vars?: Vars): string {
-  return fill(current === 'en' ? english : lookup(catalogue, english), vars, current)
+  if (current === 'en') return fill(english, vars, current)
+  return say(found(catalogue, english), english, vars, current, memo)
 }
 
 /** A message with a count in it: the English singular and plural, and the count ({count} in the text). */
 export function tn(one: string, other: string, count: number, vars?: Vars): string {
   const all = { count, ...vars }
   if (current === 'en') return fill(count === 1 ? one : other, all, 'en')
-  return fill(pickForm(catalogue[other] as Message | undefined, count, current, one, other), all, current)
+  return say(found(catalogue, other, count, current), count === 1 ? one : other, all, current, memo)
 }
 
 /**
@@ -50,8 +56,7 @@ export function tn(one: string, other: string, count: number, vars?: Vars): stri
  */
 export function tc(context: string, english: string, vars?: Vars): string {
   if (current === 'en') return fill(english, vars, 'en')
-  const key = `${context}|${english}`
-  return fill(key in catalogue ? lookup(catalogue, key) : lookup(catalogue, english), vars, current)
+  return say(found(catalogue, `${context}|${english}`) ?? found(catalogue, english), english, vars, current, memo)
 }
 
 /** tx() with a context, for text kept elsewhere (a menu group's saved name): see tc(). */
@@ -73,15 +78,30 @@ export const bidi = (part: unknown): string => {
 }
 
 /** Marks English text to be translated later, where it's shown, with t(). */
-export const tk = <S extends string>(english: S): S => english
+export const tk = <S extends string>(english: S): S => { marked.add(english); return english }
+
+/** Sentences, or the pieces of one, shown side by side: all translated or all English. Give each as tk('…'). */
+export const tg = (...english: string[]): string[] => (current === 'en' ? english : together(catalogue, english, current))
+
+/** How much of the app is in a language, in percent (written by scripts/i18n-missing.mjs). */
+export const translated = (code: string): number => (code === 'en' ? 100 : (completeness as Record<string, number>)[code] ?? 0)
+
+/** A language picker's label, saying so when much of the app is still English in it. */
+export const languageLabel = (code: string, label: string): string =>
+  (!code || translated(code) >= 95 ? label : `${bidi(label)} · ${t('Partly translated')}`)
 
 /** Translates text that may have come from somewhere marked with tk(), or from the server: unknown text stays as it is. */
 export function tx(text: string | undefined | null): string {
   if (!text) return ''
   if (current === 'en') return text
-  const exact = lookup(catalogue, text)
-  if (exact !== text) return exact
-  return fromServer(text)
+  const out = found(catalogue, text) ?? fromServer(text)
+  if (out !== text || found(catalogue, text) !== undefined) {
+    memo.hits.set(out, text)
+    return out
+  }
+  // Nothing for it: an English message of the app's or the server's, or a name, which stays as it is.
+  if (marked.has(text)) memo.missed.add(text)
+  return isRtl(current) && (marked.has(text) || jumps(text)) ? isolate(text) : text
 }
 
 let spoken = false
@@ -92,7 +112,10 @@ export const serverSpeaks = () => { spoken = true }
  * A text of a page the server made. A server that speaks the app's language has said it already, and only it knows which
  * of the words are a name ("Music", a library someone called that), so nothing is looked up again.
  */
-export const said = (text: string | undefined | null): string => (spoken ? text || '' : tx(text))
+export const said = (text: string | undefined | null): string => {
+  if (!spoken) return tx(text)
+  return text && isRtl(current) && jumps(text) ? isolate(text) : text || ''
+}
 
 // Text the server filled in before sending ("Welcome, Ana"): matched against the server catalogue's keys that still
 // have their {names}. Remembered, as the same labels are drawn again and again.
@@ -144,6 +167,8 @@ export async function setLanguage(code: string): Promise<void> {
   plurals = counts
   matcher = null
   seen.clear()
+  memo.missed.clear()
+  memo.hits.clear()
   current = next
   loadedFor = next
   try { localStorage.setItem(KEY, next) } catch { /* storage off: the server's status says it again next time */ }

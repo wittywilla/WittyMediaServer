@@ -129,6 +129,8 @@ rustls-platform-verifier = "0.7"
 regex-lite = "0.1"
 quick-xml = "0.43" # cleans SVG pictures, which can hold scripts
 # Small regular expressions for reading file names (no Unicode tables, linear time like the Go server's)
+# Encrypts and signs push messages; rustls brings it already.
+ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 # Windows' own question and folder dialogs.
 rfd = { version = "0.18", default-features = false, features = ["common-controls-v6"] }

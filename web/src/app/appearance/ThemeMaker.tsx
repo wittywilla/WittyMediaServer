@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { t, tn } from '../../i18n'
+import { plain, t, tn } from '../../i18n'
 import { useDevice } from '../../sdui/useDevice'
 import { isHex } from '../../ui/themeMaker'
 import { Button, LinkButton } from '../../ui/Button'
@@ -53,7 +53,7 @@ function Loading() {
 function start(from: ThemeSummary | undefined, current: Resolved, editing: boolean): MadeDraft {
   const colors: Palette = from ? colorsOf(from) : paletteOf(current.tokens)
   const scheme = (from ? from.scheme : current.scheme) === 'light' ? 'light' : 'dark'
-  const name = !from ? t('My theme') : editing ? from.name : t('Copy of {name}', { name: from.name })
+  const name = !from ? plain(t('My theme')) : editing ? from.name : plain(t('Copy of {name}', { name: from.name }))
   const draft = blankDraft(scheme, colors, (from ? radiusOf(from) : current.shape?.radius) ?? 10, Array.from(name).slice(0, MAX_NAME).join(''))
   draft.scale = scaleOf(from?.scale)
   if (from) for (const k of WORKED) if (colors[k]) draft.overrides[k] = colors[k].slice(0, 7).toLowerCase()

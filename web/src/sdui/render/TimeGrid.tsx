@@ -405,7 +405,7 @@ function Preview({ set, rows, tell, picture, look, chosen, compact, tools }: { s
     </div>
   )
   return (
-    <div ref={whole} className="sdui-guide-preview" data-side={previewLeft(shape, chosen) ? 'left' : 'right'} data-compact={compact ? '' : undefined} data-bar={over ? 'over' : set.bar} data-own={width && !compact ? '' : undefined} data-nav-skip style={{ '--g-wide': wide } as CSSProperties}>
+    <div ref={whole} className="sdui-guide-preview" data-side={previewLeft(shape, chosen) ? 'left' : 'right'} data-compact={compact ? '' : undefined} data-bar={over ? 'over' : set.bar} data-own={(width || set.width) && !compact ? '' : undefined} data-nav-skip style={{ '--g-wide': wide } as CSSProperties}>
       {shape?.art && chosen?.art !== false && p.picture && <div className="sdui-guide-art" aria-hidden="true">{picture(p.picture)}</div>}
       <div className="sdui-guide-box">
         <div className="sdui-guide-screen" ref={screen}>

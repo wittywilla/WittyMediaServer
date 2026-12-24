@@ -165,6 +165,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # What the programs are checked against: each must hold this build of the web app.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: web-dist
+          path: web/dist-app
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: bin-*

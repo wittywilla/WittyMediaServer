@@ -4,7 +4,7 @@
 //! Installed modules: listing them, turning them on and off, installing a package, and a module's own routes.
 
 use axum::{
-    body::Body,
+    body::{Body, HttpBody},
     extract::{Path, Request},
     http::{StatusCode, Uri},
     response::{IntoResponse, Response},
@@ -30,6 +30,20 @@ use crate::{
 
 /// The largest package an administrator may upload.
 const MAX_PACKAGE: usize = 512 << 20;
+
+/// How much of a package arrives before the room left is looked at again.
+const LOOK_AGAIN: usize = 32 << 20;
+
+/// Refuses a package that would leave the disk of the data folder too little free.
+async fn room(folder: &std::path::Path, more: usize) -> Result<(), Problem> {
+    let (folder, more) = (folder.to_path_buf(), u64::try_from(more).unwrap_or(u64::MAX));
+    let fits = tokio::task::spawn_blocking(move || modules::room_for(&folder, more));
+    if fits.await.map_err(|e| Problem::internal(&e))? {
+        return Ok(());
+    }
+    let full = Problem::new(StatusCode::INSUFFICIENT_STORAGE, "no_room", "There is no room for the package");
+    Err(full.detail("It would leave the server's disk too little free space. Free some, then upload it again."))
+}
 
 impl ModulesApi for App {
     async fn list_modules(&self, _: Caller) -> Outcome<ModuleList> {
@@ -389,8 +403,15 @@ pub(super) fn only_data(headers: &mut http::HeaderMap) {
 
 /// Writes a package that is sent to the data folder: it can be too large to keep in memory.
 pub(super) async fn receive(modules: &modules::Modules, mut body: Body) -> Result<NamedTempFile, Problem> {
-    let mut file = NamedTempFile::new_in(modules.incoming()).map_err(|e| Problem::internal(&e))?;
-    let mut size = 0;
+    let folder = modules.incoming();
+    // What the upload says it is, before any of it is kept.
+    let announced = usize::try_from(HttpBody::size_hint(&body).lower()).unwrap_or(usize::MAX);
+    if announced > MAX_PACKAGE {
+        return Err(Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "The package is too large"));
+    }
+    room(folder.as_ref(), announced).await?;
+    let mut file = NamedTempFile::new_in(&folder).map_err(|e| Problem::internal(&e))?;
+    let (mut size, mut look) = (0, 0);
     while let Some(frame) = body.frame().await {
         let frame = frame.map_err(|e| {
             Problem::new(StatusCode::BAD_REQUEST, "invalid", "The package didn't arrive whole").detail(e.to_string())
@@ -399,6 +420,11 @@ pub(super) async fn receive(modules: &modules::Modules, mut body: Body) -> Resul
             size += bytes.len();
             if size > MAX_PACKAGE {
                 return Err(Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "The package is too large"));
+            }
+            if size > look {
+                // One that didn't say how long it is is held to the room as it arrives.
+                look = size + LOOK_AGAIN;
+                room(folder.as_ref(), bytes.len()).await?;
             }
             file.write_all(bytes).map_err(|e| Problem::internal(&e))?;
         }

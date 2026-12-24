@@ -1071,6 +1071,15 @@ async fn statistics_and_limits_are_told_only_to_who_may_know() {
     assert_eq!(h.items_allowed(&items(2, two())).await.unwrap().allowed, [true, false]);
     assert_eq!(code(as_sam.items_allowed(&items(1, two())).await), "WM2003");
     assert_eq!(code(h.items_allowed(&items(2, vec!["1".into(); 501])).await), "WM3002");
+
+    // Limits: one's own in a call for them, anyone's for the module itself, and never "none" for who can't be read.
+    let sams = h.get_user_limits("2").await.unwrap();
+    assert!(sams.limited && sams.limits.is_empty(), "only the module's own switches");
+    assert!(as_sam.get_user_limits("2").await.unwrap().limited);
+    assert_eq!(code(as_sam.get_user_limits("1").await), "WM2003", "someone else");
+    assert_eq!(code(h.get_user_limits("9").await), "WM4001");
+    let nosy = on(&m, dir.path(), &manifest("nosy", &[("library.read", false)], json!({})), &[]).await;
+    assert_eq!(code(nosy.get_user_limits("2").await), "WM2003", "without users.read");
     m.stop().await;
 }
 

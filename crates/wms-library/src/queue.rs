@@ -1048,7 +1048,8 @@ impl Library {
     }
 }
 
-/// The title after this one in what holds it: an episode's next, over to the next season; a song's next on its album.
+/// The title after this one in what holds it: an episode's next, over to the next season; a song's next on its album (or a chapter's in its
+/// book), by disc and then number.
 fn next_sibling(c: &Connection, viewer: &Viewer, item: i64) -> Result<Option<(i64, Reason)>, Error> {
     let (limits_sql, limit_args) = items::limits(viewer);
     let own: Option<(String, Option<i64>)> = c
@@ -1062,7 +1063,7 @@ fn next_sibling(c: &Connection, viewer: &Viewer, item: i64) -> Result<Option<(i6
     };
     let sql = format!(
         "SELECT i.id FROM {} WHERE i.parent_id = ? AND i.kind = ? AND i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) \
-         ORDER BY i.number, i.sort_title, i.id",
+         ORDER BY coalesce(i.disc_number, 1), i.number, i.sort_title, i.id",
         items::FROM
     );
     let siblings = |c: &Connection, parent: i64| -> Result<Vec<i64>, Error> {
@@ -1071,14 +1072,12 @@ fn next_sibling(c: &Connection, viewer: &Viewer, item: i64) -> Result<Option<(i6
         Ok(c.prepare(&sql)?.query_map(params_from_iter(&args), |r| r.get(0))?.collect::<Result<_, _>>()?)
     };
     // The title itself may be one the viewer can't list (it is what plays now), so it is found by its place.
-    let (number, sort): (Option<i64>, String) =
-        c.query_row("SELECT number, sort_title FROM items WHERE id = ?1", [item], |r| Ok((r.get(0)?, r.get(1)?)))?;
-    let order = |id: i64| -> Result<(Option<i64>, String, i64), Error> {
-        Ok(c.query_row("SELECT number, sort_title, id FROM items WHERE id = ?1", [id], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-        })?)
+    type Place = (i64, Option<i64>, String, i64);
+    let order = |id: i64| -> Result<Place, Error> {
+        let sql = "SELECT coalesce(disc_number, 1), number, sort_title, id FROM items WHERE id = ?1";
+        Ok(c.query_row(sql, [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?)
     };
-    let me = (number, sort, item);
+    let me = order(item)?;
     for id in siblings(c, parent)? {
         if order(id)? > me {
             return Ok(Some((id, reason)));
@@ -1109,7 +1108,8 @@ fn next_sibling(c: &Connection, viewer: &Viewer, item: i64) -> Result<Option<(i6
                     .query_map(params_from_iter(&args), |r| r.get(0))?
                     .collect::<Result<_, _>>()?;
                 for season in seasons {
-                    if order(season)? > (n, s.clone(), parent)
+                    let (_, number, sort, id) = order(season)?;
+                    if (number, &sort, id) > (n, &s, parent)
                         && let Some(first) = siblings(c, season)?.first()
                     {
                         return Ok(Some((*first, Reason::Episode)));

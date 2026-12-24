@@ -158,6 +158,46 @@ pub(crate) fn take_over(c: &Connection, id: i64, other: i64) -> Sql<()> {
     }
 }
 
+/// Gives a module's entry the limit of the item whose file it takes in. One an administrator chose goes with the file
+/// whatever the entry says; any other only when the entry has none of its own (`is_rated`) that says otherwise.
+pub(crate) fn take_in(c: &Connection, entry: i64, other: i64, is_rated: bool) -> Sql<()> {
+    let (Some(now), Some(other_has)) = (has(c, entry)?, has(c, other)?) else { return Ok(()) };
+    let stricter = (other_has.age, other_has.words.is_some()) > (now.age, now.words.is_some());
+    if now.chosen || !other_has.chosen && (is_rated || !stricter) {
+        return Ok(());
+    }
+    c.prepare_cached(
+        "UPDATE items SET content_rating = o.content_rating, min_age = o.min_age,
+           extra = json_patch(items.extra, json_object('ratedAs', o.extra ->> '$.ratedAs',
+             'moduleRating', json(o.extra -> '$.moduleRating'))),
+           sources = CASE WHEN ?3 THEN json_set(items.sources, '$.contentRating', 'you') ELSE items.sources END
+         FROM (SELECT content_rating, min_age, extra FROM items WHERE id = ?2) o WHERE items.id = ?1",
+    )?
+    .execute(params![entry, other, other_has.chosen])?;
+    Ok(())
+}
+
+/// Keeps an item's limit for a file that is about to be no longer its, so that the item it is next has it too.
+pub(crate) fn let_go(c: &Connection, id: i64, path: &str) -> Sql<()> {
+    let Some(now) = has(c, id)? else { return Ok(()) };
+    let age = now.age;
+    let limit = match (now.rating.filter(|r| Some(r.age()) == age), age) {
+        (Some(r), _) => r,
+        // Not a module's: the age says as much. One nobody knows stays one nobody knows.
+        (None, Some(age)) if age < UNKNOWN_AGE => {
+            ModuleRating { system: "age".into(), value: age.to_string(), own: true }
+        }
+        (None, Some(_)) => ModuleRating { system: String::new(), value: now.words.unwrap_or_default(), own: true },
+        (None, None) => return Ok(()),
+    };
+    c.prepare_cached(
+        "INSERT INTO file_ratings (path, system, value) VALUES (?1, ?2, ?3)
+         ON CONFLICT (path) DO UPDATE SET system = ?2, value = ?3, item_id = NULL",
+    )?
+    .execute(params![path, limit.system, limit.value])?;
+    Ok(())
+}
+
 impl Library {
     /// Keeps the rating a module gives a file it is about to write, for the item a scan will make of it. None: it has
     /// none, whatever a file of this name had before.

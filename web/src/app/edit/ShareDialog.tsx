@@ -3,6 +3,8 @@
 // Sharing a title (WEB-650): a link inside this server for people with a profile, and, for a picture or video, a link
 // for someone with no account, with an end date. Its secret is shown once. The links already made for this title are
 // listed here (one's own; an administrator sees everyone's); all of them are under Settings, Share links.
+// No download choice: the server gives an original to a shared link for photos only, and those are shared elsewhere
+// (share/ShareRoute.tsx).
 
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -14,7 +16,7 @@ import { toast } from '../../ui/Toast'
 import { createShare, endShare, getAppChoices, getItem, getMyLimits, listTitleShares, type ShareMade } from '../api/client.generated'
 import { useReload } from '../forms'
 import { useMe, useSession } from '../session'
-import { Spinner, Tick } from '../ui/parts'
+import { Spinner } from '../ui/parts'
 import { why } from '../words'
 import { mayShare, prefixedShow } from './rules.ts'
 import { Note } from './Note'
@@ -30,7 +32,6 @@ export function ShareDialog({ itemId, close }: { itemId: string; close: () => vo
     return { item, may }
   })
   const [days, setDays] = useState('30')
-  const [download, setDownload] = useState(false)
   const [made, setMade] = useState<ShareMade | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -47,7 +48,7 @@ export function ShareDialog({ itemId, close }: { itemId: string; close: () => vo
   }
   const make = async () => {
     setBusy(true); setErr('')
-    try { setMade(await createShare(http, { kind: 'item', itemIds: [item.id], days: Number(days), allowDownload: download })) } catch (e) { setErr(why(e)) } finally { setBusy(false) }
+    try { setMade(await createShare(http, { kind: 'item', itemIds: [item.id], days: Number(days), allowDownload: false })) } catch (e) { setErr(why(e)) } finally { setBusy(false) }
   }
   const end = async () => {
     if (!made || !await ask({ title: t('End the link to “{title}”?', { title: item.title }), body: t('Anyone who has it will no longer be able to open it. This can’t be undone.'), confirm: t('End link'), danger: true })) return
@@ -79,7 +80,6 @@ export function ShareDialog({ itemId, close }: { itemId: string; close: () => vo
                   { value: '1', label: t('1 day') }, { value: '7', label: t('7 days') }, { value: '30', label: t('30 days') }, { value: '365', label: t('1 year') }, { value: '0', label: t('No end date') },
                 ]} />
               </Field>
-              <Tick checked={download} onChange={setDownload} title={t('Allow downloading the original file')} />
               <div className="te-row"><Button variant="primary" busy={busy} onClick={() => void make()}>{t('Make link')}</Button></div>
               <Note kind="sharing" />
             </>}

@@ -700,7 +700,6 @@ html.tv-mode[dir="rtl"] .app-framed > .main { padding-inline: max(0px, calc(var(
 .sdui-cf-step[disabled] { opacity: .3; cursor: default; }
 .sdui-cf-step.prev { inset-inline-start: var(--sp-2); }
 .sdui-cf-step.next { inset-inline-end: var(--sp-2); }
-[dir='rtl'] .sdui-cf-step svg { transform: scaleX(-1); }
 .sdui-cf-name { display: flex; flex-direction: column; align-items: center; text-align: center; padding-block-start: var(--sp-3); }
 @media (max-width: 599px) { .sdui-cf-cover { transform: translateX(calc(var(--cf-dir) * (var(--d) * var(--cf-size) * .72 + clamp(-1, var(--d), 1) * var(--cf-size) * .28))) rotateY(calc(var(--cf-dir) * clamp(-1, var(--d), 1) * -24deg)); } .sdui-cf-cover.front { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .sdui-cf-cover { transition: none; transform: translateX(calc(var(--cf-dir) * (var(--d) * var(--cf-size) * .72 + clamp(-1, var(--d), 1) * var(--cf-size) * .28))) scale(.86); } .sdui-cf-cover.front { transform: none; } }

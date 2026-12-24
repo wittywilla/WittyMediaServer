@@ -19,7 +19,8 @@ use crate::{Answer, LibrarySources, failed};
 
 const PREFIX: &str = "coming/";
 /// The source types answered here.
-pub(crate) const TYPES: &[&str] = &["server.comingUp", "server.missingShows", "server.missingEpisodes"];
+pub(crate) const TYPES: &[&str] =
+    &["server.comingUp", "server.followedShows", "server.missingShows", "server.missingEpisodes"];
 /// The stretches of time the list is split in: their name for a request, for people, and their first and last day from
 /// today.
 const PARTS: [(&str, &str, i32, i32); 4] = [
@@ -78,15 +79,7 @@ impl Pages for ComingPages {
                 "up" => self.up(ask, id, true).await,
                 "every" => self.up(ask, id, false).await,
                 "calendar" if ask.viewer.account.role != Role::Guest => self.calendar(ask, id).await,
-                "missing" if admin => Some(page(
-                    id,
-                    "Missing episodes",
-                    "calendar",
-                    vec![
-                        words("about", "Episodes that have come out and aren't here, of the shows a service knows."),
-                        list("shows", "", "server.missingShows", json!({}), "Nothing is missing."),
-                    ],
-                )),
+                "missing" if admin => self.lacking(ask, id).await,
                 rest if admin => match rest.strip_prefix("missing/").and_then(|n| n.parse::<i64>().ok()) {
                     Some(show) => self.missing(ask, id, show).await,
                     None => None,
@@ -98,6 +91,39 @@ impl Pages for ComingPages {
 }
 
 impl ComingPages {
+    /// What is missing, and never "nothing" where nothing could be compared.
+    async fn lacking(&self, ask: &Ask, id: &str) -> Option<ws::Page> {
+        let (shows, matched, checked) = self.0.library.listing_state(&ask.viewer).await.ok()?;
+        let mut s = vec![words("about", "Episodes that have come out and aren't here, of the shows a service knows.")];
+        let settings = json!({"label": "Metadata and artwork", "to": "/settings/metadata", "variant": "secondary"});
+        if shows == 0 {
+            s.push(words("none", "There are no shows in your libraries yet, so there is nothing to compare."));
+        } else if matched == 0 {
+            s.push(words(
+                "none",
+                "Not checked: none of your shows is matched with a service yet. Turn on the title lookup, or use \
+                 \"Fix the match\" on a show's page.",
+            ));
+            s.push(button("settings", settings));
+        } else if checked == 0 {
+            s.push(words(
+                "none",
+                "Not checked yet. The server asks about your shows by itself, a few at a time. Look again later.",
+            ));
+        } else {
+            s.push(list("shows", "", "server.missingShows", json!({}), "Nothing is missing of the shows checked."));
+            if checked < shows {
+                let left = counted(
+                    "{count} show hasn't been checked: it isn't matched with a service, or not asked about yet.",
+                    "{count} shows haven't been checked: they aren't matched with a service, or not asked about yet.",
+                    (shows - checked) as u64,
+                );
+                s.push(words("unchecked", &left));
+            }
+        }
+        Some(page(id, "Missing episodes", "calendar", s))
+    }
+
     async fn up(&self, ask: &Ask, id: &str, followed: bool) -> Option<ws::Page> {
         let known = self.0.library.coming(&ask.viewer, followed).await.ok()?;
         let mut s = Vec::new();
@@ -107,13 +133,19 @@ impl ComingPages {
             }
         }
         if s.is_empty() {
+            let mine = self.0.library.followed_shows(&ask.viewer).await.ok()?;
             s.push(words(
                 "none",
-                match followed {
-                    true => "No new episodes are known of the shows you watch or like.",
-                    false => "No new episodes are known of the shows here.",
+                match (followed, mine.is_empty()) {
+                    (true, true) => "Watch an episode of a show, or like it, and its new episodes appear here.",
+                    (true, false) => "Nothing has a date yet. New episodes of these appear here once they have one.",
+                    (false, _) => "No show here has a date for a new episode yet.",
                 },
             ));
+            if followed && !mine.is_empty() {
+                let shelf = json!({"title": "Shows you follow", "headingStyle": "plain"});
+                s.push(asks(section("follows", "Shelf", shelf), "server.followedShows", json!({})));
+            }
         }
         let mut buttons = vec![match followed {
             true => button(
@@ -215,6 +247,19 @@ impl LibrarySources {
                     let dated = to > 1;
                     known.iter().filter(|c| (from..=to).contains(&days_off(c.day))).map(|c| comes(c, dated)).collect()
                 }
+                "server.followedShows" => {
+                    let mine = self.library.followed_shows(viewer).await.map_err(failed)?;
+                    mine.iter()
+                        .map(|(show, title)| ws::Item {
+                            id: format!("follows-{show}"),
+                            kind: "show".into(),
+                            title: isolate(title),
+                            images: poster(*show),
+                            route: format!("/show/{show}"),
+                            ..ws::Item::default()
+                        })
+                        .collect()
+                }
                 "server.missingShows" => {
                     let all = self.library.missing_episodes(viewer).await.map_err(failed)?;
                     all.iter().map(lacks).collect()
@@ -294,6 +339,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
         module: wms_screens::SERVER.into(),
         sources: vec![
             source("server.comingUp", "Episodes that come"),
+            SourceSpec { card_style: "poster".into(), ..source("server.followedShows", "Shows you follow") },
             source("server.missingShows", "Shows with episodes missing"),
             source("server.missingEpisodes", "Missing episodes of a show"),
         ],

@@ -8,10 +8,9 @@ use wms_api::{Outcome, Problem, rt::Upload, server::LibrariesApi};
 use wms_core as core;
 use wms_library as lib;
 
-use super::wittyinfo;
+use super::wittyinfo::{self, ImageChange};
 use super::*;
 use crate::{App, Caller};
-use wms_scan::sidecars::wittyinfo_edit::ImageChange;
 
 fn library(l: core::Library, titles: i64) -> Library {
     // The same words on both sides.
@@ -373,7 +372,7 @@ impl LibrariesApi for App {
         role: String,
         query: DeleteWittyinfoImageQuery,
     ) -> Outcome<WittyInfo> {
-        let change = ImageChange { remove: true, name: query.name.unwrap_or_default(), ..ImageChange::default() };
+        let change = ImageChange::Remove(query.name.filter(|n| !n.is_empty()));
         Ok(self.wittyinfo_image(&caller, (&target, &id, query.season), &role, Ok(change)).await?.into())
     }
 
@@ -385,7 +384,7 @@ impl LibrariesApi for App {
         role: String,
         query: ShowWittyinfoImageFirstQuery,
     ) -> Outcome<WittyInfo> {
-        let change = ImageChange { first: query.name, ..ImageChange::default() };
+        let change = ImageChange::First(query.name);
         Ok(self.wittyinfo_image(&caller, (&target, &id, query.season), &role, Ok(change)).await?.into())
     }
 
@@ -403,13 +402,12 @@ impl LibrariesApi for App {
             entry.insert("language".into(), language.into());
         }
         if let Some(title) = query.title.filter(|t| !t.is_empty()) {
-            entry.insert("title".into(), title.into());
+            entry.insert("label".into(), title.into());
         }
         if query.forced == Some(true) {
-            entry.insert("forced".into(), true.into());
-        }
-        if query.sdh == Some(true) {
-            entry.insert("sdh".into(), true.into());
+            entry.insert("kind".into(), "forced".into());
+        } else if query.sdh == Some(true) {
+            entry.insert("kind".into(), "sdh".into());
         }
         let put = Some((body.all().await?.to_vec(), entry));
         Ok(self.wittyinfo_subtitle(&caller, (&target, &id, query.season), &name, put).await?.into())

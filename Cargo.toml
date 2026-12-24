@@ -38,6 +38,7 @@ witty-engine = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "46b
 witty-screens = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "46ba81bb49bb22c672600afefe0cdd2d23967a23", default-features = false }
 witty = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "46ba81bb49bb22c672600afefe0cdd2d23967a23" }
 witty-client-api = { path = "crates/witty-client-api" }
+witty-format = { path = "crates/witty-format" }
 wms-admin-screens = { path = "crates/wms-admin-screens" }
 wms-screens = { path = "crates/wms-screens" }
 wms-api = { path = "crates/wms-api" }

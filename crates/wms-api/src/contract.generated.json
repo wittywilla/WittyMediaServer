@@ -10197,7 +10197,7 @@
           "libraries"
         ],
         "summary": "What a title's .wittyinfo says, as used and as kept.",
-        "description": "The details a person added by hand to a film, an episode, a show or a season: skip times, scenes, pictures, subtitles and what replaces the title's own details.",
+        "description": "The details a person added by hand to a film, an episode, a show or a season: skip times, chapters, pictures, subtitles and what replaces the title's own details.",
         "x-witty-auth": "admin",
         "parameters": [
           {
@@ -10253,7 +10253,7 @@
         "summary": "Save edited details.",
         "description": "Written beside the media when saveMetadata and saveWittyinfo are on and the library is not read-only; otherwise kept by the server, ready to export.",
         "x-witty-auth": "admin",
-        "x-witty-max-body": 1114112,
+        "x-witty-max-body": 2162688,
         "parameters": [
           {
             "name": "target",
@@ -10430,7 +10430,7 @@
         "tags": [
           "libraries"
         ],
-        "summary": "Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest).",
+        "summary": "Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest, version 2).",
         "description": "One made for another cut is kept, and the answer says so.",
         "x-witty-auth": "admin",
         "x-witty-max-body": 67108864,
@@ -10778,9 +10778,9 @@
           "libraries"
         ],
         "summary": "Add or replace a subtitle file kept in a .wittyinfo.",
-        "description": "An SRT, WebVTT, ASS or SSA file, UTF-8, at most 2 MB. The same name replaces it.",
+        "description": "An SRT, WebVTT, ASS or SSA file, UTF-8, at most 4 MB. The same name replaces it.",
         "x-witty-auth": "admin",
-        "x-witty-max-body": 2097152,
+        "x-witty-max-body": 4194304,
         "parameters": [
           {
             "name": "target",
@@ -37389,9 +37389,9 @@
             "type": "boolean",
             "description": "An edit is written beside the media; otherwise the server keeps it."
           },
-          "identity": {
+          "cut": {
             "type": "object",
-            "description": "Which video a new file is for (items only)."
+            "description": "Which video a new file is for, as an entry of cuts (items only)."
           },
           "durationSec": {
             "type": "number"
@@ -37404,7 +37404,7 @@
             "items": {
               "$ref": "#/components/schemas/WittyInfoProblem"
             },
-            "description": "What is wrong with a file beside the media that can not be used, each with where."
+            "description": "What is wrong with a file beside the media that can not be used, or what is set aside in the one in use, each with where."
           },
           "defaults": {
             "type": "object",
@@ -37415,7 +37415,7 @@
             "items": {
               "$ref": "#/components/schemas/WittyInfoChapter"
             },
-            "description": "The video file's own chapters, to copy into scenes."
+            "description": "The video file's own chapters, to copy into the file's."
           }
         }
       },
@@ -37676,7 +37676,8 @@
         ],
         "properties": {
           "where": {
-            "type": "string"
+            "type": "string",
+            "description": "A JSON Pointer into the manifest, a member's name, or empty for the whole file."
           },
           "what": {
             "type": "string"

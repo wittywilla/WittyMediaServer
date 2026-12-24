@@ -13398,9 +13398,9 @@ pub struct WittyInfo {
     /// An edit is written beside the media; otherwise the server keeps it.
     #[serde(rename = "canWrite")]
     pub can_write: bool,
-    /// Which video a new file is for (items only).
+    /// Which video a new file is for, as an entry of cuts (items only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub identity: Option<serde_json::Map<String, serde_json::Value>>,
+    pub cut: Option<serde_json::Map<String, serde_json::Value>>,
     /// `durationSec`
     #[serde(rename = "durationSec")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13408,13 +13408,13 @@ pub struct WittyInfo {
     /// `match`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r#match: Option<WittyInfoMatch>,
-    /// What is wrong with a file beside the media that can not be used, each with where.
+    /// What is wrong with a file beside the media that can not be used, or what is set aside in the one in use, each with where.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problems: Option<Vec<WittyInfoProblem>>,
     /// For an episode: the season's and the show's files, each as {origin, segments, error?}.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub defaults: Option<serde_json::Map<String, serde_json::Value>>,
-    /// The video file's own chapters, to copy into scenes.
+    /// The video file's own chapters, to copy into the file's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chapters: Option<Vec<WittyInfoChapter>>,
 }
@@ -13634,7 +13634,7 @@ impl Validate for WittyInfoMatch {
 /// `WittyInfoProblem`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WittyInfoProblem {
-    /// `where`
+    /// A JSON Pointer into the manifest, a member's name, or empty for the whole file.
     pub r#where: String,
     /// `what`
     pub what: String,

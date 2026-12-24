@@ -18,12 +18,12 @@ serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 wms-media.workspace = true
+witty-format.workspace = true
 encoding_rs.workspace = true
 unicode-normalization.workspace = true
 quick-xml.workspace = true
 sha1.workspace = true
 sha2.workspace = true
-flate2.workspace = true
 # Only a picture's header, to tell a poster from a contact sheet.
 image.workspace = true
 

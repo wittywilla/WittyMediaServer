@@ -1504,7 +1504,7 @@ impl<T: Transport> Client<T> {
         with_query(path(&["wittyinfo", target, id, "export"])?, query)
     }
 
-    /// Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest).
+    /// Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest, version 2).
     pub async fn import_wittyinfo(
         &self,
         target: &str,

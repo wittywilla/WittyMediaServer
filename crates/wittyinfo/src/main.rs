@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! `wittyinfo` makes, checks and edits `.wittyinfo` files (docs/formats/wittyinfo.md) without a server. It never runs
+//! `wittyinfo` makes, checks and edits `.wittyinfo` files (docs/formats/wittyinfo-2.md) without a server. It never runs
 //! anything a file holds, and `edit` listens on 127.0.0.1 only, with a key in the address.
 
 use std::io::Write as _;
@@ -9,9 +9,11 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{CommandFactory, Parser, Subcommand};
+use witty_format::limits::MAX_IMAGE;
+use witty_format::{Package, WITTYAUDIO, WITTYINFO};
 use wittyinfo::files::{self, FileError};
 use wittyinfo::identity::{Video, match_video};
-use wittyinfo::{EXT, ImageChange, Info, edit, probe};
+use wittyinfo::{edit, probe};
 
 const USAGE: &str = "wittyinfo makes, checks and edits .wittyinfo files.
 
@@ -26,7 +28,7 @@ const USAGE: &str = "wittyinfo makes, checks and edits .wittyinfo files.
                                            after it; images/<name> shows that one first;
                                            -images/<name> takes one out, - takes them all out;
                                            roles: poster backdrop logo thumb banner clearart disc
-                                           square, and back artist in a .wittyaudio
+                                           square front back artist and others (the format)
   wittyinfo match <file> <video>           does it fit this cut of the video?
   wittyinfo edit <video or file>           the editor, in a browser on this computer
                                            (--port <number>, --no-open)
@@ -35,7 +37,7 @@ const USAGE: &str = "wittyinfo makes, checks and edits .wittyinfo files.
 
 Options of new: --author <name> (or WITTYINFO_AUTHOR), --duration <seconds>, --force.
 
-The format: docs/formats/wittyinfo.md. ffprobe (from FFmpeg) is used to read a video's
+The format: docs/formats/wittyinfo-2.md. ffprobe (from FFmpeg) is used to read a video's
 length and chapters when it is on the PATH, or named with --ffprobe or WITTYINFO_FFPROBE.
 ";
 
@@ -126,7 +128,7 @@ enum Command {
 }
 
 fn length(s: &str) -> Result<f64, String> {
-    wittyinfo::time::parse_clock(s)
+    witty_format::time::parse_clock(s)
         .filter(|v| *v > 0.0 && *v <= 7.0 * 86_400.0)
         .ok_or_else(|| "a length is a number of seconds (or h:mm:ss) up to 7 days".to_owned())
 }
@@ -164,28 +166,35 @@ fn new(
     duration: Option<f64>,
     ffprobe: Option<PathBuf>,
 ) -> Result<(), FileError> {
+    let start = |format, scope: &str, season: Option<u32>| {
+        let mut x = Package::new(format);
+        x.change(|m| {
+            m.insert("scope".into(), scope.into());
+            if let Some(n) = season {
+                m.insert("season".into(), n.into());
+            }
+        })
+        .map(|()| x)
+    };
     let (mut x, out) = if let Some(folder) = show {
         if !folder.is_dir() {
             return Err(FileError::Said(format!("{} isn't a folder", folder.display())));
         }
         match season {
-            Some(n) => {
-                let mut x = Info::new("season");
-                x.manifest.insert("season".into(), n.into());
-                (x, folder.join(format!("season{n:02}{EXT}")))
-            }
-            None => (Info::new("show"), folder.join(format!("show{EXT}"))),
+            Some(n) => (start(&WITTYINFO, "season", Some(n))?, folder.join(format!("season{n:02}.wittyinfo"))),
+            None => (start(&WITTYINFO, "show", None)?, folder.join("show.wittyinfo")),
         }
     } else {
         // Clap requires one of the two.
         let video = video.unwrap_or_default();
         let out = files::sidecar_for(&video);
         let found = look(&video, ffprobe.as_deref(), duration)?;
-        let mut x = Info::new(if files::is_song(&video) && !video.is_dir() { "song" } else { "item" });
-        match found.identity() {
-            Some(id) => {
-                x.manifest.insert("identity".into(), id.into());
-            }
+        let song = files::is_song(&video) && !video.is_dir();
+        let mut x = if song { start(&WITTYAUDIO, "song", None)? } else { start(&WITTYINFO, "item", None)? };
+        match found.cut() {
+            Some(cut) => x.change(|m| {
+                m.insert("cuts".into(), vec![cut].into());
+            })?,
             None => warn(
                 "the video's length isn't known, so the cut can't be checked later. Give it with --duration <seconds>, or name ffprobe with --ffprobe.",
             ),
@@ -203,20 +212,24 @@ fn new(
 fn check(paths: &[PathBuf]) -> Result<(), FileError> {
     let mut bad = 0;
     for p in paths {
-        match files::read_info(p) {
-            Ok(_) => say(format_args!("{}: fine", p.display())),
-            Err(FileError::Info(e)) => {
-                bad += 1;
-                say(format_args!("{}: {} problem(s)", p.display(), e.problems.len()));
-                for problem in e.problems {
-                    // A member's name may hold anything: show it without what would drive the terminal.
-                    say(format_args!("   {}", problem.to_string().escape_debug()));
-                }
-            }
+        let problems = match files::read_info(p) {
+            Ok(x) => x.doc.report.problems,
+            Err(FileError::Info(e)) => e.0,
             Err(e) => {
                 bad += 1;
                 say(format_args!("{}: {e}", p.display()));
+                continue;
             }
+        };
+        if problems.is_empty() {
+            say(format_args!("{}: fine", p.display()));
+            continue;
+        }
+        bad += 1;
+        say(format_args!("{}: {} problem(s)", p.display(), problems.len()));
+        for problem in problems {
+            // A member's name may hold anything: show it without what would drive the terminal.
+            say(format_args!("   {}", problem.to_string().escape_debug()));
         }
     }
     if bad > 0 {
@@ -227,16 +240,15 @@ fn check(paths: &[PathBuf]) -> Result<(), FileError> {
 
 fn image(file: &Path, role: &str, what: &str, add: bool) -> Result<(), FileError> {
     let mut x = files::read_info(file)?;
-    let change = if what == "-" {
-        ImageChange::Remove(None)
+    if what == "-" {
+        x.remove_pictures(role, None)?;
     } else if let Some(name) = what.strip_prefix('-').filter(|n| n.starts_with("images/")) {
-        ImageChange::Remove(Some(name.to_owned()))
+        x.remove_pictures(role, Some(name))?;
     } else if what.starts_with("images/") && (x.files.contains_key(what) || !Path::new(what).exists()) {
-        ImageChange::First(what.to_owned())
+        x.first_picture(role, what)?;
     } else {
-        ImageChange::Put { data: files::read_bytes(Path::new(what), wittyinfo::MAX_IMAGE)?, add }
-    };
-    x.change_images(role, change)?;
+        x.put_picture(role, files::read_bytes(Path::new(what), MAX_IMAGE)?, add)?;
+    }
     files::write_info(file, &mut x, None)
 }
 
@@ -261,7 +273,7 @@ fn run(command: Command) -> Result<ExitCode, FileError> {
         Command::Image { add, file, role, picture } => image(&file, &role, &picture, add)?,
         Command::Match { file, video, ffprobe } => {
             let x = files::read_info(&file)?;
-            let m = match_video(&x, &look(&video, ffprobe.as_deref(), None)?);
+            let m = match_video(&x.doc, &look(&video, ffprobe.as_deref(), None)?);
             if m.message.is_empty() {
                 say(m.result);
             } else {

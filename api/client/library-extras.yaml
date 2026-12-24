@@ -354,7 +354,7 @@ paths:
       operationId: getWittyinfo
       tags: [libraries]
       summary: 'What a title''s .wittyinfo says, as used and as kept.'
-      description: 'The details a person added by hand to a film, an episode, a show or a season: skip times, scenes, pictures, subtitles and what replaces the title''s own details.'
+      description: 'The details a person added by hand to a film, an episode, a show or a season: skip times, chapters, pictures, subtitles and what replaces the title''s own details.'
       x-witty-auth: admin
       parameters:
         - { name: target, in: path, required: true, schema: { type: string }, description: 'item (a film or an episode) or show.' }
@@ -373,7 +373,7 @@ paths:
       summary: 'Save edited details.'
       description: 'Written beside the media when saveMetadata and saveWittyinfo are on and the library is not read-only; otherwise kept by the server, ready to export.'
       x-witty-auth: admin
-      x-witty-max-body: 1114112
+      x-witty-max-body: 2162688
       parameters:
         - { name: target, in: path, required: true, schema: { type: string }, description: 'item (a film or an episode) or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -429,7 +429,7 @@ paths:
     post:
       operationId: importWittyinfo
       tags: [libraries]
-      summary: 'Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest).'
+      summary: 'Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest, version 2).'
       description: 'One made for another cut is kept, and the answer says so.'
       x-witty-auth: admin
       x-witty-max-body: 67108864
@@ -539,9 +539,9 @@ paths:
       operationId: putWittyinfoSubtitle
       tags: [libraries]
       summary: 'Add or replace a subtitle file kept in a .wittyinfo.'
-      description: 'An SRT, WebVTT, ASS or SSA file, UTF-8, at most 2 MB. The same name replaces it.'
+      description: 'An SRT, WebVTT, ASS or SSA file, UTF-8, at most 4 MB. The same name replaces it.'
       x-witty-auth: admin
-      x-witty-max-body: 2097152
+      x-witty-max-body: 4194304
       parameters:
         - { name: target, in: path, required: true, schema: { type: string }, description: 'item (a film or an episode) or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -776,12 +776,12 @@ components:
         version: { type: integer, format: int32, description: 'The newest version of the format this server writes.' }
         newer: { type: boolean, description: 'The file in use follows a later version; what this server does not know of it is kept.' }
         canWrite: { type: boolean, description: 'An edit is written beside the media; otherwise the server keeps it.' }
-        identity: { type: object, description: 'Which video a new file is for (items only).' }
+        cut: { type: object, description: 'Which video a new file is for, as an entry of cuts (items only).' }
         durationSec: { type: number }
         match: { $ref: '#/components/schemas/WittyInfoMatch' }
-        problems: { type: array, items: { $ref: '#/components/schemas/WittyInfoProblem' }, description: 'What is wrong with a file beside the media that can not be used, each with where.' }
+        problems: { type: array, items: { $ref: '#/components/schemas/WittyInfoProblem' }, description: 'What is wrong with a file beside the media that can not be used, or what is set aside in the one in use, each with where.' }
         defaults: { type: object, description: 'For an episode: the season''s and the show''s files, each as {origin, segments, error?}.' }
-        chapters: { type: array, items: { $ref: '#/components/schemas/WittyInfoChapter' }, description: 'The video file''s own chapters, to copy into scenes.' }
+        chapters: { type: array, items: { $ref: '#/components/schemas/WittyInfoChapter' }, description: 'The video file''s own chapters, to copy into the file''s.' }
     ConvertStart:
       type: object
       required: [direction]
@@ -853,7 +853,7 @@ components:
       type: object
       required: [where, what]
       properties:
-        where: { type: string }
+        where: { type: string, description: 'A JSON Pointer into the manifest, a member''s name, or empty for the whole file.' }
         what: { type: string }
     WittyInfoChapter:
       type: object

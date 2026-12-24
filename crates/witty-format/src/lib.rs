@@ -14,6 +14,7 @@ pub mod archive;
 pub mod audio;
 pub mod check;
 pub mod convert;
+pub mod edit;
 pub mod file;
 pub mod fit;
 pub mod info;

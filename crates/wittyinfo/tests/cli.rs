@@ -8,28 +8,31 @@
 mod common;
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use common::{png, run, wittyinfo, zip_of};
 use serde_json::{Value, json};
-use wittyinfo::Info;
+use witty_format::Package;
 
-fn read(p: &Path) -> Info {
-    Info::parse(&fs::read(p).unwrap()).unwrap()
+fn read(path: &Path) -> Package {
+    Package::load(&fs::read(path).unwrap()).unwrap()
 }
 
-/// A folder with a made-up video in it (its bytes are never decoded).
-fn folder() -> (tempfile::TempDir, std::path::PathBuf) {
+/// The names of the people and programs a file says made it.
+fn makers(x: &Package) -> Vec<String> {
+    let list = x.doc.get("/record/makers").and_then(Value::as_array).cloned().unwrap_or_default();
+    list.iter().filter_map(|m| m["name"].as_str().map(str::to_owned)).collect()
+}
+
+fn folder() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let video = dir.path().join("The Paper Lantern (2001).mkv");
     fs::write(&video, b"not really a video").unwrap();
     (dir, video)
 }
 
-fn new_file(video: &Path) -> std::path::PathBuf {
-    let (code, _, err) =
-        run(wittyinfo().arg("new").arg(video).args(["--duration", "90:00", "--ffprobe", "/nowhere/ffprobe"]));
-    assert_eq!(code, 0, "{err}");
+fn new_file(video: &Path) -> PathBuf {
+    assert_eq!(run(wittyinfo().arg("new").arg(video).args(["--duration", "5400"])).0, 0);
     video.with_extension("wittyinfo")
 }
 
@@ -58,7 +61,7 @@ fn new_beside_a_video() {
     assert_eq!(code, 0, "{err}");
     assert!(out.starts_with("Made ") && err.contains("--ffprobe") && err.contains("--duration"), "{out}{err}");
     let file = video.with_extension("wittyinfo");
-    assert!(!read(&file).manifest.contains_key("identity"), "no identity without a length");
+    assert!(!read(&file).doc.manifest.contains_key("cuts"), "no cut without a length");
 
     let (code, _, err) = run(wittyinfo().arg("new").arg(&video).args(["--duration", "5400"]));
     assert!(code == 1 && err.contains("--force"), "{err}");
@@ -69,12 +72,10 @@ fn new_beside_a_video() {
         .env("WITTYINFO_AUTHOR", "Somebody Else"));
     assert_eq!(code, 0, "{err}");
     let x = read(&file);
-    assert_eq!(x.author(), "Robin");
-    let id = x.object("identity").unwrap();
-    assert_eq!(id["durationSec"], json!(5400.5));
-    assert_eq!((&id["fileName"], &id["fileSize"]), (&json!("The Paper Lantern (2001).mkv"), &json!(18)));
-    assert_eq!(id["fingerprint"]["kind"], "sha256-headtail-v1");
-    assert_eq!(x.object("authorship").unwrap()["tool"]["name"], "wittyinfo");
+    assert_eq!(makers(&x), ["Robin", "wittyinfo"]);
+    let cut = &x.doc.manifest["cuts"][0];
+    assert_eq!(cut["duration"], json!(5400.5));
+    assert_eq!(cut["fingerprints"][0]["kind"], "sha256-headtail-v1");
 }
 
 #[test]
@@ -84,36 +85,36 @@ fn new_takes_the_author_from_the_variable() {
         run(wittyinfo().arg("new").arg(&video).args(["--duration", "60"]).env("WITTYINFO_AUTHOR", "Sam"));
     assert_eq!(code, 0, "{err}");
     let file = video.with_extension("wittyinfo");
-    assert_eq!(read(&file).author(), "Sam");
+    assert_eq!(makers(&read(&file)), ["Sam", "wittyinfo"]);
     // A file that has an author keeps it.
     let picture = video.with_file_name("p.png");
     fs::write(&picture, png()).unwrap();
     let mut c = wittyinfo();
     c.args(["image"]).arg(&file).arg("poster").arg(&picture).env("WITTYINFO_AUTHOR", "Someone Else");
     assert_eq!(run(&mut c).0, 0);
-    assert_eq!(read(&file).author(), "Sam");
+    assert_eq!(makers(&read(&file)), ["Sam", "wittyinfo"]);
 }
 
 #[test]
 fn new_for_a_show_a_season_a_disc_and_a_song() {
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(run(wittyinfo().args(["new", "--show"]).arg(dir.path())).0, 0);
-    assert_eq!(read(&dir.path().join("show.wittyinfo")).scope(), "show");
+    assert_eq!(read(&dir.path().join("show.wittyinfo")).doc.scope(), "show");
     assert_eq!(run(wittyinfo().args(["new", "--season", "3", "--show"]).arg(dir.path())).0, 0);
     let season = read(&dir.path().join("season03.wittyinfo"));
-    assert_eq!((season.scope(), &season.manifest["season"]), ("season", &json!(3)));
+    assert_eq!((season.doc.scope(), &season.doc.manifest["season"]), ("season", &json!(3)));
     assert_eq!(run(wittyinfo().args(["new", "--show"]).arg(dir.path().join("nope"))).0, 1);
 
     let disc = dir.path().join("Harbour Lights");
     fs::create_dir(&disc).unwrap();
     assert_eq!(run(wittyinfo().arg("new").arg(&disc).args(["--duration", "100"])).0, 0);
     let x = read(&dir.path().join("Harbour Lights.wittyinfo"));
-    assert_eq!(x.object("identity").unwrap()["durationSec"], json!(100));
+    assert_eq!(x.doc.manifest["cuts"][0]["duration"], json!(100));
 
     let song = dir.path().join("Slow Tide.flac");
     fs::write(&song, b"x").unwrap();
     assert_eq!(run(wittyinfo().arg("new").arg(&song).args(["--duration", "3:30"])).0, 0);
-    assert_eq!(read(&dir.path().join("Slow Tide.wittyaudio")).scope(), "song");
+    assert_eq!(read(&dir.path().join("Slow Tide.wittyaudio")).doc.scope(), "song");
 }
 
 #[test]
@@ -122,15 +123,15 @@ fn show_and_check() {
     let good = dir.path().join("good.wittyinfo");
     fs::write(
         &good,
-        br#"{"format":"wittyinfo","version":1,"segments":[{"type":"intro","start":"0:45","end":90,"label":"Theme"}],
-        "absent":["recap"],"scenes":[{"title":"Arrival","start":0}],"filters":[{"category":"language","start":1,"end":2}],
-        "metadata":{"title":"The Paper Lantern"},"notes":"by hand\u000a"}"#,
+        br#"{"format":"wittyinfo","version":2,"segments":[{"type":"intro","start":"0:45","end":90,"label":"Theme"}],
+        "absent":["recap"],"chapters":[{"title":"Arrival","start":0}],"filters":[{"category":"language","start":1,"end":2}],
+        "details":{"title":"The Paper Lantern"},"notes":"by hand\u000a"}"#,
     )
     .unwrap();
     let (code, out, err) = run(wittyinfo().arg("show").arg(&good));
     assert_eq!(code, 0, "{err}");
     for want in [
-        "Format: .wittyinfo, version 1",
+        "Format: .wittyinfo, version 2",
         "For one video",
         "intro            0:45 – 1:30",
         "button Theme",
@@ -145,16 +146,21 @@ fn show_and_check() {
     let bad = dir.path().join("bad.wittyinfo");
     fs::write(
         &bad,
-        br#"{"format":"wittyinfo","version":1,"segments":[{"type":"intro","start":9,"end":1}],"absent":["nothing"]}"#,
+        br#"{"format":"wittyinfo","version":2,"segments":[{"type":"intro","start":9,"end":1}],"playback":{"volumeDb":99}}"#,
     )
     .unwrap();
+    let old = dir.path().join("old.wittyinfo");
+    fs::write(&old, br#"{"format":"wittyinfo","version":1}"#).unwrap();
+    let (code, out, _) = run(wittyinfo().arg("check").arg(&old));
+    assert!(code == 1 && out.contains("older test version"), "{out}");
     let (code, out, _) = run(wittyinfo().arg("check").arg(&good));
     assert_eq!((code, out.contains("fine")), (0, true));
     let (code, out, err) = run(wittyinfo().arg("check").args([&good, &bad, &dir.path().join("gone.wittyinfo")]));
     assert_eq!(code, 1);
-    assert!(out.contains("2 problem(s)") && out.contains("segments[0].end") && out.contains("absent[0]"), "{out}");
+    assert!(out.contains("2 problem(s)") && out.contains("/segments/0") && out.contains("/playback/volumeDb"), "{out}");
     assert!(err.contains("2 of 3 can't be used"), "{err}");
-    assert_eq!(run(wittyinfo().arg("show").arg(&bad)).0, 1);
+    // What is right in it is still shown.
+    assert_eq!(run(wittyinfo().arg("show").arg(&bad)).0, 0);
 }
 
 #[test]
@@ -180,13 +186,17 @@ fn unpack_change_and_pack() {
     let (code, _, err) = run(wittyinfo().arg("pack").arg(&out).arg(&file));
     assert_eq!(code, 0, "{err}");
     let x = read(&file);
-    assert_eq!((x.text("notes"), x.files.len()), ("changed by hand", 1));
+    assert_eq!((x.doc.manifest["notes"].as_str(), x.files.len()), (Some("changed by hand"), 1));
 
     // A mistake leaves the old file as it was.
     let before = fs::read(&file).unwrap();
-    fs::write(&manifest, br#"{"format":"wittyinfo","version":1,"artwork":{"poster":"images/none.png"}}"#).unwrap();
+    fs::write(
+        &manifest,
+        br#"{"format":"wittyinfo","version":2,"pictures":[{"id":"a","role":"poster","file":"images/none.png"}]}"#,
+    )
+    .unwrap();
     let (code, _, err) = run(wittyinfo().arg("pack").arg(&out).arg(&file));
-    assert!(code == 1 && err.contains("isn't in the .wittyinfo"), "{err}");
+    assert!(code == 1 && err.contains("/pictures/0"), "{err}");
     fs::write(&manifest, serde_json::to_vec(&m).unwrap()).unwrap();
     fs::write(out.join("images/fake.png"), b"MZ").unwrap();
     assert_eq!(run(wittyinfo().arg("pack").arg(&out).arg(&file)).0, 1);
@@ -203,7 +213,7 @@ fn pack_takes_no_links() {
     let dir = tempfile::tempdir().unwrap();
     let src = dir.path().join("src");
     fs::create_dir(&src).unwrap();
-    fs::write(src.join("manifest.json"), br#"{"format":"wittyinfo","version":1}"#).unwrap();
+    fs::write(src.join("manifest.json"), br#"{"format":"wittyinfo","version":2}"#).unwrap();
     std::os::unix::fs::symlink("/etc/hostname", src.join("secret")).unwrap();
     let (code, _, err) = run(wittyinfo().arg("pack").arg(&src).arg(dir.path().join("o.wittyinfo")));
     assert!(code == 1 && err.contains("ordinary file"), "{err}");
@@ -212,7 +222,7 @@ fn pack_takes_no_links() {
 #[test]
 fn unpack_never_leaves_the_folder() {
     let dir = tempfile::tempdir().unwrap();
-    let ok = br#"{"format":"wittyinfo","version":1}"#;
+    let ok = br#"{"format":"wittyinfo","version":2}"#;
     let file = dir.path().join("x.wittyinfo");
     let target = dir.path().join("in/here");
     for name in ["../escaped", "/tmp/escaped", "a/../../escaped", "C:\\escaped", "tool/CON.txt", "tool/trailing."] {
@@ -243,16 +253,16 @@ fn image_adds_orders_and_removes() {
     assert_eq!(image(&["--add", "poster", "p.png"]).0, 0);
     assert_eq!(image(&["--add", "poster", "p.png"]).0, 0);
     assert_eq!(image(&["poster", "images/poster-3.png"]).0, 0);
-    assert_eq!(read(&file).pictures("poster"), ["images/poster-3.png", "images/poster.png", "images/poster-2.png"]);
+    assert_eq!(read(&file).pictures_of("poster"), ["images/poster-3.png", "images/poster.png", "images/poster-2.png"]);
     assert_eq!(image(&["poster", "-images/poster.png"]).0, 0);
-    assert_eq!(read(&file).pictures("poster"), ["images/poster-3.png", "images/poster-2.png"]);
+    assert_eq!(read(&file).pictures_of("poster"), ["images/poster-3.png", "images/poster-2.png"]);
     assert_eq!(image(&["poster", "-"]).0, 0);
-    assert!(read(&file).pictures("poster").is_empty() && read(&file).files.is_empty());
+    assert!(read(&file).pictures_of("poster").is_empty() && read(&file).files.is_empty());
     fs::write(dir.path().join("no.png"), b"GIF89a").unwrap();
     let (code, _, err) = image(&["logo", "no.png"]);
     assert!(code == 1 && err.contains("JPEG, PNG or WebP"), "{err}");
     let (code, _, err) = image(&["statue", "p.png"]);
-    assert!(code == 1 && err.contains("not an artwork role"), "{err}");
+    assert!(code == 1 && err.contains("not a picture role"), "{err}");
     assert_eq!(image(&["poster", "images/none.png"]).0, 1);
 }
 
@@ -266,7 +276,7 @@ fn match_with_a_stand_in_ffprobe() {
     let (code, _, err) = run(wittyinfo().arg("new").arg(&video).env("WITTYINFO_FFPROBE", &ninety));
     assert_eq!(code, 0, "{err}");
     let file = video.with_extension("wittyinfo");
-    assert_eq!(read(&file).object("identity").unwrap()["durationSec"], json!(5400));
+    assert_eq!(read(&file).doc.manifest["cuts"][0]["duration"], json!(5400));
 
     let matched = |probe: &Path, v: &Path| run(wittyinfo().arg("match").arg(&file).arg(v).arg("--ffprobe").arg(probe));
     assert_eq!(matched(&ninety, &video).1, "exact\n");

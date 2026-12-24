@@ -9,7 +9,7 @@ Licence of this text and the schemas: CC0-1.0. Anyone may use them.
 Version 2 does not read version 1. A file with `version` 1 is refused with the words "This file is from an older test version."
 
 **Status words.** Everything is marked **used** or **kept**.
-- **used**: our server or players act on it today. The code was read on 24 December 2026. It reads version 1, so "used" means that the same thing works there now and must go on working after the change to version 2.
+- **used**: our server or players act on it today. The code was read on 24 December 2026.
 - **kept**: stored, checked and saved again, nothing more. No button may be shown for it.
 
 In the schemas the same mark is `x-status`.
@@ -322,7 +322,7 @@ The nearest language wins: the same tag, then the same language, then the file's
 
 ## 8. The crate
 
-`crates/witty-format` reads and writes version 2, without a web server, a database or FFmpeg. The server and the `wittyinfo` program still use version 1 ([wittyinfo.md](wittyinfo.md), [wittyaudio.md](wittyaudio.md)); those two pages and their readers go when both have moved.
+`crates/witty-format` reads and writes version 2, without a web server, a database or FFmpeg. The server and the `wittyinfo` program use it.
 
 | Module | Does |
 | --- | --- |

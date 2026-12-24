@@ -7,10 +7,10 @@
 
 use std::path::{Path, PathBuf};
 
+use witty_format::{Package, WITTYAUDIO, WITTYINFO};
 use wms_db::rusqlite::{self, OptionalExtension, params};
 use wms_metadata::merge::TitleKind;
 use wms_scan::sidecars::wittyinfo::{self, Found};
-use wms_scan::sidecars::wittyinfo_edit::Archive;
 
 use crate::describe::run::read_inputs;
 use crate::{Error, Library, now};
@@ -77,7 +77,7 @@ pub enum InfoOrigin {
 #[derive(Debug, Clone)]
 pub struct LoadedInfo {
     /// What is in use.
-    pub archive: Option<Archive>,
+    pub archive: Option<Package>,
     /// Where it came from.
     pub origin: Option<InfoOrigin>,
     /// The file beside the media, found or where it would go; none when there is no place for one.
@@ -237,6 +237,17 @@ fn place(c: &rusqlite::Connection, t: InfoTarget) -> Result<Place, Error> {
     })
 }
 
+/// Says in a file what it is for.
+fn place_in(file: &mut Package, scope: &str, season: Option<u32>) -> Result<(), witty_format::Error> {
+    file.change(|m| {
+        m.insert("scope".into(), scope.into());
+        match season {
+            Some(n) => m.insert("season".into(), n.into()),
+            None => m.shift_remove("season"),
+        };
+    })
+}
+
 fn stored_row(c: &rusqlite::Connection, t: InfoTarget) -> Result<(Vec<u8>, bool), Error> {
     let (target, id, season) = t.key();
     Ok(c.query_row(
@@ -307,13 +318,13 @@ impl Library {
             // The editable form of whatever is in use: the kept copy over the file.
             let from_file = |p: &Option<PathBuf>| {
                 p.as_deref().and_then(|p| match read_file(p) {
-                    Found::File(Ok(_)) => std::fs::read(p).ok().and_then(|b| Archive::read(&b).ok()),
+                    Found::File(Ok(_)) => std::fs::read(p).ok().and_then(|b| Package::load(&b).ok()),
                     _ => None,
                 })
             };
             match loaded.origin {
                 Some(wittyinfo::Origin::Stored) => {
-                    out.archive = Archive::read(&body).ok();
+                    out.archive = Package::load(&body).ok();
                     out.origin = out.archive.as_ref().map(|_| InfoOrigin::Stored);
                 }
                 Some(wittyinfo::Origin::File) => {
@@ -334,17 +345,20 @@ impl Library {
     pub async fn info_save(
         &self,
         t: InfoTarget,
-        mut archive: Archive,
+        mut file: Package,
         author: &str,
         tool_version: &str,
         at: &str,
         allowed: bool,
     ) -> Result<InfoSaved, Error> {
         let pl = self.db.read(move |c| place(c, t)).await?;
-        archive.set_audio(pl.audio);
-        archive.set_scope(pl.scope, t.season());
-        archive.stamp(author, "WittyMediaServer", tool_version, at);
-        let body = archive.encode().map_err(|e| Error::invalid("info", e.0))?;
+        if file.doc.is_audio() != pl.audio {
+            return Err(Error::invalid("info", "A .wittyinfo is for video and a .wittyaudio for music."));
+        }
+        let invalid = |e: witty_format::Error| Error::invalid("info", e.to_string());
+        place_in(&mut file, pl.scope, t.season()).map_err(invalid)?;
+        file.stamp(author, "WittyMediaServer", tool_version, at).map_err(invalid)?;
+        let body = file.to_bytes_at(at).map_err(invalid)?;
         let beside = wittyinfo::may_write(allowed, pl.read_only);
         let target_path = pl.paths.first().cloned();
         let mut wrote = false;
@@ -431,11 +445,11 @@ impl Library {
     }
 
     /// A new, empty file for a target: a `.wittyinfo`, or a `.wittyaudio` for a song or an album.
-    pub async fn info_blank(&self, t: InfoTarget) -> Result<Archive, Error> {
+    pub async fn info_blank(&self, t: InfoTarget) -> Result<Package, Error> {
         let pl = self.db.read(move |c| place(c, t)).await?;
-        let mut a = Archive::new(pl.scope);
-        a.set_audio(pl.audio);
-        Ok(a)
+        let mut file = Package::new(if pl.audio { &WITTYAUDIO } else { &WITTYINFO });
+        place_in(&mut file, pl.scope, t.season()).map_err(|e| Error::invalid("info", e.to_string()))?;
+        Ok(file)
     }
 
     /// The album a song is on, or the album itself, as the target of its `album.wittyaudio`.
@@ -484,24 +498,15 @@ impl Library {
             .await
     }
 
-    /// Which cut a new file for an item is for: how long the video is, and the file it was made from.
-    pub async fn info_identity(&self, item: i64) -> Result<Option<serde_json::Value>, Error> {
+    /// Which cut a new file for an item is for: how long the video is, and the fingerprint of the file it was made
+    /// from. None while the length isn't known.
+    pub async fn info_cut(&self, item: i64) -> Result<Option<serde_json::Value>, Error> {
         let loaded = self.info_load(InfoTarget::Item(item)).await?;
         let Some(ms) = loaded.runtime_ms.filter(|m| *m > 0) else { return Ok(None) };
-        let mut id = serde_json::json!({"durationSec": ms as f64 / 1000.0});
-        if let Some(m) = &loaded.media {
-            id["fileName"] =
-                serde_json::json!(m.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
-            if let Ok(md) = std::fs::metadata(m)
-                && md.is_file()
-            {
-                id["fileSize"] = serde_json::json!(md.len());
-                let path = m.clone();
-                if let Ok(Ok(fp)) = tokio::task::spawn_blocking(move || wittyinfo::fingerprint_file(&path)).await {
-                    id["fingerprint"] = serde_json::json!({"kind": fp.kind, "value": fp.value});
-                }
-            }
+        let mut print = None;
+        if let Some(m) = loaded.media.filter(|m| m.is_file()) {
+            print = tokio::task::spawn_blocking(move || wittyinfo::fingerprint_file(&m).ok()).await.ok().flatten();
         }
-        Ok(Some(id))
+        Ok(Some(witty_format::edit::cut("main", ms as f64 / 1000.0, print.as_deref())))
     }
 }

@@ -774,3 +774,25 @@ async fn a_title_says_which_canvas_it_has() {
     w.library.set_canvas_ready("bb".into(), "ready-bb.mp4".into()).await.unwrap();
     assert!(w.library.item(&w.admin, song).await.unwrap().canvas.unwrap().ready);
 }
+
+#[tokio::test]
+async fn a_seasons_guests_are_those_who_are_not_in_the_cast() {
+    let w = world().await;
+    w.sql(
+        "INSERT INTO libraries (id, name, kind, created_at) VALUES (2, 'Shows', 'tv', 0);
+         INSERT INTO items (id, library_id, kind, key, title, sort_title, added_at, updated_at) VALUES
+           (902, 2, 'show', 'c', 'Paper Boats', 'paper boats', 0, 0);
+         INSERT INTO items (id, library_id, parent_id, kind, key, title, sort_title, number, added_at, updated_at) VALUES
+           (903, 2, 902, 'season', 's', 'Season 1', 'season 1', 1, 0, 0),
+           (904, 2, 903, 'episode', 'e1', 'One', 'one', 1, 0, 0);
+         INSERT INTO people (id, name, key, sort_name, ids, details) VALUES
+           (1, 'Ada Quill', 'ada quill', 'Quill, Ada', '{}', '{}'), (2, 'Bo Quill', 'bo quill', 'Quill, Bo', '{}', '{}');",
+    )
+    .await;
+    credit(&w, 1, 902, "cast", "", "Baker").await;
+    credit(&w, 1, 904, "guest", "", "Baker").await;
+    credit(&w, 2, 904, "guest", "", "Miller").await;
+    let all = w.library.season_credits(&w.admin, 902, 1).await.unwrap();
+    let said: Vec<_> = all.iter().map(|c| (c.name.as_str(), c.role.as_str())).collect();
+    assert_eq!(said, [("Ada Quill", "cast"), ("Bo Quill", "guest")]);
+}

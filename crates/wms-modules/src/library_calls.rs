@@ -137,13 +137,13 @@ const MOST_FACETS: usize = 16;
 
 /// Whether this is a facet: a shared name, or a module's own field as `<module>.<name>`.
 fn facet_name(name: &str) -> Result<(), Problem> {
-    let shared = ["genre", "studio", "network", "certificate", "year", "decade", "kind", "library", "tag"];
+    let shared = ["genre", "studio", "network", "certificate", "year", "decade", "kind", "library", "tag", "disc"];
     let field = name.split_once('.').is_some_and(|(m, f)| !m.is_empty() && !f.is_empty());
     if shared.contains(&name) || field && !name.contains(['"', '\\']) {
         return Ok(());
     }
     Err(Problem::new(400, "WM4052", "No such facet", format!("{name:?} isn't a facet"))
-        .fix("Use one listFacets names (genre, year, tag …), or a module's own field as <module>.<name>."))
+        .fix("Use one listFacets names (genre, year, tag, disc …), or a module's own field as <module>.<name>."))
 }
 
 /// A `where` of `listItems` and `listFacets`: a JSON object of facet names, each with a value or a list of values.
